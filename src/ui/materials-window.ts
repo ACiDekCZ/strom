@@ -24,6 +24,8 @@ import { materialPersonLabel, mediaUsesIndex } from '../media-uses.js';
 import type { PersonId } from '../types.js';
 import { researchActionLabel } from './research-open-mark.js';
 import type { UIClass } from './index.js';
+import { slideshowIcon } from './slideshow-icon.js';
+import { hasPicture } from './slideshow-files.js';
 import { DataManager } from '../data.js';
 import { SettingsManager } from '../settings.js';
 import { strings, getCurrentLanguage, joinAnd } from '../strings.js';
@@ -67,7 +69,7 @@ import { agentTaskSelWhy, agentTaskSplit } from './agent-task-ui.js';
 import { agentTaskTagState, latestMaterialTask } from '../agent-task-bridge.js';
 import { closeHeadMenu, openHeadMenu, SEP, type MenuEntry } from './table-view/table-headmenu.js';
 import { materialScopeSource } from './search-scope-ui.js';
-import { listItems, shownFiles } from '../item-lists.js';
+import { itemListSort, listItems, shownFiles } from '../item-lists.js';
 import type { ItemList } from '../list-kinds.js';
 import { canListItems } from './item-list-add.js';
 import { canListMaterials, materialItemFile, materialListsKey, openMaterialListMenu, type MaterialItemFile } from './material-list-add.js';
@@ -293,17 +295,19 @@ interface SelAction {
     why: string | null;
     /** The label with its mark (escaped HTML), when it carries one. */
     html?: string;
+    /** Its icon (SVG), before the label or, on a phone, alone. */
+    icon?: string;
 }
 
 function capsKey(caps: MaterialCaps, base: string | null): string {
     return `${caps.list}|${caps.assign}|${caps.thumb}|${!!caps.thumbKinds}|${caps.bridgeUp}|${caps.openLinks !== false}|${caps.links}|${caps.edit}|${caps.uses}|${caps.sort}|${caps.sortRun}|${caps.sourceOf}|${caps.left}|${caps.sameAs}|${!!caps.decided}|${caps.delete}|${!!caps.trees}|${!!caps.houses}|${caps.mediaApp}|${!!caps.sortWhat}|${!!caps.saveRegions}|${base ?? ''}`;
 }
 
-/** The selection bar's own actions in their order (spec 191 §11); a phone's three, the rest of them in ⋯. */
-const SEL_BAR = ['sel-review', 'sel-attach', 'sel-list', 'sel-sort', 'sel-title', 'sel-kind', 'sel-date', 'sel-task'];
-const SEL_BAR_PHONE = ['sel-attach', 'sel-list', 'sel-review'];
+/** The selection bar's own actions in their order (spec 191 §11); a phone's three (Slideshow its icon alone), the rest of them in ⋯. */
+const SEL_BAR = ['sel-review', 'sel-attach', 'sel-list', 'sel-show', 'sel-sort', 'sel-title', 'sel-kind', 'sel-date', 'sel-task'];
+const SEL_BAR_PHONE = ['sel-attach', 'sel-list', 'sel-show'];
 /** Those that go to its ⋯ when the bar runs over its row, in this order (spec 191 §11). */
-const SEL_AWAY = ['sel-task', 'sel-date', 'sel-kind', 'sel-title', 'sel-sort'];
+const SEL_AWAY = ['sel-task', 'sel-date', 'sel-kind', 'sel-title', 'sel-sort', 'sel-show'];
 
 let win: Win | null = null;
 let generation = 0;
@@ -932,7 +936,46 @@ export const materialsWindowMethods = uiModule({
                 { act: 'view-grid', label: m.grid, icon: '▦', on: w.view === 'grid' },
                 { act: 'view-list', label: m.list, icon: '☰', on: w.view === 'list' },
             ])}
-            ${this.mwCanSelect() ? `<button type="button" class="mw-chip sel-opt mw-select${w.selecting ? ' is-active' : ''}" data-mw="select" aria-pressed="${w.selecting}">${esc(w.selecting ? m.done : m.select)}</button>` : ''}`);
+            ${this.mwCanSelect() ? `<button type="button" class="mw-chip sel-opt mw-select${w.selecting ? ' is-active' : ''}" data-mw="select" aria-pressed="${w.selecting}">${esc(w.selecting ? m.done : m.select)}</button>` : ''}
+            <button type="button" class="mw-chip sel-opt mw-show" data-mw="show" data-key="mw-show">${slideshowIcon()}<span>${esc(strings.slideshow.play)}</span></button>`);
+        // Slideshow (spec 191 §2): of the files shown; on a phone in the window's header.
+        const why = hasPicture(this.mwShownFiles()) ? '' : strings.slideshow.noImage;
+        w.overlay.querySelectorAll<HTMLElement>('[data-mw="show"]').forEach(b => {
+            if (why) { b.setAttribute('aria-disabled', 'true'); b.title = why; } else { b.removeAttribute('aria-disabled'); b.title = b.classList.contains('mw-head-show') ? strings.slideshow.play : ''; }
+        });
+        this.mwFitTools();
+    },
+
+    /**
+     * Slideshow stays in the first row of the toolbar: the filters not on go from the right into Filters until it
+     * does (spec 191 §2). Narrower screens have all of them there already.
+     */
+    mwFitTools(): void {
+        const tools = win?.overlay.querySelector<HTMLElement>('.mw-tools');
+        const show = tools?.querySelector<HTMLElement>('.mw-show');
+        tools?.classList.remove('has-away');
+        const first = tools?.querySelector<HTMLElement>('.mw-chips');
+        if (!tools || !show?.offsetParent || !first?.offsetParent) return;
+        const middle = (el: HTMLElement): number => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; };
+        const away = [...first.querySelectorAll<HTMLElement>(':scope > button.mw-chip:not(.is-active)')].reverse();
+        for (const chip of away) {
+            const start = first.querySelector<HTMLElement>(':scope > :not(.is-away)') ?? first;
+            if (Math.abs(middle(show) - middle(start)) < start.offsetHeight / 2) return;
+            chip.classList.add('is-away');
+            tools.classList.add('has-away');
+        }
+    },
+
+    /** The files the window shows, each once in its order; a hidden one and a family tree file are never in a slideshow. */
+    mwShownFiles(): MaterialItem[] {
+        return withoutTreeFiles([...new Map((win?.groups ?? []).flatMap(g => g.items).map(i => [i.key, i])).values()]).filter(i => !i.hidden);
+    },
+
+    /** Slideshow of the files shown (or the selected ones) in the window's order; the window stays as it is under it. */
+    mwSlideshow(items: MaterialItem[], title: string, returnFocus: HTMLElement | null): void {
+        const list = this.mwList();
+        const byDate = list ? itemListSort(list) === 'date' : win?.sort?.col === 'date';
+        this.showFilesSlideshow(items, { title, byDate, from: 'materials', returnFocus });
     },
 
     /**
@@ -1710,7 +1753,11 @@ export const materialsWindowMethods = uiModule({
         redraw(bar, `
             <span class="mw-selcount">${esc(n ? m.selected(n) : m.nothingSelected)}</span>
             <span class="mw-selacts" lang="${getCurrentLanguage()}">
-                ${shown.map(a => `<button type="button" class="${a.id === 'sel-attach' ? 'primary' : 'secondary'} mw-selbtn" data-mw="${a.id}"${a.id === 'sel-list' ? ' aria-haspopup="menu"' : ''}${off(a.why)}>${a.html ?? esc(a.label)}</button>`).join('')}
+                ${shown.map(a => {
+                    // The icon alone on a phone: its word is the name.
+                    const alone = !!a.icon && media(MQ_MOBILE);
+                    return `<button type="button" class="${a.id === 'sel-attach' ? 'primary' : 'secondary'} mw-selbtn${a.icon ? ' mw-selbtn--with-icon' : ''}${alone ? ' mw-selbtn--icon' : ''}" data-mw="${a.id}" data-key="mw-${a.id}"${a.id === 'sel-list' ? ' aria-haspopup="menu"' : ''}${alone ? ` aria-label="${esc(a.label)}"${a.why ? '' : ` title="${esc(a.label)}"`}` : ''}${off(a.why)}>${a.icon ?? ''}${alone ? '' : a.icon ? `<span>${esc(a.label)}</span>` : a.html ?? esc(a.label)}</button>`;
+                }).join('')}
                 ${more.length ? `<button type="button" class="secondary mw-selbtn mw-selmore" data-mw="sel-more" aria-haspopup="menu" aria-label="${esc(m.selMore)}" title="${esc(m.selMore)}">⋯</button>` : ''}
             </span>
             <span class="mw-gap"></span>
@@ -1823,6 +1870,8 @@ export const materialsWindowMethods = uiModule({
         const editable = items.filter(i => this.bulkEditable(i, ctx)).length;
         const editWhy = !n ? m.nothingSelected : editable ? null : readOnly ? strings.materials.treeReadOnly : archive.length && !ctx.caps.bridgeUp ? m.actionsWhenRunning : m.selUnchanged(n);
         const out: SelAction[] = [
+            // Slideshow (spec 191 §1): of the selected files in the window's order.
+            { id: 'sel-show', label: strings.slideshow.play, icon: slideshowIcon(), why: !n ? m.nothingSelected : hasPicture(items) ? null : strings.slideshow.noImage },
             // A phone's bar has room for the word only (the count is in the header).
             { id: 'sel-review', label: media(MQ_MOBILE) ? m.reviewShort : m.review(n), why: n ? null : m.nothingSelected },
             { id: 'sel-attach', label: m.attach, why: !n ? m.nothingSelected : readOnly ? strings.materials.treeReadOnly : null },
@@ -1953,6 +2002,9 @@ export const materialsWindowMethods = uiModule({
             case 'sel-task': this.openAgentTaskDialog({ ...agentTaskSplit(selection), from: 'materials' }); return;
             case 'sel-attach': this.mwRun('attach', items, { selection: true }); return;
             case 'sel-list': this.mwSelToList(items); return;
+            case 'sel-show':
+                this.mwSlideshow(items, strings.slideshow.selFiles, w.overlay.querySelector<HTMLElement>('[data-mw="sel-show"]') ?? w.overlay.querySelector<HTMLElement>('[data-mw="sel-more"]'));
+                return;
             case 'sel-title': this.openBulkEditDialog('title', items, { done: end, refused: r => this.mwShowRefused(r) }); return;
             case 'sel-kind': this.openBulkEditDialog('kind', items, { done: end, refused: r => this.mwShowRefused(r) }); return;
             case 'sel-date': this.openBulkEditDialog('date', items, { done: end, refused: r => this.mwShowRefused(r) }); return;
@@ -2954,7 +3006,7 @@ export const materialsWindowMethods = uiModule({
         });
         w.overlay.querySelector('.mw-selhead-done')?.addEventListener('click', () => this.clearMaterialsSelection());
         w.overlay.querySelector('.mw-head')?.addEventListener('click', (e) => {
-            const btn = (e.target as HTMLElement).closest<HTMLElement>('.mw-tools [data-mw], .mw-where, .mw-add, .mw-head-more');
+            const btn = (e.target as HTMLElement).closest<HTMLElement>('.mw-tools [data-mw], .mw-where, .mw-add, .mw-head-show, .mw-head-more');
             if (!btn) return;
             this.mwToolAction(btn);
         });
@@ -2975,6 +3027,7 @@ export const materialsWindowMethods = uiModule({
             case 'sheet': this.mwOpenPop('sheet', btn); return;
             case 'sort-menu': this.mwSortMenu(btn); return;
             case 'who': this.openPhotoWho(w.items); return;
+            case 'show': this.mwSlideshow(this.mwShownFiles(), this.mwList()?.name ?? strings.slideshow.shownFiles, btn); return;
             case 'where': this.mwOpenPop('where', btn); return;
             case 'add': this.mwAddMaterials(); return;
             case 'head-menu': this.mwOpenPop('headMenu', btn); return;
@@ -3117,7 +3170,7 @@ export const materialsWindowMethods = uiModule({
                 }
                 case 'sel-more': this.mwOpenPop('selMenu', act); return;
                 case 'sort': this.mwSortBy(act.dataset.col as ListColumn); return;
-                case 'sel-review': case 'sel-attach': case 'sel-list': case 'sel-title': case 'sel-kind': case 'sel-date':
+                case 'sel-review': case 'sel-attach': case 'sel-list': case 'sel-show': case 'sel-title': case 'sel-kind': case 'sel-date':
                 case 'sel-assign': case 'sel-hide': case 'sel-restore': case 'sel-remove': case 'sel-remove-person': case 'sel-sort':
                 case 'sel-delete': case 'sel-task': case 'sel-nosort': case 'sel-sortagain': case 'sel-who':
                     if (disabled) return;

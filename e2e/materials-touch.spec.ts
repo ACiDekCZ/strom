@@ -116,10 +116,11 @@ test.describe('Materials on a phone', () => {
         await tiles(page).nth(1).click();
         await expect(win(page).locator('.mw-selhead')).toContainText('2 files selected');
         const acts = bar(page).locator('.mw-selacts > button');
-        await expect(acts).toHaveText(['Link to…', 'Add to list…', 'Go through', '⋯']);
+        await expect(acts).toHaveText(['Link to…', 'Add to list…', '', '⋯']);
+        await expect(bar(page).locator('[data-mw="sel-show"]')).toHaveAccessibleName('Slideshow');
         for (const b of await acts.all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
         await bar(page).locator('[data-mw="sel-more"]').click();
-        await expect(page.locator('.mw-pop-selMenu [data-action]')).toHaveText(['Title…', 'Kind…', 'Date…', 'Remove a person…', 'Remove from the tree…']);
+        await expect(page.locator('.mw-pop-selMenu [data-action]')).toHaveText(['Go through', 'Title…', 'Kind…', 'Date…', 'Remove a person…', 'Remove from the tree…']);
         // Title… as a sheet from the bottom.
         await page.locator('.mw-pop-selMenu [data-action="sel-title"]').click();
         const box = (await dialog(page).boundingBox())!;
@@ -134,7 +135,7 @@ test.describe('Materials on a phone', () => {
         await openWindow(page);
         await longPress(page, tiles(page).first());
         const acts = bar(page).locator('.mw-selacts > button');
-        await expect(acts).toHaveText(['Verknüpfen mit…', 'Zur Liste…', 'Durchgehen', '⋯']);
+        await expect(acts).toHaveText(['Verknüpfen mit…', 'Zur Liste…', '', '⋯']);
         for (const width of [PHONE.width, 360]) {
             await page.setViewportSize({ width, height: PHONE.height });
             // Measured until the new width's layout holds (the bar lays out again after the resize).
@@ -175,7 +176,8 @@ test.describe('Materials on a phone', () => {
         await win(page).locator('[data-mw="select"]').click();
         await tiles(page).nth(2).click();
         await tiles(page).nth(3).click();
-        await bar(page).locator('[data-mw="sel-review"]').click();
+        await bar(page).locator('[data-mw="sel-more"]').click();
+        await page.locator('.mw-pop-selMenu [data-action="sel-review"]').click();
         await expect(viewer(page)).toHaveClass(/active/);
         await expect(page.locator('#image-viewer-pos')).toContainText('Going through · 1 of 2');
         // No keyboard: no "Esc ends", and the line stays clear of the zoom buttons.

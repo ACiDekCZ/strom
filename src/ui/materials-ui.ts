@@ -48,6 +48,7 @@ import { openBridgeFile } from '../device/device-bridge.js';
 import { canEditPortrait, treePortraitCopy } from './portrait-actions-ui.js';
 import { windowAddOffered } from '../materials-overview.js';
 import { bridgeHereOrMain, RESEARCH_DIALOG_ACTION, satMainForward } from '../windows/window-sat-research.js';
+import { slideshowIcon } from './slideshow-icon.js';
 import { onResearchCameUp } from './research-came-up.js';
 
 const MODAL_ID = 'materials-modal';
@@ -592,6 +593,7 @@ export const materialsMethods = uiModule({
                         <button type="button" class="link-button mw-selhead-done">${esc(m.done)}</button>
                     </div>
                     <button type="button" class="secondary mw-add" data-mw="add"${add ? '' : ' hidden'}>${esc(m.addMaterials)}</button>
+                    <button type="button" class="mw-more mw-head-show" data-mw="show" data-key="mw-show" aria-label="${esc(strings.slideshow.play)}">${slideshowIcon(18)}</button>
                     <button type="button" class="mw-more mw-head-more" data-mw="head-menu" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(m.moreActions)}" title="${esc(m.moreActions)}">⋯</button>
                     <div class="mw-toolbar">
                         <input type="search" id="materials-search" class="mw-search" placeholder="${esc(m.search)}" aria-label="${esc(m.search)}" autocomplete="off" spellcheck="false">

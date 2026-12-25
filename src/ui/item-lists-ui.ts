@@ -22,6 +22,8 @@ import { treeRecords } from './materials-window.js';
 import { setTileState, smallImgHtml, waitingTileHtml } from './image-slot.js';
 import { uiModule } from './module.js';
 import type { UIClass } from './index.js';
+import { slideshowIcon } from './slideshow-icon.js';
+import { hasPicture } from './slideshow-files.js';
 
 /** The size of the previews asked for (shared with the Materials window's cache). */
 const THUMB_PX = 128;
@@ -165,6 +167,10 @@ export interface ItemDetailState {
     focusRow: string | null;
 }
 
+/** Why the list's Slideshow has nothing to show; null = it has. */
+export const listNoPicture = (rows: readonly ItemRow[]): string | null =>
+    (hasPicture(rows.flatMap(r => (r.item ? [r.item] : []))) ? null : strings.slideshow.listNoImage);
+
 /** The chosen list of houses or files. */
 export function itemListDetailHtml(list: ItemList, rows: ItemRow[], st: ItemDetailState): string {
     const t = strings.lists;
@@ -174,7 +180,13 @@ export function itemListDetailHtml(list: ItemList, rows: ItemRow[], st: ItemDeta
     const more = ro ? '' : `<button type="button" class="secondary pl-more${st.menuOpen ? ' is-open' : ''}" data-act="menu-detail" data-key="menu-detail" aria-label="${esc(t.actions)}" title="${esc(t.actions)}" aria-haspopup="menu" aria-expanded="${st.menuOpen}">${DOTS}</button>`;
     const inMaterials = kind === 'media' && openListInMaterials.run
         ? `<button type="button" class="secondary" data-act="in-materials" data-key="in-materials"${rows.length ? '' : ' aria-disabled="true"'}>${esc(it.openInMaterials)}</button>` : '';
-    const acts = more || inMaterials ? `<div class="pl-acts">${inMaterials}${more}</div>` : '';
+    // The slideshow of the list's photos (spec 191 §2): the first action.
+    const why = kind === 'media' ? listNoPicture(rows) : null;
+    const show = kind === 'media'
+        ? `<button type="button" class="primary pl-show" data-act="play" data-key="play"${why ? ` aria-disabled="true" title="${esc(why)}" aria-describedby="pl-play-why"` : ''}>${slideshowIcon()}<span>${esc(strings.slideshow.play)}</span></button>`
+            + (why ? `<span class="pl-play-why" id="pl-play-why">${esc(why)}</span>` : '')
+        : '';
+    const acts = more || inMaterials || show ? `<div class="pl-acts">${show}${inMaterials}${more}</div>` : '';
     const icon = ITEM_LIST_ICON[kind];
     const sub = narrow ? '' : `<div class="pl-sub"><span class="pl-badge" style="color:${LIST_KIND_COLOR[icon]}">${listKindIcon(icon, 13)}<span>${esc(it.badge[kind])}</span></span></div>`;
     const gone = rows.filter(r => r.gone).length;

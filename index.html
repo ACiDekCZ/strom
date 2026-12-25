@@ -39663,7 +39663,7 @@
         .mw-where-text { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--text-light); }
         .mw-pop-where:focus { outline: none; }
         /* The empty tree (1e): only the search stays in the toolbar. */
-        #materials-modal.is-bare .mw-tools { display: none; }
+        #materials-modal.is-bare .mw-tools, #materials-modal.is-bare .mw-head-show { display: none !important; }
         .mw-empty.is-none { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 72px 0 24px; }
         .mw-empty.is-none p { max-width: 520px; margin: 0; }
         .mw-empty-file {
@@ -39678,7 +39678,7 @@
         .materials-window .mw-head .close-btn { order: 2; }
         /* Add materials… (spec 102 §8): a secondary button as tall as the search, before the ×; a phone has it in the header's ⋯. */
         .materials-window .mw-head .mw-add { order: 1; flex-shrink: 0; height: 32px; padding: 0 14px; font-size: 13px; white-space: nowrap; }
-        .materials-window .mw-head-more { display: none; order: 1; align-items: center; justify-content: center; }
+        .materials-window .mw-head-more, .materials-window .mw-head-show { display: none; order: 1; align-items: center; justify-content: center; }
         .mw-pop-headMenu .bottom-sheet-handle { display: none; }
         /* Files dragged onto the window (§8): the app's .drop-overlay over the window alone. */
         .materials-window { position: relative; }
@@ -39693,6 +39693,13 @@
         .mw-tools { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
         .mw-chips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
         .mw-gap { flex: 1; }
+        /* Slideshow (spec 191 §2): beside Select; a filter that has no room in its row goes to Filters (mwFitTools). A phone has it in the header. */
+        .materials-window .mw-show { gap: 6px; font-weight: 600; }
+        .mw-show > svg, .mw-head-show > svg, .materials-window .mw-selbtn > svg, .modal .pl-show > svg { flex: 0 0 auto; }
+        .materials-window .mw-show[aria-disabled="true"], .materials-window .mw-head-show[aria-disabled="true"], .modal .pl-acts .pl-show[aria-disabled="true"] { opacity: .55; cursor: default; }
+        .modal .pl-acts .pl-show, .materials-window .mw-selbtn--with-icon { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+        .materials-window .mw-tools .mw-chips > .mw-chip.is-away { display: none; }
+        #materials-modal.is-selecting .mw-show, #materials-modal.is-selecting .mw-head-show { display: none; }
         /* A list of files (spec 191 §2): the panel of List ▾, the grouping that waits, a tile carried to another place. */
         .mw-pop-n { margin-left: auto; padding-left: 8px; color: var(--text-muted); font-size: 12px; font-variant-numeric: tabular-nums; flex-shrink: 0; }
         .materials-window .mw-pop-manage, .mw-pop .mw-pop-manage { align-self: flex-start; margin-top: 4px; padding: 4px 2px; font-size: 13px; }
@@ -39718,6 +39725,7 @@
         .mw-pop span.mw-chip-main { display: inline-flex; align-items: center; cursor: default; }
         .materials-window .mw-chip-x, .mw-pop .mw-chip-x { padding: 0 8px; font-size: 16px; line-height: 1; flex-shrink: 0; }
         .materials-window .mw-filters-btn { display: none; }
+        .materials-window .mw-tools.has-away .mw-filters-btn { display: inline-flex; }
         .materials-window .mw-clear { font-size: 13px; padding: 4px 2px; }
         /* A .sel-seg of .sel-opt cells (src/ui/sel-css.ts). */
         .mw-seg { display: inline-flex; overflow: hidden; flex-shrink: 0; }
@@ -40063,7 +40071,9 @@
                 flex-wrap: wrap; height: auto; gap: 8px 12px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
             }
             .mw-selcount { display: none; }
-            .mw-selacts { order: 3; flex-basis: 100%; display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 8px; }
+            .mw-selacts { order: 3; flex-basis: 100%; display: flex; gap: 8px; }
+            .materials-window .mw-selacts > .mw-selbtn { flex: 1 1 0; min-width: 0; }
+            .materials-window .mw-selacts > .mw-selbtn--icon, .materials-window .mw-selacts > .mw-selmore { flex: 0 0 auto; min-width: 44px; }
             /* A phone's gap is 6px: 1px fill + 2px line. */
             .mw-tile.is-selected { box-shadow: 0 0 0 1px var(--sel-fill), 0 0 0 3px var(--text); }
             /* A long label (de "Verknüpfen mit…") takes two lines instead of an ellipsis; one long word is hyphenated. */
@@ -40100,7 +40110,8 @@
         /* A phone, upright or sideways (spec 102 §8, §11): Add materials… and ⓘ go into the header's ⋯, a list from below. */
         @media (max-width: 640px), (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
             .materials-window .mw-head .mw-add, .materials-window .mw-head .mw-where { display: none; }
-            .materials-window .mw-head-more { display: inline-flex; width: 44px; height: 44px; }
+            .materials-window .mw-head-more, #materials-modal:not(.is-selecting) .mw-head-show { display: inline-flex; width: 44px; height: 44px; }
+            .materials-window .mw-show { display: none; }
             #materials-modal.is-selecting .mw-head-more { display: none; }
             .mw-pop-headMenu {
                 left: 0 !important; right: 0; top: auto !important; bottom: 0; width: 100%; max-width: 100%; max-height: 85vh; max-height: 85dvh;
