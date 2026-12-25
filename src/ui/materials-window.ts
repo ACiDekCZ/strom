@@ -916,7 +916,7 @@ export const materialsWindowMethods = uiModule({
             <div class="mw-tools-row2">
                 ${this.mwReviewChips(toggle)}
                 <span class="mw-gap"></span>
-                ${this.photoWhoOn(ctx) && ctx.caps.bridgeUp ? `<button type="button" class="link-button mw-who" data-mw="who">${esc(m.who.title)}</button>` : ''}
+                ${this.photoWhoOn(ctx) && ctx.caps.bridgeUp && this.photoWhoPhotos(w.items).length ? `<button type="button" class="link-button mw-who" data-mw="who">${esc(m.who.title)}</button>` : ''}
                 ${this.mwSortChipHtml()}
             </div>
             <button type="button" class="mw-chip sel-opt mw-filters-btn${count ? ' is-active' : ''}" data-mw="sheet" aria-haspopup="dialog">${esc(count ? m.filters(count) : m.filtersTitle)}</button>
@@ -1081,6 +1081,9 @@ export const materialsWindowMethods = uiModule({
             kind = 'nocache';
             // What waits; switching the research on is the header's mark (spec 172 §9).
             html = `<p>${esc(m.loadWhenRunning)}</p>`;
+        } else if (rec && w.items.length === 0 && w.groups.length === 0 && !activeFilterCount(w.filters) && !w.filters.query) {
+            kind = 'none';
+            html = `<span class="mw-empty-file" aria-hidden="true">JPG</span><h3 class="mw-empty-title">${esc(m.emptyResearchTitle)}</h3><p>${esc(m.emptyResearchText)}</p>`;
         } else if (rec && w.groups.length === 0) {
             kind = 'nomatch';
             html = `<p>${esc(m.noMatch)}</p>${activeFilterCount(w.filters) || w.filters.query ? `<button type="button" class="link-button" data-mw="clear">${esc(m.clearFilters)}</button>` : ''}`;

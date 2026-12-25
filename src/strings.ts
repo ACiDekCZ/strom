@@ -3641,6 +3641,9 @@ const stringsEN = {
         nowhere: 'nowhere',
         emptyTreeTitle: 'The tree has no files yet',
         emptyTreeText: 'Scans, photos and letters are added with a person (Sources and attachments → Add attachment) or as a crop in a source. Here they can then be titled, linked to events and turned into sources.',
+        /** Materials of a research without a file. */
+        emptyResearchTitle: 'The research has no files yet',
+        emptyResearchText: 'Scans, photos and letters added to the materials appear here. They can then be titled, linked to people and events and turned into sources.',
         used: 'Where used',
         usedInTree: 'In the tree',
         usedInArchive: 'In the archive',
@@ -20837,6 +20840,9 @@ const stringsCZ: StringsType = {
         nowhere: 'nikde',
         emptyTreeTitle: 'Ve stromu zatím nejsou žádné soubory',
         emptyTreeText: 'Skeny, fotky a dopisy se přidávají u osoby (Prameny a přílohy → Přidat přílohu) nebo jako výřez u pramene. Tady pak jdou pojmenovat, připojit k událostem a z dokladů udělat prameny.',
+        /** Materials of a research without a file. */
+        emptyResearchTitle: 'Ve výzkumu zatím nejsou žádné soubory',
+        emptyResearchText: 'Skeny, fotky a dopisy přidané do materiálů se ukážou tady. Pak jdou pojmenovat, připojit k osobám a událostem a z dokladů udělat prameny.',
         used: 'Kde je použit',
         usedInTree: 'Ve stromu',
         usedInArchive: 'V archivu',
@@ -37561,6 +37567,9 @@ const stringsDE: StringsType = {
         nowhere: 'nirgends',
         emptyTreeTitle: 'Im Stammbaum sind noch keine Dateien',
         emptyTreeText: 'Scans, Fotos und Briefe werden bei einer Person hinzugefügt (Quellen und Anhänge → Anhang hinzufügen) oder als Ausschnitt bei einer Quelle. Hier lassen sie sich dann betiteln, mit Ereignissen verknüpfen und zu Quellen machen.',
+        /** Materials of a research without a file. */
+        emptyResearchTitle: 'In der Forschung sind noch keine Dateien',
+        emptyResearchText: 'Scans, Fotos und Briefe, die zu den Materialien hinzugefügt werden, erscheinen hier. Dann lassen sie sich betiteln, mit Personen und Ereignissen verknüpfen und zu Quellen machen.',
         used: 'Wo verwendet',
         usedInTree: 'Im Stammbaum',
         usedInArchive: 'Im Archiv',

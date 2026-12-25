@@ -466,6 +466,9 @@ export const plPart3: Pick<StringsType, 'deletedThings' | 'changes' | 'researchO
         nowhere: 'nigdzie',
         emptyTreeTitle: 'W drzewie nie ma jeszcze plików',
         emptyTreeText: 'Skany, zdjęcia i listy dodaje się przy osobie (Źródła i załączniki → Dodaj załącznik) lub jako wycinek przy źródle. Tutaj można je potem zatytułować, połączyć z wydarzeniami i zrobić z nich źródła.',
+        /** Materials of a research without a file. */
+        emptyResearchTitle: 'W badaniu nie ma jeszcze plików',
+        emptyResearchText: 'Skany, zdjęcia i listy dodane do materiałów pojawiają się tutaj. Można je potem zatytułować, połączyć z osobami i wydarzeniami i zrobić z nich źródła.',
         used: 'Gdzie użyto',
         usedInTree: 'W drzewie',
         usedInArchive: 'W archiwum',

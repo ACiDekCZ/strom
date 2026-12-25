@@ -280,15 +280,38 @@ test.describe('Who is in the photos', () => {
 
     test('all named: said so; the selection and the batch offer it too', async ({ page }) => {
         await setup(page, { files: [files()[3]] });
-        await start(page);
-        await expect(who(page).locator('.msp-end-title')).toHaveText('All heads have a name.');
-        await who(page).locator('.who-close').click();
+        // Nothing to name: no link among the filters.
+        await expect(entry(page)).toHaveCount(0);
         await win(page).locator('[data-mw="select"]').click();
         await win(page).locator('.mw-canvas .mw-tile').first().click();
         await win(page).locator('[data-mw="sel-more"]').click();
         await page.locator('[data-action="sel-who"]').click();
-        await expect(who(page)).toBeVisible();
+        await expect(who(page).locator('.msp-end-title')).toHaveText('All heads have a name.');
+        await who(page).locator('.who-close').click();
+        await expect(who(page)).toHaveCount(0);
     });
+
+    for (const [lang, title] of [['en', 'The research has no files yet'], ['de', 'In der Forschung sind noch keine Dateien']] as const) {
+        test(`${lang}: materials without a file say so, no filters and nothing to name`, async ({ page }) => {
+            const material = fakeMaterial({ files: [], batches: [], people: {} });
+            await seedSetting(page, 'language', lang);
+            await fakeBridge(page, { accepts: ACCEPTS, features: FEATURES, material, treeGed: researchGed() });
+            await openResearch(page, { media: true });
+            await page.evaluate(({ uuid, base, accepts }) => {
+                localStorage.setItem(`strom-research-bridge:${uuid}`, JSON.stringify({ base, accepts }));
+            }, { uuid: UUID, base: BRIDGE, accepts: ACCEPTS });
+            await poll(page);
+            await page.evaluate(() => (window.Strom.UI as unknown as { openMaterials(o: unknown): void }).openMaterials({}));
+            for (const width of [1440, 1024, 390]) {
+                await page.setViewportSize({ width, height: 844 });
+                await expect(win(page).locator('.mw-empty-title')).toHaveText(title);
+                await expect(win(page).locator('.mw-tools')).toBeHidden();
+                await expect(entry(page)).toHaveCount(0);
+                expect(await win(page).evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+                if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/6-empty-${lang}-${width}.png` });
+            }
+        });
+    }
 
     test('an older research shows nothing of it', async ({ page }) => {
         await setup(page, { features: OLDER });
