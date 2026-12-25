@@ -96,6 +96,14 @@ export function listIsAuto(list: PersonList): boolean {
     return list.custom ? list.custom.auto === true : !!list.dynamic;
 }
 
+/**
+ * Whether a list of houses or files is kept by its rule, also by one only a newer app can read (`customUnknown`): this
+ * app shows its last content, and nothing goes in or out by hand (the newer app would drop it).
+ */
+export function itemsByRule(list: PersonList): boolean {
+    return listIsAuto(list) || (!list.custom && list.customUnknown?.auto === true);
+}
+
 // ---------------------------------------------------------------------------
 // Custom rules (spec 136): read back as the app can use them
 // ---------------------------------------------------------------------------

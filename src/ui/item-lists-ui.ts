@@ -8,7 +8,10 @@
 import { DataManager } from '../data.js';
 import { getCurrentLanguage, strings } from '../strings.js';
 import { itemListAlert, itemListSort, listItems, shownFiles, shownHouses, type ItemFile, type ListItem } from '../item-lists.js';
+import { itemRuleKnown } from '../item-list-rules.js';
 import type { ItemList } from '../list-kinds.js';
+import { itemsByRule, listIsAuto } from '../person-lists-data.js';
+import { customMissing } from '../person-list-rules.js';
 import { collectHouses, houseIdOf, houseLabel, type TreeHouse } from '../houses.js';
 import { cachedMaterialList, materialDate, materialType, type MaterialItem } from '../materials.js';
 import { parseGedcomDate } from '../gedcom-date-read.js';
@@ -147,9 +150,19 @@ function rowsOf(ui: UIClass, list: ItemList): ItemRow[] {
     });
 }
 
-/** "Houses · 3 · 1 missing": the line under a list's name in the overview. */
+/** Whether what an automatic list holds is not known now (the research has not said it): the last content is shown. */
+const contentUnknown = (list: ItemList): boolean => !!list.custom?.auto && !itemRuleKnown(DataManager.getLineageIndex(), list.custom);
+
+/** "–" where neither what the rule gives nor any last content is known: never "0". */
+const countShown = (list: ItemList, rows: readonly ItemRow[]): number | '–' => (!rows.length && contentUnknown(list) ? '–' : rows.length);
+
+/** "Houses · 3 · 1 missing", "Houses · 7 · automatic": the line under a list's name in the overview. */
 export function itemListMeta(list: ItemList, rows: readonly ItemRow[]): string {
     const t = strings.lists.items;
+    if (itemsByRule(list)) {
+        const lost = listIsAuto(list) ? customMissing(DataManager.getLineageIndex(), list.custom!)[0] : undefined;
+        return t.rowMetaAuto[list.kind](countShown(list, rows)) + (lost ? ` · ${strings.lists.rules.missingRef[lost.kind]}` : '');
+    }
     const gone = rows.filter(r => r.gone).length;
     return t.rowMeta[list.kind](rows.length) + (gone ? ` · ${t.missing(gone)}` : '');
 }
@@ -160,6 +173,11 @@ export interface ItemDetailState {
     narrow: boolean;
     /** The name with the actions on its row ('' on a phone). */
     nameRow: (acts: string) => string;
+    /** The rule's row and, over the numbers, the note about what it refers to ('' = none). */
+    ruleRow: string;
+    ruleNote: string;
+    /** "Edit rule…" of an empty automatic list ('' = not offered). */
+    editRule: string;
     menuOpen: boolean;
     sortOpen: boolean;
     symOpen: boolean;
@@ -186,6 +204,9 @@ export function itemListDetailHtml(list: ItemList, rows: ItemRow[], st: ItemDeta
     const it = t.items;
     const { ro, narrow } = st;
     const kind = list.kind;
+    const byRule = itemsByRule(list);
+    const unknown = contentUnknown(list);
+    const count = countShown(list, rows);
     const more = ro ? '' : `<button type="button" class="secondary pl-more${st.menuOpen ? ' is-open' : ''}" data-act="menu-detail" data-key="menu-detail" aria-label="${esc(t.actions)}" title="${esc(t.actions)}" aria-haspopup="menu" aria-expanded="${st.menuOpen}">${DOTS}</button>`;
     const inMaterials = kind === 'media' && openListInMaterials.run
         ? `<button type="button" class="secondary" data-act="in-materials" data-key="in-materials"${rows.length ? '' : ' aria-disabled="true"'}>${esc(it.openInMaterials)}</button>` : '';
@@ -198,18 +219,22 @@ export function itemListDetailHtml(list: ItemList, rows: ItemRow[], st: ItemDeta
         : '';
     const acts = more || inMaterials || show ? `<div class="pl-acts">${show}${inMaterials}${more}</div>` : '';
     const icon = ITEM_LIST_ICON[kind];
-    const sub = narrow ? '' : `<div class="pl-sub"><span class="pl-badge" style="color:${LIST_KIND_COLOR[icon]}">${listKindIcon(icon, 13)}<span>${esc(it.badge[kind])}</span></span></div>`;
+    const sub = narrow ? '' : `<span class="pl-badge" style="color:${LIST_KIND_COLOR[icon]}">${listKindIcon(icon, 13)}<span>${esc((byRule ? it.badgeAuto : it.badge)[kind])}</span></span>`;
+    // An automatic list says that its rule fills it, or why it shows the last content (no warning in force).
+    const said = !byRule || st.ruleNote ? '' : !listIsAuto(list) ? it.newerRule : unknown ? it.offline : t.autoInfo;
+    const subParts = sub + (said ? `<span class="pl-sub-note">${esc(said)}</span>` : '');
+    const subHtml = subParts ? `<div class="pl-sub">${subParts}</div>` : '';
     const gone = rows.filter(r => r.gone).length;
-    const sum = `<div class="pl-sum">${[it.sum[kind](rows.length), ...(gone ? [it.missing(gone)] : [])].map(numberHtml).join('')}</div>`;
+    const sum = `<div class="pl-sum">${[count === '–' ? t.rules.unknownNow : it.sum[kind](count), ...(gone ? [it.missing(gone)] : [])].map(numberHtml).join('')}</div>`;
     const ua = kind === 'houses'
         ? houseAlertSectionHtml(list, { ro, empty: rows.length === 0, noteDraft: st.noteDraft, symOpen: st.symOpen, open: st.uaOpen }) : '';
     const sort = `<button type="button" class="pl-sort" data-act="sort" data-key="sort" aria-haspopup="menu" aria-expanded="${st.sortOpen}">${esc(t.sortBy(it.sort[itemListSort(list)]))}<span class="pl-caret" aria-hidden="true">▾</span></button>`;
-    const title = it.itemsIn[kind](rows.length);
+    const title = it.itemsIn[kind](count);
     const head = `<div class="pl-people-head"><span class="pl-people-title">${esc(title)}</span><span class="pl-head-gap"></span>${sort}</div>`;
     const body = rows.length
         ? `<div class="pl-people" role="list" aria-label="${esc(title)}">${itemListRowsHtml(list, rows, st)}</div>`
-        : `<div class="pl-people pl-people--empty"><p class="pl-empty-text">${esc(it.empty[kind])}</p></div>`;
-    return `${st.nameRow(acts)}${sub}${narrow ? acts : ''}${sum}${ua}${head}${body}`;
+        : `<div class="pl-people pl-people--empty"><p class="pl-empty-text">${esc(!byRule ? it.empty[kind] : !listIsAuto(list) ? it.newerRule : unknown ? it.offline : it.emptyAuto[kind])}</p>${byRule ? st.editRule : ''}</div>`;
+    return `${st.nameRow(acts)}${subHtml}${st.ruleRow}${st.ruleNote}${narrow ? acts : ''}${sum}${ua}${head}${body}`;
 }
 
 /** "3 houses" with its number bold (the words as the plural gives them). */
@@ -223,7 +248,9 @@ function numberHtml(text: string): string {
 export function itemListRowsHtml(list: ItemList, rows: readonly ItemRow[], st: ItemDetailState): string {
     const t = strings.lists;
     const it = t.items;
-    const { ro, narrow } = st;
+    const { narrow } = st;
+    // A rule's rows only open: no handle, ⋯, × nor notes.
+    const ro = st.ro || itemsByRule(list);
     const tab = rows.some(r => r.id === st.focusRow) ? st.focusRow : rows[0]?.id;
     return rows.map((r, i) => {
         const id = esc(r.id);

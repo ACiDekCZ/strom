@@ -19,7 +19,10 @@
  *                list (none when they do not apply).
  */
 
-import type { ItemListKind } from '../list-kinds.js';
+import type { ItemList, ItemListKind } from '../list-kinds.js';
+import { itemListSort, listItems } from '../item-lists.js';
+import { houseIdsOfList, itemRuleItems, itemRuleKnown } from '../item-list-rules.js';
+import { sayItemListRefused } from './item-list-add.js';
 import type { PersonList } from '../types.js';
 import { DataManager } from '../data.js';
 import { listIsAuto } from '../person-lists-data.js';
@@ -61,7 +64,7 @@ export const personListHooks: PersonListHooks = {
         ui.showNewPersonList(kind ? { kind } : {});
     },
     editRule(ui, listId) {
-        const list = DataManager.getPersonList(listId);
+        const list = DataManager.getPersonList(listId) ?? DataManager.getItemList(listId);
         if (!list?.rule && !list?.custom) return;
         if (list.rule?.kind === 'tableFilter') {
             ui.closePersonLists();
@@ -125,6 +128,34 @@ function keepByRule(ui: UIClass, listId: string): void {
     void ui.showConfirm(k.confirm(loss.added, loss.removed, loss.manual), k.title, { confirmLabel: strings.lists.menu.keepByRule }).then(ok => {
         if (ok) DataManager.keepPersonListByRule(listId);
     });
+}
+
+/** The rows of a list of houses or files with a rule (spec 202): Add condition…, then Freeze or Keep by the rule. */
+export function itemRuleRows(ui: UIClass, list: ItemList): ListMenuRow[] {
+    if (!list.custom) return [];
+    const t = strings.lists;
+    return [
+        { id: 'add-condition', label: t.addCondition, run: () => { ui.showNewPersonList({ listId: list.id, startWith: 'addCondition' }); } },
+        listIsAuto(list)
+            ? { id: 'freeze', label: t.menu.freeze, sub: t.items.freezeSub[list.kind], run: () => { sayItemListRefused(ui, list, DataManager.freezeItemList(list.id)); } }
+            : { id: 'keep-by-rule', label: t.menu.keepByRule, sub: t.menu.keepByRuleSub, run: () => { keepItemsByRule(ui, list.id); } },
+    ];
+}
+
+/** "Keep by the rule" of a list of houses or files: asked first when something done by hand would go, refused while the rule cannot be worked out. */
+function keepItemsByRule(ui: UIClass, listId: string): void {
+    const list = DataManager.getItemList(listId);
+    if (!list?.custom) return;
+    const index = DataManager.getLineageIndex();
+    if (!itemRuleKnown(index, list.custom)) { sayItemListRefused(ui, list, { ok: false, why: 'offline' }); return; }
+    const found = new Set<string>(itemRuleItems(index, list.custom, {}, list.id).map(h => h.house));
+    const added = [...houseIdsOfList(index, list)].filter(id => !found.has(id)).length;
+    const notes = listItems(list).some(i => !!i.note);
+    const manual = itemListSort(list) === 'manual';
+    const keep = (): void => { sayItemListRefused(ui, list, DataManager.keepItemListByRule(listId)); };
+    if (!added && !notes && !manual) { keep(); return; }
+    const t = strings.lists;
+    void ui.showConfirm(t.items.keepConfirm[list.kind](added, notes, manual), t.keepByRule.title, { confirmLabel: t.menu.keepByRule }).then(ok => { if (ok) keep(); });
 }
 
 /**

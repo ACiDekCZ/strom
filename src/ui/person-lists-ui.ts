@@ -27,7 +27,7 @@ import { DataManager } from '../data.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import type { ItemListSort, PersonId, PersonList, PersonListAlert, PersonListSort } from '../types.js';
 import {
-    foldListName, listDisplayName, listGenerations, listIsAuto, listKind, listPersonIds, listRuleLabel, listSummary, proposedSet, ruleBroken,
+    foldListName, itemsByRule, listDisplayName, listGenerations, listIsAuto, listKind, listPersonIds, listRuleLabel, listSummary, proposedSet, ruleBroken,
     PERSON_LIST_SORTS, type ListKind,
 } from '../person-lists.js';
 import { addedTime } from '../person-lists-data.js';
@@ -36,7 +36,7 @@ import { customMissing, listUsedBy, type MissingRef } from '../person-list-rules
 import { shownName } from '../person-name.js';
 import { cardYears } from '../card-fields.js';
 import { ITEM_LIST_ICON, listKindIcon, LIST_KIND_COLOR } from './list-kind-icon.js';
-import { personListHooks, type ListMenuRow } from './person-list-hooks.js';
+import { itemRuleRows, personListHooks, type ListMenuRow } from './person-list-hooks.js';
 import { uiModule } from './module.js';
 import { alertOn, alertSectionHtml, personNoteHtml, presetsFor, symbolMenuHtml, type SymbolMenuState } from './person-list-alert-detail.js';
 import { alertSymbolHtml, flagText, PRESET_EMOJI, presetName } from '../person-list-alerts.js';
@@ -488,7 +488,7 @@ export const personListsMethods = uiModule({
         const items = sel && isItemList(sel) ? sel : null;
         const rows = items ? itemRows(this, items) : [];
         if (items) {
-            if (st.menu?.kind === 'person' && !rows.some(r => r.id === (st.menu as { pid: string }).pid)) st.menu = null;
+            if (st.menu?.kind === 'person' && !rows.some(r => r.id === (st.menu as { pid: string }).pid) || st.menu?.kind === 'person' && itemsByRule(items)) st.menu = null;
         } else if (st.menu?.kind === 'person' && !(sel && !listIsAuto(sel) && sel.personIds?.includes(st.menu.pid))) st.menu = null;
         if (st.menu?.kind === 'removed' && !(sel && this.personListRemovedPeople(sel).length)) st.menu = null;
         // A list that is not a checklist (any more) shows everyone; switched on again it starts at All. To check (spec 190 §6)
@@ -585,13 +585,13 @@ export const personListsMethods = uiModule({
             const alert = alertOf(l);
             const on = !narrow && l.id === st.selId;
             const hot = st.menu?.kind === 'list' && st.menu.listId === l.id && st.menu.from === 'row';
-            const what = isItemList(l) ? `${t.items.kinds[l.kind]}, ${fmtNum(n)}` : `${kindWord(listKind(l))}, ${t.persons(n)}`;
+            const what = isItemList(l) ? `${t.items.kinds[l.kind]}, ${fmtNum(n)}${itemsByRule(l) ? `, ${kindWord('auto')}` : ''}` : `${kindWord(listKind(l))}, ${t.persons(n)}`;
             const aria = `${name}, ${what}${alert?.on ? `, ${t.alert.kindWord}` : ''}`;
             const sym = alert?.on ? alertSymbolHtml(alert.symbol) : '';
             const dots = ro ? '' : `<button type="button" class="pl-dots${hot ? ' is-open' : ''}" data-act="menu-row" data-key="dots-${esc(l.id)}" tabindex="-1" aria-label="${esc(t.actions)}" aria-haspopup="menu" aria-expanded="${hot}">${DOTS}</button>`;
             return `<div class="sel-opt pl-row" data-sel-form="row" role="option" data-list="${esc(l.id)}" data-key="row-${esc(l.id)}" data-kind="${kind}" aria-selected="${on}" aria-label="${esc(aria)}" tabindex="${l.id === focusable ? 0 : -1}">`
                 + `<span class="pl-row-icon">${listKindIcon(kind, 16)}</span>`
-                + `<span class="pl-row-mid"><span class="pl-row-name" title="${esc(name)}">${sym}${esc(name)}</span><span class="pl-row-meta${!items && listMissing(l) ? ' is-warn' : ''}">${esc(items ? itemListMeta(l as ItemList, items) : rowMeta(l, review))}</span></span>`
+                + `<span class="pl-row-mid"><span class="pl-row-name" title="${esc(name)}">${sym}${esc(name)}</span><span class="pl-row-meta${listMissing(l) ? ' is-warn' : ''}">${esc(items ? itemListMeta(l as ItemList, items) : rowMeta(l, review))}</span></span>`
                 + `<span class="pl-row-count">${items ? '' : fmtNum(n)}</span>${dots}</div>`;
         });
         let rows: string;
@@ -618,6 +618,9 @@ export const personListsMethods = uiModule({
         const st = state!;
         return itemListDetailHtml(list, rows, {
             ro: DataManager.listsReadOnly(), narrow, nameRow: acts => this.personListNameRowHtml(list, narrow, acts),
+            ruleRow: this.personListRuleRowHtml(list, narrow, false), ruleNote: this.personListMissingHtml(list),
+            editRule: DataManager.listsReadOnly() || !list.custom || !personListHooks.editRule ? ''
+                : `<button type="button" class="secondary" data-act="edit-rule" data-key="empty-edit-rule">${esc(strings.lists.editRule)}</button>`,
             menuOpen: st.menu?.kind === 'list' && st.menu.from === 'detail', sortOpen: st.menu?.kind === 'sort', symOpen: st.menu?.kind === 'symbol',
             uaOpen: st.uaOpen, noteDraft: st.noteDraft?.listId === list.id ? st.noteDraft.text : null,
             menuRow: st.menu?.kind === 'person' ? st.menu.pid : null,
@@ -643,6 +646,41 @@ export const personListsMethods = uiModule({
         const alert = alertOf(list);
         const sym = alert?.on ? alertSymbolHtml(alert.symbol) : '';
         return `<div class="pl-name-row"><h3 class="pl-name" title="${esc(name)}"${ro ? '' : ` data-act="rename" data-key="name" tabindex="0"`}>${sym}${esc(name)}</h3>${pencil}${acts}</div>`;
+    },
+
+    /** The rule of a list of any kind in words, on one line, with what can be done with it ('' = a list without one). */
+    personListRuleRowHtml(list: PersonList, narrow: boolean, broken: boolean): string {
+        if (!list.rule && !list.custom) return '';
+        const st = state!;
+        const t = strings.lists;
+        const ro = DataManager.listsReadOnly();
+        const auto = listIsAuto(list);
+        // Edit rule… (automatic) or Add from the rule (fixed), then Add condition… (spec 136 §9).
+        const link = ro || broken ? ''
+            : (auto ? (personListHooks.editRule ? `<button type="button" class="pl-link" data-act="edit-rule" data-key="edit-rule">${esc(t.editRule)}</button>` : '')
+                : `<button type="button" class="pl-link" data-act="fill" data-key="fill">${esc(t.fill)}</button>`)
+            + `<button type="button" class="pl-link" data-act="add-condition" data-key="add-condition">${esc(t.addCondition)}</button>`;
+        const words = listRuleLabel(list, DataManager.getLineageIndex());
+        // On one line, whole in the tooltip (§2.3). A computer: "Whole rule ›" only when the words do not fit
+        // (measured after drawing), it unfolds them in place with "Collapse"; a phone: "Whole rule ›" always, the
+        // rule's dialog, or the words unfolded in a read-only tree (the dialog does not open there).
+        const unfolded = st.ruleWhole === 'rule';
+        const whole = unfolded
+            ? `<button type="button" class="pl-link pl-rule-whole" data-act="rule-fold" data-key="fold-rule">${esc(t.fold)}</button>`
+            : narrow
+                ? (ro || personListHooks.editRule ? `<button type="button" class="pl-link pl-rule-whole" data-act="${ro ? 'whole-rule' : 'edit-rule'}" data-key="whole-rule">${esc(t.wholeRule)}</button>` : '')
+                : `<button type="button" class="pl-link pl-rule-whole" data-act="rule-whole" data-key="whole-rule">${esc(t.wholeRule)}</button>`;
+        return `<div class="pl-rule${unfolded ? ' is-whole' : ' is-line'}"><div class="pl-rule-t" title="${esc(words)}"><span class="pl-rule-k">${esc(auto ? t.rule.key : t.rule.origin)}</span> <span class="pl-rule-v">${esc(words)}</span></div>`
+            + `${whole}${link ? `<div class="pl-rule-acts">${link}</div>` : ''}</div>`;
+    },
+
+    /** The note that an automatic list's rule leads to what the tree has no more ('' = none). */
+    personListMissingHtml(list: PersonList): string {
+        const gone = listMissing(list);
+        if (!gone) return '';
+        const t = strings.lists;
+        const acts = DataManager.listsReadOnly() || !personListHooks.editRule ? '' : `<button type="button" class="secondary" data-act="edit-rule" data-key="note-edit-rule">${esc(t.editRule)}</button>`;
+        return `<div class="pl-note pl-note--warn" role="note"><span class="pl-note-dot" aria-hidden="true"></span><span class="pl-note-text">${esc(t.rules.missingNote(t.rules.missingRef[gone.kind], gone.name))}</span>${acts}</div>`;
     },
 
     /**
@@ -674,26 +712,7 @@ export const personListsMethods = uiModule({
 
         // The rule: what an automatic list is worked out from, what a fixed one was made from.
         const broken = auto ? ruleBroken(index, list.rule) : null;
-        let ruleRow = '';
-        if (list.rule || list.custom) {
-            // Edit rule… (automatic) or Add from the rule (fixed), then Add condition… (spec 136 §9).
-            const link = ro || broken ? ''
-                : (auto ? (personListHooks.editRule ? `<button type="button" class="pl-link" data-act="edit-rule" data-key="edit-rule">${esc(t.editRule)}</button>` : '')
-                    : `<button type="button" class="pl-link" data-act="fill" data-key="fill">${esc(t.fill)}</button>`)
-                + `<button type="button" class="pl-link" data-act="add-condition" data-key="add-condition">${esc(t.addCondition)}</button>`;
-            const words = listRuleLabel(list, index);
-            // On one line, whole in the tooltip (§2.3). A computer: "Whole rule ›" only when the words do not fit
-            // (measured after drawing), it unfolds them in place with "Collapse"; a phone: "Whole rule ›" always, the
-            // rule's dialog, or the words unfolded in a read-only tree (the dialog does not open there).
-            const unfolded = st.ruleWhole === 'rule';
-            const whole = unfolded
-                ? `<button type="button" class="pl-link pl-rule-whole" data-act="rule-fold" data-key="fold-rule">${esc(t.fold)}</button>`
-                : narrow
-                    ? (ro || personListHooks.editRule ? `<button type="button" class="pl-link pl-rule-whole" data-act="${ro ? 'whole-rule' : 'edit-rule'}" data-key="whole-rule">${esc(t.wholeRule)}</button>` : '')
-                    : `<button type="button" class="pl-link pl-rule-whole" data-act="rule-whole" data-key="whole-rule">${esc(t.wholeRule)}</button>`;
-            ruleRow = `<div class="pl-rule${unfolded ? ' is-whole' : ' is-line'}"><div class="pl-rule-t" title="${esc(words)}"><span class="pl-rule-k">${esc(auto ? t.rule.key : t.rule.origin)}</span> <span class="pl-rule-v">${esc(words)}</span></div>`
-                + `${whole}${link ? `<div class="pl-rule-acts">${link}</div>` : ''}</div>`;
-        }
+        let ruleRow = this.personListRuleRowHtml(list, narrow, !!broken);
         // The brief of a list from the agent (spec 190 §5): under the rule when the list has both.
         let reqOpts: RequestRowOpts | null = null;
         if (list.request?.text && !DataManager.isViewMode() && !DataManager.isBrowse()) {
@@ -704,9 +723,7 @@ export const personListsMethods = uiModule({
         const gone = broken ? null : listMissing(list);
         let note = '';
         if (gone) {
-            const text = t.rules.missingNote(t.rules.missingRef[gone.kind], gone.name);
-            const acts = ro || !personListHooks.editRule ? '' : `<button type="button" class="secondary" data-act="edit-rule" data-key="note-edit-rule">${esc(t.editRule)}</button>`;
-            note = `<div class="pl-note pl-note--warn" role="note"><span class="pl-note-dot" aria-hidden="true"></span><span class="pl-note-text">${esc(text)}</span>${acts}</div>`;
+            note = this.personListMissingHtml(list);
         } else if (broken) {
             const text = broken.kind === 'person' ? t.ruleGone(broken.name) : broken.kind === 'rod' ? t.ruleGoneRod : t.ruleGoneLine;
             const acts = ro ? '' : (personListHooks.editRule ? `<button type="button" class="secondary" data-act="edit-rule" data-key="note-edit-rule">${esc(t.editRule)}</button>` : '')
@@ -873,13 +890,14 @@ export const personListsMethods = uiModule({
     /** The rows of a list's ⋯: Open in Table · On the map · Rename · Duplicate · (Freeze or Tick off done, more from the hooks) · Delete. */
     personListMenuRows(list: PersonList): ListMenuRow[] {
         const t = strings.lists;
-        // Houses and files (spec 191 §5): their items have no Table scope, map, rule or checklist.
+        // Houses and files (spec 191 §5): their items have no Table scope, map or checklist; their rule's rows are the hooks' (spec 202).
         if (isItemList(list)) {
             const why = listNothingToShow(list.kind, itemRows(this, list));
             return [
                 { id: 'play', label: strings.slideshow.play, ...(why ? { disabled: true, why } : {}), run: () => this.playPersonList(list.id) },
                 { id: 'rename', label: t.menu.rename, run: () => this.startPersonListRename(list.id) },
                 { id: 'dup', label: t.menu.dup, run: () => this.duplicatePersonListUi(list.id) },
+                ...itemRuleRows(this, list),
                 { id: 'delete', label: t.menu.delete, danger: true, run: () => this.deletePersonListUi(list.id) },
             ];
         }
@@ -933,7 +951,7 @@ export const personListsMethods = uiModule({
             if (own) {
                 const cur = itemListSort(own);
                 const words = t.items.sort;
-                return `<div class="pl-menu" role="menu" aria-label="${esc(t.sortBy(words[cur]))}" data-anchor="sort">${ITEM_SORTS[own.kind].map(s =>
+                return `<div class="pl-menu" role="menu" aria-label="${esc(t.sortBy(words[cur]))}" data-anchor="sort">${ITEM_SORTS[own.kind].filter(s => s !== 'manual' || !itemsByRule(own)).map(s =>
                     `<button type="button" class="pl-menu-item" role="menuitemradio" aria-checked="${s === cur}" data-act="set-sort" data-sort="${s}" data-key="sort-${s}"${ro ? ' aria-disabled="true"' : ''}>`
                     + `<span class="pl-menu-label">${esc(words[s])}</span><span class="pl-menu-check" aria-hidden="true">${s === cur ? '✓' : ''}</span></button>`).join('')}</div>`;
             }
@@ -996,6 +1014,7 @@ export const personListsMethods = uiModule({
         const at = rows.findIndex(r => r.id === id);
         const row = rows[at];
         if (!row) return [];
+        if (itemsByRule(list)) return [];
         const pid = id as PersonId;
         const move = (dir: -1 | 1): void => { this.movePersonListPerson(list.id, pid, dir); this.focusPersonListRow(pid); };
         return [
@@ -1023,7 +1042,7 @@ export const personListsMethods = uiModule({
         const rows = list ? itemRows(this, list) : [];
         const at = rows.findIndex(r => r.id === id);
         const row = rows[at];
-        if (!row) return;
+        if (!row || itemsByRule(list!)) return;
         const next = rows[at + 1] ?? rows[at - 1];
         DataManager.removeFromItemList(listId, row.keys, () => strings.lists.items.removed(row.title));
         this.renderPersonLists();
@@ -1141,7 +1160,7 @@ export const personListsMethods = uiModule({
         const st = state;
         const own = DataManager.getItemList(listId);
         if (st && own) {
-            if (DataManager.listsReadOnly()) return;
+            if (DataManager.listsReadOnly() || itemsByRule(own)) return;
             if (isNarrow()) {
                 const row = itemRows(this, own).find(r => r.id === personId);
                 const acts = this.itemRowActions(own, personId).filter(a => !a.off).map(a => ({ label: a.label, id: `pl-sheet-${a.id}`, icon: a.icon, run: a.run }));
@@ -1190,6 +1209,7 @@ export const personListsMethods = uiModule({
         const st = state;
         const own = DataManager.getItemList(listId);
         if (st && own) {
+            if (itemsByRule(own)) return false;
             const order = itemRows(this, own).map(r => r.id as PersonId);
             const other = order[order.indexOf(personId) + dir];
             const next = other ? placedOrder(order, personId, dir < 0 ? other : null, dir < 0 ? null : other) : null;
@@ -1288,19 +1308,23 @@ export const personListsMethods = uiModule({
 
     /**
      * Delete without asking (2e): the toast offers Undo; the next list is chosen. A list another list's rule
-     * uses asks first, naming those lists (spec 136 §11); Undo brings the references back with the list.
+     * (of any kind) uses asks first, naming those lists (spec 136 §11); Undo brings the references back with the list.
      */
     deletePersonListUi(listId: string): void {
         const st = state;
         if (!st) return;
-        const list = DataManager.getPersonList(listId);
-        const users = list ? listUsedBy(DataManager.getPersonLists(), listId) : [];
+        const list = anyList(listId);
+        const users = list ? listUsedBy(DataManager.getAllLists(), listId) : [];
         if (list && users.length) {
             const t = strings.lists;
             const shown = users.slice(0, 3).map(l => listDisplayName(l)).join(', ');
             const n = listPersonIds(DataManager.getLineageIndex(), list).length;
             st.menu = null;
-            void this.showConfirm(`${t.deletePeople(t.persons(n))}\n\n${t.deleteUsedBy(shown, users.length - 3 > 0 ? users.length - 3 : 0)}`,
+            const items = isItemList(list);
+            const more = Math.max(0, users.length - 3);
+            // "Another list" is the condition of a list of the same kind only.
+            const used = listKindOf(list) === 'people' && users.every(l => listKindOf(l) === 'people') ? t.deleteUsedBy(shown, more) : t.items.usedBy(shown, more);
+            void this.showConfirm(`${items ? t.items.deleteKeeps[list.kind] : t.deletePeople(t.persons(n))}\n\n${used}`,
                 t.deleteTitle(listDisplayName(list)), { confirmLabel: t.menu.delete, variant: 'danger', note: { text: t.deleteUsedNote } })
                 .then(ok => {
                     if (ok && state === st) this.deletePersonListNow(listId);
@@ -1510,7 +1534,7 @@ export const personListsMethods = uiModule({
         const list = anyList(listId);
         if (!st || !list || DataManager.listsReadOnly()) return;
         const row = isItemList(list) ? itemRows(this, list).find(r => r.id === pid) : undefined;
-        if (isItemList(list) ? !row : listIsAuto(list) || !list.alert?.on) return;
+        if (isItemList(list) ? !row || itemsByRule(list) : listIsAuto(list) || !list.alert?.on) return;
         if (st.pnote && st.pnote.pid !== pid) this.commitPersonNote(false);
         st.pnote = { listId, pid, text: row ? row.note : list.personNotes?.find(n => n.person === pid)?.note ?? '' };
         this.renderPersonLists();
@@ -1646,6 +1670,12 @@ export const personListsMethods = uiModule({
             case 'add-person': if (listId) personListHooks.addPerson?.(this, listId); return;
             case 'fill': {
                 if (!listId) return;
+                const own = DataManager.getItemList(listId);
+                if (own) {
+                    const result = DataManager.fillItemList(listId);
+                    if (!sayItemListRefused(this, own, result) && !result.added) this.showToast(strings.lists.toast.full);
+                    return;
+                }
                 if (DataManager.fillPersonList(listId) === 0) this.showToast(strings.lists.toast.full);
                 return;
             }
@@ -1958,7 +1988,7 @@ export const personListsMethods = uiModule({
         const list = anyList(st.selId);
         if (!row || !box || !pid || !list || DataManager.listsReadOnly()) return;
         // Houses and files are arranged from any order: the first move makes it the manual one.
-        if (!isItemList(list) && (listIsAuto(list) || list.sort !== 'manual')) return;
+        if (isItemList(list) ? itemsByRule(list) : listIsAuto(list) || list.sort !== 'manual') return;
         e.preventDefault();
         st.menu = null;
         document.querySelector(`#${OVERLAY_ID} .pl-menu`)?.remove();

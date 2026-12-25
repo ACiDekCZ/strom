@@ -10,7 +10,7 @@ const houses = (over: Partial<ItemList> = {}): ItemList => ({
     id: 'l1', name: 'To visit', kind: 'houses', dynamic: false, personIds: [], houses: [], created: '2026-12-25T10:00:00Z', updated: '2026-12-25T10:00:00Z', ...over,
 } as unknown as ItemList);
 const st: ItemDetailState = {
-    ro: false, narrow: false, nameRow: acts => `<h3>x</h3>${acts}`, menuOpen: false, sortOpen: false, symOpen: false, uaOpen: false,
+    ro: false, narrow: false, nameRow: acts => `<h3>x</h3>${acts}`, ruleRow: '', ruleNote: '', editRule: '', menuOpen: false, sortOpen: false, symOpen: false, uaOpen: false,
     noteDraft: null, menuRow: null, noteEdit: null, focusRow: null,
 };
 const row = (over: Partial<ItemRow> = {}): ItemRow => ({ id: 'a|1', keys: ['a|1'], name: 'čp. 1', title: 'Bělokamen čp. 1', meta: 'Bělokamen', years: '', note: '', gone: false, ...over });

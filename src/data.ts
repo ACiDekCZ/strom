@@ -119,7 +119,7 @@ import {
     withItemsRemoved, withListItems, type ItemFile, type ListItem,
 } from './item-lists.js';
 import {
-    alertListsWithPerson, allListsOf, earlierAddedAt, isListNameTaken, listIsAuto, newPersonListId, onPersonDeleted, onPersonsMerged, personListsOf, sanitizeAddedAt, withNotesFitted,
+    alertListsWithPerson, allListsOf, earlierAddedAt, isListNameTaken, itemsByRule, listIsAuto, newPersonListId, onPersonDeleted, onPersonsMerged, personListsOf, sanitizeAddedAt, withNotesFitted,
     ALERT_PERSON_NOTE_MAX, cleanNote, sanitizePersonListAlert,
     sanitizeCustomRule, sanitizeListOrigin, sanitizePersonListRule, sanitizePersonLists, sanitizePersonListsDropped, stampChangedAt,
     suggestListName,
@@ -3364,7 +3364,7 @@ class DataManagerClass {
         let added = 0, already = 0;
         const result = this.changeItemList(id, l => {
             // An automatic list takes nothing by hand (its rule fills it).
-            if (listIsAuto(l)) return l;
+            if (itemsByRule(l)) return l;
             const r = withItemsAdded(this.data, l, items);
             ({ added, already } = r);
             return r.list;
@@ -3374,16 +3374,16 @@ class DataManagerClass {
 
     /** `keys`: listItemKey of the items (a row of joined houses has several). */
     removeFromItemList(id: string, keys: readonly string[], toast?: (list: ItemList) => string): ItemListResult {
-        return this.changeItemList(id, l => (listIsAuto(l) ? l : withItemsRemoved(l, keys)), toast);
+        return this.changeItemList(id, l => (itemsByRule(l) ? l : withItemsRemoved(l, keys)), toast);
     }
 
     /** The items as dragged: the list is in the manual order from now on. */
     orderItemList(id: string, keys: readonly string[]): ItemListResult {
-        return this.changeItemList(id, l => (listIsAuto(l) ? l : withItemsOrdered(l, keys)));
+        return this.changeItemList(id, l => (itemsByRule(l) ? l : withItemsOrdered(l, keys)));
     }
 
     setItemListNote(id: string, keys: readonly string[], text: string): ItemListResult {
-        return this.changeItemList(id, l => (listIsAuto(l) ? l : withItemNote(l, keys, text)));
+        return this.changeItemList(id, l => (itemsByRule(l) ? l : withItemNote(l, keys, text)));
     }
 
     renameItemList(id: string, name: string): ItemListResult {
@@ -3393,7 +3393,7 @@ class DataManagerClass {
     }
 
     sortItemList(id: string, sort: ItemListSort): ItemListResult {
-        return this.changeItemList(id, l => ((l.sort as string) === sort || !ITEM_SORTS[l.kind].includes(sort) || (sort === 'manual' && listIsAuto(l)) ? l : { ...l, sort: sort as PersonListSort }));
+        return this.changeItemList(id, l => ((l.sort as string) === sort || !ITEM_SORTS[l.kind].includes(sort) || (sort === 'manual' && itemsByRule(l)) ? l : { ...l, sort: sort as PersonListSort }));
     }
 
     /** The highlight of a list of houses (none: null); a list of files has none. */

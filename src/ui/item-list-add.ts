@@ -10,6 +10,7 @@
 import { DataManager } from '../data.js';
 import { strings } from '../strings.js';
 import { itemKeysIn, listItems, MAX_LIST_ITEMS, type ListItem } from '../item-lists.js';
+import { itemsByRule } from '../person-lists-data.js';
 import type { ItemList, ItemListKind } from '../list-kinds.js';
 import { ITEM_LIST_ICON, listKindIcon } from './list-kind-icon.js';
 import type { NameForm } from './name-form.js';
@@ -31,9 +32,9 @@ export function canListItems(): boolean {
     return !DataManager.listsReadOnly() && !DataManager.isViewMode() && !DataManager.isBrowse();
 }
 
-/** The lists of one kind a menu offers, the most recently changed first; `more` when some did not fit. */
+/** The lists of one kind a menu offers (never an automatic one: its rule fills it), the most recently changed first; `more` when some did not fit. */
 export function itemListTargets(kind: ItemListKind): { lists: ItemList[]; more: boolean } {
-    const lists = DataManager.getItemLists(kind).sort((a, b) => (a.updated < b.updated ? 1 : a.updated > b.updated ? -1 : 0));
+    const lists = DataManager.getItemLists(kind).filter(l => !itemsByRule(l)).sort((a, b) => (a.updated < b.updated ? 1 : a.updated > b.updated ? -1 : 0));
     return { lists: lists.slice(0, MENU_LISTS), more: lists.length > MENU_LISTS };
 }
 

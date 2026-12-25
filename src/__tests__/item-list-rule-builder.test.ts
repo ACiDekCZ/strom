@@ -25,6 +25,9 @@ import {
 } from '../ui/person-list-rule-editors.js';
 import { newRuleBuilder, personListRuleMethods, ruleBuilderBlock, ruleBuilderCounts, ruleBuilderCountsNow, ruleBuilderKnown } from '../ui/person-list-rule-ui.js';
 import { personListNewMethods } from '../ui/person-list-new-ui.js';
+import { itemListDetailHtml, itemListMeta, itemRows, type ItemDetailState } from '../ui/item-lists-ui.js';
+import { itemListTargets } from '../ui/item-list-add.js';
+import { itemRuleRows } from '../ui/person-list-hooks.js';
 import { STROM_DATA_VERSION } from '../version.js';
 import { village } from './helpers/house-village-fixture.js';
 
@@ -418,3 +421,90 @@ const keepSwitch = () => {
     el.closest = (sel: string) => (sel === '[data-act]' ? el : null);
     return el;
 };
+
+describe('an automatic list of houses in the window Lists', () => {
+    const H = 'belokamen|16';
+    const unknownRule = { v: 9, auto: true, root: { t: 'group', op: 'all', items: [{ t: 'cond', c: 'hSomethingNew', p: {} }] } };
+    const st: ItemDetailState = {
+        ro: false, narrow: false, nameRow: acts => acts, ruleRow: '<p>RULE</p>', ruleNote: '', editRule: '<button>EDIT</button>', menuOpen: false, sortOpen: false,
+        symOpen: false, uaOpen: false, noteDraft: null, menuRow: null, noteEdit: null, focusRow: null,
+    };
+    const get = (id: string): ItemList => DataManager.getItemList(id)!;
+    const uiOf = (over: object = {}) => ({ showToast: vi.fn(), showConfirm: vi.fn(() => Promise.resolve(true)), showNewPersonList: vi.fn(), ...over });
+    const rowsOf = (list: ItemList) => itemRows({} as never, list);
+    const run = (ui: object, list: ItemList, id: string) => itemRuleRows(ui as never, list).find(r => r.id === id)!.run();
+
+    it('the overview says how many and that it is automatic; what is missing after it', () => {
+        open([houseList('A', all(cond('hHistory', {}))), houseList('B', all(cond('hList', { listId: 'gone', listName: 'Old mills' })))]);
+        expect(itemListMeta(get('A'), rowsOf(get('A')))).toBe('Houses · 2 · automatic');
+        expect(itemListMeta(get('B'), rowsOf(get('B')))).toBe(`Houses · 0 · automatic · ${strings.lists.rules.missingRef.list}`);
+    });
+
+    it('the detail: the rule fills it, the rows only open', () => {
+        open([houseList('A', all(cond('hHistory', {})))]);
+        const html = itemListDetailHtml(get('A'), rowsOf(get('A')), st);
+        for (const word of [strings.lists.items.badgeAuto.houses, strings.lists.autoInfo, 'RULE', 'role="listitem"']) expect(html).toContain(word);
+        for (const no of ['pl-handle', 'pl-person-dots', 'class="pl-x"', 'EDIT']) expect(html).not.toContain(no);
+    });
+
+    it('nothing matches: said, with Edit rule…', () => {
+        open([houseList('A', all(cond('hText', { query: 'nowhere' })))]);
+        const html = itemListDetailHtml(get('A'), rowsOf(get('A')), st);
+        expect(html).toContain(strings.lists.items.emptyAuto.houses);
+        expect(html).toContain('EDIT');
+    });
+
+    it('what only the research knows, not said yet: the last content, and never "no house" nor 0', () => {
+        const root = all(cond('hHas', { what: 'research', have: true }));
+        open([houseList('Last', root, [H]), houseList('None', root)]);
+        const { items, rules } = strings.lists;
+        expect(itemListDetailHtml(get('Last'), rowsOf(get('Last')), st)).toContain(items.offline);
+        expect(itemListMeta(get('Last'), rowsOf(get('Last')))).toBe('Houses · 1 · automatic');
+        expect(itemListMeta(get('None'), rowsOf(get('None')))).toBe('Houses · – · automatic');
+        const none = itemListDetailHtml(get('None'), rowsOf(get('None')), st);
+        expect(none).toContain(rules.unknownNow);
+        expect(none).not.toContain(items.emptyAuto.houses);
+        expect(none.replace(/<[^>]*>/g, ' ')).not.toMatch(/\b0\b/);
+    });
+
+    it('a rule of a newer app: its last content to read, nothing goes in or out by hand', () => {
+        open([{ ...houseList('N', null, [H]), customUnknown: unknownRule } as unknown as PersonList]);
+        const html = itemListDetailHtml(get('N'), rowsOf(get('N')), st);
+        expect(html).toContain(strings.lists.items.newerRule);
+        expect(html).not.toContain('class="pl-x"');
+        expect(itemRuleRows({} as never, get('N'))).toEqual([]);
+        const before = JSON.stringify(get('N'));
+        DataManager.addToItemList('N', [{ house: 'mlynkovice|8' as HouseId, name: 'x' }]);
+        DataManager.removeFromItemList('N', [H]);
+        DataManager.setItemListNote('N', [H], 'note');
+        expect(JSON.stringify(get('N'))).toBe(before);
+    });
+
+    it('"Add to list…" offers only the lists filled by hand', () => {
+        open([houseList('Auto', all(cond('hHistory', {}))), houseList('Hand', null), { ...houseList('N', null), customUnknown: unknownRule } as unknown as PersonList]);
+        expect(itemListTargets('houses').lists.map(l => l.id)).toEqual(['Hand']);
+    });
+
+    it('⋯: Freeze, then Keep by the rule, asked when something by hand would go; a list without a rule has neither', async () => {
+        open([houseList('A', all(cond('hHistory', {}))), houseList('Plain', null)]);
+        expect(itemRuleRows({} as never, get('Plain'))).toEqual([]);
+        expect(itemRuleRows({} as never, get('A')).map(r => r.id)).toEqual(['add-condition', 'freeze']);
+        const ui = uiOf();
+        run(ui, get('A'), 'freeze');
+        expect(get('A').custom!.auto).toBe(false);
+        expect(itemRuleRows({} as never, get('A')).map(r => r.id)).toEqual(['add-condition', 'keep-by-rule']);
+        DataManager.setItemListNote('A', [H], 'roof');
+        run(ui, get('A'), 'keep-by-rule');
+        expect(ui.showConfirm).toHaveBeenCalledWith(strings.lists.items.keepConfirm.houses(0, true, false), expect.anything(), expect.anything());
+        await Promise.resolve();
+        expect(get('A').custom!.auto).toBe(true);
+    });
+
+    it('Keep by the rule waits for what only the research knows', () => {
+        open([{ ...houseList('A', null, [H]), custom: { v: 1, auto: false, root: all(cond('hHas', { what: 'research', have: true })) } } as unknown as PersonList]);
+        const ui = uiOf();
+        run(ui, get('A'), 'keep-by-rule');
+        expect(ui.showToast).toHaveBeenCalledWith(strings.lists.items.ruleOffline);
+        expect(get('A').custom!.auto).toBe(false);
+    });
+});
