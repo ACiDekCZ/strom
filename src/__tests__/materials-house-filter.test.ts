@@ -116,17 +116,17 @@ describe('the list of houses', () => {
     it('drawn as the person picker\'s rows with the counts, the chosen one selected', () => {
         setLanguage('cs');
         const html = houseListHtml(houseFilterRows(overviewItems(sample(), []), HOUSES), '', 'belokamen|16');
-        expect(html).toContain('<span class="ds-hrow-t ds-any">Kterýkoli dům</span><span class="ds-hrow-n">4 soubory</span>');
-        expect(html).toContain('data-house="belokamen|16"><span class="person-picker-name ds-hrow"><span class="ds-hrow-t">Bělokamen čp. 16</span><span class="ds-hrow-n">3 soubory</span>');
+        expect(html).toContain('<span class="ds-hrow-t ds-any">Kterýkoli dům</span><span class="ds-hrow-n">4 materiály</span>');
+        expect(html).toContain('data-house="belokamen|16"><span class="person-picker-name ds-hrow"><span class="ds-hrow-t">Bělokamen čp. 16</span><span class="ds-hrow-n">3 materiály</span>');
         expect(html).toContain('aria-selected="true" data-pop="house" data-house="belokamen|16"');
         expect(html).toContain('aria-selected="false" data-pop="house" data-house="any"');
-        expect(html).toContain('Mlýnkovice čp. 3</span><span class="ds-hrow-n">1 soubor</span>');
+        expect(html).toContain('Mlýnkovice čp. 3</span><span class="ds-hrow-n">1 materiál</span>');
         // Searched: Any house stays first.
         const found = houseListHtml(houseFilterRows(overviewItems(sample(), []), HOUSES), 'mlyn', 'any');
         expect(found).toContain('aria-selected="true" data-pop="house" data-house="any"');
         expect(found).not.toContain('Bělokamen čp. 16');
         setLanguage('en');
-        expect(houseListHtml({ any: 1, rows: [] }, '', null)).toContain('Any house</span><span class="ds-hrow-n">1 file</span>');
+        expect(houseListHtml({ any: 1, rows: [] }, '', null)).toContain('Any house</span><span class="ds-hrow-n">1 item</span>');
     });
 
     it('the tree\'s houses with the research\'s keys of each (its numbers, its row\'s key)', () => {

@@ -74,7 +74,7 @@ test.describe('Materials window without a research', () => {
         await files(page);
         await openFromActions(page, '3');
         await expect(win(page)).toHaveAttribute('data-model', 'app');
-        await expect(win(page).locator('.mw-summary')).toHaveText('3 files · 1 without a person');
+        await expect(win(page).locator('.mw-summary')).toHaveText('3 items · 1 without a person');
         await expect(win(page).locator('.mw-status')).toBeHidden();
         // By the day added: today, two days ago, Earlier; the day names who the files were added with.
         await expect(win(page).locator('[data-mw="group-added"]')).toHaveAttribute('aria-pressed', 'true');
@@ -160,7 +160,7 @@ test.describe('Materials window without a research', () => {
         await expect(empty.locator('.mw-empty-where')).toHaveText('The files are only in this browser. Backup: Export all.');
         await expect(win(page).locator('.mw-search')).toBeVisible();
         await expect(win(page).locator('.mw-tools')).toBeHidden();
-        await expect(win(page).locator('.mw-summary')).toHaveText('0 files · 0 without a person');
+        await expect(win(page).locator('.mw-summary')).toHaveText('0 items · 0 without a person');
     });
 
     test('the person\'s attachments: "All materials of this person (N) ›" opens the window filtered to them', async ({ page }) => {

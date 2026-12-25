@@ -69,7 +69,10 @@ import { agentTaskSelWhy, agentTaskSplit } from './agent-task-ui.js';
 import { agentTaskTagState, latestMaterialTask } from '../agent-task-bridge.js';
 import { closeHeadMenu, openHeadMenu, SEP, type MenuEntry } from './table-view/table-headmenu.js';
 import { materialScopeSource } from './search-scope-ui.js';
-import { itemListSort, listItems, shownFiles } from '../item-lists.js';
+import { itemListSort, listItems, shownFiles, type ShownFile } from '../item-lists.js';
+import { materialSortDate } from '../item-list-media-files.js';
+import { itemsByRule } from '../person-lists-data.js';
+import { contentUnknown } from './item-lists-ui.js';
 import type { ItemList } from '../list-kinds.js';
 import { canListItems } from './item-list-add.js';
 import { canListMaterials, materialItemFile, materialListsKey, openMaterialListMenu, type MaterialItemFile } from './material-list-add.js';
@@ -269,7 +272,7 @@ interface Win {
     /** The tree's lists of files the filter List was drawn with (materialListsKey). */
     drawnLists: string;
     /** The files of the window as lists find them, for these items. */
-    listFiles?: { items: MaterialItem[]; files: MaterialItemFile[] };
+    listFiles?: { items: MaterialItem[]; files: MaterialItemFile[]; byRule?: MaterialItemFile[] };
     /** The filter's list as shown: its items' keys (listItemKey) by the window's. */
     listItemKeys: Map<string, string>;
     /** A tile carried to another place of the list. */
@@ -2767,11 +2770,23 @@ export const materialsWindowMethods = uiModule({
         return list?.kind === 'media' ? DataManager.liveItemList(list) : null;
     },
 
-    /** The window's files as lists find them (made once for the items). */
+    /** The window's files as lists find them (made once for the items). A family tree file too: a rule may give it (spec 202). */
     mwListFiles(): MaterialItemFile[] {
         const w = win!;
-        if (w.listFiles?.items !== w.items) w.listFiles = { items: w.items, files: w.items.filter(i => !i.tree).map(materialItemFile) };
+        if (w.listFiles?.items !== w.items) w.listFiles = { items: w.items, files: w.items.map(materialItemFile) };
         return w.listFiles!.files;
+    },
+
+    /** The files of a list as the window has them, in the list's order: one with a rule goes by date as the window Lists has it. */
+    mwFilesOfList(list: ItemList): ShownFile<MaterialItemFile>[] {
+        const all = this.mwListFiles();
+        if (!list.custom) return shownFiles(list, all);
+        const made = win!.listFiles!;
+        made.byRule ??= all.map(({ date, ...f }) => {
+            const by = materialSortDate(date);
+            return by ? { ...f, date: by } : f;
+        });
+        return shownFiles(list, made.byRule);
     },
 
     /** Before drawing: what is known of the files goes to the lists, the filter's list as it is now; one deleted ends the filter. */
@@ -2785,7 +2800,7 @@ export const materialsWindowMethods = uiModule({
             if (w.filters.list) this.mwSetList(null);
             return;
         }
-        for (const f of shownFiles(list, this.mwListFiles())) w.listItemKeys.set(f.file.item, f.key);
+        for (const f of this.mwFilesOfList(list)) w.listItemKeys.set(f.file.item, f.key);
         w.filters.listKeys = new Set(w.listItemKeys.keys());
     },
 
@@ -2811,7 +2826,11 @@ export const materialsWindowMethods = uiModule({
         const lists = DataManager.getItemLists('media').map(l => DataManager.liveItemList(l)).sort((a, b) => a.name.localeCompare(b.name, getCurrentLanguage()));
         // The count is of the files the tree has; before the research's list is read, of the items.
         const known = w.model === 'app' || !!cachedMaterials(w.treeId)?.full;
-        const count = (l: ItemList): string => (known ? shownFiles(l, this.mwListFiles()).length : listItems(l).length).toLocaleString(getCurrentLanguage());
+        const count = (l: ItemList): string => {
+            const n = known ? this.mwFilesOfList(l).length : listItems(l).length;
+            // Neither what its rule gives nor any last content is known: never "0".
+            return !n && contentUnknown(l) ? '–' : n.toLocaleString(getCurrentLanguage());
+        };
         const row = (id: string, label: string, n = '') => `<label class="mw-check-row"><input type="radio" name="mw-list" data-pop="list" value="${esc(id)}"${(w.filters.list ?? '') === id ? ' checked' : ''}> <span class="mw-check-text" title="${esc(label)}">${esc(label)}</span>${n ? `<span class="mw-pop-n">${n}</span>` : ''}</label>`;
         return `<div class="mw-pop-section" role="radiogroup" aria-label="${esc(m.fList)}">
                 ${sheet ? `<div class="mw-pop-title">${esc(m.fList)}</div>` : ''}
@@ -2841,11 +2860,11 @@ export const materialsWindowMethods = uiModule({
         });
     },
 
-    /** The files can be put in another order here: the list's own order shown (moving makes it the manual one), outside selecting, in a tree that can be changed. */
+    /** The files can be put in another order here: the list's own order shown (moving makes it the manual one), outside selecting, in a tree that can be changed. Not those a rule gives. */
     mwCanOrder(): boolean {
         const w = win;
         const list = this.mwList();
-        return !!w && !!list && !w.sort && !w.selecting && canListItems();
+        return !!w && !!list && !itemsByRule(list) && !w.sort && !w.selecting && canListItems();
     },
 
     /** A file to another place among those shown (`to`: its index there), said to a screen reader. */

@@ -34,15 +34,19 @@ import { noteFilesChanged, toldDifferences } from '../files-told.js';
 import { convertToStrom, parseGedcom } from '../ged-parser.js';
 import { exportToGedcom } from '../ged-exporter.js';
 import { setMediaFilesSource } from '../item-list-rules-media.js';
-import { MAX_LIST_ITEMS } from '../item-lists.js';
+import { itemListBytes, MAX_LIST_BYTES, MAX_LIST_ITEMS } from '../item-lists.js';
 import { saveMaterialList, setMaterialsBackend, type MaterialList } from '../materials.js';
 import { protectForOutput, type OutputKind } from '../output-privacy.js';
 import type { PrivacyMode } from '../privacy.js';
 import { SettingsManager } from '../settings.js';
-import { setLanguage } from '../strings.js';
+import { setLanguage, strings } from '../strings.js';
 import { TreeManager } from '../tree-manager.js';
 import type { Attachment, CustomRule, HouseId, PersonId, PersonList, RuleCond, RuleGroup, StromData, TreeId, TreeMetadata } from '../types.js';
-import { countShown, itemListsMethods, itemRows, resetItemRows } from '../ui/item-lists-ui.js';
+import { countShown, itemListDetailHtml, itemListMeta, itemListsMethods, itemRows, resetItemRows, type ItemDetailState } from '../ui/item-lists-ui.js';
+import { itemListTargets } from '../ui/item-list-add.js';
+import { materialListsKey } from '../ui/material-list-add.js';
+import { itemRuleRows } from '../ui/person-list-hooks.js';
+import { buildItems } from '../slideshow-items.js';
 import { STROM_DATA_VERSION } from '../version.js';
 import { village } from './helpers/house-village-fixture.js';
 
@@ -85,7 +89,7 @@ function app(features: string[] | null | 'none') {
             return f === 'none' ? null : { treeId: T, researchId: 'rs-1', base: null, env: { features: f, linked: true, onComputer: true, bridgeUp: false }, caps: { list: !!f?.includes('material.list') } };
         },
         materialsUnsentOff() { return this.off; }, houseRowKeysNow() { return this.houseKeys; },
-        ruleBuilderFactsChanged: vi.fn(), newPersonListFactsChanged: vi.fn(), isPersonListsOpen: () => true, queuePersonListsRender: vi.fn(),
+        ruleBuilderFactsChanged: vi.fn(), newPersonListFactsChanged: vi.fn(), isPersonListsOpen: () => true, queuePersonListsRender: vi.fn(), refreshMaterialsWindow: vi.fn(),
     };
     setMediaFilesSource(data => ui.mediaFactsNow.call(ui as never, data));
     return ui;
@@ -281,6 +285,116 @@ describe('actions', () => {
         expect(DataManager.createItemList({ kind: 'media', name: 'Fotky', custom: auto(PHOTOS, false) })).toMatchObject(byRule);
         DataManager.updatePerson('lubor' as PersonId, { firstName: 'Lubomír' } as never);
         expect(DataManager.getItemList('pl-fotky')!.media).toHaveLength(kept);
+    });
+});
+
+describe('the limit of 256 KiB', () => {
+    const NAME = 'Křtinný list s velmi dlouhým názvem '.repeat(6);
+    const long = (n: number): object[] => Array.from({ length: n }, (_, i) => file(`I${i}`, { title: `${NAME}${i}`, sha: i.toString(16).padStart(64, '0') }));
+
+    it('fewer files than a list may have, too large together: the automatic one shows all and stores what fits; freezing and a fixed one are refused', async () => {
+        app(RESEARCH);
+        await saveMaterialList(T, answer(...long(1000)), { kind: 'all' });
+        expect(MAX_LIST_BYTES).toBe(256 * 1024);
+        expect(live('pl-fotky')).toHaveLength(1001);
+        expect(itemListBytes(DataManager.liveItemList(DataManager.getItemList('pl-fotky')!))).toBeGreaterThan(MAX_LIST_BYTES);
+        expect(DataManager.setItemListCustomRule('pl-fotky', auto(PHOTOS)).ok).toBe(true);
+        const list = DataManager.getItemList('pl-fotky')!;
+        expect(list.media!.length).toBeGreaterThan(300);
+        expect(list.media!.length).toBeLessThan(1001);
+        expect(itemListBytes(list)).toBeLessThanOrEqual(MAX_LIST_BYTES);
+        const before = JSON.stringify(DataManager.getItemLists());
+        for (const refused of [DataManager.freezeItemList('pl-fotky'), DataManager.createItemList({ kind: 'media', name: 'Pevný', custom: auto(PHOTOS, false) })]) {
+            expect(refused).toMatchObject({ ok: false, why: 'size', byRule: true });
+        }
+        // Cut, it is not a change to be written over and over.
+        DataManager.updatePerson('lubor' as PersonId, { firstName: 'Lubomír' } as never);
+        expect(JSON.stringify(DataManager.getItemLists())).toBe(before);
+    });
+
+    it('"Add from the rule" that would go over it adds nothing', async () => {
+        app(RESEARCH);
+        await saveMaterialList(T, answer(...long(2)), { kind: 'all' });
+        expect(DataManager.freezeItemList('pl-fotky').ok).toBe(true);
+        const before = stored('pl-fotky');
+        await saveMaterialList(T, answer(...long(1000)), { kind: 'all' });
+        expect(DataManager.fillItemList('pl-fotky')).toMatchObject({ ok: false, why: 'size', added: 0 });
+        expect(stored('pl-fotky')).toEqual(before);
+    });
+});
+
+describe('an automatic list of materials in the window Lists', () => {
+    const st: ItemDetailState = {
+        ro: false, narrow: false, nameRow: acts => acts, ruleRow: '<p>RULE</p>', ruleNote: '', editRule: '<button>EDIT</button>', menuOpen: false, sortOpen: false,
+        symOpen: false, uaOpen: false, noteDraft: null, menuRow: null, noteEdit: null, focusRow: null,
+    };
+    const get = (id: string) => DataManager.getItemList(id)!;
+    const words = (html: string): string => html.replace(/<[^>]*>/g, ' ');
+
+    it('the overview and the detail: how many, automatic, the rule; the rows only open; no manual order, by date', async () => {
+        const ui = app(RESEARCH);
+        await saveMaterialList(T, answer(file('I1', { date: '3 MAY 1924' }), file('I2', { date: '12 JAN 1890' }), file('I3', { kind: 'letter' })), { kind: 'all' });
+        const rows = itemRows(ui as never, get('pl-fotky'));
+        expect(rows.map(r => r.item?.file?.id ?? 'a1')).toEqual(['I2', 'I1', 'a1']);
+        expect(itemListMeta(get('pl-fotky'), rows)).toBe('Materiály · 3 · automatický');
+        const html = itemListDetailHtml(get('pl-fotky'), rows, st);
+        for (const word of ['Automatický seznam materiálů', strings.lists.autoInfo, 'RULE', 'role="listitem"', 'Podle data', 'Materiály v seznamu · 3']) expect(html).toContain(word);
+        expect(words(html)).toMatch(/3 {2}materiály/);
+        for (const no of ['pl-handle', 'pl-person-dots', 'class="pl-x"', 'EDIT', 'soubor']) expect(html).not.toContain(no);
+        expect(DataManager.sortItemList('pl-fotky', 'manual').ok).toBe(true);
+        expect(get('pl-fotky').sort).toBe('date');
+        const fixed = itemListDetailHtml(get('pl-pevny'), itemRows(ui as never, get('pl-pevny')), st);
+        for (const word of ['pl-handle', 'pl-person-dots', 'class="pl-x"', 'klíče u souseda', 'Materiály v seznamu · 1']) expect(fixed).toContain(word);
+        expect(itemListMeta(get('pl-pevny'), itemRows(ui as never, get('pl-pevny')))).toBe('Materiály · 1');
+    });
+
+    it('nothing matches: said, with Edit rule…; not known now: the last content, never "no material" nor 0', async () => {
+        const ui = app(RESEARCH);
+        await saveMaterialList(T, answer(file('I1')), { kind: 'all' });
+        const none = itemListDetailHtml(get('pl-dum'), itemRows(ui as never, get('pl-dum')), st);
+        expect(none).toContain('Pravidlu teď nevyhovuje žádný materiál.');
+        expect(none).toContain('EDIT');
+        ui.features = null;
+        resetItemRows();
+        const last = itemListDetailHtml(get('pl-fotky'), itemRows(ui as never, get('pl-fotky')), st);
+        expect(last).toContain(strings.lists.items.offline);
+        expect(last).toContain('Materiály v seznamu · 1');
+        const unknown = itemListDetailHtml(get('pl-dum'), itemRows(ui as never, get('pl-dum')), st);
+        expect(unknown).toContain(strings.lists.rules.unknownNow);
+        expect(unknown).not.toContain(strings.lists.items.emptyAuto.media);
+        expect(itemListMeta(get('pl-dum'), itemRows(ui as never, get('pl-dum')))).toContain('Materiály · – · automatický');
+    });
+
+    it('⋯ and "Add to list…": Freeze or Keep by the rule; only lists filled by hand are offered', () => {
+        app('none');
+        expect(itemRuleRows({} as never, get('pl-fotky')).map(r => [r.id, r.sub])).toEqual([['add-condition', undefined], ['freeze', 'Stane se pevným se současnými materiály']]);
+        expect(itemRuleRows({} as never, get('pl-pevny'))).toEqual([]);
+        expect(itemListTargets('media').lists.map(l => l.id)).toEqual(['pl-pevny']);
+        expect(DataManager.freezeItemList('pl-fotky').ok).toBe(true);
+        expect(itemRuleRows({} as never, get('pl-fotky')).map(r => r.id)).toEqual(['add-condition', 'keep-by-rule']);
+        expect(itemListTargets('media').lists.map(l => l.id).sort()).toEqual(['pl-fotky', 'pl-pevny']);
+    });
+
+    it('a family tree file: a rule may give it, freezing keeps it', async () => {
+        const ui = app(RESEARCH);
+        await saveMaterialList(T, answer(file('I1'), file('I2', { kind: undefined, tree: true, name: 'rodokmen.ged' })), { kind: 'all' });
+        const made = DataManager.createItemList({ kind: 'media', name: 'Rodokmeny', custom: auto(all(cond('mKind', { kinds: ['tree'] }))) });
+        const id = made.ok ? made.list.id : '';
+        expect(live(id)).toEqual(['I2']);
+        expect(DataManager.freezeItemList(id).ok).toBe(true);
+        expect(stored(id)).toEqual(['I2']);
+        expect(itemRows(ui as never, get(id)).map(r => r.item?.tree)).toEqual([true]);
+    });
+
+    it('the slideshow of the list and what the Materials window draws follow what the rule gives now', () => {
+        app('none');
+        const show = () => buildItems(DataManager.getData(), { kind: 'photos', scope: 'list', listId: 'pl-fotky' }, { living: 'full', livingIds: new Set(), index: DataManager.getLineageIndex() }).items.map(i => i.id);
+        expect(show()).toEqual(['a1']);
+        const key = materialListsKey();
+        expect(materialListsKey()).toBe(key);
+        const added = DataManager.addAttachment('lubor' as PersonId, { name: 'b.png', mimeType: 'image/png', dataUrl: `${PNG}#b`, sizeBytes: 8, kind: 'photo' } as never)!;
+        expect(show()).toEqual(['a1', added.id]);
+        expect(materialListsKey()).not.toBe(key);
     });
 });
 

@@ -585,7 +585,7 @@ export const personListsMethods = uiModule({
             const alert = alertOf(l);
             const on = !narrow && l.id === st.selId;
             const hot = st.menu?.kind === 'list' && st.menu.listId === l.id && st.menu.from === 'row';
-            const what = isItemList(l) ? `${t.items.kinds[l.kind]}, ${n ? fmtNum(n) : countShown(l, items ?? [])}${itemsByRule(l) ? `, ${kindWord('auto')}` : ''}` : `${kindWord(listKind(l))}, ${t.persons(n)}`;
+            const what = isItemList(l) ? `${t.items.rowMeta[l.kind](n).split(' · ')[0]}, ${n ? fmtNum(n) : countShown(l, items ?? [])}${itemsByRule(l) ? `, ${kindWord('auto')}` : ''}` : `${kindWord(listKind(l))}, ${t.persons(n)}`;
             const aria = `${name}, ${what}${alert?.on ? `, ${t.alert.kindWord}` : ''}`;
             const sym = alert?.on ? alertSymbolHtml(alert.symbol) : '';
             const dots = ro ? '' : `<button type="button" class="pl-dots${hot ? ' is-open' : ''}" data-act="menu-row" data-key="dots-${esc(l.id)}" tabindex="-1" aria-label="${esc(t.actions)}" aria-haspopup="menu" aria-expanded="${hot}">${DOTS}</button>`;

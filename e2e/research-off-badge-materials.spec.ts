@@ -72,7 +72,7 @@ test.describe('Research off: Materials', () => {
         await expect(status).toContainText('Titles and links of files in the tree can be edited and are written with the tree.');
         await expect(status).not.toContainText('not running');
         await expect(win(page).locator('.materials-start, [data-mw="start"]')).toHaveCount(0);
-        await expect(win(page).locator('.mw-summary')).toContainText('2 files');
+        await expect(win(page).locator('.mw-summary')).toContainText('2 items');
 
         // Meanwhile the research got a third file: switched on, the window reads it without being opened again.
         material.files.push(materialFile(3, { persons: ['P0001'] }));
@@ -83,7 +83,7 @@ test.describe('Research off: Materials', () => {
         await poll(page);
         await expect(mark).toHaveClass(/is-reserved/, { timeout: 15_000 });
         await expect(status).toBeHidden();
-        await expect(win(page).locator('.mw-summary')).toContainText('3 files');
+        await expect(win(page).locator('.mw-summary')).toContainText('3 items');
         await expect(win(page)).toBeVisible();
         // Opened again with the research on: no mark.
         await page.evaluate(() => (window.Strom.UI as unknown as { closeMaterials(): void }).closeMaterials());

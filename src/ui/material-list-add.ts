@@ -7,7 +7,8 @@ import { DataManager } from '../data.js';
 import { strings } from '../strings.js';
 import { isPhoneBar } from '../breakpoints.js';
 import type { MaterialItem } from '../materials.js';
-import type { ItemFile } from '../item-lists.js';
+import { listItemKey, listItems, type ItemFile } from '../item-lists.js';
+import { listIsAuto } from '../person-lists-data.js';
 import type { ListFileItem } from '../types.js';
 import { canListItems, itemListMenuEntries, itemListSheetPage, type ItemListAsk } from './item-list-add.js';
 import { openHeadMenu } from './table-view/table-headmenu.js';
@@ -59,7 +60,8 @@ export function openMaterialListMenu(ui: UIClass, anchor: HTMLElement, items: re
     openHeadMenu(anchor, '', '', entries, opts.focusBack ? { focusBack: opts.focusBack } : {});
 }
 
-/** What of the lists of files is drawn: a change of it redraws the window. */
+/** What of the lists of files is drawn: a change of it redraws the window. Of an automatic one also what its rule gives now (spec 202). */
 export function materialListsKey(): string {
-    return JSON.stringify(DataManager.getItemLists('media').map(l => [l.id, l.name, l.sort, l.updated, l.media?.length]));
+    return JSON.stringify(DataManager.getItemLists('media').map(l => [l.id, l.name, l.sort, l.updated,
+        listIsAuto(l) ? listItems(DataManager.liveItemList(l)).map(listItemKey) : l.media?.length]));
 }

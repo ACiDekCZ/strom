@@ -94,7 +94,7 @@ test.describe('Materials window: thousands of files', () => {
     async function big(page: Page): Promise<FakeMaterial> {
         const { material } = await setup(page, { files: fixture.files.map(f => ({ ...f })), batches: fixture.batches, people: fixture.people });
         await openWindow(page);
-        await expect(win(page).locator('.mw-summary')).toHaveText(`${SHOWN.length.toLocaleString('en')} files · 1 batch · ${NO_PERSON.toLocaleString('en')} without a person`);
+        await expect(win(page).locator('.mw-summary')).toHaveText(`${SHOWN.length.toLocaleString('en')} items · 1 batch · ${NO_PERSON.toLocaleString('en')} without a person`);
         return material;
     }
 
@@ -117,7 +117,7 @@ test.describe('Materials window: thousands of files', () => {
     test('"No person" and the search without diacritics filter over the remembered list', async ({ page }) => {
         await big(page);
         await win(page).locator('[data-mw="noperson"]').click();
-        await expect(win(page).locator('.mw-summary')).toHaveText(`${NO_PERSON.toLocaleString('en')} files without a person, of ${SHOWN.length.toLocaleString('en')}`);
+        await expect(win(page).locator('.mw-summary')).toHaveText(`${NO_PERSON.toLocaleString('en')} items without a person, of ${SHOWN.length.toLocaleString('en')}`);
         await expect(win(page).locator('[data-mw="noperson"]')).toHaveAttribute('aria-pressed', 'true');
         await win(page).locator('[data-mw="noperson"]').click();
         await win(page).locator('#materials-search').fill('zdaru');

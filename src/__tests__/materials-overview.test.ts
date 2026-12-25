@@ -783,10 +783,10 @@ describe('The archive window header without batches', () => {
     afterEach(() => setLanguage('en'));
     it('leaves out the batch count when there are none, in every language', () => {
         const cases: [Parameters<typeof setLanguage>[0], string, string][] = [
-            ['en', '3 files · 1 without a person', '3 files · 2 batches · 1 without a person'],
-            ['cs', '3 soubory · 1 bez osoby', '3 soubory · 2 dávky · 1 bez osoby'],
-            ['de', '3 Dateien · 1 ohne Person', '3 Dateien · 2 Stapel · 1 ohne Person'],
-            ['pl', '3 pliki · 1 bez osoby', '3 pliki · 2 partie · 1 bez osoby'],
+            ['en', '3 items · 1 without a person', '3 items · 2 batches · 1 without a person'],
+            ['cs', '3 materiály · 1 bez osoby', '3 materiály · 2 dávky · 1 bez osoby'],
+            ['de', '3 Materialien · 1 ohne Person', '3 Materialien · 2 Stapel · 1 ohne Person'],
+            ['pl', '3 materiały · 1 bez osoby', '3 materiały · 2 partie · 1 bez osoby'],
         ];
         for (const [lang, none, two] of cases) {
             setLanguage(lang);

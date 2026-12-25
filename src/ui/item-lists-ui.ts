@@ -179,7 +179,7 @@ function rowsOf(ui: UIClass, list: ItemList): ItemRow[] {
 }
 
 /** Whether what an automatic list holds is not known now (the research has not said it): the last content is shown. */
-const contentUnknown = (list: ItemList): boolean => !!list.custom?.auto && !itemRuleKnown(DataManager.getLineageIndex(), list.custom);
+export const contentUnknown = (list: ItemList): boolean => !!list.custom?.auto && !itemRuleKnown(DataManager.getLineageIndex(), list.custom);
 
 /** "–" where neither what the rule gives nor any last content is known: never "0". */
 export const countShown = (list: ItemList, rows: readonly ItemRow[]): number | '–' => (!rows.length && contentUnknown(list) ? '–' : rows.length);
@@ -368,6 +368,8 @@ export const itemListsMethods = uiModule({
         factsMissed = false;
         resetItemRows();
         if (this.isPersonListsOpen()) this.queuePersonListsRender();
+        // The Materials window's filter by such a list (it draws only when what the lists hold changed).
+        this.refreshMaterialsWindow();
     },
 
     /** The previews the research has, asked for as their rows come into view. */

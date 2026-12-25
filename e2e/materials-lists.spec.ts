@@ -106,7 +106,7 @@ test.describe('Lists of files in Materials', () => {
         await pop.locator('.mw-check-row', { hasText: 'Svatby' }).click();
         await expect(tiles(page)).toHaveCount(3);
         expect(await names(page)).toEqual(['Foto drei', 'Foto ein', 'Foto fuenf']);
-        await expect(win(page).locator('.mw-summary')).toHaveText('3 files in the list Svatby · 0 without a person');
+        await expect(win(page).locator('.mw-summary')).toHaveText('3 items in the list Svatby · 0 without a person');
         await expect(win(page).locator('.mw-canvas .mw-group')).toHaveCount(0);
         const group = win(page).locator('.mw-seg-group button');
         for (const b of await group.all()) {
