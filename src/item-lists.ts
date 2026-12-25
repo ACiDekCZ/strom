@@ -10,7 +10,7 @@
  */
 
 import type { Attachment, HouseId, ItemListSort, ListFileItem, ListHouseItem, PersonListAlert, StromData } from './types.js';
-import { ALERT_PERSON_NOTE_MAX, cleanNote, clipGraphemes, sanitizePersonListAlert } from './person-lists-data.js';
+import { ALERT_PERSON_NOTE_MAX, cleanNote, clipGraphemes, listIsAuto, sanitizePersonListAlert } from './person-lists-data.js';
 import { collectHouses, houseGroups, houseIdsOf, houseMovesOf, houseTitle, rowOfOldKey, type HouseKeyRow, type TreeHouse } from './houses.js';
 import { FILE_KEYS, type ItemList, type ItemListKind } from './list-kinds.js';
 import { compareHouses } from './places.js';
@@ -455,11 +455,13 @@ export function withItemNote(list: ItemList, keys: readonly string[], text: stri
 }
 
 /**
- * The list for a part of the tree (a subtree): its houses and files only, null when none is left. A house is the
+ * The list for a part of the tree (a subtree): its houses and files only, null when none is left
+ * (an automatic list stays, its rule works on what the part has; `keepEmpty`: a rule leads to the list). A house is the
  * part's when a fact of it (or of one joined to it) is there, a file when an attachment of the part is it; `shaOf`:
  * the hash of a working copy, asked only for the attachments whose original is not known, when the list has a file not found without it.
  */
-export function itemListWithin(whole: StromData, part: StromData, list: ItemList, shaOf: (dataUrl: string) => string | undefined): ItemList | null {
+export function itemListWithin(whole: StromData, part: StromData, list: ItemList, shaOf: (dataUrl: string) => string | undefined, keepEmpty = false): ItemList | null {
+    const stays = keepEmpty || listIsAuto(list);
     if (list.kind === 'houses') {
         const here = houseIdsOf(part);
         const groups = houseGroups(whole);
@@ -473,7 +475,7 @@ export function itemListWithin(whole: StromData, part: StromData, list: ItemList
             const id = here.has(h.house) ? h.house : root && joined.get(root);
             return id ? [{ ...h, house: id }] : [];
         }));
-        return houses.length ? structuredClone(withListItems(list, houses)) : null;
+        return houses.length || stays ? structuredClone(withListItems(list, houses)) : null;
     }
     const files = Object.values(part.media ?? {}).map((a): ItemFile => {
         const sha = a.original?.sha256?.toLowerCase();
@@ -489,5 +491,5 @@ export function itemListWithin(whole: StromData, part: StromData, list: ItemList
         }
     }
     const media = items.filter(m => !!find(m) || (!!m.sha && works.has(m.sha)));
-    return media.length ? structuredClone(withListItems(list, media)) : null;
+    return media.length || stays ? structuredClone(withListItems(list, media)) : null;
 }

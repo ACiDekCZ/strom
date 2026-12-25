@@ -901,6 +901,30 @@ export function ruleListRefs(node: RuleNode): string[] {
     return id ? [id] : [];
 }
 
+/** The lists the rule leads to, also through the rules of others, each once (a loop ends); the missing ones are left out. */
+export function linkedLists(lists: readonly PersonList[], root: RuleNode): PersonList[] {
+    const byId = new Map(lists.map(l => [l.id, l]));
+    const out = new Map<string, PersonList>();
+    const walk = (node: RuleNode): void => {
+        for (const id of ruleListRefs(node)) {
+            const l = byId.get(id);
+            if (!l || out.has(id)) continue;
+            out.set(id, l);
+            if (l.custom) walk(l.custom.root);
+        }
+    };
+    walk(root);
+    return [...out.values()];
+}
+
+/** The linked lists as a cache key: their rules, and what the fixed ones hold (an automatic one follows from its rule and the tree). */
+export function linkedListsKey(data: StromData, root: RuleNode): string {
+    if (!ruleListRefs(root).length) return '';
+    return JSON.stringify(linkedLists(data.personLists ?? [], root)
+        .map(l => [l.id, l.updated, l.custom ?? l.rule ?? null,
+            ...(l.custom?.auto ? [] : [l.personIds ?? null, l.houses?.map(h => h.house) ?? null, l.media ?? null])]));
+}
+
 /** The lists whose custom rule leads to the list `listId` (§11: asked before it is deleted); `lists` of every kind. */
 export function listUsedBy(lists: readonly PersonList[], listId: string): PersonList[] {
     return lists.filter(l => l.id !== listId && !!l.custom && ruleListRefs(l.custom.root).includes(listId));

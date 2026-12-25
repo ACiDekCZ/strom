@@ -16,7 +16,6 @@ import { AuditLogManager } from './audit-log.js';
 import { applyContentOptions, applyPrivatePictures, ContentOptions, PrivacyMode } from './privacy.js';
 import type { BaselineDetails } from './share-baselines.js';
 import { protectForOutput } from './output-privacy.js';
-import { dropItemLists } from './list-kinds.js';
 import { safeFileName } from './filenames.js';
 import { DataManager, storedTreeWithRefs } from './data.js';
 import { expandedData, poolRefSnapshot } from './image-expand.js';
@@ -334,13 +333,12 @@ class AppExporterClass {
                 getUI().showAlert(strings.export.failed, 'error');
                 return;
             }
+            // A saved file carries no lists of houses and files (spec 191 P3); a backup (JSON) does.
             let data = protectForOutput(rawData, privacyMode, share?.shared ? 'share' : 'html',
-                share?.keepFull?.length ? { keepFull: new Set(share.keepFull) } : {});
+                { withoutItemLists: true, ...(share?.keepFull?.length ? { keepFull: new Set(share.keepFull) } : {}) });
             data = applyContentOptions(data, shareContent(content, share?.photos));
             // Who gets the file has no research: no mark of an image held in it (B094).
             if (share?.shared) applyOutputImages(data);
-            // A saved file carries no lists of houses and files (spec 191 P3); a backup (JSON) does.
-            dropItemLists(data);
             if (share?.privatePictures === false) applyPrivatePictures(data, false);
             // Smaller photos after the protection (a protected photo is never shrunk), before the file and its baseline.
             if (share?.photos) data = await shrinkMediaForShare(data, share.photos);
@@ -424,9 +422,8 @@ class AppExporterClass {
             for (const tree of trees) {
                 const data = await storedTreeWithRefs(tree.id);
                 if (data) {
-                    let treeExport = protectForOutput(data, privacyMode, 'html');
+                    let treeExport = protectForOutput(data, privacyMode, 'html', { withoutItemLists: true });
                     treeExport = applyContentOptions(treeExport, content);
-                    dropItemLists(treeExport);
                     allTreesData[tree.id] = {
                         name: tree.name,
                         data: treeExport,
@@ -439,10 +436,9 @@ class AppExporterClass {
             // Use active tree as the primary embedded data
             const activeTreeId = TreeManager.getActiveTreeId();
             const rawActiveData = activeTreeId ? await storedTreeWithRefs(activeTreeId) : null;
-            let activeData = rawActiveData ? protectForOutput(rawActiveData, privacyMode, 'html') : null;
+            let activeData = rawActiveData ? protectForOutput(rawActiveData, privacyMode, 'html', { withoutItemLists: true }) : null;
             if (activeData) {
                 activeData = applyContentOptions(activeData, content);
-                dropItemLists(activeData);
             }
             const activeTreeMeta = activeTreeId ? TreeManager.getTreeMetadata(activeTreeId) : null;
 
@@ -520,10 +516,10 @@ class AppExporterClass {
 
             // Prepare data for embedding (privacy filter, then optional encryption: sealed whole);
             // the pooled images stay references until the file is written.
-            let filteredData = protectForOutput(focusedData, privacyMode, share?.shared ? 'share' : 'html', share?.whole ? { whole: share.whole } : {});
+            let filteredData = protectForOutput(focusedData, privacyMode, share?.shared ? 'share' : 'html',
+                { withoutItemLists: true, ...(share?.whole ? { whole: share.whole } : {}) });
             filteredData = applyContentOptions(filteredData, shareContent(content, share?.photos));
             if (share?.shared) applyOutputImages(filteredData);
-            dropItemLists(filteredData);
             if (share?.privatePictures === false) applyPrivatePictures(filteredData, false);
             if (share?.photos) filteredData = await shrinkMediaForShare(filteredData, share.photos);
             let embedDataContent: StromData | EncryptedData = filteredData;

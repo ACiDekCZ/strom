@@ -23,6 +23,7 @@ import { subsetForSubtree } from './person-lists-data.js';
 import { housesFor } from './houses.js';
 import { workingCopySha } from './ged-lists.js';
 import { itemListWithin } from './item-lists.js';
+import { ruleListRefs } from './person-list-rules.js';
 import { isItemList } from './list-kinds.js';
 
 /**
@@ -202,9 +203,11 @@ export function extractSubtree(data: StromData, seedIds: ReadonlySet<PersonId>, 
     if (houses) result.houses = houses;
     // Lists of people (spec 084 §7): a fixed list keeps the people who came
     // along (none = no list); an automatic one works on what the part has. A
-    // list of houses or files keeps those of the part (spec 191).
+    // list of houses or files keeps those of the part (spec 191), an empty one
+    // a rule leads to stays too: no rule loses its list (spec 202).
+    const led = new Set((data.personLists ?? []).flatMap(l => (l.custom?.root ? ruleListRefs(l.custom.root) : [])));
     const lists = subsetForSubtree(data.personLists, new Set(Object.keys(persons)),
-        l => (isItemList(l) ? itemListWithin(data, result, l, workingCopySha) : null));
+        l => (isItemList(l) ? itemListWithin(data, result, l, workingCopySha, led.has(l.id)) : null));
     if (lists) result.personLists = lists;
     return result;
 }

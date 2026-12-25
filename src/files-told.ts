@@ -76,10 +76,10 @@ function item(o: { updated?: string }): Value {
     return text(JSON.stringify(rest));
 }
 
-/** A list kept up to date by its rule is the rule: its people now (added in the last 24 hours…) change by themselves (1223). */
+/** A list kept up to date by its rule is the rule: its people (houses, files) now (added in the last 24 hours…) change by themselves (1223). */
 function listItem(l: PersonList): Value {
     if (!l.custom?.auto) return item(l);
-    const { personIds: _now, dynamic: _dynamic, ...rule } = l;
+    const { personIds: _now, houses: _houses, media: _media, dynamic: _dynamic, ...rule } = l;
     return { ...item(rule)!, was: item(l)!.token };
 }
 

@@ -113,7 +113,7 @@ import { addPlaceAlias, sanitizePlaceAliases } from './place-groups.js';
 import { sanitizeTableViews } from './table-views-data.js';
 import { sanitizeDeletedMarks, withDeletedMark, workingCopySha } from './ged-lists.js';
 import { AUTO_ITEM_SORT, isItemList, type ItemList, type ItemListKind } from './list-kinds.js';
-import { liveItemList, withItemFrozen, withItemKeptByRule, withItemRuleFilled, withItemSnapshot, withRuleSet } from './item-list-rules.js';
+import { itemRuleKnown, liveItemList, withItemFrozen, withItemKeptByRule, withItemRuleFilled, withItemSnapshot, withRuleSet } from './item-list-rules.js';
 import {
     ITEM_SORTS, itemListAlert, itemListOver, listItems, listsWithHousesMoved, listsWithFilesMoved, refreshedFiles, refreshedHouses, withItemNote, withItemsAdded, withItemsOrdered,
     withItemsRemoved, withListItems, type ItemFile, type ListItem,
@@ -261,7 +261,16 @@ export function personCitationField(fact?: CitedFact | null): PersonCitationFiel
 }
 
 /** A change of a list of houses or files (spec 191): the list as stored, or why it was not (over a limit, no free name…). */
-export type ItemListResult = { ok: true; list: ItemList } | { ok: false; why: 'locked' | 'missing' | 'name' | 'count' | 'size' | 'rule' | 'offline' };
+export type ItemListResult = { ok: true; list: ItemList } | {
+    ok: false; why: 'locked' | 'missing' | 'name' | 'count' | 'size' | 'rule' | 'offline';
+    /** With 'count' or 'size': it is the rule that gives more than a fixed list may hold. */
+    byRule?: true;
+};
+
+/** A refusal for the size of what a rule gave, marked so (nothing was added by hand). */
+function overByRule(result: ItemListResult): ItemListResult {
+    return !result.ok && (result.why === 'count' || result.why === 'size') ? { ...result, byRule: true } : result;
+}
 
 /**
  * The undo toast of one mutation when it says more than the history's entry
@@ -3297,7 +3306,9 @@ class DataManagerClass {
         if (custom) {
             const index = this.getLineageIndex();
             const list = withRuleSet(index, { ...empty, sort: AUTO_ITEM_SORT[input.kind] as string as PersonListSort }, custom);
-            return this.storeItemList(custom.auto ? list : withItemRuleFilled(index, list)?.list ?? list, strings.lists.undo.create(name), toast?.(name));
+            const filled = custom.auto ? { list } : withItemRuleFilled(index, list);
+            if (!filled) return { ok: false, why: 'offline' };
+            return overByRule(this.storeItemList(filled.list, strings.lists.undo.create(name), toast?.(name)));
         }
         return this.storeItemList(withItemsAdded(this.data, empty, input.items ?? []).list, strings.lists.undo.create(name), toast?.(name));
     }
@@ -3307,12 +3318,20 @@ class DataManagerClass {
         const list = this.getItemList(id);
         const custom = list && this.itemListRule(list.kind, input, id);
         if (list && !custom) return { ok: false, why: 'rule' };
-        return this.changeItemList(id, l => withRuleSet(this.getLineageIndex(), l, custom!));
+        if (list && !custom!.auto && !this.itemContentKnown(list)) return { ok: false, why: 'offline' };
+        return overByRule(this.changeItemList(id, l => withRuleSet(this.getLineageIndex(), l, custom!)));
     }
 
-    /** "Freeze": fixed with what it has now (toast with Undo). */
+    /** Whether what the list holds now is known: the stored content of an automatic one may be older or cut to the limit. */
+    private itemContentKnown(list: ItemList): boolean {
+        return !list.custom?.auto || itemRuleKnown(this.getLineageIndex(), list.custom);
+    }
+
+    /** "Freeze": fixed with what it has now (toast with Undo); refused when that is not known or does not fit whole. */
     freezeItemList(id: string): ItemListResult {
-        return this.changeItemList(id, l => withItemFrozen(this.getLineageIndex(), l), () => strings.lists.toast.frozen);
+        const list = this.getItemList(id);
+        if (list && !this.itemContentKnown(list)) return { ok: false, why: 'offline' };
+        return overByRule(this.changeItemList(id, l => withItemFrozen(this.getLineageIndex(), l), () => strings.lists.toast.frozen));
     }
 
     /** "Keep by the rule": a fixed list with a rule automatic again (toast with Undo). */
@@ -3326,7 +3345,7 @@ class DataManagerClass {
         const filled = list && withItemRuleFilled(this.getLineageIndex(), list);
         if (filled === null) return { ok: false, why: 'offline', added: 0 };
         const added = filled?.added ?? 0;
-        const result = this.changeItemList(id, l => (added ? filled!.list : l), l => strings.lists.items.filled[l.kind](added));
+        const result = overByRule(this.changeItemList(id, l => (added ? filled!.list : l), l => strings.lists.items.filled[l.kind](added)));
         return { ...result, added: result.ok ? added : 0 };
     }
 

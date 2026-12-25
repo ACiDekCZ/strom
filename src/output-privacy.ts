@@ -5,6 +5,9 @@
  * by a row of it (with the reason), never by code of their own.
  *
  * The steps, in order:
+ * 0. a list of people whose rule leads to a list of houses or files goes out
+ *    fixed, without its rule, wherever those lists do not go (withListsPinned,
+ *    spec 202 K3.3);
  * 1. the living as the mode shows them (applyLivingPrivacy): the deceased keep
  *    their sources and attachments (spec 151 K1.4), a share never carries a
  *    house's location hidden by hand (spec 145 T10);
@@ -35,6 +38,7 @@ import {
 import { livingNames, protectResearchRefs, type CutOutside } from './gift-research-trace.js';
 import { protectTexts } from './living-texts.js';
 import { dropItemLists } from './list-kinds.js';
+import { withListsPinned } from './lists-out.js';
 import { withoutAgentWork } from './person-lists-data.js';
 
 /** An output that leaves the tree. */
@@ -130,6 +134,8 @@ export interface ProtectOptions {
      * protected stay ids; the protected stay protected.
      */
     keepFull?: ReadonlySet<PersonId>;
+    /** The app's own saved file: no lists of houses and files under full data either (spec 191 P3). */
+    withoutItemLists?: boolean;
 }
 
 /** The people `data` holds for living (K1.1), judged on the data before any protection. */
@@ -224,9 +230,13 @@ export function protectForOutput(data: StromData, mode: PrivacyMode, kind: Outpu
         ? new Set([...(judged ?? livingIdsOf(data, year))].filter(id => !keepFull.has(id as PersonId)))
         : judged ?? livingIdsOf(data, year));
 
+    // 0. A list of people whose rule leads to a list that does not go out is fixed with its people now (spec 202 K3.3),
+    // worked out on the whole data; from then on it is a list as any other.
+    const itemLists = ITEM_LISTS_OUT.has(kind) && mode === 'full' && !opts.withoutItemLists;
+    const source = itemLists ? data : withListsPinned(data);
     // 1. The living as the mode shows them; the deceased whole with their sources.
     // "Living person" in the output's language (`lang`), not the app's: a book, a gift's package (spec 166 C32).
-    let out = applyLivingPrivacy(data, applied, year, {
+    let out = applyLivingPrivacy(source, applied, year, {
         keepDeceasedSources: true, livingLabel: S.privacy.livingPerson,
         ...(steps.shared ? { shared: true } : {}),
         ...(steps.omit === 'blank' && mode === 'omit' ? { omitAsBlank: true } : {}),
@@ -260,7 +270,7 @@ export function protectForOutput(data: StromData, mode: PrivacyMode, kind: Outpu
     // 2c. A gift, a share and an output protecting the living carry a list as a finished fixed one: no brief, no
     // proposed people (spec 190 N2); the backup and an unprotected file of the tree keep both.
     if (AGENT_WORK_OUT.has(kind) || applied !== 'full') dropListAgentWork(out);
-    if (!ITEM_LISTS_OUT.has(kind) || mode !== 'full') dropItemLists(out);
+    if (!itemLists) dropItemLists(out);
     // 3. The research's texts.
     if (steps.researchRefs === 'always' || (steps.researchRefs === 'protected' && mode !== 'full')) {
         out = protectResearchRefs(out, data, S.giftTree.trace.omitted, outside);

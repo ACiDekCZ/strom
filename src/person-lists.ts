@@ -29,7 +29,7 @@ import { filterRows, sortRows, type FilterItem, type TableFilter } from './ui/ta
 import { isPeopleList } from './list-kinds.js';
 import { ADDED30_DAYS, addedTime, cleanListRequestText, listIsAuto, personListsOf } from './person-lists-data.js';
 import { houseFactsOf } from './item-list-rules.js';
-import { customLabel, customPersonIds, customToRule, type FilterWords } from './person-list-rules.js';
+import { customLabel, customPersonIds, customToRule, linkedListsKey, type FilterWords } from './person-list-rules.js';
 
 export * from './person-lists-data.js';
 
@@ -356,8 +356,9 @@ function signature(data: StromData, list: PersonList, env: ListEnv): string {
     const table = (list.rule?.kind === 'tableFilter' && auto) || dep?.table ? `${env.homeId ?? ''}|${env.lang ?? getCurrentLanguage()}` : '';
     // A list it leads to may ask what the research knows of the houses (spec 202).
     const facts = dep?.table ? houseFactsOf(data)?.key ?? '' : '';
+    const linked = list.custom && auto ? linkedListsKey(data, list.custom.root) : '';
     const lang = list.sort === 'name' ? env.lang ?? getCurrentLanguage() : '';
-    return JSON.stringify([list.id, list.updated, list.sort, auto, list.rule ?? null, list.custom ?? null, list.personIds ?? null, day, table, lang, facts]);
+    return JSON.stringify([list.id, list.updated, list.sort, auto, list.rule ?? null, list.custom ?? null, list.personIds ?? null, day, table, lang, facts, linked]);
 }
 
 /**

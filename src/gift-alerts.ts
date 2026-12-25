@@ -17,6 +17,7 @@ import { startupPerson } from './default-person.js';
 import { peopleListsOf } from './list-kinds.js';
 import { listIsAuto } from './person-lists-data.js';
 import { listDisplayName, listPersonIds } from './person-lists.js';
+import { listNameOut } from './lists-out.js';
 import { livingNames, type CutOutside } from './gift-research-trace.js';
 import { findRelationship } from './kinship.js';
 import { shownName } from './person-name.js';
@@ -154,7 +155,8 @@ export function planGiftAlerts(
             const { note: _note, ...rest } = alert;
             next.alert = { ...rest, ...(alert.note && !noteHidden ? { note: alert.note } : {}), on: true, gift: true, where: { card: true, table: false } };
             // The name it shows (an automatic list's may come from its rule).
-            next.name = listDisplayName(l) || l.name;
+            // without the name of a list of houses or files, which does not go along (spec 202 K3.3).
+            next.name = listNameOut(l, whole.personLists ?? []);
             list = next;
         }
         out.push({

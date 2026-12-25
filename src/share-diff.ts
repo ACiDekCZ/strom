@@ -39,6 +39,7 @@ import { PRIVACY_ORDER, livingPersonIds, protectedHouseIds, type PrivacyMode } f
 import { peopleListsOf } from './list-kinds.js';
 import { collectHouses, houseNamedTitle, houseOfId, houseTitle, type TreeHouse } from './houses.js';
 import { protectForOutput } from './output-privacy.js';
+import { withPinnedRulesKept } from './lists-out.js';
 import { keepNamedTexts, keepUntouchedTexts } from './living-texts.js';
 import { shownNameOrEmpty } from './person-name.js';
 import { sameImageSync, sameWithImages } from './image-equal.js';
@@ -909,7 +910,8 @@ export function applyPacketOntoData(current: StromData, packet: ChangePacket, ba
     }
     if (packet.personLists) {
         const byId = applyThreeWay(listsById(out.personLists), packet.personLists, base?.personLists ? listsById(base.personLists) : undefined);
-        const lists = listsOf(out.personLists, byId, packet.personLists.added);
+        // A list that went out without its rule keeps the rule it has here (spec 202 K3.3).
+        const lists = listsOf(out.personLists, withPinnedRulesKept(out.personLists, byId), packet.personLists.added);
         if (lists) out.personLists = lists; else delete out.personLists;
     }
 

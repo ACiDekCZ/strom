@@ -38,11 +38,14 @@ export function itemListTargets(kind: ItemListKind): { lists: ItemList[]; more: 
 }
 
 /** Says why a change was refused; true when it was. */
-export function sayItemListRefused(ui: UIClass, list: ItemList | null, result: { ok: boolean; why?: string }): boolean {
+export function sayItemListRefused(ui: UIClass, list: ItemList | null, result: { ok: boolean; why?: string; byRule?: true }): boolean {
     if (result.ok) return false;
     const t = strings.lists.items;
-    if (result.why === 'count') ui.showToast(t.full(Math.max(0, MAX_LIST_ITEMS - (list ? listItems(list).length : 0))));
+    if (result.byRule) ui.showToast(t.ruleTooMany(MAX_LIST_ITEMS));
+    else if (result.why === 'count') ui.showToast(t.full(Math.max(0, MAX_LIST_ITEMS - (list ? listItems(list).length : 0))));
     else if (result.why === 'size') ui.showToast(t.tooLarge);
+    else if (result.why === 'rule') ui.showToast(t.ruleRefused);
+    else if (result.why === 'offline') ui.showToast(t.ruleOffline);
     return true;
 }
 

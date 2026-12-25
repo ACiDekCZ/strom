@@ -23,7 +23,7 @@ import { strings } from './strings.js';
 import { isHouseCondName, listIsAuto } from './person-lists-data.js';
 import { researchLinesOfIndex, ruleCacheOf, type ListEnv } from './person-lists.js';
 import {
-    NEAR_MAX_KM, combineGroup, condMissing, condSet, countRule, gone, haversineKm, houseKeysNear, housesOf, placeInTree, ruleHouseOf, ruleLabel,
+    NEAR_MAX_KM, combineGroup, condMissing, condSet, countRule, gone, haversineKm, houseKeysNear, housesOf, linkedListsKey, placeInTree, ruleHouseOf, ruleLabel,
     yearsAreGiven, yearsAreRight, yearsText, type EvalState, type MissingRef, type RuleCounts, type RuleNeed,
 } from './person-list-rules.js';
 
@@ -276,7 +276,7 @@ export function liveItemList(index: LineageIndex, list: ItemList, env: ListEnv =
     if (list.kind !== 'houses' || !list.custom?.auto || !itemRuleKnown(index, list.custom)) return list;
     const { ruleData } = ruleCacheOf(index);
     // A rule may lead through lists that depend on the day, the home person or the research: the key names them all.
-    const key = `itemList:${JSON.stringify([list.id, list.custom, houseFactsOf(index.data)?.key ?? '', Math.floor((env.now ?? Date.now()) / 60_000), env.homeId ?? '', env.lang ?? ''])}`;
+    const key = `itemList:${JSON.stringify([list.id, list.custom, houseFactsOf(index.data)?.key ?? '', Math.floor((env.now ?? Date.now()) / 60_000), env.homeId ?? '', env.lang ?? '', linkedListsKey(index.data, list.custom.root)])}`;
     let houses = ruleData.get(key) as ListHouseItem[] | undefined;
     if (!houses) ruleData.set(key, houses = itemRuleItems(index, list.custom, env, list.id, list.houses));
     return { ...list, houses };
