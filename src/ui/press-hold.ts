@@ -7,10 +7,94 @@
  * after PRESS_HOLD_MAX_MS at the latest, so a long press or a drag never stops the drawing for good. A key that
  * activates a button (Space clicks only at its keyup; Enter at its keydown) is a press too: from its keydown on a
  * button inside the part to its keyup, so a Space on "Work on the queue…" is not lost to a redraw either.
+ *
+ * A scroll under way (the wheel, a finger and its momentum, the scrollbar held, the keys) holds the redraw of the
+ * part it moves the same way: the scrolled element replaced or scrolled by the redraw would stop it. The redraw
+ * runs once the part stands still; the user's scroll alone counts, never one the app makes.
  */
 
 /** The longest a redraw waits for a press to end. */
 export const PRESS_HOLD_MAX_MS = 1500;
+
+/** A scroll is over once nothing moved for this long. */
+export const SCROLL_STILL_MS = 120;
+/** A finger or the scrollbar held without moving holds a redraw no longer than this. */
+export const SCROLL_HOLD_STILL_MAX_MS = 10_000;
+/** A scroll this soon after a key is the key's. */
+const KEY_SCROLL_MS = 200;
+
+let scrolling: { target: Node; at: number; down: boolean } | null = null;
+let scrollKeyAt = -KEY_SCROLL_MS;
+const heldScroll = new Map<Element, () => void>();
+let still: ReturnType<typeof setTimeout> | null = null;
+
+function scrollLeft(): number {
+    if (!scrolling) return 0;
+    return (scrolling.down ? SCROLL_HOLD_STILL_MAX_MS : SCROLL_STILL_MS) - (performance.now() - scrolling.at);
+}
+
+function waitStill(): void {
+    if (still) return;
+    still = setTimeout(() => {
+        still = null;
+        if (scrollLeft() > 0) {
+            waitStill();
+            return;
+        }
+        scrolling = null;
+        const runs = [...heldScroll.values()];
+        heldScroll.clear();
+        for (const run of runs) run();
+    }, SCROLL_STILL_MS);
+}
+
+/** Whether the redraw of `part` waits for the user's scroll inside it to end; then `redraw` runs once (the later one of two). */
+export function holdRedrawWhileScrolled(part: Element | null, redraw: () => void): boolean {
+    install();
+    if (!part || !scrolling || scrollLeft() <= 0 || !part.contains(scrolling.target)) return false;
+    heldScroll.set(part, redraw);
+    waitStill();
+    return true;
+}
+
+/** Pressed on the scrollbar of the element (outside its content). */
+function onScrollbar(e: PointerEvent): boolean {
+    const t = e.target;
+    if (!(t instanceof HTMLElement) || t.clientWidth === 0) return false;
+    const r = t.getBoundingClientRect();
+    return (t.scrollHeight > t.clientHeight && e.clientX >= r.left + t.clientLeft + t.clientWidth && e.clientX < r.right)
+        || (t.scrollWidth > t.clientWidth && e.clientY >= r.top + t.clientTop + t.clientHeight && e.clientY < r.bottom);
+}
+
+function installScroll(): void {
+    const passive = { capture: true, passive: true } as const;
+    const by = (target: EventTarget | null, down: boolean): void => {
+        if (target instanceof Node) scrolling = { target, at: performance.now(), down };
+    };
+    const up = (): void => { if (scrolling?.down) scrolling = { ...scrolling, down: false, at: performance.now() }; };
+    document.addEventListener('wheel', (e) => { if (!e.ctrlKey) by(e.target, false); }, passive);
+    document.addEventListener('touchmove', (e) => by(e.target, true), passive);
+    document.addEventListener('touchend', up, passive);
+    document.addEventListener('touchcancel', up, passive);
+    document.addEventListener('pointerdown', (e) => {
+        // A press stops the scroll; on the scrollbar it is one.
+        if (e.pointerType !== 'touch') scrolling = null;
+        if (onScrollbar(e)) by(e.target, true);
+    }, passive);
+    document.addEventListener('pointerup', up, passive);
+    document.addEventListener('mousemove', (e) => { if (e.buttons === 0) up(); }, passive);
+    // What a click or a key does is drawn at once.
+    document.addEventListener('click', () => { scrolling = null; }, passive);
+    document.addEventListener('keydown', () => {
+        scrolling = null;
+        scrollKeyAt = performance.now();
+    }, passive);
+    document.addEventListener('scroll', (e) => {
+        if (scrolling) scrolling.at = performance.now();
+        else if (performance.now() - scrollKeyAt < KEY_SCROLL_MS) by(e.target, false);
+    }, passive);
+    window.addEventListener('blur', up);
+}
 
 let pressed: { target: Node; at: number; key: string | null } | null = null;
 const held = new Map<Element, () => void>();
@@ -40,6 +124,7 @@ function release(): void {
 function install(): void {
     if (installed || typeof document === 'undefined' || typeof window === 'undefined') return;
     installed = true;
+    installScroll();
     document.addEventListener('pointerdown', (e) => {
         pressed = e.target instanceof Node ? { target: e.target, at: Date.now(), key: null } : null;
     }, true);
@@ -63,7 +148,7 @@ function install(): void {
  * the limit). Two redraws held for one part run once, the later one.
  */
 export function holdRedrawWhilePressed(part: Element | null, redraw: () => void): boolean {
-    install();
+    if (holdRedrawWhileScrolled(part, redraw)) return true;
     if (!part || !pressed || !part.contains(pressed.target)) return false;
     const left = PRESS_HOLD_MAX_MS - (Date.now() - pressed.at);
     if (left <= 0) return false;

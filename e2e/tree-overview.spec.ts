@@ -793,27 +793,36 @@ test.describe('tree overview: ask the family, certainty, the Data quality shortc
         await split.evaluate(el => (el as HTMLElement).focus({ preventScroll: true }));
         const key = await split.getAttribute('data-key');
         expect(key).toBeTruthy();
-        await scroller.evaluate(el => { el.scrollTop = 300; });
-        const top = await scroller.evaluate(el => el.scrollTop);
-        expect(top).toBeGreaterThan(0);
+        // What is read stays where it is on the screen, whatever changes above it (1225): this row, right under the sticky head.
+        const row = section(dialog, 'quality').locator('.tov-comp-row[data-field="birthPlace"]');
+        await row.evaluate((el) => {
+            const box = el.closest('.tov-scroll')!;
+            const head = box.querySelector('.tov-head')!.getBoundingClientRect();
+            box.scrollTop += el.getBoundingClientRect().top - Math.max(head.bottom, box.getBoundingClientRect().top) - 4;
+        });
+        const at = (): Promise<number> => row.evaluate(el => el.getBoundingClientRect().top);
+        const top = await at();
         // Two edits close together: one refresh.
         await page.evaluate(() => {
             const D = window.Strom.DataManager;
             D.updatePerson('m' as never, { birthPlace: 'Ystad' });
             D.createPerson({ firstName: 'Lena', lastName: 'Lindqvist', gender: 'female' } as never);
             D.updatePerson('r' as never, { firstName: 'Anton' });
+            // Both errors go, and their card in Where to focus with them.
+            D.updatePerson('fm' as never, { deathDate: '1960' });
         });
         await expect(dialog.locator('.tov-nums')).toContainText('9 people');
         await expect(dialog.locator('.tov-root-btn')).toHaveText(/Anton Lindqvist/);
         await expect(birthPlace).toHaveText('11%');
         await expect(section(dialog, 'quality').locator('.tov-sec-head')).toHaveAttribute('aria-expanded', 'true');
-        expect(await scroller.evaluate(el => el.scrollTop)).toBe(top);
+        expect(Math.abs(await at() - top)).toBeLessThanOrEqual(1);
         expect(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.key)).toBe(key);
         // Undo comes back the same way.
-        await page.evaluate(() => { const D = window.Strom.DataManager; D.undo(); D.undo(); D.undo(); });
+        await page.evaluate(() => { const D = window.Strom.DataManager; D.undo(); D.undo(); D.undo(); D.undo(); });
         await expect(dialog.locator('.tov-nums')).toContainText('8 people');
         await expect(birthPlace).toHaveText('0%');
         await expect(dialog.locator('.tov-root-btn')).toHaveText(/Anders Lindqvist/);
+        expect(Math.abs(await at() - top)).toBeLessThanOrEqual(1);
     });
 
     test('Certainty of research facts: bars in a research tree, none in a plain one', async ({ page }) => {

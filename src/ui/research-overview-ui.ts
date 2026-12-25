@@ -69,6 +69,7 @@ import {
     WorkingLine, directionDragActive, directionGlyph, directionPersonIds, directionRedrawHeld, keepLineFocus, keepSuggestFocus, setQueueDirectionFilter, taskDirectionName, workingLineCount, workingLineGroups,
 } from './research-directions-ui.js';
 import { holdRedrawWhilePressed } from './press-hold.js';
+import { holdScrollPlace } from './scroll-place.js';
 import { researchValueText } from './person-research-ui.js';
 import { conflictValueSaid } from '../conflict-words.js';
 import { conflictSidesSaid, waitingConflictPersonName } from '../conflict-devices.js';
@@ -141,6 +142,8 @@ function keepQueueLoadFocus(): () => void {
 /** The "did not switch on" sentences already said as an alert (tree + when it was said). */
 const notStartedSaid = new Set<string>();
 const OPEN_KEY = 'strom-live-overview-open';
+/** What scrolls in the overview: its body, in the own window each of its columns. */
+const OVERVIEW_SCROLLERS = '.research-overview__body, .research-overview__col';
 /** The sections with a chip in the drawn Awaiting action: a row's kind tag filters by them (spec 180 K2.1). */
 let waitingTagSections = new Set<WaitingSection>();
 /** Folded unless the user chose otherwise. */
@@ -1147,12 +1150,12 @@ export const researchOverviewMethods = uiModule({
             holdFollowNoteIn(root, 'overview');
             document.body.appendChild(root);
         }
-        // Where the body (or each of the own window's columns) was scrolled, read before the class goes:
+        // What stands where in the body (or each of the own window's columns), read before the class goes:
         // without it the columns lose their height and with it their scroll. The sections' rows are said anew.
-        const scroller = root.querySelector<HTMLElement>('.research-overview__body');
-        const scrollTop = scroller?.scrollTop ?? 0;
+        const putScrollBack = holdScrollPlace(root, OVERVIEW_SCROLLERS);
         // A section's window has no columns (spec 161 §2).
-        const colScroll = mode === 'window' && !alonePk ? beginOverviewColumns(root) : null;
+        const inCols = mode === 'window' && !alonePk;
+        if (inCols) beginOverviewColumns(root);
         // The own window's columns by its width (spec 083 §4) are set once the sections are drawn.
         root.className = `research-overview research-overview--${mode}${alonePk ? ' research-overview--section' : ''}`;
         // A phone's sheet ends where the keyboard begins: what a section's search found stays in sight (spec 083 §3).
@@ -1365,7 +1368,7 @@ export const researchOverviewMethods = uiModule({
         const drawnSections: { key: PrefKey; nodes: ChildNode[] }[] = [];
         // The sections in windows of their own (spec 161 §3): a row each in their place; with columns one list
         // at the end of the lead (they are not in the columns).
-        const awayList = colScroll && away.size > 0 ? body.appendChild(el('div', 'research-overview__away-list')) : null;
+        const awayList = inCols && away.size > 0 ? body.appendChild(el('div', 'research-overview__away-list')) : null;
         const order = alonePk ? [alonePk] : sectionOrder();
         for (const key of order) {
             const ovKey = overviewSectionKey(overviewKeyOf(key));
@@ -1379,7 +1382,7 @@ export const researchOverviewMethods = uiModule({
             const mark = body.lastChild;
             draw[key]();
             if (secHead && body.lastChild === mark) this.appendEmptySection(host, key, fold(overviewKeyOf(key)), fromTree);
-            const nodes = colScroll ? nodesAfter(body, mark) : [];
+            const nodes = inCols ? nodesAfter(body, mark) : [];
             if (nodes.length > 0) drawnSections.push({ key, nodes });
         }
         if (awayList && !awayList.firstChild) awayList.remove();
@@ -1399,9 +1402,10 @@ export const researchOverviewMethods = uiModule({
         endQueueSlots();
         // The Queue's filter popover whose row is no longer drawn (the section folded, another research) closes.
         settleQueueFilter();
-        // The own window: one, two or three columns by its width, each scrolled as before.
-        if (colScroll) arrangeOverviewColumns(root, body, drawnSections, colScroll);
-        else body.scrollTop = scrollTop;
+        // The own window: one, two or three columns by its width.
+        if (inCols) arrangeOverviewColumns(root, body, drawnSections);
+        // What was on the screen stays where it was, whatever came or went above it.
+        putScrollBack();
 
         this.setResearchOverviewDocked(mode === 'docked');
         ensureLiveTicker();

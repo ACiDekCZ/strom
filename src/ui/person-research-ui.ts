@@ -47,6 +47,7 @@ import type { HelpTopic } from '../help/topics.js';
 import { researchClaimValue } from '../research-claim.js';
 import { conflictKeepOffered, conflictKeepOutcome, keepConflict, type KeepDone, type RetractResult } from '../source-retract.js';
 import { personResearchArgs, satMainForward } from '../windows/window-sat-research.js';
+import { holdScrollPlace } from './scroll-place.js';
 
 const DIALOG_ID = 'person-research-modal';
 /** How long a conflict's card opened at stays lit up (DEV §6.2). */
@@ -979,9 +980,9 @@ export const personResearchMethods = uiModule({
             const focusKey = inHypo ? active?.dataset.focus ?? '' : '';
             const caret = active instanceof HTMLTextAreaElement || (active instanceof HTMLInputElement && active.type === 'text')
                 ? [active.selectionStart ?? 0, active.selectionEnd ?? 0] as const : null;
-            // The reader's place stays (Safari, without scroll anchoring, moved the dialog when the cards were drawn again).
+            // The reader's place stays, whatever came above it (Safari, without scroll anchoring, moved the dialog when the cards were drawn again).
             const scroller = host.closest<HTMLElement>('.modal-content');
-            const place = scroller?.scrollTop;
+            const putScrollBack = scroller?.parentElement ? holdScrollPlace(scroller.parentElement, '.modal-content') : null;
             redraw();
             growDecideReasons(host);
             if (inHypo) {
@@ -994,7 +995,7 @@ export const personResearchMethods = uiModule({
                     focusHypothesis(host, inHypo);
                 }
             }
-            if (scroller && place !== undefined && scroller.scrollTop !== place) scroller.scrollTop = place;
+            putScrollBack?.();
         };
         onPendingHypothesisChange(redrawPendingHypotheses);
         // A card decided here (spec 174 U4 §5): the choice made, the reason and the pairing's code typed — kept as the

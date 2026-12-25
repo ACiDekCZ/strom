@@ -21,6 +21,7 @@
  */
 
 import { holdRedrawWhilePressed } from './press-hold.js';
+import { holdScrollPlace } from './scroll-place.js';
 import { inDeviceMode } from './device-mode-ui.js';
 import { batchHeldChange } from '../batch.js';
 import { allMedia } from '../media.js';
@@ -6566,6 +6567,7 @@ export const researchUiMethods = uiModule({
         // A redraw replaces the ⋯ buttons: an open task menu moves to the new one.
         const menuTask = document.getElementById('live-task-menu')?.dataset.task ?? null;
         this.closeLiveTaskMenu();
+        const putScrollBack = holdScrollPlace(panel, '.live-panel-body');
         panel.replaceChildren();
         this.renderResearchOverview();
 
@@ -6789,6 +6791,7 @@ export const researchUiMethods = uiModule({
         panel.appendChild(body);
         if (!s.ended && s.spend && !phone) this.appendSpendFoot(panel, s.spend);
         placeLivePanel(panel);
+        putScrollBack();
         const again = menuTask ? panel.querySelector<HTMLElement>(`.live-queue-more[data-task="${menuTask}"]`) : null;
         if (again && menuTask) this.openLiveTaskMenu(again, menuTask, true);
         // Too tall for the window: fold from the bottom up (by default Up next, then Changes, then Working;
@@ -8179,6 +8182,7 @@ export const researchUiMethods = uiModule({
         panel.classList.add('idle');
         // The overview open without following shows the same (and the panel lay over its ⤡).
         panel.hidden = this.activeResearchId() !== researchId || viewingShown();
+        const putScrollBack = holdScrollPlace(panel, '.live-panel-body');
         panel.replaceChildren();
 
         const head = el('div', 'live-panel-head');
@@ -8273,6 +8277,7 @@ export const researchUiMethods = uiModule({
             panel.appendChild(foot);
         }
         placeLivePanel(panel);
+        putScrollBack();
         if (!timeTicker) timeTicker = setInterval(tickLiveTimes, TIME_TICK_MS);
     },
 

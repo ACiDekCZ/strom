@@ -67,6 +67,8 @@ import { postRunFinish, postRunStop } from '../research-runs-write.js';
 import { formatLiveClock, formatWaitingSince } from '../live-time.js';
 import { deviceDrafts } from '../device/device-photos.js';
 import type { ViewMode } from '../types.js';
+import { holdRedrawWhileScrolled } from './press-hold.js';
+import { holdScrollPlace } from './scroll-place.js';
 
 export const PHONE_RESEARCH_ID = 'phone-research';
 export const PHONE_DOCK_ID = 'phone-dock';
@@ -1604,26 +1606,8 @@ function linkRow(key: string, act: string, text: string, busy: boolean, locked =
     };
 }
 
-/** The scrolled part of the screen and the first kept element at its top (to keep it where it is across a render). */
-function scrollAnchor(screen: HTMLElement): { box: HTMLElement; el: HTMLElement; top: number } | null {
-    for (const box of Array.from(screen.querySelectorAll<HTMLElement>('[data-scroll]'))) {
-        if (box.scrollTop <= 0 || box.scrollHeight <= box.clientHeight) continue;
-        const top = box.getBoundingClientRect().top;
-        for (const el of Array.from(box.querySelectorAll<HTMLElement>('.phone-sec__head, [data-key]'))) {
-            const r = el.getBoundingClientRect();
-            if (r.height > 0 && r.top >= top) return { box, el, top: r.top };
-        }
-    }
-    return null;
-}
-
-/** What was under the finger stays there: rows put in above it move the scroll by as much (no overflow-anchor everywhere). */
-function keepScrollAnchor(a: { box: HTMLElement; el: HTMLElement; top: number } | null): void {
-    if (!a || !a.el.isConnected) return;
-    const moved = a.el.getBoundingClientRect().top - a.top;
-    if (Math.abs(moved) >= 1) a.box.scrollTop += moved;
-}
-
+/** What scrolls on the screen: the whole of it, held sideways each of its two columns. */
+const PHONE_SCROLLERS = '[data-scroll]';
 
 export const phoneResearchMethods = uiModule({
     /** The Research screen is what is seen now. */
@@ -1839,6 +1823,8 @@ export const phoneResearchMethods = uiModule({
     renderPhoneResearch(): void {
         const screen = document.getElementById(PHONE_RESEARCH_ID);
         if (!screen) return;
+        // A finger's scroll and its momentum go on: drawn once it stands still.
+        if (holdRedrawWhileScrolled(screen, () => this.renderPhoneResearch())) return;
         const r = strings.deviceResearch;
         const more = screen.querySelector('.phone-research__more-text');
         if (more) more.textContent = r.moreOverview;
@@ -1846,7 +1832,8 @@ export const phoneResearchMethods = uiModule({
         // Nothing known of the research: nothing of it to open either (8.2).
         const moreBtn = screen.querySelector<HTMLElement>('.phone-research__more');
         if (moreBtn) moreBtn.hidden = !state;
-        const anchor = scrollAnchor(screen);
+        // What was under the finger stays there, whatever comes above it.
+        const putScrollBack = holdScrollPlace(screen, PHONE_SCROLLERS);
         away = this.deviceDownKind() !== null;
         screen.classList.toggle('is-down', readFailed);
         screen.classList.toggle('is-away', away);
@@ -1889,7 +1876,7 @@ export const phoneResearchMethods = uiModule({
         const lines = sectionEl(screen, 'lines');
         if (lines) this.appendPhoneLines(lines, state);
         this.renderPhoneDock();
-        keepScrollAnchor(anchor);
+        putScrollBack();
         this.syncFindsPill();
         this.phoneFindsSeenLater();
     },

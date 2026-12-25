@@ -521,6 +521,49 @@ test.describe('Finds (en)', () => {
         await expect(page.locator('#tree-container .person-card.focused')).toContainText('Jan');
     });
 
+    test('the lines read stay in their place while the research works: what comes, goes and changes above them moves nothing (1225)', async ({ page }) => {
+        // The gateway's data are read again every few seconds.
+        test.setTimeout(60_000);
+        await page.setViewportSize({ width: 390, height: 844 });
+        await seeds(page);
+        const line = (i: number): Record<string, unknown> => ({
+            id: `G${String(i).padStart(4, '0')}`, n: i, name: `Linie ${i} Pýchavkových`, direction: 'ancestors', way: 'up',
+            state: 'active', tasks: 1, waiting: 0, working: false, since: ago(3000), focus: 'P0001',
+        });
+        let lines = Array.from({ length: 24 }, (_, i) => line(i + 1));
+        let now: Record<string, unknown>[] = [];
+        gw.glance = () => fakeGlance({ id: PYCH, name: NAME }, { lines, now, lastWorked: undefined });
+        await pairedOnScreen(page, gw);
+        const main = screen(page).locator('[data-scroll="main"]');
+        // As in a browser without scroll anchoring of its own: the app alone keeps the place.
+        await page.addStyleTag({ content: '* { overflow-anchor: none !important; }' });
+        await expect(lineRows(page)).toHaveCount(24);
+        await main.evaluate((el) => {
+            const row = [...el.querySelectorAll('.phone-sec[data-sec="lines"] .phone-line')][12];
+            el.scrollTop += row.getBoundingClientRect().top - el.getBoundingClientRect().top - 20;
+        });
+        await page.evaluate(() => {
+            const w = window as unknown as { __max: number };
+            const find = (): Element => [...document.querySelectorAll('.phone-sec[data-sec="lines"] .phone-line')].find(e => e.textContent?.includes('Linie 15 '))!;
+            const from = find().getBoundingClientRect().top;
+            w.__max = 0;
+            const look = (): void => {
+                w.__max = Math.max(w.__max, Math.abs(find().getBoundingClientRect().top - from));
+                requestAnimationFrame(look);
+            };
+            requestAnimationFrame(look);
+        });
+        for (let i = 0; i < 10; i++) {
+            now = Array.from({ length: (i % 3) + 1 }, (_, k) => ({ since: ago(5), line: `G000${k + 1}`, way: 'up', task: { id: `T00${i}${k}`, text: `Křest ${i}/${k}` }, person: 'P0001', run: `run-${k}` }));
+            // Lines above the ones read go, the first two in sight with them.
+            if (i === 3) lines = lines.filter(l => !['G0002', 'G0012', 'G0013'].includes(String(l.id)));
+            if (i === 6) lines = [line(40), ...lines];
+            gw.sendEvent({ event: 'change', data: { head: `5e9c1a7b3d${String(10 + i)}`, what: [] } });
+            await expect(screen(page).locator('.phone-sec[data-sec="now"]')).toContainText(`Křest ${i}/0`, { timeout: 10_000 });
+        }
+        expect(await page.evaluate(() => (window as unknown as { __max: number }).__max)).toBeLessThanOrEqual(1);
+    });
+
     test('a find coming with Finds out of view: "1 new ↓" over the screen, a tap brings Finds; nothing moves under the finger', async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 });
         await seeds(page);

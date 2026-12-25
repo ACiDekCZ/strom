@@ -78,6 +78,7 @@ import {
 } from '../rods-overview.js';
 import { collectHouses, houseTitle, type TreeHouse } from '../houses.js';
 import type { HouseId } from '../types.js';
+import { holdScrollPlace } from './scroll-place.js';
 
 export type SectionId = 'focus' | 'ancestors' | 'rods' | 'life' | 'time' | 'quality' | 'highlights';
 
@@ -781,8 +782,8 @@ export const treeOverviewMethods = uiModule({
         st.data = DataManager.getData();
         if (st.focusId && !realPerson(st.data, st.focusId)) st.focusId = null;
         if (!realPerson(st.data, st.rootId)) st.rootId = st.focusId ?? realPerson(st.data, TreeRenderer.getFocusPersonId())?.id ?? null;
-        const scroller = overlay.querySelector<HTMLElement>('.tov-scroll');
-        const top = scroller?.scrollTop ?? 0;
+        // What was in sight stays there, whatever an import brings above it.
+        const putScrollBack = holdScrollPlace(overlay, '.tov-scroll');
         const header = overviewHeader(st.data);
         const nums = overlay.querySelector<HTMLElement>('.tov-nums');
         if (!nums || header.persons === 0) {
@@ -791,6 +792,7 @@ export const treeOverviewMethods = uiModule({
             watchTitlebarHeight(overlay);
             this.fillTreeOverviewSections(readOpen());
             restoreFocus();
+            putScrollBack();
             return;
         }
         nums.innerHTML = this.treeOverviewNumsHtml(header);
@@ -810,7 +812,7 @@ export const treeOverviewMethods = uiModule({
             }
         }
         restoreFocus();
-        if (scroller) scroller.scrollTop = top;
+        putScrollBack();
         this.startTreeOverviewIdle();
     },
 

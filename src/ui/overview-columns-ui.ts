@@ -44,17 +44,17 @@ interface Drawn {
     tail: ChildNode[];
 }
 
-/** Where a column (or the one body) was scrolled before a redraw. */
-export interface OverviewScroll {
-    cols: number[] | null;
-    body: number;
-}
 
 let drawn: Drawn | null = null;
 /** The column count drawn now (its hysteresis state; null: none yet). */
 let count: OverviewColumns | null = null;
 let planSig = '';
 let planKeys: string[][] = [];
+/** What the split stands on, and whether a column is scrolled as the drawing under way begins (read there: the split stays). */
+let planOn: { n: OverviewColumns; secs: [string, boolean, number][] } | null = null;
+let reading = false;
+/** The Queue loaded more by hand: at least this many tasks (fewer: the live queue grew). */
+const LOADED_MORE = 10;
 /** Each section's rows as its drawing said them (without a search). */
 const rowsOf = new Map<string, number>();
 /** What a section loaded on demand (the Queue's pages): more loaded splits the sections anew. */
@@ -82,6 +82,8 @@ export function resetOverviewColumns(): void {
     count = null;
     planSig = '';
     planKeys = [];
+    planOn = null;
+    reading = false;
     rowsOf.clear();
     loadedOf.clear();
     observer?.disconnect();
@@ -95,16 +97,16 @@ function widthOf(root: HTMLElement): number {
 
 /**
  * A drawing of the window's overview begins: how many columns it gets (the
- * width now, with the hysteresis), where it was scrolled, and the rows of
- * the sections are said anew. Its root is watched for its width.
+ * width now, with the hysteresis), whether a column is scrolled, and the rows of
+ * the sections are said anew. Its root is watched for its width. Where the columns
+ * stood is kept by what is in them (`scroll-place.ts`).
  */
-export function beginOverviewColumns(root: HTMLElement): OverviewScroll {
+export function beginOverviewColumns(root: HTMLElement): void {
     rowsOf.clear();
     loadedOf.clear();
     watch(root);
     const body = root.querySelector<HTMLElement>(':scope > .research-overview__body');
-    const cols = body ? [...body.querySelectorAll<HTMLElement>(':scope > .research-overview__col')] : [];
-    return { cols: cols.length > 0 ? cols.map(c => c.scrollTop) : null, body: body?.scrollTop ?? 0 };
+    reading = !!body && colsOf(body).some(c => c.scrollTop > 0);
 }
 
 /** The nodes `body` got after `mark` (null: from its start). */
@@ -131,10 +133,10 @@ function domRows(sec: ColSection): number {
 /**
  * The drawing is done: its sections (`drawnSections`, each the nodes it put
  * into the body) go into the columns the width holds; the rest of the body
- * stays above them (lead) or under the last (tail). Scrolled as before.
+ * stays above them (lead) or under the last (tail).
  */
 export function arrangeOverviewColumns(root: HTMLElement, body: HTMLElement,
-    drawnSections: { key: string; nodes: ChildNode[] }[], scroll: OverviewScroll): void {
+    drawnSections: { key: string; nodes: ChildNode[] }[]): void {
     const first = drawnSections[0]?.nodes[0] ?? null;
     const last = drawnSections.length > 0 ? drawnSections[drawnSections.length - 1].nodes[drawnSections[drawnSections.length - 1].nodes.length - 1] : null;
     const all = [...body.childNodes];
@@ -152,21 +154,39 @@ export function arrangeOverviewColumns(root: HTMLElement, body: HTMLElement,
     drawn = { root, body, lead, sections, tail };
     count = overviewColumnCount(widthOf(root), count);
     place(drawn, count, false);
-    if (root.classList.contains('is-cols')) {
-        const cols = colsOf(body);
-        if (scroll.cols && scroll.cols.length === cols.length) cols.forEach((c, i) => { c.scrollTop = scroll.cols![i]; });
-    } else {
-        body.scrollTop = scroll.body;
-    }
 }
 
 function colsOf(body: HTMLElement): HTMLElement[] {
     return [...body.querySelectorAll<HTMLElement>(':scope > .research-overview__col')];
 }
 
+/**
+ * While a column is read, a section that came or went (nothing waits any more) or a queue that grew by itself moves
+ * no other section to another column: one that came stands after the one before it. False: the split is made anew.
+ */
+function keepSplit(d: Drawn, n: OverviewColumns): boolean {
+    const was = planOn;
+    if (!reading || !was || was.n !== n || planKeys.length === 0) return false;
+    const now = d.sections.map(s => s.key);
+    const old = new Map(was.secs.map(([key, collapsed, loaded]) => [key, { collapsed, loaded }]));
+    const both = d.sections.filter(s => old.has(s.key));
+    if (both.map(s => s.key).join() !== was.secs.map(s => s[0]).filter(k => now.includes(k)).join()) return false;
+    if (both.some(s => s.collapsed !== old.get(s.key)!.collapsed || (loadedOf.get(s.key) ?? 0) - old.get(s.key)!.loaded >= LOADED_MORE)) return false;
+    const keys = planKeys.map(g => g.filter(k => now.includes(k)));
+    if (keys.some(g => g.length === 0)) return false;
+    now.forEach((key, i) => {
+        if (old.has(key)) return;
+        const g = i > 0 ? keys.find(x => x.includes(now[i - 1]))! : keys[0];
+        g.splice(i > 0 ? g.indexOf(now[i - 1]) + 1 : 0, 0, key);
+    });
+    planKeys = keys;
+    return true;
+}
+
 /** The columns' groups of sections for `n` columns: the kept split, or a new one when what it stands on changed. */
 function groupsFor(d: Drawn, n: OverviewColumns): ColSection[][] {
     const sig = JSON.stringify([n, d.sections.map(s => [s.key, s.collapsed, loadedOf.get(s.key) ?? 0])]);
+    if (sig !== planSig && keepSplit(d, n)) planSig = sig;
     if (sig !== planSig || planKeys.length === 0) {
         // The columns' height: the body's, less what stands above them.
         let lead = 0;
@@ -176,6 +196,7 @@ function groupsFor(d: Drawn, n: OverviewColumns): ColSection[][] {
         planKeys = groups.map(g => g.map(i => d.sections[i].key));
         planSig = sig;
     }
+    planOn = { n, secs: d.sections.map(s => [s.key, s.collapsed, loadedOf.get(s.key) ?? 0]) };
     const byKey = new Map(d.sections.map(s => [s.key, s]));
     return planKeys.map(g => g.flatMap(k => byKey.get(k) ?? [])).filter(g => g.length > 0);
 }
