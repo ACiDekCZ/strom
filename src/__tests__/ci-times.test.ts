@@ -8,6 +8,7 @@ import {
     formatTable,
     parseE2eLog,
     parseUnitLog,
+    partsOf,
     specTimes,
 } from '../../scripts/ci-times.mjs';
 
@@ -144,7 +145,8 @@ describe('ci-times: parts that are not there', () => {
 
     it('a missing unit job is a problem too', () => {
         const r = report(OK, (jobs) => jobs.filter((j) => j.name !== 'unit'));
-        expect(r.problems).toEqual(['unit: missing from the API answer']);
+        // Nothing says the run had one unit job: today's parts are expected.
+        expect(r.problems).toEqual(['unit (1): missing from the API answer', 'unit (2): missing from the API answer']);
     });
 
     it('a cancelled shard whose log cannot be read stays in the report', () => {
@@ -193,8 +195,19 @@ describe('ci-times: parts that are not there', () => {
     });
 
     it('a tag run expects no e2e shards', () => {
-        expect(expectedJobs({ event: 'push', head_branch: 'v3.20.0' })).toEqual(['build', 'typecheck', 'unit']);
-        expect(expectedJobs({ event: 'push', head_branch: 'beta' })).toHaveLength(11);
+        expect(expectedJobs({ event: 'push', head_branch: 'v3.20.0' })).toEqual(['build', 'typecheck', 'unit (1)', 'unit (2)']);
+        expect(expectedJobs({ event: 'push', head_branch: 'beta' })).toHaveLength(16);
+    });
+
+    it('the run says its own number of parts: 12 shards and 2 unit parts, or 8 and one unit job before', () => {
+        expect(partsOf(load(OK).jobs.jobs)).toEqual({ e2e: 8, unit: 0 });
+        const step = (name: string) => [{ name }];
+        const now = [{ name: 'unit (1)', steps: step('Unit tests (part 1/3)') }, { name: 'e2e (1)', steps: [] }, { name: 'e2e (2)', steps: step('E2E tests (shard 2/10)') }];
+        expect(partsOf(now)).toEqual({ e2e: 10, unit: 3 });
+        expect(partsOf([])).toEqual({ e2e: 12, unit: 2 });
+        const r = attemptReport({ run: load(OK).run, attempt: 1, runStartedAt: null, jobs: [], logs: null });
+        expect(r.problems).toContain('e2e (12): missing from the API answer');
+        expect(r.problems).toContain('unit (2): missing from the API answer');
     });
 });
 
@@ -261,6 +274,8 @@ describe('ci-times: parsing', () => {
         expect(classifyStep('Post Cache Playwright browsers')).toEqual({ phase: 'cleanup', kind: null });
         expect(classifyStep('Upload e2e report')).toEqual({ phase: 'cleanup', kind: null });
         expect(classifyStep('E2E tests (shard 3/8)')).toEqual({ phase: 'tests', kind: null });
+        expect(classifyStep('Unit tests')).toEqual({ phase: 'tests', kind: null });
+        expect(classifyStep('Unit tests (part 1/2)')).toEqual({ phase: 'tests', kind: null });
     });
 
     it('every named step of the unit and e2e jobs in deploy.yml is measured as prep, tests or clean-up', () => {

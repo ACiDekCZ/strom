@@ -52,8 +52,13 @@ jobs:
 
   # The unit tests need no build: a job of their own beside the build and the
   # browser suite, so the shards start as soon as strom.html is built.
+  # In 2 parts, split by the files' measured times like the browser suite.
   unit:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v7
 
@@ -68,17 +73,22 @@ jobs:
       # The modules vitest transformed (fsModuleCache, keyed inside by each
       # module's content) from the last run: after npm ci, which empties
       # node_modules. A change in the sources restores the closest older
-      # cache, whose unchanged modules still hit.
+      # cache, whose unchanged modules still hit. Each part has its own: with
+      # one key for both, the first to finish would keep only its modules.
       - name: Cache transformed modules
         uses: actions/cache@v6
         with:
           path: node_modules/.experimental-vitest-cache
-          key: vitest-${{ runner.os }}-node24-${{ hashFiles('package-lock.json', 'vitest.config.ts') }}-${{ hashFiles('src/**') }}
+          key: vitest-${{ runner.os }}-node24-${{ hashFiles('package-lock.json', 'vitest.config.ts') }}-part${{ matrix.shard }}-${{ hashFiles('src/**') }}
           restore-keys: |
+            vitest-${{ runner.os }}-node24-${{ hashFiles('package-lock.json', 'vitest.config.ts') }}-part${{ matrix.shard }}-
             vitest-${{ runner.os }}-node24-${{ hashFiles('package-lock.json', 'vitest.config.ts') }}-
 
-      - name: Unit tests
-        run: npx vitest run
+      - name: Unit tests (part ${{ matrix.shard }}/2)
+        run: |
+          node scripts/test-shards.mjs unit ${{ matrix.shard }}/2 > "$RUNNER_TEMP/files.txt"
+          mapfile -t files < "$RUNNER_TEMP/files.txt"
+          npx vitest run "${files[@]}"
 
   # Type errors esbuild lets through; alongside the browser suite.
   typecheck:
@@ -96,6 +106,12 @@ jobs:
 
       - name: Typecheck
         run: npm run typecheck
+
+      # The parts below run chosen files: together they must be the whole
+      # suite, each test once, as Playwright and Vitest list it themselves.
+      # Every deploy needs this job. Warns when the measured times are old.
+      - name: Test parts cover the whole suite
+        run: node scripts/test-shards.mjs --check
 
   # The help marks' numbers (src/help/topics.ts) against strom-doc main, not
   # the pinned copy: a number renamed or removed there shows before the next
@@ -122,8 +138,11 @@ jobs:
         env:
           STROM_DOC_MAIN_DIR: ${{ runner.temp }}/strom-doc-main
 
-  # The browser suite against the very strom.html built above, in 8 parallel
+  # The browser suite against the very strom.html built above, in 12 parallel
   # shards (each with fewer workers than vCPUs: an overloaded runner flakes).
+  # scripts/test-shards.mjs gives a shard its files, split by their measured
+  # times (Playwright's own --shard splits by number: 11 to 18 min a shard).
+  # Another number of shards: the matrix and every "/12" of this job.
   # Not on a tag: a release tag is the commit main has just tested.
   e2e:
     needs: build
@@ -132,7 +151,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
       - uses: actions/checkout@v7
 
@@ -195,8 +214,11 @@ jobs:
           echo "::error title=Playwright system libraries::apt failed 3 times; this shard's tests did not run"
           exit 1
 
-      - name: E2E tests (shard ${{ matrix.shard }}/8)
-        run: npx playwright test --shard=${{ matrix.shard }}/8
+      - name: E2E tests (shard ${{ matrix.shard }}/12)
+        run: |
+          node scripts/test-shards.mjs e2e ${{ matrix.shard }}/12 > "$RUNNER_TEMP/files.txt"
+          mapfile -t files < "$RUNNER_TEMP/files.txt"
+          npx playwright test "${files[@]}"
 
       - name: Flaky tests in the summary
         if: always()
@@ -214,14 +236,14 @@ jobs:
               }
             };
             for (const s of r.suites || []) walk(s, [s.title]);
-            const line = `Shard ${process.env.SHARD}/8: ${st.expected ?? 0} passed, ${st.flaky ?? 0} flaky, ${st.unexpected ?? 0} failed, ${st.skipped ?? 0} skipped, ${Math.round((st.duration ?? 0) / 1000)} s`;
+            const line = `Shard ${process.env.SHARD}: ${st.expected ?? 0} passed, ${st.flaky ?? 0} flaky, ${st.unexpected ?? 0} failed, ${st.skipped ?? 0} skipped, ${Math.round((st.duration ?? 0) / 1000)} s`;
             let md = `### ${line}\n`;
             for (const f of flaky) { md += `- flaky: ${f}\n`; console.log(`::warning title=Flaky e2e test::${f}`); }
             fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
             console.log(line);
           '
         env:
-          SHARD: ${{ matrix.shard }}
+          SHARD: ${{ matrix.shard }}/12
 
       # The JSON report (every test's attempts and durations) for the time
       # per spec file: scripts/ci-times.mjs --specs. A shard whose tests did

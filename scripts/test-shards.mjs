@@ -1,0 +1,326 @@
+#!/usr/bin/env node
+// Which test files each part of the suite runs on GitHub (deploy.yml): the
+// browser suite (e2e, 12 parts) and the unit tests (unit, 2 parts), split by
+// the time the files took there, not by their number as `--shard` does.
+//
+//   node scripts/test-shards.mjs e2e 3/12       the files of part 3, one a line
+//   node scripts/test-shards.mjs --plan e2e 12  every part: files, work, minutes
+//   node scripts/test-shards.mjs --check        what the parts would really run
+//                                               against the whole suite, listed by
+//                                               Playwright and Vitest themselves;
+//                                               the numbers of parts are deploy.yml's
+//   node scripts/test-shards.mjs --weights <run-id...>
+//                                               scripts/test-weights.json anew from
+//                                               green runs (gh, read only; the
+//                                               reports are kept 7 days)
+//
+// The longest file first, each to the part with the least work so far (ties:
+// the lower part), so the same commit gives the same plan on every runner.
+// The files come from the disk, the weights only place them: a file with no
+// weight (a new one) always runs, a weight with no file is ignored. A new file
+// counts as a slow one (NEW_FILE of the known files are faster): counted as
+// the median, a batch of new files lands in one part and makes it the longest.
+//
+// Both suites run a file's tests side by side (Playwright: fullyParallel), so
+// a part takes about its work divided by its workers.
+import { execFile, execFileSync } from 'node:child_process';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { collectTests } from './e2e-rest.mjs';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+export const WEIGHTS_FILE = 'scripts/test-weights.json';
+export const REFRESH = 'node scripts/test-shards.mjs --weights <id of a green run> [more ids]';
+export const SUITES = ['e2e', 'unit'];
+
+/** Specs that only a computer can run; playwright.config.ts says why and leaves them out on CI. */
+export const LOCAL_ONLY_SPECS = ['mobile-webkit.spec.ts', 'research-real-bridge.spec.ts', 'decide-real-bridge.spec.ts'];
+
+/** The share of the known files a new file is counted as slower than. */
+export const NEW_FILE = 0.9;
+/** More files without a weight than this share: the plan is a guess, CI warns. */
+export const STALE_SHARE = 0.05;
+/** Tests at a time in one part, for --plan's minutes: Playwright's workers on CI; what Vitest reaches on 4 vCPUs. */
+const AT_ONCE = { e2e: 3, unit: 2.7 };
+
+/** Whether a path (from the repo's root, with /) is a test file CI runs in this suite. */
+export function isTestFile(suite, path) {
+    if (suite === 'unit') return /^src\/(.+\/)?__tests__\/.+\.test\.ts$/.test(path);
+    return /^e2e\/.+\.(spec|test)\.ts$/.test(path) && !LOCAL_ONLY_SPECS.includes(path.split('/').pop());
+}
+
+/** The suite's test files on the disk, sorted. */
+export function diskFiles(suite, root = ROOT) {
+    const out = [];
+    const walk = (rel) => {
+        for (const e of readdirSync(join(root, rel), { withFileTypes: true })) {
+            const p = `${rel}/${e.name}`;
+            if (e.isDirectory()) {
+                if (e.name !== 'node_modules') walk(p);
+            } else if (isTestFile(suite, p)) out.push(p);
+        }
+    };
+    walk(suite === 'unit' ? 'src' : 'e2e');
+    return out.sort();
+}
+
+/** Weights from their JSON ({ e2e: { file: seconds }, unit: … }); anything else is refused. */
+export function parseWeights(text) {
+    const j = JSON.parse(text);
+    const out = {};
+    for (const suite of SUITES) {
+        const w = j?.[suite];
+        if (!w || typeof w !== 'object' || Array.isArray(w)) throw new Error(`the weights have no ${suite}`);
+        for (const [f, s] of Object.entries(w)) {
+            if (typeof s !== 'number' || !Number.isFinite(s) || s < 0) throw new Error(`the weight of ${f} is not seconds: ${JSON.stringify(s)}`);
+        }
+        out[suite] = w;
+    }
+    return out;
+}
+
+const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+// Tenths of a second as integers: the sums are the same on every machine.
+const tenths = (s) => Math.round(s * 10);
+
+/** Each file's work in tenths of a second, and which files have no weight. */
+export function fileWork(files, weights) {
+    const known = files.filter((f) => has(weights, f)).map((f) => tenths(weights[f])).sort((a, b) => a - b);
+    const fallback = known.length ? known[Math.min(known.length - 1, Math.floor(known.length * NEW_FILE))] : 10;
+    return {
+        work: new Map(files.map((f) => [f, has(weights, f) ? tenths(weights[f]) : fallback])),
+        unknown: files.filter((f) => !has(weights, f)),
+        fallback,
+    };
+}
+
+/** The parts' files (part i at index i-1, each sorted). Refuses a part with no file: the runner would take that for "all". */
+export function plan(files, n, weights) {
+    if (!Number.isInteger(n) || n < 1) throw new Error(`not a number of parts: ${n}`);
+    const all = [...new Set(files)].sort();
+    if (all.length < n) throw new Error(`${all.length} files are too few for ${n} parts`);
+    const { work } = fileWork(all, weights);
+    const parts = Array.from({ length: n }, () => ({ files: [], load: 0 }));
+    // The sort is stable: files of the same work stay in the order of their names.
+    for (const f of [...all].sort((a, b) => work.get(b) - work.get(a))) {
+        // By work, then by files: files of no measurable time spread too.
+        let to = parts[0];
+        for (const p of parts) if (p.load < to.load || (p.load === to.load && p.files.length < to.files.length)) to = p;
+        to.files.push(f);
+        to.load += work.get(f);
+    }
+    return parts.map((p) => p.files.sort());
+}
+
+/** What is wrong with parts of anything (files, tests) against the whole: missing, repeated, foreign. */
+export function partsProblems(parts, whole) {
+    const count = new Map();
+    for (const p of parts) for (const x of p) count.set(x, (count.get(x) ?? 0) + 1);
+    const all = new Set(whole);
+    const some = (xs) => xs.slice(0, 5).join('; ') + (xs.length > 5 ? `; … ${xs.length - 5} more` : '');
+    const problems = [];
+    const add = (what, xs) => xs.length && problems.push(`${xs.length} ${what}: ${some(xs)}`);
+    add('in no part', [...all].filter((x) => !count.has(x)));
+    add('in more than one part', [...count].filter(([, c]) => c > 1).map(([x]) => x));
+    add('not of the suite', [...count.keys()].filter((x) => !all.has(x)));
+    return problems;
+}
+
+/** The warning about weights grown old, or null. */
+export function staleWarning(suite, files, weights) {
+    const { unknown } = fileWork(files, weights);
+    if (unknown.length <= files.length * STALE_SHARE) return null;
+    return `${unknown.length} of ${files.length} ${suite} files have no measured time, the parts may end far apart. Renew: ${REFRESH}`;
+}
+
+/** The numbers of parts the workflow runs: its matrices must be 1..n and its commands must say the same n. */
+export function workflowParts(yml) {
+    const out = {};
+    for (const suite of SUITES) {
+        const job = new RegExp(`^  ${suite}:\\n((?:(?:    .*)?\\n)+)`, 'm').exec(yml)?.[1] ?? '';
+        const matrix = /^ {8}shard: \[([\d, ]+)\]$/m.exec(job)?.[1].split(',').map(Number) ?? [];
+        const said = [...job.matchAll(/matrix\.shard \}\}\/(\d+)/g)].map((m) => Number(m[1]));
+        const n = matrix.length;
+        if (!n || matrix.some((x, i) => x !== i + 1)) throw new Error(`deploy.yml: the ${suite} job's matrix is not 1..n`);
+        if (!said.length || said.some((x) => x !== n)) throw new Error(`deploy.yml: the ${suite} job has ${n} parts and says ${said.join(', ')}`);
+        out[suite] = n;
+    }
+    return out;
+}
+
+// ---------------------------------------------------------------- weights
+
+/**
+ * Seconds per spec file of one run's Playwright JSON reports: each test's last
+ * attempt, so a flake's timed-out first try does not count. A test belongs to
+ * the file of its top suite (a spec may define its tests in another module).
+ */
+export function e2eSeconds(reports) {
+    const ms = {};
+    const walk = (suite, file) => {
+        for (const sp of suite.specs ?? []) for (const t of sp.tests ?? []) ms[file] = (ms[file] ?? 0) + (t.results?.at(-1)?.duration ?? 0);
+        for (const s of suite.suites ?? []) walk(s, file);
+    };
+    for (const r of reports) for (const s of r.suites ?? []) walk(s, `e2e/${s.file}`);
+    return Object.fromEntries(Object.entries(ms).map(([f, v]) => [f, v / 1000]));
+}
+
+/**
+ * Seconds per test file of one run's Vitest logs: the file's tests, and the
+ * imports (two thirds of the work, printed only as a sum) in equal shares.
+ */
+export function unitSeconds(logs) {
+    const tests = {};
+    let imports = 0;
+    for (const log of logs) {
+        for (const line of log.replace(/\x1b\[[0-9;]*m/g, '').split(/\r?\n/)) {
+            const m = / [✓❯] (src\/\S+\.test\.ts) \(\d+ tests?(?: \|[^)]*)?\)(?: ([\d.]+)(ms|s))?/.exec(line);
+            if (m) tests[m[1]] = m[2] ? Number(m[2]) / (m[3] === 'ms' ? 1000 : 1) : 0;
+            const d = / Duration .*\bimport ([\d.]+)(ms|s)/.exec(line);
+            if (d) imports += Number(d[1]) / (d[2] === 'ms' ? 1000 : 1);
+        }
+    }
+    const n = Object.keys(tests).length;
+    return Object.fromEntries(Object.entries(tests).map(([f, s]) => [f, s + imports / n]));
+}
+
+/** One weight per file from several runs: the median, as runners differ in speed. */
+export function medianSeconds(runs) {
+    const out = {};
+    for (const f of [...new Set(runs.flatMap((r) => Object.keys(r)))].sort()) {
+        const v = runs.filter((r) => has(r, f)).map((r) => r[f]).sort((a, b) => a - b);
+        const mid = v.length >> 1;
+        out[f] = tenths(v.length % 2 ? v[mid] : (v[mid - 1] + v[mid]) / 2) / 10;
+    }
+    return out;
+}
+
+const REPO = 'ACiDekCZ/strom';
+
+function readRun(id) {
+    const gh = (args) => execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+    const jobs = JSON.parse(gh(['api', `repos/${REPO}/actions/runs/${id}/jobs?per_page=100`])).jobs;
+    const mine = jobs.filter((j) => /^(e2e|unit)\b/.test(j.name));
+    const bad = mine.filter((j) => j.conclusion !== 'success').map((j) => j.name);
+    const e2eJobs = mine.filter((j) => j.name.startsWith('e2e')).length;
+    if (bad.length || !e2eJobs) throw new Error(`run ${id} is not a green run of the whole suite${bad.length ? `: ${bad.join(', ')}` : ''}`);
+    const dir = mkdtempSync(join(tmpdir(), 'test-weights-'));
+    try {
+        gh(['run', 'download', String(id), '-R', REPO, '-p', 'e2e-report-*', '-D', dir]);
+        const reports = readdirSync(dir).map((d) => JSON.parse(readFileSync(join(dir, d, 'e2e-results.json'), 'utf8')));
+        if (reports.length !== e2eJobs) throw new Error(`run ${id}: ${reports.length} reports of ${e2eJobs} e2e parts`);
+        const logs = mine.filter((j) => j.name.startsWith('unit')).map((j) => gh(['api', '--allow-escape-sequences', `repos/${REPO}/actions/jobs/${j.id}/logs`]));
+        return { e2e: e2eSeconds(reports), unit: unitSeconds(logs) };
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+}
+
+function writeWeights(ids) {
+    const runs = ids.map(readRun);
+    const out = {};
+    for (const suite of SUITES) {
+        const files = new Set(diskFiles(suite));
+        const all = medianSeconds(runs.map((r) => r[suite]));
+        out[suite] = Object.fromEntries(Object.entries(all).filter(([f]) => files.has(f)));
+        process.stderr.write(`${suite}: ${Object.keys(out[suite]).length} of ${files.size} files measured\n`);
+    }
+    writeFileSync(join(ROOT, WEIGHTS_FILE), `${JSON.stringify(out, null, 1)}\n`);
+}
+
+// ---------------------------------------------------------------- check
+
+const run = promisify(execFile);
+
+/**
+ * What the runner itself would run, given these files (none: everything): e2e
+ * tests, unit files. Through a file: Playwright exits before a pipe is empty.
+ */
+async function listed(suite, files, out) {
+    const env = { ...process.env, CI: '1', PLAYWRIGHT_JSON_OUTPUT_FILE: out };
+    const args = suite === 'unit'
+        ? ['vitest', 'list', '--filesOnly', `--json=${out}`, ...files]
+        : ['playwright', 'test', '--list', '--reporter=json', ...files];
+    await run('npx', args, { cwd: ROOT, env, maxBuffer: 256 * 1024 * 1024 });
+    const json = JSON.parse(readFileSync(out, 'utf8'));
+    if (suite === 'unit') return json.map((x) => relative(ROOT, x.file));
+    if (json.errors?.length) throw new Error(`Playwright does not load the specs: ${json.errors[0].message}`);
+    // With the spec that was run: two specs may take the same tests from one module.
+    return collectTests(json).map((t) => `${relative(ROOT, t.file)} › ${t.id}`);
+}
+
+async function check() {
+    const parts = workflowParts(readFileSync(join(ROOT, '.github/workflows/deploy.yml'), 'utf8'));
+    const weights = readWeights();
+    const dir = mkdtempSync(join(tmpdir(), 'test-parts-'));
+    let wrong = false;
+    try {
+        for (const suite of SUITES) {
+            const n = parts[suite];
+            const jobs = [[], ...plan(diskFiles(suite), n, weights[suite])];
+            const got = new Array(jobs.length);
+            let next = 0;
+            const worker = async () => {
+                while (next < jobs.length) {
+                    const i = next++;
+                    got[i] = await listed(suite, jobs[i], join(dir, `${suite}-${i}.json`));
+                }
+            };
+            await Promise.all([worker(), worker(), worker(), worker()]);
+            const [whole, ...pieces] = got;
+            const problems = partsProblems(pieces, whole);
+            if (!whole.length) problems.push('the suite is empty');
+            const what = suite === 'unit' ? 'files' : 'tests';
+            process.stdout.write(`${suite}: ${whole.length} ${what}, ${n} parts of ${pieces.map((p) => p.length).join(', ')} ${what}: ${problems.length ? 'WRONG' : 'each in one part'}\n`);
+            for (const p of problems) process.stdout.write(`::error title=Parts of the ${suite} tests::${p}\n`);
+            const old = staleWarning(suite, diskFiles(suite), weights[suite]);
+            if (old) process.stdout.write(`::warning title=Times of the ${suite} tests::${old}\n`);
+            wrong ||= problems.length > 0;
+        }
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
+    }
+    if (wrong) process.exitCode = 1;
+}
+
+// ---------------------------------------------------------------- CLI
+
+function readWeights() {
+    return parseWeights(readFileSync(join(ROOT, WEIGHTS_FILE), 'utf8'));
+}
+
+function printPlan(suite, n) {
+    const w = readWeights()[suite];
+    const files = diskFiles(suite);
+    const { work, unknown, fallback } = fileWork(files, w);
+    plan(files, n, w).forEach((p, i) => {
+        const s = p.reduce((a, f) => a + work.get(f), 0) / 10;
+        process.stdout.write(`${i + 1}\t${p.length} files\t${Math.round(s)} s of work\t~${(s / AT_ONCE[suite] / 60).toFixed(1)} min\n`);
+    });
+    process.stdout.write(`no weight: ${unknown.length} of ${files.length} files (each counts as ${fallback / 10} s)\n`);
+}
+
+const USAGE = 'usage: node scripts/test-shards.mjs e2e|unit <i>/<n> | --plan e2e|unit <n> | --check | --weights <run-id...>';
+
+async function main(argv) {
+    const [a, b, c] = argv;
+    const part = /^(\d+)\/(\d+)$/.exec(b ?? '');
+    if (SUITES.includes(a) && part && argv.length === 2) {
+        const [i, n] = [Number(part[1]), Number(part[2])];
+        if (i < 1 || i > n) throw new Error(`no part ${b}`);
+        process.stdout.write(plan(diskFiles(a), n, readWeights()[a])[i - 1].map((f) => `${f}\n`).join(''));
+    } else if (a === '--plan' && SUITES.includes(b) && /^\d+$/.test(c ?? '')) printPlan(b, Number(c));
+    else if (a === '--check' && argv.length === 1) await check();
+    else if (a === '--weights' && argv.length > 1 && argv.slice(1).every((x) => /^\d+$/.test(x))) writeWeights(argv.slice(1));
+    else throw new Error(USAGE);
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+    main(process.argv.slice(2)).catch((e) => {
+        process.stderr.write(`test-shards: ${e.message}\n`);
+        process.exit(1);
+    });
+}

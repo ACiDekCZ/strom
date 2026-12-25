@@ -1,5 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 import { basename } from 'node:path';
+import { LOCAL_ONLY_SPECS } from './scripts/test-shards.mjs';
 
 /**
  * Each checkout gets its own port: the main one keeps 8199, a worktree
@@ -41,14 +42,14 @@ export default defineConfig({
     //   a computer with the research's release folders has.
     // - decide-real-bridge: needs a running bridge of a synthetic research
     //   (STROM_E2E_DECIDE_BRIDGE); it skips itself without one.
-    testIgnore: process.env.CI ? ['**/mobile-webkit.spec.ts', '**/research-real-bridge.spec.ts', '**/decide-real-bridge.spec.ts'] : [],
+    testIgnore: process.env.CI ? LOCAL_ONLY_SPECS.map((f) => `**/${f}`) : [],
     globalSetup: './e2e/global-setup.ts',
     fullyParallel: true,
     forbidOnly: !!process.env.CI,
     // One retry on CI: a flake does not stop a deploy, and the run reports it
     // as "flaky" (the workflow puts the count in the job summary).
     retries: process.env.CI ? 1 : 0,
-    // CI runs the suite in 8 shards (deploy.yml); a GitHub runner has 4 vCPUs,
+    // CI runs the suite in 12 shards (deploy.yml); a GitHub runner has 4 vCPUs,
     // and 4 Chromium workers on it overloaded it into flakes — 3 per shard.
     // Locally E2E_WORKERS overrides Playwright's default (half the cores).
     workers: process.env.CI ? 3 : process.env.E2E_WORKERS ? Number(process.env.E2E_WORKERS) : undefined,

@@ -11,8 +11,8 @@
 //     --specs           also the e2e-report-* artifacts: seconds per spec file
 //     --expect-e2e <n>  the number of e2e tests the shards must add up to
 //
-// Every part of the suite is reported: unit and the 8 e2e shards (and build,
-// typecheck). A job that failed, was cancelled or is missing from the API
+// Every part of the suite is reported: the unit parts and the e2e shards (as
+// many as the run's own steps say, "shard 3/12"; and build, typecheck). A job that failed, was cancelled or is missing from the API
 // answer stays in the report with what is known and a problem line; it is
 // never left out silently. Each attempt of a re-run run is its own entry.
 //
@@ -20,8 +20,8 @@
 // preparation (runner set-up, checkout, Node, npm ci, download, caches,
 // Playwright browsers, Playwright system libraries), the tests themselves
 // and the clean-up (summary, uploads, post steps). The counts come from the
-// job logs: Playwright's "Running N tests … shard s of 8" and its outcome
-// lines, the summary step's "Shard s/8: …" line, Vitest's "Test Files" and
+// job logs: Playwright's "Running N tests … shard s of n" and its outcome
+// lines, the summary step's "Shard s/n: …" line, Vitest's "Test Files" and
 // "Tests" lines; each must add up, else a problem line says where.
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -29,9 +29,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const SHARDS = 8;
-/** The jobs every run that tests must have (a tag run has no e2e: see expectedJobs). */
-export const PARTS = ['unit', ...Array.from({ length: SHARDS }, (_, i) => `e2e (${i + 1})`)];
+/** The parts of deploy.yml now; an older run says its own (partsOf). */
+export const PARTS = { e2e: 12, unit: 2 };
 const OTHER_JOBS = ['build', 'typecheck'];
 
 export const PREP_KINDS = ['runner', 'checkout', 'node', 'npm_ci', 'download', 'cache', 'pw_browsers', 'pw_deps', 'other'];
@@ -60,7 +59,7 @@ export function classifyStep(name) {
     if (n === 'Install Playwright system libraries') return { phase: 'prep', kind: 'pw_deps' };
     if (n === 'Install Playwright browsers' || n === 'Install Playwright') return { phase: 'prep', kind: 'pw_browsers' };
     if (n === 'Playwright version' || n === 'Clone strom-doc main') return { phase: 'prep', kind: 'other' };
-    if (/^E2E tests/.test(n) || n === 'Unit tests' || n === 'Typecheck' || n === 'Build' || /^Help topics/.test(n)) {
+    if (/^E2E tests/.test(n) || /^Unit tests/.test(n) || n === 'Typecheck' || n === 'Test parts cover the whole suite' || n === 'Build' || /^Help topics/.test(n)) {
         return { phase: 'tests', kind: null };
     }
     if (/^Upload /.test(n) || n === 'Flaky tests in the summary') return { phase: 'cleanup', kind: null };
@@ -174,10 +173,29 @@ export function parseUnitLog(text) {
 
 const sum = (o) => Object.values(o ?? {}).reduce((a, b) => a + (b ?? 0), 0);
 
-/** The jobs an attempt must have, by the run's ref (a tag runs no e2e). */
-export function expectedJobs(run) {
+/**
+ * How many parts a run had: its test steps say it ("E2E tests (shard 3/12)",
+ * "Unit tests (part 1/2)"). One unit job named "unit" is a run from before the
+ * parts (unit: 0). Jobs with no such step (all queued): deploy.yml's now.
+ */
+export function partsOf(jobs) {
+    const said = (re) => {
+        for (const j of jobs ?? []) for (const s of j.steps ?? []) {
+            const m = re.exec(s.name);
+            if (m) return Number(m[1]);
+        }
+        return null;
+    };
+    const unit = said(/^Unit tests \(part \d+\/(\d+)\)$/);
+    const old = (jobs ?? []).some((j) => j.name === 'unit' || (j.steps ?? []).some((s) => s.name === 'Unit tests'));
+    return { e2e: said(/^E2E tests \(shard \d+\/(\d+)\)$/) ?? PARTS.e2e, unit: unit ?? (old ? 0 : PARTS.unit) };
+}
+
+/** The jobs an attempt must have, by the run's ref (a tag runs no e2e) and its numbers of parts. */
+export function expectedJobs(run, parts = PARTS) {
     const tag = run?.event === 'push' && /^v\d/.test(run?.head_branch ?? '');
-    return tag ? [...OTHER_JOBS, 'unit'] : [...OTHER_JOBS, ...PARTS];
+    const numbered = (name, n) => Array.from({ length: n }, (_, i) => `${name} (${i + 1})`);
+    return [...OTHER_JOBS, ...(parts.unit ? numbered('unit', parts.unit) : ['unit']), ...(tag ? [] : numbered('e2e', parts.e2e))];
 }
 
 /**
@@ -187,12 +205,14 @@ export function expectedJobs(run) {
  */
 export function attemptReport({ run, attempt, runStartedAt, jobs, logs, expectE2e = null }) {
     const problems = [];
+    const parts = partsOf(jobs);
+    const expected = expectedJobs(run, parts);
     const byName = new Map();
     for (const j of jobs) {
         if (byName.has(j.name)) problems.push(`${j.name}: listed twice in the API answer`);
         byName.set(j.name, j);
     }
-    const names = [...new Set([...expectedJobs(run), ...jobs.map((j) => j.name)])];
+    const names = [...new Set([...expected, ...jobs.map((j) => j.name)])];
     const out = [];
     for (const name of names) {
         const j = byName.get(name);
@@ -219,7 +239,7 @@ export function attemptReport({ run, attempt, runStartedAt, jobs, logs, expectE2
             problems.push(`${name}: ${j.conclusion}${t.failed_step ? ` in "${t.failed_step}"` : ''}`);
         }
         const isE2e = /^e2e \(\d+\)$/.test(name);
-        if ((isE2e || name === 'unit') && j.conclusion !== 'skipped') {
+        if ((isE2e || /^unit( \(\d+\))?$/.test(name)) && j.conclusion !== 'skipped') {
             const log = logs?.has(j.id) ? logs.get(j.id) : undefined;
             if (log === undefined) {
                 // --no-logs: counts were not asked for.
@@ -238,7 +258,7 @@ export function attemptReport({ run, attempt, runStartedAt, jobs, logs, expectE2
                     else if (sum(c.outcomes) !== c.planned) {
                         problems.push(`${name}: outcomes add up to ${sum(c.outcomes)}, not the ${c.planned} planned`);
                     }
-                    if (!c.summary) problems.push(`${name}: no "Shard ${shardNo}/${SHARDS}" summary line`);
+                    if (!c.summary) problems.push(`${name}: no "Shard ${shardNo}/${parts.e2e}" summary line`);
                     else if (c.outcomes) {
                         for (const k of ['passed', 'flaky', 'failed']) {
                             if (c.summary[k] !== c.outcomes[k]) {
@@ -253,10 +273,10 @@ export function attemptReport({ run, attempt, runStartedAt, jobs, logs, expectE2
             } else {
                 const c = parseUnitLog(log);
                 entry.counts = c;
-                if (!c.files || !c.tests) problems.push('unit: no "Test Files"/"Tests" lines');
+                if (!c.files || !c.tests) problems.push(`${name}: no "Test Files"/"Tests" lines`);
                 else {
-                    if (sum(c.files.parts) !== c.files.total) problems.push(`unit: test files add up to ${sum(c.files.parts)}, not ${c.files.total}`);
-                    if (sum(c.tests.parts) !== c.tests.total) problems.push(`unit: tests add up to ${sum(c.tests.parts)}, not ${c.tests.total}`);
+                    if (sum(c.files.parts) !== c.files.total) problems.push(`${name}: test files add up to ${sum(c.files.parts)}, not ${c.files.total}`);
+                    if (sum(c.tests.parts) !== c.tests.total) problems.push(`${name}: tests add up to ${sum(c.tests.parts)}, not ${c.tests.total}`);
                 }
             }
         }
@@ -266,7 +286,7 @@ export function attemptReport({ run, attempt, runStartedAt, jobs, logs, expectE2
     const shards = out.filter((j) => /^e2e \(\d+\)$/.test(j.name));
     const counted = shards.filter((j) => j.counts?.planned != null);
     const e2e = {
-        shards_expected: expectedJobs(run).filter((n) => n.startsWith('e2e')).length,
+        shards_expected: expected.filter((n) => n.startsWith('e2e')).length,
         shards_with_counts: counted.length,
         planned: counted.reduce((a, j) => a + j.counts.planned, 0),
         outcomes: Object.fromEntries(

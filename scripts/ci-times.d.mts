@@ -1,6 +1,9 @@
 // Types of scripts/ci-times.mjs for its unit test (src/__tests__/ci-times.test.ts).
-export const SHARDS: number;
-export const PARTS: string[];
+export interface Parts {
+    e2e: number;
+    unit: number;
+}
+export const PARTS: Parts;
 export const PREP_KINDS: string[];
 
 export interface StepClass {
@@ -82,7 +85,8 @@ export function classifyStep(name: string): StepClass;
 export function jobTimes(job: unknown, runStartedAt: string | null): Omit<JobEntry, 'name'>;
 export function parseE2eLog(text: string): E2eCounts;
 export function parseUnitLog(text: string): UnitCounts;
-export function expectedJobs(run: unknown): string[];
+export function partsOf(jobs: unknown[]): Parts;
+export function expectedJobs(run: unknown, parts?: Parts): string[];
 export function attemptReport(input: {
     run: unknown;
     attempt: number;
