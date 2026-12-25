@@ -57,8 +57,7 @@ import {
 import { waitingAsk } from '../research-waiting.js';
 import { postDecide, postHypothesisMove, type HypothesisMoveBody } from '../research-decide.js';
 import { conflictSidesSaid, waitingConflictPersonName } from '../conflict-devices.js';
-import { conflictChoices, conflictRemoves } from './waiting-decide-ui.js';
-import { conflictValueSaid } from './person-research-ui.js';
+import { conflictChoices, conflictRemoves, conflictValueSaid } from '../conflict-words.js';
 import { postReview, type ReviewDecided, type ReviewDo, type ReviewWriteResult } from '../research-review-write.js';
 import { childMoveRefusedText, type ChildMove } from '../child-move.js';
 import { reviewPersonCount, reviewWaitsForPerson, type ReviewItem } from '../research-link.js';

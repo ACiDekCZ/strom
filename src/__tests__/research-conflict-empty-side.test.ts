@@ -6,7 +6,8 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { conflictValueHtml, conflictValueSaid, isDateConflict, researchValueText } from '../ui/person-research-ui.js';
+import { conflictValueHtml, isDateConflict, researchValueText } from '../ui/person-research-ui.js';
+import { conflictValueSaid } from '../conflict-words.js';
 import { strings } from '../strings.js';
 import { ResearchConflict } from '../types.js';
 

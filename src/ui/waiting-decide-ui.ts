@@ -19,7 +19,7 @@ import type { DecideResult } from '../research-decide.js';
 import type { PersonId, ResearchConflict } from '../types.js';
 import { conflictSidesSaid, waitingConflictPersonName } from '../conflict-devices.js';
 import { conflictShield, shieldedName } from './conflict-decide-ui.js';
-import { conflictValueSaid as said } from './person-research-ui.js';
+import { conflictChoices, conflictRemoves, conflictValueSaid as said } from '../conflict-words.js';
 import { personByRefn } from './research-offline-ui.js';
 import { busyStatusEl } from './busy.js';
 import { setResearchActionLabel } from './research-open-mark.js';
@@ -44,26 +44,6 @@ const answered = new Set<string>();
 const outcomes = new Map<string, Array<(a: ConflictRowAnswer) => void>>();
 
 const keyOf = (id: string): string => `${DataManager.getCurrentTreeId() ?? ''}|${id}`;
-
-/** The two choices of a conflict in its words: a value, a person, something deleted here, an older window's value. */
-export function conflictChoices(w: Pick<LiveWaiting, 'conflict'>): Array<{ take: ResearchConflictTake; label: string }> {
-    const k = strings.conflict;
-    const c = w.conflict;
-    if (c?.gone) return [{ take: 'user', label: k.goneRemove }, { take: 'research', label: k.goneKeep }];
-    if (c?.older) return [{ take: 'user', label: k.olderTake }, { take: 'research', label: k.olderKeep }];
-    if (c && c.fact.trim().toUpperCase() === 'PERSON') {
-        const remove = conflictRemoves(w);
-        if (remove) return [{ take: remove === 'user' ? 'research' : 'user', label: k.keepPerson }, { take: remove, label: k.deletePerson }];
-    }
-    return [{ take: 'user', label: k.decideKeep }, { take: 'research', label: k.decideTake }];
-}
-
-/** The side that deletes the person (null: no such conflict). */
-export function conflictRemoves(w: Pick<LiveWaiting, 'conflict'>): ResearchConflictTake | null {
-    const c = w.conflict;
-    if (!c || c.gone || c.fact.trim().toUpperCase() !== 'PERSON' || !c.sides) return null;
-    return c.sides.user === c.sides.research ? null : c.sides.user === 'remove' ? 'user' : 'research';
-}
 
 /** Why a decision did not go through, in the card's words. */
 function errorText(state: Extract<ConflictCardState, { kind: 'error' }>): string {

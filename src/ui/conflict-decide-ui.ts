@@ -42,8 +42,9 @@ import {
 } from '../research-conflict-card.js';
 import { applyConflict, conflictApplyDown, conflictApplyOffered } from '../source-retract.js';
 import {
-    conflictScope, conflictUnderReview, conflictValueHtml, conflictValueSaid as said, researchConflictTitle, researchFactLabel, researchValueText, retractedSourceHtml, reviewTagHtml,
+    conflictScope, conflictUnderReview, conflictValueHtml, researchConflictTitle, researchFactLabel, researchValueText, retractedSourceHtml, reviewTagHtml,
 } from './person-research-ui.js';
+import { conflictValueSaid as said } from '../conflict-words.js';
 import { readResearchTreeFile, researchDateLabel } from './research-ui.js';
 import { lastBridgeStatus, researchSendMode } from './research-sync-ui.js';
 import { uiModule } from './module.js';

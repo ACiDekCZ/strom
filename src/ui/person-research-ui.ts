@@ -36,6 +36,7 @@ import { sampleNoteEl, showcaseOffAttrs } from './sample-why.js';
 import { lastBridgeStatus } from './research-sync-ui.js';
 import { canDecideInApp, conflictFromEdit } from '../research-decide.js';
 import { ConflictScope } from '../research-conflict-card.js';
+import { conflictValueSaid } from '../conflict-words.js';
 import { openConflictRefs } from './conflict-decide-ui.js';
 import { uiModule } from './module.js';
 import { normalizeModal } from './modal-skeleton.js';
@@ -211,14 +212,6 @@ export function researchValueText(fact: string, said: string): string {
     let date = '';
     try { date = parseGedcomDate(value); } catch { date = ''; }
     return date ? formatFlexDate(date) : value;
-}
-
-/**
- * A value of a side said in words: an empty one (deleted on its side, 2 VAL
- * with no text) as "(empty)", never as nothing.
- */
-export function conflictValueSaid(text: string): string {
-    return text || strings.conflict.empty;
 }
 
 /** A value of a side as a card or a panel shows it (escaped): an empty one muted, never a blank box. */

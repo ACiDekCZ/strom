@@ -69,7 +69,8 @@ import {
     WorkingLine, directionDragActive, directionGlyph, directionPersonIds, directionRedrawHeld, keepLineFocus, keepSuggestFocus, setQueueDirectionFilter, taskDirectionName, workingLineCount, workingLineGroups,
 } from './research-directions-ui.js';
 import { holdRedrawWhilePressed } from './press-hold.js';
-import { conflictValueSaid, researchValueText } from './person-research-ui.js';
+import { researchValueText } from './person-research-ui.js';
+import { conflictValueSaid } from '../conflict-words.js';
 import { conflictSidesSaid, waitingConflictPersonName } from '../conflict-devices.js';
 import { shownName, fitNameHtml } from '../person-name.js';
 import { isOpenHypothesis, researchHypotheses } from '../view-links.js';
