@@ -1856,7 +1856,9 @@ export function ftNameLines(name: string, width: number): number {
     for (const part of name.match(/[^\s-]+-*\s*|[\s-]+/g) ?? []) {
         const w = ftTextWidth(part.trimEnd());
         if (x > 0 && x + w > room) { lines++; x = 0; }
-        if (w > room) { const more = Math.ceil(w / room) - 1; lines += more; x = w - more * room; }
+        // A word nearly as wide as the card counts as broken: Linux rounds the letters to whole pixels, and there it is.
+        const wide = w * 1.1;
+        if (wide > room) { const more = Math.ceil(wide / room) - 1; lines += more; x = wide - more * room; }
         else x += w;
         x += ftTextWidth(part) - w;
     }

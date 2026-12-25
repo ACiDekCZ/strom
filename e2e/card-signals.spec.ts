@@ -956,7 +956,9 @@ test.describe('card signals', () => {
         const portrait = (await sheet.boundingBox())!;
         expect(portrait.x).toBeLessThanOrEqual(1);
         expect(portrait.y + portrait.height).toBeCloseTo(844, 0);
-        await page.locator('.bottom-sheet-overlay').click({ position: { x: 20, y: 20 } });
+        // Beside the sheet: a full menu leaves only a strip above it.
+        expect(portrait.y).toBeGreaterThanOrEqual(12);
+        await page.locator('.bottom-sheet-overlay').click({ position: { x: 20, y: 6 } });
         await expect(sheet).toHaveCount(0);
 
         // Held sideways: a panel at the right, 360px, over the whole height.

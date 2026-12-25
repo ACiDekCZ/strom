@@ -11,6 +11,10 @@ describe('ftNameLines', () => {
         expect(ftNameLines('Ottilie Hohenwarther-Schwarzenbrunnerová', 110)).toBeGreaterThanOrEqual(4);
         expect(ftNameLines('W'.repeat(60), 150)).toBeGreaterThanOrEqual(5);
     });
+    it('a word nearly as wide as the card counts as broken: a font a little wider breaks it', () => {
+        expect(ftNameLines('Hohenwarther-', 126)).toBe(2);
+        expect(ftNameLines('Maxmilián Krátký', 150)).toBe(1);
+    });
     it('combining marks take no width of their own, wide characters more', () => {
         expect(ftNameLines('Dvořáková Černá'.normalize('NFD'), 150)).toBe(ftNameLines('Dvořáková Černá', 150));
         expect(ftNameLines('山田太郎山田太郎山田太郎', 150)).toBe(2);

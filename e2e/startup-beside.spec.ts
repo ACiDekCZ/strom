@@ -9,7 +9,8 @@ import { openApp, reloadApp, createFirstPerson, card } from './helpers.js';
  * a saved copy of the app opened as a file.
  */
 
-/** Counts the language packs the page reads (each runs as a script put into the page and taken out). */
+/** Counts the language packs the page reads (each runs as a script put into the page and taken out;
+ * the app's own script comes from the parser, on a slow computer in parts, so its size does not tell it). */
 async function countPacks(page: Page): Promise<() => Promise<number>> {
     await page.addInitScript(() => {
         const w = window as unknown as { __packsRead: number };
@@ -17,7 +18,7 @@ async function countPacks(page: Page): Promise<() => Promise<number>> {
         new MutationObserver(records => {
             for (const r of records) {
                 for (const n of r.addedNodes) {
-                    if (n instanceof HTMLScriptElement && !n.type && !n.id && n.text.length < 5_000_000
+                    if (n instanceof HTMLScriptElement && !n.type && !n.id && n.parentNode === null
                         && n.text.includes('__stromLangPack')) w.__packsRead++;
                 }
             }

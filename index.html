@@ -40216,7 +40216,8 @@
             .mw-chips, .mw-tools-row2 { display: none; }
             .mw-lhead { display: none; }
             #materials-modal .mw-search { flex-basis: auto; min-width: 100px; }
-            .mw-tools { flex-wrap: nowrap; }
+            /* The search alone gives way: the buttons keep their width (wider fonts would push them out of the row). */
+            .mw-tools { flex: 0 0 auto; flex-wrap: nowrap; }
             .mw-scroll { padding: 0 16px; }
             .mw-r-tiles, .mw-r-skeleton { column-gap: 8px; }
             .mw-tile-title, .mw-tile-persons, .mw-tile-persons.is-tree { display: none; }

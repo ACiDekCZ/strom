@@ -1,4 +1,4 @@
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Locator, Page } from '@playwright/test';
 import {
     agentTaskOf, block, fakeAgentTasks, fakeBridge, fakeMaterial, HEAD, materialFile, MATERIAL_FEATURES, openResearch, openResearchMenu, poll, researchGed, UUID, BRIDGE,
     type FakeAgentTasks, type FakeBridge, type FakeMaterial, type FakeMaterialFile,
@@ -22,6 +22,16 @@ const TEXT = 'Add the people from the drawing missing in the tree.';
 const win = (page: Page) => page.locator('#materials-modal');
 const dialog = (page: Page) => page.locator('.mdlg--task');
 const bar = (page: Page) => win(page).locator('.mw-selbar');
+/** "Task for the agent…" of the selection: in the bar where it fits, else the first row of ⋯ (spec 191 §11: it leaves the bar first). */
+const taskAction = async (page: Page): Promise<Locator> => {
+    const inBar = bar(page).locator('[data-mw="sel-task"]');
+    await expect(bar(page).locator('[data-mw="sel-more"]')).toBeVisible();
+    if (await inBar.count()) return inBar;
+    if (!await page.locator('.mw-pop-selMenu').count()) await bar(page).locator('[data-mw="sel-more"]').click();
+    const first = page.locator('.mw-pop-selMenu [data-action]').first();
+    await expect(first).toHaveAttribute('data-action', 'sel-task');
+    return first;
+};
 const tile = (page: Page, id: string) => win(page).locator(`.mw-tile[data-key="m:${id}"]`);
 const toast = (page: Page) => page.locator('.toast.show').last();
 
@@ -72,7 +82,7 @@ test.describe('Task for the agent (spec 173 U4)', () => {
         const { tasks } = await setup(page);
         await openWindow(page);
         await select(page, 'I0001', 'I0002');
-        const act = bar(page).locator('[data-mw="sel-task"]');
+        const act = await taskAction(page);
         await expect(act).toBeVisible();
         await expect(act).not.toHaveAttribute('aria-disabled', 'true');
         await expect(act).toContainText('Task for the agent…');
@@ -107,7 +117,7 @@ test.describe('Task for the agent (spec 173 U4)', () => {
         expect(await linkHead()).toBe(HEAD);
         await openWindow(page);
         await select(page, 'I0001');
-        await bar(page).locator('[data-mw="sel-task"]').click();
+        await (await taskAction(page)).click();
         await dialog(page).locator('.mdlg-task-text').fill(TEXT);
         await dialog(page).locator('.mdlg-task-go').click();
         await expect(toast(page)).toContainText('Task given.');
@@ -124,7 +134,7 @@ test.describe('Task for the agent (spec 173 U4)', () => {
         await setup(page, { tasks: fakeAgentTasks([agentTaskOf('T0950', 'Sort the letters of 1920.')]) });
         await openWindow(page);
         await select(page, 'I0001');
-        await bar(page).locator('[data-mw="sel-task"]').click();
+        await (await taskAction(page)).click();
         await expect(dialog(page).locator('.mdlg-task-where'))
             .toHaveText('The task comes after the instruction given earlier, before the other tasks in the queue.');
     });
@@ -133,10 +143,12 @@ test.describe('Task for the agent (spec 173 U4)', () => {
         const { bridge } = await setup(page);
         await openWindow(page);
         await select(page, 'I0001');
-        await expect(bar(page).locator('[data-mw="sel-task"]')).not.toHaveAttribute('aria-disabled', 'true');
+        await expect(await taskAction(page)).not.toHaveAttribute('aria-disabled', 'true');
+        if (await page.locator('.mw-pop-selMenu').count()) await page.keyboard.press('Escape');
+        await expect(page.locator('.mw-pop-selMenu')).toHaveCount(0);
         bridge.down = true;
         await poll(page);
-        const act = bar(page).locator('[data-mw="sel-task"]');
+        const act = await taskAction(page);
         await expect(act).toHaveAttribute('aria-disabled', 'true');
         await expect(act).toHaveAttribute('title', 'A task for the agent can be given while the research is running.');
         await act.click({ force: true });
@@ -160,6 +172,9 @@ test.describe('Task for the agent (spec 173 U4)', () => {
         await select(page, 'I0001');
         await expect(bar(page).locator('[data-mw="sel-title"]')).toBeVisible();
         await expect(win(page).locator('[data-mw="sel-task"]')).toHaveCount(0);
+        await win(page).locator('[data-mw="sel-more"]').click();
+        await expect(page.locator('.mw-pop-selMenu [data-action]').first()).toBeVisible();
+        await expect(page.locator('.mw-pop-selMenu [data-action="sel-task"]')).toHaveCount(0);
     });
 
     test('Esc with an instruction written asks first; a material the research refuses is marked', async ({ page }) => {
@@ -168,7 +183,7 @@ test.describe('Task for the agent (spec 173 U4)', () => {
         await setup(page, { tasks });
         await openWindow(page);
         await select(page, 'I0001', 'I0002');
-        await bar(page).locator('[data-mw="sel-task"]').click();
+        await (await taskAction(page)).click();
         await dialog(page).locator('.mdlg-task-text').fill(TEXT);
         await page.keyboard.press('Escape');
         const ask = page.locator('.mdlg-task-discard');
@@ -257,12 +272,7 @@ test.describe('Task for the agent in German (spec 173 U4)', () => {
             await page.evaluate(() => window.Strom.UI.setLanguage('de' as never));
             await openWindow(page);
             await select(page, 'I0001', 'I0002', 'I0003');
-            const act = win(page).locator('[data-mw="sel-task"]');
-            if (await act.count()) await act.click();
-            else {
-                await win(page).locator('[data-mw="sel-more"]').click();
-                await page.locator('.mw-pop-selMenu [data-action="sel-task"]').click();
-            }
+            await (await taskAction(page)).click();
             await expect(dialog(page)).toBeVisible();
             const fit = await sideways(page, '.mdlg--task');
             expect(fit.own).toBeLessThanOrEqual(0);
