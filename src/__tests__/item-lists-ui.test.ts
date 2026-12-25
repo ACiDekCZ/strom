@@ -38,9 +38,9 @@ describe('the detail of a list of houses or files (191)', () => {
         expect(html).not.toContain(strings.lists.items.openInMaterials);
     });
 
-    it('a read-only tree has nothing to change', () => {
+    it('a read-only tree has nothing to change, only to show and to sort', () => {
         const html = itemListDetailHtml(houses({ alert } as unknown as Partial<ItemList>), [row({ note: 'n' }), row({ id: 'a|2', gone: true })], { ...st, ro: true });
-        expect(html.match(/data-act="[^"]*"/g)).toEqual(['data-act="sort"']);
+        expect(html.match(/data-act="[^"]*"/g)).toEqual(['data-act="play"', 'data-act="sort"']);
         expect(html).not.toContain('pl-handle');
     });
 
