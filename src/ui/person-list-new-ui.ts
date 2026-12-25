@@ -14,10 +14,10 @@
  * caller (the Table's view, a family line, a research line, the results of a
  * search): a sentence with the count instead of the choice.
  *
- * A list of houses (spec 202) has its own tiles — Empty, a family line, the
- * people of a list, with a picture, the custom rule — and its rule is always
- * the list's `custom` one. Each kind keeps its own choice while the dialog is
- * open. A list of files has a name only.
+ * A list of houses or materials (spec 202) has its own tiles — Empty, a family
+ * line, the people of a list, with a picture (houses only), the custom rule —
+ * and its rule is always the list's `custom` one. Each kind keeps its own
+ * choice while the dialog is open.
  *
  * Edit rule: the choice of an automatic list's rule, without the name and
  * without Empty.
@@ -44,9 +44,10 @@
 import { DataManager } from '../data.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import type { ItemListKind } from '../list-kinds.js';
-import type { ListTemplate, RuleCond, PersonId, PersonList, PersonListOrigin, PersonListRule, RuleGroup, RuleNode } from '../types.js';
+import type { ItemPeople, ListTemplate, RuleCond, PersonId, PersonList, PersonListOrigin, PersonListRule, RuleGroup, RuleNode } from '../types.js';
 import { listDisplayName, listIsAuto, rulePersonIds } from '../person-lists.js';
 import { evalItemRuleCounts, itemRuleKnown } from '../item-list-rules.js';
+import { mediaFactsNow } from '../item-list-rules-media.js';
 import { customLabel, customPersonIds, customToRule, makeListTemplate, ruleNeeds, ruleToCustom } from '../person-list-rules.js';
 import { cloneRuleNode, editedConditions, emptyRuleRoot, firstIncomplete, nodeAt } from '../person-list-rule-edit.js';
 import { templateRoot, templatesFor, type BuiltinListTemplate } from '../person-list-templates.js';
@@ -95,9 +96,9 @@ export type NewListSource = 'new' | 'table' | 'unions' | 'search' | 'rod' | 'lin
  *  - `source`: new (default) or the view saved as a list.
  *  - `pinOut`: the pinned rows outside the filter (names), said in amber (§6b).
  *  - `listId`: Edit rule… of this list (the choice without name and Empty).
- *  - `custom`: open the builder with this custom rule (new or edit). With `kind` 'houses' it is a rule of a list
- *    of houses (spec 202; an empty group starts an empty builder), kept up to date unless `dynamic` says no.
- *    `listId` of a list of houses edits its rule.
+ *  - `custom`: open the builder with this custom rule (new or edit). With `kind` it is a rule of a list
+ *    of houses or materials (spec 202; an empty group starts an empty builder), kept up to date unless `dynamic`
+ *    says no. `listId` of such a list edits its rule.
  *  - `kind`: the kind chosen at the start (spec 191 §5; default people).
  *  - `openLists`: open Lists of people on the new list afterwards (default true).
  *  - `onSaved`: called with the list made or changed.
@@ -128,9 +129,6 @@ const SIMPLE_OPTS: readonly Exclude<Opt, ItemOpt>[] = ['empty', 'rods', 'ancesto
 /** What the new list is of (spec 191 §5). */
 type NewKind = 'people' | ItemListKind;
 const NEW_KINDS: readonly NewKind[] = ['people', 'houses', 'media'];
-
-/** The kinds a rule can be made for; the others have a name only. */
-const kindHasRules = (kind: NewKind): boolean => kind !== 'media';
 
 /** What is chosen for one kind: switching to another one and back returns it, and nothing of it goes to the other. */
 interface KindChoice {
@@ -272,15 +270,17 @@ function ruleOf(st: NewListState, opt: Opt): PersonListRule | null {
 
 /** The rule of a list of items a tile stands for with its controls (null: none, or not complete). */
 function itemRootOf(st: NewListState, opt: Opt): RuleGroup | null {
-    if (st.kind !== 'houses') return null;
+    const { kind } = st;
+    if (kind === 'people') return null;
+    const people = (p: ItemPeople): RuleCond => (kind === 'houses' ? { t: 'cond', c: 'hPeople', p } : { t: 'cond', c: 'mPeople', p });
     const root = (cond: RuleCond): RuleGroup => ({ t: 'group', op: 'all', items: [cond] });
     switch (opt) {
-        case 'iRod': return st.rodId ? root({ t: 'cond', c: 'hPeople', p: { by: 'rod', rodIds: [st.rodId], rodName: rodLabel(st.rodId) } }) : null;
+        case 'iRod': return st.rodId ? root(people({ by: 'rod', rodIds: [st.rodId], rodName: rodLabel(st.rodId) })) : null;
         case 'iList': {
             const list = st.peopleListId ? DataManager.getPersonList(st.peopleListId) : undefined;
-            return list ? root({ t: 'cond', c: 'hPeople', p: { by: 'list', listId: list.id, listName: listDisplayName(list) } }) : null;
+            return list ? root(people({ by: 'list', listId: list.id, listName: listDisplayName(list) })) : null;
         }
-        case 'iPic': return root({ t: 'cond', c: 'hHas', p: { have: true, what: 'portrait' } });
+        case 'iPic': return kind !== 'houses' ? null : root({ t: 'cond', c: 'hHas', p: { have: true, what: 'portrait' } });
         case 'custom': return st.rb?.root ?? null;
         default: return null;
     }
@@ -291,15 +291,15 @@ function itemTileOf(root: RuleGroup): { opt: ItemOpt; rodId?: string; peopleList
     const only = root.items.length === 1 ? root.items[0]! : null;
     if (only?.t !== 'cond' || only.not) return null;
     if (only.c === 'hHas') return only.p.have && only.p.what === 'portrait' ? { opt: 'iPic' } : null;
-    if (only.c !== 'hPeople' || (only.p.min ?? 1) !== 1 || only.p.years) return null;
+    if (only.c !== 'mPeople' && (only.c !== 'hPeople' || (only.p.min ?? 1) !== 1 || only.p.years)) return null;
     if (only.p.by === 'rod') return only.p.rodIds.length === 1 ? { opt: 'iRod', rodId: only.p.rodIds[0]! } : null;
     return only.p.by === 'list' && only.p.listId ? { opt: 'iList', peopleListId: only.p.listId } : null;
 }
 
 /** The tiles of a list of items besides Custom rule: what the tree has something for. */
 function itemOpts(kind: ItemListKind): Opt[] {
-    if (!kindHasRules(kind) || !ruleCondsOffered(DataManager.getLineageIndex(), kind).size) return ['empty'];
-    return ['empty', 'iRod', ...(tilePeopleLists().length ? ['iList' as const] : []), 'iPic'];
+    if (!ruleCondsOffered(DataManager.getLineageIndex(), kind).size) return ['empty'];
+    return ['empty', 'iRod', ...(tilePeopleLists().length ? ['iList' as const] : []), ...(kind === 'houses' ? ['iPic' as const] : [])];
 }
 
 function itemOptLabel(kind: ItemListKind, opt: Opt): string {
@@ -312,7 +312,8 @@ function itemOptLabel(kind: ItemListKind, opt: Opt): string {
 function itemTileCount(st: NewListState, root: RuleGroup): string {
     const index = DataManager.getLineageIndex();
     if (st.kind === 'people' || !itemRuleKnown(index, root)) return '–';
-    const key = `${st.kind}:${JSON.stringify(root)}`;
+    // What is known of the files may change while the dialog is open.
+    const key = `${st.kind}:${st.kind === 'media' ? mediaFactsNow(index.data)?.key ?? '' : ''}:${JSON.stringify(root)}`;
     let n = st.counts.get(key);
     if (n === undefined) st.counts.set(key, n = evalItemRuleCounts(index, root, { now: Date.now() }).total);
     return strings.lists.items.sum[st.kind](n);
@@ -470,8 +471,6 @@ export const personListNewMethods = uiModule({
         if (DataManager.listsReadOnly()) return;
         this.closeNewPersonList(false);
         const editItems = opts.listId ? DataManager.getItemList(opts.listId) : undefined;
-        // A list of files has no rule to edit.
-        if (editItems?.kind === 'media') return;
         const editList: PersonList | null = opts.listId ? editItems ?? DataManager.getPersonList(opts.listId) ?? null : null;
         const source: NewListSource = opts.source ?? 'new';
         const mode: NewListState['mode'] = editList ? 'edit' : source === 'new' ? 'new' : 'save';
@@ -488,7 +487,7 @@ export const personListNewMethods = uiModule({
             listId: editList?.id ?? null,
             ...freshChoice(), personId: personOf(focus) ? focus : null, gens: 0,
             lineId: lines[0]?.id ?? null, days: 30, customDays: false,
-            dynamic: editList ? listIsAuto(editList) : opts.dynamic ?? ((kind === 'houses' && !!opts.custom) || (mode === 'save' && (source === 'rod' || source === 'line' || source === 'selection'))),
+            dynamic: editList ? listIsAuto(editList) : opts.dynamic ?? ((kind !== 'people' && !!opts.custom) || (mode === 'save' && (source === 'rod' || source === 'line' || source === 'selection'))),
             name: opts.name ?? '', nameTouched: opts.name !== undefined,
             given: opts.personIds ? [...opts.personIds] : null,
             saveRule: mode === 'save' ? opts.rule ?? null : null,
@@ -523,7 +522,7 @@ export const personListNewMethods = uiModule({
         const fromRule: RuleGroup | null = addCond && !editList!.custom && editList!.rule
             ? { t: 'group', op: 'all', items: [ruleToCustom(editList!.rule, DataManager.getLineageIndex())] } : null;
         const custom = mode === 'save' ? null : editList?.custom?.root ?? fromRule ?? opts.custom ?? (editItems ? emptyRuleRoot() : null);
-        if (custom && kindHasRules(kind)) {
+        if (custom) {
             st.opt = 'custom';
             st.rb = newRuleBuilder(cloneRuleNode(custom), st.listId, editList?.custom || fromRule ? cloneRuleNode(custom) : null, kind);
         }
@@ -653,11 +652,10 @@ export const personListNewMethods = uiModule({
                 + `<input type="text" id="pln-name" class="pln-name" data-key="name" maxlength="120" autocomplete="off" spellcheck="false" value="${esc(st.name)}"${st.opt === 'agent' ? ` placeholder="${esc(t.agent.namePh)}"` : ''} aria-describedby="pln-name-err">`
                 + `<p class="pln-err" id="pln-name-err" hidden></p></div>`;
         }
-        if (st.kind !== 'people' && !kindHasRules(st.kind)) body += `<p class="pln-kind-hint">${esc(t.items.empty[st.kind])}</p>`;
-        else if (st.mode === 'save') body += this.newPersonListSaveHtml();
+        if (st.mode === 'save') body += this.newPersonListSaveHtml();
         else body += this.newPersonListOptionsHtml();
         // A list from the agent (spec 190 §2) has no "Keep up to date": the agent keeps a fixed list.
-        if ((canKeep(st) || st.mode !== 'save') && st.opt !== 'agent' && kindHasRules(st.kind)) body += this.newPersonListKeepHtml();
+        if ((canKeep(st) || st.mode !== 'save') && st.opt !== 'agent') body += this.newPersonListKeepHtml();
 
         const primary = st.mode === 'new' ? t.create : strings.buttons.save;
         const rule = st.opt === 'custom' && st.mode !== 'save';
@@ -687,7 +685,7 @@ export const personListNewMethods = uiModule({
      * hidden while nobody matches, on a phone in ⋯ instead).
      */
     newPersonListFootExtraHtml(): string {
-        // Houses have nothing to show in the tree.
+        // Houses and materials have nothing to show in the tree.
         if (state?.kind !== 'people') return '';
         return `<button type="button" class="secondary pln-show" data-act="show-tree" data-key="show-tree" hidden>${esc(strings.lists.rules.showInTree)}</button>`;
     },
@@ -982,7 +980,7 @@ export const personListNewMethods = uiModule({
     newPersonListRuleHtml(): string {
         const st = state!;
         const t = strings.lists;
-        // A list of houses goes back to its tiles only while it is being made (it keeps no other rule); it has no templates.
+        // A list of items goes back to its tiles only while it is being made (it keeps no other rule); it has no templates.
         const by = st.kind !== 'people' && !st.kinds ? '' : `<span class="pln-legend pln-by-k" id="pln-based">${esc(t.new.basedOn)}:</span>`
             + `<button type="button" class="pln-ctl pln-bybtn" data-act="by" data-key="by" aria-haspopup="menu" aria-expanded="false">`
             + `<span class="pln-ctl-t">${esc(t.new.customRule)}</span><span class="pln-caret" aria-hidden="true">▾</span></button>`;
@@ -1337,6 +1335,26 @@ export const personListNewMethods = uiModule({
         if (!st.nameTouched) st.name = defaultName(st);
         this.renderNewPersonList();
         document.querySelector<HTMLElement>(`#${st.overlayId} [data-key="kind-${kind}"]`)?.focus({ preventScroll: true });
+    },
+
+    /** The files are told otherwise than before: the tiles of a list of materials say the counts of now, and a tile with nothing for it goes. */
+    newPersonListFactsChanged(): void {
+        const st = state;
+        if (st?.kind !== 'media' || st.mode === 'save' || st.opt === 'custom') return;
+        const box = document.querySelector<HTMLElement>(`#${st.overlayId} .pln-opts`);
+        if (!box) return;
+        const tiles = itemOpts(st.kind);
+        const drawn = [...box.querySelectorAll<HTMLElement>('.pln-opt')].map(el => el.dataset.opt!).filter(o => o !== 'custom');
+        if (tiles.join() !== drawn.join()) {
+            if (!tiles.includes(st.opt)) { this.setNewPersonListOpt('empty'); return; }
+            this.renderNewPersonList();
+            return;
+        }
+        for (const opt of tiles) {
+            const root = itemRootOf(st, opt);
+            const count = box.querySelector<HTMLElement>(`.pln-count[data-count="${opt}"]`);
+            if (count && root) count.textContent = itemTileCount(st, root);
+        }
     },
 
     setNewPersonListOpt(opt: Opt): void {

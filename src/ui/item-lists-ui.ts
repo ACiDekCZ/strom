@@ -360,6 +360,7 @@ export const itemListsMethods = uiModule({
     /** The automatic lists of materials are worked out and drawn again when the files are told otherwise than last time; nothing is stored. */
     mediaListFactsChanged(): void {
         this.ruleBuilderFactsChanged();
+        this.newPersonListFactsChanged();
         if (!DataManager.getItemLists('media').some(listIsAuto)) return;
         const key = mediaFactsNow(DataManager.getData())?.key ?? '';
         if (key === factsDrawn && !(key && factsMissed)) return;

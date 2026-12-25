@@ -13,7 +13,7 @@ import type { RuleCond, RuleParamsMap, RuleYears } from '../types.js';
 import { condMissing, evalNode, hasHouseIds, listCycle, livedInHouseIds, marriedIntoHouseIds, ruleHouseChoices, ruleHouseOf, ruleMarriedHouseChoices, yearsText } from '../person-list-rules.js';
 import { houseTitle } from '../houses.js';
 import { DataManager } from '../data.js';
-import { houseListPick, houseListRows } from './item-list-rule-houses.js';
+import { itemListPick, itemListRows } from './item-list-rule-houses.js';
 import { ctlPick, escHtml, readYears, registerRuleCondEditor, yearsUnitHtml, type RuleEditorCtx, type RulePickRow } from './person-list-rule-editors.js';
 
 type Lived = RuleParamsMap['livedInHouse'];
@@ -24,7 +24,7 @@ function pickLivedHouse(cond: LivedCond, el: HTMLElement, ctx: RuleEditorCtx): v
     const t = strings.lists.rules;
     const { years } = cond.p;
     const chosen = cond.c === 'livedInHouse' ? cond.p.house : `list:${cond.p.listId}`;
-    const lists = houseListRows(ctx, cond.c === 'livedInHouseList' ? cond.p.listId : '', id => `list:${id}`);
+    const lists = itemListRows('houses', ctx, cond.c === 'livedInHouseList' ? cond.p.listId : '', id => `list:${id}`);
     if (lists.length) lists[0]!.head = t.pick.fromHouseList;
     const rows: RulePickRow[] = [...lists, ...ruleHouseChoices(ctx.index).map((h, i): RulePickRow => ({
         id: h.id, label: h.name, value: strings.lists.persons(h.persons), checked: h.id === chosen,
@@ -91,7 +91,7 @@ registerRuleCondEditor('livedInHouseList', {
     under: 'livedInHouse',
     create: () => ({ listId: '', listName: '' }),
     // The control is the house's one (its key), so the focus stays on it when the choice changes the condition.
-    paramsHtml: (cond, ctx) => houseListPick({ ...ctx, key: name => ctx.key(name === 'list' ? 'place' : name) }, cond.p.listId, cond.p.listName, strings.lists.rules.pick.houseList)
+    paramsHtml: (cond, ctx) => itemListPick('houses', { ...ctx, key: name => ctx.key(name === 'list' ? 'place' : name) }, cond.p.listId, cond.p.listName, strings.lists.rules.pick.houseList)
         + yearsUnitHtml(strings.houses.integration.ruleYears, cond.p.years ?? {}, ctx),
     change: (cond, el) => {
         const y = readYears({ p: cond.p.years ?? {} }, el);

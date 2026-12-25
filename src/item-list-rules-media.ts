@@ -100,6 +100,12 @@ function findersOf(files: Files): { any: (item: ListFileItem) => RuleFile | unde
     return hit;
 }
 
+/** The file of an item (a hidden one too); undefined: not among them, or the files are not known now. */
+export function mediaFileOf(data: StromData, item: ListFileItem): RuleFile | undefined {
+    const facts = mediaFactsNow(data);
+    return facts ? findersOf(facts.files).any(item) : undefined;
+}
+
 // ---------------------------------------------------------------------------
 // One condition
 // ---------------------------------------------------------------------------

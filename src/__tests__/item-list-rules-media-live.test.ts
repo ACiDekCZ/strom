@@ -85,7 +85,7 @@ function app(features: string[] | null | 'none') {
             return f === 'none' ? null : { treeId: T, researchId: 'rs-1', base: null, env: { features: f, linked: true, onComputer: true, bridgeUp: false }, caps: { list: !!f?.includes('material.list') } };
         },
         materialsUnsentOff() { return this.off; }, houseRowKeysNow() { return this.houseKeys; },
-        ruleBuilderFactsChanged: vi.fn(), isPersonListsOpen: () => true, queuePersonListsRender: vi.fn(),
+        ruleBuilderFactsChanged: vi.fn(), newPersonListFactsChanged: vi.fn(), isPersonListsOpen: () => true, queuePersonListsRender: vi.fn(),
     };
     setMediaFilesSource(data => ui.mediaFactsNow.call(ui as never, data));
     return ui;

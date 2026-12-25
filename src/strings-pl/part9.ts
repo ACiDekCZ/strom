@@ -362,7 +362,7 @@ export const plPart9: Pick<StringsType, 'lists'> = {
             needPlus: 'Grupa potrzebuje warunku bez „oprócz”',
             cantSave: 'Reguły nie da się tak zapisać',
             nobody: 'Nikt nie pasuje',
-            fill: { person: 'wybierz osobę', place: 'wybierz miejsce', list: 'wybierz listę', year: 'wybierz rok', text: 'wybierz tekst', rod: 'wybierz ród', house: 'wybierz dom', line: 'wybierz linię badania' },
+            fill: { person: 'wybierz osobę', place: 'wybierz miejsce', list: 'wybierz listę', year: 'wybierz rok', text: 'wybierz tekst', rod: 'wybierz ród', house: 'wybierz dom', line: 'wybierz linię badania', kind: 'wybierz rodzaj', batch: 'wybierz partię', file: 'wybierz plik', period: 'wybierz okres' },
             incomplete: (i: number) => `Warunek ${i} jest niepełny`,
             match: (n: number) => `Pasuje: ${nPl(n, 'osoba', 'osoby', 'osób')}`,
             discard: { title: 'Odrzucić niedokończoną regułę?', text: (n: number) => `Reguła ma ${nPl(n, 'zmieniony warunek', 'zmienione warunki', 'zmienionych warunków')}. Zamknięcie jej nie zapisze.`, keep: 'Kontynuuj edycję', discard: 'Odrzuć' },
@@ -418,11 +418,15 @@ export const plPart9: Pick<StringsType, 'lists'> = {
                 },
             },
             m: {
+                head: { a: 'Ludzie', b: 'Domy', c: 'Plik', d: 'Inne' },
                 people: { rod: 'Materiały rodu', line: 'Materiały linii badania', list: 'Materiały osób z listy', person: 'Materiały osoby' },
+                peopleSub: { rod: 'jest przy nich ktoś z rodu', line: 'jest przy nich ktoś z linii badania', list: 'jest przy nich ktoś z listy osób', person: 'jest przy nich ta osoba' },
                 cond: {
                     mNoPerson: 'Bez osoby', mHouse: 'Należy do domu', mKind: 'Rodzaj', mBatch: 'Partia', mYears: 'Data w okresie', mAdded: 'Dodano w okresie',
                     mItem: 'Konkretny plik', mList: 'Inna lista materiałów', mText: 'Tekst w nazwie',
                 },
+                sub: { mNoPerson: 'nikt nie jest przypisany', mHouse: 'jeden dom, dowolny dom lub lista domów', mKind: 'zdjęcie, dokument, zapis, …', mBatch: 'pliki jednego importu', mYears: 'data zdjęcia lub dokumentu', mAdded: 'kiedy plik przybył', mItem: 'jeden plik według nazwy', mList: 'materiały innej listy', mText: 'nazwa materiału' },
+                noDate: 'materiały bez daty się nie liczą',
                 say: {
                     people: (by: 'rod' | 'line' | 'list' | 'person', name: string, not: boolean) =>
                         `${not ? 'materiałów' : 'materiały'} ${by === 'rod' ? 'rodu' : by === 'line' ? 'linii badania' : by === 'list' ? 'osób z listy' : 'osoby'} ${name}`,
@@ -449,7 +453,7 @@ export const plPart9: Pick<StringsType, 'lists'> = {
             pick: {
                 search: 'Szukaj', none: 'Nic nie pasuje.', choose: 'wybierz…',
                 place: 'Miejsce', list: 'Lista', view: 'Widok Tabeli', rod: 'Ród', line: 'Linia badania', occupation: 'Zawody', person: 'Osoba',
-                house: 'Dom', houseList: 'Lista domów', oneHouse: 'Konkretny dom', fromHouseList: 'Z listy domów',
+                house: 'Dom', houseList: 'Lista domów', oneHouse: 'Konkretny dom', fromHouseList: 'Z listy domów', mediaList: 'Lista materiałów', kind: 'Rodzaj', batch: 'Partia', file: 'Plik',
             },
             livedHint: 'bez daty śmierci przyjmuje się 90 lat od urodzenia',
             textHint: 'bez względu na wielkość liter i znaki diakrytyczne',

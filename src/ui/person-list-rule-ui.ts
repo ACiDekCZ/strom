@@ -13,9 +13,9 @@
  * picked from it (not in the third level). On a phone the joining word goes
  * before the name and the menus are sheets from below.
  *
- * A list of houses has the same builder with its own conditions and words
- * (`domain`, spec 202). What only the research knows of the houses may not be
- * read yet: such a condition has no count then, and neither has the rule.
+ * A list of houses or materials has the same builder with its own conditions
+ * and words (`domain`, spec 202). What only the research knows of them may not
+ * be read yet: such a condition has no count then, and neither has the rule.
  *
  * The rule's tree is changed by the pure steps of src/person-list-rule-edit.ts;
  * the dialog owns the state (RuleBuilderState) and draws the builder's HTML
@@ -42,6 +42,8 @@ import './person-list-rule-near.js';
 import './person-list-rule-house.js';
 import './person-list-rule-family.js';
 import './item-list-rule-houses.js';
+import './item-list-rule-media.js';
+import { mediaFactsNow } from '../item-list-rules-media.js';
 import { condName, evalItemRuleCounts, houseFactsOf, itemRuleKnown } from '../item-list-rules.js';
 import { foldSearch2 } from '../section-search-match.js';
 import { openPersonPopover } from './person-popover.js';
@@ -120,14 +122,16 @@ export function ruleCountText(domain: RuleDomain, n: number): string {
     return domain === 'people' ? strings.lists.persons(n) : strings.lists.items.sum[domain](n);
 }
 
-/** What the counts are of: the rule, and (where houses decide) what the research has said of the houses. */
+/** What the counts are of: the rule, and (where houses or files decide) what is known of them now. */
 function countKey(st: RuleBuilderState): string {
     const key = JSON.stringify(st.root);
-    return st.domain === 'houses' || key.includes('"livedInHouseList"') ? `${key}|${houseFactsOf(index().data)?.key ?? ''}` : key;
+    if (st.domain === 'people' && !key.includes('"livedInHouseList"')) return key;
+    const { data } = index();
+    return `${key}|${houseFactsOf(data)?.key ?? ''}${st.domain === 'media' ? `|${mediaFactsNow(data)?.key ?? ''}` : ''}`;
 }
 
-/** The houses' counts; a condition or group the research has not said enough for has none ("–"), never 0. */
-function houseCounts(ix: LineageIndex, st: RuleBuilderState): { value: RuleCounts; known: boolean } {
+/** The counts of houses or materials; a condition or group the research has not said enough for has none ("–"), never 0. */
+function itemCounts(ix: LineageIndex, st: RuleBuilderState): { value: RuleCounts; known: boolean } {
     const value = evalItemRuleCounts(ix, st.root, { now: Date.now() }, st.listId ?? undefined);
     const known = itemRuleKnown(ix, st.root);
     if (!known) {
@@ -144,7 +148,7 @@ function countNow(st: RuleBuilderState, key: string, ix: LineageIndex): void {
     const t0 = performance.now();
     st.counts = {
         key, index: ix,
-        ...(st.domain === 'houses' ? houseCounts(ix, st) : { value: evalRuleCounts(ix, st.root, { now: Date.now() }, st.listId ?? undefined), known: true }),
+        ...(st.domain !== 'people' ? itemCounts(ix, st) : { value: evalRuleCounts(ix, st.root, { now: Date.now() }, st.listId ?? undefined), known: true }),
     };
     lastCountMs = performance.now() - t0;
 }
@@ -233,6 +237,8 @@ function fillText(need: RuleNeed, domain: RuleDomain): string {
         case 'years': return f.year;
         case 'text': case 'occupation': return f.text;
         case 'rod': case 'line': case 'house': return domain === 'people' ? '–' : f[need];
+        case 'kind': case 'batch': case 'file': return f[need];
+        case 'period': return domain === 'people' ? '–' : f.period;
         default: return '–';
     }
 }
@@ -262,10 +268,11 @@ function catalogWords(domain: RuleDomain): { heads: Partial<Record<string, strin
         return { heads: t.catalog.head as Words, name: x => (t.cond as Words)[x.c] ?? x.c, sub: x => (t.catalog.sub as Words)[x.c] };
     }
     // A condition in several forms (the houses of a line, a list, a person): each by its form.
+    const w = domain === 'houses' ? t.h : t.m;
     return {
-        heads: t.h.head as Words,
-        name: x => (x.v ? (t.h.people as Words)[x.v] : (t.h.cond as Words)[x.c]) ?? x.c,
-        sub: x => (x.v ? t.h.peopleSub as Words : t.h.sub as Words)[x.v ?? x.c],
+        heads: w.head as Words,
+        name: x => (x.v ? (w.people as Words)[x.v] : (w.cond as Words)[x.c]) ?? x.c,
+        sub: x => (x.v ? w.peopleSub as Words : w.sub as Words)[x.v ?? x.c],
     };
 }
 
@@ -436,7 +443,7 @@ export const personListRuleMethods = uiModule({
         el?.focus({ preventScroll: false });
     },
 
-    /** The research said more (or other) of the houses: an open rule that depends on it is counted again. */
+    /** The research said more (or other) of the houses or the files: an open rule that depends on it is counted again. */
     ruleBuilderFactsChanged(): void {
         if (rb && !countsFresh(rb)) this.ruleBuilderRefreshCounts();
     },

@@ -37,12 +37,13 @@ export function ruleFileOf(item: MaterialItem): RuleFile {
 
 /**
  * The facts of these items. `archive`: beside a research, whose people go by their number (REFN) and which has batches;
- * without one people go by the tree's id. `houseKeys`: MediaFacts.houseKeys.
+ * without one people go by the tree's id. The newest batch is first. `houseKeys`: MediaFacts.houseKeys.
  */
-export function mediaFactsOf(items: readonly MaterialItem[], more: { archive: boolean; batches?: readonly { id: string; name: string }[]; houseKeys?: ReadonlyMap<HouseId, string> | null }): Omit<MediaFacts, 'key'> {
+export function mediaFactsOf(items: readonly MaterialItem[], more: { archive: boolean; batches?: readonly { id: string; name: string; at?: string }[]; houseKeys?: ReadonlyMap<HouseId, string> | null }): Omit<MediaFacts, 'key'> {
+    const time = (b: { at?: string }): number => Date.parse(b.at ?? '') || 0;
     return {
         files: items.map(ruleFileOf),
-        batches: new Map((more.archive ? more.batches ?? [] : []).map(b => [b.id, b.name])),
+        batches: new Map([...(more.archive ? more.batches ?? [] : [])].sort((a, b) => time(b) - time(a)).map(b => [b.id, b.name])),
         houseKeys: more.houseKeys === undefined ? new Map() : more.houseKeys,
         personKey: more.archive ? (p: Person) => researchPersonRef(p.refn) || null : (p: Person) => p.id,
     };

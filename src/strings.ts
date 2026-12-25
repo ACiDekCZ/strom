@@ -14566,7 +14566,7 @@ const stringsEN = {
             badge: { houses: 'List of houses', media: 'List of materials' },
             rowMeta: { houses: (n: number) => `Houses · ${n}`, media: (n: number) => `Materials · ${n}` },
             missing: (n: number) => `${n} missing`,
-            sum: { houses: (n: number) => nEn(n, 'house', 'houses'), media: (n: number) => nEn(n, 'material', 'materials') },
+            sum: { houses: (n: number) => nEn(n, 'house', 'houses'), media: (n: number) => nEn(n, 'item', 'items') },
             itemsIn: { houses: (n: number | '–') => `Houses in the list · ${n}`, media: (n: number | '–') => `Materials in the list · ${n}` },
             sort: { manual: 'Manual', place: 'By place and number', date: 'By date', name: 'Alphabetically' },
             gone: 'No longer in the tree',
@@ -14591,18 +14591,18 @@ const stringsEN = {
             note: { houses: 'Note on the house', media: 'Note on the material' },
             /** Automatic lists of houses and materials (spec 202). */
             tile: {
-                emptySub: { houses: 'houses are added by hand', media: 'materials are added by hand' },
-                rod: { houses: 'Houses of a family line', media: 'Materials of a family line' },
-                list: { houses: 'Houses of people in a list', media: 'Materials of people in a list' },
+                emptySub: { houses: 'houses are added by hand', media: 'items are added by hand' },
+                rod: { houses: 'Houses of a family line', media: 'Items of a family line' },
+                list: { houses: 'Houses of people in a list', media: 'Items of people in a list' },
                 pic: 'With a picture',
             },
             autoName: {
-                rod: { houses: (r: string) => `Houses – ${r}`, media: (r: string) => `Materials – ${r}` },
-                list: { houses: (l: string) => `Houses of ${l}`, media: (l: string) => `Materials of ${l}` },
+                rod: { houses: (r: string) => `Houses – ${r}`, media: (r: string) => `Items – ${r}` },
+                list: { houses: (l: string) => `Houses of ${l}`, media: (l: string) => `Items of ${l}` },
                 pic: 'Houses with a picture',
             },
-            keepOn: { houses: 'Automatic list: the houses are worked out from the rule each time.', media: 'Automatic list: the materials are worked out from the rule each time.' },
-            keepOff: { houses: 'Fixed list: the houses are chosen now and change only by hand afterwards. The rule is kept for “Add from the rule”.', media: 'Fixed list: the materials are chosen now and change only by hand afterwards. The rule is kept for “Add from the rule”.' },
+            keepOn: { houses: 'Automatic list: the houses are worked out from the rule each time.', media: 'Automatic list: the items are worked out from the rule each time.' },
+            keepOff: { houses: 'Fixed list: the houses are chosen now and change only by hand afterwards. The rule is kept for “Add from the rule”.', media: 'Fixed list: the items are chosen now and change only by hand afterwards. The rule is kept for “Add from the rule”.' },
             rowMetaAuto: { houses: (n: number | '–') => `Houses · ${n} · automatic`, media: (n: number | '–') => `Materials · ${n} · automatic` },
             badgeAuto: { houses: 'Automatic list of houses', media: 'Automatic list of materials' },
             emptyAuto: { houses: 'No house matches the rule now.', media: 'No material matches the rule now.' },
@@ -14615,7 +14615,7 @@ const stringsEN = {
             },
             usedBy: (names: string, more: number) => `Used by: ${names}${more ? ` and ${more} more` : ''}. The condition with this list shows as “missing” there.`,
             freezeSub: { houses: 'Becomes fixed with the houses it has now', media: 'Becomes fixed with the materials it has now' },
-            filled: { houses: (n: number) => `Added: ${nEn(n, 'house', 'houses')}`, media: (n: number) => `Added: ${nEn(n, 'material', 'materials')}` },
+            filled: { houses: (n: number) => `Added: ${nEn(n, 'house', 'houses')}`, media: (n: number) => `Added: ${nEn(n, 'item', 'items')}` },
             offline: 'Part of the rule is known only from the research; the last known content is shown.',
             alert: {
                 offHint: "The list's houses get a symbol and a note on the house's page, in the Houses window and in the Table.",
@@ -14666,7 +14666,7 @@ const stringsEN = {
             needPlus: 'A group needs a condition without “except”',
             cantSave: 'The rule cannot be saved like this',
             nobody: 'Nobody matches',
-            fill: { person: 'choose a person', place: 'choose a place', list: 'choose a list', year: 'choose a year', text: 'choose a text', rod: 'choose a family line', house: 'choose a house', line: 'choose a research line' },
+            fill: { person: 'choose a person', place: 'choose a place', list: 'choose a list', year: 'choose a year', text: 'choose a text', rod: 'choose a family line', house: 'choose a house', line: 'choose a research line', kind: 'choose a kind', batch: 'choose a batch', file: 'choose a file', period: 'choose a period' },
             incomplete: (i: number) => `Condition ${i} is incomplete`,
             match: (n: number) => nEn(n, 'person matches', 'people match'),
             discard: { title: 'Discard the unfinished rule?', text: (n: number) => `The rule has ${nEn(n, 'edited condition', 'edited conditions')}. Closing does not save it.`, keep: 'Keep editing', discard: 'Discard' },
@@ -14682,11 +14682,11 @@ const stringsEN = {
             missingRef: { person: 'The rule refers to a missing person', place: 'The rule refers to a missing place', list: 'The rule refers to a missing list', rod: 'The rule refers to a missing family line', line: 'The rule refers to a missing research line', house: 'The rule refers to a missing house', batch: 'The rule refers to a missing batch', file: 'The rule refers to a missing file' },
             missingNote: (ref: string, n: string) => `${ref}: ${n} – the condition counts as empty.`,
             /** Rules of lists of houses (spec 202). */
-            matchN: { houses: (n: number) => `Matching: ${nEn(n, 'house', 'houses')}`, media: (n: number) => `Matching: ${nEn(n, 'material', 'materials')}` },
+            matchN: { houses: (n: number) => `Matching: ${nEn(n, 'house', 'houses')}`, media: (n: number) => `Matching: ${nEn(n, 'item', 'items')}` },
             unknownNow: 'The count is not known yet',
             unknownHint: 'this comes from the research and has not been read from it yet',
-            nobodyN: { houses: 'No house matches', media: 'No material matches' },
-            previousN: { houses: (n: number) => `so far ${nEn(n, 'house', 'houses')}`, media: (n: number) => `so far ${nEn(n, 'material', 'materials')}` },
+            nobodyN: { houses: 'No house matches', media: 'No item matches' },
+            previousN: { houses: (n: number) => `so far ${nEn(n, 'house', 'houses')}`, media: (n: number) => `so far ${nEn(n, 'item', 'items')}` },
             peopleMore: 'Number of people and period ›',
             peopleLess: 'Hide number and period ▴',
             h: {
@@ -14722,11 +14722,15 @@ const stringsEN = {
                 },
             },
             m: {
+                head: { a: 'People', b: 'Houses', c: 'File', d: 'Other' },
                 people: { rod: 'Items of a family line', line: 'Items of a research line', list: 'Items of people in a list', person: 'Items of a person' },
+                peopleSub: { rod: 'files with someone of the line', line: 'files with someone of the research line', list: 'files with someone from a list of people', person: 'files with the person' },
                 cond: {
                     mNoPerson: 'Without a person', mHouse: 'Belongs to a house', mKind: 'Kind', mBatch: 'Batch', mYears: 'Date in a period', mAdded: 'Added in a period',
                     mItem: 'A particular file', mList: 'Another list of items', mText: 'Text in the name',
                 },
+                sub: { mNoPerson: 'files with nobody assigned', mHouse: 'one house, any house or a list of houses', mKind: 'photo, document, record, …', mBatch: 'the files of one import', mYears: 'the date of the photo or document', mAdded: 'when the file came', mItem: 'one file by its name', mList: 'the items of another list', mText: 'the title of the item' },
+                noDate: 'items without a date are left out',
                 say: {
                     people: (by: 'rod' | 'line' | 'list' | 'person', name: string, _not: boolean) =>
                         `items of ${by === 'rod' ? `the ${name} family line` : by === 'line' ? `the research line ${name}` : by === 'list' ? `people in the list ${name}` : name}`,
@@ -14753,7 +14757,7 @@ const stringsEN = {
             pick: {
                 search: 'Search', none: 'Nothing matches.', choose: 'choose…',
                 place: 'Place', list: 'List', view: 'Table view', rod: 'Family line', line: 'Research line', occupation: 'Occupations', person: 'Person',
-                house: 'House', houseList: 'List of houses', oneHouse: 'A particular house', fromHouseList: 'From a list of houses',
+                house: 'House', houseList: 'List of houses', oneHouse: 'A particular house', fromHouseList: 'From a list of houses', mediaList: 'List of materials', kind: 'Kind', batch: 'Batch', file: 'File',
             },
             livedHint: 'without a date of death, 90 years from birth are assumed',
             textHint: 'ignoring case and accents',
@@ -31806,7 +31810,7 @@ const stringsCZ: StringsType = {
             needPlus: 'Skupina potřebuje podmínku bez „kromě“',
             cantSave: 'Pravidlo takhle nejde uložit',
             nobody: 'Nevyhovuje nikdo',
-            fill: { person: 'doplnit osobu', place: 'doplnit místo', list: 'doplnit seznam', year: 'doplnit rok', text: 'doplnit text', rod: 'doplnit rod', house: 'doplnit dům', line: 'doplnit linii' },
+            fill: { person: 'doplnit osobu', place: 'doplnit místo', list: 'doplnit seznam', year: 'doplnit rok', text: 'doplnit text', rod: 'doplnit rod', house: 'doplnit dům', line: 'doplnit linii', kind: 'doplnit druh', batch: 'doplnit dávku', file: 'doplnit soubor', period: 'doplnit období' },
             incomplete: (i: number) => `Podmínka ${i} není úplná`,
             match: (n: number) => `Vyhovuje: ${nCs(n, 'osoba', 'osoby', 'osob')}`,
             discard: { title: 'Zahodit rozdělané pravidlo?', text: (n: number) => `Pravidlo má ${nCs(n, 'upravenou podmínku', 'upravené podmínky', 'upravených podmínek')}. Zavřením se neuloží.`, keep: 'Pokračovat v úpravě', discard: 'Zahodit' },
@@ -31862,11 +31866,15 @@ const stringsCZ: StringsType = {
                 },
             },
             m: {
+                head: { a: 'Lidé', b: 'Domy', c: 'Soubor', d: 'Ostatní' },
                 people: { rod: 'Materiály rodu', line: 'Materiály linie výzkumu', list: 'Materiály lidí ze seznamu', person: 'Materiály osoby' },
+                peopleSub: { rod: 'je u nich někdo z rodu', line: 'je u nich někdo z linie výzkumu', list: 'je u nich někdo ze seznamu osob', person: 'je u nich tato osoba' },
                 cond: {
                     mNoPerson: 'Bez osoby', mHouse: 'Patří k domu', mKind: 'Druh', mBatch: 'Dávka', mYears: 'Datum v období', mAdded: 'Přidáno za období',
                     mItem: 'Konkrétní soubor', mList: 'Jiný seznam materiálů', mText: 'Text v názvu',
                 },
+                sub: { mNoPerson: 'nikdo u nich není přiřazen', mHouse: 'jeden dům, některý dům nebo seznam domů', mKind: 'fotka, dokument, záznam, …', mBatch: 'soubory jednoho importu', mYears: 'datum fotky nebo dokumentu', mAdded: 'kdy soubor přibyl', mItem: 'jeden soubor podle názvu', mList: 'materiály jiného seznamu', mText: 'název materiálu' },
+                noDate: 'materiál bez data nepatří',
                 say: {
                     people: (by: 'rod' | 'line' | 'list' | 'person', name: string, not: boolean) =>
                         `${not ? 'materiálů' : 'materiály'} ${by === 'rod' ? 'rodu' : by === 'line' ? 'linie výzkumu' : by === 'list' ? 'lidí ze seznamu' : 'osoby'} ${name}`,
@@ -31893,7 +31901,7 @@ const stringsCZ: StringsType = {
             pick: {
                 search: 'Hledat', none: 'Nic neodpovídá.', choose: 'vybrat…',
                 place: 'Místo', list: 'Seznam', view: 'Pohled Tabulky', rod: 'Rod', line: 'Linie výzkumu', occupation: 'Povolání', person: 'Osoba',
-                house: 'Dům', houseList: 'Seznam domů', oneHouse: 'Konkrétní dům', fromHouseList: 'Ze seznamu domů',
+                house: 'Dům', houseList: 'Seznam domů', oneHouse: 'Konkrétní dům', fromHouseList: 'Ze seznamu domů', mediaList: 'Seznam materiálů', kind: 'Druh', batch: 'Dávka', file: 'Soubor',
             },
             livedHint: 'bez data úmrtí se počítá 90 let od narození',
             textHint: 'bez ohledu na velikost písmen a diakritiku',
@@ -48699,7 +48707,7 @@ const stringsDE: StringsType = {
             needPlus: 'Eine Gruppe braucht eine Bedingung ohne „außer“',
             cantSave: 'Die Regel lässt sich so nicht speichern',
             nobody: 'Niemand passt',
-            fill: { person: 'Person wählen', place: 'Ort wählen', list: 'Liste wählen', year: 'Jahr wählen', text: 'Text wählen', rod: 'Stamm wählen', house: 'Haus wählen', line: 'Forschungslinie wählen' },
+            fill: { person: 'Person wählen', place: 'Ort wählen', list: 'Liste wählen', year: 'Jahr wählen', text: 'Text wählen', rod: 'Stamm wählen', house: 'Haus wählen', line: 'Forschungslinie wählen', kind: 'Art wählen', batch: 'Stapel wählen', file: 'Datei wählen', period: 'Zeitraum wählen' },
             incomplete: (i: number) => `Bedingung ${i} ist unvollständig`,
             match: (n: number) => nDe(n, 'Person passt', 'Personen passen'),
             discard: { title: 'Unfertige Regel verwerfen?', text: (n: number) => `Die Regel hat ${nDe(n, 'bearbeitete Bedingung', 'bearbeitete Bedingungen')}. Schließen speichert sie nicht.`, keep: 'Weiter bearbeiten', discard: 'Verwerfen' },
@@ -48755,11 +48763,15 @@ const stringsDE: StringsType = {
                 },
             },
             m: {
+                head: { a: 'Personen', b: 'Häuser', c: 'Datei', d: 'Sonstiges' },
                 people: { rod: 'Materialien eines Stammes', line: 'Materialien einer Forschungslinie', list: 'Materialien der Personen einer Liste', person: 'Materialien einer Person' },
+                peopleSub: { rod: 'mit jemandem aus dem Stamm', line: 'mit jemandem aus der Forschungslinie', list: 'mit jemandem aus einer Personenliste', person: 'mit dieser Person' },
                 cond: {
                     mNoPerson: 'Ohne Person', mHouse: 'Gehört zu einem Haus', mKind: 'Art', mBatch: 'Stapel', mYears: 'Datum im Zeitraum', mAdded: 'Hinzugefügt im Zeitraum',
                     mItem: 'Bestimmte Datei', mList: 'Andere Materialliste', mText: 'Text im Namen',
                 },
+                sub: { mNoPerson: 'niemand ist zugeordnet', mHouse: 'ein Haus, irgendein Haus oder eine Häuserliste', mKind: 'Foto, Dokument, Eintrag, …', mBatch: 'die Dateien eines Imports', mYears: 'das Datum des Fotos oder Dokuments', mAdded: 'wann die Datei hinzukam', mItem: 'eine Datei nach Namen', mList: 'die Materialien einer anderen Liste', mText: 'der Name des Materials' },
+                noDate: 'Materialien ohne Datum zählen nicht',
                 say: {
                     people: (by: 'rod' | 'line' | 'list' | 'person', name: string, _not: boolean) =>
                         `Materialien ${by === 'rod' ? `des Stammes ${name}` : by === 'line' ? `der Forschungslinie ${name}` : by === 'list' ? `der Personen der Liste ${name}` : `der Person ${name}`}`,
@@ -48788,7 +48800,7 @@ const stringsDE: StringsType = {
             pick: {
                 search: 'Suchen', none: 'Nichts passt.', choose: 'auswählen…',
                 place: 'Ort', list: 'Liste', view: 'Tabellenansicht', rod: 'Stamm', line: 'Forschungslinie', occupation: 'Berufe', person: 'Person',
-                house: 'Haus', houseList: 'Häuserliste', oneHouse: 'Bestimmtes Haus', fromHouseList: 'Aus einer Häuserliste',
+                house: 'Haus', houseList: 'Häuserliste', oneHouse: 'Bestimmtes Haus', fromHouseList: 'Aus einer Häuserliste', mediaList: 'Materialliste', kind: 'Art', batch: 'Stapel', file: 'Datei',
             },
             livedHint: 'ohne Sterbedatum gelten 90 Jahre ab der Geburt',
             textHint: 'ohne Rücksicht auf Groß-/Kleinschreibung und Akzente',

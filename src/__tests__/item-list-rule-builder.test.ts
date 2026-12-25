@@ -20,16 +20,14 @@ import { setLanguage, strings } from '../strings.js';
 import { TreeRenderer } from '../renderer.js';
 import type { CustomRule, HouseId, PersonId, PersonList, RuleCond, RuleGroup, StromData } from '../types.js';
 import { houseHasChoices } from '../ui/item-list-rule-houses.js';
-import {
-    newRuleCond, ruleCatalog, ruleCondEditor, ruleCondsOffered, ruleCondStart, type RuleEditorCtx, type RulePickRow,
-} from '../ui/person-list-rule-editors.js';
-import { newRuleBuilder, personListRuleMethods, ruleBuilderBlock, ruleBuilderCounts, ruleBuilderCountsNow, ruleBuilderKnown } from '../ui/person-list-rule-ui.js';
-import { personListNewMethods } from '../ui/person-list-new-ui.js';
+import { newRuleCond, ruleCatalog, ruleCondsOffered, ruleCondStart } from '../ui/person-list-rule-editors.js';
+import { newRuleBuilder, ruleBuilderBlock, ruleBuilderCounts, ruleBuilderCountsNow, ruleBuilderKnown } from '../ui/person-list-rule-ui.js';
 import { itemListDetailHtml, itemListMeta, itemRows, type ItemDetailState } from '../ui/item-lists-ui.js';
 import { itemListTargets } from '../ui/item-list-add.js';
 import { itemRuleRows } from '../ui/person-list-hooks.js';
 import { STROM_DATA_VERSION } from '../version.js';
 import { village } from './helpers/house-village-fixture.js';
+import { ctl, editor, fakeCtx, fakePage, keepSwitch } from './helpers/rule-builder-page.js';
 
 const H16 = 'belokamen|16' as HouseId;
 const cond = (c: string, p: object, not = false): RuleCond => ({ t: 'cond', c, p, ...(not ? { not: true } : {}) } as unknown as RuleCond);
@@ -45,53 +43,6 @@ function open(lists: PersonList[] = [], data: StromData = village()): void {
     (DataManager as unknown as { data: StromData }).data = { ...data, version: STROM_DATA_VERSION, personLists: lists };
 }
 const index = () => DataManager.getLineageIndex();
-
-function fakeCtx(listId: string | null = null) {
-    const updates: RuleCond[] = [];
-    const menus: Array<{ rows: RulePickRow[]; pick: (id: string) => void }> = [];
-    const ctx: RuleEditorCtx = {
-        path: '0', index: index(), focusId: 'hostivit' as PersonId, host: null, listId, key: name => `0:${name}`,
-        update: c => { updates.push(c); },
-        menu: (_a, _t, rows, pick) => { menus.push({ rows, pick }); },
-        pickPerson: (_a, _s, pick) => pick('lubor' as PersonId),
-    };
-    return { ctx, updates, menus };
-}
-const ctl = (pc: string, value = '', v?: string) =>
-    ({ dataset: { pc, ...(v !== undefined ? { v } : {}) }, value, checked: false, nextElementSibling: null }) as unknown as HTMLInputElement;
-const editor = (c: RuleCond) => ruleCondEditor(c.c)! as unknown as {
-    paramsHtml(c: RuleCond, x: RuleEditorCtx): string; hint?(c: RuleCond, x: RuleEditorCtx): string; hintHtml?(c: RuleCond, x: RuleEditorCtx): string;
-    input(c: RuleCond, el: HTMLInputElement, x: RuleEditorCtx): object | null; click(c: RuleCond, el: HTMLElement, x: RuleEditorCtx): void;
-};
-
-/** A stand-in for the page: what the dialog draws, and the parts it writes to. */
-function fakePage() {
-    const parts = new Map<string, { textContent: string; innerHTML: string; disabled: boolean; hidden: boolean }>();
-    const part = (sel: string) => {
-        let p = parts.get(sel);
-        if (!p) parts.set(sel, p = { textContent: '', innerHTML: '', disabled: false, hidden: false, classList: { toggle() {} }, setAttribute() {}, removeAttribute() {}, scrollTo() {}, scrollTop: 0 } as never);
-        return p!;
-    };
-    const modal = {
-        innerHTML: '', classList: { toggle() {} }, contains: () => false,
-        querySelector: (sel: string) => (sel === '.pln-total' || sel.includes('"create"') ? part(sel) : null),
-    };
-    let shown = false;
-    const overlay = { classList: {}, addEventListener() {}, querySelector: () => null, remove() { shown = false; } };
-    vi.stubGlobal('document', {
-        activeElement: null, createElement: () => overlay, body: { appendChild() { shown = true; } },
-        querySelector: (sel: string) => (shown && sel.endsWith('.pln-modal') ? modal : null),
-        getElementById: () => (shown ? overlay : null),
-    });
-    vi.stubGlobal('HTMLElement', class {});
-    vi.stubGlobal('HTMLInputElement', class {});
-    const ui = {
-        ...personListRuleMethods, ...personListNewMethods, dialogStack: [] as string[],
-        clearDialogStack() {}, pushDialog() {}, isPersonListsOpen: () => false, newListAgentReset() {}, listAgentGate: () => null, showPersonLists: vi.fn(), showToast: vi.fn(),
-        closeRuleMenu: () => false, activeResearchId: () => null,
-    };
-    return { ui: ui as unknown as typeof personListNewMethods & typeof ui, modal, total: () => part('.pln-total').textContent, isOpen: () => shown };
-}
 
 beforeEach(() => {
     vi.useFakeTimers({ now: new Date('2026-06-15T12:00:00Z') });
@@ -111,7 +62,7 @@ describe('the catalog of a rule of houses', () => {
             'hPeople:rod', 'hPeople:list', 'hPeople:person', 'hMarriedIn', 'hHas', 'hHistory', 'hCount', 'hNear', 'hYears', 'hItem', 'hList', 'hText',
         ]);
         expect(rows().some(c => /^h[A-Z]/.test(c) && c !== 'hasHouse')).toBe(false);
-        expect(rows('media')).toEqual([]);
+        expect(rows('houses').some(c => /^m[A-Z]/.test(c))).toBe(false);
     });
 
     it('leaves out another list without one, and everything without houses', () => {
@@ -330,13 +281,6 @@ describe('the dialog opened with a rule of a list of houses', () => {
         expect(DataManager.getItemLists('houses')).toEqual([]);
         page.ui.closeNewPersonList(false);
     });
-
-    it('a list of files has no rule to edit', () => {
-        open([{ ...houseList('Papers', null), kind: 'media', houses: undefined, media: [] } as unknown as PersonList]);
-        const page = fakePage();
-        page.ui.showNewPersonList({ listId: 'Papers' });
-        expect(page.isOpen()).toBe(false);
-    });
 });
 
 describe('New list of houses: its tiles', () => {
@@ -348,7 +292,7 @@ describe('New list of houses: its tiles', () => {
         return page;
     };
 
-    it('Empty is chosen, the others have their houses counted; files have a name only', () => {
+    it('Empty is chosen, the others have their houses counted', () => {
         const page = opened();
         const t = strings.lists.items;
         for (const word of [t.tile.emptySub.houses, t.tile.rod.houses, t.tile.list.houses, t.tile.pic]) expect(page.modal.innerHTML).toContain(word);
@@ -356,10 +300,6 @@ describe('New list of houses: its tiles', () => {
         for (const opt of ['iRod', 'iList', 'iPic']) expect(tile(page.modal.innerHTML, opt)).toMatch(/class="pln-count"[^>]*>\d+ houses?</);
         for (const no of ['data-act="templates"', 'data-opt="agent"', 'data-opt="ancestors"']) expect(page.modal.innerHTML).not.toContain(no);
         expect(page.modal.innerHTML).toContain(t.keepOff.houses);
-        page.ui.setNewPersonListKind('media');
-        expect(page.modal.innerHTML).toContain(t.empty.media);
-        expect(page.modal.innerHTML).not.toContain('pln-opt ');
-        expect(page.modal.innerHTML).not.toContain('data-act="keep"');
         page.ui.closeNewPersonList(false);
     });
 
@@ -415,12 +355,6 @@ describe('New list of houses: its tiles', () => {
         page.ui.closeNewPersonList(false);
     });
 });
-
-const keepSwitch = () => {
-    const el = { dataset: { act: 'keep' }, getAttribute: () => null } as Record<string, unknown>;
-    el.closest = (sel: string) => (sel === '[data-act]' ? el : null);
-    return el;
-};
 
 describe('an automatic list of houses in the window Lists', () => {
     const H = 'belokamen|16';

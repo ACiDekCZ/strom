@@ -220,7 +220,8 @@ export function periodOfChoice(v: string, before: RulePeriod, now: number): Rule
     }
 }
 
-function periodEditor(c: 'added' | 'changed', order: number): RuleCondEditor<'added' | 'changed'> {
+/** "Added / changed in a period"; the line under it says since when people have these times. */
+export function periodEditor(c: 'added' | 'changed', order: number): RuleCondEditor<'added' | 'changed'> {
     return {
         group: 'h', order,
         create: () => ({ days: 7 }),

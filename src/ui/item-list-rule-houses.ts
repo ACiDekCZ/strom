@@ -14,7 +14,8 @@ import { itemRuleKnown, peopleCond } from '../item-list-rules.js';
 import type { LineageIndex } from '../lineage.js';
 import { condMissing, housesOf, listCycle, ruleHouseOf, rulePlaceChoices, yearsAreGiven } from '../person-list-rules.js';
 import { shownName } from '../person-name.js';
-import type { PersonId, RuleCond, RuleGroup, RuleParamsMap, RuleYears } from '../types.js';
+import type { ItemListKind } from '../list-kinds.js';
+import type { ItemPeople, PersonId, RuleCond, RuleGroup, RuleParamsMap, RuleYears } from '../types.js';
 import { rulePersonText, ruleResearchTree } from './person-list-rule-cond-editors.js';
 import {
     ctlPick, ctlSeg, ctlSelect, ctlUnit, escHtml, readYears, registerRuleCondEditor, ruleCondEditor, typedInt, yearsEditor, yearsUnitHtml,
@@ -25,7 +26,7 @@ import { nearFieldChange, nearFieldClick, nearFieldsHtml, nearNoCenterHtml } fro
 const NUMBER_MAX = 999;
 
 const hasHouses = (index: LineageIndex): boolean => housesOf(index).list.length > 0;
-const countOf = (n: number): string => strings.lists.items.sum.houses(n);
+const countOf = (n: number, kind: ItemListKind = 'houses'): string => strings.lists.items.sum[kind](n);
 
 /** The parameters with the years typed (none when both ends are empty). */
 function typedYears<P extends { years?: RuleYears }>(p: P, el: HTMLInputElement | HTMLSelectElement): P | null {
@@ -58,24 +59,48 @@ function withPeople(p: People, who: object): People {
     return { by: p.by, ...who, ...(p.min !== undefined ? { min: p.min } : {}), ...(p.years ? { years: p.years } : {}) } as People;
 }
 
-/** What the people's own condition starts with ("Family line" and the others). */
-function peopleStart(by: Exclude<By, 'person'>): RuleCondVariant<'hPeople'>['create'] {
-    return ctx => ({ by, ...ruleCondEditor(by)!.create(ctx) }) as People;
+type Start = { index: LineageIndex; focusId: PersonId | null };
+
+/** Whose the items are at the start: what the people's own condition starts with ("Family line" and the others), or the person in focus. */
+export function itemPeopleStart(by: By, ctx: Start): ItemPeople {
+    if (by !== 'person') return { by, ...ruleCondEditor(by)!.create(ctx) } as ItemPeople;
+    const p = ctx.focusId ? ctx.index.data.persons[ctx.focusId] : undefined;
+    return { by, personId: p?.id ?? '' as PersonId, personName: p ? shownName(p) : '' };
+}
+
+/** The control with whose the items are. */
+export function itemPeopleHtml(p: ItemPeople, ctx: RuleEditorCtx): string {
+    const own = peopleCond(p);
+    if (own) return ruleCondEditor(own.c)!.paramsHtml(own as never, ctx);
+    const at = p as Extract<ItemPeople, { by: 'person' }>;
+    const { text, missing, gone } = rulePersonText(ctx, at.personId, at.personName);
+    return ctlPick(ctx, 'person', strings.lists.rules.pick.person, text, missing, '', gone);
+}
+
+/** A click on that control; `set` gets whom to put in place. */
+export function itemPeopleClick(p: ItemPeople, el: HTMLElement, ctx: RuleEditorCtx, set: (who: object) => void): void {
+    const own = peopleCond(p);
+    if (own) {
+        ruleCondEditor(own.c)!.click!(own as never, el, { ...ctx, update: next => set(next.p) });
+        return;
+    }
+    if (el.dataset.pc !== 'person') return;
+    ctx.pickPerson(el, (p as Extract<ItemPeople, { by: 'person' }>).personId || null, (id) => {
+        const person = ctx.index.data.persons[id];
+        if (person) set({ personId: id, personName: shownName(person) });
+    });
 }
 
 const PEOPLE: ReadonlyArray<RuleCondVariant<'hPeople'>> = [
-    { v: 'rod', order: 0, available: i => hasHouses(i) && !!ruleCondEditor('rod')!.available!(i), create: peopleStart('rod'), firstControl: 'rod' },
-    { v: 'line', order: 1, available: i => hasHouses(i) && !!ruleCondEditor('line')!.available!(i), create: peopleStart('line'), firstControl: 'line' },
+    { v: 'rod', order: 0, available: i => hasHouses(i) && !!ruleCondEditor('rod')!.available!(i), create: ctx => itemPeopleStart('rod', ctx) as People, firstControl: 'rod' },
+    { v: 'line', order: 1, available: i => hasHouses(i) && !!ruleCondEditor('line')!.available!(i), create: ctx => itemPeopleStart('line', ctx) as People, firstControl: 'line' },
     {
         v: 'list', order: 2, available: i => hasHouses(i) && DataManager.getPersonLists().length > 0,
-        create: peopleStart('list'), firstControl: 'list', openOnAdd: true,
+        create: ctx => itemPeopleStart('list', ctx) as People, firstControl: 'list', openOnAdd: true,
     },
     {
         v: 'person', order: 3, available: hasHouses,
-        create: ({ index, focusId }) => {
-            const p = focusId ? index.data.persons[focusId] : undefined;
-            return { by: 'person', personId: p?.id ?? '' as PersonId, personName: p ? shownName(p) : '' };
-        },
+        create: ctx => itemPeopleStart('person', ctx) as People,
         firstControl: 'person',
     },
 ];
@@ -102,14 +127,7 @@ registerRuleCondEditor('hPeople', {
     paramsHtml: (cond, ctx) => {
         const t = strings.lists.rules;
         const p = cond.p;
-        const own = peopleCond(p);
-        let who: string;
-        if (own) who = ruleCondEditor(own.c)!.paramsHtml(own as never, ctx);
-        else {
-            const at = p as Extract<People, { by: 'person' }>;
-            const { text, missing, gone } = rulePersonText(ctx, at.personId, at.personName);
-            who = ctlPick(ctx, 'person', t.pick.person, text, missing, '', gone);
-        }
+        const who = itemPeopleHtml(p, ctx);
         if (!peopleOpen(p, ctx)) return who;
         const min = p.min ?? 1;
         return who
@@ -127,16 +145,7 @@ registerRuleCondEditor('hPeople', {
             ctx.update(cond);
             return;
         }
-        const own = peopleCond(p);
-        if (own) {
-            ruleCondEditor(own.c)!.click!(own as never, el, { ...ctx, update: next => ctx.update({ ...cond, p: withPeople(p, next.p) }) });
-            return;
-        }
-        if (el.dataset.pc !== 'person') return;
-        ctx.pickPerson(el, (p as Extract<People, { by: 'person' }>).personId || null, (id) => {
-            const person = ctx.index.data.persons[id];
-            if (person) ctx.update({ ...cond, p: withPeople(p, { personId: id, personName: shownName(person) }) });
-        });
+        itemPeopleClick(p, el, ctx, who => ctx.update({ ...cond, p: withPeople(p, who) }));
     },
     hintHtml: (cond, ctx) => {
         // Nothing to hide while a number or a year is given.
@@ -289,53 +298,65 @@ registerRuleCondEditor('hItem', {
     openOnAdd: true,
 }, 'houses');
 
-/** The lists of houses to choose from, with their houses; one leading back to the list being edited is off, with the loop's path. */
-export function houseListRows(ctx: RuleEditorCtx, chosen: string, idOf: (id: string) => string = id => id): RulePickRow[] {
+/** The lists of a kind to choose from, with what they hold; one leading back to the list being edited is off, with the loop's path. */
+export function itemListRows(kind: ItemListKind, ctx: RuleEditorCtx, chosen: string, idOf: (id: string) => string = id => id): RulePickRow[] {
     const all = DataManager.getAllLists();
-    const lists = DataManager.getItemLists('houses');
+    const lists = DataManager.getItemLists(kind);
     const others = lists.filter(l => l.id !== ctx.listId);
     return (others.length ? others : lists).map((l): RulePickRow => {
         const loop = ctx.listId ? listCycle(all, ctx.listId, l.id) : null;
         const why = loop ? strings.lists.rules.cycle(loop.join(' → ')) : '';
         return {
-            id: idOf(l.id), label: l.name, value: countOf(listItems(DataManager.liveItemList(l)).length), checked: l.id === chosen,
+            id: idOf(l.id), label: l.name, value: countOf(listItems(DataManager.liveItemList(l)).length, kind), checked: l.id === chosen,
             ...(why ? { disabled: true, why, sub: why } : {}),
         };
     });
 }
 
-/** The control with the list of houses chosen. */
-export function houseListPick(ctx: RuleEditorCtx, listId: string, listName: string, label: string): string {
-    const list = DataManager.getItemLists('houses').find(l => l.id === listId);
+/** The control with the list of a kind chosen. */
+export function itemListPick(kind: ItemListKind, ctx: RuleEditorCtx, listId: string, listName: string, label: string): string {
+    const list = DataManager.getItemLists(kind).find(l => l.id === listId);
     return ctlPick(ctx, 'list', label, list?.name ?? (listId ? listName || '?' : strings.lists.rules.pick.choose), !listId, '', !list && !!listId);
 }
 
+/** "Another list of houses" and "Another list of items": the parameters and the choice. */
+export function otherListEditor(kind: ItemListKind): Pick<RuleCondEditor<'hList'>, 'group' | 'create' | 'paramsHtml' | 'click' | 'firstControl' | 'openOnAdd'> {
+    const label = (): string => strings.lists.rules.pick[kind === 'houses' ? 'houseList' : 'mediaList'];
+    return {
+        group: 'd',
+        create: () => ({ listId: '', listName: '' }),
+        paramsHtml: (cond, ctx) => itemListPick(kind, ctx, cond.p.listId, cond.p.listName, label()),
+        click: (cond, el, ctx) => {
+            if (el.dataset.pc !== 'list') return;
+            const rows = itemListRows(kind, ctx, cond.p.listId);
+            ctx.menu(el, label(), rows, (id) => {
+                const row = rows.find(r => r.id === id);
+                if (row && id !== cond.p.listId) ctx.update({ ...cond, p: { listId: id, listName: row.label } } as RuleCond);
+            }, { search: rows.length > 8 ? strings.lists.rules.pick.search : undefined });
+        },
+        firstControl: 'list',
+        openOnAdd: true,
+    };
+}
+
 registerRuleCondEditor('hList', {
-    group: 'd', order: 1,
+    ...otherListEditor('houses'),
+    order: 1,
     available: index => hasHouses(index) && DataManager.getItemLists('houses').length > 0,
-    create: () => ({ listId: '', listName: '' }),
-    paramsHtml: (cond, ctx) => houseListPick(ctx, cond.p.listId, cond.p.listName, strings.lists.rules.pick.houseList),
-    click: (cond, el, ctx) => {
-        if (el.dataset.pc !== 'list') return;
-        const t = strings.lists.rules;
-        const rows = houseListRows(ctx, cond.p.listId);
-        ctx.menu(el, t.pick.houseList, rows, (id) => {
-            const row = rows.find(r => r.id === id);
-            if (row && id !== cond.p.listId) ctx.update({ ...cond, p: { listId: id, listName: row.label } } as RuleCond);
-        }, { search: rows.length > 8 ? t.pick.search : undefined });
-    },
-    firstControl: 'list',
-    openOnAdd: true,
 }, 'houses');
 
-registerRuleCondEditor('hText', {
-    group: 'd', order: 2,
-    available: hasHouses,
-    create: () => ({ query: '' }),
-    paramsHtml: (cond, ctx) => `<input type="text" class="pln-ctl plr-txt" data-pc="query" data-key="${escHtml(ctx.key('query'))}" maxlength="200"`
-        + ` value="${escHtml(cond.p.query)}" aria-label="${escHtml(strings.lists.rules.textAria)}" autocomplete="off" spellcheck="false">`,
-    change: (cond, el) => el.dataset.pc === 'query' ? { query: el.value } : null,
-    input: (cond, el) => el.dataset.pc === 'query' ? { query: el.value } : null,
-    hint: () => strings.lists.rules.textHint,
-    firstControl: 'query',
-}, 'houses');
+/** "Text in the name": the text typed. */
+export function nameTextEditor(): RuleCondEditor<'hText'> {
+    return {
+        group: 'd', order: 2,
+        create: () => ({ query: '' }),
+        paramsHtml: (cond, ctx) => `<input type="text" class="pln-ctl plr-txt" data-pc="query" data-key="${escHtml(ctx.key('query'))}" maxlength="200"`
+            + ` value="${escHtml(cond.p.query)}" aria-label="${escHtml(strings.lists.rules.textAria)}" autocomplete="off" spellcheck="false">`,
+        change: (_cond, el) => el.dataset.pc === 'query' ? { query: el.value } : null,
+        input: (_cond, el) => el.dataset.pc === 'query' ? { query: el.value } : null,
+        hint: () => strings.lists.rules.textHint,
+        firstControl: 'query',
+    };
+}
+
+registerRuleCondEditor('hText', { ...nameTextEditor(), available: hasHouses }, 'houses');
