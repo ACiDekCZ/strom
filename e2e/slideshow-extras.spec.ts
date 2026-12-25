@@ -213,6 +213,8 @@ for (const theme of ['light', 'dark'] as const) {
         await page.emulateMedia({ colorScheme: theme });
         await setUp(page);
         await page.evaluate(() => window.Strom.UI.setLanguage('de' as never));
+        // The window changes its size between the shows, which a real full screen does not allow.
+        await page.evaluate(() => { document.documentElement.requestFullscreen = () => Promise.reject(new Error('off')); });
         for (const [width, height] of [[3840, 2160], [1440, 900], [1024, 768], [390, 844], [844, 390]]) {
             await page.setViewportSize({ width, height });
             for (const detail of ['birthMap', 'registerEntry', 'timeline']) {
@@ -257,6 +259,23 @@ test('a person deleted during the show is passed over, the order stays', async (
     await page.evaluate(() => window.Strom.DataManager.deletePerson('entry' as never));
     await page.keyboard.press('ArrowRight');
     await expect(name(page)).toHaveText('Čeněk Želvíř');
+});
+
+test('a show ended before the browser turned the full screen on does not leave it on', async ({ page }) => {
+    await page.clock.setFixedTime(NOW);
+    await setUp(page);
+    await page.evaluate(() => {
+        const w = window as unknown as { fs: Element | null; arrive: () => void };
+        w.fs = null;
+        Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => w.fs });
+        document.documentElement.requestFullscreen = () => new Promise<void>(done => { w.arrive = () => { w.fs = document.documentElement; done(); }; });
+        document.exitFullscreen = async () => { w.fs = null; };
+    });
+    await show(page, 'persons', ['map'], ['yearsPlaces']);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('body')).not.toHaveClass(/slideshow-mode/);
+    await page.evaluate(() => (window as unknown as { arrive: () => void }).arrive());
+    await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(false);
 });
 
 /** The least contrast of each text with what is really drawn under it: the text is hidden and the picture of the screen read. */

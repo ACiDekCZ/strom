@@ -234,7 +234,11 @@ export const slideshowMethods = uiModule({
         ownFullscreen = false;
         if (!this.slideshowKeepsFullscreen) {
             void document.documentElement.requestFullscreen?.()
-                .then(() => { ownFullscreen = this.slideshowActive; })
+                .then(async () => {
+                    ownFullscreen = this.slideshowActive;
+                    // Ended before the browser got there: the full screen goes with the show.
+                    if (!ownFullscreen && document.fullscreenElement) await document.exitFullscreen?.();
+                })
                 .catch(() => { /* not allowed — run windowed */ });
         }
         holdScreen();
