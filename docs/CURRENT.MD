@@ -1337,6 +1337,13 @@ people, places, lists, family lines or research lines.
 
 ### Active suites (29 vitest files, 2556 tests + 17 Playwright e2e)
 
+**Two Vitest projects** (`vitest.config.ts`): `shared` runs the files that keep
+no state outside themselves in shared processes, `own` gives every other file a
+process of its own. `scripts/unit-shared.mjs` picks by content (no page or node
+globals, no `vi.`, no stateful managers), so a file moves by itself when it
+starts to use one. Check the shared ones in a random order with
+`npx vitest run --project shared --sequence.shuffle`.
+
 **Core harness** — `allPersonsFull.test.ts`: runs `runLayoutPipeline` with
 EVERY person of every fixture as focus, in standard + expanded modes, checking
 card overlaps, position validity, built-in validation and the strict geometry
