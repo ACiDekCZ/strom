@@ -21,7 +21,7 @@ import { imageMetaOf, isOwnImage } from './image-meta.js';
 import { isPendingImageUrl } from './research-image-refs.js';
 import { isPortraitRegionShape, PORTRAIT_MAX_ANGLE } from './photo.js';
 import {
-    bareOffers, coupleEventKind, compareHouses, factHouse, forEachPlaceFact, houseHasNumber, houseKey, knownStreets, placeKey, sameHouseNumber,
+    bareOffers, coupleEventKind, compareHouses, housesComparer, factHouse, forEachPlaceFact, houseHasNumber, houseKey, knownStreets, placeKey, sameHouseNumber,
     townOfPlace, type PlaceFact,
 } from './places.js';
 import type { KnownStreets } from './streets.js';
@@ -208,12 +208,24 @@ const most = (m: ReadonlyMap<string, number>): string =>
 function gatherHouses(data: StromData): Map<HouseId, Acc> {
     const ctx = houseContext(data);
     const out = new Map<HouseId, Acc>();
+    // The same place and house field are many times in a tree and are always the same house: each is read once.
+    const read = new Map<string, Map<string, { ref: HouseRef; id: HouseId } | null>>();
+    const houseAt = (place: string, house: string): { ref: HouseRef; id: HouseId } | null => {
+        let at = read.get(place);
+        if (!at) read.set(place, at = new Map());
+        let hit = at.get(house);
+        if (hit === undefined) {
+            const ref = houseOfFact({ place, house }, ctx);
+            at.set(house, hit = ref && { ref, id: houseIdOf(ref.town, ref.house) });
+        }
+        return hit;
+    };
     forEachPlaceFact(data, fact => {
-        const ref = houseOfFact(fact, ctx);
-        if (!ref) return;
-        const persons = fact.persons.filter(id => data.persons[id] && !data.persons[id].isPlaceholder);
+        const at = houseAt(fact.place ?? '', fact.house ?? '');
+        if (!at) return;
+        const { ref, id } = at;
+        const persons = fact.persons.filter(p => data.persons[p] && !data.persons[p].isPlaceholder);
         if (persons.length === 0) return;
-        const id = houseIdOf(ref.town, ref.house);
         const acc = out.get(id) ?? { towns: new Map<string, number>(), texts: new Map<string, number>(), facts: [] };
         acc.towns.set(ref.town, (acc.towns.get(ref.town) ?? 0) + 1);
         acc.texts.set(ref.house, (acc.texts.get(ref.house) ?? 0) + 1);
@@ -274,12 +286,28 @@ export function houseGroups(data: StromData): Map<HouseId, HouseId> {
     return new Map([...present].map(id => [id, into.get(id) ?? id]));
 }
 
+/** Whether everything the houses are read from (the facts' places and house fields, their people, the towns placed) is the same in both: most edits. */
+function housesReadSame(a: StromData, b: StromData): boolean {
+    const read = (data: StromData): (string | undefined)[] => {
+        const out: (string | undefined)[] = [];
+        forEachPlaceFact(data, f => {
+            out.push(f.ref, f.place, f.house);
+            for (const id of f.persons) out.push(id, data.persons[id] ? (data.persons[id].isPlaceholder ? '?' : '') : undefined);
+        });
+        return out;
+    };
+    const x = read(a), y = read(b);
+    return x.length === y.length && x.every((v, i) => v === y[i])
+        && (a.places === b.places || JSON.stringify(a.places ?? null) === JSON.stringify(b.places ?? null));
+}
+
 /**
  * Where the houses of `keys` are after an edit that corrected a place or a number: one the tree has no more, whose
  * every fact is now at one and the same other house, is that house. A fact gone, or at no house or at several: nothing is guessed.
  */
 export function houseMovesOf(before: StromData, after: StromData, keys: ReadonlySet<HouseId>): Map<HouseId, HouseId> {
     const out = new Map<HouseId, HouseId>();
+    if (housesReadSame(before, after)) return out;
     const now = gatherHouses(after);
     const gone = [...keys].filter(k => !now.has(k));
     if (!gone.length) return out;
@@ -497,7 +525,8 @@ export function collectHouses(data: StromData): TreeHouse[] {
             overThreshold: isOverThreshold({ generations, period }),
         });
     }
-    return out.sort((a, b) => (a.townKey < b.townKey ? -1 : a.townKey > b.townKey ? 1 : 0) || compareHouses(a.text, b.text));
+    const byNumber = housesComparer();
+    return out.sort((a, b) => (a.townKey < b.townKey ? -1 : a.townKey > b.townKey ? 1 : 0) || byNumber(a.text, b.text));
 }
 
 /** The facts that say a person lived in a house (spec 030 §15: the lists' rule, the statistics): not another event (an occupation…). */

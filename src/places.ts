@@ -438,10 +438,15 @@ export function countPlaceUses(data: StromData, key: string, to?: string): { use
  */
 export function knownStreets(data: StromData): KnownStreets {
     const known = new Map<string, Set<string>>();
+    const read = new Map<string, Set<string>>();
     forEachPlaceFact(data, fact => {
         const place = fact.place?.trim();
         const house = fact.house?.trim();
         if (!place || !house) return;
+        // The same place and house say the same street: read once.
+        const houses = read.get(place);
+        if (houses?.has(house)) return;
+        if (houses) houses.add(house); else read.set(place, new Set([house]));
         const street = streetOfHouse(house);
         if (!street) return;
         const town = foldText(place.split(',')[0]!);
@@ -542,8 +547,21 @@ const houseCollator = new Intl.Collator(undefined, { numeric: true, sensitivity:
  * ("mlýn", "u kostela"), alphabetically.
  */
 export function compareHouses(a: string, b: string): number {
-    const x = houseOrder(a);
-    const y = houseOrder(b);
+    return compareOrders(a, houseOrder(a), b, houseOrder(b));
+}
+
+/** compareHouses for one long sort: each text is read once. */
+export function housesComparer(): (a: string, b: string) => number {
+    const read = new Map<string, ReturnType<typeof houseOrder>>();
+    const orderOf = (text: string): ReturnType<typeof houseOrder> => {
+        let o = read.get(text);
+        if (!o) read.set(text, o = houseOrder(text));
+        return o;
+    };
+    return (a, b) => compareOrders(a, orderOf(a), b, orderOf(b));
+}
+
+function compareOrders(a: string, x: ReturnType<typeof houseOrder>, b: string, y: ReturnType<typeof houseOrder>): number {
     return x.cls - y.cls
         || houseCollator.compare(x.street, y.street)
         || houseCollator.compare(x.num, y.num)
@@ -863,12 +881,16 @@ export function bareOffers(data: StromData, known: KnownStreets): (u: Pick<Place
         if (b) parts.add(foldText(b.name));
     };
     const streetTowns = new Set<string>();
+    const read = new Set<string>();
     forEachPlaceFact(data, fact => {
         const p = fact.place?.trim();
         if (!p) return;
-        const s = splitStreet(p, known);
-        if (s) partOf(s.town.split(',')[0]!);
-        else if (!bareNumber(p)) towns.add(foldText(p.split(',')[0]!));
+        if (!read.has(p)) {
+            read.add(p);
+            const s = splitStreet(p, known);
+            if (s) partOf(s.town.split(',')[0]!);
+            else if (!bareNumber(p)) towns.add(foldText(p.split(',')[0]!));
+        }
         const house = fact.house?.trim();
         if (house && streetOfHouse(house)) streetTowns.add(p.split(',')[0]!);
     });
