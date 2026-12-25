@@ -60,8 +60,8 @@ export interface MediaFacts {
     files: readonly RuleFile[];
     /** The names of the research's batches. */
     batches: ReadonlyMap<string, string>;
-    /** The research's key of a house of the tree, where its list of houses is read. */
-    houseKeys: ReadonlyMap<HouseId, string>;
+    /** The research's key of a house of the tree, where it is another than the tree's; null: needed and not known now. */
+    houseKeys: ReadonlyMap<HouseId, string> | null;
     /** How `people` name a person; null: the research does not know them. */
     personKey: (person: Person) => string | null;
 }
@@ -80,6 +80,14 @@ export function mediaFactsNow(data: StromData): MediaFacts | null {
 /** Whether a rule asks for the files at all. */
 export function asksMedia(node: RuleNode): boolean {
     return node.t === 'group' ? node.items.some(asksMedia) : isMediaCond(node);
+}
+
+/** Whether what the rule asks of the files is known now: the files, and beside "of a house" the research's keys of houses. */
+export function mediaRuleKnown(data: StromData, node: RuleNode): boolean {
+    if (!asksMedia(node)) return true;
+    const facts = mediaFactsNow(data);
+    const asksHouses = (n: RuleNode): boolean => (n.t === 'group' ? n.items.some(asksHouses) : n.c === 'mHouse' && n.p.by !== 'any');
+    return !!facts && (!!facts.houseKeys || !asksHouses(node));
 }
 
 type Files = readonly RuleFile[];
@@ -174,7 +182,7 @@ export function mediaSet(index: LineageIndex, cond: MediaCond, env: ListEnv, st:
             const keys = new Set<string>();
             for (const h of houses) {
                 for (const id of houseGroupIds(h)) keys.add(id);
-                const row = facts.houseKeys.get(h.id);
+                const row = facts.houseKeys?.get(h.id);
                 if (row) keys.add(row);
             }
             return where(f => f.houses.some(k => keys.has(k)));

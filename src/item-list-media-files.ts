@@ -37,18 +37,18 @@ export function ruleFileOf(item: MaterialItem): RuleFile {
 
 /**
  * The facts of these items. `archive`: beside a research, whose people go by their number (REFN) and which has batches;
- * without one people go by the tree's id. `houseKeys`: the research's key of a house, where it is another than the tree's.
+ * without one people go by the tree's id. `houseKeys`: MediaFacts.houseKeys.
  */
-export function mediaFactsOf(items: readonly MaterialItem[], more: { archive: boolean; batches?: readonly { id: string; name: string }[]; houseKeys?: ReadonlyMap<HouseId, string> }): Omit<MediaFacts, 'key'> {
+export function mediaFactsOf(items: readonly MaterialItem[], more: { archive: boolean; batches?: readonly { id: string; name: string }[]; houseKeys?: ReadonlyMap<HouseId, string> | null }): Omit<MediaFacts, 'key'> {
     return {
         files: items.map(ruleFileOf),
         batches: new Map((more.archive ? more.batches ?? [] : []).map(b => [b.id, b.name])),
-        houseKeys: more.houseKeys ?? new Map(),
+        houseKeys: more.houseKeys === undefined ? new Map() : more.houseKeys,
         personKey: more.archive ? (p: Person) => researchPersonRef(p.refn) || null : (p: Person) => p.id,
     };
 }
 
 /** What the facts say, as one text: the same text = the rules give the same. */
 export function mediaFactsText(facts: Omit<MediaFacts, 'key'>, archive: boolean): string {
-    return JSON.stringify([archive, facts.files, [...facts.batches], [...facts.houseKeys]]);
+    return JSON.stringify([archive, facts.files, [...facts.batches], facts.houseKeys && [...facts.houseKeys]]);
 }

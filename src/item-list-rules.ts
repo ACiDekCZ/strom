@@ -18,8 +18,8 @@ import { foldSearch } from './history-manage.js';
 import { hasHousePortrait, houseTitle, livedAtHouse, type TreeHouse } from './houses.js';
 import { MAX_LIST_BYTES, MAX_LIST_ITEMS, itemListBytes, listItemKey, type ListItem } from './item-lists.js';
 import {
-    asksMedia, eachMediaOnce, fittingMedia, isMediaCond, mediaCondLabel, mediaCondMissing, mediaCondNeed, mediaFactsNow, mediaItemsOf, mediaSet, mediaSnapshot,
-    sameFileFinder, storedMediaIds, type MediaCond,
+    asksMedia, eachMediaOnce, fittingMedia, isMediaCond, mediaCondLabel, mediaCondMissing, mediaCondNeed, mediaFactsNow, mediaItemsOf, mediaRuleKnown, mediaSet,
+    mediaSnapshot, sameFileFinder, storedMediaIds, type MediaCond,
 } from './item-list-rules-media.js';
 import { AUTO_ITEM_SORT, isItemList, type ItemList } from './list-kinds.js';
 import { geoOfKey } from './live-follow-map.js';
@@ -68,7 +68,7 @@ function askedOfResearch(node: RuleNode): ('story' | 'research')[] {
 /** Whether the rule can be worked out now (its houses' facts, or the files, are known). */
 export function itemRuleKnown(index: LineageIndex, custom: CustomRule | RuleGroup): boolean {
     const root = 'root' in custom ? custom.root : custom;
-    if (asksMedia(root) && !mediaFactsNow(index.data)) return false;
+    if (!mediaRuleKnown(index.data, root)) return false;
     const asked = askedOfResearch(root);
     if (!asked.length) return true;
     const facts = houseFactsOf(index.data);
