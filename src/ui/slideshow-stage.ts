@@ -34,6 +34,8 @@ export interface StopView {
 export type StagePortrait = 'none' | 'loading' | 'ready';
 
 const LONG_NAME = 28;
+/** A title cut to fewer letters than this says nothing ("On …"): it is left out. */
+const TITLE_LETTERS = 12;
 /** The text gets smaller by these steps until it fits; after the last one the story loses lines. */
 const FIT_STEPS = [1, 0.94, 0.88, 0.82, 0.76, 0.7];
 
@@ -47,11 +49,11 @@ export function lifeYears(birth?: StopFact, death?: StopFact): string {
     return from && to ? `${from} – ${to}` : from ? `* ${from}` : to ? `† ${to}` : '';
 }
 
-/** The places on one line, or each on its own: a line never ends inside a place that would fit, the dot stays with the first one. */
+/** The places on one line, or each on its own and then without the dot between (fitPlaces): a line never ends inside a place that would fit. */
 function placesHtml(birth?: StopFact, death?: StopFact): string {
     const places = [birth?.place && `* ${birth.place}`, death?.place && `† ${death.place}`].filter((p): p is string => !!p);
     return places.length ? `<div class="sst-places">${places
-        .map((p, i) => `<span>${escapeHtml(p)}${i < places.length - 1 ? '\u00a0·' : ''}</span>`).join(' ')}</div>` : '';
+        .map((p, i) => `<span>${escapeHtml(p)}${i < places.length - 1 ? '<i>\u00a0·</i>' : ''}</span>`).join(' ')}</div>` : '';
 }
 
 /** The portrait's place; `loading` keeps it with three quiet dots until the picture comes. */
@@ -61,9 +63,9 @@ export function portraitHtml(src: string | undefined, state: StagePortrait): str
         : `<img ${imgSrcAttr(src!)} alt="" decoding="async">`}</div>`;
 }
 
-/** Under a further photo: a long title gives way, the year stays. */
+/** Under a further photo: a long title gives way, the year stays (fitTitles). */
 function moreTitle(title?: string, year?: string): string {
-    return title || year ? `<figcaption class="sst-more-title">${line('', title, 'span')}${line('', title && year ? `\u00a0· ${year}` : year, 'span')}</figcaption>` : '';
+    return title || year ? `<figcaption class="sst-more-title">${line('', title, 'span')}${year ? `<span>${title ? '<i>\u00a0· </i>' : ''}${escapeHtml(year)}</span>` : ''}</figcaption>` : '';
 }
 
 /** A life's time axis: the points lie by their years, but never so close that their words would meet. */
@@ -318,6 +320,7 @@ export class SlideshowStage {
         this.slide = slide;
         const picture = slide.querySelector<HTMLImageElement>('.sst-house-picture > img');
         if (picture) this.frameHousePicture(picture);
+        for (const img of slide.querySelectorAll('.sst-more img')) img.addEventListener('load', () => this.fitTitles());
         this.seenAt = now + delay;
         this.changing = now + delay + fade;
         this.fit();
@@ -462,6 +465,24 @@ export class SlideshowStage {
         this.fit();
     }
 
+    /** The titles under further photos: whole, or cut where enough of them is left; otherwise only the year. */
+    private fitTitles(): void {
+        for (const line of this.slide?.querySelectorAll<HTMLElement>('.sst-more-title') ?? []) {
+            line.classList.remove('is-short');
+            const title = line.querySelector<HTMLElement>('span')!;
+            if (title.scrollWidth <= title.clientWidth) continue;
+            const seen = Array.from(title.textContent ?? '').length * title.clientWidth / title.scrollWidth;
+            line.classList.toggle('is-short', seen < TITLE_LETTERS);
+        }
+    }
+
+    /** Places on two lines need no dot between them. */
+    private fitPlaces(): void {
+        const places = this.slide?.querySelector<HTMLElement>('.sst-places');
+        const [first, second] = places?.children ?? [];
+        if (places && second) places.classList.toggle('is-apart', (second as HTMLElement).offsetTop > (first as HTMLElement).offsetTop);
+    }
+
     /**
      * Make the slide fit its place: a name of at most two lines, then all of
      * it smaller, at last a shorter story. Measured, so it holds for every
@@ -472,6 +493,12 @@ export class SlideshowStage {
             this.fitPhoto(this.photo);
             return;
         }
+        this.fitText();
+        this.fitPlaces();
+        this.fitTitles();
+    }
+
+    private fitText(): void {
         const slide = this.slide;
         const region = slide?.querySelector<HTMLElement>('.sst-region');
         if (!slide || !region) return;

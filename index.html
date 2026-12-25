@@ -21075,6 +21075,8 @@
         }
         .sst-places { font-size: calc(max(14px, 2.6 * var(--u)) * var(--fit, 1)); line-height: 1.35; color: var(--text-light); overflow-wrap: anywhere; text-wrap: balance; }
         .sst-places span { display: inline-block; max-width: 100%; }
+        .sst-places i, .sst-more-title i { font-style: normal; }
+        .sst-places.is-apart i { visibility: hidden; }
         .sst-rule { width: max(32px, 6 * var(--u)); height: 1px; margin: calc(.6 * var(--u)) 0; background: var(--line-color); }
         .sst-story, .sst-sentence { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; font-family: var(--font-serif); overflow-wrap: anywhere; }
         .sst-sentence { font-size: calc(max(16px, 3.3 * var(--u)) * var(--fit, 1)); line-height: 1.35; text-wrap: balance; }
@@ -21111,6 +21113,7 @@
         }
         .sst-more-title span:not(:last-child) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
         .sst-more-title span:last-child { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+        .sst-more-title.is-short > span:has(+ span), .sst-more-title.is-short > span:only-child, .sst-more-title.is-short i { display: none; }
         /* The outlines are drawn for 312 px and scaled with the box. */
         .sst-birth-map { position: relative; flex: none; width: calc(var(--h) * 1.7); height: var(--h); overflow: hidden; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--map-land); }
         .sst-birth-map svg { width: 100%; height: 100%; }
