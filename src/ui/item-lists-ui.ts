@@ -212,7 +212,7 @@ export function itemListRowsHtml(list: ItemList, rows: readonly ItemRow[], st: I
             ro, edit: st.noteEdit?.id === r.id ? st.noteEdit.text : null, label: it.note[list.kind], inline: list.kind === 'media',
         });
         const described = note.describedBy ? ` aria-describedby="${esc(note.describedBy)}"` : '';
-        const meta = `<span class="pl-meta${r.gone ? ' is-gone' : ''}" title="${esc(r.meta)}">${esc(r.meta)}</span>`;
+        const meta = `<span class="pl-meta${r.gone ? ' is-gone' : ''}${list.kind === 'houses' ? ' is-town' : ''}" title="${esc(r.meta)}">${esc(r.meta)}</span>`;
         return `<div class="pl-person pl-item${r.gone ? ' is-gone' : ''}${note.cls}" role="listitem" data-pid="${id}" data-key="p-${id}" tabindex="${r.id === tab ? 0 : -1}"${described}>${handle}<span class="pl-num">${i + 1}</span>${thumb}`
             + `<span class="pl-pname" title="${esc(r.name)}">${esc(r.name)}</span>${list.kind === 'media' ? `<span class="pl-years">${esc(r.years)}</span>` : ''}${meta}${goneX}${dots}${x}${note.html}</div>`;
     }).join('');

@@ -275,4 +275,44 @@ test.describe('Lists of houses and files: a phone', () => {
         await undo(page);
         await expect(rows(page)).toHaveText(['Letter home', 'Wedding group', 'Mill deed']);
     });
+
+    test('a list of houses says the town of each, a long one cut within its row', async ({ page }) => {
+        await seed(page);
+        await page.evaluate(() => {
+            const dm = window.Strom.DataManager;
+            dm.updatePerson('t' as never, { birthPlace: 'Oberaltenberghausen an der Schwarzen Elster', birthAddress: 'čp. 3' } as never);
+            const l = dm.getItemLists('houses')[0];
+            dm.addToItemList(l.id, [{ house: 'oberaltenberghausen an der schwarzen elster|3', name: 'čp. 3' }] as never);
+            dm.setHouseUserData('hollowmere|16' as never, { name: 'Haus der alten Schmiedefamilie Varnholm' } as never, 'seed');
+        });
+        for (const lang of ['en', 'de']) for (const [w, hgt] of [[390, 844], [320, 640]]) {
+            await page.setViewportSize({ width: w, height: hgt });
+            await page.evaluate(l => { window.Strom.UI.setLanguage(l as never); }, lang);
+            await open(page, 'To visit');
+            const d = dialog(page);
+            const towns = d.locator('.pl-item:not(.is-gone) .pl-meta');
+            await expect(towns.first()).toHaveText('Hollowmere');
+            await expect(towns.first()).toBeVisible();
+            await expect(d.locator('.pl-item')).toHaveCount(4);
+            await expect(towns.last()).toHaveText('Oberaltenberghausen an der Schwarzen Elster');
+            await expect(towns.last()).toBeVisible();
+            if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/4-houses-${lang}-${w}.png` });
+            const bad = await d.locator('.pl-item').evaluateAll(list => list.flatMap(e => {
+                const r = e.getBoundingClientRect();
+                const name = e.querySelector('.pl-pname')!.getBoundingClientRect(), town = e.querySelector('.pl-meta')!.getBoundingClientRect();
+                return e.scrollWidth > e.clientWidth || town.left < name.right || town.right > r.right || town.width < 30 || name.width < 30 ? [`${name.width} ${town.width} ${r.width}`] : [];
+            }));
+            expect(bad).toEqual([]);
+            // A house gone from the tree: its number and its town whole.
+            const cut = await d.locator('.pl-item.is-gone').locator('.pl-pname, .pl-meta').evaluateAll(list => list.filter(e => e.scrollWidth > e.clientWidth).map(e => e.textContent));
+            expect(cut).toEqual([]);
+            const apart = await d.locator('.pl-item').evaluateAll(list => list.filter(e => {
+                const n = e.querySelector('.pl-pname')!.getBoundingClientRect(), b = e.querySelector('.pl-person-dots')!.getBoundingClientRect();
+                return b.left < n.right || b.top > n.bottom;
+            }).length);
+            expect(apart).toBe(0);
+            expect(await d.locator('.pl-modal').evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+            await page.evaluate(() => (window.Strom.UI as unknown as { closePersonLists?(): void }).closePersonLists?.());
+        }
+    });
 });

@@ -42721,9 +42721,13 @@
         .pl-modal.pl-narrow .pl-tiles { flex-wrap: wrap; }
         .pl-modal.pl-narrow .pl-tile { flex: 1 1 calc(33.3% - 8px); }
         .pl-modal.pl-narrow .pl-meta { display: none; }
+        /* Houses of different towns are told apart: the town after the name, both cut when long. */
+        .pl-modal.pl-narrow .pl-item .pl-meta.is-town { display: block; flex: 0 1 auto; width: auto; max-width: 45%; }
         .pl-modal.pl-narrow .pl-item .pl-years { min-width: 0; }
         .pl-modal.pl-narrow .pl-item .pl-years:empty { display: none; }
         .pl-modal.pl-narrow .pl-meta.is-gone { display: block; flex: 0 1 auto; width: auto; }
+        .pl-modal.pl-narrow .pl-item .pl-meta.is-town.is-gone { flex: 1 1 0; min-width: 0; max-width: none; white-space: normal; overflow-wrap: anywhere; hyphens: auto; }
+        .pl-modal.pl-narrow .pl-item.is-gone:has(> .pl-meta.is-town) .pl-pname { flex: 0 1 auto; min-width: 3.4em; max-width: 30%; }
         .pl-modal.pl-narrow .pl-title--list { font-family: inherit; font-size: 16px; }
         .pl-modal.pl-narrow .pl-name-row + .pl-rule, .pl-modal.pl-narrow .pl-name-err + .pl-rule { margin-top: 8px; }
         .pl-modal.pl-narrow .pl-detail > .pl-rule:first-child, .pl-modal.pl-narrow .pl-detail > .pl-note:first-child { margin-top: 0; }
