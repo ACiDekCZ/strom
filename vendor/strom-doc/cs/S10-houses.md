@@ -372,6 +372,8 @@ Stránka domu má tvar stránky osoby: **‹ Domy**, **Uložit HTML**, ⋯ a zav
   materiál…** · **Převzít rešerši ze souboru…** ([S10.8](#S10.8)) · **Spojit s jiným domem…** · **Je to jiný dům…**;
   od aplikace 3.40.0 i **Najít rodinu mimo strom** ([S10.3.8](#S10.3.8)), **Dál do minulosti** a **Dál do
   budoucnosti** ([S10.3.9](#S10.3.9)).
+- **Aplikace novější než 3.41.0:** ⋯ má i **Do seznamu…**. Dům ze seznamu, který upozorňuje, má za číslem symbol; klik
+  otevře poznámku k domu ([A11.13](A11-lists-of-people.md#A11.13)).
 - **Ovládání:** aplikace: **Stránka domu ›** v okně **Domy**, v bublině domu na mapě a u odkazu na dům ve stránce
   osoby ([S10.11](#S10.11)).
 - **Platí od:** aplikace 3.33.0; aplikace 3.40.0: držitelé a obyvatelé podle let

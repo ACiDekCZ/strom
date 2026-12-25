@@ -1975,7 +1975,8 @@ Tabelle von Ondřej Chrpa.
     Forschung **Forschungsstand** hinzufügen. Ein Klick auf die Nummer öffnet die Seite des Hauses. Suche, Filter,
     Gruppierung nach Gemeinde, gespeicherte Ansichten und der Export CSV und XLSX arbeiten wie sonst, **Umfang**
     betrifft Häuser nicht. Ein Export mit Schutz lebender Personen lässt Personen und Ereignisse etwa der letzten 100
-    Jahre weg, ebenso ein Haus, das nur neuere Einträge hat.
+    Jahre weg, ebenso ein Haus, das nur neuere Einträge hat. Ausgewählte Häuser kommen mit **Zur Liste…** in eine
+    Liste ([A11.13](A11-lists-of-people.md#A11.13)).
 - Die **Hauptperson** ist die zentrale Person des Stammbaums ([A6.1](#A6.1)). Nach ihr werden die Spalte **Beziehung
   zur Hauptperson** und der Chip **Blutsverwandte** berechnet: die Vorfahren der Hauptperson (auch sie selbst) und
   alle ihre Nachkommen. Partner, die durch Heirat in die Familie kamen, gehören nicht dazu.

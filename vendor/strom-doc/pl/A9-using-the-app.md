@@ -522,11 +522,14 @@ HTML ([A7.7](A7-book-pages-and-export.md#A7.7)) tylko z włączonym przełączni
   - przejście na stromapp.info jest w dymku trybu przeglądania i w **O aplikacji**. Pasek ma tylko plik z nowszej
     wersji aplikacji;
   - pliki zapisane starszą aplikacją się nie zmieniają.
+- **Rocznice w pliku (aplikacja nowsza niż 3.41.0):** w trybie przeglądania raz dziennie po zamknięciu wstępu pokazuje
+  się karta **Tego dnia**, a w ⋯ jest liczba dzisiejszych rocznic. Czy przypominane są też zgony, wyznacza przy nowo
+  utworzonym prezencie jego autor; przy eksporcie HTML i starszym prezencie ten, kto plik czyta.
 
 <!-- zdroj: app:78bdac63 src/ui/encryption-ui.ts (exportViewMode), strings.ts exportHint, offToastLocal, localOnly, goOnline -->
 <!-- zdroj 3.39.0: app:da1e3412, 3b635a9e src/ui/person-list-alert-ui.ts (recommend jen isBrowse), src/gift-alerts.ts relations · strings.ts lists.alert.recommend, recommendRow · dirigent:spec/189 K1.7 -->
 <!-- zdroj 3.37.0: app:001ec1a6 (režim prohlížení: značky jako v úpravách, bublina bez akcí), app:3ccfe6ca DataManager.fileReliability, app:c87c1c87 DataManager.fileShielded · dirigent:spec/167 §4 -->
-<!-- zdroj: app:37a1d381 src/types.ts EmbeddedDataEnvelope.viewMode, src/data.ts handleEmbeddedData browseFromFile, importAllEmbeddedTrees keepBrowse · 539a937f src/export.ts buildFocusAppBlob (viewMode: true vždy), exportApp, exportFocusAsApp, exportAllAsApp viewMode · src/ui/encryption-ui.ts setupExportViewMode (jen html a ne quick, vždy aria-checked false), readExportViewMode · src/ui/import-export.ts · src/ui/gift-tree-ui.ts review.appBrowse (část app) · src/ui/share-ui.ts syncShareWelcomeBrowse · src/ui/app-mode.ts initViewMode (isBrowseFromFile → bez showViewModeBanner), stayWithFile (showExistingExportDialog), importAsNew · src/ui/browse-mode-ui.ts leaveBrowse, saveBrowseFileHere, showBrowseEditHint · index.html body.browse-mode.browse-file (#unsaved-copy-indicator, #file-link-indicator) · 2a20cbd5 tree-management.ts isSourcesMenuOffered + vw-file-row (Prameny i v souboru), bottom-sheet.ts showMoreMenuSheet sheet-stats (viewMode && browse), index.html body.view-mode.browse-file .vw-file-row · strings.ts viewMode.exportSwitch, exportHint, localOnly, offToastLocal, saveHere, goOnline, banner, share.welcomeBrowse, welcomeEdit, welcomeView, giftTree.review.appBrowse, viewMode.existingTitle · dirigent:spec/153 K2.1, K2.3 -->
+<!-- zdroj: app:37a1d381 src/types.ts EmbeddedDataEnvelope.viewMode, src/data.ts handleEmbeddedData browseFromFile, importAllEmbeddedTrees keepBrowse · 539a937f src/export.ts buildFocusAppBlob (viewMode: true vždy), exportApp, exportFocusAsApp, exportAllAsApp viewMode · src/ui/encryption-ui.ts setupExportViewMode (jen html a ne quick, vždy aria-checked false), readExportViewMode · src/ui/import-export.ts · src/ui/gift-tree-ui.ts review.appBrowse (část app) · src/ui/share-ui.ts syncShareWelcomeBrowse · src/ui/app-mode.ts initViewMode (isBrowseFromFile → bez showViewModeBanner), stayWithFile (showExistingExportDialog), importAsNew · src/ui/browse-mode-ui.ts leaveBrowse, saveBrowseFileHere, showBrowseEditHint · index.html body.browse-mode.browse-file (#unsaved-copy-indicator, #file-link-indicator) · 2a20cbd5 tree-management.ts isSourcesMenuOffered + vw-file-row (Prameny i v souboru), bottom-sheet.ts showMoreMenuSheet sheet-stats (viewMode && browse), index.html body.view-mode.browse-file .vw-file-row · strings.ts viewMode.exportSwitch, exportHint, localOnly, offToastLocal, saveHere, goOnline, banner, share.welcomeBrowse, welcomeEdit, welcomeView, giftTree.review.appBrowse, viewMode.existingTitle · dirigent:spec/153 K2.1, K2.3 · app:98710e09 -->
 
 <a id="A9.9.4"></a>
 ### A9.9.4 Wprowadzenie dla obdarowanego
@@ -745,6 +748,10 @@ z istniejącą osobą**).
   do imienia. Zdanie znika, gdy tylko coś zostanie wpisane lub wybrane. Wstępnie wypełnione nazwisko i miejsce, które
   zostały po **Dodaj i kolejne dziecko**, ani odgadnięta płeć nie liczą się jako wypełnienie. Wcześniej pusty
   formularz dodawał osobę bez imienia („?”); drugi rodzic „?” w oknie **Dodawanie dziecka** zostaje.
+- **Cofnij po dodaniu rodzica (aplikacja nowsza niż 3.41.0):** para, która powstała tylko przez dodanie rodzica, znika
+  w tym samym kroku, w którym traci ostatnie dziecko, także przez **Przenieś…**. Zostaje para z własnymi danymi, para
+  wprowadzona przez człowieka lub przejęta z importu i para, której dziecko usunięto z drzewa całkowicie. Puste pary
+  powstałe wcześniej znajduje kontrola drzewa ([A5.11.3](A5-tree-check.md#A5.11.3)).
 - **Obsługa:** aplikacja: menu osoby, karta, okno **Relacje: {imię}** › **+ Dodaj …**; w oknie **Dodaj i kolejne
   dziecko**, **Bliźnię poprzedniego dziecka**, **Ślub**.
 - **Obowiązuje od:** aplikacja 3.38.0

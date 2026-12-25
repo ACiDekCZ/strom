@@ -40,7 +40,7 @@ a sharper crop is for and why two readers read is explained in [R8.10](#R8.10).
 > the excerpt of the entry beside the transcript at the source ([A3.3](A3-evidence-in-the-app.md#A3.3)). A transcript
 > checked by a person can be marked **Transcription verified** ([A3.1.1](A3-evidence-in-the-app.md#A3.1.1); how the
 > research counts it: [R3.5.1](R3-verification-and-citation.md#R3.5.1)). A wrong fact can be corrected in the app;
-> an edit of a fact backed by a record becomes a conflict ([S2](S2-edits-from-the-app.md)).
+> what happens to an edit of a fact backed by a record is said in [R5.2](R5-conflicts.md#R5.2).
 > A research transcription a person checked against the entry can be confirmed with **Confirm transcription**
 > ([A3.1.3](A3-evidence-in-the-app.md#A3.1.3)).
 > Reading by a model is only a proposal: a transcription a person wrote or confirmed is changed by nobody but a

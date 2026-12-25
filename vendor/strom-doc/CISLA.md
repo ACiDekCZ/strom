@@ -94,7 +94,7 @@ nenapsáno) · `neplatí od <verze>`.
 | R5 | R5-conflicts.md | výzkum 1.0.0 | platí | Rozpory | Conflicts | Widersprüche | Sprzeczności |
 | R5.1 | R5-conflicts.md | výzkum 1.0.0 | platí | Rozpor zapisuje, že se prameny neshodují | A conflict records that the sources disagree | Ein Widerspruch hält fest, dass die Quellen nicht übereinstimmen | Sprzeczność zapisuje, że źródła się nie zgadzają |
 | R5.1.1 | R5-conflicts.md | výzkum 1.0.0 | platí | Jiní rodiče znamenají dvě osoby, ne rozpor | Other parents mean two persons, not a conflict | Andere Eltern bedeuten zwei Personen, keinen Widerspruch | Inni rodzice oznaczają dwie osoby, nie sprzeczność |
-| R5.2 | R5-conflicts.md | výzkum 1.5.0 | platí | Úprava z aplikace u údaje doloženého záznamem se stane rozporem | An edit from the app to a fact a record documents becomes a conflict | Eine Änderung aus der App an einer durch einen Eintrag belegten Angabe wird zum Widerspruch | Zmiana z aplikacji przy danej udokumentowanej aktem staje się sprzecznością |
+| R5.2 | R5-conflicts.md | výzkum 1.5.0 | platí | Úprava z aplikace u údaje doloženého záznamem | An edit from the app to a fact a record documents | Eine Änderung aus der App an einer durch einen Eintrag belegten Angabe | Zmiana z aplikacji przy danej udokumentowanej aktem |
 | R5.2.1 | R5-conflicts.md | výzkum 1.5.0 | platí | Když platí úprava z aplikace | When the edit from the app wins | Wenn die Änderung aus der App gilt | Kiedy obowiązuje zmiana z aplikacji |
 | R5.3 | R5-conflicts.md | výzkum 1.0.0 | platí | Kdo rozpor rozhoduje | Who decides a conflict | Wer einen Widerspruch entscheidet | Kto rozstrzyga sprzeczność |
 | R5.3.1 | R5-conflicts.md | výzkum 1.12.0 | platí | Rozpor z úpravy se rozhoduje stranou | A conflict from an edit is decided by a side | Ein Widerspruch aus einer Änderung wird durch eine Seite entschieden | Sprzeczność ze zmiany rozstrzyga się stroną |
@@ -343,6 +343,7 @@ nenapsáno) · `neplatí od <verze>`.
 | A3.5.17 | A3-evidence-in-the-app.md | aplikace 3.31.0, výzkum 1.36.0 | platí | Soubor rodokmenu v Materiálech | A family tree file in Materials | Stammbaumdatei in den Materialien | Plik drzewa genealogicznego w Materiałach |
 | A3.5.18 | A3-evidence-in-the-app.md | aplikace 3.32.0, výzkum 1.37.0 | platí | Materiál k seznamu osob | Material for a list of people | Material zu einer Personenliste | Materiał do listy osób |
 | A3.5.19 | A3-evidence-in-the-app.md | aplikace 3.33.0, výzkum 1.38.0 | platí | Přijatý a odmítnutý návrh | An accepted and a rejected proposal | Angenommener und abgelehnter Vorschlag | Propozycja przyjęta i odrzucona |
+| A3.5.20 | A3-evidence-in-the-app.md | aplikace novější než 3.41.0, výzkum novější než 1.46.0 | platí | Kdo je na fotkách | Who is in the photos | Wer ist auf den Fotos | Kto jest na zdjęciach |
 | A3.6 | A3-evidence-in-the-app.md | aplikace 3.3.0 | platí | Prameny osoby | Sources of a person | Quellen einer Person | Źródła osoby |
 | A3.7 | A3-evidence-in-the-app.md | aplikace 3.4.0 | platí | Kde chybí doklady | Where evidence is missing | Wo Belege fehlen | Gdzie brakuje dowodów |
 | A3.8 | A3-evidence-in-the-app.md | aplikace 3.14.0 | platí | Obraz jen ve výzkumu | Image only in the research | Bild nur in der Forschung | Obraz tylko w badaniu |
@@ -615,6 +616,7 @@ nenapsáno) · `neplatí od <verze>`.
 | A11.12.2 | A11-lists-of-people.md | aplikace 3.39.0, výzkum 1.44.0 | platí | Návrhy agenta: Ke kontrole a Potvrdit | The agent's proposals: To check and Confirm | Vorschläge des Agenten: Zu prüfen und Bestätigen | Propozycje agenta: Do sprawdzenia i Potwierdź |
 | A11.12.3 | A11-lists-of-people.md | aplikace 3.39.0, výzkum 1.44.0 | platí | Doplnit podle zadání a Ručně odebráno | Add from the brief and Removed by hand | Nach Auftrag ergänzen und Von Hand entfernt | Uzupełnij według zlecenia i Usunięte ręcznie |
 | A11.12.4 | A11-lists-of-people.md | výzkum 1.44.0 | platí | Seznamy v terminálu: strom list | Lists in the terminal: strom list | Listen im Terminal: strom list | Listy w terminalu: strom list |
+| A11.13 | A11-lists-of-people.md | aplikace novější než 3.41.0 | platí | Seznamy domů a materiálů | Lists of houses and materials | Listen von Häusern und Materialien | Listy domów i materiałów |
 | A12 | A12-portrait-and-couple-photo.md | aplikace 3.30.0 | platí | Portrét a fotka svazku | The portrait and the couple's photo | Porträt und Paarfoto | Portret i zdjęcie pary |
 | A12.1 | A12-portrait-and-couple-photo.md | aplikace 3.30.0 | platí | Editor výřezu portrétu | The portrait crop editor | Der Editor für den Porträtausschnitt | Edytor kadrowania portretu |
 | A12.1.1 | A12-portrait-and-couple-photo.md | aplikace 3.30.0 | platí | Klávesnice, myš a dotyk v editoru | Keyboard, mouse and touch in the editor | Tastatur, Maus und Touch im Editor | Klawiatura, mysz i dotyk w edytorze |

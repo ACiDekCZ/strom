@@ -36,7 +36,7 @@ výřez a proč čtou dva čtenáři, vysvětluje [R8.10](#R8.10).
 > ([A3.1.1](A3-evidence-in-the-app.md#A3.1.1), jak s ním výzkum počítá: [R3.5.1](R3-verification-and-citation.md#R3.5.1));
 > přepis výzkumu, který člověk podle zápisu zkontroloval, jde potvrdit **Potvrdit přepis**
 > ([A3.1.3](A3-evidence-in-the-app.md#A3.1.3)).
-> Chybný údaj jde opravit v aplikaci; úprava údaje doloženého záznamem se stane rozporem ([S2](S2-edits-from-the-app.md)).
+> Chybný údaj jde opravit v aplikaci; co se stane s úpravou údaje doloženého záznamem, říká [R5.2](R5-conflicts.md#R5.2).
 > Čtení modelem je jen návrh: přepis, který člověk napsal nebo potvrdil, nezmění nikdo jiný než člověk, ani nové čtení
 > ([R3.4.1](R3-verification-and-citation.md#R3.4.1)).
 

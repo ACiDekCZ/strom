@@ -41,8 +41,8 @@ ein schärferer Ausschnitt dient und warum zwei Leser lesen, erklärt [R8.10](#R
 > Quelle den Ausschnitt des Eintrags neben der Transkription ([A3.3](A3-evidence-in-the-app.md#A3.3)). Eine vom
 > Menschen kontrollierte Transkription lässt sich als **Abschrift geprüft** markieren
 > ([A3.1.1](A3-evidence-in-the-app.md#A3.1.1), wie die Forschung damit rechnet: [R3.5.1](R3-verification-and-citation.md#R3.5.1)).
-> Eine falsche Angabe lässt sich in der App korrigieren; die Änderung einer Angabe, die ein Eintrag belegt, wird zu
-> einem Widerspruch ([S2](S2-edits-from-the-app.md)).
+> Eine falsche Angabe lässt sich in der App korrigieren; was mit der Änderung einer Angabe geschieht,
+> die ein Eintrag belegt, sagt [R5.2](R5-conflicts.md#R5.2).
 > Eine Abschrift der Forschung, die ein Mensch am Eintrag geprüft hat, lässt sich mit **Abschrift bestätigen**
 > bestätigen ([A3.1.3](A3-evidence-in-the-app.md#A3.1.3)).
 > Das Lesen durch ein Modell ist nur ein Vorschlag: Eine Abschrift, die ein Mensch geschrieben oder bestätigt hat,

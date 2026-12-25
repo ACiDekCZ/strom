@@ -1868,7 +1868,7 @@ the depth **Ancestors** and **Descendants**. The Table view is based on a table 
     research, **Research** can be added. A click on the number opens the page of the house. Search, filters, grouping
     by town, saved views and the CSV and XLSX export work as elsewhere; **Scope** does not concern houses. An export
     protecting living people leaves out people and events of roughly the last 100 years, and a house with recent
-    records only.
+    records only. Selected houses go **Add to list…** ([A11.13](A11-lists-of-people.md#A11.13)).
 - The **home person** is the central person of the tree ([A6.1](#A6.1)). From them the column **Relationship to home
   person** and the chip **Blood relatives** are counted: the home person's ancestors (the home person too) and all
   their descendants. Partners who came into the family by marriage are not among them.

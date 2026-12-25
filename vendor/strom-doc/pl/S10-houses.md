@@ -390,6 +390,8 @@ Strona domu ma postać strony osoby: **‹ Domy**, **Zapisz HTML**, ⋯ i zamkni
   materiał…** · **Przejmij kwerendę z pliku…** ([S10.8](#S10.8)) · **Połącz…** · **To inny dom…**; od aplikacji
   3.40.0 także **Znajdź rodzinę poza drzewem** ([S10.3.8](#S10.3.8)), **Dalej w przeszłość** i **Dalej
   w przyszłość** ([S10.3.9](#S10.3.9)).
+- **Aplikacja nowsza niż 3.41.0:** ⋯ ma także **Do listy…**. Dom z listy, która wyróżnia, ma za numerem symbol;
+  kliknięcie otwiera notatkę do domu ([A11.13](A11-lists-of-people.md#A11.13)).
 - **Obsługa:** aplikacja: **Strona domu ›** w oknie **Domy**, w dymku domu na mapie i przy linku do domu na stronie
   osoby ([S10.11](#S10.11)).
 - **Obowiązuje od:** aplikacja 3.33.0; aplikacja 3.40.0: właściciele i mieszkańcy według lat

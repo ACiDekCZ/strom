@@ -438,6 +438,8 @@ hat sie ein Inhaltsverzeichnis.
   ([S10.14](#S10.14)) · **Mit Agent besprechen** ([S10.9](#S10.9)) · **Material anhängen…** · **Recherche aus Datei übernehmen…** ([S10.8](#S10.8)) · **Mit anderem Haus
   zusammenführen…** · **Es ist ein anderes Haus…**; ab App 3.40.0 auch **Familie außerhalb des Stammbaums finden**
   ([S10.3.8](#S10.3.8)), **Weiter zurück** und **Weiter nach vorn** ([S10.3.9](#S10.3.9)).
+- **App neuer als 3.41.0:** ⋯ hat auch **Zur Liste…**. Ein Haus aus einer Liste, die hinweist, hat hinter der Nummer
+  ein Symbol; ein Klick öffnet die Notiz zum Haus ([A11.13](A11-lists-of-people.md#A11.13)).
 - **Bedienung:** App: **Hausseite ›** im Fenster **Häuser**, in der Sprechblase eines Hauses auf der Karte und beim
   Link auf ein Haus in der Personenseite ([S10.11](#S10.11)).
 - **Gilt seit:** App 3.33.0; App 3.40.0: Besitzer und Bewohner nach Jahren

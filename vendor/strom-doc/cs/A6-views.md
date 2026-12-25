@@ -1682,7 +1682,8 @@ Pohled Tabulka vychází z tabulky od Ondřeje Chrpy.
     obce, nebo žádná); ve **Sloupcích** jdou přidat **Podoba**, **Rody** a u stromu s výzkumem **Stav výzkumu**. Klik
     na číslo otevře stránku domu. Hledání, filtry, seskupení podle obce, uložené pohledy i export CSV a XLSX fungují
     jako jinde, **Rozsah** se domů netýká. Export s ochranou žijících vynechá osoby a události zhruba posledních 100
-    let a dům, který má jen nedávné zápisy.
+    let a dům, který má jen nedávné zápisy. Vybrané domy jdou **Do seznamu…**
+    ([A11.13](A11-lists-of-people.md#A11.13)).
 - **Hlavní osoba** je ústřední osoba stromu ([A6.1](#A6.1)). Podle ní se počítá sloupec **Vztah k hlavní osobě**
   a čip **Pokrevní příbuzní**: předci hlavní osoby (i ona sama) a všichni jejich potomci. Partneři, kteří do rodiny
   přišli sňatkem, mezi ně nepatří.

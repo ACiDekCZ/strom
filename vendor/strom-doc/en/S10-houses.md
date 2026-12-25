@@ -405,6 +405,8 @@ has a table of contents.
   ([S10.14](#S10.14)) · **Discuss with the agent** ([S10.9](#S10.9)) · **Attach material…** · **Take over research from a file…** ([S10.8](#S10.8)) · **Merge with another house…** ·
   **It is a different house…**; from app 3.40.0 also **Find family outside the tree** ([S10.3.8](#S10.3.8)),
   **Further back** and **Further forward** ([S10.3.9](#S10.3.9)).
+- **An app newer than 3.41.0:** ⋯ also has **Add to list…**. A house of a list that highlights has a symbol after its
+  number; a click opens the note on the house ([A11.13](A11-lists-of-people.md#A11.13)).
 - **Controls:** app: **House page ›** in the **Houses** window, in a house's bubble on the map and at the link to a
   house on the person page ([S10.11](#S10.11)).
 - **Since:** app 3.33.0; app 3.40.0: holders and residents by years

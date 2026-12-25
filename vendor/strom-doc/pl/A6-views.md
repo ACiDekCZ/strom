@@ -1806,7 +1806,7 @@ Widok Tabela opiera się na tabeli Ondřeja Chrpy.
     z badaniem **Stan badania**. Kliknięcie numeru otwiera stronę domu. Wyszukiwanie, filtry, grupowanie według
     miejscowości, zapisane widoki oraz eksport CSV i XLSX działają jak gdzie indziej, **Zakres** domów nie dotyczy.
     Eksport z ochroną osób żyjących pomija osoby i wydarzenia mniej więcej z ostatnich 100 lat oraz dom, który ma tylko
-    niedawne wpisy.
+    niedawne wpisy. Zaznaczone domy idą **Do listy…** ([A11.13](A11-lists-of-people.md#A11.13)).
 - **Osoba główna** to osoba w centrum drzewa ([A6.1](#A6.1)). Według niej liczy się kolumnę **Pokrewieństwo z osobą
   główną** i chip **Krewni**: przodkowie osoby głównej (także ona sama) i wszyscy ich potomkowie. Partnerzy, którzy
   weszli do rodziny przez małżeństwo, do nich nie należą.

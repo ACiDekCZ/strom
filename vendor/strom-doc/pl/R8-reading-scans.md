@@ -36,8 +36,8 @@ służy ostrzejszy wycinek i dlaczego czyta dwóch czytelników, wyjaśnia [R8.1
 > **Zasada projektu:** ważne dane powinien najlepiej sprawdzić jeszcze człowiek. Aplikacja Strom pokazuje przy źródle wycinek
 > zapisu obok transkrypcji ([A3.3](A3-evidence-in-the-app.md#A3.3)). Transkrypcję sprawdzoną przez człowieka można
 > oznaczyć jako **Transkrypcja zweryfikowana** ([A3.1.1](A3-evidence-in-the-app.md#A3.1.1), jak uwzględnia ją badanie:
-> [R3.5.1](R3-verification-and-citation.md#R3.5.1)). Błędną daną można poprawić w aplikacji; zmiana danej potwierdzonej
-> aktem staje się sprzecznością ([S2](S2-edits-from-the-app.md)).
+> [R3.5.1](R3-verification-and-citation.md#R3.5.1)). Błędną daną można poprawić w aplikacji; co dzieje się ze
+> zmianą danej potwierdzonej aktem, mówi [R5.2](R5-conflicts.md#R5.2).
 > Transkrypcję badania, którą człowiek sprawdził z zapisem, można potwierdzić przyciskiem **Potwierdź transkrypcję**
 > ([A3.1.3](A3-evidence-in-the-app.md#A3.1.3)).
 > Odczyt przez model jest tylko propozycją: transkrypcji, którą człowiek napisał lub potwierdził, nie zmieni nikt
