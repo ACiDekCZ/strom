@@ -229,10 +229,17 @@ for (const [width, height, lang] of [[1440, 900, 'de'], [1024, 900, 'de'], [390,
 
 test('touch: × of a title and a chip, the frames link and the steps are 44 px to tap', async ({ page }) => {
     await setup(page);
+    // Only the styles turn to touch: to the app a computer that became a phone has no bridge, and its next poll would
+    // draw the rows plain in the middle of the test.
+    await page.evaluate(() => {
+        const real = window.matchMedia.bind(window);
+        window.matchMedia = q => real(q.includes('pointer: coarse') ? 'not all' : q);
+    });
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true });
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1024, height: 900, deviceScaleFactor: 1, mobile: true });
-    expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+    // The styles are the touch ones.
+    await expect.poll(() => proposal(page).locator('.msp-accept').first().evaluate(el => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(43);
     /** The control's own box with what its ::after adds around it. */
     const tap = (sel: string) => proposal(page).locator(sel).first().evaluate(el => {
         const r = el.getBoundingClientRect();
