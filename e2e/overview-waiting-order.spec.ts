@@ -226,7 +226,11 @@ test.describe('Awaiting action in an order', () => {
         await unfoldAll(page);
         const why = item(page, 'T0003').locator('.waiting-gain');
         await expect(why).toHaveText(long);
-        const fit = await why.evaluate((g) => {
+        // Found and measured in one step: locator.evaluate looks the element up first and measures it in a second
+        // call, and a redraw of the overview between the two leaves an element taken out of the page (height 0, no
+        // font size: "does not wrap").
+        const fit = await page.evaluate(() => {
+            const g = document.querySelector<HTMLElement>('#research-overview .research-overview__waiting-item[data-id="T0003"] .waiting-gain')!;
             const row = g.closest<HTMLElement>('.research-overview__waiting-item')!;
             const r = g.getBoundingClientRect();
             return {

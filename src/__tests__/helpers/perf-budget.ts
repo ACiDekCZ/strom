@@ -29,6 +29,12 @@
  * can come from a fast moment and the run from a slow one. A calibration and
  * the run right after it mostly share the same moment. The calibration takes
  * about as long as the measured work for the same reason.
+ *
+ * And a calibration on both sides of the run: the one before it alone may
+ * catch a quick moment of a machine otherwise ×5 slower, and the run after it
+ * then looks like slow code (once: 333 ms normalized for work of 33). The
+ * slower of the two counts, so such a pair is judged by the busy moment or
+ * not at all. At rest the two agree: a slower code fails as before.
  */
 
 /** No budget grows past this multiple of the spec's, however slow the machine is. */
@@ -118,7 +124,8 @@ export interface BudgetOptions {
 
 /**
  * The time of `run` against a budget (see the file comment): a warm-up of
- * both, then pairs of a calibration and the run right after it; the best
+ * both, then pairs of a calibration and the run right after it, with the next
+ * pair's calibration as the one after the run (the slower counts); the best
  * normalized run counts. It stops as soon as a run is within the budget
  * (after `minPairs`), else after `maxPairs` or `maxWallMs`.
  *
@@ -136,14 +143,20 @@ export function measureAgainstBudget(run: () => unknown, o: BudgetOptions): Budg
     run();
     calibrationWorkload(o.calibrationRounds);
     const out: BudgetMeasure = { ms: Infinity, measuredMs: 0, factor: 0, judged: false, pairs: 0 };
-    const start = performance.now();
-    while (out.pairs < maxPairs) {
+    const calibrate = (): number => {
         const c0 = performance.now();
         calibrationWorkload(o.calibrationRounds);
-        const calMs = performance.now() - c0;
+        return performance.now() - c0;
+    };
+    const start = performance.now();
+    let before = calibrate();
+    while (out.pairs < maxPairs) {
         const t0 = performance.now();
         run();
         const ms = performance.now() - t0;
+        const after = calibrate();
+        const calMs = Math.max(before, after);
+        before = after;
         out.pairs++;
         const factor = calMs / o.referenceMs;
         if (factor <= CAP_FACTOR) {
