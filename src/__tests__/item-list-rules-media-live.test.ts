@@ -189,9 +189,13 @@ describe('the coming of the research’s list', () => {
         const was = JSON.stringify(DataManager.getData()), rev = DataManager.getRevision();
         changed(ui);
         await saveMaterialList(T, answer(file('I1'), file('I2', { kind: 'document' })), { kind: 'all' });
+        const drawn = ui.refreshMaterialsWindow.mock.calls.length, key = materialListsKey();
         expect(changed(ui)).toBe(1);
+        // The window Materials filtered by the list too.
+        expect(ui.refreshMaterialsWindow.mock.calls.length).toBeGreaterThan(drawn);
         await saveMaterialList(T, answer(file('I1'), file('I2', { kind: 'document' })), { kind: 'all' });
         expect(changed(ui)).toBe(0);
+        expect(materialListsKey()).toBe(key);
         expect(itemRows(ui as never, DataManager.getItemList('pl-fotky')!).map(r => r.name)).toEqual(['I1.jpg', 'a1.png']);
         expect(fetched).not.toHaveBeenCalled();
         expect(saved).not.toHaveBeenCalled();

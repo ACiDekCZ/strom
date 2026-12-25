@@ -5,8 +5,9 @@ import { fakeBridge, fakeMaterial, materialFile, MATERIAL_FEATURES, openResearch
 /**
  * An automatic list of materials (spec 202) from its making to its freezing: the tiles of the dialog New list with their
  * counts, a rule of its own, fixed or automatic, a file coming and going with the tree, a tree without materials, the
- * counts once the research's list of files is read (which stores and sends nothing), and the same on a phone, where the
- * choices are a sheet from the bottom. Every name is invented.
+ * counts once the research's list of files is read (which stores and sends nothing); its overview, detail and menu in the
+ * window Lists, the filter List of the window Materials, a slideshow, a family tree file; and the same on a phone, where
+ * the choices are a sheet from the bottom. Every name is invented.
  */
 
 const PX = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
@@ -58,6 +59,32 @@ const live = (page: Page, name: string) => page.evaluate((name) => {
     return { auto: l.custom?.auto ?? null, now: names(dm.liveItemList(l)), stored: names(l) };
 }, name);
 const shown = (page: Page): Promise<number> => lists(page).locator('.pl-item').count();
+
+/** An automatic list of the files of these kinds; its id. */
+const autoOf = (page: Page, name: string, kinds: string[]): Promise<string> => page.evaluate(({ name, kinds }) => {
+    const made = window.Strom.DataManager.createItemList({ kind: 'media', name, custom: { v: 1, auto: true, root: { t: 'group', op: 'all', items: [{ t: 'cond', c: 'mKind', p: { kinds } }] } } } as never);
+    window.Strom.UI.dismissUndoToast();
+    return (made as { list: { id: string } }).list.id;
+}, { name, kinds });
+const openLists = (page: Page, listId: string) => page.evaluate(id => (window.Strom.UI as unknown as { showPersonLists(o: unknown): void }).showPersonLists({ listId: id }), listId);
+const openMaterials = (page: Page, o: object = {}) => page.evaluate(o => (window.Strom.UI as unknown as { openMaterials(o: unknown): void }).openMaterials(o), o);
+const detail = (page: Page) => lists(page).locator('.pl-detail');
+const materials = (page: Page) => page.locator('#materials-modal');
+const tiles = (page: Page) => materials(page).locator('.mw-canvas .mw-tile');
+const run = (page: Page, id: string) => page.locator(`.pl-menu-item[data-run="${id}"]`);
+/** A file more of Čeněk, a photo. */
+const addPhoto = (page: Page, name: string) => page.evaluate(({ PX, name }) => {
+    const dm = window.Strom.DataManager;
+    const a = dm.addAttachment('c' as never, { name: `${name}.png`, mimeType: 'image/png', dataUrl: `${PX}#${name}`, sizeBytes: 70, kind: 'photo' } as never)!;
+    dm.setMediaDetails(a.id, { title: name });
+    window.Strom.UI.dismissUndoToast();
+}, { PX, name });
+/** A family tree file of the research beside two photos. */
+const withTreeFile = () => fakeMaterial({
+    files: [materialFile(1, { persons: ['P0001'], kind: 'photo' }), materialFile(2, { persons: ['P0002'], kind: 'photo' }),
+        materialFile(3, { name: 'talvanen.ged', mime: 'text/plain', bytes: 62_000, kind: 'tree', state: 'processed' })],
+    batches: [], people: { P0001: 'Josef Fíšek', P0002: 'Anna Svobodová' },
+});
 
 async function newList(page: Page): Promise<void> {
     await page.evaluate(() => window.Strom.UI.showPersonLists());
@@ -156,6 +183,122 @@ test.describe('a computer', () => {
         await form(page).locator('.pln-foot .primary, .pln-foot [data-act="create"], .pln-foot [data-act="save"]').first().click();
         await expect(form(page)).toHaveCount(0);
         expect(await live(page, 'Photos of the kin')).toMatchObject({ auto: true, now: ['deed'] });
+    });
+
+    test('the overview and the detail: how many, automatic, nothing by hand, no order by hand; Freeze and Keep by the rule', async ({ page }) => {
+        await open(page);
+        const id = await autoOf(page, 'Photos', ['photo']);
+        const none = await autoOf(page, 'Others', ['other']);
+        await openLists(page, id);
+        await expect(row(page, 'Photos').locator('.pl-row-meta')).toHaveText('Items · 2 · automatic');
+        await expect(row(page, 'Photos')).toHaveAttribute('aria-label', 'Photos, Items, 2, automatic');
+        await expect(detail(page)).toContainText('Automatic list of items');
+        await expect(detail(page)).toContainText('Items in the list · 2');
+        await expect(detail(page).locator('.pl-item')).toHaveCount(2);
+        await expect(detail(page).locator('.pl-x, .pl-handle, .pl-person-dots')).toHaveCount(0);
+        await expect(detail(page).locator('[data-act="sort"]')).toContainText(/date/i);
+        await detail(page).locator('[data-act="sort"]').click();
+        await expect(page.locator('[data-act="set-sort"]').first()).toBeVisible();
+        await expect(page.locator('[data-act="set-sort"][data-sort="manual"]')).toHaveCount(0);
+        await page.keyboard.press('Escape');
+
+        // Nothing matches: said, with the way to the rule.
+        await openLists(page, none);
+        await expect(detail(page)).toContainText('No item matches the rule now.');
+        await expect(detail(page).locator('[data-act="edit-rule"]').first()).toBeVisible();
+
+        // Frozen, it is ordered and changed by hand; kept by the rule again it has back what was taken off (nothing by hand would go: no question).
+        await openLists(page, id);
+        await detail(page).locator('[data-act="menu-detail"]').click();
+        await expect(run(page, 'freeze')).toContainText('items it has now');
+        await run(page, 'freeze').click();
+        await expect(detail(page).locator('.pl-x')).toHaveCount(2);
+        await detail(page).locator('.pl-x').first().click();
+        await expect(detail(page).locator('.pl-item')).toHaveCount(1);
+        await page.evaluate(() => window.Strom.UI.dismissUndoToast());
+        await detail(page).locator('[data-act="menu-detail"]').click();
+        await run(page, 'keep-by-rule').click();
+        await expect.poll(() => live(page, 'Photos')).toMatchObject({ auto: true, now: ['portrait', 'wedding'] });
+        await expect(detail(page).locator('.pl-item')).toHaveCount(2);
+        await expect(detail(page).locator('.pl-x')).toHaveCount(0);
+    });
+
+    test('the Materials window: List ▾ filters by the automatic list, a new file comes in by itself, nothing moves nor is added by hand', async ({ page }) => {
+        await open(page);
+        await autoOf(page, 'Photos', ['photo']);
+        await page.evaluate(() => { window.Strom.DataManager.createItemList({ kind: 'media', name: 'Chosen' }); window.Strom.UI.dismissUndoToast(); });
+        await openMaterials(page);
+        await expect(tiles(page)).toHaveCount(4);
+        await materials(page).locator('.mw-tools [data-mw="list"]').click();
+        const pop = page.locator('.mw-pop-list');
+        await expect(pop.locator('.mw-check-row', { hasText: 'Photos' })).toContainText('2');
+        await pop.locator('.mw-check-row', { hasText: 'Photos' }).click();
+        await expect(tiles(page)).toHaveCount(2);
+        await expect(materials(page).locator('.mw-summary')).toContainText('2 items in the list Photos');
+
+        // The order is the rule's: the keys that move a file in a list filled by hand do nothing.
+        await expect(materials(page)).toBeVisible();
+        const before = await tiles(page).evaluateAll(els => els.map(e => e.getAttribute('aria-label')));
+        await tiles(page).first().focus();
+        await page.keyboard.press('Alt+ArrowRight');
+        await expect(materials(page).locator('.mw-live')).not.toContainText('Moved');
+        expect(await tiles(page).evaluateAll(els => els.map(e => e.getAttribute('aria-label')))).toEqual(before);
+
+        await addPhoto(page, 'harvest');
+        await expect(tiles(page)).toHaveCount(3);
+        await expect(materials(page).locator('.mw-summary')).toContainText('3 items in the list Photos');
+
+        await tiles(page).first().focus();
+        await page.keyboard.press('ControlOrMeta+a');
+        await materials(page).locator('[data-mw="sel-list"]').click();
+        const menu = page.locator('body > .tv-menu');
+        await expect(menu.locator('.tv-menu-item', { hasText: 'Chosen' })).toBeVisible();
+        await expect(menu.locator('.tv-menu-item', { hasText: 'Photos' })).toHaveCount(0);
+    });
+
+    test('a slideshow of the automatic list plays what the rule gives now', async ({ page }) => {
+        await open(page);
+        const id = await autoOf(page, 'Photos', ['photo']);
+        await addPhoto(page, 'harvest');
+        await openLists(page, id);
+        await detail(page).locator('[data-act="play"]').click();
+        await expect(page.locator('.ssd-summary')).toContainText('3');
+    });
+
+    test('a family tree file of the research: the automatic list has it, the same count in both windows, freezing keeps it', async ({ page }) => {
+        await fakeBridge(page, { features: [...MATERIAL_FEATURES, 'material.delete', 'material.sourceOf', 'material.trees'], material: withTreeFile(), treeGed: researchGed() });
+        await openResearch(page);
+        await poll(page);
+        const id = await autoOf(page, 'Photos and trees', ['photo', 'tree']);
+        await openMaterials(page, { list: id });
+        await expect(tiles(page)).toHaveCount(3);
+        await expect(materials(page).locator('.mw-summary')).toContainText('3 items in the list Photos and trees');
+        await openLists(page, id);
+        await expect(detail(page)).toContainText('Items in the list · 3');
+        await expect(detail(page).locator('.pl-item', { hasText: 'talvanen' })).toHaveCount(1);
+        await detail(page).locator('[data-act="menu-detail"]').click();
+        await run(page, 'freeze').click();
+        await expect.poll(async () => (await live(page, 'Photos and trees')).auto).toBe(false);
+        expect((await live(page, 'Photos and trees')).stored).toHaveLength(3);
+        await expect(detail(page).locator('.pl-item')).toHaveCount(3);
+    });
+
+    test('the window Lists open while the files of the research come: the content and the count fill in', async ({ page }) => {
+        await fakeBridge(page, { features: [...MATERIAL_FEATURES, 'material.delete', 'material.sourceOf', 'material.trees'], material: withTreeFile(), treeGed: researchGed() });
+        let letGo = (): void => {};
+        const held = new Promise<void>(done => { letGo = done; });
+        await page.route(url => url.href.startsWith(`${BRIDGE}/material`) && !/[?&](files|batch|person)=/.test(url.search), async (route) => { await held; await route.fallback(); });
+        await openResearch(page);
+        await poll(page);
+        const id = await autoOf(page, 'Photos', ['photo']);
+        await openLists(page, id);
+        await expect(row(page, 'Photos').locator('.pl-row-meta')).toHaveText('Items · – · automatic');
+        await expect(detail(page)).not.toContainText('No item matches');
+        // The list of files is read as the Materials window reads it, under the window Lists.
+        await openMaterials(page, {});
+        letGo();
+        await expect(row(page, 'Photos').locator('.pl-row-meta')).toHaveText('Items · 2 · automatic');
+        await expect(detail(page).locator('.pl-item')).toHaveCount(2);
     });
 
     test('a tree without materials: only the empty list', async ({ page }) => {
