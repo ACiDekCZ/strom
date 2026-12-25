@@ -82,7 +82,7 @@ import { isPlaceRecordId, sanitizePlaceRecord, PLACE_TEXT_LIMITS } from './place
 import { openHouseRecord, readHouseRecordLine, housesFromRecords, type RawHouseRecord } from './ged-houses.js';
 import { portraitSourceExists } from './photo.js';
 import {
-    appRecordsInOf, CROP_TAG, CROPS_MARK, droppedOf, type GedcomRefsIn, LIST_RECORD, LISTS_MARK, listsFromRecords, MAX_LISTS, MAX_NOTERRS, MAX_VIEWS,
+    appRecordsInOf, CROP_TAG, CROPS_MARK, droppedOf, type GedcomRefsIn, LIST_RECORD, LISTS_MARK, listsFollowingFiles, listsFromRecords, MAX_LISTS, MAX_NOTERRS, MAX_VIEWS,
     heldPortraitCropOf, noErrsFromRecords, NOTERR_RECORD, NOTERRS_MARK, openAppItem, openNoErr, portraitSourceOf, type RawAppItem, type RawAppMarks, type RawCrop,
     rawLineValue, readAppItemLine, readCropLine, readNoErrLine, type RawNoErr, VIEW_RECORD, VIEWS_MARK, viewsFromRecords, workingCopySha,
 } from './ged-lists.js';
@@ -7417,7 +7417,8 @@ export function* convertToStromSteps(gedcom: ParsedGedcom, options: GedcomConver
             ...(lineageOverrides || gedcom.lineageMarker ? { lineageOverrides: lineageOverrides ?? {} } : {}),
             // The app's own records (spec 168 U3): what the file has; the
             // header marks (appRecordsIn) tell a merge they are the whole word.
-            ...(fileLists?.items.length ? { personLists: fileLists.items } : {}),
+            // A list's file has another id here than where the list was written.
+            ...(fileLists?.items.length ? { personLists: listsFollowingFiles(fileLists.items, undefined, files) } : {}),
             ...(fileLists?.deleted.length ? { personListsDeleted: fileLists.deleted } : {}),
             ...(fileDropped ? { personListsDropped: fileDropped } : {}),
             ...(fileViews?.items.length ? { tableViews: fileViews.items } : {}),

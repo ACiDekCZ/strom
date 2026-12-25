@@ -9,6 +9,7 @@
  */
 
 import { MERGED_MOST, type MergedPerson } from './merged-persons.js';
+import { listsFollowingFiles } from './ged-lists.js';
 import { keepPersonListData } from './person-lists-data.js';
 import { keepTreeRecords, keepTreeState } from './tree-state.js';
 import { StromData, Person, PersonId, PartnershipId, Partnership, ResearchLink, Source, PlaceRecordBy, LifeEvent, EventRoleAt, PortraitSource, Attachment, MediaPlace, HouseId } from './types.js';
@@ -3695,7 +3696,9 @@ export function carryOverMedia(next: StromData, previous: StromData, base?: Read
     const data = keepTreeRecords(keepTreeState(keepPersonListData(
         keepPlaceOrigins(carryOverTreeDecisions({ ...next, persons, ...(unionsChanged ? { partnerships } : {}), ...(sources ? { sources } : {}), ...(mediaChanged ? { media } : {}) }, previous), previous),
         previous, now), previous), previous, now);
-    return { data, lost, carried };
+    // The lists' files under the ids this version gave them (spec 191).
+    const lists = listsFollowingFiles(data.personLists, previous.media, data.media);
+    return { data: lists === data.personLists ? data : { ...data, personLists: lists }, lost, carried };
 }
 
 /**

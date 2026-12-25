@@ -5,10 +5,11 @@
  *
  * Nothing is guessed: a house is found by its key, else by the one row of the research that names the key among its other
  * keys, else by its record (A…); a file by the original's hash, else by the tree's attachment, else by the research's
- * number (I…). A house found no more stays in the list under its last known name, a file found no more is only not shown.
+ * number (I…). An item of a list made before the hash was written with it (no hash, its attachment gone) is the one
+ * file of its name, when there is just one. A house found no more stays in the list under its last known name, a file found no more is only not shown.
  */
 
-import type { HouseId, ItemListSort, ListFileItem, ListHouseItem, PersonListAlert, StromData } from './types.js';
+import type { Attachment, HouseId, ItemListSort, ListFileItem, ListHouseItem, PersonListAlert, StromData } from './types.js';
 import { ALERT_PERSON_NOTE_MAX, cleanNote, clipGraphemes, sanitizePersonListAlert } from './person-lists-data.js';
 import { collectHouses, houseGroups, houseIdsOf, houseMovesOf, houseTitle, rowOfOldKey, type HouseKeyRow, type TreeHouse } from './houses.js';
 import { FILE_KEYS, type ItemList, type ItemListKind } from './list-kinds.js';
@@ -57,9 +58,13 @@ export function withListItems(list: ItemList, items: readonly ListItem[], update
     return { ...list, dynamic: false, personIds: [], [list.kind]: [...items], updated } as ItemList;
 }
 
-/** The bytes of the list's record in a GEDCOM file (a text starting with @ gets one more there). */
+/** `,"sha":"…"`: what an item of a file without its hash gets in the file (filesWithSha). */
+const SHA_BYTES = 73;
+
+/** The bytes of the list's record in a GEDCOM file (a text starting with @ gets one more there, a file its hash). */
 export function itemListBytes(list: ItemList): number {
-    return new TextEncoder().encode(JSON.stringify(list, (_k, v: unknown) => (typeof v === 'string' && v.startsWith('@') ? '@' + v : v))).length;
+    const hashes = list.kind === 'media' ? (list.media ?? []).filter(i => i.att && !i.sha).length * SHA_BYTES : 0;
+    return hashes + new TextEncoder().encode(JSON.stringify(list, (_k, v: unknown) => (typeof v === 'string' && v.startsWith('@') ? '@' + v : v))).length;
 }
 
 /** Why a list cannot be stored: too many items, or its record too large; null = it can. */
@@ -252,17 +257,106 @@ export function shownFiles<F extends ItemFile>(list: ItemList, files: readonly F
 export function refreshedFiles(items: ListFileItem[], files: readonly ItemFile[]): ListFileItem[] {
     if (!files.length) return items;
     const find = fileFinder(files);
+    const atts = new Set(files.map(f => f.att));
     let changed = false;
     const next = items.map(item => {
         const f = find(item);
-        const sha = f?.sha ?? item.sha, att = item.att ?? f?.att, file = item.file ?? f?.file;
+        const sha = f?.sha ?? item.sha, att = item.att && (!f?.att || atts.has(item.att)) ? item.att : f?.att, file = item.file ?? f?.file;
         if (!f || (sha === item.sha && att === item.att && file === item.file)) return item;
         changed = true;
         return { ...item, ...(sha ? { sha } : {}), ...(att ? { att } : {}), ...(file ? { file } : {}) };
     });
     if (!changed) return items;
+    return eachFileOnce(next);
+}
+
+type MediaOf = Readonly<Record<string, Attachment>> | undefined;
+const originalShaOf = (a: Attachment | undefined): string | undefined => a?.original?.sha256?.toLowerCase() || undefined;
+
+/** The items with the hash of their file, for a file that goes elsewhere: the original's as known now, else the working copy's (`shaOf`). */
+export function filesWithSha(items: readonly ListFileItem[], media: MediaOf, shaOf: (a: Attachment) => string | undefined): ListFileItem[] {
+    return items.map(item => {
+        const a = item.att ? media?.[item.att] : undefined;
+        const sha = a && (originalShaOf(a) ?? item.sha ?? shaOf(a));
+        return sha && sha !== item.sha ? { ...item, sha } : item;
+    });
+}
+
+/**
+ * The lists after the tree's files changed (a version of the research read: its files have new ids; a file replaced,
+ * two joined): an item whose attachment is gone goes to the same file as it is now, by its hash or by what the
+ * attachment was before; one whose original became known, or was replaced, takes the new hash. `whole`: a version from
+ * elsewhere, every item is looked at, one with no hash and no attachment also by its name (only when one file has it and
+ * no other item is it). `updated`: a list whose hash a change of the user's replaced gets this time.
+ * The same array when nothing changes.
+ */
+export function listsWithFilesMoved<L extends { kind?: string; media?: ListFileItem[]; updated: string }>(
+    lists: L[] | undefined, before: MediaOf, after: MediaOf, shaOf: (dataUrl: string) => string | undefined,
+    opts: { whole?: boolean; updated?: string } = {}): L[] | undefined {
+    if (!lists?.some(l => l.kind === 'media' && l.media?.length)) return lists;
+    const work = (a: Attachment | undefined): string | undefined => (a?.dataUrl && !a.originalOnly ? shaOf(a.dataUrl) : undefined);
+    const files = Object.values(after ?? {});
+    let byOriginal: Map<string, Attachment> | null = null, byWork: Map<string, Attachment> | null = null;
+    const mapOf = (keyOf: (a: Attachment) => string | undefined): Map<string, Attachment> => {
+        const m = new Map<string, Attachment>();
+        for (const a of files) { const k = keyOf(a); if (k && !m.has(k)) m.set(k, a); }
+        return m;
+    };
+    const bySha = (sha: string | undefined): Attachment | undefined => (!sha ? undefined
+        : (byOriginal ??= mapOf(originalShaOf)).get(sha) ?? (byWork ??= mapOf(a => (originalShaOf(a) ? undefined : work(a)))).get(sha));
+    const named = (name: string | undefined, taken: ReadonlySet<string>): Attachment | undefined => {
+        const n = name?.trim();
+        const alike = n ? files.filter(a => a.title?.trim() === n || a.name?.trim() === n) : [];
+        return alike.length === 1 && !taken.has(alike[0]!.id) ? alike[0] : undefined;
+    };
+    let any = false;
+    const next = lists.map(l => {
+        if (l.kind !== 'media' || !l.media?.length) return l;
+        let changed = false, replaced = false;
+        const moved = l.media.map(item => {
+            const was = item.att ? before?.[item.att] : undefined;
+            const here = item.att ? after?.[item.att] : undefined;
+            if (here) {
+                // A step that did not touch the file leaves its item alone.
+                if (!opts.whole && was?.dataUrl === here.dataUrl && originalShaOf(was) === originalShaOf(here)) return item;
+                let sha = originalShaOf(here) ?? item.sha;
+                // Its content replaced, the new original not known: the hash of the old one says nothing any more.
+                if (was && item.sha && !originalShaOf(here) && was.dataUrl !== here.dataUrl && [originalShaOf(was), work(was)].includes(item.sha)) sha = work(here) ?? item.sha;
+                if (sha === item.sha) return item;
+                changed = true;
+                if (item.sha) replaced = true;
+                return { ...item, sha: sha! };
+            }
+            if (!opts.whole && !was) return item;
+            const to = bySha(item.sha) ?? bySha(originalShaOf(was)) ?? bySha(work(was));
+            if (!to || (!item.att && item.sha)) return item;
+            changed = true;
+            const sha = originalShaOf(to) ?? item.sha ?? work(to);
+            return { ...item, att: to.id, ...(sha ? { sha } : {}) };
+        });
+        if (opts.whole) {
+            const taken = new Set(moved.flatMap(i => (i.att && after?.[i.att] ? [i.att] : [])));
+            moved.forEach((item, i) => {
+                if (item.sha || item.file || !item.att || after?.[item.att]) return;
+                const to = named(item.name, taken);
+                if (!to) return;
+                taken.add(to.id);
+                changed = true;
+                const sha = originalShaOf(to) ?? work(to);
+                moved[i] = { ...item, att: to.id, ...(sha ? { sha } : {}) };
+            });
+        }
+        if (!changed) return l;
+        any = true;
+        return { ...l, media: eachFileOnce(moved), ...(replaced && opts.updated ? { updated: opts.updated } : {}) };
+    });
+    return any ? next : lists;
+}
+
+/** Each file once: a second item of it joined to the first. */
+function eachFileOnce(items: readonly ListFileItem[]): ListFileItem[] {
     const out: ListFileItem[] = [];
-    for (const item of next) {
+    for (const item of items) {
         const at = out.findIndex(x => sameFile(x, item));
         if (at < 0) out.push(item); else out[at] = joinedItem(out[at]!, item);
     }

@@ -110,10 +110,10 @@ import { maxGenerations, maxGenerationsWithSiblings } from './focus-depth.js';
 import { cleanPlaceGeoMeta, sanitizePlaceRecords, sanitizePlaceRefs, sanitizePlacesMissed } from './place-records.js';
 import { addPlaceAlias, sanitizePlaceAliases } from './place-groups.js';
 import { sanitizeTableViews } from './table-views-data.js';
-import { sanitizeDeletedMarks, withDeletedMark } from './ged-lists.js';
+import { sanitizeDeletedMarks, withDeletedMark, workingCopySha } from './ged-lists.js';
 import { isItemList, type ItemList, type ItemListKind } from './list-kinds.js';
 import {
-    ITEM_SORTS, itemListAlert, itemListOver, listItems, listsWithHousesMoved, refreshedFiles, refreshedHouses, withItemNote, withItemsAdded, withItemsOrdered,
+    ITEM_SORTS, itemListAlert, itemListOver, listItems, listsWithHousesMoved, listsWithFilesMoved, refreshedFiles, refreshedHouses, withItemNote, withItemsAdded, withItemsOrdered,
     withItemsRemoved, withListItems, type ItemFile, type ListItem,
 } from './item-lists.js';
 import {
@@ -2193,6 +2193,10 @@ class DataManagerClass {
         if (!listsOnly && before && this.data.personLists?.length) {
             this.data.personLists = listsWithHousesMoved(this.data.personLists, before, this.data,
                 this.pendingTold === undefined ? new Date().toISOString() : undefined);
+            // The same for the files whose attachment is another one now, or has another original.
+            if (this.pendingTold === undefined) {
+                this.data.personLists = listsWithFilesMoved(this.data.personLists, before.media, this.data.media, workingCopySha, { updated: new Date().toISOString() });
+            }
         }
         if (this.windowSink) {
             // A satellite: the main window saves the edit and keeps its undo step. The changed people get the

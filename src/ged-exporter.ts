@@ -1339,6 +1339,9 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
         family: id => partnershipIdMap.get(id as PartnershipId),
         isTreeId: id => Object.prototype.hasOwnProperty.call(data.persons, id) || Object.prototype.hasOwnProperty.call(data.partnerships, id),
     };
+    /** The hash of a file's working copy as this file writes it; undefined for an original alone. */
+    const workingShaOf = (att: Attachment): string | undefined => (att.originalOnly ? undefined
+        : (options.mediaRef ? normalizeSha256(options.mediaRef.dataSha(att.dataUrl)) : null) ?? workingCopySha(att.dataUrl));
     /** A crop's source in the file: the original's hash, else the working copy's, or the couple's xref; null when none. */
     const cropSourceOf = (src: PortraitSource): { sha?: string; dataSha?: string; family?: string } | null => {
         if (src.partnershipId) {
@@ -1350,7 +1353,7 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
         const sha = normalizeSha256(att.original?.sha256);
         if (sha) return { sha };
         if (att.originalOnly) return null;
-        const dataSha = (options.mediaRef ? normalizeSha256(options.mediaRef.dataSha(att.dataUrl)) : null) ?? workingCopySha(att.dataUrl);
+        const dataSha = workingShaOf(att);
         return dataSha ? { dataSha } : null;
     };
     /** A person or a family of that program's files ("Back to {prog}"). */
@@ -2917,7 +2920,7 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
     // with its id and time, its JSON as written (`_DATA`, cut on whole
     // characters, no @@), a deletion as `_DEL Y`.
     if (appRecords) {
-        for (const [prefix, tag, items] of [['L', LIST_RECORD, gedcomListItems(data, refsOut)], ['V', VIEW_RECORD, gedcomViewItems(data, refsOut)]] as const) {
+        for (const [prefix, tag, items] of [['L', LIST_RECORD, gedcomListItems(data, refsOut, workingShaOf)], ['V', VIEW_RECORD, gedcomViewItems(data, refsOut)]] as const) {
             for (const item of items) {
                 lines.push(`0 ${freshXref(prefix)} ${tag}`);
                 pushWrapped(lines, 1, '_STROM_ID', item.id);

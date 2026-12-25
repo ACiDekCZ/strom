@@ -98,6 +98,8 @@ function tree(): StromData {
 }
 const listOf = (d: Pick<StromData, 'personLists'>, id: string): PersonList => d.personLists!.find(l => l.id === id)!;
 const itemsOf = (d: Pick<StromData, 'personLists'>): PersonList[] => (d.personLists ?? []).filter(l => l.kind);
+/** The same but the files' attachments: a file read gives them new ids, the items follow (lists-files-follow-1225). */
+const saidOf = (d: Pick<StromData, 'personLists'>): unknown[] => itemsOf(d).map(l => (l.media ? { ...l, media: l.media.map(({ att: _att, ...i }) => i) } : l));
 const read = (ged: string): StromData => convertToStrom(parseGedcom(ged)).data;
 const noKind = ({ kind: _k, houses: _h, media: _m, ...rest }: PersonList): PersonList => rest;
 const meta = (id: TreeId, name: string): TreeMetadata => ({ id, name, createdAt: '2026-01-01', lastModifiedAt: '2026-01-01', personCount: 0, partnershipCount: 0, sizeBytes: 0 });
@@ -189,7 +191,7 @@ describe('GEDCOM and the research', () => {
     const back = (d: StromData): StromData => read(exportToGedcom(d, 'Ostrovid', { appRecords: true }).content);
 
     it('the file carries them whole and they come back the same', () => {
-        expect(itemsOf(back(own()))).toEqual(itemsOf(tree()));
+        expect(saidOf(back(own()))).toEqual(saidOf(tree()));
     });
 
     it('any text comes back whole, wherever its record is cut (emoji, combining characters, CJK, @)', () => {
@@ -200,7 +202,7 @@ describe('GEDCOM and the research', () => {
             domy.name = '@' + COMBINING + CJK;
             domy.houses = [{ house: 'лхота|7', name: EMOJI + CJK, note }];
             listOf(d, 'pl-svatby').media![0]!.note = note;
-            expect(itemsOf(back(d))).toEqual(itemsOf(d));
+            expect(saidOf(back(d))).toEqual(saidOf(d));
         }
     });
 

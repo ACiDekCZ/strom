@@ -38,8 +38,9 @@
  * string that starts with `@` gets one more `@` in front.
  */
 
-import type { AppRecordsIn, DeletedItemMark, HeldPortraitCrop, PersonList, PortraitSource, QualityDismissal, StromData, TableView } from './types.js';
-import { isPeopleList, withKindRestored } from './list-kinds.js';
+import type { AppRecordsIn, Attachment, DeletedItemMark, HeldPortraitCrop, PersonList, PortraitSource, QualityDismissal, StromData, TableView } from './types.js';
+import { filesWithSha, listsWithFilesMoved } from './item-lists.js';
+import { isItemList, isPeopleList, withKindRestored } from './list-kinds.js';
 import { sanitizePersonList, sanitizePersonListsDropped } from './person-lists-data.js';
 import { sanitizeTableView } from './table-views-data.js';
 import { isPortraitSourceShape } from './photo.js';
@@ -124,13 +125,15 @@ function updOf(v: string | undefined): string {
 }
 
 /** The lists of a tree as `_STROM_LIST` records: each list, then each deletion not given back yet. */
-export function gedcomListItems(data: StromData, refs: GedcomRefsOut): AppItemOut[] {
+export function gedcomListItems(data: StromData, refs: GedcomRefsOut, shaOf: (a: Attachment) => string | undefined = a => workingCopySha(a.dataUrl)): AppItemOut[] {
     const out: AppItemOut[] = [];
     const seen = new Set<string>();
     for (const l of data.personLists ?? []) {
         if (!l?.id || seen.has(l.id)) continue;
         seen.add(l.id);
-        out.push({ id: l.id, upd: updOf(l.updated), data: JSON.stringify(encodeRefs(l, refs)) });
+        // A file goes with its hash: its attachment's id is only this tree's (another device, the same tree after a load).
+        const sent = isItemList(l) && l.kind === 'media' ? { ...l, media: filesWithSha(l.media ?? [], data.media, shaOf) } : l;
+        out.push({ id: l.id, upd: updOf(l.updated), data: JSON.stringify(encodeRefs(sent, refs)) });
     }
     for (const d of data.personListsDeleted ?? []) {
         if (seen.has(d.id)) continue;
@@ -620,11 +623,17 @@ export function mergeViewsIn(next: StromData, previous: StromData): Pick<StromDa
 /**
  * The research's version, its lists and saved views merged in already (carryOverMedia → keepPersonListData,
  * §7.2), changes them here: a version alike in all else (an agent's list or its proposals, spec 190 §4) is
- * still one to load, never only its head taken.
+ * still one to load, never only its head taken. The files of a version have new ids each time: the lists' files
+ * following them are no change.
  */
 export function appItemsChanged(merged: StromData, previous: StromData): boolean {
     const same = (a: unknown, b: unknown) => JSON.stringify(a ?? []) === JSON.stringify(b ?? []);
-    return !same(merged.personLists, previous.personLists) || !same(merged.tableViews, previous.tableViews);
+    return !same(merged.personLists, listsFollowingFiles(previous.personLists, previous.media, merged.media)) || !same(merged.tableViews, previous.tableViews);
+}
+
+/** The lists of files with each item at its file as it is in `media` (a version read; `before`: the files the tree had). */
+export function listsFollowingFiles(lists: PersonList[] | undefined, before: StromData['media'], media: StromData['media']): PersonList[] | undefined {
+    return listsWithFilesMoved(lists, before, media, workingCopySha, { whole: true });
 }
 
 /** An object with the given fields set, those undefined taken out. */
