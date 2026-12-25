@@ -56,6 +56,8 @@ beforeEach(() => {
     vi.stubGlobal('localStorage', {
         getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { kept.set(k, v); }, removeItem: (k: string) => { kept.delete(k); },
     });
+    // The window's own memory of the told full storage.
+    noteStorageRatio(0);
     vi.stubGlobal('navigator', { storage: { estimate: async () => ({ usage, quota: 10_000_000_000 }) } });
     const target = new EventTarget();
     vi.stubGlobal('window', target);
@@ -175,6 +177,22 @@ describe('the nearly full storage', () => {
         expect(takeStorageFullNotice()).toBe(false);
         usage = 5_000_000_000;
         await backUp('manual', 1);
+        expect(takeStorageFullNotice()).toBe(true);
+    });
+
+    it('is not told when localStorage is full too and the note cannot be kept', () => {
+        const full = vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError'); });
+        expect(takeStorageFullNotice()).toBe(false);
+        expect(takeStorageFullNotice()).toBe(false);
+        full.mockRestore();
+        expect(takeStorageFullNotice()).toBe(true);
+    });
+
+    it('is remembered in the window when the note is lost', () => {
+        expect(takeStorageFullNotice()).toBe(true);
+        kept.clear();
+        expect(takeStorageFullNotice()).toBe(false);
+        noteStorageRatio(0.1);
         expect(takeStorageFullNotice()).toBe(true);
     });
 });

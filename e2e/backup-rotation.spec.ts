@@ -68,3 +68,21 @@ test('a nearly full storage is told once, and again after it was freed', async (
     await backUp(page, 'pre-import', 2);
     await expect(page.locator(notice)).toContainText('storage is nearly full');
 });
+
+test('with localStorage full too the nearly full storage does not keep coming back', async ({ page }) => {
+    await page.addInitScript(() => {
+        navigator.storage.estimate = async () => ({ usage: 0.9e10, quota: 1e10 });
+        const set = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (k: string, v: string) {
+            if (k === 'strom.backupTrims') throw new DOMException('full', 'QuotaExceededError');
+            set.call(this, k, v);
+        };
+    });
+    await openApp(page);
+    await createFirstPerson(page, 'Jan', 'Novak');
+    await backUp(page, 'pre-import', 6);
+    await page.evaluate(() => window.Strom.UI.showSnapshotsDialog());
+    // The rotation itself goes on.
+    await expect(page.locator('.snapshot-row')).toHaveCount(3);
+    await expect(page.locator(notice)).toHaveCount(0);
+});

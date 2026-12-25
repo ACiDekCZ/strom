@@ -47,12 +47,19 @@ function read(): TrimLog {
     return log;
 }
 
-function write(log: TrimLog): void {
+/** Whether it was kept (a full or refused localStorage: not, and the rotation goes on). */
+function write(log: TrimLog): boolean {
     try {
         localStorage.setItem(KEY, JSON.stringify(log));
         localStorage.removeItem(OLD_KEY);
-    } catch { /* only a note: the rotation goes on */ }
+        return true;
+    } catch {
+        return false;
+    }
 }
+
+/** The full storage was told in this window: it holds also when the note is lost from localStorage. */
+let toldHere = false;
 
 /** `count` automatic backups of the tree just gave way. */
 export function noteTrimmedBackups(treeId: string, count: number, now = Date.now()): void {
@@ -75,18 +82,23 @@ export function forgetTrimmedBackups(treeId: string): void {
     write(log);
 }
 
-/** Whether the nearly full storage is told now; notes that it was. */
+/**
+ * Whether the nearly full storage is told now; notes that it was. A note that
+ * cannot be kept (localStorage full too): not told, or it came back with every
+ * backup and every start of the app.
+ */
 export function takeStorageFullNotice(): boolean {
     const log = read();
-    if (log.fullTold) return false;
+    if (toldHere || log.fullTold) return false;
     log.fullTold = true;
-    write(log);
-    return true;
+    toldHere = write(log);
+    return toldHere;
 }
 
 /** How full the storage is now (usage / quota): clearly freed, the next filling is told again. */
 export function noteStorageRatio(ratio: number | null): void {
     if (ratio === null || ratio >= STORAGE_FREED_RATIO) return;
+    toldHere = false;
     const log = read();
     if (!log.fullTold) return;
     delete log.fullTold;
