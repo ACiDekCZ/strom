@@ -391,20 +391,7 @@ describe('said when backups went for space', () => {
         target.addEventListener(SNAPSHOTS_TRIMMED_EVENT, e => told.push((e as CustomEvent<SnapshotTrim>).detail));
         const data = (i: number): StromData => { const d = tree(3, 0); d.persons['p0' as PersonId].photo = image(i, 11_000); return d; };
         for (let i = 1; i <= 5; i++) await createSnapshot('t1', data(i), 'manual', NOON + i * 1000);
-        expect(told[0]).toMatchObject({ treeId: 't1', removed: 1, own: true, cause: 'images', storageFull: false });
-    });
-
-    it('once a day; once a week when only automatic ones went', async () => {
-        const kept = new Map<string, string>();
-        vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { kept.set(k, v); } });
-        const { takeTrimNotice } = await import('../ui/snapshots-ui.js');
-        const auto: SnapshotTrim = { treeId: 't1', removed: 1, kept: 5, storageFull: false, cause: 'text' };
-        expect(takeTrimNotice(auto, NOON)).toBe(true);
-        expect(takeTrimNotice(auto, NOON + 2 * DAY)).toBe(false);
-        expect(takeTrimNotice({ ...auto, own: true }, NOON + 2 * DAY)).toBe(true);
-        expect(takeTrimNotice({ ...auto, own: true }, NOON + 2.5 * DAY)).toBe(false);
-        expect(takeTrimNotice({ ...auto, treeId: 't2' }, NOON)).toBe(true);
-        expect(takeTrimNotice(auto, NOON + 9 * DAY)).toBe(true);
+        expect(told[0]).toMatchObject({ treeId: 't1', removed: 1, own: [{ createdAt: NOON + 1000, reason: 'manual' }], cause: 'images', why: 'space' });
     });
 });
 

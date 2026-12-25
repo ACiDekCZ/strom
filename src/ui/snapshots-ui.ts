@@ -12,6 +12,7 @@ import { TreeRenderer } from '../renderer.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { PersonId, TreeId } from '../types.js';
 import { listSnapshots, totalSnapshotBytes, getSnapshotJson, deleteSnapshotsForTree, SnapshotMeta, SnapshotTrim, MAX_SNAPSHOTS_PER_TREE, snapshotCosts, snapshotBudgetBytes, treeImageIds } from '../snapshots.js';
+import { takeStorageFullNotice, trimmedBackups } from '../backup-trims.js';
 import { deleteBaselineRecords, listBaselines, parseShareBaselineKey, type BaselineInfo, type BaselineKind } from '../share-baselines.js';
 import { collectPoolGarbage } from '../media-pool.js';
 import { shownName } from '../person-name.js';
@@ -37,19 +38,11 @@ function snapshotErrorMessage(err: unknown): string {
     return /lock/i.test(msg) ? strings.storageSafety.snapshotLocked : strings.storageSafety.snapshotFailed;
 }
 
-/** When each tree was last told that its backups were trimmed ({ [treeId]: ms }, on this device). */
-const TRIM_NOTICE_KEY = 'strom.trimNotice';
-const DAY_MS = 86_400_000;
-
-/** Whether the trimming is said now; notes that it was. */
-export function takeTrimNotice(trim: SnapshotTrim, now = Date.now()): boolean {
-    let told: Record<string, number> = {};
-    try { told = JSON.parse(localStorage.getItem(TRIM_NOTICE_KEY) ?? '{}') as Record<string, number> ?? {}; } catch { /* not told yet */ }
-    const last = told[trim.treeId];
-    if (typeof last === 'number' && now - last < (trim.own ? DAY_MS : 7 * DAY_MS)) return false;
-    try { localStorage.setItem(TRIM_NOTICE_KEY, JSON.stringify({ ...told, [trim.treeId]: now })); } catch { /* said again next time */ }
-    return true;
-}
+/** Backups named in one notice; the others are only counted. */
+const TRIM_NOTICE_NAMED = 3;
+const TRIM_NOTICE_ID = 'snapshots-trimmed-notice';
+/** The removed backups the notice on the screen names: another removal adds to them. */
+let toldTrims: { treeId: string; own: NonNullable<SnapshotTrim['own']> } | null = null;
 
 /** The kept state's kind as the dialog groups it: a record of an older version by what the tree knows of its shares. */
 function baselineKind(b: BaselineInfo, treeId: TreeId): BaselineKind | null {
@@ -145,27 +138,39 @@ export const snapshotsUiMethods = uiModule({
     },
 
     /**
-     * Backups were removed to save space: a banner with the way to a lasting
-     * copy (export). Once per tree and day when one made by hand or before a
-     * step of the person went; once a week when only daily ones did (each new
-     * daily backup of a big tree takes the oldest).
+     * Backups were removed by the rotation. Automatic ones only give way to
+     * newer ones: the backups window has a line about them, no banner. One
+     * made by hand (or with edits kept nowhere else): a banner with its date
+     * and the way to a lasting copy, once, as it goes once. The browser's
+     * storage nearly full: once until it is freed (backup-trims.ts).
      */
     handleSnapshotsTrimmed(trim: SnapshotTrim): void {
-        if (trim.tooBig) {
+        const s = strings.snapshots;
+        const action = {
+            label: s.persistenceSave,
+            run: () => {
+                document.getElementById(TRIM_NOTICE_ID)?.remove();
+                this.showExportDialog();
+            },
+        };
+        if (trim.own?.length) {
+            if (trim.why === 'full') takeStorageFullNotice();
+            const shown = toldTrims?.treeId === trim.treeId && document.getElementById(TRIM_NOTICE_ID) ? toldTrims.own : [];
+            const own = [...trim.own, ...shown].sort((a, b) => b.createdAt - a.createdAt);
+            toldTrims = { treeId: trim.treeId, own };
+            const name = TreeManager.getTreeMetadata(trim.treeId as TreeId)?.name ?? '';
+            const limit = trim.why === 'full' ? s.trimmedWhyFull(trim.kept)
+                : trim.why === 'count' ? s.trimmedWhyCount(name, MAX_SNAPSHOTS_PER_TREE)
+                : s.trimmedWhySpace(name, snapshotSize(trim.budget), trim.cause);
+            const named = own.slice(0, TRIM_NOTICE_NAMED).map(m => `${snapshotWhen(m.createdAt)} (${s.reasons[m.reason]})`);
+            this.showStorageNotice(TRIM_NOTICE_ID, `${limit} ${s.trimmedOwn(own.length, named, own.length - named.length)}`, action);
+        } else if (trim.tooBig) {
             this.handleSnapshotsTooBig(trim);
             return;
+        } else if (trim.why === 'full' && takeStorageFullNotice()) {
+            toldTrims = null;
+            this.showStorageNotice(TRIM_NOTICE_ID, s.trimmedFull(trim.kept), action);
         }
-        if (!takeTrimNotice(trim)) return;
-        const name = TreeManager.getTreeMetadata(trim.treeId as TreeId)?.name ?? '';
-        const s = strings.snapshots;
-        this.showStorageNotice('snapshots-trimmed-notice',
-            trim.storageFull ? s.trimmedFull(trim.kept) : s.trimmed(name, trim.kept, trim.removed, trim.cause), {
-                label: s.persistenceSave,
-                run: () => {
-                    document.getElementById('snapshots-trimmed-notice')?.remove();
-                    this.showExportDialog();
-                },
-            });
         if (this.snapshotsTreeId === trim.treeId) void this.renderSnapshotsList();
     },
 
@@ -184,10 +189,10 @@ export const snapshotsUiMethods = uiModule({
         if (!TreeManager.takeBackupsTooBigNotice(trim.treeId as TreeId)) return;
         const name = TreeManager.getTreeMetadata(trim.treeId as TreeId)?.name ?? '';
         void snapshotBudgetBytes().then(budget => {
-            this.showStorageNotice('snapshots-trimmed-notice', strings.snapshots.tooBig(name, snapshotSize(budget)), {
+            this.showStorageNotice(TRIM_NOTICE_ID, strings.snapshots.tooBig(name, snapshotSize(budget)), {
                 label: strings.snapshots.tooBigAction,
                 run: () => {
-                    document.getElementById('snapshots-trimmed-notice')?.remove();
+                    document.getElementById(TRIM_NOTICE_ID)?.remove();
                     void this.showSnapshotsDialog(trim.treeId);
                 },
             });
@@ -266,6 +271,14 @@ export const snapshotsUiMethods = uiModule({
             const limited = newest + text * (MAX_SNAPSHOTS_PER_TREE - 1) > budget;
             budgetEl.hidden = !limited;
             budgetEl.textContent = limited ? strings.snapshots.budgetNote(snapshotSize(budget)) : '';
+        }
+
+        // How many automatic ones gave way to newer ones: said only here.
+        const trimmedEl = document.getElementById('snapshots-trimmed-note');
+        if (trimmedEl) {
+            const trimmed = trimmedBackups(treeId);
+            trimmedEl.hidden = !trimmed;
+            trimmedEl.textContent = trimmed ? strings.snapshots.trimmedNote(trimmed.count, snapshotWhen(trimmed.at)) : '';
         }
 
         await this.renderKeptBaselines(treeId, new Set([...free, ...snaps.flatMap(m => Object.keys(m.media ?? {}))]));

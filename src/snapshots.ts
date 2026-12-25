@@ -28,6 +28,7 @@ import { sha256Bytes } from './sha256.js';
 import { treeImages, settleStoredImages } from './image-intern.js';
 import { partsHeadKey } from './tree-parts.js';
 import { missingFiles } from './research-files.js';
+import { forgetTrimmedBackups, noteStorageRatio, noteTrimmedBackups } from './backup-trims.js';
 
 /** `other-window`: this window's state when another window (an older app too) saved over its tree. */
 /** `pre-research-load` / `pre-first-send`: before the research's version replaced the tree, before its first send. */
@@ -106,11 +107,11 @@ interface StoredSnapshot {
     imageMeta?: ImageMetaRecord | EncryptedData;
 }
 
-/** Keep at most this many snapshots per tree (oldest dropped). */
+/** Keep at most this many snapshots per tree (the automatic ones go first, planRetention). */
 export const MAX_SNAPSHOTS_PER_TREE = 20;
 
 /**
- * Space a tree's snapshots may take. Past it the oldest go early — a tree
+ * Space a tree's snapshots may take. Past it the oldest go early (planRetention) — a tree
  * carrying tens of MB of scans would otherwise keep 20 copies of them. Plain
  * text trees (a few MB compressed at most) never get near it.
  */
@@ -134,21 +135,23 @@ export const STORAGE_PRESSURE_RATIO = 0.8;
 /** Fired on window after a snapshot was created; detail: { treeId }. */
 export const SNAPSHOT_CREATED_EVENT = 'strom:snapshot-created';
 
-/** Fired on window when retention dropped snapshots for space; detail: SnapshotTrim. */
+/** Fired on window when retention dropped snapshots someone could want back; detail: SnapshotTrim. */
 export const SNAPSHOTS_TRIMMED_EVENT = 'strom:snapshots-trimmed';
 
 export interface SnapshotTrim {
     treeId: string;
-    /** How many snapshots the space rule removed that someone could want back (not SnapshotMeta.clean ones); 0 only with `tooBig`. */
+    /** How many snapshots were removed that someone could want back (not SnapshotMeta.clean ones); 0 only with `tooBig`. */
     removed: number;
-    /** One of them was not a daily one (made by hand, before an import, with own edits, …). */
-    own?: boolean;
+    /** Those of them that may hold the only copy of someone's work (backupRank above 0), newest first. */
+    own?: { createdAt: number; reason: SnapshotReason }[];
+    /** What they went for: the browser's storage nearly full, the space of the tree's backups, or their number. */
+    why: 'full' | 'space' | 'count';
+    /** The space the tree's backups may take. */
+    budget: number;
     /** What the space went on: images the tree does not have any more, or the text of the backups. */
     cause: 'images' | 'text';
     /** How many are left. */
     kept: number;
-    /** The browser's storage is nearly full (not just this tree's budget). */
-    storageFull: boolean;
     /** Even the newest backup alone does not fit the budget: better turned off. */
     tooBig?: boolean;
 }
@@ -276,7 +279,7 @@ export function createSnapshot(
             id, treeId, createdAt: now, personCount, sizeBytes: 0, reason,
             ...(base ? { research: base } : {}), ...(opts.keepFor ? { keepFor: opts.keepFor } : {}), ...(opts.clean ? { clean: true as const } : {}),
         });
-        if (opts.retention !== 'skip') await enforceRetention(treeId);
+        if (opts.retention !== 'skip') await enforceRetention(treeId, id);
         await collectPoolGarbageLocked();
         // Automatic backups finish in the background: an open backups list
         // must learn about them.
@@ -357,50 +360,57 @@ export function snapshotCosts(metas: SnapshotMeta[], free: Iterable<string> = []
 }
 
 /**
+ * How late a backup gives way: 0 the automatic ones; 1 the state of a closed
+ * tab or of a window another one saved over (it may hold edits kept nowhere
+ * else); 2 those made by hand.
+ */
+export function backupRank(m: Pick<SnapshotMeta, 'reason'>): 0 | 1 | 2 {
+    if (m.reason === 'manual') return 2;
+    return m.reason === 'closed-tab' || m.reason === 'other-window' ? 1 : 0;
+}
+
+/**
  * Which snapshots to keep (metas newest first, after the one-auto-per-day
- * merge): at most MAX_SNAPSHOTS_PER_TREE, and — beyond the newest
- * MIN_SNAPSHOTS_KEPT — only while their total fits `budget`. Images the
- * stored tree (`free`) or a newer kept snapshot has cost nothing. A backup
- * kept for a merge (`keepFor`) is never dropped: it counts towards the limits,
- * so the others go first, and alone it may leave the tree over them.
- * `ignoreKeep`: as if nothing were kept for a merge (what the rotation would
- * take without it, spec 134 §8 8e). `forSpace`: those the space rule drops. Pure, for tests.
+ * merge). Always: the newest MIN_SNAPSHOTS_KEPT, the one just made (`fresh`:
+ * a closed tab's carries an older time) and one kept for a merge (`keepFor`).
+ * They count towards the limits, and alone may leave the tree over them. The
+ * others while they fit MAX_SNAPSHOTS_PER_TREE and `budget`: those made by
+ * hand get the room first, the automatic ones last (backupRank), the newer
+ * before the older. So no backup made by hand goes because of an automatic
+ * one outside the newest. Images the stored tree (`free`) or another kept
+ * snapshot has cost nothing. `ignoreKeep`: as if nothing were kept for a merge
+ * (what the rotation would take without it, spec 134 §8 8e). `forSpace`:
+ * those the space rule drops. Pure, for tests.
  */
 export function planRetention(
-    metas: SnapshotMeta[], budget: number, free: Iterable<string> = [], opts: { ignoreKeep?: boolean } = {}
+    metas: SnapshotMeta[], budget: number, free: Iterable<string> = [], opts: { ignoreKeep?: boolean; fresh?: string } = {}
 ): { keep: SnapshotMeta[]; dropCount: number; dropSpace: number; forSpace: SnapshotMeta[] } {
-    const kept = (m: SnapshotMeta): boolean => !!m.keepFor && !opts.ignoreKeep;
     const seen = new Set<string>(free);
-    /** What `m` adds to the space beyond the images already counted. */
-    const cost = (m: SnapshotMeta): { size: number; fresh: string[] } => {
-        const fresh = Object.keys(m.media ?? {}).filter(id => !seen.has(id));
-        return { size: fresh.reduce((sum, id) => sum + m.media![id], m.sizeBytes || 0), fresh };
-    };
-    // The backups kept for a merge first: their place and space are taken before the others'.
     const keepIds = new Set<string>();
     let used = 0;
-    for (const m of metas) {
-        if (!kept(m)) continue;
-        const { size, fresh } = cost(m);
-        for (const id of fresh) seen.add(id);
-        used += size;
+    /** What `m` adds to the space beyond the images already counted. */
+    const cost = (m: SnapshotMeta): number =>
+        Object.entries(m.media ?? {}).reduce((sum, [id, size]) => seen.has(id) ? sum : sum + size, m.sizeBytes || 0);
+    const keep = (m: SnapshotMeta): void => {
+        used += cost(m);
+        for (const id of Object.keys(m.media ?? {})) seen.add(id);
         keepIds.add(m.id);
+    };
+    const rest: SnapshotMeta[] = [];
+    let newest = 0;
+    for (const m of metas) {
+        if (m.keepFor && !opts.ignoreKeep) keep(m);
+        else if (newest < MIN_SNAPSHOTS_KEPT) { newest++; keep(m); }
+        else if (m.id === opts.fresh) keep(m);
+        else rest.push(m);
     }
-    let count = keepIds.size;
-    /** The others kept so far: the newest MIN_SNAPSHOTS_KEPT of them stay whatever the space. */
-    let others = 0;
     let dropCount = 0;
     const forSpace: SnapshotMeta[] = [];
-    for (const m of metas) {
-        if (kept(m)) continue;
-        if (count >= MAX_SNAPSHOTS_PER_TREE) { dropCount++; continue; }
-        const { size, fresh } = cost(m);
-        if (others >= MIN_SNAPSHOTS_KEPT && used + size > budget) { forSpace.push(m); continue; }
-        for (const id of fresh) seen.add(id);
-        used += size;
-        count++;
-        others++;
-        keepIds.add(m.id);
+    // The sort is stable: newest first within a rank.
+    for (const m of rest.sort((a, b) => backupRank(b) - backupRank(a))) {
+        if (keepIds.size >= MAX_SNAPSHOTS_PER_TREE) dropCount++;
+        else if (used + cost(m) > budget) forSpace.push(m);
+        else keep(m);
     }
     return { keep: metas.filter(m => keepIds.has(m.id)), dropCount, dropSpace: forSpace.length, forSpace };
 }
@@ -418,35 +428,41 @@ export async function snapshotBudgetBytes(): Promise<number> {
  * Retention: merge same-day auto snapshots (keep the newest per day) and the
  * ones before a load without own edits (CLEAN_LOADS_KEPT), cap the
  * count at MAX_SNAPSHOTS_PER_TREE and the space at SNAPSHOT_TREE_BUDGET_BYTES
- * (nearly full browser storage: only the newest MIN_SNAPSHOTS_KEPT). Snapshots
- * removed for space are announced (SNAPSHOTS_TRIMMED_EVENT) — the user should
- * know their safety net got shorter, and why; not those before a load without
- * own edits (the research has that state).
+ * (nearly full browser storage: only the newest MIN_SNAPSHOTS_KEPT). `fresh`:
+ * the backup just made, never removed here. The automatic ones that gave way
+ * are noted for the backups window; the removal is announced
+ * (SNAPSHOTS_TRIMMED_EVENT, the UI decides what is worth a notice), not for
+ * those before a load without own edits (the research has that state).
  */
-async function enforceRetention(treeId: string): Promise<void> {
+async function enforceRetention(treeId: string, fresh: string): Promise<void> {
     const list = await metasForTree(treeId);
 
-    const { kept: afterDaily, dropped } = collapseDailyAutos(list);
+    const { kept: afterDaily, dropped } = collapseDailyAutos(list, fresh);
     for (const m of dropped) await removeSnapshotRecords(m.id);
 
-    const { storageFull, budget } = await retentionLimits();
+    const { ratio, storageFull, budget } = await retentionLimits();
+    noteStorageRatio(ratio);
     const free = await treeImageIds(treeId);
-    const plan = planRetention(afterDaily, storageFull ? 0 : budget, free);
+    const plan = planRetention(afterDaily, storageFull ? 0 : budget, free, { fresh });
     const kept = new Set(plan.keep.map(m => m.id));
-    for (const m of afterDaily) {
-        if (!kept.has(m.id)) await removeSnapshotRecords(m.id);
-    }
+    const gone = afterDaily.filter(m => !kept.has(m.id));
+    for (const m of gone) await removeSnapshotRecords(m.id);
+    noteTrimmedBackups(treeId, gone.filter(m => backupRank(m) === 0).length);
     // The newest backup alone (text + all its images) over the budget: the
     // tree is too big for backups on this device — worth saying so.
     const tooBig = !storageFull && afterDaily.length > 0
         && (snapshotCosts(afterDaily, free).get(afterDaily[0].id) ?? 0) > budget;
-    const wanted = plan.forSpace.filter(m => !m.clean);
+    const wanted = gone.filter(m => !m.clean);
     if ((wanted.length > 0 || tooBig) && typeof window !== 'undefined') {
         const text = afterDaily.reduce((n, m) => n + (m.sizeBytes || 0), 0);
         const all = [...snapshotCosts(afterDaily, free).values()].reduce((a, b) => a + b, 0);
+        const own = wanted.filter(m => backupRank(m) > 0);
+        const forSpace = (own.length ? own : wanted).some(m => plan.forSpace.includes(m));
         const detail: SnapshotTrim = {
-            treeId, removed: wanted.length, kept: plan.keep.length, storageFull,
-            cause: all - text > text ? 'images' : 'text', ...(wanted.some(m => m.reason !== 'auto') ? { own: true } : {}),
+            treeId, removed: wanted.length, kept: plan.keep.length, budget,
+            why: !forSpace ? 'count' : storageFull ? 'full' : 'space',
+            cause: all - text > text ? 'images' : 'text',
+            ...(own.length ? { own: own.map(m => ({ createdAt: m.createdAt, reason: m.reason })) } : {}),
         };
         if (tooBig) detail.tooBig = true;
         window.dispatchEvent(new CustomEvent(SNAPSHOTS_TRIMMED_EVENT, { detail }));
@@ -454,16 +470,16 @@ async function enforceRetention(treeId: string): Promise<void> {
 }
 
 /** Auto snapshots collapsed to the newest per calendar day, clean ones before a load to the CLEAN_LOADS_KEPT newest (metas newest first). */
-function collapseDailyAutos(list: SnapshotMeta[]): { kept: SnapshotMeta[]; dropped: SnapshotMeta[] } {
+function collapseDailyAutos(list: SnapshotMeta[], fresh?: string): { kept: SnapshotMeta[]; dropped: SnapshotMeta[] } {
     const seenAutoDays = new Set<string>();
     const kept: SnapshotMeta[] = [];
     const dropped: SnapshotMeta[] = [];
     let cleanLoads = 0;
     for (const m of list) {
-        if (m.clean && m.reason === 'pre-research-load' && !m.keepFor && ++cleanLoads > CLEAN_LOADS_KEPT) { dropped.push(m); continue; }
+        if (m.clean && m.reason === 'pre-research-load' && !m.keepFor && ++cleanLoads > CLEAN_LOADS_KEPT && m.id !== fresh) { dropped.push(m); continue; }
         if (m.reason === 'auto') {
             const key = dayKey(m.createdAt);
-            if (seenAutoDays.has(key)) { dropped.push(m); continue; }
+            if (seenAutoDays.has(key) && m.id !== fresh) { dropped.push(m); continue; }
             seenAutoDays.add(key);
         }
         kept.push(m);
@@ -472,9 +488,9 @@ function collapseDailyAutos(list: SnapshotMeta[]): { kept: SnapshotMeta[]; dropp
 }
 
 /** The space the rotation allows now, and whether the browser's storage is nearly full. */
-async function retentionLimits(): Promise<{ storageFull: boolean; budget: number }> {
+async function retentionLimits(): Promise<{ ratio: number | null; storageFull: boolean; budget: number }> {
     const ratio = await storageUsageRatio();
-    return { storageFull: ratio !== null && ratio > STORAGE_PRESSURE_RATIO, budget: await snapshotBudgetBytes() };
+    return { ratio, storageFull: ratio !== null && ratio > STORAGE_PRESSURE_RATIO, budget: await snapshotBudgetBytes() };
 }
 
 /**
@@ -620,6 +636,7 @@ export function deleteSnapshotsForTree(treeId: string): Promise<void> {
         for (const meta of await metasForTree(treeId)) {
             await removeSnapshotRecords(meta.id);
         }
+        forgetTrimmedBackups(treeId);
         await collectPoolGarbageLocked();
     });
 }

@@ -205,7 +205,9 @@ describe('snapshot space budget', () => {
             await createSnapshot(TREE, data([`P${i}`]), 'manual', 1000 + i * DAY);
         }
         expect(await listSnapshots(TREE)).toHaveLength(MIN_SNAPSHOTS_KEPT);
-        expect(events).toEqual([{ treeId: TREE, removed: 1, kept: MIN_SNAPSHOTS_KEPT, storageFull: true, cause: 'text', own: true }]);
+        expect(events).toEqual([{
+            treeId: TREE, removed: 1, kept: MIN_SNAPSHOTS_KEPT, budget: 10, why: 'full', cause: 'text', own: [{ createdAt: 1000, reason: 'manual' }],
+        }]);
         vi.unstubAllGlobals();
     });
 

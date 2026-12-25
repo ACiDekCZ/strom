@@ -252,7 +252,7 @@ function registerAppListeners(): void {
         UI.showToast(UI.getString('errors.saveFailed'), 6000);
     });
 
-    // Backups removed for space: say so (once per tree and day).
+    // Backups removed by the rotation: said when one made by hand went, or the storage is full.
     window.addEventListener(SNAPSHOTS_TRIMMED_EVENT, (e) => {
         UI.handleSnapshotsTrimmed((e as CustomEvent<SnapshotTrim>).detail);
     });
