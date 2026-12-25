@@ -26483,7 +26483,7 @@ const stringsCZ: StringsType = {
         changesHint: 'Pošle jen doplnění. Soubor patří zpět tomu, kdo strom sdílel.',
         packetSaved: 'Soubor se změnami uložen',
         noChanges: 'Od posledního sdílení se nic nezměnilo',
-        baselineMissing: 'Stav, na který tyto změny navazují, v tomto prohlížeči není uložený, proto je nejde otevřít; sloučit jde celý strom od odesílatele',
+        baselineMissing: 'Stav, na který tyto změny navazují, v tomto prohlížeči není uložený, proto je nejde otevřít; místo nich jde sloučit celý zaslaný strom',
         treeNotFound: 'Žádný odpovídající strom pro tyto změny — je potřeba vyžádat si celý soubor',
         // Náhled otevřeného souboru se změnami u příjemce.
         previewTitle: (sender: string) => `${sender} posílá změny`,
@@ -43296,7 +43296,7 @@ const stringsDE: StringsType = {
         changesHint: 'Dies sendet nur die eigenen Ergänzungen. Die Datei an die Person zurückschicken, die den Stammbaum geteilt hat.',
         packetSaved: 'Änderungsdatei gespeichert',
         noChanges: 'Seit dem letzten Teilen hat sich nichts geändert',
-        baselineMissing: 'Der Stand, an den diese Änderungen anschließen, ist in diesem Browser nicht gespeichert, daher lassen sie sich nicht öffnen; zusammenführen lässt sich der ganze Stammbaum vom Absender',
+        baselineMissing: 'Der Stand, an den diese Änderungen anschließen, ist in diesem Browser nicht gespeichert, daher lassen sie sich nicht öffnen; stattdessen lässt sich der ganze zugesandte Stammbaum zusammenführen',
         treeNotFound: 'Kein passender Stammbaum für diese Änderungen — stattdessen um die ganze Datei bitten',
         previewTitle: (sender: string) => `${sender} hat Änderungen geschickt`,
         previewIntro: (tree: string) => tree ? `Diese Ergänzungen aktualisieren den Stammbaum „${tree}“.` : 'Diese Ergänzungen aktualisieren den Stammbaum.',

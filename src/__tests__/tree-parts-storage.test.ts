@@ -39,6 +39,7 @@ vi.mock('../storage.js', () => ({
             return Promise.resolve();
         },
         setTogether(writes: { store: string; key: string; value: unknown }[], deletes: { store: string; key: string | { lower: string; upper: string } }[] = []): Promise<void> {
+            if (failingStore !== null && writes.some(w => w.store === failingStore)) return Promise.reject(new Error('write failed'));
             transactions.push({ writes: writes.map(w => w.key), deletes: deletes.map(d => typeof d.key === 'string' ? d.key : `${d.key.lower}…`) });
             for (const d of deletes) {
                 const m = st(d.store);
