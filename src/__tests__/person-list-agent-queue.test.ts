@@ -36,6 +36,7 @@ function ctx(o: { open?: boolean } = {}) {
         queuePersonListsRender: vi.fn(),
         showPersonLists: vi.fn(),
         listAgentSelectPending: vi.fn(),
+        leaveOverviewSheet: vi.fn(),
         openQueueList: vi.fn(),
     };
     return c;
@@ -108,6 +109,8 @@ describe('a list\'s task in the queue\'s row (§9)', () => {
         btn.onclick!({ stopPropagation: stop });
         expect(stop).toHaveBeenCalled();
         expect(c.openQueueList).toHaveBeenCalledWith('pl-9');
+        // The overview over a narrow window closes first, the list is not under it (1225).
+        expect(c.leaveOverviewSheet.mock.invocationCallOrder[0]).toBeLessThan(c.openQueueList.mock.invocationCallOrder[0]);
     });
 
     it('opens Lists of people on the list in the tree, else on its waiting row', () => {
