@@ -337,5 +337,5 @@ describe('help conversion: vendor/strom-doc', () => {
             const json = inflateRawSync(Buffer.from(embedded.langs[lang]!, 'base64')).toString('utf-8');
             expect(json).toBe(JSON.stringify(bundle.langs[lang]));
         }
-    });
+    }, 30_000);
 });

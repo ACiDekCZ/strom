@@ -1,8 +1,11 @@
 import { defineConfig } from 'vitest/config';
+import { sharedUnitFiles } from './scripts/unit-shared.mjs';
+
+/** Files with no global state read the app's modules once per worker (scripts/unit-shared.mjs). */
+const shared = sharedUnitFiles(import.meta.dirname);
 
 export default defineConfig({
     test: {
-        include: ['src/**/__tests__/**/*.test.ts'],
         globals: true,
         experimental: {
             // Transformed modules kept on disk between runs (node_modules/
@@ -13,5 +16,15 @@ export default defineConfig({
             // folder between runs with actions/cache (deploy.yml, unit job).
             fsModuleCache: true,
         },
+        projects: [
+            { extends: true, test: { name: 'own', include: ['src/**/__tests__/**/*.test.ts'], exclude: shared } },
+            {
+                extends: true,
+                test: {
+                    name: 'shared', include: shared, isolate: false,
+                    setupFiles: ['src/__tests__/helpers/shared-setup.ts'],
+                },
+            },
+        ],
     },
 });

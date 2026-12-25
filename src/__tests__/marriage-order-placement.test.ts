@@ -345,7 +345,8 @@ const TREES: Array<[string, () => StromData]> = [
 ];
 const LANGS: Language[] = ['cs', 'en', 'de'];
 
-describe('geometry harness: pills against tabs, cards and lines', () => {
+// In the order written: the last test counts what the ones before it went through.
+describe('geometry harness: pills against tabs, cards and lines', { shuffle: false }, () => {
     for (const [treeName, make] of TREES) {
         it(`${treeName}: every focus × standard/expanded/descendants × every density × cs/en/de`, () => {
             const data = make();
