@@ -9534,9 +9534,9 @@ const stringsEN = {
             occupation: (o: string) => `${o}.`,
             /** `partnerSex` = the partner's; `wed` = the couple were married. */
             partner: (p: string, _partnerSex: 'f' | 'm' | 'u', wed: boolean) => (wed ? `Married to ${p}.` : `Partner: ${p}.`),
-            /** null: the partner and the children are two sentences. */
-            partnerChildren: (_p: string, _n: number, _sex: 'f' | 'm' | 'u'): string | null => null,
-            children: (n: number, _sex: 'f' | 'm' | 'u') => `${n} ${plural('en', n, 'child', 'children')}.`,
+            /** null: the partner and the children are two sentences. `living` = told in the present tense. */
+            partnerChildren: (_p: string, _n: number, _sex: 'f' | 'm' | 'u', _living: boolean): string | null => null,
+            children: (n: number, _sex: 'f' | 'm' | 'u', _living: boolean) => `${n} ${plural('en', n, 'child', 'children')}.`,
             lived: (n: number, _sex: 'f' | 'm' | 'u', approx: boolean) => (n === 0 ? 'Died before the age of one.' : `Died aged ${approx ? 'about ' : ''}${n}.`),
         },
     },
@@ -26687,9 +26687,9 @@ const stringsCZ: StringsType = {
             // Names are not declined: the word and the name, never "S Josef … měla".
             partner: (p: string, partnerSex: 'f' | 'm' | 'u', wed: boolean) =>
                 `${wed && partnerSex === 'f' ? 'Manželka' : wed && partnerSex === 'm' ? 'Manžel' : partnerSex === 'f' ? 'Partnerka' : 'Partner'}: ${p}.`,
-            partnerChildren: (_p: string, _n: number, _sex: 'f' | 'm' | 'u'): string | null => null,
-            children: (n: number, sex: 'f' | 'm' | 'u') => (sex === 'u' ? `Děti: ${n}.`
-                : `${sex === 'f' ? 'Měla' : 'Měl'} ${n} ${plural('cs', n, 'dítě', 'děti', 'dětí')}.`),
+            partnerChildren: (_p: string, _n: number, _sex: 'f' | 'm' | 'u', _living: boolean): string | null => null,
+            children: (n: number, sex: 'f' | 'm' | 'u', living: boolean) => (sex === 'u' ? `Děti: ${n}.`
+                : `${living ? 'Má' : sex === 'f' ? 'Měla' : 'Měl'} ${n} ${plural('cs', n, 'dítě', 'děti', 'dětí')}.`),
             lived: (n: number, sex: 'f' | 'm' | 'u', approx: boolean) => {
                 const a = approx ? 'asi ' : '';
                 if (n === 0) return sex === 'f' ? 'Zemřela v prvním roce života.' : sex === 'm' ? 'Zemřel v prvním roce života.' : 'Úmrtí v prvním roce života.';
@@ -43476,10 +43476,10 @@ const stringsDE: StringsType = {
             occupation: (o: string) => `${o}.`,
             partner: (p: string, partnerSex: 'f' | 'm' | 'u', wed: boolean) =>
                 `${wed && partnerSex === 'f' ? 'Ehefrau' : wed && partnerSex === 'm' ? 'Ehemann' : partnerSex === 'f' ? 'Partnerin' : 'Partner'}: ${p}.`,
-            partnerChildren: (p: string, n: number, sex: 'f' | 'm' | 'u'): string | null => (sex === 'u' ? null
-                : `Mit ${p} hatte ${sex === 'f' ? 'sie' : 'er'} ${n} ${plural('de', n, 'Kind', 'Kinder')}.`),
-            children: (n: number, sex: 'f' | 'm' | 'u') => (sex === 'u' ? `Kinder: ${n}.`
-                : `Hatte ${n} ${plural('de', n, 'Kind', 'Kinder')}.`),
+            partnerChildren: (p: string, n: number, sex: 'f' | 'm' | 'u', living: boolean): string | null => (sex === 'u' ? null
+                : `Mit ${p} ${living ? 'hat' : 'hatte'} ${sex === 'f' ? 'sie' : 'er'} ${n} ${plural('de', n, 'Kind', 'Kinder')}.`),
+            children: (n: number, sex: 'f' | 'm' | 'u', living: boolean) => (sex === 'u' ? `Kinder: ${n}.`
+                : `${living ? 'Hat' : 'Hatte'} ${n} ${plural('de', n, 'Kind', 'Kinder')}.`),
             lived: (n: number, sex: 'f' | 'm' | 'u', approx: boolean) => {
                 const a = approx ? 'etwa ' : '';
                 if (n === 0) return 'Im ersten Lebensjahr gestorben.';

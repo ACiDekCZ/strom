@@ -145,6 +145,35 @@ test.describe('The story of a house on its page', () => {
         expect((await links(page))[0]).toMatch(/^strom-research[a-z0-9-]*:\/\/story\?tree=[^&]+&house=A0001&do=final$/);
     });
 
+    const showHouse = (page: Page) => page.evaluate(k => window.Strom.UI.startSlideshow({
+        source: { kind: 'houses', scope: 'given', title: 'Houses shown', ids: [k] }, items: [{ id: k }],
+        prefs: { advance: 'click', pace: 'medium', living: 'full', intro: true, details: ['houseStory'] },
+    } as never), KEY);
+
+    test('the slideshow has the story of a house never opened (spec 056)', async ({ page }) => {
+        await setup(page, { story: FINAL });
+        await page.evaluate(k => window.Strom.UI.showSlideshowDialog({
+            source: { kind: 'houses', scope: 'given', title: 'Houses shown', ids: [k] }, from: 'houses', returnFocus: null } as never), KEY);
+        // Read ahead: the dialog offers it with its count.
+        await page.locator('#slideshow-dialog [data-ssd="more"]').click();
+        await expect(page.locator('#slideshow-dialog [data-key="detail-houseStory"]')).toHaveCount(1);
+        await page.keyboard.press('Escape');
+        await showHouse(page);
+        await page.keyboard.press('ArrowRight');
+        await expect(page.locator('.sst-slide:not(.is-out) .sst-house-stop')).toContainText('Stavení postavil roku 1830');
+    });
+
+    test('a research that does not answer never holds the slideshow', async ({ page }) => {
+        await setup(page, { story: FINAL });
+        let asked = 0;
+        await page.route(u => `${u.origin}${u.pathname}`.startsWith(`${BRIDGE}/houses/`), () => { asked++; });
+        await showHouse(page);
+        await expect.poll(() => asked).toBe(1);
+        await page.keyboard.press('ArrowRight');
+        await expect(page.locator('.sst-slide:not(.is-out) .sst-house-number')).toContainText('16');
+        await expect(page.locator('.sst-slide:not(.is-out) .sst-house-stop')).not.toContainText('Stavení postavil');
+    });
+
     test('approved: the text alone, no tag, no Approve', async ({ page }) => {
         await setup(page, { story: FINAL });
         await openPage(page);

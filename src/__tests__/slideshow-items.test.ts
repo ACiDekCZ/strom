@@ -1,5 +1,7 @@
 import { collectHouses } from '../houses.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { ADDED30_ID, personListsOf } from '../person-lists-data.js';
+import { selectionPersonIds } from '../view-selection.js';
 import { buildItems, type BuildItemsOptions, type SlideshowSource } from '../slideshow-items.js';
 import { buildLineages, rodOf } from '../lineage.js';
 import { livingPersonIds } from '../privacy.js';
@@ -51,12 +53,35 @@ describe('slideshow items: the order of each scope (spec 056 K2.2)', () => {
         expect(ids(family(), { kind: 'persons', scope: 'visible' }, { visible: P('gm', 'gf', 'gone') })).toEqual(['gm', 'gf']);
     });
 
-    it('a list in its own order, without proposed people; people no longer in the tree are counted', () => {
+    it('a list in its own order, the people the agent proposed too; people no longer in the tree are counted', () => {
         const data = family({ personLists: [list({ personIds: P('m', 'gone', 'gf', 'a'), proposed: [{ person: 'a' }] } as unknown as Partial<PersonList>)] });
         const built = buildItems(data, { kind: 'persons', scope: 'list', listId: 'l1' }, opts(data));
-        expect(built.items.map(i => i.id)).toEqual(['m', 'gf']);
+        expect(built.items.map(i => i.id)).toEqual(['m', 'gf', 'a']);
         expect(built.skipped).toBe(1);
         expect(ids(data, { kind: 'persons', scope: 'list', listId: 'nothing' })).toEqual([]);
+    });
+
+    it('a list has as many people as the choice of the view: all proposed, some of them, taken out by hand, the ready-made one', () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-11-16T10:30:00Z'));
+        try {
+            const data = family({
+                personLists: [
+                    list({ id: 'all', personIds: P('m', 'gf'), proposed: [{ person: 'm' }, { person: 'gf' }] } as unknown as Partial<PersonList>),
+                    list({ id: 'some', personIds: P('m', 'gf', 'a'), proposed: [{ person: 'a' }] } as unknown as Partial<PersonList>),
+                    list({ id: 'out', personIds: P('gf'), removed: P('m') } as unknown as Partial<PersonList>),
+                ],
+            });
+            data.persons['s' as PersonId].addedAt = '2026-11-10T08:00:00Z';
+            data.persons['m' as PersonId].addedAt = '2026-08-01T08:00:00Z';
+            const index = buildLineages(data);
+            const counts: Record<string, number> = {};
+            for (const l of personListsOf(data)) {
+                counts[l.id] = ids(data, { kind: 'persons', scope: 'list', listId: l.id }).length;
+                expect(counts[l.id], l.id).toBe(selectionPersonIds(data, index, { kind: 'list', listId: l.id })!.size);
+            }
+            expect(counts).toEqual({ [ADDED30_ID]: 1, all: 2, some: 3, out: 1 });
+        } finally { vi.useRealTimers(); }
     });
 
     it('leaving the living out keeps their count', () => {

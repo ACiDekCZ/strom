@@ -14,7 +14,7 @@ import { SettingsManager } from '../settings.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { DataManager } from '../data.js';
 import type { HouseId, HouseUserData } from '../types.js';
-import { houseTitle, type TreeHouse } from '../houses.js';
+import { collectHouses, houseTitle, type TreeHouse } from '../houses.js';
 import {
     confirmHouse, fetchHouse, houseCache, houseFeature, housePicture, houseStatus, houseWindow, requestHouseExtend, requestHouseFamilyCheck,
     requestHouseFamilyFind, requestHouseStory, type HouseExtendDir, type HouseFamilyFindResult, type HouseHolder, type HouseListRow, type HouseResearch, type HouseResident, type HouseStoryWriteResult, type HouseWriteResult,
@@ -357,6 +357,33 @@ export const housePageMethods = uiModule({
         }
         // A result the bridge read for another view (the Map tab's houses) serves until this one comes.
         return got?.house ?? houseCache(b.base).get(row.key) ?? this.houseResearchRead(house);
+    },
+
+    /**
+     * The research's results of several houses read ahead (a slideshow of houses, spec 056), one after another so
+     * that what a person asks for meanwhile never queues behind them. Those read already are not asked for; the
+     * reading ends with a bridge that does not answer, or when `wanted` says no. How many came.
+     */
+    async readHousesAhead(ids: readonly string[], wanted: () => boolean): Promise<number> {
+        const base = this.houseResearchBridge()?.base;
+        if (!base) return 0;
+        // The research's list not read yet (no view of houses opened).
+        if (!this.houseStatesRev()) await this.loadHouseStates();
+        const houses = new Map(collectHouses(DataManager.getData()).map(h => [h.id as string, h]));
+        let came = 0;
+        for (const id of ids) {
+            if (!wanted() || this.houseResearchBridge()?.base !== base) break;
+            const house = houses.get(id);
+            const row = house && this.houseResearchRow(house);
+            if (!row || loading.has(row.key)) continue;
+            const rev = this.houseStatesRev();
+            if (read.get(row.key)?.rev === rev) continue;
+            loading.add(row.key);
+            const r = await fetchHouse(base, row.key).finally(() => loading.delete(row.key));
+            if (r.ok) { read.set(row.key, { rev, house: r.house }); came++; }
+            else if (r.code === 'network' || r.code === 'timeout') break;
+        }
+        return came;
     },
 
     /**

@@ -9,9 +9,9 @@
 import type { Attachment, HouseId, PersonId, PhotoRegion, StromData } from './types.js';
 import { ancestorSlots, isDescentLink, rodGenerations, type LineageIndex, type RodId } from './lineage.js';
 import { inBirthOrder } from './marriage-order.js';
-import { listPersonIds, proposedSet } from './person-lists.js';
+import { listPersonIds, personListsOf } from './person-lists.js';
 import type { ListEnv } from './person-lists.js';
-import { isItemList, isPeopleList } from './list-kinds.js';
+import { isItemList } from './list-kinds.js';
 import { collectHouses, type TreeHouse } from './houses.js';
 import { itemListSort, shownFiles, shownHouses, type ItemFile } from './item-lists.js';
 import { allMedia, findMedia } from './media.js';
@@ -135,13 +135,14 @@ function personItems(data: StromData, source: SlideshowSource & { kind: 'persons
             (opts.visible ?? []).forEach(id => add(id));
             return { items, skipped: 0 };
         case 'list': {
-            const list = data.personLists?.find(l => l.id === source.listId);
-            if (!list || !isPeopleList(list)) return { items, skipped: 0 };
-            const proposed = proposedSet(list);
-            for (const id of listPersonIds(opts.index, list, opts.listEnv)) if (!proposed.has(id)) add(id);
+            // As the Lists window has them: the ready-made list is not stored with the tree.
+            const list = personListsOf(data).find(l => l.id === source.listId);
+            if (!list) return { items, skipped: 0 };
+            // People the agent proposed belong to the list as the confirmed ones do.
+            for (const id of listPersonIds(opts.index, list, opts.listEnv)) add(id);
             // Only a list of chosen people can name somebody the tree no longer has.
             const chosen = list.dynamic || list.custom?.auto ? [] : list.personIds ?? [];
-            return { items, skipped: new Set(chosen.filter(id => !data.persons[id] && !proposed.has(id))).size };
+            return { items, skipped: new Set(chosen.filter(id => !data.persons[id])).size };
         }
     }
 }

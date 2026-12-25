@@ -217,8 +217,8 @@ export const slideshowDialogMethods = uiModule({
         document.querySelector<HTMLElement>(`#${SLIDESHOW_DIALOG_ID} [data-ssd="start"]`)?.focus();
     },
 
-    /** The lists of the kind, in the order of the Lists window, with their people (proposed ones never count). */
-    slideshowLists(kind: SlideshowKind): { id: string; name: string; count: number }[] {
+    /** The lists of the kind, in the order of the Lists window, with their people (those the agent proposed too). */
+    slideshowLists(kind: SlideshowKind): ListChoice[] {
         if (!shared) return [];
         const { livingIds, files } = shared;
         const collator = new Intl.Collator(getCurrentLanguage(), { sensitivity: 'base', numeric: true });
@@ -229,7 +229,7 @@ export const slideshowDialogMethods = uiModule({
             .sort((a, b) => collator.compare(a.name, b.name));
     },
 
-    slideshowScopes(kind: SlideshowKind, given: SlideshowSource | undefined, lists: { id: string; name: string; count: number }[]): ScopeRow[] {
+    slideshowScopes(kind: SlideshowKind, given: SlideshowSource | undefined, lists: ListChoice[]): ScopeRow[] {
         const s = strings.slideshow;
         const { data, livingIds, files } = shared!;
         const count = (source: SlideshowSource): number => slideshowItemsOf(source, 'full', livingIds, () => this.buildSlideshowStops(), files).items.length;
@@ -290,9 +290,18 @@ export const slideshowDialogMethods = uiModule({
         st.built = slideshowItemsOf(st.source, st.prefs.living, sh.livingIds, () => this.buildSlideshowStops(), sh.files);
         const key = `${JSON.stringify(st.source)}|${st.prefs.living}`;
         const { items } = st.built;
+        // The houses' stories are counted (and offered) once the research gave them.
+        if (st.kind === 'houses') {
+            void this.readHousesAhead(items.map(i => i.id), () => state === st && later === run).then(came => {
+                if (!came || state !== st || later !== run) return;
+                sh.counted.clear();
+                this.countSlideshowDialog();
+                this.renderSlideshowDialog();
+            });
+        }
         const count = (): void => {
             const ctx: StopContext = { ...sh.ctx, living: st.prefs.living, details: new Set(st.prefs.details) };
-            // What the research says of a house: only what was read already.
+            // What the research says of a house: what was read so far (readHousesAhead).
             const byId = st.kind === 'houses' ? new Map(ctx.houses().map(h => [h.id as string, h])) : null;
             const research = (id: string): HouseResearch | null => { const h = byId?.get(id); return h ? this.housePageResearch(h, false) : null; };
             const stops = items.map(i => stopOf(ctx, st.kind, i, research(i.id)));

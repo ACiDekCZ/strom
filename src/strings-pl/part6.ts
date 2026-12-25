@@ -1541,9 +1541,9 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
             occupation: (o: string) => `${o}.`,
             partner: (p: string, partnerSex: 'f' | 'm' | 'u', wed: boolean) =>
                 `${wed && partnerSex === 'f' ? 'Żona' : wed && partnerSex === 'm' ? 'Mąż' : partnerSex === 'f' ? 'Partnerka' : 'Partner'}: ${p}.`,
-            partnerChildren: (_p: string, _n: number, _sex: 'f' | 'm' | 'u'): string | null => null,
-            children: (n: number, sex: 'f' | 'm' | 'u') => (sex === 'u' ? `Dzieci: ${n}.`
-                : `${sex === 'f' ? 'Miała' : 'Miał'} ${n} ${plPl(n, 'dziecko', 'dzieci', 'dzieci')}.`),
+            partnerChildren: (_p: string, _n: number, _sex: 'f' | 'm' | 'u', _living: boolean): string | null => null,
+            children: (n: number, sex: 'f' | 'm' | 'u', living: boolean) => (sex === 'u' ? `Dzieci: ${n}.`
+                : `${living ? 'Ma' : sex === 'f' ? 'Miała' : 'Miał'} ${n} ${plPl(n, 'dziecko', 'dzieci', 'dzieci')}.`),
             lived: (n: number, sex: 'f' | 'm' | 'u', approx: boolean) => {
                 const a = approx ? 'około ' : '';
                 if (n === 0) return sex === 'f' ? 'Zmarła w pierwszym roku życia.' : sex === 'm' ? 'Zmarł w pierwszym roku życia.' : 'Zgon w pierwszym roku życia.';

@@ -24,7 +24,7 @@ import { imageLoads, IMAGES_ARRIVED_EVENT, IMAGES_STATE_EVENT } from '../image-l
 import { imgStateOf } from './image-slot.js';
 import { personPhotoKey } from './person-photo-model.js';
 import { livingPersonIds } from '../privacy.js';
-import { listDisplayName } from '../person-lists.js';
+import { allListsOf, listDisplayName } from '../person-lists.js';
 import { say, stopContext, stopOf, type HouseStop, type PhotoStop, type SlideshowStop, type StopContext } from '../slideshow-stop.js';
 import { extraAt, photoTimes, SLIDESHOW_TEMPO, stopHold } from '../slideshow-tempo.js';
 import { NAMES_AT_ONCE, nameGroups, yearCardsBefore, type FrameBox } from '../slideshow-photo.js';
@@ -162,7 +162,7 @@ export const slideshowMethods = uiModule({
             case 'visible': return s.scopeVisible;
             case 'given': return told(source.title);
             case 'list': {
-                const list = data.personLists?.find(l => l.id === source.listId);
+                const list = allListsOf(data).find(l => l.id === source.listId);
                 return list ? told(listDisplayName(list)) : s.scopeList;
             }
         }
@@ -206,6 +206,8 @@ export const slideshowMethods = uiModule({
         this.closeMobileMenu?.();
         this.slideshowRun = show;
         stops = null;
+        // The stories of the houses come from the research: read ahead of the stops, the show never waits for them.
+        if (houses) void this.readHousesAhead(show.items.map(i => i.id), () => this.slideshowRun === show);
         this.slideshowIndex = show.prefs.intro ? -1 : 0;
         this.slideshowPaused = false;
         this.slideshowActive = true;

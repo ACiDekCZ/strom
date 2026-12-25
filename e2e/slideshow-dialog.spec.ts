@@ -12,7 +12,7 @@ import { SLIDESHOW_TEMPO } from '../src/slideshow-tempo';
 const NOW = new Date('2026-11-16T10:30:00Z');
 const FADES_MS = SLIDESHOW_TEMPO.fadeOutMs + SLIDESHOW_TEMPO.fadeInMs;
 
-/** Quillon and Wendrel live; the list "Letters" goes Yselda, Tamsel, Corvin and proposes Ilvara. */
+/** Quillon and Wendrel live; the list "Letters" goes Yselda, Tamsel, Corvin; the agent proposed Corvin, everybody of "All proposed". */
 async function family(page: Page): Promise<void> {
     await openApp(page);
     await seedTree(page, {
@@ -27,7 +27,9 @@ async function family(page: Page): Promise<void> {
         const dm = window.Strom.DataManager;
         const list = dm.createPersonList({ name: 'Letters', dynamic: false, personIds: ['y', 't', 'c'] as never[], sort: 'manual' } as never);
         const stored = dm.getData().personLists!.find(l => l.id === (list as { id: string }).id)! as unknown as Record<string, unknown>;
-        stored.proposed = [{ person: 'i' }];
+        stored.proposed = [{ person: 'c' }];
+        const all = dm.createPersonList({ name: 'All proposed', dynamic: false, personIds: ['i', 't'] as never[], sort: 'manual' } as never);
+        (dm.getData().personLists!.find(l => l.id === (all as { id: string }).id)! as unknown as Record<string, unknown>).proposed = [{ person: 'i' }, { person: 't' }];
         dm.createPersonList({ name: 'The living', dynamic: false, personIds: ['q', 'w'] as never[], sort: 'manual' } as never);
         dm.createPersonList({ name: 'Nobody', dynamic: false, personIds: [] as never[] } as never);
     });
@@ -100,7 +102,35 @@ test.describe('the slideshow dialog: a computer', () => {
         await over(page);
     });
 
-    test('a list: its own order without the proposed; the window stays under the show and the focus comes back', async ({ page }) => {
+    test('a list with everybody proposed, and the ready-made one, have their people and start', async ({ page }) => {
+        await page.clock.setFixedTime(NOW);
+        await family(page);
+        await page.evaluate(() => { window.Strom.DataManager.getData().persons['w' as never].addedAt = '2026-11-10T08:00:00Z'; });
+        await openList(page, 'Added in the last 30 days');
+        const people = await page.locator('#person-lists-modal .pl-person').count();
+        expect(people).toBeGreaterThan(0);
+        await page.locator('#person-lists-modal .pl-play').click();
+        await expect(dlg(page).locator('.ssd-list option:checked')).toHaveText(`Added in the last 30 days · ${people}`);
+        await expect(dlg(page).locator('.ssd-list option', { hasText: 'All proposed' })).toHaveText('All proposed · 2');
+        await start(page).click();
+        await running(page);
+        await expect(name(page)).toHaveText('Added in the last 30 days');
+        await page.keyboard.press('Escape');
+        await over(page);
+        await page.keyboard.press('Escape');
+        // Chosen from Actions it is remembered: the next opening has it ready.
+        await fromActions(page);
+        await dlg(page).locator('.ssd-list').selectOption({ label: `Added in the last 30 days · ${people}` });
+        await start(page).click();
+        await running(page);
+        await page.keyboard.press('Escape');
+        await over(page);
+        await fromActions(page);
+        await expect(radio(page, 'scope-list')).toBeChecked();
+        await expect(dlg(page).locator('.ssd-list option:checked')).toHaveText(`Added in the last 30 days · ${people}`);
+    });
+
+    test('a list: its own order with the people the agent proposed; the window stays under the show and the focus comes back', async ({ page }) => {
         await page.clock.setFixedTime(NOW);
         await family(page);
         await openList(page, 'Letters');
