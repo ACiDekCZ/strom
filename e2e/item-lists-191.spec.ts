@@ -212,6 +212,27 @@ test.describe('Lists of houses and files: a computer', () => {
         await expect.poll(async () => (await alert())?.on ?? false).toBe(false);
     });
 
+    test('from the panel of a highlighted house: its list opens over the Houses window, whatever kind was chosen', async ({ page }) => {
+        await seed(page);
+        await page.evaluate(() => {
+            const dm = window.Strom.DataManager;
+            dm.setItemListAlert(dm.getItemLists('houses')[0].id, { on: true, symbol: { t: 'emoji', v: '🏠' }, where: { card: true, table: true } } as never);
+        });
+        await open(page);
+        await dialog(page).locator('.pl-kinds button').nth(3).click();
+        await dialog(page).locator('.pl-close').click();
+        await expect(dialog(page)).toBeHidden();
+        await page.evaluate(() => { window.Strom.UI.dismissUndoToast(); window.Strom.UI.showHousesWindow(); });
+        await page.getByText('More houses (1)').click();
+        await page.locator('.ua-cellsyms[data-house-alert="hollowmere|16"]:visible').first().click();
+        await page.locator('#status-tip.ua-panel').getByRole('button', { name: 'Open list' }).click();
+        await expect(dialog(page).locator('.pl-name')).toHaveText('To visit');
+        await expect(rows(page)).toHaveCount(3);
+        // On top of the Houses window: a click on another kind reaches it.
+        await dialog(page).locator('.pl-kinds button').nth(3).click();
+        await expect(names(page)).toHaveText(['For the book']);
+    });
+
     test('a read-only tree: nothing changes a list, a house still opens', async ({ page }) => {
         await seed(page);
         await page.evaluate(() => { (window.Strom.DataManager as unknown as { viewMode: boolean }).viewMode = true; });
