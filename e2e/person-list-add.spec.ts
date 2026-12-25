@@ -57,8 +57,9 @@ test.describe('Add to list: a computer', () => {
         const at = labels.findIndex(l => l.startsWith('Add to list'));
         // Highlight… (spec 189 §5) right before it.
         expect(labels[at - 1]).toContain('Highlight…');
-        expect(labels[at - 2]).toContain('Give a family tree…');
-        expect(labels[at - 3]).toContain('Search in archives');
+        expect(labels[at - 2]).toContain('Tree slideshow');
+        expect(labels[at - 3]).toContain('Give a family tree…');
+        expect(labels[at - 4]).toContain('Search in archives');
         await menu.locator('[data-menu="add-to-list"]').click();
         const sub = page.locator('.context-submenu');
         await expect(sub).toBeVisible();

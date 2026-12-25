@@ -186,6 +186,7 @@ test.describe('view mode: Actions and More carry what an exported page can do', 
         await expect(page.locator('#about-modal')).toBeVisible();
         await page.evaluate(() => window.Strom.UI.closeAboutDialog());
         await viaFamily('#actions-slideshow-row');
+        await page.locator('#slideshow-dialog').getByRole('button', { name: 'Start' }).click();
         await expect(page.locator('body')).toHaveClass(/slideshow-mode/);
         await page.evaluate(() => window.Strom.UI.stopSlideshow());
     });

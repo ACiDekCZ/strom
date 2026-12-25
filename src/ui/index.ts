@@ -208,7 +208,8 @@ import { minimapMethods, MinimapTransform, WorldBox } from './minimap.js';
 import { treeLegendMethods } from './tree-legend.js';
 import { genLabelsMethods } from './gen-labels.js';
 import { anniversariesUiMethods } from './anniversaries-ui.js';
-import { slideshowMethods } from './slideshow.js';
+import { slideshowMethods, type SlideshowRun } from './slideshow.js';
+import { slideshowDialogMethods } from './slideshow-dialog.js';
 import { mapMethods, MapScope } from './map-ui.js';
 import type { ViewScope } from '../view-scope.js';
 import { mapPathMethods } from './map-path-ui.js';
@@ -538,7 +539,8 @@ export class UIClass {
     // Slideshow / TV mode
     slideshowActive = false;
     slideshowPaused = false;
-    slideshowStops: PersonId[] = [];
+    /** What runs now; the index −1 is its opening slide, items.length its end. */
+    slideshowRun: SlideshowRun | null = null;
     slideshowIndex = 0;
     slideshowTimer: number | null = null;
     /**
@@ -1419,6 +1421,10 @@ Object.assign(UIClass.prototype, anniversariesUiMethods);
 type SlideshowMethods = typeof slideshowMethods;
 export interface UIClass extends SlideshowMethods {}
 Object.assign(UIClass.prototype, slideshowMethods);
+
+type SlideshowDialogMethods = typeof slideshowDialogMethods;
+export interface UIClass extends SlideshowDialogMethods {}
+Object.assign(UIClass.prototype, slideshowDialogMethods);
 
 type MapMethods = typeof mapMethods;
 export interface UIClass extends MapMethods {}

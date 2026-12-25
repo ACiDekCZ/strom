@@ -20900,6 +20900,79 @@
             overflow: visible; background: transparent; color: inherit;
         }
 
+        /* ---- Spec 056 – the dialog before the slideshow (src/ui/slideshow-dialog.ts) ---- */
+        .ssd-modal { width: 500px; min-width: 0; max-width: calc(100vw - 32px); max-height: 90vh; }
+        .ssd-grip { display: none; }
+        .ssd-modal .modal-header { padding: 16px 16px 12px 24px; }
+        .ssd-modal .modal-header h2 { font-family: var(--font-serif); font-size: 17px; font-weight: 700; margin: 0; }
+        .ssd-modal .ssd-x { width: 36px; padding: 0; font-size: 22px; line-height: 1; }
+        .ssd-modal .modal-content { padding: 14px 24px 4px; }
+        .ssd-label { font-size: 13px; color: var(--text); margin: 14px 0 6px; }
+        .ssd-body > .ssd-label:first-child { margin-top: 0; }
+        .ssd-scope { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+        .modal label.ssd-row {
+            display: flex; align-items: center; gap: 9px; flex: 1; min-width: 0; min-height: 32px; margin: 0;
+            font-size: 14px; font-weight: 400; color: var(--text); cursor: pointer;
+        }
+        .modal label.ssd-row--living { min-height: 30px; }
+        .ssd-row input[type="radio"] { width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--primary); }
+        .ssd-row-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .ssd-row--living .ssd-row-label { white-space: normal; }
+        .ssd-count { flex: none; font-size: 12.5px; color: var(--text-light); font-variant-numeric: tabular-nums; }
+        .modal .ssd-list {
+            flex: 0 1 260px; width: auto; min-width: 0; max-width: 260px; height: 32px; padding: 0 8px; margin: 0;
+            font-size: 13.5px; border: 1px solid var(--border); border-radius: var(--r-md);
+            background: var(--card-bg); color: var(--text); text-overflow: ellipsis;
+        }
+        .ssd-summary { margin: 10px 0 0; font-size: 13px; line-height: 1.5; color: var(--text-light); font-variant-numeric: tabular-nums; }
+        .ssd-summary b { font-weight: 600; color: var(--text); }
+        .ssd-seg.sel-seg { display: flex; width: 100%; overflow: hidden; }
+        .ssd-seg .sel-opt { flex: 1; min-width: 0; min-height: 36px; font-size: 13px; }
+        .ssd-hint { margin-top: 8px; font-size: 12px; color: var(--text-faint); }
+        .modal .ssd-more {
+            display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 16px; padding: 10px 12px; text-align: left;
+            background: transparent; color: var(--text); border: 1px solid var(--border); border-radius: var(--r-md); cursor: pointer;
+        }
+        .ssd-more-text { flex: 1; min-width: 0; }
+        .ssd-more-title { display: block; font-size: 14px; font-weight: 400; }
+        .ssd-more-sum { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; line-height: 1.45; color: var(--text-faint); overflow-wrap: anywhere; }
+        .ssd-more-mark { flex: none; color: var(--text-light); }
+        @media (hover: hover) { .modal .ssd-more:hover { background: var(--hover-bg); } }
+        .modal label.ssd-check { display: flex; align-items: center; margin: 0; padding: 6px 10px; font-size: 13.5px; font-weight: 400; color: var(--text); }
+        .ssd-check input { width: 16px; height: 16px; margin: 0; accent-color: var(--primary); }
+        .ssd-check-label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+        .ssd-check .ssd-count { font-size: 12px; }
+        .ssd-modal .ssd-intro { margin-top: 10px; }
+        .ssd-reason { margin: 10px 0 0; font-size: 13px; line-height: 1.45; color: var(--text); }
+        .ssd-reason:empty { margin: 0; }
+        .ssd-modal > .buttons .primary[aria-disabled="true"] { opacity: .5; cursor: default; }
+        /* The list's button on the Lists window with nobody to show. */
+        .modal .pl-acts .pl-play { white-space: nowrap; }
+        .pl-play-why { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+        .modal .pl-acts .pl-play[aria-disabled="true"] { opacity: .55; cursor: default; }
+        @media (pointer: coarse) {
+            .ssd-scope, .modal label.ssd-row, .modal label.ssd-check { min-height: 44px; }
+            .ssd-seg .sel-opt, .modal .ssd-list { min-height: 44px; }
+        }
+        /* A phone (upright or sideways): a sheet from the bottom. */
+        @media (max-width: 640px), (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+            .ssd-overlay.modal-overlay { align-items: flex-end; }
+            .ssd-overlay .modal.ssd-modal { width: 100%; max-width: 100vw; border-radius: var(--r-lg) var(--r-lg) 0 0; }
+            .ssd-grip { display: block; flex: none; width: 36px; height: 4px; margin: 8px auto 0; border-radius: var(--r-pill); background: var(--border); }
+            .ssd-modal .modal-header { padding: 4px 8px 6px 16px; }
+            .ssd-modal .ssd-x { width: 44px; height: 44px; }
+            .ssd-modal .modal-content { padding: 12px 16px 4px; }
+            .ssd-scope, .modal label.ssd-row, .modal label.ssd-check { min-height: 44px; }
+            .ssd-seg .sel-opt { min-height: 44px; }
+            .modal .ssd-list { height: 44px; flex-basis: 60%; font-size: 16px; }
+            .ssd-checks { grid-template-columns: 1fr; }
+            .ssd-modal > .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); }
+            .ssd-modal > .buttons button { width: 100%; min-height: 48px; margin: 0; }
+        }
+        @media (min-width: 641px) and (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+            .ssd-overlay .modal.ssd-modal { width: 560px; }
+        }
+
         /* ==================== SLIDESHOW / TV MODE ==================== */
         .slideshow-overlay { display: none; }
         body.slideshow-mode .slideshow-overlay {
@@ -20917,6 +20990,7 @@
         body.slideshow-mode .branch-legend,
         body.slideshow-mode .tree-legend,
         body.slideshow-mode .toast,
+        body.slideshow-mode .undo-toast,
         body.slideshow-mode .tour-offer,
         body.slideshow-mode .pwa-update,
         body.slideshow-mode .collab-bar,
@@ -20970,6 +21044,23 @@
             font-size: 14px; line-height: 1.5; margin-top: 8px; opacity: 0.92;
             display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
         }
+        .slideshow-kicker { font-size: 13px; opacity: 0.75; margin-bottom: 2px; }
+        .slideshow-places { font-size: 14px; opacity: 0.75; margin-top: 2px; }
+        .slideshow-more { display: flex; gap: 6px; margin-top: 10px; }
+        .slideshow-more img { width: 64px; height: 48px; object-fit: cover; border-radius: var(--r-md); }
+        .slideshow-end { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; pointer-events: auto; }
+        .slideshow-end button {
+            min-height: 44px; padding: 8px 18px; font-size: 14px; color: #fff; cursor: pointer;
+            background: transparent; border: 1px solid rgba(255,255,255,0.4); border-radius: var(--r-md);
+        }
+        .slideshow-end button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+        .slideshow-end .slideshow-again { background: var(--primary); border-color: var(--primary); }
+        .slideshow-overlay:focus { outline: none; }
+        /* On click the whole screen moves on; nothing runs, so there is nothing to pause. */
+        body.slideshow-click .slideshow-overlay { pointer-events: auto; cursor: pointer; }
+        body.slideshow-click #slideshow-pause { display: none; }
+        /* The window the show was started from (Lists) waits under it. */
+        body.slideshow-mode .modal-overlay { visibility: hidden; }
         .slideshow-progress { font-size: 12px; opacity: 0.5; align-self: flex-start; white-space: nowrap; }
 
         .slideshow-controls {
@@ -43948,8 +44039,8 @@
                         <div class="tree-switcher-action" id="actions-poster-row" onclick="window.Strom.UI.closeActionsMenu(); window.Strom.UI.showPosterDialog()" tabindex="0" role="menuitem">
                             <span data-i18n="menu.poster"></span>
                         </div>
-                        <div class="tree-switcher-action" id="actions-slideshow-row" onclick="window.Strom.UI.closeActionsMenu(); window.Strom.UI.startSlideshow()" tabindex="0" role="menuitem">
-                            <span data-i18n="slideshow.menu"></span>
+                        <div class="tree-switcher-action" id="actions-slideshow-row" onclick="window.Strom.UI.closeActionsMenu(); window.Strom.UI.showSlideshowDialog({ from: 'actions', returnFocus: document.querySelector('.actions-menu-btn') })" tabindex="0" role="menuitem">
+                            <span data-i18n="slideshow.menuItem"></span>
                         </div>
                     </div>
                 </div>
@@ -44214,7 +44305,7 @@
     <div id="window-notice" class="window-notice"></div>
     <div id="window-notice-status" class="window-notice-status" role="status" aria-live="polite"></div>
 
-    <div id="slideshow-overlay" class="slideshow-overlay">
+    <div id="slideshow-overlay" class="slideshow-overlay" tabindex="-1" onclick="window.Strom.UI.onSlideshowClick(event)">
         <div id="slideshow-caption" class="slideshow-caption"></div>
         <div class="slideshow-controls">
             <button type="button" onclick="window.Strom.UI.advanceSlideshow(-1)" aria-label="Previous" data-i18n-aria-label="slideshow.previous" data-i18n-title="slideshow.previous">‹</button>

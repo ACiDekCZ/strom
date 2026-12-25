@@ -73,7 +73,7 @@ test('desktop: the card opens the detail to read, the person page and the story 
         await expect(detail.locator(`[data-action="${action}"]`)).toHaveCount(0);
     }
     // The only second level: "Select ›" (a view); no Research ›, More › or Add.
-    await expect(detail.locator('[data-submenu]:not([data-menu="select"]), .menu-chip, .card-signal-row')).toHaveCount(0);
+    await expect(detail.locator('[data-submenu]:not([data-menu="select"], [data-menu="slideshow"]), .menu-chip, .card-signal-row')).toHaveCount(0);
 
     // A relative's name focuses on them; the detail closes.
     await detail.locator('.vw-fam button', { hasText: 'Petr' }).click();
@@ -143,7 +143,7 @@ test('phone: a tap opens the detail as a sheet, without tiles or Add', async ({ 
     await expect(sheet).toHaveAttribute('role', 'dialog');
     await expect(sheet.locator('.vw-detail-sheet .pp-name')).toContainText('Jan');
     await expect(sheet.locator('.vw-detail-sheet .vw-primary')).toHaveText('Person page');
-    await expect(sheet.locator('.sheet-tiles, .menu-chip, [data-action="edit"], [data-submenu]:not([data-menu="select"])')).toHaveCount(0);
+    await expect(sheet.locator('.sheet-tiles, .menu-chip, [data-action="edit"], [data-submenu]:not([data-menu="select"], [data-menu="slideshow"])')).toHaveCount(0);
     await expect(sheet.locator('.bottom-sheet-item[data-action="focus"]')).toBeVisible();
     await expect((await sheet.locator('.vw-detail-sheet .vw-primary').boundingBox())!.height).toBeGreaterThanOrEqual(44);
 

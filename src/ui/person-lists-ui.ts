@@ -20,6 +20,9 @@
  * people off and shows All / Left / Done.
  */
 
+import { slideshowItemsOf, slideshowTreeId } from './slideshow-dialog.js';
+import { readSlideshowPrefs } from './slideshow-prefs.js';
+import { livingPersonIds } from '../privacy.js';
 import { DataManager } from '../data.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import type { ItemListSort, PersonId, PersonList, PersonListAlert, PersonListSort } from '../types.js';
@@ -661,7 +664,11 @@ export const personListsMethods = uiModule({
         const more = ro ? '' : `<button type="button" class="secondary pl-more${menuOpen ? ' is-open' : ''}" data-act="menu-detail" data-key="menu-detail" aria-label="${esc(t.actions)}" title="${esc(t.actions)}" aria-haspopup="menu" aria-expanded="${menuOpen}">${DOTS}</button>`;
         const onMap = this.showOnMapState();
         const mapBtn = `<button type="button" class="secondary pl-onmap" data-act="on-map" data-key="on-map" title="${esc(onMap.why ?? t.onMapTitle)}"${onMap.disabled ? ' aria-disabled="true"' : ''}>${esc(t.onMap)}</button>`;
-        const acts = `<div class="pl-acts"><button type="button" class="primary" data-act="open-table" data-key="open-table">${esc(t.openTable)}</button>${mapBtn}${more}</div>`;
+        // The slideshow of the list (spec 056 §2); a phone has it in ⋯ only.
+        const play = narrow ? null : this.playListState(list.id);
+        const playBtn = !play ? '' : `<button type="button" class="secondary pl-play" data-act="play" data-key="play"${play.disabled ? ` aria-disabled="true" title="${esc(play.why!)}" aria-describedby="pl-play-why"` : ''}>${esc(strings.slideshow.play)}</button>`
+            + (play.disabled ? `<span class="pl-play-why" id="pl-play-why">${esc(play.why!)}</span>` : '');
+        const acts = `<div class="pl-acts"><button type="button" class="primary" data-act="open-table" data-key="open-table">${esc(t.openTable)}</button>${mapBtn}${playBtn}${more}</div>`;
 
         const nameRow = this.personListNameRowHtml(list, narrow, acts);
 
@@ -877,12 +884,27 @@ export const personListsMethods = uiModule({
         const rows: ListMenuRow[] = [
             { id: 'open', label: t.openTable, run: () => personListHooks.openInTable(this, list.id) },
             { id: 'map', label: t.onMap, ...this.showOnMapState(), run: () => personListHooks.showOnMap(this, list.id) },
+            { id: 'play', label: strings.slideshow.play, ...this.playListState(list.id), run: () => this.playPersonList(list.id) },
             { id: 'rename', label: t.menu.rename, run: () => this.startPersonListRename(list.id) },
             { id: 'dup', label: t.menu.dup, run: () => this.duplicatePersonListUi(list.id) },
         ];
         for (const extra of personListHooks.listMenu) rows.push(...extra(this, list));
         rows.push({ id: 'delete', label: t.menu.delete, danger: true, run: () => this.deletePersonListUi(list.id) });
         return rows;
+    },
+
+    /** Is there somebody to show in the list's slideshow with the remembered choices? */
+    playListState(listId: string): { disabled?: boolean; why?: string } {
+        const { living } = readSlideshowPrefs(slideshowTreeId(), 'persons');
+        const livingIds = living === 'omit' ? livingPersonIds(DataManager.getData()) : new Set<PersonId>();
+        const { items } = slideshowItemsOf({ kind: 'persons', scope: 'list', listId }, living, livingIds, () => []);
+        return items.length ? {} : { disabled: true, why: strings.slideshow.emptyList };
+    },
+
+    /** The slideshow's dialog over the window of lists; the focus comes back to Slideshow (or ⋯ where it is not). */
+    playPersonList(listId: string): void {
+        const back = document.querySelector<HTMLElement>('#person-lists-modal [data-key="play"]') ?? document.querySelector<HTMLElement>('#person-lists-modal [data-key="menu-detail"]');
+        this.showSlideshowDialog({ source: { kind: 'persons', scope: 'list', listId }, from: 'list', returnFocus: back });
     },
 
     /** The open popup (a list's ⋯, the sort choice) as markup; placed after drawing. */
@@ -1589,6 +1611,7 @@ export const personListsMethods = uiModule({
                 return;
             case 'rename': if (listId) this.startPersonListRename(listId); return;
             case 'open-table': if (listId) personListHooks.openInTable(this, listId); return;
+            case 'play': if (listId && el?.getAttribute('aria-disabled') !== 'true') this.playPersonList(listId); return;
             case 'on-map': if (listId) personListHooks.showOnMap(this, listId); return;
             case 'no-cite': if (listId) personListHooks.openInTable(this, listId, { noSource: true }); return;
             case 'edit-rule': if (listId) personListHooks.editRule?.(this, listId); return;

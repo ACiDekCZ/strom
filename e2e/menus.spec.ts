@@ -237,6 +237,7 @@ test.describe('actions menu "Tree:" submenu', () => {
         await page.evaluate(() => window.Strom.UI.closeAboutDialog());
         // Last: the fly-through asks for full screen.
         await viaFamily('#actions-slideshow-row');
+        await page.locator('#slideshow-dialog').getByRole('button', { name: 'Start' }).click();
         await expect(page.locator('body')).toHaveClass(/slideshow-mode/);
         await page.evaluate(() => window.Strom.UI.stopSlideshow());
     });

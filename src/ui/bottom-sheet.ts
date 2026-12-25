@@ -501,7 +501,7 @@ export const bottomSheetMethods = uiModule({
         // Wherever the book is, the family pages follow it (026 §9.6).
         const pagesRow: MenuRow = { label: s.familyPages.menuItem, id: 'sheet-pages', run: () => this.openFamilyPagesForFocus() };
         const treePagesRow: MenuRow = { label: s.familyPages.treePagesAction, id: 'sheet-tree-pages', run: () => this.openTreePages() };
-        const slideshowRow: MenuRow = { label: s.slideshow.menu, id: 'sheet-slideshow', run: () => this.startSlideshow() };
+        const slideshowRow: MenuRow = { label: s.slideshow.menuItem, id: 'sheet-slideshow', run: () => this.showSlideshowDialog({ from: 'actions', returnFocus: null }) };
         // Under Export…, now and then, "Export all" (not backed up; once a day at most).
         const lastExport = viewMode ? undefined : this.exportReminderLast();
         const reminder = lastExport === undefined ? undefined

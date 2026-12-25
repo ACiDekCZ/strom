@@ -51,7 +51,7 @@ test.describe('On the map', () => {
         await expect(btn).toHaveAttribute('title', "Show the list's people on the map");
         await expect(btn).toHaveClass(/secondary/);
         // Right after the primary Open in Table.
-        expect(await d.locator('.pl-acts > button').evaluateAll(els => els.map(e => (e as HTMLElement).dataset.key))).toEqual(['open-table', 'on-map', 'menu-detail']);
+        expect(await d.locator('.pl-acts > button').evaluateAll(els => els.map(e => (e as HTMLElement).dataset.key))).toEqual(['open-table', 'on-map', 'play', 'menu-detail']);
         await btn.click();
         await expect(d).toHaveCount(0);
         await onMap(page, { kind: 'list', listId: id }, 4);

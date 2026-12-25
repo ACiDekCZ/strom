@@ -295,7 +295,7 @@ export function walkSurnameLine(
 // Lineages
 
 /** Does this parent link carry descent? Step and foster parents do not. */
-function isDescentLink(child: Person, parentId: PersonId): boolean {
+export function isDescentLink(child: Person, parentId: PersonId): boolean {
     const rel = child.parentRelTypes?.[parentId];
     return rel !== 'step' && rel !== 'foster';
 }

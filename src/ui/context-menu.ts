@@ -5,6 +5,8 @@
  * Split from the original UIClass; see src/ui/module.ts for the pattern.
  */
 
+import { slideshowItemsOf } from './slideshow-dialog.js';
+import type { SlideshowSource } from '../slideshow-items.js';
 import { researchOpenMark } from './research-open-mark.js';
 import { showcaseOffAttrs } from './sample-why.js';
 import type { ResearchShowcaseAction } from '../research-link.js';
@@ -44,6 +46,9 @@ const PARTNER_HERE_ACTION = 'partner-here:';
 const SELECT_ACTION = 'select:';
 /** The row "Select ›" itself (its submenu). */
 const SELECT_MENU_ACTION = 'select';
+/** "Tree slideshow ›" of a person: its family line, ancestors, descendants (spec 056 §2). */
+const SLIDESHOW_ACTION = 'slideshow:';
+const SLIDESHOW_MENU_ACTION = 'slideshow';
 /** "Clear the selection" under it, the person being in the window's selection. */
 const SELECT_CLEAR_ACTION = 'select-clear';
 /** The menu actions of children and siblings at once (src/bulk-family.ts): expand, collapse the standing step. */
@@ -340,6 +345,7 @@ export const contextMenuMethods = uiModule({
         const children: PersonMenuAction[] = [...inPlace, ...this.elsewhereRows(personId)];
         // "Select ›" (spec 098 §2): a view, so in every variant, after the person's own rows.
         const { index, labels } = rodIndex();
+        const showRows = this.slideshowRows(personId);
         const rodRows = selectionMenuRows(index, labels, personId, getSelection().ref);
         // View mode (spec 153 §2): reading and the view only — no edits, no research or archive
         // actions, no lists or gifts, no view links (the stricter variant), "What the research
@@ -359,6 +365,7 @@ export const contextMenuMethods = uiModule({
                 }] : []),
                 ...(materials > 0 ? [{ action: 'materials', label: strings.materials.menu, meta: String(materials) }] : []),
                 { action: 'relationship', label: c.relationship },
+                ...showRows,
                 ...(knows ? [{ action: 'research-knows', label: knows.label }] : []),
                 ...group([...inPlace, ...rodRows]),
             ]);
@@ -376,6 +383,7 @@ export const contextMenuMethods = uiModule({
                 ...group([
                     { action: 'relationship', label: c.relationship },
                     { action: 'archives', label: c.archives },
+                    ...showRows,
                 ]),
                 ...group(research),
             ], vl));
@@ -393,7 +401,7 @@ export const contextMenuMethods = uiModule({
                 ] : []),
                 ...readItems(false),
                 ...rodRows,
-                ...group([...giftRows, ...personListAlertRow(personId), ...personListMenuRows(personId)]),
+                ...group([...giftRows, ...showRows, ...personListAlertRow(personId), ...personListMenuRows(personId)]),
                 ...group([
                     ...researchInGroup,
                     ...(isTreeLocked ? [] : [{ action: 'toggle-lock', label: strings.lock.unlockPerson }]),
@@ -422,6 +430,7 @@ export const contextMenuMethods = uiModule({
                 { action: 'relationship', label: c.relationship },
                 { action: 'archives', label: c.archives },
                 ...giftRows,
+                ...showRows,
                 ...personListAlertRow(personId),
                 ...personListMenuRows(personId),
             ]),
@@ -627,6 +636,27 @@ export const contextMenuMethods = uiModule({
         }));
     },
 
+    /** "Tree slideshow ›" (spec 056 §2): what starts from this person, with the number of people; a scope of one is greyed. */
+    slideshowRows(personId: PersonId): PersonMenuAction[] {
+        const data = DataManager.getData();
+        const person = data.persons[personId];
+        if (!person || person.isPlaceholder) return [];
+        const s = strings.slideshow;
+        const { index, labels } = rodIndex();
+        const livingIds = new Set<PersonId>();
+        const own = rodOf(index, personId);
+        const row = (action: string, label: string, source: SlideshowSource): PersonMenuAction => {
+            const n = slideshowItemsOf(source, 'full', livingIds, () => []).items.length;
+            return { action: SLIDESHOW_ACTION + action, label, meta: String(n), ...(n < 2 ? { disabled: true } : {}) };
+        };
+        const sub = [
+            ...(own ? [row('rod', s.scopeRod(labels.get(own) ?? index.rods.get(own)?.surname ?? ''), { kind: 'persons', scope: 'rod', rodId: own })] : []),
+            row('ancestors', s.scopeAncShort, { kind: 'persons', scope: 'ancestors', personId }),
+            row('descendants', s.scopeDesShort, { kind: 'persons', scope: 'descendants', personId }),
+        ];
+        return sub.some(r => !r.disabled) ? [{ action: SLIDESHOW_MENU_ACTION, label: s.personMenu, submenu: sub }] : [];
+    },
+
     /** Run a person menu action (shared by context menu + bottom sheet). */
     runPersonMenuAction(personId: PersonId, action: string): void {
         if (action.startsWith(WIN_RESEARCH_PREFIX)) {
@@ -652,6 +682,13 @@ export const contextMenuMethods = uiModule({
         }
         if (action.startsWith(CHILD_ELSEWHERE_ACTION)) {
             TreeRenderer.showChildElsewhereStep(action.slice(CHILD_ELSEWHERE_ACTION.length) as PersonId);
+            return;
+        }
+        if (action.startsWith(SLIDESHOW_ACTION)) {
+            const scope = action.slice(SLIDESHOW_ACTION.length);
+            const own = scope === 'rod' ? rodOf(rodIndex().index, personId) : null;
+            if (own) this.startSlideshowOf({ kind: 'persons', scope: 'rod', rodId: own });
+            else if (scope === 'ancestors' || scope === 'descendants') this.startSlideshowOf({ kind: 'persons', scope, personId });
             return;
         }
         if (action.startsWith(SELECT_ACTION)) {

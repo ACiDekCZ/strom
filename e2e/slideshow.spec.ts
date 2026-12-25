@@ -1,11 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { openApp, card } from './helpers.js';
+import { SLIDESHOW_TEMPO } from '../src/slideshow-tempo.js';
 
-/**
- * The longest stop: a story's 8 s plus the 1.7 s flight (STOP_STORY, FLIGHT_MS
- * in src/ui/slideshow.ts), and a little more. Run on Playwright's clock.
- */
-const PAST_ONE_STOP_MS = 10_000;
+/** The longest stop with the flight to it, and a little more. Run on Playwright's clock. */
+const PAST_ONE_STOP_MS = SLIDESHOW_TEMPO.maxMs + 1_700 + 500;
 
 /** Slideshow / TV mode: hands-off flight through the tree. */
 test('slideshow spotlights each stop, hides the chrome and is keyboard driven', async ({ page }) => {
@@ -80,7 +78,7 @@ test('slideshow started from the fan view runs in Family and restores the fan on
     expect(await page.evaluate(() => window.Strom.TreeRenderer.getViewMode())).toBe('fan');
 });
 
-test('slideshow needs at least two visible people', async ({ page }) => {
+test('one person alone is a show too', async ({ page }) => {
     await openApp(page);
     await page.evaluate(() => window.Strom.UI.showAddPersonModal());
     await page.locator('#input-firstname').fill('Solo');
@@ -89,6 +87,6 @@ test('slideshow needs at least two visible people', async ({ page }) => {
     await expect(card(page, 'Solo')).toBeVisible();
 
     await page.evaluate(() => window.Strom.UI.startSlideshow());
-    await expect(page.locator('.toast')).toContainText(/more people/i);
-    await expect(page.locator('body')).not.toHaveClass(/slideshow-mode/);
+    await expect(page.locator('#slideshow-caption .slideshow-name')).toHaveText('Solo Person');
+    await expect(page.locator('.slideshow-progress')).toHaveCount(0);
 });

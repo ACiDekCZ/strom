@@ -6,6 +6,7 @@
 import { canvasBusy } from './canvas-busy.js';
 import { busyButtonHtml } from './busy.js';
 import { refreshWindowControls } from '../windows/window-open.js';
+import { SLIDESHOW_DIALOG_ID } from './slideshow-dialog.js';
 import { initDialogFocus } from './dialog-focus.js';
 import { renderMergeRulesSetting } from './merge-rules-settings.js';
 import { initClosedPopups } from './closed-popups.js';
@@ -975,10 +976,9 @@ export const miscMethods = uiModule({
         document.addEventListener('keydown', (e) => {
             // The slideshow owns the keyboard while it runs (TV remote style).
             if (this.slideshowActive) {
-                if (e.key === 'Escape') { e.preventDefault(); this.stopSlideshow(); return; }
-                if (e.key === ' ') { e.preventDefault(); this.toggleSlideshowPause(); return; }
-                if (e.key === 'ArrowRight') { e.preventDefault(); this.advanceSlideshow(1); return; }
-                if (e.key === 'ArrowLeft') { e.preventDefault(); this.advanceSlideshow(-1); return; }
+                // At the end the space bar presses its focused button (Again) as anywhere else.
+                if (e.key === ' ' && e.target instanceof Element && e.target.closest('#slideshow-caption button')) return;
+                if (this.slideshowKey(e.key)) e.preventDefault();
                 return;
             }
             if (e.key === 'Escape') {
@@ -1019,6 +1019,11 @@ export const miscMethods = uiModule({
                 // Change structure…: one screen back, from its options back to the dialog it was opened from.
                 if (this.topActiveOverlay()?.id === 'structure-modal' && this.isStructureDialogOpen()) {
                     this.structureEscape();
+                    return;
+                }
+                // Before the slideshow: the dialog alone (over Lists of people too).
+                if (this.topActiveOverlay()?.id === SLIDESHOW_DIALOG_ID) {
+                    this.closeSlideshowDialog();
                     return;
                 }
                 // Give a family tree: the cover page's window over it closes first.

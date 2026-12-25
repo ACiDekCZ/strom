@@ -265,6 +265,7 @@ test('More: Family book, Poster…, Slideshow, Settings and Import… are all wi
     await page.evaluate(() => window.Strom.UI.closeImportDialog());
     // Last: the fly-through.
     await viaFamily('#sheet-slideshow');
+    await page.locator('#slideshow-dialog').getByRole('button', { name: 'Start' }).tap();
     await expect(page.locator('body')).toHaveClass(/slideshow-mode/);
     await page.evaluate(() => window.Strom.UI.stopSlideshow());
 });
