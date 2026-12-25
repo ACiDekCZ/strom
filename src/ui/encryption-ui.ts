@@ -30,6 +30,9 @@ import {
 import { LAST_FOCUSED } from '../model-values.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { PrivacyMode, ContentOptions, ContentPreset, CONTENT_PRESETS, matchContentPreset, applyContentOptions, applyLivingPrivacy, countLivingPersons, inferBirthUpperBounds, isLivingPerson } from '../privacy.js';
+import { protectForOutput } from '../output-privacy.js';
+import { scopedExportData } from '../subtree.js';
+import { holdResearchImages } from '../research-images.js';
 import { privacyBlockHtml, bindPrivacyBlock, privacyBlockMode, type PrivacyOrigin } from './privacy-block.js';
 import { totalPhotoBytes } from '../photo.js';
 import { totalAttachmentBytes, totalExcerptBytes } from '../attachments.js';
@@ -89,6 +92,8 @@ let exportPrivacyMode: PrivacyMode = 'full';
 let exportPrivacyTouched = false;
 /** The exported people (a view, a person's family tree, a list); null: the whole tree. */
 let exportScopeIds: ReadonlySet<string> | null = null;
+/** exportSourceIds as last counted for this dialog. */
+let exportSourcesLeft: { data: StromData; mode: PrivacyMode; ids: ReadonlySet<string> } | null = null;
 
 /** JSON (a backup, a view, a person, a list, every tree): an output for oneself (spec 151 B1). */
 function isSelfFormat(format: ExportFormat): boolean {
@@ -900,6 +905,8 @@ export const encryptionUiMethods = uiModule({
             sources: on('export-content-sources'),
             // Source images, when the tree has images from its research (chosen apart from attachments).
             ...this.exportSourceImagesOption(exportQuick),
+            // An output has no research to load from; a quick save and the backup of every tree keep the marks.
+            ...(exportQuick || exportAllTrees ? {} : { dropHeldImages: true }),
             // The HTML: the houses' locations (spec 145 T10); one hidden by hand never goes out.
             ...(exportFormat === 'html' && !exportQuick ? { houseLocations: this.exportHouseLocationOn() } : {}),
             // The HTML: each fact's reliability goes with the file or is left out (spec 167 §4).
@@ -1067,13 +1074,24 @@ export const encryptionUiMethods = uiModule({
         set('export-content-sources', p.sources);
         const images = document.getElementById('export-source-images');
         if (images && !images.hidden && p.sourceImages) {
-            // "Complete archive" keeps "all from the research" when it was chosen.
-            if (!(preset === 'complete' && images.dataset.choice === 'all')) images.dataset.choice = p.sourceImages;
-            this.renderExportSourceImages();
+            this.setExportSourceImages(p.sourceImages);
         }
         this.updateExportSizeEstimate();
         this.syncExportPresetHighlight();
         this.syncExportSourcesWarning();
+    },
+
+    /** The open tree's sources the export keeps after its scope and its protection of the living; null: all of them. */
+    exportSourceIds(): ReadonlySet<string> | null {
+        const mode = this.readExportPrivacyMode();
+        if (mode === 'full' && !exportScopeIds) return null;
+        const data = DataManager.getData();
+        if (exportSourcesLeft?.data !== data || exportSourcesLeft.mode !== mode) {
+            const cut = exportScopeIds ? scopedExportData(data, { ids: exportScopeIds as ReadonlySet<PersonId> }) : data;
+            const out = mode === 'full' ? cut : protectForOutput(cut, mode, 'html', exportScopeIds ? { whole: data } : {});
+            exportSourcesLeft = { data, mode, ids: new Set(Object.keys(out.sources ?? {})) };
+        }
+        return exportSourcesLeft.ids;
     },
 
     /** The tree the export dialog measures: the exported one (null while another tree is read). */
@@ -1089,6 +1107,8 @@ export const encryptionUiMethods = uiModule({
      */
     syncExportPrivacyEffects(): void {
         const mode = this.readExportPrivacyMode();
+        // The images of the sources the protection leaves in.
+        this.renderExportSourceImages();
         // The exported tree: another than the open one is measured once it is read.
         const data = this.exportMeasuredData();
         const section = document.getElementById('export-content-section');
@@ -1131,6 +1151,7 @@ export const encryptionUiMethods = uiModule({
 
     /** A single content checkbox changed: refresh the estimate and preset highlight. */
     onExportContentChange(): void {
+        this.renderExportSourceImages();
         this.updateExportSizeEstimate();
         this.syncExportPresetHighlight();
         this.syncExportSourcesWarning();
@@ -1187,6 +1208,7 @@ export const encryptionUiMethods = uiModule({
         exportPrivacyTouched = false;
         exportPrivacyMode = exportPresetPrivacy(format).mode;
         exportScopeIds = options.scopeIds ? new Set(options.scopeIds) : null;
+        exportSourcesLeft = null;
 
         // Encryption is an option, off by default; formats that cannot be
         // encrypted (GEDCOM, CSV) do not render it at all.
@@ -1374,11 +1396,17 @@ export const encryptionUiMethods = uiModule({
      * it, a toast names the file). A failure stays in the dialog with "Try again".
      */
     async confirmExport(): Promise<void> {
-        // "All from the research": the rest loads first (the footer shows it); stopped, the dialog stays.
-        if (!(await this.loadImagesBeforeExport())) return;
-        const encrypt = (document.getElementById('export-encrypt-toggle') as HTMLInputElement | null)?.checked;
-        if (encrypt) await this.confirmExportPassword();
-        else await this.exportWithoutPassword();
+        // The images loaded for the file stay until it is made.
+        const release = holdResearchImages();
+        try {
+            // "All from the research": the rest loads first (the footer shows it); stopped, the dialog stays.
+            if (!(await this.loadImagesBeforeExport())) return;
+            const encrypt = (document.getElementById('export-encrypt-toggle') as HTMLInputElement | null)?.checked;
+            if (encrypt) await this.confirmExportPassword();
+            else await this.exportWithoutPassword();
+        } finally {
+            release();
+        }
     },
 
     async exportWithoutPassword(): Promise<void> {
@@ -1462,8 +1490,7 @@ export const encryptionUiMethods = uiModule({
             }
             const fieldset = document.getElementById('export-source-images');
             if (fieldset && fieldset.dataset.choice) {
-                fieldset.dataset.choice = 'none';
-                this.renderExportSourceImages();
+                this.setExportSourceImages('none');
             }
             this.onExportContentChange();
         }
@@ -1492,7 +1519,9 @@ export const encryptionUiMethods = uiModule({
         };
         const saved = (file: string | null): void => {
             close();
-            if (file) this.showToast(backup ? strings.busy.backupSaved(file) : strings.busy.fileSaved(file), 4000);
+            const failed = this.exportFailedImagesLine();
+            const done = file ? (backup ? strings.busy.backupSaved(file) : strings.busy.fileSaved(file)) : '';
+            if (done || failed) this.showToast([done, failed].filter(Boolean).join(' '), failed ? 8000 : 4000);
         };
         if (btn && isBusy(btn)) return;
         // The tree's photos still on their way: the file waits for them (spec 116 §8); a CSV has none.

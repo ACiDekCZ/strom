@@ -27,9 +27,11 @@ import { barHtml } from './prog-bar.js';
 import {
     RESEARCH_IMAGE_EVENT, HeldImageMode, LoadError, LoadErrorKind, MissingList, QueueSnapshot, ResearchImageQueue,
     fetchMissingList, formatImageBytes, hasResearchImages, heldImageMode, knownImageError, loadErrorKind,
-    loadResearchImage, pendingClips, primeResearchImages, pruneDeliveredImages, removeResearchImages,
-    researchImagesPrimed, researchImagesTotal, shownExcerpts, sourceRefOf, storedImagesOf,
+    holdResearchImages, loadResearchImage, pendingClips, primeResearchImages, pruneDeliveredImages, removeResearchImages,
+    researchImagesPrimed, researchImagesTotal, setReloadableTree, shownExcerpts, sourceRefOf, storedImagesOf,
+    touchResearchImages, type StoredResearchImage,
 } from '../research-images.js';
+import { storageEstimate } from '../storage-space.js';
 import { bridgeHereOrMain } from '../windows/window-sat-research.js';
 import { onResearchCameUp } from './research-came-up.js';
 
@@ -86,6 +88,12 @@ let exportLoad: { stop: () => void } | null = null;
 let exportMissing: { treeId: string; list: MissingList | null; loading: boolean } | null = null;
 /** The tree whose export offers the source images choice (null: not offered). */
 let exportImagesTreeId: string | null = null;
+/** Free space for the export's images, as the browser estimates it (null: not known). */
+let exportFree: number | null = null;
+/** Images loaded for the export that the browser had no room to keep, by source id: they go into the file all the same. */
+let exportUnstored = new Map<string, SourceExcerpt[]>();
+/** Images the export asked for that did not come. */
+let exportFailed = 0;
 
 function sentenceJoin(parts: string[]): string {
     return parts.filter(Boolean).join(' ');
@@ -122,8 +130,25 @@ export const researchImagesMethods = uiModule({
             const detail = (e as CustomEvent<{ treeId: string; sourceRef?: string }>).detail;
             this.onResearchImagesChanged(detail?.treeId, detail?.sourceRef);
         });
+        // Only a tree whose research runs here now can have its images again: only those give way.
+        setReloadableTree(id => this.researchImagesReloadable(id));
         const treeId = DataManager.getCurrentTreeId();
         if (treeId) void primeResearchImages(treeId);
+    },
+
+    /** The tree with its research's version when the research can hand its images out again on this device; else null. */
+    async researchImagesReloadable(treeId: string): Promise<{ data: StromData; head?: string } | null> {
+        if (DataManager.isViewMode()) return null;
+        const id = treeId as TreeId;
+        const link = TreeManager.getTreeMetadata(id)?.research;
+        if (!link || !TreeManager.canSendToResearch(id)) return null;
+        const mode = heldImageMode({
+            onComputer: researchReachable(), linked: true,
+            bridgeUp: this.researchBridgeUp(link.id), features: this.researchStatusOf(link.id)?.features,
+        });
+        if (mode !== 'fetch') return null;
+        const data = id === DataManager.getCurrentTreeId() ? DataManager.getData() : await TreeManager.getTreeData(id);
+        return data ? { data, head: link.head } : null;
     },
 
     /** Listen once for the tree's crops coming after the tree, or not (spec 116 §5): what shows sources follows once a frame. */
@@ -223,6 +248,10 @@ export const researchImagesMethods = uiModule({
     researchImagesViewerOpened(sourceId: string): void {
         this.ensureResearchImages();
         if (viewerOpenedFor === sourceId) return;
+        const treeId = DataManager.getCurrentTreeId();
+        const src = DataManager.getData().sources?.[sourceId];
+        const ref = src ? sourceRefOf(src) : null;
+        if (treeId && ref) void touchResearchImages(treeId, ref);
         viewerRun?.abort.abort();
         viewerRun = null;
         viewerOpenedFor = sourceId;
@@ -685,22 +714,33 @@ export const researchImagesMethods = uiModule({
         head.querySelector(':scope > h2')?.after(this.researchLiveBadgeSlot(env.treeId, strings.researchImages.researchOffWhy));
     },
 
-    /** Start the bulk load of the filter's sources (ready ones first). */
-    startBulkImageLoad(): ResearchImageQueue | null {
+    /**
+     * Start the bulk load of the filter's sources (ready ones first). An output's (`output`) loads only its own
+     * sources and takes also the images the browser has no room to keep.
+     */
+    startBulkImageLoad(output?: { sources: ReadonlySet<string>; unstored: Map<string, SourceExcerpt[]> }): ResearchImageQueue | null {
         const env = this.researchImagesEnv();
         const treeId = env.treeId;
         if (!treeId || env.mode !== 'fetch') return null;
         if (queue?.active) return queue;
         const known = new Map((bulkPlan?.list?.sources ?? []).map(s => [s.source, s]));
-        const tasks = this.heldSources().map(h => {
+        const held = this.heldSources().filter(h => !output || output.sources.has(h.src.id));
+        const idOf = new Map(held.map(h => [sourceRefOf(h.src)!, h.src.id]));
+        const tasks = held.map(h => {
             const ref = sourceRefOf(h.src)!;
             return { sourceRef: ref, clips: h.clips, ready: !!known.get(ref)?.ready };
         });
         if (tasks.length === 0) return null;
         const q = new ResearchImageQueue(tasks,
-            (ref, clip, signal) => {
+            async (ref, clip, signal) => {
                 const now = this.researchImagesEnv();
-                return loadResearchImage(treeId, now.base || env.base, now.head, ref, clip, signal);
+                const got = await loadResearchImage(treeId, now.base || env.base, now.head, ref, clip, signal, { unstored: !!output });
+                const id = idOf.get(ref);
+                if (output && id && typeof got === 'object' && 'key' in got
+                    && !storedImagesOf(treeId, { refn: ref } as Source).some(r => r.key === got.key)) {
+                    output.unstored.set(id, [...(output.unstored.get(id) ?? []), got.excerpt]);
+                }
+                return got;
             },
             () => {
                 const now = this.researchImagesEnv();
@@ -719,7 +759,10 @@ export const researchImagesMethods = uiModule({
                 if (this.sourcesFilter === 'imageHeld') this.refreshHeldRows();
             }
         });
+        // Nothing gives way to space while the load runs.
+        const release = holdResearchImages();
         void q.start().then(end => {
+            release();
             lastSummary = end;
             rowFinished = true;
             bulkView = 'summary';
@@ -837,6 +880,9 @@ export const researchImagesMethods = uiModule({
         exportImagesTreeId = null;
         exportLoad?.stop();
         exportLoad = null;
+        exportFree = null;
+        exportUnstored = new Map();
+        exportFailed = 0;
         const fieldset = document.getElementById('export-source-images');
         const attachLabel = document.querySelector<HTMLElement>('#export-content-attachments + span');
         const progress = document.getElementById('export-images-progress');
@@ -851,17 +897,43 @@ export const researchImagesMethods = uiModule({
         exportImagesTreeId = treeId;
         if (attachLabel) attachLabel.textContent = strings.researchImages.export.attachmentsOnly;
         fieldset.hidden = false;
-        fieldset.dataset.choice = 'app';
+        // The complete export takes all of them while the research runs (B094).
+        fieldset.dataset.want = 'all';
         this.renderExportSourceImages();
+        const again = (): void => {
+            if (exportImagesTreeId !== treeId || exportLoad) return;
+            this.renderExportSourceImages();
+            this.updateExportSizeEstimate();
+        };
+        if (!researchImagesPrimed(treeId)) void primeResearchImages(treeId).then(again);
+        void storageEstimate().then(est => {
+            if (!est?.quota || est.usage === undefined || exportImagesTreeId !== treeId) return;
+            exportFree = Math.max(0, est.quota - est.usage);
+            again();
+        });
         const env = this.researchImagesEnv();
         if (env.mode === 'fetch' && this.heldSources().length > 0 && exportMissing?.treeId !== treeId) {
             exportMissing = { treeId, list: null, loading: true };
             void fetchMissingList(env.base).catch(() => null).then(list => {
                 if (exportMissing?.treeId !== treeId) return;
                 exportMissing = { treeId, list, loading: false };
-                if (exportImagesTreeId === treeId) this.renderExportSourceImages();
+                again();
             });
         }
+    },
+
+    /** The choice wanted (the default, a preset, a click); drawn as "in the app" while the research cannot give the rest. */
+    setExportSourceImages(want: SourceImagesChoice): void {
+        const fieldset = document.getElementById('export-source-images');
+        if (!fieldset || !exportImagesTreeId) return;
+        fieldset.dataset.want = want;
+        this.renderExportSourceImages();
+    },
+
+    /** The export's sources (after its scope and its protection of the living) with images only in the research. */
+    exportHeldSources(): { src: Source; clips: string[] }[] {
+        const left = this.exportSourceIds();
+        return this.heldSources().filter(h => !left || left.has(h.src.id));
     },
 
     /** The three choices of source images, with what each brings. */
@@ -869,20 +941,23 @@ export const researchImagesMethods = uiModule({
         const fieldset = document.getElementById('export-source-images');
         if (!fieldset || !exportImagesTreeId) return;
         const x = strings.researchImages.export;
-        const data = DataManager.getData();
-        const appExcerpts = Object.values(data.sources ?? {}).reduce((n, src) => n + (src ? shownExcerpts(exportImagesTreeId, src).length : 0), 0);
-        const appBytes = Object.values(data.sources ?? {}).reduce((n, src) => n + (src ? shownExcerpts(exportImagesTreeId, src).reduce((m, e) => m + (e.sizeBytes || 0), 0) : 0), 0);
+        const inApp = this.exportAppImages();
         const env = this.researchImagesEnv();
-        const held = this.heldSources();
+        const held = this.exportHeldSources();
         const heldBytes = this.exportHeldBytes();
-        const space = bulkPlan?.free ?? null;
+        const space = exportFree ?? bulkPlan?.free ?? null;
         const noSpace = space !== null && heldBytes > 0 && space < heldBytes * 1.1;
         const allOff = env.mode !== 'fetch' ? (env.mode === 'device' ? x.allDevice : x.allOff)
             : held.length === 0 ? x.allNone
             : noSpace ? strings.researchImages.bulkNoSpace(size(space!), size(heldBytes * 1.1 - space!)) : '';
-        let choice = (fieldset.dataset.choice as SourceImagesChoice) || 'app';
+        let choice = (fieldset.dataset.want as SourceImagesChoice) || 'app';
         if (choice === 'all' && allOff) choice = 'app';
         fieldset.dataset.choice = choice;
+        // What stays out: said while the file would have the images otherwise.
+        const missing = held.reduce((n, h) => n + h.clips.length, 0);
+        const withSources = (document.getElementById('export-content-sources') as HTMLInputElement | null)?.checked !== false;
+        const o = strings.researchImages.output;
+        const note = choice !== 'app' || !missing || !withSources ? '' : env.mode === 'bridgeOff' ? o.off(missing) : o.only(missing);
         const radio = (value: SourceImagesChoice, title: string, sub: string, disabled = false): string => `
             <label class="content-radio sel-opt${choice === value ? ' is-selected' : ''}${disabled ? ' is-disabled' : ''}" data-sel-form="row">
                 <input type="radio" name="export-source-images" value="${value}"${choice === value ? ' checked' : ''}${disabled ? ' disabled' : ''}>
@@ -890,22 +965,37 @@ export const researchImagesMethods = uiModule({
             </label>`;
         fieldset.innerHTML = `<legend>${esc(x.legend)}</legend>`
             + radio('none', x.none, '')
-            + radio('app', x.app, x.appSub(appExcerpts, size(appBytes)))
-            + radio('all', x.all, allOff || (heldBytes > 0 ? x.allSub(held.length, size(heldBytes)) : x.allSubCount(held.length)), !!allOff);
+            + radio('app', x.app, x.appSub(inApp.images, size(inApp.bytes)))
+            + radio('all', x.all, allOff || (heldBytes > 0 ? x.allSub(held.length, size(heldBytes)) : x.allSubCount(held.length)), !!allOff)
+            + (note ? `<p class="export-images-note">${esc(note)}</p>` : '');
         fieldset.querySelectorAll<HTMLInputElement>('input[name="export-source-images"]').forEach(input => {
             input.addEventListener('change', () => {
                 if (!input.checked) return;
-                fieldset.dataset.choice = input.value;
+                fieldset.dataset.want = input.value;
                 this.renderExportSourceImages();
                 this.onExportContentChange();
             });
         });
     },
 
+    /** The images of the export's sources the app has, and their size. */
+    exportAppImages(): { images: number; bytes: number } {
+        const left = this.exportSourceIds();
+        const out = { images: 0, bytes: 0 };
+        for (const src of Object.values(DataManager.getData().sources ?? {})) {
+            if (!src || (left && !left.has(src.id))) continue;
+            for (const e of shownExcerpts(exportImagesTreeId, src)) {
+                out.images++;
+                out.bytes += e.sizeBytes || 0;
+            }
+        }
+        return out;
+    },
+
     /** Approximate size of what is only in the research (the bridge's list; the rest at its average). */
     exportHeldBytes(): number {
         const list = exportMissing?.list ?? bulkPlan?.list ?? null;
-        const held = this.heldSources();
+        const held = this.exportHeldSources();
         if (!list || held.length === 0) return 0;
         const known = new Map(list.sources.map(s => [s.source, s.bytes]));
         const sizes = held.map(h => known.get(sourceRefOf(h.src) ?? '') ?? 0);
@@ -928,7 +1018,8 @@ export const researchImagesMethods = uiModule({
         const researchExcerpts: Record<string, SourceExcerpt[]> = {};
         for (const src of Object.values(DataManager.getData().sources ?? {})) {
             const stored = src ? storedImagesOf(treeId, src) : [];
-            if (stored.length) researchExcerpts[src.id] = stored.map(s => s.excerpt);
+            const all = [...stored.map(s => s.excerpt), ...(quick || !src ? [] : exportUnstored.get(src.id) ?? [])];
+            if (all.length) researchExcerpts[src.id] = all;
         }
         return { sourceImages: choice, researchExcerpts };
     },
@@ -939,8 +1030,7 @@ export const researchImagesMethods = uiModule({
         const fieldset = document.getElementById('export-source-images');
         const choice = (fieldset?.dataset.choice as SourceImagesChoice) || 'app';
         if (choice === 'none') return { bytes: 0, approx: false };
-        const data = DataManager.getData();
-        const app = Object.values(data.sources ?? {}).reduce((n, src) => n + (src ? shownExcerpts(exportImagesTreeId, src).reduce((m, e) => m + (e.sizeBytes || 0), 0) : 0), 0);
+        const app = this.exportAppImages().bytes;
         return choice === 'all' ? { bytes: app + this.exportHeldBytes(), approx: true } : { bytes: app, approx: false };
     },
 
@@ -951,15 +1041,18 @@ export const researchImagesMethods = uiModule({
      */
     async loadImagesBeforeExport(): Promise<boolean> {
         const fieldset = document.getElementById('export-source-images');
+        exportFailed = 0;
         if (!exportImagesTreeId || fieldset?.dataset.choice !== 'all') return true;
-        // A privacy mode leaves the sources out, their images with them: nothing to load.
-        if (this.readExportPrivacyMode() !== 'full') return true;
-        if (this.heldSources().length === 0 || this.researchImagesEnv().mode !== 'fetch') return true;
+        // Without the sources there is nothing to load; under a protection only what it leaves in.
+        if ((document.getElementById('export-content-sources') as HTMLInputElement | null)?.checked === false) return true;
+        const held = this.exportHeldSources();
+        if (held.length === 0 || this.researchImagesEnv().mode !== 'fetch') return true;
         const progress = document.getElementById('export-images-progress');
         const buttons = document.querySelector<HTMLElement>('#export-password-modal .export-buttons');
         const x = strings.researchImages.export;
         // A bulk load already running: the export waits for it.
-        const q = queue?.active ? queue : this.startBulkImageLoad();
+        const q = queue?.active ? queue
+            : this.startBulkImageLoad({ sources: new Set(held.map(h => h.src.id)), unstored: exportUnstored });
         if (!q) return true;
         const draw = (s: QueueSnapshot): void => {
             if (!progress) return;
@@ -986,11 +1079,17 @@ export const researchImagesMethods = uiModule({
             return false;
         }
         const failed = Object.values(end.failed).reduce((n, v) => n + (v ?? 0), 0);
+        exportFailed = failed;
         if (progress) {
             progress.hidden = false;
             progress.innerHTML = `<p class="export-images-progress-text">${esc(failed ? `${x.writing} ${x.skipped(failed)}` : x.writing)}</p>`;
         }
         return true;
+    },
+
+    /** The sentence on the images the export asked for that did not come ('' when all came). */
+    exportFailedImagesLine(): string {
+        return exportFailed > 0 ? strings.researchImages.export.skipped(exportFailed) : '';
     },
 
     /** Was the export loading images (the footer shows it)? Esc / Cancel stops it. */
@@ -1019,34 +1118,58 @@ export const researchImagesMethods = uiModule({
     },
 
     /**
-     * The research's images of an output's sources (the gift, 1220), by source id: those the app keeps, and with
-     * `load` while the research runs the rest loaded first, one by one over its bridge, kept in the app as
-     * "Load all from the research…" keeps them. A failed image stays out; an abort ends the load.
+     * The research's images of an output's sources (a gift, a book, saved pages), by source id: those the app keeps,
+     * and with `load` while the research runs the rest loaded first, one by one over its bridge, kept in the app as
+     * "Load all from the research…" keeps them (one there is no room for goes into the output only). A failed image
+     * stays out; an abort or the research no longer running ends the load.
      */
     async researchImagesForOutput(sources: readonly Source[], load: boolean, signal?: AbortSignal,
         tick?: (done: number, total: number) => void): Promise<Record<string, SourceExcerpt[]>> {
         const treeId = DataManager.getCurrentTreeId();
         if (!treeId) return {};
-        await primeResearchImages(treeId);
-        const env = this.researchImagesEnv();
-        if (load && env.mode === 'fetch' && env.treeId === treeId) {
-            const jobs = sources.flatMap(src => {
-                const ref = sourceRefOf(src);
-                return ref ? pendingClips(treeId, src, env.head).map(clip => ({ ref, clip })) : [];
-            });
-            let done = 0;
-            if (jobs.length) tick?.(0, jobs.length);
-            for (const job of jobs) {
-                if (signal?.aborted) break;
-                await loadResearchImage(treeId, env.base, env.head, job.ref, job.clip, signal);
-                tick?.(++done, jobs.length);
+        const release = holdResearchImages();
+        try {
+            await primeResearchImages(treeId);
+            const env = this.researchImagesEnv();
+            const loaded = new Map<string, StoredResearchImage[]>();
+            if (load && env.mode === 'fetch' && env.treeId === treeId) {
+                const jobs = sources.flatMap(src => {
+                    const ref = sourceRefOf(src);
+                    return ref ? pendingClips(treeId, src, env.head).map(clip => ({ id: src.id, ref, clip })) : [];
+                });
+                let done = 0;
+                if (jobs.length) tick?.(0, jobs.length);
+                for (const job of jobs) {
+                    if (signal?.aborted) break;
+                    const now = this.researchImagesEnv();
+                    if (now.mode !== 'fetch' || now.treeId !== treeId) break;
+                    const got = await loadResearchImage(treeId, now.base || env.base, now.head, job.ref, job.clip, signal, { unstored: true });
+                    if (typeof got === 'object' && 'key' in got) loaded.set(job.id, [...(loaded.get(job.id) ?? []), got]);
+                    tick?.(++done, jobs.length);
+                }
             }
+            const out: Record<string, SourceExcerpt[]> = {};
+            for (const src of sources) {
+                const stored = storedImagesOf(treeId, src);
+                const kept = new Set(stored.map(r => r.key));
+                const all = [...stored, ...(loaded.get(src.id) ?? []).filter(r => !kept.has(r.key))];
+                if (all.length) out[src.id] = all.map(r => r.excerpt);
+            }
+            return out;
+        } finally {
+            release();
         }
-        const out: Record<string, SourceExcerpt[]> = {};
-        for (const src of sources) {
-            const stored = storedImagesOf(treeId, src);
-            if (stored.length) out[src.id] = stored.map(r => r.excerpt);
-        }
-        return out;
+    },
+
+    /**
+     * The images of an output's sources only in the research now, as its dialog says them: the count and the
+     * sentence when the research cannot give them ('' while it can, or none is missing).
+     */
+    outputImagesMissing(sources: readonly Source[]): { count: number; canLoad: boolean; note: string } {
+        const env = this.researchImagesEnv();
+        const count = sources.reduce((n, src) => n + pendingClips(env.treeId, src, env.head).length, 0);
+        const canLoad = env.mode === 'fetch';
+        const o = strings.researchImages.output;
+        return { count, canLoad, note: !count || canLoad ? '' : env.mode === 'bridgeOff' ? o.off(count) : o.only(count) };
     },
 });

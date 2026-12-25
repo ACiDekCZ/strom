@@ -847,6 +847,12 @@ export const plPart2: Pick<StringsType, 'crop' | 'portrait' | 'importImages' | '
             removeKeep: 'Obrazy, które przyszły w pliku badania, zostają.',
             removeConfirm: 'Usuń',
         },
+        output: {
+            off: (n: number) => `Badanie nie działa: w wyniku brakuje ${n} ${plPl(n, 'obrazu źródła', 'obrazów źródeł', 'obrazów źródeł')}.`,
+            only: (n: number) => `${nPl(n, 'obraz źródła jest', 'obrazy źródeł są', 'obrazów źródeł jest')} tylko w badaniu i ${plPl(n, 'nie ma go', 'nie ma ich', 'nie ma ich')} w wyniku.`,
+            failed: (n: number) => `${nPl(n, 'obraz źródła nie wczytał się', 'obrazy źródeł nie wczytały się', 'obrazów źródeł nie wczytało się')} i ${plPl(n, 'nie ma go', 'nie ma ich', 'nie ma ich')} w wyniku.`,
+            loading: (done: number, total: number) => `Wczytywanie obrazów źródeł z badania: ${done} z ${total}`,
+        },
         export: {
             attachmentsOnly: 'Załączniki i dokumenty',
             legend: 'Obrazy źródeł',

@@ -176,11 +176,28 @@ function store(): ResearchImageBackend {
 /** Tree id → key → image: what is stored, read once per tree (sync for rendering). */
 const cache = new Map<string, Map<string, StoredResearchImage>>();
 const priming = new Map<string, Promise<void>>();
+/** The cached images by source, per tree: built when first asked for, dropped with any change of the cache. */
+const bySource = new Map<string, Map<string, StoredResearchImage[]>>();
+
+function sourceRows(treeId: string, sourceRef: string): StoredResearchImage[] {
+    let map = bySource.get(treeId);
+    if (!map) {
+        map = new Map();
+        for (const row of cache.get(treeId)?.values() ?? []) {
+            const rows = map.get(row.sourceRef);
+            if (rows) rows.push(row);
+            else map.set(row.sourceRef, [row]);
+        }
+        bySource.set(treeId, map);
+    }
+    return map.get(sourceRef) ?? [];
+}
 
 /** Replace the storage (tests); clears what is cached. */
 export function setResearchImageBackend(next: ResearchImageBackend | null): void {
     backend = next;
     cache.clear();
+    bySource.clear();
     priming.clear();
     holds = 0;
     lastFreed = null;
@@ -204,9 +221,11 @@ export function primeResearchImages(treeId: string): Promise<void> {
             const map = new Map<string, StoredResearchImage>();
             for (const row of rows) if (row?.key && row.excerpt?.dataUrl) map.set(row.key, row);
             cache.set(treeId, map);
+            bySource.delete(treeId);
         }).catch(err => {
             console.warn('Reading stored research images failed', err);
             cache.set(treeId, cache.get(treeId) ?? new Map());
+            bySource.delete(treeId);
         });
         priming.set(treeId, p);
     }
@@ -243,8 +262,8 @@ export function storedImagesOf(treeId: string | null | undefined, src: Source): 
     const inFile = fileClips(src);
     const order = src.heldClips ?? [];
     const rank = (clip: string): number => { const i = order.indexOf(clip); return i < 0 ? order.length : i; };
-    return treeRows(treeId)
-        .filter(r => r.sourceRef === ref && !inFile.has(r.clip))
+    return sourceRows(treeId, ref)
+        .filter(r => !inFile.has(r.clip))
         .sort((a, b) => rank(a.clip) - rank(b.clip) || a.loadedAt - b.loadedAt);
 }
 
@@ -275,6 +294,7 @@ export async function putResearchImage(image: StoredResearchImage): Promise<void
     await primeResearchImages(image.treeId);
     await store().put(image);
     cache.get(image.treeId)?.set(image.key, image);
+    bySource.delete(image.treeId);
     notify(image.treeId, image.sourceRef);
 }
 
@@ -284,6 +304,7 @@ export async function removeResearchImages(treeId: string, sourceRef?: string): 
     const rows = treeRows(treeId).filter(r => !sourceRef || r.sourceRef === sourceRef);
     await store().remove(rows.map(r => r.key));
     const map = cache.get(treeId);
+    bySource.delete(treeId);
     rows.forEach(r => map?.delete(r.key));
     if (rows.length) notify(treeId, sourceRef);
     return { n: rows.length, bytes: rows.reduce((sum, r) => sum + (r.excerpt.sizeBytes || 0), 0) };
@@ -317,6 +338,7 @@ export async function pruneDeliveredImages(treeId: string, data: StromData): Pro
     if (gone.length === 0) return 0;
     await store().remove(gone);
     const map = cache.get(treeId);
+    bySource.delete(treeId);
     gone.forEach(k => map?.delete(k));
     notify(treeId);
     return gone.length;
@@ -376,6 +398,7 @@ export async function touchResearchImages(treeId: string, sourceRef: string, now
         if (row.sourceRef !== sourceRef || now - (row.usedAt ?? 0) < 60_000) continue;
         const next = { ...row, usedAt: now };
         cache.get(treeId)?.set(next.key, next);
+        bySource.delete(treeId);
         await store().put(next).catch(() => undefined);
     }
 }
@@ -433,7 +456,10 @@ export async function freeResearchImages(opts: { needed?: number; now?: number }
     await store().remove(gone.map(r => r.key));
     const bytes = gone.reduce((n, r) => n + r.bytes, 0);
     lastFreed = { at: now, bytes: recent + bytes };
-    for (const r of gone) cache.get(r.treeId)?.delete(r.key);
+    for (const r of gone) {
+        cache.get(r.treeId)?.delete(r.key);
+        bySource.delete(r.treeId);
+    }
     for (const treeId of new Set(gone.map(r => r.treeId))) notify(treeId);
     return recent + bytes;
 }

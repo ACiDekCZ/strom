@@ -2778,6 +2778,12 @@ const stringsEN = {
             removeKeep: 'Images that came in the research file stay.',
             removeConfirm: 'Remove',
         },
+        output: {
+            off: (n: number) => `The research is not running: ${n} source ${n === 1 ? 'image is' : 'images are'} missing from the output.`,
+            only: (n: number) => `${n} source ${n === 1 ? 'image is' : 'images are'} only in the research and missing from the output.`,
+            failed: (n: number) => `${n} source ${n === 1 ? 'image' : 'images'} did not load and ${n === 1 ? 'is' : 'are'} missing from the output.`,
+            loading: (done: number, total: number) => `Loading source images from the research: ${done} of ${total}`,
+        },
         export: {
             attachmentsOnly: 'Attachments & documents',
             legend: 'Source images',
@@ -20159,6 +20165,12 @@ const stringsCZ: StringsType = {
             removeKeep: 'Obrazy, které přišly v souboru výzkumu, zůstanou.',
             removeConfirm: 'Odebrat',
         },
+        output: {
+            off: (n: number) => `Výzkum neběží: ${nCs(n, 'obraz pramene', 'obrazy pramenů', 'obrazů pramenů')} ve výstupu chybí.`,
+            only: (n: number) => `${nCs(n, 'obraz pramene', 'obrazy pramenů', 'obrazů pramenů')} ${plural('cs', n, 'je', 'jsou', 'je')} jen ve výzkumu a ve výstupu chybí.`,
+            failed: (n: number) => `${nCs(n, 'obraz pramene', 'obrazy pramenů', 'obrazů pramenů')} ${plural('cs', n, 'se nenačetl', 'se nenačetly', 'se nenačetlo')} a ve výstupu chybí.`,
+            loading: (done: number, total: number) => `Načítají se obrazy pramenů z výzkumu: ${done} ${zeCs(total)} ${total}`,
+        },
         export: {
             attachmentsOnly: 'Přílohy a dokumenty',
             legend: 'Obrazy pramenů',
@@ -37040,6 +37052,12 @@ const stringsDE: StringsType = {
             removeBody: (sources: number, images: number, size: string) => `${sources} ${sources === 1 ? 'Quelle' : 'Quellen'}, ${images} ${images === 1 ? 'Bild' : 'Bilder'}, ${size}. Die Bilder bleiben in der Forschung und lassen sich erneut laden.`,
             removeKeep: 'Bilder, die mit der Datei der Forschung kamen, bleiben.',
             removeConfirm: 'Entfernen',
+        },
+        output: {
+            off: (n: number) => `Die Forschung läuft nicht: ${n} ${n === 1 ? 'Quellenbild fehlt' : 'Quellenbilder fehlen'} in der Ausgabe.`,
+            only: (n: number) => `${n} ${n === 1 ? 'Quellenbild ist' : 'Quellenbilder sind'} nur in der Forschung und ${n === 1 ? 'fehlt' : 'fehlen'} in der Ausgabe.`,
+            failed: (n: number) => `${n} ${n === 1 ? 'Quellenbild wurde' : 'Quellenbilder wurden'} nicht geladen und ${n === 1 ? 'fehlt' : 'fehlen'} in der Ausgabe.`,
+            loading: (done: number, total: number) => `Quellenbilder werden aus der Forschung geladen: ${done} von ${total}`,
         },
         export: {
             attachmentsOnly: 'Anhänge und Dokumente',

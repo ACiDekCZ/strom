@@ -527,7 +527,7 @@ export const importExportMethods = uiModule({
         this.showExportPasswordDialog(async (password: string | null) => {
             await DataManager.exportFocusedJSON(ids, password, this.readExportPrivacyMode(), this.readExportContentOptions(), file, personId);
             return file;
-        }, false, { format: 'json', scopeIds: ids });
+        }, false, { format: 'json', treeId: DataManager.getCurrentTreeId() ?? undefined, scopeIds: ids });
     },
 
     /** The JSON backup of a list's people (the tree's data narrowed to them, spec 084 §12). */
@@ -538,7 +538,7 @@ export const importExportMethods = uiModule({
         this.showExportPasswordDialog(async (password: string | null) => {
             await DataManager.exportFocusedJSON(new Set(ids), password, this.readExportPrivacyMode(), this.readExportContentOptions(), file);
             return file;
-        }, false, { format: 'json', scopeIds: ids });
+        }, false, { format: 'json', treeId: DataManager.getCurrentTreeId() ?? undefined, scopeIds: ids });
     },
 
     /**
@@ -740,7 +740,7 @@ export const importExportMethods = uiModule({
         this.showExportPasswordDialog(async (password: string | null) => {
             const { AppExporter } = await import('../export.js');
             await AppExporter.exportApp(undefined, password, this.readExportPrivacyMode(), this.readExportContentOptions(), { viewMode: this.readExportViewMode() });
-        }, false, { format: 'html' });
+        }, false, { format: 'html', treeId: DataManager.getCurrentTreeId() ?? undefined });
     },
 
     /**
@@ -769,7 +769,7 @@ export const importExportMethods = uiModule({
             const visibleIds = TreeRenderer.getVisiblePersonIds();
             await DataManager.exportFocusedJSON(visibleIds, password, this.readExportPrivacyMode(), this.readExportContentOptions());
             return 'family-tree-focus.json';
-        }, false, { format: 'json', scopeIds: TreeRenderer.getVisiblePersonIds() });
+        }, false, { format: 'json', treeId: DataManager.getCurrentTreeId() ?? undefined, scopeIds: TreeRenderer.getVisiblePersonIds() });
     },
 
     /**

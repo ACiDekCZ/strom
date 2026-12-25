@@ -62,7 +62,7 @@ function fakeDialog() {
 }
 
 function dialogUi() {
-    return { ...encryptionUiMethods, ...exportGedcomMethods, exportContentSizes: null } as unknown as typeof encryptionUiMethods;
+    return { ...encryptionUiMethods, ...exportGedcomMethods, exportContentSizes: null, renderExportSourceImages: () => undefined } as unknown as typeof encryptionUiMethods;
 }
 
 describe('export dialog: protecting living people (spec 151 §2)', () => {

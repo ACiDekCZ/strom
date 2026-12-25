@@ -55,11 +55,11 @@ async function serveExcerpts(page: Page, b: FakeBridge): Promise<ExcerptBridge> 
     return ex;
 }
 
-async function setup(page: Page, opts: { features?: string[]; auto?: boolean } = {}): Promise<{ b: FakeBridge; ex: ExcerptBridge }> {
+async function setup(page: Page, opts: { features?: string[]; auto?: boolean; ged?: string } = {}): Promise<{ b: FakeBridge; ex: ExcerptBridge }> {
     await page.setViewportSize(DESKTOP);
-    const b = await fakeBridge(page, { features: opts.features ?? EXCERPT_FEATURES, treeGed: heldGed() });
+    const b = await fakeBridge(page, { features: opts.features ?? EXCERPT_FEATURES, treeGed: opts.ged ?? heldGed() });
     const ex = await serveExcerpts(page, b);
-    await openResearch(page, { ged: heldGed() });
+    await openResearch(page, { ged: opts.ged ?? heldGed() });
     if (opts.auto === false) {
         await page.evaluate(() => {
             const tm = window.Strom.TreeManager;
@@ -235,7 +235,8 @@ test.describe('source images from the research', () => {
             const pwd = page.locator('#export-password-modal');
             const images = pwd.locator('#export-source-images');
             await expect(images).toBeVisible();
-            await expect(images.locator('input[value="app"]')).toBeChecked();
+            // The complete export takes all of them while the research runs.
+            await expect(images.locator('input[value="all"]')).toBeChecked();
             await images.locator(`input[value="${choice}"]`).check();
             await chooseExportPrivacy(pwd, 'full');
             const [download] = await Promise.all([page.waitForEvent('download'), pwd.locator('#export-submit-btn').click()]);
@@ -247,6 +248,103 @@ test.describe('source images from the research', () => {
         const without = await exportJson('none');
         const s1none = Object.values(without.sources ?? without.data?.sources ?? {}).find((s: any) => s.refn === 'S0001') as any;
         expect(s1none.excerpts).toBeUndefined();
+        expect(s1none.imageHeld).toBeUndefined();
+    });
+
+    /** The JSON export's dialog of the open tree. */
+    const openExport = async (page: Page) => {
+        await page.evaluate(() => { window.Strom.UI.showExportDialog(); void window.Strom.UI.exportTargetTreeJSON(); });
+        const pwd = page.locator('#export-password-modal');
+        await expect(pwd.locator('#export-source-images')).toBeVisible();
+        return pwd;
+    };
+    const savedSources = async (page: Page, pwd: ReturnType<Page['locator']>): Promise<Record<string, any>> => {
+        const [download] = await Promise.all([page.waitForEvent('download'), pwd.locator('#export-submit-btn').click()]);
+        const json = JSON.parse(readFileSync(await download.path(), 'utf-8'));
+        return Object.fromEntries(Object.values(json.sources ?? json.data?.sources ?? {}).map((s: any) => [s.refn, s]));
+    };
+    const clips = (src: any): string[] => (src?.excerpts ?? []).map((e: any) => e.clip);
+
+    test('export: all images of the research load first by default; the tree stays without a change to send', async ({ page }) => {
+        const { ex } = await setup(page);
+        const before = await page.evaluate(() => JSON.stringify(window.Strom.DataManager.getData()));
+        const pwd = await openExport(page);
+        await expect(pwd.locator('#export-source-images input[value="all"]')).toBeChecked();
+        await expect(pwd.locator('.export-images-note')).toHaveCount(0);
+        const out = await savedSources(page, pwd);
+        expect(clips(out.S0001)).toEqual(['C0001', 'C0002']);
+        expect(clips(out.S0002)).toEqual(['C0003']);
+        expect(JSON.stringify(out)).not.toMatch(/imageHeld|heldClips/);
+        expect(ex.asks.sort()).toEqual(['S0001/C0001', 'S0001/C0002', 'S0002/C0003']);
+        expect(await page.evaluate(() => JSON.stringify(window.Strom.DataManager.getData()))).toBe(before);
+    });
+
+    test('export: the research not running: how many images stay out, those loaded before go in', async ({ page }) => {
+        const { b } = await setup(page);
+        await openSource(page, 'S0002');
+        await expect(viewer(page).locator('.viewer-excerpt.is-from-research')).toHaveCount(1);
+        await page.evaluate(() => window.Strom.UI.closeSourceViewer());
+        b.down = true;
+        await poll(page);
+        const pwd = await openExport(page);
+        await expect(pwd.locator('#export-source-images input[value="app"]')).toBeChecked();
+        await expect(pwd.locator('.export-images-note')).toHaveText('The research is not running: 2 source images are missing from the output.');
+        const out = await savedSources(page, pwd);
+        expect(clips(out.S0002)).toEqual(['C0003']);
+        expect(clips(out.S0001)).toEqual([]);
+        expect(out.S0001.imageHeld).toBeUndefined();
+    });
+
+    test('export: an image that did not load is counted once the file is made', async ({ page }) => {
+        const { ex } = await setup(page);
+        ex.refuse.set('C0002', { status: 500, body: { code: 'x' } });
+        const pwd = await openExport(page);
+        const out = await savedSources(page, pwd);
+        expect(clips(out.S0001)).toEqual(['C0001']);
+        await expect(page.locator('.toast', { hasText: '1 image did not load and is not in the file.' })).toBeVisible();
+    });
+
+    test('export: Stop while the images load: no file, the dialog stays', async ({ page }) => {
+        const { ex } = await setup(page);
+        let go = (): void => undefined;
+        ex.hold = new Promise(resolve => { go = resolve; });
+        const pwd = await openExport(page);
+        await pwd.locator('#export-submit-btn').click();
+        await pwd.locator('#export-images-stop').click();
+        go();
+        await expect(pwd.locator('.export-images-progress-text')).toContainText('The export was not created.');
+        await expect(pwd.locator('#export-submit-btn')).toBeVisible();
+    });
+
+    test('export: a source only of a living person left out: its image is not loaded', async ({ page }) => {
+        const ged = heldGed()
+            .replace('1 NAME Jan /Fíšek/', '1 NAME Jan /Fíšek/\n1 BIRT\n2 DATE 2001\n2 SOUR @S0002@')
+            .replace('1 NAME Josef /Fíšek/', '1 NAME Josef /Fíšek/\n1 BIRT\n2 DATE 1850\n2 SOUR @S0001@\n1 DEAT\n2 DATE 1910');
+        const { ex } = await setup(page, { ged });
+        const pwd = await openExport(page);
+        await chooseExportPrivacy(pwd, 'anonymous');
+        const out = await savedSources(page, pwd);
+        expect(clips(out.S0001)).toEqual(['C0001', 'C0002']);
+        expect(out.S0002).toBeUndefined();
+        expect(ex.asks).not.toContain('S0002/C0003');
+    });
+
+    test('space runs out: an opened source loads its images again after they gave way', async ({ page }) => {
+        const { ex } = await setup(page);
+        for (const ref of ['S0001', 'S0002']) {
+            await openSource(page, ref);
+            await expect(viewer(page).locator('.viewer-excerpt.is-from-research')).toHaveCount(ref === 'S0001' ? 2 : 1);
+            await page.evaluate(() => window.Strom.UI.closeSourceViewer());
+        }
+        // The browser nearly full: the next load gives space back, S0001 (opened before S0002) first.
+        await page.evaluate(() => {
+            navigator.storage.estimate = async () => ({ usage: 900, quota: 1000 });
+        });
+        const asked = ex.asks.length;
+        await page.evaluate(async () => { await (window.Strom.UI as any).researchImagesForOutput([], false); });
+        await openSource(page, 'S0001');
+        await expect.poll(() => ex.asks.slice(asked)).toEqual(['S0001/C0001', 'S0001/C0002']);
+        await expect(viewer(page).locator('.viewer-excerpt.is-from-research')).toHaveCount(2);
     });
 });
 

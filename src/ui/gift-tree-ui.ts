@@ -2418,6 +2418,7 @@ export const giftTreeMethods = uiModule({
         name.dataset.gk = 'done-file';
         file.append(ic, name, el('span', 'gift-done-size', size));
         box.appendChild(file);
+        if (r.missingImages.length) box.appendChild(el('p', 'gift-note gift-missing-images', strings.researchImages.export.skipped(r.missingImages.length)));
         const phone = isPhone();
         const acts = el('div', 'gift-done-acts');
         const openCover = button(phone ? 'link-button gift-open-cover' : 'secondary gift-open-cover', M.openCover,
@@ -2535,6 +2536,9 @@ export const giftTreeMethods = uiModule({
             box.appendChild(el('p', 'gift-lead gift-batch-fail', B.failedLine(failed.length, errorList(failed))));
             box.appendChild(rowsList(false));
         }
+        // One image missing in several packages counts once.
+        const missing = new Set(made.flatMap(row => row.missingImages ?? []));
+        if (missing.size) box.appendChild(el('p', 'gift-note gift-missing-images', strings.researchImages.export.skipped(missing.size)));
         box.appendChild(el('p', 'gift-note', info.folder ? B.doneFolderNote : B.doneNote));
         if (made.length) giftThanks(box, run);
     },

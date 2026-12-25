@@ -21,6 +21,7 @@ import { stripPhotos, dropDanglingPortraitSources } from './photo.js';
 import { allMedia, dropMediaPlaces, mediaSourceIds, placePartnershipId, placePersonId, pruneMedia } from './media.js';
 import { stripAttachments, stripExcerpts } from './attachments.js';
 import { extractSubtree } from './subtree.js';
+import { applyOutputImages } from './output-research-images.js';
 import { LAST_FOCUSED, oppositeGender } from './model-values.js';
 import { protectResearchRefs, type CutOutside } from './gift-research-trace.js';
 
@@ -88,6 +89,8 @@ export interface ContentOptions {
     sourceImages?: SourceImagesChoice;
     /** Excerpts loaded from the research, by source id: written as the sources' own (with `sourceImages` app / all). */
     researchExcerpts?: Record<string, SourceExcerpt[]>;
+    /** The file has no research: no source says its image is held there (B094). Missing: the marks stay. */
+    dropHeldImages?: boolean;
     /**
      * An output that leaves the tree (spec 145 T10, the HTML): the houses' locations shown (true; a house hidden by
      * hand still without) or left out (false), applyHouseLocations. Missing: the data's as they are (JSON, a backup).
@@ -120,7 +123,7 @@ export type ContentPreset = 'complete' | 'small' | 'skeleton';
  * - skeleton: structure and names only (all four off).
  */
 export const CONTENT_PRESETS: Record<ContentPreset | 'back', ContentOptions> = {
-    complete: { photos: true, attachments: true, notes: true, sources: true, sourceImages: 'app' },
+    complete: { photos: true, attachments: true, notes: true, sources: true, sourceImages: 'all' },
     small: { photos: false, attachments: false, notes: true, sources: true, sourceImages: 'none' },
     skeleton: { photos: false, attachments: false, notes: false, sources: false, sourceImages: 'none' },
     /**
@@ -140,7 +143,7 @@ export function matchContentPreset(opts: ContentOptions): ContentPreset | null {
         const p = CONTENT_PRESETS[name];
         // Source images: "complete" takes those in the app or all of them.
         const images = opts.sourceImages === undefined || opts.sourceImages === p.sourceImages
-            || (name === 'complete' && opts.sourceImages === 'all');
+            || (name === 'complete' && opts.sourceImages === 'app');
         if (p.photos === opts.photos && p.attachments === opts.attachments
             && p.notes === opts.notes && p.sources === opts.sources && images) return name;
     }
@@ -319,6 +322,7 @@ export function applyContentOptions(data: StromData, content: boolean | ContentO
             }
         }
     } else if (!opts.attachments) out = stripAttachments(out);
+    if (opts.dropHeldImages) applyOutputImages(out);
     if (!opts.notes) out = stripNotes(out);
     if (!opts.sources) out = stripSources(out);
     // The merge history keeps the values a merge changed (notes, sources among them): not without them.
