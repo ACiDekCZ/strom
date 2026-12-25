@@ -25,6 +25,15 @@ describe('the sentence made of the facts (spec 056 §5)', () => {
         expect(factSentence({ ...kesmar, story: 'Příběh.' }, 'cs')).toBe('');
     });
 
+    it('a name of initials ends its sentence with one full stop (1225 N5)', () => {
+        const initials: Stop = { ...kesmar, partner: { ...kesmar.partner!, name: 'Z. Ž.', allChildren: false } };
+        for (const lang of ['cs', 'en', 'de', 'pl'] as const) {
+            expect(factSentence(initials, lang)).toContain('Z. Ž.');
+            expect(factSentence(initials, lang)).not.toContain('..');
+        }
+        expect(factSentence(initials, 'cs')).toBe('Kovář. Manželka: Z. Ž. Měl 5 dětí. Dožil se 62 let.');
+    });
+
     it('a child who died before the first birthday', () => {
         expect(factSentence({ sex: 'f', ageAtDeath: { years: 0, approx: false } }, 'cs')).toBe('Zemřela v prvním roce života.');
     });

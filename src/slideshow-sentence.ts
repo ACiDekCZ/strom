@@ -23,5 +23,6 @@ export function factSentence(stop: Pick<PersonStop, 'sex' | 'occupation' | 'part
         if (children) out.push(s.children(children, sex));
     }
     if (stop.ageAtDeath) out.push(s.lived(stop.ageAtDeath.years, sex, stop.ageAtDeath.approx));
-    return out.join(' ');
+    // A name or a job that ends with a full stop ("Z. Ž.") ends its sentence with the same one.
+    return out.join(' ').replace(/(?<!\.)\.\.(?!\.)/g, '.');
 }
