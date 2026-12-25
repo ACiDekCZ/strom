@@ -175,6 +175,7 @@ test.describe('a conflict decided in its row of Awaiting action', () => {
         decide.replies.push({ status: 404, body: { code: 'conflict.none', error: 'No such conflict.' } });
         await pick(rowIn(page, 'X0014'), 'X0014', 'user').click();
         await expect(rowIn(page, 'X0014')).toHaveCount(0);
+        await expect(page.locator('.toast').filter({ hasText: 'It was decided elsewhere or no longer waits.' })).toBeVisible();
         await expect(rowIn(page, 'X0009')).toBeVisible();
     });
 

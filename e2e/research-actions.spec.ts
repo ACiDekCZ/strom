@@ -289,13 +289,11 @@ test.describe('live research: Awaiting action', () => {
         await expect(panel.locator('.live-waiting .live-time').first()).toHaveText(/just now|min/);
         await expect(panel).toContainText('Answer in the research.');
         const answers = panel.locator('.live-waiting-answer');
-        await expect(answers).toHaveCount(2);
-        await answers.nth(0).click();
-        await answers.nth(1).click();
+        // An item without a task id the research accepts has no button: it would open only the research's menu (B091).
+        await expect(answers).toHaveCount(1);
+        await answers.click();
         expect(await launched(page)).toEqual([
             `strom-research://task?tree=${UUID}&task=T0007`,
-            // No task id the research accepts: the research itself.
-            `strom-research://open?tree=${UUID}`,
         ]);
 
         // Collapsed panel; the menu count and dot; the menu opens it again.

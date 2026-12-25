@@ -335,7 +335,7 @@ test.describe('the overview window\'s states', () => {
 
     test('state 3: the bridge stops: what the tree holds, Awaiting action as said with its answers greyed, "not running · Turn on" done by the main window', async ({ page }) => {
         await openResearch(page, { ged: researchGed() });
-        const bridge = await fakeBridge(page, { accepts: ACCEPTS, links: ['send', 'open', 'live', 'app', 'setup', 'chat'], waiting: WAITING });
+        const bridge = await fakeBridge(page, { accepts: ACCEPTS, links: ['send', 'open', 'live', 'app', 'setup', 'chat', 'task'], waiting: WAITING });
         await poll(page);
         const popup = await openFromMenu(page);
         const ov = popup.locator('#research-overview');

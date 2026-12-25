@@ -1597,9 +1597,6 @@ export const conflictDecideMethods = uiModule({
             const decision = state.resolution || (state.take ? said(state.take === 'user' ? values.user : values.research) : '');
             this.showToast(k.alreadyDecided(decision), 6000);
             if (state.take === 'research') await this.researchConflictTaken(personId, c, values);
-        } else if (state?.kind === 'gone' && !this.researchConflictCardInSight(id)) {
-            // Asked from its row, which goes: said why.
-            this.showToast(strings.live.missingAsk.gone, 6000);
         } else if (state?.kind === 'error' && !this.researchConflictCardInSight(id)) {
             this.showToast(state.error === 'noEdit' ? k.noEdit : k.errToast, 6000,
                 { action: { label: k.show, run: () => this.showPersonResearchDialog(personId, { conflict: id }) } });

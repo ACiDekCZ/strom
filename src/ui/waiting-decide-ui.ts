@@ -163,8 +163,14 @@ export const waitingDecideMethods = {
         if (this.researchDecideMode('conflict') === 'pair') {
             if (!await this.researchPairHereDialog() || DataManager.getCurrentTreeId() !== treeId) return;
         }
-        if (at) await this.decideResearchConflict(at.personId, id, take);
-        else await this.decideConflictUnseen(w, id, take);
+        if (!at) {
+            await this.decideConflictUnseen(w, id, take);
+            return;
+        }
+        await this.decideResearchConflict(at.personId, id, take);
+        // Its row goes without a decision: said why (a card or the edit form's panel says nothing more).
+        const after = this.researchConflictCardState(id);
+        if (after?.kind === 'gone') this.showToast(this.waitingConflictSaid(after), 6000);
     },
 
     /** A conflict whose version is not in the tree yet (nothing here to compare with): written, then its version loaded. */
