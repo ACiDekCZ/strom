@@ -72,6 +72,7 @@ import { giftFileHasHousePictures, giftFileHousePicture, giftFileHouseResearch }
 import { houseViewerPictureCame } from './house-viewer-list.js';
 import { canListItems } from './item-list-add.js';
 import { houseListsInSheet, openHouseListFlyout, openHouseListSheet } from './house-list-ui.js';
+import { houseAlertSymsHtml, openHouseAlertPanel } from './house-alert-ui.js';
 import { closeHeadMenu } from './table-view/table-headmenu.js';
 
 export const HOUSE_PAGE_ID = 'house-page-modal';
@@ -460,6 +461,7 @@ export const housePageMethods = uiModule({
             lang, now: new Date(), research: !!b, state: row?.state ?? null, layers, look: !!b && houseFeature(b.features, 'house.look'),
             ...(galleryLink ? { galleryLinkHtml: galleryLink } : {}),
             app: {
+                alertSymsHtml: houseAlertSymsHtml(house.id),
                 stateHtml, materialActionsHtml: materialActions, lookAttachHtml: lookAttach, materialsLinkHtml: materialsLink, canEdit,
                 canConfirm: canEdit && !!b && houseFeature(b.features, 'house.confirm'),
                 storyApproveHtml: storyApprove, storyCompareHtml: storyCompare,
@@ -699,6 +701,8 @@ export const housePageMethods = uiModule({
         const menu = overlay.querySelector<HTMLElement>('.pp-menu');
         if (menu && !menu.hidden && !target.closest('.pp-menu') && !target.closest('.pp-more')) this.closeHousePageMenu(false);
 
+        const syms = target.closest<HTMLElement>('[data-house-alert]');
+        if (syms) { openHouseAlertPanel(this, syms); return; }
         // The header.
         if (target.closest('.pp-close')) { this.closeHousePage(); return; }
         if (target.closest('.hp-back')) { this.housePageBack(house); return; }

@@ -31,7 +31,7 @@ import {
 } from './table-research.js';
 import { isPeopleList } from '../../list-kinds.js';
 import { addedTime } from '../../person-lists-data.js';
-import { alertColumnText, alertIndex, type AlertMark } from '../../person-list-alerts.js';
+import { alertColumnText, alertIndex, houseAlertIndex, type AlertMark } from '../../person-list-alerts.js';
 import { houseCell, houseNumberCell, type TableHouse } from './table-houses.js';
 import { hasHousePortrait, type TreeHouse } from '../../houses.js';
 import { housePointState } from '../../house-bridge.js';
@@ -264,6 +264,16 @@ function tableAlerts(ctx: TableContext, id: string): readonly AlertMark[] {
     if (!ctx.data?.personLists?.some(l => l.alert?.on && isPeopleList(l))) return [];
     const browse = typeof document !== 'undefined' && !!document.body?.classList.contains('browse-mode');
     return alertIndex(ctx.lineage().index, { mode: browse ? 'browse' : 'edit', where: 'table' }).get(id as PersonId) ?? [];
+}
+
+/** The lists of houses that highlight a house (spec 191 §6), read once for the model. */
+const houseMarks = new WeakMap<TableContext, ReadonlyMap<string, readonly AlertMark[]>>();
+function markedNumberCell(ctx: TableContext, house: TreeHouse): CellValue {
+    const cell = houseNumberCell(house, ctx.houses().rank(house.id));
+    let index = houseMarks.get(ctx);
+    if (!index) houseMarks.set(ctx, index = houseAlertIndex(ctx.data, [], ctx.houses().all()));
+    const alerts = index.get(house.id);
+    return alerts ? { ...cell, alerts } : cell;
 }
 
 /** The Highlights column (§10): "{name}: {person note}; …" for the export, sorted by the count of lists, then the name. */
@@ -1174,7 +1184,7 @@ function housePeriodCell(h: TreeHouse): CellValue {
 
 export const HOUSE_COLUMNS: readonly ColumnDef[] = cols('houses', [
     { id: 'hTown', group: 'house', label: 'hTown', width: 180, get: (_c, r) => textCell(asHouse(r).ref.town) },
-    { id: 'hNum', group: 'house', label: 'hNum', width: 130, get: (c, r) => houseNumberCell(asHouse(r), c.houses().rank(r.id)) },
+    { id: 'hNum', group: 'house', label: 'hNum', width: 130, get: (c, r) => markedNumberCell(c, asHouse(r)) },
     { id: 'hName', group: 'house', label: 'hName', width: 180, get: (_c, r) => textCell(asHouse(r).name) },
     { id: 'hPoint', group: 'house', label: 'hPoint', width: 170, computed: true, get: (c, r) => housePointCell(c, asHouse(r)) },
     { id: 'hLook', group: 'house', label: 'hLook', width: 90, computed: true, get: (c, r) => yesNo(c.houseInfo?.look(asHouse(r)) ?? hasHousePortrait(c.data.houses?.[asHouse(r).id])) },

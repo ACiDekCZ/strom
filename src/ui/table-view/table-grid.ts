@@ -36,7 +36,7 @@
  * passes the filter stays dimmed with a note (`stale`).
  */
 
-import { alertCellSymsHtml, alertSymbolHtml, type AlertMark } from '../../person-list-alerts.js';
+import { alertCellSymsHtml, alertHouseSymsHtml, alertSymbolHtml, type AlertMark } from '../../person-list-alerts.js';
 import { strings } from '../../strings.js';
 import { cellPlainText, checksOffered, columnLabel, groupLabel, type ColumnDef, type SortSpec } from './table-columns.js';
 import { rowKey, type CellName, type CellSeverity, type CellValue, type ResearchCellDetail, type ResearchSignal, type RowType, type TableModel, type TableRow } from './table-model.js';
@@ -260,6 +260,8 @@ export interface GridHandlers {
     onHouse?(houseId: string): void;
     /** The symbols of a highlight after a name (spec 189 §10): its panel. */
     onAlert?(personId: string, anchor: HTMLElement): void;
+    /** The symbols after a house's number (spec 191 §6). */
+    onHouseAlert?(houseId: string): void;
     /** A shared event's ages (spec 085 §4, 4a): their bubble. */
     onSharedAges?(line: GridLine, anchor: HTMLElement): void;
     /** The row's menu (§10.1): a right click, Shift+F10, the menu key; the cell it is for (T54 F4). */
@@ -436,6 +438,8 @@ function cellValueHtml(value: CellValue, col: ColumnDef, hit = '', links = false
     let html = cellValueCore(value, col, hit, links);
     // The symbols of the lists that highlight the person, after the name (spec 189 §10).
     if (value.alerts?.length && value.personId && !value.na) html += alertCellSymsHtml(value.personId, value.alerts);
+    // A house's, after its number (spec 191 §6).
+    else if (value.alerts?.length && value.house) html += alertHouseSymsHtml(value.house.id, value.alerts, false);
     return value.moreSources?.length && !value.na ? html + moreCitesHtml(value.moreSources.length) : html;
 }
 
@@ -863,6 +867,12 @@ export class TableGrid {
                     this.handlers.onAlert(ua.dataset.personId!, ua);
                     return;
                 }
+                const houseUa = t.closest<HTMLElement>('[data-house-alert]');
+                if (houseUa && line.kind === 'row' && this.handlers.onHouseAlert) {
+                    this.select(line);
+                    this.handlers.onHouseAlert(houseUa.dataset.houseAlert!);
+                    return;
+                }
                 // A house (spec 030 §15): a plain click (or Enter) opens its page; Shift / Ctrl / Cmd / Alt stay the cell's.
                 const house = t.closest<HTMLElement>('.tv-house[data-house]');
                 if (house && line.kind === 'row' && this.handlers.onHouse && e.button === 0 && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -930,7 +940,7 @@ export class TableGrid {
                 const t = e.target as Element;
                 if (performance.now() - this.jumpedAt < JUMP_DOUBLE_MS) return;
                 // A person's link (spec 103 K3.3) is a part of its cell: a double click edits as on the rest of it.
-                if (t.closest('.tv-toggle, .tv-unions-pill, .tv-act, .tv-more-btn, .tv-nm:not(.tv-nm--jump), .tv-link, .tv-cites-more, .tv-conf, .tv-ages, .tv-house, .tv-thumb')) return;
+                if (t.closest('.tv-toggle, .tv-unions-pill, .tv-act, .tv-more-btn, .tv-nm:not(.tv-nm--jump), .tv-link, .tv-cites-more, .tv-conf, .tv-ages, .tv-house, .tv-thumb, .ua-cellsyms[data-house-alert]')) return;
                 const line = this.lineOf(t);
                 if (!line || line.kind === 'more') return;
                 // A cell edited in place (T54 F8) opens its editor; any other cell edits the row.
@@ -1108,7 +1118,7 @@ export class TableGrid {
      * Enter on its cell jumps.
      */
     private syncNameTabs(): void {
-        for (const b of this.el.querySelectorAll<HTMLElement>('.tv-body :is(.tv-nm[data-ni], .tv-link, .tv-cites-more, .tv-conf, .tv-ages, .tv-house)')) {
+        for (const b of this.el.querySelectorAll<HTMLElement>('.tv-body :is(.tv-nm[data-ni], .tv-link, .tv-cites-more, .tv-conf, .tv-ages, .tv-house, .ua-cellsyms[data-house-alert])')) {
             b.tabIndex = !b.classList.contains('tv-nm--jump') && b.closest('[aria-colindex]')?.getAttribute('tabindex') === '0' ? 0 : -1;
         }
     }
@@ -2287,7 +2297,7 @@ export class TableGrid {
         }
         if (e.altKey) return;
         // A name in a cell (§14.1) is a button: Enter and Space are its own.
-        if ((e.key === 'Enter' || e.key === ' ') && (e.target as Element).closest?.('.tv-nm, .tv-link, .tv-cites-more, .tv-conf, .tv-ages, .tv-house')) return;
+        if ((e.key === 'Enter' || e.key === ' ') && (e.target as Element).closest?.('.tv-nm, .tv-link, .tv-cites-more, .tv-conf, .tv-ages, .tv-house, .ua-cellsyms[data-house-alert]')) return;
         const at = this.activeLineIndex();
         const drawn = lines[at];
         const col = Math.min(this.activeCol, input.columns.length - 1);

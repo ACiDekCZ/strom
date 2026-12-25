@@ -70,6 +70,26 @@ function marksOf(pid: PersonId, where: AlertCtx['where']): readonly AlertMark[] 
     return alertIndex(DataManager.getLineageIndex(), alertCtx(where)).get(pid) ?? [];
 }
 
+/** The panel's tabs: the lists that highlight the same person or house ('' for one). */
+export function alertPanelTabsHtml(marks: readonly AlertMark[], current: string): string {
+    if (marks.length < 2) return '';
+    const symOnly = marks.length >= 3;
+    return `<div class="ua-p-tabs" role="tablist" aria-label="${esc(strings.lists.alert.head)}">` + marks.map(m =>
+        `<button type="button" class="sel-tab${symOnly ? ' ua-tab-sym' : ''}" role="tab" aria-selected="${m.listId === current}" data-ua="tab" data-list="${esc(m.listId)}"`
+        + `${symOnly ? ` title="${esc(m.name)}" aria-label="${esc(m.name)}"` : ''}>${alertSymbolHtml(m.symbol)}`
+        + `${symOnly ? '' : `<span class="ua-p-tab-t">${esc(m.name)}</span>`}</button>`).join('') + '</div>';
+}
+
+/** The panel's head: the list's symbol and name, ‹ i of n › through its people or houses. */
+export function alertPanelHeadHtml(mark: AlertMark, i: number, n: number, prev: string, next: string): string {
+    const nav = n > 1
+        ? `<span class="ua-p-nav"><button type="button" data-ua="prev" aria-label="${esc(prev)}" aria-disabled="${i <= 0}">‹</button>`
+            + `<span class="ua-p-pos">${esc(strings.lists.alert.pos(i + 1, n))}</span>`
+            + `<button type="button" data-ua="next" aria-label="${esc(next)}" aria-disabled="${i < 0 || i >= n - 1}">›</button></span>`
+        : '';
+    return `<div class="ua-p-head"><span class="ua-p-title">${alertSymbolHtml(mark.symbol)}<span class="ua-p-title-t" title="${esc(mark.name)}">${esc(mark.name)}</span></span>${nav}</div>`;
+}
+
 /** The panel's markup: tabs of the lists, the list with ‹ ›, its note, the person, the actions. */
 function panelHtml(st: PanelState, marks: readonly AlertMark[]): string {
     const a = strings.lists.alert;
@@ -81,21 +101,8 @@ function panelHtml(st: PanelState, marks: readonly AlertMark[]): string {
     const ro = browse || DataManager.listsReadOnly();
     const people = alertListPeople(DataManager.getLineageIndex(), list);
     const i = people.indexOf(st.pid);
-    const tabs = marks.length > 1
-        ? `<div class="ua-p-tabs" role="tablist" aria-label="${esc(a.head)}">` + marks.map(m => {
-            const on = m.listId === mark.listId;
-            const symOnly = marks.length >= 3;
-            return `<button type="button" class="sel-tab${symOnly ? ' ua-tab-sym' : ''}" role="tab" aria-selected="${on}" data-ua="tab" data-list="${esc(m.listId)}"`
-                + `${symOnly ? ` title="${esc(m.name)}" aria-label="${esc(m.name)}"` : ''}>${alertSymbolHtml(m.symbol)}`
-                + `${symOnly ? '' : `<span class="ua-p-tab-t">${esc(m.name)}</span>`}</button>`;
-        }).join('') + '</div>'
-        : '';
-    const nav = people.length > 1
-        ? `<span class="ua-p-nav"><button type="button" data-ua="prev" aria-label="${esc(a.prev)}" aria-disabled="${i <= 0}">‹</button>`
-            + `<span class="ua-p-pos">${esc(a.pos(i + 1, people.length))}</span>`
-            + `<button type="button" data-ua="next" aria-label="${esc(a.next)}" aria-disabled="${i < 0 || i >= people.length - 1}">›</button></span>`
-        : '';
-    const head = `<div class="ua-p-head"><span class="ua-p-title">${alertSymbolHtml(mark.symbol)}<span class="ua-p-title-t" title="${esc(mark.name)}">${esc(mark.name)}</span></span>${nav}</div>`;
+    const tabs = alertPanelTabsHtml(marks, mark.listId);
+    const head = alertPanelHeadHtml(mark, i, people.length, a.prev, a.next);
     const lnote = mark.note ? `<div class="ua-p-lnote">${esc(mark.note)}</div>` : '';
     const years = cardYears(p, false, 'signs');
     const pn = mark.personNote ?? '';
@@ -314,7 +321,7 @@ export function recommendTourOf(t: HTMLElement, b: RecommendBlock): { scope: Ale
     return go?.dataset.list ? { scope: go.dataset.list } : null;
 }
 
-const isSheetView = (): boolean => isMobile() || (typeof window.matchMedia === 'function' && window.matchMedia(MQ_PHONE_LANDSCAPE).matches);
+export const isSheetView = (): boolean => isMobile() || (typeof window.matchMedia === 'function' && window.matchMedia(MQ_PHONE_LANDSCAPE).matches);
 
 /** The fixed lists that highlight, the most recently changed first. */
 function highlightLists(): PersonList[] {

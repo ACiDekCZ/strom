@@ -43219,6 +43219,15 @@
         /* §10 the Table */
         .ua-cellsyms { display: inline-flex; align-items: center; gap: 2px; margin-left: 6px; vertical-align: 1px; font: 600 10px/1 var(--font-sans); color: var(--text-light); cursor: pointer; }
         .ua-cellsyms .ua-sym { font-size: 12px; }
+        /* Spec 191 §6: a house's, a button of its own (Houses, the gallery, its page, the Table). */
+        button.ua-cellsyms, .modal button.ua-cellsyms { position: relative; flex: none; width: auto; height: auto; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: var(--r-sm); background: none; box-shadow: none; }
+        button.ua-cellsyms:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+        .house-no-n > button.ua-cellsyms, .pp-gal-sub > button.ua-cellsyms, .hp-name-syms > button.ua-cellsyms { margin-left: 0; }
+        .hp-name-syms { display: inline-flex; margin-left: 6px; vertical-align: middle; }
+        .hp-name-syms .ua-cellsyms { font-size: 12px; gap: 3px; }
+        .hp-name-syms .ua-cellsyms .ua-sym { font-size: 18px; }
+        .hp-name-syms .ua-cellsyms .ua-sym.is-text { font-size: 12px; height: 18px; }
+        @media (pointer: coarse) { button.ua-cellsyms::after { content: ''; position: absolute; inset: 50% auto auto 50%; width: max(100%, 44px); height: 44px; transform: translate(-50%, -50%); } }
         .ua-cellsyms .ua-sym.is-text { font-size: 9px; height: 13px; }
         .ua-col { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12.5px; }
         .ua-col .ua-sym { font-size: 13px; }

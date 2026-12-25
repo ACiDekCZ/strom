@@ -244,6 +244,14 @@ export function alertCellSymsHtml(id: string, marks: readonly AlertMark[]): stri
     return `<span class="ua-cellsyms" role="img" data-person-id="${esc(id)}" aria-label="${esc(strings.lists.alert.aria(alertNames(marks)))}">${syms}${more}</span>`;
 }
 
+/** The same after a house's number (spec 191 §6), a button that opens the panel; `tab` false: the Table's cell, reached by its keys. */
+export function alertHouseSymsHtml(id: HouseId, marks: readonly AlertMark[], tab = true): string {
+    if (marks.length === 0) return '';
+    const syms = marks.slice(0, 2).map(m => alertSymbolHtml(m.symbol)).join('');
+    const more = marks.length > 2 ? `<span class="ua-more">+${marks.length - 2}</span>` : '';
+    return `<button type="button" class="ua-cellsyms" data-house-alert="${esc(id)}"${tab ? '' : ' tabindex="-1"'} aria-haspopup="dialog" aria-label="${esc(strings.lists.alert.aria(alertNames(marks)))}">${syms}${more}</button>`;
+}
+
 /** The Table column's text: "{name}: {person note}; …" (CSV and the cell). */
 export function alertColumnText(marks: readonly AlertMark[]): string {
     return marks.map(m => (m.personNote ? `${m.name}: ${m.personNote.replace(/\s+/g, ' ')}` : m.name)).join('; ');

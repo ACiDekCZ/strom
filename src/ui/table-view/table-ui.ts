@@ -61,6 +61,7 @@ import { fanZoomModifier } from '../../fan-zoom.js';
 import { hasHousePortrait, houseTitle, type TreeHouse } from '../../houses.js';
 import { canListItems, itemListMenuEntries, itemListSheetPage } from '../item-list-add.js';
 import { housesAsk } from '../house-list-ui.js';
+import { openHouseAlertPanel } from '../house-alert-ui.js';
 import { houseLookLamp } from '../../house-bridge.js';
 import { houseStateText } from '../house-state-ui.js';
 import { createBar, createStatus, createWindowButton, fitBarRow, updateAgentNote, updateBar, updateNav, updateResearchStatus, updateScope, updateSelectionStatus, updateStatus } from './table-bar.js';
@@ -1100,6 +1101,10 @@ export const tableMethods = uiModule({
                 onHouse: (id) => this.openHouse(id),
                 // The row chosen draws the grid again: the panel at the symbols drawn then (found by the person).
                 onAlert: (id) => requestAnimationFrame(() => this.openAlertPanel(id as PersonId, null, undefined, { where: 'table' })),
+                onHouseAlert: (id) => requestAnimationFrame(() => {
+                    const at = document.querySelector<HTMLElement>(`.tv-body .ua-cellsyms[data-house-alert="${CSS.escape(id)}"]`);
+                    if (at) openHouseAlertPanel(this, at);
+                }),
                 onSharedAges: (line, anchor) => { if (line.kind !== 'more' && line.row.kind === 'event') this.showTableSharedAges(line.row, anchor); },
                 onRowMenu: (line, anchor, cell) => this.showTableRowMenu(line, anchor, cell),
                 onIssue: (line, col, cell) => this.showTableFinding(line, col, cell),

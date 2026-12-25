@@ -14,6 +14,7 @@ import { TreeManager } from '../tree-manager.js';
 import type { HouseId } from '../types.js';
 import { canListItems } from './item-list-add.js';
 import { houseListItems } from './house-list-ui.js';
+import { houseAlertSymsHtml, openHouseAlertPanel } from './house-alert-ui.js';
 import { collectHouses, houseTitle, treeHasPrivatePictures, type TreeHouse } from '../houses.js';
 import { dataUrlImageSize } from '../photo.js';
 import { galleryFileCount, galleryFileModel, galleryItemOf, galleryModel, galleryZoomSource, type GalleryItem, type GalleryModel } from '../houses-gallery.js';
@@ -234,7 +235,7 @@ export const housesGalleryMethods = uiModule({
         const family = familyOf && byId ? (id: HouseId): number => { const h = byId.get(id); return h ? familyOf(h) : 0; } : undefined;
         const article = galleryArticleHtml(model, {
             lang, mode: 'app', name, ...(gal.town ? { town: true } : {}),
-            more: canListItems(), missing: { walk: editable }, selected: gal.selected, emptyHtml, ...(family ? { family } : {}),
+            more: canListItems(), syms: houseAlertSymsHtml, missing: { walk: editable }, selected: gal.selected, emptyHtml, ...(family ? { family } : {}),
         });
         const tocItems = !gal.town && model.towns.length >= 3 ? galleryTocItems(model) : [];
         const toc = tocItems.length
@@ -375,6 +376,8 @@ export const housesGalleryMethods = uiModule({
         }
         const more = target.closest<HTMLElement>('.hg-more[data-house]');
         if (more) { this.openHousesGalleryTileMenu(more); return; }
+        const syms = target.closest<HTMLElement>('[data-house-alert]');
+        if (syms) { openHouseAlertPanel(this, syms); return; }
         const walk = target.closest<HTMLButtonElement>('.hg-walk');
         if (walk) { void this.housesGalleryWalk(walk.dataset.town ?? '', walk); return; }
         if (target.closest('.hg-open-list')) { this.housesGalleryOpenList(); return; }

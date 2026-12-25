@@ -60,6 +60,7 @@ import { helpMark } from './help-mark.js';
 import { isMobile } from '../breakpoints.js';
 import { closeHeadMenu, type HeadMenuEnd } from './table-view/table-headmenu.js';
 import { houseListItems } from './house-list-ui.js';
+import { houseAlertSymsHtml, openHouseAlertPanel } from './house-alert-ui.js';
 import { giftFileHouseResearch } from '../gift-file-research.js';
 
 /** The background queue of the houses' automatic portraits (spec 145 T14 §3) and the pictures that did not come. */
@@ -669,6 +670,8 @@ export const housesMethods = uiModule({
             this.redrawHouseRow(id);
             return;
         }
+        const syms = t.closest<HTMLElement>('[data-house-alert]');
+        if (syms) { openHouseAlertPanel(this, syms); return; }
         const rowEl = t.closest<HTMLElement>('.house-row');
         const house = rowEl ? state.byId.get(rowEl.dataset.house ?? '') : undefined;
         if (!rowEl || !house) return;
@@ -955,7 +958,9 @@ export const housesMethods = uiModule({
         const look = this.houseLookImageHtml(h);
         const pic = state.pics ? this.housePicHtml(h) : '';
         const num = `<b>${this.escapeHtml(houseLabel(h.text))}</b>`;
-        const no = `<span class="house-no">${look ? `<span class="house-no-n">${num}${look}</span>` : num}${was}${name}</span>`;
+        // The symbols of the lists that highlight the house (spec 191 §6).
+        const marks = houseAlertSymsHtml(h.id);
+        const no = `<span class="house-no">${look || marks ? `<span class="house-no-n">${num}${look}${marks}</span>` : num}${was}${name}</span>`;
         // ⋯ on every row, a house below the threshold too (its page first; any house of the tree may be asked for, Milan 27 Nov 2026).
         const menu = `<button type="button" class="house-more-btn" aria-haspopup="menu" aria-label="${this.escapeHtml(s.rowMenu(houseTitle(h)))}">⋯</button>`;
         if (simple) {

@@ -64,6 +64,8 @@ export type ScreenshotOs = 'mac' | 'win' | 'other' | 'touch';
 
 /** What the window adds to the page in the app (none in the file). */
 export interface HousePageApp {
+    /** The symbols of the lists that highlight the house (spec 191 §6), after its heading; '' none. */
+    alertSymsHtml?: string;
     /** The research's state of the house with its action (§2), drawn by the window; '' none. */
     stateHtml?: string;
     /** The materials' actions (Attach material…, Take over research from a file…), drawn by the window; '' none. */
@@ -622,8 +624,9 @@ function heroHtml(c: Ctx): string {
     const byHand = hidden?.locationBy === 'manual' ? 'manual' : null;
     const outLine = hidden && (hidden.events || byHand)
         ? `<p class="hp-out">${esc(c.H.hiddenSummary(hidden.events, byHand))}</p>` : '';
+    const syms = c.app ? c.opts.app?.alertSymsHtml ?? '' : '';
     const main = `<p class="pp-kicker">${esc(P.kicker)}</p>`
-        + `<h1 class="pp-name">${esc(houseTitle(house))}</h1>${nameLine}`
+        + `<h1 class="pp-name">${esc(houseTitle(house))}${syms ? `<span class="hp-name-syms">${syms}</span>` : ''}</h1>${nameLine}`
         + `<dl class="pp-facts">${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}</dl>${outLine}${privatePortraitLinkHtml(c)}`
         + houseStreetHtml(c);
     const portrait = housePortraitHtml(c);

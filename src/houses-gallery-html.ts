@@ -47,6 +47,8 @@ export interface GalleryHtmlOptions {
     selected?: HouseId | null;
     /** The app: a ⋯ on every tile (spec 191 §3), where something can be done with the house from it. */
     more?: boolean;
+    /** The app: the symbols of the lists that highlight a house (spec 191 §6), under its name; '' none. */
+    syms?: (id: HouseId) => string;
     /** The app: what an empty gallery shows under its hero (§9). */
     emptyHtml?: string;
     /** A family pages' file: a picture as the set's image (its registry), none: an `<img>` with its address. */
@@ -72,7 +74,8 @@ function captionHtml(it: GalleryItem, o: GalleryHtmlOptions): string {
     const fam = o.mode === 'app' && o.family ? o.family(it.id) : 0;
     const tags = (it.view === 'map' ? `<span class="house-tag">${esc(G.portrait.mapView)}</span>` : '')
         + (fam > 0 ? `<span class="house-tag house-tag--family" title="${esc(G.page.familySummary(fam))}">${esc(G.familyTag(fam))}</span>` : '');
-    const sub = tags ? `<span class="pp-gal-sub">${tags}</span>` : '';
+    const syms = o.mode === 'app' ? o.syms?.(it.id) ?? '' : '';
+    const sub = syms || tags ? `<span class="pp-gal-sub">${syms}${tags}</span>` : '';
     // The app: the name is a link to the house's page (1221); the picture above it enlarges.
     const cap = o.mode === 'app'
         ? `<a class="hg-page" href="#" data-house="${esc(it.id)}" aria-label="${esc(G.gallery.pageOf(title))}">${num}${name}</a>`

@@ -250,3 +250,155 @@ test.describe('a phone', () => {
         await expect.poll(() => listed(page)).toEqual({ Churches: [H3], 'To visit': [B7] });
     });
 });
+
+/** Highlights (§6): house 12 in three lists of houses, 3 joined into it by hand, 7 in the first list only, with a note. */
+async function openMarked(page: Page): Promise<void> {
+    await open(page);
+    await page.evaluate(({ H12, H3, B7 }) => {
+        const D = window.Strom.DataManager;
+        const mark = (v: string, note?: string): never => ({ on: true, symbol: { t: 'emoji', v }, where: { card: true, table: true }, ...(note ? { note } : {}) }) as never;
+        const list = (name: string): string => D.getItemLists('houses').find(l => l.name === name)!.id;
+        D.addToItemList(list('To visit'), [{ house: B7 as never, name: 'House 7' }]);
+        D.setItemListNote(list('To visit'), D.getItemLists('houses').find(l => l.name === 'To visit')!.houses!.filter(h => h.house === H12).map(h => h.house as string), 'Only the gate is left.');
+        D.setItemListAlert(list('To visit'), mark('🏠', 'Before the houses are pulled down'));
+        // Another two that say it, the second through the house joined into 12.
+        D.createItemList({ kind: 'houses', name: 'Zz mills', items: [{ house: H12 as never, name: 'House 12' }] });
+        D.setItemListAlert(list('Zz mills'), mark('⭐'));
+        D.addToItemList(list('Churches'), [{ house: H3 as never, name: 'House 3' }]);
+        D.setItemListAlert(list('Churches'), mark('⛪'));
+        D.setHouseUserData(H12 as never, { ...D.getData().houses?.[H12], merged: [H3] } as never, 'join');
+        window.Strom.UI.dismissUndoToast();
+        (window.Strom.UI as unknown as Record<string, unknown>).showPersonLists = (o: { listId?: string }) => { (window as unknown as { __listId?: string }).__listId = o.listId; };
+    }, { H12, H3, B7 });
+}
+const syms = (root: Locator, id: string): Locator => root.locator(`.ua-cellsyms[data-house-alert="${id}"]:visible`);
+/** Which list "Open list" asks the Lists window for, from the last call. */
+const openedList = (page: Page): Promise<string | undefined> => page.evaluate(() => {
+    const w = window as unknown as { __listId?: string };
+    return window.Strom.DataManager.getItemLists('houses').find(l => l.id === w.__listId)?.name;
+});
+const panel = (page: Page): Locator => page.locator('#status-tip.ua-panel');
+
+test.describe('the symbols of the lists that highlight a house', () => {
+    test.use({ viewport: { width: 1280, height: 860 } });
+
+    test('the Houses window: two symbols and +1 with a joined house, the panel with tabs, steps and the list', async ({ page }) => {
+        await openMarked(page);
+        await page.evaluate(() => window.Strom.UI.showHousesWindow());
+        const mark = syms(win(page), H12);
+        await expect(mark.locator('.ua-sym')).toHaveCount(2);
+        await expect(mark.locator('.ua-more')).toHaveText('+1');
+        await expect(syms(win(page), B7).locator('.ua-more')).toHaveCount(0);
+        await mark.click();
+        // The press opens no row; the lists by their names.
+        await expect(win(page).locator('.house-detail')).toHaveCount(0);
+        const p = panel(page);
+        await expect(p.getByRole('tab')).toHaveCount(3);
+        await expect(p.locator('.ua-p-title-t')).toHaveText('Churches');
+        await expect(p.locator('.ua-p-pnote')).toHaveText('No note on this house.');
+        await expect(p.locator('.ua-p-nav')).toHaveCount(0);
+        await p.getByRole('tab', { name: 'To visit' }).click();
+        await expect(p.locator('.ua-p-lnote')).toHaveText('Before the houses are pulled down');
+        await expect(p.locator('.ua-p-pnote')).toHaveText('Only the gate is left.');
+        await expect(p.locator('.ua-p-acts button')).toHaveCount(1);
+        await p.getByRole('button', { name: 'Next house' }).click();
+        await expect(p.locator('.ua-p-name')).toContainText('7');
+        await expect(p.locator('.ua-p-pos')).toHaveText('2 of 2');
+        await expect(p.getByRole('button', { name: 'Next house' })).toHaveAttribute('aria-disabled', 'true');
+        await expect(p.getByRole('tab')).toHaveCount(0);
+        await p.getByRole('button', { name: 'Previous house' }).click();
+        await expect(p.locator('.ua-p-name')).toContainText('12');
+        // Esc closes the panel, not the window under it.
+        await page.keyboard.press('Escape');
+        await expect(p).toBeHidden();
+        await expect(win(page)).toBeVisible();
+        await syms(win(page), B7).focus();
+        await page.keyboard.press('Enter');
+        await p.getByRole('button', { name: 'Open list' }).click();
+        await expect(p).toBeHidden();
+        expect(await openedList(page)).toBe('To visit');
+    });
+
+    test('the gallery, the house\'s page and the Table; off with the highlight, nothing on people', async ({ page }) => {
+        await openMarked(page);
+        await expect(page.locator('#tree-canvas .ua-pill, #tree-canvas .ua-dot')).toHaveCount(0);
+        await page.evaluate(() => window.Strom.UI.openHousesGallery());
+        await syms(page.locator('.hg'), H12).click();
+        await expect(panel(page)).toBeVisible();
+        await page.keyboard.press('Escape');
+        await page.evaluate(id => { window.Strom.UI.closeHousesGallery(); window.Strom.UI.openHouse(id as never); }, B7);
+        const head = page.locator('#house-page-modal h1.pp-name');
+        await syms(head, B7).click();
+        await expect(panel(page).locator('.ua-p-title-t')).toHaveText('To visit');
+        await page.evaluate(() => window.Strom.UI.closeHousePage());
+        await page.locator('#bb-view-table:visible, #view-mode-table:visible').first().click();
+        await expect(page.locator('#table-container .ua-cellsyms')).toHaveCount(0);
+        await page.locator('#table-container .tv-rowtype [data-rowtype="houses"]').click();
+        await syms(page.locator('#table-container'), H12).click();
+        await expect(panel(page).getByRole('tab')).toHaveCount(3);
+        await expect(page.locator('#house-page-modal.active')).toHaveCount(0);
+        await page.keyboard.press('Escape');
+        await page.evaluate(() => {
+            const D = window.Strom.DataManager;
+            for (const l of D.getItemLists('houses')) D.setItemListAlert(l.id, null);
+        });
+        await expect(page.locator('#table-container .ua-cellsyms')).toHaveCount(0);
+    });
+
+    test('a locked tree and view mode still show them, to read', async ({ page }) => {
+        await openMarked(page);
+        for (const how of ['listsReadOnly', 'isBrowse'] as const) {
+            await page.evaluate((how) => {
+                const D = window.Strom.DataManager as unknown as Record<string, () => boolean>;
+                delete D.listsReadOnly; delete D.isBrowse;
+                D[how] = () => true;
+                window.Strom.UI.showHousesWindow();
+            }, how);
+            await syms(win(page), B7).click();
+            await expect(panel(page).locator('.ua-p-acts button')).toHaveText(['Open list']);
+            await expect(panel(page).locator('textarea')).toHaveCount(0);
+            await panel(page).getByRole('button', { name: 'Open list' }).click();
+            expect(await openedList(page)).toBe('To visit');
+        }
+    });
+});
+
+test.describe('the highlight on a phone', () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    test('Esc closes the sheet alone, the Houses window or the page under it stays', async ({ page }) => {
+        await openMarked(page);
+        const s = page.locator('.bottom-sheet-overlay.active');
+        await page.evaluate(() => window.Strom.UI.showHousesWindow());
+        await syms(win(page), B7).tap();
+        await expect(s).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(s).toHaveCount(0);
+        await more(page, B7).tap();
+        await toList(page).tap();
+        await expect(s).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(s).toHaveCount(0);
+        await expect(win(page)).toBeVisible();
+        await page.evaluate(id => { window.Strom.UI.closeHousesWindow(); window.Strom.UI.openHouse(id as never); }, B7);
+        await syms(page.locator('#house-page-modal h1'), B7).tap();
+        await expect(s).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(s).toHaveCount(0);
+        await expect(page.locator('#house-page-modal h1')).toBeVisible();
+    });
+
+    test('a sheet from below, the steps stay in it', async ({ page }) => {
+        await openMarked(page);
+        await page.evaluate(id => window.Strom.UI.openHouse(id as never), B7);
+        await syms(page.locator('#house-page-modal h1'), B7).tap();
+        const s = page.locator('.bottom-sheet .ua-panel.ua-sheet');
+        // Back at house 12 the panel stays with the list it steps through.
+        await expect(s.locator('.ua-p-pos')).toHaveText('2 of 2');
+        await s.getByRole('button', { name: 'Previous house' }).tap();
+        await expect(s.locator('.ua-p-pnote')).toHaveText('Only the gate is left.');
+        await expect(s.getByRole('tab')).toHaveCount(3);
+        await s.getByRole('button', { name: 'Open list' }).tap();
+        await expect(s).toHaveCount(0);
+        expect(await openedList(page)).toBe('To visit');
+    });
+});
