@@ -188,7 +188,7 @@ export interface PersonPageOptions {
      */
     noHouses?: boolean;
     /**
-     * The houses with an approved story (spec 145 T4): under the person's story a link to each house the person
+     * The houses with a story, a draft too (spec 145 T4): under the person's story a link to each house the person
      * lived in that has one (the window: the bridge's detail of the house; a set: the house's page there shows it).
      */
     houseStory?: (id: HouseId) => boolean;
@@ -2701,8 +2701,8 @@ function coupleChapterLinkHtml(c: Ctx, u: Partnership): string {
 }
 
 /**
- * Under the person's story (spec 145 T4): "House No. N ›" for each house the person lived in that has an approved
- * story, leading to the house's story (its text is not repeated here); '' without one, or in a file without the
+ * Under the person's story (spec 145 T4): "House No. N ›" for each house the person lived in that has a
+ * story, a draft too, leading to the house's story (its text is not repeated here); '' without one, or in a file without the
  * house's page.
  */
 function storyHousesHtml(c: Ctx): string {

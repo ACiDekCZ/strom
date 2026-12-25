@@ -536,7 +536,7 @@ export const personPageMethods = uiModule({
             pdfPages: (ref: string) => pooledPdfPages(ref, redraw),
             // Photos at a person without a portrait: the initials and "Portrait from a photo…" open the picker (spec 107 §2).
             portraitPick: this.personPagePortraitPick(entry.personId),
-            // The houses with an approved story (spec 145 T4): the page draws again when one is read.
+            // The houses with a story (spec 145 T4): the page draws again when one is read.
             houseStory: (id) => this.houseHasStory(id, redraw),
             // Each fact's mark (spec 167 §2): the person card's setting rules the dialog and the window alike; the key for print.
             ...(reliabilityMarksOn() ? { marks: { options: this.outputMarkOptionsNow(), mode: 'app' as const, legend: true } } : {}),

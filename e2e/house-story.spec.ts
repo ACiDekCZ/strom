@@ -225,7 +225,7 @@ test.describe('The story of a house elsewhere', () => {
     const janId = (page: Page) => page.evaluate(() =>
         (Object.values(window.Strom.DataManager.getData().persons) as { id: string; firstName: string }[]).find(p => p.firstName === 'Jan')!.id);
 
-    test('under the person\'s story: "House čp. 16 ›" to the house\'s story; none for a draft', async ({ page }) => {
+    test('under the person\'s story: "House čp. 16 ›" to the house\'s story', async ({ page }) => {
         await setup(page, { story: FINAL });
         const jan = await janId(page);
         await page.evaluate(id => window.Strom.UI.showPersonPage(id as never), jan);
@@ -239,13 +239,24 @@ test.describe('The story of a house elsewhere', () => {
         await expect(storySec(page)).toBeInViewport();
     });
 
-    test('a draft: no link under the person\'s story', async ({ page }) => {
+    test('a draft shows its link under the person\'s story too: approval never decides whether a story shows (1225)', async ({ page }) => {
         await setup(page, { story: DRAFT });
+        const jan = await janId(page);
+        await page.evaluate(id => window.Strom.UI.showPersonPage(id as never), jan);
+        const link = page.locator('#person-page-modal #pp-sec-story .pp-story-houses [data-pp-house]');
+        await expect(link).toHaveText('House čp. 16 ›');
+        await link.click();
+        // The house's page has the text, with its tag of a draft as before.
+        await expect(storySec(page)).toBeInViewport();
+        await expect(storySec(page).locator('.hp-story-tag')).toHaveText('draft, waiting for approval');
+    });
+
+    test('a house without a story: no link under the person\'s story', async ({ page }) => {
+        await setup(page);
         const jan = await janId(page);
         await page.evaluate(id => window.Strom.UI.showPersonPage(id as never), jan);
         const person = page.locator('#person-page-modal');
         await expect(person.locator('#pp-sec-story')).toContainText('Jan hospodařil');
-        // The detail read (the Houses row of Places has its link), still no story link.
         await expect(person.locator('.pp-houses [data-pp-house]')).toBeVisible();
         await expect(person.locator('.pp-story-houses')).toHaveCount(0);
     });

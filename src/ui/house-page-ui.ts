@@ -360,13 +360,13 @@ export const housePageMethods = uiModule({
     },
 
     /**
-     * Whether a house of the tree has an approved story (spec 145 T4, `house.story`): the detail the bridge read,
-     * else read once per list rev, the list first when none is read (`then` when a story came); false without the
-     * bridge or the feature.
+     * Whether a house of the tree has a story (spec 145 T4, `house.story`), a draft too: approval protects a text
+     * from being rewritten, it never decides whether it shows. From the detail the bridge read, else read once per
+     * list rev, the list first when none is read (`then` when a story came); false without the bridge or the feature.
      */
     houseHasStory(id: string, then?: () => void): boolean {
         const b = this.houseResearchBridge();
-        if (!b) return giftFileHouseResearch(id)?.story?.status === 'final';
+        if (!b) return giftFileHouseResearch(id)?.story?.status != null;
         if (!houseFeature(b.features, 'house.story')) return false;
         const house = this.treeHouseOf(id);
         if (!house) return false;
@@ -378,7 +378,7 @@ export const housePageMethods = uiModule({
         }
         const rev = this.houseStatesRev();
         const got = read.get(row.key);
-        if (got && got.rev === rev) return got.house.story?.status === 'final';
+        if (got && got.rev === rev) return got.house.story?.status != null;
         if (!loading.has(row.key)) {
             loading.add(row.key);
             void fetchHouse(b.base, row.key).then(r => {
@@ -386,11 +386,11 @@ export const housePageMethods = uiModule({
                 if (!r.ok) return;
                 read.set(row.key, { rev, house: r.house });
                 if (page?.id === house.id) this.refreshHousePage();
-                if (r.house.story?.status === 'final') then?.();
+                if (r.house.story?.status != null) then?.();
             });
         }
         const known = got?.house ?? houseCache(b.base).get(row.key) ?? this.houseResearchRead(house);
-        return known?.story?.status === 'final';
+        return known?.story?.status != null;
     },
 
     /**
