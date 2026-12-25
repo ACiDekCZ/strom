@@ -319,6 +319,14 @@ for (const width of [1100, 1200]) {
     });
 }
 
+/** The open tree's last write landed in the storage: nothing of it waits or is under way. */
+async function stored(page: Page): Promise<void> {
+    await page.waitForFunction(() => {
+        const { TreeManager } = (window as unknown as { Strom: { TreeManager: { getActiveTreeId(): string; hasUnsettledSave(id: string): boolean } } }).Strom;
+        return !TreeManager.hasUnsettledSave(TreeManager.getActiveTreeId());
+    });
+}
+
 /** Edit Kamil's birth year in the person dialog and save. */
 async function saveBirthYear(page: Page, year: string): Promise<void> {
     await cardAction(page, 'Kamil', 'edit');
@@ -329,7 +337,7 @@ async function saveBirthYear(page: Page, year: string): Promise<void> {
 test('an edit saved right before the page is reloaded, left or closed is kept', { tag: '@smoke' }, async ({ page, context }) => {
     await openApp(page);
     await createFirstPerson(page, 'Kamil', 'Novak', { birthDate: '1900' });
-    await page.waitForTimeout(500);
+    await stored(page);
 
     // Reloaded at once: the write still under way went with the page before.
     await saveBirthYear(page, '1899');
@@ -364,7 +372,7 @@ test('a state kept aside on leaving does not overwrite a tree stored after it', 
         const id = (window as unknown as { Strom: { TreeManager: { getActiveTreeId(): string } } }).Strom.TreeManager.getActiveTreeId();
         localStorage.setItem(`strom-save-rescue:${id}`, JSON.stringify({ at: Date.now() - 60_000, base: null, data: { version: 1, persons: {}, partnerships: {} } }));
     });
-    await page.waitForTimeout(300);
+    await stored(page);
     await page.reload();
     await expect(page.locator('html')).not.toHaveClass(/app-loading/);
     await expect(card(page, 'Kamil')).toContainText('1895');
@@ -376,7 +384,7 @@ test('a state kept aside by a closed tab that another tab outdated goes to Backu
     await createFirstPerson(page, 'Kamil', 'Novak', { birthDate: '1900' });
     await saveBirthYear(page, '1895');
     await expect(card(page, 'Kamil')).toContainText('1895');
-    await page.waitForTimeout(300);
+    await stored(page);
     // The closed tab's state: Kamil 1777, rescued a minute before this tab stored 1895.
     const rescuedAt = await page.evaluate(() => {
         const strom = (window as unknown as { Strom: { TreeManager: { getActiveTreeId(): string }; DataManager: { getData(): any } } }).Strom;
@@ -415,7 +423,7 @@ test('a tab closed before its save landed keeps its state while another tab goes
     await openApp(page);
     await createFirstPerson(page, 'Kamil', 'Novak', { birthDate: '1900' });
     await page.evaluate(() => (window as unknown as W).Strom.DataManager.createPerson({ firstName: 'Pavel', lastName: 'Novak', gender: 'male', birthDate: '1910' }));
-    await page.waitForTimeout(500);
+    await stored(page);
     const other = await context.newPage();
     await asWindowlessTab(other);
     await other.goto('/strom.html');
@@ -439,7 +447,7 @@ test('a tab closed before its save landed keeps its state while another tab goes
         const pavel = Object.values(dm.getData().persons).find((p: any) => p.firstName === 'Pavel') as any;
         dm.updatePerson(pavel.id, { birthDate: '1912' });
     });
-    await other.waitForTimeout(500);
+    await stored(other);
     expect(await rescues(other)).toBe(1);
     // The next start: the tree stored later stays, the closed tab's state is a backup.
     await other.reload();
@@ -460,7 +468,7 @@ test('a state kept aside that is the stored tree anyway makes no backup', async 
     await createFirstPerson(page, 'Kamil', 'Novak', { birthDate: '1900' });
     await saveBirthYear(page, '1895');
     await expect(card(page, 'Kamil')).toContainText('1895');
-    await page.waitForTimeout(300);
+    await stored(page);
     await page.evaluate(() => {
         const strom = (window as unknown as { Strom: { TreeManager: { getActiveTreeId(): string }; DataManager: { getData(): unknown } } }).Strom;
         localStorage.setItem(`strom-save-rescue:${strom.TreeManager.getActiveTreeId()}`, JSON.stringify({ at: Date.now() - 60_000, base: null, data: strom.DataManager.getData() }));
