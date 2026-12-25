@@ -15,7 +15,7 @@
  * (three levels, the long name and place) and "Wedding 2027" (fixed, by hand). Invented names only.
  */
 
-import { expect, Page } from '@playwright/test';
+import { expect, Locator, Page } from '@playwright/test';
 import { openApp, card } from './helpers';
 
 export const NOW = new Date('2026-11-16T10:30:00Z');
@@ -147,9 +147,10 @@ export async function overflowing(page: Page, root: string): Promise<string[]> {
             for (const el of [box, ...Array.from(box.querySelectorAll<HTMLElement>('*'))]) {
                 const cs = getComputedStyle(el);
                 if (cs.display === 'none' || cs.visibility === 'hidden' || !el.getClientRects().length) continue;
+                // A box of 1 px is a text for a screen reader only.
                 // Text cut with an ellipsis is the design (the whole text is in title / aria-label).
                 if (cs.textOverflow === 'ellipsis' || cs.webkitLineClamp !== 'none' && cs.webkitLineClamp !== '') continue;
-                if (el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0 && cs.overflowX !== 'auto' && cs.overflowX !== 'scroll') {
+                if (el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 1 && cs.overflowX !== 'auto' && cs.overflowX !== 'scroll') {
                     out.push(`${el.tagName.toLowerCase()}.${[...el.classList].join('.')}: ${el.scrollWidth} > ${el.clientWidth}`);
                 }
             }
@@ -175,4 +176,94 @@ export async function overlapping(page: Page, root: string, sel: string): Promis
         }
         return out;
     }, { root, sel });
+}
+
+export async function noOverflow(page: Page, root: string, width: number): Promise<void> {
+    expect(await overflowing(page, root), `${root} wider inside than its box`).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+}
+
+/** Buttons of `root` whose tap area is lower than 44 px (a phone's touch targets). */
+export async function smallTargets(page: Page, root: string): Promise<string[]> {
+    return page.evaluate((sel) => Array.from(document.querySelectorAll<HTMLElement>(`${sel} button, ${sel} [role="menuitem"]`))
+        .filter(b => b.getClientRects().length && getComputedStyle(b).visibility !== 'hidden')
+        .map(b => {
+            // A tap area wider than the button (an absolute ::after reaching past it) counts.
+            const a = getComputedStyle(b, '::after');
+            const out = a.content !== 'none' && a.position === 'absolute' ? Math.max(0, -parseFloat(a.top) || 0) + Math.max(0, -parseFloat(a.bottom) || 0) : 0;
+            return [b, b.getBoundingClientRect().height + out] as const;
+        })
+        .filter(([, h]) => h > 0 && h < 43.5)
+        .map(([b, h]) => `${b.className || b.tagName} "${(b.textContent ?? '').trim().slice(0, 30)}" ${Math.round(h)}px`), root);
+}
+
+/** Waits until `el` stays put for three frames (a scroll or a sheet sliding in is over). */
+export async function settled(el: Locator): Promise<void> {
+    await el.evaluate(node => new Promise<void>(done => {
+        const at = (): string => { const r = node.getBoundingClientRect(); return `${r.left},${r.top},${r.width},${r.height}`; };
+        let last = at();
+        let still = 0;
+        const step = (): void => {
+            const now = at();
+            if (now === last) still += 1; else { still = 0; last = now; }
+            if (still >= 3) done(); else requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+    }));
+}
+
+/**
+ * Opens a menu by its button the way a person does: the button is scrolled
+ * into view first and left to settle, as a scroll of the dialog closes an open
+ * menu (a click that scrolled would show the menu only for a moment); then the
+ * menu (a phone's sheet slides in) settles.
+ */
+export async function openMenu(page: Page, button: Locator, menu: string): Promise<void> {
+    await button.scrollIntoViewIfNeeded();
+    await settled(button);
+    await button.click();
+    await expect(page.locator(menu)).toBeVisible();
+    await settled(page.locator(menu));
+}
+
+/**
+ * What is wrong with the look of the open computer menu `sel` (spec 136 §3,
+ * §7): every row (not the hovered, focused or open one) spans the menu's inner
+ * width, is left aligned, has no frame and no fill and the text colour; a
+ * search field is the flat 34 px field across the top.
+ */
+export async function menuFaults(page: Page, sel: string): Promise<string[]> {
+    return page.evaluate((s) => {
+        const menu = document.querySelector<HTMLElement>(s);
+        if (!menu) return ['no open menu'];
+        const out: string[] = [];
+        const ms = getComputedStyle(menu);
+        const inner = menu.clientWidth - parseFloat(ms.paddingLeft) - parseFloat(ms.paddingRight);
+        const probe = document.createElement('span');
+        probe.style.color = 'var(--text)';
+        menu.appendChild(probe);
+        const text = getComputedStyle(probe).color;
+        probe.remove();
+        const rows = Array.from(menu.querySelectorAll<HTMLElement>('.pl-menu-item'))
+            .filter(r => r.getClientRects().length && !r.matches(':hover, :focus, .is-open, .is-danger, [aria-disabled="true"]'));
+        if (!rows.length) out.push('no rows');
+        for (const r of rows) {
+            const cs = getComputedStyle(r);
+            const name = `"${(r.textContent ?? '').trim().slice(0, 24)}"`;
+            if (cs.backgroundColor !== 'rgba(0, 0, 0, 0)') out.push(`${name} filled ${cs.backgroundColor}`);
+            if (parseFloat(cs.borderTopWidth) > 0 || parseFloat(cs.borderLeftWidth) > 0) out.push(`${name} framed ${cs.borderTopWidth} ${cs.borderTopStyle}`);
+            if (cs.textAlign !== 'left' && cs.textAlign !== 'start') out.push(`${name} aligned ${cs.textAlign}`);
+            if (cs.color !== text) out.push(`${name} colour ${cs.color} ≠ ${text}`);
+            const w = (r.closest<HTMLElement>('.plr-mrow') ?? r).getBoundingClientRect().width;
+            if (Math.abs(w - inner) > 1.5) out.push(`${name} ${Math.round(w)} px wide in a menu of ${Math.round(inner)} px`);
+        }
+        const search = menu.querySelector<HTMLElement>('.pl-msearch');
+        if (search) {
+            const cs = getComputedStyle(search);
+            if (parseFloat(cs.borderTopWidth) > 0) out.push(`search framed ${cs.borderTopWidth} ${cs.borderTopStyle}`);
+            if (Math.abs(parseFloat(cs.height) - 34) > 0.5) out.push(`search ${cs.height} high`);
+            if (Math.abs(search.getBoundingClientRect().width - menu.clientWidth) > 1.5) out.push(`search ${Math.round(search.getBoundingClientRect().width)} px wide in a menu of ${menu.clientWidth} px`);
+        }
+        return out;
+    }, sel);
 }

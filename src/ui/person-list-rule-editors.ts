@@ -253,6 +253,16 @@ export function yearsFieldsHtml(p: RuleYears, ctx: RuleEditorCtx, opts: { min?: 
     return field('from', p.from, a.from) + `<span class="plr-dash" aria-hidden="true">–</span>` + field('to', p.to, a.to);
 }
 
+/** A word and the fields it belongs to: a narrow row breaks before it, never between them. */
+export function ctlUnit(html: string): string {
+    return `<span class="plr-un">${html}</span>`;
+}
+
+/** "in the years [from] – [to]" of a condition that can have a period. */
+export function yearsUnitHtml(word: string, p: RuleYears, ctx: RuleEditorCtx): string {
+    return ctlUnit(`<span class="plr-u">${escHtml(word)}</span>` + yearsFieldsHtml(p, ctx));
+}
+
 /** The period after a typed "from" or "to" (null: not one of them). */
 export function readYears(cond: { p: RuleYears }, el: Control, min = YEAR_MIN, max = YEAR_MAX): RuleYears | null {
     const name = el.dataset.pc;

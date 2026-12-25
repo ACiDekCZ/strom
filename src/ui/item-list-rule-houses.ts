@@ -17,7 +17,7 @@ import { shownName } from '../person-name.js';
 import type { PersonId, RuleCond, RuleGroup, RuleParamsMap, RuleYears } from '../types.js';
 import { rulePersonText, ruleResearchTree } from './person-list-rule-cond-editors.js';
 import {
-    ctlPick, ctlSeg, ctlSelect, escHtml, readYears, registerRuleCondEditor, ruleCondEditor, typedInt, yearsEditor, yearsFieldsHtml,
+    ctlPick, ctlSeg, ctlSelect, ctlUnit, escHtml, readYears, registerRuleCondEditor, ruleCondEditor, typedInt, yearsEditor, yearsUnitHtml,
     type RuleCondEditor, type RuleCondVariant, type RuleEditorCtx, type RulePickRow,
 } from './person-list-rule-editors.js';
 import { nearFieldChange, nearFieldClick, nearFieldsHtml, nearNoCenterHtml } from './person-list-rule-near.js';
@@ -112,9 +112,10 @@ registerRuleCondEditor('hPeople', {
         }
         if (!peopleOpen(p, ctx)) return who;
         const min = p.min ?? 1;
-        return who + `<span class="plr-u">${escHtml(t.h.atLeast)}</span>` + numberHtml(ctx, 'min', min, 1, t.h.minAria)
-            + `<span class="plr-u">${escHtml(t.h.people1(min || 1))}</span><span class="plr-u">${escHtml(t.h.inYears)}</span>`
-            + yearsFieldsHtml(p.years ?? {}, ctx);
+        return who
+            + ctlUnit(`<span class="plr-u">${escHtml(t.h.atLeast)}</span>` + numberHtml(ctx, 'min', min, 1, t.h.minAria)
+                + `<span class="plr-u">${escHtml(t.h.people1(min || 1))}</span>`)
+            + yearsUnitHtml(t.h.inYears, p.years ?? {}, ctx);
     },
     change: (cond, el, ctx) => readPeople(cond.p, el, ctx),
     input: (cond, el, ctx) => readPeople(cond.p, el, ctx),
@@ -151,7 +152,7 @@ registerRuleCondEditor('hMarriedIn', {
     group: 'a', order: 4,
     available: hasHouses,
     create: () => ({}),
-    paramsHtml: (cond, ctx) => `<span class="plr-u">${escHtml(strings.lists.rules.h.inYears)}</span>` + yearsFieldsHtml(cond.p.years ?? {}, ctx),
+    paramsHtml: (cond, ctx) => yearsUnitHtml(strings.lists.rules.h.inYears, cond.p.years ?? {}, ctx),
     change: (cond, el) => typedYears(cond.p, el),
     input: (cond, el) => typedYears(cond.p, el),
     firstControl: 'from',

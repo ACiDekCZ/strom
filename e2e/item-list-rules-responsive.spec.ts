@@ -1,0 +1,185 @@
+/**
+ * The screens of the automatic lists of houses (spec 202) in German at 1440, 1024, 390 (touch) and a phone held
+ * sideways, light and dark, with names around 30 characters: the overview of Lists, the dialog New list for houses,
+ * the builder with several conditions (the number of people and the period open, a group, an exception), its
+ * catalog, the detail of an automatic list, and the people's builder leading to a list of houses. Nothing is wider
+ * inside than its box, the parts of a row do not overlap, the page does not scroll sideways and a phone's controls
+ * are at least 44 px high. The shots go to SHOTS when it is set (the review folder; test-results is wiped at every
+ * run). Invented names only.
+ */
+
+import { test, expect, type Page } from '@playwright/test';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { openApp } from './helpers';
+import { form, lists, menuFaults, noOverflow, NOW, openMenu, overlapping, settled, smallTargets } from './list-rules-seed';
+
+const SHOTS = process.env.STROM_ITEM_LIST_SHOTS ?? '';
+
+const SIZES = [
+    { name: '390', viewport: { width: 390, height: 844 }, touch: true },
+    { name: '1024', viewport: { width: 1024, height: 768 }, touch: false },
+    { name: '1440', viewport: { width: 1440, height: 900 }, touch: false },
+    { name: 'sideways', viewport: { width: 844, height: 390 }, touch: true },
+] as const;
+
+const ROW_PARTS = '.plr-row .plr-n, .plr-row .plr-pick, .plr-row .plr-k, .plr-row .plr-k2, .plr-row .plr-d, .plr-row .plr-s, .plr-row .sel-seg, .plr-row input, .plr-row .plr-u, .plr-top > *, .pln-more';
+
+const PEOPLE_LIST = 'Familie Quellmoser aus Mlýnky';
+const HOUSE_LIST = 'Häuser der Familie Quellmoser';
+const DWELLERS = 'Bewohner der Quellmoser-Häuser';
+const LONG_TOWN = 'Horní Vranice u Trnové Lhoty';
+
+async function seed(page: Page): Promise<void> {
+    await page.clock.setFixedTime(NOW);
+    await openApp(page);
+    await page.evaluate(async ({ PEOPLE_LIST, HOUSE_LIST, DWELLERS, LONG_TOWN }) => {
+        const S = window.Strom;
+        const dm = S.DataManager;
+        const persons: Record<string, unknown> = {};
+        const add = (id: string, firstName: string, lastName: string, gender: string, from: [string, string], to: [string, string], born: number, more: object = {}) => {
+            persons[id] = {
+                id, firstName, lastName, gender, isPlaceholder: false, partnerships: [], parentIds: [], childIds: [],
+                birthPlace: from[0], birthAddress: `čp. ${from[1]}`, birthDate: String(born),
+                deathPlace: to[0], deathAddress: `čp. ${to[1]}`, deathDate: String(born + 58), ...more,
+            };
+        };
+        add('a', 'Arvid', 'Quellmoser', 'male', ['Mlýnky', '12'], ['Mlýnky', '12'], 1820, { childIds: ['b', 'k'] });
+        add('b', 'Benedikt', 'Quellmoser', 'male', ['Mlýnky', '12'], ['Mlýnky', '48'], 1850, { parentIds: ['a'], childIds: ['g'] });
+        add('k', 'Bětka', 'Ostrovidová-Quellmoserová', 'female', ['Mlýnky', '12'], [LONG_TOWN, '107'], 1855, { parentIds: ['a'] });
+        add('g', 'Gustav', 'Quellmoser', 'male', ['Mlýnky', '48'], ['Vrbatín', '5'], 1880, { parentIds: ['b'] });
+        add('t', 'Dorota', 'Talvanen', 'female', ['Vrbatín', '5'], ['Vrbatín', '5'], 1825);
+        await dm.importAsNewTree({
+            persons, partnerships: {},
+            places: { 'mlynky': { lat: 49.5, lon: 15.0 }, 'vrbatin': { lat: 49.554, lon: 15.0 }, 'horni vranice u trnove lhoty': { lat: 49.52, lon: 15.01 } },
+        } as never, 'Quellmoser');
+        await S.TreeRenderer.setFocus('b' as never);
+        S.UI.setLanguage('de' as never);
+        const must = (r: { ok: boolean }) => { if (!r.ok) throw new Error(JSON.stringify(r)); };
+        dm.createPersonList({ name: PEOPLE_LIST, dynamic: false, personIds: ['a', 'b', 'k', 'g'] as never[], sort: 'old' });
+        const people = dm.getPersonLists().find(l => l.name === PEOPLE_LIST)!;
+        must(dm.createItemList({ kind: 'houses', name: 'Besuch in Vrbatín im Sommer' }));
+        const cond = (c: string, p: object, not = false) => ({ t: 'cond', c, p, ...(not ? { not: true } : {}) });
+        const root = { t: 'group', op: 'all', items: [
+            cond('hPeople', { by: 'list', listId: people.id, listName: PEOPLE_LIST, min: 1, years: { from: 1800, to: 1950 } }),
+            { t: 'group', op: 'any', items: [
+                cond('hNear', { placeKey: 'mlynky', placeName: 'Mlýnky', km: 10 }),
+                cond('hCount', { what: 'persons', cmp: 'min', n: 2 }),
+                cond('hYears', { from: 1820, to: 1900 }),
+            ] },
+            cond('hHas', { have: true, what: 'portrait' }, true),
+            cond('hItem', { house: 'vrbatin|5', houseName: 'Vrbatín 5' }, true),
+        ] };
+        must(dm.createItemList({ kind: 'houses', name: HOUSE_LIST, custom: { v: 1, auto: true, root } } as never));
+        const houses = dm.getItemLists('houses').find(l => l.name === HOUSE_LIST)!;
+        dm.createCustomPersonList({ name: DWELLERS, custom: { v: 1, auto: true, root: { t: 'group', op: 'all', items: [
+            cond('livedInHouseList', { listId: houses.id, listName: HOUSE_LIST, years: { from: 1800, to: 1950 } }),
+            cond('gender', { value: 'male' }),
+        ] } } } as never);
+        S.UI.dismissUndoToast();
+    }, { PEOPLE_LIST, HOUSE_LIST, DWELLERS, LONG_TOWN });
+}
+
+for (const size of SIZES) {
+    for (const scheme of ['light', 'dark'] as const) {
+        test.describe(`Automatic lists of houses at ${size.name}, ${scheme}`, () => {
+            test.use({ viewport: size.viewport, colorScheme: scheme, hasTouch: size.touch, isMobile: size.touch && size.viewport.width < 640 });
+
+            test('de: the overview, the dialog, the builder, the catalog, the detail and the people\'s builder fit', async ({ page }) => {
+                await seed(page);
+                const w = size.viewport.width;
+                const phone = w < 640;
+                const menu = size.touch ? '.plr-sheet' : '.plr-menu';
+                const f = form(page);
+                const shot = async (name: string): Promise<void> => {
+                    if (!SHOTS || size.name === 'sideways') return;
+                    mkdirSync(SHOTS, { recursive: true });
+                    await page.screenshot({ path: join(SHOTS, `${name}-${size.name}-${scheme === 'light' ? 'svetly' : 'tmavy'}.png`) });
+                };
+                const idOf = (name: string) => page.evaluate(n => {
+                    const dm = window.Strom.DataManager;
+                    return [...dm.getPersonLists(), ...dm.getItemLists('houses')].find(l => l.name === n)!.id;
+                }, name);
+                const houses = await idOf(HOUSE_LIST);
+                const dwellers = await idOf(DWELLERS);
+                const row = (id: string) => lists(page).locator(`.pl-row[data-list="${id}"]`);
+
+                // The overview.
+                await page.evaluate(() => window.Strom.UI.showPersonLists());
+                await expect(row(houses).locator('.pl-row-meta')).toHaveText('Häuser · 3 · automatisch');
+                await noOverflow(page, '#person-lists-modal', w);
+                // The ring of the row in focus is whole (inside the row; the column scrolls and cuts what sticks out).
+                await lists(page).locator('.pl-row[tabindex="0"]').focus();
+                await page.keyboard.press('ArrowDown');
+                await expect(lists(page).locator('.pl-row:focus')).toHaveCSS('outline-offset', '-2px');
+                await shot('prehled');
+
+                // The detail of the automatic list: its rule in words and its houses.
+                await row(houses).click();
+                await expect(lists(page).locator('.pl-detail .pl-rule')).toContainText(PEOPLE_LIST);
+                await expect(lists(page).locator('.pl-detail .pl-item')).toHaveCount(3);
+                await noOverflow(page, '#person-lists-modal', w);
+                await shot('detail');
+
+                // The builder: the number of people and the period, a group and two exceptions.
+                await lists(page).locator('.pl-rule [data-act="edit-rule"], .pl-rule [data-act="whole-rule"]').first().click();
+                await expect(f.locator('.plr-row[data-path="0"] [data-pc="min"]')).toBeVisible();
+                await expect(f.locator('.plr-row[data-path="1.2"]')).toBeVisible();
+                await noOverflow(page, '#person-list-new', w);
+                expect(await overlapping(page, '#person-list-new', ROW_PARTS), 'parts of a row overlap').toEqual([]);
+                if (size.touch) expect(await smallTargets(page, '#person-list-new .plr')).toEqual([]);
+                // ⋯ alone has no row of its own; a word stands by its field, in the middle of it; a choice is as wide as its words.
+                expect(await f.evaluate(el => {
+                    const mid = (e: Element) => { const r = e.getBoundingClientRect(); return (r.top + r.bottom) / 2; };
+                    const out: string[] = [];
+                    if (Math.abs(mid(el.querySelector('.pln-more')!) - mid(el.querySelector('.plr-top .sel-seg')!)) > 3) out.push('⋯ off the row of Conditions');
+                    for (const unit of el.querySelectorAll('.plr-un')) {
+                        const field = mid(unit.querySelector('input')!);
+                        for (const c of unit.children) if (Math.abs(mid(c) - field) > 2) out.push(`${c.className} "${c.textContent}" off its field`);
+                    }
+                    const pick = el.querySelector('.plr-row[data-path="1.1"] select')!.getBoundingClientRect();
+                    const seg = el.querySelector('.plr-row[data-path="1.1"] .sel-seg')!.getBoundingClientRect();
+                    if (pick.width > 160) out.push(`select ${pick.width} px wide`);
+                    if (innerWidth > 1000 && Math.abs(pick.top - seg.top) > 6) out.push('the count on two lines');
+                    return out;
+                })).toEqual([]);
+                await settled(f.locator('.plr-row[data-path="0"]'));
+                await shot('stavebnice');
+                await f.locator('.plr-row[data-path="3"]').scrollIntoViewIfNeeded();
+                await noOverflow(page, '#person-list-new', w);
+                if (phone) await shot('stavebnice-dole');
+
+                // The catalog of the conditions of houses.
+                await openMenu(page, f.locator('.plr > .plr-add [data-rb="add"]'), menu);
+                await noOverflow(page, menu, w);
+                if (size.touch) expect(await smallTargets(page, menu)).toEqual([]);
+                else expect(await menuFaults(page, menu), 'the catalog styled as a menu').toEqual([]);
+                await shot('katalog');
+                await page.keyboard.press('Escape');
+                await expect(page.locator(menu)).toHaveCount(0);
+                await page.evaluate(() => window.Strom.UI.closeNewPersonList());
+                await expect(f).toHaveCount(0);
+
+                // The people's builder with the list of houses.
+                await page.evaluate(id => window.Strom.UI.showNewPersonList({ listId: id } as never), dwellers);
+                await expect(f.locator('.plr-row[data-path="0"]')).toContainText(HOUSE_LIST);
+                await noOverflow(page, '#person-list-new', w);
+                expect(await overlapping(page, '#person-list-new', ROW_PARTS), 'parts of a row overlap').toEqual([]);
+                if (size.touch) expect(await smallTargets(page, '#person-list-new .plr')).toEqual([]);
+                await shot('stavebnice-osob');
+                await page.evaluate(() => window.Strom.UI.closeNewPersonList());
+                await expect(f).toHaveCount(0);
+
+                // New list › Houses › Houses of the people in a list, kept up to date.
+                await page.evaluate(() => window.Strom.UI.showNewPersonList());
+                await f.locator('[data-act="kind"][data-kind="houses"]').click();
+                await f.locator('.pln-opt[data-opt="iList"] .pln-opt-label').click();
+                await f.locator('[data-key="keep"]').click();
+                await f.locator('#pln-name').fill('Häuser um Mlýnky – Quellmoser');
+                await expect(f.locator('.pln-opt[data-opt="iList"]')).toHaveClass(/is-on/);
+                await noOverflow(page, '#person-list-new', w);
+                await shot('dialog');
+            });
+        });
+    }
+}

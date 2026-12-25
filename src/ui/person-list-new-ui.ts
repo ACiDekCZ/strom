@@ -978,7 +978,7 @@ export const personListNewMethods = uiModule({
         queueMicrotask(() => { if (btn?.isConnected) btn.focus({ preventScroll: true }); });
     },
 
-    /** The custom rule: "Based on: Custom rule ▾", the template button, ⋯, then the builder. */
+    /** The custom rule: "Based on: Custom rule ▾", the template button, ⋯, then the builder (with ⋯ alone, ⋯ is in the builder's first row). */
     newPersonListRuleHtml(): string {
         const st = state!;
         const t = strings.lists;
@@ -986,7 +986,7 @@ export const personListNewMethods = uiModule({
         const by = st.kind !== 'people' && !st.kinds ? '' : `<span class="pln-legend pln-by-k" id="pln-based">${esc(t.new.basedOn)}:</span>`
             + `<button type="button" class="pln-ctl pln-bybtn" data-act="by" data-key="by" aria-haspopup="menu" aria-expanded="false">`
             + `<span class="pln-ctl-t">${esc(t.new.customRule)}</span><span class="pln-caret" aria-hidden="true">▾</span></button>`;
-        return `<div class="pln-by">${by}`
+        return `<div class="pln-by${by ? '' : ' pln-by--bare'}">${by}`
             + `<span class="pln-by-gap"></span>${st.mode === 'new' && st.kind === 'people' ? this.newPersonListTemplateHtml() : ''}`
             + `<button type="button" class="pln-more" data-act="more" data-key="more" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(t.rules.more)}"><span aria-hidden="true">⋯</span></button>`
             + `</div>`

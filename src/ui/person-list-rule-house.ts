@@ -14,7 +14,7 @@ import { condMissing, evalNode, hasHouseIds, listCycle, livedInHouseIds, married
 import { houseTitle } from '../houses.js';
 import { DataManager } from '../data.js';
 import { houseListPick, houseListRows } from './item-list-rule-houses.js';
-import { ctlPick, escHtml, readYears, registerRuleCondEditor, yearsFieldsHtml, type RuleEditorCtx, type RulePickRow } from './person-list-rule-editors.js';
+import { ctlPick, escHtml, readYears, registerRuleCondEditor, yearsUnitHtml, type RuleEditorCtx, type RulePickRow } from './person-list-rule-editors.js';
 
 type Lived = RuleParamsMap['livedInHouse'];
 type LivedCond = Extract<RuleCond, { c: 'livedInHouse' | 'livedInHouseList' }>;
@@ -57,8 +57,7 @@ registerRuleCondEditor('livedInHouse', {
         const gone = !!condMissing(ctx.index, cond);
         const name = house ? houseTitle(house) : p.houseName || p.house;
         return ctlPick(ctx, 'place', t.cond.livedInHouse, p.house ? name : t.pick.choose, !p.house, '', gone)
-            + `<span class="plr-u">${escHtml(I.ruleYears)}</span>`
-            + yearsFieldsHtml(p.years ?? {}, ctx);
+            + yearsUnitHtml(I.ruleYears, p.years ?? {}, ctx);
     },
     change: (cond, el) => {
         const y = readYears({ p: cond.p.years ?? {} }, el);
@@ -93,8 +92,7 @@ registerRuleCondEditor('livedInHouseList', {
     create: () => ({ listId: '', listName: '' }),
     // The control is the house's one (its key), so the focus stays on it when the choice changes the condition.
     paramsHtml: (cond, ctx) => houseListPick({ ...ctx, key: name => ctx.key(name === 'list' ? 'place' : name) }, cond.p.listId, cond.p.listName, strings.lists.rules.pick.houseList)
-        + `<span class="plr-u">${escHtml(strings.houses.integration.ruleYears)}</span>`
-        + yearsFieldsHtml(cond.p.years ?? {}, ctx),
+        + yearsUnitHtml(strings.houses.integration.ruleYears, cond.p.years ?? {}, ctx),
     change: (cond, el) => {
         const y = readYears({ p: cond.p.years ?? {} }, el);
         return y ? typedYears(cond.p, y) : null;
@@ -127,7 +125,7 @@ registerRuleCondEditor('livedInHistoryHouse', {
     group: 'c', order: 3,
     available: hasHouses,
     create: () => ({}),
-    paramsHtml: (cond, ctx) => `<span class="plr-u">${escHtml(strings.houses.integration.ruleYears)}</span>` + yearsFieldsHtml(cond.p.years ?? {}, ctx),
+    paramsHtml: (cond, ctx) => yearsUnitHtml(strings.houses.integration.ruleYears, cond.p.years ?? {}, ctx),
     change: (cond, el) => {
         const y = readYears({ p: cond.p.years ?? {} }, el);
         return y ? typedYears(cond.p, y) : null;
@@ -152,8 +150,7 @@ registerRuleCondEditor('marriedIntoHouse', {
         const name = house ? houseTitle(house) : p.houseName || p.house;
         // An empty house is "any house", not a missing value.
         return ctlPick(ctx, 'place', t.cond.marriedIntoHouse, p.house ? name : I.ruleAnyHouse, false, '', gone)
-            + `<span class="plr-u">${escHtml(I.ruleYears)}</span>`
-            + yearsFieldsHtml(p.years ?? {}, ctx);
+            + yearsUnitHtml(I.ruleYears, p.years ?? {}, ctx);
     },
     change: (cond, el) => {
         const y = readYears({ p: cond.p.years ?? {} }, el);
