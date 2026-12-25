@@ -63,6 +63,7 @@ import { HISTORY_CHANGED_EVENT } from './history-ui.js';
 import { activatedElement } from './busy.js';
 import { imagesToAwait } from '../image-loads.js';
 import { imagesBeforeOutput, imagesReadyForPrint } from './output-images.js';
+import { excerptsWhole } from '../image-standin.js';
 import { personPageImageIds, withImagesWhole } from '../page-images.js';
 import { withOutputImages, type OutputExcerpts } from '../output-research-images.js';
 import { ensureImageMeta } from '../media-pool.js';
@@ -1666,7 +1667,7 @@ export const personPageMethods = uiModule({
         const data = await withImagesWhole(tree, personPageImageIds(tree, state.current.personId));
         // The images the app keeps from the research (B094); those only there are loaded when the file is saved.
         const kept = this.outputImageSourceIds(tree);
-        const stored = kept.size ? await this.researchImagesForOutput([...kept].map(id => tree.sources![id]), false) : {};
+        const stored = kept.size ? await excerptsWhole(await this.researchImagesForOutput([...kept].map(id => tree.sources![id]), false)) : {};
         if (!state) return;
         this.showPersonPageExport(share, data, stored);
     },
@@ -1856,9 +1857,10 @@ export const personPageMethods = uiModule({
                     note.hidden = false;
                     note.textContent = strings.researchImages.output.loading(done, total);
                 });
+                const whole = await excerptsWhole(images.whole);
                 images.release();
                 if (!overlay.isConnected) return null;
-                data = withOutputImages(tree, { ...stored, ...images.whole });
+                data = withOutputImages(tree, { ...stored, ...whole });
                 fullProt = protectPersonPageTree(fileData(), 'full', now);
                 refresh();
                 return images.note(strings.researchImages.output);

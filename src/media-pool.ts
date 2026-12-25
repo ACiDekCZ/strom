@@ -595,6 +595,10 @@ export async function loadImageBlobs(ids: readonly string[]): Promise<Map<string
         const record = records.get(id);
         out.set(id, record ? await blobOf(record) : null);
     }
+    const missing = outside ? ids.filter(id => !out.get(id) && outside!.has(id)) : [];
+    if (missing.length) {
+        for (const [id, url] of await outside!.urls(missing)) out.set(id, dataUrlBlob(url));
+    }
     return out;
 }
 
@@ -678,6 +682,36 @@ async function loadImages(ids: Set<string>, decrypt?: Decrypt): Promise<Map<stri
 /** Images read back per transaction by loadImageUrls (an output's whole tree is read in parts). */
 const URL_BATCH_COUNT = 64;
 
+/**
+ * Images kept in a store of their own (those loaded from the research, research-images.ts), read by their ids like
+ * pooled ones: a place shows and an output writes them by reference, none is held in memory. The pool itself never
+ * has them (pooledIds, the cleanup, a tree's record know only its own).
+ */
+export interface OutsideImages {
+    has(id: string): boolean;
+    /** Their data URLs; one that is gone is left out. */
+    urls(ids: readonly string[]): Promise<Map<string, string>>;
+}
+
+let outside: OutsideImages | null = null;
+export function setOutsideImages(images: OutsideImages | null): void {
+    outside = images;
+}
+
+/** Is `id` an image kept outside the pool? */
+export function isOutsideImage(id: string): boolean {
+    return !!outside?.has(id);
+}
+
+/** The id an image kept outside the pool is read by, with its catalog entry; null for a data URL that is not a base64 image. */
+export async function outsideImageId(url: string): Promise<{ id: string; meta: ImageMeta } | null> {
+    if (!BASE64_IMAGE.test(url)) return null;
+    const id = await contentIdOf(url, null);
+    return { id, meta: await metaOf(id, url) };
+}
+
+const BASE64_IMAGE = /^data:image\/[a-z0-9.+-]+;base64,/i;
+
 /** Images of an output being built that the pool does not hold (the research's, B094), by id: how many outputs use each. */
 const outputOnly = new Map<string, { url: string; uses: number }>();
 
@@ -687,7 +721,7 @@ const outputOnly = new Map<string, { url: string; uses: number }>();
  * `releaseOutputImage` when the output is written.
  */
 export async function holdOutputImage(url: string): Promise<string> {
-    if (!/^data:image\/[a-z0-9.+-]+;base64,/i.test(url)) return '';
+    if (!BASE64_IMAGE.test(url)) return '';
     const id = await contentIdOf(url, null);
     await metaOf(id, url);
     const kept = outputOnly.get(id);
@@ -730,6 +764,8 @@ export async function loadImageUrls(ids: readonly string[], decrypt?: Decrypt): 
             }
         }
     }
+    const missing = outside ? ids.filter(id => !urls.has(id) && outside!.has(id)) : [];
+    if (missing.length) for (const [id, url] of await outside!.urls(missing)) urls.set(id, url);
     return urls;
 }
 

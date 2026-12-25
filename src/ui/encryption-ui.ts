@@ -1510,10 +1510,13 @@ export const encryptionUiMethods = uiModule({
         };
         const work = async (): Promise<string | null> => {
             const release = holdLeave('export');
+            let releaseImages = (): void => { /* none yet */ };
             try {
+                releaseImages = await this.holdExportImages(exportQuick);
                 const file = await callback(password);
                 return typeof file === 'string' ? file : null;
             } finally {
+                releaseImages();
                 release();
             }
         };

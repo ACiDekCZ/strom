@@ -21,7 +21,7 @@ function heldGed(): string {
 }
 
 /** `GET /excerpt/<S…>?clip=` and `GET /excerpts?missing=1` on the fake bridge; `asks` the crops asked for. */
-async function serveExcerpts(page: Page, b: FakeBridge): Promise<string[]> {
+async function serveExcerpts(page: Page, b: FakeBridge, refuse: readonly string[] = []): Promise<string[]> {
     const asks: string[] = [];
     const cors = { 'access-control-allow-origin': '*', 'content-type': 'application/json' };
     await page.route(url => url.href.startsWith(`${BRIDGE}/excerpt`), async (route: Route) => {
@@ -36,6 +36,7 @@ async function serveExcerpts(page: Page, b: FakeBridge): Promise<string[]> {
         const ref = decodeURIComponent(url.pathname.split('/').pop() ?? '');
         const clip = url.searchParams.get('clip') ?? '';
         asks.push(`${ref}/${clip}`);
+        if (refuse.includes(clip)) return route.fulfill({ status: 500, headers: cors, body: '{"code":"x"}' });
         return route.fulfill({ status: 200, headers: cors, body: JSON.stringify({
             excerpts: [{ clip, sha: 'a'.repeat(64), width: 1, height: 1, mime: 'image/png', bytes: 70, dataUrl: PNG }], missing: [],
         }) });
@@ -78,10 +79,10 @@ function appSources(download: Download, buf: Buffer): AppSource[] {
     return Object.values(envelope.data.sources ?? {});
 }
 
-async function setup(page: Page): Promise<{ b: FakeBridge; asks: string[] }> {
+async function setup(page: Page, refuse: readonly string[] = []): Promise<{ b: FakeBridge; asks: string[] }> {
     await page.setViewportSize({ width: 1440, height: 900 });
     const b = await fakeBridge(page, { features: ['excerpt.get'], treeGed: heldGed() });
-    const asks = await serveExcerpts(page, b);
+    const asks = await serveExcerpts(page, b, refuse);
     await openResearch(page, { ged: heldGed() });
     await poll(page);
     return { b, asks };
@@ -147,5 +148,36 @@ test.describe('source images only in the research in a gift (1220)', () => {
         expect(src.excerpts ?? []).toEqual([]);
         expect(src.imageHeld).toBeUndefined();
         expect(src.heldClips).toBeUndefined();
+    });
+
+    test('an image that does not load: said at the end, the package has the other one', async ({ page }) => {
+        test.setTimeout(90_000);
+        await setup(page, ['C0002']);
+        const dialog = await guideAtParts(page);
+        const sources = await create(page);
+        await expect(dialog.locator('.gift-missing-images')).toHaveText('1 image did not load and is not in the file.');
+        expect(sources.find(s => s.refn === 'S0001')!.excerpts?.map(e => e.clip)).toEqual(['C0001']);
+    });
+
+    test('several packages: an image missing in each of them counts once', async ({ page }) => {
+        test.setTimeout(90_000);
+        await setup(page, ['C0002']);
+        await page.evaluate(() => {
+            const D = window.Strom.DataManager;
+            const [jan, eva] = ['Jan', 'Josef'].map(n => Object.values(D.getData().persons).find(p => p.firstName === n)!.id);
+            const l = D.createPersonList({ name: 'Christmas', dynamic: false, personIds: [jan, eva] as never });
+            window.Strom.UI.showPersonLists({ listId: l!.id });
+        });
+        const lists = page.locator('#person-lists-modal');
+        await lists.locator('.pl-more').click();
+        await lists.locator('.pl-menu .pl-menu-item', { hasText: 'Give a family tree to each person…' }).click();
+        const dialog = page.locator('#gift-modal');
+        await expect(dialog.locator('.gift-rcp-r')).toHaveCount(2);
+        await dialog.locator('#gift-nav [data-step="6"]').click();
+        const downloaded = page.waitForEvent('download', { timeout: 60_000 });
+        await dialog.locator('#gift-next').click();
+        await downloaded;
+        await expect(dialog.locator('.gift-run[data-phase="done"]')).toBeVisible({ timeout: 60_000 });
+        await expect(dialog.locator('.gift-missing-images')).toHaveText('1 image did not load and is not in the file.');
     });
 });

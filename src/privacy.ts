@@ -88,7 +88,7 @@ export interface ContentOptions {
      */
     sourceImages?: SourceImagesChoice;
     /** Excerpts loaded from the research, by source id: written as the sources' own (with `sourceImages` app / all). */
-    researchExcerpts?: Record<string, SourceExcerpt[]>;
+    researchExcerpts?: Readonly<Record<string, readonly SourceExcerpt[]>>;
     /** The file has no research: no source says its image is held there (B094). Missing: the marks stay. */
     dropHeldImages?: boolean;
     /**

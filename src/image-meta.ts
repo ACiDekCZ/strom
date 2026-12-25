@@ -124,10 +124,21 @@ function textMediaToken(url: string): string {
 
 // ---- computing an entry ----
 
+/** Heads seen: an entry keeps one of these, never a slice of its own data URL (a slice holds the whole image in memory). */
+const heads = new Map<string, string>();
+
 /** The head of a data URL, up to and including its comma ('' when none). */
 function headOf(url: string): string {
     const comma = url.indexOf(',');
-    return comma < 0 ? '' : url.slice(0, comma + 1);
+    if (comma < 0) return '';
+    const slice = url.slice(0, comma + 1);
+    let head = heads.get(slice);
+    if (head === undefined) {
+        // Built anew from its characters, so that not even the first one holds its image.
+        head = Array.from(slice).join('');
+        if (heads.size < 64) heads.set(head, head);
+    }
+    return head;
 }
 
 /** The media type a data URL head names (`image/jpeg`), '' when none. */

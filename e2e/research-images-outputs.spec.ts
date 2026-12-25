@@ -1,6 +1,7 @@
 import { test, expect, Locator, Page } from '@playwright/test';
 import { readFileSync } from 'fs';
-import { card } from './helpers.js';
+import { decrypt } from '../src/crypto.js';
+import { card, chooseExportPrivacy } from './helpers.js';
 import { poll } from './research-bridge.js';
 import { ExcerptBridge, clipPng, heldGed, setup } from './research-excerpts.js';
 
@@ -320,4 +321,64 @@ test('Share: the file carries neither the images of the research nor a mark of t
     expect(embedded).not.toMatch(/"imageHeld"|"heldClips"/);
     expect(has(embedded)).toEqual([]);
     expect(ex.asks).toEqual([]);
+});
+
+test.describe('Export with the images of the research', () => {
+    /** The file of the export `what` (JSON, an app, GEDCOM), with `password` sealed. */
+    async function exported(page: Page, what: 'exportTargetTreeJSON' | 'exportTargetTreeApp' | 'exportTargetTreeGedcom', password?: string): Promise<string> {
+        await page.evaluate((what) => { window.Strom.UI.showExportDialog(); void (window.Strom.UI as any)[what](); }, what);
+        const pwd = page.locator('#export-password-modal');
+        await expect(pwd.locator('#export-source-images input[value="all"]')).toBeChecked();
+        await chooseExportPrivacy(pwd, 'full');
+        if (password) {
+            await pwd.locator('#export-encrypt-toggle').check();
+            await pwd.locator('#export-password-input').fill(password);
+            await pwd.locator('#export-password-confirm').fill(password);
+        }
+        const [download] = await Promise.all([page.waitForEvent('download'), pwd.locator('#export-submit-btn').click()]);
+        return readFileSync((await download.path())!, 'utf-8');
+    }
+    const all = ['C0001', 'C0002', 'C0003'];
+
+    // C0003's source is kept in the app before, the others load for the file: each file has the very images.
+    for (const [name, what] of [['JSON', 'exportTargetTreeJSON'], ['HTML', 'exportTargetTreeApp']] as const) {
+        test(`${name}: every image whole, no reference of the app's storage`, async ({ page }) => {
+            const { ex } = await start(page);
+            await openSource(page, 'S0002', 1);
+            const out = await exported(page, what);
+            expect(has(out)).toEqual(all);
+            expect(out).not.toMatch(/\\u0000sm:p:[0-9a-f]{40}/);
+            expect(ex.asks.sort()).toEqual(['S0001/C0001', 'S0001/C0002', 'S0002/C0003']);
+        });
+    }
+
+    test('GEDCOM: the images in their sources', async ({ page }) => {
+        await start(page);
+        await openSource(page, 'S0002', 1);
+        const out = (await exported(page, 'exportTargetTreeGedcom')).replace(/\r?\n\d+ CONC /g, '');
+        expect(has(out)).toEqual(all);
+    });
+
+    test('with a password: the images in the sealed data', async ({ page }) => {
+        await start(page);
+        await openSource(page, 'S0002', 1);
+        const sealed = await exported(page, 'exportTargetTreeJSON', 'secret-pass');
+        expect(has(sealed)).toEqual([]);
+        const out = await decrypt(JSON.parse(sealed), 'secret-pass');
+        expect(has(out)).toEqual(all);
+    });
+});
+
+test('an image kept in the app is shown from its store after the app is opened again', async ({ page }) => {
+    const { ex } = await start(page);
+    await openSource(page, 'S0002', 1);
+    await page.reload();
+    await page.waitForFunction(() => Object.keys(window.Strom?.DataManager?.getData()?.sources ?? {}).length > 0);
+    await page.evaluate(() => {
+        const src = Object.values(window.Strom.DataManager.getData().sources ?? {}).find((s: any) => s.refn === 'S0002') as any;
+        window.Strom.UI.showSourceViewer(src.id, null);
+    });
+    const img = page.locator('#source-viewer-modal .viewer-excerpt.is-from-research img').first();
+    await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth)).toBeGreaterThan(0);
+    expect(ex.asks).toEqual(['S0002/C0003']);
 });

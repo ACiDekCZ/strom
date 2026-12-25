@@ -10,6 +10,10 @@
  * excerpt's mark (`clip`) — the research keeps both across versions, and a
  * changed crop gets a new mark.
  *
+ * In memory a stored image is a reference (`Source.excerpts` of a tree's own
+ * pooled images carry the same kind, media-pool.ts): its data are read from
+ * the store when it is shown or written, a few at a time.
+ *
  * The module is UI-free: storage (IndexedDB, replaceable for tests), the
  * bridge client (`GET <token>/excerpt/<S…>?clip=`, `GET <token>/excerpts?missing=1`),
  * the per-source state and the bulk loading queue.
@@ -18,6 +22,8 @@
 import { Source, SourceExcerpt, StromData } from './types.js';
 import { excerptFromDataUrl } from './excerpts.js';
 import { withAppVersion } from './research-link.js';
+import { POOL_REF, outsideImageId, setOutsideImages } from './media-pool.js';
+import { isImageMeta, setImageMeta, type ImageMeta } from './image-meta.js';
 import { STORAGE_FREED_RATIO, STORAGE_PRESSURE_RATIO, storageEstimate } from './storage-space.js';
 
 /** The bridge capability for both endpoints (research 1.18.0-beta.10+). */
@@ -38,8 +44,11 @@ export interface StoredResearchImage {
     sourceRef: string;
     /** The excerpt's mark (`input` = a document's whole input). */
     clip: string;
-    /** Ready to show and to export as the source's excerpt. */
+    /** Ready to show and to export as the source's excerpt (`dataUrl`: the image as stored, a reference to it in memory). */
     excerpt: SourceExcerpt;
+    /** The id its reference has, and its catalog entry (missing in rows stored before: worked out when read). */
+    imageId?: string;
+    meta?: ImageMeta;
     loadedAt: number;
     /** When its source was last opened (missing: not since it was loaded). */
     usedAt?: number;
@@ -71,8 +80,12 @@ export function loadErrorKind(err: LoadError): LoadErrorKind {
 
 /** Where stored images live (IndexedDB in the app, a map in tests). */
 export interface ResearchImageBackend {
-    all(treeId: string): Promise<StoredResearchImage[]>;
+    /** The tree's rows after the key `after`, at most `count`, in the order of their keys. */
+    page(treeId: string, after: string, count: number): Promise<StoredResearchImage[]>;
+    get(keys: string[]): Promise<StoredResearchImage[]>;
     put(image: StoredResearchImage): Promise<void>;
+    /** Change a row that is still there (its image stays as stored). */
+    patch(key: string, change: Partial<StoredResearchImage>): Promise<void>;
     remove(keys: string[]): Promise<void>;
     /** Every tree's images, without their data. */
     list(): Promise<StoredImageInfo[]>;
@@ -117,9 +130,20 @@ function indexedDbBackend(): ResearchImageBackend {
     const tx = async (mode: IDBTransactionMode): Promise<IDBObjectStore> =>
         (await open()).transaction(STORE, mode).objectStore(STORE);
     return {
-        async all(treeId) {
+        async page(treeId, after, count) {
             const store = await tx('readonly');
-            return idbRequest(store.index('treeId').getAll(treeId)) as Promise<StoredResearchImage[]>;
+            const range = IDBKeyRange.bound(after || `${treeId}|`, `${treeId}|\uffff`, !!after);
+            return idbRequest(store.getAll(range, count)) as Promise<StoredResearchImage[]>;
+        },
+        async get(keys) {
+            const store = await tx('readonly');
+            const rows = await Promise.all(keys.map(k => idbRequest(store.get(k)) as Promise<StoredResearchImage | undefined>));
+            return rows.filter((r): r is StoredResearchImage => !!r);
+        },
+        async patch(key, change) {
+            const store = await tx('readwrite');
+            const row = await idbRequest(store.get(key)) as StoredResearchImage | undefined;
+            if (row) await idbRequest(store.put({ ...row, ...change }));
         },
         async put(image) {
             const store = await tx('readwrite');
@@ -160,7 +184,12 @@ function indexedDbBackend(): ResearchImageBackend {
 export function memoryBackend(): ResearchImageBackend {
     const rows = new Map<string, StoredResearchImage>();
     return {
-        async all(treeId) { return [...rows.values()].filter(r => r.treeId === treeId); },
+        async page(treeId, after, count) {
+            return [...rows.values()].filter(r => r.treeId === treeId && r.key > after)
+                .sort((a, b) => (a.key < b.key ? -1 : 1)).slice(0, count);
+        },
+        async get(keys) { return keys.map(k => rows.get(k)).filter((r): r is StoredResearchImage => !!r); },
+        async patch(key, change) { const row = rows.get(key); if (row) rows.set(key, { ...row, ...change }); },
         async put(image) { rows.set(image.key, image); },
         async remove(keys) { keys.forEach(k => rows.delete(k)); },
         async list() { return [...rows.values()].map(imageInfo); },
@@ -193,12 +222,71 @@ function sourceRows(treeId: string, sourceRef: string): StoredResearchImage[] {
     return map.get(sourceRef) ?? [];
 }
 
+/** Rows read per read of the store when a tree's images are looked through (each comes with its image). */
+const ROWS_PER_READ = 24;
+
+/** Image id → keys of the stored rows with it: where its data are. */
+const keysOfImage = new Map<string, Set<string>>();
+
+setOutsideImages({
+    has: id => keysOfImage.has(id),
+    async urls(ids) {
+        const out = new Map<string, string>();
+        const want = ids.flatMap(id => [...(keysOfImage.get(id) ?? [])].slice(0, 1).map(key => ({ id, key })));
+        for (let i = 0; i < want.length; i += ROWS_PER_READ) {
+            const part = want.slice(i, i + ROWS_PER_READ);
+            const rows = new Map((await store().get(part.map(w => w.key)).catch(() => [])).map(r => [r.key, r]));
+            for (const { id, key } of part) {
+                const url = rows.get(key)?.excerpt?.dataUrl;
+                if (url) out.set(id, url);
+            }
+        }
+        return out;
+    },
+});
+
+/** A row as memory keeps it: a reference for its image. One that is not a base64 image stays as it is. */
+async function lightRow(row: StoredResearchImage): Promise<StoredResearchImage> {
+    if (!row.imageId || !isImageMeta(row.meta)) {
+        const known = await outsideImageId(row.excerpt.dataUrl);
+        if (!known) return row;
+        row = { ...row, imageId: known.id, meta: known.meta };
+    }
+    setImageMeta(row.imageId!, row.meta!);
+    return { ...row, excerpt: { ...row.excerpt, dataUrl: POOL_REF + row.imageId } };
+}
+
+function remember(row: StoredResearchImage): void {
+    forget(row.treeId, row.key);
+    let map = cache.get(row.treeId);
+    if (!map) cache.set(row.treeId, map = new Map());
+    map.set(row.key, row);
+    if (row.imageId) {
+        const keys = keysOfImage.get(row.imageId);
+        if (keys) keys.add(row.key);
+        else keysOfImage.set(row.imageId, new Set([row.key]));
+    }
+    bySource.delete(row.treeId);
+}
+
+function forget(treeId: string, key: string): void {
+    const map = cache.get(treeId);
+    const row = map?.get(key);
+    if (!map || !row) return;
+    map.delete(key);
+    bySource.delete(treeId);
+    const keys = row.imageId ? keysOfImage.get(row.imageId) : undefined;
+    if (keys?.delete(key) && keys.size === 0) keysOfImage.delete(row.imageId!);
+}
+
 /** Replace the storage (tests); clears what is cached. */
 export function setResearchImageBackend(next: ResearchImageBackend | null): void {
     backend = next;
     cache.clear();
     bySource.clear();
     priming.clear();
+    keysOfImage.clear();
+    pinned.clear();
     holds = 0;
     lastFreed = null;
     openedLast = '';
@@ -213,19 +301,34 @@ function notify(treeId: string, sourceRef?: string): void {
     window.dispatchEvent(new CustomEvent(RESEARCH_IMAGE_EVENT, { detail: { treeId, sourceRef } }));
 }
 
-/** Read a tree's stored images into memory (once; later calls wait for the same read). */
+/** A tree's stored rows with references for their images, a few images in memory at a time. */
+async function readRows(treeId: string): Promise<StoredResearchImage[]> {
+    const out: StoredResearchImage[] = [];
+    for (let after = ''; ;) {
+        const rows = await store().page(treeId, after, ROWS_PER_READ);
+        for (const row of rows) {
+            if (!row?.key || !row.excerpt?.dataUrl) continue;
+            const light = await lightRow(row);
+            // Worked out once: the next reading of the tree has it from the row.
+            if (light.imageId && !row.imageId) await store().patch(row.key, { imageId: light.imageId, meta: light.meta }).catch(() => undefined);
+            out.push(light);
+        }
+        if (rows.length < ROWS_PER_READ) return out;
+        after = rows[rows.length - 1].key;
+    }
+}
+
+/** Read which images a tree has stored (once; later calls wait for the same read). */
 export function primeResearchImages(treeId: string): Promise<void> {
     let p = priming.get(treeId);
     if (!p) {
-        p = store().all(treeId).then(rows => {
-            const map = new Map<string, StoredResearchImage>();
-            for (const row of rows) if (row?.key && row.excerpt?.dataUrl) map.set(row.key, row);
-            cache.set(treeId, map);
-            bySource.delete(treeId);
-        }).catch(err => {
+        p = readRows(treeId).catch(err => {
             console.warn('Reading stored research images failed', err);
+            return [];
+        }).then(rows => {
+            // One stored meanwhile (its own read of the tree came first) stays.
             cache.set(treeId, cache.get(treeId) ?? new Map());
-            bySource.delete(treeId);
+            for (const row of rows) remember(row);
         });
         priming.set(treeId, p);
     }
@@ -289,13 +392,14 @@ export function pendingClips(treeId: string | null | undefined, src: Source, hea
         && !(treeId && knownImageError(treeId, head, ref, c)));
 }
 
-/** Put one loaded image into the store (and the cache). */
-export async function putResearchImage(image: StoredResearchImage): Promise<void> {
+/** Put one loaded image into the store; returns it as memory keeps it. */
+export async function putResearchImage(image: StoredResearchImage): Promise<StoredResearchImage> {
     await primeResearchImages(image.treeId);
-    await store().put(image);
-    cache.get(image.treeId)?.set(image.key, image);
-    bySource.delete(image.treeId);
+    const light = await lightRow(image);
+    await store().put({ ...light, excerpt: image.excerpt });
+    remember(light);
     notify(image.treeId, image.sourceRef);
+    return light;
 }
 
 /** Remove a source's stored images (all of the tree's without `sourceRef`). */
@@ -303,9 +407,7 @@ export async function removeResearchImages(treeId: string, sourceRef?: string): 
     await primeResearchImages(treeId);
     const rows = treeRows(treeId).filter(r => !sourceRef || r.sourceRef === sourceRef);
     await store().remove(rows.map(r => r.key));
-    const map = cache.get(treeId);
-    bySource.delete(treeId);
-    rows.forEach(r => map?.delete(r.key));
+    rows.forEach(r => forget(treeId, r.key));
     if (rows.length) notify(treeId, sourceRef);
     return { n: rows.length, bytes: rows.reduce((sum, r) => sum + (r.excerpt.sizeBytes || 0), 0) };
 }
@@ -337,9 +439,7 @@ export async function pruneDeliveredImages(treeId: string, data: StromData): Pro
     const gone = treeRows(treeId).filter(r => delivered.has(r.key)).map(r => r.key);
     if (gone.length === 0) return 0;
     await store().remove(gone);
-    const map = cache.get(treeId);
-    bySource.delete(treeId);
-    gone.forEach(k => map?.delete(k));
+    gone.forEach(k => forget(treeId, k));
     notify(treeId);
     return gone.length;
 }
@@ -389,6 +489,22 @@ export function holdResearchImages(): () => void {
     };
 }
 
+/** Images an open window was built from (its file is saved from them later), by key: how many windows use each. */
+const pinned = new Map<string, number>();
+
+/** The images of `excerpts` do not give way until the returned release (a book's window is open). */
+export function pinResearchImages(excerpts: Iterable<SourceExcerpt>): () => void {
+    const keys = [...excerpts].flatMap(e => (e.dataUrl.startsWith(POOL_REF) ? [...(keysOfImage.get(e.dataUrl.slice(POOL_REF.length)) ?? [])] : []));
+    for (const key of keys) pinned.set(key, (pinned.get(key) ?? 0) + 1);
+    return () => {
+        for (const key of keys.splice(0)) {
+            const left = (pinned.get(key) ?? 0) - 1;
+            if (left > 0) pinned.set(key, left);
+            else pinned.delete(key);
+        }
+    };
+}
+
 /** The source was opened: its images are the last to give way. */
 export async function touchResearchImages(treeId: string, sourceRef: string, now = Date.now()): Promise<void> {
     openedLast = `${treeId}|${sourceRef}`;
@@ -396,10 +512,8 @@ export async function touchResearchImages(treeId: string, sourceRef: string, now
     for (const row of treeRows(treeId)) {
         // Written again at most once a minute.
         if (row.sourceRef !== sourceRef || now - (row.usedAt ?? 0) < 60_000) continue;
-        const next = { ...row, usedAt: now };
-        cache.get(treeId)?.set(next.key, next);
-        bySource.delete(treeId);
-        await store().put(next).catch(() => undefined);
+        remember({ ...row, usedAt: now });
+        await store().patch(row.key, { usedAt: now }).catch(() => undefined);
     }
 }
 
@@ -449,17 +563,14 @@ export async function freeResearchImages(opts: { needed?: number; now?: number }
         if (usage / est.quota > STORAGE_PRESSURE_RATIO) need = Math.max(need, usage - est.quota * STORAGE_FREED_RATIO);
     }
     if (need <= 0) return recent;
-    const rows = (await store().list()).filter(r => `${r.treeId}|${r.sourceRef}` !== openedLast);
+    const rows = (await store().list()).filter(r => `${r.treeId}|${r.sourceRef}` !== openedLast && !pinned.has(r.key));
     const gone = imagesToFree(await reloadableRows(rows), need);
     // An output may have started meanwhile.
     if (gone.length === 0 || holds > 0) return recent;
     await store().remove(gone.map(r => r.key));
     const bytes = gone.reduce((n, r) => n + r.bytes, 0);
     lastFreed = { at: now, bytes: recent + bytes };
-    for (const r of gone) {
-        cache.get(r.treeId)?.delete(r.key);
-        bySource.delete(r.treeId);
-    }
+    for (const r of gone) forget(r.treeId, r.key);
     for (const treeId of new Set(gone.map(r => r.treeId))) notify(treeId);
     return recent + bytes;
 }
@@ -606,7 +717,10 @@ export async function fetchExcerpt(
     }
 }
 
-/** Load one excerpt and store it (a known failure is remembered until the research's next version). */
+/**
+ * Load one excerpt and store it; the row comes with a reference for its image, whole only when it could not be
+ * stored (a known failure is remembered until the research's next version).
+ */
 export async function loadResearchImage(
     treeId: string, base: string, head: string | undefined, sourceRef: string, clip: string, signal?: AbortSignal,
     opts: { timeoutMs?: number; fetchImpl?: FetchLike; retryDelayMs?: number; unstored?: boolean } = {},
@@ -620,17 +734,18 @@ export async function loadResearchImage(
     const image: StoredResearchImage = {
         key: imageKey(treeId, sourceRef, clip), treeId, sourceRef, clip, excerpt: res.excerpt, loadedAt: Date.now(),
     };
+    let kept: StoredResearchImage | null = null;
     try {
-        await putResearchImage(image);
+        kept = await putResearchImage(image);
     } catch (err) {
         // No room: images opened longest ago give way (never during an output), then once more.
         const freed = await freeResearchImages({ needed: image.excerpt.dataUrl.length * 2 }).catch(() => 0);
-        const stored = freed > 0 && await putResearchImage(image).then(() => true, () => false);
+        kept = freed > 0 ? await putResearchImage(image).catch(() => null) : null;
         // An output takes the image though the browser cannot keep it.
-        if (!stored && !opts.unstored) throw err;
+        if (!kept && !opts.unstored) throw err;
     }
     void freeResearchImages().catch(() => 0);
-    return image;
+    return kept ?? image;
 }
 
 /** One source of the bridge's list of what is only in the research. */

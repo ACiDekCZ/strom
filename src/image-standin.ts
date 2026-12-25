@@ -17,10 +17,10 @@
  * in whole, as it is small and a stand-in cannot stand for it.
  */
 
-import { STAND_IN_IN_TEXT, poolStandIn, standInOf } from './image-ref.js';
+import { POOL_REF, STAND_IN_IN_TEXT, poolIdOf, poolStandIn, standInOf } from './image-ref.js';
 import { poolRefIds, withPoolRefsReplaced } from './image-expand.js';
 import { headMime, imageMetaOf } from './image-meta.js';
-import { ensureImageMeta, holdOutputImage, loadImageUrls, pooledIds, releaseOutputImage } from './media-pool.js';
+import { ensureImageMeta, holdOutputImage, isOutsideImage, loadImageUrls, pooledIds, releaseOutputImage } from './media-pool.js';
 import { withExifOrientation } from './excerpts.js';
 import { dataUrlBytes } from './zip.js';
 import { blobOut, type BlobOut, type Spool } from './spool.js';
@@ -36,6 +36,7 @@ export async function treeWithPoolStandIns(data: StromData): Promise<StromData> 
     if (ids.size === 0) return data;
     await ensureImageMeta(ids);
     const have = await pooledIds(ids);
+    for (const id of ids) if (isOutsideImage(id)) have.add(id);
     // Images kept as text (no stand-in can stand for them): read whole, they are small.
     const textual = new Set([...have].filter(id => {
         const head = imageMetaOf(id)?.head;
@@ -54,22 +55,51 @@ export async function treeWithPoolStandIns(data: StromData): Promise<StromData> 
 }
 
 /**
- * An output's own images (the research's, B094) as stand-ins too: a book or pages with a thousand of them are
- * never one text with the images in it. `release` once the output is written.
+ * An output's own images for its writers, each as `as` writes its id ('' leaves the image itself): one the app keeps
+ * is read from its store (gone from it meanwhile: left out), one it does not is held here (holdOutputImage).
  */
-export async function excerptStandIns(excerpts: OutputExcerpts): Promise<{ excerpts: OutputExcerpts; release: () => void }> {
+async function heldExcerpts(excerpts: OutputExcerpts, as: (id: string, e: SourceExcerpt) => string): Promise<{ excerpts: OutputExcerpts; release: () => void }> {
     const ids: string[] = [];
     const out: Record<string, SourceExcerpt[]> = {};
     for (const [source, list] of Object.entries(excerpts)) {
         out[source] = [];
         for (const e of list) {
-            const id = await holdOutputImage(e.dataUrl);
-            if (id) ids.push(id);
-            const standIn = id ? poolStandIn(id, headMime(imageMetaOf(id)!.head), e.orient ?? 0) : '';
-            out[source].push(standIn ? { ...e, dataUrl: standIn } : e);
+            const kept = poolIdOf(e.dataUrl);
+            if (kept && !isOutsideImage(kept)) continue;
+            const id = kept ?? await holdOutputImage(e.dataUrl);
+            if (id && !kept) ids.push(id);
+            const dataUrl = id ? as(id, e) : '';
+            out[source].push(dataUrl ? { ...e, dataUrl } : e);
         }
     }
     return { excerpts: out, release: () => { for (const id of ids.splice(0)) releaseOutputImage(id); } };
+}
+
+/**
+ * An output's own images (the research's, B094) as stand-ins too: a book or pages with a thousand of them are
+ * never one text with the images in it. `release` once the output is written.
+ */
+export function excerptStandIns(excerpts: OutputExcerpts): Promise<{ excerpts: OutputExcerpts; release: () => void }> {
+    return heldExcerpts(excerpts, (id, e) => poolStandIn(id, headMime(imageMetaOf(id)!.head), e.orient ?? 0));
+}
+
+/**
+ * The same as pool references, for a file written from the tree's data (the export): its writers put the images
+ * in a few at a time as they do the tree's own. `release` once the file is made.
+ */
+export function excerptRefs(excerpts: OutputExcerpts): Promise<{ excerpts: OutputExcerpts; release: () => void }> {
+    return heldExcerpts(excerpts, id => POOL_REF + id);
+}
+
+/** The same as they are, for a builder that takes whole images (one person's page); one gone meanwhile is left out. */
+export async function excerptsWhole(excerpts: OutputExcerpts): Promise<OutputExcerpts> {
+    const ids = Object.values(excerpts).flatMap(list => list.map(e => poolIdOf(e.dataUrl)).filter((id): id is string => !!id));
+    const urls = await loadImageUrls([...new Set(ids)]);
+    return Object.fromEntries(Object.entries(excerpts).map(([source, list]) => [source, list.flatMap(e => {
+        const id = poolIdOf(e.dataUrl);
+        const dataUrl = id ? urls.get(id) : e.dataUrl;
+        return dataUrl ? [{ ...e, dataUrl }] : [];
+    })]));
 }
 
 /** A stand-in's image as it is shown (turned by its orientation); '' when the pool does not give it. */

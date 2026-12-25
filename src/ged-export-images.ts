@@ -15,6 +15,7 @@
 import { exportToGedcom, FILE_SLOT, gedcomFileLines, type GedcomExportOptions, type GedcomExportResult } from './ged-exporter.js';
 import { expandedData, poolRefIds, poolRefSnapshot, withPoolRefsReplaced } from './image-expand.js';
 import { imageMetaOf } from './image-meta.js';
+import { excerptsWhole } from './image-standin.js';
 import { ensureImageMeta, loadImageUrls } from './media-pool.js';
 import { poolIdOf, POOL_REF } from './image-ref.js';
 import type { StromData } from './types.js';
@@ -87,6 +88,21 @@ function withParts(r: GedcomExportResult, parts: string[] = [r.content]): Gedcom
 }
 
 /**
+ * The options for an export of expanded data: the research's images they bring (`content.researchExcerpts`)
+ * are references too, read whole here; one that is gone meanwhile is left out.
+ */
+async function expandedOptions(options: GedcomExportOptions): Promise<GedcomExportOptions> {
+    const content = options.content;
+    if (!content?.researchExcerpts || poolRefIds(content.researchExcerpts).size === 0) return options;
+    return { ...options, content: { ...content, researchExcerpts: await excerptsWhole(content.researchExcerpts) } };
+}
+
+/** The pooled images an export writes: those of the tree and those its options bring. */
+function imageIdsOf(data: StromData, options: GedcomExportOptions): Set<string> {
+    return new Set([...poolRefIds(data), ...poolRefIds(options.content?.researchExcerpts)]);
+}
+
+/**
  * exportToGedcom of `data` (with or without pooled image references), its
  * images read as the text is written. Taken at the call: a change of the
  * data while the images are read does not reach it. `options.mediaRef`
@@ -94,7 +110,7 @@ function withParts(r: GedcomExportResult, parts: string[] = [r.content]): Gedcom
  */
 export async function exportGedcomWithImages(data: StromData, treeName?: string, options: GedcomExportOptions = {}): Promise<GedcomWithImages> {
     const tree = poolRefSnapshot(data);
-    const ids = poolRefIds(tree);
+    const ids = imageIdsOf(tree, options);
     if (ids.size === 0) return withParts(exportToGedcom(tree, treeName, options));
     await ensureImageMeta(ids);
     if ([...ids].every(id => imageMetaOf(id))) {
@@ -102,7 +118,7 @@ export async function exportGedcomWithImages(data: StromData, treeName?: string,
         const parts = await filled(r.content);
         if (parts) return withParts(r, parts);
     }
-    return withParts(exportToGedcom(await expandedData(tree), treeName, options));
+    return withParts(exportToGedcom(await expandedData(tree), treeName, await expandedOptions(options)));
 }
 
 /** The GEDCOM's text (a send, a kept copy). */
@@ -117,7 +133,7 @@ export function gedcomText(g: GedcomWithImages): string {
  * export of the expanded tree, as there.
  */
 export async function exportGedcomBlobWithImages(data: StromData, treeName?: string, options: GedcomExportOptions = {}, spool?: Spool | null): Promise<Blob> {
-    const ids = poolRefIds(data);
+    const ids = imageIdsOf(data, options);
     if (ids.size === 0) return new Blob([exportToGedcom(data, treeName, options).content]);
     await ensureImageMeta(ids);
     // An image the catalog has no entry for even now is not readable (not in the pool, locked): empty
@@ -131,5 +147,5 @@ export async function exportGedcomBlobWithImages(data: StromData, treeName?: str
         throw e;
     }
     await out.abort();
-    return new Blob([exportToGedcom(await expandedData(tree), treeName, options).content]);
+    return new Blob([exportToGedcom(await expandedData(tree), treeName, await expandedOptions(options)).content]);
 }

@@ -24,7 +24,7 @@ import { strings, getCurrentLanguage, getStringsForLang } from '../strings.js';
 import { PrivacyMode, countLivingPersons, privacyModeLabel } from '../privacy.js';
 import { bindPrivacyBlock, privacyBlockHtml, privacyDescText, setPrivacyCount } from './privacy-block.js';
 import { HouseId, PersonId, Source, StromData, TreeId } from '../types.js';
-import { storedImagesOf } from '../research-images.js';
+import { pinResearchImages, storedImagesOf } from '../research-images.js';
 import { bookImageSources, bookTitlePage, buildFamilyBook, buildFamilyBookAsync, type BookBuildEnv } from '../book.js';
 import { bookFileName, bookPreparingHtml } from '../book-window.js';
 import {
@@ -102,6 +102,8 @@ const BOOK_MEMORY: OutputCheck = { streamed: true, what: 'book' };
 const bookWindowImages = new WeakMap<Window, () => void>();
 /** The research's images each book window was built with (B094): its saved file gets the same ones. */
 const bookWindowExcerpts = new WeakMap<Window, OutputExcerpts>();
+/** The images of the last set of pages stay in the app until the next one: it may be saved by its lines yet. */
+let unpinPages = (): void => { /* none yet */ };
 
 /**
  * Chosen people are a selection of the pages only (1102 §4.1), but for the people of Export's view; a person's family tree:
@@ -1987,6 +1989,8 @@ export const bookUiMethods = uiModule({
             const data = withOutputImages(s.started?.data ?? s.data, images.excerpts);
             // A set too large to write is saved by its lines from the same images.
             if (s.started) s.started.images = images.whole;
+            unpinPages();
+            unpinPages = pinResearchImages(Object.values(images.whole).flat());
             const file = await buildPagesFile(data, sel, opts, job, (done, total, text) => {
                 s.prog = { done, total, text };
                 if (total) {
@@ -2404,12 +2408,14 @@ export const bookUiMethods = uiModule({
             const shown = await textWithImageUrls(html);
             if (win.closed) { shown.revoke(); throw new BookBuildStopped(); }
             bookWindowImages.get(win)?.();
-            bookWindowImages.set(win, shown.revoke);
+            const unpin = pinResearchImages(Object.values(images.whole).flat());
+            const letGo = (): void => { shown.revoke(); unpin(); };
+            bookWindowImages.set(win, letGo);
             doc.open();
             doc.write(shown.text);
             doc.close();
             // After document.open (it erases the window's listeners): the images freed with the window.
-            try { win.addEventListener('pagehide', shown.revoke, { once: true }); } catch { /* closed */ }
+            try { win.addEventListener('pagehide', letGo, { once: true }); } catch { /* closed */ }
             // What of the research's images is missing: on the screen only, neither printed nor saved.
             const missing = images.note(O);
             if (missing) {

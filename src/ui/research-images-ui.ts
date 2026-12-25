@@ -23,7 +23,7 @@ import { storedResearchBridge } from '../research-device.js';
 import { parseLiveBridge } from '../research-link.js';
 import { helpMark } from './help-mark.js';
 import { SourceImagesChoice } from '../privacy.js';
-import { excerptStandIns } from '../image-standin.js';
+import { excerptRefs, excerptStandIns } from '../image-standin.js';
 import { missingImageKeys, type OutputExcerpts } from '../output-research-images.js';
 import { barHtml } from './prog-bar.js';
 import {
@@ -94,6 +94,8 @@ let exportImagesTreeId: string | null = null;
 let exportFree: number | null = null;
 /** Images loaded for the export that the browser had no room to keep, by source id: they go into the file all the same. */
 let exportUnstored = new Map<string, SourceExcerpt[]>();
+/** While the file is being made: the research's images it takes, as references its writer reads a few at a time. */
+let exportRefs: OutputExcerpts | null = null;
 /** Images the export asked for that did not come. */
 let exportFailed = 0;
 
@@ -1008,7 +1010,7 @@ export const researchImagesMethods = uiModule({
     },
 
     /** The choice for the export's content options (undefined: not offered, excerpts go with attachments). */
-    exportSourceImagesOption(quick: boolean): { sourceImages: SourceImagesChoice; researchExcerpts?: Record<string, SourceExcerpt[]> } | undefined {
+    exportSourceImagesOption(quick: boolean): { sourceImages: SourceImagesChoice; researchExcerpts?: OutputExcerpts } | undefined {
         const treeId = quick ? DataManager.getCurrentTreeId() : exportImagesTreeId;
         if (!treeId || treeId !== DataManager.getCurrentTreeId()) return undefined;
         if (quick) {
@@ -1018,6 +1020,7 @@ export const researchImagesMethods = uiModule({
         const fieldset = document.getElementById('export-source-images');
         const choice: SourceImagesChoice = quick ? 'app' : ((fieldset?.dataset.choice as SourceImagesChoice) || 'app');
         if (choice === 'none') return { sourceImages: 'none' };
+        if (exportRefs) return { sourceImages: choice, researchExcerpts: exportRefs };
         const researchExcerpts: Record<string, SourceExcerpt[]> = {};
         for (const src of Object.values(DataManager.getData().sources ?? {})) {
             const stored = src ? storedImagesOf(treeId, src) : [];
@@ -1025,6 +1028,18 @@ export const researchImagesMethods = uiModule({
             if (all.length) researchExcerpts[src.id] = all;
         }
         return { sourceImages: choice, researchExcerpts };
+    },
+
+    /** The export's images from the research given as references until the returned release: a file with thousands of them is never one text. */
+    async holdExportImages(quick: boolean): Promise<() => void> {
+        const taken = this.exportSourceImagesOption(quick)?.researchExcerpts;
+        if (!taken) return () => { /* none */ };
+        const refs = await excerptRefs(taken);
+        exportRefs = refs.excerpts;
+        return () => {
+            if (exportRefs === refs.excerpts) exportRefs = null;
+            refs.release();
+        };
     },
 
     /** Size the choice adds to the export estimate, and whether it is a guess. */
@@ -1174,7 +1189,8 @@ export const researchImagesMethods = uiModule({
     /**
      * An output's images from the research, as stand-ins its writer fills (image-standin.ts): those kept in the app and,
      * while the research runs, the rest loaded. `note` says how many are missing and why ('' for none), `whole` are
-     * the images themselves (a window kept open saves its file from them). Aborted: an AbortError.
+     * the images themselves, those kept in the app by reference (a window kept open saves its file from them).
+     * Aborted: an AbortError.
      */
     async loadOutputImages(sources: readonly Source[], signal?: AbortSignal, tick?: (done: number, total: number) => void,
     ): Promise<{ whole: OutputExcerpts; excerpts: OutputExcerpts; missing: number; note: (o: typeof strings.researchImages.output) => string; release: () => void }> {
