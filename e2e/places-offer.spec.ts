@@ -58,7 +58,10 @@ test.describe('the offer of the places not on the map after opening a research',
         await expect(modal.locator('.places-chip[data-filter="none"]')).toHaveAttribute('aria-pressed', 'true');
         expect(b.places!.identify).toEqual([]);
         await modal.locator('.places-bulk-go').click();
-        await expect.poll(() => b.places!.identify).toEqual([{ do: 'queue', all: 'offmap' }]);
+        await expect.poll(() => b.places!.identify).toHaveLength(1);
+        // The places of the preview by their names, never the whole tree's `all`.
+        expect(b.places!.identify[0].all).toBeUndefined();
+        expect([...b.places!.identify[0].forms as string[]].sort()).toEqual(['Brodnice', 'Kvelín', 'Zálesná Ves']);
         // Never again for this tree.
         await page.evaluate(() => window.Strom.UI.closePlacesManager());
         await expect(modal).toBeHidden();

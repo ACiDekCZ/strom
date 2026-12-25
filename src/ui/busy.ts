@@ -18,6 +18,7 @@ import { strings } from '../strings.js';
 import { showToast, showProgressToast, type LongOpts, type ProgressToastHandle, type ToastHandle } from './toast.js';
 import { setResearchOpenLabel } from './research-open-mark.js';
 import { TreeSilentError } from '../research-tree-wait.js';
+import { watchBridgeWrites, withinLimit, type BridgeWriteWatch } from '../bridge-write.js';
 
 export type { LongOpts } from './toast.js';
 
@@ -141,6 +142,10 @@ interface BusyState {
     ident: string | null;
     /** The working words in `opts.wordsIn` while they are seen there. */
     wordsLine?: HTMLElement | null;
+    /** The research's bridge writes that began while the state lasts (null: a service or a terminal, not a write). */
+    writes?: BridgeWriteWatch | null;
+    /** "The research is busy…": the element its line stands at, and the line (null: said in the toast). */
+    slow?: { at: HTMLElement; msg: HTMLElement } | null;
 }
 
 const states = new WeakMap<HTMLElement, BusyState>();
@@ -758,6 +763,9 @@ export function busyErrFromBridge(err: unknown, opts: { timeoutMs?: number; brid
 
 // ==================== THE STATE ====================
 
+/** No writes to wait for. */
+const NO_WRITES: BridgeWriteWatch = { pending: () => false, settled: () => Promise.resolve(), stop: () => { /* nothing watched */ } };
+
 /** Lock `el` now (0 ms): `aria-disabled`, and a second click or Enter / Space goes nowhere. */
 function lock(el: HTMLElement, opts: BusyOpts): BusyState {
     clearBusyMessage(el);
@@ -777,6 +785,7 @@ function lock(el: HTMLElement, opts: BusyOpts): BusyState {
     const prev = states.get(el);
     if (prev?.doneTimer) { clearTimeout(prev.doneTimer); prev.undraw?.(); }
     states.set(el, st);
+    if (opts.kind !== 'network' && opts.kind !== 'terminal') st.writes = watchBridgeWrites(slow => { if (slow) showSlow(st); else clearSlow(st); });
     el.setAttribute('aria-disabled', 'true');
     el.dataset.busy = 'lock';
     el.addEventListener('click', guard, true);
@@ -789,6 +798,36 @@ function lock(el: HTMLElement, opts: BusyOpts): BusyState {
     else st.showTimer = setTimeout(() => show(el, st), BUSY_SHOW_MS);
     if (opts.long) st.longTimer = setTimeout(() => toToast(el, st), BUSY_LONG_TOAST_MS);
     return st;
+}
+
+/**
+ * A write to the research without an answer for 15 s (the research works on something else, the write may be done
+ * already): the element goes on working and a quiet line under it says what is waited for; with the element gone
+ * (its dialog closed) the state goes on in a toast.
+ */
+function showSlow(st: BusyState): void {
+    if (st.released) return;
+    const text = strings.busy.slowResearch;
+    if (!seen(st.el)) moveToRedrawn(st);
+    const row = st.opts.rowOf instanceof HTMLElement ? st.opts.rowOf : null;
+    const at = seen(st.el) ? st.el : seen(row) ? row : null;
+    if (!st.toast && at && !st.opts.endToast) {
+        const msg = showBusyMessage(at, { ok: false, kind: 'busy', neutral: true, text }, st.opts);
+        msg.classList.add('busy-step', 'busy-slow');
+        st.slow = { at, msg };
+        return;
+    }
+    st.lastStep = { step: text };
+    if (st.toast) st.toast.update({ step: text });
+    else toToast(st.el, st);
+}
+
+function clearSlow(st: BusyState): void {
+    const slow = st.slow;
+    st.slow = null;
+    if (!slow) return;
+    if (messages.get(slow.at) === slow.msg) clearBusyMessage(slow.at);
+    else slow.msg.remove();
 }
 
 function goneToToast(st: BusyState): boolean {
@@ -872,7 +911,10 @@ function show(first: HTMLElement, st: BusyState): void {
             return;
         }
         st.drawnOn = null;
-        if (!st.toast && goneToToast(st)) toToast(el, st);
+        // Its dialog closed while the research is busy: the wait and its end go on in a toast.
+        const slow = !!st.slow;
+        if (slow) { clearSlow(st); st.lastStep = { step: strings.busy.slowResearch }; }
+        if (!st.toast && (slow || goneToToast(st))) toToast(el, st);
     }, 400);
 }
 
@@ -930,6 +972,8 @@ function release(el: HTMLElement, st: BusyState): void {
     if (st.showTimer) clearTimeout(st.showTimer);
     if (st.watch) clearInterval(st.watch);
     if (st.longTimer) clearTimeout(st.longTimer);
+    st.writes?.stop();
+    clearSlow(st);
     st.showTimer = st.watch = st.longTimer = null;
     el.removeEventListener('click', st.guard, true);
     el.removeEventListener('keydown', st.guard, true);
@@ -1022,19 +1066,15 @@ export async function runBusy<T>(el: HTMLElement, fn: (ctl: BusyCtl) => Promise<
         end(e) { said = e; },
     };
     const limit = opts.timeoutMs ?? BUSY_TIMEOUTS[opts.kind ?? 'local'];
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const timedOut = new Promise<'timeout'>(resolve => {
-        if (Number.isFinite(limit)) timer = setTimeout(() => resolve('timeout'), limit);
-    });
     if (opts.heavy) await nextPaint();
     let result: T | undefined;
     let end: BusyEnd;
     try {
-        const run = fn(ctl).then(v => ({ v }));
-        const first = await Promise.race([run, timedOut]);
+        // A write to the research on its way at the limit is waited for: it has its own limit.
+        const run = fn(ctl);
+        const first = await (st.writes ? withinLimit(run, limit, st.writes) : withinLimit(run, limit, NO_WRITES));
         if (first === 'timeout') {
             ac.abort(new DOMException('The time limit ran out', 'TimeoutError'));
-            run.catch(() => { /* what comes after the limit is not shown */ });
             end = said ?? { ok: false, kind: 'timeout', text: strings.busy.errTimeout(Math.round(limit / 1000)) };
         } else {
             result = first.v;
@@ -1042,8 +1082,6 @@ export async function runBusy<T>(el: HTMLElement, fn: (ctl: BusyCtl) => Promise<
         }
     } catch (err) {
         end = said ?? busyErrFromBridge(err, { timeoutMs: limit });
-    } finally {
-        if (timer) clearTimeout(timer);
     }
     await finish(el, st, end);
     return end.ok ? result : undefined;

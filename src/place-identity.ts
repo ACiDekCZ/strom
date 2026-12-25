@@ -361,14 +361,37 @@ export function sortPlacesByState<T extends { key: string; usage: PlaceUsage }>(
 
 // ==================== BULK: LOOK UP ALL / CHECK ALL ====================
 
-/** "Look up all not on the map (N)" / "Check all locations (M)": the research's own counts, else the app's. */
+/** Whether "Look up all" / "Check all" sends the place (what its preview counts). */
+export function bulkTakes(id: PlaceIdentity, kind: 'look' | 'check'): boolean {
+    if (kind === 'look') return id.state === 'none' || id.state === 'missed' || id.state === 'undet';
+    return id.located && (id.state === 'placed' || id.state === 'verified' || id.state === 'check' || id.state === 'town');
+}
+
+/**
+ * The places "Look up all" / "Check all" is about: its preview counts them and its button sends the ones taken.
+ * The places of one record of the research (a town and its houses) are one place there, queued once: one of them
+ * stands for all, the one the app's check found something about first.
+ */
+export function bulkPlaces(places: Iterable<readonly [string, PlaceIdentity]>, kind: 'look' | 'check'): [string, PlaceIdentity][] {
+    const out: [string, PlaceIdentity][] = [];
+    const ofRecord = new Map<string, number>();
+    for (const [key, id] of places) {
+        if (!id.record || !bulkTakes(id, kind)) { out.push([key, id]); continue; }
+        const at = ofRecord.get(id.record);
+        if (at === undefined) ofRecord.set(id.record, out.push([key, id]) - 1);
+        else if (id.state === 'check' && out[at][1].state !== 'check') out[at] = [key, id];
+    }
+    return out;
+}
+
+/** "N places not on the map" / "M locations": the research's own counts of the whole tree, else the app's. */
 export function bulkCounts(ids: Iterable<PlaceIdentity>, live?: BridgePlaces | null): { offMap: number; placed: number } {
     if (live?.counts) return { offMap: live.counts.offMap, placed: live.counts.placed };
     let offMap = 0;
     let placed = 0;
     for (const id of ids) {
-        if (id.state === 'none' || id.state === 'missed' || id.state === 'undet') offMap++;
-        else if (id.located && (id.state === 'placed' || id.state === 'verified' || id.state === 'check' || id.state === 'town')) placed++;
+        if (bulkTakes(id, 'look')) offMap++;
+        else if (bulkTakes(id, 'check')) placed++;
     }
     return { offMap, placed };
 }

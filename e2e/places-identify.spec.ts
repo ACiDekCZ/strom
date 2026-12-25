@@ -81,8 +81,7 @@ function livePlaces(): FakePlaces {
             p.reply = { ...p.reply, rev: `p${p.identify.length + 1}`, forms };
             return { status: 200, body: { ok: true, queued: 0, cancelled: asked.length, skipped: [] } };
         }
-        const offMap = ['Horní Lhota', 'Lhoták čp. 3', 'Lhoták čp. 5', 'Lhoták čp. 7', 'Łotów'];
-        const take = body.all === 'offmap' ? offMap : asked;
+        const take = asked;
         for (const f of take) if (f !== 'Łotów') forms[f] = { state: 'queued' };
         p.reply = { ...p.reply, rev: `p${p.identify.length + 1}`, forms };
         return { status: 200, body: { ok: true, queued: take.length, skipped: [] } };
@@ -349,10 +348,62 @@ test.describe('place identification in the Places dialog', () => {
         const go = preview.locator('.places-bulk-go');
         await aiAlone(go);
         await go.evaluate((el: HTMLButtonElement) => { el.click(); el.click(); });
-        await expect.poll(() => b.places!.identify).toEqual([{ do: 'queue', all: 'offmap' }]);
+        await expect.poll(() => b.places!.identify).toHaveLength(1);
+        const sent = b.places!.identify[0];
+        expect(sent).toEqual({ do: 'queue', forms: expect.any(Array) });
+        expect([...sent.forms as string[]].sort()).toEqual(['Horní Lhota', 'Lhoták čp. 3', 'Lhoták čp. 5', 'Lhoták čp. 7', 'Łotów'].sort());
         await expect(toast(page)).toContainText('5 places queued for the research.');
         await expect(modal(page).locator('.places-bulk')).toHaveCount(0);
         await expect(row(page, 'Horní Lhota')).toHaveAttribute('data-state', 'queued');
+    });
+
+    for (const scope of ['view', 'tree'] as const) {
+        test(`Look up all and Check all send the places the preview counts, no more: ${scope}`, async ({ page }) => {
+            const b = await research(page);
+            // In view: Yarek (both places off the map), then Quilla (both on it); the whole tree has five off it, four on it.
+            for (const [kind, first, said] of [['look', 'Yarek', scope === 'view' ? 2 : 5], ['check', 'Quilla', scope === 'view' ? 2 : 4]] as const) {
+                await page.evaluate(async ({ scope, first }) => {
+                    const S = window.Strom;
+                    S.UI.closePlacesManager();
+                    const p = S.DataManager.getAllPersons().find(x => x.firstName === first)!;
+                    await S.TreeRenderer.setFocus(p.id);
+                    S.UI.showPlacesManager(undefined, undefined, scope as never);
+                }, { scope, first });
+                await expect.poll(() => b.places!.reads).toBeGreaterThan(0);
+                await modal(page).locator('.places-more-btn').click();
+                const item = modal(page).locator(`.places-more [data-bulk="${kind}"]`);
+                await expect(item.locator('.places-more-title')).toContainText(`(${said})`);
+                await item.click();
+                const before = b.places!.identify.length;
+                await modal(page).locator(`.places-bulk[data-bulk="${kind}"] .places-bulk-go`).click();
+                await expect.poll(() => b.places!.identify.length).toBe(before + 1);
+                const body = b.places!.identify[before];
+                expect(body.all).toBeUndefined();
+                expect(new Set(body.forms as string[]).size).toBe(said);
+                await expect(modal(page).locator('.places-bulk')).toHaveCount(0);
+            }
+        });
+    }
+
+    test('a busy research answers after 17 s: from 15 s a line says so, then the places are said as queued', async ({ page }) => {
+        test.setTimeout(60_000);
+        const b = await research(page);
+        await openLive(page, b);
+        await page.route(u => u.pathname.endsWith('/places/identify'), async (route) => {
+            await new Promise(r => setTimeout(r, 17_000));
+            await route.fallback();
+        });
+        await page.evaluate(() => window.Strom.UI.openPlacesBulk('look'));
+        const go = modal(page).locator('.places-bulk-go');
+        await go.click();
+        await expect(go).toHaveAttribute('data-busy', 'busy');
+        const line = modal(page).locator('.busy-msg');
+        await expect(line).toHaveText('The research is busy, waiting for its confirmation', { timeout: 17_000 });
+        await expect(line).not.toHaveClass(/is-err/);
+        await expect(go).toHaveAttribute('data-busy', 'busy');
+        await expect(toast(page)).toContainText('5 places queued for the research.');
+        await expect(line).toHaveCount(0);
+        expect(b.places!.identify).toHaveLength(1);
     });
 
     test('the bridge refuses (503 busy): the sentence under the row says why with Try again, the place stays as it was', async ({ page }) => {

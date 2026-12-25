@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
     getHistoryAlign, historyAlignPreviewReply, historyAlignReply, historyAlignUndoReply, historyKindsLink, historyKindsReply,
-    historyKindsValue, postHistoryAlign, postHistoryAlignUndo, postHistoryKinds,
+    historyKindsValue, postHistoryAlign, postHistoryAlignUndo, postHistoryKinds, HISTORY_WRITE_TIMEOUT_MS,
 } from '../history-bridge.js';
 import {
     alignBackfillCounts, alignHideCount, alignHideCountOfKind, parseHistoryAlignPreview, parseHistoryKindList, parseHistoryPayload, parseKindsFill,
@@ -129,14 +129,14 @@ describe('POST /history/kinds', () => {
         expect(historyKindsReply(418, {}, [], sent, check)).toMatchObject({ code: 'unknown' });
     });
 
-    it('a write without an answer in 15 s is a timeout (the result unknown), not a failure', async () => {
+    it('a write without an answer in its time is a timeout (the result unknown), not a failure', async () => {
         vi.useFakeTimers();
         vi.stubGlobal('fetch', (_url: string, init: RequestInit) => new Promise((_res, rej) => {
             init.signal?.addEventListener('abort', () => rej(new DOMException('aborted', 'AbortError')));
         }));
         try {
             const write = postHistoryKinds('http://127.0.0.1:1/t', { kinds: ['war'], scope: 'tree' }, [], check);
-            await vi.advanceTimersByTimeAsync(15_000);
+            await vi.advanceTimersByTimeAsync(HISTORY_WRITE_TIMEOUT_MS);
             expect(await write).toMatchObject({ ok: false, code: 'timeout' });
         } finally {
             vi.unstubAllGlobals();

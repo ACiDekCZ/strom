@@ -10,6 +10,7 @@ import {
     startPend, endPend, pendOf, isPend, anyPend, pendAttrs, pendStatusHtml, pendRefusalHtml, pendRefusalOf,
     clearPendRefusals, dropPend, resetPends, PEND_WAIT_MS,
 } from '../ui/switch-pend.js';
+import { bridgeWrite, resetBridgeWrites } from '../bridge-write.js';
 import { strings } from '../strings.js';
 
 beforeEach(() => {
@@ -23,6 +24,19 @@ afterEach(() => {
 });
 
 describe('a switch that writes', () => {
+    it('without an answer for 15 s: the words say the research is busy, until its end', async () => {
+        resetBridgeWrites();
+        const redraw = vi.fn();
+        startPend('k:war', { redraw });
+        void bridgeWrite('u', '{}', () => new Promise<void>(resolve => { setTimeout(resolve, 20_000); }));
+        await vi.advanceTimersByTimeAsync(14_900);
+        expect(pendStatusHtml('k:war')).toContain(strings.busy.waitingResearch);
+        await vi.advanceTimersByTimeAsync(200);
+        expect(pendStatusHtml('k:war')).toContain(strings.busy.slowResearch);
+        dropPend('k:war');
+        expect(pendOf('k:war')).toBeNull();
+    });
+
     it('before a heavy computation (now): its words at once, no 120 ms wait, and 300 ms at least (A122)', async () => {
         const redraw = vi.fn();
         startPend('view-link:H1:A', { label: strings.busy.layout, now: true, waitMs: Infinity, redraw });

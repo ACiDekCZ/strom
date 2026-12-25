@@ -22,6 +22,7 @@ vi.mock('../ui/toast.js', () => ({
 
 const { runBusy, setBusy, isBusy, prepareBusy, busyButtonHtml, clearBusyMessage, BUSY_SHOW_MS, BUSY_MIN_MS, BUSY_DONE_MS } = await import('../ui/busy.js');
 const { strings } = await import('../strings.js');
+const { bridgeWrite, resetBridgeWrites } = await import('../bridge-write.js');
 const { openResearchBusy, resetOpenResearchBusy, OPEN_LATE_WATCH_MS, OPEN_REPEAT_MS } = await import('../ui/research-open-busy.js');
 type LiveStatus = import('../research-link.js').LiveStatus;
 
@@ -59,6 +60,46 @@ afterEach(() => {
     resetOpenResearchBusy();
     vi.useRealTimers();
     dom.uninstall();
+});
+
+describe('runBusy: a write to a busy research', () => {
+    beforeEach(() => resetBridgeWrites());
+    const msg = () => dom.document.querySelector('.busy-msg');
+    const answersAfter = (ms: number, v: unknown) => () => bridgeWrite('u', '{}', () => new Promise(resolve => { setTimeout(() => resolve(v), ms); }));
+
+    for (const s of [20, 40]) {
+        it(`an answer after ${s} s: the work goes on, from 15 s a line says the research is busy, then the usual end`, async () => {
+            const run = runBusy(btn, answersAfter(s * 1000, 'done'), { label: 'Sending…', timeoutMs: 15_000 });
+            await vi.advanceTimersByTimeAsync(14_900);
+            expect(msg()).toBeNull();
+            await vi.advanceTimersByTimeAsync(200);
+            expect(isBusy(btn)).toBe(true);
+            expect(msg()?.textContent).toBe(strings.busy.slowResearch);
+            expect(msg()?.getAttribute('role')).toBe('status');
+            await vi.advanceTimersByTimeAsync(s * 1000 - 15_100 + 400);
+            expect(await run).toBe('done');
+            expect(msg()).toBeNull();
+            expect(isBusy(btn)).toBe(false);
+        });
+    }
+
+    it('a bridge that does not run: its error at once, no line about a busy research', async () => {
+        const run = runBusy(btn, () => bridgeWrite('u', '{}', async () => { throw new TypeError('Failed to fetch'); }), { label: 'Sending…' });
+        await vi.advanceTimersByTimeAsync(500);
+        await run;
+        expect(isBusy(btn)).toBe(false);
+        expect(msg()?.textContent).toContain(strings.busy.errOffline);
+    });
+
+    it('its dialog closed while the research is busy: the wait goes on in a toast', async () => {
+        const run = runBusy(btn, answersAfter(40_000, 'done'), { label: 'Sending…', timeoutMs: 15_000 });
+        await vi.advanceTimersByTimeAsync(16_000);
+        dom.document.querySelector('.item')!.remove();
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(progressCalls).toHaveLength(1);
+        await vi.advanceTimersByTimeAsync(24_000);
+        expect(await run).toBe('done');
+    });
 });
 
 describe('runBusy: when the state shows', () => {

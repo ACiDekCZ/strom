@@ -8,6 +8,7 @@
  * other side records, never in the tree.
  */
 
+import { BRIDGE_WRITE_MAX_MS, bridgeWrite } from './bridge-write.js';
 import { cleanText, isResearchHead, withAppVersion } from './research-link.js';
 import { writeHeldOfRefusal } from './research-write-held.js';
 import { parseQualityReply, researchMarkKey, type ResearchQualityMark } from './quality-dismiss.js';
@@ -15,7 +16,8 @@ import { saveSideRecord, loadSideRecord, deleteSideRecord } from './share-baseli
 import { qualityBridgeKey } from './storage-keys.js';
 import { parseDuplicatesReply } from './duplicate-verdicts.js';
 
-export const QUALITY_WRITE_TIMEOUT_MS = 15_000;
+/** How long a write may take: the research commits it, after what it works on (src/bridge-write.ts). */
+export const QUALITY_WRITE_TIMEOUT_MS = BRIDGE_WRITE_MAX_MS;
 export const QUALITY_READ_TIMEOUT_MS = 15_000;
 /** The longest reply read (a list of marks). */
 const MAX_REPLY = 2_000_000;
@@ -99,9 +101,12 @@ export function dismissReply(status: number, body: unknown, features: readonly s
 /** Mark a finding "not an error" in the research (or take the mark back with `do: "undo"`). */
 export async function postQualityDismiss(base: string, body: QualityDismissBody, features: readonly string[] | null | undefined,
     opts: { timeoutMs?: number } = {}): Promise<QualityDismissResult> {
-    const res = await request(`${base}/quality/dismiss`, {
-        method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: JSON.stringify(body),
-    }, opts.timeoutMs ?? QUALITY_WRITE_TIMEOUT_MS);
+    const url = `${base}/quality/dismiss`;
+    const text = JSON.stringify(body);
+    // Sent in the background, on no button's working state.
+    const res = await bridgeWrite(url, text, () => request(url, {
+        method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: text,
+    }, opts.timeoutMs ?? QUALITY_WRITE_TIMEOUT_MS), { quiet: true });
     if (!res) return { ok: false, code: 'network', status: 0 };
     return dismissReply(res.status, jsonOf(res.text), features);
 }

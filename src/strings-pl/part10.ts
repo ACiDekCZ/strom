@@ -32,6 +32,7 @@ export const plPart10: Pick<StringsType, 'busy' | 'photos'> = {
         terminalSilent: (s: number) => `Terminal nie odezwał się w ciągu ${s} s.`,
         savingRow: 'zapisywanie',
         waitingResearch: 'Czeka na badanie',
+        slowResearch: 'Badanie jest zajęte, trwa oczekiwanie na potwierdzenie',
         notChanged: (why: string) => `Bez zmian: ${why}`,
         liveSilent: (s: number) => `Badanie nie odezwało się w ciągu ${s} s. Trzeba uruchomić Strom Research.`,
         layout: 'Obliczanie układu…',

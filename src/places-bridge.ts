@@ -14,6 +14,7 @@
  */
 
 import type { PlaceRecord, PlaceRecordBy } from './types.js';
+import { BRIDGE_WRITE_MAX_MS, bridgeWrite } from './bridge-write.js';
 import { cleanText, isResearchHead, researchSchemeUrl, withAppVersion } from './research-link.js';
 import { writeHeldOfRefusal, type ResearchWriteHeld } from './research-write-held.js';
 import { retryAfterSeconds } from './research-waiting-write.js';
@@ -30,8 +31,8 @@ export const PLACES_UNDO_FEATURE = 'places.undo';
 
 /** How long a read of the places may take (a large tree). */
 export const PLACES_READ_TIMEOUT_MS = 20_000;
-/** How long a write may take (the research commits it). */
-export const PLACES_WRITE_TIMEOUT_MS = 15_000;
+/** How long a write may take: the research commits it, after what it works on (src/bridge-write.ts). */
+export const PLACES_WRITE_TIMEOUT_MS = BRIDGE_WRITE_MAX_MS;
 
 /** Limits for what is read from the bridge and what is sent to it. */
 export const PLACES_BRIDGE_LIMITS = {
@@ -454,9 +455,11 @@ function headsOf(r: Record<string, unknown>): { head: string; parent: string } {
 
 async function postWrite(base: string, path: string, body: unknown, timeoutMs?: number):
     Promise<{ status: number; body: unknown; retryAfter: string | null } | null> {
-    const res = await request(`${base}${path}`, {
-        method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: JSON.stringify(body),
-    }, timeoutMs ?? PLACES_WRITE_TIMEOUT_MS);
+    const url = `${base}${path}`;
+    const text = JSON.stringify(body);
+    const res = await bridgeWrite(url, text, () => request(url, {
+        method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: text,
+    }, timeoutMs ?? PLACES_WRITE_TIMEOUT_MS));
     return res ? { status: res.status, body: jsonOf(res.text), retryAfter: res.retryAfter } : null;
 }
 

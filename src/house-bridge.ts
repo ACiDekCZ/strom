@@ -11,6 +11,7 @@
  */
 
 import type { HouseId } from './types.js';
+import { BRIDGE_WRITE_MAX_MS, bridgeWrite } from './bridge-write.js';
 import {
     cleanText, houseDeviceAllows, researchHypothesisRef, researchPersonRef, houseSearchLink, HOUSE_REQUEST_WITH_MAX, isResearchHead, sanitizeHouseEstimate, sanitizeLiveHouses, withAppVersion,
     type HouseFeature, type LiveHouseEstimate, type LiveHouses,
@@ -20,8 +21,8 @@ import type { ResearchHouseNumber } from './houses.js';
 
 /** How long a read may take. */
 export const HOUSE_READ_TIMEOUT_MS = 15_000;
-/** How long a write may take (the research commits it). */
-export const HOUSE_WRITE_TIMEOUT_MS = 15_000;
+/** How long a write may take: the research commits it, after what it works on (src/bridge-write.ts). */
+export const HOUSE_WRITE_TIMEOUT_MS = BRIDGE_WRITE_MAX_MS;
 /** The most a reply may weigh (a house with a long history stays far below). */
 const HOUSE_MAX_BYTES = 4 * 1024 * 1024;
 /** The most items of one list kept from a reply. */
@@ -1273,6 +1274,13 @@ async function request(url: string, init: RequestInit, timeoutMs: number): Promi
     }
 }
 
+/** A write (`text`: its JSON): as patient as the research is busy, the same one asked again is the one on its way. */
+function postWrite(url: string, text: string): Promise<{ status: number; text: string } | null> {
+    return bridgeWrite(url, text, () => request(url, {
+        method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: text,
+    }, HOUSE_WRITE_TIMEOUT_MS));
+}
+
 function jsonOf(t: string): unknown {
     try { return JSON.parse(t); } catch { return null; }
 }
@@ -1387,9 +1395,7 @@ export function houseWriteReply(status: number, body: unknown, features: readonl
 }
 
 async function postHouse(base: string, path: string, body: unknown, features: readonly string[] | null | undefined): Promise<HouseWriteResult> {
-    const res = await request(`${base}${path}`, {
-        method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: JSON.stringify(body),
-    }, HOUSE_WRITE_TIMEOUT_MS);
+    const res = await postWrite(`${base}${path}`, JSON.stringify(body));
     if (!res) return { ok: false, code: 'network', status: 0, reason: '', bridgeCode: '' };
     if (res.text === TIMED_OUT) return { ok: false, code: 'timeout', status: 0, reason: '', bridgeCode: '' };
     const reply = houseWriteReply(res.status, jsonOf(res.text), features);
@@ -1478,9 +1484,7 @@ export function housesAutoReply(status: number, body: unknown, features: readonl
  * once, no terminal, both ways (§4.5, like census records): switching off sets the waiting house tasks aside.
  */
 export async function setHousesAuto(base: string, on: boolean, features: readonly string[] | null | undefined): Promise<HousesAutoResult> {
-    const res = await request(`${base}/houses`, {
-        method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: JSON.stringify({ on }),
-    }, HOUSE_WRITE_TIMEOUT_MS);
+    const res = await postWrite(`${base}/houses`, JSON.stringify({ on }));
     if (!res) return { ok: false, code: 'network', status: 0, reason: '', bridgeCode: '' };
     if (res.text === TIMED_OUT) return { ok: false, code: 'timeout', status: 0, reason: '', bridgeCode: '' };
     return housesAutoReply(res.status, jsonOf(res.text), features);
@@ -1566,10 +1570,7 @@ export async function requestHouse(base: string, house: string, more: readonly s
     if (!key) return { ok: false, code: 'invalid', status: 0, reason: '', bridgeCode: '' };
     const withKeys = houseRequestWith(key, more);
     const body = houseRequestBody(key, withKeys, features, opts);
-    const res = await request(`${base}/houses/request`, {
-        method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-        body: JSON.stringify(body),
-    }, HOUSE_WRITE_TIMEOUT_MS);
+    const res = await postWrite(`${base}/houses/request`, JSON.stringify(body));
     if (!res) return { ok: false, code: 'network', status: 0, reason: '', bridgeCode: '' };
     if (res.text === TIMED_OUT) return { ok: false, code: 'timeout', status: 0, reason: '', bridgeCode: '' };
     const reply = houseRequestReply(res.status, jsonOf(res.text), features, { house: key, with: withKeys, ...(body.town ? { town: body.town } : {}) }, check);
@@ -1617,9 +1618,7 @@ export function houseStoryReply(status: number, body: unknown, features: readonl
 export async function requestHouseStory(base: string, house: string, features: readonly string[] | null | undefined): Promise<HouseStoryWriteResult> {
     const ref = keyOf(house) ?? (/^A\d{1,9}$/.test(house) ? house : undefined);
     if (!ref || !houseFeature(features, 'house.story')) return { ok: false, code: 'invalid', status: 0, reason: '', bridgeCode: '' };
-    const res = await request(`${base}/houses/story`, {
-        method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: JSON.stringify({ house: ref }),
-    }, HOUSE_WRITE_TIMEOUT_MS);
+    const res = await postWrite(`${base}/houses/story`, JSON.stringify({ house: ref }));
     if (!res) return { ok: false, code: 'network', status: 0, reason: '', bridgeCode: '' };
     if (res.text === TIMED_OUT) return { ok: false, code: 'timeout', status: 0, reason: '', bridgeCode: '' };
     const reply = houseStoryReply(res.status, jsonOf(res.text), features);
@@ -1668,9 +1667,7 @@ export function housePictureReply(status: number, body: unknown, features: reado
 export async function requestHousePicture(base: string, house: string, features: readonly string[] | null | undefined): Promise<HousePictureWriteResult> {
     const ref = keyOf(house) ?? (/^A\d{1,9}$/.test(house) ? house : undefined);
     if (!ref || !houseFeature(features, 'house.takePicture')) return { ok: false, code: 'invalid', status: 0, reason: '', bridgeCode: '' };
-    const res = await request(`${base}/houses/picture`, {
-        method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: JSON.stringify({ house: ref }),
-    }, HOUSE_WRITE_TIMEOUT_MS);
+    const res = await postWrite(`${base}/houses/picture`, JSON.stringify({ house: ref }));
     if (!res) return { ok: false, code: 'network', status: 0, reason: '', bridgeCode: '' };
     if (res.text === TIMED_OUT) return { ok: false, code: 'timeout', status: 0, reason: '', bridgeCode: '' };
     const reply = housePictureReply(res.status, jsonOf(res.text), features);
@@ -1756,9 +1753,7 @@ async function postHouseTasks(base: string, path: string, houses: readonly strin
     points: Readonly<Record<string, HousePoint>> | undefined, features: readonly string[] | null | undefined): Promise<HouseTasksWriteResult> {
     const pts = pointsOf(houses, points);
     const body = { ...(houses.length === 1 && path === '/houses/picture' ? { house: houses[0] } : { houses }), ...extra, ...(pts ? { points: pts } : {}) };
-    const res = await request(`${base}${path}`, {
-        method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: JSON.stringify(body),
-    }, HOUSE_WRITE_TIMEOUT_MS);
+    const res = await postWrite(`${base}${path}`, JSON.stringify(body));
     if (!res) return { ok: false, code: 'network', status: 0, reason: '', bridgeCode: '' };
     if (res.text === TIMED_OUT) return { ok: false, code: 'timeout', status: 0, reason: '', bridgeCode: '' };
     return houseTasksReply(res.status, jsonOf(res.text), features, houses);
@@ -1832,9 +1827,7 @@ export function houseFamilyCount(features: readonly string[] | null | undefined,
 /** A house's task written through the bridge whose reply is `{house: <detail>, task, made, head, parent}` (as a story's). */
 async function postHouseTask(base: string, path: string, body: Record<string, unknown>,
     features: readonly string[] | null | undefined): Promise<HouseStoryWriteResult> {
-    const res = await request(`${base}${path}`, {
-        method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: JSON.stringify(body),
-    }, HOUSE_WRITE_TIMEOUT_MS);
+    const res = await postWrite(`${base}${path}`, JSON.stringify(body));
     if (!res) return { ok: false, code: 'network', status: 0, reason: '', bridgeCode: '' };
     if (res.text === TIMED_OUT) return { ok: false, code: 'timeout', status: 0, reason: '', bridgeCode: '' };
     const reply = houseStoryReply(res.status, jsonOf(res.text), features);
@@ -1937,10 +1930,7 @@ export async function requestHouseFamilyFind(base: string, house: string, featur
     opts: { check?: boolean } = {}): Promise<HouseFamilyFindResult> {
     const ref = houseRef(house);
     if (!ref || !houseFeature(features, 'house.familyFind')) return { ok: false, code: 'invalid', status: 0, reason: '', bridgeCode: '' };
-    const res = await request(`${base}/houses/family`, {
-        method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-        body: JSON.stringify({ house: ref, find: true, ...(opts.check === false ? { check: false } : {}) }),
-    }, HOUSE_WRITE_TIMEOUT_MS);
+    const res = await postWrite(`${base}/houses/family`, JSON.stringify({ house: ref, find: true, ...(opts.check === false ? { check: false } : {}) }));
     if (!res) return { ok: false, code: 'network', status: 0, reason: '', bridgeCode: '' };
     if (res.text === TIMED_OUT) return { ok: false, code: 'timeout', status: 0, reason: '', bridgeCode: '' };
     return houseFamilyFindReply(res.status, jsonOf(res.text), features);
@@ -1963,9 +1953,7 @@ export async function requestHouseExtend(base: string, house: string, dir: House
     if (!ref || !EXTEND_DIRS.includes(dir) || !houseFeature(features, 'house.extend')) {
         return { ok: false, code: 'invalid', status: 0, reason: '', bridgeCode: '' };
     }
-    const res = await request(`${base}/houses/extend`, {
-        method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: JSON.stringify({ house: ref, dir }),
-    }, HOUSE_WRITE_TIMEOUT_MS);
+    const res = await postWrite(`${base}/houses/extend`, JSON.stringify({ house: ref, dir }));
     if (!res) return { ok: false, code: 'network', status: 0, reason: '', bridgeCode: '' };
     if (res.text === TIMED_OUT) return { ok: false, code: 'timeout', status: 0, reason: '', bridgeCode: '' };
     const body = jsonOf(res.text);
@@ -2142,9 +2130,7 @@ export async function requestHousesMany(base: string, kind: HouseManyKind, house
             ...((kind === 'request' || kind === 'extend') && opts.top !== undefined ? { top: opts.top } : {}),
             ...(opts.preview ? { preview: true } : {}),
         };
-        const res = await request(`${base}${HOUSE_MANY[kind].path}`, {
-            method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: JSON.stringify(body),
-        }, HOUSE_WRITE_TIMEOUT_MS);
+        const res = await postWrite(`${base}${HOUSE_MANY[kind].path}`, JSON.stringify(body));
         const part: HouseManyResult = !res ? { ok: false, code: 'network', status: 0, reason: '', bridgeCode: '' }
             : res.text === TIMED_OUT ? { ok: false, code: 'timeout', status: 0, reason: '', bridgeCode: '' }
             : houseManyReply(kind, res.status, jsonOf(res.text), features);
@@ -2187,9 +2173,7 @@ export function privatePicturesReply(status: number, body: unknown, features: re
  */
 export async function setPrivatePictures(base: string, on: boolean, features: readonly string[] | null | undefined): Promise<PrivatePicturesWriteResult> {
     if (!houseFeature(features, 'settings.privatePictures')) return { ok: false, code: 'invalid', status: 0, reason: '', bridgeCode: '' };
-    const res = await request(`${base}/settings/pictures`, {
-        method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: JSON.stringify({ private: on }),
-    }, HOUSE_WRITE_TIMEOUT_MS);
+    const res = await postWrite(`${base}/settings/pictures`, JSON.stringify({ private: on }));
     if (!res) return { ok: false, code: 'network', status: 0, reason: '', bridgeCode: '' };
     if (res.text === TIMED_OUT) return { ok: false, code: 'timeout', status: 0, reason: '', bridgeCode: '' };
     return privatePicturesReply(res.status, jsonOf(res.text), features, on);

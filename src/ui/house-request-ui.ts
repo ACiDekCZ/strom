@@ -544,6 +544,7 @@ export const houseRequestMethods = uiModule({
         }
         const more = st.phase === 'town' ? [] : st.neighbours.filter(n => st.chosen.has(n.id)).map(n => n.key);
         const opts = this.houseRequestOptions(st);
+        const onTop = !houseFeature(b.features, 'house.request.top') || opts.top !== false;
         const send = async (): Promise<HouseRequestResult> => {
             st.busy = true;
             st.note = null;
@@ -556,11 +557,14 @@ export const houseRequestMethods = uiModule({
         };
         const el = document.getElementById('hrq-go');
         const r = el ? await runBusy(el, send, { label: strings.busy.sending, kind: 'write', timeoutMs: HOUSE_WRITE_TIMEOUT_MS + 5000 }) : await send();
-        if (req !== st) return;
+        if (req !== st) {
+            // Closed while the research was busy: what became of the request is said all the same.
+            if (r && (r.ok || r.code !== 'link')) this.houseRequestDone(st.house, r, onTop ? 'top' : 'queue');
+            return;
+        }
         if (!r) { this.renderHouseRequest(); return; }
         if (r.ok || r.code === 'link') {
             this.closeHouseRequest();
-            const onTop = !houseFeature(b.features, 'house.request.top') || opts.top !== false;
             this.houseRequestDone(st.house, r, onTop ? 'top' : 'queue');
             return;
         }

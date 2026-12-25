@@ -15427,6 +15427,7 @@ const stringsEN = {
         terminalSilent: (s: number) => `The terminal did not respond within ${s} s.`,
         savingRow: 'saving',
         waitingResearch: 'Waiting for the research',
+        slowResearch: 'The research is busy, waiting for its confirmation',
         /** A switch's write refused (6.1): the switch is back, the research's reason. */
         notChanged: (why: string) => `Unchanged: ${why}`,
         /** "Research on" waited for the research in vain (6b). */
@@ -32303,6 +32304,7 @@ const stringsCZ: StringsType = {
         terminalSilent: (s: number) => `Terminál se do ${s} s neozval.`,
         savingRow: 'ukládá se',
         waitingResearch: 'Čeká na výzkum',
+        slowResearch: 'Výzkum je zaneprázdněný, čeká se na potvrzení',
         notChanged: (why: string) => `Nezměněno: ${why}`,
         liveSilent: (s: number) => `Výzkum se do ${s} s neozval. Je potřeba spustit Strom Research.`,
         layout: 'Počítá se rozvržení…',
@@ -48954,6 +48956,7 @@ const stringsDE: StringsType = {
         terminalSilent: (s: number) => `Das Terminal hat sich in ${s} s nicht gemeldet.`,
         savingRow: 'wird gespeichert',
         waitingResearch: 'Wartet auf die Forschung',
+        slowResearch: 'Die Forschung ist beschäftigt, die Bestätigung steht noch aus',
         notChanged: (why: string) => `Unverändert: ${why}`,
         liveSilent: (s: number) => `Die Forschung hat sich in ${s} s nicht gemeldet. Strom Research muss gestartet werden.`,
         layout: 'Layout wird berechnet…',

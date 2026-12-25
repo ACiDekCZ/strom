@@ -21,6 +21,7 @@
 import { researchActionLabel, researchLinkFlags, type ResearchNoteLink } from './research-open-mark.js';
 import { strings, getCurrentLanguage, type Language } from '../strings.js';
 import { SettingsManager } from '../settings.js';
+import { relayBridgeWrite } from '../bridge-write.js';
 import { lifelineChips, setLifelineChip } from '../lifeline-view.js';
 import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
@@ -41,7 +42,7 @@ import { manageSummaries } from '../history-manage.js';
 import { giftFileHistory } from '../gift-file-research.js';
 import {
     fetchBridgeHistory, hideRequestBody, postBridgeHide, postBridgeExperimentsOff, experimentOfSwitch, HISTORY_READ_TIMEOUT_MS,
-    postBridgeFirst, postBridgeSkip, postBridgePlace, HISTORY_WRITE_TIMEOUT_MS,
+    postBridgeFirst, postBridgeSkip, postBridgePlace,
     type ExperimentSwitch, type ExperimentsOffResult, type HistoryWriteResult,
 } from '../history-bridge.js';
 import {
@@ -132,9 +133,6 @@ const statusRev = new Map<string, string>();
 /** The bridge's sentence after a failed switch-off, and its link (until Settings close). */
 let offError: { researchId: string; text: string; link?: string } | null = null;
 let listening = false;
-
-/** A satellite waits this long for a history write through the main window's bridge (the bridge's own limit and a little). */
-const VIA_MAIN_WAIT_MS = HISTORY_WRITE_TIMEOUT_MS + 3000;
 
 /** A status saying the search is on this soon after a switch-off may have been asked before it. */
 const OFF_SETTLE_MS = 5000;
@@ -815,7 +813,7 @@ export const historyMethods = uiModule({
     async historyWriteViaMain(step: HistoryWriteStep): Promise<HistoryWriteResult> {
         const main = satMainForward();
         if (!main) return HISTORY_NO_ANSWER;
-        return readHistoryWriteResult(await main.ask(HISTORY_STEP_ACTION, step, VIA_MAIN_WAIT_MS));
+        return readHistoryWriteResult(await relayBridgeWrite(main, HISTORY_STEP_ACTION, step));
     },
 
     /**

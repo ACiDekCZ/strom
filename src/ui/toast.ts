@@ -18,6 +18,7 @@
  */
 
 import { strings } from '../strings.js';
+import { watchBridgeWrites, withinLimit } from '../bridge-write.js';
 import { setResearchOpenLabel, researchBridgeAgentLabel } from './research-open-mark.js';
 import { watchToasts, whenFree, cancelWaiting, reconcile } from '../toast-slot.js';
 
@@ -252,16 +253,26 @@ async function workInToast(toast: HTMLElement, action: ToastAction, work: ToastW
         toast.focus({ preventScroll: true });
     }
     const limit = work.timeoutMs ?? TOAST_WORK_MS;
-    let timer: ReturnType<typeof setTimeout> | null = null;
+    // The research busy with something else: the toast says so and goes on waiting for the write on its way.
+    let slowLine: HTMLElement | null = null;
+    const writes = watchBridgeWrites(slow => {
+        slowLine?.remove();
+        slowLine = null;
+        if (!slow) return;
+        slowLine = document.createElement('span');
+        slowLine.className = 't-sub busy-slow';
+        slowLine.textContent = strings.busy.slowResearch;
+        body.appendChild(slowLine);
+    });
     // Local work (Infinity) has no limit.
-    const timedOut = new Promise<'timeout'>(resolve => { if (Number.isFinite(limit)) timer = setTimeout(() => resolve('timeout'), limit); });
     let end: ToastWorkEnd | 'timeout' | void;
     try {
-        end = await Promise.race([Promise.resolve().then(() => action.run() as Promise<ToastWorkEnd | void> | ToastWorkEnd | void), timedOut]);
+        const done = await withinLimit(Promise.resolve().then(() => action.run() as Promise<ToastWorkEnd | void> | ToastWorkEnd | void), limit, writes);
+        end = done === 'timeout' ? done : done.v;
     } catch {
         end = { ok: false, text: strings.busy.failed };
     } finally {
-        if (timer) clearTimeout(timer);
+        writes.stop();
     }
     delete toast.dataset.working;
     toast.removeAttribute('aria-busy');

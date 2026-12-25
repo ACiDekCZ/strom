@@ -17,6 +17,7 @@ import {
     sanitizeBooksSettings, sanitizeWholeArchive, researchTaskRef, researchBookRef, type LiveWholeArchive, sanitizeCensus, sanitizeIntakeSetting, sanitizeRegionsSetting, sanitizeSortSetting, type LiveRegionsSetting, type LiveBooksSettings, type LiveCensus, type LiveIntakeSetting,
     type LiveSortSetting, type SortConfirm, sanitizeQueue, type HistoryMode, type LiveQueueItem,
 } from './research-link.js';
+import { BRIDGE_WRITE_MAX_MS, bridgeWrite } from './bridge-write.js';
 import { writeHeldOfRefusal, type ResearchWriteHeld } from './research-write-held.js';
 import { READ_TASK_NAMES, READ_TASK_SETTING_PATH, readTaskSettingBody, sanitizeTaskSetting, type ReadTaskSetting } from './research-read-task.js';
 import {
@@ -28,8 +29,8 @@ import {
 
 /** How long a read of the events may take (§10.3 of the waiting buttons: 15 s, a large tree's 8 MB included). */
 export const HISTORY_READ_TIMEOUT_MS = 15_000;
-/** How long a write may take (the research commits it). */
-export const HISTORY_WRITE_TIMEOUT_MS = 15_000;
+/** How long a write may take: the research commits it, after what it works on (src/bridge-write.ts). */
+export const HISTORY_WRITE_TIMEOUT_MS = BRIDGE_WRITE_MAX_MS;
 
 const asRecord = (v: unknown): Record<string, unknown> | null =>
     v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : null;
@@ -226,9 +227,12 @@ export async function postBridgeHide(base: string, body: HistoryHideBody | Histo
         if (!events || ('place' in body && (!place.trim() || place.length > 500))) return { ok: false, code: 'invalid', status: 0, reason: '' };
         body = { ...('place' in body ? { events, place } : { events, tree: true as const }), ...(body.do === 'show' ? { do: 'show' as const } : {}) };
     }
-    const res = await request(`${base}/history/hide`, {
-        method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: JSON.stringify(body),
-    }, opts.timeoutMs ?? HISTORY_WRITE_TIMEOUT_MS);
+    const url = `${base}/history/hide`;
+    const text = JSON.stringify(body);
+    // Sent from the device's queue, on no button's working state.
+    const res = await bridgeWrite(url, text, () => request(url, {
+        method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: text,
+    }, opts.timeoutMs ?? HISTORY_WRITE_TIMEOUT_MS), { quiet: true });
     if (!res) return { ok: false, code: 'network', status: 0, reason: '' };
     return hideReply(res.status, jsonOf(res.text), features);
 }
@@ -288,9 +292,11 @@ export function experimentsOffReply(status: number, body: unknown, features: rea
 export async function postBridgeExperimentsOff(base: string, features: readonly string[] | null | undefined, tree: string,
     scheme?: string, opts: { timeoutMs?: number; which?: ExperimentSwitch } = {}): Promise<ExperimentsOffResult> {
     const which = opts.which ?? 'history';
-    const res = await request(`${base}/experiments`, {
-        method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: JSON.stringify({ [which]: false }),
-    }, opts.timeoutMs ?? HISTORY_WRITE_TIMEOUT_MS);
+    const url = `${base}/experiments`;
+    const text = JSON.stringify({ [which]: false });
+    const res = await bridgeWrite(url, text, () => request(url, {
+        method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: text,
+    }, opts.timeoutMs ?? HISTORY_WRITE_TIMEOUT_MS));
     if (!res) return { ok: false, code: 'network', status: 0, reason: '' };
     return experimentsOffReply(res.status, jsonOf(res.text), features, tree, scheme, which);
 }
@@ -406,9 +412,11 @@ async function postWrite(base: string, path: string, body: unknown, timeoutMs?: 
 
 /** A write that tells the limit apart (`timeout`: no answer within it, the write may have gone through). */
 async function postWriteTimed(base: string, path: string, body: unknown, timeoutMs?: number): Promise<{ status: number; body: unknown } | null | 'timeout'> {
-    const res = await request(`${base}${path}`, {
-        method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: JSON.stringify(body),
-    }, timeoutMs ?? HISTORY_WRITE_TIMEOUT_MS, true);
+    const url = `${base}${path}`;
+    const text = JSON.stringify(body);
+    const res = await bridgeWrite(url, text, () => request(url, {
+        method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: text,
+    }, timeoutMs ?? HISTORY_WRITE_TIMEOUT_MS, true));
     if (res?.text === TIMED_OUT) return 'timeout';
     return res ? { status: res.status, body: jsonOf(res.text) } : null;
 }
@@ -1444,7 +1452,7 @@ export function historyAlignPreviewReply(status: number, body: unknown): History
 /** What aligning the events with the kinds searched would do (`kinds`: as if these were searched; nothing is set). */
 export async function getHistoryAlign(base: string, kinds?: readonly HistoryKind[], opts: { timeoutMs?: number } = {}): Promise<HistoryAlignPreviewResult> {
     const q = kinds ? `?kinds=${historyKindsValue(kinds)}` : '';
-    const res = await request(`${base}/history/align${q}`, { method: 'GET' }, opts.timeoutMs ?? HISTORY_WRITE_TIMEOUT_MS);
+    const res = await request(`${base}/history/align${q}`, { method: 'GET' }, opts.timeoutMs ?? HISTORY_READ_TIMEOUT_MS);
     if (!res) return { ok: false, code: 'network', status: 0, reason: '' };
     return historyAlignPreviewReply(res.status, jsonOf(res.text));
 }

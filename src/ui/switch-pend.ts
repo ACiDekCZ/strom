@@ -3,7 +3,7 @@
  * state at once, dashed (`data-pend`) and locked (`aria-busy`, `aria-disabled`:
  * further clicks are ignored, visibly); after 120 ms its quiet words under the
  * label (`span.busy-st`, the 12 px spinner, "Saving…", "Turning on…"); after
- * 5 s "Waiting for the research"; at its limit the caller is told. The answer
+ * 5 s "Waiting for the research", after 15 s that the research is busy; at its limit the caller is told. The answer
  * ends it (a state once shown stays 300 ms at least): confirmed, the switch is
  * at rest; refused, it is back and one sentence stands at the switch
  * (`role=alert` when first drawn) with "Try again" — no toast.
@@ -15,6 +15,7 @@
  */
 
 import { strings } from '../strings.js';
+import { watchBridgeWrites, type BridgeWriteWatch } from '../bridge-write.js';
 import { BUSY_MIN_MS, BUSY_SHOW_MS, announceBusy, busySpinHtml } from './busy.js';
 import { researchActionLabel } from './research-open-mark.js';
 import type { ResearchActionMark } from '../research-link.js';
@@ -53,6 +54,8 @@ export interface PendRefusal {
 interface Pend extends PendView {
     shownAt: number;
     timers: ReturnType<typeof setTimeout>[];
+    /** The bridge writes that began since: past 15 s the words say the research is busy. */
+    writes: BridgeWriteWatch | null;
 }
 
 const pends = new Map<string, Pend>();
@@ -65,15 +68,23 @@ function esc(text: string): string {
 
 function stop(p: Pend | undefined): void {
     for (const t of p?.timers ?? []) clearTimeout(t);
+    p?.writes?.stop();
 }
 
 /** The switch of `key` starts its write: locked now, its words after 120 ms, the wait's words after 5 s. */
 export function startPend(key: string, opts: PendOpts): void {
     stop(pends.get(key));
     refusals.delete(key);
-    const p: Pend = { phase: 'lock', label: opts.label ?? strings.busy.saving, shownAt: 0, timers: [] };
+    const p: Pend = { phase: 'lock', label: opts.label ?? strings.busy.saving, shownAt: 0, timers: [], writes: null };
     pends.set(key, p);
     const mine = (): boolean => pends.get(key) === p;
+    p.writes = watchBridgeWrites(slow => {
+        if (!mine() || !slow) return;
+        if (p.phase === 'lock') p.shownAt = Date.now();
+        p.phase = 'waiting';
+        p.label = strings.busy.slowResearch;
+        opts.redraw();
+    });
     if (opts.now) {
         p.phase = 'shown';
         p.shownAt = Date.now();

@@ -14,15 +14,16 @@ import { DataManager } from '../data.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { collectPlaces, knownStreets, type PlaceUsage } from '../places.js';
 import {
-    placeIdentities, placeStateSummary, placeSummaryChips, bulkCounts, bulkLookPreview, bulkCheckPreview,
+    placeIdentities, placeStateSummary, placeSummaryChips, bulkCounts, bulkPlaces, bulkTakes, bulkLookPreview, bulkCheckPreview,
     placeOriginBadge, formatPlaceDate, placeGlyphClass, PLACE_STATE_GLYPHS, type PlaceIdentity, type PlaceStateFilter, type PlaceStateSummary,
 } from '../place-identity.js';
 import {
     fetchBridgePlaces, postPlacesIdentify, placeCheckFlag, withBridgePlace, PLACES_IDENTIFY_FEATURE,
-    PLACES_READ_TIMEOUT_MS, PLACES_WRITE_TIMEOUT_MS,
+    PLACES_READ_TIMEOUT_MS, PLACES_BRIDGE_LIMITS,
     type BridgePlace, type BridgePlaces, type PlacesIdentifyBody, type PlacesIdentifyOk, type PlacesIdentifyResult,
     type PlacesReadResult, type PlacesWriteRefusal, type PlaceCheckFlag,
 } from '../places-bridge.js';
+import { relayBridgeWrite } from '../bridge-write.js';
 import { PLACES_LIVE_ACTION, PLACES_QUEUE_ACTION, satResearchForward } from '../windows/window-sat-research.js';
 import type { PlacesResearchContext } from './places-research-ui.js';
 import { checkPlacesCached } from '../place-check.js';
@@ -57,8 +58,7 @@ let offerBusy = false;
 function dialogOpen(): boolean {
     return !!document.querySelector('.modal-overlay.active');
 }
-/** A satellite waits this long for the main window's bridge to answer a step or a read (the bridge's own limit and a little). */
-const RELAY_WRITE_MS = PLACES_WRITE_TIMEOUT_MS + 3000;
+/** A satellite waits this long for the main window's bridge to answer a read (the bridge's own limit and a little). */
 const RELAY_READ_MS = PLACES_READ_TIMEOUT_MS + 3000;
 
 const asObject = (v: unknown): Record<string, unknown> | null =>
@@ -145,6 +145,21 @@ function formsOf(keys: Iterable<string>): string[] {
     return [...out];
 }
 
+/**
+ * One text for each place, the way the research counts places: it takes texts of one place that differ in a comma or
+ * a dot for two. The text its record has, else the one the facts use most.
+ */
+function formOfEach(keys: Iterable<string>): string[] {
+    const live = placesView.live?.payload.forms;
+    const out = new Set<string>();
+    for (const k of keys) {
+        const used = [...placesView.usages.get(k)?.variants ?? []].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([v]) => v);
+        const form = used.find(v => live?.[v]?.place) ?? used[0];
+        if (form) out.add(form);
+    }
+    return [...out];
+}
+
 /** The read of the research's places under way (one at a time). */
 let liveLoading: Promise<boolean> | null = null;
 /** When the research's places were last read (for the map and the person card, which read them on opening). */
@@ -154,6 +169,11 @@ export const placesIdentifyMethods = uiModule({
     /** The identities the summary, the context line and the previews count: one per place, its spellings not again. */
     placesCountedIds(): PlaceIdentity[] {
         return [...placesView.ids].filter(([k]) => !placesView.same.has(k)).map(([, id]) => id);
+    },
+
+    /** The places of "Look up all" / "Check all" in the chosen scope: the preview counts what its button sends. */
+    placesBulkPlaces(kind: 'look' | 'check'): [string, PlaceIdentity][] {
+        return bulkPlaces([...placesView.ids].filter(([k]) => !placesView.same.has(k)), kind);
     },
 
     /** Places with their state now (the tree, the app's check, the research's live state), not stored. */
@@ -298,7 +318,9 @@ export const placesIdentifyMethods = uiModule({
                 <span class="places-chip-icon ${placeGlyphClass(CHIP_GLYPHS[c])}" aria-hidden="true">${CHIP_GLYPHS[c]}</span>${this.escapeHtml(d.chip[c])}
                 <span class="places-chip-n">${summary[c]}</span>
             </button>`).join('');
-        const counts = bulkCounts(this.placesCountedIds(), this.placesLivePayload());
+        // The menu's numbers are the previews' ones: the places of the chosen scope.
+        const count = (kind: 'look' | 'check'): number => this.placesBulkPlaces(kind).filter(([, id]) => bulkTakes(id, kind)).length;
+        const counts = { offMap: count('look'), placed: count('check') };
         const acts = ctx.canResearch ? `
             <button type="button" class="places-select-btn sel-opt" aria-pressed="${placesView.selecting}">${this.escapeHtml(placesView.selecting ? d.selectDone : d.select)}</button>
             <button type="button" class="places-more-btn" aria-haspopup="menu" aria-expanded="${placesView.menu}"
@@ -487,7 +509,7 @@ export const placesIdentifyMethods = uiModule({
         const kind = placesView.bulk;
         if (!kind || !this.placesResearchContext().canResearch) return '';
         const d = strings.places.dialog;
-        const ids = this.placesCountedIds();
+        const ids = this.placesBulkPlaces(kind).map(([, id]) => id);
         const lines: { icon: string; tone: string; text: string }[] = [];
         let head: string;
         let go: string;
@@ -518,7 +540,7 @@ export const placesIdentifyMethods = uiModule({
                 </div>
                 <p class="places-bulk-note">${this.escapeHtml(d.bulkNote)}</p>
                 <div class="places-bulk-buttons">
-                    <button type="button" class="places-bulk-go"${n ? '' : ' disabled'}>${go}</button>
+                    <button type="button" id="places-bulk-go" class="places-bulk-go"${n ? '' : ' disabled'}>${go}</button>
                     <button type="button" class="places-bulk-cancel secondary">${this.escapeHtml(strings.buttons.cancel)}</button>
                 </div>
             </div>`;
@@ -592,18 +614,17 @@ export const placesIdentifyMethods = uiModule({
         document.querySelector<HTMLButtonElement>('#places-modal .places-bulk-go:not([disabled])')?.focus();
     },
 
-    /** "Queue N places" in the preview: everything off the map, or every location to check. */
+    /** "Queue N places" in the preview: the places it counts, off the map or to check. */
     async runPlacesBulk(ctl?: BusyCtl): Promise<void> {
         const kind = placesView.bulk;
         if (!kind) return;
-        const ids = placesView.ids;
-        const keys = [...ids].filter(([, id]) => kind === 'look'
-            ? id.state === 'none' || id.state === 'missed' || id.state === 'undet'
-            : id.located && (id.state === 'placed' || id.state === 'verified' || id.state === 'check' || id.state === 'town'))
-            .map(([k]) => k);
+        const keys = this.placesBulkPlaces(kind).filter(([, id]) => bulkTakes(id, kind)).map(([k]) => k);
+        const forms = formOfEach(keys);
+        if (!forms.length) return;
+        // The very places of the preview, never `all`: that is the whole tree, also with "This view" chosen.
         const body: PlacesIdentifyBody = kind === 'look'
-            ? { do: 'queue', all: 'offmap' }
-            : { do: 'queue', all: 'placed', check: true, ...this.placeCheckFlags(keys) };
+            ? { do: 'queue', forms }
+            : { do: 'queue', forms, check: true, ...this.placeCheckFlags(keys, forms) };
         const ok = await this.sendPlacesIdentify(body, keys, kind === 'check', ctl);
         if (ok) placesView.bulk = null;
         this.refreshPlacesTop();
@@ -611,12 +632,13 @@ export const placesIdentifyMethods = uiModule({
 
     // ==================== RESEARCH STEPS ====================
 
-    /** The app's check marks of the places, as the bridge's `flags` (by form). */
-    placeCheckFlags(keys: readonly string[]): { flags?: Record<string, PlaceCheckFlag> } {
+    /** The app's check marks of the places, as the bridge's `flags` (by the forms sent). */
+    placeCheckFlags(keys: readonly string[], sent: readonly string[]): { flags?: Record<string, PlaceCheckFlag> } {
         const flags: Record<string, PlaceCheckFlag> = {};
+        const going = new Set(sent);
         for (const k of keys) {
             const flag = placeCheckFlag(placesView.ids.get(k)?.checks);
-            if (flag) for (const form of formsOf([k])) flags[form] = flag;
+            if (flag) for (const form of formsOf([k])) if (going.has(form)) flags[form] = flag;
         }
         return Object.keys(flags).length ? { flags } : {};
     },
@@ -625,10 +647,10 @@ export const placesIdentifyMethods = uiModule({
     async queuePlaces(keys: readonly string[], check: boolean, ctl?: BusyCtl): Promise<boolean> {
         if (!document.getElementById('places-modal')) this.preparePlacesOutside(keys);
         const take = keys.filter(k => { const id = placesView.ids.get(k); return !!id && (check ? canCheck(id) : canLookUp(id)); });
-        const forms = formsOf(take);
+        const forms = formOfEach(take);
         if (!forms.length) return false;
         const body: PlacesIdentifyBody = check
-            ? { do: 'queue', forms, check: true, ...this.placeCheckFlags(take) }
+            ? { do: 'queue', forms, check: true, ...this.placeCheckFlags(take, forms) }
             : { do: 'queue', forms };
         return this.sendPlacesIdentify(body, take, check, ctl);
     },
@@ -667,6 +689,7 @@ export const placesIdentifyMethods = uiModule({
     async sendPlacesIdentify(body: PlacesIdentifyBody, keys: readonly string[], check: boolean, ctl?: BusyCtl): Promise<boolean> {
         const ctx = this.placesResearchContext();
         if (!ctx.canResearch || !ctx.base && !ctx.viaMain) return false;
+        const formsOfKey = new Map(keys.map(k => [k, formsOf([k])] as const));
         const res = await this.placesIdentifyWrite(ctx, body);
         if (!res.ok) {
             if (ctl) ctl.end(this.placesRefusalEnd(res, () => void this.sendPlacesIdentify(body, keys, check)));
@@ -674,12 +697,18 @@ export const placesIdentifyMethods = uiModule({
             return false;
         }
         const skippedForms = new Set(res.skipped.map(s => s.form));
-        const queuedKeys = keys.filter(k => formsOf([k]).some(f => !skippedForms.has(f)));
-        for (const k of queuedKeys) placesView.queuedLocal.add(k);
-        const undoForms = formsOf(queuedKeys).filter(f => !skippedForms.has(f));
         const r = strings.places.research;
         const main = res.queued > 0 ? (check ? r.checked(res.queued) : r.queued(res.queued)) : '';
         const sub = this.placesSkippedText(res);
+        // The answer of a busy research may come with another tree open: said, nothing of this tree touched.
+        if (this.placesResearchContext().researchId !== ctx.researchId) {
+            if (main || sub) this.showToast(sub || main, TOAST_MS, sub && main ? { title: main } : {});
+            return true;
+        }
+        const sent = body.forms ? new Set(body.forms) : null;
+        const queuedKeys = keys.filter(k => (formsOfKey.get(k) ?? []).some(f => !skippedForms.has(f) && (!sent || sent.has(f))));
+        for (const k of queuedKeys) placesView.queuedLocal.add(k);
+        const undoForms = [...new Set(queuedKeys.flatMap(k => formsOfKey.get(k) ?? []))].filter(f => !skippedForms.has(f) && (!sent || sent.has(f)));
         if (placesView.selecting) this.setPlacesSelecting(false);
         this.redrawPlacesKeepingSearch();
         this.placesLiveChanged();
@@ -703,9 +732,17 @@ export const placesIdentifyMethods = uiModule({
      * the main window's bridge, its reply as the bridge gave it (no answer in time: as a bridge that did not answer).
      */
     async placesIdentifyWrite(ctx: PlacesResearchContext, body: PlacesIdentifyBody): Promise<PlacesIdentifyResult> {
+        // More places than one request takes: one after another, counted together.
+        const max = PLACES_BRIDGE_LIMITS.request;
+        if (body.forms && body.forms.length > max) {
+            const first = await this.placesIdentifyWrite(ctx, { ...body, forms: body.forms.slice(0, max) });
+            if (!first.ok) return first;
+            const rest = await this.placesIdentifyWrite(ctx, { ...body, forms: body.forms.slice(max) });
+            return rest.ok ? { ...rest, queued: first.queued + rest.queued, skipped: [...first.skipped, ...rest.skipped] } : first;
+        }
         if (ctx.viaMain) {
             const main = satResearchForward();
-            return main ? relayedIdentify(await main.ask(PLACES_QUEUE_ACTION, { body }, RELAY_WRITE_MS)) : NO_ANSWER;
+            return main ? relayedIdentify(await relayBridgeWrite(main, PLACES_QUEUE_ACTION, { body })) : NO_ANSWER;
         }
         return ctx.base ? postPlacesIdentify(ctx.base, body, ctx.features, ctx.linkCheck ?? undefined) : NO_ANSWER;
     },

@@ -177,7 +177,7 @@ describe('history bridge limits (§10.3)', () => {
         }
     });
 
-    it('a region write without an answer in 15 s ends as timeout; a bridge not reached stays network', async () => {
+    it('a region write without an answer in its time ends as timeout; a bridge not reached stays network', async () => {
         vi.useFakeTimers();
         silent();
         try {

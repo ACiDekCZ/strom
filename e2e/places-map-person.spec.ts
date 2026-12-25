@@ -61,8 +61,7 @@ function livePlaces(): FakePlaces {
     const p = fakePlaces({ reply: placesReply() });
     p.identifyReply = (body) => {
         const forms = (p.reply.forms ?? {}) as Record<string, unknown>;
-        // Everything off the map: what the research would take (no location, not identified).
-        const asked = Array.isArray(body.forms) ? body.forms as string[] : body.all === 'offmap' ? ['Horní Lhota', 'Łotów'] : [];
+        const asked = Array.isArray(body.forms) ? body.forms as string[] : [];
         for (const f of asked) forms[f] = { state: 'queued' };
         // A place the research keeps a record of (Łotów, not determined) goes back into its queue as a whole.
         const places = Object.fromEntries(Object.entries((p.reply.places ?? {}) as Record<string, { forms?: string[] }>)
@@ -230,7 +229,8 @@ test.describe('places on the map with the research here', () => {
         expect(b.places!.identify).toEqual([]);
         await preview.locator('.places-bulk-go').click();
         await expect.poll(() => b.places!.identify.length).toBe(1);
-        expect(b.places!.identify[0]).toMatchObject({ do: 'queue', all: 'offmap' });
+        expect(b.places!.identify[0].all).toBeUndefined();
+        expect([...b.places!.identify[0].forms as string[]].sort()).toEqual(['Horní Lhota', 'Łotów'].sort());
         await page.evaluate(() => window.Strom.UI.closePlacesManager());
         // Queued in the research now: the bar does not offer them again.
         await expect(bar.getByRole('button', { name: 'Find 3 places on the map' })).toBeVisible();
