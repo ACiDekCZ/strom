@@ -321,6 +321,23 @@ export function withItemsAdded(data: StromData, list: ItemList, items: readonly 
     return { list: added ? withListItems(list, out) : list, added, already };
 }
 
+/** A house as an item of a list. */
+export function houseItem(house: TreeHouse): ListHouseItem {
+    return { house: house.id, name: houseTitle(house) };
+}
+
+/** The keys (listItemKey) `item` has in the list: a house joined to a listed one too; [] = the list has not got it. */
+export function itemKeysIn(data: StromData, list: ItemList, item: ListItem): string[] {
+    if ('house' in item) {
+        const groups = houseGroups(data);
+        const root = (id: HouseId): HouseId => groups.get(id) ?? id;
+        const own = root(item.house);
+        return (list.houses ?? []).filter(h => root(h.house) === own).map(listItemKey);
+    }
+    const clean = cleanListItem('media', item) as ListFileItem | null;
+    return clean ? (list.media ?? []).filter(m => sameFile(m, clean)).map(listItemKey) : [];
+}
+
 /** The list without the items of these keys. */
 export function withItemsRemoved(list: ItemList, keys: readonly string[]): ItemList {
     const gone = new Set(keys);

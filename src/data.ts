@@ -3220,8 +3220,8 @@ class DataManagerClass {
         return this.getItemLists().find(l => l.id === id);
     }
 
-    /** Stores a list of houses or files in one undo step, or says why not. */
-    private storeItemList(list: ItemList, description: string): ItemListResult {
+    /** Stores a list of houses or files in one undo step (`toast`: said with Undo), or says why not. */
+    private storeItemList(list: ItemList, description: string, toast?: string): ItemListResult {
         const over = itemListOver(list);
         if (over) return { ok: false, why: over };
         this.beginMutation();
@@ -3229,24 +3229,24 @@ class DataManagerClass {
         const stored = this.data.personLists ?? [];
         const copy = structuredClone(list);
         this.data.personLists = stored.some(l => l.id === list.id) ? stored.map(l => (l.id === list.id ? copy : l)) : [...stored, copy];
-        this.commitMutation(description, true);
+        this.commitMutation(description, !toast, undefined, toast ? { text: toast } : undefined);
         if (this.currentTreeId) AuditLogManager.log(this.currentTreeId, 'personList.save', description);
         return { ok: true, list: copy };
     }
 
     /** One change of a list of houses or files: `change` returns it changed (the same object = nothing to do). */
-    private changeItemList(id: string, change: (list: ItemList) => ItemList): ItemListResult {
+    private changeItemList(id: string, change: (list: ItemList) => ItemList, toast?: (list: ItemList) => string): ItemListResult {
         if (this.listsReadOnly()) return { ok: false, why: 'locked' };
         const list = this.getItemList(id);
         if (!list) return { ok: false, why: 'missing' };
         const next = change(list);
         if (next === list) return { ok: true, list };
         // Whatever changed, nobody stays in it (withListItems): an older research may have written people there.
-        return this.storeItemList(withListItems(next, listItems(next), new Date().toISOString()), strings.lists.undo.edit(next.name));
+        return this.storeItemList(withListItems(next, listItems(next), new Date().toISOString()), strings.lists.undo.edit(next.name), toast?.(next));
     }
 
     /** A new list of houses or files; a name another list has (of any kind) gets the next free "(2)". */
-    createItemList(input: { kind: ItemListKind; name: string; items?: readonly ListItem[] }): ItemListResult {
+    createItemList(input: { kind: ItemListKind; name: string; items?: readonly ListItem[] }, toast?: (list: string) => string): ItemListResult {
         if (this.listsReadOnly()) return { ok: false, why: 'locked' };
         const name = this.suggestPersonListName(input.name);
         if (!name) return { ok: false, why: 'name' };
@@ -3254,23 +3254,23 @@ class DataManagerClass {
             id: newPersonListId(allListsOf(this.data)), kind: input.kind, name, dynamic: false,
             sort: (input.kind === 'media' ? 'date' : 'manual') as PersonListSort, updated: new Date().toISOString(),
         }, []);
-        return this.storeItemList(withItemsAdded(this.data, empty, input.items ?? []).list, strings.lists.undo.create(name));
+        return this.storeItemList(withItemsAdded(this.data, empty, input.items ?? []).list, strings.lists.undo.create(name), toast?.(name));
     }
 
-    /** Houses or files added at the end; `added` / `already`: how many came and how many it had. */
-    addToItemList(id: string, items: readonly ListItem[]): ItemListResult & { added: number; already: number } {
+    /** Houses or files added at the end; `added` / `already`: how many came and how many it had. `toast`: said with Undo. */
+    addToItemList(id: string, items: readonly ListItem[], toast?: (list: ItemList, added: number, already: number) => string): ItemListResult & { added: number; already: number } {
         let added = 0, already = 0;
         const result = this.changeItemList(id, l => {
             const r = withItemsAdded(this.data, l, items);
             ({ added, already } = r);
             return r.list;
-        });
+        }, toast && (l => toast(l, added, already)));
         return { ...result, added: result.ok ? added : 0, already };
     }
 
     /** `keys`: listItemKey of the items (a row of joined houses has several). */
-    removeFromItemList(id: string, keys: readonly string[]): ItemListResult {
-        return this.changeItemList(id, l => withItemsRemoved(l, keys));
+    removeFromItemList(id: string, keys: readonly string[], toast?: (list: ItemList) => string): ItemListResult {
+        return this.changeItemList(id, l => withItemsRemoved(l, keys), toast);
     }
 
     /** The items as dragged: the list is in the manual order from now on. */

@@ -28,6 +28,7 @@ import { getSelection, selectionText } from './view-selection-ui.js';
 import { selectionOffered } from './selection-picker-ui.js';
 import { satelliteResearchMenu } from '../windows/window-research-menu.js';
 import { phoneResearchReady } from './phone-research-ui.js';
+import { nameFormElement, type NameForm } from './name-form.js';
 
 /** A row / section in a menu-style bottom sheet (the "More" and "Tree" sheets). */
 interface MenuRow {
@@ -56,6 +57,8 @@ interface MenuRow {
     kbd?: 'undo' | 'redo' | 'save';
     /** A second level in the same sheet ("For the family ›"): its title and rows, ‹ Back returns. */
     page?: { title: string; rows: MenuRow[]; note?: string };
+    /** A name asked for on a page of its own in this sheet (spec 191: "New list…"). */
+    form?: NameForm;
     /** A stable id for the row (tests, focus). */
     id?: string;
     /** An extra class of the row (a device's research tree: its name and second line as in the chooser). */
@@ -857,6 +860,16 @@ export const bottomSheetMethods = uiModule({
                 btn.addEventListener('click', () => showSubPage(btn, page));
                 return btn;
             }
+            if (row.form) {
+                const form = row.form;
+                btn.setAttribute('aria-haspopup', 'dialog');
+                btn.addEventListener('click', () => {
+                    const made = nameFormElement(form, { cancel: () => hideSubPage(), done: () => this.hideBottomSheet() });
+                    showSubPage(btn, { title: form.title, rows: [] }, made.el);
+                    made.focus();
+                });
+                return btn;
+            }
             if (row.disabled) {
                 btn.setAttribute('aria-disabled', 'true');
                 return btn;
@@ -871,9 +884,14 @@ export const bottomSheetMethods = uiModule({
         // A second level ("For the family ›") replaces the list in this same sheet: ‹ Back returns.
         let subPage: HTMLElement | null = null;
         let subOpener: HTMLElement | null = null;
-        const showSubPage = (opener: HTMLElement, page: NonNullable<MenuRow['page']>): void => {
+        // A name asked for from the second level (`content`): that level waits under it.
+        let under: { page: HTMLElement; opener: HTMLElement | null } | null = null;
+        const showSubPage = (opener: HTMLElement, page: NonNullable<MenuRow['page']>, content?: HTMLElement): void => {
+            if (content && subPage) {
+                under = { page: subPage, opener: subOpener };
+                subPage.hidden = true;
+            } else subPage?.remove();
             subOpener = opener;
-            subPage?.remove();
             subPage = document.createElement('div');
             subPage.className = 'sheet-page bottom-sheet-subpage';
             const head = document.createElement('div');
@@ -891,6 +909,7 @@ export const bottomSheetMethods = uiModule({
             const items = document.createElement('div');
             items.className = 'bottom-sheet-items';
             for (const row of page.rows) items.appendChild(makeButton(row));
+            if (content) items.appendChild(content);
             // A quiet note under the rows, not an action (Add to list: automatic lists fill themselves).
             if (page.note) {
                 const note = document.createElement('p');
@@ -909,6 +928,15 @@ export const bottomSheetMethods = uiModule({
         const hideSubPage = (): void => {
             if (!subPage) return;
             subPage.remove();
+            if (under) {
+                subPage = under.page;
+                subPage.hidden = false;
+                const from = subOpener;
+                subOpener = under.opener;
+                under = null;
+                from?.focus({ preventScroll: true });
+                return;
+            }
             subPage = null;
             title.hidden = false;
             if (subLine) subLine.hidden = false;

@@ -43,6 +43,7 @@ import {
     type RemovedPerson, type RequestRowOpts,
 } from './person-list-agent-detail.js';
 import type { PersonListAlertPreset } from '../types.js';
+import type { ItemListKind } from '../list-kinds.js';
 
 const OVERLAY_ID = 'person-lists-modal';
 /** People rows drawn in the detail at most (16b): the rest is in the Table. */
@@ -226,7 +227,7 @@ export const personListsMethods = uiModule({
      * phone). `listId` chooses a list (on a phone: its detail); `rename`
      * opens its name for editing (a list just made).
      */
-    showPersonLists(opts: { listId?: string; rename?: boolean } = {}): void {
+    showPersonLists(opts: { listId?: string; rename?: boolean; kind?: ItemListKind } = {}): void {
         const reopen = !!state && !!document.getElementById(OVERLAY_ID);
         if (!reopen) {
             state = {

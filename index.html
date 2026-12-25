@@ -13840,6 +13840,17 @@
         /* An item's quiet second line ("Most tasks": books to download first). */
         .tv-menu-item.has-desc { height: auto; min-height: 32px; padding-top: 5px; padding-bottom: 5px; }
         .tv-menu-desc { display: block; font-size: 11.5px; font-weight: 400; line-height: 1.35; color: var(--text-light); }
+        /* Spec 191: a name asked for in the menu's place ("New list…"); a page of a phone's sheet too. */
+        .tvm-new { display: flex; flex-direction: column; gap: 6px; padding: 4px 14px 8px; }
+        .tvm-new-title { font-weight: 600; }
+        .bottom-sheet .tvm-new-title { display: none; }
+        .bottom-sheet .tvm-new { padding: 4px 20px 16px; }
+        .tvm-new-l { font-size: 12px; font-weight: 600; color: var(--text-light); }
+        .tvm-new-input { height: 34px; box-sizing: border-box; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); color: var(--text); font: inherit; }
+        .tvm-new-input:focus { outline: 2px solid var(--primary); outline-offset: -1px; border-color: transparent; }
+        .tvm-new-input[aria-invalid="true"] { border-color: var(--danger); }
+        .tvm-new-err { margin: 0; font-size: 12px; line-height: 1.4; color: var(--error-text); overflow-wrap: anywhere; }
+        .tvm-new-acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
         /* §4.4 the Columns button and panel (a sheet from the bottom on a phone). */
         .tv-cols-btn {
             display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; white-space: nowrap;
@@ -14474,6 +14485,8 @@
             .tv-head-menu { display: none; }
             .tv-menu-item { height: 44px; }
             .tv-menu-item.has-desc { height: auto; min-height: 44px; }
+            .tvm-new-input, .tvm-new-acts > button { height: 44px; }
+            .tvm-new-input { font-size: 16px; }
             .tv-cp-item, .tv-cp-ghead, .tv-cp-gtoggle { min-height: 44px; }
             .tv-cp-move { opacity: 1; width: 40px; height: 40px; }
             /* §3.2: the ▾/▸ target 44 px wide on touch (into the cell's padding); the "more" line as tall as a row. */

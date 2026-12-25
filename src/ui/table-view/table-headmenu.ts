@@ -11,6 +11,7 @@
  */
 
 import { strings } from '../../strings.js';
+import { nameFormElement, type NameForm } from '../name-form.js';
 
 export interface HeadMenuItem {
     id: string;
@@ -28,6 +29,8 @@ export interface HeadMenuItem {
     disabled?: boolean;
     /** The chosen one of a list (the open view, §9.2): a check before the label. */
     checked?: boolean;
+    /** Instead of closing the menu: a name asked for in its place (spec 191: "New list…"); Escape brings the menu back. */
+    form?: NameForm;
     run(): void;
 }
 
@@ -131,13 +134,16 @@ export function openHeadMenu(anchor: HTMLElement, title: string, note: string, e
 
     // Under the cell, kept inside the window.
     const r = anchor.getBoundingClientRect();
-    const w = el.offsetWidth;
-    const h = el.offsetHeight;
-    const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
-    const below = r.bottom + 2;
-    const top = below + h > window.innerHeight - 8 ? Math.max(8, r.top - h - 2) : below;
-    el.style.left = `${Math.round(left)}px`;
-    el.style.top = `${Math.round(top)}px`;
+    const place = (): void => {
+        const w = el.offsetWidth;
+        const h = el.offsetHeight;
+        const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
+        const below = r.bottom + 2;
+        const top = below + h > window.innerHeight - 8 ? Math.max(8, r.top - h - 2) : below;
+        el.style.left = `${Math.round(left)}px`;
+        el.style.top = `${Math.round(top)}px`;
+    };
+    place();
 
     const items = (): HTMLElement[] => [...el.querySelectorAll<HTMLElement>('.tv-menu-item:not([aria-disabled="true"])')];
     const close = (focusBack: boolean): void => {
@@ -150,15 +156,38 @@ export function openHeadMenu(anchor: HTMLElement, title: string, note: string, e
         if (focusBack && back.isConnected) back.focus({ preventScroll: true });
     };
     const onOutside = (e: PointerEvent): void => { if (!el.contains(e.target as Node)) close(false); };
-    const onResize = (): void => close(false);
+    // The keyboard of a touch device makes the window lower while a name is typed: the menu stays.
+    const onResize = (): void => { if (backFromForm) place(); else close(false); };
+    /** Set while a form stands in the menu's place. */
+    let backFromForm: (() => void) | null = null;
+    const showForm = (id: string, form: NameForm): void => {
+        const had = [...el.childNodes];
+        const label = el.getAttribute('aria-label') ?? '';
+        backFromForm = () => {
+            backFromForm = null;
+            el.replaceChildren(...had);
+            el.setAttribute('role', 'menu');
+            el.setAttribute('aria-label', label);
+            place();
+            el.querySelector<HTMLElement>(`.tv-menu-item[data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+        };
+        const made = nameFormElement(form, { cancel: () => backFromForm?.(), done: () => close(true) });
+        el.replaceChildren(made.el);
+        el.setAttribute('role', 'dialog');
+        el.setAttribute('aria-label', form.title);
+        place();
+        made.focus();
+    };
     el.addEventListener('click', (e) => {
         const btn = (e.target as Element).closest<HTMLElement>('.tv-menu-item');
         if (!btn || btn.getAttribute('aria-disabled') === 'true') return;
         const entry = entries[Number(btn.dataset.i)];
+        if (entry && 'form' in entry && entry.form) { showForm(entry.id, entry.form); return; }
         close(true);
         if (entry && 'run' in entry) entry.run();
     });
     el.addEventListener('keydown', (e) => {
+        if (backFromForm) return;
         const list = items();
         const at = list.indexOf(document.activeElement as HTMLElement);
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
