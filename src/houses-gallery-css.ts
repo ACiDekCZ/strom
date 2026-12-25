@@ -19,6 +19,13 @@ export const HOUSES_GALLERY_CSS = `
 .pp-gal--houses .pp-gal-cap .hg-page:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 @media (hover: hover) { .pp-gal--houses .pp-gal-cap .hg-page:hover b, .pp-gal--houses .pp-gal-cap .hg-page:hover .hg-hn { text-decoration: underline; text-underline-offset: 2px; } }
 .pp-gal--houses .pp-gal-sub { margin-top: 3px; }
+.pp-gal--houses figcaption.has-more { position: relative; padding-right: 34px; }
+.pp-gal--houses button.hg-more { position: absolute; top: -2px; right: 0; width: 28px; height: 24px; padding: 0; border: 1px solid var(--border); border-radius: var(--r-sm);
+  background: var(--surface); color: var(--text-light); font-size: 15px; line-height: 1; cursor: pointer; }
+.pp-gal--houses button.hg-more:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+@media (hover: hover) { .pp-gal--houses button.hg-more:hover { background: var(--hover-bg); color: var(--text); } }
+@media (pointer: coarse) { .pp-gal--houses button.hg-more::before { content: ''; position: absolute; inset: -4px -8px -16px; } }
+@media print { .pp-gal--houses button.hg-more { display: none; } .pp-gal--houses figcaption.has-more { padding-right: 0; } }
 .hg .house-tag { display: inline-flex; align-items: center; max-width: 100%; padding: 0 6px; border: 1px solid var(--border); white-space: nowrap;
   border-radius: var(--r-tag); background: var(--surface-2); font-size: 11.5px; line-height: 18px; color: var(--text-light); }
 .pp-gal--houses .pp-gal-item.is-selected { margin: -6px -6px 0; padding: 6px 6px 8px; background: var(--sel-fill); box-shadow: inset 0 -2px 0 var(--sel-line); }

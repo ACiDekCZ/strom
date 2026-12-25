@@ -315,7 +315,12 @@ describe('Houses window: the view "Show" (spec 145 T31 §1)', () => {
         (housesMethods.openHouseRowMenu as (this: unknown, b: unknown, h: unknown) => void).call(ui, fakeElement(), h);
         const groups = menu.mock.calls[0]![2] as { key: string }[][];
         expect(groups.map(g => g.map(it => it.key))).toEqual([
-            ['page', 'map'], ['act-research'], ['locate', 'find-portrait', 'locate-hand', 'chat'], ['attach', 'import'], ['merge'],
+            ['page', 'map', 'toList'], ['act-research'], ['locate', 'find-portrait', 'locate-hand', 'chat'], ['attach', 'import'], ['merge'],
         ]);
+        // No change of the lists here (a locked tree): no row for them (spec 191 §9).
+        const locked = vi.spyOn(DataManager, 'listsReadOnly').mockReturnValue(true);
+        (housesMethods.openHouseRowMenu as (this: unknown, b: unknown, h: unknown) => void).call(ui, fakeElement(), h);
+        expect((menu.mock.calls[1]![2] as { key: string }[][])[0]!.map(it => it.key)).toEqual(['page', 'map']);
+        locked.mockRestore();
     });
 });

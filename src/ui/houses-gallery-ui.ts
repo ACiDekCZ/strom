@@ -12,6 +12,8 @@ import { strings, getCurrentLanguage } from '../strings.js';
 import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
 import type { HouseId } from '../types.js';
+import { canListItems } from './item-list-add.js';
+import { houseListItems } from './house-list-ui.js';
 import { collectHouses, houseTitle, treeHasPrivatePictures, type TreeHouse } from '../houses.js';
 import { dataUrlImageSize } from '../photo.js';
 import { galleryFileCount, galleryFileModel, galleryItemOf, galleryModel, galleryZoomSource, type GalleryItem, type GalleryModel } from '../houses-gallery.js';
@@ -232,7 +234,7 @@ export const housesGalleryMethods = uiModule({
         const family = familyOf && byId ? (id: HouseId): number => { const h = byId.get(id); return h ? familyOf(h) : 0; } : undefined;
         const article = galleryArticleHtml(model, {
             lang, mode: 'app', name, ...(gal.town ? { town: true } : {}),
-            missing: { walk: editable }, selected: gal.selected, emptyHtml, ...(family ? { family } : {}),
+            more: canListItems(), missing: { walk: editable }, selected: gal.selected, emptyHtml, ...(family ? { family } : {}),
         });
         const tocItems = !gal.town && model.towns.length >= 3 ? galleryTocItems(model) : [];
         const toc = tocItems.length
@@ -251,10 +253,14 @@ export const housesGalleryMethods = uiModule({
         const top = scroller.scrollTop;
         const focused = document.activeElement instanceof HTMLElement && scroller.contains(document.activeElement)
             ? document.activeElement.closest<HTMLElement>('.pp-gal-item')?.dataset.house ?? null : null;
+        const onMore = document.activeElement?.matches('.hg-more') === true;
         scroller.innerHTML = `<div class="pp-layout">${toc}${article}</div>`;
         if (gal.items.some(i => i.src.startsWith('\u0000'))) startImageHydrator(document);
         if (keepScroll) scroller.scrollTop = top;
-        if (focused) this.housesGalleryTile(focused as HouseId)?.focus({ preventScroll: true });
+        if (focused) {
+            const tile = this.housesGalleryTile(focused as HouseId);
+            ((onMore && tile?.parentElement?.querySelector<HTMLElement>('.hg-more')) || tile)?.focus({ preventScroll: true });
+        }
     },
 
     /** A tile's button (its house), or null. */
@@ -367,9 +373,24 @@ export const housesGalleryMethods = uiModule({
             this.housesGalleryOpenPage(pageLink.dataset.house as HouseId, true);
             return;
         }
+        const more = target.closest<HTMLElement>('.hg-more[data-house]');
+        if (more) { this.openHousesGalleryTileMenu(more); return; }
         const walk = target.closest<HTMLButtonElement>('.hg-walk');
         if (walk) { void this.housesGalleryWalk(walk.dataset.town ?? '', walk); return; }
         if (target.closest('.hg-open-list')) { this.housesGalleryOpenList(); return; }
+    },
+
+    /** A tile's ⋯ (spec 191 §3): the house's page, the map, its lists. */
+    openHousesGalleryTileMenu(btn: HTMLElement): void {
+        const house = this.treeHouseOf(btn.dataset.house as HouseId);
+        if (!house) return;
+        const s = strings.houses;
+        this.openHousesMenu(btn, s.rowMenu(houseTitle(house)), [[
+            { key: 'page', label: s.pageItem, run: () => this.housesGalleryOpenPage(house.id, true) },
+            ...(this.houseOnMapPossible(house, this.housePageResearch(house))
+                ? [{ key: 'map', label: s.page.onMap, run: () => this.showHouseOnMap(house, this.housePageResearch(house)) }] : []),
+            ...houseListItems(this, house),
+        ]]);
     },
 
     onHousesGalleryKey(e: KeyboardEvent): void {

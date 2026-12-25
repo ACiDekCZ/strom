@@ -58,6 +58,8 @@ import { HOUSES_OPEN_ACTION, satResearchForward, type HousesOpenArgs } from '../
 import { normalizeModal } from './modal-skeleton.js';
 import { helpMark } from './help-mark.js';
 import { isMobile } from '../breakpoints.js';
+import { closeHeadMenu, type HeadMenuEnd } from './table-view/table-headmenu.js';
+import { houseListItems } from './house-list-ui.js';
 import { giftFileHouseResearch } from '../gift-file-research.js';
 
 /** The background queue of the houses' automatic portraits (spec 145 T14 §3) and the pictures that did not come. */
@@ -174,6 +176,8 @@ export interface HouseMenuItem {
      * what waits for it.
      */
     off?: boolean;
+    /** A second level beside the menu ("Add to list…", spec 191 §3) in place of `run`: opened by a click, Enter or →. */
+    flyout?: (row: HTMLElement, menu: HTMLElement, onEnd: (how: HeadMenuEnd) => void) => void;
     run: () => void;
 }
 
@@ -190,7 +194,6 @@ interface HousesWindowState {
     moreOpen: Set<string>;
     shown: Map<string, number>;
     observer: IntersectionObserver | null;
-    closeMenu: (() => void) | null;
     /** A house of the list (after its filter) has a portrait (spec 145 T14 §7): every row has the column of pictures. */
     pics: boolean;
     /** The view "Show" (spec 145 T31 §1). */
@@ -215,13 +218,15 @@ interface HousesWindowState {
 }
 
 let state: HousesWindowState | null = null;
+/** Closes the open ⋯ menu of a house, a town or the bar (the gallery's tiles have it without the window). */
+let closeOpenMenu: (() => void) | null = null;
 
 function freshState(parent: string | null): HousesWindowState {
     return {
         filter: { query: '', onlyHistory: false }, sort: 'number', parent,
         houses: [], byId: new Map(), texts: new Map(),
         open: new Set(), allRecords: new Set(), closedTowns: new Set(), moreOpen: new Set(), shown: new Map(),
-        observer: null, closeMenu: null, pics: false,
+        observer: null, pics: false,
         view: { kind: 'ancestors' }, homeId: null, mainId: null, homeGiven: false, viewSet: null, viewCount: 0, lines: [], scopeNote: null,
     };
 }
@@ -1241,6 +1246,7 @@ export const housesMethods = uiModule({
             { key: 'page', label: s.pageItem, run: () => this.openHouse(h.id, MODAL_ID) },
             ...(this.houseOnMapPossible(h, this.housePageResearch(h))
                 ? [{ key: 'map', label: s.page.onMap, run: () => this.showHouseOnMap(h, this.housePageResearch(h)) }] : []),
+            ...houseListItems(this, h),
         ];
         const research = this.houseMenuResearchItems(h, btn);
         const tree: HouseMenuItem[] = DataManager.housesReadOnly() ? [] : [
@@ -1823,8 +1829,7 @@ export const housesMethods = uiModule({
 
     /** A small `.context-menu` under its button (groups split by a line): arrows move, Enter runs, Escape or a press outside closes it. */
     openHousesMenu(btn: HTMLElement, title: string, groups: HouseMenuItem[][]): void {
-        if (!state) return;
-        state.closeMenu?.();
+        closeOpenMenu?.();
         const filled = groups.filter(g => g.length);
         const all = filled.flat();
         if (!all.length) return;
@@ -1842,7 +1847,12 @@ export const housesMethods = uiModule({
             const label = it.html ?? this.escapeHtml(it.label);
             if (it.note) row.innerHTML = `<span class="menu-item-label">${label}<span class="menu-item-note">${this.escapeHtml(it.note)}</span></span>`;
             else if (it.html) row.innerHTML = it.html;
-            else row.textContent = it.label;
+            else if (it.flyout) {
+                row.classList.add('menu-submenu-row');
+                row.setAttribute('aria-haspopup', 'menu');
+                row.setAttribute('aria-expanded', 'false');
+                row.innerHTML = `<span class="menu-item-label">${label}</span><span class="menu-item-chev" aria-hidden="true">›</span>`;
+            } else row.textContent = it.label;
             if (it.title) row.title = it.title;
             if (it.off) {
                 row.classList.add('is-disabled', 'is-off');
@@ -1879,13 +1889,29 @@ export const housesMethods = uiModule({
             window.removeEventListener('resize', onAway);
             menu.remove();
             btn.setAttribute('aria-expanded', 'false');
-            if (state) state.closeMenu = null;
+            closeOpenMenu = null;
+            closeHeadMenu();
             if (focusBack && btn.isConnected) btn.focus({ preventScroll: true });
+        };
+        /** The second level is open: the keys and the presses in it are its own. */
+        let inFlyout = false;
+        const showFlyout = (row: HTMLElement, flyout: NonNullable<HouseMenuItem['flyout']>): void => {
+            closeHeadMenu();
+            inFlyout = true;
+            row.classList.add('submenu-open');
+            row.setAttribute('aria-expanded', 'true');
+            flyout(row, menu, (how) => {
+                inFlyout = false;
+                row.classList.remove('submenu-open');
+                row.setAttribute('aria-expanded', 'false');
+                if (how === 'chosen') close(true);
+            });
         };
         const run = (row: HTMLElement): void => {
             const it = all.find(x => x.key === row.dataset.action);
             // A greyed action (the research off) stays as it is: its title says why.
             if (it?.off) return;
+            if (it?.flyout) { showFlyout(row, it.flyout); return; }
             close(false);
             it?.run();
         };
@@ -1895,6 +1921,7 @@ export const housesMethods = uiModule({
             if (row) run(row);
         });
         const onKey = (e: KeyboardEvent): void => {
+            if (inFlyout) return;
             const i = rows.indexOf(document.activeElement as HTMLElement);
             if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); return; }
             if (e.key === 'Tab') { e.preventDefault(); close(true); return; }
@@ -1905,16 +1932,19 @@ export const housesMethods = uiModule({
                 rows[n]?.focus();
                 return;
             }
+            if (e.key === 'ArrowRight' && rows[i]?.matches('.menu-submenu-row')) { e.preventDefault(); e.stopPropagation(); run(rows[i]); return; }
             if ((e.key === 'Enter' || e.key === ' ') && i >= 0) { e.preventDefault(); e.stopPropagation(); run(rows[i]); }
         };
         const onDown = (e: PointerEvent): void => {
+            if (inFlyout && (e.target as Element).closest?.('.tv-menu')) return;
             if (!menu.contains(e.target as Node) && !btn.contains(e.target as Node)) close(false);
         };
-        const onAway = (): void => close(false);
+        // A touch device's keyboard makes the window lower while a list's name is typed: the second level decides.
+        const onAway = (): void => { setTimeout(() => { if (!inFlyout) close(false); }, 0); };
         window.addEventListener('keydown', onKey, true);
         document.addEventListener('pointerdown', onDown, true);
         window.addEventListener('resize', onAway);
-        state.closeMenu = () => close(false);
+        closeOpenMenu = () => close(false);
         rows[0]?.focus({ preventScroll: true });
     },
 
@@ -2137,7 +2167,7 @@ export const housesMethods = uiModule({
 
     /** Close the window (its menus and small dialogs too); `back`: return to the dialog it came from. */
     closeHousesWindow(back = true): void {
-        state?.closeMenu?.();
+        closeOpenMenu?.();
         state?.observer?.disconnect();
         document.getElementById(MERGE_ID)?.remove();
         document.getElementById(SPLIT_ID)?.remove();

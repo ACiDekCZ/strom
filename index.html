@@ -14221,7 +14221,7 @@
             color: var(--primary); text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; cursor: pointer;
         }
         .tv-status-link[hidden] { display: none; }
-        .tv-status-link + .tv-status-link::before { content: '·'; display: inline-block; margin-right: 8px; color: var(--text-faint); text-decoration: none; }
+        .tv-status-link:not([hidden]) ~ .tv-status-link::before { content: '·'; display: inline-block; margin-right: 8px; color: var(--text-faint); text-decoration: none; }
         .tv-status-link:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; border-radius: var(--r-sm); }
         @media (hover: hover) { .tv-status-link:hover { color: var(--primary-dark, var(--primary)); } }
         /* A tablet: the status line grows to the 44 px of a touch while rows are selected together; the sort gives way. */

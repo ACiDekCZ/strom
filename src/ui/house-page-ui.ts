@@ -70,6 +70,9 @@ import {
 import { formatPlaceDate } from '../place-identity.js';
 import { giftFileHasHousePictures, giftFileHousePicture, giftFileHouseResearch } from '../gift-file-research.js';
 import { houseViewerPictureCame } from './house-viewer-list.js';
+import { canListItems } from './item-list-add.js';
+import { houseListsInSheet, openHouseListFlyout, openHouseListSheet } from './house-list-ui.js';
+import { closeHeadMenu } from './table-view/table-headmenu.js';
 
 export const HOUSE_PAGE_ID = 'house-page-modal';
 /** The small dialog of Save HTML (spec 151 §7). */
@@ -130,6 +133,8 @@ export function setHouseFamilyAdd(run: HouseFamilyAdd | null): void {
 
 /** The research's items of the open page ⋯ by their key (houseMenuResearchItems), run on a click. */
 const pageMenuRuns = new Map<string, () => void>();
+/** The house's lists stand beside the open ⋯ menu (spec 191 §3). */
+let menuListsOpen = false;
 
 /**
  * The research's stored pictures of houses for The building (spec 145 T14 §6): their previews from the bridge as blob
@@ -506,7 +511,7 @@ export const housePageMethods = uiModule({
         const menuOpen = !!menu && !menu.hidden;
         const prevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         const menuFocus = menuOpen && menu.contains(prevFocus) ? prevFocus?.dataset.hpMenu ?? null : null;
-        this.closeHousePageMenu(false);
+        this.closeHousePageMenu(false, true);
         const scroller = overlay.querySelector('.pp-body') as HTMLElement;
         const top = scroller.scrollTop;
         const restoreFocus = keepRedrawFocus(scroller);
@@ -649,6 +654,13 @@ export const housePageMethods = uiModule({
             const to = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1
                 : (at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
             items[to]?.focus();
+        }
+        const at = document.activeElement;
+        if (e.key === 'ArrowRight' && page && at instanceof HTMLElement && at.matches('.pp-menu .menu-submenu-row')) {
+            e.preventDefault();
+            e.stopPropagation();
+            const house = this.treeHouseOf(page.id);
+            if (house) this.openHousePageLists(house, at);
         }
     },
 
@@ -1538,6 +1550,8 @@ export const housePageMethods = uiModule({
                 item('save', P.save, true), item('book', P.openInBook),
                 // The Map tab with the Family houses layer and the house in the middle (spec 030 §9).
                 this.houseOnMapPossible(house, this.housePageResearch(house)) ? item('map', P.onMap) : '',
+                // Its lists beside the menu, on a phone in a sheet (spec 191 §3).
+                canListItems() ? this.housePageListsItem() : '',
                 canEdit ? item('name', P.nameMenu) : '',
                 // The house's portrait (spec 145 T14 §1): only in a tree that can be changed.
                 ...this.housePortraitMenuItems(house.id).map(([key, label]) => item(key, label)),
@@ -1559,6 +1573,31 @@ export const housePageMethods = uiModule({
         menu.hidden = false;
         overlay.querySelector('.pp-more')?.setAttribute('aria-expanded', 'true');
         [...menu.querySelectorAll<HTMLElement>('.pp-menu-item')].find(el => el.getClientRects().length > 0)?.focus();
+    },
+
+    /** The ⋯ row "Add to list…" (spec 191 §3), marked while its lists stand beside the menu. */
+    housePageListsItem(): string {
+        const label = esc(strings.lists.items.toList);
+        if (houseListsInSheet()) return `<button type="button" class="pp-menu-item" role="menuitem" data-hp-menu="toList">${label}</button>`;
+        return `<button type="button" class="pp-menu-item menu-submenu-row${menuListsOpen ? ' submenu-open' : ''}" role="menuitem" data-hp-menu="toList" aria-haspopup="menu" aria-expanded="${menuListsOpen}">`
+            + `<span class="menu-item-label">${label}</span><span class="menu-item-chev" aria-hidden="true">›</span></button>`;
+    },
+
+    /** The house's lists beside the ⋯ menu, which stays open under them; one chosen closes both. */
+    openHousePageLists(house: TreeHouse, row: HTMLElement): void {
+        const menu = row.closest<HTMLElement>('.pp-menu');
+        if (!menu) return;
+        const now = (): HTMLElement | null => overlayEl()?.querySelector<HTMLElement>('.pp-menu [data-hp-menu="toList"]') ?? null;
+        const mark = (open: boolean): void => {
+            menuListsOpen = open;
+            now()?.classList.toggle('submenu-open', open);
+            now()?.setAttribute('aria-expanded', String(open));
+        };
+        openHouseListFlyout(this, house, row, menu, (how) => {
+            mark(false);
+            if (how === 'chosen') this.closeHousePageMenu(true);
+        }, now);
+        mark(true);
     },
 
     /** The ⋯ items of the house's portrait (§1): Add…, or Change… / Edit crop / Remove; none in a tree that cannot change. */
@@ -1590,7 +1629,9 @@ export const housePageMethods = uiModule({
         return !this.houseLookFind(b.features, this.houseResearchRow(house))?.state;
     },
 
-    closeHousePageMenu(focusButton: boolean): void {
+    /** `redraw`: the page is drawn again, the menu comes back at once and the lists beside it stay. */
+    closeHousePageMenu(focusButton: boolean, redraw = false): void {
+        if (menuListsOpen && !redraw) closeHeadMenu();
         const overlay = overlayEl();
         const menu = overlay?.querySelector<HTMLElement>('.pp-menu');
         if (!menu || menu.hidden) return;
@@ -1601,7 +1642,8 @@ export const housePageMethods = uiModule({
         if (focusButton) btn?.focus();
     },
 
-    runHousePageMenu(house: TreeHouse, key: string, _el: HTMLElement): void {
+    runHousePageMenu(house: TreeHouse, key: string, el: HTMLElement): void {
+        if (key === 'toList' && !houseListsInSheet()) { this.openHousePageLists(house, el); return; }
         const run = pageMenuRuns.get(key);
         this.closeHousePageMenu(false);
         if (key === 'save') { this.showHouseSaveDialog(house, overlayEl()?.querySelector<HTMLElement>('.pp-more') ?? null); return; }
@@ -1611,6 +1653,7 @@ export const housePageMethods = uiModule({
             return;
         }
         if (key === 'map') { this.showHouseOnMap(house, this.housePageResearch(house)); return; }
+        if (key === 'toList') { openHouseListSheet(this, house); return; }
         if (key === 'name') {
             if (!page || DataManager.housesReadOnly()) return;
             page.editingName = true;

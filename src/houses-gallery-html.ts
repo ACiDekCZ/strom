@@ -45,6 +45,8 @@ export interface GalleryHtmlOptions {
     family?: (id: HouseId) => number;
     /** The app: the house whose tile is selected (Linka). */
     selected?: HouseId | null;
+    /** The app: a ⋯ on every tile (spec 191 §3), where something can be done with the house from it. */
+    more?: boolean;
     /** The app: what an empty gallery shows under its hero (§9). */
     emptyHtml?: string;
     /** A family pages' file: a picture as the set's image (its registry), none: an `<img>` with its address. */
@@ -75,7 +77,9 @@ function captionHtml(it: GalleryItem, o: GalleryHtmlOptions): string {
     const cap = o.mode === 'app'
         ? `<a class="hg-page" href="#" data-house="${esc(it.id)}" aria-label="${esc(G.gallery.pageOf(title))}">${num}${name}</a>`
         : `${num}${name}`;
-    return `<figcaption><span class="pp-gal-cap" title="${esc(title)}">${cap}</span>${sub}</figcaption>`;
+    const more = o.mode === 'app' && o.more
+        ? `<button type="button" class="hg-more" data-house="${esc(it.id)}" aria-haspopup="menu" aria-label="${esc(G.rowMenu(it.label))}">⋯</button>` : '';
+    return `<figcaption${more ? ' class="has-more"' : ''}><span class="pp-gal-cap" title="${esc(title)}">${cap}</span>${sub}${more}</figcaption>`;
 }
 
 /**

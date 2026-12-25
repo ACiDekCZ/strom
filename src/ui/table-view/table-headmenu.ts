@@ -99,13 +99,18 @@ export function isHeadMenuOpen(): boolean {
     return !!openMenu;
 }
 
+/** How a menu ended: an entry chosen, back by Escape or Tab, or left (a press elsewhere, the window resized). */
+export type HeadMenuEnd = 'chosen' | 'back' | 'away';
+
 /**
  * Show the menu under a head cell. Keys: ↑ ↓ Home End move, Enter / Space
  * choose, Escape or Tab close; the focus goes back to the head cell (or to
  * `opts.focusBack()`, the anchor as drawn now when a redraw replaced it).
+ * `opts.beside`: a second level of that menu, on its right (its left without
+ * room), closed by ← too; `opts.onEnd` says how it ended.
  */
 export function openHeadMenu(anchor: HTMLElement, title: string, note: string, entries: MenuEntry[],
-    opts: { focusBack?: () => HTMLElement | null } = {}): HTMLElement {
+    opts: { focusBack?: () => HTMLElement | null; beside?: HTMLElement; onEnd?: (how: HeadMenuEnd) => void } = {}): HTMLElement {
     closeHeadMenu();
     const el = document.createElement('div');
     el.className = 'tv-menu';
@@ -134,9 +139,17 @@ export function openHeadMenu(anchor: HTMLElement, title: string, note: string, e
 
     // Under the cell, kept inside the window.
     const r = anchor.getBoundingClientRect();
+    const by = opts.beside?.getBoundingClientRect();
     const place = (): void => {
         const w = el.offsetWidth;
         const h = el.offsetHeight;
+        if (by) {
+            const right = by.right + 2;
+            const x = right + w <= window.innerWidth - 8 ? right : Math.max(8, by.left - w - 2);
+            el.style.left = `${Math.round(x)}px`;
+            el.style.top = `${Math.round(Math.max(8, Math.min(r.top - 7, window.innerHeight - 8 - h)))}px`;
+            return;
+        }
         const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
         const below = r.bottom + 2;
         const top = below + h > window.innerHeight - 8 ? Math.max(8, r.top - h - 2) : below;
@@ -146,7 +159,7 @@ export function openHeadMenu(anchor: HTMLElement, title: string, note: string, e
     place();
 
     const items = (): HTMLElement[] => [...el.querySelectorAll<HTMLElement>('.tv-menu-item:not([aria-disabled="true"])')];
-    const close = (focusBack: boolean): void => {
+    const close = (focusBack: boolean, how: HeadMenuEnd = focusBack ? 'back' : 'away'): void => {
         if (openMenu?.el !== el) return;
         openMenu = null;
         el.remove();
@@ -154,6 +167,7 @@ export function openHeadMenu(anchor: HTMLElement, title: string, note: string, e
         window.removeEventListener('resize', onResize);
         const back = opts.focusBack?.() ?? anchor;
         if (focusBack && back.isConnected) back.focus({ preventScroll: true });
+        opts.onEnd?.(how);
     };
     const onOutside = (e: PointerEvent): void => { if (!el.contains(e.target as Node)) close(false); };
     // The keyboard of a touch device makes the window lower while a name is typed: the menu stays.
@@ -171,7 +185,7 @@ export function openHeadMenu(anchor: HTMLElement, title: string, note: string, e
             place();
             el.querySelector<HTMLElement>(`.tv-menu-item[data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
         };
-        const made = nameFormElement(form, { cancel: () => backFromForm?.(), done: () => close(true) });
+        const made = nameFormElement(form, { cancel: () => backFromForm?.(), done: () => close(true, 'chosen') });
         el.replaceChildren(made.el);
         el.setAttribute('role', 'dialog');
         el.setAttribute('aria-label', form.title);
@@ -183,7 +197,7 @@ export function openHeadMenu(anchor: HTMLElement, title: string, note: string, e
         if (!btn || btn.getAttribute('aria-disabled') === 'true') return;
         const entry = entries[Number(btn.dataset.i)];
         if (entry && 'form' in entry && entry.form) { showForm(entry.id, entry.form); return; }
-        close(true);
+        close(true, 'chosen');
         if (entry && 'run' in entry) entry.run();
     });
     el.addEventListener('keydown', (e) => {
@@ -198,6 +212,10 @@ export function openHeadMenu(anchor: HTMLElement, title: string, note: string, e
             e.preventDefault();
             list[e.key === 'Home' ? 0 : list.length - 1]?.focus();
         } else if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            close(true);
+        } else if (e.key === 'ArrowLeft' && by) {
             e.preventDefault();
             e.stopPropagation();
             close(true);

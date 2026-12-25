@@ -58,7 +58,9 @@ import { TableGrid, type CellEditSpec, type GridCellRef, type RowAction } from '
 import { editChangeOf, editOptionsOf, editTargetOf, editValueOf, type EditChange, type EditTarget, type FillColumn } from './table-edit.js';
 import { cellChoices, copyPlainText } from './table-cell.js';
 import { fanZoomModifier } from '../../fan-zoom.js';
-import { hasHousePortrait, houseTitle } from '../../houses.js';
+import { hasHousePortrait, houseTitle, type TreeHouse } from '../../houses.js';
+import { canListItems, itemListMenuEntries, itemListSheetPage } from '../item-list-add.js';
+import { housesAsk } from '../house-list-ui.js';
 import { houseLookLamp } from '../../house-bridge.js';
 import { houseStateText } from '../house-state-ui.js';
 import { createBar, createStatus, createWindowButton, fitBarRow, updateAgentNote, updateBar, updateNav, updateResearchStatus, updateScope, updateSelectionStatus, updateStatus } from './table-bar.js';
@@ -1158,8 +1160,10 @@ export const tableMethods = uiModule({
             status.querySelector('.tv-status-agent-show')!.addEventListener('click', () => this.tableShowAgentRow());
             // The rows selected together (spec 178 §16): fill them in, or clear the selection.
             status.querySelector('.tv-status-sel')!.addEventListener('click', (e) => {
-                const act = (e.target as HTMLElement).closest<HTMLElement>('[data-sel]')?.dataset.sel;
-                if (act === 'fill') this.openTableFill('selected');
+                const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-sel]');
+                const act = btn?.dataset.sel;
+                if (btn && act === 'list') this.openTableHouseLists(btn, this.tableSelectedHouses());
+                else if (act === 'fill') this.openTableFill('selected');
                 else if (act === 'clear') this.clearTableSelection();
             });
             const legendBtn = status.querySelector<HTMLButtonElement>('.tv-legend-btn')!;
@@ -1344,9 +1348,10 @@ export const tableMethods = uiModule({
         this.renderTableSplitBar(mounted.bulk, type);
         updateStatus(mounted.status, type, rows.length, counts[type], st.sort, !!checks?.running, tableReadOnly(),
             groups && grouping ? { n: groups.length, distinct: persons && multiValued(grouping.by) && hasRepeats(groups, shownRows.length) ? shownRows.length : null } : null);
-        // Rows selected together (spec 178 §16): only the People table's, wider than a phone; those no longer shown leave it.
-        const multiOn = persons && !phone;
-        if (persons) {
+        // Rows selected together (spec 178 §16, houses 191 §4): only the People and the Houses table's, wider than a phone; those no longer shown leave it.
+        const multiType = persons || type === 'houses';
+        const multiOn = multiType && !phone;
+        if (multiType) {
             shownKeys = shownRows.map(rowKey);
             filterKeys = rows.map(rowKey);
         }
@@ -1355,7 +1360,7 @@ export const tableMethods = uiModule({
             if (!st.selected || !kept.includes(st.selected)) st.selectedRowKeys = new Set();
             else if (kept.length !== st.selectedRowKeys.size) st.selectedRowKeys = new Set(kept);
         }
-        updateSelectionStatus(mounted.status, st.selectedRowKeys.size, this.tableFillOffered());
+        updateSelectionStatus(mounted.status, st.selectedRowKeys.size, this.tableFillOffered(), type === 'houses' && canListItems());
         const researchShown = !!research && display.columns.some(c => c.group === 'research');
         updateResearchStatus(mounted.status, !research || !researchShown ? null
             : research.input.live ? { live: true, followed: !!research.input.followed }
@@ -2651,6 +2656,14 @@ export const tableMethods = uiModule({
      */
     tableRowListEntry(line: GridLine, area: readonly string[], anchor: HTMLElement): HeadMenuItem | null {
         if (line.kind === 'more' || !model || DataManager.listsReadOnly()) return null;
+        if (line.row.kind === 'house') {
+            // Houses (spec 191 §4): the row's own, or those selected together (or of a text across rows).
+            const key = rowKey(line.row);
+            const together = this.tableSelectedHouses(area);
+            const houses = together.length > 1 && together.some(h => `h:${h.id}` === key) ? together : [line.row.house];
+            const label = houses.length > 1 ? strings.lists.items.toListN(houses.length) : strings.lists.items.toList;
+            return canListItems() ? { id: 'to-list', label, icon: '', hint: '›', run: () => this.openTableHouseLists(anchor, houses) } : null;
+        }
         const type = stateOf(treeKey()).rowType;
         const many = area.length > 1 && area.includes(rowKey(line.row));
         const byKey = many ? new Map(rowsOf(model, type).map(r => [rowKey(r), r] as const)) : null;
@@ -2667,6 +2680,22 @@ export const tableMethods = uiModule({
                 menu.setAttribute('aria-label', label);
             },
         };
+    },
+
+    /** The houses selected together (spec 191 §4), else those of a text selected across rows; in the order of the rows. */
+    tableSelectedHouses(area: readonly string[] = []): TreeHouse[] {
+        const state = stateOf(treeKey());
+        if (!model || state.rowType !== 'houses') return [];
+        const multi = selectedRows(state.types.houses, shownKeys);
+        const byKey = new Map(rowsOf(model, 'houses').map(r => [rowKey(r), r] as const));
+        return (multi.length ? multi : area).map(k => byKey.get(k)).flatMap(r => (r?.kind === 'house' ? [r.house] : []));
+    },
+
+    /** The lists of houses under `anchor` for these houses (spec 191 §4). */
+    openTableHouseLists(anchor: HTMLElement, houses: readonly TreeHouse[]): void {
+        if (!houses.length || !canListItems()) return;
+        const menu = openHeadMenu(anchor, '', '', itemListMenuEntries(this, housesAsk(houses)));
+        menu.setAttribute('aria-label', houses.length > 1 ? strings.lists.items.toListN(houses.length) : strings.lists.items.toList);
     },
 
     /**
@@ -3135,7 +3164,11 @@ export const tableMethods = uiModule({
     showTableHouseSheet(line: GridLine, cell: GridCellRef | null = null): void {
         if (line.kind === 'more' || line.row.kind !== 'house') return;
         const house = line.row.house;
-        const rows = [{ label: strings.table.act.openHouse, icon: '▤', run: () => this.tableRowAction('open', line) }];
+        const lists = itemListSheetPage(this, housesAsk([house]));
+        const rows = [
+            { label: strings.table.act.openHouse, icon: '▤', run: () => this.tableRowAction('open', line) },
+            ...(canListItems() ? [{ label: strings.lists.items.toList, icon: '', run: () => undefined, page: lists }] : []),
+        ];
         const cellBlocks = this.tableCellSheetBlocks(line, cell);
         this.noteBottomSheetTrigger();
         this.hideBottomSheet();
