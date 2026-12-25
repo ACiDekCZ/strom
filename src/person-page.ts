@@ -1828,7 +1828,50 @@ function relLabel(c: Ctx, parentId: PersonId): string {
     return k ? c.P.rel[k][genderKey(c.tree.persons[parentId])] : '';
 }
 
-/** A card of the family tree: the name (whole in the title), the years, an optional line under them. */
+/** A card's name: its font (`.pp-ft-name`; in a column under 680 px it narrows with the cards, so the lines counted here stand), the height of its line and of the lines under it, the card's padding and border. */
+const FT_NAME_FS = 13.5;
+const FT_NAME_LINE = 17;
+const FT_SUB_LINE = 16;
+const FT_CARD_PAD_X = 22;
+const FT_CARD_PAD_Y = 10;
+
+/** Width of a text in a card's semi-bold font, a little generous (the pages are drawn in the reader's own fonts). */
+function ftTextWidth(text: string): number {
+    let em = 0;
+    for (const ch of text.normalize('NFD')) {
+        if (/\p{M}/u.test(ch)) continue;
+        if (/[ijlftrI .,'’()\-]/.test(ch)) em += 0.36;
+        else if (/[mwMW@]/.test(ch)) em += 0.92;
+        else if (/\p{Lu}/u.test(ch)) em += 0.7;
+        else if (ch >= '\u2e80') em += 1.05;
+        else em += 0.59;
+    }
+    return em * FT_NAME_FS;
+}
+
+/** How many lines a name takes in a card `width` px wide: broken at spaces and after hyphens, a longer word anywhere. */
+export function ftNameLines(name: string, width: number): number {
+    const room = Math.max(20, width - FT_CARD_PAD_X);
+    let lines = 1, x = 0;
+    for (const part of name.match(/[^\s-]+-*\s*|[\s-]+/g) ?? []) {
+        const w = ftTextWidth(part.trimEnd());
+        if (x > 0 && x + w > room) { lines++; x = 0; }
+        if (w > room) { const more = Math.ceil(w / room) - 1; lines += more; x = w - more * room; }
+        else x += w;
+        x += ftTextWidth(part) - w;
+    }
+    return lines;
+}
+
+/** The height a person's card needs in the tree: the whole name, the years, the line under them; never under the usual one. */
+function ftCardHeight(c: Ctx, pid: PersonId, width: number, extra = ''): number {
+    const p = c.tree.persons[pid];
+    if (!p) return FT_CARD_H;
+    return Math.max(FT_CARD_H, FT_CARD_PAD_Y + ftNameLines(shownNameOrEmpty(p) || '?', width) * FT_NAME_LINE
+        + (yearsOf(p) ? FT_SUB_LINE : 0) + (extra ? FT_SUB_LINE : 0));
+}
+
+/** A card of the family tree: the whole name (wrapped), the years, an optional line under them. */
 function ftCard(c: Ctx, pid: PersonId, cls: string, style = '', extra = ''): string {
     const p = c.tree.persons[pid];
     if (!p) return '';
@@ -1967,14 +2010,16 @@ function familyTreeDesktopHtml(c: Ctx, d: FtData, wide = false): { html: string;
     const label = (x: number, y: number, html: string, maxW = 0) => {
         if (html) labels.push(`<span class="pp-ft-lab" style="left:${pct(x + off)};top:${y}px${maxW ? `;max-width:${pct(maxW)}` : ''}">${html}</span>`);
     };
-    const card = (pid: PersonId, x: number, y: number, w: number, cls: string, extra = '', h = FT_CARD_H) =>
-        cards.push(ftCard(c, pid, cls, `left:${pct(x + off)};top:${y}px;width:${pct(w)};height:${h}px`, extra));
+    const card = (pid: PersonId, x: number, y: number, w: number, cls: string, extra: string, h: number) =>
+        cards.push(ftCard(c, pid, cls, `left:${pct(x + off)};top:${y}px;width:${pct(w)};min-height:${h}px`, extra));
+    /** The height of a row of cards: its tallest one. */
+    const rowHeight = (ids: PersonId[], w: number) => Math.max(...ids.map(id => ftCardHeight(c, id, w)));
     const mid = FT_W / 2;
     const meX = mid - FT_CARD / 2;
     let bottom = 0;
 
     // Parents (none in the data: the row is not there, §4.1 4e).
-    const parentH = FT_CARD_H + (d.parents.some(p => relKind(c, p)) ? 16 : 0);
+    const parentH = Math.max(FT_CARD_H + (d.parents.some(p => relKind(c, p)) ? 16 : 0), ...d.parents.map(p => ftCardHeight(c, p, FT_CARD, relLabel(c, p))));
     const meTop = d.parents.length ? parentH + 40 : 0;
     if (d.parents.length === 2) {
         const [a, b] = d.parents;
@@ -1990,13 +2035,15 @@ function familyTreeDesktopHtml(c: Ctx, d: FtData, wide = false): { html: string;
         card(a, meX, 0, FT_CARD, 'pp-ft-card--parent', relLabel(c, a), parentH);
         vLine(mid, parentH, meTop, !!relKind(c, a));
     }
-    card(c.person.id, meX, meTop, FT_CARD, 'pp-ft-card--me');
-    bottom = meTop + FT_CARD_H;
+    const sides = d.unions.slice(0, FT_UPRIGHT_UNIONS - 1);
+    const meH = rowHeight([c.person.id, ...sides.map(u => u.partner)], FT_CARD);
+    card(c.person.id, meX, meTop, FT_CARD, 'pp-ft-card--me', '', meH);
+    bottom = meTop + meH;
 
     // Partners to the sides: the 1st left, the 2nd right (3 unions and more: the upright tree, familyTreeRailHtml).
-    const cy = meTop + FT_CARD_H / 2;
+    const cy = meTop + Math.round(meH / 2);
     const stems: { kids: PersonId[]; x: number; y: number }[] = [];
-    d.unions.slice(0, FT_UPRIGHT_UNIONS - 1).forEach((u, k) => {
+    sides.forEach((u, k) => {
         const py = meTop, ly = cy;
         let px: number; let lx: number;
         if (k === 0) {
@@ -2006,8 +2053,7 @@ function familyTreeDesktopHtml(c: Ctx, d: FtData, wide = false): { html: string;
             px = FT_W - FT_CARD; lx = (meX + FT_CARD + FT_W - FT_CARD) / 2;
             hLine(meX + FT_CARD, FT_W - FT_CARD, cy);
         }
-        card(u.partner, px, py, FT_CARD, 'pp-ft-card--partner');
-        bottom = Math.max(bottom, py + FT_CARD_H);
+        card(u.partner, px, py, FT_CARD, 'pp-ft-card--partner', '', meH);
         const bits = [
             u.short ? `<span>${esc(u.short)}</span>` : '',
             u.kidsFrom ? `<span class="pp-ft-from">${esc(u.kidsFrom)}</span>` : '',
@@ -2022,9 +2068,9 @@ function familyTreeDesktopHtml(c: Ctx, d: FtData, wide = false): { html: string;
     });
     if (d.solo.length) {
         // Children without a known other parent: under the person, with a note.
-        label(mid, meTop + FT_CARD_H + 4, `<span>${esc(c.P.tree.otherParent)}</span>`);
-        bottom = Math.max(bottom, meTop + FT_CARD_H + 4 + 17);
-        stems.push({ kids: d.solo, x: mid, y: meTop + FT_CARD_H });
+        label(mid, meTop + meH + 4, `<span>${esc(c.P.tree.otherParent)}</span>`);
+        bottom = Math.max(bottom, meTop + meH + 4 + 17);
+        stems.push({ kids: d.solo, x: mid, y: meTop + meH });
     }
     stems.sort((a, b) => a.x - b.x);
 
@@ -2034,7 +2080,6 @@ function familyTreeDesktopHtml(c: Ctx, d: FtData, wide = false): { html: string;
     if (stems.length) {
         const busY = bottom + 14;
         const kidTop = busY + FT_TICK;
-        const pitch = FT_CARD_H + FT_ROW_GAP + FT_TICK;
         const cols = stems.map(s => Math.min(s.kids.length, perRow));
         let kw = FT_KID;
         for (;;) {
@@ -2059,26 +2104,30 @@ function familyTreeDesktopHtml(c: Ctx, d: FtData, wide = false): { html: string;
         stems.forEach((s, i) => {
             const n = cols[i];
             const rows = Math.ceil(s.kids.length / n);
+            let top = kidTop;
+            let lastBus = busY;
             for (let r = 0; r < rows; r++) {
                 const row = s.kids.slice(r * n, r * n + n);
                 const rowW = row.length * kw + (row.length - 1) * gap;
                 // A full row fills the group; a shorter one is centred under the trunk (kept inside the group).
                 const left = row.length === n ? lefts[i]
                     : Math.min(Math.max(s.x - rowW / 2, lefts[i]), lefts[i] + widths[i] - rowW);
-                const top = kidTop + r * pitch;
+                const kidH = rowHeight(row, kw);
                 const bus = top - FT_TICK;
                 row.forEach((k, j) => {
                     const x = left + j * (kw + gap);
-                    card(k, x, top, kw, 'pp-ft-card--kid');
+                    card(k, x, top, kw, 'pp-ft-card--kid', '', kidH);
                     kidsAt.push(`${k}:${Math.round(x)},${top},${kw}`);
                     vLine(x + kw / 2, bus, top);
                 });
                 const c0 = left + kw / 2;
                 const c1 = left + rowW - kw / 2;
                 hLine(Math.min(c0, s.x), Math.max(c1, s.x), bus);
-                bottom = Math.max(bottom, top + FT_CARD_H);
+                bottom = Math.max(bottom, top + kidH);
+                lastBus = bus;
+                top += kidH + FT_ROW_GAP + FT_TICK;
             }
-            vLine(s.x, s.y, kidTop + (rows - 1) * pitch - FT_TICK);
+            vLine(s.x, s.y, lastBus);
         });
     }
     return {

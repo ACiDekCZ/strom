@@ -197,9 +197,11 @@ span.pp-pdf-name { color: var(--text); }
 .pp-rail-story { white-space: nowrap; }
 .pp-ft-nokids { color: var(--text-faint); }
 .pp-ft-card { display: flex; flex-direction: column; justify-content: center; min-width: 0; margin: 0; padding: 4px 10px; border: 1px solid var(--border); border-radius: var(--r-lg, 8px); background: var(--surface); color: inherit; font: inherit; text-align: left; text-decoration: none; overflow: hidden; }
-.pp-ft .pp-ft-card, .pp-ft9 .pp-ft-card { position: absolute; z-index: 2; }
+.pp-ft .pp-ft-card, .pp-ft9 .pp-ft-card { position: absolute; box-sizing: border-box; z-index: 2; }
 button.pp-ft-card, a.pp-ft-card { cursor: pointer; }
-.pp-ft-name { font-size: 13.5px; font-weight: 600; line-height: 1.25; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pp-ft-name { font-size: 13.5px; font-weight: 600; line-height: 1.25; color: var(--text); overflow-wrap: anywhere; }
+/* A column under 680 px: the cards narrow with it and the names too, so a name keeps the lines its row's height was counted with (person-page.ts). */
+@container pp-ft (max-width: 679px) { .pp-ft-card { padding-inline: 8px; } .pp-ft-name { font-size: max(11px, 1.985cqw); } }
 .pp-ft-link .pp-ft-name { color: var(--primary); }
 .pp-ft-years, .pp-ft-rel { font-size: 12px; line-height: 1.3; color: var(--text-light); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pp-ft-rel { color: var(--accent-text); }
