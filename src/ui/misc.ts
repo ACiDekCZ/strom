@@ -976,9 +976,9 @@ export const miscMethods = uiModule({
         document.addEventListener('keydown', (e) => {
             // The slideshow owns the keyboard while it runs (TV remote style).
             if (this.slideshowActive) {
-                // At the end the space bar presses its focused button (Again) as anywhere else.
-                if (e.key === ' ' && e.target instanceof Element && e.target.closest('#slideshow-caption button')) return;
-                if (this.slideshowKey(e.key)) e.preventDefault();
+                // The space bar presses a focused button of the show (Again at the end) as anywhere else.
+                if (e.key === ' ' && e.target instanceof Element && e.target.closest('#slideshow-overlay button')) return;
+                if (this.slideshowKey(e.key, e.shiftKey)) e.preventDefault();
                 return;
             }
             if (e.key === 'Escape') {

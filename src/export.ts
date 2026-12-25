@@ -87,7 +87,7 @@ function cleanDynamicMarkup(html: string): string {
 export const EXPORT_DYNAMIC_CONTAINER_IDS: readonly string[] = [
     // Tree view + alternative views
     'tree-canvas', 'tree-lines', 'gen-labels', 'timeline-container', 'map-container', 'table-container',
-    'fan-chart', 'slideshow-caption', 'places-datalist',
+    'fan-chart', 'sst-name', 'sst-stage', 'sst-show', 'sst-live', 'places-datalist',
     // Toolbar / focus / badges
     'current-tree-name', 'current-tree-conn', 'toolbar-search-picker', 'search-result-count', 'toolbar-focus-name',
     'toolbar-focus-count', 'focus-name', 'focus-person-count', 'actions-tree-name',

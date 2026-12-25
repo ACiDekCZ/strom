@@ -51,6 +51,17 @@ export function stopDuration(stop: TimedStop, pace: SlideshowPace): number {
     return Math.round(Math.min(ms, T.maxMs) * T.paceFactor[pace]);
 }
 
+/** How long a stop stays on the screen altogether: its fades and the time it stands. */
+export function stopHold(stop: TimedStop, pace: SlideshowPace): number {
+    return SLIDESHOW_TEMPO.fadeOutMs + SLIDESHOW_TEMPO.fadeInMs + stopDuration(stop, pace);
+}
+
+/** When the detail beside the text comes in (ms from the stop's start); null when it would fall into the stop's quiet end. */
+export function extraAt(stop: TimedStop, pace: SlideshowPace): number | null {
+    const at = Math.round(SLIDESHOW_TEMPO.extraAtMs * SLIDESHOW_TEMPO.paceFactor[pace]);
+    return at + SLIDESHOW_TEMPO.fadeOutMs <= stopHold(stop, pace) - SLIDESHOW_TEMPO.quietTailMs ? at : null;
+}
+
 /** The whole show in minutes, rounded up (at least 1): its stops, the fades between them and the opening slide. */
 export function estimateMinutes(stops: Iterable<TimedStop>, opts: { pace: SlideshowPace; intro: boolean }): number {
     const fades = SLIDESHOW_TEMPO.fadeOutMs + SLIDESHOW_TEMPO.fadeInMs;

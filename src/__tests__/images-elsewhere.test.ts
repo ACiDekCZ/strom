@@ -8,7 +8,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { smallPortraitHtml, pageImageWait } from '../ui/image-slot.js';
 import { changePicHtml } from '../ui/research-changes-ui.js';
 import { conflictPhotoHtml } from '../merge/steps/step4-rules.js';
-import { slideshowPhotoHtml } from '../ui/slideshow.js';
+import { portraitHtml } from '../ui/slideshow-stage.js';
 import {
     preparePersonPageData, buildPersonPageBody, buildPersonPageDocument, PERSON_PAGE_ALL_GROUPS,
     type PersonPageOptions, type PageImageWait,
@@ -104,13 +104,13 @@ describe('a small portrait of a list or a dialog (smallPortraitHtml)', () => {
 describe('the slideshow, the research changes, a merge conflict (spec 116 §5)', () => {
     const bo = { firstName: 'Vratimil', lastName: 'Ostružník' };
 
-    it('slideshow: the block as an avatar with initials while it comes; none when it did not come', () => {
-        const loading = slideshowPhotoHtml({ ...bo, photo: undefined }, 'loading');
-        expect(loading).toMatch(/^<div class="slideshow-photo"><span class="slideshow-pic img-slot-pic is-initials" data-img-state="loading"/);
-        expect(loading).toContain('>VO<');
-        expect(slideshowPhotoHtml({ ...bo, photo: undefined }, 'failed')).toBe('');
-        expect(slideshowPhotoHtml({ ...bo, photo: undefined }, 'none')).toBe('');
-        expect(slideshowPhotoHtml({ ...bo, photo: IMG }, 'none')).toContain(`src="${IMG}"`);
+    it('slideshow: a quiet place while the portrait comes, no monogram; no place when there is none', () => {
+        const loading = portraitHtml(undefined, 'loading');
+        expect(loading).toContain('sst-dots');
+        expect(loading).not.toContain('<img');
+        expect(portraitHtml(undefined, 'none')).toBe('');
+        expect(portraitHtml(undefined, 'ready')).toBe('');
+        expect(portraitHtml(IMG, 'ready')).toContain(`src="${IMG}"`);
     });
 
     it('research changes: a 30 px avatar with initials while it comes, the initials when it did not', () => {

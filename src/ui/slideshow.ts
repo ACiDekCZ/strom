@@ -19,39 +19,23 @@ import { getCurrentLanguage, strings } from '../strings.js';
 import { PersonId, Person } from '../types.js';
 import { STANDALONE_VIEWS } from '../model-values.js';
 import { uiModule } from './module.js';
-import { nameHtml, shownName } from '../person-name.js';
+import { shownName } from '../person-name.js';
 import { imageLoads, IMAGES_ARRIVED_EVENT, IMAGES_STATE_EVENT } from '../image-loads.js';
-import { imgStateOf, smallPortraitHtml, type ImgState } from './image-slot.js';
+import { imgStateOf } from './image-slot.js';
 import { personPhotoKey } from './person-photo-model.js';
-import { personInitials } from '../initials.js';
 import { livingPersonIds } from '../privacy.js';
 import { listDisplayName } from '../person-lists.js';
-import { factSentence } from '../slideshow-sentence.js';
-import { personStop, stopContext, type PersonStop, type StopContext, type StopFact } from '../slideshow-stop.js';
-import { SLIDESHOW_TEMPO, stopDuration } from '../slideshow-tempo.js';
+import { stopContext, stopOf, type SlideshowStop, type StopContext } from '../slideshow-stop.js';
+import { extraAt, SLIDESHOW_TEMPO, stopHold } from '../slideshow-tempo.js';
 import type { SlideshowItem, SlideshowSource } from '../slideshow-items.js';
 import { rodIndex } from './rod-view.js';
 import { defaultSlideshowPrefs, readSlideshowPrefs, type SlideshowPrefs } from './slideshow-prefs.js';
 import { focusSlideshowOrigin, slideshowHomeId, slideshowItemsOf, slideshowTreeId } from './slideshow-dialog.js';
-import { isPoolRef } from '../image-ref.js';
-import { builtHtml, imgSrcAttr } from '../image-src.js';
-
-let slideshowImagesWired = false;
-
-/**
- * The caption's photo block: the portrait, or while it comes the initials
- * in its round place under the veil; one that did not come leaves no block
- * (as without a photo, spec 116 §5).
- */
-export function slideshowPhotoHtml(person: Pick<Person, 'firstName' | 'lastName' | 'photo'>, state: ImgState): string {
-    const photo = person.photo && (/^data:image\//.test(person.photo) || isPoolRef(person.photo)) ? person.photo : '';
-    if (!photo && state !== 'loading') return '';
-    return `<div class="slideshow-photo">${smallPortraitHtml('slideshow-pic', photo, personInitials(person.firstName, person.lastName), state)}</div>`;
-}
-
-/** Zoom used at a stop — close enough to read the card, wide enough for context. */
-const STOP_SCALE = 1.15;
-const FLIGHT_MS = 1700;
+import { PREVIEW_PX } from '../image-ref.js';
+import { imageUrl } from '../image-src.js';
+import { endView, introView, progressHtml, shownYears, SlideshowStage, stopView, type StagePortrait, type StopView } from './slideshow-stage.js';
+import { sharpPortrait } from './slideshow-portrait.js';
+import { holdScreen, releaseScreen } from './slideshow-wake.js';
 
 /** One show: what it goes through, how, and what gets the focus back after it. */
 export interface SlideshowRun {
@@ -65,6 +49,39 @@ export interface SlideshowRun {
 let stops: StopContext | null = null;
 /** The tree's place on the screen before the show. */
 let viewBefore: { scale: number; x: number; y: number } | null = null;
+/** The stage of the running show; its overlay stands in the page all the time. */
+let stage: SlideshowStage | null = null;
+/** The controls go away after a while (SLIDESHOW_TEMPO.controlsIdleMs). */
+let controlsTimer: number | null = null;
+/** The detail of the current stop still to come, and the wait for its portrait. */
+let extraTimer: number | null = null;
+let portraitTimers: number[] = [];
+/** Pictures of the current and the next stop only, kept decoded (a show of hundreds of photos holds two). */
+let ahead: { id: string; pictures: HTMLImageElement[]; sharp: Promise<HTMLCanvasElement | null> }[] = [];
+/** Persons whose photo did not come while their stop stood: told at the end. */
+let failed = new Set<string>();
+/** Full screen was turned on by the show: leaving it (Esc, a system gesture) ends the show. */
+let ownFullscreen = false;
+/** The press being made: where it began and whether the controls were there to be pressed. */
+let press: { x: number; y: number; touch: boolean; controls: boolean; dragged: boolean } | null = null;
+let wired = false;
+
+/** A drag this long and mostly sideways moves the show. */
+const DRAG_PX = 48;
+/** After this the portrait on its way shows its dots; after the second one the stop goes without it. */
+const PORTRAIT_DOTS_MS = 2000;
+const PORTRAIT_GIVE_UP_MS = 10000;
+/** The large portrait's height in `--u` (index.html .sst-portrait.is-sharp). */
+const SHARP_U = 56;
+/** A detail's picture in `--u`: over a preview's pixels it is read in full. */
+const EXTRA_U = 17;
+
+const overlay = (): HTMLElement | null => document.getElementById('slideshow-overlay');
+const inOverlay = (sel: string): HTMLElement | null => document.querySelector<HTMLElement>(`#slideshow-overlay ${sel}`);
+/** `--u` in CSS px, as index.html counts it. */
+const unit = (): number => Math.min(window.innerHeight / 100, window.innerWidth * 1.7778 / 100);
+/** One scale of the tree for the whole show: cards as a texture behind the text, never zoomed to one. */
+const treeScale = (): number => Math.max(0.6, Math.min(2.4, window.innerHeight / 1080 * 1.1));
 
 const reducedMotion = (): boolean => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
@@ -156,16 +173,29 @@ export const slideshowMethods = uiModule({
         viewBefore = { scale: ZoomPan.getScale(), x: at.x, y: at.y };
 
         const byClick = show.prefs.advance === 'click';
+        failed = new Set();
+        ahead = [];
         document.body.classList.add('slideshow-mode');
+        document.body.classList.remove('slideshow-paused');
         document.body.classList.toggle('slideshow-click', byClick);
-        const hint = document.querySelector('.slideshow-hint');
-        if (hint) hint.textContent = byClick ? strings.slideshow.hintClick : strings.slideshow.hint;
+        this.wireSlideshow();
+        stage = new SlideshowStage(inOverlay('.sst-stage')!, reducedMotion);
+        const title = this.slideshowTitle(show.source);
+        document.getElementById('sst-name')!.textContent = title;
+        inOverlay('.sst-show-name')!.textContent = title;
+        inOverlay('.sst-hint')!.textContent = byClick ? strings.slideshow.hintClick : strings.slideshow.hint;
+        this.hideSlideshowControls();
+        this.renderSlideshowPause();
         // Full screen turned on before the show (More › Full screen) stays on after it (spec 082 K1.3).
         this.slideshowKeepsFullscreen = !!document.fullscreenElement;
+        ownFullscreen = false;
         if (!this.slideshowKeepsFullscreen) {
-            void document.documentElement.requestFullscreen?.().catch(() => { /* not allowed — run windowed */ });
+            void document.documentElement.requestFullscreen?.()
+                .then(() => { ownFullscreen = this.slideshowActive; })
+                .catch(() => { /* not allowed — run windowed */ });
         }
-        document.getElementById('slideshow-overlay')?.focus({ preventScroll: true });
+        holdScreen();
+        overlay()?.focus({ preventScroll: true });
         this.renderSlideshowStop();
     },
 
@@ -173,13 +203,19 @@ export const slideshowMethods = uiModule({
         if (!this.slideshowActive) return;
         this.slideshowActive = false;
         this.clearSlideshowTimer();
+        this.hideSlideshowControls();
+        releaseScreen();
         document.body.classList.remove('slideshow-mode', 'slideshow-click', 'slideshow-paused');
-        document.getElementById('slideshow-pause')?.setAttribute('aria-pressed', 'false');
-        document.querySelectorAll('.person-card.slideshow-current')
-            .forEach(c => c.classList.remove('slideshow-current'));
+        delete document.body.dataset.slideshow;
+        this.highlightSlideshowCard(null);
         if (document.fullscreenElement && !this.slideshowKeepsFullscreen) void document.exitFullscreen?.().catch(() => { /* ignore */ });
         this.slideshowKeepsFullscreen = false;
-        document.getElementById('slideshow-caption')?.replaceChildren();
+        ownFullscreen = false;
+        stage?.clear();
+        stage = null;
+        ahead = [];
+        inOverlay('.sst-live')!.textContent = '';
+        inOverlay('.sst-progress')!.replaceChildren();
         const back = this.slideshowRun?.returnFocus;
         this.slideshowRun = null;
         stops = null;
@@ -194,6 +230,8 @@ export const slideshowMethods = uiModule({
     clearSlideshowTimer(): void {
         if (this.slideshowTimer) clearTimeout(this.slideshowTimer);
         this.slideshowTimer = null;
+        if (extraTimer !== null) clearTimeout(extraTimer);
+        extraTimer = null;
     },
 
     /**
@@ -207,8 +245,8 @@ export const slideshowMethods = uiModule({
         if (view) TreeRenderer.setViewMode(view);
     },
 
-    /** What the current stop says, read from the tree as it is now; null = the person is gone meanwhile. */
-    slideshowStopOf(item: SlideshowItem): PersonStop | null {
+    /** What a stop says, read from the tree as it is now; null = the item is gone meanwhile. */
+    slideshowStopOf(item: SlideshowItem): SlideshowStop | null {
         const run = this.slideshowRun;
         if (!run) return null;
         const data = DataManager.getData();
@@ -218,121 +256,186 @@ export const slideshowMethods = uiModule({
                 livingIds: livingPersonIds(data), homeId: slideshowHomeId(data),
             });
         }
-        return personStop(stops, item);
+        return stopOf(stops, run.source.kind, item);
     },
 
-    /** Show the current stop (or the opening slide, or the end) and schedule the next one. */
-    renderSlideshowStop(): void {
+    /** Show the current stop (or the opening slide, or the end) and schedule the next one. `said` = also to a screen reader. */
+    renderSlideshowStop(said = false): void {
         const run = this.slideshowRun;
-        if (!this.slideshowActive || !run) return;
+        if (!this.slideshowActive || !run || !stage) return;
         this.clearSlideshowTimer();
-        let hold: number;
-        if (this.slideshowIndex < 0) {
-            this.renderSlideshowIntro();
-            hold = SLIDESHOW_TEMPO.introMs;
-        } else if (this.slideshowIndex >= run.items.length) {
-            this.renderSlideshowEnd();
-            return;
+        portraitTimers.forEach(clearTimeout);
+        portraitTimers = [];
+        const at = this.slideshowIndex;
+        let view: StopView | null;
+        let inAfter: number = SLIDESHOW_TEMPO.fadeOutMs;
+        if (at < 0) {
+            view = this.slideshowIntroView();
+            this.highlightSlideshowCard(null);
+            // The whole tree from afar behind the title.
+            ZoomPan.fitToScreen();
+        } else if (at >= run.items.length) {
+            view = endView(this.slideshowTitle(run.source), failed.size);
+            this.highlightSlideshowCard(null);
         } else {
-            const item = run.items[this.slideshowIndex];
+            const item = run.items[at];
             const stop = this.slideshowStopOf(item);
-            const person = DataManager.getPerson(item.id as PersonId);
-            if (!stop || !person) { this.advanceSlideshow(1); return; }
-            this.highlightSlideshowCard(person.id);
-            const flies = reducedMotion() ? (ZoomPan.glideToPerson(person.id, STOP_SCALE), false) : ZoomPan.flyToPerson(person.id, STOP_SCALE, FLIGHT_MS);
-            this.renderSlideshowCaption(person, stop);
-            hold = stopDuration(stop, run.prefs.pace) + (flies ? FLIGHT_MS : 0);
+            const portrait = stop?.kind === 'person' ? this.slideshowPortraitState(stop.personId, !!stop.portrait) : 'none';
+            view = stop && stopView(stop, { lang: getCurrentLanguage(), portrait, fine: EXTRA_U * unit() * devicePixelRatio > PREVIEW_PX });
+            if (!view) { this.advanceSlideshow(1); return; }
+            if (stop?.kind === 'person') inAfter = this.travelToPerson(stop.personId);
+            if (portrait === 'loading') this.awaitSlideshowPortrait(item.id);
         }
-        if (this.slideshowPaused || run.prefs.advance === 'click') return;
+        document.body.dataset.slideshow = view.kind;
+        stage.show(view, inAfter);
+        if (at >= 0 && at < run.items.length) this.prepareSlideshowPictures(at);
+        this.renderSlideshowPosition();
+        if (view.kind === 'end') this.wireSlideshowEnd();
+        if (view.extra && !this.slideshowRunsItself()) stage.showExtra(true);
+        // Moving by itself it stays silent; a step somebody made is told.
+        if (said || run.prefs.advance === 'click') this.saySlideshowStop(view.said);
+        this.scheduleSlideshowStop();
+    },
+
+    /** Whether the show moves on without anybody (not on click, not paused). */
+    slideshowRunsItself(): boolean {
+        return !this.slideshowPaused && this.slideshowRun?.prefs.advance === 'auto';
+    },
+
+    /** The time of the current stop from its start: its detail and the next stop. */
+    scheduleSlideshowStop(): void {
+        const run = this.slideshowRun;
+        this.clearSlideshowTimer();
+        if (!run || !this.slideshowRunsItself() || this.slideshowIndex >= run.items.length) return;
+        let hold = SLIDESHOW_TEMPO.fadeOutMs + SLIDESHOW_TEMPO.fadeInMs + SLIDESHOW_TEMPO.introMs;
+        if (this.slideshowIndex >= 0) {
+            const stop = this.slideshowStopOf(run.items[this.slideshowIndex]);
+            if (stop) {
+                hold = stopHold(stop, run.prefs.pace);
+                const detailAt = extraAt(stop, run.prefs.pace);
+                if (detailAt !== null) extraTimer = window.setTimeout(() => stage?.showExtra(), detailAt);
+            }
+        }
         this.slideshowTimer = window.setTimeout(() => this.advanceSlideshow(1), hold);
     },
 
-    /** Spotlight the card at the current stop; everything else dims back. */
-    highlightSlideshowCard(personId: PersonId): void {
-        document.querySelectorAll('.person-card.slideshow-current')
-            .forEach(c => c.classList.remove('slideshow-current'));
-        document.querySelector(`.person-card[data-id="${personId}"]`)
-            ?.classList.add('slideshow-current');
+    /** The tree flies to the person's card; returns when the new text may come in. A person without a card there: the tree stands. */
+    travelToPerson(id: PersonId): number {
+        this.highlightSlideshowCard(id);
+        if (reducedMotion()) {
+            ZoomPan.glideToPerson(id, treeScale(), 0);
+            return 0;
+        }
+        return ZoomPan.flyToPerson(id, treeScale(), SLIDESHOW_TEMPO.flightMs) ? SLIDESHOW_TEMPO.flightMs : SLIDESHOW_TEMPO.fadeOutMs;
     },
 
-    renderSlideshowIntro(): void {
+    /** Mark the card of the current stop. It looks like the others: the show is told by its text. */
+    highlightSlideshowCard(personId: PersonId | null): void {
+        document.querySelectorAll('.person-card.slideshow-current')
+            .forEach(c => c.classList.remove('slideshow-current'));
+        if (personId) document.querySelector(`.person-card[data-id="${CSS.escape(personId)}"]`)?.classList.add('slideshow-current');
+    },
+
+    slideshowIntroView(): StopView {
         const run = this.slideshowRun!;
-        const box = document.getElementById('slideshow-caption');
-        if (!box) return;
-        box.innerHTML = `<div class="slideshow-text"><div class="slideshow-name">${this.escapeHtml(this.slideshowTitle(run.source))}</div>`
-            + `<div class="slideshow-years">${this.escapeHtml(strings.slideshow[run.source.kind](run.items.length))}</div></div>`;
+        const all = run.items.map(i => this.slideshowStopOf(i)).filter((x): x is SlideshowStop => !!x);
+        return introView(this.slideshowTitle(run.source), strings.slideshow[run.source.kind](run.items.length), shownYears(all));
     },
 
     /** The end stands until somebody chooses: again from the start, or close. */
-    renderSlideshowEnd(): void {
-        const s = strings.slideshow;
-        document.querySelectorAll('.person-card.slideshow-current').forEach(c => c.classList.remove('slideshow-current'));
-        const box = document.getElementById('slideshow-caption');
-        if (!box) return;
-        box.innerHTML = `<div class="slideshow-text"><div class="slideshow-name">${this.escapeHtml(s.end)}</div>`
-            + `<div class="slideshow-end"><button type="button" class="slideshow-again">${this.escapeHtml(s.again)}</button>`
-            + `<button type="button" class="slideshow-close">${this.escapeHtml(s.close)}</button></div></div>`;
-        const again = box.querySelector<HTMLButtonElement>('.slideshow-again')!;
-        again.addEventListener('click', () => {
+    wireSlideshowEnd(): void {
+        const again = stage?.current?.querySelector<HTMLButtonElement>('.sst-again');
+        again?.addEventListener('click', () => {
             this.slideshowIndex = this.slideshowRun?.prefs.intro ? -1 : 0;
-            document.getElementById('slideshow-overlay')?.focus({ preventScroll: true });
+            failed = new Set();
+            this.slideshowPaused = false;
+            this.renderSlideshowPause();
+            overlay()?.focus({ preventScroll: true });
             this.renderSlideshowStop();
         });
-        box.querySelector('.slideshow-close')!.addEventListener('click', () => this.stopSlideshow());
-        again.focus({ preventScroll: true });
+        stage?.current?.querySelector('.sst-close')?.addEventListener('click', () => this.stopSlideshow());
+        this.hideSlideshowControls();
+        again?.focus({ preventScroll: true });
     },
 
-    renderSlideshowCaption(person: Person, stop: PersonStop): void {
-        const box = document.getElementById('slideshow-caption');
+    /** Where the show is: the line of pieces and "4 of 21". Only a move changes them. */
+    renderSlideshowPosition(): void {
         const run = this.slideshowRun;
-        if (!box || !run) return;
-        const e = (t: string): string => this.escapeHtml(t);
-        const both = (key: keyof StopFact): string => {
-            const [from, to] = [stop.birth?.[key], stop.death?.[key]];
-            if (key === 'place') return [from, to].filter((p, i, all) => p && all.indexOf(p) === i).join(' – ');
-            return from && to ? `${from} – ${to}` : from ? `* ${from}` : to ? `† ${to}` : '';
-        };
-        const line = (cls: string, text: string | undefined): string => (text ? `<div class="${cls}">${e(text)}</div>` : '');
-        const extra = stop.extra;
-        const more = extra?.kind === 'house' ? line('slideshow-places', [extra.houseName, extra.number, extra.town].filter(Boolean).join(' · '))
-            : extra?.kind === 'morePhotos'
-                ? `<div class="slideshow-more">${extra.photos.map(p => `<img ${imgSrcAttr(p.src)} alt="${e(p.title ?? '')}" decoding="async">`).join('')}</div>` : '';
-        this.wireSlideshowImages();
-        box.innerHTML = `
-            ${slideshowPhotoHtml(person, imgStateOf(personPhotoKey(person.id), !!person.photo))}
-            <div class="slideshow-text">
-                ${line('slideshow-kicker', stop.kicker)}
-                <div class="slideshow-name">${nameHtml(person)}</div>
-                ${line('slideshow-years', both('year'))}
-                ${line('slideshow-places', both('place'))}
-                ${line('slideshow-story', stop.story ?? factSentence(stop, getCurrentLanguage()))}
-                ${more}
-            </div>
-            ${run.items.length > 1 ? `<div class="slideshow-progress">${e(strings.slideshow.position(this.slideshowIndex + 1, run.items.length))}</div>` : ''}`;
+        if (!run) return;
+        const [at, all] = [this.slideshowIndex, run.items.length];
+        const bar = inOverlay('.sst-progress')!;
+        const done = Math.max(0, Math.min(all, at + 1));
+        const html = at >= all ? '' : progressHtml(done, all);
+        if (bar.innerHTML !== html) bar.innerHTML = html;
+        inOverlay('.sst-position')!.textContent = at >= 0 && at < all && all > 1 ? strings.slideshow.position(at + 1, all) : '';
     },
 
-    /** The caption follows the portrait of its stop: it came, or did not (spec 116 §5). */
-    wireSlideshowImages(): void {
-        if (slideshowImagesWired || typeof window === 'undefined') return;
-        slideshowImagesWired = true;
-        const again = (): void => {
-            if (!this.slideshowActive) return;
-            const item = this.slideshowRun?.items[this.slideshowIndex];
-            const person = item ? DataManager.getPerson(item.id as PersonId) : null;
-            const box = document.getElementById('slideshow-caption');
-            if (!person || !box) return;
-            const html = slideshowPhotoHtml(person, imgStateOf(personPhotoKey(person.id), !!person.photo));
-            const shown = box.querySelector('.slideshow-photo');
-            if (shown && builtHtml(shown) === html) return;
-            if (shown) shown.remove();
-            if (html) box.insertAdjacentHTML('afterbegin', html);
-        };
-        window.addEventListener(IMAGES_ARRIVED_EVENT, again);
-        window.addEventListener(IMAGES_STATE_EVENT, again);
+    saySlideshowStop(text: string): void {
+        const run = this.slideshowRun;
+        const live = inOverlay('.sst-live');
+        if (!run || !live) return;
+        const [at, all] = [this.slideshowIndex, run.items.length];
+        live.textContent = at >= 0 && at < all && all > 1 ? `${text}, ${strings.slideshow.position(at + 1, all)}` : text;
     },
 
-    /** Move `delta` stops: before the first is the opening slide (when there is one), after the last the end. */
-    advanceSlideshow(delta: number): void {
+    // ---- Pictures ----
+
+    slideshowPortraitState(id: string, has: boolean): StagePortrait {
+        if (has) return 'ready';
+        const state = imgStateOf(personPhotoKey(id), false);
+        if (state === 'failed') failed.add(id);
+        return state === 'loading' ? 'loading' : 'none';
+    },
+
+    /** The portrait is still on its way from the research: dots after a while, then the stop goes without it. */
+    awaitSlideshowPortrait(id: string): void {
+        failed.add(id);
+        portraitTimers = [
+            window.setTimeout(() => stage?.current?.querySelector('.sst-dots')?.classList.add('is-in'), PORTRAIT_DOTS_MS),
+            window.setTimeout(() => stage?.settlePortrait(null), PORTRAIT_GIVE_UP_MS),
+        ];
+    },
+
+    /** The current portrait drawn large where the original allows it, and the next stop's pictures read ahead. */
+    prepareSlideshowPictures(at: number): void {
+        const run = this.slideshowRun!;
+        const make = (item: SlideshowItem | undefined): typeof ahead[number] | null => {
+            const kept = item && ahead.find(a => a.id === item.id);
+            if (!item || kept) return kept ?? null;
+            const stop = this.slideshowStopOf(item);
+            if (stop?.kind !== 'person') return null;
+            const values = [stop.portrait?.src, ...(stop.extra?.kind === 'morePhotos' ? stop.extra.photos.map(p => p.src) : [])];
+            const pictures = values.filter((v): v is string => !!v).map(v => {
+                const img = new Image();
+                void imageUrl(v).then(url => { if (!url) return undefined; img.src = url; return img.decode(); }).catch(() => { /* its place says so */ });
+                return img;
+            });
+            const sharp = stop.portrait?.sharp
+                ? sharpPortrait(DataManager.getData(), stop.personId, Math.round(SHARP_U * unit() * devicePixelRatio)) : Promise.resolve(null);
+            return { id: item.id, pictures, sharp };
+        };
+        const now = make(run.items[at]), next = make(run.items[at + 1]);
+        ahead = [now, next].filter((a): a is typeof ahead[number] => !!a);
+        const slide = stage?.current;
+        void now?.sharp.then(canvas => { if (canvas && slide && stage?.current === slide) stage.putSharpPortrait(canvas); });
+    },
+
+    /** The stop follows its portrait: it came, or did not (spec 116 §5). */
+    refreshSlideshowPortrait(): void {
+        const id = this.slideshowRun?.items[this.slideshowIndex]?.id;
+        if (!this.slideshowActive || !id || !stage?.current?.querySelector('.sst-dots')) return;
+        const photo = DataManager.getPerson(id as PersonId)?.photo;
+        const state = imgStateOf(personPhotoKey(id), !!photo);
+        if (photo) {
+            failed.delete(id);
+            stage.settlePortrait(photo);
+        } else if (state === 'failed') stage.settlePortrait(null);
+    },
+
+    // ---- Moving ----
+
+    /** Move `delta` stops: before the first is the opening slide (when there is one), after the last the end. `byHand` = somebody asked for it. */
+    advanceSlideshow(delta: number, byHand = false): void {
         const run = this.slideshowRun;
         if (!this.slideshowActive || !run) return;
         const first = run.prefs.intro ? -1 : 0;
@@ -341,39 +444,139 @@ export const slideshowMethods = uiModule({
         if (wanted === this.slideshowIndex && (wanted === run.items.length || delta < 0)) return;
         this.slideshowIndex = wanted;
         // Somebody deleted meanwhile is passed over in the direction of the move.
-        const gone = (i: number): boolean => i >= 0 && i < run.items.length && !DataManager.getPerson(run.items[i].id as PersonId);
+        const gone = (i: number): boolean => i >= 0 && i < run.items.length && !this.slideshowStopOf(run.items[i]);
         while (gone(this.slideshowIndex)) this.slideshowIndex += delta < 0 ? -1 : 1;
-        if (this.slideshowIndex < first) this.slideshowIndex = run.items.findIndex((_i, n) => !gone(n));
-        this.renderSlideshowStop();
+        if (this.slideshowIndex < first) {
+            const left = run.items.findIndex((_i, n) => !gone(n));
+            this.slideshowIndex = left < 0 ? run.items.length : left;
+        }
+        this.renderSlideshowStop(byHand || this.slideshowPaused);
     },
 
     toggleSlideshowPause(): void {
-        // On click nothing runs by itself: there is nothing to pause.
-        if (!this.slideshowActive || this.slideshowRun?.prefs.advance === 'click') return;
+        const run = this.slideshowRun;
+        // On click nothing runs by itself, and the end stands: there is nothing to pause.
+        if (!this.slideshowActive || !run || run.prefs.advance === 'click' || this.slideshowIndex >= run.items.length) return;
         this.slideshowPaused = !this.slideshowPaused;
+        this.renderSlideshowPause();
+        // Going on, the stop has its whole time again.
+        this.scheduleSlideshowStop();
+        if (this.slideshowPaused) inOverlay('.sst-live')!.textContent = strings.slideshow.paused;
+    },
+
+    /** The pause button and the quiet "Paused" say how it is. */
+    renderSlideshowPause(): void {
+        const s = strings.slideshow;
         document.body.classList.toggle('slideshow-paused', this.slideshowPaused);
-        document.getElementById('slideshow-pause')?.setAttribute('aria-pressed', String(this.slideshowPaused));
-        if (this.slideshowPaused) this.clearSlideshowTimer();
-        else this.renderSlideshowStop();
+        inOverlay('.sst-paused')!.hidden = !this.slideshowPaused;
+        const button = document.getElementById('slideshow-pause')!;
+        const label = this.slideshowPaused ? s.resume : s.pause;
+        button.setAttribute('aria-pressed', String(this.slideshowPaused));
+        button.setAttribute('aria-label', label);
+        button.title = label;
+    },
+
+    // ---- Controls ----
+
+    /** The controls and the cursor come for a while after a move, a touch or Tab. */
+    showSlideshowControls(): void {
+        const layer = overlay();
+        // The end has its own two buttons.
+        if (!layer || !this.slideshowActive || this.slideshowIndex >= (this.slideshowRun?.items.length ?? 0)) return;
+        layer.classList.add('sst-controls-on');
+        inOverlay('.sst-chrome')!.hidden = false;
+        if (controlsTimer !== null) clearTimeout(controlsTimer);
+        controlsTimer = window.setTimeout(() => this.hideSlideshowControls(), SLIDESHOW_TEMPO.controlsIdleMs);
+    },
+
+    hideSlideshowControls(): void {
+        if (controlsTimer !== null) clearTimeout(controlsTimer);
+        controlsTimer = null;
+        const chrome = inOverlay('.sst-chrome');
+        if (!chrome) return;
+        if (chrome.contains(document.activeElement)) overlay()?.focus({ preventScroll: true });
+        overlay()?.classList.remove('sst-controls-on');
+        chrome.hidden = true;
+    },
+
+    /** What the overlay listens to; the overlay stays in the page, so once is enough. */
+    wireSlideshow(): void {
+        const layer = overlay();
+        if (wired || !layer) return;
+        wired = true;
+        layer.addEventListener('pointermove', e => {
+            // The browser sends a move also when only the page under the pointer changed.
+            if (e.pointerType === 'touch' || (!e.movementX && !e.movementY)) return;
+            this.showSlideshowControls();
+        });
+        layer.addEventListener('pointerdown', e => {
+            press = { x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch', controls: layer.classList.contains('sst-controls-on'), dragged: false };
+            this.showSlideshowControls();
+        });
+        layer.addEventListener('pointerup', e => {
+            if (!press || (e.target as Element).closest('button')) return;
+            const [dx, dy] = [e.clientX - press.x, e.clientY - press.y];
+            if (Math.abs(dx) <= DRAG_PX || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+            press.dragged = true;
+            this.advanceSlideshow(dx < 0 ? 1 : -1, true);
+        });
+        // A press by a mouse leaves the focus where the keys of the show are.
+        inOverlay('.sst-chrome')!.addEventListener('mousedown', e => e.preventDefault());
+        layer.addEventListener('click', e => this.onSlideshowClick(e), true);
+        const refit = (): void => {
+            if (!this.slideshowActive) return;
+            stage?.fit();
+            const at = this.slideshowIndex, item = this.slideshowRun?.items[at];
+            if (at < 0) ZoomPan.fitToScreen();
+            else if (item && this.slideshowRun?.source.kind === 'persons') ZoomPan.glideToPerson(item.id as PersonId, treeScale(), 0);
+        };
+        window.addEventListener('resize', () => requestAnimationFrame(refit));
+        document.addEventListener('fullscreenchange', () => {
+            if (document.fullscreenElement || !ownFullscreen) return;
+            ownFullscreen = false;
+            this.stopSlideshow();
+        });
+        window.addEventListener(IMAGES_ARRIVED_EVENT, () => this.refreshSlideshowPortrait());
+        window.addEventListener(IMAGES_STATE_EVENT, () => this.refreshSlideshowPortrait());
     },
 
     /** The keys of the show (a TV remote and a presenter send the same); true = the key was the show's. */
-    slideshowKey(key: string): boolean {
+    slideshowKey(key: string, back = false): boolean {
         switch (key) {
             case 'Escape': this.stopSlideshow(); return true;
             case ' ':
-                if (this.slideshowRun?.prefs.advance === 'click') this.advanceSlideshow(1);
+                if (this.slideshowRun?.prefs.advance === 'click') this.advanceSlideshow(1, true);
                 else this.toggleSlideshowPause();
                 return true;
-            case 'ArrowRight': case 'PageDown': this.advanceSlideshow(1); return true;
-            case 'ArrowLeft': case 'PageUp': this.advanceSlideshow(-1); return true;
+            case 'ArrowRight': case 'PageDown': this.advanceSlideshow(1, true); return true;
+            case 'ArrowLeft': case 'PageUp': this.advanceSlideshow(-1, true); return true;
+            case 'Tab': {
+                // The focus goes round the show's buttons only: nothing behind the layer can be reached.
+                this.showSlideshowControls();
+                const buttons = [...document.querySelectorAll<HTMLElement>('#slideshow-overlay button')].filter(b => b.offsetParent !== null);
+                const at = buttons.indexOf(document.activeElement as HTMLElement);
+                const next = at < 0 ? (back ? buttons.length - 1 : 0) : (at + (back ? -1 : 1) + buttons.length) % buttons.length;
+                buttons[next]?.focus({ preventScroll: true });
+                return true;
+            }
             default: return false;
         }
     },
 
-    /** On click: a press anywhere but on a button moves on. */
-    onSlideshowClick(e: Event): void {
-        if (this.slideshowRun?.prefs.advance !== 'click' || (e.target as Element).closest('button')) return;
-        this.advanceSlideshow(1);
+    /** A press on the picture: on click it moves on (by touch the left third goes back); by itself a mouse pauses, a touch only shows the controls. */
+    onSlideshowClick(e: MouseEvent): void {
+        const run = this.slideshowRun;
+        const pressed = press;
+        press = null;
+        if (!run) return;
+        if ((e.target as Element).closest('button')) {
+            // The first touch only brings the controls: a button nobody saw is not pressed.
+            if (!pressed || pressed.controls || this.slideshowIndex >= run.items.length) return;
+            e.preventDefault();
+            e.stopPropagation();
+        }
+        if (pressed?.dragged || this.slideshowIndex >= run.items.length) return;
+        if (run.prefs.advance === 'click') this.advanceSlideshow(pressed?.touch && e.clientX < window.innerWidth / 3 ? -1 : 1, true);
+        else if (!pressed?.touch) this.toggleSlideshowPause();
     },
 });

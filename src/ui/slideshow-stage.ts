@@ -1,0 +1,285 @@
+/**
+ * What the slideshow draws (spec 056 §4, §5, §8): the opening slide, a stop,
+ * the end, and the change from one to the next. slideshow.ts decides what is
+ * shown and when; here is only how it looks.
+ *
+ * A stop is a StopView made by stopView() from the whitelisted stop
+ * (src/slideshow-stop.ts). Another kind of stop adds its case there and its
+ * own `.sst-<kind>` rules in index.html; the change (`show`), the fitting and
+ * the detail that comes later are shared. A stop with a background of its own
+ * (a map, a photo) puts it in front of `.sst-region` in its html.
+ */
+
+import { strings, type Language } from '../strings.js';
+import { escapeHtml } from '../merge/steps/context.js';
+import { previewSource } from '../image-ref.js';
+import { imgSrcAttr } from '../image-src.js';
+import { factSentence } from '../slideshow-sentence.js';
+import type { PersonExtra, PersonStop, SlideshowStop, StopFact } from '../slideshow-stop.js';
+import { SLIDESHOW_TEMPO } from '../slideshow-tempo.js';
+
+/** One picture of the show as HTML and the words a screen reader hears for it. */
+export interface StopView {
+    /** `person`, `intro`, `end`; also the class `sst-<kind>`. */
+    kind: string;
+    html: string;
+    /** There is a detail that comes in later (`.sst-extra`). */
+    extra: boolean;
+    said: string;
+}
+
+/** The portrait's state: nothing to show, on its way, or there. */
+export type StagePortrait = 'none' | 'loading' | 'ready';
+
+const LONG_NAME = 28;
+/** The text gets smaller by these steps until it fits; after the last one the story loses lines. */
+const FIT_STEPS = [1, 0.94, 0.88, 0.82, 0.76, 0.7];
+
+const line = (cls: string, text: string | undefined, tag = 'div'): string => (text ? `<${tag} class="${cls}">${escapeHtml(text)}</${tag}>` : '');
+
+// ==================== PERSON ====================
+
+/** "1868 – 1940", "* 1868", "† 1940", or nothing. */
+export function lifeYears(birth?: StopFact, death?: StopFact): string {
+    const [from, to] = [birth?.year, death?.year];
+    return from && to ? `${from} – ${to}` : from ? `* ${from}` : to ? `† ${to}` : '';
+}
+
+/** The places on one line, or each on its own: a line never ends inside a place that would fit, the dot stays with the first one. */
+function placesHtml(birth?: StopFact, death?: StopFact): string {
+    const places = [birth?.place && `* ${birth.place}`, death?.place && `† ${death.place}`].filter((p): p is string => !!p);
+    return places.length ? `<div class="sst-places">${places
+        .map((p, i) => `<span>${escapeHtml(p)}${i < places.length - 1 ? '\u00a0·' : ''}</span>`).join(' ')}</div>` : '';
+}
+
+/** The portrait's place; `loading` keeps it with three quiet dots until the picture comes. */
+export function portraitHtml(src: string | undefined, state: StagePortrait): string {
+    if (state === 'none' || (state === 'ready' && !src)) return '';
+    return `<div class="sst-portrait">${state === 'loading' ? '<span class="sst-dots" aria-hidden="true"><i></i><i></i><i></i></span>'
+        : `<img ${imgSrcAttr(src!)} alt="" decoding="async">`}</div>`;
+}
+
+/** Under a further photo: a long title gives way, the year stays. */
+function moreTitle(title?: string, year?: string): string {
+    return title || year ? `<figcaption class="sst-more-title">${line('', title, 'span')}${line('', title && year ? `\u00a0· ${year}` : year, 'span')}</figcaption>` : '';
+}
+
+/** The detail as HTML; '' for one this version does not draw, so no place is kept for it. */
+function extraHtml(extra: PersonExtra | undefined, stop: PersonStop, fine: boolean): string {
+    const pic = (src: string): string => imgSrcAttr(fine ? src : previewSource(src));
+    switch (extra?.kind) {
+        case 'morePhotos':
+            return extra.photos.slice(0, 2).map(p => `<figure class="sst-more"><img ${pic(p.src)} alt="" decoding="async">`
+                + `${moreTitle(p.title, p.year)}</figure>`).join('');
+        case 'house':
+            return `<div class="sst-house-line">${extra.picture ? `<img ${pic(extra.picture.src)} alt="" decoding="async">` : ''}<div>`
+                + line('sst-house-label', strings.slideshow.livedIn(stop.sex))
+                + line('sst-house-no', [extra.number, extra.houseName].filter(Boolean).join(' '))
+                + `${line('sst-house-town', extra.town)}</div></div>`;
+        default: return '';
+    }
+}
+
+function personView(stop: PersonStop, lang: Language, portrait: StagePortrait, fine: boolean): StopView {
+    const years = lifeYears(stop.birth, stop.death);
+    const sentence = stop.story ? '' : factSentence(stop, lang);
+    const told = stop.story || sentence;
+    const pic = portraitHtml(stop.portrait?.src, portrait);
+    const detail = extraHtml(stop.extra, stop, fine);
+    const extra = detail ? `<div class="sst-extra" data-extra="${stop.extra!.kind}">${detail}</div>` : '';
+    const long = Array.from(stop.name).length > LONG_NAME;
+    const text = line('sst-kicker', stop.kicker)
+        + `<div class="sst-person-name${long ? ' is-long' : ''}">${escapeHtml(stop.name)}</div>`
+        + line('sst-years', years) + placesHtml(stop.birth, stop.death)
+        + (told ? '<div class="sst-rule"></div>' : '')
+        + line('sst-story', stop.story) + line('sst-sentence', sentence);
+    const cls = `sst-region${pic ? ' has-portrait' : ''}${extra ? ' has-extra' : ''}`;
+    return {
+        kind: 'person', extra: !!extra, said: [stop.name, years.replace(' – ', '–')].filter(Boolean).join(', '),
+        html: `<div class="${cls}">${pic}<div class="sst-text">${text}${pic ? extra : ''}</div>${pic ? '' : extra}</div>`,
+    };
+}
+
+/** A stop as it is drawn; null for a kind that has no drawing yet. `fine` = its small pictures need more than a preview's pixels. */
+export function stopView(stop: SlideshowStop, o: { lang: Language; portrait: StagePortrait; fine?: boolean }): StopView | null {
+    return stop.kind === 'person' ? personView(stop, o.lang, o.portrait, !!o.fine) : null;
+}
+
+// ==================== OPENING SLIDE AND END ====================
+
+/**
+ * "1787–1940" over what the show tells (nobody living), or '' when fewer than
+ * a third of the stops have a year: two dated people of fifty say nothing.
+ */
+export function shownYears(stops: Iterable<SlideshowStop>): string {
+    let all = 0, dated = 0, from = Infinity, to = -Infinity;
+    for (const stop of stops) {
+        all++;
+        if (stop.kind !== 'person' || stop.living) continue;
+        const years = [stop.birth?.year, stop.death?.year].flatMap(y => (y?.match(/\d{3,4}/g) ?? []).map(Number));
+        if (!years.length) continue;
+        dated++;
+        from = Math.min(from, ...years);
+        to = Math.max(to, ...years);
+    }
+    return !dated || dated * 3 < all ? '' : from === to ? `${from}` : `${from}–${to}`;
+}
+
+export function introView(title: string, count: string, years: string): StopView {
+    const sub = [count, years].filter(Boolean).join(' · ');
+    return {
+        kind: 'intro', extra: false, said: `${title}, ${sub}`,
+        html: `<div class="sst-region"><div class="sst-text">${line('sst-title', title)}${line('sst-sub', sub)}</div></div>`,
+    };
+}
+
+export function endView(title: string, failed: number): StopView {
+    const s = strings.slideshow;
+    return {
+        kind: 'end', extra: false, said: `${s.end}, ${title}`,
+        html: `<div class="sst-region"><div class="sst-text">${line('sst-kicker', s.end)}${line('sst-title', title)}`
+            + `<div class="sst-end-buttons"><button type="button" class="sst-again">${escapeHtml(s.again)}</button>`
+            + `<button type="button" class="sst-close">${escapeHtml(s.close)}</button></div>`
+            + `${failed ? line('sst-failed', s.notLoaded(failed)) : ''}</div></div>`,
+    };
+}
+
+// ==================== PROGRESS ====================
+
+const MOST_PIECES = 60;
+
+/** The progress line: a piece for each stop, over 60 one line; nothing for a single stop. `done` counts the current one. */
+export function progressHtml(done: number, all: number): string {
+    if (all < 2) return '';
+    if (all > MOST_PIECES) return `<span class="sst-bar"><i style="width:${(100 * done / all).toFixed(2)}%"></i></span>`;
+    return Array.from({ length: all }, (_, i) => `<i${i < done ? ' class="is-done"' : ''}></i>`).join('');
+}
+
+// ==================== THE STAGE ====================
+
+/** So long after it starts to come in a slide is still being laid out: a picture read ahead gets its place even without a flight before it. */
+const SETTLED_MS = 200;
+
+/**
+ * The stage in the overlay. One slide stands on it; during a change the one
+ * before it fades out above it. Everything older is gone from the page, and
+ * its pictures with it.
+ */
+export class SlideshowStage {
+    private slide: HTMLElement | null = null;
+    /** Until when (performance.now) the change to the current slide runs. */
+    private changing = 0;
+    /** When the current slide starts to come in: until then it may still be redrawn unseen. */
+    private seenAt = 0;
+    private leaving: number | null = null;
+
+    constructor(private readonly host: HTMLElement, private readonly reduced: () => boolean) {}
+
+    /** The slide standing now (the one coming in, not the one fading out). */
+    get current(): HTMLElement | null { return this.slide; }
+
+    /**
+     * Change to `view`: the old one fades out, then the new one comes in all
+     * at once, `inAfter` ms from now (the flight between). Asked again before
+     * the last change ended, the new one is there at once.
+     */
+    show(view: StopView, inAfter: number): void {
+        const now = performance.now();
+        const hurry = now < this.changing;
+        this.dropOld();
+        const slide = document.createElement('div');
+        slide.className = `sst-slide sst-${view.kind}`;
+        slide.innerHTML = view.html;
+        const old = this.slide;
+        const delay = old && !hurry && !this.reduced() ? inAfter : 0;
+        const fade = hurry ? 0 : this.reduced() ? SLIDESHOW_TEMPO.reducedMs : SLIDESHOW_TEMPO.fadeInMs;
+        if (old && !hurry && !this.reduced()) {
+            old.classList.add('is-out');
+            old.setAttribute('aria-hidden', 'true');
+            old.style.animation = `sst-out ${SLIDESHOW_TEMPO.fadeOutMs}ms ease both`;
+            this.leaving = window.setTimeout(() => this.dropOld(), SLIDESHOW_TEMPO.fadeOutMs);
+        } else old?.remove();
+        if (fade) slide.style.animation = `sst-in ${fade}ms ease ${delay}ms both`;
+        this.host.append(slide);
+        this.slide = slide;
+        this.seenAt = now + delay;
+        this.changing = now + delay + fade;
+        this.fit();
+    }
+
+    /** The detail comes in; `now` = without a fade (it is there with the text). */
+    showExtra(atOnce = false): void {
+        const el = this.slide?.querySelector<HTMLElement>('.sst-extra');
+        if (!el || el.classList.contains('is-in')) return;
+        el.classList.add('is-in');
+        if (!atOnce) el.style.animation = `sst-in ${this.reduced() ? SLIDESHOW_TEMPO.reducedMs : SLIDESHOW_TEMPO.fadeOutMs}ms ease both`;
+    }
+
+    /** Put the portrait drawn large in the small one's place, unless the slide is already being seen (nothing changes under the eyes). */
+    putSharpPortrait(canvas: HTMLCanvasElement): boolean {
+        const place = this.slide?.querySelector<HTMLElement>('.sst-portrait');
+        if (!place || performance.now() > this.seenAt + SETTLED_MS) return false;
+        place.replaceChildren(canvas);
+        place.classList.add('is-sharp');
+        this.fit();
+        return true;
+    }
+
+    /** The awaited portrait came (`src`) or never will: its place gets the picture, or is given up. */
+    settlePortrait(src: string | null): void {
+        const place = this.slide?.querySelector<HTMLElement>('.sst-portrait');
+        if (!place?.querySelector('.sst-dots')) return;
+        if (src) {
+            place.outerHTML = portraitHtml(src, 'ready');
+            return;
+        }
+        const region = place.parentElement;
+        place.remove();
+        region?.classList.remove('has-portrait');
+        const extra = region?.querySelector('.sst-text > .sst-extra');
+        if (region && extra) region.append(extra);
+        this.fit();
+    }
+
+    /**
+     * Make the slide fit its place: a name of at most two lines, then all of
+     * it smaller, at last a shorter story. Measured, so it holds for every
+     * language, name and screen.
+     */
+    fit(): void {
+        const slide = this.slide;
+        const region = slide?.querySelector<HTMLElement>('.sst-region');
+        if (!slide || !region) return;
+        const story = slide.querySelector<HTMLElement>('.sst-story, .sst-sentence');
+        const name = slide.querySelector<HTMLElement>('.sst-person-name, .sst-title');
+        story?.style.removeProperty('-webkit-line-clamp');
+        // A detail in a band of its own lies under the region: only the text has to fit in that one.
+        const band = region.querySelector<HTMLElement>(':scope > .sst-extra');
+        const box = band && getComputedStyle(band).position === 'absolute' ? region.querySelector<HTMLElement>('.sst-text')! : region;
+        const over = (): boolean => Math.max(box.offsetHeight, box.scrollHeight) > region.clientHeight + 1 || box.scrollWidth > box.clientWidth + 1;
+        const lines = (el: HTMLElement): number => Math.round(el.offsetHeight / (parseFloat(getComputedStyle(el).lineHeight) || 1));
+        for (const step of FIT_STEPS) {
+            slide.style.setProperty('--fit', String(step));
+            slide.style.setProperty('--name-fit', '1');
+            for (let k = 1; name && k > 0.45 && (lines(name) > 2 || name.scrollWidth > name.clientWidth + 1); k -= 0.08) {
+                slide.style.setProperty('--name-fit', k.toFixed(2));
+            }
+            if (!over()) return;
+        }
+        if (!story) return;
+        for (let n = lines(story) - 1; n > 0 && over(); n--) story.style.setProperty('-webkit-line-clamp', String(n));
+    }
+
+    clear(): void {
+        this.dropOld();
+        this.slide = null;
+        this.changing = this.seenAt = 0;
+        this.host.replaceChildren();
+    }
+
+    private dropOld(): void {
+        if (this.leaving !== null) clearTimeout(this.leaving);
+        this.leaving = null;
+        for (const el of this.host.querySelectorAll('.sst-slide.is-out')) el.remove();
+    }
+}

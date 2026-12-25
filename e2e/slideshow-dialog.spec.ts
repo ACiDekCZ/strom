@@ -10,7 +10,7 @@ import { cardAction, openApp, seedTree } from './helpers';
 import { SLIDESHOW_TEMPO } from '../src/slideshow-tempo';
 
 const NOW = new Date('2026-11-16T10:30:00Z');
-const FLIGHT_MS = 1_700;
+const FADES_MS = SLIDESHOW_TEMPO.fadeOutMs + SLIDESHOW_TEMPO.fadeInMs;
 
 /** Quillon and Wendrel live; the list "Letters" goes Yselda, Tamsel, Corvin and proposes Ilvara. */
 async function family(page: Page): Promise<void> {
@@ -35,7 +35,7 @@ async function family(page: Page): Promise<void> {
 
 const dlg = (page: Page) => page.locator('#slideshow-dialog');
 const start = (page: Page) => dlg(page).getByRole('button', { name: 'Start' });
-const name = (page: Page) => page.locator('#slideshow-caption .slideshow-name');
+const name = (page: Page) => page.locator('.sst-slide:not(.is-out) :is(.sst-person-name, .sst-title)');
 const radio = (page: Page, key: string) => dlg(page).locator(`[data-key="${key}"]`);
 const running = (page: Page) => expect(page.locator('body')).toHaveClass(/slideshow-mode/);
 const over = (page: Page) => expect(page.locator('body')).not.toHaveClass(/slideshow-mode/);
@@ -57,7 +57,7 @@ async function openList(page: Page, title: string): Promise<void> {
 async function walk(page: Page, count: number): Promise<string[]> {
     const out: string[] = [];
     for (let i = 1; i <= count; i++) {
-        if (count > 1) await expect(page.locator('.slideshow-progress')).toHaveText(new RegExp(`^${i}\\D+${count}$`));
+        if (count > 1) await expect(page.locator('.sst-position')).toHaveText(new RegExp(`^${i}\\D+${count}$`));
         out.push(((await name(page).textContent()) ?? '').trim().split(' ')[0]);
         await page.keyboard.press('ArrowRight');
     }
@@ -122,7 +122,7 @@ test.describe('the slideshow dialog: a computer', () => {
         await page.keyboard.press('PageDown');
         expect(await walk(page, 3)).toEqual(['Yselda', 'Tamsel', 'Corvin']);
         // Past the last one the show stands and offers to start again.
-        await expect(page.locator('.slideshow-again')).toBeFocused();
+        await expect(page.locator('.sst-again')).toBeFocused();
         await page.keyboard.press('PageUp');
         await expect(name(page)).toHaveText(/Corvin/);
         await page.keyboard.press('ArrowRight');
@@ -222,15 +222,15 @@ test.describe('the slideshow dialog: a computer', () => {
         await page.locator('#person-lists-modal .pl-play').click();
         await start(page).click();
         await expect(name(page)).toHaveText('Letters');
-        await page.clock.fastForward(SLIDESHOW_TEMPO.introMs + 100);
+        await page.clock.fastForward(SLIDESHOW_TEMPO.introMs + FADES_MS + 100);
         for (const who of [/Yselda/, /Tamsel/, /Corvin/]) {
             await expect(name(page)).toHaveText(who);
-            await page.clock.fastForward(SLIDESHOW_TEMPO.maxMs + FLIGHT_MS + 500);
+            await page.clock.fastForward(SLIDESHOW_TEMPO.maxMs + FADES_MS + 500);
         }
-        await expect(page.locator('.slideshow-again')).toBeVisible();
+        await expect(page.locator('.sst-again')).toBeVisible();
         await page.clock.fastForward(60_000);
-        await expect(page.locator('.slideshow-again')).toBeVisible();
-        await page.locator('.slideshow-close').click();
+        await expect(page.locator('.sst-again')).toBeVisible();
+        await page.locator('.sst-close').click();
         await over(page);
         const after = await page.evaluate(() => ({ t: window.Strom.ZoomPan.getTransform(), f: window.Strom.TreeRenderer.getFocusPersonId() }));
         expect(after.f).toBe(before.f);
@@ -250,7 +250,7 @@ test.describe('the slideshow dialog: a computer', () => {
         await start(page).click();
         await page.keyboard.press('ArrowRight');
         await expect(name(page)).toHaveText(/Yselda/);
-        await expect(page.locator('#slideshow-caption')).not.toContainText('WORKING');
+        await expect(page.locator('#slideshow-overlay')).not.toContainText('WORKING');
     });
 });
 

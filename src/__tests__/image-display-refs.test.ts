@@ -38,7 +38,7 @@ import {
     isShownImageType, setImageCacheLimits, imageCacheStats, startImageHydrator, stopImageHydrator,
 } from '../image-src.js';
 import { cardAvatarHtml, cardImageView, cardTooltipPhotoHtml, setImgState, smallPortraitHtml } from '../ui/image-slot.js';
-import { slideshowPhotoHtml } from '../ui/slideshow.js';
+import { portraitHtml } from '../ui/slideshow-stage.js';
 import { fanPhotoPortrait } from '../ui/fan-view.js';
 import { thumbHtml } from '../ui/table-view/table-grid.js';
 import { columnById, thumbCell } from '../ui/table-view/table-columns.js';
@@ -155,9 +155,9 @@ describe('HTML text: a reference as the placeholder with its id', () => {
         expect(small).toContain(`${POOL_REF_ATTR}="${idOf(ref)}@t"`);
         expect(small).not.toContain('avatar-initials');
         expect(smallPortraitHtml('x-pic', ref, 'AB', 'refresh')).toContain(`data-img-state="refresh" aria-hidden="true"><img src="${IMAGE_PLACEHOLDER}" ${POOL_REF_ATTR}=`);
-        const slide = slideshowPhotoHtml({ firstName: 'Ottokar', lastName: 'Brzobohatý', photo: ref }, 'none');
-        // The caption's round 88 px photo: the preview too.
-        expect(slide).toContain(`${POOL_REF_ATTR}="${idOf(ref)}@t"`);
+        const slide = portraitHtml(ref, 'ready');
+        // The slideshow's portrait is shown up to twice its size: the picture itself, not its preview.
+        expect(slide).toContain(`${POOL_REF_ATTR}="${idOf(ref)}"`);
         // Something that only starts like one is no photo.
         expect(smallPortraitHtml('x-pic', ref + 'x', 'AB', 'none')).toBe('');
     });

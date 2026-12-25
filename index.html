@@ -20975,10 +20975,36 @@
 
         /* ==================== SLIDESHOW / TV MODE ==================== */
         .slideshow-overlay { display: none; }
-        body.slideshow-mode .slideshow-overlay {
-            display: block; position: fixed; inset: 0; z-index: 150; pointer-events: none;
+        /* The show is always dark, in the light theme too: the dark theme's tokens on the layer and on the tree under it. */
+        .sst-dark, body.slideshow-mode, body.slideshow-mode #tree-container {
+            color-scheme: dark;
+            --bg: #211f1a; --surface: #2c2a24; --surface-2: #26241f; --text: #e8e3d6; --text-light: #a89f8d; --text-faint: #9a927f;
+            --border: #3e3a30; --line-color: #5a5546; --accent: #c98d59; --primary: #6f9c7f; --on-primary: #1c1a15;
+            --map-land: #26241f; --map-land2: #34312a; --map-geo: #5d5749; --map-water: #3f4d57;
         }
-        /* Nothing but the tree and the caption on screen. */
+        body.slideshow-mode { background: var(--bg); }
+        /* `--u` = 1 % of a 16:9 picture's height: the same proportions on a Full HD and a 4K TV (slideshow.ts unit()). */
+        body.slideshow-mode .slideshow-overlay {
+            --u: min(1vh, 1.7778vw);
+            display: block; position: fixed; inset: 0; z-index: 150; overflow: hidden;
+            color: var(--text); background-color: color-mix(in srgb, var(--bg) 86%, transparent);
+            cursor: none; touch-action: none; user-select: none; -webkit-user-select: none;
+            transition: background-color 0.8s ease;
+        }
+        body.slideshow-mode .slideshow-overlay.sst-controls-on, body[data-slideshow="end"] .slideshow-overlay { cursor: auto; }
+        body[data-slideshow="end"] .slideshow-overlay { background-color: var(--bg); }
+        body[data-slideshow="intro"] .slideshow-overlay { background-color: transparent; }
+        .slideshow-overlay::before {
+            content: ''; position: absolute; inset: 0; opacity: 0; transition: opacity 0.8s ease;
+            background: radial-gradient(ellipse at 50% 47%, color-mix(in srgb, var(--bg) 92%, transparent) 0, color-mix(in srgb, var(--bg) 78%, transparent) 55%, color-mix(in srgb, var(--bg) 60%, transparent) 100%);
+        }
+        body[data-slideshow="intro"] .slideshow-overlay::before { opacity: 1; }
+        .slideshow-overlay:focus { outline: none; }
+        .slideshow-overlay [hidden] { display: none !important; }
+        .slideshow-overlay .sr-only {
+            position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+        }
+        /* Nothing but the tree and the show on screen. */
         body.slideshow-mode .toolbar,
         body.slideshow-mode .bottom-bar,
         body.slideshow-mode .zoom-controls,
@@ -20996,107 +21022,171 @@
         body.slideshow-mode .collab-bar,
         body.slideshow-mode .collab-badge,
         body.slideshow-mode .on-this-day { display: none !important; }
-        body.slideshow-mode #tree-container { top: 0; }
+        body.slideshow-mode #tree-container { top: 0; opacity: 0.5; filter: blur(max(3px, min(0.5vh, 0.8889vw))); background: var(--bg); }
+        body.slideshow-mode[data-slideshow="intro"] #tree-container { opacity: 0.55; filter: blur(2px); }
+        body.slideshow-mode[data-slideshow="end"] #tree-container { visibility: hidden; }
         body.slideshow-mode .person-card .add-btn,
         body.slideshow-mode .person-card .rel-link-icon { display: none !important; }
-
-        /* Spotlight: the stop we are on stands out, the rest recedes. */
-        body.slideshow-mode .person-card {
-            opacity: 0.45; filter: saturate(0.7);
-            transition: opacity 0.6s ease, filter 0.6s ease, transform 0.6s ease, box-shadow 0.2s ease;
-        }
-        body.slideshow-mode .person-card.slideshow-current {
-            opacity: 1; filter: none;
-            transform: scale(1.12);
-            box-shadow: 0 0 0 2px var(--primary, #4a7c59);
-            z-index: 5;
-        }
-        /* The focus ring would fight the spotlight — the slideshow decides. */
-        body.slideshow-mode .person-card.focused { transform: none; }
-        body.slideshow-mode .person-card.focused.slideshow-current { transform: scale(1.12); }
-        /* The ring comes in once (the box-shadow transition above) and stays while the stop lasts. */
-        @media (prefers-reduced-motion: reduce) {
-            body.slideshow-mode .person-card,
-            body.slideshow-mode .person-card.slideshow-current { transition: none; }
-        }
-
-        .slideshow-caption {
-            position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%);
-            display: flex; align-items: center; gap: 18px;
-            max-width: min(900px, 90vw);
-            background: rgba(20, 20, 20, 0.88); color: #fff;
-            border-radius: var(--r-lg); padding: 18px 24px;
-            box-shadow: var(--shadow-lg);
-            animation: slideshow-in 0.5s ease;
-        }
-        @keyframes slideshow-in { from { opacity: 0; transform: translateX(-50%) translateY(12px); } }
-        .slideshow-photo img, .slideshow-photo .img-slot-pic {
-            width: 88px; height: 88px; border-radius: 50%; object-fit: cover;
-            display: block; border: 2px solid rgba(255,255,255,0.25);
-        }
-        .slideshow-photo .img-slot-pic { display: flex; }
-        .slideshow-photo .img-slot-pic > img { border: 0; border-radius: 0; }
-        .slideshow-photo .avatar-initials { font-size: 26px; }
-        .slideshow-text { min-width: 0; }
-        .slideshow-name { font-size: 26px; font-weight: 700; line-height: 1.2; }
-        .slideshow-years { font-size: 15px; opacity: 0.75; margin-top: 2px; }
-        .slideshow-story {
-            font-size: 14px; line-height: 1.5; margin-top: 8px; opacity: 0.92;
-            display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
-        }
-        .slideshow-kicker { font-size: 13px; opacity: 0.75; margin-bottom: 2px; }
-        .slideshow-places { font-size: 14px; opacity: 0.75; margin-top: 2px; }
-        .slideshow-more { display: flex; gap: 6px; margin-top: 10px; }
-        .slideshow-more img { width: 64px; height: 48px; object-fit: cover; border-radius: var(--r-md); }
-        .slideshow-end { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; pointer-events: auto; }
-        .slideshow-end button {
-            min-height: 44px; padding: 8px 18px; font-size: 14px; color: #fff; cursor: pointer;
-            background: transparent; border: 1px solid rgba(255,255,255,0.4); border-radius: var(--r-md);
-        }
-        .slideshow-end button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-        .slideshow-end .slideshow-again { background: var(--primary); border-color: var(--primary); }
-        .slideshow-overlay:focus { outline: none; }
-        /* On click the whole screen moves on; nothing runs, so there is nothing to pause. */
-        body.slideshow-click .slideshow-overlay { pointer-events: auto; cursor: pointer; }
-        body.slideshow-click #slideshow-pause { display: none; }
         /* The window the show was started from (Lists) waits under it. */
         body.slideshow-mode .modal-overlay { visibility: hidden; }
-        .slideshow-progress { font-size: 12px; opacity: 0.5; align-self: flex-start; white-space: nowrap; }
 
-        .slideshow-controls {
-            position: absolute; right: 24px; bottom: 44px;
-            display: flex; gap: 8px; pointer-events: auto;
-            opacity: 0.25; transition: opacity 0.2s;
+        /* ---- The stage (slideshow-stage.ts): one slide, during a change two ---- */
+        @keyframes sst-in { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes sst-out { from { opacity: 1; } to { opacity: 0; } }
+        .sst-slide { position: absolute; inset: 0; }
+        /* 5 % of a TV's picture may be cut off; the text's middle lies at 47 % of the height. The two
+           springs above and below give way in turn, so a long text takes the whole region. */
+        .sst-region {
+            position: absolute; inset: 5vh 5vw 11vh; display: flex; flex-direction: column; align-items: center; --fit: inherit;
         }
-        @media (hover: hover) { .slideshow-overlay:hover .slideshow-controls { opacity: 1; } }
-        .slideshow-controls button {
-            width: 40px; height: 40px; border-radius: 50%; cursor: pointer;
-            border: 1px solid rgba(255,255,255,0.25); background: rgba(20,20,20,0.8);
-            color: #fff; font-size: 16px; line-height: 1;
-            display: inline-flex; align-items: center; justify-content: center; padding: 0;
+        .sst-region::before, .sst-region::after { content: ''; flex: 0 1 42vh; }
+        .sst-region.has-extra { bottom: 34vh; }
+        .sst-region.has-extra::before { flex: 0 24 37vh; }
+        .sst-region.has-extra::after { flex: 0 37 24vh; }
+        .sst-text {
+            flex: none; box-sizing: border-box; width: 100%; max-width: calc(110 * var(--u)); min-width: 0;
+            display: flex; flex-direction: column; align-items: center; gap: calc(1.4 * var(--u)); text-align: center;
         }
-        .slideshow-hint {
-            position: absolute; left: 50%; top: 20px; transform: translateX(-50%);
-            font-size: 12px; color: #fff; background: rgba(20,20,20,0.6);
-            padding: 6px 14px; border-radius: var(--r-md); opacity: 0.3;
+        .sst-text > * { max-width: 100%; }
+        .sst-kicker {
+            font-size: calc(max(12px, 2.2 * var(--u)) * var(--fit, 1)); font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
+            color: var(--text-faint); line-height: 1.3; overflow-wrap: anywhere;
         }
-        body.slideshow-paused #slideshow-pause { background: var(--primary, #4a7c59); }
-        /* Without a hover (touch) the controls stay fully visible as 44 px targets; the keyboard hint
-           has nothing to say there. A phone and a tablet put them at the top right: at the bottom the
-           caption (up to 90vw wide) would lie over them. */
-        @media (pointer: coarse) {
-            .slideshow-controls { opacity: 1; }
-            .slideshow-controls button { width: 44px; height: 44px; font-size: 18px; }
+        .sst-person-name, .sst-title {
+            width: 100%; font-family: var(--font-serif); font-weight: 600; line-height: 1.06; text-wrap: balance;
+            font-size: calc(max(28px, 7.4 * var(--u)) * var(--fit, 1) * var(--name-fit, 1));
         }
-        @media (pointer: coarse), (max-width: 640px) {
-            .slideshow-hint { display: none; }
+        .sst-person-name.is-long { font-size: calc(max(24px, 5.8 * var(--u)) * var(--fit, 1) * var(--name-fit, 1)); }
+        .sst-years {
+            font-family: var(--font-serif); font-size: calc(max(20px, 4.6 * var(--u)) * var(--fit, 1)); line-height: 1.15;
+            font-variant-numeric: lining-nums tabular-nums; white-space: nowrap;
         }
-        @media (max-width: 1024px) {
-            .slideshow-controls {
-                top: calc(16px + env(safe-area-inset-top, 0px));
-                right: calc(16px + env(safe-area-inset-right, 0px));
-                bottom: auto;
-            }
+        .sst-places { font-size: calc(max(14px, 2.6 * var(--u)) * var(--fit, 1)); line-height: 1.35; color: var(--text-light); overflow-wrap: anywhere; text-wrap: balance; }
+        .sst-places span { display: inline-block; max-width: 100%; }
+        .sst-rule { width: max(32px, 6 * var(--u)); height: 1px; margin: calc(.6 * var(--u)) 0; background: var(--line-color); }
+        .sst-story, .sst-sentence { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; font-family: var(--font-serif); overflow-wrap: anywhere; }
+        .sst-sentence { font-size: calc(max(16px, 3.3 * var(--u)) * var(--fit, 1)); line-height: 1.35; text-wrap: balance; }
+        .sst-story { max-width: min(100%, max(560px, 78 * var(--u))); font-size: calc(max(15px, 2.9 * var(--u)) * var(--fit, 1)); line-height: 1.42; color: var(--text-light); text-wrap: pretty; }
+
+        /* With a portrait: the picture beside the text. */
+        .sst-region.has-portrait { bottom: 11vh; flex-direction: row; justify-content: center; gap: max(24px, 6 * var(--u)); }
+        .sst-region.has-portrait::before, .sst-region.has-portrait::after { content: none; }
+        .has-portrait .sst-text { flex: 0 1 auto; width: auto; max-width: calc(100 * var(--u)); align-items: flex-start; text-align: left; max-height: 100%; }
+        .has-portrait .sst-text > .sst-kicker, .has-portrait .sst-story { text-align: left; }
+        .sst-portrait {
+            flex: none; position: relative; width: min(30 * var(--u), 512px); aspect-ratio: 1; overflow: hidden;
+            border-radius: var(--r-lg); background: var(--surface);
+        }
+        /* Never more than twice its 256 pixels, on a display with finer pixels too. */
+        @media (min-resolution: 1.5dppx) { .sst-portrait { width: min(30 * var(--u), 256px); } }
+        .sst-portrait.is-sharp { width: auto; height: calc(56 * var(--u)); aspect-ratio: 4 / 5; box-shadow: var(--shadow-lg); }
+        .sst-portrait > img, .sst-portrait > canvas { display: block; width: 100%; height: 100%; object-fit: cover; }
+        .sst-dots { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: max(6px, 1 * var(--u)); opacity: 0; transition: opacity 0.4s ease; }
+        .sst-dots.is-in { opacity: 1; }
+        .sst-dots i { width: max(6px, 1 * var(--u)); height: max(6px, 1 * var(--u)); border-radius: 50%; background: var(--line-color); }
+        .sst-dots i:nth-child(2) { background: var(--text-faint); }
+
+        /* The detail: its place is kept from the start, so nothing moves when it comes. */
+        .sst-extra { opacity: 0; display: flex; justify-content: center; align-items: flex-start; gap: calc(1.6 * var(--u)); --h: max(min(90px, 19vh), 17 * var(--u)); }
+        .sst-extra.is-in { opacity: 1; }
+        .has-extra > .sst-extra { position: absolute; top: 63vh; left: 0; right: 0; }
+        .sst-text > .sst-extra { justify-content: flex-start; margin-top: calc(1.4 * var(--u)); }
+        .sst-more { margin: 0; min-width: 0; text-align: left; }
+        .sst-more img { display: block; height: var(--h); width: auto; min-width: calc(var(--h) * .6); max-width: min(100%, calc(var(--h) * 1.8)); object-fit: cover; border-radius: var(--r-md); background: var(--surface); }
+        .sst-more-title {
+            margin-top: calc(.8 * var(--u)); max-width: calc(var(--h) * 1.8); font-size: max(12px, 2.1 * var(--u)); line-height: 1.3; color: var(--text-light);
+            display: flex; white-space: nowrap; contain: inline-size;
+        }
+        .sst-more-title span:not(:last-child) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+        .sst-more-title span:last-child { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+        .sst-house-line { display: flex; align-items: center; gap: calc(2.4 * var(--u)); min-width: 0; text-align: left; }
+        .sst-house-line img { flex: none; height: var(--h); max-width: calc(var(--h) * 1.6); object-fit: cover; border-radius: var(--r-md); }
+        .sst-house-line > div { min-width: 0; overflow-wrap: anywhere; }
+        .sst-house-label { font-size: max(12px, 2.1 * var(--u)); color: var(--text-faint); }
+        .sst-house-no { font-family: var(--font-serif); font-weight: 600; font-size: max(17px, 3.2 * var(--u)); line-height: 1.25; }
+        .sst-house-town { font-size: max(13px, 2.5 * var(--u)); color: var(--text-light); }
+
+        /* The opening slide and the end. */
+        .sst-intro .sst-text, .sst-end .sst-text { max-width: 80vw; }
+        .sst-title { font-size: calc(max(32px, 8.4 * var(--u)) * var(--fit, 1) * var(--name-fit, 1)); }
+        .sst-sub { font-size: max(16px, 3 * var(--u)); color: var(--text-light); font-variant-numeric: lining-nums tabular-nums; }
+        .sst-end .sst-kicker { font-size: max(13px, 2.4 * var(--u)); }
+        .sst-end-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: max(10px, 1.6 * var(--u)); margin-top: calc(3 * var(--u)); }
+        .sst-end-buttons button {
+            min-height: max(44px, 6 * var(--u)); margin: 0; padding: 0 max(20px, 3.6 * var(--u)); border-radius: var(--r-lg); cursor: pointer;
+            border: 1px solid var(--line-color); background: var(--surface); color: var(--text); font: 600 max(15px, 2.6 * var(--u)) var(--font-sans);
+        }
+        .sst-end-buttons .sst-again { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+        .sst-failed { margin-top: calc(1.4 * var(--u)); font-size: max(13px, 2.2 * var(--u)); color: var(--text-faint); }
+        .slideshow-overlay button:focus-visible { outline: max(2px, .35 * var(--u)) solid var(--primary); outline-offset: max(2px, .35 * var(--u)); }
+
+        /* ---- The controls: hidden until a move, a touch or Tab ---- */
+        .sst-chrome { position: absolute; inset: 0; pointer-events: none; animation: sst-in 0.2s ease; }
+        .sst-chrome::before, .sst-chrome::after { content: ''; position: absolute; left: 0; right: 0; }
+        .sst-chrome::before { top: 0; height: 16%; background: linear-gradient(color-mix(in srgb, var(--bg) 88%, transparent), transparent); }
+        .sst-chrome::after { bottom: 0; height: 26%; background: linear-gradient(transparent, color-mix(in srgb, var(--bg) 92%, transparent)); }
+        .sst-hint, .sst-foot, .sst-paused { position: absolute; z-index: 1; }
+        .sst-hint { top: 5vh; right: 5vw; max-width: 90vw; text-align: right; font-size: max(13px, 2.2 * var(--u)); color: var(--text-light); }
+        .sst-foot { left: 5vw; right: 5vw; bottom: max(24px, 5vh + 2.2 * var(--u)); display: flex; align-items: flex-end; justify-content: space-between; gap: max(16px, 3 * var(--u)); }
+        .sst-where { min-width: 0; }
+        .sst-show-name { font-size: max(14px, 2.6 * var(--u)); font-weight: 600; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .sst-position { font-size: max(13px, 2.4 * var(--u)); line-height: 1.4; color: var(--text-light); font-variant-numeric: lining-nums tabular-nums; }
+        .sst-buttons { flex: none; display: flex; gap: max(6px, 1.2 * var(--u)); pointer-events: auto; }
+        .sst-buttons button {
+            width: max(44px, 6.4 * var(--u)); height: max(44px, 6.4 * var(--u)); margin: 0; padding: 0; cursor: pointer;
+            display: inline-flex; align-items: center; justify-content: center;
+            border: 1px solid var(--line-color); border-radius: var(--r-md); background: var(--surface); color: var(--text);
+        }
+        @media (hover: hover) { .sst-buttons button:hover { background: var(--border); } }
+        .sst-buttons svg { width: max(20px, 3 * var(--u)); height: max(20px, 3 * var(--u)); }
+        #slideshow-pause .sst-i-play, body.slideshow-paused #slideshow-pause .sst-i-pause { display: none; }
+        body.slideshow-paused #slideshow-pause .sst-i-play { display: block; }
+        /* On click nothing runs, so there is nothing to pause. */
+        body.slideshow-click #slideshow-pause { display: none; }
+        .sst-paused {
+            top: 5vh; right: 5vw; display: flex; align-items: center; gap: max(8px, 1.2 * var(--u)); padding: max(6px, 1 * var(--u)) max(12px, 2 * var(--u));
+            border-radius: var(--r-md); background: color-mix(in srgb, var(--bg) 78%, transparent); font-size: max(14px, 2.6 * var(--u)); color: var(--text-light);
+        }
+        .sst-paused svg { width: 1em; height: 1em; }
+        .sst-controls-on .sst-paused, body[data-slideshow="end"] .sst-paused { display: none; }
+        .sst-progress { --line: max(2px, .35 * var(--u)); position: absolute; left: 5vw; right: 5vw; bottom: calc(5vh - max(8px, 1.4 * var(--u))); height: var(--line); display: flex; gap: var(--line); z-index: 1; }
+        .sst-progress i { flex: 1 1 0; background: var(--border); }
+        .sst-progress i.is-done { background: var(--text-faint); }
+        .sst-bar { flex: 1; display: block; background: var(--border); }
+        .sst-bar i { display: block; height: 100%; background: var(--text-faint); }
+
+        /* A screen higher than wide: one column, the picture above the text. */
+        @media (orientation: portrait) {
+            body.slideshow-mode .slideshow-overlay { --u: min(1vh, 1.2vw); }
+            .sst-region, .sst-region.has-portrait, .sst-region.has-extra { inset: max(24px, 5vh) 5vw 14vh; flex-direction: column; justify-content: center; gap: max(20px, 2 * var(--u)); }
+            .sst-region::before, .sst-region::after, .sst-region.has-extra::before, .sst-region.has-extra::after { content: none; }
+            .has-portrait .sst-text { align-items: center; text-align: center; width: 100%; }
+            .has-portrait .sst-text > .sst-kicker, .has-portrait .sst-story { text-align: center; }
+            .has-extra > .sst-extra { position: static; }
+            .sst-text > .sst-extra { justify-content: center; margin-top: 12px; }
+        }
+        @media (orientation: portrait) and (max-width: 640px) {
+            .sst-region, .sst-region.has-portrait, .sst-region.has-extra { inset: 28px 24px 118px; }
+            .sst-text { gap: 8px; }
+            .sst-portrait, .sst-portrait.is-sharp { width: 239px; height: auto; aspect-ratio: 1; }
+            .sst-person-name { font-size: calc(30px * var(--fit, 1) * var(--name-fit, 1)); }
+            .sst-person-name.is-long { font-size: calc(26px * var(--fit, 1) * var(--name-fit, 1)); }
+            .sst-years { font-size: calc(22px * var(--fit, 1)); }
+            .sst-places { font-size: calc(14px * var(--fit, 1)); }
+            .sst-sentence { font-size: calc(17px * var(--fit, 1)); max-width: 320px; }
+            .sst-story { font-size: calc(15px * var(--fit, 1)); }
+            .sst-extra { gap: 10px; }
+            .sst-end .sst-text, .sst-intro .sst-text { max-width: 100%; }
+            .sst-end-buttons { margin-top: 16px; }
+            .sst-foot { left: 20px; right: 20px; bottom: calc(52px + env(safe-area-inset-bottom, 0px)); }
+            .sst-hint, .sst-paused { top: calc(20px + env(safe-area-inset-top, 0px)); right: 20px; }
+            .sst-progress { left: 20px; right: 20px; bottom: calc(34px + env(safe-area-inset-bottom, 0px)); }
+        }
+        /* Without keys there is nothing for the hint to say. */
+        @media (pointer: coarse) { .sst-hint { display: none; } }
+        @media (prefers-reduced-motion: reduce) {
+            body.slideshow-mode .slideshow-overlay, .slideshow-overlay::before, .sst-dots { transition: none; }
+            .sst-chrome { animation: none; }
         }
 
         /* ==================== MOBILE NAVIGATION (≤1024px) ==================== */
@@ -42510,7 +42600,7 @@
            without a guard of their own stand in place at once (063 U3 A3). */
         @media (prefers-reduced-motion: reduce) {
             .context-menu, .cross-tree-chooser, .tree-preview-overlay, .tree-compare-overlay,
-            .otd-card, .slideshow-caption { animation: none; }
+            .otd-card { animation: none; }
             .cross-tree-badge { animation: none; opacity: 1; }
             .tour-offer, .pwa-update, .storage-notice { transition-property: opacity; }
         }
@@ -44305,15 +44395,24 @@
     <div id="window-notice" class="window-notice"></div>
     <div id="window-notice-status" class="window-notice-status" role="status" aria-live="polite"></div>
 
-    <div id="slideshow-overlay" class="slideshow-overlay" tabindex="-1" onclick="window.Strom.UI.onSlideshowClick(event)">
-        <div id="slideshow-caption" class="slideshow-caption"></div>
-        <div class="slideshow-controls">
-            <button type="button" onclick="window.Strom.UI.advanceSlideshow(-1)" aria-label="Previous" data-i18n-aria-label="slideshow.previous" data-i18n-title="slideshow.previous">‹</button>
-            <button type="button" id="slideshow-pause" onclick="window.Strom.UI.toggleSlideshowPause()" aria-label="Pause" data-i18n-aria-label="slideshow.pause" data-i18n-title="slideshow.pause"><svg class="ui-icon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg></button>
-            <button type="button" onclick="window.Strom.UI.advanceSlideshow(1)" aria-label="Next" data-i18n-aria-label="slideshow.next" data-i18n-title="slideshow.next">›</button>
-            <button type="button" onclick="window.Strom.UI.stopSlideshow()" aria-label="Exit slideshow" data-i18n-aria-label="slideshow.exit" data-i18n-title="slideshow.exit">✕</button>
+    <div id="slideshow-overlay" class="slideshow-overlay sst-dark" role="dialog" aria-modal="true" aria-labelledby="sst-name" tabindex="-1">
+        <h2 id="sst-name" class="sr-only"></h2>
+        <div id="sst-stage" class="sst-stage"></div>
+        <div class="sst-chrome" hidden>
+            <div class="sst-hint"></div>
+            <div class="sst-foot">
+                <div class="sst-where"><div id="sst-show" class="sst-show-name"></div><div class="sst-position"></div></div>
+                <div class="sst-buttons">
+                    <button type="button" onclick="window.Strom.UI.advanceSlideshow(-1, true)" aria-label="Previous" data-i18n-aria-label="slideshow.previous" data-i18n-title="slideshow.previous"><svg class="sst-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 5l-7 7 7 7"/></svg></button>
+                    <button type="button" id="slideshow-pause" aria-pressed="false" onclick="window.Strom.UI.toggleSlideshowPause()" aria-label="Pause"><svg class="sst-i-pause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg><svg class="sst-i-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg></button>
+                    <button type="button" onclick="window.Strom.UI.advanceSlideshow(1, true)" aria-label="Next" data-i18n-aria-label="slideshow.next" data-i18n-title="slideshow.next"><svg class="sst-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 5l7 7-7 7"/></svg></button>
+                    <button type="button" onclick="window.Strom.UI.stopSlideshow()" aria-label="Exit slideshow" data-i18n-aria-label="slideshow.exit" data-i18n-title="slideshow.exit"><svg class="sst-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+                </div>
+            </div>
         </div>
-        <div class="slideshow-hint" data-i18n="slideshow.hint"></div>
+        <div class="sst-paused" hidden><svg class="sst-i" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg><span data-i18n="slideshow.paused"></span></div>
+        <div class="sst-progress" aria-hidden="true"></div>
+        <div id="sst-live" class="sst-live sr-only" aria-live="polite"></div>
     </div>
 
     <!-- Zoom + minimap control block (bottom-right) -->
