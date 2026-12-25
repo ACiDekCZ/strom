@@ -132,8 +132,13 @@ test.describe('Materials window: thousands of files', () => {
     test('"Show hidden": the label under the tile; "Restore" asks the research through the hook', async ({ page }) => {
         await big(page);
         await recordActions(page);
-        await win(page).locator('[data-mw="hidden"]').click();
+        // Slideshow keeps the toolbar's first row: this filter has no room there and waits in Filters.
+        await win(page).locator('.mw-filters-btn').click();
+        await page.locator('.mw-pop').getByText('Show hidden').click();
+        await page.keyboard.press('Escape');
         await expect(win(page).locator('.mw-summary')).toContainText('· 10 hidden');
+        // On, it is in the row to be seen.
+        await expect(win(page).locator('.mw-chips [data-mw="hidden"]')).toBeVisible();
         await win(page).locator('#materials-search').fill('sken-250.jpg');
         const tile = win(page).locator('.mw-tile.is-hidden');
         await expect(tile).toHaveCount(1);
