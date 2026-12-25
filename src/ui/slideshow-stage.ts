@@ -321,6 +321,8 @@ export class SlideshowStage {
         this.seenAt = now + delay;
         this.changing = now + delay + fade;
         this.fit();
+        // A font this slide is the first to use comes after it was measured, and its lines are wider.
+        if (document.fonts?.status === 'loading') void document.fonts.ready.then(() => { if (this.slide === slide) this.fit(); });
     }
 
     /** The detail comes in; `now` = without a fade (it is there with the text). */
