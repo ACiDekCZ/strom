@@ -102,6 +102,17 @@ describe('slideshow items: photos and houses', () => {
         expect(built.skipped).toBe(1);
     });
 
+    it('a list of files finds one only the research has by its id in the show; a file without a picture and one nobody knows are counted', () => {
+        const record = { id: 'archive:ff', name: 'f.jpg', mimeType: 'image/jpeg', dataUrl: '', sizeBytes: 1, places: [{ personId: 'm' }] } as unknown as Attachment;
+        const list = { id: 'L', kind: 'media', name: 'x', media: [{ sha: 'ff', name: 'f' }, { sha: 'dd', name: 'd' }, { sha: '99', name: 'gone' }] };
+        const data = family({ personLists: [list] } as never);
+        const files = [{ id: 'archive:ff', sha: 'ff', name: 'f' }, { id: 'none:m:I2', sha: 'dd', name: 'd' }];
+        const built = buildItems(data, { kind: 'photos', scope: 'list', listId: 'L' },
+            opts(data, { files, known: new Map([['archive:ff', { record, src: 'archive:ff' }]]) }));
+        expect(built.items.map(i => i.id)).toEqual(['archive:ff']);
+        expect(built.skipped).toBe(2);
+    });
+
     it('a list of files by their ids in the tree', () => {
         const data = family({
             media: { a1: att('a1'), a2: att('a2') },

@@ -63,12 +63,15 @@ export interface SlideshowFile {
 }
 
 /** Files by their id in the show: an attachment's, or archiveFileId() of one only the research has. */
-export type SlideshowFiles = ReadonlyMap<string, SlideshowFile>;
+export type SlideshowFiles = Pick<ReadonlyMap<string, SlideshowFile>, 'get'>;
 
 /** The address of a picture only the research has: this and its hash. The show reads it when its turn comes. */
 export const ARCHIVE_PICTURE = 'archive:';
 
 export const archiveFileId = (sha: string): string => ARCHIVE_PICTURE + sha;
+
+/** A file of a list with its id in the show (none: its attachment's). */
+export interface ShowItemFile extends ItemFile { id?: string }
 
 export interface BuildItemsOptions {
     living: SlideshowLiving;
@@ -79,8 +82,8 @@ export interface BuildItemsOptions {
     visible?: readonly PersonId[];
     listEnv?: ListEnv;
     houses?: readonly TreeHouse[];
-    /** The files a list of files is matched against; without them the tree's own by their id. */
-    files?: readonly ItemFile[];
+    /** The files a list of files is matched against, `id` = its id in the show; without them the tree's own by their id. */
+    files?: readonly ShowItemFile[];
     /** What the research knows of the files. */
     known?: SlideshowFiles;
 }
@@ -179,11 +182,11 @@ function photoItems(data: StromData, source: SlideshowSource & { kind: 'houses' 
         const list = data.personLists?.find(l => l.id === source.listId);
         if (!list || !isItemList(list) || list.kind !== 'media') return { items: [], skipped: 0, living: 0 };
         byDate = itemListSort(list) === 'date';
-        const files: readonly ItemFile[] = opts.files ?? allMedia(data).map(a => ({
+        const files: readonly ShowItemFile[] = opts.files ?? allMedia(data).map(a => ({
             att: a.id, ...(a.original?.sha256 ? { sha: a.original.sha256 } : {}), name: a.title || a.name, ...(a.date ? { date: a.date } : {}),
         }));
         const shown = shownFiles(list, files);
-        ids = shown.map(s => s.file.att ?? '');
+        ids = shown.map(s => s.file.id ?? s.file.att ?? '');
         skipped = (list.media?.length ?? 0) - shown.length;
     }
     const seen = new Set<string>();

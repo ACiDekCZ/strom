@@ -22,6 +22,8 @@ import { buildItems, type SlideshowItems, type SlideshowKind, type SlideshowLivi
 import { availableDetails, stopContext, stopOf, type SlideshowDetail, type StopContext } from '../slideshow-stop.js';
 import { estimateMinutes, type TimedStop } from '../slideshow-tempo.js';
 import { readSlideshowPrefs, writeSlideshowPrefs, type SlideshowPrefs } from './slideshow-prefs.js';
+import { yearCardsBefore } from '../slideshow-photo.js';
+import type { ShowFiles } from './slideshow-files.js';
 import type { PersonId, StromData } from '../types.js';
 
 export const SLIDESHOW_DIALOG_ID = 'slideshow-dialog';
@@ -36,6 +38,8 @@ export interface SlideshowDialogInput {
     from: 'actions' | 'person' | 'list' | 'materials' | 'houses' | 'table';
     /** Gets the focus back when the dialog, or the show it started, ends. */
     returnFocus: HTMLElement | null;
+    /** The files of a show of photos, those only the research has too (showPhotosSlideshow reads them). */
+    files?: ShowFiles;
 }
 
 /** One row of "What to show". */
@@ -62,7 +66,7 @@ const esc = (t: string): string => t.replace(/&/g, '&amp;').replace(/</g, '&lt;'
 let state: SlideshowDialogState | null = null;
 let returnFocus: HTMLElement | null = null;
 /** The work of this opening: the living, the houses, the counts by scope and living. */
-let shared: { data: StromData; livingIds: Set<PersonId>; ctx: StopContext; counted: Map<string, SlideshowDialogState['details']> } | null = null;
+let shared: { data: StromData; livingIds: Set<PersonId>; ctx: StopContext; files?: ShowFiles; counted: Map<string, SlideshowDialogState['details']> } | null = null;
 let later = 0;
 
 const sourceKey = (s: SlideshowSource): string => (s.scope === 'list' ? 'list' : s.scope);
@@ -72,13 +76,14 @@ export function slideshowTreeId(): string | null {
 }
 
 /** The items of a source as the tree is now. */
-export function slideshowItemsOf(source: SlideshowSource, living: SlideshowLiving, livingIds: ReadonlySet<PersonId>, visible: () => PersonId[]): SlideshowItems {
+export function slideshowItemsOf(source: SlideshowSource, living: SlideshowLiving, livingIds: ReadonlySet<PersonId>, visible: () => PersonId[], files?: ShowFiles): SlideshowItems {
     const data = DataManager.getData();
     return buildItems(data, source, {
         living, livingIds, index: DataManager.getLineageIndex(),
         ...(source.scope === 'visible' ? { visible: visible() } : {}),
         listEnv: { homeId: TreeRenderer.getFocusPersonId(), lang: getCurrentLanguage() },
         ...(source.kind === 'houses' ? { houses: collectHouses(data) } : {}),
+        ...(source.kind === 'photos' && files ? { files: files.list, known: files.known } : {}),
     });
 }
 
@@ -100,8 +105,13 @@ const canStart = (st: SlideshowDialogState): boolean => st.built.items.length > 
 
 function reasonText(st: SlideshowDialogState): string {
     if (canStart(st)) return '';
-    return st.built.living > 0 && st.prefs.living === 'omit' ? strings.slideshow.allLiving : st.source.scope === 'list' ? strings.slideshow.emptyList : '';
+    const s = strings.slideshow;
+    if (st.kind === 'photos') return st.source.scope === 'list' ? s.listNoImage : s.noImage;
+    return st.built.living > 0 && st.prefs.living === 'omit' ? s.allLiving : st.source.scope === 'list' ? s.emptyList : '';
 }
+
+/** The choice about the living has something to change: living people go through the show, or are named on its photos. */
+const asksOfLiving = (st: SlideshowDialogState): boolean => st.kind !== 'houses' && st.built.living > 0;
 
 /** "48 people · 6 living · about 6 minutes", the numbers in bold. */
 export function slideshowDialogSummary(st: SlideshowDialogState): string {
@@ -122,7 +132,7 @@ function contentSummary(st: SlideshowDialogState): string {
     // German nouns keep their capitals.
     const words = on.map((t, i) => (i > 0 && lang !== 'de' ? t.charAt(0).toLocaleLowerCase(lang) + t.slice(1) : t)).join(', ');
     const living = { full: s.livingFull, nameAndPhoto: s.livingNamePhoto, omit: s.livingOmit }[st.prefs.living];
-    const about = st.kind === 'persons' && st.built.living > 0 ? `${s.livingLabel}: ${lang === 'de' ? living : living.charAt(0).toLocaleLowerCase(lang) + living.slice(1)}` : '';
+    const about = asksOfLiving(st) ? `${s.livingLabel}: ${lang === 'de' ? living : living.charAt(0).toLocaleLowerCase(lang) + living.slice(1)}` : '';
     return st.details === null ? '…' : [words, about].filter(Boolean).join(' · ');
 }
 
@@ -155,9 +165,10 @@ export function slideshowDialogHtml(st: SlideshowDialogState): string {
     }).join('');
     const livingRow = (v: SlideshowLiving, label: string): string =>
         `<label class="ssd-row ssd-row--living"><input type="radio" name="ssd-living" value="${v}"${prefs.living === v ? ' checked' : ''} data-ssd="living" data-key="living-${v}"><span class="ssd-row-label">${esc(label)}</span></label>`;
-    const living = st.kind === 'persons' && st.built.living > 0
+    const living = asksOfLiving(st)
         ? `<div class="ssd-label" id="ssd-l-living">${esc(s.livingLabel)}</div><div role="radiogroup" aria-labelledby="ssd-l-living">`
             + livingRow('full', s.livingFull) + livingRow('nameAndPhoto', s.livingNamePhoto) + livingRow('omit', s.livingOmit) + '</div>'
+            + (st.kind === 'photos' ? `<div class="settings-desc ssd-hint">${esc(s.livingPhotosStay)}</div>` : '')
         : '';
     return `<div class="ssd-label" id="ssd-l-what">${esc(s.what)}</div>`
         + `<div class="ssd-scopes" role="radiogroup" aria-labelledby="ssd-l-what">${scopes}</div>`
@@ -184,8 +195,8 @@ export const slideshowDialogMethods = uiModule({
         const prefs = readSlideshowPrefs(slideshowTreeId(), kind);
         const livingIds = livingPersonIds(data);
         shared = {
-            data, livingIds, counted: new Map(),
-            ctx: stopContext(data, { lang: getCurrentLanguage(), details: prefs.details, living: prefs.living, livingIds, homeId: slideshowHomeId(data) }),
+            data, livingIds, counted: new Map(), files: input.files,
+            ctx: stopContext(data, { lang: getCurrentLanguage(), details: prefs.details, living: prefs.living, livingIds, homeId: slideshowHomeId(data), files: input.files?.known }),
         };
         const lists = this.slideshowLists(kind);
         const scopes = this.slideshowScopes(kind, input.source, lists);
@@ -208,23 +219,26 @@ export const slideshowDialogMethods = uiModule({
 
     /** The lists of the kind, in the order of the Lists window, with their people (proposed ones never count). */
     slideshowLists(kind: SlideshowKind): { id: string; name: string; count: number }[] {
-        if (!shared || kind !== 'persons') return [];
-        const { livingIds } = shared;
+        if (!shared || kind === 'houses') return [];
+        const { livingIds, files } = shared;
         const collator = new Intl.Collator(getCurrentLanguage(), { sensitivity: 'base', numeric: true });
-        return DataManager.getPersonLists().filter(isPeopleList)
-            .map(l => ({ id: l.id, name: listDisplayName(l), count: slideshowItemsOf({ kind: 'persons', scope: 'list', listId: l.id }, 'full', livingIds, () => []).items.length }))
+        const lists = kind === 'photos' ? DataManager.getItemLists('media').map(l => ({ id: l.id, name: l.name }))
+            : DataManager.getPersonLists().filter(isPeopleList).map(l => ({ id: l.id, name: listDisplayName(l) }));
+        return lists
+            .map(l => ({ ...l, count: slideshowItemsOf({ kind, scope: 'list', listId: l.id }, 'full', livingIds, () => [], files).items.length }))
             .sort((a, b) => collator.compare(a.name, b.name));
     },
 
     slideshowScopes(kind: SlideshowKind, given: SlideshowSource | undefined, lists: { id: string; name: string; count: number }[]): ScopeRow[] {
         const s = strings.slideshow;
-        const { data, livingIds } = shared!;
-        const count = (source: SlideshowSource): number => slideshowItemsOf(source, 'full', livingIds, () => this.buildSlideshowStops()).items.length;
+        const { data, livingIds, files } = shared!;
+        const count = (source: SlideshowSource): number => slideshowItemsOf(source, 'full', livingIds, () => this.buildSlideshowStops(), files).items.length;
         const rows: ScopeRow[] = [];
         const add = (key: string, label: string, source: SlideshowSource): void => { rows.push({ key, label, source, count: count(source) }); };
         if (kind !== 'persons') {
             if (given?.scope === 'given') add('given', given.title, given);
-            if (given?.scope === 'list') add('list', s.scopeList, given);
+            const listId = given?.scope === 'list' ? given.listId : (lists.find(l => l.count > 0) ?? lists[0])?.id;
+            if (listId) rows.push({ key: 'list', label: s.scopeList, source: { kind, scope: 'list', listId }, count: 0 });
             return rows;
         }
         const about = given && 'personId' in given ? given.personId : TreeRenderer.getFocusPersonId();
@@ -273,16 +287,20 @@ export const slideshowDialogMethods = uiModule({
         const st = state!;
         const sh = shared!;
         const run = ++later;
-        st.built = slideshowItemsOf(st.source, st.prefs.living, sh.livingIds, () => this.buildSlideshowStops());
+        st.built = slideshowItemsOf(st.source, st.prefs.living, sh.livingIds, () => this.buildSlideshowStops(), sh.files);
         const key = `${JSON.stringify(st.source)}|${st.prefs.living}`;
         const { items } = st.built;
         const count = (): void => {
             const ctx: StopContext = { ...sh.ctx, living: st.prefs.living, details: new Set(st.prefs.details) };
-            const known = sh.counted.get(key) ?? availableDetails(ctx, st.kind, items).filter(d => !NOT_DRAWN.includes(d.key));
+            const stops = items.map(i => stopOf(ctx, st.kind, i));
+            const cards = st.kind === 'photos' ? yearCardsBefore(stops, !!st.built.byDate).size : 0;
+            // Cards with a year stand only between photos that go by date.
+            const known = sh.counted.get(key) ?? availableDetails(ctx, st.kind, items)
+                .filter(d => !NOT_DRAWN.includes(d.key) && (d.key !== 'yearCards' || !!st.built.byDate));
             sh.counted.set(key, known);
             st.details = known;
-            const stops = items.map(i => stopOf(ctx, st.kind, i)).filter((x): x is NonNullable<typeof x> => !!x);
-            st.minutes = estimateMinutes(stops as TimedStop[], { pace: st.prefs.pace, intro: st.prefs.intro });
+            st.minutes = estimateMinutes(stops.filter(x => !!x) as TimedStop[],
+                { pace: st.prefs.pace, intro: st.prefs.intro, yearCards: st.prefs.details.includes('yearCards') ? cards : 0 });
         };
         if (items.length <= LATER_FROM) { count(); return; }
         st.details = sh.counted.get(key) ?? null;
@@ -345,7 +363,8 @@ export const slideshowDialogMethods = uiModule({
         switch (el.dataset.ssd) {
             case 'scope': this.updateSlideshowDialog({}, state.scopes.find(r => r.key === el.value)?.source); return;
             case 'list': {
-                const source: SlideshowSource = { kind: 'persons', scope: 'list', listId: el.value };
+                const kind = state.kind;
+                const source: SlideshowSource = { kind, scope: 'list', listId: el.value };
                 const row = state.scopes.find(r => r.key === 'list');
                 if (row) row.source = source;
                 this.updateSlideshowDialog({}, source);
@@ -390,10 +409,14 @@ export const slideshowDialogMethods = uiModule({
         const scope = from === 'actions' ? source : kept;
         writeSlideshowPrefs(treeId, kind, scope ? { ...choices, scope } : choices);
         const back = returnFocus;
+        const files = shared?.files;
         this.closeSlideshowDialog(false);
         // The window of lists under the show: its Slideshow follows the choice about the living.
         if (from === 'list') this.renderPersonLists();
-        void this.startSlideshow({ source, items: built.items, prefs: choices, returnFocus: back });
+        void this.startSlideshow({
+            source, items: built.items, prefs: choices, returnFocus: back,
+            ...(built.byDate ? { byDate: true } : {}), ...(files ? { files: files.known, archive: files.archive } : {}),
+        });
     },
 
     closeSlideshowDialog(giveBack = true): void {

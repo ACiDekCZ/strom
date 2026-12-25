@@ -98,6 +98,12 @@ function listedFiles(ui: UIClass): ListedFile[] {
     return files.list;
 }
 
+/** The same, read now: the research's files may have come since they were read for a drawing. */
+export function allListedFiles(ui: UIClass): readonly ListedFile[] {
+    resetItemRows();
+    return listedFiles(ui);
+}
+
 /** A house the tree has no more: its number and "No longer in the tree · town", the name kept with it split where its key says. */
 export function goneHouse(name: string, key: string): { name: string; meta: string } {
     const gone = strings.lists.items.gone;

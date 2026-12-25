@@ -3220,6 +3220,15 @@ export async function getCachedThumb(treeId: string, sha: string, px: number, no
     }
 }
 
+/** The files of the tree (their hashes) with a preview of any size kept here. */
+export async function cachedThumbShas(treeId: string): Promise<Set<string>> {
+    try {
+        return new Set((await safely(b => b.thumbs(treeId))).map(r => r.sha.toLowerCase()));
+    } catch {
+        return new Set();
+    }
+}
+
 /** Keep a preview; the tree's least recently used ones go over 50 MB. */
 export async function putCachedThumb(treeId: string, sha: string, px: number, blob: Blob, now: number = Date.now()): Promise<void> {
     try {

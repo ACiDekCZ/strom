@@ -102,15 +102,21 @@ function markNumbered(on: boolean): void {
 }
 
 export const materialRegionsMethods = uiModule({
-    /** The research's P… / A… to the tree's person and house (the file's houses give the A…). */
-    materialRegionRefs(item: MaterialItem): RegionRefs {
+    /** The research's P… to the tree's person. */
+    materialPersonRefs(): Map<string, PersonId> {
         const byRef = new Map<string, PersonId>();
         for (const p of DataManager.getAllPersons()) {
             const ref = researchPersonRef(p.refn);
             if (ref && !byRef.has(ref)) byRef.set(ref, p.id);
         }
+        return byRef;
+    },
+
+    /** The research's P… / A… to the tree's person and house (the file's houses give the A…; `byRef`: the people worked out once for many items). */
+    materialRegionRefs(item: MaterialItem, byRef?: ReadonlyMap<string, PersonId>): RegionRefs {
+        const persons = byRef ?? this.materialPersonRefs();
         return {
-            person: (ref) => byRef.get(ref) ?? null,
+            person: (ref) => persons.get(ref) ?? null,
             house: (ref) => {
                 const mh = item.file?.houses?.find(x => x.id === ref);
                 return mh ? this.treeHouseOf(mh.key)?.id ?? null : null;
@@ -119,9 +125,9 @@ export const materialRegionsMethods = uiModule({
     },
 
     /** The frames the viewer shows on the item (none: not a picture, or a picture without frames). */
-    materialPhotoRegions(item: MaterialItem, ctx: MaterialsContext | null): PhotoRegion[] {
+    materialPhotoRegions(item: MaterialItem, ctx: MaterialsContext | null, byRef?: ReadonlyMap<string, PersonId>): PhotoRegion[] {
         if (item.tree || materialType(item.mime, item.file?.name ?? item.attachment?.name ?? item.title) !== 'image') return [];
-        return materialRegions(item, { research: !!ctx?.caps.regions && !!item.file, refs: this.materialRegionRefs(item) });
+        return materialRegions(item, { research: !!ctx?.caps.regions && !!item.file, refs: this.materialRegionRefs(item, byRef) });
     },
 
     /** The frames can change here: the tree's file as its other data, the research's with `material.regions` while it runs. */
