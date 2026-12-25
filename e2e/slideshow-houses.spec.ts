@@ -137,6 +137,28 @@ test.describe('the slideshow of houses', () => {
         await expect(map(page)).not.toHaveClass(/is-flying/);
     });
 
+    test('a flight asks for the background of its end only, a place seen again for nothing (1225)', async ({ page }) => {
+        const asked = await open(page);
+        await show(page, [H12, B7]);
+        await page.clock.runFor(5000);
+        await expect(page.locator('.sst-map .is-tiles')).toHaveClass(/is-in/);
+        const first = asked.length;
+        await page.keyboard.press('ArrowRight');
+        await page.clock.runFor(5000);
+        await expect(number(page)).toContainText('7');
+        await expect(map(page)).not.toHaveClass(/is-flying/);
+        await expect(page.locator('.sst-map .is-tiles')).toHaveClass(/is-in/);
+        // One screen of the background there, one here; nothing of the levels between.
+        expect(new Set(asked.map(u => u.split('/')[3])).size).toBe(1);
+        expect(asked.length).toBeLessThanOrEqual(first * 2 + 12);
+        const both = asked.length;
+        await page.keyboard.press('ArrowLeft');
+        await page.clock.runFor(5000);
+        await expect(number(page)).toContainText('12');
+        await expect(page.locator('.sst-map .is-tiles')).toHaveClass(/is-in/);
+        expect(asked.length).toBe(both);
+    });
+
     test('without the internet the outlines stand for the background and the show goes on by itself', async ({ page }) => {
         await open(page, { tiles: 'offline' });
         await show(page, [H12, B7, S1], { advance: 'auto', pace: 'fast' });

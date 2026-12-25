@@ -10,8 +10,9 @@
  * without the background the outlines stay.
  *
  * A scene is made of sheets: what was drawn for one camera, moved and scaled
- * as a whole during a flight. So a flight asks only for the background of its
- * end and of its highest point, never for all the levels between.
+ * as a whole during a flight. The background is asked for only where a flight
+ * ends: a long one goes over the outlines. What has come is kept for a while,
+ * so a place seen again is not asked for again.
  */
 
 import { TILE_ATTRIBUTION, tilesForViewport, tileUrl } from '../map.js';
@@ -28,6 +29,8 @@ import { outlineSvg } from './slideshow-outlines.js';
 const ENOUGH = 0.7;
 /** A sheet this many levels away from the camera is a patch or a blur: it gives way to the others. */
 const FAR_LEVELS = 2.5;
+/** So many tiles that left the screen are kept (about two screens). */
+const KEPT_TILES = 96;
 
 interface Sheet { el: HTMLElement; camera: MapCamera; tiles: HTMLImageElement[] }
 interface Dot { el: HTMLElement; lat: number; lng: number }
@@ -39,6 +42,8 @@ class Scene {
     private dots: Dot[] = [];
     camera: MapCamera | null = null;
     private flight: MapFlight | null = null;
+    /** Tiles that came and left the screen, by their address, the oldest first. */
+    private readonly kept = new Map<string, HTMLImageElement>();
 
     constructor(readonly outlines: boolean, private readonly changed: () => void) {
         this.el.className = `sst-map-scene ${outlines ? 'is-outlines' : 'is-tiles'}`;
@@ -51,21 +56,23 @@ class Scene {
         this.el.append(credit);
     }
 
-    /** Stand at `camera`, or start to fly there (`moving`); the dots of the way's start stay until it ends. */
-    go(camera: MapCamera, dots: readonly HouseSpot[], named: boolean, size: ScreenSize, moving: boolean): void {
+    /** Stand at `camera`, or start to fly there (`moving`); the dots of the way's start stay until it ends. True = the way is long: only the outlines are drawn under all of it. */
+    go(camera: MapCamera, dots: readonly HouseSpot[], named: boolean, size: ScreenSize, moving: boolean): boolean {
         this.flight = moving && this.camera ? mapFlight(this.camera, camera, size.w) : null;
         const leaving = this.flight ? this.sheets.slice(-1) : [];
         for (const sheet of this.sheets) if (!leaving.includes(sheet)) this.drop(sheet);
         this.sheets = leaving;
         const top = this.flight?.top;
-        // Between two views far apart the background of the highest point lies under both.
-        if (top && this.camera && top.zoom < Math.min(camera.zoom, this.camera.zoom) - 1) this.sheets.unshift(this.draw(top, size, true));
+        // Between two views far apart what is seen from the highest point lies under both.
+        const long = !!top && !!this.camera && top.zoom < Math.min(camera.zoom, this.camera.zoom) - 1;
+        if (long && this.outlines) this.sheets.unshift(this.draw(top, size, true));
         this.sheets.push(this.draw(camera, size, false));
         if (!this.flight) this.dropDots();
         for (const d of this.dots) d.el.classList.add('is-old');
         for (const spot of dots) this.dots.push(this.dot(spot, named));
         this.place(this.flight ? this.camera! : camera, size);
         this.camera = camera;
+        return long;
     }
 
     /** The flight at `t`; at its end only what stands there is left. */
@@ -93,6 +100,7 @@ class Scene {
         for (const sheet of this.sheets) this.drop(sheet);
         this.sheets = [];
         this.dropDots();
+        this.kept.clear();
         this.camera = this.flight = null;
     }
 
@@ -118,15 +126,19 @@ class Scene {
         if (this.outlines) el.innerHTML = outlineSvg(camera, size);
         else {
             for (const t of tilesForViewport(cameraCenter(camera), camera.zoom, size.w, size.h)) {
-                const img = document.createElement('img');
+                const url = tileUrl(t);
+                const had = this.kept.get(url);
+                this.kept.delete(url);
+                const img = had ?? document.createElement('img');
+                Object.assign(img.style, { left: `${t.left}px`, top: `${t.top}px`, width: `${t.size ?? 256}px`, height: `${t.size ?? 256}px` });
+                sheet.tiles.push(img);
+                el.append(img);
+                if (had) continue;
                 img.className = 'map-tile';
                 img.alt = '';
                 img.decoding = 'async';
-                Object.assign(img.style, { left: `${t.left}px`, top: `${t.top}px`, width: `${t.size ?? 256}px`, height: `${t.size ?? 256}px` });
                 img.addEventListener('load', () => this.changed());
-                sheet.tiles.push(img);
-                el.append(img);
-                loadMapTile(img, tileUrl(t));
+                loadMapTile(img, url);
             }
         }
         this.ground.append(el);
@@ -149,6 +161,11 @@ class Scene {
 
     private drop(sheet: Sheet): void {
         for (const img of sheet.tiles) {
+            if (img.dataset.tileState === 'loaded' && img.dataset.tileUrl) {
+                this.kept.set(img.dataset.tileUrl, img);
+                if (this.kept.size > KEPT_TILES) this.kept.delete(this.kept.keys().next().value!);
+                continue;
+            }
             releaseMapTile(img);
             img.removeAttribute('src');
         }
@@ -259,17 +276,19 @@ export class SlideshowMap {
         this.quietAt = Infinity;
         const size = this.size(), stand = this.stand;
         const allowed = SettingsManager.isMapTilesAcknowledged() && !mapTilesBlocked();
-        const go = (scene: Scene): void => {
-            if (!stand || (!scene.outlines && !allowed)) { scene.clear(); return; }
+        const go = (scene: Scene): boolean => {
+            if (!stand || (!scene.outlines && !allowed)) { scene.clear(); return false; }
             if ('house' in stand) {
                 const { house } = stand;
-                if (scene.outlines) scene.go(regionCamera(house, size), [house], true, size, moving);
+                if (scene.outlines) return scene.go(regionCamera(house, size), [house], true, size, moving);
                 // Without an exact place no point: it would say where the house stands.
-                else scene.go(houseCamera(house, size), house.exact ? [house] : [], false, size, moving);
-            } else scene.go(introCamera(stand.houses, size, scene.outlines)!, stand.houses.filter(h => h.exact), false, size, moving);
+                return scene.go(houseCamera(house, size), house.exact ? [house] : [], false, size, moving);
+            }
+            return scene.go(introCamera(stand.houses, size, scene.outlines)!, stand.houses.filter(h => h.exact), false, size, moving);
         };
         go(this.outlines);
-        go(this.tiles);
+        // A long flight goes over the outlines; the background is back where it ends.
+        if (go(this.tiles)) this.tiles.el.classList.remove('is-in');
         if (!moving) this.judge();
     }
 
