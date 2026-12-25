@@ -90,7 +90,7 @@ async function createTree(page: Page, name: string): Promise<void> {
     await page.evaluate(() => window.Strom.UI.showNewTreeDialog());
     const dialog = page.locator('#new-tree-modal');
     await dialog.locator('#new-tree-name').fill(name);
-    await dialog.getByRole('button', { name: 'Save' }).click();
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
     await page.evaluate(() => window.Strom.UI.closeTreeManagerDialog());
     await expect(page.locator('.tree-switcher-btn .tree-name')).toHaveText(name);
 }
@@ -366,7 +366,7 @@ test('a specific default person is the focus at the next start; "First person" g
     await expect(dialog.locator('#default-person-picker-container')).toBeVisible();
     await dialog.locator('#default-person-picker .person-picker-input').fill('Marie');
     await dialog.locator('#default-person-picker .person-picker-item', { hasText: 'Marie' }).first().click();
-    await dialog.getByRole('button', { name: 'Save' }).click();
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(dialog).toBeHidden();
     // Back in the manager; the row names the start person.
     await expect(manager(page)).toBeVisible();
@@ -385,7 +385,7 @@ test('a specific default person is the focus at the next start; "First person" g
     await expect(dialog.locator('#default-person-picker-container')).toBeVisible();
     await dialog.locator('#default-person-first').check();
     await expect(dialog.locator('#default-person-picker-container')).toBeHidden();
-    await dialog.getByRole('button', { name: 'Save' }).click();
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(dialog).toBeHidden();
     expect(await defaultPersonValue(page, tree)).not.toContain('Marie');
     await page.evaluate(() => window.Strom.UI.closeTreeManagerDialog());
@@ -403,7 +403,7 @@ test('"Last focused" as the default person restores the last focused person at t
     await rowAction(page, tree, 'Default person and view');
     await dialog.locator('#default-person-last').check();
     await expect(dialog.locator('#default-person-picker-container')).toBeHidden();
-    await dialog.getByRole('button', { name: 'Save' }).click();
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(dialog).toBeHidden();
     expect(await defaultPersonValue(page, tree)).toContain('Last focused');
     await page.evaluate(() => window.Strom.UI.closeTreeManagerDialog());
@@ -436,7 +436,7 @@ test('a default person set for another tree is the focus when switching to it', 
     await dialog.locator('#default-person-picker .person-picker-input').fill('Petr');
     await dialog.locator('#default-person-picker .person-picker-item', { hasText: 'Petr' }).first().click();
     await expect(dialog.locator('#default-person-specific')).toBeChecked();
-    await dialog.getByRole('button', { name: 'Save' }).click();
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(dialog).toBeHidden();
     // The active tree is untouched.
     expect(await page.evaluate(() => window.Strom.DataManager.getData().defaultPersonId)).toBeUndefined();

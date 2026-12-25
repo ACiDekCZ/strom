@@ -61,7 +61,7 @@ test('the dialog offers Male | Female | Unknown; a new person starts Unknown and
     expect(await activeSex(page)).toBe('unknown');
     await expect(personModal(page).locator('#pm-avatar')).toHaveClass(/\bunknown\b/);
     await personModal(page).locator('#input-firstname').fill('Robin');
-    await personModal(page).getByRole('button', { name: 'Save' }).click();
+    await personModal(page).getByRole('button', { name: 'Save', exact: true }).click();
     await expect(personModal(page)).toBeHidden();
 
     const robin = card(page, 'Robin');
@@ -79,7 +79,7 @@ test('the dialog offers Male | Female | Unknown; a new person starts Unknown and
     await expect(personModal(page).locator('#pm-avatar')).toHaveCSS('box-shadow', `${UNKNOWN_LIGHT} 0px 0px 0px 2px`);
     // Male chosen: the legend item goes (nobody of unknown sex in view).
     await personModal(page).locator('#gender-segment .segment-btn[data-gender="male"]').click();
-    await personModal(page).getByRole('button', { name: 'Save' }).click();
+    await personModal(page).getByRole('button', { name: 'Save', exact: true }).click();
     await expect(robin).toHaveClass(/\bmale\b/);
     await expect(page.locator('#legend-unknown')).toBeHidden();
 });

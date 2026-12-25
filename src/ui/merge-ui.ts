@@ -829,6 +829,8 @@ export const mergeUiMethods = uiModule({
 
         if (success) {
             this.showToast(strings.personMerge.mergeComplete);
+            // Merged into the other record: the window does not turn back into a new person.
+            if (this.continuedNew && !DataManager.getPerson(this.continuedNew.id)) this.dropContinued();
             this.closePersonMergeDialog();
             // The merge was started from the person edit modal — close it
             // too, its form still shows the pre-merge state

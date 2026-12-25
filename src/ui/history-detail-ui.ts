@@ -810,7 +810,7 @@ export const historyDetailMethods = uiModule({
             this.showEditPersonModal(personId as PersonId);
             this.highlightHistoryEvent(evId);
         };
-        if (document.getElementById('person-modal')?.classList.contains('active')) this.leavePersonModalThen(open);
+        if (document.getElementById('person-modal')?.classList.contains('active')) this.leavePersonModalThen(open, { card: true });
         else open();
     },
 

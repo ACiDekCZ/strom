@@ -2262,6 +2262,17 @@ class DataManagerClass {
         return UndoManager.peekUndoDescription();
     }
 
+    /**
+     * The number of the step a single undo would reverse, or null: tells
+     * whether the step just made is still the last one. A satellite window
+     * keeps no history of its own, so it is always null there.
+     */
+    lastUndoSeq(): number | null {
+        if (this.windowSink) return null;
+        UndoManager.setActiveTree(this.currentTreeId);
+        return UndoManager.peekUndoSeq();
+    }
+
     /** The mark of the step a single undo would reverse (a sources' split), or null. */
     lastUndoMark(): UndoMark | null {
         if (this.isLocked() || this.isNewerData()) return null;

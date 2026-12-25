@@ -144,7 +144,7 @@ test('R3: a silent bulk flow clears the redo stack AND greys the Redo button', a
     await page.getByRole('button', { name: 'Add person' }).first().click();
     await page.locator('#input-firstname').fill('Petr');
     await page.locator('#input-lastname').fill('Svoboda');
-    await page.getByRole('button', { name: 'Save' }).click();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
     await page.locator('#toolbar-undo-btn').click();
     await expect(redoBtn).toBeEnabled();
 

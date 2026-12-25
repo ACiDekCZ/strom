@@ -209,7 +209,7 @@ export async function fillPerson(
     if (opts.birthPlace !== undefined) {
         await modal.locator('#input-birthplace').fill(opts.birthPlace);
     }
-    await modal.getByRole('button', { name: 'Save' }).click();
+    await modal.getByRole('button', { name: 'Save', exact: true }).click();
 }
 
 /** Create the very first person from the empty state (or toolbar). */

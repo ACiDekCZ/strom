@@ -72,6 +72,8 @@ export const plPart2: Pick<StringsType, 'crop' | 'portrait' | 'importImages' | '
         fromComputer: 'Z komputera…',
         fromDevice: 'Z tego urządzenia…',
         fromPhoto: 'Portret ze zdjęcia…',
+        changePhoto: 'Zmień zdjęcie',
+        dropHere: 'Upuść, aby ustawić portret',
         others: (n: number) => `i jeszcze ${n}`,
         alsoIn: (names: string) => `Na zdjęciu także: ${names}`,
         researchDown: (n: number) => `Zdjęcia z badania (${n}) są dostępne, gdy badanie działa.`,

@@ -17,7 +17,7 @@ async function createTree(page: Page, name: string): Promise<void> {
     await page.evaluate(() => window.Strom.UI.showNewTreeDialog());
     const dialog = page.locator('#new-tree-modal');
     await dialog.locator('#new-tree-name').fill(name);
-    await dialog.getByRole('button', { name: 'Save' }).click();
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
     await page.evaluate(() => window.Strom.UI.closeTreeManagerDialog?.());
     await expect(page.locator('.tree-switcher-btn .tree-name')).toHaveText(name);
 }

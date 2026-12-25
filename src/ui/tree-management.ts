@@ -567,6 +567,8 @@ export const treeManagementMethods = uiModule({
             redoBtn.title = title;
             redoBtn.setAttribute('aria-label', title);
         }
+        // "Undo" in the person window goes once another step is the last one (spec 200 §3).
+        this.renderSavedNote();
     },
 
     /** Tree switcher → Import…: close the switcher, open the import dialog. */

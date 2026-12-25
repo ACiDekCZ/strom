@@ -1939,6 +1939,10 @@ const stringsEN = {
         fromComputer: 'From the computer…',
         fromDevice: 'From this device…',
         fromPhoto: 'Portrait from a photo…',
+        /** The person dialog's circle with a photo in it: a click chooses again. */
+        changePhoto: 'Change photo',
+        /** In the header while a picture is dragged over the circle. */
+        dropHere: 'Drop for a portrait',
         /** Under a photo's name: the other people in it. */
         others: (n: number) => `and ${n} more`,
         alsoIn: (names: string) => `Also in the photo: ${names}`,
@@ -6518,6 +6522,16 @@ const stringsEN = {
         completeTitle: 'Complete person',
         enterName: 'Please enter first name or last name',
         unsavedMessage: 'Person details have unsaved changes.',
+        /** Closing a person not saved yet (without and with a photo chosen), and after Save and continue. */
+        unsavedNew: 'The person is not saved yet. The whole form will be discarded.',
+        unsavedNewPhoto: 'The person is not saved yet. The whole form will be discarded, including the chosen photo.',
+        unsavedAfterSave: 'The person is saved. Changes made since then will be discarded.',
+        /** Saves the new person and leaves the dialog open, now editing it. */
+        saveContinue: 'Save and continue',
+        saveContinueTitle: 'The person is saved and the window stays open: events, sources, attachments and relatives can then be added.',
+        /** In the header after it, before "Undo"; the second one is for a screen reader. */
+        savedNote: 'Person saved',
+        savedAnnounce: (name: string) => `${name} is saved; the window now edits the person.`,
         invalidDate: 'Invalid date. It can be e.g. 15 May 1880, May 1880, 1880, "about 1880", "before 1900" or 1880–1885.',
         photoError: 'Could not process the image.',
         // Header + section labels (Letopis redesign)
@@ -6615,6 +6629,9 @@ const stringsEN = {
         addMoreSibling: 'Add and another sibling',
         /** Its keys (title) where the computer is no Mac; a Mac shows ⌘↵. */
         addMoreKeys: 'Ctrl+Enter',
+        /** Adds the relative and opens their edit window. */
+        addContinue: 'Add and continue',
+        addContinueTitle: 'The relative is added with the link and their edit window opens: photo, events, sources and attachments can then be added.',
         /** Above the form after Add and another: the given names added in this dialog. */
         addedList: (names: string) => `Added: ${names}`,
         twin: 'Twin of the previous child',
@@ -19220,6 +19237,8 @@ const stringsCZ: StringsType = {
         fromComputer: 'Z počítače…',
         fromDevice: 'Ze zařízení…',
         fromPhoto: 'Portrét z fotky…',
+        changePhoto: 'Změnit fotku',
+        dropHere: 'Pustit pro portrét',
         others: (n: number) => `a ${n} ${plural('cs', n, 'další', 'další', 'dalších')}`,
         alsoIn: (names: string) => `Na fotce také: ${names}`,
         researchDown: (n: number) => `Fotky z výzkumu (${n}) jsou dostupné, když výzkum běží.`,
@@ -23668,6 +23687,13 @@ const stringsCZ: StringsType = {
         completeTitle: 'Doplnit osobu',
         enterName: 'Je potřeba zadat jméno nebo příjmení',
         unsavedMessage: 'Údaje osoby mají neuložené změny.',
+        unsavedNew: 'Osoba zatím není uložená. Zahodí se celý formulář.',
+        unsavedNewPhoto: 'Osoba zatím není uložená. Zahodí se celý formulář i s vybranou fotkou.',
+        unsavedAfterSave: 'Osoba je uložená. Změny od uložení se zahodí.',
+        saveContinue: 'Uložit a pokračovat',
+        saveContinueTitle: 'Osoba se uloží a okno zůstane otevřené: pak jde přidat události, prameny, přílohy a příbuzné.',
+        savedNote: 'Osoba uložená',
+        savedAnnounce: (name: string) => `${name}: osoba je uložená, okno teď slouží k úpravě osoby.`,
         invalidDate: 'Neplatné datum. Jde zadat např. 15. 5. 1880, 5/1880, 1880, „kolem 1880“, „před 1900“ nebo 1880–1885.',
         photoError: 'Obrázek se nepodařilo zpracovat.',
         // Header + section labels (Letopis redesign)
@@ -23753,6 +23779,8 @@ const stringsCZ: StringsType = {
         addMoreChild: 'Přidat a další dítě',
         addMoreSibling: 'Přidat a dalšího sourozence',
         addMoreKeys: 'Ctrl+Enter',
+        addContinue: 'Přidat a pokračovat',
+        addContinueTitle: 'Příbuzný se přidá i s vazbou a otevře se jeho okno úprav: pak jde přidat fotku, události, prameny a přílohy.',
         addedList: (names: string) => `Přidáno: ${names}`,
         twin: 'Dvojče předchozího dítěte',
         twinDetail: (name: string, date: string) => date ? `(${name}, * ${date})` : `(${name})`,
@@ -35958,6 +35986,8 @@ const stringsDE: StringsType = {
         fromComputer: 'Vom Computer…',
         fromDevice: 'Von diesem Gerät…',
         fromPhoto: 'Porträt aus einem Foto…',
+        changePhoto: 'Foto ändern',
+        dropHere: 'Zum Porträt hier ablegen',
         others: (n: number) => `und ${n} weitere`,
         alsoIn: (names: string) => `Auch auf dem Foto: ${names}`,
         researchDown: (n: number) => `Fotos aus der Forschung (${n}) sind verfügbar, wenn die Forschung läuft.`,
@@ -40394,6 +40424,13 @@ const stringsDE: StringsType = {
         completeTitle: 'Person vervollständigen',
         enterName: 'Bitte einen Vor- oder Nachnamen eingeben',
         unsavedMessage: 'Die Personendetails haben ungespeicherte Änderungen.',
+        unsavedNew: 'Die Person ist noch nicht gespeichert. Das ganze Formular wird verworfen.',
+        unsavedNewPhoto: 'Die Person ist noch nicht gespeichert. Das ganze Formular wird verworfen, samt dem gewählten Foto.',
+        unsavedAfterSave: 'Die Person ist gespeichert. Änderungen seit dem Speichern werden verworfen.',
+        saveContinue: 'Speichern und weiter',
+        saveContinueTitle: 'Die Person wird gespeichert und das Fenster bleibt offen: Danach lassen sich Ereignisse, Quellen, Anhänge und Angehörige hinzufügen.',
+        savedNote: 'Person gespeichert',
+        savedAnnounce: (name: string) => `${name} ist gespeichert; das Fenster bearbeitet jetzt die Person.`,
         invalidDate: 'Ungültiges Datum. Möglich sind z. B. 15.5.1880, 5/1880, 1880, „um 1880“, „vor 1900“ oder 1880–1885.',
         photoError: 'Das Bild konnte nicht verarbeitet werden.',
         newPersonName: 'Neue Person',
@@ -40476,6 +40513,8 @@ const stringsDE: StringsType = {
         addMoreChild: 'Hinzufügen und weiteres Kind',
         addMoreSibling: 'Hinzufügen und weiteres Geschwister',
         addMoreKeys: 'Strg+Enter',
+        addContinue: 'Hinzufügen und weiter',
+        addContinueTitle: 'Die angehörige Person wird samt Verbindung hinzugefügt und ihr Bearbeitungsfenster öffnet sich: Danach lassen sich Foto, Ereignisse, Quellen und Anhänge hinzufügen.',
         addedList: (names: string) => `Hinzugefügt: ${names}`,
         twin: 'Zwilling des vorigen Kindes',
         twinDetail: (name: string, date: string) => date ? `(${name}, * ${date})` : `(${name})`,

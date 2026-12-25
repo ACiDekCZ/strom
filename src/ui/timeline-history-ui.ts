@@ -586,7 +586,7 @@ export const timelineHistoryMethods = uiModule({
             this.showEditPersonModal(personId as PersonId);
             this.highlightHistoryEvent(eventId);
         };
-        if (document.getElementById('person-modal')?.classList.contains('active')) this.leavePersonModalThen(open);
+        if (document.getElementById('person-modal')?.classList.contains('active')) this.leavePersonModalThen(open, { card: true });
         else open();
     },
 

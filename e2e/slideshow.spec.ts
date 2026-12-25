@@ -85,7 +85,7 @@ test('slideshow needs at least two visible people', async ({ page }) => {
     await page.evaluate(() => window.Strom.UI.showAddPersonModal());
     await page.locator('#input-firstname').fill('Solo');
     await page.locator('#input-lastname').fill('Person');
-    await page.locator('#person-modal').getByRole('button', { name: 'Save' }).click();
+    await page.locator('#person-modal').getByRole('button', { name: 'Save', exact: true }).click();
     await expect(card(page, 'Solo')).toBeVisible();
 
     await page.evaluate(() => window.Strom.UI.startSlideshow());

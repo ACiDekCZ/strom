@@ -346,7 +346,7 @@ test.describe('an emptied field stays empty (V8)', () => {
         await editor.locator('#input-event-date').fill('1925');
         await editor.locator('#input-event-place').fill('Kladno');
         await editor.getByRole('button', { name: 'Save' }).click();
-        await modal.getByRole('button', { name: 'Save' }).click();
+        await modal.getByRole('button', { name: 'Save', exact: true }).click();
         await expect(modal).toBeHidden();
 
         await cardAction(page, 'Jan', 'edit');
@@ -355,7 +355,7 @@ test.describe('an emptied field stays empty (V8)', () => {
         await editor.locator('#input-event-place').fill('');
         await editor.getByRole('button', { name: 'Save' }).click();
         await expect(editor).toBeHidden();
-        await modal.getByRole('button', { name: 'Save' }).click();
+        await modal.getByRole('button', { name: 'Save', exact: true }).click();
         await expect(modal).toBeHidden();
 
         const ev = (await byName(page, 'Jan')).events ?? [];
@@ -408,7 +408,7 @@ test('"Deceased" on create is saved; Save without changes adds no undo step (S2)
     await modal.locator('#input-lastname').fill('Stary');
     await modal.locator('#expand-details').click();
     await modal.locator('#input-is-deceased').check();
-    await modal.getByRole('button', { name: 'Save' }).click();
+    await modal.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(modal).toBeHidden();
 
     expect((await byName(page, 'Vaclav')).isDeceased).toBe(true);
@@ -420,7 +420,7 @@ test('"Deceased" on create is saved; Save without changes adds no undo step (S2)
     expect(await page.evaluate(() => window.Strom.DataManager.canUndo())).toBe(true);
     await cardAction(page, 'Vaclav', 'edit');
     await expect(modal.locator('#input-is-deceased')).toBeChecked();
-    await modal.getByRole('button', { name: 'Save' }).click();
+    await modal.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(modal).toBeHidden();
     expect(await undoDescription(page)).toBe(undoBefore);
     expect((await byName(page, 'Vaclav')).isDeceased).toBe(true);

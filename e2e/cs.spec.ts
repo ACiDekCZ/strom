@@ -16,7 +16,7 @@ test('Czech UI: create the first person', { tag: '@smoke' }, async ({ page }) =>
     await expect(modal).toBeVisible();
     await modal.locator('#input-firstname').fill('Jan');
     await modal.locator('#input-lastname').fill('Novák');
-    await modal.getByRole('button', { name: 'Uložit' }).click();
+    await modal.getByRole('button', { name: 'Uložit', exact: true }).click();
     await expect(modal).toBeHidden();
 
     await expect(

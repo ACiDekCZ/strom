@@ -51,7 +51,7 @@ test('a person added from the toolbar is offered relatives, not left floating', 
     const modal = page.locator('#person-modal');
     await modal.locator('#input-firstname').fill('Marie');
     await modal.locator('#input-lastname').fill('Svobodova');
-    await modal.getByRole('button', { name: 'Save' }).click();
+    await modal.getByRole('button', { name: 'Save', exact: true }).click();
 
     await expect(page.locator('.family-offer')).toBeVisible();
     await page.locator('.family-offer .family-offer-btn').click();

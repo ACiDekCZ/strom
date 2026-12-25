@@ -98,7 +98,11 @@ async function dialogRuleProblems(page: import('@playwright/test').Page): Promis
             const want = kind === 'info' ? 'Close' : 'Cancel';
             if ((d.textContent || '').trim() !== want) out.push(`${id}: dismiss says "${(d.textContent || '').trim()}", want ${want}`);
             if (!d.classList.contains('secondary')) out.push(`${id}: dismiss not secondary`);
-            const next = d.nextElementSibling;
+            // Between it and the primary only the actions that do the same as the primary and more: "Save and
+            // continue", "Add and another", "Add and continue" (spec 200 §2, §5).
+            const andMore = ['btn-save-continue', 'rel-preview-btn', 'rel-submit-more', 'rel-submit-continue'];
+            let next = d.nextElementSibling;
+            while (next && andMore.includes(next.id)) next = next.nextElementSibling;
             if (prim.length === 1 ? next !== prim[0] : next !== null) out.push(`${id}: dismiss not right before the primary / last`);
         });
         return out;

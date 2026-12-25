@@ -1585,7 +1585,10 @@ export const miscMethods = uiModule({
                     else this.requestCloseRelationModal();
                     return;
                 }
+                // A relative's window: Escape goes back to the one it was added from, not out of both.
+                const waiting = this.personStash.length > 0;
                 this.forceCloseModal();
+                if (waiting) return;
                 this.closeRelationModal();
                 this.closeConfirmModal();
                 this.closeRelationshipsPanel();

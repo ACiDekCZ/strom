@@ -36,7 +36,7 @@ test('a created person and every edited field survive a reload', { tag: '@smoke'
     await modal.locator('#input-deathdate').fill('1970');
     await modal.locator('#input-deathplace').fill('Brno');
     await modal.locator('#input-notes').fill('A test biography');
-    await modal.getByRole('button', { name: 'Save' }).click();
+    await modal.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(modal).toBeHidden();
 
     await waitForPersist(page, 'Johann');
@@ -141,7 +141,7 @@ test('birth-date estimate hint fills an approximate year from other dates (K11)'
     await expect(modal.locator('#input-birthdate')).toHaveValue('~1868');
     // Once a date is entered, the hint hides.
     await modal.locator('#input-birthdate').fill('1870');
-    await modal.getByRole('button', { name: 'Save' }).click();
+    await modal.getByRole('button', { name: 'Save', exact: true }).click();
     await cardAction(page, 'Otec', 'edit');
     await expect(modal.locator('#birthdate-estimate')).toBeHidden();
 });
@@ -157,7 +157,7 @@ test('reference number and open question persist and mark the card (K12/F3)', as
     await modal.locator('#input-question').fill('Does anyone know her birth date?');
     // The contact: addresses separated by commas, each once (spec 134 K0.10).
     await modal.locator('#input-emails').fill('hromoslav@example.org, HROMOSLAV@example.org; h.ozubec@example.org');
-    await modal.getByRole('button', { name: 'Save' }).click();
+    await modal.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(modal).toBeHidden();
 
     const stored = await page.evaluate(() => {
@@ -179,7 +179,7 @@ test('reference number and open question persist and mark the card (K12/F3)', as
     await expect(modal.locator('#input-refn')).toHaveValue('box 12/1880');
     await expect(modal.locator('#input-emails')).toHaveValue('hromoslav@example.org, h.ozubec@example.org');
     await modal.locator('#input-question').fill('');
-    await modal.getByRole('button', { name: 'Save' }).click();
+    await modal.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(card(page, 'Marie').locator('[class*="signal-question"]')).toHaveCount(0);
 });
 

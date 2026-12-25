@@ -108,7 +108,7 @@ test('the person form ticks "Deceased" from a death place while adding and while
     await expect(box).not.toBeChecked();
     await modal.locator('#input-deathplace').fill('Pisek');
     await expect(box).toBeChecked();
-    await modal.getByRole('button', { name: 'Save' }).click();
+    await modal.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(modal).toBeHidden();
     const otakar = await byName(page, 'Otakar');
     expect(otakar.deathPlace).toBe('Pisek');
@@ -138,7 +138,7 @@ async function createLivingAndEdit(page: Page): Promise<void> {
     await modal.locator('#input-deathplace').fill('');
     await expect(box).not.toBeChecked();
     await modal.locator('#input-deathplace').fill('Pisek');
-    await modal.getByRole('button', { name: 'Save' }).click();
+    await modal.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(modal).toBeHidden();
     expect((await byName(page, 'Bedrich')).isDeceased).toBe(true);
 }

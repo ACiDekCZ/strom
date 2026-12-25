@@ -323,7 +323,7 @@ for (const width of [1100, 1200]) {
 async function saveBirthYear(page: Page, year: string): Promise<void> {
     await cardAction(page, 'Kamil', 'edit');
     await personModal(page).locator('#input-birthdate').fill(year);
-    await personModal(page).getByRole('button', { name: 'Save' }).click();
+    await personModal(page).getByRole('button', { name: 'Save', exact: true }).click();
 }
 
 test('an edit saved right before the page is reloaded, left or closed is kept', { tag: '@smoke' }, async ({ page, context }) => {

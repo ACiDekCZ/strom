@@ -144,7 +144,7 @@ export const derivedRowsMethods = uiModule({
             this.showEditCoupleEventModal(union.id as PartnershipId, t.eventId);
         };
         const modal = document.getElementById('person-modal');
-        if (modal?.classList.contains('active')) this.leavePersonModalThen(go);
+        if (modal?.classList.contains('active')) this.leavePersonModalThen(go, { card: true });
         else go();
     },
 
@@ -178,7 +178,7 @@ export const derivedRowsMethods = uiModule({
                 }
                 next();
             };
-            if (active('person-modal') && this.currentId !== personId) this.leavePersonModalThen(open);
+            if (active('person-modal') && this.currentId !== personId) this.leavePersonModalThen(open, { card: true });
             else open();
         };
         if (active('event-editor-modal')) {

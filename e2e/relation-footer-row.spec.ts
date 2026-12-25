@@ -2,10 +2,10 @@ import { test, expect, Page } from '@playwright/test';
 import { openApp, cardAction, seedTree, seedSetting } from './helpers.js';
 
 /**
- * Add child's footer (3.38.0 N5): the buttons wrap as one group. Where they
- * do not fit beside Link existing person, all of them go under it at the
- * right; Add never stands alone on a row (cs and en at 1440 had it under the
- * other three). A phone keeps its stacked footer (spec 178 §19). Invented
+ * Add child's footer (3.38.0 N5, spec 200 §5): Link existing person on a row
+ * of its own, under it Cancel, Add and another, Add and continue and Add; Add
+ * never stands alone on a row. A phone keeps its stacked footer (spec 178
+ * §19), the two "Add and …" side by side. Invented
  * family (Ostrovid, Velhornová).
  */
 async function open(page: Page, lang: string, width: number): Promise<void> {
@@ -29,23 +29,23 @@ const boxes = (page: Page) => page.locator('#relation-modal .buttons').evaluate(
         return { top: Math.round(x.top), left: Math.round(x.left), right: Math.round(x.right), bottom: Math.round(x.bottom) };
     };
     const foot = b.getBoundingClientRect();
-    return { link: r('#toggle-link-mode'), more: r('#rel-submit-more'), cancel: r('[data-dismiss]'), add: r('#rel-submit-btn'),
+    return { link: r('#toggle-link-mode'), more: r('#rel-submit-more'), goOn: r('#rel-submit-continue'), cancel: r('[data-dismiss]'), add: r('#rel-submit-btn'),
         footRight: Math.round(foot.right), scroll: b.scrollWidth - b.clientWidth };
 });
 
 for (const width of [1440, 1024]) {
     for (const lang of ['cs', 'en', 'de', 'pl']) {
-        test(`Add child's buttons in one row, the link beside them or above (${lang}, ${width})`, async ({ page }) => {
+        test(`Add child's buttons in one row, the link above them (${lang}, ${width})`, async ({ page }) => {
             await open(page, lang, width);
             const b = await boxes(page);
-            // Add and another, Cancel and Add on one row, in this order, at the right.
-            expect(Math.abs(b.cancel.top - b.add.top)).toBeLessThanOrEqual(3);
-            expect(Math.abs(b.more.top - b.add.top)).toBeLessThanOrEqual(3);
-            expect(b.more.right).toBeLessThanOrEqual(b.cancel.left);
-            expect(b.cancel.right).toBeLessThanOrEqual(b.add.left);
-            // The link on the same row or the row above, at the left; nothing over the footer's edge.
-            expect(b.link.top).toBeLessThanOrEqual(b.add.top + 3);
-            expect(b.link.right).toBeLessThanOrEqual(Math.abs(b.more.top - b.link.top) <= 3 ? b.more.left : b.footRight);
+            // Cancel, Add and another, Add and continue, Add on one row, in this order.
+            for (const x of [b.cancel, b.more, b.goOn]) expect(Math.abs(x.top - b.add.top)).toBeLessThanOrEqual(3);
+            expect(b.cancel.right).toBeLessThanOrEqual(b.more.left);
+            expect(b.more.right).toBeLessThanOrEqual(b.goOn.left);
+            expect(b.goOn.right).toBeLessThanOrEqual(b.add.left);
+            // The link on the row above; nothing over the footer's edge.
+            expect(b.link.bottom).toBeLessThanOrEqual(b.add.top);
+            expect(b.add.right).toBeLessThanOrEqual(b.footRight);
             expect(b.scroll).toBeLessThanOrEqual(0);
         });
     }
@@ -55,6 +55,8 @@ test('a phone keeps Add on top, Add and another under it, Link existing and Canc
     await open(page, 'de', 390);
     const b = await boxes(page);
     expect(b.add.bottom).toBeLessThanOrEqual(b.more.top);
+    expect(Math.abs(b.more.top - b.goOn.top)).toBeLessThanOrEqual(3);
+    expect(b.more.right).toBeLessThanOrEqual(b.goOn.left);
     expect(b.more.bottom).toBeLessThanOrEqual(b.link.top);
     expect(Math.abs(b.link.top - b.cancel.top)).toBeLessThanOrEqual(3);
     expect(b.link.right).toBeLessThanOrEqual(b.cancel.left);

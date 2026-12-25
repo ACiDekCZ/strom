@@ -50,9 +50,27 @@ export function photoInterned(model: PhotoModel, map: ReadonlyMap<string, string
     return true;
 }
 
-onImagesInterned((_treeId, map) => { if (latest) photoInterned(latest, map); });
+/**
+ * Models held beside the open dialog's: the portrait of a new relative, the
+ * one a person was just saved with, a form waiting under a relative's window
+ * (spec 200). They follow the pool as the open one does, until released.
+ */
+const held = new Set<PhotoModel>();
+
+export function holdPhotoModel(model: PhotoModel): PhotoModel {
+    held.add(model);
+    return model;
+}
+
+export function releasePhotoModel(model: PhotoModel | null | undefined): void {
+    if (model) held.delete(model);
+}
+
+onImagesInterned((_treeId, map) => {
+    for (const model of new Set([...held, ...(latest ? [latest] : [])])) photoInterned(model, map);
+});
 // The pool's cleanup keeps the portrait the dialog holds (spec 135, D7).
-registerMemoryImages(() => poolIdsOf([latest?.value]));
+registerMemoryImages(() => poolIdsOf([latest?.value, ...[...held].map(m => m.value)]));
 
 /** A portrait put in the dialog (from the editor), or none (Remove). */
 export function setModelPhoto(model: PhotoModel, value: string | undefined): void {

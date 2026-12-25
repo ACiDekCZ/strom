@@ -116,6 +116,11 @@ class UndoManagerClass {
             : null;
     }
 
+    /** The number of the step a single undo would reverse, or null (none, or a step brought back by Redo). */
+    peekUndoSeq(): number | null {
+        return this.undoStack[this.undoStack.length - 1]?.seq ?? null;
+    }
+
     /** The mark of the step a single undo would reverse, or null (none, or a step without one). */
     peekUndoMark(): UndoMark | null {
         return this.undoStack[this.undoStack.length - 1]?.mark ?? null;

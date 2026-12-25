@@ -44,6 +44,15 @@ type SuggestContext = keyof typeof config;
  */
 const shownCandidate: Record<SuggestContext, PersonId | null> = { person: null, relation: null, house: null };
 
+/** The person the hint points at now: kept over a dialog that stays open after Save (spec 200). */
+export function duplicateCandidate(context: SuggestContext): PersonId | null {
+    return shownCandidate[context];
+}
+
+export function setDuplicateCandidate(context: SuggestContext, id: PersonId | null): void {
+    shownCandidate[context] = id;
+}
+
 export const duplicateSuggestMethods = uiModule({
     /** Debounced re-check for the given context (called from input listeners). */
     scheduleDuplicateCheck(context: SuggestContext): void {
@@ -71,6 +80,9 @@ export const duplicateSuggestMethods = uiModule({
     },
 
     clearDuplicateSuggest(context: SuggestContext): void {
+        // A check still waiting would show the hint again: a person just saved would match itself.
+        if (debounceTimer) clearTimeout(debounceTimer);
+        debounceTimer = null;
         const c = config[context];
         const panel = document.getElementById(c.container);
         if (panel) { panel.style.display = 'none'; panel.innerHTML = ''; }

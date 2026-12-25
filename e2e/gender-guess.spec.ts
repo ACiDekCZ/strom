@@ -98,7 +98,7 @@ test('Editor of a new person: the first person of a tree says what the sex is fo
     await expect(modal.locator('#gender-guess-note')).toHaveText('guessed from the given name');
     await expect(hint).toBeHidden();
     await modal.locator('#input-lastname').fill('Ostrovid');
-    await modal.getByRole('button', { name: 'Save' }).click();
+    await modal.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(modal).toBeHidden();
 
     // A saved person: renaming guesses nothing.

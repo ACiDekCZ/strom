@@ -56,6 +56,7 @@ import { portraitPickerMethods } from './portrait-picker-ui.js';
 import { housePortraitMethods } from './house-portrait-ui.js';
 import { houseWalkMethods } from './house-walk-ui.js';
 import { openPhotoModel, type PhotoModel } from './person-photo-model.js';
+import { personContinueMethods, type ContinuedPerson, type StashedWindow } from './person-continue-ui.js';
 import { unionPhotoMethods } from './union-photo-ui.js';
 import { personEventsMethods } from './person-events.js';
 import { sharedEventMethods } from './shared-event-ui.js';
@@ -434,6 +435,13 @@ export class UIClass {
      * read from the preview; Save writes it only when changed in the dialog.
      */
     photoModel: PhotoModel = openPhotoModel(null, undefined);
+    /** Person modal: the person the open window was created with and went on editing ("… and continue", spec 200). */
+    continuedNew: ContinuedPerson | null = null;
+    /** The windows waiting under a new relative's edit window (spec 200 §5), the nearest one last. */
+    personStash: StashedWindow[] = [];
+    /** Relation modal: the photo of the new relative and its source. */
+    relPhotoModel: PhotoModel = { value: undefined, touched: false, key: null };
+    relPendingPortrait: PendingPortrait | null = null;
     /** Person modal: listening to images that come after the tree (once). */
     personModalImagesWired: boolean = false;
     /** Relationships panel: couple's photos changed in its session — no longer waited for once it is saved. */
@@ -763,6 +771,10 @@ Object.assign(UIClass.prototype, bottomSheetMethods);
 type PersonModalMethods = typeof personModalMethods;
 export interface UIClass extends PersonModalMethods {}
 Object.assign(UIClass.prototype, personModalMethods);
+
+type PersonContinueMethods = typeof personContinueMethods;
+export interface UIClass extends PersonContinueMethods {}
+Object.assign(UIClass.prototype, personContinueMethods);
 
 type PortraitActionsMethods = typeof portraitActionsMethods;
 export interface UIClass extends PortraitActionsMethods {}

@@ -137,7 +137,7 @@ function scrollParentOf(el: HTMLElement): HTMLElement | null {
 }
 
 /** The person dialog's detail inputs and the Person fields they edit. */
-const PERSON_DETAIL_FIELDS = [
+export const PERSON_DETAIL_FIELDS = [
     ['input-married-surname', 'marriedSurname'],
     ['input-title-before', 'titleBefore'],
     ['input-title-after', 'titleAfter'],
@@ -148,7 +148,7 @@ const PERSON_DETAIL_FIELDS = [
 ] as const;
 
 /** The camera badge of the phone's "Add a photo" circle (spec 178 §14). */
-const CAMERA_BADGE = (): string => `<span class="pm-avatar-camera" aria-hidden="true">${iconSvg('camera', { size: 14, strokeWidth: 1.8 })}</span>`;
+export const CAMERA_BADGE = (): string => `<span class="pm-avatar-camera" aria-hidden="true">${iconSvg('camera', { size: 14, strokeWidth: 1.8 })}</span>`;
 
 export const personModalMethods = uiModule({
     showAddPersonModal(): void {
@@ -158,6 +158,7 @@ export const personModalMethods = uiModule({
         if (DataManager.isTreeLocked() || DataManager.isReadOnly()) return;
 
         this.currentId = null;
+        this.dropContinued();
         newLifelineCard();
         const modal = document.getElementById('person-modal');
         const title = document.getElementById('modal-title');
@@ -180,6 +181,7 @@ export const personModalMethods = uiModule({
         this.setPersonFormReadOnly(false);
         if (saveBtn) saveBtn.style.display = '';
         this.setPersonModalDismiss(false);
+        this.showSaveContinue(true);
 
         deleteBtn.style.display = 'none';
         if (mergeBtn) mergeBtn.style.display = 'none';
@@ -277,6 +279,7 @@ export const personModalMethods = uiModule({
         noAutofillIn(modal);
         modal.classList.add('active');
         firstNameInput.focus();
+        this.setupPersonModalContinue();
 
         // Duplicate suggestions (new-person mode only).
         this.initDuplicateSuggest('person');
@@ -291,10 +294,10 @@ export const personModalMethods = uiModule({
      * start of every open, so a locked person's read-only state never leaks
      * into the next edit.
      */
-    /** Read-only (locked person): nothing to throw away, so "Close", not "Cancel". */
+    /** Read-only (locked person) or already saved (Save and continue): nothing to throw away, so "Close", not "Cancel". */
     setPersonModalDismiss(readOnly: boolean): void {
         const btn = document.getElementById('pm-dismiss');
-        if (btn) btn.textContent = readOnly ? strings.buttons.close : strings.buttons.cancel;
+        if (btn) btn.textContent = readOnly || this.continuedNew ? strings.buttons.close : strings.buttons.cancel;
         // On a phone Cancel gives way to the ×; a read-only card keeps Close.
         btn?.parentElement?.classList.toggle('is-read-only', readOnly);
     },
@@ -1004,7 +1007,12 @@ export const personModalMethods = uiModule({
 
     showEditPersonModal(id: PersonId): void {
         const person = DataManager.getPerson(id);
-        if (!person) return;
+        if (!person) {
+            // Saved by "Save and continue" and gone since: what was filled in comes back as a new person.
+            this.returnFromGonePerson(id);
+            return;
+        }
+        if (this.continuedNew && this.continuedNew.id !== id) this.dropContinued();
         // View mode (spec 153 §3): the form opens from nowhere; the person's page to read instead.
         if (DataManager.isBrowse()) {
             this.dialogStack = this.dialogStack.filter(d => d !== 'person-modal');
@@ -1038,6 +1046,7 @@ export const personModalMethods = uiModule({
         this.setPersonFormReadOnly(false);
         const saveBtnReset = document.getElementById('btn-save');
         if (saveBtnReset) saveBtnReset.style.display = '';
+        this.showSaveContinue(false);
         this.setPersonModalDismiss(false);
 
         deleteBtn.style.display = 'block';
@@ -1371,7 +1380,7 @@ export const personModalMethods = uiModule({
             // The new card starts at its top, not where the timeline was.
             const box = document.querySelector<HTMLElement>('#person-modal .pm-modal > .modal-content');
             if (box) box.scrollTop = 0;
-        });
+        }, { card: true });
     },
 
     /**
@@ -1392,20 +1401,18 @@ export const personModalMethods = uiModule({
      * Close the person card and then `next()` — after the Save / Discard /
      * Stay question when the form has unsaved changes. Stay, or a save the
      * form refuses (no name, a bad date), leaves the card as it is.
+     * `card`: `next` opens another person's card, so a window waiting under
+     * a relative's (spec 200) goes on waiting; elsewhere it is left too, or
+     * comes back instead when it holds unsaved changes.
      */
-    leavePersonModalThen(next: () => void): void {
+    leavePersonModalThen(next: () => void, opts?: { card?: boolean }): void {
         if (!this.hasPersonModalChanges()) {
-            this.forceCloseModal();
-            next();
+            this.leaveOverStash(() => this.forceCloseModal(), next, !!opts?.card);
             return;
         }
-        this.showUnsavedEditorDialog(strings.personModal.unsavedMessage, () => {
-            this.savePerson();
-            if (!document.getElementById('person-modal')?.classList.contains('active')) next();
-        }, () => {
-            this.forceCloseModal();
-            next();
-        });
+        this.showUnsavedEditorDialog(this.personUnsavedMessage(),
+            () => this.leaveOverStash(() => this.savePerson(), next, !!opts?.card),
+            () => this.leaveOverStash(() => this.forceCloseModal(), next, !!opts?.card));
     },
 
     /** A name in the life timeline: a link to that person's card, unless it is this card. */
@@ -1580,10 +1587,14 @@ export const personModalMethods = uiModule({
         const ctxShown = !!ctx?.textContent && ctx.style.display !== 'none';
         if (sep) sep.hidden = !offer || !ctxShown;
         const row = link?.parentElement;
-        if (row) row.hidden = !offer && !ctxShown;
+        if (row) row.hidden = !offer && !ctxShown && !this.continuedNew;
+        this.renderSavedNote();
         const avatar = document.getElementById('pm-avatar') as HTMLButtonElement | null;
         // The phone (spec 178 §14): a person without a portrait has the circle as "Add a photo" with a camera badge, always.
-        const camera = isMobile() && !this.photoModel.value && !DataManager.isReadOnly() && (!id || canEditPortrait(id));
+        // A new person has it on every screen, also right after "Save and continue" (spec 200 §1).
+        const fresh = !id || this.continuedNew?.id === id;
+        const editable = !DataManager.isReadOnly() && (!id || canEditPortrait(id));
+        const camera = (isMobile() || fresh) && !this.photoModel.value && editable;
         avatar?.querySelector('.pm-avatar-camera')?.remove();
         avatar?.classList.toggle('has-camera', camera);
         if (avatar && camera) {
@@ -1593,6 +1604,13 @@ export const personModalMethods = uiModule({
             avatar.title = add;
             avatar.removeAttribute('aria-hidden');
             avatar.insertAdjacentHTML('beforeend', CAMERA_BADGE());
+        } else if (avatar && fresh && editable) {
+            // With a photo in it: a click chooses again.
+            const change = strings.portrait.changePhoto;
+            avatar.disabled = false;
+            avatar.setAttribute('aria-label', change);
+            avatar.title = change;
+            avatar.removeAttribute('aria-hidden');
         } else if (avatar) {
             avatar.disabled = !offer;
             if (offer) {
@@ -2359,7 +2377,12 @@ export const personModalMethods = uiModule({
         input.addEventListener('blur', () => vv?.removeEventListener('resize', place));
     },
 
-    savePerson(): void {
+    /**
+     * Save. `continue` ("Save and continue", spec 200 §2): the new person is
+     * saved in the same way and one undo step, then the window stays open and
+     * edits it.
+     */
+    savePerson(opts?: { continue?: boolean }): void {
         // The tree is being replaced (a load of the research's version): the edit waits, the dialog stays (§2.6).
         if (TreeEditLock.refuse()) return;
         // A sex still to be guessed from a name typed just now is guessed before the save.
@@ -2405,7 +2428,6 @@ export const personModalMethods = uiModule({
         const photoFields = photoSaveFields(this.photoModel);
         // A portrait from the editor: its original goes to the attachments, the portrait names it.
         const pendingPortrait = this.pendingPortraitFor(photo);
-        this.pendingPortrait = null;
 
         if (birthDate === null || deathDate === null) {
             // No window: the field that cannot be read takes the focus, its sentence under it (spec 178 §11).
@@ -2428,6 +2450,8 @@ export const personModalMethods = uiModule({
             return;
         }
 
+        // Only now: a save refused above keeps the photo's original for the next one.
+        this.pendingPortrait = null;
         let createdFirstId: PersonId | null = null;
         const snapshot = this.personModalSnapshot;
 
@@ -2528,10 +2552,17 @@ export const personModalMethods = uiModule({
         }
         photoSaved(this.photoModel);
 
+        if (createdFirstId && opts?.continue) {
+            this.continueAsEdit(createdFirstId, pendingPortrait);
+            this.refreshSearch();
+            return;
+        }
+        // Closing a window that stayed open after its first Save shows the person itself (forceCloseModal).
+        const continued = !!this.continuedNew;
         this.forceCloseModal();
         // A new person on its own: the focus on it, its card lit, "Show" on its undo pill (spec 178 §12).
         if (createdFirstId) this.revealAdded([createdFirstId], null);
-        else TreeRenderer.render();
+        else if (!continued) TreeRenderer.render();
         // The toolbar picker caches the person list — without this, a person
         // added or renamed here is unfindable until an import or tree switch.
         this.refreshSearch();
@@ -2573,6 +2604,8 @@ export const personModalMethods = uiModule({
         const confirmed = await this.confirmDeletePersonDialog(personId);
 
         if (confirmed) {
+            // Deleted on purpose: the window does not turn back into a new person.
+            if (this.continuedNew?.id === personId) this.dropContinued();
             DataManager.deletePerson(personId);
             if (parentDialogId) {
                 document.getElementById(parentDialogId)?.classList.remove('active');
@@ -2585,8 +2618,12 @@ export const personModalMethods = uiModule({
 
     async deletePerson(): Promise<void> {
         if (!this.currentId) return;
-        await this.confirmDelete(this.currentId, 'person-modal');
+        const personId = this.currentId;
+        await this.confirmDelete(personId, 'person-modal');
+        // Cancelled: the window goes on editing the person.
+        if (DataManager.getPerson(personId)) return;
         this.currentId = null;
+        this.restoreStashedWindow();
     },
 
     mergePersonFromModal(): void {
@@ -2645,21 +2682,26 @@ export const personModalMethods = uiModule({
         document.getElementById('person-modal')?.classList.remove('active');
         this.currentId = null;
         this.personModalSnapshot = null;
+        const continued = this.continuedNew;
+        this.continuedNew = null;
         // Opened from the context menu the modal is on the dialog stack; a
         // stale entry would keep swallowing Escape and keyboard shortcuts.
         if (this.dialogStack[this.dialogStack.length - 1] === 'person-modal') {
             this.dialogStack.pop();
         }
+        // Saved with "Save and continue": shown in the tree now; and back to the window it was added from.
+        if (continued) this.finishContinued(continued);
+        this.restoreStashedWindow();
     },
 
     /**
      * Check if person modal form has unsaved changes compared to snapshot
      */
-    hasPersonModalChanges(): boolean {
+    hasPersonModalChanges(hidden = false): boolean {
         if (!this.personModalSnapshot) return false;
-        // Only check if the modal is actually visible
+        // Only check if the modal is actually visible (`hidden`: also while another dialog is over it)
         const modal = document.getElementById('person-modal');
-        if (!modal || !modal.classList.contains('active')) return false;
+        if (!modal || (!hidden && !modal.classList.contains('active'))) return false;
 
         const s = this.personModalSnapshot;
         const firstName = (document.getElementById('input-firstname') as HTMLInputElement)?.value || '';
@@ -2762,7 +2804,7 @@ export const personModalMethods = uiModule({
         // Not a promise dialog — drop any stale Escape handler of one.
         this.confirmEscape = null;
         titleEl.innerHTML = `<span class="dialog-dot"></span>${strings.relationships.unsavedTitle}`;
-        messageEl.textContent = strings.personModal.unsavedMessage;
+        messageEl.textContent = this.personUnsavedMessage();
         if (optionsEl) optionsEl.innerHTML = '';
 
         buttonsEl.innerHTML = `

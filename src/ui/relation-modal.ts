@@ -55,6 +55,7 @@ import { prefillSurname, prefillBirthPlace, PrefillContext, twinSource, openMarr
 import { focusFirstInvalidDate } from './date-field-check.js';
 import { noAutofillIn } from './no-autofill.js';
 import { focusAfterAlert } from './dialog-focus.js';
+import type { StashedWindow } from './person-continue-ui.js';
 
 /**
  * The fields Add … fills in itself (spec 178 §1: the surname and the birth
@@ -113,7 +114,7 @@ function writeField(id: PrefillField, st: FieldState): void {
 }
 
 /** The keys of Add and another, as the computer writes them (⌘↵ on a Mac). */
-function addMoreKeys(): string {
+export function shortcutKeys(): string {
     const platform = (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform
         || navigator.platform || navigator.userAgent;
     return /mac|iphone|ipad|ipod/i.test(platform) ? '⌘↵' : strings.relationModal.addMoreKeys;
@@ -404,6 +405,8 @@ export const relationModalMethods = uiModule({
             modal.addEventListener('change', clearNote);
         }
 
+        this.setupRelationPhoto();
+        this.resetRelationPhoto();
         noAutofillIn(modal);
         modal.classList.add('active');
 
@@ -521,13 +524,16 @@ export const relationModalMethods = uiModule({
      * person); its title says its keys.
      */
     syncRelationAddMore(): void {
+        const goOn = document.getElementById('rel-submit-continue');
+        if (goOn) goOn.hidden = this.linkMode;
+        this.updateRelationAvatar();
         const more = document.getElementById('rel-submit-more') as HTMLButtonElement | null;
         if (!more) return;
         const type = this.relationContext?.relationType;
         more.hidden = this.linkMode || (type !== 'child' && type !== 'sibling');
         if (more.hidden) return;
         more.textContent = type === 'child' ? strings.relationModal.addMoreChild : strings.relationModal.addMoreSibling;
-        more.title = addMoreKeys();
+        more.title = shortcutKeys();
         more.setAttribute('aria-keyshortcuts', 'Control+Enter Meta+Enter');
     },
 
@@ -734,6 +740,7 @@ export const relationModalMethods = uiModule({
         armGenderGuess(RELATION_GENDER_IDS, presetGender === 'unknown');
         this.syncRelGenderSegment();
         this.prefillRelation('surname');
+        this.resetRelationPhoto();
         this.clearDuplicateSuggest('relation');
         for (const id of ['rel-lastname', 'rel-birthplace']) {
             addMore.kept.set(id, (document.getElementById(id) as HTMLInputElement | null)?.value.trim() ?? '');
@@ -867,12 +874,17 @@ export const relationModalMethods = uiModule({
     /**
      * Add (or Link). `keepOpen` (Add and another, spec 178 §3): the same save
      * and undo step, then the dialog stays open for the next child / sibling.
+     * `continue` (Add and continue, spec 200 §5): the same again, then the
+     * relative's own edit window opens.
      */
-    saveRelation(opts?: { keepOpen?: boolean }): void {
+    saveRelation(opts?: { keepOpen?: boolean; continue?: boolean }): void {
         if (!this.relationContext) return;
 
         const { personId, relationType } = this.relationContext;
         const keepOpen = !!opts?.keepOpen && !this.linkMode && (relationType === 'child' || relationType === 'sibling');
+        const goOn = !!opts?.continue && !this.linkMode;
+        let stash: StashedWindow | null = null;
+        const filled = goOn ? this.kinFormState() : null;
         let extras: PartnerExtras | undefined;
         let undoLabel: string | null = null;
         let addedName = '';
@@ -944,6 +956,9 @@ export const relationModalMethods = uiModule({
             // Ticked = known to have died (a death date says so by itself).
             const isDeceased = (document.getElementById('rel-is-deceased') as HTMLInputElement | null)?.checked && !deathDate;
 
+            // The panel's session is closed first: the relative is an undo step of its own.
+            if (goOn) stash = this.stashUnderRelative();
+
             // Begin batch before person creation to suppress individual audit logs
             AuditLogManager.beginBatch();
             DataManager.beginBatch();
@@ -956,6 +971,7 @@ export const relationModalMethods = uiModule({
                 isPlaceholder
             );
             newPersonId = newPerson.id;
+            this.saveRelationPhoto(newPersonId);
             addedName = isPlaceholder ? '?' : (firstName.split(/\s+/)[0] || lastName);
             // The partner, the wedding and the earlier marriages' ends: one step "adding partner …".
             if (relationType === 'partner') undoLabel = strings.undo.addPartner(auditPersonName(newPerson));
@@ -979,6 +995,11 @@ export const relationModalMethods = uiModule({
             TreeRenderer.render();
             this.refreshSearch();
             this.resetRelationForNext();
+            return;
+        }
+        if (goOn && filled) {
+            addMore.added = [];
+            this.openRelativeAfterAdd(newPersonId, stash, filled);
             return;
         }
         // Saved past the duplicate hint: the undo pill offers the merge too (spec 178 §10).
@@ -1220,6 +1241,7 @@ export const relationModalMethods = uiModule({
     hasRelationModalChanges(): boolean {
         if (!document.getElementById('relation-modal')?.classList.contains('active') || !this.relationContext) return false;
         if (this.linkMode) return !!this.relationPicker?.getValue();
+        if (this.relPhotoModel.value) return true;
         // A surname or birth place the dialog filled in itself is nothing the user typed (spec 178 §1);
         // after Add and another, neither is what stayed from the child just added (§3).
         const typed = ['rel-firstname', 'rel-lastname', 'rel-birthdate', 'rel-birthplace', 'rel-deathdate', 'rel-deathplace',
@@ -1249,7 +1271,8 @@ export const relationModalMethods = uiModule({
             () => this.saveRelation(), () => this.closeRelationModal(), saveLabel);
     },
 
-    closeRelationModal(): void {
+    /** `reveal: false`: the one added last is not shown (its own window opens instead). */
+    closeRelationModal(opts?: { reveal?: boolean }): void {
         document.getElementById('relation-modal')?.classList.remove('active');
         // Children / siblings added with Add and another: the dialog under this one shows them (spec 178 §3).
         const addedMore = addMore.added.length > 0;
@@ -1261,6 +1284,7 @@ export const relationModalMethods = uiModule({
         twinSaved = null;
         this.linkMode = false;  // Reset link mode when closing
         this.relationContext = null;
+        this.resetRelationPhoto();
         // Clean up picker
         if (this.relationPicker) {
             this.relationPicker.destroy();
@@ -1282,7 +1306,7 @@ export const relationModalMethods = uiModule({
                 if (addedMore && parentDialog === 'relationships-modal' && this.relationshipsPanelPersonId) this.refreshRelationshipsPanel();
             }
         }
-        if (lastAdded) void this.revealNewPerson(lastAdded, anchorId, { render: false });
+        if (lastAdded && opts?.reveal !== false) void this.revealNewPerson(lastAdded, anchorId, { render: false });
     },
 
     /**

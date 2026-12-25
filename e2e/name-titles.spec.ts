@@ -40,7 +40,7 @@ test('titles are entered in the person dialog and shown on the card, the setting
     await openApp(page);
     await addTitles(page);
     const modal = personModal(page);
-    await modal.getByRole('button', { name: 'Save' }).click();
+    await modal.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(modal).toBeHidden();
 
     expect(await page.evaluate(() => {
@@ -79,10 +79,10 @@ test('a title cleared in the dialog is gone from the card and the data', async (
     await openApp(page);
     await addTitles(page);
     const modal = personModal(page);
-    await modal.getByRole('button', { name: 'Save' }).click();
+    await modal.getByRole('button', { name: 'Save', exact: true }).click();
     await cardAction(page, 'Jan', 'edit');
     await modal.locator('#input-title-before').fill('');
-    await modal.getByRole('button', { name: 'Save' }).click();
+    await modal.getByRole('button', { name: 'Save', exact: true }).click();
     await expectCardName(page, 'Jan', 'Jan', 'Novák ml.');
     expect(await page.evaluate(() => window.Strom.DataManager.getAllPersons()[0].titleBefore)).toBeUndefined();
 });
@@ -109,7 +109,7 @@ test.describe('on a 360 px phone', () => {
         await modal.locator('#input-firstname').fill('Marie');
         await modal.locator('#input-lastname').fill('Svobodová');
         await modal.locator('#input-title-before').fill('MUDr.');
-        await modal.getByRole('button', { name: 'Save' }).click();
+        await modal.getByRole('button', { name: 'Save', exact: true }).click();
         await expectCardName(page, 'Marie', 'MUDr. Marie', 'Svobodová');
     });
 });
@@ -127,7 +127,7 @@ test('the undo toast, the duplicate hint and the timeline name a person with the
     await modal.locator('#name-details .detail-more').click();
     await modal.locator('#input-title-before').fill('Ing.');
     await modal.locator('#input-title-after').fill('ml.');
-    await modal.getByRole('button', { name: 'Save' }).click();
+    await modal.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(modal).toBeHidden();
     await expect(page.locator('.undo-toast .undo-toast-msg').last()).toHaveText('adding Ing. Jan Novák ml.');
 
@@ -151,7 +151,7 @@ test('a research conflict about a title is named in words and marks the title\'s
     await openApp(page);
     await addTitles(page);
     const modal = personModal(page);
-    await modal.getByRole('button', { name: 'Save' }).click();
+    await modal.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(modal).toBeHidden();
     // What Strom Research writes (_STROM_CONFLICT, TYPE NPFX / NSFX), already read onto the person.
     await page.evaluate(() => {

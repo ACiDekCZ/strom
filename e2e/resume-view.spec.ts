@@ -107,7 +107,7 @@ async function setDefaultsInDialog(page: Page, name: string, person: 'first' | '
     await expect(modal.locator('#default-view-family')).toBeChecked();
     await modal.locator(person === 'last' ? '#default-person-last' : '#default-person-first').check();
     await modal.locator(view === 'last' ? '#default-view-last' : '#default-view-family').check();
-    await modal.getByRole('button', { name: 'Save' }).click();
+    await modal.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(modal).not.toHaveClass(/active/);
 }
 

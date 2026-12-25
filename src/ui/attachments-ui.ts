@@ -153,7 +153,8 @@ export const attachmentsMethods = uiModule({
 
         if (attachments.length === 0) {
             // Compact empty state: the "Add attachment" button sits right below.
-            container.innerHTML = emptyStateHtml({
+            // Right after "Save and continue" there is nothing to say yet: only the button (spec 200 §3).
+            container.innerHTML = this.continuedNew?.id === this.currentId ? '' : emptyStateHtml({
                 title: strings.emptyStates.attachmentsTitle,
                 text: strings.emptyStates.attachmentsText,
                 className: 'attachments-empty',
