@@ -12,7 +12,7 @@
  * every picture's data, and those hashes go with data for the rest of the page.
  */
 
-import { MEDIA_KNOWN_FEATURE, MEDIA_KNOWN_MAX, parseMediaKnown } from './batch.js';
+import { MEDIA_KNOWN_FEATURE, MEDIA_KNOWN_MAX, parseMediaKnown } from './media-known.js';
 import { base64ToBytes } from './base64.js';
 import { normalizeSha256, sha256Bytes } from './sha256.js';
 import { treeMedia } from './media.js';

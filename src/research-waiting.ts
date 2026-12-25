@@ -6,6 +6,7 @@
  * older research (no `waiting.groups`) has no phases, sections or groups.
  */
 
+import { GROUP_TITLE_LINES, GROUP_TITLE_LINE_CHARS } from './group-title.js';
 import {
     LiveBook, LiveBooks, LiveWaiting, LiveWaitingCounts, WAITING_OFF_LINE_FEATURE, WAITING_SECTIONS, WaitingGroup, WaitingInbox, WaitingLinkAction, WaitingRetry, WaitingSection, imageNumber, researchTaskRef,
 } from './research-link.js';
@@ -1003,10 +1004,6 @@ export function waitingGroupMissing(items: readonly LiveWaiting[]): number | nul
     return sum > 0 ? sum : null;
 }
 
-/** About how many characters of a group's title one line of a column holds (the guessed height only). */
-export const GROUP_TITLE_LINE_CHARS = 70;
-/** The lines a group's title takes at most before "…" and "more" (spec 105 U4 §1; a phone and the panel 4). */
-export const GROUP_TITLE_LINES = 3;
 
 /**
  * How many lines a group's band adds to the guessed height of Awaiting

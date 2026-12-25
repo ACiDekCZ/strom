@@ -8,6 +8,9 @@
 
 import type { LiveChange, LiveLogEntry } from './research-link.js';
 import { MATERIAL_SAVE_REGIONS_FEATURE, MATERIAL_SORT_WHAT_FEATURE, type SortWhat } from './materials.js';
+import { MEDIA_KNOWN_MAX } from './media-known.js';
+
+export { MEDIA_KNOWN_FEATURE, MEDIA_KNOWN_MAX, parseMediaKnown, type MediaKnownState } from './media-known.js';
 
 /** Why a file is left out of a batch. */
 export type BatchSkip = 'system' | 'secret' | 'program' | 'archive' | 'tooBig' | 'ged' | 'heic';
@@ -242,10 +245,6 @@ export function batchAfterFields(after: BatchAfter | undefined, setting: BatchAf
 
 /** The bridge answers a batch's file with `Prefer: respond-async` at once (202) and writes the batch as it is closed. */
 export const MEDIA_QUEUED_FEATURE = 'media.queued';
-/** The bridge says what it has of many files at once (`POST <token>/media/known {shas}`). */
-export const MEDIA_KNOWN_FEATURE = 'media.known';
-/** At most this many hashes in one `POST /media/known` (the bridge refuses more with 413). */
-export const MEDIA_KNOWN_MAX = 5000;
 /** One ask of `media/known` covers at most this many files… */
 export const KNOWN_CHUNK_FILES = 200;
 /** …or this many bytes to hash first (so a pause or a cancel is never far away). */
@@ -290,9 +289,6 @@ export function batchSorting(feature: boolean, statusAuto: boolean | undefined, 
     return on ? 'auto' : 'manual';
 }
 
-/** What the research has of one file: the file (`has`), it waits in the bridge's queue (`queued`), or nothing (`none`). */
-export type MediaKnownState = 'has' | 'queued' | 'none';
-
 /**
  * The files the next ask of `media/known` covers: from `from` on, those not
  * asked yet and not a ZIP (a ZIP is opened by the research, never skipped),
@@ -308,33 +304,6 @@ export function batchKnownChunk(items: readonly { path: string; size: number }[]
         if (out.length > 0 && bytes + items[i].size > maxBytes) break;
         out.push(i);
         bytes += items[i].size;
-    }
-    return out;
-}
-
-/**
- * The answer of `POST /media/known` (untrusted): each asked hash with what
- * the research has of it. A hash it did not answer is left out (asked again
- * one by one); null for an answer that is not one. `ids` gets the record
- * (I…) of each hash the research has (a file from a house is attached to it).
- */
-export function parseMediaKnown(value: unknown, asked: readonly string[], ids?: Map<string, string>): Map<string, MediaKnownState> | null {
-    const r = value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
-    const known = r?.known && typeof r.known === 'object' && !Array.isArray(r.known) ? r.known as Record<string, unknown> : null;
-    if (!known) return null;
-    const out = new Map<string, MediaKnownState>();
-    for (const sha of asked) {
-        if (!Object.prototype.hasOwnProperty.call(known, sha)) continue;
-        const v = known[sha];
-        if (v === null) out.set(sha, 'none');
-        else if (v && typeof v === 'object' && !Array.isArray(v)) {
-            const rec = v as Record<string, unknown>;
-            if (rec.queued === true) out.set(sha, 'queued');
-            else if (typeof rec.id === 'string' && rec.id) {
-                out.set(sha, 'has');
-                if (ids && /^I\d{1,9}$/.test(rec.id)) ids.set(sha, rec.id);
-            }
-        }
     }
     return out;
 }

@@ -5,7 +5,7 @@
  * the kind chips and the search), each row keeping its place inside a group.
  */
 
-import { GROUP_TITLE_LINES, GROUP_TITLE_LINE_CHARS } from './research-waiting.js';
+import { GROUP_TITLE_LINES, GROUP_TITLE_LINE_CHARS } from './group-title.js';
 
 export type KnowsGroup = 'none' | 'line' | 'tree';
 

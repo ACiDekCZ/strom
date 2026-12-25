@@ -11,7 +11,8 @@
 import { strings, getCurrentLanguage } from '../strings.js';
 import { formatWaitingSince } from '../live-time.js';
 import { researchNow, type LiveWaiting } from '../research-link.js';
-import { ALL_WAITING_ORDERS, GROUP_TITLE_LINES, WaitingOrder, todoWaiting, waitingSince } from '../research-waiting.js';
+import { GROUP_TITLE_LINES } from '../group-title.js';
+import { ALL_WAITING_ORDERS, WaitingOrder, todoWaiting, waitingSince } from '../research-waiting.js';
 import { waitingSeen } from './live-section-prefs.js';
 
 /** The order chosen (missing: recommended). Kept on this device for every tree. */
