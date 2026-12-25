@@ -841,13 +841,14 @@ export class PersonPicker {
 
     /**
      * The view or the centre changed (spec 137 §2.5): an open list works out
-     * its sets and draws anew; a closed one only forgets them.
+     * its sets and draws anew, the row the arrows chose kept (nobody typed
+     * anything); a closed one only forgets them.
      */
     refreshScope(): void {
         if (!this.options.scope) return;
         if (!this.isOpen) { this.scopeSets = null; return; }
         this.computeScopeSets();
-        this.renderDropdown();
+        this.renderDropdown(true);
     }
 
     /** Nobody in the narrowed scope while the whole tree has matches. */
@@ -923,8 +924,8 @@ export class PersonPicker {
     /**
      * Render dropdown items
      */
-    private renderDropdown(): void {
-        if (this.options.fulltext) { this.renderFt(); return; }
+    private renderDropdown(keepChosen = false): void {
+        if (this.options.fulltext) { this.renderFt(keepChosen); return; }
         const query = this.input.value.trim();
         const data = this.searchData();
         const whole = filterAndSort(query, this.allPersons, data, !!this.options.searchDetails);
@@ -1309,13 +1310,16 @@ export class PersonPicker {
         this.ftRes?.set(ready ? query : '', ready ? ftOpts.research?.base() ?? null : null);
         st.sync = false;
         this.drawFt(false);
-        if (chosenKey) {
-            const at = this.optionRows().findIndex(r => this.rowKey(r) === chosenKey);
-            if (at >= 0) {
-                this.selectedIndex = at;
-                this.updateSelection();
-            }
-        }
+        this.chooseByKey(chosenKey);
+    }
+
+    /** The row chosen before the list was drawn again, chosen in the new one (none, or not there: nothing). */
+    private chooseByKey(key: string | null): void {
+        if (!key) return;
+        const at = this.optionRows().findIndex(r => this.rowKey(r) === key);
+        if (at < 0) return;
+        this.selectedIndex = at;
+        this.updateSelection();
     }
 
     /** What a row of the list is (a person, a house, a record found, the research's row), whatever its place. */
@@ -1400,7 +1404,8 @@ export class PersonPicker {
         const F = strings.search.ft;
         const chosen = getFtTypes();
         const scrollTop = keep ? this.list.scrollTop : 0;
-        const selected = keep ? this.selectedIndex : -1;
+        // Found again by what it is: rows of the research may come above it.
+        const chosenKey = keep ? this.rowKey(this.optionRows()[this.selectedIndex]) : null;
         this.ftHits.clear();
         this.selectedIndex = -1;
         this.displayedCount = BATCH_SIZE;
@@ -1531,10 +1536,7 @@ export class PersonPicker {
             const text = F.all(total);
             if (btn && btn.textContent !== text) btn.textContent = text;
         }
-        if (selected >= 0 && selected < this.optionRows().length) {
-            this.selectedIndex = selected;
-            this.updateSelection();
-        }
+        this.chooseByKey(chosenKey);
         this.announceFt(st, total);
         if (this.isOpen) this.positionDropdown();
     }

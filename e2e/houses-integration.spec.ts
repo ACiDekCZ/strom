@@ -579,6 +579,25 @@ test.describe('Houses: the Table, the lists, the Statistics and the search (§15
         await input.press('Enter');
         await onHousePage(page, 'Hvozdnice čp. 5');
     });
+
+    test('the centre of the tree changed under an open list: the row the arrows chose stays, Enter opens it', async ({ page }) => {
+        await seedVillages(page);
+        const input = page.locator('#toolbar-search-picker .person-picker-input');
+        const picker = page.locator('#toolbar-search-picker');
+        const chosen = picker.locator('[role="option"].selected');
+        await input.fill('hvozdnice');
+        await expect(picker.locator('.person-picker-house')).toHaveCount(3);
+        await expect(picker.locator('.person-picker-note', { hasText: 'Still searching' })).toHaveCount(0);
+        const row = picker.locator('[data-house="hvozdnice|5"]');
+        const at = await picker.locator('[role="option"]').evaluateAll(rows => rows.findIndex(r => (r as HTMLElement).dataset.house === 'hvozdnice|5'));
+        for (let i = 0; i <= at; i++) await input.press('ArrowDown');
+        // What the app says itself after a change of the centre; the list is drawn again 150 ms later.
+        await row.evaluate(el => { el.setAttribute('data-old', ''); window.dispatchEvent(new Event('strom:focus-changed')); });
+        await expect(picker.locator('[data-old]')).toHaveCount(0);
+        await expect(chosen).toHaveAttribute('data-house', 'hvozdnice|5');
+        await input.press('Enter');
+        await onHousePage(page, 'Hvozdnice čp. 5');
+    });
 });
 
 // ---------------------------------------------------------------------------------------------------------------
