@@ -76,20 +76,23 @@ test.describe('Lists of houses and files: a computer', () => {
         await expect(dialog(page).locator('.pl-name')).toHaveText('For the book');
     });
 
-    test('a new list: the row Kind, houses with a name only', async ({ page }) => {
+    test('a new list: the row Kind, houses with their tiles, materials with a name only', async ({ page }) => {
         await seed(page);
         await open(page);
         await dialog(page).locator('.pl-kinds button').nth(2).click();
         await dialog(page).locator('.pl-new').click();
         const d = page.locator('#person-list-new');
         await expect(d.locator('#pln-title')).toHaveText('New list of houses');
-        await expect(d.locator('.pln-opt')).toHaveCount(0);
+        // Houses have their own tiles, Empty chosen (spec 202).
+        await expect(d.locator('.pln-opt[data-opt="empty"]')).toHaveClass(/is-on/);
+        await expect(d.locator('.pln-opt[data-opt="iPic"]')).toBeVisible();
         await d.locator('[data-kind="people"]').click();
         await expect(d.locator('#pln-title')).toHaveText('New list of people');
         await expect(d.locator('.pln-opt').first()).toBeVisible();
         await page.keyboard.press('ArrowLeft');
         await expect(d.locator('[data-kind="media"]')).toBeFocused();
         await expect(d.locator('#pln-title')).toHaveText('New list of materials');
+        await expect(d.locator('.pln-opt')).toHaveCount(0);
         await expect(d.locator('[data-act="create"]')).toBeDisabled();
         await d.locator('#pln-name').fill('Letters');
         await page.keyboard.press('Enter');

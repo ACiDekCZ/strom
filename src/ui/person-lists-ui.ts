@@ -50,7 +50,7 @@ import {
 import type { PersonListAlertPreset } from '../types.js';
 import { isItemList, listKindOf, type ItemList, type ItemListKind } from '../list-kinds.js';
 import { ITEM_SORTS, itemListAlert, itemListSort } from '../item-lists.js';
-import { itemAlertOn, itemListDetailHtml, itemListMeta, itemRows, listNothingToShow, openListInMaterials, resetItemRows, type ItemRow } from './item-lists-ui.js';
+import { countShown, itemAlertOn, itemListDetailHtml, itemListMeta, itemRows, listNothingToShow, openListInMaterials, resetItemRows, type ItemRow } from './item-lists-ui.js';
 import { sayItemListRefused } from './item-list-add.js';
 import { MATERIALS_EVENT, primeMaterials } from '../materials.js';
 
@@ -585,7 +585,7 @@ export const personListsMethods = uiModule({
             const alert = alertOf(l);
             const on = !narrow && l.id === st.selId;
             const hot = st.menu?.kind === 'list' && st.menu.listId === l.id && st.menu.from === 'row';
-            const what = isItemList(l) ? `${t.items.kinds[l.kind]}, ${fmtNum(n)}${itemsByRule(l) ? `, ${kindWord('auto')}` : ''}` : `${kindWord(listKind(l))}, ${t.persons(n)}`;
+            const what = isItemList(l) ? `${t.items.kinds[l.kind]}, ${n ? fmtNum(n) : countShown(l, items ?? [])}${itemsByRule(l) ? `, ${kindWord('auto')}` : ''}` : `${kindWord(listKind(l))}, ${t.persons(n)}`;
             const aria = `${name}, ${what}${alert?.on ? `, ${t.alert.kindWord}` : ''}`;
             const sym = alert?.on ? alertSymbolHtml(alert.symbol) : '';
             const dots = ro ? '' : `<button type="button" class="pl-dots${hot ? ' is-open' : ''}" data-act="menu-row" data-key="dots-${esc(l.id)}" tabindex="-1" aria-label="${esc(t.actions)}" aria-haspopup="menu" aria-expanded="${hot}">${DOTS}</button>`;
@@ -1318,13 +1318,12 @@ export const personListsMethods = uiModule({
         if (list && users.length) {
             const t = strings.lists;
             const shown = users.slice(0, 3).map(l => listDisplayName(l)).join(', ');
-            const n = listPersonIds(DataManager.getLineageIndex(), list).length;
             st.menu = null;
-            const items = isItemList(list);
             const more = Math.max(0, users.length - 3);
+            const keeps = isItemList(list) ? t.items.deleteKeeps[list.kind] : t.deletePeople(t.persons(listPersonIds(DataManager.getLineageIndex(), list).length));
             // "Another list" is the condition of a list of the same kind only.
             const used = listKindOf(list) === 'people' && users.every(l => listKindOf(l) === 'people') ? t.deleteUsedBy(shown, more) : t.items.usedBy(shown, more);
-            void this.showConfirm(`${items ? t.items.deleteKeeps[list.kind] : t.deletePeople(t.persons(n))}\n\n${used}`,
+            void this.showConfirm(`${keeps}\n\n${used}`,
                 t.deleteTitle(listDisplayName(list)), { confirmLabel: t.menu.delete, variant: 'danger', note: { text: t.deleteUsedNote } })
                 .then(ok => {
                     if (ok && state === st) this.deletePersonListNow(listId);

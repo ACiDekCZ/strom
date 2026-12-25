@@ -154,7 +154,7 @@ function rowsOf(ui: UIClass, list: ItemList): ItemRow[] {
 const contentUnknown = (list: ItemList): boolean => !!list.custom?.auto && !itemRuleKnown(DataManager.getLineageIndex(), list.custom);
 
 /** "–" where neither what the rule gives nor any last content is known: never "0". */
-const countShown = (list: ItemList, rows: readonly ItemRow[]): number | '–' => (!rows.length && contentUnknown(list) ? '–' : rows.length);
+export const countShown = (list: ItemList, rows: readonly ItemRow[]): number | '–' => (!rows.length && contentUnknown(list) ? '–' : rows.length);
 
 /** "Houses · 3 · 1 missing", "Houses · 7 · automatic": the line under a list's name in the overview. */
 export function itemListMeta(list: ItemList, rows: readonly ItemRow[]): string {
