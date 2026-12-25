@@ -1434,7 +1434,6 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
     },
 
     slideshow: {
-        menu: 'Przelot przez drzewo (TV)',
         menuDesc: 'Automatyczny przelot przez drzewo – do pokazywania rodzinie',
         runsInFamily: 'Przelot działa w widoku Rodzina',
         hint: 'Spacja wstrzymuje · ← → przewijanie · Esc kończy',

@@ -121,7 +121,7 @@ test.describe('actions menu "Tree:" submenu', () => {
         await expect(family).toBeVisible();
         await expect(family).toHaveAttribute('role', 'menu');
         expect((await family.locator('[role="menuitem"]').allInnerTexts()).map(t => t.trim()))
-            .toEqual(['Give a family tree…', 'Family book', 'Family pages', 'Pages for the whole tree', 'Poster…', 'Slideshow (TV)']);
+            .toEqual(['Give a family tree…', 'Family book', 'Family pages', 'Pages for the whole tree', 'Poster…', 'Tree slideshow (TV)…']);
         // Opened by a click, then the other flyout: only one is open.
         await page.locator('#actions-family-row').click();
         await expect(page.locator('#actions-family-wrap')).toHaveClass(/submenu-open/);

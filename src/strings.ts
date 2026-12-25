@@ -9426,7 +9426,6 @@ const stringsEN = {
 
     // Cross-tree links
     slideshow: {
-        menu: 'Slideshow (TV)',
         menuDesc: 'A hands-off flight through the tree — for the family screen',
         runsInFamily: 'Slideshow runs in the Family view',
         hint: 'Space pauses · ← → move · Esc ends',
@@ -26563,7 +26562,6 @@ const stringsCZ: StringsType = {
 
     // Cross-tree links
     slideshow: {
-        menu: 'Průlet stromem (TV)',
         menuDesc: 'Automatický průlet rodokmenem — pro promítání rodině',
         runsInFamily: 'Průlet běží v pohledu Rodina',
         hint: 'Mezerník pozastaví · ← → posun · Esc konec',
@@ -43337,7 +43335,6 @@ const stringsDE: StringsType = {
 
     // Cross-tree links
     slideshow: {
-        menu: 'Diashow (TV-Modus)',
         menuDesc: 'Ein automatischer Flug durch den Stammbaum — für den Familienbildschirm',
         runsInFamily: 'Die Diashow läuft in der Familienansicht',
         hint: 'Leertaste pausiert · ← → blättern · Esc beendet',
@@ -43431,12 +43428,12 @@ const stringsDE: StringsType = {
             partnerChildren: (p: string, n: number, sex: 'f' | 'm' | 'u'): string | null => (sex === 'u' ? null
                 : `Mit ${p} hatte ${sex === 'f' ? 'sie' : 'er'} ${n} ${plural('de', n, 'Kind', 'Kinder')}.`),
             children: (n: number, sex: 'f' | 'm' | 'u') => (sex === 'u' ? `Kinder: ${n}.`
-                : `${sex === 'f' ? 'Sie' : 'Er'} hatte ${n} ${plural('de', n, 'Kind', 'Kinder')}.`),
+                : `Hatte ${n} ${plural('de', n, 'Kind', 'Kinder')}.`),
             lived: (n: number, sex: 'f' | 'm' | 'u', approx: boolean) => {
                 const a = approx ? 'etwa ' : '';
                 if (n === 0) return 'Im ersten Lebensjahr gestorben.';
                 if (sex === 'u') return `Alter beim Tod: ${a}${n} ${plural('de', n, 'Jahr', 'Jahre')}.`;
-                return `${sex === 'f' ? 'Sie' : 'Er'} wurde ${a}${n} ${plural('de', n, 'Jahr', 'Jahre')} alt.`;
+                return `Wurde ${a}${n} ${plural('de', n, 'Jahr', 'Jahre')} alt.`;
             },
         },
     },
