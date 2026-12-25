@@ -56,6 +56,7 @@ function fakeDialog(privacy: string) {
 function dialogUi() {
     return {
         ...encryptionUiMethods,
+        renderExportSourceImages: () => undefined,
         ...exportGedcomMethods,
         exportContentSizes: null,
         exportSourceImagesOption: () => undefined,

@@ -8,6 +8,7 @@ import { getUI } from './ui-ref.js';
 import { strings } from './strings.js';
 import { PersonId, TreeId, StromData, EmbeddedDataEnvelope, EmbeddedReliability, TreeNameDisplay, SharePhotos } from './types.js';
 import { shareContent, shrinkMediaForShare } from './share-photos.js';
+import { applyOutputImages } from './output-research-images.js';
 import { generateExportId } from './ids.js';
 import { APP_VERSION } from './version.js';
 import { encrypt, EncryptedData } from './crypto.js';
@@ -336,6 +337,8 @@ class AppExporterClass {
             let data = protectForOutput(rawData, privacyMode, share?.shared ? 'share' : 'html',
                 share?.keepFull?.length ? { keepFull: new Set(share.keepFull) } : {});
             data = applyContentOptions(data, shareContent(content, share?.photos));
+            // Who gets the file has no research: no mark of an image held in it (B094).
+            if (share?.shared) applyOutputImages(data);
             // A saved file carries no lists of houses and files (spec 191 P3); a backup (JSON) does.
             dropItemLists(data);
             if (share?.privatePictures === false) applyPrivatePictures(data, false);
@@ -519,6 +522,7 @@ class AppExporterClass {
             // the pooled images stay references until the file is written.
             let filteredData = protectForOutput(focusedData, privacyMode, share?.shared ? 'share' : 'html', share?.whole ? { whole: share.whole } : {});
             filteredData = applyContentOptions(filteredData, shareContent(content, share?.photos));
+            if (share?.shared) applyOutputImages(filteredData);
             dropItemLists(filteredData);
             if (share?.privatePictures === false) applyPrivatePictures(filteredData, false);
             if (share?.photos) filteredData = await shrinkMediaForShare(filteredData, share.photos);

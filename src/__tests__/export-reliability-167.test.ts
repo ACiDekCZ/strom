@@ -30,7 +30,7 @@ function fakeDialog() {
 
 function dialogUi() {
     // Source images are not offered here (a tree without images from its research).
-    return { ...encryptionUiMethods, ...exportGedcomMethods, exportContentSizes: null, exportSourceImagesOption: () => undefined } as unknown as typeof encryptionUiMethods;
+    return { ...encryptionUiMethods, renderExportSourceImages: () => undefined, ...exportGedcomMethods, exportContentSizes: null, exportSourceImagesOption: () => undefined } as unknown as typeof encryptionUiMethods;
 }
 
 describe('export dialog: fact reliability (spec 167 §4)', () => {

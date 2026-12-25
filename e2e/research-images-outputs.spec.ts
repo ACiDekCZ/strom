@@ -307,3 +307,17 @@ test.describe("the person's page", () => {
         expect(ex.asks).not.toContain('S0002/C0003');
     });
 });
+
+test('Share: the file carries neither the images of the research nor a mark of them', async ({ page }) => {
+    const { ex } = await start(page);
+    const [download] = await Promise.all([page.waitForEvent('download'), page.evaluate(() => {
+        const S = window.Strom;
+        return S.AppExporter.exportApp(S.TreeManager.getActiveTreeId(), null, 'full', false, { shared: true });
+    })]);
+    const file = await download.path();
+    const embedded = readFileSync(file!, 'utf-8').match(/window\.STROM_EMBEDDED_DATA = (\{.*?\});?<\/script>/s)![1];
+    expect(embedded).toContain('S0001');
+    expect(embedded).not.toMatch(/"imageHeld"|"heldClips"/);
+    expect(has(embedded)).toEqual([]);
+    expect(ex.asks).toEqual([]);
+});

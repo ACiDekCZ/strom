@@ -45,6 +45,7 @@ import { sameImageSync, sameWithImages } from './image-equal.js';
 import { PERSON_FIELDS, changedSinceShare, fieldText, resolveShareField, treeBacks } from './merge/plan-rules.js';
 import { mergeNoteText } from './merge/notes.js';
 import { isShrunkCopy } from './photo.js';
+import { withOutputImages } from './output-research-images.js';
 import type { HeldBackEntry } from './types.js';
 import { getCurrentLanguage, strings } from './strings.js';
 
@@ -159,9 +160,10 @@ function stableStringify(value: unknown): string {
 /**
  * Keys a record holds for this tree alone, never a change to share: the time
  * of a person's last change (spec 136 D4) is written by every edit here and
- * there, each tree its own.
+ * there, each tree its own; a source's marks of images held in the research
+ * (B094) mean nothing in a tree without it.
  */
-const LOCAL_KEYS = new Set(['changedAt']);
+const LOCAL_KEYS = new Set(['changedAt', 'imageHeld', 'heldClips']);
 
 /** A record without its LOCAL_KEYS (the same object when it has none). */
 function withoutLocalKeys<T>(obj: T): T {
@@ -304,7 +306,7 @@ export function buildChangePacket(base: StromData, current: StromData, meta: Cha
         ...(meta.baseSharedAt ? { baseSharedAt: meta.baseSharedAt } : {}),
         persons: diffCollection(base.persons as Record<string, Person>, current.persons as Record<string, Person>),
         partnerships: diffCollection(base.partnerships as Record<string, Partnership>, current.partnerships as Record<string, Partnership>),
-        sources: diffCollection(base.sources ?? {}, current.sources ?? {}),
+        sources: diffCollection(withOutputImages(base).sources ?? {}, withOutputImages(current).sources ?? {}),
         ...(hasMedia ? { media } : {}),
         ...(hasRegistryChanges ? { places, surnameVariants } : {}),
         ...(emptyChanges(houses) ? {} : { houses }),
