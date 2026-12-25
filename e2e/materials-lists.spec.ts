@@ -179,6 +179,24 @@ test.describe('Lists of files in Materials', () => {
         await expect(listChip(page)).toHaveCount(0);
     });
 
+    test('Open in Materials of the window Lists: the files of the list in its order, also from over the Materials window', async ({ page }) => {
+        await tree(page);
+        const id = await listId(page);
+        const open = (o: object) => page.evaluate((o) => (window.Strom.UI as unknown as { showPersonLists(o: unknown): void }).showPersonLists(o), o);
+        await open({ kind: 'media', listId: id });
+        await page.locator('.pl-overlay').getByRole('button', { name: 'Open in Materials' }).click();
+        await expect(page.locator('.pl-overlay')).toHaveCount(0);
+        expect(await names(page)).toEqual(['Foto drei', 'Foto ein', 'Foto fuenf']);
+        await win(page).locator('[data-mw="clear-list"]').click();
+        await expect(tiles(page)).toHaveCount(5);
+        await open({ kind: 'media', listId: id });
+        await page.locator('.pl-overlay').getByRole('button', { name: 'Open in Materials' }).click();
+        await expect(win(page)).toHaveCount(1);
+        await expect(tiles(page)).toHaveCount(3);
+        await page.keyboard.press('Escape');
+        await expect(win(page)).toHaveCount(0);
+    });
+
     test('a file’s ⋯ on the person card: Add to list… by the button', async ({ page }) => {
         await tree(page);
         await page.evaluate(() => {

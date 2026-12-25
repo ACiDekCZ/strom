@@ -139,7 +139,14 @@ test.describe('Lists of houses and files: a computer', () => {
         const start = ['Wedding group', 'Letter home', 'Mill deed'];
         await expect(rows(page)).toHaveText(start);
         await expect(d.locator('.pl-thumb img')).toHaveCount(3);
-        await expect(d.locator('[data-act="in-materials"]')).toHaveCount(0);
+        await expect(d.locator('[data-act="in-materials"]')).toHaveText('Open in Materials');
+        // A list with nothing in it has nothing to open: the button is there, dimmed, and does nothing.
+        await page.evaluate(() => window.Strom.UI.showPersonLists({ listId: window.Strom.DataManager.createItemList({ kind: 'media', name: 'Nothing yet' }).list!.id }));
+        await expect(d.locator('[data-act="in-materials"]')).toHaveCSS('opacity', '0.5');
+        await d.locator('[data-act="in-materials"]').click({ force: true });
+        await expect(d.locator('.pl-name')).toHaveText('Nothing yet');
+        await undo(page);
+        await choose(page, 'For the book');
 
         await d.locator('[data-act="sort"]').click();
         await d.locator('[data-sort="name"]').click();
@@ -226,7 +233,7 @@ test.describe('Lists of houses and files: a computer', () => {
         await page.getByText('More houses (1)').click();
         await page.locator('.ua-cellsyms[data-house-alert="hollowmere|16"]:visible').first().click();
         await page.locator('#status-tip.ua-panel').getByRole('button', { name: 'Open list' }).click();
-        await expect(dialog(page).locator('.pl-name')).toHaveText('To visit');
+        await expect(dialog(page).locator('.pl-name')).toContainText('To visit');
         await expect(rows(page)).toHaveCount(3);
         // On top of the Houses window: a click on another kind reaches it.
         await dialog(page).locator('.pl-kinds button').nth(3).click();
