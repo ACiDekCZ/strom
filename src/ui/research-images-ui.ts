@@ -893,6 +893,7 @@ export const researchImagesMethods = uiModule({
         const progress = document.getElementById('export-images-progress');
         if (progress) { progress.hidden = true; progress.innerHTML = ''; }
         if (attachLabel) attachLabel.textContent = strings.privacy.contentAttachments;
+        this.setExportImagesFoldNote('');
         if (!fieldset) return;
         fieldset.hidden = true;
         fieldset.innerHTML = '';
@@ -968,6 +969,7 @@ export const researchImagesMethods = uiModule({
                 <input type="radio" name="export-source-images" value="${value}"${choice === value ? ' checked' : ''}${disabled ? ' disabled' : ''}>
                 <span class="content-radio-text"><span class="content-radio-title">${esc(title)}</span>${sub ? `<span class="content-radio-sub">${esc(sub)}</span>` : ''}</span>
             </label>`;
+        this.setExportImagesFoldNote(note);
         fieldset.innerHTML = `<legend>${esc(x.legend)}</legend>`
             + radio('none', x.none, '')
             + radio('app', x.app, x.appSub(inApp.images, size(inApp.bytes)))
@@ -981,6 +983,14 @@ export const researchImagesMethods = uiModule({
                 this.onExportContentChange();
             });
         });
+    },
+
+    /** The same sentence of what stays out under the folded content (a phone). */
+    setExportImagesFoldNote(note: string): void {
+        const el = document.getElementById('export-images-fold-note');
+        if (!el) return;
+        el.textContent = note;
+        el.hidden = !note;
     },
 
     /** The images of the export's sources the app has, and their size. */

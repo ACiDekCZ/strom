@@ -230,6 +230,18 @@ test.describe('source images from the research', () => {
         const pwd = await openExport(page);
         await expect(pwd.locator('#export-source-images input[value="app"]')).toBeChecked();
         await expect(pwd.locator('.export-images-note')).toHaveText('The research is not running: 2 source images are missing from the output.');
+        // A phone folds the content: the sentence stays in sight, once.
+        const fold = pwd.locator('#export-images-fold-note');
+        await expect(fold).toBeHidden();
+        const size = page.viewportSize()!;
+        await page.setViewportSize({ width: 390, height: 844 });
+        await expect(pwd.locator('.export-images-note')).toBeHidden();
+        await expect(fold).toHaveText('The research is not running: 2 source images are missing from the output.');
+        await expect(fold).toBeVisible();
+        await pwd.locator('#export-content-edit').click();
+        await expect(fold).toBeHidden();
+        await expect(pwd.locator('.export-images-note')).toBeVisible();
+        await page.setViewportSize(size);
         const out = await savedSources(page, pwd);
         expect(clips(out.S0002)).toEqual(['C0003']);
         expect(clips(out.S0001)).toEqual([]);

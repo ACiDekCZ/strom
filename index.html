@@ -39489,7 +39489,7 @@
             .content-source-images:disabled .content-radio.sel-opt:not(.is-selected):hover { background: transparent; border-color: var(--divider); }
         }
         /* Content: one summary line on phones until "Edit" expands it. */
-        .export-content-summary { display: none; }
+        .export-content-summary, .export-images-fold-note { display: none; }
         @media (max-width: 640px) {
             #export-content-section:not(.is-expanded) .export-content-summary {
                 display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px;
@@ -39498,6 +39498,8 @@
             #export-content-section:not(.is-expanded) .content-checks,
             #export-content-section:not(.is-expanded) .content-header { display: none; }
             #export-content-section .export-content-summary .link-button { padding: 10px 0; }
+            /* The images missing from the file are said while the content is folded too. */
+            #export-content-section:not(.is-expanded) .export-images-fold-note:not([hidden]) { display: block; margin: 0; font-size: 13px; color: var(--text-muted); }
         }
         /* GEDCOM export (spec 066 §4, §5): what the file is for, the "Back to {prog}"
            summary in place of privacy and content, the sources warning in the footer. */
@@ -47554,6 +47556,7 @@
                     <span><span data-i18n="privacy.contentLabel">Content</span>: <strong id="export-content-summary-value"></strong></span>
                     <button type="button" class="link-button" id="export-content-edit" aria-expanded="false" aria-controls="export-content-presets" onclick="window.Strom.UI.expandExportContent()" data-i18n="encryption.contentEdit">Edit</button>
                 </div>
+                <p class="export-images-fold-note" id="export-images-fold-note" hidden></p>
                 <div class="content-presets" id="export-content-presets">
                     <button type="button" class="content-preset sel-opt" data-sel-form="chip" data-preset="complete" onclick="window.Strom.UI.applyExportPreset('complete')" data-i18n="privacy.presetComplete">Complete archive</button>
                     <button type="button" class="content-preset sel-opt" data-sel-form="chip" data-preset="small" onclick="window.Strom.UI.applyExportPreset('small')" data-i18n="privacy.presetSmall">Small file to send</button>
