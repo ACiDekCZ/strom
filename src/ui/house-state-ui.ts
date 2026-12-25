@@ -208,7 +208,7 @@ export function houseTownStatesText(rows: readonly HouseStateOf[], lang: Languag
 /** The research's list as last read, per bridge (`base`). */
 interface ReadHouses { base: string; rev: string; rows: HouseListRow[]; byKey: Map<string, HouseListRow> }
 let list: ReadHouses | null = null;
-let loading: string | null = null;
+let loading: { base: string; done: Promise<void> } | null = null;
 let listening = false;
 
 /** What the list read says of the tree's houses, for the rules of lists (spec 202); `key` is a new one only when a house gained or lost its story or history. */
@@ -259,23 +259,26 @@ export const houseStateMethods = uiModule({
         if (b && list?.base !== b.base) void this.loadHouseStates();
     },
 
+    /** Read the list; one on its way from this bridge is waited for, not asked for again. */
     async loadHouseStates(rev?: string): Promise<void> {
         const b = this.houseResearchBridge();
-        if (!b || loading === b.base) return;
-        loading = b.base;
-        try {
-            const r = await fetchHouses(b.base, rev ? { rev } : {});
-            if (!r.ok) return;
-            const changed = list?.base !== b.base || list.rev !== r.rev;
-            list = { base: b.base, rev: r.rev, rows: r.houses, byKey: houseRowIndex(r.houses) };
-            // What was said under a key an older research gave moves to the house's key (research 1219).
-            if (changed) this.moveOldHouseKeys(r.houses);
-            if (changed) this.houseStatesChanged();
-            // The houses' automatic portraits from the research's stored pictures (spec 145 T14 §3).
-            this.queueAutoPortraits();
-        } finally {
-            loading = null;
-        }
+        if (!b) return;
+        if (loading?.base === b.base) return loading.done;
+        const mine = { base: b.base, done: this.readHouseStates(b.base, rev) };
+        loading = mine;
+        try { await mine.done; } finally { if (loading === mine) loading = null; }
+    },
+
+    async readHouseStates(base: string, rev?: string): Promise<void> {
+        const r = await fetchHouses(base, rev ? { rev } : {});
+        if (!r.ok) return;
+        const changed = list?.base !== base || list.rev !== r.rev;
+        list = { base, rev: r.rev, rows: r.houses, byKey: houseRowIndex(r.houses) };
+        // What was said under a key an older research gave moves to the house's key (research 1219).
+        if (changed) this.moveOldHouseKeys(r.houses);
+        if (changed) this.houseStatesChanged();
+        // The houses' automatic portraits from the research's stored pictures (spec 145 T14 §3).
+        this.queueAutoPortraits();
     },
 
     /**

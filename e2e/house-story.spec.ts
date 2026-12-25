@@ -163,6 +163,46 @@ test.describe('The story of a house on its page', () => {
         await expect(page.locator('.sst-slide:not(.is-out) .sst-house-stop')).toContainText('Stavení postavil roku 1830');
     });
 
+    test('the slideshow started while the research\'s list of houses is on its way has the story', async ({ page }) => {
+        await setup(page, { story: FINAL });
+        let give = (): void => {};
+        const gate = new Promise<void>(r => { give = r; });
+        let lists = 0;
+        await page.route(u => `${u.origin}${u.pathname}` === `${BRIDGE}/houses`, async route => { lists++; await gate; await route.fallback(); });
+        await page.evaluate(() => { void window.Strom.UI.loadHouseStates(); });
+        await expect.poll(() => lists).toBe(1);
+        const read = page.waitForResponse(r => r.url().startsWith(`${BRIDGE}/houses/`));
+        await showHouse(page);
+        // The show runs meanwhile.
+        await expect(page.locator('body.slideshow-mode')).toHaveCount(1);
+        give();
+        await (await read).finished();
+        await page.keyboard.press('ArrowRight');
+        await expect(page.locator('.sst-slide:not(.is-out) .sst-house-stop')).toContainText('Stavení postavil roku 1830');
+        expect(lists).toBe(1);
+    });
+
+    test('a research the app reaches only while the slideshow runs gives the story too', async ({ page }) => {
+        await setup(page, { story: FINAL });
+        await page.evaluate(() => {
+            const ui = window.Strom.UI as unknown as { houseResearchBridge: () => unknown; __reach: () => void };
+            const real = ui.houseResearchBridge;
+            ui.houseResearchBridge = () => null;
+            ui.__reach = () => { ui.houseResearchBridge = real; };
+        });
+        await showHouse(page);
+        await page.keyboard.press('ArrowRight');
+        const stop = page.locator('.sst-slide:not(.is-out) .sst-house-stop');
+        await expect(stop).toContainText('16');
+        await expect(stop).not.toContainText('Stavení postavil');
+        await page.evaluate(() => (window.Strom.UI as unknown as { __reach: () => void }).__reach());
+        const read = page.waitForResponse(r => r.url().startsWith(`${BRIDGE}/houses/`));
+        await page.keyboard.press('ArrowLeft');
+        await (await read).finished();
+        await page.keyboard.press('ArrowRight');
+        await expect(stop).toContainText('Stavení postavil roku 1830');
+    });
+
     test('a research that does not answer never holds the slideshow', async ({ page }) => {
         await setup(page, { story: FINAL });
         let asked = 0;

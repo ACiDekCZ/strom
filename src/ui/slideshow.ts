@@ -76,6 +76,8 @@ let failed = new Set<string>();
 let pictures: SlideshowPictures | null = null;
 /** The current photo is not on the stage yet: the one before it stands. */
 let awaited = false;
+/** The bridge the houses' stories of this show are read from (null: none yet). */
+let storiesFrom: string | null = null;
 /** The photo on the stage; its faces are told by identity. */
 let onStage: PhotoStop | null = null;
 /** The words of the card standing before the current photo; null = no card stands. */
@@ -206,8 +208,7 @@ export const slideshowMethods = uiModule({
         this.closeMobileMenu?.();
         this.slideshowRun = show;
         stops = null;
-        // The stories of the houses come from the research: read ahead of the stops, the show never waits for them.
-        if (houses) void this.readHousesAhead(show.items.map(i => i.id), () => this.slideshowRun === show);
+        storiesFrom = null;
         this.slideshowIndex = show.prefs.intro ? -1 : 0;
         this.slideshowPaused = false;
         this.slideshowActive = true;
@@ -327,6 +328,17 @@ export const slideshowMethods = uiModule({
         return stops;
     },
 
+    /** Read the houses' stories ahead, once per bridge: one the app reaches only while the show runs is asked at the next stop. */
+    readSlideshowStories(): void {
+        const run = this.slideshowRun, base = this.houseResearchBridge()?.base;
+        if (!run || !base || base === storiesFrom) return;
+        storiesFrom = base;
+        // From the stop on the screen: what comes next is needed first.
+        const rest = run.items.slice(Math.max(0, this.slideshowIndex));
+        const ids = new Set([...rest, ...run.items].map(i => i.id));
+        void this.readHousesAhead([...ids], () => this.slideshowRun === run).catch(() => { /* the stops go without them */ });
+    },
+
     /** What a stop says, read from the tree as it is now; null = the item is gone meanwhile. */
     slideshowStopOf(item: SlideshowItem): SlideshowStop | null {
         const run = this.slideshowRun, stops = this.slideshowContext();
@@ -343,6 +355,8 @@ export const slideshowMethods = uiModule({
         this.clearSlideshowTimer();
         portraitTimers.forEach(clearTimeout);
         portraitTimers = [];
+        // The stories of the houses come from the research: read ahead of the stops, the show never waits for them.
+        if (run.source.kind === 'houses') this.readSlideshowStories();
         const at = this.slideshowIndex;
         const photos = run.source.kind === 'photos', persons = run.source.kind === 'persons';
         flight = 0;
