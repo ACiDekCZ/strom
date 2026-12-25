@@ -93,6 +93,8 @@ export const photoWhoMethods = uiModule({
         const decided = new Map<string, Map<string, WhoDecision>>();
         const written = new Map<string, Map<string, WhoDecision>>();
         const inFlight = new Set<string>();
+        /** People (P…) a photo of the research was assigned to by the names written here: they go off it with their name. */
+        const assigned = new Map<string, Set<string>>();
         /** Photos whose write was refused: their names do not count until it goes through. */
         const refused = new Set<string>();
         const of = (m: Map<string, Map<string, WhoDecision>>, id: string): Map<string, WhoDecision> => m.get(id) ?? m.set(id, new Map()).get(id)!;
@@ -167,7 +169,14 @@ export const photoWhoMethods = uiModule({
                 void this.writePhotoRegions(item, before, after, {
                     ...(toast ? { undoToast: toast } : {}),
                     // Also after Try again of a refused write, and after its Undo.
-                    answer: () => { written.set(fileId, now); refused.delete(fileId); refreshCount(); },
+                    answer: (a) => {
+                        written.set(fileId, now);
+                        refused.delete(fileId);
+                        assigned.set(fileId, new Set([...(assigned.get(fileId) ?? []), ...a.assigned]));
+                        refreshCount();
+                    },
+                    // Asked when it is written: an earlier write of the same photo may still be on its way.
+                    unassign: () => [...(assigned.get(fileId) ?? [])],
                 }).then(settled, () => settled(false));
                 return;
             }

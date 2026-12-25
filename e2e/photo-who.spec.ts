@@ -144,11 +144,14 @@ test.describe('Who is in the photos', () => {
         await page.keyboard.type('Jan');
         await page.keyboard.press('Enter');
         await expect.poll(() => personsOf(material.files[1])).toEqual({ r1: 'P0003' });
+        expect(material.files[1].persons).toEqual(['P0003']);
         await page.keyboard.press('ArrowLeft');
         await expect(count(page)).toHaveText('Head 1 of 1 · photo 1 of 3');
         await expect(who(page).locator('.who-named')).toHaveText('0 named');
         await page.keyboard.press('ArrowRight');
         await expect.poll(() => personsOf(material.files[1])).toEqual({ r1: null });
+        // The naming put them at the photo: they go with it.
+        await expect.poll(() => material.files[1].persons).toEqual([]);
         // Both people of the second photo, one write, one Undo.
         await page.keyboard.press('1');
         await page.keyboard.press('1');
@@ -158,6 +161,39 @@ test.describe('Who is in the photos', () => {
         await toast.getByRole('button', { name: 'Undo' }).click();
         await expect.poll(() => personsOf(material.files[0])).toEqual({ ra: null, rb: null });
         await expect(who(page).locator('.who-named')).toHaveText('0 named');
+        // They were at the photo before: they stay.
+        expect(material.files[0].persons).toEqual(['P0001', 'P0002']);
+        expect(material.assigns).toHaveLength(1);
+    });
+
+    test('Undo of a name: the person goes off the photo only when the naming put them there and no other frame names them', async ({ page }) => {
+        const { material } = await setup(page);
+        const write = (n: string, frames: Record<string, string>) => page.evaluate(async ({ n, frames }) => {
+            type Region = { id: string; personId?: string };
+            type Item = { file: { id: string } };
+            const ui = window.Strom.UI as unknown as {
+                materialsContext(): { treeId: string }; materialSortItemMap(t: string): Map<string, Item>; materialPhotoRegions(i: Item, ctx: unknown): Region[];
+                writePhotoRegions(i: Item, before: Region[], after: Region[], o: unknown): Promise<boolean>;
+            };
+            const person = (ref: string) => (Object.values(window.Strom.DataManager.getData().persons) as { id: string; refn?: string }[]).find(p => p.refn === ref)!.id;
+            const item = ui.materialSortItemMap(ui.materialsContext().treeId).get(n)!;
+            const before = ui.materialPhotoRegions(item, ui.materialsContext());
+            return ui.writePhotoRegions(item, before, before.map(r => frames[r.id] ? { ...r, personId: person(frames[r.id]) } : r), { undoToast: { text: `Named ${n} ${Object.keys(frames).join()}` } });
+        }, { n, frames });
+        const undo = (n: string) => page.locator('.toast', { hasText: `Named ${n}` }).getByRole('button', { name: 'Undo' }).click();
+        expect(await write('I0003', { r1: 'P0003' })).toBe(true);
+        expect(material.files[2].persons).toEqual(['P0003']);
+        // The same person on a second frame: that naming added nobody, its Undo takes nobody off.
+        await write('I0003', { r2: 'P0003' });
+        await undo('I0003 r2');
+        await expect.poll(() => personsOf(material.files[2]).r2).toBeNull();
+        expect(material.files[2].persons).toEqual(['P0003']);
+        expect(material.assigns).toHaveLength(0);
+        await write('I0002', { r1: 'P0002' });
+        expect(material.files[1].persons).toEqual(['P0002']);
+        await undo('I0002 r1');
+        await expect.poll(() => material.files[1].persons).toEqual([]);
+        expect(personsOf(material.files[1])).toEqual({ r1: null });
     });
 
     test('the agent\'s name is only offered: confirmed frames stay without it until it is chosen', async ({ page }) => {

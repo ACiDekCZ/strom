@@ -30,7 +30,7 @@ import { PersonId, PhotoRegion } from '../types.js';
 import { strings } from '../strings.js';
 import {
     MaterialFile, MaterialItem, MaterialRegion, RegionsWriteAnswer, cachedMaterialList, materialErrorAction, materialFilesQueries, materialType,
-    mergeAssignIntoCache, saveMaterialRegions,
+    mergeAssignIntoCache, saveMaterialRegions, regionsAssigned, regionsUnassign,
 } from '../materials.js';
 import { regionsWriteBegins, regionsWriteDone, regionsWriteFailed, resetRegionsPendingForTests } from './photo-regions-pending.js';
 import {
@@ -724,6 +724,8 @@ export const photoRegionsEditMethods = uiModule({
             undoToast?: MutationToast | ((a: RegionsWriteAnswer) => MutationToast | null);
             /** The research's proposals as it had them before (an undo sends them back exactly). */
             originals?: readonly MaterialRegion[];
+            /** People (P…) an earlier write of these names put at the file: taken off it with the names, unless a frame still names them. */
+            unassign?: readonly string[] | (() => readonly string[]);
         } = {}): Promise<boolean> {
         const R = strings.materials.regions;
         const ctx = this.materialsContext();
@@ -785,14 +787,16 @@ export const photoRegionsEditMethods = uiModule({
                 if (token) regionsWriteDone(fileId, token);
                 refreshRegionMarking();
                 redrawViewerList();
-                opts.answer?.(res.value);
-                const said = deleteToast ?? (typeof opts.undoToast === 'function' ? opts.undoToast(res.value) : opts.undoToast);
+                const value: RegionsWriteAnswer = { ...res.value, assigned: regionsAssigned(res.value, file, beforeM, afterM) };
+                opts.answer?.(value);
+                await this.unassignWithNames(fileId, typeof opts.unassign === 'function' ? opts.unassign() : opts.unassign ?? []);
+                const said = deleteToast ?? (typeof opts.undoToast === 'function' ? opts.undoToast(value) : opts.undoToast);
                 if (said && !opts.undo) {
                     // The undo sends back the research's own proposals as they were (never made up anew).
                     const originals = [...was.filter(x => x.state === 'proposal'), ...(opts.originals ?? [])];
                     this.showToast(said.text, 6000, {
                         ...(said.note ? { note: said.note } : {}), kind: 'materials',
-                        action: { label: strings.undo.undo, run: () => void this.writePhotoRegions(item, after, before, { ...opts, undo: true, originals }) },
+                        action: { label: strings.undo.undo, run: () => void this.writePhotoRegions(item, after, before, { ...opts, undo: true, originals, unassign: value.assigned }) },
                     });
                 }
                 return true;
@@ -812,6 +816,20 @@ export const photoRegionsEditMethods = uiModule({
         const done = DataManager.setMediaRegions(att.id, target, toast ? { toast } : {});
         refreshRegionMarking();
         return done;
+    },
+
+    /**
+     * Names taken back from a photo of the research: the people their naming put at the file (`refs`) go off it
+     * too. Whoever a frame still names stays; so does whoever was at the file before (never in `refs`).
+     */
+    async unassignWithNames(fileId: string, refs: readonly string[]): Promise<void> {
+        const mc = this.materialsContext();
+        if (!refs.length || !mc?.base || !mc.caps.assign) return;
+        const file = cachedMaterialList(mc.treeId)?.files.find(f => f.id === fileId);
+        const remove = regionsUnassign(file, refs);
+        if (!remove.length) return;
+        const res = await this.writeAssign(mc, { files: [fileId], remove });
+        if (!res.ok) this.materialErrorToast(mc, res.error, () => void this.unassignWithNames(fileId, refs));
     },
 });
 

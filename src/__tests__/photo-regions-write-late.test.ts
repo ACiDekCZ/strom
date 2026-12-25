@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { regionsEditIn, regionsWriteStep, saveMaterialRegions, type MaterialRegion } from '../materials.js';
+import { regionsAssigned, regionsEditIn, regionsUnassign, regionsWriteStep, saveMaterialRegions, type MaterialRegion } from '../materials.js';
 import {
     regionWriteNote, regionsShown, regionsWriteBegins, regionsWriteDone, regionsWriteFailed, regionsWriteFailures, resetRegionsPendingForTests,
 } from '../ui/photo-regions-pending.js';
@@ -182,5 +182,27 @@ describe('the frame shown while its write goes on', () => {
         regionsWriteBegins('I0007', regionEditBetween(stored, picked));
         expect(regionsWriteFailures('I0007')).toEqual([]);
         expect(regionWriteNote('I0007', 'r1')).toEqual({ state: 'saving' });
+    });
+});
+
+describe('the people a naming put at the file go with its Undo (1225)', () => {
+    const answer = (over: Record<string, unknown> = {}) => ({ assigned: [] as string[], head: HEAD, files: [file({ persons: ['P0001', 'P0004'] })], ...over });
+
+    it('put there: as the research says; with no answer in time those newly named who were not at it', () => {
+        expect(regionsAssigned(answer({ assigned: ['P0004'] }), file(), before, after)).toEqual(['P0004']);
+        // Said by the research: nobody added (at the file before).
+        expect(regionsAssigned(answer(), file(), before, after)).toEqual([]);
+        expect(regionsAssigned(answer({ head: '' }), file(), before, after)).toEqual(['P0004']);
+        expect(regionsAssigned(answer({ head: '' }), file({ persons: ['P0001', 'P0004'] }), before, after)).toEqual([]);
+        // Someone else added meanwhile is not of this write.
+        expect(regionsAssigned(answer({ head: '', files: [file({ persons: ['P0001', 'P0009'] })] }), file(), before, after)).toEqual([]);
+        expect(regionsAssigned(answer({ head: '' }), undefined, before, after)).toEqual([]);
+    });
+
+    it('taken off: unless another frame names them, or they are not at the file any more', () => {
+        expect(regionsUnassign(file({ persons: ['P0001', 'P0004'], regions: [frame('r1')] }), ['P0004'])).toEqual(['P0004']);
+        expect(regionsUnassign(file({ persons: ['P0004'], regions: [frame('r1'), frame('r2', { personId: 'P0004' })] }), ['P0004'])).toEqual([]);
+        expect(regionsUnassign(file({ persons: ['P0001'] }), ['P0004'])).toEqual([]);
+        expect(regionsUnassign(undefined, ['P0004'])).toEqual([]);
     });
 });

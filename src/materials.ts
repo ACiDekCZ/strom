@@ -1989,6 +1989,29 @@ export function regionsWriteStep(o: {
     return { do: 'send', regions: rebaseRegions(o.before, o.after, o.now.regions), base: o.now.regionsVersion };
 }
 
+/**
+ * The people (P…) a write of frames put at the file: as the research says; for a write known only from the list
+ * asked after it (no answer came), those it newly named who were not at the file (`was`) before.
+ */
+export function regionsAssigned(a: Pick<RegionsWriteAnswer, 'assigned' | 'files' | 'head'>, was: Pick<MaterialFile, 'id' | 'persons' | 'sorted'> | undefined,
+    before: readonly MaterialRegion[], after: readonly MaterialRegion[]): string[] {
+    if (a.assigned.length || a.head || !was) return a.assigned;
+    const now = a.files.find(f => f.id === was.id);
+    if (!now) return [];
+    const had = new Map(before.map(r => [r.id, r.personId]));
+    const named = new Set(after.flatMap(r => r.state === 'confirmed' && r.personId && had.get(r.id) !== r.personId ? [r.personId] : []));
+    const old = new Set(directPersons(was));
+    return directPersons(now).filter(p => named.has(p) && !old.has(p));
+}
+
+/** Of the people a naming put at the file (`refs`), those to take off it: still at it and named by none of its frames. */
+export function regionsUnassign(file: Pick<MaterialFile, 'persons' | 'sorted' | 'regions'> | undefined, refs: readonly string[]): string[] {
+    if (!file) return [];
+    const at = new Set(directPersons(file));
+    const framed = new Set((file.regions ?? []).flatMap(r => r.state === 'confirmed' && r.personId ? [r.personId] : []));
+    return [...new Set(refs)].filter(p => at.has(p) && !framed.has(p));
+}
+
 /** Waits before asking the research again while it does not answer, and the longest wait in all (ms). */
 export const REGIONS_CHECK_DELAYS_MS = [5_000, 10_000, 20_000, 30_000] as const;
 export const REGIONS_CHECK_LIMIT_MS = 120_000;
