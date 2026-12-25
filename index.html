@@ -40516,8 +40516,8 @@
             .image-viewer-panel:not(.is-expanded) .mv-actions { display: grid; grid-template-columns: 1fr 1fr; }
             .image-viewer-panel:not(.is-expanded) .mv-actions > :nth-child(n+3) { display: none; }
             /* Create a source… stays the second of the two; Add to list… before it is under All details. */
-            .image-viewer-panel:not(.is-expanded) .mv-actions > [data-action="toList"]:has(+ [data-action="makeSource"]) { display: none; }
-            .image-viewer-panel:not(.is-expanded) .mv-actions > [data-action="toList"] + [data-action="makeSource"] { display: block; }
+            .image-viewer-panel:not(.is-expanded) .mv-actions > [data-action="toList"]:nth-child(2):has(+ [data-action="makeSource"]) { display: none; }
+            .image-viewer-panel:not(.is-expanded) .mv-actions > [data-action="toList"]:nth-child(2) + [data-action="makeSource"] { display: block; }
             .mv-act { min-height: 44px; }
             /* The collapsed sheet: "In the photo" is one line of given names (a tap marks the frame). */
             .image-viewer-panel:not(.is-expanded) .mv-uses.mv-onphoto { display: flex; }
