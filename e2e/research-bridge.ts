@@ -2670,7 +2670,7 @@ export interface FakeMaterialFile {
     /** Where the research uses it (`material.uses`); `of`: the sources it is the file of (`material.sourceOf`). */
     uses?: { excerpts: number; sources: string[]; tasks: number; of?: Record<string, unknown>[] };
     /** The agent left it unassigned (`material.left`). */
-    left?: { at: string; sort?: string; why: 'nothing-said' | 'nothing-new' | 'dropped'; said?: string };
+    left?: { at: string; sort?: string; why: 'nothing-said' | 'nothing-new' | 'dropped' | 'accepted' | 'refused'; said?: string };
     /** The oldest other file with the same content (`material.sameAs`). */
     sameAs?: string;
     /** The houses it is material of (`material.houses`): their rows' key and record. */
@@ -2987,6 +2987,11 @@ function serveMaterial(b: FakeBridge, method: string, url: URL, postData: string
             (m.decisions ??= []).push({ sort: id, ...body });
             const at = new Date().toISOString();
             const ids = Array.isArray(body.ids) ? body.ids as string[] : [];
+            // Said at the files by the next list (`material.left`); taken back: no longer.
+            if (features.includes('material.left')) for (const f of m.files.filter(x => ids.includes(x.id))) {
+                if (body.how === 'open') delete f.left;
+                else f.left = { at, sort: id, why: body.how as 'accepted' | 'refused' };
+            }
             return { status: 200, body: { id, decided: ids.map(x => ({ id: x, how: body.how, at })) } };
         }
         const shownJob = (j: NonNullable<FakeMaterial['sortJobs']> extends Map<string, infer J> ? J : never) => {

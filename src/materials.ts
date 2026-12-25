@@ -3143,6 +3143,15 @@ export async function mergeIntoCache(treeId: string, files: MaterialFile[], peop
     return putRecord(rec, now);
 }
 
+/**
+ * A person's decision on a proposal taken back: the files' "accepted" or "refused" (`left`) leaves the remembered
+ * list at once, not only with the research's next one.
+ */
+export async function forgetSortDecided(treeId: string, ids: readonly string[], now: number = Date.now()): Promise<void> {
+    const files = (cachedMaterials(treeId)?.list.files ?? []).filter(f => ids.includes(f.id) && (f.left?.why === 'accepted' || f.left?.why === 'refused'));
+    if (files.length) await mergeIntoCache(treeId, files.map(({ left: _l, ...f }) => f), {}, now);
+}
+
 /** The record with a batch's people changed (an assign on the whole batch; pure). */
 export function applyBatchPersons(rec: MaterialCacheRecord, batchId: string, add: readonly string[] = [], remove: readonly string[] = []): MaterialCacheRecord {
     const i = rec.list.batches.findIndex(b => b.id === batchId);

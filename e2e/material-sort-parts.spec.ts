@@ -315,3 +315,19 @@ for (const width of [390, 1024]) {
         }
     });
 }
+
+test('Undo of an accepted proposal: its tag goes from the tile at once, before the research lists it again', async ({ page }) => {
+    const m = await setup(page, { left: true });
+    await row(page, 'I0003').locator('.msp-accept').click();
+    await expect(tab(page, 'done')).toContainText('1');
+    await expect.poll(() => m.files[2].left?.why).toBe('accepted');
+    const tag = win(page).locator('.mw-tile[data-key="m:I0003"] [data-tag]');
+    await page.evaluate(() => (window.Strom.UI as unknown as { mwLoad(): Promise<void> }).mwLoad());
+    await expect(tag).toHaveText('Proposal accepted');
+    let lists = 0;
+    page.on('request', r => { if (/\/material(\?|$)/.test(r.url())) lists++; });
+    await tab(page, 'done').click();
+    await row(page, 'I0003').locator('.msp-undo').click();
+    await expect(tag).toHaveCount(0);
+    expect(lists).toBe(0);
+});

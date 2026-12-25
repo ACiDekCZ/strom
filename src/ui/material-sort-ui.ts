@@ -21,7 +21,7 @@ import type { Attachment, MaterialKind, MediaPlace, PersonId } from '../types.js
 import {
     MaterialFile, MaterialItem, MaterialError, SortJob, SortLink, SORT_MAX_FILES, SORT_MAX_TEXT, type EditRequest,
     startMaterialSort, fetchMaterialSort, cancelMaterialSort, fetchMaterialSortRun, cancelMaterialSortRun, fetchMaterial, cachedMaterialList,
-    decideMaterialSort, matRegionsAuto, materialDate, materialDateForInput, materialDateFromInput, type SortDecision, type SortWhat,
+    decideMaterialSort, matRegionsAuto, forgetSortDecided, materialDate, materialDateForInput, materialDateFromInput, type SortDecision, type SortWhat,
     type SortRunState,
     type SaveItem, type SaveResult, saveItemSays,
     fileExt, mergeIntoCache, materialErrorText, materialKindLabel, isPortraitCandidate, materialType, researchPersonsOf,
@@ -2761,7 +2761,14 @@ export const materialSortMethods = uiModule({
             if (frames) for (const id of fronts) rowNow(id);
             remember();
             tell(fronts, 'open');
+            // "Proposal accepted" goes from the tiles at once, not with the research's next list.
+            const back = good.map(([id]) => id);
+            const left = { ...(researchAutoState(mc.treeId).sortLeft ?? {}) };
+            for (const id of back) if (sortLeftDecided(left[id]?.why)) delete left[id];
+            patchResearchAutoState(mc.treeId, { sortLeft: left });
+            await forgetSortDecided(mc.treeId, back);
             draw();
+            this.refreshMaterialsWindow();
         };
 
         list.addEventListener('keydown', e => {
