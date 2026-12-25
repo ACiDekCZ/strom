@@ -14,6 +14,11 @@
  * caller (the Table's view, a family line, a research line, the results of a
  * search): a sentence with the count instead of the choice.
  *
+ * A list of houses (spec 202) has its own tiles — Empty, a family line, the
+ * people of a list, with a picture, the custom rule — and its rule is always
+ * the list's `custom` one. Each kind keeps its own choice while the dialog is
+ * open. A list of files has a name only.
+ *
  * Edit rule: the choice of an automatic list's rule, without the name and
  * without Empty.
  *
@@ -39,8 +44,9 @@
 import { DataManager } from '../data.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import type { ItemListKind } from '../list-kinds.js';
-import type { ListTemplate, PersonId, PersonList, PersonListOrigin, PersonListRule, RuleGroup, RuleNode } from '../types.js';
-import { listIsAuto, rulePersonIds } from '../person-lists.js';
+import type { ListTemplate, RuleCond, PersonId, PersonList, PersonListOrigin, PersonListRule, RuleGroup, RuleNode } from '../types.js';
+import { listDisplayName, listIsAuto, rulePersonIds } from '../person-lists.js';
+import { evalItemRuleCounts, itemRuleKnown } from '../item-list-rules.js';
 import { customLabel, customPersonIds, customToRule, makeListTemplate, ruleNeeds, ruleToCustom } from '../person-list-rules.js';
 import { cloneRuleNode, editedConditions, emptyRuleRoot, firstIncomplete, nodeAt } from '../person-list-rule-edit.js';
 import { templateRoot, templatesFor, type BuiltinListTemplate } from '../person-list-templates.js';
@@ -112,34 +118,51 @@ export interface NewPersonListOptions {
     onSaved?: (list: PersonList) => void;
 }
 
-type Opt = 'empty' | 'rods' | 'ancestors' | 'descendants' | 'line' | 'added' | 'custom' | 'agent';
+/** The tiles; those of a list of items (spec 202): a family line's, of the people of a list, with a picture. */
+type Opt = 'empty' | 'rods' | 'ancestors' | 'descendants' | 'line' | 'added' | 'custom' | 'agent' | ItemOpt;
+type ItemOpt = 'iRod' | 'iList' | 'iPic';
 
 /** The tiles a custom rule can go back to ("Custom rule ▾"). */
-const SIMPLE_OPTS: readonly Opt[] = ['empty', 'rods', 'ancestors', 'descendants', 'line', 'added'];
+const SIMPLE_OPTS: readonly Exclude<Opt, ItemOpt>[] = ['empty', 'rods', 'ancestors', 'descendants', 'line', 'added'];
 
 /** What the new list is of (spec 191 §5). */
 type NewKind = 'people' | ItemListKind;
 const NEW_KINDS: readonly NewKind[] = ['people', 'houses', 'media'];
 
-interface NewListState {
+/** The kinds a rule can be made for; the others have a name only. */
+const kindHasRules = (kind: NewKind): boolean => kind !== 'media';
+
+/** What is chosen for one kind: switching to another one and back returns it, and nothing of it goes to the other. */
+interface KindChoice {
+    opt: Opt;
+    rodId: string | null;
+    /** The list of people of the tile "… of people in a list". */
+    peopleListId: string | null;
+    dynamic: boolean;
+    /** The custom rule's builder (kept while the dialog is open, also when a tile is chosen again). */
+    rb: RuleBuilderState | null;
+    /** The template the rule was started from (§7; kept when the rule is edited, gone with "Drop the template"). */
+    origin: PersonListOrigin | null;
+    /** What the template asked for: the name gets " – {person|place}" once it is filled. */
+    tplNeed: 'person' | 'place' | null;
+}
+
+interface NewListState extends KindChoice {
     kind: NewKind;
     /** The kind can be chosen: a new list from nothing, not one of given people or a rule. */
     kinds: boolean;
-    /** The tile chosen among the people's ones while the kind is houses or files. */
-    parked: Opt | null;
+    /** What was chosen for the other kinds. */
+    parked: Partial<Record<NewKind, KindChoice>>;
     mode: 'new' | 'save' | 'edit';
     source: NewListSource;
     overlayId: string;
     listId: string | null;
-    opt: Opt;
-    rodId: string | null;
     personId: PersonId | null;
     /** 0 = all generations. */
     gens: number;
     lineId: string | null;
     days: number;
     customDays: boolean;
-    dynamic: boolean;
     name: string;
     /** The name was typed: it no longer follows the rule. */
     nameTouched: boolean;
@@ -152,12 +175,28 @@ interface NewListState {
     onSaved: ((list: PersonList) => void) | null;
     opener: HTMLElement | null;
     counts: Map<string, number>;
-    /** The custom rule's builder (kept while the dialog is open, also when a tile is chosen again). */
-    rb: RuleBuilderState | null;
-    /** The template the rule was started from (§7; kept when the rule is edited, gone with "Drop the template"). */
-    origin: PersonListOrigin | null;
-    /** What the template asked for: the name gets " – {person|place}" once it is filled. */
-    tplNeed: 'person' | 'place' | null;
+}
+
+/** The lists the tile "… of people in a list" offers: the tree's own ones, the ready-made one after them; none without an own one. */
+function tilePeopleLists(): PersonList[] {
+    const stored = new Set(DataManager.getData().personLists?.map(l => l.id));
+    const lists = DataManager.getPersonLists();
+    const own = lists.filter(l => stored.has(l.id));
+    return own.length ? [...own, ...lists.filter(l => !stored.has(l.id))] : [];
+}
+
+/** What a kind starts with: Empty, the largest family line and the first list of people for its tiles. */
+function freshChoice(): KindChoice {
+    const rods = rodChoices();
+    return {
+        opt: 'empty', rodId: rods.big[0]?.id ?? rods.small[0]?.id ?? null, peopleListId: tilePeopleLists()[0]?.id ?? null,
+        dynamic: false, rb: null, origin: null, tplNeed: null,
+    };
+}
+
+function choiceOf(st: NewListState): KindChoice {
+    const { opt, rodId, peopleListId, dynamic, rb, origin, tplNeed } = st;
+    return { opt, rodId, peopleListId, dynamic, rb, origin, tplNeed };
 }
 
 let state: NewListState | null = null;
@@ -226,7 +265,57 @@ function ruleOf(st: NewListState, opt: Opt): PersonListRule | null {
         case 'added': return { kind: 'added', days: st.days };
         case 'custom': return st.rb ? customToRule(st.rb.root) : null;
         case 'agent': return null;
+        // The rules of items are conditions, never one of these.
+        case 'iRod': case 'iList': case 'iPic': return null;
     }
+}
+
+/** The rule of a list of items a tile stands for with its controls (null: none, or not complete). */
+function itemRootOf(st: NewListState, opt: Opt): RuleGroup | null {
+    if (st.kind !== 'houses') return null;
+    const root = (cond: RuleCond): RuleGroup => ({ t: 'group', op: 'all', items: [cond] });
+    switch (opt) {
+        case 'iRod': return st.rodId ? root({ t: 'cond', c: 'hPeople', p: { by: 'rod', rodIds: [st.rodId], rodName: rodLabel(st.rodId) } }) : null;
+        case 'iList': {
+            const list = st.peopleListId ? DataManager.getPersonList(st.peopleListId) : undefined;
+            return list ? root({ t: 'cond', c: 'hPeople', p: { by: 'list', listId: list.id, listName: listDisplayName(list) } }) : null;
+        }
+        case 'iPic': return root({ t: 'cond', c: 'hHas', p: { have: true, what: 'portrait' } });
+        case 'custom': return st.rb?.root ?? null;
+        default: return null;
+    }
+}
+
+/** The tile a rule of one condition belongs to, with its parameters; null for any rule a tile cannot hold whole. */
+function itemTileOf(root: RuleGroup): { opt: ItemOpt; rodId?: string; peopleListId?: string } | null {
+    const only = root.items.length === 1 ? root.items[0]! : null;
+    if (only?.t !== 'cond' || only.not) return null;
+    if (only.c === 'hHas') return only.p.have && only.p.what === 'portrait' ? { opt: 'iPic' } : null;
+    if (only.c !== 'hPeople' || (only.p.min ?? 1) !== 1 || only.p.years) return null;
+    if (only.p.by === 'rod') return only.p.rodIds.length === 1 ? { opt: 'iRod', rodId: only.p.rodIds[0]! } : null;
+    return only.p.by === 'list' && only.p.listId ? { opt: 'iList', peopleListId: only.p.listId } : null;
+}
+
+/** The tiles of a list of items besides Custom rule: what the tree has something for. */
+function itemOpts(kind: ItemListKind): Opt[] {
+    if (!kindHasRules(kind) || !ruleCondsOffered(DataManager.getLineageIndex(), kind).size) return ['empty'];
+    return ['empty', 'iRod', ...(tilePeopleLists().length ? ['iList' as const] : []), 'iPic'];
+}
+
+function itemOptLabel(kind: ItemListKind, opt: Opt): string {
+    const t = strings.lists;
+    return opt === 'iRod' ? t.items.tile.rod[kind] : opt === 'iList' ? t.items.tile.list[kind] : opt === 'iPic' ? t.items.tile.pic
+        : opt === 'custom' ? t.new.customRule : t.new.empty;
+}
+
+/** How many items a tile's rule gives now ("–" when that is not known). */
+function itemTileCount(st: NewListState, root: RuleGroup): string {
+    const index = DataManager.getLineageIndex();
+    if (st.kind === 'people' || !itemRuleKnown(index, root)) return '–';
+    const key = `${st.kind}:${JSON.stringify(root)}`;
+    let n = st.counts.get(key);
+    if (n === undefined) st.counts.set(key, n = evalItemRuleCounts(index, root, { now: Date.now() }).total);
+    return strings.lists.items.sum[st.kind](n);
 }
 
 /** The rule the dialog saves now. */
@@ -248,7 +337,18 @@ function ruleCount(st: NewListState, rule: PersonListRule): number {
 /** The name an option suggests (what the name field shows until it is typed over). */
 function defaultName(st: NewListState): string {
     const t = strings.lists;
-    if (st.kind !== 'people') return '';
+    if (st.kind !== 'people') {
+        const auto = t.items.autoName;
+        switch (st.mode === 'save' ? 'custom' : st.opt) {
+            case 'iRod': return st.rodId ? auto.rod[st.kind](rodLabel(st.rodId)) : '';
+            case 'iList': {
+                const list = st.peopleListId ? DataManager.getPersonList(st.peopleListId) : undefined;
+                return list ? auto.list[st.kind](listDisplayName(list)) : '';
+            }
+            case 'iPic': return auto.pic;
+            default: return '';
+        }
+    }
     if (st.mode === 'save') {
         const r = st.saveRule;
         if (r?.kind === 'rods') return t.rule.rod(rodLabel(r.rodIds[0]) || '?');
@@ -282,6 +382,7 @@ function defaultName(st: NewListState): string {
             return st.rb ? familyListName(st.rb.root) : '';
         }
         case 'agent': return newListAgentDefaultName();
+        default: return '';
     }
 }
 
@@ -379,16 +480,15 @@ export const personListNewMethods = uiModule({
         // One given person ("New list with this person…") is also the person of ancestors / descendants.
         const one = opts.personIds?.length === 1 ? opts.personIds[0] : null;
         const focus = one && personOf(one) ? one : TreeRenderer.getFocusPersonId();
-        const firstRod = rodChoices().big[0]?.id ?? rodChoices().small[0]?.id ?? null;
         const lines = offeredResearchLines(null);
         const active = document.activeElement;
         const st: NewListState = {
-            kind, kinds: mode === 'new' && !opts.personIds && !opts.rule && !opts.custom, parked: null,
+            kind, kinds: mode === 'new' && !opts.personIds && !opts.rule && !opts.custom, parked: {},
             mode, source, overlayId: mode === 'save' ? SAVE_ID : NEW_ID,
             listId: editList?.id ?? null,
-            opt: 'empty', rodId: firstRod, personId: personOf(focus) ? focus : null, gens: 0,
+            ...freshChoice(), personId: personOf(focus) ? focus : null, gens: 0,
             lineId: lines[0]?.id ?? null, days: 30, customDays: false,
-            dynamic: editList ? listIsAuto(editList) : opts.dynamic ?? (kind === 'houses' || (mode === 'save' && (source === 'rod' || source === 'line' || source === 'selection'))),
+            dynamic: editList ? listIsAuto(editList) : opts.dynamic ?? ((kind === 'houses' && !!opts.custom) || (mode === 'save' && (source === 'rod' || source === 'line' || source === 'selection'))),
             name: opts.name ?? '', nameTouched: opts.name !== undefined,
             given: opts.personIds ? [...opts.personIds] : null,
             saveRule: mode === 'save' ? opts.rule ?? null : null,
@@ -398,9 +498,6 @@ export const personListNewMethods = uiModule({
             onSaved: opts.onSaved ?? null,
             opener: active instanceof HTMLElement ? active : null,
             counts: new Map(),
-            rb: null,
-            origin: null,
-            tplNeed: null,
         };
         if (mode !== 'save' && rule) {
             switch (rule.kind) {
@@ -426,7 +523,7 @@ export const personListNewMethods = uiModule({
         const fromRule: RuleGroup | null = addCond && !editList!.custom && editList!.rule
             ? { t: 'group', op: 'all', items: [ruleToCustom(editList!.rule, DataManager.getLineageIndex())] } : null;
         const custom = mode === 'save' ? null : editList?.custom?.root ?? fromRule ?? opts.custom ?? (editItems ? emptyRuleRoot() : null);
-        if (custom && kind !== 'media') {
+        if (custom && kindHasRules(kind)) {
             st.opt = 'custom';
             st.rb = newRuleBuilder(cloneRuleNode(custom), st.listId, editList?.custom || fromRule ? cloneRuleNode(custom) : null, kind);
         }
@@ -502,8 +599,9 @@ export const personListNewMethods = uiModule({
             void this.listAgentAskDiscard().then(ok => { if (ok && state === st) this.closeNewPersonList(); });
             return;
         }
-        const root = st ? customRoot(st) : null;
-        const edited = st?.rb && root ? editedConditions(st.rb.start, root) : 0;
+        // Also a rule left unfinished under another kind goes with the dialog.
+        const edited = !st ? 0 : Math.max(0, ...[choiceOf(st), ...NEW_KINDS.flatMap(k => (k !== st.kind && st.parked[k]) || [])]
+            .map(c => (c.opt === 'custom' && c.rb ? editedConditions(c.rb.start, c.rb.root) : 0)));
         if (!st || edited <= 1) { this.closeNewPersonList(); return; }
         const d = strings.lists.rules.discard;
         void this.showConfirm(d.text(edited), d.title, { confirmLabel: d.discard, cancel: d.keep, variant: 'danger' }).then(ok => {
@@ -555,11 +653,11 @@ export const personListNewMethods = uiModule({
                 + `<input type="text" id="pln-name" class="pln-name" data-key="name" maxlength="120" autocomplete="off" spellcheck="false" value="${esc(st.name)}"${st.opt === 'agent' ? ` placeholder="${esc(t.agent.namePh)}"` : ''} aria-describedby="pln-name-err">`
                 + `<p class="pln-err" id="pln-name-err" hidden></p></div>`;
         }
-        if (st.kind !== 'people') body += st.opt === 'custom' ? this.newPersonListRuleHtml() : `<p class="pln-kind-hint">${esc(t.items.empty[st.kind])}</p>`;
+        if (st.kind !== 'people' && !kindHasRules(st.kind)) body += `<p class="pln-kind-hint">${esc(t.items.empty[st.kind])}</p>`;
         else if (st.mode === 'save') body += this.newPersonListSaveHtml();
         else body += this.newPersonListOptionsHtml();
         // A list from the agent (spec 190 §2) has no "Keep up to date": the agent keeps a fixed list.
-        if ((canKeep(st) || st.mode !== 'save') && st.opt !== 'agent' && (st.kind === 'people' || st.opt === 'custom')) body += this.newPersonListKeepHtml();
+        if ((canKeep(st) || st.mode !== 'save') && st.opt !== 'agent' && kindHasRules(st.kind)) body += this.newPersonListKeepHtml();
 
         const primary = st.mode === 'new' ? t.create : strings.buttons.save;
         const rule = st.opt === 'custom' && st.mode !== 'save';
@@ -884,8 +982,8 @@ export const personListNewMethods = uiModule({
     newPersonListRuleHtml(): string {
         const st = state!;
         const t = strings.lists;
-        // A list of houses has only the conditions: no other ways to start, no templates.
-        const by = st.kind !== 'people' ? '' : `<span class="pln-legend pln-by-k" id="pln-based">${esc(t.new.basedOn)}:</span>`
+        // A list of houses goes back to its tiles only while it is being made (it keeps no other rule); it has no templates.
+        const by = st.kind !== 'people' && !st.kinds ? '' : `<span class="pln-legend pln-by-k" id="pln-based">${esc(t.new.basedOn)}:</span>`
             + `<button type="button" class="pln-ctl pln-bybtn" data-act="by" data-key="by" aria-haspopup="menu" aria-expanded="false">`
             + `<span class="pln-ctl-t">${esc(t.new.customRule)}</span><span class="pln-caret" aria-hidden="true">▾</span></button>`;
         return `<div class="pln-by">${by}`
@@ -904,6 +1002,13 @@ export const personListNewMethods = uiModule({
         const t = strings.lists;
         const n = t.new;
         const opts: Array<[Opt, string, string]> = [];
+        const kind = st.kind;
+        if (kind !== 'people') {
+            const tiles = itemOpts(kind);
+            for (const o of tiles) opts.push([o, itemOptLabel(kind, o), o === 'empty' ? t.items.tile.emptySub[kind] : '']);
+            if (tiles.length > 1) opts.push(['custom', n.customRule, n.customRuleSub]);
+            return this.newPersonListTilesHtml(opts, rodChoices(), null);
+        }
         if (st.mode !== 'edit') opts.push(['empty', n.empty, n.emptySub]);
         const rods = rodChoices();
         opts.push(['rods', n.rod, ''], ['ancestors', n.anc, ''], ['descendants', n.des, '']);
@@ -913,20 +1018,30 @@ export const personListNewMethods = uiModule({
         // The last tile (spec 190 §1): a list from the agent, only where it can be given (greyed while the research is off).
         const agentGate = st.mode === 'new' ? this.listAgentGate() : null;
         if (agentGate) opts.push(['agent', t.agent.tile, agentGate === 'offRun' ? t.agent.offRun : t.agent.tileSub]);
-        const tpl = st.mode === 'new' ? this.newPersonListTemplateHtml() : '';
+        return this.newPersonListTilesHtml(opts, rods, agentGate);
+    },
+
+    /** The tiles drawn: the label, what it means, the chosen one's controls, how many it gives. */
+    newPersonListTilesHtml(opts: ReadonlyArray<[Opt, string, string]>, rods: ReturnType<typeof rodChoices>, agentGate: string | null): string {
+        const st = state!;
+        const t = strings.lists;
+        const n = t.new;
+        const items = st.kind !== 'people';
+        const tpl = st.mode === 'new' && !items ? this.newPersonListTemplateHtml() : '';
         let html = `<div class="pln-tline"><div class="pln-legend" id="pln-based">${esc(n.basedOn)}</div>${tpl}</div>`
             + `<div class="pln-opts" role="radiogroup" aria-labelledby="pln-based">`;
         for (const [opt, label, sub] of opts) {
             const on = st.opt === opt;
-            const disabled = (opt === 'rods' && !rods.big.length && !rods.small.length) || (opt === 'agent' && agentGate === 'offRun');
+            const disabled = ((opt === 'rods' || opt === 'iRod') && !rods.big.length && !rods.small.length) || (opt === 'agent' && agentGate === 'offRun');
             const rule = ruleOf(st, opt);
-            const count = opt === 'empty' ? (st.given ? t.persons(st.given.length) : '–') : opt !== 'custom' && rule ? t.persons(ruleCount(st, rule)) : '–';
+            const root = items && opt !== 'custom' ? itemRootOf(st, opt) : null;
+            const count = items ? (root ? itemTileCount(st, root) : '–') : opt === 'empty' ? (st.given ? t.persons(st.given.length) : '–') : opt !== 'custom' && rule ? t.persons(ruleCount(st, rule)) : '–';
             html += `<div class="pln-opt sel-opt${on ? ' is-on' : ''}" data-sel-form="tile" data-opt="${opt}"${disabled ? ' aria-disabled="true"' : ''}>`
-                + `<input type="radio" class="pln-radio" name="pln-rule" id="pln-o-${opt}" value="${opt}" data-key="opt-${opt}"${on ? ' checked' : ''}${disabled ? ' disabled' : ''}>`
+                + `<input type="radio" class="pln-radio" name="pln-rule" id="pln-o-${opt}" value="${opt}" data-key="opt-${opt}"${on ? ' checked' : ''}${disabled ? ' disabled' : ''}${items ? ` aria-describedby="pln-c-${opt}"` : ''}>`
                 + `<div class="pln-opt-mid"><label class="pln-opt-label" for="pln-o-${opt}">${esc(label)}${opt === 'agent' ? agentBadge() : ''}</label>`
                 + (sub ? `<span class="pln-opt-sub">${esc(sub)}</span>` : '')
                 + (on ? this.newPersonListControlsHtml(opt, rods) : '')
-                + `</div><span class="pln-count" data-count="${opt}">${esc(count)}</span></div>`;
+                + `</div><span class="pln-count"${items ? ` id="pln-c-${opt}"` : ''} data-count="${opt}">${esc(count)}</span></div>`;
         }
         return html + `</div>`;
     },
@@ -940,11 +1055,17 @@ export const personListNewMethods = uiModule({
         const option = (value: string | number, label: string, on: boolean): string =>
             `<option value="${esc(String(value))}"${on ? ' selected' : ''}>${esc(label)}</option>`;
         switch (opt) {
-            case 'empty': return '';
+            case 'empty':
+            case 'iPic': return '';
+            case 'iList': {
+                const rows = tilePeopleLists().map(l => option(l.id, `${listDisplayName(l)} (${DataManager.getPersonListIds(l.id).length})`, l.id === st.peopleListId));
+                return `<div class="pln-ctls">${select('people-list', itemOptLabel(st.kind as ItemListKind, opt), rows.join(''))}</div>`;
+            }
+            case 'iRod':
             case 'rods': {
                 const row = (r: { id: string; label: string; members: number }): string => option(r.id, `${r.label} (${r.members})`, r.id === st.rodId);
                 const other = rods.small.length ? `<optgroup label="${esc(strings.familyPages.otherFams)}">${rods.small.map(row).join('')}</optgroup>` : '';
-                return `<div class="pln-ctls">${select('rod', n.rod, rods.big.map(row).join('') + other)}</div>`;
+                return `<div class="pln-ctls">${select('rod', opt === 'iRod' && st.kind !== 'people' ? itemOptLabel(st.kind, opt) : n.rod, rods.big.map(row).join('') + other)}</div>`;
             }
             case 'ancestors':
             case 'descendants': {
@@ -1039,7 +1160,7 @@ export const personListNewMethods = uiModule({
         const ready = (st.mode === 'edit' || !!name)
             && (st.mode === 'save' ? (!!st.saveRule || !!st.saveCustom || !!st.given)
                 : st.opt === 'custom' ? block === null
-                    : st.opt === 'empty' || !!currentRule(st));
+                    : st.opt === 'empty' || !!(st.kind === 'people' ? currentRule(st) : itemRootOf(st, st.opt)));
         const create = modal.querySelector<HTMLButtonElement>('[data-act="create"]');
         if (create) {
             create.disabled = !ready;
@@ -1110,6 +1231,7 @@ export const personListNewMethods = uiModule({
         }
         switch (el.dataset.ctl) {
             case 'rod': st.rodId = el.value; break;
+            case 'people-list': st.peopleListId = el.value; break;
             case 'gens': st.gens = Number(el.value) || 0; break;
             case 'line': st.lineId = el.value; break;
             case 'period':
@@ -1201,14 +1323,17 @@ export const personListNewMethods = uiModule({
         }
     },
 
-    /** People, houses or files: houses and files have a name only; back at people the tile chosen before returns. */
+    /** People, houses or files: each kind has its own choice; back at one, it is as it was left. */
     setNewPersonListKind(kind: NewKind): void {
         const st = state;
         if (!st || !st.kinds || kind === st.kind || (st.opt === 'agent' && this.newListAgentSending())) return;
         this.closeRuleMenu();
-        if (st.kind === 'people') { st.parked = st.opt; st.opt = 'empty'; }
+        st.parked[st.kind] = choiceOf(st);
         st.kind = kind;
-        if (kind === 'people' && st.parked) { st.opt = st.parked; st.parked = null; }
+        Object.assign(st, st.parked[kind] ?? freshChoice());
+        delete st.parked[kind];
+        if (st.opt === 'custom' && st.rb) this.newPersonListAttachRule(st.rb);
+        else this.ruleBuilderDetach();
         if (!st.nameTouched) st.name = defaultName(st);
         this.renderNewPersonList();
         document.querySelector<HTMLElement>(`#${st.overlayId} [data-key="kind-${kind}"]`)?.focus({ preventScroll: true });
@@ -1219,16 +1344,22 @@ export const personListNewMethods = uiModule({
         if (!st) return;
         if (opt === 'custom' && !st.rb) {
             // The builder starts from the tile's rule when it is complete (the same people), else empty.
-            const rule = st.opt !== 'custom' && st.kind === 'people' ? ruleOf(st, st.opt) : null;
-            const root: RuleGroup = rule ? { t: 'group', op: 'all', items: [ruleToCustom(rule, DataManager.getLineageIndex())] } : emptyRuleRoot();
+            const rule = st.kind === 'people' ? ruleOf(st, st.opt) : null;
+            const given = rule ? { t: 'group' as const, op: 'all' as const, items: [ruleToCustom(rule, DataManager.getLineageIndex())] } : itemRootOf(st, st.opt);
+            const root: RuleGroup = given ?? emptyRuleRoot();
             st.rb = newRuleBuilder(root, st.listId, null, st.kind);
-            st.rb.focus = rule ? { path: '0' } : { add: '' };
+            st.rb.focus = given ? { path: '0' } : { add: '' };
         }
         if (opt === 'custom' && st.rb) this.newPersonListAttachRule(st.rb);
         else if (st.opt === 'custom') {
             // Back to a tile: a one-condition rule it knows gives its parameters.
             this.closeRuleMenu();
-            const simple = st.rb ? customToRule(st.rb.root) : null;
+            const tile = st.rb && st.kind !== 'people' ? itemTileOf(st.rb.root) : null;
+            if (tile?.opt === opt) {
+                if (tile.rodId) st.rodId = tile.rodId;
+                if (tile.peopleListId) st.peopleListId = tile.peopleListId;
+            }
+            const simple = st.rb && st.kind === 'people' ? customToRule(st.rb.root) : null;
             if (simple) this.newPersonListTakeRule(simple, opt);
         }
         st.opt = opt;
@@ -1292,7 +1423,16 @@ export const personListNewMethods = uiModule({
         const st = state;
         if (!st) return;
         const n = strings.lists.new;
-        const label: Record<Opt, string> = {
+        if (st.kind !== 'people') {
+            const kind = st.kind;
+            const none = !st.rodId;
+            const tiles = itemOpts(kind).map((o): RuleMenuRow => ({ id: o, label: itemOptLabel(kind, o), checked: false, ...(o === 'iRod' && none ? { disabled: true } : {}) }));
+            this.openRuleMenu(anchor, n.basedOn, [...tiles, { id: 'custom', label: n.customRule, checked: true, sep: true }], (id) => {
+                if (id !== st.opt) this.setNewPersonListOpt(id as Opt);
+            });
+            return;
+        }
+        const label: Record<Exclude<Opt, ItemOpt>, string> = {
             empty: n.empty, rods: n.rod, ancestors: n.anc, descendants: n.des, line: n.line, added: n.added, custom: n.customRule,
             agent: strings.lists.agent.tile,
         };
@@ -1383,8 +1523,9 @@ export const personListNewMethods = uiModule({
     saveNewItemList(): void {
         const st = state;
         if (!st || st.kind === 'people') return;
-        const root = customRoot(st);
-        if (root && ruleBuilderBlock(st.rb!) !== null) return;
+        if (st.opt === 'custom' && (!st.rb || ruleBuilderBlock(st.rb) !== null)) return;
+        const root = itemRootOf(st, st.opt);
+        if (!root && st.opt !== 'empty') return;
         const custom = root ? { v: 1 as const, root: cloneRuleNode(root), auto: st.dynamic } : null;
         const before = st.listId ? DataManager.getItemList(st.listId) ?? null : null;
         let list: PersonList;

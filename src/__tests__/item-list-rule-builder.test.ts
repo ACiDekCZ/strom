@@ -84,7 +84,7 @@ function fakePage() {
     vi.stubGlobal('HTMLInputElement', class {});
     const ui = {
         ...personListRuleMethods, ...personListNewMethods, dialogStack: [] as string[],
-        clearDialogStack() {}, pushDialog() {}, isPersonListsOpen: () => false, newListAgentReset() {}, showPersonLists: vi.fn(), showToast: vi.fn(),
+        clearDialogStack() {}, pushDialog() {}, isPersonListsOpen: () => false, newListAgentReset() {}, listAgentGate: () => null, showPersonLists: vi.fn(), showToast: vi.fn(),
         closeRuleMenu: () => false, activeResearchId: () => null,
     };
     return { ui: ui as unknown as typeof personListNewMethods & typeof ui, modal, total: () => part('.pln-total').textContent, isOpen: () => shown };
@@ -335,3 +335,86 @@ describe('the dialog opened with a rule of a list of houses', () => {
         expect(page.isOpen()).toBe(false);
     });
 });
+
+describe('New list of houses: its tiles', () => {
+    const tile = (html: string, opt: string): string => html.split('<div class="pln-opt ').find(x => x.includes(`data-opt="${opt}"`)) ?? '';
+    const opened = (lists: PersonList[] = [peopleList('Kin', null, ['hostivit'])], data?: StromData) => {
+        open(lists, data);
+        const page = fakePage();
+        page.ui.showNewPersonList({ kind: 'houses', openLists: false });
+        return page;
+    };
+
+    it('Empty is chosen, the others have their houses counted; files have a name only', () => {
+        const page = opened();
+        const t = strings.lists.items;
+        for (const word of [t.tile.emptySub.houses, t.tile.rod.houses, t.tile.list.houses, t.tile.pic]) expect(page.modal.innerHTML).toContain(word);
+        expect(tile(page.modal.innerHTML, 'empty')).toContain('checked');
+        for (const opt of ['iRod', 'iList', 'iPic']) expect(tile(page.modal.innerHTML, opt)).toMatch(/class="pln-count"[^>]*>\d+ houses?</);
+        for (const no of ['data-act="templates"', 'data-opt="agent"', 'data-opt="ancestors"']) expect(page.modal.innerHTML).not.toContain(no);
+        expect(page.modal.innerHTML).toContain(t.keepOff.houses);
+        page.ui.setNewPersonListKind('media');
+        expect(page.modal.innerHTML).toContain(t.empty.media);
+        expect(page.modal.innerHTML).not.toContain('pln-opt ');
+        expect(page.modal.innerHTML).not.toContain('data-act="keep"');
+        page.ui.closeNewPersonList(false);
+    });
+
+    it('a list of people only where there is one; without houses only Empty', () => {
+        const page = opened([]);
+        expect(page.modal.innerHTML).not.toContain('data-opt="iList"');
+        page.ui.closeNewPersonList(false);
+        const bare = opened([], { persons: {}, partnerships: {} } as unknown as StromData);
+        expect(bare.modal.innerHTML).toContain('data-opt="empty"');
+        expect(bare.modal.innerHTML).not.toMatch(/data-opt="(iRod|iPic|custom)"/);
+        bare.ui.closeNewPersonList(false);
+    });
+
+    it('a tile gives the name and the rule: fixed with the houses of now, or automatic', () => {
+        for (const keep of [false, true]) {
+            const page = opened();
+            const st = page.ui;
+            st.setNewPersonListOpt('iList');
+            expect(page.modal.innerHTML).toContain(strings.lists.items.autoName.list.houses('Kin'));
+            if (keep) st.onNewPersonListClick({ target: keepSwitch() } as unknown as MouseEvent);
+            st.saveNewPersonList();
+            const list = DataManager.getItemLists('houses')[0]!;
+            expect(list.name).toBe(strings.lists.items.autoName.list.houses('Kin'));
+            expect(list.custom).toEqual({ v: 1, auto: keep, root: all(cond('hPeople', { by: 'list', listId: 'Kin', listName: 'Kin' })) });
+            expect(list.houses!.length).toBeGreaterThan(0);
+        }
+    });
+
+    it('Empty has no rule, as before', () => {
+        const page = opened();
+        page.ui.onNewPersonListInput({ target: { id: 'pln-name', value: 'By hand', dataset: {}, classList: { contains: () => false }, closest: () => null } } as unknown as Event);
+        page.ui.saveNewPersonList();
+        const list = DataManager.getItemLists('houses')[0]!;
+        expect(list).toMatchObject({ name: 'By hand', houses: [] });
+        expect(list.custom).toBeUndefined();
+    });
+
+    it('each kind keeps its own choice: nothing is lost, nothing of one goes to the other', () => {
+        const page = opened();
+        page.ui.setNewPersonListOpt('iPic');
+        page.ui.setNewPersonListOpt('custom');
+        const { rules, new: n, items } = strings.lists;
+        expect(page.modal.innerHTML).toContain(rules.h.cond.hHas);
+        page.ui.setNewPersonListKind('people');
+        expect(page.modal.innerHTML).toContain(n.anc);
+        page.ui.setNewPersonListOpt('custom');
+        expect(page.modal.innerHTML).not.toContain(rules.h.cond.hHas);
+        page.ui.setNewPersonListKind('houses');
+        expect(page.modal.innerHTML).toContain(rules.h.cond.hHas);
+        expect(page.total()).toBe(rules.nobodyN.houses);
+        page.ui.setNewPersonListOpt('iPic');
+        expect(page.modal.innerHTML).toContain(items.autoName.pic);
+        page.ui.closeNewPersonList(false);
+    });
+});
+
+const keepSwitch = () => {
+    const el = { dataset: { act: 'keep' }, getAttribute: () => null } as Record<string, unknown>;
+    el.closest = (sel: string) => (sel === '[data-act]' ? el : null);
+    return el;
+};
