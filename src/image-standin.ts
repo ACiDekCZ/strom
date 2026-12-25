@@ -20,11 +20,12 @@
 import { STAND_IN_IN_TEXT, poolStandIn, standInOf } from './image-ref.js';
 import { poolRefIds, withPoolRefsReplaced } from './image-expand.js';
 import { headMime, imageMetaOf } from './image-meta.js';
-import { ensureImageMeta, loadImageUrls, pooledIds } from './media-pool.js';
+import { ensureImageMeta, holdOutputImage, loadImageUrls, pooledIds, releaseOutputImage } from './media-pool.js';
 import { withExifOrientation } from './excerpts.js';
 import { dataUrlBytes } from './zip.js';
 import { blobOut, type BlobOut, type Spool } from './spool.js';
-import type { StromData } from './types.js';
+import type { OutputExcerpts } from './output-research-images.js';
+import type { SourceExcerpt, StromData } from './types.js';
 
 /** Images read per read of the pool while a text is written: the page holds only these besides the text. */
 export const STAND_IN_IMAGES_PER_READ = 8;
@@ -50,6 +51,25 @@ export async function treeWithPoolStandIns(data: StromData): Promise<StromData> 
         const orient = typeof own.orient === 'number' ? own.orient : 0;
         return poolStandIn(id, mime, orient) || '';
     });
+}
+
+/**
+ * An output's own images (the research's, B094) as stand-ins too: a book or pages with a thousand of them are
+ * never one text with the images in it. `release` once the output is written.
+ */
+export async function excerptStandIns(excerpts: OutputExcerpts): Promise<{ excerpts: OutputExcerpts; release: () => void }> {
+    const ids: string[] = [];
+    const out: Record<string, SourceExcerpt[]> = {};
+    for (const [source, list] of Object.entries(excerpts)) {
+        out[source] = [];
+        for (const e of list) {
+            const id = await holdOutputImage(e.dataUrl);
+            if (id) ids.push(id);
+            const standIn = id ? poolStandIn(id, headMime(imageMetaOf(id)!.head), e.orient ?? 0) : '';
+            out[source].push(standIn ? { ...e, dataUrl: standIn } : e);
+        }
+    }
+    return { excerpts: out, release: () => { for (const id of ids.splice(0)) releaseOutputImage(id); } };
 }
 
 /** A stand-in's image as it is shown (turned by its orientation); '' when the pool does not give it. */

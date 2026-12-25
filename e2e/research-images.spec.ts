@@ -1,7 +1,8 @@
-import { test, expect, Page, Route } from '@playwright/test';
+import { test, expect, Page } from '@playwright/test';
 import { readFileSync } from 'fs';
 import { card, openApp, chooseExportPrivacy } from './helpers.js';
-import { BRIDGE, FakeBridge, fakeBridge, openResearch, poll, researchGed, signal } from './research-bridge.js';
+import { fakeBridge, openResearch, poll, signal } from './research-bridge.js';
+import { DESKTOP, EXCERPT_FEATURES, PNG, heldGed, serveExcerpts, setup } from './research-excerpts.js';
 
 /**
  * Source images the research left out of its file (`_STROM_IMG_OMITTED`):
@@ -9,66 +10,6 @@ import { BRIDGE, FakeBridge, fakeBridge, openResearch, poll, researchGed, signal
  * "Image only in the research" filter with the bulk load, the settings section and the
  * export choice. A mocked bridge, invented data.
  */
-
-const DESKTOP = { width: 1280, height: 860 };
-/** A 1 × 1 PNG. */
-const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
-const EXCERPT_FEATURES = ['excerpt.get'];
-
-/** The research's file: S0001 with two crops left out for its settings, S0002 with one. */
-function heldGed(): string {
-    return researchGed().replace('1 _STROM_READ research', [
-        '1 _STROM_READ research', '1 _STROM_IMG_OMITTED scope', '2 _STROM_CLIP C0001', '2 _STROM_CLIP C0002',
-        '0 @S0002@ SOUR', '1 TITL Křestní matrika Kolín', '1 REFN S0002', '1 _STROM_IMG_OMITTED limit', '2 _STROM_CLIP C0003',
-    ].join('\n'));
-}
-
-interface ExcerptBridge { asks: string[]; refuse: Map<string, { status: number; body: unknown }>; hold?: Promise<void> }
-
-/** `GET /excerpt/<S…>?clip=` and `GET /excerpts?missing=1` on the fake bridge. */
-async function serveExcerpts(page: Page, b: FakeBridge): Promise<ExcerptBridge> {
-    const ex: ExcerptBridge = { asks: [], refuse: new Map() };
-    const cors = { 'access-control-allow-origin': '*', 'content-type': 'application/json' };
-    await page.route(url => url.href.startsWith(`${BRIDGE}/excerpt`), async (route: Route) => {
-        if (b.down) return route.abort('connectionrefused');
-        const url = new URL(route.request().url());
-        if (url.pathname.endsWith('/excerpts')) {
-            return route.fulfill({ status: 200, headers: cors, body: JSON.stringify({
-                head: b.head, level: 'app', count: 2, clips: 3, bytes: 3 * 300 * 1024, estimated: false,
-                sources: [
-                    { source: 'S0001', why: 'scope', clips: ['C0001', 'C0002'], bytes: 2 * 300 * 1024, ready: true },
-                    { source: 'S0002', why: 'limit', clips: ['C0003'], bytes: 300 * 1024, ready: false },
-                ],
-            }) });
-        }
-        const ref = decodeURIComponent(url.pathname.split('/').pop() ?? '');
-        const clip = url.searchParams.get('clip') ?? '';
-        ex.asks.push(`${ref}/${clip}`);
-        if (ex.hold) await ex.hold;
-        const refusal = ex.refuse.get(clip);
-        if (refusal) return route.fulfill({ status: refusal.status, headers: cors, body: JSON.stringify(refusal.body) });
-        return route.fulfill({ status: 200, headers: cors, body: JSON.stringify({
-            excerpts: [{ clip, sha: 'a'.repeat(64), region: { x: 0.1, y: 0.2, w: 0.5, h: 0.3 }, width: 1, height: 1, mime: 'image/png', bytes: 70, dataUrl: PNG }],
-            missing: [],
-        }) });
-    });
-    return ex;
-}
-
-async function setup(page: Page, opts: { features?: string[]; auto?: boolean; ged?: string } = {}): Promise<{ b: FakeBridge; ex: ExcerptBridge }> {
-    await page.setViewportSize(DESKTOP);
-    const b = await fakeBridge(page, { features: opts.features ?? EXCERPT_FEATURES, treeGed: opts.ged ?? heldGed() });
-    const ex = await serveExcerpts(page, b);
-    await openResearch(page, { ged: opts.ged ?? heldGed() });
-    if (opts.auto === false) {
-        await page.evaluate(() => {
-            const tm = window.Strom.TreeManager;
-            tm.patchResearchLink(tm.getActiveTreeId()!, { autoLoadImages: false });
-        });
-    }
-    await poll(page);
-    return { b, ex };
-}
 
 const openSource = (page: Page, ref: string) => page.evaluate((ref) => {
     const src = Object.values(window.Strom.DataManager.getData().sources ?? {}).find((s: any) => s.refn === ref) as any;

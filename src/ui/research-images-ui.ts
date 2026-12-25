@@ -23,6 +23,8 @@ import { storedResearchBridge } from '../research-device.js';
 import { parseLiveBridge } from '../research-link.js';
 import { helpMark } from './help-mark.js';
 import { SourceImagesChoice } from '../privacy.js';
+import { excerptStandIns } from '../image-standin.js';
+import { missingImageKeys, type OutputExcerpts } from '../output-research-images.js';
 import { barHtml } from './prog-bar.js';
 import {
     RESEARCH_IMAGE_EVENT, HeldImageMode, LoadError, LoadErrorKind, MissingList, QueueSnapshot, ResearchImageQueue,
@@ -240,6 +242,7 @@ export const researchImagesMethods = uiModule({
         if (exportImagesTreeId && document.getElementById('export-password-modal')?.classList.contains('active')) {
             this.renderExportSourceImages();
         }
+        this.syncBookImagesNote();
     },
 
     // ==================== SOURCE VIEWER ====================
@@ -1159,6 +1162,31 @@ export const researchImagesMethods = uiModule({
         } finally {
             release();
         }
+    },
+
+    /** The sources with an image only in the research or kept in the app from it: those an output asks about. */
+    outputImageSourceIds(data: StromData): Set<string> {
+        const treeId = DataManager.getCurrentTreeId();
+        return new Set(Object.values(data.sources ?? {})
+            .filter(s => !!s.heldClips?.length || (treeId && storedImagesOf(treeId, s).length > 0)).map(s => s.id));
+    },
+
+    /**
+     * An output's images from the research, as stand-ins its writer fills (image-standin.ts): those kept in the app and,
+     * while the research runs, the rest loaded. `note` says how many are missing and why ('' for none), `whole` are
+     * the images themselves (a window kept open saves its file from them). Aborted: an AbortError.
+     */
+    async loadOutputImages(sources: readonly Source[], signal?: AbortSignal, tick?: (done: number, total: number) => void,
+    ): Promise<{ whole: OutputExcerpts; excerpts: OutputExcerpts; missing: number; note: (o: typeof strings.researchImages.output) => string; release: () => void }> {
+        const whole = sources.length ? await this.researchImagesForOutput(sources, true, signal, tick) : {};
+        if (signal?.aborted) throw new DOMException('aborted', 'AbortError');
+        const missing = missingImageKeys(sources, whole).size;
+        const mode = this.researchImagesEnv().mode;
+        const held = await excerptStandIns(whole);
+        return {
+            whole, ...held, missing,
+            note: o => !missing ? '' : mode === 'fetch' ? o.failed(missing) : mode === 'bridgeOff' ? o.off(missing) : o.only(missing),
+        };
     },
 
     /**

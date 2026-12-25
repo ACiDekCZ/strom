@@ -33451,6 +33451,9 @@
         #book-modal .book-outline li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
         #book-modal .book-outline-r { flex: none; color: var(--text-light); }
         #book-modal .book-estimate { font-size: 14.5px; font-weight: 600; color: var(--text); margin-bottom: 10px; }
+        #book-modal .book-images-note { margin: 0 0 10px; font-size: 12.5px; line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere; }
+        #book-modal .book-images-note[hidden] { display: none; }
+        #book-modal .book-dlg[data-out="pages"] .book-images-note { margin: 0; }
         #book-modal .book-estimate.is-empty { font-weight: 500; color: var(--text-light); }
         #book-modal .book-dlg-foot .buttons { padding: 0; border: 0; background: none; gap: 8px; }
         #book-modal .book-dlg-foot .buttons .primary { flex: 1; min-height: 42px; font-size: 15px; font-weight: 600; }
@@ -46526,6 +46529,7 @@
             <div class="book-dlg-foot">
                 <div class="book-estimate" aria-live="polite"></div>
                 <div class="fp-foot" hidden></div>
+                <p class="book-images-note" aria-live="polite" hidden></p>
                 <div class="buttons">
                     <button class="secondary fp-open" type="button" hidden onclick="window.Strom.UI.openFamilyPagesFromDialog()"></button>
                     <button class="secondary" data-dismiss onclick="window.Strom.UI.closeBookDialog()" data-i18n="buttons.cancel"></button>

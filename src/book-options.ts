@@ -358,7 +358,8 @@ export function bookPartAvailability(data: StromData, options: BookOptions, env:
         || unions.some(u => partnershipSourceIds(u).some(id => !!catalog[id]));
     const hasMedia = Object.values(data.persons).some(p => !!p.photo)
         || unions.some(u => !!u.photo)
-        || Object.values(catalog).some(s => (s.excerpts ?? []).length > 0)
+        // An image only in the research counts (B094): it is loaded for the book, or the dialog says it is missing.
+        || Object.values(catalog).some(s => (s.excerpts ?? []).length > 0 || !!s.heldClips?.length)
         // A house's portrait in the Houses chapter goes with the photos (spec 145 T14 §8, D6).
         || (options.parts.houses && Object.values(data.houses ?? {}).some(h => !!h?.portrait));
     const media = personMediaIndex(data);

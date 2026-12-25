@@ -678,6 +678,29 @@ async function loadImages(ids: Set<string>, decrypt?: Decrypt): Promise<Map<stri
 /** Images read back per transaction by loadImageUrls (an output's whole tree is read in parts). */
 const URL_BATCH_COUNT = 64;
 
+/** Images of an output being built that the pool does not hold (the research's, B094), by id: how many outputs use each. */
+const outputOnly = new Map<string, { url: string; uses: number }>();
+
+/**
+ * Give an output's own image an id the output's writers can read it by (loadImageUrls), as a pooled one: its
+ * text then carries a stand-in, not the image. Nothing is stored. '' for a data URL that is not base64.
+ * `releaseOutputImage` when the output is written.
+ */
+export async function holdOutputImage(url: string): Promise<string> {
+    if (!/^data:image\/[a-z0-9.+-]+;base64,/i.test(url)) return '';
+    const id = await contentIdOf(url, null);
+    await metaOf(id, url);
+    const kept = outputOnly.get(id);
+    if (kept) kept.uses++;
+    else outputOnly.set(id, { url, uses: 1 });
+    return id;
+}
+
+export function releaseOutputImage(id: string): void {
+    const kept = outputOnly.get(id);
+    if (kept && --kept.uses <= 0) outputOnly.delete(id);
+}
+
 /**
  * Pooled images as data URLs, read in batches of one transaction each
  * (image-expand.ts). An id missing from the pool, one whose record cannot be
@@ -686,6 +709,13 @@ const URL_BATCH_COUNT = 64;
  */
 export async function loadImageUrls(ids: readonly string[], decrypt?: Decrypt): Promise<Map<string, string>> {
     const urls = new Map<string, string>();
+    if (outputOnly.size) {
+        for (const id of ids) {
+            const own = outputOnly.get(id);
+            if (own) urls.set(id, own.url);
+        }
+        ids = ids.filter(id => !urls.has(id));
+    }
     for (let i = 0; i < ids.length; i += URL_BATCH_COUNT) {
         const part = ids.slice(i, i + URL_BATCH_COUNT);
         const records = await StorageManager.getMany<StoredMedia>('media', part);

@@ -23,8 +23,9 @@ import { TreeRenderer } from '../renderer.js';
 import { strings, getCurrentLanguage, getStringsForLang } from '../strings.js';
 import { PrivacyMode, countLivingPersons, privacyModeLabel } from '../privacy.js';
 import { bindPrivacyBlock, privacyBlockHtml, privacyDescText, setPrivacyCount } from './privacy-block.js';
-import { HouseId, PersonId, StromData, TreeId } from '../types.js';
-import { bookTitlePage, buildFamilyBook, buildFamilyBookAsync, type BookBuildEnv } from '../book.js';
+import { HouseId, PersonId, Source, StromData, TreeId } from '../types.js';
+import { storedImagesOf } from '../research-images.js';
+import { bookImageSources, bookTitlePage, buildFamilyBook, buildFamilyBookAsync, type BookBuildEnv } from '../book.js';
 import { bookFileName, bookPreparingHtml } from '../book-window.js';
 import {
     BOOK_FAN_MAX, BOOK_FAN_MIN, BOOK_HOUSE_PARTS, BOOK_PART_KEYS, BookDetail, BookEnv, BookEstimate, BookLang, BookOptions, BookPartKey, BookSelectionSpec,
@@ -38,7 +39,7 @@ import { BookPresetState, choosePreset, initialPresetState, presetValuesChanged 
 import { ImageChoice } from '../image-registry.js';
 import {
     PAGE_SET_MINIMAL_FROM_PAGES, PAGE_SET_SPLIT_BYTES, PageSet, PageSetOptions, PageSetSize, buildPageSet, estimatePageSetSize, pageSetFileName,
-    pageSetImages, pageSetPrivacyWarning, sizeVerdict,
+    pageSetImages, pageSetPrivacyWarning, pageSetSourceIds, sizeVerdict,
     pageSetLivingCount,
 } from '../family-pages.js';
 import {
@@ -69,7 +70,8 @@ import { readRecent } from './tree-overview.js';
 import { uiModule } from './module.js';
 import { activatedElement, BUSY_MIN_MS, BUSY_SHOW_MS, busySpinHtml, nextPaint } from './busy.js';
 import { imagesBeforeOutput } from './output-images.js';
-import { textBlobWithImages, textWithImageUrls, treeWithPoolStandIns } from '../image-standin.js';
+import { excerptStandIns, textBlobWithImages, textWithImageUrls, treeWithPoolStandIns } from '../image-standin.js';
+import { withOutputImages, type OutputExcerpts } from '../output-research-images.js';
 import { embedWebPictures } from '../web-pictures.js';
 import { spoolFor } from '../spool.js';
 import { treeImageChars } from '../memory-limit.js';
@@ -98,6 +100,8 @@ const BOOK_MEMORY: OutputCheck = { streamed: true, what: 'book' };
 
 /** The book windows' images (object URLs) to free when the window closes or is filled again. */
 const bookWindowImages = new WeakMap<Window, () => void>();
+/** The research's images each book window was built with (B094): its saved file gets the same ones. */
+const bookWindowExcerpts = new WeakMap<Window, OutputExcerpts>();
 
 /**
  * Chosen people are a selection of the pages only (1102 §4.1), but for the people of Export's view; a person's family tree:
@@ -198,6 +202,10 @@ interface DialogState {
     houseResearch?: (house: TreeHouse) => HouseResearch | null;
     /** The scope sentence under the house, kept for its house. */
     houseScope?: { key: string; text: string };
+    /** The sources whose images the book as chosen shows, by its options (B094). */
+    imageSources?: { key: string; list: Source[] };
+    /** The pages' build: what of the research's images is missing in the file ('' for none). */
+    imagesNote?: string;
     /** The book took the whole tree for chosen people: said once under the selection, until the next change. */
     moved: boolean;
     /** The options apart from the selection (that one comes from kind / rods / person). */
@@ -238,7 +246,7 @@ interface DialogState {
     /** The pages done by time, for the time left (the last 50 pages). */
     rate: { t: number; done: number }[];
     /** What the build was started with: the lines of a set too large to write are saved from it (§7.5). */
-    started: { sel: BookSelectionSpec; opts: PageSetOptions; data: StromData } | null;
+    started: { sel: BookSelectionSpec; opts: PageSetOptions; data: StromData; images?: OutputExcerpts } | null;
 }
 
 /** Whether "Save file" makes the set of files: chosen over 15 MB, always over 50 MB (§6.3). */
@@ -265,6 +273,8 @@ class BookBuildStopped extends Error {}
 /** The build going on with the dialog closed ("Continue in background", 1102 §7.2); its chip in the toolbar. */
 let running: DialogState | null = null;
 let closePicker: (() => void) | null = null;
+/** The open dialog's sentence on the research's missing images, after each sync (B094). */
+let syncImagesNote: (() => void) | null = null;
 let selPicker: MultiPersonPicker | null = null;
 
 function esc(text: string): string {
@@ -749,6 +759,7 @@ function sync(s: DialogState): void {
     const title = pages ? '' : syncBook(s, modal);
     if (pages) syncPages(s, modal);
     syncFoot(s, modal);
+    syncImagesNote?.();
 
     // The phone's sub-sheet
     if (s.sub) modal.dataset.sub = s.sub; else delete modal.dataset.sub;
@@ -1173,6 +1184,18 @@ function pageSetOptionsOf(s: DialogState): PageSetOptions {
     };
 }
 
+/** The tree with the images the app keeps from its research in its sources; their marks of images held there stay. */
+function withStoredImages(data: StromData): StromData {
+    const treeId = DataManager.getCurrentTreeId();
+    if (!treeId || data !== DataManager.getData() || !data.sources) return data;
+    let sources: Record<string, Source> | null = null;
+    for (const [id, src] of Object.entries(data.sources)) {
+        const stored = storedImagesOf(treeId, src);
+        if (stored.length) (sources ??= { ...data.sources })[id] = { ...src, excerpts: [...(src.excerpts ?? []), ...stored.map(r => r.excerpt)] };
+    }
+    return sources ? { ...data, sources } : data;
+}
+
 /** The set as chosen and its size, with the alternatives' sizes (§6.3); null without a selection. */
 function computeEstimate(s: DialogState): PagesEstimate | null {
     const sel = selectionOf(s);
@@ -1180,11 +1203,13 @@ function computeEstimate(s: DialogState): PagesEstimate | null {
     const base = pageSetOptionsOf(s);
     // People with only a name and year: the option from 1000 pages (counted with their pages), on there unless unticked (§7.3).
     const want = s.minimal ?? true;
-    let set = buildPageSet(s.data, sel, { ...base, minimal: want }, { treeName: s.treeName });
+    // With the research's images the app keeps, as the file gets them (B094); those still to load are not weighed.
+    const data = base.clips === 'none' ? s.data : withStoredImages(s.data);
+    let set = buildPageSet(data, sel, { ...base, minimal: want }, { treeName: s.treeName });
     const all = set.pages.length + (want ? set.minimalIds.size : 0);
     const minimalShown = all >= PAGE_SET_MINIMAL_FROM_PAGES && set.minimalIds.size > 0;
     const minimal = minimalShown && want;
-    if (minimal !== want) set = buildPageSet(s.data, sel, { ...base, minimal }, { treeName: s.treeName });
+    if (minimal !== want) set = buildPageSet(data, sel, { ...base, minimal }, { treeName: s.treeName });
     const phone = phoneDevice();
     const device = phone ? 'phone' as const : 'desktop' as const;
     const size = estimatePageSetSize(set, { device });
@@ -1523,6 +1548,7 @@ export const bookUiMethods = uiModule({
     /** Show the dialog for a state: a new one, or the build brought back from the background (1102 §7.2). */
     presentBookDialog(s: DialogState): void {
         st = s;
+        syncImagesNote = () => this.syncBookImagesNote();
 
         const overlay = document.getElementById('book-modal');
         const modal = overlay?.querySelector<HTMLElement>('.book-dlg');
@@ -1954,8 +1980,13 @@ export const bookUiMethods = uiModule({
             this.syncPagesBuild(s);
         };
         document.addEventListener('visibilitychange', onVisibility);
+        let releaseImages = (): void => { /* none yet */ };
         try {
-            const data = s.started?.data ?? s.data;
+            const images = await this.pagesResearchImages(s, sel, opts, job);
+            releaseImages = images.release;
+            const data = withOutputImages(s.started?.data ?? s.data, images.excerpts);
+            // A set too large to write is saved by its lines from the same images.
+            if (s.started) s.started.images = images.whole;
             const file = await buildPagesFile(data, sel, opts, job, (done, total, text) => {
                 s.prog = { done, total, text };
                 if (total) {
@@ -1966,6 +1997,7 @@ export const bookUiMethods = uiModule({
             }, zip);
             if (!alive()) return;
             s.file = file;
+            s.imagesNote = images.note(strings.researchImages.output);
             s.phase = 'result';
         } catch (e) {
             if (!alive()) return;
@@ -1973,6 +2005,7 @@ export const bookUiMethods = uiModule({
             if (!(e instanceof PagesCancelled) && !(e instanceof PagesZipFailed)) this.showAlert(strings.familyPages.buildFailed, 'warning');
         } finally {
             clearTimeout(timer);
+            releaseImages();
             document.removeEventListener('visibilitychange', onVisibility);
             if (s.job === job) s.job = null;
             s.paused = false;
@@ -1987,6 +2020,55 @@ export const bookUiMethods = uiModule({
         sync(s);
         if (s.phase === 'result') document.querySelector<HTMLElement>('#book-modal .fp-res-save')?.focus();
         if (s.phase === 'zipFail') document.querySelector<HTMLElement>('#book-modal .fp-byrods:not([hidden]), #book-modal .fp-fail-close')?.focus();
+    },
+
+    /**
+     * The research's images of the set's sources (B094), loaded before the build while the research runs, with the
+     * build's progress and Cancel; none for a set without record excerpts.
+     */
+    async pagesResearchImages(s: DialogState, sel: BookSelectionSpec, opts: PageSetOptions, job: PagesJob) {
+        const data = s.started?.data ?? s.data;
+        const wanted = opts.clips === 'none' || DataManager.getCurrentTreeId() !== s.treeId ? new Set<string>() : this.outputImageSourceIds(data);
+        const ids = wanted.size ? pageSetSourceIds(buildPageSet(data, sel, opts, { treeName: s.treeName })) : new Set<string>();
+        const sources = [...ids].filter(id => wanted.has(id)).map(id => data.sources![id]);
+        const stop = new AbortController();
+        const watch = setInterval(() => { if (job.cancelled) stop.abort(); }, 100);
+        try {
+            return await this.loadOutputImages(sources, stop.signal, (done, total) => {
+                s.prog = { done: 0, total: 0, text: strings.researchImages.output.loading(done, total) };
+                if ((st === s || running === s) && s.job === job && s.phase === 'progress') this.syncPagesBuild(s, true);
+            });
+        } catch (e) {
+            throw job.cancelled ? new PagesCancelled() : e;
+        } finally {
+            clearInterval(watch);
+        }
+    },
+
+    /** The dialog's sentence on the research's images missing from the output as chosen (the research started or stopped, too). */
+    syncBookImagesNote(): void {
+        const modal = document.getElementById('book-modal');
+        const p = modal?.querySelector<HTMLElement>('.book-images-note');
+        const s = st;
+        if (!p || !s) return;
+        let note = '';
+        if (s.output === 'pages') {
+            if (s.phase === 'result') note = s.imagesNote ?? '';
+            else if (s.phase === 'options' && !onePerson(s) && s.est && s.pages.clips !== 'none' && s.treeId === DataManager.getCurrentTreeId()) {
+                const ids = pageSetSourceIds(s.est.set);
+                note = this.outputImagesMissing([...ids].map(id => s.data.sources?.[id]).filter((x): x is Source => !!x?.heldClips?.length)).note;
+            }
+        } else if (selectionReady(selectionOf(s)) && s.treeId === DataManager.getCurrentTreeId()) {
+            const wanted = new Set(Object.values(s.data.sources ?? {}).filter(x => !!x.heldClips?.length).map(x => x.id));
+            const opts = currentOptions(s);
+            const key = JSON.stringify(opts);
+            if (wanted.size && this.outputImagesMissing([...wanted].map(id => s.data.sources![id])).note) {
+                if (s.imageSources?.key !== key) s.imageSources = { key, list: bookImageSources(s.data, opts, wanted, { index: s.index }) };
+                note = this.outputImagesMissing(s.imageSources.list).note;
+            }
+        }
+        p.hidden = !note;
+        if (p.textContent !== note) p.textContent = note;
     },
 
     /** The build's progress where it is shown: the dialog's footer, or the toolbar's chip. */
@@ -2052,9 +2134,11 @@ export const bookUiMethods = uiModule({
         const onVisibility = (): void => { job.paused = s.paused = document.visibilityState === 'hidden'; this.syncPagesBuild(s); };
         document.addEventListener('visibilitychange', onVisibility);
         let failed = false;
+        const images = await excerptStandIns(started.images ?? {});
+        const data = withOutputImages(started.data, images.excerpts);
         try {
             for (let i = 0; i < lines.length; i++) {
-                const file = await buildPagesFile(started.data, { kind: 'rods', rods: [lines[i]] }, started.opts, job, (_d, _t, text) => {
+                const file = await buildPagesFile(data, { kind: 'rods', rods: [lines[i]] }, started.opts, job, (_d, _t, text) => {
                     s.prog = { done: i, total: lines.length, text };
                     if (st === s && s.job === job) this.syncPagesBuild(s, true);
                 }, true);
@@ -2063,6 +2147,7 @@ export const bookUiMethods = uiModule({
         } catch (e) {
             failed = !(e instanceof PagesCancelled);
         } finally {
+            images.release();
             document.removeEventListener('visibilitychange', onVisibility);
             if (s.job === job) s.job = null;
             s.paused = false;
@@ -2244,6 +2329,18 @@ export const bookUiMethods = uiModule({
         let cancelled = false;
         let toast: ProgressToastHandle | null = null;
         let lastYield = started;
+        let releaseImages = (): void => { /* none yet */ };
+        const progress = (step: string, percent: number): void => {
+            if (!toast && Date.now() - started >= BUSY_SHOW_MS) {
+                toast = showProgressToast({
+                    title: strings.busy.preparingBook,
+                    startedAt: started,
+                    cancel: () => { cancelled = true; },
+                    show: () => { try { win.focus(); } catch { /* the browser decides */ } },
+                });
+            }
+            toast?.update({ step, percent });
+        };
         // The book's window paints (it is the one in front); the opener may be hidden behind it.
         const yieldToWindow = (): Promise<void> => new Promise(resolve => {
             let done = false;
@@ -2268,22 +2365,34 @@ export const bookUiMethods = uiModule({
             if (cancelled || win.closed) throw new BookBuildStopped();
             await this.loadBookHouses(options, bookData);
             if (cancelled || win.closed) throw new BookBuildStopped();
-            const html = await buildFamilyBookAsync(bookData, options, this.familyBookEnv(options, false), async ({ k, n }) => {
+            // The research's images of the sources the book shows (B094), loaded while it runs.
+            const sources = bookImageSources(DataManager.getData(), options, this.outputImageSourceIds(DataManager.getData()));
+            const O = getStringsForLang(options.lang).researchImages.output;
+            const stop = new AbortController();
+            let step: [string, number] | null = null;
+            const watchStop = setInterval(() => {
+                if (cancelled || win.closed) stop.abort();
+                // A slow first image still brings the progress with its Cancel.
+                else if (!toast && step) progress(...step);
+            }, 100);
+            const images = await this.loadOutputImages(sources, stop.signal, (done, total) => {
+                const k$ = doc.querySelector('.bp-k');
+                if (k$) k$.textContent = O.loading(done, total);
+                const bar = doc.querySelector<HTMLElement>('.bp-bar > i');
+                if (bar) bar.style.width = `${Math.round((done / total) * 100)}%`;
+                step = [strings.researchImages.output.loading(done, total), Math.round((done / total) * 100)];
+                progress(...step);
+            }).catch((e: unknown) => { throw cancelled || win.closed ? new BookBuildStopped() : e; }).finally(() => clearInterval(watchStop));
+            releaseImages = images.release;
+            bookWindowExcerpts.set(win, images.whole);
+            const html = await buildFamilyBookAsync(withOutputImages(bookData, images.excerpts), options, this.familyBookEnv(options, false), async ({ k, n }) => {
                 if (cancelled || win.closed) throw new BookBuildStopped();
                 const k$ = doc.querySelector('.bp-k');
                 if (k$) k$.textContent = W.chapterK(k, n);
                 const bar = doc.querySelector<HTMLElement>('.bp-bar > i');
                 if (bar) bar.style.width = `${Math.round(((k - 1) / n) * 100)}%`;
                 const now = Date.now();
-                if (!toast && now - started >= BUSY_SHOW_MS) {
-                    toast = showProgressToast({
-                        title: strings.busy.preparingBook,
-                        startedAt: started,
-                        cancel: () => { cancelled = true; },
-                        show: () => { try { win.focus(); } catch { /* the browser decides */ } },
-                    });
-                }
-                toast?.update({ step: strings.busy.chapterK(k, n), percent: Math.round(((k - 1) / n) * 100) });
+                progress(strings.busy.chapterK(k, n), Math.round(((k - 1) / n) * 100));
                 // The first chapter's step painted, then a pause for the window every 40 ms of work.
                 if (k === 1 || now - lastYield >= 40) {
                     await yieldToWindow();
@@ -2301,6 +2410,15 @@ export const bookUiMethods = uiModule({
             doc.close();
             // After document.open (it erases the window's listeners): the images freed with the window.
             try { win.addEventListener('pagehide', shown.revoke, { once: true }); } catch { /* closed */ }
+            // What of the research's images is missing: on the screen only, neither printed nor saved.
+            const missing = images.note(O);
+            if (missing) {
+                const p = doc.createElement('p');
+                p.className = 'book-images-note';
+                p.setAttribute('role', 'status');
+                p.textContent = missing;
+                doc.querySelector('.book-toolbar')?.after(p);
+            }
             this.wireBookWindow(win, options);
             if (toast) {
                 const t: ProgressToastHandle = toast;
@@ -2315,6 +2433,8 @@ export const bookUiMethods = uiModule({
             }
             if (!win.closed) win.close();
             this.showAlert(strings.export.failed, 'warning');
+        } finally {
+            releaseImages();
         }
     },
 
@@ -2410,7 +2530,9 @@ export const bookUiMethods = uiModule({
             btn.setAttribute('aria-disabled', 'true');
             btn.style.minWidth = `${btn.offsetWidth}px`;
             btn.textContent = getStringsForLang(options.lang).busy.saving;
+            let releaseImages = (): void => { /* none yet */ };
             const rest = (): void => {
+                releaseImages();
                 btn.textContent = label;
                 btn.style.minWidth = '';
                 btn.removeAttribute('aria-busy');
@@ -2425,7 +2547,9 @@ export const bookUiMethods = uiModule({
                 void imagesBeforeOutput(strings.photos.out.book, { el: null })
                     .then(async (go) => {
                         if (go === 'cancelled' || win.closed) return null;
-                        const data = await treeWithPoolStandIns(DataManager.getData());
+                        const images = await excerptStandIns(bookWindowExcerpts.get(win) ?? {});
+                        releaseImages = images.release;
+                        const data = withOutputImages(await treeWithPoolStandIns(DataManager.getData()), images.excerpts);
                         // The research's results of its houses, read again for the file (K7.3).
                         await this.loadBookHouses(options, data);
                         return data;

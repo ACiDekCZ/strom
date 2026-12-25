@@ -1,0 +1,225 @@
+import { test, expect, Locator, Page } from '@playwright/test';
+import { readFileSync } from 'fs';
+import { card } from './helpers.js';
+import { poll } from './research-bridge.js';
+import { ExcerptBridge, clipPng, heldGed, setup } from './research-excerpts.js';
+
+/**
+ * The images the research left out of its file, in the book and the saved pages (B094): those kept in the app and those
+ * loaded while the research runs; how many are missing when it does not. Invented data.
+ */
+
+/** Josef (1850–1910) cites S0001 (two crops), Jan (2001, living) S0002 (one). */
+const GED = heldGed()
+    .replace('1 NAME Jan /Fíšek/', '1 NAME Jan /Fíšek/\n1 BIRT\n2 DATE 2001\n2 SOUR @S0002@')
+    .replace('1 NAME Josef /Fíšek/', '1 NAME Josef /Fíšek/\n1 BIRT\n2 DATE 1850\n2 SOUR @S0001@\n1 DEAT\n2 DATE 1910')
+    // A family of his own: the book describes him (a child alone is only a name in it).
+    .replace('1 FAMC @F0001@', '1 FAMC @F0001@\n1 FAMS @F0002@\n0 @P0004@ INDI\n1 NAME Eva /Malá/\n1 SEX F\n1 FAMS @F0002@')
+    .replace('0 @S0001@ SOUR', '0 @F0002@ FAM\n1 HUSB @P0003@\n1 WIFE @P0004@\n0 @S0001@ SOUR')
+    .replace('1 NAME Anna /Svobodová/', '1 NAME Anna /Svobodová/\n1 BIRT\n2 DATE 1855\n1 DEAT\n2 DATE 1920');
+const data = (clip: string): string => clipPng(clip).split(',')[1];
+
+async function start(page: Page) {
+    const r = await setup(page, { ged: GED });
+    r.ex.distinct = true;
+    return r;
+}
+
+async function openSource(page: Page, ref: string, images: number): Promise<void> {
+    await page.evaluate((ref) => {
+        const src = Object.values(window.Strom.DataManager.getData().sources ?? {}).find((s: any) => s.refn === ref) as any;
+        window.Strom.UI.showSourceViewer(src.id, null);
+    }, ref);
+    await expect(page.locator('#source-viewer-modal .viewer-excerpt.is-from-research')).toHaveCount(images);
+    await page.evaluate(() => window.Strom.UI.closeSourceViewer());
+}
+
+async function dialogOf(page: Page, privacy: 'full' | 'anonymous' = 'full'): Promise<Locator> {
+    await page.evaluate(() => window.Strom.UI.showBookDialog());
+    const dialog = page.locator('#book-modal');
+    await expect(dialog).toHaveClass(/active/);
+    await dialog.locator('[data-preset="research"]').click();
+    await dialog.locator(`input[name="book-privacy"][value="${privacy}"]`).check();
+    return dialog;
+}
+
+async function openBook(page: Page, dialog: Locator): Promise<Page> {
+    const [book] = await Promise.all([page.context().waitForEvent('page'), dialog.locator('#book-open').click()]);
+    await book.locator('.book-toolbar').waitFor();
+    return book;
+}
+
+async function savedBook(book: Page): Promise<string> {
+    const [download] = await Promise.all([
+        book.waitForEvent('download'),
+        book.locator('.book-toolbar').getByRole('button', { name: 'Save as HTML' }).click(),
+    ]);
+    return readFileSync((await download.path())!, 'utf-8');
+}
+
+const has = (html: string): string[] => ['C0001', 'C0002', 'C0003'].filter(c => html.includes(data(c)));
+/** Nothing in an output says an image is in the research. */
+const noMark = (html: string): void => { expect(html).not.toMatch(/imageHeld|heldClips|missing from the output|STROMPOOL/); };
+
+/** The research's answers wait until `go()`. */
+function held(ex: ExcerptBridge): () => void {
+    let go = (): void => undefined;
+    ex.hold = new Promise(resolve => { go = () => resolve(); });
+    return () => go();
+}
+
+test.describe('the book', () => {
+    test('the research runs: its images in the window and in the saved file, the tree unchanged', { tag: '@smoke' }, async ({ page }) => {
+        const { ex } = await start(page);
+        await openSource(page, 'S0002', 1);
+        const book = await openBook(page, await dialogOf(page));
+        await expect(book.locator('.book-clip img')).toHaveCount(3);
+        await expect(book.locator('.book-images-note')).toHaveCount(0);
+        const html = await savedBook(book);
+        expect(has(html)).toEqual(['C0001', 'C0002', 'C0003']);
+        noMark(html);
+        expect(ex.asks.filter(a => a === 'S0002/C0003')).toHaveLength(1);
+        expect(await page.evaluate(() => Object.values(window.Strom.DataManager.getData().sources ?? {}).some((s: any) => s.excerpts?.length))).toBe(false);
+    });
+
+    test('the standard detail loads one image of a source, a book without images none', async ({ page }) => {
+        const { ex } = await start(page);
+        const dialog = await dialogOf(page);
+        await dialog.locator('[data-preset="family"]').click();
+        await dialog.locator('input[name="book-privacy"][value="full"]').check();
+        let book = await openBook(page, dialog);
+        await expect(book.locator('.pp-fig img').first()).toBeVisible();
+        expect(ex.asks.sort()).toEqual(['S0001/C0001', 'S0002/C0003']);
+        await book.close();
+        ex.asks.length = 0;
+        const again = await dialogOf(page);
+        await again.locator('.book-part[data-part="media"] input').uncheck();
+        book = await openBook(page, again);
+        await expect(book.locator('.book-clip')).toHaveCount(0);
+        expect(ex.asks).toEqual([]);
+    });
+
+    test('the research not running: the dialog and the window say how many are missing, neither the file nor the print', async ({ page }) => {
+        const { b } = await start(page);
+        await openSource(page, 'S0002', 1);
+        b.down = true;
+        await poll(page);
+        const dialog = await dialogOf(page);
+        const line = 'The research is not running: 2 source images are missing from the output.';
+        await expect(dialog.locator('.book-images-note')).toHaveText(line);
+        const book = await openBook(page, dialog);
+        await expect(book.locator('.book-images-note')).toHaveText(line);
+        await book.emulateMedia({ media: 'print' });
+        await expect(book.locator('.book-images-note')).toBeHidden();
+        await book.emulateMedia({ media: 'screen' });
+        const html = await savedBook(book);
+        expect(has(html)).toEqual(['C0003']);
+        noMark(html);
+    });
+
+    test('an image that does not load is counted', async ({ page }) => {
+        const { ex } = await start(page);
+        ex.refuse.set('C0002', { status: 500, body: { code: 'x' } });
+        const book = await openBook(page, await dialogOf(page));
+        await expect(book.locator('.book-images-note')).toHaveText('1 source image did not load and is missing from the output.');
+        expect(has(await savedBook(book))).toEqual(['C0001', 'C0003']);
+    });
+
+    test('Cancel while the images load: no book', async ({ page }) => {
+        const { ex } = await start(page);
+        const go = held(ex);
+        const dialog = await dialogOf(page);
+        const [book] = await Promise.all([page.context().waitForEvent('page'), dialog.locator('#book-open').click()]);
+        await expect(book.locator('.bp-k')).toHaveText('Loading source images from the research: 0 of 3');
+        const closed = book.waitForEvent('close');
+        await page.locator('.toast--progress').getByRole('button', { name: 'Cancel' }).click();
+        await closed;
+        go();
+        await expect(page.locator('.toast--progress')).toHaveCount(0);
+    });
+
+    test('a living person protected: the image of the source is neither loaded nor counted', async ({ page }) => {
+        const { ex, b } = await start(page);
+        const book = await openBook(page, await dialogOf(page, 'anonymous'));
+        expect(has(await savedBook(book))).toEqual(['C0001', 'C0002']);
+        expect(ex.asks).not.toContain('S0002/C0003');
+        await book.close();
+        b.down = true;
+        await poll(page);
+        const dialog = await dialogOf(page, 'anonymous');
+        await expect(dialog.locator('.book-images-note')).toBeHidden();
+        await dialog.locator('input[name="book-privacy"][value="full"]').check();
+        await expect(dialog.locator('.book-images-note')).toHaveText('The research is not running: 1 source image is missing from the output.');
+    });
+});
+
+test.describe('the saved pages', () => {
+    async function pages(page: Page, privacy: 'full' | 'anonymous' = 'full'): Promise<Locator> {
+        const dialog = await dialogOf(page, privacy);
+        await dialog.locator('[data-output="pages"]').click();
+        await expect(dialog.locator('#book-open')).toBeEnabled();
+        return dialog;
+    }
+    async function save(page: Page, dialog: Locator): Promise<string> {
+        await dialog.locator('#book-open').click();
+        const [download] = await Promise.all([page.waitForEvent('download'), dialog.locator('.fp-res-save').click()]);
+        return readFileSync((await download.path())!, 'utf-8');
+    }
+
+    test('the research runs: loaded into the file with those kept before', { tag: '@smoke' }, async ({ page }) => {
+        const { ex } = await start(page);
+        await openSource(page, 'S0002', 1);
+        const dialog = await pages(page);
+        const html = await save(page, dialog);
+        expect(has(html)).toEqual(['C0001', 'C0002', 'C0003']);
+        noMark(html);
+        await expect(dialog.locator('.book-images-note')).toBeHidden();
+        expect(ex.asks.filter(a => a === 'S0002/C0003')).toHaveLength(1);
+    });
+
+    test('without record excerpts nothing is loaded', async ({ page }) => {
+        const { ex } = await start(page);
+        const dialog = await pages(page);
+        await dialog.locator('[data-clips="none"]').click();
+        expect(has(await save(page, dialog))).toEqual([]);
+        expect(ex.asks).toEqual([]);
+    });
+
+    test('the research not running, then an image that does not load: said in the dialog and with the result', async ({ page }) => {
+        const { b, ex } = await start(page);
+        b.down = true;
+        await poll(page);
+        const dialog = await pages(page);
+        const line = dialog.locator('.book-images-note');
+        await expect(line).toHaveText('The research is not running: 3 source images are missing from the output.');
+        // It starts while the dialog is open.
+        b.down = false;
+        await poll(page);
+        await expect(line).toBeHidden();
+        ex.refuse.set('C0002', { status: 500, body: { code: 'x' } });
+        const html = await save(page, dialog);
+        expect(has(html)).toEqual(['C0001', 'C0003']);
+        noMark(html);
+        await expect(line).toHaveText('1 source image did not load and is missing from the output.');
+    });
+
+    test('Cancel while the images load: back to the options', async ({ page }) => {
+        const { ex } = await start(page);
+        const go = held(ex);
+        const dialog = await pages(page);
+        await dialog.locator('#book-open').click();
+        await expect(dialog.locator('.fp-prog-step')).toHaveText('Loading source images from the research: 0 of 3');
+        await dialog.locator('.fp-prog-cancel').click();
+        go();
+        await expect(dialog.locator('#book-open')).toBeEnabled();
+        await expect(card(page, 'Jan')).toBeAttached();
+        await expect(dialog.locator('.fp-res-save')).toHaveCount(0);
+    });
+
+    test('a living person protected: the image of the source is not loaded', async ({ page }) => {
+        const { ex } = await start(page);
+        const html = await save(page, await pages(page, 'anonymous'));
+        expect(has(html)).toEqual(['C0001', 'C0002']);
+        expect(ex.asks).not.toContain('S0002/C0003');
+    });
+});

@@ -224,6 +224,8 @@ html { scroll-padding-top: 64px; }
     background: none; color: #4a4436; font: 600 20px/1 ${SANS}; cursor: pointer; }
 .book-bar-btn:focus-visible, .book-bar-icon:focus-visible, .book-more button:focus-visible, .book-side a:focus-visible { outline: 2px solid #3f6b4f; outline-offset: 1px; }
 .book-bar-toc, .book-bar-more { display: none !important; }
+.book-images-note { margin: 0; padding: 12px 20px 0; font: 13px/1.45 ${SANS}; color: #5c5546; text-align: center; overflow-wrap: anywhere; }
+@media print { .book-images-note { display: none; } }
 .book-more { position: absolute; top: 48px; right: 10px; z-index: 30; min-width: 230px; display: flex; flex-direction: column; padding: 6px;
     background: #fffefb; border: 1px solid #e3dccd; border-radius: 8px; box-shadow: 0 4px 14px rgba(20,16,8,.14); }
 .book-more[hidden] { display: none; }

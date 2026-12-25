@@ -13,7 +13,8 @@
 
 import { personMedia, personMediaCount } from './media.js';
 import { HouseId, Partnership, PartnershipId, Person, PersonId, StromData } from './types.js';
-import { personSourceIds } from './model-values.js';
+import { partnershipSourceIds, personSourceIds } from './model-values.js';
+import { storyBasisSourceIds } from './story-sources.js';
 import { OutputMarkOptions, reliabilityOptionsOf } from './reliability.js';
 import { treeHasAnySource } from './evidence-level.js';
 import { PrivacyMode } from './privacy.js';
@@ -1071,6 +1072,27 @@ const SMALL_BYTES_PER_PX = 0.34;
 /** A reduced copy without a known size: a fraction of the original. */
 const SMALL_UNKNOWN_RATIO = 0.35;
 
+/** The sources whose images the set's pages show: cited by its people, their couples and their stories, after its protection. */
+export function pageSetSourceIds(set: PageSet): Set<string> {
+    const tree = set.protectedTree.tree;
+    const catalog = tree.sources ?? {};
+    const out = new Set<string>();
+    const add = (ids: Iterable<string>): void => { for (const id of ids) if (catalog[id]) out.add(id); };
+    for (const id of set.personSlug.keys()) {
+        const p = tree.persons[id];
+        if (!p) continue;
+        add(personSourceIds(p));
+        if (p.story?.text?.trim()) add(storyBasisSourceIds(catalog, p.story));
+        for (const uid of p.partnerships ?? []) {
+            const u = tree.partnerships[uid];
+            if (!u) continue;
+            add(partnershipSourceIds(u));
+            if (u.story?.text?.trim()) add(storyBasisSourceIds(catalog, u.story));
+        }
+    }
+    return out;
+}
+
 /** `chars`: the image's data URL characters (a pooled image's from the catalog). */
 export interface PageSetImage { dataUrl: string; kind: RegistryImageKind; w?: number; h?: number; chars?: number }
 
@@ -1097,17 +1119,11 @@ export function pageSetImages(set: PageSet): PageSetImage[] {
         if (meta && !(w && h) && meta.w && meta.h) { w = meta.w; h = meta.h; }
         out.push({ dataUrl: key, kind, ...(w && h ? { w, h } : {}), ...(pooled ? { chars: meta?.len ?? 0 } : {}) });
     };
-    const sources = new Set<string>();
     for (const id of set.personSlug.keys()) {
         const p = tree.persons[id];
         if (!p) continue;
         add(p.photo, 'photo');
         for (const a of personMedia(tree, id)) if (a.mimeType?.startsWith('image/')) add(a.dataUrl, 'photo');
-        for (const s of personSourceIds(p)) sources.add(s);
-        for (const uid of p.partnerships ?? []) {
-            const u = tree.partnerships[uid];
-            for (const s of [...(u?.sourceIds ?? []), ...(u?.divorceSourceIds ?? [])]) sources.add(s);
-        }
     }
     for (const uid of set.familySlug.keys()) {
         const u = tree.partnerships[uid];
@@ -1116,7 +1132,7 @@ export function pageSetImages(set: PageSet): PageSetImage[] {
         if (partners.some(pid => isProtectedPerson(set.protectedTree, pid))) continue;
         add(u.photo, 'photo');
     }
-    for (const sid of sources) for (const x of tree.sources?.[sid]?.excerpts ?? []) add(x.dataUrl, 'clip', x.width, x.height);
+    for (const sid of pageSetSourceIds(set)) for (const x of tree.sources?.[sid]?.excerpts ?? []) add(x.dataUrl, 'clip', x.width, x.height);
     return out;
 }
 

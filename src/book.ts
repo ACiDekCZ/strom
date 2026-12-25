@@ -10,7 +10,9 @@
  * date and "now" are injected). Typesetting lives in src/book-css.ts.
  */
 
-import { HouseId, Partnership, Person, PersonId, PartnershipId, StromData, Story, StoryDraft } from './types.js';
+import { HouseId, Partnership, Person, PersonId, PartnershipId, Source, StromData, Story, StoryDraft } from './types.js';
+import { partnershipSourceIds, personSourceIds } from './model-values.js';
+import { shownCitationsOn } from './citation-order.js';
 import { inferBirthUpperBounds, isLivingPerson, isRecentPerson, omitLivingForText, textPrivacyMode } from './privacy.js';
 import { protectForOutput } from './output-privacy.js';
 import { stripMedia, stripPhotosKeepFiles } from './attachments.js';
@@ -19,7 +21,7 @@ import { getStringsForLang } from './strings.js';
 import { researchOpenSvg } from './history-symbols.js';
 import { researchLinkMark } from './research-link.js';
 import { proseHtml } from './story-text.js';
-import { sourceCodeNamer, storyBasisShown, storyBasisWords, storyFactText } from './story-sources.js';
+import { sourceCodeNamer, storyBasisShown, storyBasisSourceIds, storyBasisWords, storyFactText } from './story-sources.js';
 import { storyCompareHtml } from './story-compare.js';
 import { shownName } from './person-name.js';
 import { buildLineages, type LineageIndex } from './lineage.js';
@@ -285,6 +287,67 @@ export function bookTitlePage(data: StromData, bookOptions: BookOptions, env: Pi
     const living = bookLiving(data, year);
     const model = buildBookModel(data, options.selection, index, omit ? bookTextTree(data, living) : undefined, options.privacy !== 'full' ? living : undefined);
     return titlePageOf(data, protectedBookTree(data, options, year, living, omit), options, model, living, index, env.treeName, omit);
+}
+
+/**
+ * The sources whose images the book shows, of `wanted` (those with images the research holds or the app keeps from
+ * it, B094): of the people it describes, after its protection. "All" shows every image of a source; the standard
+ * detail one under a birth, marriage and death, so such a source comes with its first mark alone and a fact with
+ * an image in the tree's file asks for none. None for a book without the images or in the brief detail.
+ */
+export function bookImageSources(data: StromData, bookOptions: BookOptions, wanted: ReadonlySet<string>,
+    env: Pick<BookBuildEnv, 'index' | 'now'> = {}): Source[] {
+    if (!wanted.size || bookOptions.detail === 'brief') return [];
+    const all = bookOptions.detail === 'all';
+    const index = env.index && env.index.data === data ? env.index : buildLineages(data);
+    const parts = effectiveBookParts(data, bookOptions, { index });
+    if (!parts.media || !(all || parts.chart)) return [];
+    const omit = bookOptions.privacy === 'omit';
+    const options: BookOptions = { ...bookOptions, privacy: textPrivacyMode(bookOptions.privacy) };
+    const year = (env.now ?? new Date()).getFullYear();
+    const living = bookLiving(data, year);
+    const model = buildBookModel(data, options.selection, index, omit ? bookTextTree(data, living) : undefined, options.privacy !== 'full' ? living : undefined);
+    const tree = protectedBookTree(data, options, year, living, omit);
+    const bounds = bookHouseRecent(options) ? inferBirthUpperBounds(data) : null;
+    const catalog = tree.sources ?? {};
+    const out = new Map<string, Source>();
+    const whole = (ids: Iterable<string>): void => {
+        for (const id of ids) if (wanted.has(id) && catalog[id] && data.sources?.[id]) out.set(id, data.sources[id]);
+    };
+    const first = (ids: readonly string[]): void => {
+        for (const id of ids) {
+            const src = catalog[id] && data.sources?.[id];
+            if (!src) continue;
+            if (src.excerpts?.length) return;
+            if (!wanted.has(id)) continue;
+            out.set(id, src.heldClips ? { ...src, heldClips: src.heldClips.slice(0, 1) } : src);
+            return;
+        }
+    };
+    const told = new Set<PersonId>(model.otherIds);
+    for (const ch of model.chapters) {
+        const u = data.partnerships[ch.unionId];
+        for (const id of [u?.person1Id, u?.person2Id]) if (id) told.add(id);
+    }
+    for (const id of told) {
+        const p = tree.persons[id];
+        if (!p || p.isPlaceholder || (options.privacy !== 'full' && living.has(id)) || (bounds && isRecentPerson(data, data.persons[id] ?? p, year, bounds))) continue;
+        const unions = (p.partnerships ?? []).map(uid => tree.partnerships[uid]).filter(u => !!u);
+        if (all) {
+            whole(personSourceIds(p));
+            if (p.story?.text?.trim()) whole(storyBasisSourceIds(catalog, p.story));
+            for (const u of unions) {
+                whole(partnershipSourceIds(u));
+                if (u.story?.text?.trim()) whole(storyBasisSourceIds(catalog, u.story));
+            }
+            continue;
+        }
+        const event = (type: string): string[] => (p.events ?? []).filter(e => e.type === type).flatMap(e => e.sourceIds ?? []);
+        first([...shownCitationsOn(tree, p, { personId: id, fact: 'birth' }, p.birthSourceIds), ...event('baptism')]);
+        first([...shownCitationsOn(tree, p, { personId: id, fact: 'death' }, p.deathSourceIds), ...event('burial')]);
+        for (const u of unions) first(shownCitationsOn(tree, u, { partnershipId: u.id }, u.sourceIds));
+    }
+    return [...out.values()];
 }
 
 /**
