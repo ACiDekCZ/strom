@@ -27,6 +27,7 @@
  */
 
 import type { FanBounds } from './fan-chart.js';
+import { fanFormat } from './fan-labels.js';
 
 // ---------------------------------------------------------------- constants (§1)
 
@@ -632,7 +633,7 @@ export class FanZoom {
         const svg = this.svg();
         if (!svg) return;
         const vb = this.viewBox();
-        const f = (n: number) => n.toFixed(2);
+        const f = fanFormat(vb.ppu);
         svg.setAttribute('viewBox', `${f(vb.x)} ${f(vb.y)} ${f(vb.w)} ${f(vb.h)}`);
     }
 

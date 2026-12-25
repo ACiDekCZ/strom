@@ -134,6 +134,20 @@ describe('the fan\'s SVG names every ancestor (1129)', () => {
     });
 });
 
+describe('the fan of a gift has every generation in it (1225)', () => {
+    it('twelve generations of a line: the furthest ancestors are drawn', () => {
+        const persons: Record<string, unknown> = {};
+        for (let g = 0; g <= 12; g++) for (const side of g ? ['f', 'm'] : ['f']) {
+            persons[`${side}${g}`] = { id: `${side}${g}`, firstName: `Brenhold${side}${g}`, lastName: 'Bramwick', gender: side === 'f' ? 'male' : 'female',
+                isPlaceholder: false, parentIds: side === 'f' && g < 12 ? [`f${g + 1}`, `m${g + 1}`] : [], childIds: g ? [`f${g - 1}`] : [], partnerships: [] };
+        }
+        const poster = giftFanPoster({ persons, partnerships: {} } as unknown as StromData, 'f0' as PersonId, 'en', { shape: 'half' })!;
+        expect(poster.svg).toContain(`data-fan-ahnentafel="${2 ** 12}"`);
+        expect(poster.svg).toContain(`data-fan-ahnentafel="${2 ** 12 + 1}"`);
+        expect(poster.svg).not.toMatch(/NaN|Infinity/);
+    });
+});
+
 describe('the fan\'s variants (K5.6)', () => {
     const one = [{ id: P('daniel'), name: 'Daniel Berg' }];
     const two = [{ id: P('eva'), name: 'Eva Berg' }, { id: P('jonas'), name: 'Jonas Holm' }];

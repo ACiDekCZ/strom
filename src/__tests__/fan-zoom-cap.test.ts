@@ -12,7 +12,7 @@ import {
 import {
     fanZoomMax, fanBasePpu, fanFitView, fanZoomAt, fanViewBox, clampFanView, fanZoomInlineScript, FAN_ZOOM_MAX, FAN_DOUBLE_TAP_ZOOM, FAN_ZOOM_STEP,
 } from '../fan-zoom.js';
-import { buildFanModel, FanModel, FAN_MAX_GENERATIONS } from '../fan-chart.js';
+import { buildFanModel, FanModel } from '../fan-chart.js';
 import { Person, PersonId, StromData } from '../types.js';
 
 /** A complete pedigree (fictional names, one double surname). */
@@ -61,7 +61,7 @@ describe('fan zoom limit by depth (1129)', () => {
 
     for (const shape of ['half', 'full'] as const) {
         it(`${shape} fan of 8–10 generations on a phone: the limit names every sector of the outermost ring (8 left it bare at 9–10)`, () => {
-            for (const g of [8, 9, FAN_MAX_GENERATIONS]) {
+            for (const g of [8, 9, 10]) {
                 const model = buildFanModel(pedigree(g), 'a1' as PersonId, { generations: g, shape })!;
                 const b = model.bounds;
                 const ppu0 = fanBasePpu(b, PHONE.W, PHONE.H);

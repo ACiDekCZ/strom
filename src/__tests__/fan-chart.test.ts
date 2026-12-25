@@ -93,10 +93,10 @@ describe('buildFanModel', () => {
         expect(model.sectors.find(s => s.ahnentafel === 3)?.person?.id).toBe('m');
     });
 
-    it('keeps generations in the 1–10 range (whole rings) and returns null for a missing focus', () => {
+    it('keeps generations in the 1–50 range (whole rings; the bound of exact Kekulé numbers) and returns null for a missing focus', () => {
         const d = data([person('me')]);
         expect(buildFanModel(d, 'nobody' as PersonId, 5)).toBeNull();
-        expect(buildFanModel(d, 'me' as PersonId, 99)!.generations).toBe(10);
+        expect(buildFanModel(d, 'me' as PersonId, 99)!.generations).toBe(50);
         expect(buildFanModel(d, 'me' as PersonId, 0)!.generations).toBe(1);
         expect(buildFanModel(d, 'me' as PersonId, -3)!.generations).toBe(1);
         expect(buildFanModel(d, 'me' as PersonId, 4.7)!.generations).toBe(4);

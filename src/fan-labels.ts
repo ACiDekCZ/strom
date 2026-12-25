@@ -686,7 +686,14 @@ function fitBelowMin(p: Person, boxes: FanLabelBox[], opts: FitFanLabelOptions, 
 
 // ---------------------------------------------------------------- SVG
 
-const fmt = (n: number) => n.toFixed(2);
+/**
+ * A number of the drawing at a scale: two decimals, more once zoomed in past
+ * 10 px per unit (the rings past the tenth), so a step stays under a tenth of a pixel.
+ */
+export function fanFormat(ppu: number): (n: number) => string {
+    const d = ppu > 10 ? Math.min(12, 2 + Math.ceil(Math.log10(ppu / 10))) : 2;
+    return n => n.toFixed(d);
+}
 
 function pt(r: number, a: number): [number, number] {
     return [r * Math.cos(rad(a)), -r * Math.sin(rad(a))];
@@ -705,6 +712,7 @@ export interface FanLabelSvgOptions {
  * px / ppu). Names carry the class `fan-name`, dates `fan-years`.
  */
 export function fanLabelSvg(label: FanLabel, box: FanLabelBox, ppu: number, o: FanLabelSvgOptions): string {
+    const fmt = fanFormat(ppu);
     const rows = label.rows;
     let total = 0;
     for (const r of rows) total += r.fs * LINE_HEIGHT;
@@ -734,6 +742,7 @@ export function fanLabelSvg(label: FanLabel, box: FanLabelBox, ppu: number, o: F
 
 /** Rows centred on a point, horizontal (the focus disc). */
 export function fanCenteredRowsSvg(rows: Array<FanLabelRow & { cls?: string }>, ppu: number, esc: (s: string) => string): string {
+    const fmt = fanFormat(ppu);
     let total = 0;
     for (const r of rows) total += r.fs * 1.2;
     let acc = -total / 2;

@@ -345,7 +345,8 @@ const lineIndex = (line: number) => Math.max(0, Math.min(3, line));
  * black-and-white style keeps one grey, its pattern tells the line).
  */
 export function fanLineColor(line: number, generation: number, theme: FanTheme, style: FanStyle = 'color'): string {
-    const k = Math.max(0, generation - 2);
+    // From the tenth ring on one shade: further steps would leave the palette (white, black).
+    const k = Math.max(0, Math.min(8, generation - 2));
     const i = lineIndex(line);
     const hue = LINE_HUE[i];
     const dark = isDark(theme);
@@ -583,7 +584,7 @@ export function fanFillLook(s: FanFillSubject, mode: FanColorMode, theme: FanThe
         const g = s.generation ?? 1;
         const ah = s.ahnentafel ?? 2;
         if (g <= 1) return parentLineLook(ah % 2 === 0, theme, style);
-        return fanLineLook((ah >> (g - 2)) - 4, g, theme, style);
+        return fanLineLook(Math.floor(ah / 2 ** (g - 2)) - 4, g, theme, style);
     }
     if (mode === 'rod') {
         const id = rods ? rodOf(rods.index, s.person.id) : null;

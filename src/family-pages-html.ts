@@ -36,7 +36,7 @@ import {
     personPageDocumentShell, personPageSetMarks, prefixPageIds, preparePersonPageData, PersonPageOptions, protectedHouseIndex, protectedHouseOutputs, safeImage,
     shownExcerpt, stripResearchIds, fanLegendHtml, PersonPageFanLook,
 } from './person-page.js';
-import { buildFanModel, buildFanSvg, fanDefaultColorMode, fanKeepWithoutLiving, FAN_MAX_GENERATIONS, FAN_MIN_GENERATIONS, FAN_SVG_TEXT_FLOOR_PX, type FanBounds, type FanModel } from './fan-chart.js';
+import { buildFanModel, buildFanSvg, fanDefaultColorMode, fanKeepWithoutLiving, FAN_MIN_GENERATIONS, FAN_SVG_TEXT_FLOOR_PX, type FanBounds, type FanModel } from './fan-chart.js';
 import { assignFanRodColors } from './fan-rod-assign.js';
 import { fanNameZoomPpu, fanScreenSizes } from './fan-labels.js';
 import type { MarkStep } from './reliability.js';
@@ -668,10 +668,13 @@ function omitFanData(prot: PageSet['protectedTree'], whole: LineageIndex): Strom
     return { persons: persons as StromData['persons'], partnerships: src.partnerships, sources: {} };
 }
 
+/** The most rings of the fan on an "Ancestors of" page; the rest are in the table under it (the Fan view has no such limit). */
+const PAGE_FAN_MAX_GENERATIONS = 10;
+
 /**
  * The fan of an "Ancestors of" page (spec 169 §5), or null (fewer than
  * FAN_MIN_GENERATIONS rings, nobody known). Rings: the set's depth ("All":
- * as far as someone is known), at most FAN_MAX_GENERATIONS, never deeper than
+ * as far as someone is known), at most PAGE_FAN_MAX_GENERATIONS, never deeper than
  * the known ancestors.
  */
 function ancestorsFanFor(set: PageSet, page: SetPage, depths: { depth: number | undefined; deepest: number }): AncestorsFan | null {
@@ -686,7 +689,7 @@ function ancestorsFanFor(set: PageSet, page: SetPage, depths: { depth: number | 
 function makeAncestorsFan(set: PageSet, page: SetPage, { depth, deepest }: { depth: number | undefined; deepest: number }): AncestorsFan | null {
     const prot = set.protectedTree;
     const rootId = page.id as PersonId;
-    const rings = Math.min(depth ?? FAN_MAX_GENERATIONS, FAN_MAX_GENERATIONS, deepest);
+    const rings = Math.min(depth ?? PAGE_FAN_MAX_GENERATIONS, PAGE_FAN_MAX_GENERATIONS, deepest);
     if (rings < FAN_MIN_GENERATIONS) return null;
     const omit = prot.omit;
     const data = omit ? omitFanData(prot, omit.whole) : prot.tree;
@@ -695,7 +698,7 @@ function makeAncestorsFan(set: PageSet, page: SetPage, { depth, deepest }: { dep
     const index = omit ? omit.whole : prot.lineages;
     const rods = assignFanRodColors(model, index);
     const look: PersonPageFanLook = { mode: fanDefaultColorMode(model, rods), rods, rodOffered: rods.rods.length >= 2 };
-    const fan: AncestorsFan = { model, look, index, blankFocus: false, capped: depth === undefined && deepest > FAN_MAX_GENERATIONS };
+    const fan: AncestorsFan = { model, look, index, blankFocus: false, capped: depth === undefined && deepest > PAGE_FAN_MAX_GENERATIONS };
     if (omit) {
         // "Leave out the living" (§4): their sectors empty outlines, a living centre too.
         fan.keepOnly = fanKeepWithoutLiving(data, null, prot.living);

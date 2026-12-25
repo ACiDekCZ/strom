@@ -119,7 +119,7 @@ export function fanRodSides(model: FanRodModel, index: LineageIndex): { rods: Ma
         else r.nearest[side] = Math.min(r.nearest[side], ring);
     };
     add(model.focus, 'P', 0);
-    for (const s of model.sectors) add(s.person, ((s.ahnentafel >> (s.generation - 1)) & 1) === 0 ? 'P' : 'M', s.generation);
+    for (const s of model.sectors) add(s.person, Math.floor(s.ahnentafel / 2 ** (s.generation - 1)) % 2 === 0 ? 'P' : 'M', s.generation);
     for (const s of model.desc) add(s.person, 'D', 0);
     const focusRod = rodOf(index, model.focus.id);
     for (const r of rods.values()) {

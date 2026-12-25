@@ -86,7 +86,7 @@ import { personInitials } from './initials.js';
 import { shownName, shownNameParts, shownNameFull, birthNoteText } from './person-name.js';
 import { extractSubtree } from './subtree.js';
 import {
-    FanShape, FAN_SHAPES, FAN_MIN_GENERATIONS, FAN_MAX_GENERATIONS, FAN_DEFAULT_GENERATIONS,
+    FanShape, FAN_SHAPES, FAN_MIN_GENERATIONS, FAN_MAX_GENERATIONS, FAN_DEFAULT_GENERATIONS, fanKnownGenerations,
     FAN_MIN_DESC_GENERATIONS, FAN_MAX_DESC_GENERATIONS, FAN_DEFAULT_DESC_GENERATIONS,
 } from './fan-chart.js';
 import { FanColorMode, FAN_COLOR_MODES, FanStyle } from './fan-colors.js';
@@ -781,8 +781,9 @@ class TreeRendererClass {
     private placesDatalistQueued = false;
     private placesDatalistOf: { data: StromData; revision: number; count: number } | null = null;
 
-    /** Fan chart: how many ancestor rings to draw (3–10, persisted on the device; older 4–8 values stay). */
-    private fanGenerations = readFanSetting(FAN_STORAGE_KEYS.generations, v => {
+    /** Fan chart: how many ancestor rings to draw (persisted on the device): a number from 3, or 'all' — as many as the person in the centre has. */
+    private fanGenerations = readFanSetting<number | 'all'>(FAN_STORAGE_KEYS.generations, v => {
+        if (v === 'all') return 'all';
         const n = parseInt(v, 10);
         return Number.isFinite(n) ? Math.max(FAN_MIN_GENERATIONS, Math.min(FAN_MAX_GENERATIONS, n)) : null;
     }, FAN_DEFAULT_GENERATIONS);
@@ -4510,8 +4511,9 @@ class TreeRendererClass {
     }
 
     /** A satellite window's start: the fan as the main window had it, kept in this window only (nothing stored). */
-    setWindowFan(fan: { generations: number; descGenerations: number; shape: string; colorMode: string } & Partial<Record<keyof FanLook, unknown>>): void {
-        if (Number.isFinite(fan.generations)) this.fanGenerations = Math.max(FAN_MIN_GENERATIONS, Math.min(FAN_MAX_GENERATIONS, Math.floor(fan.generations)));
+    setWindowFan(fan: { generations: number; allGenerations?: boolean; descGenerations: number; shape: string; colorMode: string } & Partial<Record<keyof FanLook, unknown>>): void {
+        if (fan.allGenerations) this.fanGenerations = 'all';
+        else if (Number.isFinite(fan.generations)) this.fanGenerations = Math.max(FAN_MIN_GENERATIONS, Math.min(FAN_MAX_GENERATIONS, Math.floor(fan.generations)));
         if (Number.isFinite(fan.descGenerations)) this.fanDescGenerations = Math.max(FAN_MIN_DESC_GENERATIONS, Math.min(FAN_MAX_DESC_GENERATIONS, Math.floor(fan.descGenerations)));
         if ((FAN_SHAPES as readonly string[]).includes(fan.shape)) this.fanShape = fan.shape as FanShape;
         if ((FAN_COLOR_MODES as readonly string[]).includes(fan.colorMode)) this.fanColorMode = fan.colorMode as FanColorMode;
@@ -8213,7 +8215,7 @@ class TreeRendererClass {
 
     /**
      * A gift's app read from its file (1220): the person it opens on with every ancestor of the gift, in the
-     * Family view and in the Fan view (its rings within 3–10); nothing stored, the next opening starts so again.
+     * Family view and in the Fan view (all its rings); nothing stored, the next opening starts so again.
      */
     openGiftDepths(): void {
         const personId = this.focusPersonId && DataManager.getPerson(this.focusPersonId) ? this.focusPersonId : this.findDefaultFocusPerson();
@@ -8221,20 +8223,30 @@ class TreeRendererClass {
         this.focusPersonId = personId;
         const up = this.maxGenerations(personId).up;
         this.focusDepthUp = up;
-        this.fanGenerations = Math.max(FAN_MIN_GENERATIONS, Math.min(FAN_MAX_GENERATIONS, up));
+        this.fanGenerations = 'all';
     }
 
     // ==================== TIMELINE VIEW ====================
 
     /** Render the timeline (life-bars on a year axis) into its own container. */
-    /** Fan chart: how many rings are drawn; setter re-renders + persists. */
+    /** Fan chart: how many rings are drawn ("All": as many as the person in the centre has); setter re-renders + persists. */
     getFanGenerations(): number {
-        return this.fanGenerations;
+        return this.fanGenerations === 'all' ? Math.max(FAN_MIN_GENERATIONS, this.fanKnownGenerations()) : this.fanGenerations;
     }
 
-    setFanGenerations(gens: number): void {
-        const v = Math.max(FAN_MIN_GENERATIONS, Math.min(FAN_MAX_GENERATIONS, Math.floor(gens)));
-        if (!Number.isFinite(v) || v === this.fanGenerations) return;
+    /** The choice is "All": the rings follow the person in the centre. */
+    isFanAllGenerations(): boolean {
+        return this.fanGenerations === 'all';
+    }
+
+    /** The ring of the furthest known ancestor of the person in the centre (the last number offered). */
+    private fanKnownGenerations(): number {
+        return this.focusPersonId ? fanKnownGenerations(DataManager.getData(), this.focusPersonId) : 0;
+    }
+
+    setFanGenerations(gens: number | 'all'): void {
+        const v = gens === 'all' ? gens : Math.max(FAN_MIN_GENERATIONS, Math.min(FAN_MAX_GENERATIONS, Math.floor(gens)));
+        if ((v !== 'all' && !Number.isFinite(v)) || v === this.fanGenerations) return;
         this.fanGenerations = v;
         // A gift read from its file keeps its rings until it is closed (1220): the reader's own setting stays.
         if (!DataManager.isGiftFile()) writeFanSetting(FAN_STORAGE_KEYS.generations, String(v));
@@ -8346,7 +8358,8 @@ class TreeRendererClass {
                 data: () => DataManager.getData(),
                 focusId: () => this.focusPersonId,
                 settings: () => ({
-                    generations: this.fanGenerations, descGenerations: this.fanDescGenerations,
+                    generations: this.getFanGenerations(), allGenerations: this.isFanAllGenerations(),
+                    knownGenerations: this.fanKnownGenerations(), descGenerations: this.fanDescGenerations,
                     shape: this.fanShape, colorMode: this.fanColorMode,
                     ...this.fanLookState.look(),
                 }),

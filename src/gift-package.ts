@@ -31,7 +31,6 @@ import { giftAppResearch, giftProtectedHouseResearch, type GiftResearchEnvelope 
 import type { HouseMapShots } from './house-map-shot.js';
 import type { HouseResearch } from './house-bridge.js';
 import type { LineageIndex } from './lineage.js';
-import { ancestorGenerations } from './lineage.js';
 import {
     defaultGiftFan, giftCutData, giftCutIds, giftIslandsIn, giftLivingShown, giftProtectedData, giftProtectedLivingIds, giftShieldedLivingIds, giftShortensLiving, giftSourcesTakenIds, giftTreeCut, giftUnionsSourcesTakenIds,
     type GiftCardLook, type GiftCards, type GiftFan, type GiftLang, type GiftLetter, type GiftParts, type GiftSettings,
@@ -55,7 +54,7 @@ import { buildFamilyBookAsync, defaultBookOptions, type BookOptions } from './bo
 import { bookHouseDefaults, defaultBookParts, type BookParts } from './book-options.js';
 import { defaultPagesChoices, type PagesChoices } from './book-memory.js';
 import {
-    buildFanModel, buildFanPosterSvg, fanDefaultColorMode, fanPosterGeometry, FAN_SVG_TEXT_FLOOR_PX, FAN_MAX_DESC_GENERATIONS, FAN_MAX_GENERATIONS, FAN_MIN_DESC_GENERATIONS, FAN_MIN_GENERATIONS,
+    buildFanModel, buildFanPosterSvg, fanDefaultColorMode, fanPosterGeometry, FAN_SVG_TEXT_FLOOR_PX, FAN_MAX_DESC_GENERATIONS, fanKnownGenerations, FAN_MIN_DESC_GENERATIONS, FAN_MIN_GENERATIONS,
     type FanModel, type FanShape,
 } from './fan-chart.js';
 import type { FanPortrait } from './fan-chart.js';
@@ -279,7 +278,7 @@ export interface GiftFanOptions {
     colorMode?: FanColorMode;
     /** The shape; default giftFanShape (two-way with descendants in the cut, else a half circle). */
     shape?: FanShape;
-    /** Ancestor rings; default: as deep as the recipient's ancestors go (3–10). */
+    /** Ancestor rings; default: as deep as the recipient's ancestors go (at least 3). */
     generations?: number;
     /** Descendant rings of the two-way shape; default: as deep as the descendants in the cut go (1–5). */
     descGenerations?: number;
@@ -450,9 +449,9 @@ function dataOf(source: StromData | LineageIndex): StromData {
     return 'rodByPerson' in source ? source.data : source;
 }
 
-/** The fan's depth by default: as deep as the recipient's ancestors go, within the view's 3–10. */
+/** The fan's depth by default: as deep as the recipient's ancestors go, at least 3 rings. */
 function fanGenerations(data: StromData, id: PersonId): number {
-    return Math.min(FAN_MAX_GENERATIONS, Math.max(FAN_MIN_GENERATIONS, ancestorGenerations(data, id).length));
+    return Math.max(FAN_MIN_GENERATIONS, fanKnownGenerations(data, id));
 }
 
 /** How deep the descendants of `id` reach in `data` (placeholders not counted); 0 without any. */

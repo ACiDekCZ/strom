@@ -6201,6 +6201,8 @@ const stringsEN = {
         unknownPartner: 'Unknown partner',
         partner: 'Partner',
         shape: 'Shape',
+        /** The last choice of the generations: as many as the person in the centre has. */
+        generationsAll: 'All',
         fewerGenerations: 'Fewer generations',
         moreGenerations: 'More generations',
         colorsColon: 'Colours:',
@@ -23373,6 +23375,8 @@ const stringsCZ: StringsType = {
         unknownPartner: 'Neznámý partner',
         partner: 'Partner',
         shape: 'Tvar',
+        /** The last choice of the generations: as many as the person in the centre has. */
+        generationsAll: 'Vše',
         fewerGenerations: 'Méně generací',
         moreGenerations: 'Více generací',
         colorsColon: 'Barvy:',
@@ -40099,6 +40103,8 @@ const stringsDE: StringsType = {
         unknownPartner: 'Unbekannter Partner',
         partner: 'Partner',
         shape: 'Form',
+        /** The last choice of the generations: as many as the person in the centre has. */
+        generationsAll: 'Alle',
         fewerGenerations: 'Weniger Generationen',
         moreGenerations: 'Mehr Generationen',
         colorsColon: 'Farben:',

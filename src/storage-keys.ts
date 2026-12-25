@@ -32,7 +32,7 @@ export function surnamesBridgeKey(researchId: string): string {
 
 /** Fan chart settings of this device (localStorage, spec 029 §0.5). */
 export const FAN_STORAGE_KEYS = {
-    /** Ancestor rings, 3–10 (older 4–8 values stay valid). */
+    /** Ancestor rings: a number from 3, or 'all' (as far as the person's ancestors go; an older app reads it as its default). */
     generations: 'strom-fan-generations',
     /** Descendant depth of the two-way fan, 1–5. */
     descGenerations: 'strom-fan-desc-generations',

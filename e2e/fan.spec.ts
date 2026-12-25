@@ -1,5 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
-import { openApp, card, createFirstPerson } from './helpers.js';
+import { openApp, card, createFirstPerson, seedTree, SeedPerson } from './helpers.js';
 
 /**
  * Fan chart view: semicircular ancestor diagram as the fourth display mode.
@@ -31,45 +31,74 @@ test('fan view shows ancestor sectors and re-centring from a click\'s menu refoc
     await expect(card(page, 'Johan')).toBeVisible();
 });
 
-test('fan view: the generations stepper changes the ring count and is remembered (3-10)', async ({ page }) => {
+/** A line of ancestors `gens` deep: every generation both parents, only the father's side goes on. */
+function deepLine(gens: number, prefix = 'g', first = 'Bohdan'): Record<string, SeedPerson> {
+    const out: Record<string, SeedPerson> = {};
+    for (let g = 0; g <= gens; g++) {
+        const parents = g < gens ? { parents: [`${prefix}${g + 1}`, `${prefix}${g + 1}m`] } : {};
+        out[`${prefix}${g}`] = { firstName: g ? `Otec${g}` : first, lastName: 'Arvenko', gender: 'male', birthDate: String(1990 - 27 * g), ...parents };
+        if (g) out[`${prefix}${g}m`] = { firstName: `Matka${g}`, lastName: 'Belmudrova', gender: 'female', birthDate: String(1992 - 27 * g) };
+    }
+    return out;
+}
+
+test('fan view: the generations go from 3 to the furthest known ancestor, then All; the choice is remembered (1225)', async ({ page }) => {
     await openApp(page);
-    await page.getByRole('button', { name: 'Try the small sample' }).click();
+    await seedTree(page, { ...deepLine(12), ...deepLine(4, 'k', 'Kratos') }, 'Deep', 'g0');
     await page.locator('#view-mode-fan').click();
 
     const stepper = page.locator('#fan-gen-stepper');
     const value = stepper.locator('.depth-stepper-value');
     const fewer = stepper.locator('[data-step="-1"]');
     const more = stepper.locator('[data-step="1"]');
+    const people = page.locator('#fan-chart .fan-sector[data-fan-person]');
     await expect(value).toHaveText('5');
-    const countAt = () => page.locator('#fan-chart .fan-sector').count();
-    // Counted once the chart is drawn (a slow machine counts a half-drawn fan otherwise).
-    const settled = async (): Promise<number> => {
-        let last = -1;
-        await expect.poll(async () => { const n = await countAt(); const same = n > 0 && n === last; last = n; return same; },
-            { intervals: [150] }).toBe(true);
-        return last;
-    };
-    const at5 = await settled();
+    await expect(people).toHaveCount(10);
     await fewer.click();
     await expect(value).toHaveText('4');
-    const at4 = await settled();
-    expect(at4).toBeLessThanOrEqual(at5);
+    await expect(people).toHaveCount(8);
     // The lower limit: 3, the button off there.
     await fewer.click();
     await expect(value).toHaveText('3');
     await expect(fewer).toBeDisabled();
     await expect(more).toBeEnabled();
-    // The upper limit: 10.
-    for (let n = 4; n <= 10; n++) {
+    // Up to the furthest known ancestor (12), then All.
+    for (let n = 4; n <= 12; n++) {
         await more.click();
         await expect(value).toHaveText(String(n));
     }
+    await expect(people).toHaveCount(24);
+    await more.click();
+    await expect(value).toHaveText('All');
     await expect(more).toBeDisabled();
+    await expect(people).toHaveCount(24);
     await page.reload();
     // A reload keeps the view (1101): back straight onto the fan, its settings kept.
     await expect(page.locator('#view-mode-fan')).toHaveClass(/active/);
-    await expect(page.locator('#fan-container .fan-svg')).toBeVisible();
-    await expect(page.locator('#fan-gen-stepper .depth-stepper-value')).toHaveText('10');
+    await expect(value).toHaveText('All');
+    await expect(people).toHaveCount(24);
+    // Another person with fewer ancestors: the rings follow them, the choice stays.
+    await page.evaluate(() => window.Strom.TreeRenderer.setFocus('k0' as never));
+    await expect(people).toHaveCount(8);
+    await expect(value).toHaveText('All');
+    expect(await page.evaluate(() => window.Strom.TreeRenderer.getFanGenerations())).toBe(4);
+    // One step back from All: the furthest generation of this person.
+    await fewer.click();
+    await expect(value).toHaveText('4');
+});
+
+test('fan view: a number stored earlier stays, for a person with fewer ancestors too (1225)', async ({ page }) => {
+    await page.addInitScript(() => { if (!localStorage.getItem('strom-fan-generations')) localStorage.setItem('strom-fan-generations', '9'); });
+    await openApp(page);
+    await seedTree(page, { ...deepLine(12), ...deepLine(4, 'k', 'Kratos') }, 'Deep', 'g0');
+    await page.locator('#view-mode-fan').click();
+    const value = page.locator('#fan-gen-stepper .depth-stepper-value');
+    const people = page.locator('#fan-chart .fan-sector[data-fan-person]');
+    await expect(value).toHaveText('9');
+    await expect(people).toHaveCount(18);
+    await page.evaluate(() => window.Strom.TreeRenderer.setFocus('k0' as never));
+    await expect(people).toHaveCount(8);
+    await expect(value).toHaveText('9');
 });
 
 test('fan view: empty ancestor slot offers adding a parent', async ({ page }) => {

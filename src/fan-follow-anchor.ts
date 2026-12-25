@@ -5,7 +5,7 @@
  * in it → a sibling of someone in it → an ancestor of the centre beyond the
  * rings (the outermost ancestor on that line, "generation N") → a descendant
  * of the centre while descendants are not drawn (the centre) → the first
- * ancestor of the person that is in the fan (up to 12 generations) → none.
+ * ancestor of the person that is in the fan → none.
  * Pure: reads the data and the fan's model only.
  */
 
@@ -31,8 +31,6 @@ export interface FanAnchor {
     /** 'beyond': the target's generation counted from the centre (parents = 1). */
     generation?: number;
 }
-
-const MAX_UP = 12;
 
 /** The people drawn in the fan (the centre, the ancestor rings, descendants and their partners). */
 export function fanPeople(model: FanAnchorModel): Set<PersonId> {
@@ -82,7 +80,7 @@ export function findFanAnchor(data: StromData, targetId: PersonId, model: FanAnc
     const down = new Map<PersonId, PersonId>(); // ancestor → the child on the way to the centre
     const depth = new Map<PersonId, number>([[centre, 0]]);
     let frontier: PersonId[] = [centre];
-    for (let d = 1; d <= MAX_UP + model.generations && frontier.length; d++) {
+    for (let d = 1; frontier.length; d++) {
         const next: PersonId[] = [];
         for (const id of frontier) {
             for (const pid of data.persons[id]?.parentIds ?? []) {
@@ -122,7 +120,7 @@ export function findFanAnchor(data: StromData, targetId: PersonId, model: FanAnc
     // 6. The first ancestor of the person that is in the fan.
     const seen = new Set<PersonId>([targetId]);
     let level: PersonId[] = [targetId];
-    for (let d = 1; d <= MAX_UP && level.length; d++) {
+    while (level.length) {
         const next: PersonId[] = [];
         for (const id of level) {
             for (const pid of data.persons[id]?.parentIds ?? []) {

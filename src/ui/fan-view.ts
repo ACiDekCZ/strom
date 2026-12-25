@@ -23,6 +23,7 @@
 import type { Person, PersonId, StromData } from '../types.js';
 import {
     buildFanModel, buildFanSvg, fanLineages, FanHighlight, FanModel, FanShape, FanSvgOptions, FanPortrait, fanPortraitPeople, fanPrintPortraitMinPx,
+    FAN_MIN_GENERATIONS,
 } from '../fan-chart.js';
 import {
     FanColorMode, FanTheme, FanStyle, fanLegend, fanHasRepeats, FanLegendItem, FanRodGroup, FanRodSlot, parseFanRodSlot, fanPalette, fanRodOtherSwatch,
@@ -51,7 +52,12 @@ import { isPoolRef } from '../image-ref.js';
 import { startImageHydrator } from '../image-src.js';
 
 export interface FanViewSettings {
+    /** Rings drawn ("All" already counted for the person in the centre). */
     generations: number;
+    /** The choice is "All". */
+    allGenerations?: boolean;
+    /** The ring of the furthest known ancestor of the person in the centre: the last number offered. */
+    knownGenerations?: number;
     descGenerations: number;
     shape: FanShape;
     colorMode: FanColorMode;
@@ -93,7 +99,7 @@ export interface FanViewHost {
     data(): StromData;
     focusId(): PersonId | null;
     settings(): FanViewSettings;
-    setGenerations(n: number): void;
+    setGenerations(n: number | 'all'): void;
     setDescGenerations(n: number): void;
     setShape(shape: FanShape): void;
     setColorMode(mode: FanColorMode): void;
@@ -447,7 +453,7 @@ export class FanViewController {
         // §1.6: a new focus, shape or depth (or a frame that grew) starts from the whole fan.
         const b = model.bounds;
         const key = [focus, model.shape, model.generations, model.descGenerations, b.x, b.y, b.w, b.h].map(String).join('|');
-        // 8–10 generations: the zoom reaches the scale where the outermost ring holds a name (1129).
+        // From 7 generations on: the zoom reaches the scale where the outermost ring holds a name (1129).
         const namePpu = fanNameZoomPpu(model.sectors, fanScreenSizes(isMobile()).min);
         if (key !== this.modelKey) {
             this.modelKey = key;
@@ -1450,7 +1456,7 @@ export class FanViewController {
             });
         }
         const gen = container.querySelector<HTMLSelectElement>('#fan-gen-native');
-        gen?.addEventListener('change', () => this.host.setGenerations(parseInt(gen.value, 10)));
+        gen?.addEventListener('change', () => this.host.setGenerations(gen.value === 'all' ? 'all' : parseInt(gen.value, 10)));
         const desc = container.querySelector<HTMLSelectElement>('#fan-desc-native');
         desc?.addEventListener('change', () => this.host.setDescGenerations(parseInt(desc.value, 10)));
         const colorSel = container.querySelector<HTMLSelectElement>('#fan-color-select');
@@ -1509,6 +1515,22 @@ export class FanViewController {
         all[n].click();
     }
 
+    /**
+     * The generations offered: from 3 to the ring of the furthest known ancestor of the person in the
+     * centre, then "All". A number kept from another person stays offered (its outer rings are empty).
+     */
+    private syncGenerations(gen: HTMLSelectElement, set: FanViewSettings): void {
+        const last = Math.max(FAN_MIN_GENERATIONS, set.knownGenerations ?? 0, set.allGenerations ? 0 : set.generations);
+        const sig = `${last}|${strings.fan.generationsAll}`;
+        if (gen.dataset.sig !== sig) {
+            gen.dataset.sig = sig;
+            gen.innerHTML = '';
+            for (let n = FAN_MIN_GENERATIONS; n <= last; n++) gen.add(new Option(String(n), String(n)));
+            gen.add(new Option(strings.fan.generationsAll, 'all'));
+        }
+        gen.value = set.allGenerations ? 'all' : String(set.generations);
+    }
+
     private syncToolbar(): void {
         const c = this.container;
         if (!c) return;
@@ -1524,7 +1546,7 @@ export class FanViewController {
         radios('.fan-shape-btn', 'data-fan-shape', set.shape);
         radios('.fan-color-btn', 'data-fan-color', set.colorMode);
         const gen = c.querySelector<HTMLSelectElement>('#fan-gen-native');
-        if (gen) { gen.value = String(set.generations); syncDepthStepper(gen); }
+        if (gen) { this.syncGenerations(gen, set); syncDepthStepper(gen); }
         const desc = c.querySelector<HTMLSelectElement>('#fan-desc-native');
         if (desc) { desc.value = String(set.descGenerations); syncDepthStepper(desc); }
         c.querySelector<HTMLElement>('#fan-desc-stepper')?.toggleAttribute('hidden', set.shape !== 'two');

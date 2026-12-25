@@ -783,6 +783,8 @@ export const plPart4: Pick<StringsType, 'csv' | 'zoomControls' | 'labels' | 'too
         unknownPartner: 'Nieznany partner',
         partner: 'Partner',
         shape: 'Kształt',
+        /** The last choice of the generations: as many as the person in the centre has. */
+        generationsAll: 'Wszystkie',
         fewerGenerations: 'Mniej pokoleń',
         moreGenerations: 'Więcej pokoleń',
         colorsColon: 'Kolory:',

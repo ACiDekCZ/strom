@@ -27,9 +27,15 @@ function nativeSelect(stepper: Element): HTMLSelectElement | null {
     return stepper.querySelector('select.depth-stepper-native');
 }
 
-/** Range of the select's numeric options (min/max), or null when empty. */
+/** An option's place on the scale: its number; "all" (the fan's last option) one step past the largest number. */
+function placeOf(select: HTMLSelectElement, value: string): number {
+    if (value !== 'all') return parseInt(value, 10);
+    return Math.max(0, ...Array.from(select.options).map(o => parseInt(o.value, 10)).filter(v => !isNaN(v))) + 1;
+}
+
+/** Range of the select's options (min/max), or null when empty. */
 function range(select: HTMLSelectElement): { min: number; max: number } | null {
-    const values = Array.from(select.options).map(o => parseInt(o.value, 10)).filter(v => !isNaN(v));
+    const values = Array.from(select.options).map(o => placeOf(select, o.value)).filter(v => !isNaN(v));
     if (values.length === 0) return null;
     return { min: Math.min(...values), max: Math.max(...values) };
 }
@@ -41,9 +47,9 @@ export function syncDepthStepper(select: HTMLSelectElement | null): void {
     if (!select || !stepper) return;
 
     const r = range(select);
-    const value = parseInt(select.value, 10);
+    const value = placeOf(select, select.value);
     const valueEl = stepper.querySelector('.depth-stepper-value');
-    if (valueEl) valueEl.textContent = isNaN(value) ? '0' : String(value);
+    if (valueEl) valueEl.textContent = select.value === 'all' ? select.selectedOptions[0].text : isNaN(value) ? '0' : String(value);
     // The phone person panel's ↑n / ↓n chip for this select.
     if (select.id) {
         const chip = document.querySelector(`.focus-chip[data-for="${select.id}"] .focus-chip-value`);
@@ -69,11 +75,11 @@ function step(stepper: Element, delta: number): void {
     const select = nativeSelect(stepper);
     if (!select) return;
     const r = range(select);
-    const current = parseInt(select.value, 10);
+    const current = placeOf(select, select.value);
     if (!r || isNaN(current)) return;
     const next = Math.min(r.max, Math.max(r.min, current + delta));
     if (next === current) return;
-    select.value = String(next);
+    select.value = Array.from(select.options).find(o => placeOf(select, o.value) === next)?.value ?? String(next);
     select.dispatchEvent(new Event('change', { bubbles: true }));
     syncDepthStepper(select);
 }

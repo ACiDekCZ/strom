@@ -33,7 +33,7 @@ import {
 import { assignFanRodColors, fanRodLegend, fanRodSides, FanRodAssignment } from './fan-rod-assign.js';
 import {
     FanLabelSizes, FanMeasure, fanScreenSizes, fanPrintSizes, fanBaseSize, defaultFanMeasure, fanLabelBox, fanBandLabelBoxes, fitFanLabel, fitFanSectorLabel,
-    fanLabelSvg, fanCenteredRowsSvg, fanFocusFallbackRows, fanRadialRotation, fanYears, FanLabelBox, FanContent,
+    fanLabelSvg, fanFormat, fanCenteredRowsSvg, fanFocusFallbackRows, fanRadialRotation, fanYears, FanLabelBox, FanContent,
     FanLabel, sameFanText,
 } from './fan-labels.js';
 
@@ -44,15 +44,21 @@ export const FAN_SHAPES: readonly FanShape[] = ['half', 'full', 'two'];
 
 /** Radius of the focus disc. */
 export const FOCUS_R = 56;
-/** Widths of the ancestor rings 1–10. */
+/** Widths of the ancestor rings 1–10; every ring further out is as wide as the last one. */
 export const RING_W: readonly number[] = [84, 80, 74, 68, 62, 58, 54, 52, 50, 48];
+const ringWidth = (g: number): number => RING_W[Math.min(g, RING_W.length) - 1];
 /** Width of a partner band (two-way). */
 export const PARTNER_W = 12;
 /** Widths of the descendant rings 1–5. */
 export const DESC_W: readonly number[] = [70, 62, 56, 52, 50];
 
 export const FAN_MIN_GENERATIONS = 3;
-export const FAN_MAX_GENERATIONS = 10;
+/**
+ * The most rings a drawing takes. Not a limit of the look (the view offers as
+ * many as the person has, `fanKnownGenerations`): beyond it the Kekulé numbers
+ * (2^53) and the angles would no longer be exact.
+ */
+export const FAN_MAX_GENERATIONS = 50;
 export const FAN_DEFAULT_GENERATIONS = 5;
 export const FAN_MIN_DESC_GENERATIONS = 1;
 export const FAN_MAX_DESC_GENERATIONS = 5;
@@ -64,8 +70,8 @@ const BOUNDS_PAD = 10;
 /** Inner and outer radius of ancestor ring `g` (1 = parents). */
 export function ancestorRingRadii(g: number): [number, number] {
     let r = FOCUS_R;
-    for (let k = 1; k < g; k++) r += RING_W[k - 1];
-    return [r, r + RING_W[g - 1]];
+    for (let k = 1; k < g; k++) r += ringWidth(k);
+    return [r, r + ringWidth(g)];
 }
 
 /** Radii of descendant depth `d` (1 = children): the partner band below it and the ring itself. */
@@ -153,7 +159,7 @@ export interface FanModel {
 }
 
 export interface FanModelOptions {
-    /** Ancestor rings, 1–10 (the view offers 3–10). */
+    /** Ancestor rings, 1–FAN_MAX_GENERATIONS (the view offers 3 to the furthest known ancestor). */
     generations: number;
     shape?: FanShape;
     /** Descendant depth for the two-way shape, 1–5. */
@@ -173,38 +179,67 @@ function fatherMotherOf(data: StromData, person: Person): [Person | null, Person
     return parentSlots(parents);
 }
 
+/**
+ * How many generations of ancestors of a person the fan can draw: the ring of
+ * the furthest known ancestor (0 = none). A repeated ancestor counts once, at
+ * the nearest ring, as it is drawn; a "?" stand-in is passed, not counted.
+ */
+export function fanKnownGenerations(data: StromData, focusId: PersonId): number {
+    const focus = data.persons[focusId];
+    if (!focus) return 0;
+    const seen = new Set<PersonId>([focusId]);
+    let known = 0;
+    let ring: Person[] = [focus];
+    for (let g = 1; ring.length && g <= FAN_MAX_GENERATIONS; g++) {
+        const next: Person[] = [];
+        for (const child of ring) {
+            for (const p of fatherMotherOf(data, child)) {
+                if (!p || seen.has(p.id)) continue;
+                seen.add(p.id);
+                next.push(p);
+                if (!p.isPlaceholder) known = g;
+            }
+        }
+        ring = next;
+    }
+    return known;
+}
+
 function ancestorSectors(data: StromData, focus: Person, gens: number, shape: FanShape): { sectors: FanSector[]; maxKnownGen: number } {
     const start = shape === 'full' ? 270 : 180;
     const total = shape === 'full' ? 360 : 180;
-    const slots = new Map<number, Person | null>([[1, focus]]);
-    const repeated = new Set<number>();
     const first = new Map<PersonId, number>([[focus.id, 1]]);
     const sectors: FanSector[] = [];
     let maxKnownGen = 0;
-    const end = 2 ** (gens + 1);
-    for (let i = 2; i < end; i++) {
-        const child = slots.get(i >> 1);
-        if (!child || repeated.has(i >> 1)) continue; // nothing to attach to, or a repeat that is not expanded
-        const [father, mother] = fatherMotherOf(data, child);
-        const p = i % 2 === 0 ? father : mother;
-        slots.set(i, p);
-        const g = Math.floor(Math.log2(i));
-        const idx = i - 2 ** g;
-        const span = total / 2 ** g;
-        const hi = start - idx * span;
+    // Ring by ring over the people drawn with their parents only (never over every slot of a ring:
+    // there are 2^g of them); a repeat is not expanded, so a cycle in the data ends as well.
+    let ring: Array<{ n: number; person: Person }> = [{ n: 1, person: focus }];
+    for (let g = 1; g <= gens && ring.length; g++) {
+        const slots = 2 ** g;
+        const span = total / slots;
         const [r1, r2] = ancestorRingRadii(g);
-        const rt = p ? child.parentRelTypes?.[p.id] : undefined;
-        const s: FanSector = {
-            key: `a${i}`, ahnentafel: i, generation: g, indexInGen: idx, person: p, childId: child.id,
-            ...(rt && rt !== 'biological' ? { relType: rt } : {}),
-            r1, r2, lo: hi - span, hi,
-        };
-        if (p) {
-            const f = first.get(p.id);
-            if (f != null) { s.repeatOf = f; repeated.add(i); } else first.set(p.id, i);
-            maxKnownGen = Math.max(maxKnownGen, g);
+        const next: typeof ring = [];
+        for (const { n, person: child } of ring) {
+            fatherMotherOf(data, child).forEach((p, side) => {
+                const i = 2 * n + side;
+                const idx = i - slots;
+                const hi = start - idx * span;
+                const rt = p ? child.parentRelTypes?.[p.id] : undefined;
+                const s: FanSector = {
+                    key: `a${i}`, ahnentafel: i, generation: g, indexInGen: idx, person: p, childId: child.id,
+                    ...(rt && rt !== 'biological' ? { relType: rt } : {}),
+                    r1, r2, lo: hi - span, hi,
+                };
+                if (p) {
+                    const f = first.get(p.id);
+                    if (f != null) s.repeatOf = f;
+                    else { first.set(p.id, i); next.push({ n: i, person: p }); }
+                    maxKnownGen = g;
+                }
+                sectors.push(s);
+            });
         }
-        sectors.push(s);
+        ring = next;
     }
     return { sectors, maxKnownGen };
 }
@@ -567,6 +602,7 @@ export function fanDrawnHighlight(model: FanModel, h: FanHighlight | null | unde
     return model.sectors.some(s => drawn(s.person)) || model.desc.some(s => drawn(s.person)) ? h : null;
 }
 
+/** Two decimals: the poster's px, opacities (the drawing at a scale: fanFormat). */
 const fmt = (n: number) => n.toFixed(2);
 const rad = (d: number) => (d * Math.PI) / 180;
 const SANS = "'Instrument Sans', -apple-system, 'Segoe UI', sans-serif";
@@ -576,6 +612,7 @@ const fontOf = (style: FanStyle) => (fanStyleFont(style) === 'serif' ? SERIF : S
 
 /** A pattern of the black-and-white style in a drawing's `<defs>` (cell in px / ppu; the ink is the text colour). */
 function fanPatternDef(id: string, pat: FanPatternId, ppu: number): string {
+    const fmt = fanFormat(ppu);
     const n = FAN_PATTERNS[pat].cell / ppu;
     return `<pattern id="${id}" width="${fmt(n)}" height="${fmt(n)}" patternUnits="userSpaceOnUse">${fanPatternMarks(pat, 1 / ppu)}</pattern>`;
 }
@@ -586,6 +623,10 @@ function pt(r: number, a: number): [number, number] {
 
 /** The path of a ring sector [r1, r2] × [lo, hi] (a full ring in two halves). */
 export function fanWedgePath(r1: number, r2: number, lo: number, hi: number): string {
+    // A sector narrower than one unit (the rings past the tenth) in finer steps, or its corners would meet.
+    const arc = rad(hi - lo) * r1;
+    const d = arc >= 1 || !(arc > 0) ? 2 : Math.min(12, 2 + Math.ceil(-Math.log10(arc)));
+    const fmt = (n: number) => n.toFixed(d);
     if (hi - lo >= 359.99) return fanWedgePath(r1, r2, lo, lo + 180) + fanWedgePath(r1, r2, lo + 180, hi);
     const L = hi - lo > 180 ? 1 : 0;
     const [x1, y1] = pt(r1, hi), [x2, y2] = pt(r2, hi), [x3, y3] = pt(r2, lo), [x4, y4] = pt(r1, lo);
@@ -645,7 +686,7 @@ function themeRules(scope: string, T: FanPalette, fills: readonly string[], edit
     fills.forEach((c, i) => { css += `${scope} .fc${i}{fill:${c}}`; });
     if (halo > 0) {
         fills.forEach((c, i) => {
-            css += `${scope} .fc${i}~text{stroke:${c};stroke-width:${fmt(halo)};paint-order:stroke;stroke-linejoin:round}`;
+            css += `${scope} .fc${i}~text{stroke:${c};stroke-width:${halo.toFixed(halo < 0.3 ? 6 : 2)};paint-order:stroke;stroke-linejoin:round}`;
         });
     }
     return css;
@@ -694,6 +735,7 @@ function sectorTitle(p: Person | null, o: {
 export function buildFanSvg(model: FanModel, opts: FanSvgOptions): string {
     const { esc } = opts;
     const ppu = opts.ppu && opts.ppu > 0 ? opts.ppu : 1;
+    const fmt = fanFormat(ppu);
     const mode: FanColorMode = opts.colorMode ?? 'gender';
     const style: FanStyle = opts.style ?? 'color';
     const sizes = opts.sizes ?? fanScreenSizes(false);

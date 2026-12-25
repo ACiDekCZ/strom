@@ -59,6 +59,8 @@ export interface ChartWindowState extends ViewStateBase {
 export interface FanWindowState extends ViewStateBase {
     view: 'fan';
     generations: number;
+    /** "All": the rings follow the person in the centre (`generations`: how many they were). */
+    allGenerations?: boolean;
     descGenerations: number;
     shape: string;
     colorMode: string;
@@ -72,6 +74,8 @@ export interface FanWindowState extends ViewStateBase {
 /** The fan's settings a window carries over. */
 export interface FanWindowSettings {
     generations: number;
+    /** "All": the rings follow the person in the centre (`generations`: how many they were). */
+    allGenerations?: boolean;
     descGenerations: number;
     shape: string;
     colorMode: string;
@@ -195,6 +199,7 @@ export function parseViewState(kind: SatelliteKind, raw: unknown): ViewWindowSta
             if (!num(raw.generations) || !num(raw.descGenerations) || typeof raw.shape !== 'string' || typeof raw.colorMode !== 'string') return null;
             return {
                 ...base, view: 'fan', generations: raw.generations, descGenerations: raw.descGenerations, shape: raw.shape, colorMode: raw.colorMode,
+                ...(raw.allGenerations === true ? { allGenerations: true } : {}),
                 ...(typeof raw.style === 'string' ? { style: raw.style } : {}),
                 ...(typeof raw.rodScope === 'string' ? { rodScope: raw.rodScope } : {}),
                 ...(typeof raw.content === 'string' ? { content: raw.content } : {}),
@@ -237,6 +242,7 @@ export function applyViewStateBeforeDraw(state: ViewWindowState, target: ViewSta
         case 'fan':
             target.setFan({
                 generations: state.generations, descGenerations: state.descGenerations, shape: state.shape, colorMode: state.colorMode,
+                ...(state.allGenerations ? { allGenerations: true } : {}),
                 ...(state.style !== undefined ? { style: state.style } : {}),
                 ...(state.rodScope !== undefined ? { rodScope: state.rodScope } : {}),
                 ...(state.content !== undefined ? { content: state.content } : {}),

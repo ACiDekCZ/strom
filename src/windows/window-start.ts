@@ -487,6 +487,7 @@ const appViewStateSource: ViewStateSource = {
     fullFamilies: () => TreeRenderer.isDescendantsFullFamilies(),
     fan: () => ({
         generations: TreeRenderer.getFanGenerations(),
+        ...(TreeRenderer.isFanAllGenerations() ? { allGenerations: true } : {}),
         descGenerations: TreeRenderer.getFanDescGenerations(),
         shape: TreeRenderer.getFanShape(),
         colorMode: TreeRenderer.getFanColorMode(),
