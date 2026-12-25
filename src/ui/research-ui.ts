@@ -60,7 +60,7 @@ import { isDesktop, isMobile } from '../breakpoints.js';
 import { returningText } from './research-load-ui.js';
 import { livePanelDrawnSections, livePanelNothingAtWork, livePanelWorkingOnly } from './live-panel-working-only.js';
 import {
-    readResearchHeader, parseLoopbackUrl, parseLiveBridge, contentFingerprint, fingerprintLike, isCurrentFingerprint,
+    readResearchHeader, parseLoopbackUrl, parseLiveBridge, contentFingerprint, personsInOrderOf, fingerprintLike, isCurrentFingerprint,
     decideResearchOpen, stabilizeIds, keepTitles, researchHasTitles, withResearchTitles, TITLES_FEATURE, carryOverMedia, carryOverUnknownPartners, sanitizeLiveStatus, sanitizeLiveChange,
     sanitizeLiveEnd, sanitizeWorking, WORKING_HELPS_FEATURE, WORKING_SAVING_FEATURE, holdsSaid, researchFamilyPartners, workingWithFamilyPersons, parseEventData, extractChangedRefs, personsByRefs,
     humanizeChange, isGedcomFileName, isSafariBrowser,
@@ -3361,8 +3361,8 @@ export const researchUiMethods = uiModule({
      * The research's version (`data` as read, `research` as it came) is the
      * open tree `treeId` as it is and its base unchanged — its head moved on
      * by a write that left the tree alone (the family's material), or not
-     * moved at all (nothing new): its head is taken, nothing loaded, no
-     * backup, said briefly. False when anything would change (the usual load
+     * moved at all (nothing new): its head is taken, and its order of people
+     * (the first person) when it is another one; nothing loaded, no backup, said briefly. False when anything would change (the usual load
      * then asks).
      */
     researchTakeSameVersion(treeId: TreeId, previous: StromData, data: StromData, research: StromData, source: ResearchSource,
@@ -3373,7 +3373,9 @@ export const researchUiMethods = uiModule({
         const carry = carryOverMedia(stabilizeIds(incoming, previous), previous, includeImages ? researchMediaBaseOf(treeId, source) : undefined);
         const kept = carry.data;
         const stable = this.researchKeepsLoneFamilies(source.treeId) ? kept : carryOverUnknownPartners(kept, previous);
-        if (contentFingerprint(stable) !== contentFingerprint(previous)) return false;
+        // Another order of people alone (another first person there) is no change to ask about: it is taken (1225).
+        const ordered = personsInOrderOf(previous, stable);
+        if (contentFingerprint(stable) !== contentFingerprint(ordered ? { ...previous, persons: ordered } : previous)) return false;
         // Lists or saved views of its own (an agent's list, spec 190 §4): a version to load.
         if (appItemsChanged(stable, previous)) return false;
         // A file added or taken off there (or a house named) with nothing else changed: a version to load too.
@@ -3381,11 +3383,17 @@ export const researchUiMethods = uiModule({
         // One taken off here that the research still holds, told as not taken: its version brings it back (1223).
         if (source.appMedia && includeImages && filesNotTaken(researchAutoState(treeId).filesLeft) && researchHoldsMoreFiles(stabilizeIds(data, previous), previous)) return false;
         const { base, titlesIn } = researchTitlesBase(stable, research, knowsTitles, link.titlesIn);
-        if (fingerprintLike(base, link.fingerprint) !== link.fingerprint) return false;
+        // (The tie's fingerprint is of the order the tree had until now.)
+        const asBefore = ordered ? { ...base, persons: personsInOrderOf(base, previous) ?? base.persons } : base;
+        if (fingerprintLike(asBefore, link.fingerprint) !== link.fingerprint) return false;
+        const reordered = !!ordered && DataManager.takePersonOrder(treeId, stable);
+        if (ordered && !reordered) return false;
         TreeManager.patchResearchLink(treeId, {
             head, syncedAt: new Date().toISOString(), titlesIn,
+            ...(reordered ? { fingerprint: contentFingerprint(base) } : {}),
             ...(source.mode === 'archive' ? { mode: 'archive' as const } : {}),
         });
+        if (reordered) this.researchKeepCopy(treeId, base);
         // The tree stays as it is: what of its files the research was not told yet is still due.
         if (source.appMedia && includeImages) noteResearchMediaReturn(treeId, source.treeId, data, carry.carried, researchAutoState(treeId).filesTold ?? {});
         else if (treeAsksAppMedia(this.researchStatusOf(source.treeId)?.features, includeImages)) this.researchMediaMissed(treeId, source.treeId);

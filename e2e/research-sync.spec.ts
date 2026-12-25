@@ -554,6 +554,67 @@ test('a newer version with the very same tree (the research committed only its f
     await expect(block(page)).toHaveAttribute('data-state', 'inSync');
 });
 
+/** The research's file with Jan the first person in it, everything else as it was. */
+function janFirst(ged: string): string {
+    const [head, ...records] = ged.split(/\n(?=0 )/);
+    const jan = records.find(r => r.startsWith('0 @P0003@ INDI'))!;
+    return [head, jan, ...records.filter(r => r !== jan)].join('\n');
+}
+
+const firstNames = (page: Page) => page.evaluate(() => (Object.values(window.Strom.DataManager.getData().persons) as { firstName: string }[]).map(p => p.firstName));
+const treeHead = (page: Page) => page.evaluate(() => window.Strom.TreeManager.getActiveTreeMetadata()?.research?.head);
+
+test('a newer version with the same tree and another first person: Load takes the first person without asking, nothing else changes (1225)', async ({ page }) => {
+    await openResearch(page);
+    const bridge = await fakeBridge(page);
+    expect(await firstNames(page)).toEqual(['Josef', 'Anna', 'Jan']);
+    // What is of this app alone stays: the place where the work stands, a list of its own.
+    const people = () => page.evaluate(() => { const { persons, ...rest } = window.Strom.DataManager.getData();
+        return { persons: Object.values(persons).map(p => JSON.stringify(p)).sort(), rest: JSON.stringify(rest) }; });
+    const before = await people();
+    moveHead(bridge);
+    bridge.treeGed = janFirst(researchGed(bridge.head));
+    await poll(page);
+    await page.evaluate(() => { void window.Strom.UI.researchLoadNewer(); });
+    await expect(page.locator('.toast', { hasText: 'In sync with the research' }).first()).toBeVisible();
+    await expect(page.locator('#research-load-modal.active')).toHaveCount(0);
+    await expect.poll(() => treeHead(page)).toBe(bridge.head);
+    expect(await firstNames(page)).toEqual(['Jan', 'Josef', 'Anna']);
+    expect(await people()).toEqual(before);
+    // No change of the user's: nothing waits for the research.
+    await poll(page);
+    await openResearchMenu(page);
+    await expect(block(page)).toHaveAttribute('data-state', 'inSync');
+    // Stored so: the page opened again starts on the new first person.
+    await page.goto(page.url().split('?')[0]);
+    await expect.poll(() => firstNames(page)).toEqual(['Jan', 'Josef', 'Anna']);
+    await expect.poll(() => page.evaluate(() => { const id = window.Strom.TreeRenderer.getFocusPersonId(); return id && window.Strom.DataManager.getPerson(id)?.firstName; })).toBe('Jan');
+});
+
+test('another first person under the very same head (a newer research works the main person out anew): taken the same way (1225)', async ({ page }) => {
+    await openResearch(page);
+    const bridge = await fakeBridge(page);
+    bridge.treeGed = janFirst(researchGed(bridge.head));
+    await poll(page);
+    await page.evaluate(() => { void window.Strom.UI.researchLoadNewer(); });
+    await expect.poll(() => firstNames(page)).toEqual(['Jan', 'Josef', 'Anna']);
+    await expect(page.locator('#research-load-modal.active')).toHaveCount(0);
+    await openResearchMenu(page);
+    await expect(block(page)).toHaveAttribute('data-state', 'inSync');
+});
+
+test('a newer version with a change and another first person: the load brings both (1225)', async ({ page }) => {
+    await openResearch(page);
+    const bridge = await fakeBridge(page);
+    moveHead(bridge);
+    bridge.treeGed = janFirst(researchGed(bridge.head, ['1 OCCU tesař']));
+    await poll(page);
+    await page.evaluate(() => { void window.Strom.UI.researchLoadNewer(); });
+    await page.locator('#research-load-ok').click();
+    await expect.poll(() => treeHead(page)).toBe(bridge.head);
+    expect(await firstNames(page)).toEqual(['Jan', 'Josef', 'Anna']);
+});
+
 test.describe('updating over changes the research does not have', () => {
     test('the pill; "Send, then load" waits for the research, then the new version loads by itself', async ({ page }) => {
         await page.clock.install();

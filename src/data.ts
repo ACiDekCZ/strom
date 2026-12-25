@@ -102,7 +102,7 @@ import { applyContentOptions, resolveContentOptions, ContentOptions, PrivacyMode
 import { protectForOutput } from './output-privacy.js';
 import { safeFileName } from './filenames.js';
 import { cleanTreeNameDisplay, setTreeNameDisplaySource, shownName } from './person-name.js';
-import { fingerprintLike } from './research-link.js';
+import { fingerprintLike, personsInOrderOf } from './research-link.js';
 import { carryMergedImports, cleanImportOrigin, dropImportedParent, mergeOriginalIds, pruneImportOrigin, factsOf, localIsoDay, FactHolder } from './import-origin.js';
 import { mergeNoteText } from './merge/notes.js';
 import { restoreViewLinks } from './view-links.js';
@@ -6818,6 +6818,25 @@ class DataManagerClass {
         UndoManager.clear();
         this.onUndoRedoChanged?.();
         CrossTree.invalidateCacheForTree(this.currentTreeId);
+        if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent<DataChangedDetail>('strom:data-changed', { detail: { source: 'live', previous } }));
+        }
+        return true;
+    }
+
+    /**
+     * The order of people of the tree's research, and with it its first person
+     * (`source`: the same tree as the research has it). Nothing else changes:
+     * no undo step and no backup. True when the order changed.
+     */
+    takePersonOrder(treeId: TreeId, source: StromData): boolean {
+        if (this.currentTreeId !== treeId || this.isFrozen()) return false;
+        const persons = personsInOrderOf(this.data, source);
+        if (!persons) return false;
+        const previous = this.data;
+        this.data = { ...this.data, persons };
+        this.save();
+        CrossTree.invalidateCacheForTree(treeId);
         if (typeof window !== 'undefined') {
             window.dispatchEvent(new CustomEvent<DataChangedDetail>('strom:data-changed', { detail: { source: 'live', previous } }));
         }

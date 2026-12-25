@@ -2128,6 +2128,22 @@ function fingerprintWith(data: StromData, settings: boolean): string {
     return `${FINGERPRINT_V2}${textFingerprint(text)}`;
 }
 
+/**
+ * The people `data` holds in the order of `source` (the same tree as another
+ * version has it), null when they are in that order already. The first one is
+ * who the tree opens on ("First person"). The fingerprint counts the order, so
+ * the same tree in another order is told by it only after this. People
+ * `source` does not know follow in their own order.
+ */
+export function personsInOrderOf(data: Pick<StromData, 'persons'>, source: Pick<StromData, 'persons'>): StromData['persons'] | null {
+    const ids = Object.keys(data.persons) as PersonId[];
+    const order = (Object.keys(source.persons ?? {}) as PersonId[]).filter(id => data.persons[id]);
+    const known = new Set(order);
+    const all = [...order, ...ids.filter(id => !known.has(id))];
+    if (all.every((id, i) => id === ids[i])) return null;
+    return Object.fromEntries(all.map(id => [id, data.persons[id]])) as StromData['persons'];
+}
+
 /** The fingerprint before images counted by sample (links synced by older versions; a person's lock and the main relationship counted). */
 function legacyFingerprint(data: StromData): string {
     const text = JSON.stringify(fingerprintParts(data, true));
