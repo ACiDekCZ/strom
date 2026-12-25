@@ -20,8 +20,16 @@ function heldGed(): string {
         .replace('0 @P0002@ INDI', ['1 BIRT', '2 DATE 1850', '1 DEAT', '2 DATE 1901', '1 SOUR @S0001@', '0 @P0002@ INDI'].join('\n'));
 }
 
+interface Serve {
+    /** Crops the research fails to give. */
+    refuse?: readonly string[];
+    /** Its answers wait for this. */
+    hold?: Promise<void>;
+    ged?: string;
+}
+
 /** `GET /excerpt/<S…>?clip=` and `GET /excerpts?missing=1` on the fake bridge; `asks` the crops asked for. */
-async function serveExcerpts(page: Page, b: FakeBridge, refuse: readonly string[] = []): Promise<string[]> {
+async function serveExcerpts(page: Page, b: FakeBridge, opts: Serve = {}): Promise<string[]> {
     const asks: string[] = [];
     const cors = { 'access-control-allow-origin': '*', 'content-type': 'application/json' };
     await page.route(url => url.href.startsWith(`${BRIDGE}/excerpt`), async (route: Route) => {
@@ -36,7 +44,8 @@ async function serveExcerpts(page: Page, b: FakeBridge, refuse: readonly string[
         const ref = decodeURIComponent(url.pathname.split('/').pop() ?? '');
         const clip = url.searchParams.get('clip') ?? '';
         asks.push(`${ref}/${clip}`);
-        if (refuse.includes(clip)) return route.fulfill({ status: 500, headers: cors, body: '{"code":"x"}' });
+        await opts.hold;
+        if (opts.refuse?.includes(clip)) return route.fulfill({ status: 500, headers: cors, body: '{"code":"x"}' });
         return route.fulfill({ status: 200, headers: cors, body: JSON.stringify({
             excerpts: [{ clip, sha: 'a'.repeat(64), width: 1, height: 1, mime: 'image/png', bytes: 70, dataUrl: PNG }], missing: [],
         }) });
@@ -79,11 +88,12 @@ function appSources(download: Download, buf: Buffer): AppSource[] {
     return Object.values(envelope.data.sources ?? {});
 }
 
-async function setup(page: Page, refuse: readonly string[] = []): Promise<{ b: FakeBridge; asks: string[] }> {
+async function setup(page: Page, opts: Serve = {}): Promise<{ b: FakeBridge; asks: string[] }> {
+    const ged = opts.ged ?? heldGed();
     await page.setViewportSize({ width: 1440, height: 900 });
-    const b = await fakeBridge(page, { features: ['excerpt.get'], treeGed: heldGed() });
-    const asks = await serveExcerpts(page, b, refuse);
-    await openResearch(page, { ged: heldGed() });
+    const b = await fakeBridge(page, { features: ['excerpt.get'], treeGed: ged });
+    const asks = await serveExcerpts(page, b, opts);
+    await openResearch(page, { ged });
     await poll(page);
     return { b, asks };
 }
@@ -152,7 +162,7 @@ test.describe('source images only in the research in a gift (1220)', () => {
 
     test('an image that does not load: said at the end, the package has the other one', async ({ page }) => {
         test.setTimeout(90_000);
-        await setup(page, ['C0002']);
+        await setup(page, { refuse: ['C0002'] });
         const dialog = await guideAtParts(page);
         const sources = await create(page);
         await expect(dialog.locator('.gift-missing-images')).toHaveText('1 image did not load and is not in the file.');
@@ -161,7 +171,7 @@ test.describe('source images only in the research in a gift (1220)', () => {
 
     test('several packages: an image missing in each of them counts once', async ({ page }) => {
         test.setTimeout(90_000);
-        await setup(page, ['C0002']);
+        await setup(page, { refuse: ['C0002'] });
         await page.evaluate(() => {
             const D = window.Strom.DataManager;
             const [jan, eva] = ['Jan', 'Josef'].map(n => Object.values(D.getData().persons).find(p => p.firstName === n)!.id);
@@ -179,5 +189,65 @@ test.describe('source images only in the research in a gift (1220)', () => {
         await downloaded;
         await expect(dialog.locator('.gift-run[data-phase="done"]')).toBeVisible({ timeout: 60_000 });
         await expect(dialog.locator('.gift-missing-images')).toHaveText('1 image did not load and is not in the file.');
+    });
+
+    test('an image loaded before is not asked for again; it goes in with the research not running too', async ({ page }) => {
+        test.setTimeout(90_000);
+        const { b, asks } = await setup(page);
+        await page.evaluate(() => {
+            const src = Object.values(window.Strom.DataManager.getData().sources ?? {}).find(s => s.refn === 'S0001')!;
+            window.Strom.UI.showSourceViewer(src.id, null as never);
+        });
+        await expect(page.locator('#source-viewer-modal .viewer-excerpt.is-from-research')).toHaveCount(2);
+        await page.evaluate(() => window.Strom.UI.closeSourceViewer());
+        b.down = true;
+        await poll(page);
+        asks.length = 0;
+        const dialog = await guideAtParts(page);
+        await expect(dialog.locator('.gift-research-off')).toHaveCount(0);
+        const src = (await create(page)).find(s => s.refn === 'S0001')!;
+        expect(src.excerpts?.map(e => [e.clip, e.dataUrl])).toEqual([['C0001', PNG], ['C0002', PNG]]);
+        expect(asks).toEqual([]);
+        await expect(dialog.locator('.gift-missing-images')).toHaveCount(0);
+    });
+
+    test('Cancel while the images load: no package', async ({ page }) => {
+        test.setTimeout(90_000);
+        let go = (): void => undefined;
+        const { asks } = await setup(page, { hold: new Promise(resolve => { go = () => resolve(); }) });
+        const dialog = await guideAtParts(page);
+        await dialog.locator('#gift-nav [data-step="6"]').click();
+        let files = 0;
+        page.on('download', () => { files++; });
+        await dialog.locator('#gift-next').click();
+        await expect.poll(() => asks.length).toBeGreaterThan(0);
+        await dialog.locator('[data-gk="run-cancel"]').click();
+        await expect(dialog.locator('.gift-run[data-phase="cancelled"]')).toBeVisible();
+        go();
+        await expect(dialog.locator('[data-gk="run-again"]')).toBeVisible();
+        expect(files).toBe(0);
+    });
+
+    test('a source only of a protected living person: its image is not loaded', async ({ page }) => {
+        test.setTimeout(90_000);
+        // Karel, Jan's living brother, is the only one who cites S0002.
+        const ged = heldGed()
+            .replace('0 @F0001@ FAM', ['0 @P0009@ INDI', '1 NAME Karel /Fíšek/', '1 SEX M', '1 BIRT', '2 DATE 2003', '2 SOUR @S0002@', '1 REFN P0009', '2 TYPE strom-research', '1 FAMC @F0001@', '0 @F0001@ FAM', '1 CHIL @P0009@'].join('\n'))
+            .replace('0 TRLR', ['0 @S0002@ SOUR', '1 TITL Matrika Kolín', '1 REFN S0002', '1 _STROM_IMG_OMITTED limit', '2 _STROM_CLIP C0003', '0 TRLR'].join('\n'));
+        const { asks } = await setup(page, { ged });
+        const dialog = await guideAtParts(page);
+        await dialog.locator('#gift-nav [data-step="3"]').click();
+        await dialog.locator('#gift-others-mode').selectOption('full');
+        await dialog.locator('[data-gk="osens-sources"]').check();
+        await dialog.locator('#gift-nav [data-step="4"]').click();
+        await expect(dialog.locator('.gift-research-images .osw-t')).toContainText('(3');
+        await dialog.locator('#gift-nav [data-step="3"]').click();
+        await dialog.locator('#gift-others-mode').selectOption('omit');
+        await dialog.locator('#gift-nav [data-step="4"]').click();
+        await expect(dialog.locator('.gift-research-images .osw-t')).toContainText('(2');
+        const sources = await create(page);
+        expect(asks.sort()).toEqual(['S0001/C0001', 'S0001/C0002']);
+        expect(sources.flatMap(s => s.excerpts?.map(e => e.clip) ?? [])).toEqual(['C0001', 'C0002']);
+        await expect(dialog.locator('.gift-missing-images')).toHaveCount(0);
     });
 });

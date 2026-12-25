@@ -382,3 +382,50 @@ test('an image kept in the app is shown from its store after the app is opened a
     await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth)).toBeGreaterThan(0);
     expect(ex.asks).toEqual(['S0002/C0003']);
 });
+
+test.describe('an image in the research\'s file beside those it left out', () => {
+    // C0001 came in the file, C0002 is only in the research.
+    const PART = GED.replace('2 _STROM_CLIP C0001\n', '')
+        .replace('1 _STROM_IMG_OMITTED scope', ['1 OBJE', '2 FORM png', '2 _STROM_KIND excerpt', '2 _STROM_CLIP C0001', `2 FILE ${clipPng('C0001')}`, '1 _STROM_IMG_OMITTED scope'].join('\n'));
+    const josefOnly = ['C0001', 'C0002'];
+    async function begin(page: Page) {
+        const r = await setup(page, { ged: PART });
+        r.ex.distinct = true;
+        return r;
+    }
+
+    test('the book and the saved pages: each once, only the missing one loaded', async ({ page }) => {
+        const { ex } = await begin(page);
+        const dialog = await dialogOf(page);
+        const book = await openBook(page, dialog);
+        await expect(book.locator('.book-clip img')).toHaveCount(3);
+        expect(has(await savedBook(book))).toEqual(['C0001', 'C0002', 'C0003']);
+        expect(ex.asks.sort()).toEqual(['S0001/C0002', 'S0002/C0003']);
+        await book.close();
+        const again = await dialogOf(page);
+        await again.locator('[data-output="pages"]').click();
+        await again.locator('#book-open').click();
+        const [download] = await Promise.all([page.waitForEvent('download'), again.locator('.fp-res-save').click()]);
+        expect(has(readFileSync((await download.path())!, 'utf-8'))).toEqual(['C0001', 'C0002', 'C0003']);
+    });
+
+    test("the person's page and the export", async ({ page }) => {
+        const { ex } = await begin(page);
+        await page.evaluate(() => {
+            const p = Object.values(window.Strom.DataManager.getData().persons).find((p: any) => p.firstName === 'Josef') as any;
+            window.Strom.UI.showPersonPage(p.id);
+        });
+        await page.locator('.pp-save').click();
+        const [download] = await Promise.all([page.waitForEvent('download'), page.locator('.pp-export [data-ppx="save"]').click()]);
+        expect(has(readFileSync((await download.path())!, 'utf-8'))).toEqual(josefOnly);
+        expect(ex.asks).toEqual(['S0001/C0002']);
+        await page.evaluate(() => { window.Strom.UI.closePersonPage?.(); window.Strom.UI.showExportDialog(); void window.Strom.UI.exportTargetTreeJSON(); });
+        const pwd = page.locator('#export-password-modal');
+        await chooseExportPrivacy(pwd, 'full');
+        const [json] = await Promise.all([page.waitForEvent('download'), pwd.locator('#export-submit-btn').click()]);
+        const tree = JSON.parse(readFileSync((await json.path())!, 'utf-8'));
+        const found: string[] = [];
+        JSON.stringify(tree, (k, v) => { if (k === 'dataUrl') found.push(v); return v; });
+        expect(found.sort()).toEqual([clipPng('C0001'), clipPng('C0002'), clipPng('C0003')].sort());
+    });
+});
