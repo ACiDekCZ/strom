@@ -112,7 +112,7 @@ import { cleanPlaceGeoMeta, sanitizePlaceRecords, sanitizePlaceRefs, sanitizePla
 import { addPlaceAlias, sanitizePlaceAliases } from './place-groups.js';
 import { sanitizeTableViews } from './table-views-data.js';
 import { sanitizeDeletedMarks, withDeletedMark, workingCopySha } from './ged-lists.js';
-import { AUTO_ITEM_SORT, isItemList, type ItemList, type ItemListKind } from './list-kinds.js';
+import { AUTO_ITEM_SORT, isItemList, listsWithLastNames, type ItemList, type ItemListKind } from './list-kinds.js';
 import { itemRuleKnown, liveItemList, withItemFrozen, withItemKeptByRule, withItemRuleFilled, withItemSnapshot, withRuleSet } from './item-list-rules.js';
 import {
     ITEM_SORTS, itemListAlert, itemListOver, listItems, listsWithHousesMoved, listsWithFilesMoved, refreshedFiles, refreshedHouses, withItemNote, withItemsAdded, withItemsOrdered,
@@ -3235,12 +3235,12 @@ class DataManagerClass {
         return true;
     }
 
-    /** One undo step: a list of any kind goes from the tree, remembered as deleted. */
+    /** One undo step: a list of any kind goes from the tree, remembered as deleted; the rules leading to it keep its last name. */
     private dropStoredList(list: PersonList, name: string, toast: MutationToast): void {
         const { id } = list;
         this.beginMutation();
         const next = (this.data.personLists ?? []).filter(l => l.id !== id);
-        if (next.length) this.data.personLists = next; else delete this.data.personLists;
+        if (next.length) this.data.personLists = listsWithLastNames(next, new Map([[id, name]])); else delete this.data.personLists;
         if (list.builtin && !this.data.personListsDropped?.includes(list.builtin)) {
             this.data.personListsDropped = [...(this.data.personListsDropped ?? []), list.builtin];
         }

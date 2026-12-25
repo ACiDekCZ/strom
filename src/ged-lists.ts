@@ -40,7 +40,7 @@
 
 import type { AppRecordsIn, Attachment, DeletedItemMark, HeldPortraitCrop, PersonList, PortraitSource, QualityDismissal, StromData, TableView } from './types.js';
 import { eachFileOnce, filesWithSha, listsWithFilesMoved, ruleWithFiles } from './item-lists.js';
-import { isItemList, isPeopleList, withKindRestored, type ItemList } from './list-kinds.js';
+import { isItemList, isPeopleList, listsWithLastNames, withKindRestored, type ItemList } from './list-kinds.js';
 import { sanitizePersonList, sanitizePersonListsDropped } from './person-lists-data.js';
 import { sanitizeTableView } from './table-views-data.js';
 import { isPortraitSourceShape } from './photo.js';
@@ -605,8 +605,12 @@ export function mergeListsIn(next: StromData, previous: StromData): Pick<StromDa
     const sides = kindsKept(next.personLists ?? [], previous.personLists ?? []);
     const m = mergeAppItems(sides.incoming, next.personListsDeleted ?? [], sides.local, previous.personListsDeleted ?? []);
     const dropped = sanitizePersonListsDropped([...(next.personListsDropped ?? []), ...(previous.personListsDropped ?? [])]);
+    // A list deleted elsewhere: the rules here keep its last name, as they do when it is deleted here (spec 202).
+    const there = new Set(m.items.map(l => l.id));
+    const gone = new Map((previous.personLists ?? []).filter(l => l.name && !there.has(l.id)).map(l => [l.id, l.name]));
+    const items = listsWithLastNames(m.items, gone);
     return {
-        personLists: m.items.length ? structuredClone(m.items) : undefined,
+        personLists: items.length ? structuredClone(items) : undefined,
         personListsDropped: dropped,
         personListsDeleted: m.deleted.length ? m.deleted.map(d => ({ ...d })) : undefined,
     };

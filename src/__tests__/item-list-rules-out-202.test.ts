@@ -37,6 +37,7 @@ import { AppExporter } from '../export.js';
 import { convertToStrom, parseGedcom } from '../ged-parser.js';
 import { exportToGedcom } from '../ged-exporter.js';
 import { noteFilesChanged, toldDifferences } from '../files-told.js';
+import { mergeListsIn } from '../ged-lists.js';
 import { planGiftAlerts } from '../gift-alerts.js';
 import { evalItemNode, itemCustomLabel, liveItemList, setHouseFactsSource } from '../item-list-rules.js';
 import { MAX_LIST_ITEMS } from '../item-lists.js';
@@ -277,6 +278,93 @@ describe('a share and what comes back', () => {
         expect(toldDifferences(noteFilesChanged(told, d, now) ?? told, now, kinds)).toEqual([]);
         listOf(now, 'pl-domy').name = 'Jinak';
         expect(toldDifferences(told, now, kinds)).toHaveLength(1);
+    });
+});
+
+describe('a list renamed and then deleted (its last name in the rules leading to it)', () => {
+    const NEW = ['Kamenné domy', 'Zdejší lidé', 'Truhla'];
+    const [HOUSES, PEOPLE, FILES] = ['pl-domy', 'pl-lide', 'pl-soubory'];
+    const kinds = { put: ['list'], off: ['list'] } as const;
+
+    function referring(): StromData {
+        const d = tree();
+        const item = (id: string, kind: 'houses' | 'media', ...conds: RuleCond[]): PersonList =>
+            ({ id, kind, name: id, dynamic: false, sort: kind === 'houses' ? 'place' : 'date', updated: AT, personIds: [], [kind]: [], custom: auto(all(...conds)) } as unknown as PersonList);
+        const of = (listId: string, by = false): object => ({ ...(by ? { by: 'list' } : {}), listId, listName: 'Dřívější jméno' });
+        d.personLists!.push(
+            item('pl-a', 'houses', cond('hList', of(HOUSES)), cond('hPeople', of(PEOPLE, true))),
+            item('pl-b', 'media', cond('mHouse', of(HOUSES, true)), cond('mPeople', of(PEOPLE, true)), cond('mList', of(FILES), true)),
+        );
+        return migrateData(d);
+    }
+    const names = (d: StromData): string => JSON.stringify(d.personLists!.map(l => l.custom ?? null));
+    function renameAndDelete(): void {
+        [HOUSES, PEOPLE, FILES].forEach((id, i) => expect(DataManager.renamePersonList(id, NEW[i]) || DataManager.renameItemList(id, NEW[i]).ok).toBe(true));
+        expect(DataManager.deleteItemList(HOUSES)).toBe(true);
+        expect(DataManager.deletePersonList(PEOPLE)).toBe(true);
+        expect(DataManager.deleteItemList(FILES)).toBe(true);
+    }
+
+    it('every kind is said as missing by its last name; the leading lists keep their time, a rule not read stays', async () => {
+        await open(referring());
+        const unread = copy(listOf(DataManager.getData(), 'pl-novejsi'));
+        renameAndDelete();
+        const d = DataManager.getData();
+        const missing = (id: string): string[] => customMissing(lineageIndexOf(d), listOf(d, id).custom!).map(m => m.name);
+        expect(missing('pl-a')).toEqual([NEW[0], NEW[1]]);
+        expect(missing('pl-b')).toEqual(NEW);
+        expect(missing('pl-pevny')).toEqual([NEW[0]]);
+        expect(missing('pl-pres')).toEqual([NEW[1]]);
+        expect(names(d)).not.toContain('Dřívější jméno');
+        for (const id of ['pl-a', 'pl-b', 'pl-pevny', 'pl-pres']) expect(listOf(d, id).updated).toBe(AT);
+        expect(listOf(d, 'pl-novejsi')).toEqual(unread);
+    });
+
+    it('one step back brings the list and the names in the rules', async () => {
+        await open(referring());
+        const before = copy(DataManager.getData().personLists);
+        expect(DataManager.deleteItemList(HOUSES)).toBe(true);
+        expect(names(DataManager.getData())).toContain('Vyhlídnuté');
+        DataManager.undo();
+        expect(DataManager.getData().personLists).toEqual(before);
+    });
+
+    it('the research is told of the deletion alone, not of the lists leading to it', async () => {
+        await open(referring());
+        const before = copy(DataManager.getData());
+        renameAndDelete();
+        const now = DataManager.getData();
+        const told = noteFilesChanged(undefined, before, now)!;
+        expect(Object.keys(told).sort()).toEqual([HOUSES, PEOPLE, FILES].map(id => `~l|${id}`).sort());
+        expect(toldDifferences(told, now, kinds).map(x => x.how)).toEqual(['off', 'off', 'off']);
+        // A research that is told no deletion: nothing is due.
+        expect(toldDifferences(told, now, { put: ['list'], off: [] })).toEqual([]);
+        // A real change of the rule still is.
+        const other = copy(before);
+        (listOf(other, 'pl-a').custom!.root.items[0] as { p: { listId: string } }).p.listId = 'pl-dum';
+        expect(Object.keys(noteFilesChanged(undefined, before, other)!)).toEqual(['~l|pl-a']);
+    });
+
+    it('a merge with a version of the research: the names stay, a newer version of the list wins, a deletion there gives them here', async () => {
+        await open(referring());
+        const before = copy(DataManager.getData());
+        renameAndDelete();
+        const now = copy(DataManager.getData());
+        const from = (d: StromData): StromData => ({ ...copy(d), appRecordsIn: { lists: true } }) as StromData;
+        // The research has not read the deletion yet: its lists do not come back, nor the names.
+        const old = mergeListsIn(from(before), now);
+        expect(old.personLists).toEqual(now.personLists);
+        expect(old.personListsDeleted).toEqual(now.personListsDeleted);
+        // It has, and gives the same back: nothing to load.
+        expect(mergeListsIn(from(now), now).personLists).toEqual(now.personLists);
+        // A leading list changed there later.
+        const newer = copy(now);
+        Object.assign(listOf(newer, 'pl-a'), { name: 'Jinak', updated: '2026-06-20T10:00:00.000Z' });
+        expect(listOf(mergeListsIn(from(newer), now), 'pl-a').name).toBe('Jinak');
+        // Another device that still has the lists, renamed: the same names as here.
+        const device = copy(before);
+        [HOUSES, PEOPLE, FILES].forEach((id, i) => { listOf(device, id).name = NEW[i]; });
+        expect(names(mergeListsIn(from(now), device) as StromData)).toBe(names(now));
     });
 });
 

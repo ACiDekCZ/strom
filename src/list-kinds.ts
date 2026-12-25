@@ -6,7 +6,7 @@
  * A kind this app does not know (a newer app's) is neither: kept exactly as it came, never shown and never written into.
  */
 
-import type { ItemListSort, ListFileItem, ListHouseItem, PersonList } from './types.js';
+import type { ItemListSort, ListFileItem, ListHouseItem, PersonList, RuleNode } from './types.js';
 
 export type ListKind = 'people' | 'houses' | 'media' | 'other';
 export type ItemListKind = 'houses' | 'media';
@@ -111,4 +111,29 @@ export function withKindRestored(newer: PersonList, whole: PersonList): PersonLi
         personIds: [],
         updated: newer.updated,
     };
+}
+
+/** The rule with the name kept beside each list it leads to as `nameOf` gives it (undefined: as it is); the same node when none changed. */
+export function ruleWithListNames<N extends RuleNode>(node: N, nameOf: (listId: string) => string | undefined): N {
+    if (node.t === 'group') {
+        const items = node.items.map(n => ruleWithListNames(n, nameOf));
+        return items.some((n, i) => n !== node.items[i]) ? { ...node, items } : node;
+    }
+    const p = node.p as { listId?: string; listName?: string };
+    const name = p.listId ? nameOf(p.listId) : undefined;
+    return name === undefined || name === p.listName ? node : { ...node, p: { ...p, listName: name } } as N;
+}
+
+/**
+ * The lists after others were deleted (`names`: the last name of each by its id): a rule leading to one keeps that name,
+ * so that it is said as missing by the name it was known by (spec 202). `updated` stays, the list is the same one; a
+ * rule this app cannot read stays as it came. The same array when nothing changes.
+ */
+export function listsWithLastNames(lists: PersonList[], names: ReadonlyMap<string, string>): PersonList[] {
+    if (!names.size) return lists;
+    const next = lists.map(l => {
+        const root = l.custom?.root && ruleWithListNames(l.custom.root, id => names.get(id));
+        return root && root !== l.custom!.root ? { ...l, custom: { ...l.custom!, root } } : l;
+    });
+    return next.some((l, i) => l !== lists[i]) ? next : lists;
 }

@@ -15,6 +15,7 @@
 
 import { placeKey } from './media.js';
 import { fnvHash, imageToken } from './image-meta.js';
+import { ruleWithListNames } from './list-kinds.js';
 import { isPendingImageUrl } from './research-image-refs.js';
 import type { Attachment, HouseUserData, PartnershipId, PersonId, PersonList, StromData } from './types.js';
 
@@ -53,7 +54,7 @@ const TWIN = '=';
 export interface ToldKinds { put: readonly ToldKind[]; off: readonly ToldKind[] }
 
 /** What the tree has under a key: nothing more than that it is there (null), or its value, tokened only when it is compared with one noted. */
-type Value = null | { raw: readonly unknown[]; token: () => string; /** The token as noted before 3.41.0-beta.2. */ was?: () => string };
+type Value = null | { raw: readonly unknown[]; token: () => string; /** The token as noted before 3.41.0-beta.2. */ was?: () => string; /** What decides whether a step changed it, when not all of it does. */ alike?: () => string };
 
 /** A short stand-in of a value: its length and two hashes. */
 function valueToken(text: string): string {
@@ -78,9 +79,17 @@ function item(o: { updated?: string }): Value {
 
 /** A list kept up to date by its rule is the rule: its people (houses, files) now (added in the last 24 hours…) change by themselves (1223). */
 function listItem(l: PersonList): Value {
-    if (!l.custom?.auto) return item(l);
+    if (!l.custom?.auto) return { ...item(l)!, ...namesAside(l) };
     const { personIds: _now, houses: _houses, media: _media, dynamic: _dynamic, ...rule } = l;
-    return { ...item(rule)!, was: item(l)!.token };
+    return { ...item(rule)!, was: item(l)!.token, ...namesAside(rule) };
+}
+
+/** The names of the lists a rule leads to follow those lists: a deleted one leaves its last name there, which alone is no change to tell (spec 202). */
+function namesAside(l: { custom?: PersonList['custom']; updated?: string }): { alike?: () => string } {
+    if (!l.custom?.root) return {};
+    const root = ruleWithListNames(l.custom.root, () => '');
+    const plain = { ...l, custom: { ...l.custom, root } };
+    return root === l.custom.root ? {} : { alike: () => item(plain)!.token() };
 }
 
 function houseThings(out: Map<string, Value>, id: string, h: HouseUserData): void {
@@ -132,6 +141,7 @@ const noted = (v: Value): boolean | string => (v ? v.token() || true : true);
 /** The same value? A picture on its way is no other one (it stands for the file as it was). */
 function same(a: Value, b: Value): boolean {
     if (!a || !b || a.raw.every((x, i) => x === b.raw[i])) return true;
+    if (a.alike && b.alike) return a.alike() === b.alike();
     const x = a.token(), y = b.token();
     return !x || !y || x === y;
 }
