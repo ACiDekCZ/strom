@@ -51,8 +51,7 @@ describe('a stop of a person', () => {
         expect(view.html).not.toContain('extra');
     });
 
-    it('has nothing yet for a photo and a house', () => {
-        expect(stopView({ kind: 'photo' } as never, { lang: 'en', portrait: 'none' })).toBeNull();
+    it('has nothing yet for a house', () => {
         expect(stopView({ kind: 'house' } as never, { lang: 'en', portrait: 'none' })).toBeNull();
     });
 
@@ -67,6 +66,29 @@ describe('a stop of a person', () => {
         expect(portraitHtml(undefined, 'ready')).toBe('');
         expect(portraitHtml('data:image/png;base64,AA', 'none')).toBe('');
         expect(portraitHtml(undefined, 'loading')).toContain('sst-dots');
+    });
+});
+
+describe('a stop of a photo', () => {
+    const photo = (o: object = {}): SlideshowStop => ({ kind: 'photo', id: 'f', src: '', faces: [], people: [], ...o }) as unknown as SlideshowStop;
+
+    it('writes only the lines there is something for', () => {
+        expect(html(photo())).not.toMatch(/sst-(caption-line|photo-title|photo-date|under)/);
+        const rich = html(photo({ title: 'The mill', date: '1912', people: ['Yselda Fennick'], house: 'Hollowmere 16' }));
+        expect(rich).toContain('The mill');
+        expect(rich).toContain('In the photo: Yselda Fennick · Hollowmere 16');
+    });
+
+    it('names four people and counts the others', () => {
+        const out = html(photo({ people: ['Ab', 'Cd', 'Ef', 'Gh', 'Ij', 'Kl'] }));
+        expect(out).toContain('Ab, Cd, Ef, Gh');
+        expect(out).toContain('2');
+        expect(out).not.toContain('Ij');
+    });
+
+    it('escapes everything that comes from the tree', () => {
+        const bad = '<img src=x onerror=1>';
+        expect(html(photo({ title: bad, date: bad, people: [bad], house: bad }))).not.toContain('<img src=x');
     });
 });
 

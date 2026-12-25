@@ -10,17 +10,18 @@
  * (a map, a photo) puts it in front of `.sst-region` in its html.
  */
 
-import { strings, type Language } from '../strings.js';
+import { joinAnd, strings, type Language } from '../strings.js';
 import { escapeHtml } from '../merge/steps/context.js';
 import { previewSource } from '../image-ref.js';
 import { imgSrcAttr } from '../image-src.js';
 import { factSentence } from '../slideshow-sentence.js';
-import type { PersonExtra, PersonStop, SlideshowStop, StopFact } from '../slideshow-stop.js';
+import type { PersonExtra, PersonStop, PhotoFace, PhotoStop, SlideshowStop, StopFact } from '../slideshow-stop.js';
 import { SLIDESHOW_TEMPO } from '../slideshow-tempo.js';
+import { givenNamesOnly, pictureSize, placeNames, zoomView, type FrameBox, type Size } from '../slideshow-photo.js';
 
 /** One picture of the show as HTML and the words a screen reader hears for it. */
 export interface StopView {
-    /** `person`, `intro`, `end`; also the class `sst-<kind>`. */
+    /** `person`, `photo`, `year`, `loading`, `intro`, `end`; also the class `sst-<kind>`. */
     kind: string;
     html: string;
     /** There is a detail that comes in later (`.sst-extra`). */
@@ -100,9 +101,44 @@ function personView(stop: PersonStop, lang: Language, portrait: StagePortrait, f
     };
 }
 
+// ==================== PHOTO ====================
+
+/** At most so many people without a frame are named under a photo. */
+const PEOPLE_MAX = 4;
+
+function peopleLine(people: readonly string[], lang: Language): string {
+    if (!people.length) return '';
+    const s = strings.slideshow;
+    const rest = people.length - PEOPLE_MAX;
+    return s.inPhoto(rest > 0 ? `${people.slice(0, PEOPLE_MAX).join(', ')} ${s.andMore(rest)}`
+        : joinAnd(lang, [...people]));
+}
+
+/** A photo without its picture: SlideshowStage.putPicture() puts it in and names its faces. The name of the file is never told. */
+function photoView(stop: PhotoStop, lang: Language): StopView {
+    const under = [peopleLine(stop.people, lang), stop.house].filter(Boolean).join(' · ');
+    const title = line('sst-photo-title', stop.title, 'span') + line('sst-photo-date', stop.date, 'span');
+    return {
+        kind: 'photo', extra: false,
+        said: [stop.title, stop.date, peopleLine([...stop.faces.map(f => f.name), ...stop.people], lang)].filter(Boolean).join(', '),
+        html: `<div class="sst-region"><div class="sst-picture"><div class="sst-move"></div></div>`
+            + `<div class="sst-caption">${title ? `<div class="sst-caption-line">${title}</div>` : ''}${line('sst-under', under)}</div></div>`,
+    };
+}
+
+/** A card with the year between two photos. */
+export function yearView(year: string): StopView {
+    return { kind: 'year', extra: false, said: year, html: `<div class="sst-region"><div class="sst-text">${line('sst-year', year)}<div class="sst-rule"></div></div></div>` };
+}
+
+/** Three quiet dots: the photo is still on its way. */
+export function loadingView(): StopView {
+    return { kind: 'loading', extra: false, said: '', html: '<span class="sst-dots is-in" aria-hidden="true"><i></i><i></i><i></i></span>' };
+}
+
 /** A stop as it is drawn; null for a kind that has no drawing yet. `fine` = its small pictures need more than a preview's pixels. */
 export function stopView(stop: SlideshowStop, o: { lang: Language; portrait: StagePortrait; fine?: boolean }): StopView | null {
-    return stop.kind === 'person' ? personView(stop, o.lang, o.portrait, !!o.fine) : null;
+    return stop.kind === 'person' ? personView(stop, o.lang, o.portrait, !!o.fine) : stop.kind === 'photo' ? photoView(stop, o.lang) : null;
 }
 
 // ==================== OPENING SLIDE AND END ====================
@@ -115,8 +151,8 @@ export function shownYears(stops: Iterable<SlideshowStop>): string {
     let all = 0, dated = 0, from = Infinity, to = -Infinity;
     for (const stop of stops) {
         all++;
-        if (stop.kind !== 'person' || stop.living) continue;
-        const years = [stop.birth?.year, stop.death?.year].flatMap(y => (y?.match(/\d{3,4}/g) ?? []).map(Number));
+        if (stop.kind === 'house' || (stop.kind === 'person' && stop.living)) continue;
+        const years = stop.kind === 'photo' ? (stop.year === undefined ? [] : [stop.year]) : [stop.birth?.year, stop.death?.year].flatMap(y => (y?.match(/\d{3,4}/g) ?? []).map(Number));
         if (!years.length) continue;
         dated++;
         from = Math.min(from, ...years);
@@ -157,6 +193,20 @@ export function progressHtml(done: number, all: number): string {
 
 // ==================== THE STAGE ====================
 
+/** So far under a face (part of the picture's height) a name is read as that face's. */
+const UNDER_FACE = 0.12;
+
+interface PhotoOnStage {
+    img: HTMLImageElement;
+    /** What moves in a zoom: the picture with its names. */
+    move: HTMLElement;
+    faces: readonly PhotoFace[];
+    labels: HTMLElement[];
+    size: Size;
+    named: PhotoFace[];
+    zoom: FrameBox | null;
+}
+
 /** So long after it starts to come in a slide is still being laid out: a picture read ahead gets its place even without a flight before it. */
 const SETTLED_MS = 200;
 
@@ -172,6 +222,8 @@ export class SlideshowStage {
     /** When the current slide starts to come in: until then it may still be redrawn unseen. */
     private seenAt = 0;
     private leaving: number | null = null;
+    /** The photo standing now. */
+    private photo: PhotoOnStage | null = null;
 
     constructor(private readonly host: HTMLElement, private readonly reduced: () => boolean) {}
 
@@ -181,23 +233,25 @@ export class SlideshowStage {
     /**
      * Change to `view`: the old one fades out, then the new one comes in all
      * at once, `inAfter` ms from now (the flight between). Asked again before
-     * the last change ended, the new one is there at once.
+     * the last change ended, the new one is there at once. `over` = it comes in
+     * over the old one, which stands until it is covered (photos).
      */
-    show(view: StopView, inAfter: number): void {
+    show(view: StopView, inAfter: number, over = false): void {
         const now = performance.now();
         const hurry = now < this.changing;
         this.dropOld();
+        this.photo = null;
         const slide = document.createElement('div');
         slide.className = `sst-slide sst-${view.kind}`;
         slide.innerHTML = view.html;
         const old = this.slide;
-        const delay = old && !hurry && !this.reduced() ? inAfter : 0;
+        const delay = old && !hurry && !over && !this.reduced() ? inAfter : 0;
         const fade = hurry ? 0 : this.reduced() ? SLIDESHOW_TEMPO.reducedMs : SLIDESHOW_TEMPO.fadeInMs;
-        if (old && !hurry && !this.reduced()) {
+        if (old && !hurry && (over || !this.reduced())) {
             old.classList.add('is-out');
             old.setAttribute('aria-hidden', 'true');
-            old.style.animation = `sst-out ${SLIDESHOW_TEMPO.fadeOutMs}ms ease both`;
-            this.leaving = window.setTimeout(() => this.dropOld(), SLIDESHOW_TEMPO.fadeOutMs);
+            old.style.animation = over ? 'none' : `sst-out ${SLIDESHOW_TEMPO.fadeOutMs}ms ease both`;
+            this.leaving = window.setTimeout(() => this.dropOld(), over ? fade : SLIDESHOW_TEMPO.fadeOutMs);
         } else old?.remove();
         if (fade) slide.style.animation = `sst-in ${fade}ms ease ${delay}ms both`;
         this.host.append(slide);
@@ -213,6 +267,95 @@ export class SlideshowStage {
         if (!el || el.classList.contains('is-in')) return;
         el.classList.add('is-in');
         if (!atOnce) el.style.animation = `sst-in ${this.reduced() ? SLIDESHOW_TEMPO.reducedMs : SLIDESHOW_TEMPO.fadeOutMs}ms ease both`;
+    }
+
+    // ---- A photo ----
+
+    /** The picture of the photo just shown, read and decoded; its faces wait without names. */
+    putPicture(img: HTMLImageElement, faces: readonly PhotoFace[]): void {
+        const move = this.slide?.querySelector<HTMLElement>('.sst-move');
+        if (!move) return;
+        const labels = faces.map(() => {
+            const label = document.createElement('span');
+            label.className = 'sst-face-name';
+            return label;
+        });
+        move.replaceChildren(img, ...labels);
+        this.photo = { img, move, faces, labels, size: { w: 0, h: 0 }, named: [], zoom: null };
+        this.fit();
+    }
+
+    /** Name these faces and no others. */
+    showNames(faces: readonly PhotoFace[]): void {
+        if (!this.photo) return;
+        this.photo.named = [...faces];
+        this.placeLabels();
+    }
+
+    /** The faces there is a point in moving the picture to: enough pixels, and not large already. */
+    zoomable<T extends FrameBox>(faces: readonly T[]): T[] {
+        return faces.filter(f => this.viewOf(f));
+    }
+
+    /** Move the picture to a face, or back to the whole (null); `ms` = how long it takes. */
+    zoomTo(face: FrameBox | null, ms: number): void {
+        const photo = this.photo;
+        if (!photo) return;
+        photo.zoom = face;
+        const view = face && this.viewOf(face);
+        photo.move.style.setProperty('--move', `${ms}ms`);
+        photo.move.style.setProperty('--zoom', String(view ? view.scale : 1));
+        photo.move.style.transform = view ? `translate(${view.x}px, ${view.y}px) scale(${view.scale})` : '';
+    }
+
+    private viewOf(face: FrameBox): { scale: number; x: number; y: number } | null {
+        const photo = this.photo;
+        return photo?.size.w ? zoomView(face, photo.size, { w: photo.img.naturalWidth, h: photo.img.naturalHeight }, devicePixelRatio) : null;
+    }
+
+    /** The picture whole and as large as its place and its pixels allow, the caption right under it. */
+    private fitPhoto(photo: PhotoOnStage): void {
+        const box = photo.move.parentElement!;
+        const region = box.parentElement!;
+        const caption = region.querySelector<HTMLElement>('.sst-caption')!;
+        const css = getComputedStyle(region);
+        const most = parseFloat(css.getPropertyValue('--most-high')) || 100;
+        const height = Math.min(region.clientHeight - caption.offsetHeight - (parseFloat(css.rowGap) || 0), window.innerHeight * most / 100);
+        const place = { w: region.clientWidth, h: Math.max(1, height) };
+        photo.size = pictureSize({ w: photo.img.naturalWidth, h: photo.img.naturalHeight }, place, devicePixelRatio);
+        box.style.width = `${photo.size.w}px`;
+        box.style.height = `${photo.size.h}px`;
+        box.style.marginTop = `${Math.max(0, Math.round((place.h - photo.size.h) / 2))}px`;
+        this.placeLabels();
+        this.zoomTo(photo.zoom, 0);
+    }
+
+    /** The names at their faces; where a whole name would stand at somebody else's face, the given ones. */
+    private placeLabels(): void {
+        const photo = this.photo;
+        if (!photo?.size.w) return;
+        const { faces, labels, named, size } = photo;
+        const shown = faces.flatMap((f, i) => (named.includes(f) ? [i] : []));
+        const place = (given: boolean): boolean => {
+            for (const i of shown) {
+                const { name, given: first, age } = faces[i];
+                const said = given ? first : name;
+                labels[i].textContent = age ? strings.slideshow.photoAge(said, age.years, age.approx) : said;
+            }
+            const sizes = shown.map(i => ({ w: labels[i].offsetWidth, h: labels[i].offsetHeight }));
+            const at = placeNames(shown.map(i => faces[i]), sizes, size, shown.length > 2);
+            shown.forEach((i, k) => {
+                labels[i].style.left = `${at[k].left}px`;
+                labels[i].style.top = `${at[k].top}px`;
+            });
+            // A label over or right under somebody else's face would name the wrong person.
+            return !shown.some((i, k) => faces.some((f, j) => {
+                const [x, top, low] = [(f.x + f.w / 2) * size.w, f.y * size.h, (f.y + f.h + UNDER_FACE) * size.h];
+                return j !== i && x > at[k].left && x < at[k].left + sizes[k].w && low > at[k].top && top < at[k].top + sizes[k].h;
+            }));
+        };
+        if (givenNamesOnly(faces, size.w) || !place(false)) place(true);
+        labels.forEach((label, i) => label.classList.toggle('is-in', shown.includes(i)));
     }
 
     /** Put the portrait drawn large in the small one's place, unless the slide is already being seen (nothing changes under the eyes). */
@@ -247,6 +390,10 @@ export class SlideshowStage {
      * language, name and screen.
      */
     fit(): void {
+        if (this.photo) {
+            this.fitPhoto(this.photo);
+            return;
+        }
         const slide = this.slide;
         const region = slide?.querySelector<HTMLElement>('.sst-region');
         if (!slide || !region) return;
@@ -273,6 +420,7 @@ export class SlideshowStage {
     clear(): void {
         this.dropOld();
         this.slide = null;
+        this.photo = null;
         this.changing = this.seenAt = 0;
         this.host.replaceChildren();
     }

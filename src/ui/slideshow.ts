@@ -25,15 +25,17 @@ import { imgStateOf } from './image-slot.js';
 import { personPhotoKey } from './person-photo-model.js';
 import { livingPersonIds } from '../privacy.js';
 import { listDisplayName } from '../person-lists.js';
-import { stopContext, stopOf, type SlideshowStop, type StopContext } from '../slideshow-stop.js';
-import { extraAt, SLIDESHOW_TEMPO, stopHold } from '../slideshow-tempo.js';
-import type { SlideshowItem, SlideshowSource } from '../slideshow-items.js';
+import { stopContext, stopOf, type PhotoStop, type SlideshowStop, type StopContext } from '../slideshow-stop.js';
+import { extraAt, photoTimes, SLIDESHOW_TEMPO, stopHold } from '../slideshow-tempo.js';
+import { NAMES_AT_ONCE, nameGroups, yearCardsBefore, type FrameBox } from '../slideshow-photo.js';
+import type { SlideshowFiles, SlideshowItem, SlideshowSource } from '../slideshow-items.js';
 import { rodIndex } from './rod-view.js';
 import { defaultSlideshowPrefs, readSlideshowPrefs, type SlideshowPrefs } from './slideshow-prefs.js';
 import { focusSlideshowOrigin, slideshowHomeId, slideshowItemsOf, slideshowTreeId } from './slideshow-dialog.js';
 import { PREVIEW_PX } from '../image-ref.js';
 import { imageUrl } from '../image-src.js';
-import { endView, introView, progressHtml, shownYears, SlideshowStage, stopView, type StagePortrait, type StopView } from './slideshow-stage.js';
+import { endView, introView, loadingView, progressHtml, shownYears, SlideshowStage, stopView, yearView, type StagePortrait, type StopView } from './slideshow-stage.js';
+import { SlideshowPictures, type ArchivePictureReader } from './slideshow-pictures.js';
 import { sharpPortrait } from './slideshow-portrait.js';
 import { holdScreen, releaseScreen } from './slideshow-wake.js';
 
@@ -43,6 +45,12 @@ export interface SlideshowRun {
     items: SlideshowItem[];
     prefs: SlideshowPrefs;
     returnFocus?: HTMLElement | null;
+    /** The photos go by date: cards with the year may stand between them (SlideshowItems.byDate). */
+    byDate?: boolean;
+    /** What the research knows of the photos. */
+    files?: SlideshowFiles;
+    /** Reads a photo only the research has. */
+    archive?: ArchivePictureReader;
 }
 
 /** The show's own shared work (living, houses, pictures); made anew when the tree's data are replaced. */
@@ -58,8 +66,22 @@ let extraTimer: number | null = null;
 let portraitTimers: number[] = [];
 /** Pictures of the current and the next stop only, kept decoded (a show of hundreds of photos holds two). */
 let ahead: { id: string; pictures: HTMLImageElement[]; sharp: Promise<HTMLCanvasElement | null> }[] = [];
-/** Persons whose photo did not come while their stop stood: told at the end. */
+/** Persons whose photo did not come while their stop stood, and photos that did not: told at the end. */
 let failed = new Set<string>();
+/** The photos of a show of photos, the current one and the next. */
+let pictures: SlideshowPictures | null = null;
+/** The current photo is not on the stage yet: the one before it stands. */
+let awaited = false;
+/** The photo on the stage; its faces are told by identity. */
+let onStage: PhotoStop | null = null;
+/** The words of the card standing before the current photo; null = no card stands. */
+let card: string | null = null;
+/** The cards with a year by the position of the photo after them. */
+let cards = new Map<number, string>();
+/** Which way the show moved last: a photo that does not come is passed over that way. */
+let heading: 1 | -1 = 1;
+/** The names and the zooms of the current photo still to come. */
+let photoTimers: number[] = [];
 /** Full screen was turned on by the show: leaving it (Esc, a system gesture) ends the show. */
 let ownFullscreen = false;
 /** The press being made: where it began and whether the controls were there to be pressed. */
@@ -148,7 +170,8 @@ export const slideshowMethods = uiModule({
         // cards already exist, so nothing is switched (slideshowReturnView null).
         this.slideshowReturnView = null;
         const startView = TreeRenderer.getViewMode();
-        if (STANDALONE_VIEWS.includes(startView)) {
+        const photos = run?.source.kind === 'photos';
+        if (!photos && STANDALONE_VIEWS.includes(startView)) {
             this.slideshowReturnView = startView;
             TreeRenderer.presetViewMode('family');
             // The show reads positions/cards from the render — wait for it.
@@ -175,6 +198,13 @@ export const slideshowMethods = uiModule({
         const byClick = show.prefs.advance === 'click';
         failed = new Set();
         ahead = [];
+        awaited = false;
+        card = null;
+        heading = 1;
+        cards = photos && show.prefs.details.includes('yearCards')
+            ? yearCardsBefore(show.items.map(i => this.slideshowStopOf(i)), show.byDate ?? (show.source.scope === 'given' && !!show.source.byDate)) : new Map();
+        pictures = photos ? new SlideshowPictures(p => this.onSlideshowPicture(p.id), show.archive) : null;
+        document.body.classList.toggle('slideshow-photos', photos);
         document.body.classList.add('slideshow-mode');
         document.body.classList.remove('slideshow-paused');
         document.body.classList.toggle('slideshow-click', byClick);
@@ -205,7 +235,7 @@ export const slideshowMethods = uiModule({
         this.clearSlideshowTimer();
         this.hideSlideshowControls();
         releaseScreen();
-        document.body.classList.remove('slideshow-mode', 'slideshow-click', 'slideshow-paused');
+        document.body.classList.remove('slideshow-mode', 'slideshow-click', 'slideshow-paused', 'slideshow-photos');
         delete document.body.dataset.slideshow;
         this.highlightSlideshowCard(null);
         if (document.fullscreenElement && !this.slideshowKeepsFullscreen) void document.exitFullscreen?.().catch(() => { /* ignore */ });
@@ -214,6 +244,13 @@ export const slideshowMethods = uiModule({
         stage?.clear();
         stage = null;
         ahead = [];
+        pictures = null;
+        onStage = null;
+        cards = new Map();
+        card = null;
+        awaited = false;
+        portraitTimers.forEach(clearTimeout);
+        portraitTimers = [];
         inOverlay('.sst-live')!.textContent = '';
         inOverlay('.sst-progress')!.replaceChildren();
         const back = this.slideshowRun?.returnFocus;
@@ -232,6 +269,8 @@ export const slideshowMethods = uiModule({
         this.slideshowTimer = null;
         if (extraTimer !== null) clearTimeout(extraTimer);
         extraTimer = null;
+        photoTimers.forEach(clearTimeout);
+        photoTimers = [];
     },
 
     /**
@@ -253,7 +292,7 @@ export const slideshowMethods = uiModule({
         if (!stops || stops.data !== data) {
             stops = stopContext(data, {
                 lang: getCurrentLanguage(), details: run.prefs.details, living: run.prefs.living,
-                livingIds: livingPersonIds(data), homeId: slideshowHomeId(data),
+                livingIds: livingPersonIds(data), homeId: slideshowHomeId(data), files: run.files,
             });
         }
         return stopOf(stops, run.source.kind, item);
@@ -267,13 +306,18 @@ export const slideshowMethods = uiModule({
         portraitTimers.forEach(clearTimeout);
         portraitTimers = [];
         const at = this.slideshowIndex;
+        const photos = run.source.kind === 'photos';
+        awaited = false;
         let view: StopView | null;
         let inAfter: number = SLIDESHOW_TEMPO.fadeOutMs;
+        let picture: { img: HTMLImageElement; stop: PhotoStop } | null = null;
         if (at < 0) {
             view = this.slideshowIntroView();
             this.highlightSlideshowCard(null);
             // The whole tree from afar behind the title.
-            ZoomPan.fitToScreen();
+            if (!photos) ZoomPan.fitToScreen();
+        } else if (card !== null) {
+            view = yearView(card);
         } else if (at >= run.items.length) {
             view = endView(this.slideshowTitle(run.source), failed.size);
             this.highlightSlideshowCard(null);
@@ -283,12 +327,21 @@ export const slideshowMethods = uiModule({
             const portrait = stop?.kind === 'person' ? this.slideshowPortraitState(stop.personId, !!stop.portrait) : 'none';
             view = stop && stopView(stop, { lang: getCurrentLanguage(), portrait, fine: EXTRA_U * unit() * devicePixelRatio > PREVIEW_PX });
             if (!view) { this.advanceSlideshow(1); return; }
+            if (stop?.kind === 'photo') {
+                const taken = pictures!.take(item.id, stop.src);
+                if (taken.state === 'failed') { this.passSlideshowPhoto(); return; }
+                if (taken.state !== 'ready') { this.awaitSlideshowPhoto(); return; }
+                picture = { img: taken.img, stop };
+            }
             if (stop?.kind === 'person') inAfter = this.travelToPerson(stop.personId);
             if (portrait === 'loading') this.awaitSlideshowPortrait(item.id);
         }
         document.body.dataset.slideshow = view.kind;
-        stage.show(view, inAfter);
-        if (at >= 0 && at < run.items.length) this.prepareSlideshowPictures(at);
+        stage.show(view, inAfter, photos && at < run.items.length);
+        onStage = picture?.stop ?? null;
+        if (picture) stage.putPicture(picture.img, picture.stop.faces);
+        if (photos) this.prepareSlideshowPhotos();
+        else if (at >= 0 && at < run.items.length) this.prepareSlideshowPictures(at);
         this.renderSlideshowPosition();
         if (view.kind === 'end') this.wireSlideshowEnd();
         if (view.extra && !this.slideshowRunsItself()) stage.showExtra(true);
@@ -306,9 +359,16 @@ export const slideshowMethods = uiModule({
     scheduleSlideshowStop(): void {
         const run = this.slideshowRun;
         this.clearSlideshowTimer();
+        // A photo still on its way has no time yet.
+        if (awaited) return;
+        if (run && run.source.kind === 'photos' && card === null && this.slideshowIndex >= 0 && this.slideshowIndex < run.items.length) {
+            this.playSlideshowPhoto();
+            return;
+        }
         if (!run || !this.slideshowRunsItself() || this.slideshowIndex >= run.items.length) return;
         let hold = SLIDESHOW_TEMPO.fadeOutMs + SLIDESHOW_TEMPO.fadeInMs + SLIDESHOW_TEMPO.introMs;
-        if (this.slideshowIndex >= 0) {
+        if (card !== null) hold = SLIDESHOW_TEMPO.fadeInMs + SLIDESHOW_TEMPO.yearCardMs;
+        else if (this.slideshowIndex >= 0) {
             const stop = this.slideshowStopOf(run.items[this.slideshowIndex]);
             if (stop) {
                 hold = stopHold(stop, run.prefs.pace);
@@ -348,6 +408,8 @@ export const slideshowMethods = uiModule({
         again?.addEventListener('click', () => {
             this.slideshowIndex = this.slideshowRun?.prefs.intro ? -1 : 0;
             failed = new Set();
+            pictures?.keep([]);
+            heading = 1;
             this.slideshowPaused = false;
             this.renderSlideshowPause();
             overlay()?.focus({ preventScroll: true });
@@ -364,10 +426,12 @@ export const slideshowMethods = uiModule({
         if (!run) return;
         const [at, all] = [this.slideshowIndex, run.items.length];
         const bar = inOverlay('.sst-progress')!;
-        const done = Math.max(0, Math.min(all, at + 1));
+        // A card with the year is no photo: until it goes, the count is that of the photo before it.
+        const nth = card === null ? at + 1 : at;
+        const done = Math.max(0, Math.min(all, nth));
         const html = at >= all ? '' : progressHtml(done, all);
         if (bar.innerHTML !== html) bar.innerHTML = html;
-        inOverlay('.sst-position')!.textContent = at >= 0 && at < all && all > 1 ? strings.slideshow.position(at + 1, all) : '';
+        inOverlay('.sst-position')!.textContent = at >= 0 && at < all && all > 1 ? strings.slideshow.position(nth, all) : '';
     },
 
     saySlideshowStop(text: string): void {
@@ -375,7 +439,7 @@ export const slideshowMethods = uiModule({
         const live = inOverlay('.sst-live');
         if (!run || !live) return;
         const [at, all] = [this.slideshowIndex, run.items.length];
-        live.textContent = at >= 0 && at < all && all > 1 ? `${text}, ${strings.slideshow.position(at + 1, all)}` : text;
+        live.textContent = card === null && at >= 0 && at < all && all > 1 ? [text, strings.slideshow.position(at + 1, all)].filter(Boolean).join(', ') : text;
     },
 
     // ---- Pictures ----
@@ -422,6 +486,13 @@ export const slideshowMethods = uiModule({
 
     /** The stop follows its portrait: it came, or did not (spec 116 §5). */
     refreshSlideshowPortrait(): void {
+        if (this.slideshowRun?.source.kind === 'photos') {
+            pictures?.refresh(pid => {
+                const stop = this.slideshowStopOf({ id: pid });
+                return stop?.kind === 'photo' ? stop.src : undefined;
+            });
+            return;
+        }
         const id = this.slideshowRun?.items[this.slideshowIndex]?.id;
         if (!this.slideshowActive || !id || !stage?.current?.querySelector('.sst-dots')) return;
         const photo = DataManager.getPerson(id as PersonId)?.photo;
@@ -432,24 +503,127 @@ export const slideshowMethods = uiModule({
         } else if (state === 'failed') stage.settlePortrait(null);
     },
 
+    // ---- Photos ----
+
+    /** The current photo and the next one that can be shown are kept, the next read ahead. */
+    prepareSlideshowPhotos(): void {
+        const run = this.slideshowRun;
+        if (!run || !pictures) return;
+        const at = this.slideshowIndex;
+        const wanted = at < 0 || at >= run.items.length ? [] : [run.items[at]];
+        const next = run.items.find((_item, i) => i > at && !this.slideshowPassesOver(i));
+        if (next) wanted.push(next);
+        pictures.keep(wanted.map(i => i.id));
+        for (const item of wanted) {
+            const stop = this.slideshowStopOf(item);
+            if (stop?.kind === 'photo') pictures.take(item.id, stop.src);
+        }
+    },
+
+    /** The photo is on its way: the one before it stands, after a while dots, at last the show goes on without it. */
+    awaitSlideshowPhoto(): void {
+        awaited = true;
+        this.prepareSlideshowPhotos();
+        this.renderSlideshowPosition();
+        portraitTimers = [
+            window.setTimeout(() => {
+                document.body.dataset.slideshow = 'loading';
+                stage?.show(loadingView(), 0, true);
+            }, PORTRAIT_DOTS_MS),
+            window.setTimeout(() => this.passSlideshowPhoto(), PORTRAIT_GIVE_UP_MS),
+        ];
+    },
+
+    /** A photo is ready or never will be. */
+    onSlideshowPicture(id: string): void {
+        if (awaited && this.slideshowRun?.items[this.slideshowIndex]?.id === id) this.renderSlideshowStop(this.slideshowPaused);
+    },
+
+    /** The current photo did not come: it is counted and the show goes on the way it went. */
+    passSlideshowPhoto(): void {
+        failed.add(this.slideshowRun!.items[this.slideshowIndex].id);
+        this.advanceSlideshow(heading);
+    },
+
+    /**
+     * What happens on a photo: its names come (a crowd's row by row), then the
+     * picture goes slowly to the faces and back. Where the show waits for
+     * somebody all the names are there at once.
+     */
+    playSlideshowPhoto(): void {
+        const run = this.slideshowRun!;
+        const stop = onStage;
+        if (!stop || !stage) return;
+        const runs = this.slideshowRunsItself();
+        const crowd = stop.faces.length > NAMES_AT_ONCE;
+        const zooms = reducedMotion() || this.slideshowPaused ? [] : stage.zoomable(stop.zooms ?? []);
+        const times = photoTimes({ ...stop, zooms }, run.prefs.pace);
+        const later = (at: number, what: () => void): void => { photoTimers.push(window.setTimeout(what, at)); };
+        const isFace = (a: FrameBox, b: FrameBox): boolean => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+        stage.zoomTo(null, reducedMotion() ? 0 : SLIDESHOW_TEMPO.fadeInMs);
+        if (!runs) stage.showNames(stop.faces);
+        else {
+            if (crowd) stage.showNames([]);
+            const groups = nameGroups(stop.faces);
+            times.names.forEach((at, i) => later(at, () => stage?.showNames(groups[i])));
+        }
+        zooms.forEach((face, i) => later(times.zooms[i], () => {
+            // Of a crowd only the one in the middle is named.
+            if (crowd) stage?.showNames(stop.faces.filter(f => isFace(f, face)));
+            stage?.zoomTo(face, times.moveMs);
+        }));
+        if (times.back !== null) {
+            later(times.back, () => {
+                if (crowd) stage?.showNames(runs ? [] : stop.faces);
+                stage?.zoomTo(null, times.moveMs);
+            });
+        }
+        if (runs) this.slideshowTimer = window.setTimeout(() => this.advanceSlideshow(1), times.hold);
+    },
+
     // ---- Moving ----
+
+    /** An item the show goes past: gone from the tree meanwhile, or a photo that did not come. */
+    slideshowPassesOver(i: number): boolean {
+        const run = this.slideshowRun!;
+        return i >= 0 && i < run.items.length && ((run.source.kind === 'photos' && failed.has(run.items[i].id)) || !this.slideshowStopOf(run.items[i]));
+    },
+
+    /** The card before a photo; one belonging to photos passed over (after `from`) stands before the next one shown. */
+    slideshowCardBefore(at: number, from = -1): string | null {
+        for (let i = at; i > from && (i === at || this.slideshowPassesOver(i)); i--) {
+            const words = cards.get(i);
+            if (words !== undefined) return words;
+        }
+        return null;
+    },
 
     /** Move `delta` stops: before the first is the opening slide (when there is one), after the last the end. `byHand` = somebody asked for it. */
     advanceSlideshow(delta: number, byHand = false): void {
         const run = this.slideshowRun;
         if (!this.slideshowActive || !run) return;
+        heading = delta < 0 ? -1 : 1;
+        // Cards stand between photos: on from one is its photo, back from a photo its card.
+        const onCard = card !== null;
+        card = null;
+        const from = this.slideshowIndex;
+        if (onCard ? delta > 0 : delta < 0 && from < run.items.length && (card = this.slideshowCardBefore(from)) !== null) {
+            this.renderSlideshowStop(byHand || this.slideshowPaused);
+            return;
+        }
         const first = run.prefs.intro ? -1 : 0;
         const wanted = Math.max(first, Math.min(run.items.length, this.slideshowIndex + delta));
+        const gone = (i: number): boolean => this.slideshowPassesOver(i);
         // The end stands; at the start there is nothing before it.
-        if (wanted === this.slideshowIndex && (wanted === run.items.length || delta < 0)) return;
+        if (wanted === this.slideshowIndex && (wanted === run.items.length || (delta < 0 && !gone(wanted)))) return;
         this.slideshowIndex = wanted;
         // Somebody deleted meanwhile is passed over in the direction of the move.
-        const gone = (i: number): boolean => i >= 0 && i < run.items.length && !this.slideshowStopOf(run.items[i]);
         while (gone(this.slideshowIndex)) this.slideshowIndex += delta < 0 ? -1 : 1;
         if (this.slideshowIndex < first) {
             const left = run.items.findIndex((_i, n) => !gone(n));
             this.slideshowIndex = left < 0 ? run.items.length : left;
         }
+        if (delta > 0 && this.slideshowIndex < run.items.length) card = this.slideshowCardBefore(this.slideshowIndex, from);
         this.renderSlideshowStop(byHand || this.slideshowPaused);
     },
 
@@ -527,6 +701,7 @@ export const slideshowMethods = uiModule({
             if (!this.slideshowActive) return;
             stage?.fit();
             const at = this.slideshowIndex, item = this.slideshowRun?.items[at];
+            if (this.slideshowRun?.source.kind === 'photos') return;
             if (at < 0) ZoomPan.fitToScreen();
             else if (item && this.slideshowRun?.source.kind === 'persons') ZoomPan.glideToPerson(item.id as PersonId, treeScale(), 0);
         };
