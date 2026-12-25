@@ -3339,8 +3339,10 @@ class DataManagerClass {
         return overByRule(this.changeItemList(id, l => withItemFrozen(this.getLineageIndex(), l), () => strings.lists.toast.frozen));
     }
 
-    /** "Keep by the rule": a fixed list with a rule automatic again (toast with Undo). */
+    /** "Keep by the rule": a fixed list with a rule automatic again (toast with Undo); refused for one of materials while its files are not known. */
     keepItemListByRule(id: string): ItemListResult {
+        const list = this.getItemList(id);
+        if (list?.kind === 'media' && list.custom && !itemRuleKnown(this.getLineageIndex(), list.custom)) return { ok: false, why: 'offline' };
         return this.changeItemList(id, l => withItemKeptByRule(this.getLineageIndex(), l), () => strings.lists.toast.keptByRule);
     }
 

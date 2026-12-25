@@ -24,6 +24,7 @@ import { strings } from './strings.js';
 import { ResearchWriteHeld, writeHeldOfCode } from './research-write-held.js';
 import { formatDateForInput, formatFlexDate, normalizeDateInput, parseFlexDate } from './dates.js';
 import { parseGedcomDate } from './ged-parser.js';
+import { foldText } from './material-words.js';
 import { formatGedcomDate } from './ged-exporter.js';
 
 // ==================== CAPABILITIES ====================
@@ -673,10 +674,7 @@ export function batchFolderLabel(item: Pick<MaterialItem, 'batch' | 'path'> & { 
     return folder ? `${item.batch.name} › ${folder}` : item.batch.name;
 }
 
-/** Fold for comparing: lowercase, without diacritics. */
-export function foldText(s: string): string {
-    return s.normalize('NFD').replace(/\p{M}+/gu, '').toLowerCase();
-}
+export { foldText };
 
 /** Does the item match a search (every word, without diacritics, in title, name, path and notes)? */
 export function materialMatches(item: MaterialItem, query: string): boolean {

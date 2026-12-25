@@ -14,9 +14,8 @@ import { itemsByRule, listIsAuto } from '../person-lists-data.js';
 import { customMissing } from '../person-list-rules.js';
 import { collectHouses, houseIdOf, houseLabel, type TreeHouse } from '../houses.js';
 import { cachedMaterialList, materialDate, materialType, type MaterialItem } from '../materials.js';
-import { parseGedcomDate } from '../gedcom-date-read.js';
 import { overviewItems } from '../materials-overview.js';
-import { dateSortKey, parseFlexDate } from '../dates.js';
+import { mediaFactsOf, mediaFactsText, materialSortDate } from '../item-list-media-files.js';
 import { materialThumbs } from '../material-thumbs.js';
 import { ITEM_LIST_ICON, LIST_KIND_COLOR, listKindIcon } from './list-kind-icon.js';
 import { itemNoteHtml, houseAlertSectionHtml } from './person-list-alert-detail.js';
@@ -76,13 +75,6 @@ function treeHouses(): TreeHouse[] {
     const key = dataKey();
     if (houses?.key !== key) houses = { key, list: collectHouses(DataManager.getData()) };
     return houses.list;
-}
-
-/** What a file is ordered by: its date as an ISO-like text, none when it cannot be read. */
-export function materialSortDate(date: string | undefined): string | undefined {
-    if (!date) return undefined;
-    const flex = parseFlexDate(date) ? date : parseGedcomDate(date);
-    return (flex && dateSortKey(flex)) || undefined;
 }
 
 /** Every file of the tree and of its research as the lists find it. */

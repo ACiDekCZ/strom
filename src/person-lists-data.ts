@@ -8,7 +8,7 @@
  */
 
 import type {
-    CustomRule, HouseCondName, HouseHasWhat, ItemPeople, PersonId, PersonList, PersonListAlert, PersonListAlertPreset, PersonListAlertSymbol, PersonListNote, PersonListOrigin, PersonListProposed, PersonListRequest, PersonListRule, PersonListSort, RuleCond, RuleCondName, RuleGroup,
+    CustomRule, HouseCondName, HouseHasWhat, ItemPeople, MediaCondName, MediaKindName, PersonId, PersonList, PersonListAlert, PersonListAlertPreset, PersonListAlertSymbol, PersonListNote, PersonListOrigin, PersonListProposed, PersonListRequest, PersonListRule, PersonListSort, RuleCond, RuleCondName, RuleGroup,
     RuleHasWhat, RuleNearEvent, RuleNode, RuleParamsMap, RulePeriod, RuleYears, StromData,
 } from './types.js';
 import { mergeListsIn, withFields } from './ged-lists.js';
@@ -168,6 +168,16 @@ export function isHouseCondName(c: string): c is HouseCondName {
     return HOUSE_COND_NAMES.has(c);
 }
 
+const MEDIA_COND_NAMES: ReadonlySet<string> = new Set<MediaCondName>([
+    'mPeople', 'mNoPerson', 'mHouse', 'mKind', 'mBatch', 'mYears', 'mAdded', 'mItem', 'mList', 'mText',
+]);
+const MEDIA_KINDS: readonly MediaKindName[] = ['photo', 'document', 'record', 'other', 'none', 'tree'];
+
+/** A condition of a rule of a list of materials (spec 202). */
+export function isMediaCondName(c: string): c is MediaCondName {
+    return MEDIA_COND_NAMES.has(c);
+}
+
 function sanitizeItemPeople(raw: Record<string, unknown>): ItemPeople | null {
     switch (raw.by) {
         case 'rod': return { by: 'rod', rodIds: strings(raw.rodIds), rodName: str(raw.rodName) };
@@ -205,6 +215,32 @@ function sanitizeHouseCond(c: HouseCondName, raw: Record<string, unknown>): Rule
     }
 }
 
+/** sanitizeCondParams of a condition about files. */
+function sanitizeMediaCond(c: MediaCondName, raw: Record<string, unknown>): RuleParamsMap[MediaCondName] | null {
+    switch (c) {
+        case 'mPeople': return sanitizeItemPeople(raw);
+        case 'mNoPerson': return {};
+        case 'mHouse':
+            if (raw.by === 'any') return { by: 'any' };
+            if (raw.by === 'house') return { by: 'house', house: str(raw.house), houseName: str(raw.houseName) };
+            return raw.by === 'list' ? { by: 'list', listId: str(raw.listId), listName: str(raw.listName) } : null;
+        case 'mKind': {
+            // A kind this app does not know: without it the rule would give other files, so it is not read at all.
+            const kinds = strings(raw.kinds);
+            return kinds.every(k => (MEDIA_KINDS as readonly string[]).includes(k)) ? { kinds: kinds as MediaKindName[] } : null;
+        }
+        case 'mBatch': return { batch: str(raw.batch), batchName: str(raw.batchName) };
+        case 'mYears': return years(raw);
+        case 'mAdded': return period(raw);
+        case 'mItem': {
+            const sha = str(raw.sha).toLowerCase(), att = str(raw.att), file = str(raw.file);
+            return { ...(sha ? { sha } : {}), ...(att ? { att } : {}), ...(file ? { file } : {}), name: str(raw.name) };
+        }
+        case 'mList': return { listId: str(raw.listId), listName: str(raw.listName) };
+        case 'mText': return { query: str(raw.query) };
+    }
+}
+
 /**
  * The parameters of one condition as the app can use them, or null when the
  * condition is unknown or its parameters cannot be read. A parameter still
@@ -213,6 +249,7 @@ function sanitizeHouseCond(c: HouseCondName, raw: Record<string, unknown>): Rule
  */
 function sanitizeCondParams(c: RuleCondName, raw: Record<string, unknown>): RuleParamsMap[RuleCondName] | null {
     if (isHouseCondName(c)) return sanitizeHouseCond(c, raw);
+    if (isMediaCondName(c)) return sanitizeMediaCond(c, raw);
     switch (c) {
         case 'family': {
             const up = depth(raw.up);
@@ -305,7 +342,7 @@ const COND_NAMES: ReadonlySet<string> = new Set<RuleCondName>([
 const CONDS_OF: Readonly<Record<'people' | ItemListKind, ReadonlySet<string>>> = {
     people: COND_NAMES,
     houses: HOUSE_COND_NAMES,
-    media: new Set(),
+    media: MEDIA_COND_NAMES,
 };
 
 function sanitizeNode(raw: unknown, level: number, known: ReadonlySet<string>): RuleNode | null {
@@ -755,7 +792,7 @@ export function customWithPersonMerged(root: RuleGroup, removeId: PersonId, keep
     let changed = false;
     const walk = (node: RuleNode): RuleNode => {
         if (node.t === 'group') return { ...node, items: node.items.map(walk) };
-        if ((node.c === 'family' || node.c === 'ancestors' || node.c === 'descendants' || (node.c === 'hPeople' && node.p.by === 'person'))
+        if ((node.c === 'family' || node.c === 'ancestors' || node.c === 'descendants' || ((node.c === 'hPeople' || node.c === 'mPeople') && node.p.by === 'person'))
             && (node.p as { personId: PersonId }).personId === removeId) {
             changed = true;
             return { ...node, p: { ...node.p, personId: keepId } } as RuleCond;

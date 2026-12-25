@@ -21,7 +21,7 @@
 
 import type { ItemList, ItemListKind } from '../list-kinds.js';
 import { itemListSort, listItems } from '../item-lists.js';
-import { houseIdsOfList, itemRuleItems, itemRuleKnown } from '../item-list-rules.js';
+import { itemKeysOutsideRule, itemRuleKnown } from '../item-list-rules.js';
 import { sayItemListRefused } from './item-list-add.js';
 import type { PersonList } from '../types.js';
 import { DataManager } from '../data.js';
@@ -148,8 +148,7 @@ function keepItemsByRule(ui: UIClass, listId: string): void {
     if (!list?.custom) return;
     const index = DataManager.getLineageIndex();
     if (!itemRuleKnown(index, list.custom)) { sayItemListRefused(ui, list, { ok: false, why: 'offline' }); return; }
-    const found = new Set<string>(itemRuleItems(index, list.custom, {}, list.id).map(h => h.house));
-    const added = [...houseIdsOfList(index, list)].filter(id => !found.has(id)).length;
+    const added = itemKeysOutsideRule(index, list).length;
     const notes = listItems(list).some(i => !!i.note);
     const manual = itemListSort(list) === 'manual';
     const keep = (): void => { sayItemListRefused(ui, list, DataManager.keepItemListByRule(listId)); };

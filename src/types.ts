@@ -2004,18 +2004,25 @@ export type RuleCondName =
     | 'near' | 'gender' | 'occupation' | 'has' | 'count' | 'text'
     | 'added' | 'changed' | 'tableFilter' | 'livedInHouse'
     | 'hasHouse' | 'livedInHistoryHouse' | 'marriedIntoHouse' | 'livedInHouseList'
-    | HouseCondName;
+    | HouseCondName | MediaCondName;
 
 /** The conditions of a rule of a list of houses (spec 202 K1.10): never in a rule of a list of people, nor the other way round. */
 export type HouseCondName =
     | 'hPeople' | 'hMarriedIn' | 'hHas' | 'hHistory' | 'hCount' | 'hNear' | 'hYears' | 'hItem' | 'hList' | 'hText';
 
-/** Whose houses `hPeople` takes: a family line's, a research line's, of the people of a list, one person's. */
+/** The conditions of a rule of a list of materials (spec 202 K1.10), of their own as the houses' are. */
+export type MediaCondName =
+    | 'mPeople' | 'mNoPerson' | 'mHouse' | 'mKind' | 'mBatch' | 'mYears' | 'mAdded' | 'mItem' | 'mList' | 'mText';
+
+/** Whose houses `hPeople` and whose files `mPeople` takes: a family line's, a research line's, of the people of a list, one person's. */
 export type ItemPeople =
     | { by: 'rod'; rodIds: string[]; rodName: string }
     | { by: 'line'; directionId: string; lineName: string }
     | { by: 'list'; listId: string; listName: string }
     | { by: 'person'; personId: PersonId; personName: string };
+
+/** What `mKind` takes: a kind of material, none, a family tree file (the Kind filter of the Materials window). */
+export type MediaKindName = MaterialKind | 'none' | 'tree';
 
 /** What `hHas` asks about; `story` and `research` are known only from the research's list of houses. */
 export type HouseHasWhat = 'portrait' | 'location' | 'story' | 'research' | 'name';
@@ -2112,6 +2119,26 @@ export interface RuleParamsMap {
     hList: { listId: string; listName: string };
     /** In its number, town or own name, ignoring case and accents. */
     hText: { query: string };
+    /** Files of the people: their own, from sorting or through the batch, as the filter by a person takes them. */
+    mPeople: ItemPeople;
+    /** Files nobody is on, as the filter "Without a person". */
+    mNoPerson: Record<string, never>;
+    /** Files of any house, of one, or of the houses of a list of houses. */
+    mHouse: { by: 'any' } | { by: 'house'; house: HouseId; houseName: string } | { by: 'list'; listId: string; listName: string };
+    /** Files of one of the kinds; `none`: without a kind, `tree`: family tree files. */
+    mKind: { kinds: MediaKindName[] };
+    /** The files of one batch of the research. */
+    mBatch: { batch: string; batchName: string };
+    /** Dated in the period; a file without a date is not there. */
+    mYears: RuleYears;
+    /** Came in the period. */
+    mAdded: RulePeriod;
+    /** One file, named by its keys as an item of a list. */
+    mItem: { sha?: string; att?: string; file?: string; name: string };
+    /** The files of another list of materials. */
+    mList: { listId: string; listName: string };
+    /** In its title, ignoring case and accents, every word. */
+    mText: { query: string };
     gender: { value: 'male' | 'female' | 'unknown' };
     occupation: { values: string[]; labels: string[] };
     has: { have: boolean; what: RuleHasWhat };

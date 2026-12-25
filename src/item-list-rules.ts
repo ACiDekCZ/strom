@@ -1,7 +1,9 @@
 /**
- * Automatic lists of houses (spec 202): the conditions of their rules worked out over the tree, without the UI. The
+ * Automatic lists of houses and of materials (spec 202): their rules worked out over the tree, without the UI. The
+ * conditions about houses are here, those about files in item-list-rules-media.ts; groups, lists and what is stored of
+ * them are here for both. The
  * rule is the same tree of groups as a list of people has (person-list-rules.ts: "all" / "any", "except"); only the
- * conditions are of their own (HouseCondName), a condition gives houses (HouseId) instead of people, and one kind's
+ * conditions are of their own (HouseCondName, MediaCondName), a condition gives houses (HouseId) or files, and one kind's
  * condition is never in the other kind's rule. Lists of people and of houses may lead to each other ("houses of the
  * people in a list", "lived in a house of a list"), so a loop is followed over every kind.
  *
@@ -10,11 +12,15 @@
  * list keeps and shows its last content, nothing is guessed.
  */
 
-import type { CustomRule, HouseId, HouseUserData, ListHouseItem, PersonId, PersonList, RuleCond, RuleGroup, RuleNode, RuleYears, StromData } from './types.js';
+import type { CustomRule, HouseId, HouseUserData, ItemPeople, ListFileItem, ListHouseItem, PersonId, PersonList, RuleCond, RuleGroup, RuleNode, RuleYears, StromData } from './types.js';
 import type { LineageIndex } from './lineage.js';
 import { foldSearch } from './history-manage.js';
 import { hasHousePortrait, houseTitle, livedAtHouse, type TreeHouse } from './houses.js';
-import { MAX_LIST_BYTES, MAX_LIST_ITEMS, itemListBytes } from './item-lists.js';
+import { MAX_LIST_BYTES, MAX_LIST_ITEMS, itemListBytes, listItemKey, type ListItem } from './item-lists.js';
+import {
+    asksMedia, eachMediaOnce, fittingMedia, isMediaCond, mediaCondLabel, mediaCondMissing, mediaCondNeed, mediaFactsNow, mediaItemsOf, mediaSet, mediaSnapshot,
+    sameFileFinder, storedMediaIds, type MediaCond,
+} from './item-list-rules-media.js';
 import { AUTO_ITEM_SORT, isItemList, type ItemList } from './list-kinds.js';
 import { geoOfKey } from './live-follow-map.js';
 import { rodLabels, type RodId } from './lineage.js';
@@ -29,10 +35,10 @@ import {
 
 /** A condition of a rule of a list of houses. */
 export type HouseCond = Extract<RuleCond, { c: import('./types.js').HouseCondName }>;
-type PeopleOf = Extract<HouseCond, { c: 'hPeople' }>['p'];
 
-export function isItemCond(cond: RuleCond): cond is HouseCond {
-    return isHouseCondName(cond.c);
+/** A condition of a rule of a list of houses or of materials. */
+export function isItemCond(cond: RuleCond): cond is HouseCond | MediaCond {
+    return isHouseCondName(cond.c) || isMediaCond(cond);
 }
 
 // ---------------------------------------------------------------------------
@@ -59,9 +65,11 @@ function askedOfResearch(node: RuleNode): ('story' | 'research')[] {
     return node.c === 'hHas' && (node.p.what === 'story' || node.p.what === 'research') ? [node.p.what] : [];
 }
 
-/** Whether the rule can be worked out now (its houses' facts are known). */
+/** Whether the rule can be worked out now (its houses' facts, or the files, are known). */
 export function itemRuleKnown(index: LineageIndex, custom: CustomRule | RuleGroup): boolean {
-    const asked = askedOfResearch('root' in custom ? custom.root : custom);
+    const root = 'root' in custom ? custom.root : custom;
+    if (asksMedia(root) && !mediaFactsNow(index.data)) return false;
+    const asked = askedOfResearch(root);
     if (!asked.length) return true;
     const facts = houseFactsOf(index.data);
     return !!facts && asked.every(what => !!facts[what]);
@@ -72,7 +80,8 @@ export function itemRuleKnown(index: LineageIndex, custom: CustomRule | RuleGrou
 // ---------------------------------------------------------------------------
 
 /** What is missing for the condition to be complete, or null (as condNeed for people). */
-export function itemCondNeed(cond: HouseCond): RuleNeed | null {
+export function itemCondNeed(cond: HouseCond | MediaCond): RuleNeed | null {
+    if (isMediaCond(cond)) return mediaCondNeed(cond);
     const years = (y: RuleYears | undefined): RuleNeed | null => !y || yearsAreRight(y) ? null : 'years';
     switch (cond.c) {
         case 'hPeople': {
@@ -101,8 +110,8 @@ export function houseListOf(data: StromData, id: string): ItemList | undefined {
     return houseListsOf(data).find(l => l.id === id);
 }
 
-/** The condition on people that says whose houses `hPeople` takes (a person: null). */
-export function peopleCond(p: PeopleOf): RuleCond | null {
+/** The condition on people that says whose houses `hPeople` or whose files `mPeople` takes (a person: null). */
+export function peopleCond(p: ItemPeople): RuleCond | null {
     switch (p.by) {
         case 'rod': return { t: 'cond', c: 'rod', p: { rodIds: p.rodIds, rodName: p.rodName } };
         case 'line': return { t: 'cond', c: 'line', p: { directionId: p.directionId, lineName: p.lineName } };
@@ -112,7 +121,8 @@ export function peopleCond(p: PeopleOf): RuleCond | null {
 }
 
 /** What the condition refers to and the tree has no more (it counts as empty), or null. `missingOf`: the same of a condition on people. */
-export function itemCondMissing(index: LineageIndex, cond: HouseCond, missingOf: (cond: RuleCond) => Omit<MissingRef, 'path'> | null): Omit<MissingRef, 'path'> | null {
+export function itemCondMissing(index: LineageIndex, cond: HouseCond | MediaCond, missingOf: (cond: RuleCond) => Omit<MissingRef, 'path'> | null): Omit<MissingRef, 'path'> | null {
+    if (isMediaCond(cond)) return mediaCondMissing(index, cond, missingOf);
     const data = index.data;
     switch (cond.c) {
         case 'hPeople': {
@@ -234,35 +244,49 @@ function houseSet(index: LineageIndex, cond: HouseCond, env: ListEnv, st: EvalSt
 // Groups, whole rules, lists
 // ---------------------------------------------------------------------------
 
-function evalHouses(index: LineageIndex, node: RuleNode, env: ListEnv, st: EvalState): Set<HouseId> {
-    if (node.t === 'cond') return isItemCond(node) ? houseSet(index, node, env, st) : new Set();
-    return combineGroup(node, n => evalHouses(index, n, env, st));
+/** What a condition or group gives: houses, or files by their id (MediaFacts). */
+function evalItems(index: LineageIndex, node: RuleNode, env: ListEnv, st: EvalState): Set<string> {
+    if (node.t === 'group') return combineGroup(node, n => evalItems(index, n, env, st));
+    if (!isItemCond(node)) return new Set();
+    if (!isMediaCond(node)) return houseSet(index, node, env, st);
+    if (itemCondNeed(node) || condMissing(index, node)) return new Set();
+    return mediaSet(index, node, env, st, list => mediaIdsOfList(index, list, env, st));
 }
 
-/** The houses of a condition or group, as evalNode for people. */
-export function evalItemNode(index: LineageIndex, node: RuleNode, env: ListEnv = {}): Set<HouseId> {
-    return evalHouses(index, node, env, { visiting: new Set() });
+/** The houses of a condition or group (or its files, each content once), as evalNode for people. */
+export function evalItemNode(index: LineageIndex, node: RuleNode, env: ListEnv = {}, st: EvalState = { visiting: new Set() }): Set<string> {
+    const ids = evalItems(index, node, env, st);
+    return asksMedia(node) ? eachMediaOnce(index.data, ids) : ids;
 }
 
 /** The counts of the preview, in the shape evalRuleCounts gives them for people. */
 export function evalItemRuleCounts(index: LineageIndex, root: RuleGroup, env: ListEnv = {}, listId?: string): RuleCounts {
     const st: EvalState = { visiting: new Set(listId ? [listId] : []) };
-    return countRule(root, node => evalHouses(index, node, env, st));
+    return countRule(root, node => evalItemNode(index, node, env, st));
 }
 
 /** The houses of a list: what it holds, or what its rule gives now (the last content while the rule cannot be worked out). */
 export function houseIdsOfList(index: LineageIndex, list: ItemList, env: ListEnv = {}, st: EvalState = { visiting: new Set() }): Set<HouseId> {
     if (st.visiting.has(list.id)) return new Set();
     if (list.custom?.auto && itemRuleKnown(index, list.custom)) {
-        return evalHouses(index, list.custom.root, env, { visiting: new Set([...st.visiting, list.id]) });
+        return evalItems(index, list.custom.root, env, { visiting: new Set([...st.visiting, list.id]) });
     }
     const { byId } = housesOf(index);
     return new Set((list.houses ?? []).flatMap(h => byId.get(h.house)?.id ?? []));
 }
 
+/** The files of a list of materials, the same way. */
+function mediaIdsOfList(index: LineageIndex, list: ItemList, env: ListEnv, st: EvalState): Set<string> {
+    if (st.visiting.has(list.id)) return new Set();
+    if (list.custom?.auto && itemRuleKnown(index, list.custom)) {
+        return evalItems(index, list.custom.root, env, { visiting: new Set([...st.visiting, list.id]) });
+    }
+    return storedMediaIds(index.data, list);
+}
+
 /** The items a rule of a list of houses gives, in the houses' order (town, number); `had`: a house's known record goes on with it. */
 export function itemRuleItems(index: LineageIndex, custom: CustomRule, env: ListEnv = {}, listId?: string, had: readonly ListHouseItem[] = []): ListHouseItem[] {
-    const ids = evalHouses(index, custom.root, env, { visiting: new Set(listId ? [listId] : []) });
+    const ids = evalItems(index, custom.root, env, { visiting: new Set(listId ? [listId] : []) });
     const records = new Map(had.filter(h => h.id).map(h => [h.house, h.id!]));
     return housesOf(index).list.filter(h => ids.has(h.id)).map(h => {
         const id = records.get(h.id);
@@ -270,45 +294,68 @@ export function itemRuleItems(index: LineageIndex, custom: CustomRule, env: List
     });
 }
 
-/**
- * The list with what is in it now: an automatic list of houses with the houses of its rule, any other (and one whose
- * rule cannot be worked out now) as it is. Everyone who shows or walks a list of houses asks this first.
- */
-export function liveItemList(index: LineageIndex, list: ItemList, env: ListEnv = {}): ItemList {
-    if (list.kind !== 'houses' || !list.custom?.auto || !itemRuleKnown(index, list.custom)) return list;
-    const { ruleData } = ruleCacheOf(index);
-    // A rule may lead through lists that depend on the day, the home person or the research: the key names them all.
-    const key = `itemList:${JSON.stringify([list.id, list.custom, houseFactsOf(index.data)?.key ?? '', Math.floor((env.now ?? Date.now()) / 60_000), env.homeId ?? '', env.lang ?? '', linkedListsKey(index.data, list.custom.root)])}`;
-    let houses = ruleData.get(key) as ListHouseItem[] | undefined;
-    if (!houses) ruleData.set(key, houses = itemRuleItems(index, list.custom, env, list.id, list.houses));
-    return { ...list, houses };
+/** The items a rule of a list of materials gives, by date and name; none while the files are not known (itemRuleKnown). */
+export function mediaRuleItems(index: LineageIndex, custom: CustomRule, env: ListEnv = {}, listId?: string): ListFileItem[] {
+    return mediaItemsOf(index.data, evalItems(index, custom.root, env, { visiting: new Set(listId ? [listId] : []) }));
+}
+
+/** The items of a list (their listItemKey) its rule does not give: what "Keep by the rule" takes out of it. */
+export function itemKeysOutsideRule(index: LineageIndex, list: ItemList, env: ListEnv = {}): string[] {
+    if (!list.custom || !itemRuleKnown(index, list.custom)) return [];
+    if (list.kind === 'media') {
+        const find = sameFileFinder(mediaRuleItems(index, list.custom, env, list.id));
+        // Only what is shown: a hidden or deleted file is not in the list for anyone.
+        return mediaItemsOf(index.data, storedMediaIds(index.data, list)).filter(i => !find(i)).map(listItemKey);
+    }
+    const found = new Set(itemRuleItems(index, list.custom, env, list.id).map(h => h.house));
+    return [...houseIdsOfList(index, list, env)].filter(id => !found.has(id));
 }
 
 /**
- * An automatic list of houses with its stored houses (what an older app shows) brought up to what is in it now, or null
+ * The list with what is in it now: an automatic list of houses or materials with what its rule gives, any other (and one
+ * whose rule cannot be worked out now) as it is. Everyone who shows or walks a list of houses or files asks this first.
+ */
+export function liveItemList(index: LineageIndex, list: ItemList, env: ListEnv = {}): ItemList {
+    if (!list.custom?.auto || !itemRuleKnown(index, list.custom)) return list;
+    const { ruleData } = ruleCacheOf(index);
+    // A rule may lead through lists that depend on the day, the home person or the research: the key names them all.
+    const key = `itemList:${JSON.stringify([list.id, list.custom, houseFactsOf(index.data)?.key ?? '', list.kind === 'media' ? mediaFactsNow(index.data)?.key ?? '' : '', Math.floor((env.now ?? Date.now()) / 60_000), env.homeId ?? '', env.lang ?? '', linkedListsKey(index.data, list.custom.root)])}`;
+    let items = ruleData.get(key) as ListItem[] | undefined;
+    if (!items) {
+        ruleData.set(key, items = list.kind === 'media' ? mediaRuleItems(index, list.custom, env, list.id) : itemRuleItems(index, list.custom, env, list.id, list.houses));
+    }
+    return { ...list, [list.kind]: items };
+}
+
+/**
+ * An automatic list with its stored houses or files (what an older app shows) brought up to what is in it now, or null
  * when they are the same or cannot be worked out. As much as a list may hold; `updated` stays: the list did not change.
  */
 export function withItemSnapshot(index: LineageIndex, list: PersonList, env: ListEnv = {}): PersonList | null {
-    if (!isItemList(list) || list.kind !== 'houses' || !listIsAuto(list) || !itemRuleKnown(index, list.custom!)) return null;
+    if (!isItemList(list) || !listIsAuto(list) || !itemRuleKnown(index, list.custom!)) return null;
+    if (list.kind === 'media') {
+        const media = mediaSnapshot(list.media ?? [], fittingMedia(liveItemList(index, list, env)));
+        return media && { ...list, media };
+    }
     const houses = fittingHouses(liveItemList(index, list, env));
     const old = list.houses ?? [];
     if (houses.length === old.length && houses.every((h, i) => h.house === old[i].house && h.name === old[i].name)) return null;
     return { ...list, houses };
 }
 
-/** "Freeze": fixed with the houses it has now, the rule kept ("Add from the rule"). */
+/** "Freeze": fixed with the houses or files it has now, the rule kept ("Add from the rule"). */
 export function withItemFrozen(index: LineageIndex, list: ItemList): ItemList {
     if (!list.custom?.auto) return list;
     return { ...liveItemList(index, list), custom: { ...list.custom, auto: false } };
 }
 
-/** "Keep by the rule": automatic again, with the houses of its rule now. */
+/** "Keep by the rule": automatic again, with what its rule gives now. */
 export function withItemKeptByRule(index: LineageIndex, list: ItemList): ItemList {
     if (!list.custom || list.custom.auto) return list;
     return withRuleSet(index, list, { ...list.custom, auto: true });
 }
 
-/** The list with this rule: an automatic one takes its houses now (and no order by hand), a fixed one keeps what it has. */
+/** The list with this rule: an automatic one takes its houses or files now (and no order by hand), a fixed one keeps what it has. */
 export function withRuleSet(index: LineageIndex, list: ItemList, custom: CustomRule & { auto: boolean }): ItemList {
     // The rule set here replaces one of a newer app kept as it came.
     const { customUnknown: _unknown, ...rest } = liveItemList(index, list);
@@ -316,13 +363,19 @@ export function withRuleSet(index: LineageIndex, list: ItemList, custom: CustomR
     if (!custom.auto) return next;
     const sort = (next.sort as string) === 'manual' ? AUTO_ITEM_SORT[next.kind] as string as ItemList['sort'] : next.sort;
     const live = liveItemList(index, { ...next, sort });
-    return live.kind === 'houses' ? { ...live, houses: fittingHouses(live) } : live;
+    return live.kind === 'houses' ? { ...live, houses: fittingHouses(live) } : { ...live, media: fittingMedia(live) };
 }
 
-/** "Add from the rule": the rule's houses the list has not got, at its end; null while the rule cannot be worked out. */
+/** "Add from the rule": the rule's houses or files the list has not got, at its end; null while the rule cannot be worked out. */
 export function withItemRuleFilled(index: LineageIndex, list: ItemList, env: ListEnv = {}): { list: ItemList; added: number } | null {
-    if (!list.custom || list.custom.auto || list.kind !== 'houses') return { list, added: 0 };
+    if (!list.custom || list.custom.auto) return { list, added: 0 };
     if (!itemRuleKnown(index, list.custom)) return null;
+    if (list.kind === 'media') {
+        const had = storedMediaIds(index.data, list);
+        const find = sameFileFinder([...(list.media ?? []), ...mediaItemsOf(index.data, had)]);
+        const media = mediaRuleItems(index, list.custom, env, list.id).filter(i => !find(i));
+        return media.length ? { list: { ...list, media: [...(list.media ?? []), ...media] }, added: media.length } : { list, added: 0 };
+    }
     const have = houseIdsOfList(index, list, env);
     const fresh = itemRuleItems(index, list.custom, env, list.id).filter(h => !have.has(h.house));
     return fresh.length ? { list: { ...list, houses: [...(list.houses ?? []), ...fresh] }, added: fresh.length } : { list, added: 0 };
@@ -340,7 +393,8 @@ function fittingHouses(list: ItemList): ListHouseItem[] {
 // ---------------------------------------------------------------------------
 
 /** One condition in words; `missing`: what it refers to is no longer in the tree. */
-export function itemCondLabel(cond: HouseCond, index: LineageIndex | undefined, missing: boolean): string {
+export function itemCondLabel(cond: HouseCond | MediaCond, index: LineageIndex | undefined, missing: boolean): string {
+    if (isMediaCond(cond)) return mediaCondLabel(cond, index, missing);
     const t = strings.lists.rules;
     const say = t.h.say;
     const data = index?.data;
@@ -363,8 +417,8 @@ export function itemCondLabel(cond: HouseCond, index: LineageIndex | undefined, 
     }
 }
 
-/** The name of the people whose houses `hPeople` takes, as the tree has it now, else as it was stored. */
-export function peopleName(p: PeopleOf, index?: LineageIndex): string {
+/** The name of the people whose houses `hPeople` or files `mPeople` takes, as the tree has it now, else as it was stored. */
+export function peopleName(p: ItemPeople, index?: LineageIndex): string {
     const data = index?.data;
     switch (p.by) {
         case 'rod': {
@@ -386,7 +440,9 @@ export function peopleName(p: PeopleOf, index?: LineageIndex): string {
 /** The name of a condition in the builder and its catalog, of either kind of rule. */
 export function condName(cond: RuleCond): string {
     const t = strings.lists.rules;
-    return !isItemCond(cond) ? t.cond[cond.c] : cond.c === 'hPeople' ? t.h.people[cond.p.by] : t.h.cond[cond.c];
+    if (!isItemCond(cond)) return t.cond[cond.c];
+    if (isMediaCond(cond)) return cond.c === 'mPeople' ? t.m.people[cond.p.by] : t.m.cond[cond.c];
+    return cond.c === 'hPeople' ? t.h.people[cond.p.by] : t.h.cond[cond.c];
 }
 
 /** A whole rule in words. */

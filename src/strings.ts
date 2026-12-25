@@ -14678,8 +14678,8 @@ const stringsEN = {
             addedFrom: (v: string) => `the date added is recorded from version ${v} – people added earlier do not count`,
             /** Another list in a list (spec 136 §11): a loop, a missing reference. */
             cycle: (p: string) => `would make a loop: ${p}`,
-            pickOther: { person: 'Choose another person…', place: 'Choose another place…', list: 'Choose another list…', rod: 'Choose another family line…', line: 'Choose another research line…', house: 'Choose another house…' },
-            missingRef: { person: 'The rule refers to a missing person', place: 'The rule refers to a missing place', list: 'The rule refers to a missing list', rod: 'The rule refers to a missing family line', line: 'The rule refers to a missing research line', house: 'The rule refers to a missing house' },
+            pickOther: { person: 'Choose another person…', place: 'Choose another place…', list: 'Choose another list…', rod: 'Choose another family line…', line: 'Choose another research line…', house: 'Choose another house…', batch: 'Choose another batch…', file: 'Choose another file…' },
+            missingRef: { person: 'The rule refers to a missing person', place: 'The rule refers to a missing place', list: 'The rule refers to a missing list', rod: 'The rule refers to a missing family line', line: 'The rule refers to a missing research line', house: 'The rule refers to a missing house', batch: 'The rule refers to a missing batch', file: 'The rule refers to a missing file' },
             missingNote: (ref: string, n: string) => `${ref}: ${n} – the condition counts as empty.`,
             /** Rules of lists of houses (spec 202). */
             matchN: { houses: (n: number) => `Matching: ${nEn(n, 'house', 'houses')}`, media: (n: number) => `Matching: ${nEn(n, 'material', 'materials')}` },
@@ -14718,6 +14718,25 @@ const stringsEN = {
                         `${not ? 'houses with ' : ''}${cmp === 'min' ? 'at least' : 'at most'} ${what === 'persons' ? nEn(n, 'person', 'people') : nEn(n, 'generation', 'generations')}`,
                     near: (place: string, km: number, below: boolean) => `${place}${km > 0 ? ` within ${km} km` : ''}${below ? ', including places under it' : ''}`,
                     years: (y: string, not: boolean) => `${not ? 'houses ' : ''}recorded in the years ${y}`,
+                    text: (q: string) => `text “${q}” in the name`,
+                },
+            },
+            m: {
+                people: { rod: 'Items of a family line', line: 'Items of a research line', list: 'Items of people in a list', person: 'Items of a person' },
+                cond: {
+                    mNoPerson: 'Without a person', mHouse: 'Belongs to a house', mKind: 'Kind', mBatch: 'Batch', mYears: 'Date in a period', mAdded: 'Added in a period',
+                    mItem: 'A particular file', mList: 'Another list of items', mText: 'Text in the name',
+                },
+                say: {
+                    people: (by: 'rod' | 'line' | 'list' | 'person', name: string, _not: boolean) =>
+                        `items of ${by === 'rod' ? `the ${name} family line` : by === 'line' ? `the research line ${name}` : by === 'list' ? `people in the list ${name}` : name}`,
+                    noPerson: (not: boolean) => `${not ? 'items ' : ''}without a person`,
+                    house: (by: 'any' | 'house' | 'list', name: string, not: boolean) =>
+                        `${not ? 'items that belong' : 'belongs'} to ${by === 'any' ? 'a house' : by === 'list' ? `a house of the list ${name}` : `the house ${name}`}`,
+                    kind: (kinds: string, _not: boolean) => `kind: ${kinds.toLowerCase()}`,
+                    batch: (name: string, _not: boolean) => `batch ${name}`,
+                    years: (y: string, _not: boolean) => `date ${y}`,
+                    added: (p: string, not: boolean) => `${not ? 'items ' : ''}added ${p}`,
                     text: (q: string) => `text “${q}” in the name`,
                 },
             },
@@ -31798,8 +31817,8 @@ const stringsCZ: StringsType = {
             changedNone: (v: string) => `Zatím nic – údaj o změně se zapisuje od verze ${v}.`,
             addedFrom: (v: string) => `údaj o přidání se zapisuje od verze ${v} – dřív přidané osoby se nepočítají`,
             cycle: (p: string) => `vedlo by do kruhu: ${p}`,
-            pickOther: { person: 'Vybrat jinou osobu…', place: 'Vybrat jiné místo…', list: 'Vybrat jiný seznam…', rod: 'Vybrat jiný rod…', line: 'Vybrat jinou linii…', house: 'Vybrat jiný dům…' },
-            missingRef: { person: 'Pravidlo odkazuje na chybějící osobu', place: 'Pravidlo odkazuje na chybějící místo', list: 'Pravidlo odkazuje na chybějící seznam', rod: 'Pravidlo odkazuje na chybějící rod', line: 'Pravidlo odkazuje na chybějící linii', house: 'Pravidlo odkazuje na chybějící dům' },
+            pickOther: { person: 'Vybrat jinou osobu…', place: 'Vybrat jiné místo…', list: 'Vybrat jiný seznam…', rod: 'Vybrat jiný rod…', line: 'Vybrat jinou linii…', house: 'Vybrat jiný dům…', batch: 'Vybrat jinou dávku…', file: 'Vybrat jiný soubor…' },
+            missingRef: { person: 'Pravidlo odkazuje na chybějící osobu', place: 'Pravidlo odkazuje na chybějící místo', list: 'Pravidlo odkazuje na chybějící seznam', rod: 'Pravidlo odkazuje na chybějící rod', line: 'Pravidlo odkazuje na chybějící linii', house: 'Pravidlo odkazuje na chybějící dům', batch: 'Pravidlo odkazuje na chybějící dávku', file: 'Pravidlo odkazuje na chybějící soubor' },
             missingNote: (ref: string, n: string) => `${ref}: ${n} – podmínka se počítá jako prázdná.`,
             matchN: { houses: (n: number) => `Vyhovuje: ${nCs(n, 'dům', 'domy', 'domů')}`, media: (n: number) => `Vyhovuje: ${nCs(n, 'materiál', 'materiály', 'materiálů')}` },
             unknownNow: 'Počet zatím není znám',
@@ -31839,6 +31858,25 @@ const stringsCZ: StringsType = {
                         not ? `domů s počtem ${what === 'persons' ? 'osob' : 'generací'} ${cmp === 'min' ? 'aspoň' : 'nejvýš'} ${n}` : `${cmp === 'min' ? 'aspoň' : 'nejvýš'} ${what === 'persons' ? nCs(n, 'osoba', 'osoby', 'osob') : nCs(n, 'generace', 'generace', 'generací')}`,
                     near: (place: string, km: number, below: boolean) => `${place}${km > 0 ? ` do ${km} km` : ''}${below ? ' včetně míst pod ním' : ''}`,
                     years: (y: string, not: boolean) => `${not ? 'domů doložených' : 'doložen'} v letech ${y}`,
+                    text: (q: string) => `text „${q}“ v názvu`,
+                },
+            },
+            m: {
+                people: { rod: 'Materiály rodu', line: 'Materiály linie výzkumu', list: 'Materiály lidí ze seznamu', person: 'Materiály osoby' },
+                cond: {
+                    mNoPerson: 'Bez osoby', mHouse: 'Patří k domu', mKind: 'Druh', mBatch: 'Dávka', mYears: 'Datum v období', mAdded: 'Přidáno za období',
+                    mItem: 'Konkrétní soubor', mList: 'Jiný seznam materiálů', mText: 'Text v názvu',
+                },
+                say: {
+                    people: (by: 'rod' | 'line' | 'list' | 'person', name: string, not: boolean) =>
+                        `${not ? 'materiálů' : 'materiály'} ${by === 'rod' ? 'rodu' : by === 'line' ? 'linie výzkumu' : by === 'list' ? 'lidí ze seznamu' : 'osoby'} ${name}`,
+                    noPerson: (not: boolean) => `${not ? 'materiálů ' : ''}bez osoby`,
+                    house: (by: 'any' | 'house' | 'list', name: string, not: boolean) =>
+                        `${not ? 'materiálů, které patří' : 'patří'} k domu${by === 'any' ? '' : by === 'list' ? ` ze seznamu ${name}` : ` ${name}`}`,
+                    kind: (kinds: string, not: boolean) => `${not ? 'druhu' : 'druh'}: ${kinds.toLowerCase()}`,
+                    batch: (name: string, not: boolean) => `${not ? 'dávky' : 'dávka'} ${name}`,
+                    years: (y: string, not: boolean) => `${not ? 'data' : 'datum'} ${y}`,
+                    added: (p: string, not: boolean) => `${not ? 'materiálů přidaných' : 'přidáno'} ${p}`,
                     text: (q: string) => `text „${q}“ v názvu`,
                 },
             },
@@ -48672,8 +48710,8 @@ const stringsDE: StringsType = {
             changedNone: (v: string) => `Noch nichts – die Änderungszeit wird seit Version ${v} erfasst.`,
             addedFrom: (v: string) => `das Hinzufügedatum wird seit Version ${v} erfasst – früher hinzugefügte Personen zählen nicht`,
             cycle: (p: string) => `würde einen Kreis bilden: ${p}`,
-            pickOther: { person: 'Andere Person wählen…', place: 'Anderen Ort wählen…', list: 'Andere Liste wählen…', rod: 'Anderen Stamm wählen…', line: 'Andere Forschungslinie wählen…', house: 'Anderes Haus wählen…' },
-            missingRef: { person: 'Die Regel verweist auf eine fehlende Person', place: 'Die Regel verweist auf einen fehlenden Ort', list: 'Die Regel verweist auf eine fehlende Liste', rod: 'Die Regel verweist auf einen fehlenden Stamm', line: 'Die Regel verweist auf eine fehlende Forschungslinie', house: 'Die Regel verweist auf ein fehlendes Haus' },
+            pickOther: { person: 'Andere Person wählen…', place: 'Anderen Ort wählen…', list: 'Andere Liste wählen…', rod: 'Anderen Stamm wählen…', line: 'Andere Forschungslinie wählen…', house: 'Anderes Haus wählen…', batch: 'Anderen Stapel wählen…', file: 'Andere Datei wählen…' },
+            missingRef: { person: 'Die Regel verweist auf eine fehlende Person', place: 'Die Regel verweist auf einen fehlenden Ort', list: 'Die Regel verweist auf eine fehlende Liste', rod: 'Die Regel verweist auf einen fehlenden Stamm', line: 'Die Regel verweist auf eine fehlende Forschungslinie', house: 'Die Regel verweist auf ein fehlendes Haus', batch: 'Die Regel verweist auf einen fehlenden Stapel', file: 'Die Regel verweist auf eine fehlende Datei' },
             missingNote: (ref: string, n: string) => `${ref}: ${n} – die Bedingung zählt als leer.`,
             matchN: { houses: (n: number) => `Passend: ${nDe(n, 'Haus', 'Häuser')}`, media: (n: number) => `Passend: ${nDe(n, 'Material', 'Materialien')}` },
             unknownNow: 'Die Anzahl ist noch nicht bekannt',
@@ -48713,6 +48751,27 @@ const stringsDE: StringsType = {
                         `${not ? 'Häusern mit ' : ''}${cmp === 'min' ? 'mindestens' : 'höchstens'} ${what === 'persons' ? nDe(n, 'Person', 'Personen') : nDe(n, 'Generation', 'Generationen')}`,
                     near: (place: string, km: number, below: boolean) => `${place}${km > 0 ? ` im Umkreis von ${km} km` : ''}${below ? ', einschließlich untergeordneter Orte' : ''}`,
                     years: (y: string, not: boolean) => `${not ? 'Häusern, belegt' : 'belegt'} in den Jahren ${y}`,
+                    text: (q: string) => `Text „${q}“ im Namen`,
+                },
+            },
+            m: {
+                people: { rod: 'Materialien eines Stammes', line: 'Materialien einer Forschungslinie', list: 'Materialien der Personen einer Liste', person: 'Materialien einer Person' },
+                cond: {
+                    mNoPerson: 'Ohne Person', mHouse: 'Gehört zu einem Haus', mKind: 'Art', mBatch: 'Stapel', mYears: 'Datum im Zeitraum', mAdded: 'Hinzugefügt im Zeitraum',
+                    mItem: 'Bestimmte Datei', mList: 'Andere Materialliste', mText: 'Text im Namen',
+                },
+                say: {
+                    people: (by: 'rod' | 'line' | 'list' | 'person', name: string, _not: boolean) =>
+                        `Materialien ${by === 'rod' ? `des Stammes ${name}` : by === 'line' ? `der Forschungslinie ${name}` : by === 'list' ? `der Personen der Liste ${name}` : `der Person ${name}`}`,
+                    noPerson: (not: boolean) => `${not ? 'Materialien ' : ''}ohne Person`,
+                    house: (by: 'any' | 'house' | 'list', name: string, not: boolean) => {
+                        const to = by === 'any' ? 'zu einem Haus' : by === 'list' ? `zu einem Haus der Liste ${name}` : `zum Haus ${name}`;
+                        return not ? `Materialien, die ${to} gehören` : `gehört ${to}`;
+                    },
+                    kind: (kinds: string, _not: boolean) => `Art: ${kinds}`,
+                    batch: (name: string, _not: boolean) => `Stapel ${name}`,
+                    years: (y: string, _not: boolean) => `Datum ${y}`,
+                    added: (p: string, not: boolean) => `${not ? 'Materialien, ' : ''}hinzugefügt ${p}`,
                     text: (q: string) => `Text „${q}“ im Namen`,
                 },
             },

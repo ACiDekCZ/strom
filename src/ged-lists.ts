@@ -39,8 +39,8 @@
  */
 
 import type { AppRecordsIn, Attachment, DeletedItemMark, HeldPortraitCrop, PersonList, PortraitSource, QualityDismissal, StromData, TableView } from './types.js';
-import { filesWithSha, listsWithFilesMoved } from './item-lists.js';
-import { isItemList, isPeopleList, withKindRestored } from './list-kinds.js';
+import { eachFileOnce, filesWithSha, listsWithFilesMoved, ruleWithFiles } from './item-lists.js';
+import { isItemList, isPeopleList, withKindRestored, type ItemList } from './list-kinds.js';
 import { sanitizePersonList, sanitizePersonListsDropped } from './person-lists-data.js';
 import { sanitizeTableView } from './table-views-data.js';
 import { isPortraitSourceShape } from './photo.js';
@@ -124,6 +124,13 @@ function updOf(v: string | undefined): string {
     return v && !Number.isNaN(Date.parse(v)) ? v : new Date(0).toISOString();
 }
 
+/** A list of materials with the hashes of its files, and of those its rule names; what a rule gives has each file once. */
+function mediaListOut(l: ItemList, files: StromData['media'], shaOf: (a: Attachment) => string | undefined): ItemList {
+    const media = filesWithSha(l.media ?? [], files, shaOf);
+    const custom = l.custom && { ...l.custom, root: ruleWithFiles(l.custom.root, item => filesWithSha([item], files, shaOf)[0] as typeof item) };
+    return { ...l, media: l.custom?.auto ? eachFileOnce(media) : media, ...(custom ? { custom } : {}) };
+}
+
 /** The lists of a tree as `_STROM_LIST` records: each list, then each deletion not given back yet. */
 export function gedcomListItems(data: StromData, refs: GedcomRefsOut, shaOf: (a: Attachment) => string | undefined = a => workingCopySha(a.dataUrl)): AppItemOut[] {
     const out: AppItemOut[] = [];
@@ -132,7 +139,7 @@ export function gedcomListItems(data: StromData, refs: GedcomRefsOut, shaOf: (a:
         if (!l?.id || seen.has(l.id)) continue;
         seen.add(l.id);
         // A file goes with its hash: its attachment's id is only this tree's (another device, the same tree after a load).
-        const sent = isItemList(l) && l.kind === 'media' ? { ...l, media: filesWithSha(l.media ?? [], data.media, shaOf) } : l;
+        const sent = isItemList(l) && l.kind === 'media' ? mediaListOut(l, data.media, shaOf) : l;
         out.push({ id: l.id, upd: updOf(l.updated), data: JSON.stringify(encodeRefs(sent, refs)) });
     }
     for (const d of data.personListsDeleted ?? []) {

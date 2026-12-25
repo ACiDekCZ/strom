@@ -373,8 +373,8 @@ export const plPart9: Pick<StringsType, 'lists'> = {
             changedNone: (v: string) => `Na razie nic – czas zmiany jest zapisywany od wersji ${v}.`,
             addedFrom: (v: string) => `data dodania jest zapisywana od wersji ${v} – wcześniej dodane osoby się nie liczą`,
             cycle: (p: string) => `utworzyłoby pętlę: ${p}`,
-            pickOther: { person: 'Wybierz inną osobę…', place: 'Wybierz inne miejsce…', list: 'Wybierz inną listę…', rod: 'Wybierz inny ród…', line: 'Wybierz inną linię badań…', house: 'Wybierz inny dom…' },
-            missingRef: { person: 'Reguła odwołuje się do brakującej osoby', place: 'Reguła odwołuje się do brakującego miejsca', list: 'Reguła odwołuje się do brakującej listy', rod: 'Reguła odwołuje się do brakującego rodu', line: 'Reguła odwołuje się do brakującej linii badań', house: 'Reguła odwołuje się do brakującego domu' },
+            pickOther: { person: 'Wybierz inną osobę…', place: 'Wybierz inne miejsce…', list: 'Wybierz inną listę…', rod: 'Wybierz inny ród…', line: 'Wybierz inną linię badań…', house: 'Wybierz inny dom…', batch: 'Wybierz inną partię…', file: 'Wybierz inny plik…' },
+            missingRef: { person: 'Reguła odwołuje się do brakującej osoby', place: 'Reguła odwołuje się do brakującego miejsca', list: 'Reguła odwołuje się do brakującej listy', rod: 'Reguła odwołuje się do brakującego rodu', line: 'Reguła odwołuje się do brakującej linii badań', house: 'Reguła odwołuje się do brakującego domu', batch: 'Reguła odwołuje się do brakującej partii', file: 'Reguła odwołuje się do brakującego pliku' },
             missingNote: (ref: string, n: string) => `${ref}: ${n} – warunek liczy się jako pusty.`,
             matchN: { houses: (n: number) => `Pasuje: ${nPl(n, 'dom', 'domy', 'domów')}`, media: (n: number) => `Pasuje: ${nPl(n, 'materiał', 'materiały', 'materiałów')}` },
             unknownNow: 'Liczba nie jest jeszcze znana',
@@ -414,6 +414,25 @@ export const plPart9: Pick<StringsType, 'lists'> = {
                         not ? `domów z liczbą ${what === 'persons' ? 'osób' : 'pokoleń'} ${cmp === 'min' ? 'co najmniej' : 'najwyżej'} ${n}` : `${cmp === 'min' ? 'co najmniej' : 'najwyżej'} ${what === 'persons' ? nPl(n, 'osoba', 'osoby', 'osób') : nPl(n, 'pokolenie', 'pokolenia', 'pokoleń')}`,
                     near: (place: string, km: number, below: boolean) => `${place}${km > 0 ? ` do ${km} km` : ''}${below ? ', wraz z miejscami podrzędnymi' : ''}`,
                     years: (y: string, not: boolean) => `${not ? 'domów udokumentowanych' : 'udokumentowany'} w latach ${y}`,
+                    text: (q: string) => `tekst „${q}” w nazwie`,
+                },
+            },
+            m: {
+                people: { rod: 'Materiały rodu', line: 'Materiały linii badania', list: 'Materiały osób z listy', person: 'Materiały osoby' },
+                cond: {
+                    mNoPerson: 'Bez osoby', mHouse: 'Należy do domu', mKind: 'Rodzaj', mBatch: 'Partia', mYears: 'Data w okresie', mAdded: 'Dodano w okresie',
+                    mItem: 'Konkretny plik', mList: 'Inna lista materiałów', mText: 'Tekst w nazwie',
+                },
+                say: {
+                    people: (by: 'rod' | 'line' | 'list' | 'person', name: string, not: boolean) =>
+                        `${not ? 'materiałów' : 'materiały'} ${by === 'rod' ? 'rodu' : by === 'line' ? 'linii badania' : by === 'list' ? 'osób z listy' : 'osoby'} ${name}`,
+                    noPerson: (not: boolean) => `${not ? 'materiałów ' : ''}bez osoby`,
+                    house: (by: 'any' | 'house' | 'list', name: string, not: boolean) =>
+                        `${not ? 'materiałów, które należą' : 'należy'} do domu${by === 'any' ? '' : by === 'list' ? ` z listy ${name}` : ` ${name}`}`,
+                    kind: (kinds: string, not: boolean) => `${not ? 'rodzaju' : 'rodzaj'}: ${kinds.toLowerCase()}`,
+                    batch: (name: string, not: boolean) => `${not ? 'partii' : 'partia'} ${name}`,
+                    years: (y: string, not: boolean) => `${not ? 'daty' : 'data'} ${y}`,
+                    added: (p: string, not: boolean) => `${not ? 'materiałów dodanych' : 'dodano'} ${p}`,
                     text: (q: string) => `tekst „${q}” w nazwie`,
                 },
             },

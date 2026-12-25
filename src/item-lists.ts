@@ -182,9 +182,12 @@ export function refreshedHouses(data: StromData, items: ListHouseItem[], rows: r
 
 type MovedList = { kind?: string; houses?: ListHouseItem[]; updated: string; custom?: PersonList['custom'] };
 
-/** The houses the conditions "A particular house" of a rule name. */
-const housesNamed = (node: RuleNode): HouseId[] =>
-    (node.t === 'group' ? node.items.flatMap(housesNamed) : node.c === 'hItem' && node.p.house ? [node.p.house] : []);
+/** The house a condition of a rule of a list of houses or materials names. */
+const houseNamed = (node: RuleNode): HouseId | '' =>
+    (node.t === 'group' ? '' : node.c === 'hItem' ? node.p.house : node.c === 'mHouse' && node.p.by === 'house' ? node.p.house : '');
+
+/** The houses such conditions of a rule name. */
+const housesNamed = (node: RuleNode): HouseId[] => (node.t === 'group' ? node.items.flatMap(housesNamed) : [houseNamed(node)].filter(Boolean));
 
 /** The rule with those houses where they are now; the same node when none moved. */
 function ruleWithHousesMoved<N extends RuleNode>(node: N, moves: ReadonlyMap<HouseId, HouseId>, titles: ReadonlyMap<HouseId, string>): N {
@@ -192,25 +195,25 @@ function ruleWithHousesMoved<N extends RuleNode>(node: N, moves: ReadonlyMap<Hou
         const items = node.items.map(n => ruleWithHousesMoved(n, moves, titles));
         return items.some((n, i) => n !== node.items[i]) ? { ...node, items } : node;
     }
-    const to = node.c === 'hItem' ? moves.get(node.p.house) : undefined;
-    return to && node.c === 'hItem' ? { ...node, p: { house: to, houseName: titles.get(to) ?? node.p.houseName } } : node;
+    const to = moves.get(houseNamed(node));
+    return to ? { ...node, p: { ...node.p, house: to, houseName: titles.get(to) ?? (node.p as { houseName: string }).houseName } } as N : node;
 }
 
 /**
  * The lists after an edit that corrected a place or a number: a listed house whose every fact is now at one other house
- * is that house (houseMovesOf), and so is one a rule of a list of houses names (spec 202). `updated`: the lists changed
+ * is that house (houseMovesOf), and so is one a rule of a list of houses or materials names (spec 202). `updated`: the lists changed
  * get this time; without it theirs stays, as does that of an automatic list whose content only moved. The same array
  * when nothing moves.
  */
 export function listsWithHousesMoved<L extends MovedList>(lists: L[] | undefined, before: StromData, after: StromData, updated?: string): L[] | undefined {
-    const keys = new Set((lists ?? []).flatMap(l => (l.kind === 'houses' ? [...(l.houses ?? []).map(h => h.house), ...(l.custom ? housesNamed(l.custom.root) : [])] : [])));
+    const keys = new Set((lists ?? []).flatMap(l => [...(l.kind === 'houses' ? (l.houses ?? []).map(h => h.house) : []), ...(l.kind && l.custom ? housesNamed(l.custom.root) : [])]));
     if (!lists || !keys.size) return lists;
     const moves = houseMovesOf(before, after, keys);
     if (!moves.size) return lists;
     const titles = new Map(collectHouses(after).map(h => [h.id, houseTitle(h)]));
     return lists.map(l => {
-        if (l.kind !== 'houses') return l;
-        const inside = !!l.houses?.some(h => moves.has(h.house));
+        if (l.kind !== 'houses' && l.kind !== 'media') return l;
+        const inside = l.kind === 'houses' && !!l.houses?.some(h => moves.has(h.house));
         const root = l.custom && ruleWithHousesMoved(l.custom.root, moves, titles);
         const ruled = !!root && root !== l.custom!.root;
         if (!inside && !ruled) return l;
@@ -294,6 +297,20 @@ export function refreshedFiles(items: ListFileItem[], files: readonly ItemFile[]
     return eachFileOnce(next);
 }
 
+/** The files the conditions "A particular file" of a rule name. */
+const filesNamed = (node: RuleNode): ListFileItem[] => (node.t === 'group' ? node.items.flatMap(filesNamed) : node.c === 'mItem' ? [node.p] : []);
+
+/** The rule with each such file as `change` gives it; the same node when it gives the same ones. */
+export function ruleWithFiles<N extends RuleNode>(node: N, change: <I extends ListFileItem>(item: I) => I): N {
+    if (node.t === 'group') {
+        const items = node.items.map(n => ruleWithFiles(n, change));
+        return items.some((n, i) => n !== node.items[i]) ? { ...node, items } : node;
+    }
+    if (node.c !== 'mItem') return node;
+    const p = change(node.p);
+    return p === node.p ? node : { ...node, p };
+}
+
 type MediaOf = Readonly<Record<string, Attachment>> | undefined;
 const originalShaOf = (a: Attachment | undefined): string | undefined => a?.original?.sha256?.toLowerCase() || undefined;
 
@@ -311,13 +328,15 @@ export function filesWithSha(items: readonly ListFileItem[], media: MediaOf, sha
  * two joined): an item whose attachment is gone goes to the same file as it is now, by its hash or by what the
  * attachment was before; one whose original became known, or was replaced, takes the new hash. `whole`: a version from
  * elsewhere, every item is looked at; one with no hash whose attachment is gone stays as it is, never another file of
- * its name. `updated`: a list whose hash a change of the user's replaced gets this time.
+ * its name. The file a rule of a list of materials names ("A particular file", spec 202) goes the same way. `updated`:
+ * a list whose hash a change of the user's replaced gets this time; an automatic one only when its rule named the file.
  * The same array when nothing changes.
  */
-export function listsWithFilesMoved<L extends { kind?: string; media?: ListFileItem[]; updated: string }>(
+export function listsWithFilesMoved<L extends { kind?: string; media?: ListFileItem[]; updated: string; custom?: PersonList['custom'] }>(
     lists: L[] | undefined, before: MediaOf, after: MediaOf, shaOf: (dataUrl: string) => string | undefined,
     opts: { whole?: boolean; updated?: string } = {}): L[] | undefined {
-    if (!lists?.some(l => l.kind === 'media' && l.media?.length)) return lists;
+    const named = (l: L): boolean => l.kind === 'media' && !!l.custom && filesNamed(l.custom.root).length > 0;
+    if (!lists?.some(l => l.kind === 'media' && (l.media?.length || named(l)))) return lists;
     const work = (a: Attachment | undefined): string | undefined => (a?.dataUrl && !a.originalOnly ? shaOf(a.dataUrl) : undefined);
     const files = Object.values(after ?? {});
     let byOriginal: Map<string, Attachment> | null = null, byWork: Map<string, Attachment> | null = null;
@@ -330,9 +349,9 @@ export function listsWithFilesMoved<L extends { kind?: string; media?: ListFileI
         : (byOriginal ??= mapOf(originalShaOf)).get(sha) ?? (byWork ??= mapOf(a => (originalShaOf(a) ? undefined : work(a)))).get(sha));
     let any = false;
     const next = lists.map(l => {
-        if (l.kind !== 'media' || !l.media?.length) return l;
+        if (l.kind !== 'media' || (!l.media?.length && !named(l))) return l;
         let changed = false, replaced = false;
-        const moved = l.media.map(item => {
+        const move = <I extends ListFileItem>(item: I): I => {
             const was = item.att ? before?.[item.att] : undefined;
             const here = item.att ? after?.[item.att] : undefined;
             if (here) {
@@ -352,16 +371,23 @@ export function listsWithFilesMoved<L extends { kind?: string; media?: ListFileI
             changed = true;
             const sha = originalShaOf(to) ?? item.sha ?? work(to);
             return { ...item, att: to.id, ...(sha ? { sha } : {}) };
-        });
-        if (!changed) return l;
+        };
+        const moved = l.media?.map(move);
+        const inside = changed;
+        if (l.custom?.auto) replaced = false;
+        const root = l.custom && ruleWithFiles(l.custom.root, move);
+        if (!inside && root === l.custom?.root) return l;
         any = true;
-        return { ...l, media: eachFileOnce(moved), ...(replaced && opts.updated ? { updated: opts.updated } : {}) };
+        return {
+            ...l, ...(inside ? { media: eachFileOnce(moved!) } : {}), ...(root && root !== l.custom!.root ? { custom: { ...l.custom!, root } } : {}),
+            ...(replaced && opts.updated ? { updated: opts.updated } : {}),
+        };
     });
     return any ? next : lists;
 }
 
 /** Each file once: a second item of it joined to the first. */
-function eachFileOnce(items: readonly ListFileItem[]): ListFileItem[] {
+export function eachFileOnce(items: readonly ListFileItem[]): ListFileItem[] {
     const out: ListFileItem[] = [];
     for (const item of items) {
         const at = out.findIndex(x => sameFile(x, item));
@@ -371,7 +397,7 @@ function eachFileOnce(items: readonly ListFileItem[]): ListFileItem[] {
 }
 
 /** Two items of one file: by the first of its keys that both have. */
-function sameFile(a: ListFileItem, b: ListFileItem): boolean {
+export function sameFile(a: ListFileItem, b: ListFileItem): boolean {
     const key = FILE_KEYS.find(k => !!a[k] && !!b[k]);
     return !!key && a[key] === b[key];
 }

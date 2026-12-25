@@ -1,6 +1,7 @@
 /** The parts of the detail of a list of houses or files (spec 191 §5, §6): a missing house, dates, the highlight, notes. */
 import { describe, expect, it } from 'vitest';
-import { goneHouse, itemListDetailHtml, itemListMeta, materialSortDate, type ItemDetailState, type ItemRow } from '../ui/item-lists-ui.js';
+import { goneHouse, itemListDetailHtml, itemListMeta, type ItemDetailState, type ItemRow } from '../ui/item-lists-ui.js';
+import { materialSortDate } from '../item-list-media-files.js';
 import { houseAlertSectionHtml, itemNoteHtml } from '../ui/person-list-alert-detail.js';
 import { houseIdOf } from '../houses.js';
 import { strings } from '../strings.js';

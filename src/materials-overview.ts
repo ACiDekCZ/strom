@@ -14,8 +14,11 @@ import { houseTitle, type TreeHouse } from './houses.js';
 import { houseGroupIds } from './houses-view.js';
 import {
     MaterialItem, MaterialList, MaterialBatch, MaterialFile, MaterialKind,
-    materialFileItem, attachmentItem, materialFolder, foldText, materialLinkedTo,
+    materialFileItem, attachmentItem, materialFolder, materialLinkedTo,
 } from './materials.js';
+import { foldText, queryWords } from './material-words.js';
+
+export { queryWords };
 
 /** With an archive: by batch or the day received; without one (the tree's own files): by the day added or by person. */
 export type OverviewGroupMode = 'batch' | 'date' | 'added' | 'person';
@@ -227,11 +230,6 @@ function hay(item: MaterialItem): string {
         hayCache.set(item, h);
     }
     return h;
-}
-
-/** The search's words, folded (no diacritics, lowercase). */
-export function queryWords(query: string): string[] {
-    return foldText(query).split(/\s+/).filter(Boolean);
 }
 
 /**

@@ -101,14 +101,14 @@ export function yearSpan(value: string | undefined): [number, number] | null {
 }
 
 /** The whole span lies in the period (a missing end of the period is open). */
-function spanInside(span: [number, number] | null, y: RuleYears): boolean {
+export function spanInside(span: [number, number] | null, y: RuleYears): boolean {
     if (!span) return false;
     if (y.from !== undefined && span[0] < y.from) return false;
     if (y.to !== undefined && span[1] > y.to) return false;
     return true;
 }
 
-function periodStart(period: RulePeriod, now: number): number {
+export function periodStart(period: RulePeriod, now: number): number {
     if ('hours' in period) return now - period.hours * HOUR_MS;
     if ('days' in period) return startOfDay(now) - (Math.max(1, period.days) - 1) * DAY_MS;
     return addedTime(period.since);
@@ -423,7 +423,7 @@ export function placeInTree(index: LineageIndex, key: string): boolean {
 // ---------------------------------------------------------------------------
 
 /** What is missing for a condition to be complete (it cannot be saved then), or null. */
-export type RuleNeed = 'person' | 'place' | 'list' | 'rod' | 'line' | 'years' | 'events' | 'km' | 'occupation' | 'text' | 'number' | 'period' | 'view' | 'house';
+export type RuleNeed = 'person' | 'place' | 'list' | 'rod' | 'line' | 'years' | 'events' | 'km' | 'occupation' | 'text' | 'number' | 'period' | 'view' | 'house' | 'kind' | 'batch' | 'file';
 
 /** Whether the years of a condition can be used: at least one end, in the right order. */
 export function yearsAreRight(y: RuleYears): boolean {
@@ -433,14 +433,17 @@ export function yearsAreRight(y: RuleYears): boolean {
     return y.from === undefined || y.to === undefined || y.from <= y.to;
 }
 
+/** Whether the period of a condition can be used. */
+export function periodIsRight(p: RulePeriod): boolean {
+    if ('hours' in p) return p.hours === 24;
+    if ('days' in p) return Number.isInteger(p.days) && p.days >= 1;
+    return /^\d{4}-\d{2}-\d{2}$/.test(p.since ?? '') && Number.isFinite(addedTime(p.since));
+}
+
 export function condNeed(cond: RuleCond): RuleNeed | null {
     if (isItemCond(cond)) return itemCondNeed(cond);
     const years = yearsAreRight;
-    const period = (p: RulePeriod): boolean => {
-        if ('hours' in p) return p.hours === 24;
-        if ('days' in p) return Number.isInteger(p.days) && p.days >= 1;
-        return /^\d{4}-\d{2}-\d{2}$/.test(p.since ?? '') && Number.isFinite(addedTime(p.since));
-    };
+    const period = periodIsRight;
     switch (cond.c) {
         case 'family': case 'ancestors': case 'descendants': return cond.p.personId ? null : 'person';
         case 'rod': return cond.p.rodIds?.length ? null : 'rod';
@@ -470,7 +473,7 @@ export function condNeed(cond: RuleCond): RuleNeed | null {
 }
 
 /** A reference of a condition that is no longer in the tree (§11): the condition counts as empty. */
-export interface MissingRef { kind: 'person' | 'place' | 'list' | 'rod' | 'line' | 'house'; name: string; path: string }
+export interface MissingRef { kind: 'person' | 'place' | 'list' | 'rod' | 'line' | 'house' | 'batch' | 'file'; name: string; path: string }
 
 /** The reference of a condition no longer in the tree (§11), or null. */
 export function condMissing(index: LineageIndex, cond: RuleCond): Omit<MissingRef, 'path'> | null {
@@ -896,8 +899,8 @@ export function customMissing(index: LineageIndex, custom: CustomRule | RuleGrou
 /** The lists (of any kind, spec 202) a rule leads to. */
 export function ruleListRefs(node: RuleNode): string[] {
     if (node.t === 'group') return node.items.flatMap(ruleListRefs);
-    const id = node.c === 'list' || node.c === 'livedInHouseList' || node.c === 'hList' ? node.p.listId
-        : node.c === 'hPeople' && node.p.by === 'list' ? node.p.listId : '';
+    const id = node.c === 'list' || node.c === 'livedInHouseList' || node.c === 'hList' || node.c === 'mList' ? node.p.listId
+        : (node.c === 'hPeople' || node.c === 'mPeople' || node.c === 'mHouse') && node.p.by === 'list' ? node.p.listId : '';
     return id ? [id] : [];
 }
 
@@ -1103,7 +1106,7 @@ export function yearsText(y: RuleYears): string {
     return strings.lists.rules.years(y.from, y.to);
 }
 
-function periodText(p: RulePeriod): string {
+export function periodText(p: RulePeriod): string {
     const t = strings.lists.rules.period;
     if ('hours' in p) return t.hours24;
     if ('days' in p) return t.days(p.days);
