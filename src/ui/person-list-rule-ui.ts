@@ -34,6 +34,7 @@ import './person-list-rule-cond-editors.js';
 import './person-list-rule-near.js';
 import './person-list-rule-house.js';
 import './person-list-rule-family.js';
+import { condName } from '../item-list-rules.js';
 import { foldSearch2 } from '../section-search-match.js';
 import { openPersonPopover } from './person-popover.js';
 import { readRecent } from './tree-overview.js';
@@ -268,7 +269,7 @@ export const personListRuleMethods = uiModule({
         const countText = need ? fillText(need) : cycle ? '–' : busy ? '…' : n === null || n === undefined ? '–' : strings.lists.persons(n);
         const miss = need ? ' miss' : busy ? ' is-busy' : '';
         const zero = rb && zeroPath(rb, counts) === path ? `<span class="plr-zero">${esc(t.zeroHere)}</span>` : '';
-        const name = node.t === 'cond' ? t.cond[node.c] : t.group;
+        const name = node.t === 'cond' ? condName(node) : t.group;
         const words = need ? name : nodeLabel(node, ix);
         const aria = `${node.not ? `${t.except} ` : ''}${words}, ${countText}`;
         const head = `<span class="plr-h" aria-hidden="true" title="${esc(strings.lists.handle)}">⠿</span>`
@@ -533,7 +534,7 @@ export const personListRuleMethods = uiModule({
         const rows: RuleMenuRow[] = items.map(({ c, group }) => {
             // Groups f and g (count, text) sit under the facts' heading.
             const g = group === 'f' || group === 'g' ? 'e' : group;
-            const row: RuleMenuRow = { id: c, label: t.cond[c], ...(subs[c] ? { sub: subs[c] } : {}), ...(g !== last && heads[g] ? { head: heads[g] } : {}) };
+            const row: RuleMenuRow = { id: c, label: (t.cond as Partial<Record<string, string>>)[c] ?? c, ...(subs[c] ? { sub: subs[c] } : {}), ...(g !== last && heads[g] ? { head: heads[g] } : {}) };
             last = g;
             return row;
         });
@@ -632,7 +633,7 @@ export const personListRuleMethods = uiModule({
             rows.push({ id: 'dup', label: l.menu.dup });
         }
         rows.push({ id: 'remove', label: node.t === 'group' ? t.removeGroup : t.remove, danger: true, sep: true });
-        const label = node.t === 'cond' ? t.cond[node.c] : t.group;
+        const label = node.t === 'cond' ? condName(node) : t.group;
         this.openRuleMenu(anchor, label, rows, (id) => this.ruleBuilderRowAction(path, id));
     },
 

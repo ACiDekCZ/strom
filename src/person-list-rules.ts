@@ -41,6 +41,8 @@ import {
     type ListEnv,
 } from './person-lists.js';
 
+import { houseIdsOfList, houseListOf, isItemCond, itemCondLabel, itemCondMissing, itemCondNeed } from './item-list-rules.js';
+
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
 /** The slack of an "about" date in years (as the participant match and the person card read it). */
@@ -176,7 +178,7 @@ function townKey(name: string): string {
     return placeKey(townOfPlace(name)?.town ?? name);
 }
 
-function haversineKm(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
+export function haversineKm(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
     const rad = Math.PI / 180;
     const dLat = (b.lat - a.lat) * rad;
     const dLon = (b.lon - a.lon) * rad;
@@ -274,7 +276,7 @@ export function nearPlaces(index: LineageIndex, p: RuleParamsMap['near']): { pla
  * research record, and with km > 0 every place of the tree whose location
  * is at most km away. Places without a location count by name only.
  */
-function nearKeys(index: LineageIndex, p: RuleParamsMap['near']): Set<string> {
+function nearKeys(index: LineageIndex, p: Omit<RuleParamsMap['near'], 'events'>): Set<string> {
     const data = index.data;
     const { places } = placeIndexOf(index);
     const out = new Set<string>([p.placeKey]);
@@ -290,6 +292,12 @@ function nearKeys(index: LineageIndex, p: RuleParamsMap['near']): Set<string> {
         }
     }
     return out;
+}
+
+/** The places of "Town or surroundings" of a house (spec 202): the keys as nearKeys, and whether a town is the chosen place's own. */
+export function houseKeysNear(index: LineageIndex, p: RuleParamsMap['hNear']): { keys: Set<string>; sameTown: (town: string) => boolean } {
+    const town = townKey(p.placeName || p.placeKey);
+    return { keys: nearKeys(index, p), sameTown: name => townKey(name) === town };
 }
 
 /** The tree's places a condition can choose (a person's birth, death, marriage or residence place), most people first. */
@@ -323,7 +331,7 @@ export function ruleOccupationChoices(index: LineageIndex): Array<{ key: string;
 }
 
 /** The tree's houses, read once per index: by id, and a house joined by hand under its own id too. */
-function housesOf(index: LineageIndex): { list: TreeHouse[]; byId: Map<string, TreeHouse> } {
+export function housesOf(index: LineageIndex): { list: TreeHouse[]; byId: Map<string, TreeHouse> } {
     return memo(index, 'houses', () => {
         const list = collectHouses(index.data);
         const byId = new Map<string, TreeHouse>(list.map(h => [h.id, h]));
@@ -350,7 +358,7 @@ export function livedInHouseIds(index: LineageIndex, p: RuleParamsMap['livedInHo
 }
 
 /** Whether the years of a condition are given (at least one end). */
-function yearsGiven(y: RuleYears | undefined): y is RuleYears {
+export function yearsAreGiven(y: RuleYears | undefined): y is RuleYears {
     return !!y && (y.from !== undefined || y.to !== undefined);
 }
 
@@ -359,7 +367,7 @@ function yearsGiven(y: RuleYears | undefined): y is RuleYears {
  * or only the houses with history (over the threshold), in the years when given. Read once per index.
  */
 export function hasHouseIds(index: LineageIndex, history = false, years?: RuleYears): Set<PersonId> {
-    const dated = yearsGiven(years);
+    const dated = yearsAreGiven(years);
     const make = (): Set<PersonId> => {
         const out = new Set<PersonId>();
         for (const h of housesOf(index).list) {
@@ -371,11 +379,23 @@ export function hasHouseIds(index: LineageIndex, history = false, years?: RuleYe
     return dated ? make() : memo(index, history ? 'historyHouse' : 'hasHouse', make);
 }
 
+/** The people with a birth, marriage, census, residence or death at any house of a list of houses, in the years when given (spec 202 §5). */
+function livedInHouseListIds(index: LineageIndex, p: RuleParamsMap['livedInHouseList'], env: ListEnv, st: EvalState): Set<PersonId> {
+    const list = houseListOf(index.data, p.listId);
+    const out = new Set<PersonId>();
+    if (!list) return out;
+    for (const id of houseIdsOfList(index, list, env, st)) {
+        const house = ruleHouseOf(index, id);
+        if (house) for (const person of livedAtHouse(house, yearsAreGiven(p.years) ? p.years : undefined)) if (realPerson(index.data, person)) out.add(person);
+    }
+    return out;
+}
+
 /** The people who came into the house by marriage (any house when none is chosen), the wedding in the years when given (spec 145 T9 §4). */
 export function marriedIntoHouseIds(index: LineageIndex, p: RuleParamsMap['marriedIntoHouse']): Set<PersonId> {
     const one = p.house ? ruleHouseOf(index, p.house) : null;
     if (p.house && !one) return new Set<PersonId>();
-    const dated = yearsGiven(p.years);
+    const dated = yearsAreGiven(p.years);
     const out = new Set<PersonId>();
     for (const h of one ? [one] : housesOf(index).list) {
         for (const m of h.marriedIn) {
@@ -393,7 +413,7 @@ export function ruleMarriedHouseChoices(index: LineageIndex): Array<{ id: string
 }
 
 /** Whether a place key is still a place of the tree (a person's or a union's place, a located or researched place). */
-function placeInTree(index: LineageIndex, key: string): boolean {
+export function placeInTree(index: LineageIndex, key: string): boolean {
     const data = index.data;
     return placeIndexOf(index).places.has(key) || !!data.places?.[key] || !!data.placeRefs?.[key];
 }
@@ -403,15 +423,19 @@ function placeInTree(index: LineageIndex, key: string): boolean {
 // ---------------------------------------------------------------------------
 
 /** What is missing for a condition to be complete (it cannot be saved then), or null. */
-export type RuleNeed = 'person' | 'place' | 'list' | 'rod' | 'line' | 'years' | 'events' | 'km' | 'occupation' | 'text' | 'number' | 'period' | 'view';
+export type RuleNeed = 'person' | 'place' | 'list' | 'rod' | 'line' | 'years' | 'events' | 'km' | 'occupation' | 'text' | 'number' | 'period' | 'view' | 'house';
+
+/** Whether the years of a condition can be used: at least one end, in the right order. */
+export function yearsAreRight(y: RuleYears): boolean {
+    const ok = (n: number | undefined): boolean => n === undefined || Number.isFinite(n);
+    if (!ok(y.from) || !ok(y.to)) return false;
+    if (y.from === undefined && y.to === undefined) return false;
+    return y.from === undefined || y.to === undefined || y.from <= y.to;
+}
 
 export function condNeed(cond: RuleCond): RuleNeed | null {
-    const years = (y: RuleYears): boolean => {
-        const ok = (n: number | undefined): boolean => n === undefined || Number.isFinite(n);
-        if (!ok(y.from) || !ok(y.to)) return false;
-        if (y.from === undefined && y.to === undefined) return false;
-        return y.from === undefined || y.to === undefined || y.from <= y.to;
-    };
+    if (isItemCond(cond)) return itemCondNeed(cond);
+    const years = yearsAreRight;
     const period = (p: RulePeriod): boolean => {
         if ('hours' in p) return p.hours === 24;
         if ('days' in p) return Number.isInteger(p.days) && p.days >= 1;
@@ -435,6 +459,9 @@ export function condNeed(cond: RuleCond): RuleNeed | null {
         case 'livedInHouse':
             if (!cond.p.house) return 'place';
             return !cond.p.years || years(cond.p.years) ? null : 'years';
+        case 'livedInHouseList':
+            if (!cond.p.listId) return 'list';
+            return !cond.p.years || years(cond.p.years) ? null : 'years';
         case 'livedInHistoryHouse': case 'marriedIntoHouse':
             return !cond.p.years || years(cond.p.years) ? null : 'years';
         case 'hasHouse': return null;
@@ -443,10 +470,11 @@ export function condNeed(cond: RuleCond): RuleNeed | null {
 }
 
 /** A reference of a condition that is no longer in the tree (§11): the condition counts as empty. */
-export interface MissingRef { kind: 'person' | 'place' | 'list' | 'rod' | 'line'; name: string; path: string }
+export interface MissingRef { kind: 'person' | 'place' | 'list' | 'rod' | 'line' | 'house'; name: string; path: string }
 
 /** The reference of a condition no longer in the tree (§11), or null. */
 export function condMissing(index: LineageIndex, cond: RuleCond): Omit<MissingRef, 'path'> | null {
+    if (isItemCond(cond)) return itemCondMissing(index, cond, c => condMissing(index, c));
     const data = index.data;
     switch (cond.c) {
         case 'family': case 'ancestors': case 'descendants':
@@ -455,6 +483,8 @@ export function condMissing(index: LineageIndex, cond: RuleCond): Omit<MissingRe
             return cond.p.placeKey && !placeInTree(index, cond.p.placeKey) ? { kind: 'place', name: cond.p.placeName || cond.p.placeKey } : null;
         case 'livedInHouse':
             return cond.p.house && !ruleHouseOf(index, cond.p.house) ? { kind: 'place', name: cond.p.houseName || cond.p.house } : null;
+        case 'livedInHouseList':
+            return cond.p.listId && !houseListOf(data, cond.p.listId) ? { kind: 'list', name: cond.p.listName || '?' } : null;
         case 'marriedIntoHouse':
             return cond.p.house && !ruleHouseOf(index, cond.p.house) ? { kind: 'place', name: cond.p.houseName || cond.p.house } : null;
         case 'list':
@@ -551,15 +581,16 @@ function livedSpan(p: Person, nowYear: number): [number, number] | null {
     return null;
 }
 
-interface EvalState {
+export interface EvalState {
     /** The lists being worked out above this point (a loop gives nothing). */
     visiting: ReadonlySet<string>;
 }
 
-function condSet(index: LineageIndex, cond: RuleCond, env: ListEnv, st: EvalState): Set<PersonId> {
+/** The people of one condition (kept per index); one of a list of houses gives nobody. */
+export function condSet(index: LineageIndex, cond: RuleCond, env: ListEnv, st: EvalState): Set<PersonId> {
     if (condNeed(cond) || condMissing(index, cond)) return new Set();
     // A list's people depend on the lists above it (a loop), so they are not kept.
-    const keep = cond.c !== 'list';
+    const keep = cond.c !== 'list' && cond.c !== 'livedInHouseList';
     const cache = ruleCacheOf(index).conds;
     const key = condCacheKey(cond, env);
     if (keep) {
@@ -572,6 +603,7 @@ function condSet(index: LineageIndex, cond: RuleCond, env: ListEnv, st: EvalStat
 }
 
 function computeCond(index: LineageIndex, cond: RuleCond, env: ListEnv, st: EvalState): Set<PersonId> {
+    if (isItemCond(cond)) return new Set();
     const data = index.data;
     const now = env.now ?? Date.now();
     switch (cond.c) {
@@ -627,6 +659,7 @@ function computeCond(index: LineageIndex, cond: RuleCond, env: ListEnv, st: Eval
             return out;
         }
         case 'livedInHouse': return livedInHouseIds(index, cond.p);
+        case 'livedInHouseList': return livedInHouseListIds(index, cond.p, env, st);
         case 'hasHouse': return hasHouseIds(index);
         case 'livedInHistoryHouse': return hasHouseIds(index, true, cond.p.years);
         case 'marriedIntoHouse': return marriedIntoHouseIds(index, cond.p);
@@ -687,12 +720,17 @@ export function evalNode(index: LineageIndex, node: RuleNode, env: ListEnv = {})
 
 function evalIn(index: LineageIndex, node: RuleNode, env: ListEnv, st: EvalState): Set<PersonId> {
     if (node.t === 'cond') return condSet(index, node, env, st);
+    return combineGroup(node, n => evalIn(index, n, env, st));
+}
+
+/** What a group gives of what its items give (people, or houses of a list of houses): "all" / "any" of the plain ones without the excepts. */
+export function combineGroup<T>(node: RuleGroup, evalItem: (n: RuleNode) => ReadonlySet<T>): Set<T> {
     const plus = node.items.filter(n => !n.not);
     const minus = node.items.filter(n => n.not);
     if (!plus.length) return new Set();
-    let acc: Set<PersonId>;
+    let acc: Set<T>;
     if (node.op === 'all') {
-        const sets = plus.map(n => evalIn(index, n, env, st)).sort((a, b) => a.size - b.size);
+        const sets = plus.map(evalItem).sort((a, b) => a.size - b.size);
         acc = new Set(sets[0]);
         for (const s of sets.slice(1)) {
             for (const id of acc) if (!s.has(id)) acc.delete(id);
@@ -700,11 +738,11 @@ function evalIn(index: LineageIndex, node: RuleNode, env: ListEnv, st: EvalState
         }
     } else {
         acc = new Set();
-        for (const n of plus) for (const id of evalIn(index, n, env, st)) acc.add(id);
+        for (const n of plus) for (const id of evalItem(n)) acc.add(id);
     }
     for (const n of minus) {
         if (!acc.size) break;
-        for (const id of evalIn(index, n, env, st)) acc.delete(id);
+        for (const id of evalItem(n)) acc.delete(id);
     }
     return acc;
 }
@@ -750,14 +788,19 @@ export interface RuleCounts {
 
 export function evalRuleCounts(index: LineageIndex, root: RuleGroup, env: ListEnv = {}, listId?: string): RuleCounts {
     const st: EvalState = { visiting: new Set(listId ? [listId] : []) };
+    return countRule(root, node => evalIn(index, node, env, st));
+}
+
+/** The counts of a rule by what `evalOf` gives of each of its nodes. */
+export function countRule<T>(root: RuleGroup, evalOf: (node: RuleNode) => ReadonlySet<T>): RuleCounts {
     const nodes = new Map<string, number | null>();
     const walk = (node: RuleNode, path: string): void => {
         if (node.t === 'cond') {
-            nodes.set(path, condNeed(node) ? null : evalIn(index, node, env, st).size);
+            nodes.set(path, condNeed(node) ? null : evalOf(node).size);
             return;
         }
         node.items.forEach((n, i) => walk(n, path ? `${path}.${i}` : String(i)));
-        nodes.set(path, evalIn(index, completeOnly(node), env, st).size);
+        nodes.set(path, evalOf(completeOnly(node)).size);
     };
     walk(root, '');
     const total = nodes.get('') ?? 0;
@@ -767,9 +810,9 @@ export function evalRuleCounts(index: LineageIndex, root: RuleGroup, env: ListEn
         const order = root.items.map((n, i) => ({ n, i })).filter(x => clean.items.includes(x.n));
         const plus = order.filter(x => !x.n.not);
         const minus = order.filter(x => x.n.not);
-        let acc: Set<PersonId> | null = null;
+        let acc: Set<T> | null = null;
         for (const { n, i } of [...plus, ...minus]) {
-            const s = evalIn(index, n, env, st);
+            const s = evalOf(n);
             if (acc === null) acc = n.not ? new Set() : new Set(s);
             else if (n.not) for (const id of s) acc.delete(id);
             else for (const id of acc) if (!s.has(id)) acc.delete(id);
@@ -815,9 +858,11 @@ export function ruleIssues(root: RuleGroup, ctx: { lists?: readonly PersonList[]
         if (node.t === 'cond') {
             const need = condNeed(node);
             if (need) out.push({ kind: 'incomplete', path, need });
-            else if (node.c === 'list' && ctx.lists && ctx.listId) {
-                const names = listCycle(ctx.lists, ctx.listId, node.p.listId);
-                if (names) out.push({ kind: 'cycle', path, names });
+            else if (ctx.lists && ctx.listId) {
+                for (const id of ruleListRefs(node)) {
+                    const names = listCycle(ctx.lists, ctx.listId, id);
+                    if (names) { out.push({ kind: 'cycle', path, names }); break; }
+                }
             }
             return;
         }
@@ -848,15 +893,17 @@ export function customMissing(index: LineageIndex, custom: CustomRule | RuleGrou
     return out;
 }
 
-function listIdsOfRule(node: RuleNode, out: string[] = []): string[] {
-    if (node.t === 'cond') { if (node.c === 'list' && node.p.listId) out.push(node.p.listId); return out; }
-    for (const n of node.items) listIdsOfRule(n, out);
-    return out;
+/** The lists (of any kind, spec 202) a rule leads to. */
+export function ruleListRefs(node: RuleNode): string[] {
+    if (node.t === 'group') return node.items.flatMap(ruleListRefs);
+    const id = node.c === 'list' || node.c === 'livedInHouseList' || node.c === 'hList' ? node.p.listId
+        : node.c === 'hPeople' && node.p.by === 'list' ? node.p.listId : '';
+    return id ? [id] : [];
 }
 
-/** The lists whose custom rule uses the list `listId` in a condition "Another list" (§11: asked before it is deleted). */
+/** The lists whose custom rule leads to the list `listId` (§11: asked before it is deleted); `lists` of every kind. */
 export function listUsedBy(lists: readonly PersonList[], listId: string): PersonList[] {
-    return lists.filter(l => l.id !== listId && !!l.custom && listIdsOfRule(l.custom.root).includes(listId));
+    return lists.filter(l => l.id !== listId && !!l.custom && ruleListRefs(l.custom.root).includes(listId));
 }
 
 /**
@@ -874,7 +921,7 @@ export function listCycle(lists: readonly PersonList[], listId: string, targetId
         seen.add(id);
         const l = byId.get(id);
         if (!l?.custom) return null;
-        for (const next of listIdsOfRule(l.custom.root)) {
+        for (const next of ruleListRefs(l.custom.root)) {
             const found = dfs(next, [...path, name(id)]);
             if (found) return found;
         }
@@ -979,6 +1026,7 @@ export function stripTemplateParams(root: RuleGroup): RuleGroup {
             case 'near': return { ...node, p: { ...node.p, placeKey: '', placeName: '' } };
             case 'livedInHouse': return { ...node, p: { ...structuredClone(node.p), house: '', houseName: '' } };
             case 'marriedIntoHouse': return { ...node, p: { ...structuredClone(node.p), house: '', houseName: '' } };
+            case 'livedInHouseList': return { ...node, p: { ...structuredClone(node.p), listId: '', listName: '' } };
             case 'list': return { ...node, p: { listId: '', listName: '' } };
             case 'rod': return { ...node, p: { rodIds: [], rodName: '' } };
             case 'line': return { ...node, p: { directionId: '', lineName: '' } };
@@ -1039,7 +1087,7 @@ function periodText(p: RulePeriod): string {
 }
 
 /** A missing reference's name: "{name} – missing". */
-function gone(name: string, missing: boolean): string {
+export function gone(name: string, missing: boolean): string {
     return missing ? strings.lists.rules.gone(name || '?') : name;
 }
 
@@ -1049,6 +1097,7 @@ export function condLabel(cond: RuleCond, index?: LineageIndex, filterWords?: Fi
     const r = strings.lists.rule;
     const data = index?.data;
     const missing = index ? !!condMissing(index, cond) : false;
+    if (isItemCond(cond)) return itemCondLabel(cond, index, missing);
     const personName = (id: PersonId, stored: string): string => {
         const p = data?.persons[id];
         return gone(p ? shownName(p) : stored || '?', missing);
@@ -1108,16 +1157,20 @@ export function condLabel(cond: RuleCond, index?: LineageIndex, filterWords?: Fi
             return t.say.livedInHouse(gone(house ? houseTitle(house) : cond.p.houseName || cond.p.house || '?', missing),
                 y && (y.from !== undefined || y.to !== undefined) ? yearsText(y) : null);
         }
+        case 'livedInHouseList': {
+            const y = cond.p.years;
+            return t.say.livedInHouseList(gone((data && houseListOf(data, cond.p.listId)?.name) || cond.p.listName || '?', missing), yearsAreGiven(y) ? yearsText(y) : null);
+        }
         case 'hasHouse': return cond.not ? t.say.hasHouseNot : t.say.hasHouse;
         case 'livedInHistoryHouse': {
             const y = cond.p.years;
-            return t.say.livedInHistoryHouse(yearsGiven(y) ? yearsText(y) : null);
+            return t.say.livedInHistoryHouse(yearsAreGiven(y) ? yearsText(y) : null);
         }
         case 'marriedIntoHouse': {
             const house = index && cond.p.house ? ruleHouseOf(index, cond.p.house) : null;
             const y = cond.p.years;
             return t.say.marriedIntoHouse(cond.p.house ? gone(house ? houseTitle(house) : cond.p.houseName || cond.p.house, missing) : null,
-                yearsGiven(y) ? yearsText(y) : null);
+                yearsAreGiven(y) ? yearsText(y) : null);
         }
         case 'gender': return (cond.not ? t.say.genderNot : t.say.gender)[cond.p.value];
         case 'occupation': return t.say.occupation((cond.p.labels.length ? cond.p.labels : cond.p.values).join(', '));
@@ -1167,6 +1220,7 @@ export function customLabel(custom: CustomRule | RuleGroup, index?: LineageIndex
 // Re-exports for the UI parts
 // ---------------------------------------------------------------------------
 
+export { customLabel as ruleLabel };
 export { FAMILY_PRESETS, familyPresetOf, familySet };
 export { customWithPersonMerged } from './person-lists-data.js';
 export type { RuleCondName };

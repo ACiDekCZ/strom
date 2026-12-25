@@ -1,0 +1,76 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`rules of lists of houses (spec 202) > each condition gives the houses it says 1`] = `
+{
+  "every": [
+    "belokamen|16",
+    "mlynkovice|8",
+  ],
+  "history": [
+    "belokamen|16",
+    "mlynkovice|8",
+  ],
+  "hostivit": [
+    "belokamen|16",
+  ],
+  "item": [
+    "belokamen|16",
+  ],
+  "late": [],
+  "later": [],
+  "married": [
+    "belokamen|16",
+  ],
+  "marriedLate": [
+    "belokamen|16",
+  ],
+  "near": [
+    "belokamen|16",
+  ],
+  "text": [
+    "belokamen|16",
+  ],
+}
+`;
+
+exports[`rules of lists of houses (spec 202) > in words, in every language 1`] = `
+{
+  "cs": "Domy rodu Hejl, aspoň 2 osoby v letech 1800–1850 · a zároveň s obrázkem · kromě domů s historií",
+  "de": "Häuser des Stammes Hejl, mindestens 2 Personen in den Jahren 1800–1850 · und mit Bild · außer Häusern mit Geschichte",
+  "en": "Houses of the Hejl family line, at least 2 people in the years 1800–1850 · and with a picture · except houses with history",
+  "pl": "Domy rodu Hejl, co najmniej 2 osoby w latach 1800–1850 · i z obrazem · oprócz domów z historią",
+}
+`;
+
+exports[`rules of lists of houses (spec 202) > in words, in every language 2`] = `
+{
+  "cs": [
+    "Dům s historií · kromě domů osoby Hostivít Prouzal",
+    "Dům s historií · kromě domů, kam se někdo přiženil",
+    "Dům s historií · kromě domů bez obrázku",
+    "Dům s historií · kromě domů s počtem osob aspoň 2",
+    "Dům s historií · kromě domů doložených v letech od 1800",
+  ],
+  "de": [
+    "Haus mit Geschichte · außer Häusern der Person Hostivít Prouzal",
+    "Haus mit Geschichte · außer Häusern, in die jemand eingeheiratet hat",
+    "Haus mit Geschichte · außer Häusern ohne Bild",
+    "Haus mit Geschichte · außer Häusern mit mindestens 2 Personen",
+    "Haus mit Geschichte · außer Häusern, belegt in den Jahren ab 1800",
+  ],
+  "en": [
+    "Houses with history · except houses of Hostivít Prouzal",
+    "Houses with history · except houses someone married into",
+    "Houses with history · except without a picture",
+    "Houses with history · except houses with at least 2 people",
+    "Houses with history · except recorded in the years from 1800",
+  ],
+  "pl": [
+    "Dom z historią · oprócz domów osoby Hostivít Prouzal",
+    "Dom z historią · oprócz domów, do których ktoś wszedł przez ślub",
+    "Dom z historią · oprócz domów bez obrazu",
+    "Dom z historią · oprócz domów z liczbą osób co najmniej 2",
+    "Dom z historią · oprócz domów udokumentowanych w latach od 1800",
+  ],
+}
+`;

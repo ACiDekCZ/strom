@@ -2003,7 +2003,22 @@ export type RuleCondName =
     | 'born' | 'died' | 'married' | 'livedIn' | 'deathAge' | 'alive'
     | 'near' | 'gender' | 'occupation' | 'has' | 'count' | 'text'
     | 'added' | 'changed' | 'tableFilter' | 'livedInHouse'
-    | 'hasHouse' | 'livedInHistoryHouse' | 'marriedIntoHouse';
+    | 'hasHouse' | 'livedInHistoryHouse' | 'marriedIntoHouse' | 'livedInHouseList'
+    | HouseCondName;
+
+/** The conditions of a rule of a list of houses (spec 202 K1.10): never in a rule of a list of people, nor the other way round. */
+export type HouseCondName =
+    | 'hPeople' | 'hMarriedIn' | 'hHas' | 'hHistory' | 'hCount' | 'hNear' | 'hYears' | 'hItem' | 'hList' | 'hText';
+
+/** Whose houses `hPeople` takes: a family line's, a research line's, of the people of a list, one person's. */
+export type ItemPeople =
+    | { by: 'rod'; rodIds: string[]; rodName: string }
+    | { by: 'line'; directionId: string; lineName: string }
+    | { by: 'list'; listId: string; listName: string }
+    | { by: 'person'; personId: PersonId; personName: string };
+
+/** What `hHas` asks about; `story` and `research` are known only from the research's list of houses. */
+export type HouseHasWhat = 'portrait' | 'location' | 'story' | 'research' | 'name';
 
 /** A year period of a condition; at least one end is set. Both ends are included. */
 export interface RuleYears { from?: number; to?: number }
@@ -2075,6 +2090,28 @@ export interface RuleParamsMap {
     livedInHistoryHouse: { years?: RuleYears };
     /** Came into the house by marriage (an empty house = any house), the wedding in the years when given (spec 145 T9 §4). */
     marriedIntoHouse: { house: HouseId | ''; houseName: string; years?: RuleYears };
+    /**
+     * The same as livedInHouse at any house of a list of houses (spec 202 §5). A condition of its own, not a parameter
+     * of livedInHouse: an older app would drop the parameter and lose the rule, a condition it does not know it keeps whole.
+     */
+    livedInHouseList: { listId: string; listName: string; years?: RuleYears };
+    /** Houses where at least `min` (absent = 1) of the people have a birth, marriage, census, residence or death, in the years when given. */
+    hPeople: ItemPeople & { min?: number; years?: RuleYears };
+    /** Someone came into the house by marriage, the wedding in the years when given. */
+    hMarriedIn: { years?: RuleYears };
+    hHas: { have: boolean; what: HouseHasWhat };
+    /** A house with history (over the threshold: 2 generations or 30 years). */
+    hHistory: Record<string, never>;
+    hCount: { what: 'persons' | 'generations'; cmp: 'min' | 'max'; n: number };
+    /** As `near`, by the house's town or its own location. */
+    hNear: { placeKey: string; placeName: string; km: number; below?: true };
+    /** The years of its facts meet the period. */
+    hYears: RuleYears;
+    hItem: { house: HouseId; houseName: string };
+    /** The houses of another list of houses. */
+    hList: { listId: string; listName: string };
+    /** In its number, town or own name, ignoring case and accents. */
+    hText: { query: string };
     gender: { value: 'male' | 'female' | 'unknown' };
     occupation: { values: string[]; labels: string[] };
     has: { have: boolean; what: RuleHasWhat };

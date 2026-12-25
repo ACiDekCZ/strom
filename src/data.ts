@@ -112,7 +112,8 @@ import { cleanPlaceGeoMeta, sanitizePlaceRecords, sanitizePlaceRefs, sanitizePla
 import { addPlaceAlias, sanitizePlaceAliases } from './place-groups.js';
 import { sanitizeTableViews } from './table-views-data.js';
 import { sanitizeDeletedMarks, withDeletedMark, workingCopySha } from './ged-lists.js';
-import { isItemList, type ItemList, type ItemListKind } from './list-kinds.js';
+import { AUTO_ITEM_SORT, isItemList, type ItemList, type ItemListKind } from './list-kinds.js';
+import { liveItemList, withItemFrozen, withItemKeptByRule, withItemRuleFilled, withItemSnapshot, withRuleSet } from './item-list-rules.js';
 import {
     ITEM_SORTS, itemListAlert, itemListOver, listItems, listsWithHousesMoved, listsWithFilesMoved, refreshedFiles, refreshedHouses, withItemNote, withItemsAdded, withItemsOrdered,
     withItemsRemoved, withListItems, type ItemFile, type ListItem,
@@ -260,7 +261,7 @@ export function personCitationField(fact?: CitedFact | null): PersonCitationFiel
 }
 
 /** A change of a list of houses or files (spec 191): the list as stored, or why it was not (over a limit, no free name…). */
-export type ItemListResult = { ok: true; list: ItemList } | { ok: false; why: 'locked' | 'missing' | 'name' | 'count' | 'size' };
+export type ItemListResult = { ok: true; list: ItemList } | { ok: false; why: 'locked' | 'missing' | 'name' | 'count' | 'size' | 'rule' | 'offline' };
 
 /**
  * The undo toast of one mutation when it says more than the history's entry
@@ -605,7 +606,7 @@ function snapshotCustomLists(data: StromData): void {
     if (!lists?.some(l => l.custom?.auto)) return;
     try {
         const index = buildLineages(data);
-        data.personLists = lists.map(l => withCustomSnapshot(index, l) ?? l);
+        data.personLists = lists.map(l => withCustomSnapshot(index, l) ?? withItemSnapshot(index, l) ?? l);
     } catch (e) {
         console.warn('Custom list snapshot failed', e);
     }
@@ -2006,7 +2007,7 @@ class DataManagerClass {
             const index = this.getLineageIndex();
             let changed = false;
             const next = lists.map(l => {
-                const n = withCustomSnapshot(index, l);
+                const n = withCustomSnapshot(index, l) ?? withItemSnapshot(index, l);
                 if (!n) return l;
                 changed = true;
                 return n;
@@ -3122,7 +3123,7 @@ class DataManagerClass {
     createCustomPersonList(input: { name: string; custom: CustomRule & { auto: boolean }; origin?: PersonListOrigin; sort?: PersonListSort; checklist?: boolean }, env: ListEnv = {}): PersonList | null {
         if (this.listsReadOnly()) return null;
         const custom = sanitizeCustomRule(input.custom);
-        if (!custom || ruleIssues(custom.root, { lists: personListsOf(this.data) }).length) return null;
+        if (!custom || ruleIssues(custom.root, { lists: allListsOf(this.data) }).length) return null;
         const simple = customToRule(custom);
         if (simple) {
             return this.createPersonList({ name: input.name, dynamic: custom.auto, rule: simple, sort: input.sort, checklist: input.checklist, origin: input.origin }, env);
@@ -3154,7 +3155,7 @@ class DataManagerClass {
     setPersonListCustomRule(id: string, input: CustomRule & { auto: boolean }, env: ListEnv = {}): boolean {
         if (this.listsReadOnly()) return false;
         const custom = sanitizeCustomRule(input);
-        if (!custom || ruleIssues(custom.root, { lists: personListsOf(this.data), listId: id }).length) return false;
+        if (!custom || ruleIssues(custom.root, { lists: allListsOf(this.data), listId: id }).length) return false;
         const index = this.getLineageIndex();
         return !!this.changePersonList(id, (l, now) => {
             const was = l.custom ? l.custom.auto : !!l.dynamic;
@@ -3273,22 +3274,73 @@ class DataManagerClass {
         return this.storeItemList(withListItems(next, listItems(next), new Date().toISOString()), strings.lists.undo.edit(next.name), toast?.(next));
     }
 
-    /** A new list of houses or files; a name another list has (of any kind) gets the next free "(2)". */
-    createItemList(input: { kind: ItemListKind; name: string; items?: readonly ListItem[] }, toast?: (list: string) => string): ItemListResult {
+    /** A rule as a list of this kind may have it, or null (it cannot be read, has an issue or leads in a loop back to the list, spec 202). */
+    private itemListRule(kind: ItemListKind, raw: CustomRule & { auto: boolean }, listId?: string): (CustomRule & { auto: boolean }) | null {
+        const custom = sanitizeCustomRule(raw, kind);
+        return custom && !ruleIssues(custom.root, { lists: allListsOf(this.data), listId }).length ? custom : null;
+    }
+
+    /**
+     * A new list of houses or files; a name another list has (of any kind) gets the next free "(2)". With `custom` its
+     * content comes from the rule: kept by it, or (`auto: false`) taken now and changed by hand from then on.
+     */
+    createItemList(input: { kind: ItemListKind; name: string; items?: readonly ListItem[]; custom?: CustomRule & { auto: boolean } }, toast?: (list: string) => string): ItemListResult {
         if (this.listsReadOnly()) return { ok: false, why: 'locked' };
+        const custom = input.custom ? this.itemListRule(input.kind, input.custom) : null;
+        if (input.custom && !custom) return { ok: false, why: 'rule' };
         const name = this.suggestPersonListName(input.name);
         if (!name) return { ok: false, why: 'name' };
         const empty = withListItems({
             id: newPersonListId(allListsOf(this.data)), kind: input.kind, name, dynamic: false,
             sort: (input.kind === 'media' ? 'date' : 'manual') as PersonListSort, updated: new Date().toISOString(),
         }, []);
+        if (custom) {
+            const index = this.getLineageIndex();
+            const list = withRuleSet(index, { ...empty, sort: AUTO_ITEM_SORT[input.kind] as string as PersonListSort }, custom);
+            return this.storeItemList(custom.auto ? list : withItemRuleFilled(index, list)?.list ?? list, strings.lists.undo.create(name), toast?.(name));
+        }
         return this.storeItemList(withItemsAdded(this.data, empty, input.items ?? []).list, strings.lists.undo.create(name), toast?.(name));
+    }
+
+    /** The rule of a list of houses or files changed: kept by it from now on, or fixed with what it has (`custom.auto`). */
+    setItemListCustomRule(id: string, input: CustomRule & { auto: boolean }): ItemListResult {
+        const list = this.getItemList(id);
+        const custom = list && this.itemListRule(list.kind, input, id);
+        if (list && !custom) return { ok: false, why: 'rule' };
+        return this.changeItemList(id, l => withRuleSet(this.getLineageIndex(), l, custom!));
+    }
+
+    /** "Freeze": fixed with what it has now (toast with Undo). */
+    freezeItemList(id: string): ItemListResult {
+        return this.changeItemList(id, l => withItemFrozen(this.getLineageIndex(), l), () => strings.lists.toast.frozen);
+    }
+
+    /** "Keep by the rule": a fixed list with a rule automatic again (toast with Undo). */
+    keepItemListByRule(id: string): ItemListResult {
+        return this.changeItemList(id, l => withItemKeptByRule(this.getLineageIndex(), l), () => strings.lists.toast.keptByRule);
+    }
+
+    /** "Add from the rule": how many came (toast with Undo); `why: 'offline'`: the research is needed for the rule. */
+    fillItemList(id: string): ItemListResult & { added: number } {
+        const list = this.getItemList(id);
+        const filled = list && withItemRuleFilled(this.getLineageIndex(), list);
+        if (filled === null) return { ok: false, why: 'offline', added: 0 };
+        const added = filled?.added ?? 0;
+        const result = this.changeItemList(id, l => (added ? filled!.list : l), l => strings.lists.items.filled[l.kind](added));
+        return { ...result, added: result.ok ? added : 0 };
+    }
+
+    /** A list of houses or files with what is in it now (an automatic one by its rule). */
+    liveItemList(list: ItemList): ItemList {
+        return liveItemList(this.getLineageIndex(), list);
     }
 
     /** Houses or files added at the end; `added` / `already`: how many came and how many it had. `toast`: said with Undo. */
     addToItemList(id: string, items: readonly ListItem[], toast?: (list: ItemList, added: number, already: number) => string): ItemListResult & { added: number; already: number } {
         let added = 0, already = 0;
         const result = this.changeItemList(id, l => {
+            // An automatic list takes nothing by hand (its rule fills it).
+            if (listIsAuto(l)) return l;
             const r = withItemsAdded(this.data, l, items);
             ({ added, already } = r);
             return r.list;
@@ -3298,16 +3350,16 @@ class DataManagerClass {
 
     /** `keys`: listItemKey of the items (a row of joined houses has several). */
     removeFromItemList(id: string, keys: readonly string[], toast?: (list: ItemList) => string): ItemListResult {
-        return this.changeItemList(id, l => withItemsRemoved(l, keys), toast);
+        return this.changeItemList(id, l => (listIsAuto(l) ? l : withItemsRemoved(l, keys)), toast);
     }
 
     /** The items as dragged: the list is in the manual order from now on. */
     orderItemList(id: string, keys: readonly string[]): ItemListResult {
-        return this.changeItemList(id, l => withItemsOrdered(l, keys));
+        return this.changeItemList(id, l => (listIsAuto(l) ? l : withItemsOrdered(l, keys)));
     }
 
     setItemListNote(id: string, keys: readonly string[], text: string): ItemListResult {
-        return this.changeItemList(id, l => withItemNote(l, keys, text));
+        return this.changeItemList(id, l => (listIsAuto(l) ? l : withItemNote(l, keys, text)));
     }
 
     renameItemList(id: string, name: string): ItemListResult {
@@ -3317,7 +3369,7 @@ class DataManagerClass {
     }
 
     sortItemList(id: string, sort: ItemListSort): ItemListResult {
-        return this.changeItemList(id, l => ((l.sort as string) === sort || !ITEM_SORTS[l.kind].includes(sort) ? l : { ...l, sort: sort as PersonListSort }));
+        return this.changeItemList(id, l => ((l.sort as string) === sort || !ITEM_SORTS[l.kind].includes(sort) || (sort === 'manual' && listIsAuto(l)) ? l : { ...l, sort: sort as PersonListSort }));
     }
 
     /** The highlight of a list of houses (none: null); a list of files has none. */

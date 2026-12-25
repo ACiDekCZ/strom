@@ -8,11 +8,11 @@
  */
 
 import type {
-    CustomRule, PersonId, PersonList, PersonListAlert, PersonListAlertPreset, PersonListAlertSymbol, PersonListNote, PersonListOrigin, PersonListProposed, PersonListRequest, PersonListRule, PersonListSort, RuleCond, RuleCondName, RuleGroup,
+    CustomRule, HouseCondName, HouseHasWhat, ItemPeople, PersonId, PersonList, PersonListAlert, PersonListAlertPreset, PersonListAlertSymbol, PersonListNote, PersonListOrigin, PersonListProposed, PersonListRequest, PersonListRule, PersonListSort, RuleCond, RuleCondName, RuleGroup,
     RuleHasWhat, RuleNearEvent, RuleNode, RuleParamsMap, RulePeriod, RuleYears, StromData,
 } from './types.js';
 import { mergeListsIn, withFields } from './ged-lists.js';
-import { isPeopleList, peopleListsOf, sanitizeOtherList } from './list-kinds.js';
+import { AUTO_ITEM_SORT, isItemList, isPeopleList, peopleListsOf, sanitizeOtherList, type ItemList, type ItemListKind } from './list-kinds.js';
 import { clipText, graphemes } from './text-clip.js';
 
 /** The id of the ready-made "Added in the last 30 days" (spec 084 §8, Q3). */
@@ -144,6 +144,59 @@ function strings(v: unknown): string[] {
     return Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && x !== ''))] : [];
 }
 
+/** The years of a condition that may be without them. */
+function optYears(raw: unknown): { years?: RuleYears } {
+    const y = isObject(raw) ? years(raw) : {};
+    return y.from !== undefined || y.to !== undefined ? { years: y } : {};
+}
+
+const HOUSE_COND_NAMES: ReadonlySet<string> = new Set<HouseCondName>([
+    'hPeople', 'hMarriedIn', 'hHas', 'hHistory', 'hCount', 'hNear', 'hYears', 'hItem', 'hList', 'hText',
+]);
+const HOUSE_HAS_WHAT: readonly HouseHasWhat[] = ['portrait', 'location', 'story', 'research', 'name'];
+
+/** A condition of a rule of a list of houses (spec 202). */
+export function isHouseCondName(c: string): c is HouseCondName {
+    return HOUSE_COND_NAMES.has(c);
+}
+
+function sanitizeItemPeople(raw: Record<string, unknown>): ItemPeople | null {
+    switch (raw.by) {
+        case 'rod': return { by: 'rod', rodIds: strings(raw.rodIds), rodName: str(raw.rodName) };
+        case 'line': return { by: 'line', directionId: str(raw.directionId), lineName: str(raw.lineName) };
+        case 'list': return { by: 'list', listId: str(raw.listId), listName: str(raw.listName) };
+        case 'person': return { by: 'person', personId: str(raw.personId) as PersonId, personName: str(raw.personName) };
+        default: return null;
+    }
+}
+
+/** sanitizeCondParams of a condition about houses. */
+function sanitizeHouseCond(c: HouseCondName, raw: Record<string, unknown>): RuleParamsMap[HouseCondName] | null {
+    switch (c) {
+        case 'hPeople': {
+            const people = sanitizeItemPeople(raw);
+            const min = int(raw.min);
+            return people ? { ...people, ...(min !== undefined && min > 1 ? { min } : {}), ...optYears(raw.years) } : null;
+        }
+        case 'hMarriedIn': return optYears(raw.years);
+        case 'hHas': return HOUSE_HAS_WHAT.includes(raw.what as HouseHasWhat) ? { have: raw.have !== false, what: raw.what as HouseHasWhat } : null;
+        case 'hHistory': return {};
+        case 'hCount': {
+            const n = int(raw.n);
+            if ((raw.what !== 'persons' && raw.what !== 'generations') || n === undefined || n < 0) return null;
+            return { what: raw.what, cmp: raw.cmp === 'max' ? 'max' : 'min', n };
+        }
+        case 'hNear': {
+            const km = typeof raw.km === 'number' && Number.isFinite(raw.km) && raw.km >= 0 ? raw.km : 0;
+            return { placeKey: str(raw.placeKey), placeName: str(raw.placeName), km, ...(raw.below === true ? { below: true as const } : {}) };
+        }
+        case 'hYears': return years(raw);
+        case 'hItem': return { house: str(raw.house), houseName: str(raw.houseName) };
+        case 'hList': return { listId: str(raw.listId), listName: str(raw.listName) };
+        case 'hText': return { query: str(raw.query) };
+    }
+}
+
 /**
  * The parameters of one condition as the app can use them, or null when the
  * condition is unknown or its parameters cannot be read. A parameter still
@@ -151,6 +204,7 @@ function strings(v: unknown): string[] {
  * counts as empty (incomplete or missing, §11).
  */
 function sanitizeCondParams(c: RuleCondName, raw: Record<string, unknown>): RuleParamsMap[RuleCondName] | null {
+    if (isHouseCondName(c)) return sanitizeHouseCond(c, raw);
     switch (c) {
         case 'family': {
             const up = depth(raw.up);
@@ -190,6 +244,7 @@ function sanitizeCondParams(c: RuleCondName, raw: Record<string, unknown>): Rule
             if (y && (y.from !== undefined || y.to !== undefined)) p.years = y;
             return p;
         }
+        case 'livedInHouseList': return { listId: str(raw.listId), listName: str(raw.listName), ...optYears(raw.years) };
         case 'hasHouse': return {};
         case 'livedInHistoryHouse': {
             const p: RuleParamsMap['livedInHistoryHouse'] = {};
@@ -235,16 +290,23 @@ function sanitizeCondParams(c: RuleCondName, raw: Record<string, unknown>): Rule
 const COND_NAMES: ReadonlySet<string> = new Set<RuleCondName>([
     'family', 'ancestors', 'descendants', 'rod', 'line', 'list', 'born', 'died', 'married', 'livedIn', 'deathAge', 'alive',
     'near', 'gender', 'occupation', 'has', 'count', 'text', 'added', 'changed', 'tableFilter', 'livedInHouse',
-    'hasHouse', 'livedInHistoryHouse', 'marriedIntoHouse',
+    'hasHouse', 'livedInHistoryHouse', 'marriedIntoHouse', 'livedInHouseList',
 ]);
 
-function sanitizeNode(raw: unknown, level: number): RuleNode | null {
+/** The conditions a rule of a list may have, by what the list is of; one of another kind is not readable there. */
+const CONDS_OF: Readonly<Record<'people' | ItemListKind, ReadonlySet<string>>> = {
+    people: COND_NAMES,
+    houses: HOUSE_COND_NAMES,
+    media: new Set(),
+};
+
+function sanitizeNode(raw: unknown, level: number, known: ReadonlySet<string>): RuleNode | null {
     if (!isObject(raw)) return null;
     if (raw.t === 'group') {
         if (level > CUSTOM_MAX_DEPTH || !Array.isArray(raw.items)) return null;
         const items: RuleNode[] = [];
         for (const r of raw.items) {
-            const n = sanitizeNode(r, level + 1);
+            const n = sanitizeNode(r, level + 1, known);
             if (!n) return null;
             items.push(n);
         }
@@ -252,7 +314,7 @@ function sanitizeNode(raw: unknown, level: number): RuleNode | null {
         if (raw.not === true) g.not = true;
         return g;
     }
-    if (raw.t !== 'cond' || typeof raw.c !== 'string' || !COND_NAMES.has(raw.c) || !isObject(raw.p)) return null;
+    if (raw.t !== 'cond' || typeof raw.c !== 'string' || !known.has(raw.c) || !isObject(raw.p)) return null;
     const c = raw.c as RuleCondName;
     const p = sanitizeCondParams(c, raw.p);
     if (!p) return null;
@@ -265,11 +327,12 @@ function sanitizeNode(raw: unknown, level: number): RuleNode | null {
  * A stored custom rule as the app can use it, or null: version 1, the root a
  * group, at most 3 levels, every condition one the app knows with readable
  * parameters. A rule the app cannot read whole is not used at all (the list
- * stays fixed with its stored people) rather than used in part.
+ * stays fixed with its stored people) rather than used in part. `kind`: what
+ * the list is of; a condition of another kind's rule cannot be read.
  */
-export function sanitizeCustomRule(raw: unknown): (CustomRule & { auto: boolean }) | null {
+export function sanitizeCustomRule(raw: unknown, kind: 'people' | ItemListKind = 'people'): (CustomRule & { auto: boolean }) | null {
     if (!isObject(raw) || raw.v !== 1) return null;
-    const root = sanitizeNode(raw.root, 1);
+    const root = sanitizeNode(raw.root, 1, CONDS_OF[kind]);
     if (!root || root.t !== 'group') return null;
     return { v: 1, root, auto: raw.auto === true };
 }
@@ -467,13 +530,31 @@ const LIST_KEYS: ReadonlySet<string> = new Set([
     'custom', 'customUnknown', 'origin', 'alert', 'personNotes', 'request', 'proposed',
 ]);
 
+/**
+ * A stored list of houses or files with its rule as the app can use it (spec 202), as sanitizePersonList does for
+ * people: one it cannot read whole is kept as it came (`customUnknown`) and the list stays fixed with its items.
+ */
+function withItemRuleRead(list: ItemList): ItemList {
+    const raw: unknown = list.custom !== undefined ? list.custom : list.customUnknown;
+    if (raw === undefined) return list;
+    const { custom: _custom, customUnknown: _unknown, ...rest } = list;
+    const custom = sanitizeCustomRule(raw, list.kind);
+    if (!custom) return { ...rest, ...(isObject(raw) ? { customUnknown: raw } : {}) } as ItemList;
+    // An automatic list has no order made by hand.
+    const sort = custom.auto && (rest.sort as string) === 'manual' ? AUTO_ITEM_SORT[list.kind] as PersonListSort : rest.sort;
+    return { ...rest, sort, custom } as ItemList;
+}
+
 /** One stored list as the app can use it, or null (an automatic list without a usable rule is no list). */
 export function sanitizePersonList(raw: unknown): PersonList | null {
     if (!isObject(raw)) return null;
     const { id } = raw;
     if (typeof id !== 'string' || !id) return null;
     // A list of houses, of files or of a newer app's kind (spec 191) is kept whole, by its own rules.
-    if (!isPeopleList(raw)) return sanitizeOtherList(raw);
+    if (!isPeopleList(raw)) {
+        const other = sanitizeOtherList(raw);
+        return other && isItemList(other) ? withItemRuleRead(other) : other;
+    }
     const builtin = raw.builtin === 'added30' ? 'added30' as const : undefined;
     const name = typeof raw.name === 'string' ? raw.name.trim() : '';
     if (!name && !builtin) return null;
@@ -666,7 +747,8 @@ export function customWithPersonMerged(root: RuleGroup, removeId: PersonId, keep
     let changed = false;
     const walk = (node: RuleNode): RuleNode => {
         if (node.t === 'group') return { ...node, items: node.items.map(walk) };
-        if ((node.c === 'family' || node.c === 'ancestors' || node.c === 'descendants') && node.p.personId === removeId) {
+        if ((node.c === 'family' || node.c === 'ancestors' || node.c === 'descendants' || (node.c === 'hPeople' && node.p.by === 'person'))
+            && (node.p as { personId: PersonId }).personId === removeId) {
             changed = true;
             return { ...node, p: { ...node.p, personId: keepId } } as RuleCond;
         }
@@ -686,8 +768,9 @@ export function customWithPersonMerged(root: RuleGroup, removeId: PersonId, keep
 export function onPersonsMerged(data: StromData, keepId: PersonId, removeId: PersonId): void {
     if (!data.personLists?.length || keepId === removeId) return;
     data.personLists = data.personLists.map(l => {
-        if (!isPeopleList(l)) return l;
         const customRoot = l.custom ? customWithPersonMerged(l.custom.root, removeId, keepId) : null;
+        // A list of houses or files has the person in its rule only (spec 202).
+        if (!isPeopleList(l)) return customRoot && l.custom ? { ...l, custom: { ...l.custom, root: customRoot } } : l;
         const touches = l.personIds?.includes(removeId) || l.removed?.includes(removeId) || l.done?.includes(removeId)
             || l.personNotes?.some(n => n.person === removeId) || l.proposed?.some(p => p.person === removeId)
             || ((l.rule?.kind === 'ancestors' || l.rule?.kind === 'descendants') && l.rule.personId === removeId)

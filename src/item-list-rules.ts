@@ -1,0 +1,393 @@
+/**
+ * Automatic lists of houses (spec 202): the conditions of their rules worked out over the tree, without the UI. The
+ * rule is the same tree of groups as a list of people has (person-list-rules.ts: "all" / "any", "except"); only the
+ * conditions are of their own (HouseCondName), a condition gives houses (HouseId) instead of people, and one kind's
+ * condition is never in the other kind's rule. Lists of people and of houses may lead to each other ("houses of the
+ * people in a list", "lived in a house of a list"), so a loop is followed over every kind.
+ *
+ * What only the research knows of a house (its story, its history) comes from `setHouseFactsSource`. While it is not
+ * known (the research is off, a tree without one, the read-only view), a rule asking for it cannot be worked out: the
+ * list keeps and shows its last content, nothing is guessed.
+ */
+
+import type { CustomRule, HouseId, HouseUserData, ListHouseItem, PersonId, PersonList, RuleCond, RuleGroup, RuleNode, RuleYears, StromData } from './types.js';
+import type { LineageIndex } from './lineage.js';
+import { foldSearch } from './history-manage.js';
+import { hasHousePortrait, houseTitle, livedAtHouse, type TreeHouse } from './houses.js';
+import { MAX_LIST_BYTES, MAX_LIST_ITEMS, itemListBytes } from './item-lists.js';
+import { AUTO_ITEM_SORT, isItemList, type ItemList } from './list-kinds.js';
+import { geoOfKey } from './live-follow-map.js';
+import { rodLabels, type RodId } from './lineage.js';
+import { shownName } from './person-name.js';
+import { strings } from './strings.js';
+import { isHouseCondName, listIsAuto } from './person-lists-data.js';
+import { researchLinesOfIndex, ruleCacheOf, type ListEnv } from './person-lists.js';
+import {
+    NEAR_MAX_KM, combineGroup, condMissing, condSet, countRule, gone, haversineKm, houseKeysNear, housesOf, placeInTree, ruleHouseOf, ruleLabel,
+    yearsAreGiven, yearsAreRight, yearsText, type EvalState, type MissingRef, type RuleCounts, type RuleNeed,
+} from './person-list-rules.js';
+
+/** A condition of a rule of a list of houses. */
+export type HouseCond = Extract<RuleCond, { c: import('./types.js').HouseCondName }>;
+type PeopleOf = Extract<HouseCond, { c: 'hPeople' }>['p'];
+
+export function isItemCond(cond: RuleCond): cond is HouseCond {
+    return isHouseCondName(cond.c);
+}
+
+// ---------------------------------------------------------------------------
+// What the research knows of the houses
+// ---------------------------------------------------------------------------
+
+/** The houses the research has a story or a history of, by their key; `key` changes with them. */
+export interface HouseFacts { key: string; story: ReadonlySet<HouseId>; research: ReadonlySet<HouseId> }
+
+let factsSource: ((data: StromData) => HouseFacts | null) | null = null;
+
+/** Who tells what the research knows of a tree's houses (null: not known now). */
+export function setHouseFactsSource(source: ((data: StromData) => HouseFacts | null) | null): void {
+    factsSource = source;
+}
+
+export function houseFactsOf(data: StromData): HouseFacts | null {
+    return factsSource?.(data) ?? null;
+}
+
+/** Whether the rule asks for what only the research knows of a house. */
+function asksResearch(node: RuleNode): boolean {
+    if (node.t === 'group') return node.items.some(asksResearch);
+    return node.c === 'hHas' && (node.p.what === 'story' || node.p.what === 'research');
+}
+
+/** Whether the rule can be worked out now (its houses' facts are known). */
+export function itemRuleKnown(index: LineageIndex, custom: CustomRule | RuleGroup): boolean {
+    return !asksResearch('root' in custom ? custom.root : custom) || !!houseFactsOf(index.data);
+}
+
+// ---------------------------------------------------------------------------
+// One condition
+// ---------------------------------------------------------------------------
+
+/** What is missing for the condition to be complete, or null (as condNeed for people). */
+export function itemCondNeed(cond: HouseCond): RuleNeed | null {
+    const years = (y: RuleYears | undefined): RuleNeed | null => !y || yearsAreRight(y) ? null : 'years';
+    switch (cond.c) {
+        case 'hPeople': {
+            const p = cond.p;
+            if (p.by === 'rod' ? !p.rodIds.length : p.by === 'line' ? !p.directionId : p.by === 'list' ? !p.listId : !p.personId) return p.by;
+            if (p.min !== undefined && (!Number.isInteger(p.min) || p.min < 1)) return 'number';
+            return years(p.years);
+        }
+        case 'hMarriedIn': return years(cond.p.years);
+        case 'hHas': case 'hHistory': return null;
+        case 'hCount': return Number.isInteger(cond.p.n) && cond.p.n >= 0 ? null : 'number';
+        case 'hNear':
+            if (!cond.p.placeKey) return 'place';
+            return Number.isFinite(cond.p.km) && cond.p.km >= 0 && cond.p.km <= NEAR_MAX_KM ? null : 'km';
+        case 'hYears': return yearsAreRight(cond.p) ? null : 'years';
+        case 'hItem': return cond.p.house ? null : 'house';
+        case 'hList': return cond.p.listId ? null : 'list';
+        case 'hText': return cond.p.query.trim() ? null : 'text';
+    }
+}
+
+const houseListsOf = (data: StromData): ItemList[] => (data.personLists ?? []).filter(isItemList).filter(l => l.kind === 'houses');
+
+/** The list of houses a condition names, or undefined. */
+export function houseListOf(data: StromData, id: string): ItemList | undefined {
+    return houseListsOf(data).find(l => l.id === id);
+}
+
+/** The condition on people that says whose houses `hPeople` takes (a person: null). */
+function peopleCond(p: PeopleOf): RuleCond | null {
+    switch (p.by) {
+        case 'rod': return { t: 'cond', c: 'rod', p: { rodIds: p.rodIds, rodName: p.rodName } };
+        case 'line': return { t: 'cond', c: 'line', p: { directionId: p.directionId, lineName: p.lineName } };
+        case 'list': return { t: 'cond', c: 'list', p: { listId: p.listId, listName: p.listName } };
+        case 'person': return null;
+    }
+}
+
+/** What the condition refers to and the tree has no more (it counts as empty), or null. `missingOf`: the same of a condition on people. */
+export function itemCondMissing(index: LineageIndex, cond: HouseCond, missingOf: (cond: RuleCond) => Omit<MissingRef, 'path'> | null): Omit<MissingRef, 'path'> | null {
+    const data = index.data;
+    switch (cond.c) {
+        case 'hPeople': {
+            const p = cond.p;
+            if (p.by === 'person') return p.personId && !data.persons[p.personId] ? { kind: 'person', name: p.personName || '?' } : null;
+            return missingOf(peopleCond(p)!);
+        }
+        case 'hNear': {
+            const { placeKey, placeName } = cond.p;
+            const here = !placeKey || placeInTree(index, placeKey) || housesOf(index).list.some(h => h.townKey === placeKey);
+            return here ? null : { kind: 'place', name: placeName || placeKey };
+        }
+        case 'hItem': return cond.p.house && !ruleHouseOf(index, cond.p.house) ? { kind: 'house', name: cond.p.houseName || cond.p.house } : null;
+        case 'hList': return cond.p.listId && !houseListOf(data, cond.p.listId) ? { kind: 'list', name: cond.p.listName || '?' } : null;
+        default: return null;
+    }
+}
+
+const entryOf = (data: StromData, house: TreeHouse): HouseUserData | undefined => data.houses?.[house.id];
+
+/** The people with a fact at each house, without years: read once per index. */
+function peopleAt(index: LineageIndex, house: TreeHouse): Set<PersonId> {
+    const { ruleData } = ruleCacheOf(index);
+    let all = ruleData.get('housePeople') as Map<HouseId, Set<PersonId>> | undefined;
+    if (!all) ruleData.set('housePeople', all = new Map());
+    let hit = all.get(house.id);
+    if (!hit) all.set(house.id, hit = livedAtHouse(house));
+    return hit;
+}
+
+function computeHouses(index: LineageIndex, cond: HouseCond, env: ListEnv, st: EvalState): Set<HouseId> {
+    const data = index.data;
+    const all = housesOf(index).list;
+    const where = (test: (h: TreeHouse) => boolean): Set<HouseId> => new Set(all.filter(test).map(h => h.id));
+    switch (cond.c) {
+        case 'hPeople': {
+            const p = cond.p;
+            const people = p.by === 'person' ? new Set(data.persons[p.personId]?.isPlaceholder ? [] : [p.personId]) : condSet(index, peopleCond(p)!, env, st);
+            if (!people.size) return new Set();
+            const min = p.min ?? 1;
+            return where(h => {
+                let n = 0;
+                for (const id of yearsAreGiven(p.years) ? livedAtHouse(h, p.years) : peopleAt(index, h)) if (people.has(id) && ++n >= min) return true;
+                return false;
+            });
+        }
+        case 'hMarriedIn': {
+            const y = cond.p.years;
+            return where(h => h.marriedIn.some(m => !yearsAreGiven(y)
+                || (m.year !== undefined && (y.from === undefined || m.year >= y.from) && (y.to === undefined || m.year <= y.to))));
+        }
+        case 'hHas': {
+            const { what, have } = cond.p;
+            const facts = what === 'story' || what === 'research' ? houseFactsOf(data) : null;
+            if ((what === 'story' || what === 'research') && !facts) return new Set();
+            const has = (h: TreeHouse): boolean => {
+                switch (what) {
+                    // Only whether there is one: no picture is loaded for this.
+                    case 'portrait': return hasHousePortrait(entryOf(data, h));
+                    case 'location': return !!entryOf(data, h)?.location;
+                    case 'name': return !!h.name;
+                    case 'story': return facts!.story.has(h.id);
+                    case 'research': return facts!.research.has(h.id);
+                }
+            };
+            return where(h => has(h) === have);
+        }
+        case 'hHistory': return where(h => h.overThreshold);
+        case 'hCount': {
+            const { what, cmp, n } = cond.p;
+            return where(h => (cmp === 'min' ? h[what] >= n : h[what] <= n));
+        }
+        case 'hNear': {
+            const p = cond.p;
+            const { keys, sameTown } = houseKeysNear(index, p);
+            const center = p.km > 0 ? geoOfKey(data, p.placeKey) : null;
+            const near = (g: { lat: number; lon: number } | null | undefined): boolean => !!center && !!g && haversineKm(center, g) <= p.km;
+            return where(h => {
+                if (keys.has(h.townKey) || sameTown(h.ref.town)) return true;
+                const own = entryOf(data, h)?.location;
+                return own ? near({ lat: own.lat, lon: own.lng }) : near(geoOfKey(data, h.townKey));
+            });
+        }
+        case 'hYears': {
+            const { from = Number.NEGATIVE_INFINITY, to = Number.POSITIVE_INFINITY } = cond.p;
+            return where(h => !!h.period && h.period.from <= to && h.period.to >= from);
+        }
+        case 'hItem': {
+            const house = ruleHouseOf(index, cond.p.house);
+            return new Set(house ? [house.id] : []);
+        }
+        case 'hList': {
+            const list = houseListOf(data, cond.p.listId);
+            return list ? houseIdsOfList(index, list, env, st) : new Set();
+        }
+        case 'hText': {
+            const words = foldSearch(cond.p.query).split(/\s+/).filter(Boolean);
+            return where(h => {
+                const text = foldSearch([h.ref.town, h.text, ...h.numbers.map(n => n.house), h.name ?? ''].join(' \u0001 '));
+                return words.every(w => text.includes(w));
+            });
+        }
+    }
+}
+
+function houseSet(index: LineageIndex, cond: HouseCond, env: ListEnv, st: EvalState): Set<HouseId> {
+    if (itemCondNeed(cond) || condMissing(index, cond)) return new Set();
+    // What depends on another list depends on the lists above it (a loop), so it is not kept.
+    const keep = cond.c !== 'hList' && !(cond.c === 'hPeople' && cond.p.by === 'list');
+    if (!keep) return computeHouses(index, cond, env, st);
+    const { ruleData } = ruleCacheOf(index);
+    const facts = asksResearch(cond) ? houseFactsOf(index.data)?.key ?? '-' : '';
+    const key = `houses:${JSON.stringify([cond.c, cond.p, facts])}`;
+    let hit = ruleData.get(key) as Set<HouseId> | undefined;
+    if (!hit) ruleData.set(key, hit = computeHouses(index, cond, env, st));
+    return hit;
+}
+
+// ---------------------------------------------------------------------------
+// Groups, whole rules, lists
+// ---------------------------------------------------------------------------
+
+function evalHouses(index: LineageIndex, node: RuleNode, env: ListEnv, st: EvalState): Set<HouseId> {
+    if (node.t === 'cond') return isItemCond(node) ? houseSet(index, node, env, st) : new Set();
+    return combineGroup(node, n => evalHouses(index, n, env, st));
+}
+
+/** The houses of a condition or group, as evalNode for people. */
+export function evalItemNode(index: LineageIndex, node: RuleNode, env: ListEnv = {}): Set<HouseId> {
+    return evalHouses(index, node, env, { visiting: new Set() });
+}
+
+/** The counts of the preview, in the shape evalRuleCounts gives them for people. */
+export function evalItemRuleCounts(index: LineageIndex, root: RuleGroup, env: ListEnv = {}, listId?: string): RuleCounts {
+    const st: EvalState = { visiting: new Set(listId ? [listId] : []) };
+    return countRule(root, node => evalHouses(index, node, env, st));
+}
+
+/** The houses of a list: what it holds, or what its rule gives now (the last content while the rule cannot be worked out). */
+export function houseIdsOfList(index: LineageIndex, list: ItemList, env: ListEnv = {}, st: EvalState = { visiting: new Set() }): Set<HouseId> {
+    if (st.visiting.has(list.id)) return new Set();
+    if (list.custom?.auto && itemRuleKnown(index, list.custom)) {
+        return evalHouses(index, list.custom.root, env, { visiting: new Set([...st.visiting, list.id]) });
+    }
+    const { byId } = housesOf(index);
+    return new Set((list.houses ?? []).flatMap(h => byId.get(h.house)?.id ?? []));
+}
+
+/** The items a rule of a list of houses gives, in the houses' order (town, number); `had`: a house's known record goes on with it. */
+export function itemRuleItems(index: LineageIndex, custom: CustomRule, env: ListEnv = {}, listId?: string, had: readonly ListHouseItem[] = []): ListHouseItem[] {
+    const ids = evalHouses(index, custom.root, env, { visiting: new Set(listId ? [listId] : []) });
+    const records = new Map(had.filter(h => h.id).map(h => [h.house, h.id!]));
+    return housesOf(index).list.filter(h => ids.has(h.id)).map(h => {
+        const id = records.get(h.id);
+        return { house: h.id, name: houseTitle(h), ...(id ? { id } : {}) };
+    });
+}
+
+/**
+ * The list with what is in it now: an automatic list of houses with the houses of its rule, any other (and one whose
+ * rule cannot be worked out now) as it is. Everyone who shows or walks a list of houses asks this first.
+ */
+export function liveItemList(index: LineageIndex, list: ItemList, env: ListEnv = {}): ItemList {
+    if (list.kind !== 'houses' || !list.custom?.auto || !itemRuleKnown(index, list.custom)) return list;
+    const { ruleData } = ruleCacheOf(index);
+    // A rule may lead through lists that depend on the day, the home person or the research: the key names them all.
+    const key = `itemList:${JSON.stringify([list.id, list.custom, houseFactsOf(index.data)?.key ?? '', Math.floor((env.now ?? Date.now()) / 60_000), env.homeId ?? '', env.lang ?? ''])}`;
+    let houses = ruleData.get(key) as ListHouseItem[] | undefined;
+    if (!houses) ruleData.set(key, houses = itemRuleItems(index, list.custom, env, list.id, list.houses));
+    return { ...list, houses };
+}
+
+/**
+ * An automatic list of houses with its stored houses (what an older app shows) brought up to what is in it now, or null
+ * when they are the same or cannot be worked out. As much as a list may hold; `updated` stays: the list did not change.
+ */
+export function withItemSnapshot(index: LineageIndex, list: PersonList, env: ListEnv = {}): PersonList | null {
+    if (!isItemList(list) || list.kind !== 'houses' || !listIsAuto(list) || !itemRuleKnown(index, list.custom!)) return null;
+    const houses = fittingHouses(liveItemList(index, list, env));
+    const old = list.houses ?? [];
+    if (houses.length === old.length && houses.every((h, i) => h.house === old[i].house && h.name === old[i].name)) return null;
+    return { ...list, houses };
+}
+
+/** "Freeze": fixed with the houses it has now, the rule kept ("Add from the rule"). */
+export function withItemFrozen(index: LineageIndex, list: ItemList): ItemList {
+    if (!list.custom?.auto) return list;
+    return { ...liveItemList(index, list), custom: { ...list.custom, auto: false } };
+}
+
+/** "Keep by the rule": automatic again, with the houses of its rule now. */
+export function withItemKeptByRule(index: LineageIndex, list: ItemList): ItemList {
+    if (!list.custom || list.custom.auto) return list;
+    return withRuleSet(index, list, { ...list.custom, auto: true });
+}
+
+/** The list with this rule: an automatic one takes its houses now (and no order by hand), a fixed one keeps what it has. */
+export function withRuleSet(index: LineageIndex, list: ItemList, custom: CustomRule & { auto: boolean }): ItemList {
+    // The rule set here replaces one of a newer app kept as it came.
+    const { customUnknown: _unknown, ...rest } = liveItemList(index, list);
+    const next = { ...rest, custom } as ItemList;
+    if (!custom.auto) return next;
+    const sort = (next.sort as string) === 'manual' ? AUTO_ITEM_SORT[next.kind] as string as ItemList['sort'] : next.sort;
+    const live = liveItemList(index, { ...next, sort });
+    return live.kind === 'houses' ? { ...live, houses: fittingHouses(live) } : live;
+}
+
+/** "Add from the rule": the rule's houses the list has not got, at its end; null while the rule cannot be worked out. */
+export function withItemRuleFilled(index: LineageIndex, list: ItemList, env: ListEnv = {}): { list: ItemList; added: number } | null {
+    if (!list.custom || list.custom.auto || list.kind !== 'houses') return { list, added: 0 };
+    if (!itemRuleKnown(index, list.custom)) return null;
+    const have = houseIdsOfList(index, list, env);
+    const fresh = itemRuleItems(index, list.custom, env, list.id).filter(h => !have.has(h.house));
+    return fresh.length ? { list: { ...list, houses: [...(list.houses ?? []), ...fresh] }, added: fresh.length } : { list, added: 0 };
+}
+
+/** As many houses of the list as its record may hold. */
+function fittingHouses(list: ItemList): ListHouseItem[] {
+    let houses = (list.houses ?? []).slice(0, MAX_LIST_ITEMS);
+    while (houses.length && itemListBytes({ ...list, houses }) > MAX_LIST_BYTES) houses = houses.slice(0, Math.floor(houses.length * 0.9));
+    return houses;
+}
+
+// ---------------------------------------------------------------------------
+// In words
+// ---------------------------------------------------------------------------
+
+/** One condition in words; `missing`: what it refers to is no longer in the tree. */
+export function itemCondLabel(cond: HouseCond, index: LineageIndex | undefined, missing: boolean): string {
+    const t = strings.lists.rules;
+    const say = t.h.say;
+    const data = index?.data;
+    const not = !!cond.not;
+    const y = (years: RuleYears | undefined): string | null => (yearsAreGiven(years) ? yearsText(years) : null);
+    switch (cond.c) {
+        case 'hPeople': return say.people(cond.p.by, gone(peopleName(cond.p, index), missing), cond.p.min ?? 1, y(cond.p.years), not);
+        case 'hMarriedIn': return say.marriedIn(y(cond.p.years), not);
+        case 'hHas': return say.has(cond.p.what, cond.p.have, not);
+        case 'hHistory': return say.history(not);
+        case 'hCount': return say.count(cond.p.what, cond.p.cmp, cond.p.n, not);
+        case 'hNear': return say.near(gone(cond.p.placeName || cond.p.placeKey, missing), cond.p.km, !!cond.p.below);
+        case 'hYears': return say.years(yearsText(cond.p), not);
+        case 'hItem': {
+            const house = index ? ruleHouseOf(index, cond.p.house) : null;
+            return gone(house ? houseTitle(house) : cond.p.houseName || cond.p.house, missing);
+        }
+        case 'hList': return t.say.list(gone((data && houseListOf(data, cond.p.listId)?.name) || cond.p.listName || '?', missing));
+        case 'hText': return say.text(cond.p.query.trim());
+    }
+}
+
+/** The name of the people whose houses `hPeople` takes, as the tree has it now, else as it was stored. */
+export function peopleName(p: PeopleOf, index?: LineageIndex): string {
+    const data = index?.data;
+    switch (p.by) {
+        case 'rod': {
+            const labels = index ? rodLabels(index) : null;
+            return p.rodIds.map(id => labels?.get(id as RodId) ?? '').filter(Boolean).join(', ') || p.rodName || '?';
+        }
+        case 'line': {
+            const line = index ? researchLinesOfIndex(index).lines.find(l => l.id === p.directionId) : undefined;
+            return line ? `${line.id} ${line.name}` : p.lineName || p.directionId;
+        }
+        case 'list': return data?.personLists?.find(l => l.id === p.listId)?.name || p.listName || '?';
+        case 'person': {
+            const person = data?.persons[p.personId];
+            return person ? shownName(person) : p.personName || '?';
+        }
+    }
+}
+
+/** The name of a condition in the builder and its catalog, of either kind of rule. */
+export function condName(cond: RuleCond): string {
+    const t = strings.lists.rules;
+    return !isItemCond(cond) ? t.cond[cond.c] : cond.c === 'hPeople' ? t.h.people[cond.p.by] : t.h.cond[cond.c];
+}
+
+/** A whole rule in words. */
+export function itemCustomLabel(custom: CustomRule | RuleGroup, index?: LineageIndex): string {
+    return ruleLabel('root' in custom ? custom.root : custom, index);
+}

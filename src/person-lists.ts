@@ -28,6 +28,7 @@ import { buildTableModel, rowsOf, type TableModel } from './ui/table-view/table-
 import { filterRows, sortRows, type FilterItem, type TableFilter } from './ui/table-view/table-filter.js';
 import { isPeopleList } from './list-kinds.js';
 import { ADDED30_DAYS, addedTime, cleanListRequestText, listIsAuto, personListsOf } from './person-lists-data.js';
+import { houseFactsOf } from './item-list-rules.js';
 import { customLabel, customPersonIds, customToRule, type FilterWords } from './person-list-rules.js';
 
 export * from './person-lists-data.js';
@@ -56,7 +57,8 @@ function customDepends(node: import('./types.js').RuleNode): { now: boolean; tab
     if (node.t === 'cond') {
         return {
             now: node.c === 'added' || node.c === 'changed',
-            table: node.c === 'tableFilter' || node.c === 'alive' || node.c === 'deathAge' || node.c === 'has' || node.c === 'count' || node.c === 'list',
+            table: node.c === 'tableFilter' || node.c === 'alive' || node.c === 'deathAge' || node.c === 'has' || node.c === 'count' || node.c === 'list'
+                || node.c === 'livedInHouseList',
         };
     }
     const out = { now: false, table: false };
@@ -346,14 +348,16 @@ export function sortListIds(index: LineageIndex, list: PersonList, ids: readonly
 // The people of a list
 // ---------------------------------------------------------------------------
 
-function signature(list: PersonList, env: ListEnv): string {
+function signature(data: StromData, list: PersonList, env: ListEnv): string {
     const auto = listIsAuto(list);
     const dep = list.custom && auto ? customDepends(list.custom.root) : null;
     const day = list.rule?.kind === 'added' ? startOfDay(env.now ?? Date.now())
         : dep?.now ? Math.floor((env.now ?? Date.now()) / 60_000) : 0;
     const table = (list.rule?.kind === 'tableFilter' && auto) || dep?.table ? `${env.homeId ?? ''}|${env.lang ?? getCurrentLanguage()}` : '';
+    // A list it leads to may ask what the research knows of the houses (spec 202).
+    const facts = dep?.table ? houseFactsOf(data)?.key ?? '' : '';
     const lang = list.sort === 'name' ? env.lang ?? getCurrentLanguage() : '';
-    return JSON.stringify([list.id, list.updated, list.sort, auto, list.rule ?? null, list.custom ?? null, list.personIds ?? null, day, table, lang]);
+    return JSON.stringify([list.id, list.updated, list.sort, auto, list.rule ?? null, list.custom ?? null, list.personIds ?? null, day, table, lang, facts]);
 }
 
 /**
@@ -364,7 +368,7 @@ function signature(list: PersonList, env: ListEnv): string {
  */
 export function listPersonIds(index: LineageIndex, list: PersonList, env: ListEnv = {}): PersonId[] {
     const c = cacheOf(index);
-    const key = signature(list, env);
+    const key = signature(index.data, list, env);
     const hit = c.lists.get(key);
     if (hit) return hit;
     const data = index.data;

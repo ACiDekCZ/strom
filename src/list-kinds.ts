@@ -6,7 +6,7 @@
  * A kind this app does not know (a newer app's) is neither: kept exactly as it came, never shown and never written into.
  */
 
-import type { ListFileItem, ListHouseItem, PersonList } from './types.js';
+import type { ItemListSort, ListFileItem, ListHouseItem, PersonList } from './types.js';
 
 export type ListKind = 'people' | 'houses' | 'media' | 'other';
 export type ItemListKind = 'houses' | 'media';
@@ -43,6 +43,9 @@ export function dropItemLists(data: { personLists?: PersonList[] }): void {
     if (kept === data.personLists) return;
     if (kept) data.personLists = kept; else delete data.personLists;
 }
+
+/** How an automatic list of houses or files is ordered when nothing else is chosen: it has no order made by hand. */
+export const AUTO_ITEM_SORT: Readonly<Record<ItemListKind, ItemListSort>> = { houses: 'place', media: 'date' };
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const word = (v: unknown): v is string => typeof v === 'string' && !!v;
