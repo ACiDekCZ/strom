@@ -1,6 +1,8 @@
 /**
- * The dialog Lists of people (spec 084 §2, §15, §16): every list of the tree
- * in one place. On the left the overview (by name or by change, a search
+ * The dialog Lists (spec 084 §2, §15, §16; spec 191 §5): every list of the
+ * tree in one place, of people, of houses and of files (the detail of the
+ * last two is in ./item-lists-ui.ts; their rows stand in the people's place
+ * here, a row's key where a person's id is). On the left the overview (by name or by change, a search
  * from 9 lists), on the right the chosen list: its name (edited in place),
  * its kind, its rule, what it says of its people (the tiles) and its people.
  * On a phone (and a phone held sideways) the two take turns on the whole
@@ -20,7 +22,7 @@
 
 import { DataManager } from '../data.js';
 import { strings, getCurrentLanguage } from '../strings.js';
-import type { PersonId, PersonList, PersonListSort } from '../types.js';
+import type { ItemListSort, PersonId, PersonList, PersonListAlert, PersonListSort } from '../types.js';
 import {
     foldListName, listDisplayName, listGenerations, listIsAuto, listKind, listPersonIds, listRuleLabel, listSummary, proposedSet, ruleBroken,
     PERSON_LIST_SORTS, type ListKind,
@@ -30,10 +32,10 @@ import { listTemplateName } from '../person-list-templates.js';
 import { customMissing, listUsedBy, type MissingRef } from '../person-list-rules.js';
 import { shownName } from '../person-name.js';
 import { cardYears } from '../card-fields.js';
-import { listKindIcon, LIST_KIND_COLOR } from './list-kind-icon.js';
+import { ITEM_LIST_ICON, listKindIcon, LIST_KIND_COLOR } from './list-kind-icon.js';
 import { personListHooks, type ListMenuRow } from './person-list-hooks.js';
 import { uiModule } from './module.js';
-import { alertOn, alertSectionHtml, personNoteHtml, symbolMenuHtml, type SymbolMenuState } from './person-list-alert-detail.js';
+import { alertOn, alertSectionHtml, personNoteHtml, presetsFor, symbolMenuHtml, type SymbolMenuState } from './person-list-alert-detail.js';
 import { alertSymbolHtml, flagText, PRESET_EMOJI, presetName } from '../person-list-alerts.js';
 import { ALERT_NOTE_MAX, ALERT_PERSON_NOTE_MAX, cleanEmoji, cleanShortText, FLAG_LETTER, graphemeCount } from '../person-lists-data.js';
 import { PENDING_PREFIX, pendingListDetailHtml, pendingRowHtml } from './person-list-agent-ui.js';
@@ -43,7 +45,11 @@ import {
     type RemovedPerson, type RequestRowOpts,
 } from './person-list-agent-detail.js';
 import type { PersonListAlertPreset } from '../types.js';
-import type { ItemListKind } from '../list-kinds.js';
+import { isItemList, listKindOf, type ItemList, type ItemListKind } from '../list-kinds.js';
+import { ITEM_SORTS, itemListAlert, itemListSort } from '../item-lists.js';
+import { itemAlertOn, itemListDetailHtml, itemListMeta, itemRows, openListInMaterials, resetItemRows, type ItemRow } from './item-lists-ui.js';
+import { sayItemListRefused } from './item-list-add.js';
+import { MATERIALS_EVENT, primeMaterials } from '../materials.js';
 
 const OVERLAY_ID = 'person-lists-modal';
 /** People rows drawn in the detail at most (16b): the rest is in the Table. */
@@ -56,12 +62,16 @@ const ADDED_SINCE = '3.30';
 const NARROW_QUERY = '(max-width: 640px), (max-width: 1024px) and (max-height: 500px) and (orientation: landscape)';
 
 type Order = 'name' | 'change';
+/** What the overview shows: every list, or those of one kind (spec 191 §5). */
+type KindFilter = 'all' | 'people' | ItemListKind;
+const KIND_FILTERS: readonly KindFilter[] = ['all', 'people', 'houses', 'media'];
 /** What a checklist shows (§13): everyone, those left, those done; any list with the agent's proposals: those to check (spec 190 §6). */
 type DoneFilter = PeopleFilter;
 
 interface ListsState {
     selId: string | null;
     order: Order;
+    kinds: KindFilter;
     search: string;
     /** On a narrow screen: the overview or the chosen list. */
     view: 'list' | 'detail';
@@ -156,9 +166,38 @@ function orderedLists(lists: PersonList[], order: Order): PersonList[] {
     return out;
 }
 
-/** The lists the overview shows: in its order, narrowed by the search (without diacritics). */
+/** A list of the dialog, of any kind. */
+function anyList(id: string): PersonList | undefined {
+    return DataManager.getPersonList(id) ?? DataManager.getItemList(id);
+}
+
+/** Every list of the dialog: of people, then of houses and of files. */
+function allLists(): PersonList[] {
+    const items = DataManager.getItemLists();
+    return items.length ? [...DataManager.getPersonLists(), ...items] : DataManager.getPersonLists();
+}
+
+/** The highlight of a list of any kind (a list of files has none). */
+function alertOf(list: PersonList): PersonListAlert | undefined {
+    return isItemList(list) ? itemListAlert(list) ?? undefined : list.alert;
+}
+
+/** Change the highlight of a list of people or of houses: one undo step. */
+function changeAlert(listId: string, patch: Partial<PersonListAlert>, opts: { name?: string; toast?: string }): void {
+    if (DataManager.getItemList(listId)) DataManager.changeItemListAlert(listId, patch, opts);
+    else DataManager.setPersonListAlert(listId, patch, opts);
+}
+
+/** The kinds of lists the tree has; the switch of kinds is offered from two of them. */
+function listKinds(pending: number): Set<KindFilter> {
+    const out = new Set<KindFilter>(DataManager.getItemLists().map(l => l.kind));
+    if (pending || DataManager.getPersonLists().length) out.add('people');
+    return out;
+}
+
+/** The lists the overview shows: of the kind chosen, in its order, narrowed by the search (without diacritics). */
 function shownLists(st: ListsState): PersonList[] {
-    const all = orderedLists(DataManager.getPersonLists(), st.order);
+    const all = orderedLists(allLists().filter(l => st.kinds === 'all' || listKindOf(l) === st.kinds), st.order);
     const q = foldListName(st.search);
     return q ? all.filter(l => foldListName(listDisplayName(l)).includes(q)) : all;
 }
@@ -231,12 +270,17 @@ export const personListsMethods = uiModule({
         const reopen = !!state && !!document.getElementById(OVERLAY_ID);
         if (!reopen) {
             state = {
-                selId: null, order: 'name', search: '', view: 'list', renaming: false, draft: '', menu: null, filter: 'all', focusPid: null, noteDraft: null, pnote: null,
+                selId: null, order: 'name', kinds: 'all', search: '', view: 'list', renaming: false, draft: '', menu: null, filter: 'all', focusPid: null, noteDraft: null, pnote: null,
                 uaOpen: false, ruleWhole: null, foldOf: null,
             };
         }
         const st = state!;
-        if (opts.listId && DataManager.getPersonList(opts.listId)) {
+        const kinds = listKinds(this.pendingPersonLists().length);
+        if (opts.kind) st.kinds = kinds.size > 1 ? opts.kind : 'all';
+        const asked = opts.listId ? anyList(opts.listId) : undefined;
+        if (opts.listId && asked) {
+            // A list the chosen kind hides: every kind again.
+            if (st.kinds !== 'all' && listKindOf(asked) !== st.kinds) st.kinds = 'all';
             if (st.selId !== opts.listId) { st.filter = 'all'; st.focusPid = null; }
             st.selId = opts.listId;
             st.view = 'detail';
@@ -246,9 +290,10 @@ export const personListsMethods = uiModule({
         st.renaming = false;
         if (opts.rename && st.selId && !DataManager.listsReadOnly()) {
             st.renaming = true;
-            st.draft = listDisplayName(DataManager.getPersonList(st.selId)!);
+            st.draft = listDisplayName(anyList(st.selId)!);
         }
-        if (!reopen) this.openPersonListsOverlay();
+        // The names and dates of the research's files (kept in this browser): the dialog draws them as they come.
+        if (!reopen) { resetItemRows(); this.openPersonListsOverlay(); this.primeItemListFiles(); }
         this.renderPersonLists();
         if (!reopen || opts.rename) this.focusPersonLists(st.renaming ? '[data-key="name-input"]' : null);
     },
@@ -276,6 +321,8 @@ export const personListsMethods = uiModule({
         const offSaved = DataManager.onTreeSaved(refresh);
         window.addEventListener('strom:data-changed', refresh);
         window.addEventListener('strom:tree-switched', refresh);
+        const files = (): void => { resetItemRows(); refresh(); };
+        window.addEventListener(MATERIALS_EVENT, files);
         narrowMql = window.matchMedia ? window.matchMedia(NARROW_QUERY) : null;
         narrowMql?.addEventListener?.('change', refresh);
         // "Whole rule ›" follows whether the rule's words fit (§2.3) as the window changes.
@@ -285,10 +332,22 @@ export const personListsMethods = uiModule({
             offSaved();
             window.removeEventListener('resize', measure);
             window.removeEventListener('strom:data-changed', refresh);
+            window.removeEventListener(MATERIALS_EVENT, files);
             window.removeEventListener('strom:tree-switched', refresh);
             narrowMql?.removeEventListener?.('change', refresh);
             narrowMql = null;
         };
+    },
+
+    /** The research's files of a tree with a list of files, read from this browser's copy when they are not yet. */
+    primeItemListFiles(): void {
+        const ctx = DataManager.getItemLists('media').length ? this.materialsContext() : null;
+        if (!ctx?.caps.list) return;
+        void primeMaterials(ctx.treeId).then(rec => {
+            if (!rec || !state) return;
+            resetItemRows();
+            this.queuePersonListsRender();
+        });
     },
 
     /**
@@ -394,7 +453,9 @@ export const personListsMethods = uiModule({
         const listScroll = modal.querySelector<HTMLElement>('.pl-rows')?.scrollTop ?? 0;
         const peopleScroll = modal.querySelector<HTMLElement>('.pl-people')?.scrollTop ?? 0;
 
-        const all = DataManager.getPersonLists();
+        const all = allLists();
+        const kinds = listKinds(this.pendingPersonLists().length);
+        if (kinds.size < 2) st.kinds = 'all';
         const shown = shownLists(st);
         const narrow = isNarrow();
         // A list the agent is making (spec 190 §4): its row stays chosen while it waits.
@@ -410,11 +471,22 @@ export const personListsMethods = uiModule({
             st.renaming = false;
             if (narrow) st.view = 'list';
         }
+        // A list the chosen kind does not show: the first shown one instead.
+        const selList = st.selId ? all.find(l => l.id === st.selId) : undefined;
+        if (st.kinds !== 'all' && ((selList && listKindOf(selList) !== st.kinds) || (pendSel && st.kinds !== 'people'))) {
+            st.selId = shown[0]?.id ?? null;
+            st.renaming = false;
+            if (narrow) st.view = 'list';
+        }
         if (!st.selId && !narrow) st.selId = shown[0]?.id ?? null;
         if (narrow && (!st.selId || (all.length === 0 && !pendSel))) st.view = 'list';
         const sel = st.selId ? all.find(l => l.id === st.selId) ?? null : null;
         if (st.menu?.kind === 'list' && !all.some(l => l.id === (st.menu as { listId: string }).listId)) st.menu = null;
-        if (st.menu?.kind === 'person' && !(sel && !listIsAuto(sel) && sel.personIds?.includes(st.menu.pid))) st.menu = null;
+        const items = sel && isItemList(sel) ? sel : null;
+        const rows = items ? itemRows(this, items) : [];
+        if (items) {
+            if (st.menu?.kind === 'person' && !rows.some(r => r.id === (st.menu as { pid: string }).pid)) st.menu = null;
+        } else if (st.menu?.kind === 'person' && !(sel && !listIsAuto(sel) && sel.personIds?.includes(st.menu.pid))) st.menu = null;
         if (st.menu?.kind === 'removed' && !(sel && this.personListRemovedPeople(sel).length)) st.menu = null;
         // A list that is not a checklist (any more) shows everyone; switched on again it starts at All. To check (spec 190 §6)
         // stays: the detail sends it back to All when nobody is left to check.
@@ -422,14 +494,14 @@ export const personListsMethods = uiModule({
         // Highlight's grid and the whole rule or brief stay unfolded only for the list they were unfolded in.
         if (st.foldOf !== st.selId) { st.uaOpen = false; st.ruleWhole = null; st.foldOf = st.selId; }
         // The whole detail scrolls (the people's head sticking) only while Highlight's grid is open (§2.6).
-        const hasUa = !!sel && !!alertOn(sel) && st.uaOpen && !DataManager.listsReadOnly();
+        const hasUa = !!sel && !!alertOf(sel)?.on && st.uaOpen && !DataManager.listsReadOnly();
 
         const view = narrow ? st.view : 'both';
         modal.dataset.view = view;
         modal.classList.toggle('pl-narrow', narrow);
         modal.innerHTML = this.personListsHeadHtml(sel, narrow, all.length + pend.length)
             + `<div class="pl-body">${all.length === 0 && pend.length === 0 ? this.personListsNoneHtml()
-                : this.personListsSideHtml(shown, all.length + pend.length, narrow) + `<div class="pl-detail${hasUa ? ' has-ua' : ''}${pendSel ? ' is-pending' : ''}">${sel ? this.personListDetailHtml(sel, narrow) : pendSel ? pendingListDetailHtml(pendSel) : ''}</div>`}</div>`
+                : this.personListsSideHtml(shown, all.length + pend.length, narrow) + `<div class="pl-detail${hasUa ? ' has-ua' : ''}${pendSel ? ' is-pending' : ''}">${items ? this.itemListDetail(items, rows, narrow) : sel ? this.personListDetailHtml(sel, narrow) : pendSel ? pendingListDetailHtml(pendSel) : ''}</div>`}</div>`
             + this.personListsMenuHtml();
 
         modal.querySelector<HTMLElement>('.pl-rows')?.scrollTo(0, listScroll);
@@ -437,6 +509,7 @@ export const personListsMethods = uiModule({
         modal.querySelector<HTMLElement>('.pl-detail')?.scrollTo(0, detailScroll);
         this.measurePersonListRule();
         this.placePersonListsMenu();
+        this.wantItemListThumbs(modal, rows);
         if (focusKey) {
             const el = modal.querySelector<HTMLElement>(`[data-key="${CSS.escape(focusKey)}"]`);
             if (el) {
@@ -468,7 +541,7 @@ export const personListsMethods = uiModule({
         const newBtn = !ro && !narrow && count > 0
             ? `<button type="button" class="primary pl-new" data-act="new" data-key="new">+ ${esc(t.new.button)}</button>` : '';
         const roBadge = ro ? `<span class="pl-ro">${esc(t.readOnly)}</span>` : '';
-        const sym = detail && sel && alertOn(sel) ? alertSymbolHtml(sel.alert!.symbol) : '';
+        const sym = detail && sel && alertOf(sel)?.on ? alertSymbolHtml(alertOf(sel)!.symbol) : '';
         return `<div class="pl-head">${back}<h2 class="pl-title${detail ? ' pl-title--list' : ''}" id="pl-title"${detail ? ` title="${esc(title)}"` : ''}>${sym}${esc(title)}</h2>${roBadge}<span class="pl-head-gap"></span>${newBtn}`
             + `<button type="button" class="pl-close" data-act="close" data-key="close" aria-label="${esc(strings.buttons.close)}" title="${esc(strings.buttons.close)}">&times;</button></div>`;
     },
@@ -495,25 +568,28 @@ export const personListsMethods = uiModule({
             ? `<input type="search" class="pl-search" data-key="search" placeholder="${esc(t.search)}" aria-label="${esc(t.search)}" value="${esc(st.search)}" autocomplete="off">` : '';
         // The lists the agent is making (spec 190 §4): by change on top, by name among the others.
         const q = st.search.trim().toLocaleLowerCase();
-        const pend = this.pendingPersonLists().filter(p => !q || p.name.toLocaleLowerCase().includes(q));
+        const pend = (st.kinds === 'all' || st.kinds === 'people' ? this.pendingPersonLists() : []).filter(p => !q || p.name.toLocaleLowerCase().includes(q));
         const ids = [...shown.map(l => l.id), ...pend.map(p => PENDING_PREFIX + p.list)];
         const focusable = ids.includes(st.selId ?? '') ? st.selId : (st.order === 'change' ? pend.map(p => PENDING_PREFIX + p.list)[0] : undefined) ?? shown[0]?.id ?? ids[0];
         // The agent's proposals to check, said after the kind (spec 190 §6; not beside the archive).
         const review = this.listProposedShown();
         const pendRow = (p: (typeof pend)[number]): string => pendingRowHtml(p, { selected: !narrow && st.selId === PENDING_PREFIX + p.list, focusable: focusable === PENDING_PREFIX + p.list });
         const listRows = shown.map(l => {
-            const kind = listKind(l);
+            const items = isItemList(l) ? itemRows(this, l) : null;
+            const kind = isItemList(l) ? ITEM_LIST_ICON[l.kind] : listKind(l);
             const name = listDisplayName(l);
-            const n = listPersonIds(index, l).length;
+            const n = items ? items.length : listPersonIds(index, l).length;
+            const alert = alertOf(l);
             const on = !narrow && l.id === st.selId;
             const hot = st.menu?.kind === 'list' && st.menu.listId === l.id && st.menu.from === 'row';
-            const aria = `${name}, ${kindWord(kind)}, ${t.persons(n)}${l.alert?.on ? `, ${t.alert.kindWord}` : ''}`;
-            const sym = l.alert?.on ? alertSymbolHtml(l.alert.symbol) : '';
+            const what = isItemList(l) ? `${t.items.kinds[l.kind]}, ${fmtNum(n)}` : `${kindWord(listKind(l))}, ${t.persons(n)}`;
+            const aria = `${name}, ${what}${alert?.on ? `, ${t.alert.kindWord}` : ''}`;
+            const sym = alert?.on ? alertSymbolHtml(alert.symbol) : '';
             const dots = ro ? '' : `<button type="button" class="pl-dots${hot ? ' is-open' : ''}" data-act="menu-row" data-key="dots-${esc(l.id)}" tabindex="-1" aria-label="${esc(t.actions)}" aria-haspopup="menu" aria-expanded="${hot}">${DOTS}</button>`;
             return `<div class="sel-opt pl-row" data-sel-form="row" role="option" data-list="${esc(l.id)}" data-key="row-${esc(l.id)}" data-kind="${kind}" aria-selected="${on}" aria-label="${esc(aria)}" tabindex="${l.id === focusable ? 0 : -1}">`
                 + `<span class="pl-row-icon">${listKindIcon(kind, 16)}</span>`
-                + `<span class="pl-row-mid"><span class="pl-row-name" title="${esc(name)}">${sym}${esc(name)}</span><span class="pl-row-meta${listMissing(l) ? ' is-warn' : ''}">${esc(rowMeta(l, review))}</span></span>`
-                + `<span class="pl-row-count">${fmtNum(n)}</span>${dots}</div>`;
+                + `<span class="pl-row-mid"><span class="pl-row-name" title="${esc(name)}">${sym}${esc(name)}</span><span class="pl-row-meta${!items && listMissing(l) ? ' is-warn' : ''}">${esc(items ? itemListMeta(l as ItemList, items) : rowMeta(l, review))}</span></span>`
+                + `<span class="pl-row-count">${items ? '' : fmtNum(n)}</span>${dots}</div>`;
         });
         let rows: string;
         if (st.order === 'change') rows = pend.map(pendRow).join('') + listRows.join('');
@@ -526,8 +602,44 @@ export const personListsMethods = uiModule({
             }
             rows = out.join('');
         }
-        return `<div class="pl-side"><div class="pl-tools">${newBtn}<div class="sel-seg pl-order" role="group" aria-label="${esc(t.title)}">${seg}</div></div>${search}`
+        // The kinds (spec 191 §5): only a tree with lists of two kinds has them; nobody else sees a difference.
+        const kindSeg = listKinds(this.pendingPersonLists().length).size < 2 ? '' : `<div class="pl-tools pl-tools--kinds"><div class="sel-seg pl-kinds" role="group" aria-label="${esc(t.items.kindsAria)}">`
+            + KIND_FILTERS.map(k => `<button type="button" class="sel-opt pl-order-opt" data-sel-form="seg" data-act="kinds" data-kinds="${k}" data-key="kinds-${k}" aria-pressed="${st.kinds === k}">${esc(t.items.kinds[k])}</button>`).join('') + '</div></div>';
+        if (!rows && !st.search && st.kinds !== 'all') rows = `<p class="pl-empty-text">${esc(st.kinds === 'people' ? t.empty : t.items.empty[st.kinds])}</p>`;
+        return `<div class="pl-side">${kindSeg}<div class="pl-tools">${newBtn}<div class="sel-seg pl-order" role="group" aria-label="${esc(t.title)}">${seg}</div></div>${search}`
             + `<div class="pl-rows" role="listbox" aria-label="${esc(t.title)}">${rows}</div></div>`;
+    },
+
+    /** The chosen list of houses or files, from the dialog's state (./item-lists-ui.ts draws it). */
+    itemListDetail(list: ItemList, rows: ItemRow[], narrow: boolean): string {
+        const st = state!;
+        return itemListDetailHtml(list, rows, {
+            ro: DataManager.listsReadOnly(), narrow, nameRow: acts => this.personListNameRowHtml(list, narrow, acts),
+            menuOpen: st.menu?.kind === 'list' && st.menu.from === 'detail', sortOpen: st.menu?.kind === 'sort', symOpen: st.menu?.kind === 'symbol',
+            uaOpen: st.uaOpen, noteDraft: st.noteDraft?.listId === list.id ? st.noteDraft.text : null,
+            menuRow: st.menu?.kind === 'person' ? st.menu.pid : null,
+            noteEdit: st.pnote?.listId === list.id ? { id: st.pnote.pid, text: st.pnote.text } : null, focusRow: st.focusPid,
+        });
+    },
+
+    /** The name of the chosen list with its actions: edited in place (click, ✎, F2); Enter saves, Escape returns. */
+    personListNameRowHtml(list: PersonList, narrow: boolean, acts: string): string {
+        const st = state!;
+        const t = strings.lists;
+        const ro = DataManager.listsReadOnly();
+        const name = listDisplayName(list);
+        if (st.renaming && !ro) {
+            const draft = st.draft.trim();
+            const taken = !!draft && DataManager.isPersonListNameTaken(draft, list.id);
+            const err = taken ? `<p class="pl-name-err" id="pl-name-err">${esc(t.save.dup(DataManager.suggestPersonListName(draft, list.id)))}</p>` : '';
+            return `<div class="pl-name-row is-renaming"><input type="text" class="pl-name-input" data-key="name-input" value="${esc(st.draft)}" aria-label="${esc(t.menu.rename)}"${taken || !draft ? ' aria-invalid="true"' : ''}${taken ? ' aria-describedby="pl-name-err"' : ''} maxlength="200">${narrow ? '' : acts}</div>${err}`;
+        }
+        // A phone: the name stands in the head (‹ back · name), Rename is in ⋯.
+        if (narrow) return '';
+        const pencil = ro ? '' : `<button type="button" class="pl-pencil" data-act="rename" data-key="pencil" aria-label="${esc(t.menu.rename)}" title="${esc(t.menu.rename)}"><span aria-hidden="true">✎</span></button>`;
+        const alert = alertOf(list);
+        const sym = alert?.on ? alertSymbolHtml(alert.symbol) : '';
+        return `<div class="pl-name-row"><h3 class="pl-name" title="${esc(name)}"${ro ? '' : ` data-act="rename" data-key="name" tabindex="0"`}>${sym}${esc(name)}</h3>${pencil}${acts}</div>`;
     },
 
     /**
@@ -551,21 +663,7 @@ export const personListsMethods = uiModule({
         const mapBtn = `<button type="button" class="secondary pl-onmap" data-act="on-map" data-key="on-map" title="${esc(onMap.why ?? t.onMapTitle)}"${onMap.disabled ? ' aria-disabled="true"' : ''}>${esc(t.onMap)}</button>`;
         const acts = `<div class="pl-acts"><button type="button" class="primary" data-act="open-table" data-key="open-table">${esc(t.openTable)}</button>${mapBtn}${more}</div>`;
 
-        // Name: edited in place (click, ✎, F2); Enter saves, Escape returns.
-        let nameRow: string;
-        if (st.renaming && !ro) {
-            const draft = st.draft.trim();
-            const taken = !!draft && DataManager.isPersonListNameTaken(draft, list.id);
-            const err = taken ? `<p class="pl-name-err" id="pl-name-err">${esc(t.save.dup(DataManager.suggestPersonListName(draft, list.id)))}</p>` : '';
-            nameRow = `<div class="pl-name-row is-renaming"><input type="text" class="pl-name-input" data-key="name-input" value="${esc(st.draft)}" aria-label="${esc(t.menu.rename)}"${taken || !draft ? ' aria-invalid="true"' : ''}${taken ? ' aria-describedby="pl-name-err"' : ''} maxlength="200">${narrow ? '' : acts}</div>${err}`;
-        } else if (narrow) {
-            // A phone: the name stands in the head (‹ back · name), Rename is in ⋯.
-            nameRow = '';
-        } else {
-            const pencil = ro ? '' : `<button type="button" class="pl-pencil" data-act="rename" data-key="pencil" aria-label="${esc(t.menu.rename)}" title="${esc(t.menu.rename)}"><span aria-hidden="true">✎</span></button>`;
-            const sym = alertOn(list) ? alertSymbolHtml(list.alert!.symbol) : '';
-            nameRow = `<div class="pl-name-row"><h3 class="pl-name" title="${esc(name)}"${ro ? '' : ` data-act="rename" data-key="name" tabindex="0"`}>${sym}${esc(name)}</h3>${pencil}${acts}</div>`;
-        }
+        const nameRow = this.personListNameRowHtml(list, narrow, acts);
 
         // The rule: what an automatic list is worked out from, what a fixed one was made from.
         const broken = auto ? ruleBroken(index, list.rule) : null;
@@ -768,6 +866,14 @@ export const personListsMethods = uiModule({
     /** The rows of a list's ⋯: Open in Table · On the map · Rename · Duplicate · (Freeze or Tick off done, more from the hooks) · Delete. */
     personListMenuRows(list: PersonList): ListMenuRow[] {
         const t = strings.lists;
+        // Houses and files (spec 191 §5): their items have no Table scope, map, rule or checklist.
+        if (isItemList(list)) {
+            return [
+                { id: 'rename', label: t.menu.rename, run: () => this.startPersonListRename(list.id) },
+                { id: 'dup', label: t.menu.dup, run: () => this.duplicatePersonListUi(list.id) },
+                { id: 'delete', label: t.menu.delete, danger: true, run: () => this.deletePersonListUi(list.id) },
+            ];
+        }
         const rows: ListMenuRow[] = [
             { id: 'open', label: t.openTable, run: () => personListHooks.openInTable(this, list.id) },
             { id: 'map', label: t.onMap, ...this.showOnMapState(), run: () => personListHooks.showOnMap(this, list.id) },
@@ -786,8 +892,8 @@ export const personListsMethods = uiModule({
         if (!menu) return '';
         const t = strings.lists;
         if (menu.kind === 'symbol') {
-            const list = DataManager.getPersonList(menu.listId);
-            return list ? symbolMenuHtml(list, menu) : '';
+            const list = anyList(menu.listId);
+            return list ? symbolMenuHtml(alertOf(list), menu, isItemList(list)) : '';
         }
         if (menu.kind === 'removed') {
             const list = st.selId ? DataManager.getPersonList(st.selId) : undefined;
@@ -795,8 +901,16 @@ export const personListsMethods = uiModule({
         }
         if (menu.kind === 'sort') {
             const list = st.selId ? DataManager.getPersonList(st.selId) : undefined;
-            if (!list) return '';
             const ro = DataManager.listsReadOnly();
+            const own = st.selId ? DataManager.getItemList(st.selId) : undefined;
+            if (own) {
+                const cur = itemListSort(own);
+                const words = t.items.sort;
+                return `<div class="pl-menu" role="menu" aria-label="${esc(t.sortBy(words[cur]))}" data-anchor="sort">${ITEM_SORTS[own.kind].map(s =>
+                    `<button type="button" class="pl-menu-item" role="menuitemradio" aria-checked="${s === cur}" data-act="set-sort" data-sort="${s}" data-key="sort-${s}"${ro ? ' aria-disabled="true"' : ''}>`
+                    + `<span class="pl-menu-label">${esc(words[s])}</span><span class="pl-menu-check" aria-hidden="true">${s === cur ? '✓' : ''}</span></button>`).join('')}</div>`;
+            }
+            if (!list) return '';
             const items = PERSON_LIST_SORTS.map(s => {
                 const off = s === 'manual' && listIsAuto(list);
                 const on = list.sort === s;
@@ -807,6 +921,8 @@ export const personListsMethods = uiModule({
             return `<div class="pl-menu" role="menu" aria-label="${esc(t.sortBy(t.sort[list.sort]))}" data-anchor="sort">${items}</div>`;
         }
         if (menu.kind === 'person') {
+            const own = st.selId ? DataManager.getItemList(st.selId) : undefined;
+            if (own) return this.itemRowMenuHtml(own, menu.pid);
             const list = st.selId ? DataManager.getPersonList(st.selId) : undefined;
             const p = DataManager.getData().persons[menu.pid];
             if (!list || !p) return '';
@@ -821,7 +937,7 @@ export const personListsMethods = uiModule({
                 ? item('up', t.up, '↑', 'Alt+↑', at <= 0) + item('down', t.down, '↓', 'Alt+↓', at < 0 || at >= order.length - 1) + '<div class="pl-menu-sep" role="separator"></div>' : '';
             return `<div class="pl-menu" role="menu" aria-label="${esc(shownName(p))}" data-anchor="${esc(`person:${menu.pid}`)}">${moves}${item('remove', t.remove, '×', '', false)}</div>`;
         }
-        const list = DataManager.getPersonList(menu.listId);
+        const list = anyList(menu.listId);
         if (!list) return '';
         const rows = this.personListMenuRows(list);
         const item = (r: ListMenuRow): string => {
@@ -844,6 +960,47 @@ export const personListsMethods = uiModule({
         const sub = parent
             ? `<div class="pl-menu pl-submenu" role="menu" aria-label="${esc(parent.label)}" data-anchor="${esc(`sub:${parent.id}`)}">${parent.children!.map(item).join('')}</div>` : '';
         return `<div class="pl-menu" role="menu" aria-label="${esc(listDisplayName(list))}" data-anchor="${esc(anchor)}">${items}</div>${sub}`;
+    },
+
+    /** What a house's or a file's ⋯ offers: Move up / down (the first one puts the list in the manual order), open, its note, out of the list. */
+    itemRowActions(list: ItemList, id: string): Array<{ id: string; label: string; icon: string; key?: string; off?: boolean; run: () => void }> {
+        const t = strings.lists;
+        const rows = itemRows(this, list);
+        const at = rows.findIndex(r => r.id === id);
+        const row = rows[at];
+        if (!row) return [];
+        const pid = id as PersonId;
+        const move = (dir: -1 | 1): void => { this.movePersonListPerson(list.id, pid, dir); this.focusPersonListRow(pid); };
+        return [
+            { id: 'up', label: t.up, icon: '↑', key: 'Alt+↑', off: at <= 0, run: () => move(-1) },
+            { id: 'down', label: t.down, icon: '↓', key: 'Alt+↓', off: at >= rows.length - 1, run: () => move(1) },
+            ...(row.gone ? [] : [{ id: 'open', label: list.kind === 'houses' ? t.items.openHouse : t.items.openFile, icon: '', run: () => this.openItemRow(list, id, OVERLAY_ID) }]),
+            { id: 'note', label: t.items.note[list.kind], icon: '✎', run: () => this.startPersonNoteEdit(list.id, pid) },
+            { id: 'remove', label: t.remove, icon: '×', run: () => this.removeItemRow(list.id, id) },
+        ];
+    },
+
+    itemRowMenuHtml(list: ItemList, id: string): string {
+        const row = itemRows(this, list).find(r => r.id === id);
+        if (!row) return '';
+        const acts = this.itemRowActions(list, id);
+        const items = acts.map((a, i) => `${i && (acts[i - 1]!.id === 'down' || a.id === 'remove') ? '<div class="pl-menu-sep" role="separator"></div>' : ''}`
+            + `<button type="button" class="pl-menu-item" role="menuitem" data-act="person-run" data-run="${a.id}" data-key="pmenu-${a.id}"${a.off ? ' aria-disabled="true"' : ''}>`
+            + `<span class="pl-menu-icon" aria-hidden="true">${a.icon}</span><span class="pl-menu-label">${esc(a.label)}</span>${a.key ? `<span class="pl-menu-key" aria-hidden="true">${a.key}</span>` : ''}</button>`).join('');
+        return `<div class="pl-menu" role="menu" aria-label="${esc(row.title)}" data-anchor="${esc(`person:${id}`)}">${items}</div>`;
+    },
+
+    /** A house or a file out of the list, with Undo; the keyboard to the next row's Remove. */
+    removeItemRow(listId: string, id: string): void {
+        const list = DataManager.getItemList(listId);
+        const rows = list ? itemRows(this, list) : [];
+        const at = rows.findIndex(r => r.id === id);
+        const row = rows[at];
+        if (!row) return;
+        const next = rows[at + 1] ?? rows[at - 1];
+        DataManager.removeFromItemList(listId, row.keys, () => strings.lists.items.removed(row.title));
+        this.renderPersonLists();
+        this.focusPersonLists(next ? `[data-key="x-${CSS.escape(next.id)}"]` : '[data-act="sort"]');
     },
 
     /** Put the open popup under (or above) its button, inside the dialog. */
@@ -889,7 +1046,7 @@ export const personListsMethods = uiModule({
     /** A list's ⋯: a popup by its button; on a phone a sheet from below. */
     openPersonListMenu(listId: string, from: 'row' | 'detail'): void {
         const st = state;
-        const list = DataManager.getPersonList(listId);
+        const list = anyList(listId);
         if (!st || !list || DataManager.listsReadOnly()) return;
         if (isNarrow()) {
             st.menu = null;
@@ -898,8 +1055,8 @@ export const personListsMethods = uiModule({
                 { rows: rows.filter(r => r.id === 'open' || r.id === 'map'), divider: false },
                 { rows: rows.filter(r => r.id !== 'open' && r.id !== 'map' && r.id !== 'delete'), divider: true },
                 { rows: rows.filter(r => r.id === 'delete'), divider: true },
-            ].map(b => ({ ...b, rows: b.rows.map(r => sheetRow(r)) }));
-            this.presentMenuSheet(listDisplayName(list), blocks, { subtitle: rowMeta(list, this.listProposedShown()) });
+            ].filter(b => b.rows.length).map(b => ({ ...b, rows: b.rows.map(r => sheetRow(r)) }));
+            this.presentMenuSheet(listDisplayName(list), blocks, { subtitle: isItemList(list) ? itemListMeta(list, itemRows(this, list)) : rowMeta(list, this.listProposedShown()) });
             return;
         }
         st.menu = st.menu?.kind === 'list' && st.menu.listId === listId && st.menu.from === from ? null : { kind: 'list', listId, from };
@@ -955,6 +1112,23 @@ export const personListsMethods = uiModule({
      */
     openPersonListPersonMenu(listId: string, personId: PersonId): void {
         const st = state;
+        const own = DataManager.getItemList(listId);
+        if (st && own) {
+            if (DataManager.listsReadOnly()) return;
+            if (isNarrow()) {
+                const row = itemRows(this, own).find(r => r.id === personId);
+                const acts = this.itemRowActions(own, personId).filter(a => !a.off).map(a => ({ label: a.label, id: `pl-sheet-${a.id}`, icon: a.icon, run: a.run }));
+                const of = (...ids: string[]): typeof acts => acts.filter(a => ids.includes(a.id.slice(9)));
+                const blocks = [of('up', 'down'), of('open', 'note'), of('remove')].filter(b => b.length).map((rows, i) => ({ rows, divider: i > 0 }));
+                st.menu = null;
+                if (row) this.presentMenuSheet(row.name, blocks, { subtitle: (own.kind === 'media' ? [row.years, row.note].filter(Boolean).join(' · ') : row.meta) || undefined });
+                return;
+            }
+            st.menu = st.menu?.kind === 'person' && st.menu.pid === personId ? null : { kind: 'person', pid: personId };
+            this.renderPersonLists();
+            if (st.menu) this.focusPersonLists('.pl-menu .pl-menu-item:not([aria-disabled="true"])');
+            return;
+        }
         const list = DataManager.getPersonList(listId);
         const p = DataManager.getData().persons[personId];
         if (!st || !list || !p || DataManager.listsReadOnly() || listIsAuto(list)) return;
@@ -987,6 +1161,15 @@ export const personListsMethods = uiModule({
      */
     movePersonListPerson(listId: string, personId: PersonId, dir: -1 | 1): boolean {
         const st = state;
+        const own = DataManager.getItemList(listId);
+        if (st && own) {
+            const order = itemRows(this, own).map(r => r.id as PersonId);
+            const other = order[order.indexOf(personId) + dir];
+            const next = other ? placedOrder(order, personId, dir < 0 ? other : null, dir < 0 ? null : other) : null;
+            if (!next || !this.orderItemRows(own, personId, next)) return false;
+            this.renderPersonLists();
+            return true;
+        }
         const list = DataManager.getPersonList(listId);
         if (!st || !list || listIsAuto(list) || list.sort !== 'manual' || DataManager.listsReadOnly()) return false;
         const order = list.personIds ?? [];
@@ -1001,12 +1184,22 @@ export const personListsMethods = uiModule({
         return true;
     },
 
-    /** Say where a moved person is now (aria-live). */
-    announcePersonListMove(personId: PersonId, order: readonly PersonId[]): void {
+    /** The rows of a list of houses or files in a new order: saved, the list is in the manual order; said aloud. */
+    orderItemRows(list: ItemList, id: PersonId, order: readonly PersonId[]): boolean {
+        const rows = new Map(itemRows(this, list).map(r => [r.id, r]));
+        const result = DataManager.orderItemList(list.id, order.flatMap(k => rows.get(k)?.keys ?? []));
+        if (sayItemListRefused(this, list, result) || !result.ok) return false;
+        this.announcePersonListMove(id, order, rows.get(id)?.title);
+        return true;
+    },
+
+    /** Say where a moved person (a house, a file) is now (aria-live). */
+    announcePersonListMove(personId: PersonId, order: readonly PersonId[], title?: string): void {
         const live = document.querySelector<HTMLElement>(`#${OVERLAY_ID} .pl-live`);
         const p = DataManager.getData().persons[personId];
-        if (!live || !p) return;
-        live.textContent = strings.lists.moved(shownName(p), order.indexOf(personId) + 1, order.length);
+        const name = title ?? (p ? shownName(p) : '');
+        if (!live || !name) return;
+        live.textContent = strings.lists.moved(name, order.indexOf(personId) + 1, order.length);
     },
 
     selectPersonList(listId: string, focus = true): void {
@@ -1026,7 +1219,7 @@ export const personListsMethods = uiModule({
 
     startPersonListRename(listId: string): void {
         const st = state;
-        const list = DataManager.getPersonList(listId);
+        const list = anyList(listId);
         if (!st || !list || DataManager.listsReadOnly()) return;
         st.selId = listId;
         st.menu = null;
@@ -1041,18 +1234,27 @@ export const personListsMethods = uiModule({
     commitPersonListRename(): boolean {
         const st = state;
         if (!st || !st.renaming || !st.selId) return true;
-        const list = DataManager.getPersonList(st.selId);
+        const list = anyList(st.selId);
         const draft = st.draft.trim();
         if (!list) { st.renaming = false; return true; }
         if (!draft || DataManager.isPersonListNameTaken(draft, list.id)) return false;
         st.renaming = false;
-        if (draft !== listDisplayName(list)) DataManager.renamePersonList(list.id, draft);
+        if (draft !== listDisplayName(list)) {
+            if (isItemList(list)) sayItemListRefused(this, list, DataManager.renameItemList(list.id, draft));
+            else DataManager.renamePersonList(list.id, draft);
+        }
         this.renderPersonLists();
         this.focusPersonLists(isNarrow() ? '[data-act="menu-detail"]' : '[data-key="name"]');
         return true;
     },
 
     duplicatePersonListUi(listId: string): void {
+        const own = DataManager.getItemList(listId);
+        if (own) {
+            const result = DataManager.duplicateItemList(listId);
+            if (!sayItemListRefused(this, own, result) && result.ok && state) this.selectPersonList(result.list.id);
+            return;
+        }
         const copy = DataManager.duplicatePersonList(listId);
         if (copy && state) this.selectPersonList(copy.id);
     },
@@ -1087,10 +1289,12 @@ export const personListsMethods = uiModule({
         if (!st) return;
         const shown = shownLists(st);
         const at = shown.findIndex(l => l.id === listId);
-        if (!DataManager.deletePersonList(listId)) return;
+        if (!(DataManager.getItemList(listId) ? DataManager.deleteItemList(listId) : DataManager.deletePersonList(listId))) return;
         st.menu = null;
+        // The last list of the kind chosen: every kind again.
+        if (!st.search && shown.length === 1) st.kinds = 'all';
         if (st.selId === listId) {
-            const rest = shown.filter(l => l.id !== listId);
+            const rest = (shown.length > 1 ? shown : shownLists(st)).filter(l => l.id !== listId);
             st.selId = rest[Math.min(Math.max(at, 0), rest.length - 1)]?.id ?? null;
             st.renaming = false;
             if (isNarrow()) st.view = 'list';
@@ -1099,12 +1303,20 @@ export const personListsMethods = uiModule({
         this.focusPersonLists(null);
     },
 
-    setPersonListSortUi(sort: PersonListSort): void {
+    setPersonListSortUi(sort: PersonListSort | ItemListSort): void {
         const st = state;
         if (!st?.selId) return;
+        const own = DataManager.getItemList(st.selId);
+        if (own) {
+            st.menu = null;
+            DataManager.sortItemList(own.id, sort as ItemListSort);
+            this.renderPersonLists();
+            this.focusPersonLists('[data-act="sort"]');
+            return;
+        }
         const list = DataManager.getPersonList(st.selId);
         st.menu = null;
-        if (list && !(sort === 'manual' && listIsAuto(list)) && list.sort !== sort) DataManager.setPersonListSort(list.id, sort);
+        if (list && !(sort === 'manual' && listIsAuto(list)) && list.sort !== sort) DataManager.setPersonListSort(list.id, sort as PersonListSort);
         this.renderPersonLists();
         this.focusPersonLists('[data-act="sort"]');
     },
@@ -1113,13 +1325,13 @@ export const personListsMethods = uiModule({
 
     /** Switch the highlight on or off (off keeps the symbol, notes and choices); one undo step with a toast. */
     togglePersonListAlert(listId: string): void {
-        const list = DataManager.getPersonList(listId);
+        const list = anyList(listId);
         if (!list || DataManager.listsReadOnly()) return;
         const a = strings.lists.alert;
-        const on = !!list.alert?.on;
+        const on = !!alertOf(list)?.on;
         // Switched on, its grid is in sight at once (§2.5).
         if (state) state.uaOpen = !on;
-        DataManager.setPersonListAlert(listId, { on: !on }, { toast: on ? a.offToast : a.onToast(listDisplayName(list)) });
+        changeAlert(listId, { on: !on }, { toast: on ? a.offToast : a.onToast(listDisplayName(list)) });
         this.renderPersonLists();
         this.focusPersonLists('[data-key="ua-toggle"]');
     },
@@ -1127,8 +1339,9 @@ export const personListsMethods = uiModule({
     /** The symbol's menu by its button; on a phone a sheet from below. */
     openAlertSymbolMenu(listId: string): void {
         const st = state;
-        const list = DataManager.getPersonList(listId);
-        if (!st || !list?.alert || DataManager.listsReadOnly()) return;
+        const list = anyList(listId);
+        const alert = list && alertOf(list);
+        if (!st || !list || !alert || DataManager.listsReadOnly()) return;
         if (st.menu?.kind === 'symbol') {
             st.menu = null;
             this.renderPersonLists();
@@ -1138,8 +1351,8 @@ export const personListsMethods = uiModule({
         if (isNarrow()) {
             st.menu = null;
             const a = strings.lists.alert;
-            const cur = list.alert.symbol;
-            const presets = (Object.keys(PRESET_EMOJI) as PersonListAlertPreset[]).map(p => ({
+            const cur = alert.symbol;
+            const presets = presetsFor(isItemList(list)).map(p => ({
                 id: `ua-sheet-${p}`, label: presetName(p), iconHtml: alertSymbolHtml({ t: 'emoji', v: PRESET_EMOJI[p] }),
                 value: cur?.t === 'emoji' && cur.v === PRESET_EMOJI[p] ? '✓' : undefined,
                 run: () => this.setAlertPreset(listId, p),
@@ -1161,10 +1374,11 @@ export const personListsMethods = uiModule({
     /** The field of another emoji or a short text (the symbol menu's second page). */
     openAlertSymbolField(listId: string, mode: 'emoji' | 'text'): void {
         const st = state;
-        const list = DataManager.getPersonList(listId);
-        if (!st || !list?.alert) return;
-        const cur = list.alert.symbol;
-        const draft = cur && (cur.t === 'text') === (mode === 'text') && !(mode === 'emoji' && list.alert.preset) ? cur.v : '';
+        const list = anyList(listId);
+        const alert = list && alertOf(list);
+        if (!st || !alert) return;
+        const cur = alert.symbol;
+        const draft = cur && (cur.t === 'text') === (mode === 'text') && !(mode === 'emoji' && alert.preset) ? cur.v : '';
         st.menu = { kind: 'symbol', listId, mode, draft, err: null, flag: null };
         this.renderPersonLists();
         this.focusPersonLists('#ua-own-in');
@@ -1172,9 +1386,10 @@ export const personListsMethods = uiModule({
 
     /** A ready-made symbol; its name fills a list's empty name or the name the previous one filled (V5). */
     setAlertPreset(listId: string, preset: PersonListAlertPreset): void {
-        const list = DataManager.getPersonList(listId);
+        const list = anyList(listId);
         if (!list || !PRESET_EMOJI[preset]) return;
-        const prev = list.alert?.preset ? presetName(list.alert.preset) : null;
+        const had = alertOf(list)?.preset;
+        const prev = had ? presetName(had) : null;
         let name: string | undefined;
         if (!list.name.trim() || (prev !== null && list.name === prev)) {
             name = presetName(preset);
@@ -1190,9 +1405,9 @@ export const personListsMethods = uiModule({
 
     applyAlertSymbol(listId: string, patch: { symbol: { t: 'emoji' | 'text'; v: string } | null; preset: PersonListAlertPreset | undefined }, name?: string): void {
         const st = state;
-        const list = DataManager.getPersonList(listId);
+        const list = anyList(listId);
         if (!list || DataManager.listsReadOnly()) return;
-        DataManager.setPersonListAlert(listId, patch, { name, toast: strings.lists.alert.savedToast(name ?? listDisplayName(list)) });
+        changeAlert(listId, patch, { name, toast: strings.lists.alert.savedToast(name ?? listDisplayName(list)) });
         if (st) st.menu = null;
         this.renderPersonLists();
         this.focusPersonLists('[data-key="ua-sym"]');
@@ -1253,11 +1468,11 @@ export const personListsMethods = uiModule({
         const d = st?.noteDraft;
         if (!st || !d) return;
         st.noteDraft = null;
-        const list = DataManager.getPersonList(d.listId);
-        if (!list?.alert || DataManager.listsReadOnly()) return;
+        const list = anyList(d.listId);
+        if (!list || !alertOf(list) || DataManager.listsReadOnly()) return;
         const a = strings.lists.alert;
         const over = graphemeCount(d.text.trim()) > ALERT_NOTE_MAX;
-        DataManager.setPersonListAlert(d.listId, { note: d.text.trim() || undefined }, { toast: over ? a.noteClipped(ALERT_NOTE_MAX) : a.savedToast(listDisplayName(list)) });
+        changeAlert(d.listId, { note: d.text.trim() || undefined }, { toast: over ? a.noteClipped(ALERT_NOTE_MAX) : a.savedToast(listDisplayName(list)) });
         this.renderPersonLists();
         if (keepFocus) this.focusPersonLists('#ua-note');
     },
@@ -1265,10 +1480,12 @@ export const personListsMethods = uiModule({
     /** Edit a person's note in place (a fixed list that highlights). */
     startPersonNoteEdit(listId: string, pid: PersonId): void {
         const st = state;
-        const list = DataManager.getPersonList(listId);
-        if (!st || !list || listIsAuto(list) || !list.alert?.on || DataManager.listsReadOnly()) return;
+        const list = anyList(listId);
+        if (!st || !list || DataManager.listsReadOnly()) return;
+        const row = isItemList(list) ? itemRows(this, list).find(r => r.id === pid) : undefined;
+        if (isItemList(list) ? !row : listIsAuto(list) || !list.alert?.on) return;
         if (st.pnote && st.pnote.pid !== pid) this.commitPersonNote(false);
-        st.pnote = { listId, pid, text: list.personNotes?.find(n => n.person === pid)?.note ?? '' };
+        st.pnote = { listId, pid, text: row ? row.note : list.personNotes?.find(n => n.person === pid)?.note ?? '' };
         this.renderPersonLists();
         const ta = document.querySelector<HTMLTextAreaElement>(`#${OVERLAY_ID} .ua-pnote-ta`);
         if (ta) {
@@ -1284,7 +1501,12 @@ export const personListsMethods = uiModule({
         if (!st || !d) return;
         st.pnote = null;
         const over = graphemeCount(d.text.trim()) > ALERT_PERSON_NOTE_MAX;
-        DataManager.setPersonListNote(d.listId, d.pid, d.text);
+        const own = DataManager.getItemList(d.listId);
+        const row = own && itemRows(this, own).find(r => r.id === d.pid);
+        if (own && row) {
+            // Unchanged: nothing to save (the notes of joined houses stay each with its own).
+            if (d.text.trim() !== row.note) sayItemListRefused(this, own, DataManager.setItemListNote(own.id, row.keys, d.text));
+        } else if (!own) DataManager.setPersonListNote(d.listId, d.pid, d.text);
         if (over) this.showToast(strings.lists.alert.noteClipped(ALERT_PERSON_NOTE_MAX));
         this.renderPersonLists();
         if (keepFocus) this.focusPersonNote(d.pid);
@@ -1315,6 +1537,9 @@ export const personListsMethods = uiModule({
             if (row?.dataset.list) this.selectPersonList(row.dataset.list);
             const person = target.closest<HTMLElement>('.pl-person[tabindex]');
             if (person?.dataset.pid && !target.closest('textarea, input')) this.focusPersonListRow(person.dataset.pid as PersonId);
+            // A house or a file opens by a click on its row (not on the handle or its note).
+            const own = person?.dataset.pid && st.selId && !target.closest('.pl-handle, .ua-pnote, .ua-pnote-edit') ? DataManager.getItemList(st.selId) : undefined;
+            if (own) this.openItemRow(own, person!.dataset.pid!, OVERLAY_ID);
             return;
         }
         const listId = st.selId;
@@ -1327,7 +1552,12 @@ export const personListsMethods = uiModule({
                 this.renderPersonLists();
                 this.focusPersonLists(listId ? `.pl-row[data-list="${CSS.escape(listId)}"]` : null);
                 return;
-            case 'new': personListHooks.newList(this); return;
+            case 'new': personListHooks.newList(this, st.kinds === 'houses' || st.kinds === 'media' ? st.kinds : undefined); return;
+            case 'kinds':
+                st.kinds = (el!.dataset.kinds as KindFilter) ?? 'all';
+                this.renderPersonLists();
+                return;
+            case 'in-materials': if (listId && el!.getAttribute('aria-disabled') !== 'true') openListInMaterials.run?.(this, listId); return;
             // A list the agent is making: its task in the research's queue (spec 190 §4).
             case 'pa-in-queue': if (el!.dataset.task) this.showQueueTask(el!.dataset.task); return;
             case 'order':
@@ -1339,7 +1569,7 @@ export const personListsMethods = uiModule({
             case 'menu-run': {
                 const menu = st.menu;
                 if (menu?.kind !== 'list') return;
-                const list = DataManager.getPersonList(menu.listId);
+                const list = anyList(menu.listId);
                 const item = list ? this.personListMenuRows(list).flatMap(r => [r, ...(r.children ?? [])]).find(r => r.id === el!.dataset.run && !r.children) : undefined;
                 if (item?.disabled) return;
                 st.menu = null;
@@ -1355,7 +1585,7 @@ export const personListsMethods = uiModule({
                 return;
             case 'set-sort':
                 if (el!.getAttribute('aria-disabled') === 'true') return;
-                this.setPersonListSortUi(el!.dataset.sort as PersonListSort);
+                this.setPersonListSortUi(el!.dataset.sort as PersonListSort | ItemListSort);
                 return;
             case 'rename': if (listId) this.startPersonListRename(listId); return;
             case 'open-table': if (listId) personListHooks.openInTable(this, listId); return;
@@ -1394,6 +1624,7 @@ export const personListsMethods = uiModule({
             case 'delete': if (listId) this.deletePersonListUi(listId); return;
             case 'remove': {
                 const pid = target.closest<HTMLElement>('.pl-person')?.dataset.pid as PersonId | undefined;
+                if (listId && pid && DataManager.getItemList(listId)) { this.removeItemRow(listId, pid); return; }
                 if (listId && pid) {
                     // Keep the keyboard in the rows: the next person's ×, else the previous one's.
                     const next = target.closest('.pl-person')?.nextElementSibling ?? target.closest('.pl-person')?.previousElementSibling;
@@ -1414,6 +1645,13 @@ export const personListsMethods = uiModule({
                 if (menu?.kind !== 'person' || !listId || el!.getAttribute('aria-disabled') === 'true') return;
                 st.menu = null;
                 const run = el!.dataset.run;
+                const own = DataManager.getItemList(listId);
+                if (own) {
+                    const what = this.itemRowActions(own, menu.pid).find(a => a.id === run);
+                    this.renderPersonLists();
+                    what?.run();
+                    return;
+                }
                 if (run === 'remove') {
                     DataManager.removePersonsFromList(listId, [menu.pid]);
                     this.renderPersonLists();
@@ -1666,6 +1904,14 @@ export const personListsMethods = uiModule({
             case 'ArrowUp': e.preventDefault(); go(i - 1); return;
             case 'Home': e.preventDefault(); go(0); return;
             case 'End': e.preventDefault(); go(rows.length - 1); return;
+            case 'Enter':
+            case ' ': {
+                const own = DataManager.getItemList(listId);
+                if (!own) return;
+                e.preventDefault();
+                this.openItemRow(own, pid, OVERLAY_ID);
+                return;
+            }
         }
     },
 
@@ -1681,8 +1927,10 @@ export const personListsMethods = uiModule({
         const row = handle.closest<HTMLElement>('.pl-person');
         const box = row?.closest<HTMLElement>('.pl-people');
         const pid = row?.dataset.pid as PersonId | undefined;
-        const list = DataManager.getPersonList(st.selId);
-        if (!row || !box || !pid || !list || listIsAuto(list) || list.sort !== 'manual' || DataManager.listsReadOnly()) return;
+        const list = anyList(st.selId);
+        if (!row || !box || !pid || !list || DataManager.listsReadOnly()) return;
+        // Houses and files are arranged from any order: the first move makes it the manual one.
+        if (!isItemList(list) && (listIsAuto(list) || list.sort !== 'manual')) return;
         e.preventDefault();
         st.menu = null;
         document.querySelector(`#${OVERLAY_ID} .pl-menu`)?.remove();
@@ -1748,10 +1996,13 @@ export const personListsMethods = uiModule({
         if (!d) return;
         drag = null;
         d.cleanup();
-        const list = DataManager.getPersonList(d.listId);
-        const order = list?.personIds ?? [];
+        const own = DataManager.getItemList(d.listId);
+        const list = own ?? DataManager.getPersonList(d.listId);
+        const order = own ? itemRows(this, own).map(r => r.id as PersonId) : list?.personIds ?? [];
         const next = drop && list ? placedOrder(order, d.pid, d.before, d.after) : null;
-        if (next && DataManager.setPersonListOrder(d.listId, next)) this.announcePersonListMove(d.pid, next);
+        if (own) {
+            if (next) this.orderItemRows(own, d.pid, next);
+        } else if (next && DataManager.setPersonListOrder(d.listId, next)) this.announcePersonListMove(d.pid, next);
         renderAfterDrag = false;
         if (state) state.focusPid = d.pid;
         this.renderPersonLists();

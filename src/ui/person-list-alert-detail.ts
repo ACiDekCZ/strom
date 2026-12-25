@@ -121,10 +121,14 @@ export function alertGridHtml(on: PersonListAlert, o: { noteDraft: string | null
         + `</div>`;
 }
 
+/** The ready-made symbols in the order offered: a list of houses has the house first (spec 191 §6). */
+export function presetsFor(houses: boolean): readonly PersonListAlertPreset[] {
+    return houses ? ['house', ...ALERT_PRESETS.filter(p => p !== 'house')] : ALERT_PRESETS;
+}
+
 /** The symbol menu (a .pl-menu by its button): the ready-made symbols, another emoji, a short text, none; or the field of one of them. */
-export function symbolMenuHtml(list: PersonList, m: SymbolMenuState): string {
+export function symbolMenuHtml(alert: PersonListAlert | undefined, m: SymbolMenuState, houses = false): string {
     const a = strings.lists.alert;
-    const alert = list.alert;
     const cur = alert?.symbol ?? null;
     if (m.mode !== 'main') {
         const text = m.mode === 'text';
@@ -137,7 +141,7 @@ export function symbolMenuHtml(list: PersonList, m: SymbolMenuState): string {
             + `<button type="button" class="secondary" data-act="ua-sym-use" data-key="ua-sym-use">${esc(a.use)}</button></div>${err}${flag}</div></div>`;
     }
     const preset = alert?.preset ?? presetOf(cur);
-    const prep = ALERT_PRESETS.map(p => {
+    const prep = presetsFor(houses).map(p => {
         const on = cur?.t === 'emoji' && cur.v === PRESET_EMOJI[p] && preset === p;
         return `<button type="button" class="pl-menu-item" role="menuitemradio" aria-checked="${on}" data-act="ua-preset" data-preset="${p}" data-key="ua-p-${p}">`
             + `${alertSymbolHtml({ t: 'emoji', v: PRESET_EMOJI[p] })}<span class="pl-menu-label">${esc(presetName(p))}</span></button>`;

@@ -8,7 +8,7 @@ import { nPl, plPl } from './helpers.js';
 
 export const plPart9: Pick<StringsType, 'lists'> = {
     lists: {
-        title: 'Listy osób',
+        title: 'Listy',
         search: 'Szukaj w listach',
         byName: 'Według nazwy',
         byChange: 'Według zmiany',

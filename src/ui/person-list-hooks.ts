@@ -19,6 +19,7 @@
  *                list (none when they do not apply).
  */
 
+import type { ItemListKind } from '../list-kinds.js';
 import type { PersonList } from '../types.js';
 import { DataManager } from '../data.js';
 import { listIsAuto } from '../person-lists-data.js';
@@ -45,7 +46,8 @@ export interface ListMenuRow {
 }
 
 export interface PersonListHooks {
-    newList(ui: UIClass): void;
+    /** `kind`: the kind of list chosen at the start (default people). */
+    newList(ui: UIClass, kind?: ItemListKind): void;
     editRule: ((ui: UIClass, listId: string) => void) | null;
     addPerson: ((ui: UIClass, listId: string) => void) | null;
     openInTable(ui: UIClass, listId: string, opts?: { noSource?: boolean }): void;
@@ -55,8 +57,8 @@ export interface PersonListHooks {
 }
 
 export const personListHooks: PersonListHooks = {
-    newList(ui) {
-        ui.showNewPersonList();
+    newList(ui, kind) {
+        ui.showNewPersonList(kind ? { kind } : {});
     },
     editRule(ui, listId) {
         const list = DataManager.getPersonList(listId);

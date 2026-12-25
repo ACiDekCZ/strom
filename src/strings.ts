@@ -14130,7 +14130,7 @@ const stringsEN = {
 
     /** Lists of people (spec 084): named lists, fixed or automatic by a rule. */
     lists: {
-        title: 'Lists of people',
+        title: 'Lists',
         search: 'Search the lists',
         byName: 'By name',
         byChange: 'By change',
@@ -31019,7 +31019,7 @@ const stringsCZ: StringsType = {
     },
 
     lists: {
-        title: 'Seznamy osob',
+        title: 'Seznamy',
         search: 'Hledat v seznamech',
         byName: 'Podle jména',
         byChange: 'Podle změny',
@@ -47653,7 +47653,7 @@ const stringsDE: StringsType = {
     },
 
     lists: {
-        title: 'Personenlisten',
+        title: 'Listen',
         search: 'In Listen suchen',
         byName: 'Nach Name',
         byChange: 'Nach Änderung',

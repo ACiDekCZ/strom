@@ -6,7 +6,7 @@
  */
 
 import { DataManager } from '../data.js';
-import { strings } from '../strings.js';
+import { getCurrentLanguage, strings } from '../strings.js';
 import { itemListAlert, itemListSort, shownFiles, shownHouses, type ItemFile } from '../item-lists.js';
 import type { ItemList } from '../list-kinds.js';
 import { collectHouses, houseIdOf, houseLabel, type TreeHouse } from '../houses.js';
@@ -38,6 +38,8 @@ export interface ItemRow {
     /** The items it stands for (houses joined by hand are one row). */
     keys: string[];
     name: string;
+    /** The name said on its own (a toast, a menu): a house with its town. */
+    title: string;
     /** What stands beside the name: the town of a house, the note of a file. */
     meta: string;
     years: string;
@@ -54,10 +56,13 @@ interface ListedFile extends ItemFile { item: MaterialItem }
 let houses: { key: string; list: TreeHouse[] } | null = null;
 let files: { key: string; list: ListedFile[] } | null = null;
 
-/** A drawing starts: the houses and files are read again when it needs them. */
+let drawn: { key: string; rows: Map<ItemList, ItemRow[]> } | null = null;
+
+/** The files changed without the tree (the research's materials came): they are read again when a list needs them. */
 export function resetItemRows(): void {
     houses = null;
     files = null;
+    drawn = null;
 }
 
 const dataKey = (): string => `${DataManager.getCurrentTreeId() ?? ''}|${DataManager.getRevision()}`;
@@ -104,18 +109,26 @@ export function goneHouse(name: string, key: string): { name: string; meta: stri
     return { name, meta: gone };
 }
 
-/** The rows of a list of houses or files, in its order. */
+/** The rows of a list of houses or files, in its order; worked out once until the tree, the files or the language changes. */
 export function itemRows(ui: UIClass, list: ItemList): ItemRow[] {
+    const key = `${dataKey()}|${getCurrentLanguage()}`;
+    if (drawn?.key !== key) drawn = { key, rows: new Map() };
+    let rows = drawn.rows.get(list);
+    if (!rows) drawn.rows.set(list, rows = rowsOf(ui, list));
+    return rows;
+}
+
+function rowsOf(ui: UIClass, list: ItemList): ItemRow[] {
     if (list.kind === 'media') {
         return shownFiles(list, listedFiles(ui)).map(f => ({
-            id: f.key, keys: [f.key], name: f.name, meta: f.note ?? '', years: f.file.item.date ? materialDate(f.file.item.date) : '',
+            id: f.key, keys: [f.key], name: f.name, title: f.name, meta: f.note ?? '', years: f.file.item.date ? materialDate(f.file.item.date) : '',
             note: f.note ?? '', item: f.file.item, gone: false,
         }));
     }
     return shownHouses(DataManager.getData(), list, [], treeHouses()).map(h => {
         const number = h.house ? houseLabel(h.house.text) : '';
         return {
-            id: h.keys[0]!, keys: h.keys, years: '', note: h.note ?? '', gone: !h.house,
+            id: h.keys[0]!, keys: h.keys, title: h.name, years: '', note: h.note ?? '', gone: !h.house,
             ...(h.house ? { house: h.house, name: h.house.name ? `${number} · ${h.house.name}` : number, meta: h.house.ref.town } : goneHouse(h.name, h.keys[0]!)),
         };
     });
@@ -282,5 +295,5 @@ export const itemListsMethods = uiModule({
 
 /** A list of houses that highlights (a list of files never does). */
 export function itemAlertOn(list: ItemList): boolean {
-    return !!itemListAlert(list);
+    return !!itemListAlert(list)?.on;
 }

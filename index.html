@@ -42637,6 +42637,21 @@
         .pl-person.is-done .pl-pname { color: var(--text-light); text-decoration: line-through; text-decoration-color: var(--text-faint); }
         .pl-menu-icon { flex: none; width: 1em; text-align: center; color: var(--text-light); }
         .pl-menu-key { flex: none; font-size: 11.5px; color: var(--text-faint); }
+        /* Spec 191: houses and files. The kinds over the overview, a file's preview, one no longer in the tree. */
+        .pl-tools--kinds { padding-bottom: 0; }
+        .pl-kinds { display: flex; width: 100%; overflow: hidden; }
+        .pl-kinds .pl-order-opt { flex: 1 1 auto; padding-left: 6px; padding-right: 6px; }
+        .pl-row-count:empty { display: none; }
+        .pl-item { cursor: pointer; }
+        .pl-item.is-gone { cursor: default; }
+        .pl-item .pl-years { min-width: 3.2em; text-align: right; }
+        .pl-item .pl-meta { width: 180px; }
+        .pl-item.is-gone .pl-pname { color: var(--text-light); }
+        .pl-meta.is-gone { color: var(--text-faint); font-style: italic; }
+        .modal .pl-gone-x { flex: none; margin-left: 0; font-size: 12.5px; }
+        .pl-thumb { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 33px; overflow: hidden; border-radius: var(--r-sm); background: var(--surface-2); }
+        .pl-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+        .pl-thumb-t { font-size: 10px; font-weight: 600; color: var(--text-light); }
         .pl-live { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
         .pl-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; padding: 10px 0 14px; font-size: 12.5px; color: var(--text-light); flex: none; }
         .modal .pl-foot .pl-link { margin-left: 0; }
@@ -42675,6 +42690,7 @@
             .modal.modal--lg.pl-modal { width: calc(100vw - 48px); max-width: calc(100vw - 48px); }
             .pl-side { width: 300px; }
             .pl-meta { width: 96px; }
+            .pl-item .pl-meta { width: 130px; }
         }
         /* Touch: 44px targets, ⋯ always shown. */
         @media (pointer: coarse) {
@@ -42704,6 +42720,9 @@
         .pl-modal.pl-narrow .pl-tiles { flex-wrap: wrap; }
         .pl-modal.pl-narrow .pl-tile { flex: 1 1 calc(33.3% - 8px); }
         .pl-modal.pl-narrow .pl-meta { display: none; }
+        .pl-modal.pl-narrow .pl-item .pl-years { min-width: 0; }
+        .pl-modal.pl-narrow .pl-item .pl-years:empty { display: none; }
+        .pl-modal.pl-narrow .pl-meta.is-gone { display: block; flex: 0 1 auto; width: auto; }
         .pl-modal.pl-narrow .pl-title--list { font-family: inherit; font-size: 16px; }
         .pl-modal.pl-narrow .pl-name-row + .pl-rule, .pl-modal.pl-narrow .pl-name-err + .pl-rule { margin-top: 8px; }
         .pl-modal.pl-narrow .pl-detail > .pl-rule:first-child, .pl-modal.pl-narrow .pl-detail > .pl-note:first-child { margin-top: 0; }
@@ -42743,6 +42762,9 @@
         .pln-field { display: flex; flex-direction: column; gap: 4px; }
         .modal label.pln-label, .pln-legend { margin: 0; font-size: 12.5px; font-weight: 600; color: var(--text-light); }
         .pln-legend { margin-top: 4px; }
+        .pln-kind > .pln-legend { margin-top: 0; }
+        .pln-kind-seg { display: inline-flex; align-self: flex-start; max-width: 100%; overflow: hidden; }
+        .pln-kind-hint { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--text-light); }
         /* .modal input/select (0,3,1) set a full width and their own padding: the fields here say it at that weight. */
         .modal.pln-modal input.pln-name { box-sizing: border-box; width: 100%; height: 36px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); color: var(--text); font: inherit; font-size: 14px; }
         .modal.pln-modal input.pln-name.is-taken { border: 2px solid var(--warning-text); padding: 0 9px; }

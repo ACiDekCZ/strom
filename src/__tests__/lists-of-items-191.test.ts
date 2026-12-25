@@ -420,6 +420,7 @@ describe('changes of a list (DataManager)', () => {
             () => DataManager.setItemListAlert('pl-domy', null),
             () => DataManager.duplicateItemList('pl-domy'),
             () => DataManager.deleteItemList('pl-domy'),
+            () => DataManager.changeItemListAlert('pl-domy', { on: true, preset: 'house', symbol: { t: 'emoji', v: '🏠' }, note: 'N' }, { name: 'Jiný' }),
             () => DataManager.createItemList({ kind: 'media', name: 'Svatby' }),
         ];
         for (const step of steps) {
@@ -432,6 +433,19 @@ describe('changes of a list (DataManager)', () => {
         for (const same of [() => DataManager.renameItemList('pl-domy', 'K návštěvě'), () => DataManager.sortItemList('pl-domy', 'date'),
             () => DataManager.addToItemList('pl-domy', [{ house: 'koprivna|4', name: 'x' }]), () => DataManager.removeFromItemList('pl-domy', ['x|1'])]) same();
         expect(domy().updated).toBe(updated);
+    });
+
+    it('the highlight: of houses only, a taken name refuses it, a part of it goes on its own', () => {
+        const name = DataManager.getItemLists('media')[0]!.name;
+        expect(DataManager.changeItemListAlert('pl-domy', { on: true }, { name }).ok).toBe(false);
+        DataManager.changeItemListAlert('pl-domy', { on: true, preset: 'house', symbol: { t: 'emoji', v: '🏠' }, note: 'N' });
+        expect(domy().alert).toMatchObject({ on: true, preset: 'house', note: 'N' });
+        DataManager.changeItemListAlert('pl-domy', { note: undefined });
+        expect(domy().alert).toMatchObject({ on: true, preset: 'house' });
+        expect(domy().alert).not.toHaveProperty('note');
+        const media = DataManager.getItemLists('media')[0]!;
+        DataManager.changeItemListAlert(media.id, { on: true });
+        expect(DataManager.getItemList(media.id)!.alert).toEqual(media.alert);
     });
 
     it('the order dragged leaves an item not shown in its place, and is the manual one from then on', async () => {

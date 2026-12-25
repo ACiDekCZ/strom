@@ -49,7 +49,7 @@ test.describe('Lists of people: a computer', () => {
         await family(page);
         await openFromMenu(page);
         const d = dialog(page);
-        await expect(d.locator('.pl-title')).toHaveText('Lists of people');
+        await expect(d.locator('.pl-title')).toHaveText('Lists');
         await expect(d.locator('.pl-new')).toBeVisible();
         // By name: the ready-made list is there too (not stored, nothing added since 3.30 here).
         await expect(rowNames(page)).toHaveText(['Added in the last 30 days', 'Ancestors – Quillon', 'Letters to write']);
@@ -458,7 +458,7 @@ test.describe('Lists of people: a phone', () => {
         await d.locator('.pl-row', { hasText: 'Ancestors – Quillon' }).tap();
         await d.locator('.pl-back').tap();
         await expect(d.locator('.pl-side')).toBeVisible();
-        await expect(d.locator('.pl-title')).toHaveText('Lists of people');
+        await expect(d.locator('.pl-title')).toHaveText('Lists');
         await d.locator('.pl-close').tap();
         await expect(dialog(page)).toHaveCount(0);
     });

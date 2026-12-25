@@ -379,7 +379,7 @@ function alertBlockHtml(d: BriefDraft): string {
     const head = `<div class="pln-keep">${sw}<div class="pln-keep-text"><span class="pln-keep-t" id="pa-ua-title">${esc(a.title)}</span>`
         + `<span class="pln-keep-s" id="pa-ua-sum">${esc(on ? alertWhereText(d.alert) : a.offHint)}</span></div></div>`;
     if (!on) return `<section class="ua-sec">${head}</section>`;
-    const menu = d.sym ? symbolMenuHtml({ alert: d.alert } as PersonList, d.sym) : '';
+    const menu = d.sym ? symbolMenuHtml(d.alert, d.sym) : '';
     return `<section class="ua-sec pa-ua">${head}${alertGridHtml(d.alert, { noteDraft: null, symOpen: !!d.sym, ids: 'pa-ua' })}${menu}</section>`;
 }
 

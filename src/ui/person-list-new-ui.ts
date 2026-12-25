@@ -38,6 +38,7 @@
 
 import { DataManager } from '../data.js';
 import { strings, getCurrentLanguage } from '../strings.js';
+import type { ItemListKind } from '../list-kinds.js';
 import type { ListTemplate, PersonId, PersonList, PersonListOrigin, PersonListRule, RuleGroup, RuleNode } from '../types.js';
 import { listIsAuto, rulePersonIds } from '../person-lists.js';
 import { customLabel, customPersonIds, customToRule, makeListTemplate, ruleNeeds, ruleToCustom } from '../person-list-rules.js';
@@ -88,6 +89,7 @@ export type NewListSource = 'new' | 'table' | 'unions' | 'search' | 'rod' | 'lin
  *  - `pinOut`: the pinned rows outside the filter (names), said in amber (§6b).
  *  - `listId`: Edit rule… of this list (the choice without name and Empty).
  *  - `custom`: open the builder with this custom rule (new or edit).
+ *  - `kind`: the kind chosen at the start (spec 191 §5; default people).
  *  - `openLists`: open Lists of people on the new list afterwards (default true).
  *  - `onSaved`: called with the list made or changed.
  */
@@ -102,6 +104,7 @@ export interface NewPersonListOptions {
     custom?: RuleGroup;
     /** Edit rule…: open with a new condition's place under the rule and the catalog open (§9 "Add condition…"). */
     startWith?: 'addCondition';
+    kind?: ItemListKind;
     openLists?: boolean;
     onSaved?: (list: PersonList) => void;
 }
@@ -111,7 +114,16 @@ type Opt = 'empty' | 'rods' | 'ancestors' | 'descendants' | 'line' | 'added' | '
 /** The tiles a custom rule can go back to ("Custom rule ▾"). */
 const SIMPLE_OPTS: readonly Opt[] = ['empty', 'rods', 'ancestors', 'descendants', 'line', 'added'];
 
+/** What the new list is of (spec 191 §5). */
+type NewKind = 'people' | ItemListKind;
+const NEW_KINDS: readonly NewKind[] = ['people', 'houses', 'media'];
+
 interface NewListState {
+    kind: NewKind;
+    /** The kind can be chosen: a new list from nothing, not one of given people or a rule. */
+    kinds: boolean;
+    /** The tile chosen among the people's ones while the kind is houses or files. */
+    parked: Opt | null;
     mode: 'new' | 'save' | 'edit';
     source: NewListSource;
     overlayId: string;
@@ -233,6 +245,7 @@ function ruleCount(st: NewListState, rule: PersonListRule): number {
 /** The name an option suggests (what the name field shows until it is typed over). */
 function defaultName(st: NewListState): string {
     const t = strings.lists;
+    if (st.kind !== 'people') return '';
     if (st.mode === 'save') {
         const r = st.saveRule;
         if (r?.kind === 'rods') return t.rule.rod(rodLabel(r.rodIds[0]) || '?');
@@ -363,6 +376,7 @@ export const personListNewMethods = uiModule({
         const lines = offeredResearchLines(null);
         const active = document.activeElement;
         const st: NewListState = {
+            kind: mode === 'new' && opts.kind ? opts.kind : 'people', kinds: mode === 'new' && !opts.personIds && !opts.rule && !opts.custom, parked: null,
             mode, source, overlayId: mode === 'save' ? SAVE_ID : NEW_ID,
             listId: editList?.id ?? null,
             opt: 'empty', rodId: firstRod, personId: personOf(focus) ? focus : null, gens: 0,
@@ -520,19 +534,25 @@ export const personListNewMethods = uiModule({
         const scroll = modal.querySelector<HTMLElement>('.pln-body')?.scrollTop ?? 0;
 
         const title = st.mode === 'edit' ? t.new.editTitle
-            : st.mode === 'new' ? t.new.title
+            : st.mode === 'new' ? (st.kind === 'people' ? t.new.title : t.items.newTitle[st.kind])
                 : st.source === 'rod' ? t.save.rodTitle : st.source === 'line' ? t.save.lineTitle
                     : st.source === 'search' ? t.save.searchTitle : t.save.title;
         let body = '';
+        if (st.kinds) {
+            body += `<div class="pln-field pln-kind"><div class="pln-legend" id="pln-kind-l">${esc(t.items.kindLabel)}</div>`
+                + `<div class="sel-seg pln-kind-seg" role="radiogroup" aria-labelledby="pln-kind-l">${NEW_KINDS.map(k =>
+                    `<button type="button" class="sel-opt pl-order-opt" data-sel-form="seg" role="radio" aria-checked="${k === st.kind}" tabindex="${k === st.kind ? 0 : -1}" data-act="kind" data-kind="${k}" data-key="kind-${k}">${esc(t.items.kinds[k])}</button>`).join('')}</div></div>`;
+        }
         if (st.mode !== 'edit') {
             body += `<div class="pln-field"><label class="pln-label" for="pln-name">${esc(t.new.name)}</label>`
                 + `<input type="text" id="pln-name" class="pln-name" data-key="name" maxlength="120" autocomplete="off" spellcheck="false" value="${esc(st.name)}"${st.opt === 'agent' ? ` placeholder="${esc(t.agent.namePh)}"` : ''} aria-describedby="pln-name-err">`
                 + `<p class="pln-err" id="pln-name-err" hidden></p></div>`;
         }
-        if (st.mode === 'save') body += this.newPersonListSaveHtml();
+        if (st.kind !== 'people') body += `<p class="pln-kind-hint">${esc(t.items.empty[st.kind])}</p>`;
+        else if (st.mode === 'save') body += this.newPersonListSaveHtml();
         else body += this.newPersonListOptionsHtml();
         // A list from the agent (spec 190 §2) has no "Keep up to date": the agent keeps a fixed list.
-        if ((canKeep(st) || st.mode !== 'save') && st.opt !== 'agent') body += this.newPersonListKeepHtml();
+        if ((canKeep(st) || st.mode !== 'save') && st.opt !== 'agent' && st.kind === 'people') body += this.newPersonListKeepHtml();
 
         const primary = st.mode === 'new' ? t.create : strings.buttons.save;
         const rule = st.opt === 'custom' && st.mode !== 'save';
@@ -1040,6 +1060,7 @@ export const personListNewMethods = uiModule({
         if (act === 'cancel') { this.requestCloseNewPersonList(); return; }
         if (act === 'show-tree') { this.showNewPersonListInTree(); return; }
         if (act === 'create') { this.saveNewPersonList(); return; }
+        if (act === 'kind') { this.setNewPersonListKind(el!.dataset.kind as NewKind); return; }
         if (act === 'keep') {
             if (el!.getAttribute('aria-disabled') === 'true') return;
             st.dynamic = !st.dynamic;
@@ -1139,6 +1160,13 @@ export const personListNewMethods = uiModule({
                 return;
             }
         }
+        if (el.dataset.act === 'kind') {
+            const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+            if (!step) return;
+            e.preventDefault();
+            this.setNewPersonListKind(NEW_KINDS[(NEW_KINDS.indexOf(st.kind) + step + NEW_KINDS.length) % NEW_KINDS.length]!);
+            return;
+        }
         if (this.ruleBuilderKey(e)) return;
         if (e.key !== 'Enter') return;
         // Ctrl+Enter (⌘Enter) in the brief: Create list, as in a task for the agent.
@@ -1155,6 +1183,19 @@ export const personListNewMethods = uiModule({
             const create = document.querySelector<HTMLButtonElement>(`#${st.overlayId} [data-act="create"]`);
             if (create && !create.disabled) this.saveNewPersonList();
         }
+    },
+
+    /** People, houses or files: houses and files have a name only; back at people the tile chosen before returns. */
+    setNewPersonListKind(kind: NewKind): void {
+        const st = state;
+        if (!st || !st.kinds || kind === st.kind || (st.opt === 'agent' && this.newListAgentSending())) return;
+        this.closeRuleMenu();
+        if (st.kind === 'people') { st.parked = st.opt; st.opt = 'empty'; }
+        st.kind = kind;
+        if (kind === 'people' && st.parked) { st.opt = st.parked; st.parked = null; }
+        if (!st.nameTouched) st.name = defaultName(st);
+        this.renderNewPersonList();
+        document.querySelector<HTMLElement>(`#${st.overlayId} [data-key="kind-${kind}"]`)?.focus({ preventScroll: true });
     },
 
     setNewPersonListOpt(opt: Opt): void {
@@ -1326,6 +1367,15 @@ export const personListNewMethods = uiModule({
     saveNewPersonList(): void {
         const st = state;
         if (!st || DataManager.listsReadOnly()) return;
+        if (st.kind !== 'people') {
+            const name = DataManager.suggestPersonListName(st.name.trim());
+            if (!name) return;
+            const result = DataManager.createItemList({ kind: st.kind, name });
+            if (!result.ok) return;
+            this.closeNewPersonList(false);
+            this.showPersonLists({ listId: result.list.id });
+            return;
+        }
         // A list from the agent (spec 190 §2, §4): the task goes to the research; the dialog closes with its answer.
         if (st.opt === 'agent' && st.mode === 'new') {
             const name = st.name.trim();

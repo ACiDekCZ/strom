@@ -62,7 +62,7 @@ test.describe('Add to list: a computer', () => {
         await menu.locator('[data-menu="add-to-list"]').click();
         const sub = page.locator('.context-submenu');
         await expect(sub).toBeVisible();
-        await expect(sub.locator('.menu-section-header')).toHaveText('Lists of people');
+        await expect(sub.locator('.menu-section-header')).toHaveText('Lists');
         // The automatic list is not offered; the note says why.
         await expect(sub.locator('[data-action^="list-toggle:"]')).toHaveCount(1);
         await expect(sub.locator('[data-action^="list-toggle:"] .menu-item-label')).toHaveText('Letters to write');
@@ -130,7 +130,7 @@ test.describe('Add to list: a computer', () => {
         await row(page, 'p:w').locator('.tv-name').click({ button: 'right' });
         await expect(tvItem(page, 'Add to list')).toBeVisible();
         await tvItem(page, 'Add to list').click();
-        await expect(page.locator('.tv-menu .tv-menu-heading')).toHaveText('Lists of people');
+        await expect(page.locator('.tv-menu .tv-menu-heading')).toHaveText('Lists');
         await expect(page.locator('.tv-menu .tv-menu-foot')).toHaveText('Automatic lists fill themselves from their rule.');
         await tvItem(page, 'Letters to write').click();
         await expect(page.locator('.undo-toast', { hasText: 'Wendrel Varnholm added to “Letters to write”.' })).toBeVisible();

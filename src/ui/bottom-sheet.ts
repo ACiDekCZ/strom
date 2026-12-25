@@ -507,7 +507,8 @@ export const bottomSheetMethods = uiModule({
         const reminder = lastExport === undefined ? undefined
             : { id: 'sheet-export-reminder', text: this.exportReminderText(lastExport), link: s.snapshots.exportAll, run: () => this.researchActionExportAll() };
         // Lists of people (spec 084 §2, 15a): after Sources, an exported page reads them too.
-        const listsRow: MenuRow = { label: s.lists.title, id: 'sheet-lists', run: () => this.showPersonLists() };
+        // The row keeps its name of today; only the window it opens is called Lists (spec 191 §5).
+        const listsRow: MenuRow = { label: s.selection.secLists, id: 'sheet-lists', run: () => this.showPersonLists() };
         // "For the family ›": the book and the family pages (an exported page has them too), the poster, the fly-through.
         // Materials on a phone: the desktop has them in the same block beside "For the family ›";
         // the phone's first level stays without scrolling, so they head this page instead.

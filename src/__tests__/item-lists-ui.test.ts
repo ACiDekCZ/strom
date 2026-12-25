@@ -13,7 +13,7 @@ const st: ItemDetailState = {
     ro: false, narrow: false, nameRow: acts => `<h3>x</h3>${acts}`, menuOpen: false, sortOpen: false, symOpen: false, uaOpen: false,
     noteDraft: null, menuRow: null, noteEdit: null, focusRow: null,
 };
-const row = (over: Partial<ItemRow> = {}): ItemRow => ({ id: 'a|1', keys: ['a|1'], name: 'čp. 1', meta: 'Bělokamen', years: '', note: '', gone: false, ...over });
+const row = (over: Partial<ItemRow> = {}): ItemRow => ({ id: 'a|1', keys: ['a|1'], name: 'čp. 1', title: 'Bělokamen čp. 1', meta: 'Bělokamen', years: '', note: '', gone: false, ...over });
 const alert = { on: true, symbol: { t: 'emoji', v: '⭐' }, preset: 'story', where: { card: true, table: false }, gift: false };
 
 describe('the detail of a list of houses or files (191)', () => {

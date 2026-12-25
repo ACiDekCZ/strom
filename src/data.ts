@@ -113,7 +113,7 @@ import { sanitizeTableViews } from './table-views-data.js';
 import { sanitizeDeletedMarks, withDeletedMark } from './ged-lists.js';
 import { isItemList, type ItemList, type ItemListKind } from './list-kinds.js';
 import {
-    ITEM_SORTS, itemListOver, listItems, listsWithHousesMoved, refreshedFiles, refreshedHouses, withItemNote, withItemsAdded, withItemsOrdered,
+    ITEM_SORTS, itemListAlert, itemListOver, listItems, listsWithHousesMoved, refreshedFiles, refreshedHouses, withItemNote, withItemsAdded, withItemsOrdered,
     withItemsRemoved, withListItems, type ItemFile, type ListItem,
 } from './item-lists.js';
 import {
@@ -3302,6 +3302,25 @@ class DataManagerClass {
         });
     }
 
+    /**
+     * The highlight of a list of houses changed in part, as setPersonListAlert: one undo step with a toast; `name`
+     * renames the list with it. One never set starts from the defaults (on, no symbol).
+     */
+    changeItemListAlert(id: string, patch: Partial<PersonListAlert>, opts: { name?: string; toast?: string } = {}): ItemListResult {
+        const name = opts.name?.trim();
+        if (name && this.isPersonListNameTaken(name, id)) return { ok: false, why: 'name' };
+        return this.changeItemList(id, l => {
+            if (l.kind !== 'houses') return l;
+            const base: PersonListAlert = itemListAlert(l) ?? { on: true, symbol: null, where: { card: true, table: false }, gift: false };
+            const alert = sanitizePersonListAlert({ ...base, ...patch });
+            if (!alert) return l;
+            if (patch.preset === undefined && 'preset' in patch) delete alert.preset;
+            if (patch.note === undefined && 'note' in patch) delete alert.note;
+            const same = JSON.stringify(alert) === JSON.stringify(l.alert) && (!name || name === l.name);
+            return same ? l : { ...l, alert, ...(name ? { name } : {}) };
+        }, opts.toast ? () => opts.toast! : undefined);
+    }
+
     duplicateItemList(id: string): ItemListResult {
         if (this.listsReadOnly()) return { ok: false, why: 'locked' };
         const list = this.getItemList(id);
@@ -3316,7 +3335,7 @@ class DataManagerClass {
         if (this.listsReadOnly()) return false;
         const list = this.getItemList(id);
         if (!list) return false;
-        this.dropStoredList(list, list.name, { text: strings.lists.toast.deleted(list.name) });
+        this.dropStoredList(list, list.name, { text: `${strings.lists.toast.deleted(list.name)} ${strings.lists.items.deleteKeeps[list.kind]}` });
         if (this.currentTreeId) AuditLogManager.log(this.currentTreeId, 'personList.delete', strings.lists.undo.delete(list.name));
         return true;
     }
