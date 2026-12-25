@@ -1380,7 +1380,18 @@ w aplikacji, a co tylko w badaniu, mówi [R6.5](R6-awaiting-action.md#R6.5).
   stoi w jednym przygaszonym wierszu pod jej nagłówkiem, a „całe badanie” tylko raz. Pytanie o miejsce mówi, kogo
   i których lat dotyczy ([R4.5](R4-places.md#R4.5)). Sekcja kończy się odnośnikami **Zadania dla agenta**
   ([S4.4.19](#S4.4.19)).
+- **Aplikacja nowsza niż 3.41.0 (badanie nowsze niż 1.46.0), badanie z dwiema i więcej liniami:** praca na liniach jest
+  pierwsza, a praca poza liniami stoi z boku:
+  - wiersz i szczegóły mówią, do której linii zadanie należy lub której pomaga, przy pozostałych gałąź;
+  - nagłówek sekcji i fazy liczy pracę na liniach i osobno **+ N poza liniami**. Liczby w menu i przy chipach to tylko
+    praca na liniach;
+  - praca poza liniami jest na końcu swojej grupy zwinięta pod **Poza liniami (N)**. W kolejności według czasu, przy
+    wyszukiwaniu i przy zawężeniu do jednej osoby pozycje stoją na swoim miejscu. Grupy tylko z pracą poza liniami są
+    za pozostałymi;
+  - mały panel nie pokazuje pozycji poza liniami, ma do nich odnośnik;
+  - **Pokaż gałąź ›** w szczegółach (tylko na komputerze) otwiera **Linie** i na 10 sekund podświetla gałąź.
 
+<!-- zdroj: app:78bdac63 strings.ts waitingOffLineFold, waitingOffLineMore, waitingShowBranch, src/ui/research-overview-ui.ts · research:94e3711c feature waiting.offLine -->
 <!-- zdroj: app:4d689f7c src/ui/research-overview-ui.ts (taskNo v meta řádku detailu, waitingDoneGoneEl na vrcholu oddílu, waitingDoneLineEl jen sent v detailu; clearWaitingDone při zavření), src/waiting-done.ts (WAITING_DONE_MAX 20, jedna poznámka na položku, forgetWaitingDone), src/ui/research-waiting-write-ui.ts noteWaitingDone (answered, retried, images při woken, sent) · strings.ts live.waitingTask.taskNo, doneList, done.* · e2e/waiting-done-line.spec.ts -->
 <!-- zdroj: app:7cbdb386 src/person-page.ts waitingOpen (i bez sledování, researchBridgeUp), src/ui/person-page-ui.ts (openWaitingScope person) -->
 <!-- zdroj: 3.38.0 (1209): app:5fd52189 src/ui/research-ui.ts showPersonWaitingItems (live, jinak overviewDrawsResearch: viewing nebo researchBridgeUp; jinak showPersonWaiting) · src/ui/research-overview-ui.ts openWaitingScope (sledovaný, jinak overviewViewing; neotevřený → openResearchOverview; group: i phase: pryč), sectionPartOpen fáze při scope person · src/research-waiting.ts waitingGroupOpenByDefault(person) · src/ui/research-offline-ui.ts answerGrowingBranch, changeBranchMode, showBranchTasks přes researchSession · app:74110722 src/research-device.ts noteResearchWaiting (personIds), src/ui/overview-window-view.ts setWindowWaitingFocus (extras.waitingFocus) · strings.ts live.waitingPhaseTodo, waitingPhaseSent · e2e/card-waiting-answer.spec.ts · CHANGELOG.cs.md 3.38.0 · dirigent:prace/1209-app-drobnosti-338, 338b -->
@@ -1881,7 +1892,11 @@ naraz pracować nad drzewem, przebieg całej kolejki i przebiegi linii razem
 - **Obsługa:** aplikacja: **Badanie → Więcej → Badanie dla tego drzewa… → Najwyżej agentów naraz**. Terminal:
   `strom config set run.parallel <n>`.
 - **Obowiązuje od:** aplikacja 3.31.0 (badanie 1.36.0)
+- **Aplikacja nowsza niż 3.41.0 (badanie nowsze niż 1.46.0):** zwiększenie oferuje przycisk **Zwiększ do N** ze zdaniem
+  „Teraz obowiązuje N. Zwiększenie potwierdza terminal badania.” Otwiera terminal, w którym człowiek je potwierdza
+  ([R7.10.1](R7-when-the-agent-works.md#R7.10.1)). Ani telefon, ani agent liczby nie zwiększy.
 
+<!-- zdroj: app:78bdac63 strings.ts runsMaxRaiseTo, runsMaxNow · research:94e3711c run.limitLink -->
 <!-- zdroj: app:4de0835a src/ui/research-tree-settings-ui.ts renderResearchRunsRow (pod dl.research-tree-agent; bez run.limit, v archivu a bez agenta se nekreslí; RUN_LIMIT_MIN 1, cap z výzkumu), setResearchRunsMax (POST settings/runs, 403 runs.raise → runsMaxRaise + příkaz) · src/research-runs.ts atRunLimit · strings.ts research.runsMax, runsMaxHint, runsMaxRaise, live.runsLimitReached, runsSettingsLink · research:src/core/live.ts runsLimitWrite, src/core/liveruns.ts runLimits (cap 10) · app:docs/ZADANI_DEV_beh-po-liniich.md §5 · dirigent:spec/126 K2.3 -->
 
 <a id="S4.4.13"></a>
@@ -2073,7 +2088,20 @@ bez terminala ([R12.11](R12-where-the-agent-works.md#R12.11)).
   **Dokładność**, **Tylko dla tego drzewa**. Terminal: `strom agents use <agent> --model … --effort … [--for-tree]`
   ([R12.11](R12-where-the-agent-works.md#R12.11)).
 - **Obowiązuje od:** aplikacja 3.38.0 (badanie 1.43.0)
+- **Aplikacja nowsza niż 3.41.0 (badanie nowsze niż 1.46.0):** grupa **Drugi czytający skany** włącza drugi, niezależny
+  odczyt skanów przez innego agenta lub model ([R8.3](R8-reading-scans.md#R8.3)):
+  - **Wyłączone** (domyślnie), **Przy niepewności** (drugi raz tylko skany, których pierwszy odczyt jest niepewny lub
+    nie pasuje do drzewa) i **Zawsze** (każdy skan, z którego zapisuje się dane; zużywa najwięcej). Do tego agent,
+    model i dokładność, **Przy zadaniach weryfikacji zawsze** (tylko przy **Przy niepewności**) i **Tylko dla tego
+    drzewa**;
+  - zapisuje się od razu; pierwsze włączenie czeka na wybór agenta. Czytający, który teraz nie może czytać, zostaje
+    wybrany z podanym powodem, a badanie na razie trwa bez dodatkowej kontroli;
+  - włączyć lub zmienić go można tylko na komputerze z badaniem, nie na urządzeniu. W Archiwum Strom i przy badaniu bez
+    agenta grupy nie ma;
+  - kto czytał skan i czy odczyty są zgodne, stoi przy źródle pod transkrypcją („Czytał …, niezależnie … · Odczyty są
+    zgodne.”). Do eksportów to nie trafia.
 
+<!-- zdroj: app:78bdac63 src/ui/second-reader-view.ts, src/second-reader-text.ts, strings.ts secondGroup, secondOff, secondSmart, secondAlways, secondVerify, secondWait, secondHeld, secondRaise, whoBoth, whoAgree · research:94e3711c feature druhého čtenáře -->
 <!-- zdroj: app:e49ea768, 795d1b55, 212fdb4d src/ui/research-tree-settings-ui.ts renderResearchAgentRows (agentSelect jen se 2+ agenty, model a effort výběry, bez effort řádku, scope přepínač; zařízení: text + agentOnPc), pickResearchAgentDefault, setResearchAgentDefault (POST settings/agent, zamčeno, agentSaved, odmítnutí zpět s důvodem, busy → dirRetry), src/ui/agent-default-view.ts · strings.ts install.agentRowLabel, read.colModel, read.colThorough, read.thorough, read.bySettings, research.agentForTree, agentScopeAll, agentScopeTree, agentWhyMissing, agentWhyCli, agentWhyOther, agentDefaultDown, agentSaved, agentOnPc · research:198013dc src/core/live.ts POST <token>/settings/agent {agent, model?, effort?, for: all|tree} (jen aplikace v prohlížeči na tomto počítači; zařízení 403), /status work.choices · dirigent:spec/181 -->
 
 <a id="S4.4.18"></a>

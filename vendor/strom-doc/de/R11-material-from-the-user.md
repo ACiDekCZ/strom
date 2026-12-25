@@ -397,14 +397,15 @@ derselbe Befehl wie im Terminal, mit denselben Grenzen.
 | `POST /material/assign` | Personen von Dateien | `strom input assign` |
 | `POST /material/hide` | ausblenden und wieder zeigen (bei einer entfernten Datei des Stammbaums mit Stellen) | `strom input hide`, `unskip` |
 | `POST /material/edit` | Titel, Art und Datum, 1–500 Dateien | `strom input edit` |
+| `POST /material/save` | Titel, Art, Datum und Personen vieler Dateien in einem Schreibvorgang, 1–500 Dateien (Forschung neuer als 1.46.0) | `strom input save` |
 | `POST /material/sort` | Sortieren von 1–50 Dateien; Fortschritt `GET /material/sort/<id>`, Abbrechen `…/cancel` | `strom material sort` |
 | `POST /material/sort` (51–1 500) | ein Lauf in Stapeln ([R11.5.5](#R11.5.5)); Fortschritt `GET /material/sort/<run-…>`, Abbrechen `…/<run-…>/cancel` | |
 | `POST /material/sort/<id>/decided` | was ein Mensch über die Vorschläge eines fertigen Sortierens oder Laufs entschieden hat: `accepted`, `refused`, `open` (zurückgenommen); nur aus der App Strom | |
 | `POST /material/delete` | 1–500 Dateien endgültig löschen: zuerst `dryRun` (Liste und Bestätigung), dann mit der Bestätigung | `strom input delete` |
 
 - Die Forschung meldet, was sie kann, in `/status.features`: `media.app`, `material.links`, `material.edit`,
-  `material.uses` und `material.sort` (nur wo ein Agent ist). Ohne sie verhält sich die App wie mit einer älteren
-  Forschung.
+  `material.save`, `material.uses` und `material.sort` (nur wo ein Agent ist). Ohne sie verhält sich die App wie mit
+  einer älteren Forschung.
 - **Ab Forschung 1.35.0:** auch `material.sourceOf`, `material.left`, `material.sameAs`, `material.sortRun` und
   `material.delete`. Das Löschen lehnt eine geänderte Liste ab (`material.delete-changed` mit der neuen Liste), eine
   fehlende oder alte Bestätigung (`material.body`) und ein Schreiben, das nicht aus der App kam.

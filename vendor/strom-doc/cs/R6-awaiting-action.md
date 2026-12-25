@@ -33,6 +33,18 @@ Seznam se pokaždé spočítá z výzkumu, nic se do něj nezapisuje.
   - co se mezitím odvolalo, v aplikaci vrátilo nebo už rozhodlo, v seznamu není. Archiv Stromu položku nemá;
   - terminál: **Co čeká** → položka, nebo `strom sync deleted`, `--take <klíč>`, `--keep`, `--undo`. Rozhoduje člověk,
     nikdy agent.
+- **Výzkum novější než 1.46.0 (aplikace novější než 3.41.0):** chybí-li v odeslaném souboru víc než 10 osob a zároveň
+  víc než desetina osob výzkumu, čeká jedna položka **V odeslaném souboru chybí N z M osob** (v terminálu „V souboru
+  chybí N osob z M“) místo otázky na každou osobu:
+  - obvykle jde o neúplnou kopii, ne o mazání. Do rozhodnutí se z výzkumu nic neodebere;
+  - **Nechat všechny** ponechá všechny osoby a výzkum se na ně znovu nezeptá. **Projít jednotlivě** položí otázku na
+    každou z nich. Odebrat všechny najednou nejde. **Zpět** odpověď vrátí, dokud se o žádné z těch otázek nerozhodlo;
+  - další odeslání položku nahradí svou; jsou-li osoby v souboru zpátky, položka zmizí sama;
+  - menší úbytek i odeslání ze starší aplikace se ptá po osobách jako dřív. Položku má i Archiv Stromu;
+  - terminál: **Co čeká** → položka, nebo `strom sync missing`, `--keep`, `--each`, `--undo`. Rozhoduje člověk, nikdy
+    agent.
+
+<!-- zdroj: research:94e3711c src/core/missing.ts (MISSING_LIMIT 10, zároveň > 1/10), src/core/sync.ts people.missing, src/core/waiting.ts missingAskedItems, src/commands/sync.ts sync missing, src/cli/menu-waiting.ts decideMissing · app:78bdac63 src/ui/waiting-missing-ui.ts, strings.ts missingAsk -->
 
 <a id="R6.1.1"></a>
 ### R6.1.1 Počet a co je jen v terminálu
@@ -89,9 +101,12 @@ určuje oddíl, skupinu a možné akce: **snímky**, **ověřit web**, **svolen�
 - **Ovládání:** terminál: `strom task wait T… --images B…:<od>-<do>`, potom `strom media add --inbox`; v **Co čeká**
   **Otevřít složku (uloženo M/N)**. Aplikace: **Otevřít složku** (od aplikace 3.23.0; dřív **Složka**).
 - **Seznam v terminálu** (výzkum novější než 1.46.0): `strom task manual` vypíše úkoly, které čekají na soubory uložené
-  ručně do složky: co udělat, odkaz, knihu, čísla snímků, složku, název souboru a stav (co ve složce leží, co chybí,
-  co už výzkum má). `--short` dá jeden řádek na úkol: číslo, web, chybějící snímky a co udělat. S čísly úkolů
+  ručně do složky: co udělat, odkaz, knihu, čísla snímků, složku, název souboru a stav (co ve složce leží, co chybí, co
+  už výzkum má). `--short` dá jeden řádek na úkol: číslo, web, chybějící snímky a co udělat. S čísly úkolů
   (`strom task manual T0001`) přidá proč, kde, cíl a poznámky. Úkoly s webem, ale bez složky jen spočítá. Jen čte.
+  S `--all` přidá i ostatní čekající úkoly podle toho, na co čekají (web bez složky, dopis nebo e-mail, rodina, jiné):
+  co zjistit, odkaz, osoby a knihy, co je známo a jak se zapíše odpověď. Úkol, který udělá jen člověk, je označen;
+  odeslané žádosti, weby k ověření a svolení archivů jen spočítá.
 - Archivy jen přes prohlížeč, snímky z aplikace a co udělá člověk: [R9.6](R9-archives.md#R9.6), [R9.9](R9-archives.md#R9.9).
 - **Od aplikace 3.30.0:** otevřená položka v aplikaci začíná blokem **Dodat** (které snímky a do které složky) s kroky
   **Web archivu ↗** → **Otevřít složku knihy** nebo **Otevřít složku** → **Mám snímky**
@@ -359,7 +374,11 @@ skupiny drží pohromadě na místě své první položky, aby šly vyřídit je
   odpověď N** (nebo **[?]  k vyřízení N**) a **[k]  knihy s nejvíc úkoly N** na vlastních řádcích a **[0]  Zpět**
   poslední; s filtrem **[0]  Zrušit filtr**. Skupina ukáže cestu k sobě (**Strom › Co čeká › Matriční úřad …**,
   dlouhý název zkrácený „…“) i po každé akci. Obsah a pořadí se nezměnily.
+- **Výzkum novější než 1.46.0:** u výzkumu se dvěma a více liniemi stojí úkoly mimo linie, které žádné linii
+  nepomáhají, v **Co čeká** až za prací na liniích, s důvodem jako ve frontě ([R2.3](R2-lines-and-queue.md#R2.3)).
+  Počítají se zvlášť („Čeká: 5 + 2 mimo linie“). Aplikace: [S4.4](S4-research-from-the-app.md#S4.4).
 
+<!-- zdroj: research:94e3711c src/core/waiting.ts offLines, waitingCounts, ordered, src/core/offline.ts waitStanding, ui.waiting.split.offline -->
 <!-- zdroj: research:src/core/waiting.ts:73 SECTION_RANK, :75 DECIDE_RANK, :468 together, :478-492 ordered · src/core/waitkind.ts:238 waitGroupOf · assets/lang/cs.json:2313-2320 wait.group.* (:2359) · src/cli/menu-waiting.ts:205-232 · app:strings.ts:11958 waitingFilterLabel · 1.38.0: research:0a1e3780, ccb2942f, 99d46a56 src/cli/menu-waiting.ts, src/cli/screen.ts listLines, crumbLine · cs.json ui.wait.kinds, ui.wait.f.sent, ui.wait.f.todo, ui.wait.f.back, ui.wait.f.unfilter, ui.wait.c.books, ui.wait.prompt · test/fixtures/screens/waiting-cs-80.txt · dirigent:spec/144 K5 -->
 
 <a id="R6.4.1"></a>

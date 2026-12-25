@@ -535,10 +535,10 @@ Die App im Geschenk ([A7.9](A7-book-pages-and-export.md#A7.9)) öffnet sich imme
   - ein älteres Geschenk und eine Datei ohne den Schalter öffnen sich wie bisher: nur zum Lesen mit der Leiste
     **Datei vorerst nur zum Lesen** und mit der Begrüßung **Nur umsehen** / **Ergänzen, was ich weiß**.
 - **Bedienung:** **Export… › App mit den Daten (HTML)**: der Schalter **Im Ansichtsmodus öffnen** (beim ganzen
-  Stammbaum, bei der Ansicht, der Person und bei allen Stammbäumen; nicht beim schnellen Speichern). Standard ist aus,
-  und er wird nicht gespeichert: bei jedem Öffnen des Dialogs ist er aus. **Stammbaum verschenken…** hat keinen
-  Schalter; im Schritt **Vorschau und erstellen** steht bei der App „Die App öffnet sich im Ansichtsmodus; Bearbeiten
-  lässt sich mit „Bearbeiten“ einschalten.“
+  Stammbaum, bei der Ansicht, der Person und bei allen Stammbäumen; nicht beim schnellen Speichern). Bis App 3.41.0 ist
+  er bei jedem Öffnen des Dialogs aus, in einer neueren an; er wird nicht gespeichert. **Stammbaum verschenken…** hat
+  keinen Schalter; im Schritt **Vorschau und erstellen** steht bei der App „Die App öffnet sich im Ansichtsmodus;
+  Bearbeiten lässt sich mit „Bearbeiten“ einschalten.“
 - **Gilt seit:** App 3.33.0
 - **Ab App 3.37.0:** die Marken der Verlässlichkeit bei den Angaben gibt es auch im Ansichtsmodus; das Popup der Marke
   ist ohne Aktionen. Das gespeicherte HTML und die App aus dem Geschenk zeigen die Marken nach der Datei, nicht nach
@@ -550,7 +550,17 @@ Die App im Geschenk ([A7.9](A7-book-pages-and-export.md#A7.9)) öffnet sich imme
   Arbeitslisten sind im Ansichtsmodus nicht zu sehen.
 - **Ab App 3.40.0:** eine Datei im Ansichtsmodus beginnt statt mit der Begrüßung mit dem Einstieg der beschenkten
   Person ([A9.9.4](#A9.9.4)).
+- **App neuer als 3.41.0:** eine Datei mit einem Stammbaum öffnet sich ohne Leisten:
+  - die Option **Im Ansichtsmodus öffnen** ist bei jedem Öffnen des Dialogs an. Das schnelle Speichern hat sie nicht,
+    und seine Datei öffnet sich im Ansichtsmodus;
+  - Option aus: die Datei öffnet sich direkt zum Bearbeiten. Der Stammbaum wird sofort im Browser gespeichert, und eine
+    kurze Meldung sagt, dass Änderungen nur dort bleiben. Ist ein Stammbaum aus derselben Datei schon im Browser, fragt
+    der Dialog wie bisher;
+  - der Weg zu stromapp.info steht in der Blase des Ansichtsmodus und in **Über die App**. Eine Leiste hat nur eine
+    Datei aus einer neueren Version der App;
+  - mit einer älteren App gespeicherte Dateien ändern sich nicht.
 
+<!-- zdroj: app:78bdac63 src/ui/encryption-ui.ts (exportViewMode), strings.ts exportHint, offToastLocal, localOnly, goOnline -->
 <!-- zdroj 3.39.0: app:da1e3412, 3b635a9e src/ui/person-list-alert-ui.ts (recommend jen isBrowse), src/gift-alerts.ts relations · strings.ts lists.alert.recommend, recommendRow · dirigent:spec/189 K1.7 -->
 <!-- zdroj 3.37.0: app:001ec1a6 (režim prohlížení: značky jako v úpravách, bublina bez akcí), app:3ccfe6ca DataManager.fileReliability, app:c87c1c87 DataManager.fileShielded · dirigent:spec/167 §4 -->
 <!-- zdroj: app:37a1d381 src/types.ts EmbeddedDataEnvelope.viewMode, src/data.ts handleEmbeddedData browseFromFile, importAllEmbeddedTrees keepBrowse · 539a937f src/export.ts buildFocusAppBlob (viewMode: true vždy), exportApp, exportFocusAsApp, exportAllAsApp viewMode · src/ui/encryption-ui.ts setupExportViewMode (jen html a ne quick, vždy aria-checked false), readExportViewMode · src/ui/import-export.ts · src/ui/gift-tree-ui.ts review.appBrowse (část app) · src/ui/share-ui.ts syncShareWelcomeBrowse · src/ui/app-mode.ts initViewMode (isBrowseFromFile → bez showViewModeBanner), stayWithFile (showExistingExportDialog), importAsNew · src/ui/browse-mode-ui.ts leaveBrowse, saveBrowseFileHere, showBrowseEditHint · index.html body.browse-mode.browse-file (#unsaved-copy-indicator, #file-link-indicator) · 2a20cbd5 tree-management.ts isSourcesMenuOffered + vw-file-row (Prameny i v souboru), bottom-sheet.ts showMoreMenuSheet sheet-stats (viewMode && browse), index.html body.view-mode.browse-file .vw-file-row · strings.ts viewMode.exportSwitch, exportHint, localOnly, offToastLocal, saveHere, goOnline, banner, share.welcomeBrowse, welcomeEdit, welcomeView, giftTree.review.appBrowse, viewMode.existingTitle · dirigent:spec/153 K2.1, K2.3 -->

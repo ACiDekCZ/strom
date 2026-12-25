@@ -1961,14 +1961,21 @@ den Angaben in Spalten. Sie dient dazu, Lücken, Widersprüche und Befunde der P
 finden. Sie hängt nicht von der Tiefe **Vorfahren** und **Nachkommen** ab. Die Ansicht Tabelle beruht auf einer
 Tabelle von Ondřej Chrpa.
 
-- **Zeilen:** Umschalter **Zeilen**: **Personen** · **Verbindungen** · **Ereignisse** · **Quellen**. Jede Zeilenart
-  hat eigene Spalten, Filter und Sortierung.
+- **Zeilen:** Umschalter **Zeilen**: **Personen** · **Verbindungen** · **Ereignisse** · **Quellen** · **Häuser**. Jede
+  Zeilenart hat eigene Spalten, Filter und Sortierung.
   - **Personen:** eine Zeile je Person des Stammbaums; Platzhalterpersonen (leerer Platz für einen unbekannten
     Elternteil) werden ausgelassen.
   - **Verbindungen:** eine Zeile je Verbindung, die mindestens einen echten Partner hat. **Partner 1** ist der aus
     dem Paar, der mit der Hauptperson blutsverwandt ist; sonst der erste Partner der Verbindung.
   - **Ereignisse:** eine Zeile je Ereignis des Stammbaums ([A6.7.10](#A6.7.10)).
   - **Quellen:** eine Zeile je Quelle des Stammbaums ([A6.7.11](#A6.7.11)).
+  - **Häuser** (App neuer als 3.41.0): eine Zeile je Haus des Stammbaums ([S10](S10-houses.md)), nur zum Lesen. Spalten
+    **Gemeinde**, **Hausnummer** (auch ältere), **Hausname**, **Bewohner**, **Zeitraum** und **Lage** (genau, nur nach
+    der Gemeinde oder keine); unter **Spalten** lassen sich **Aussehen**, **Familien** und bei einem Stammbaum mit
+    Forschung **Forschungsstand** hinzufügen. Ein Klick auf die Nummer öffnet die Seite des Hauses. Suche, Filter,
+    Gruppierung nach Gemeinde, gespeicherte Ansichten und der Export CSV und XLSX arbeiten wie sonst, **Umfang**
+    betrifft Häuser nicht. Ein Export mit Schutz lebender Personen lässt Personen und Ereignisse etwa der letzten 100
+    Jahre weg, ebenso ein Haus, das nur neuere Einträge hat.
 - Die **Hauptperson** ist die zentrale Person des Stammbaums ([A6.1](#A6.1)). Nach ihr werden die Spalte **Beziehung
   zur Hauptperson** und der Chip **Blutsverwandte** berechnet: die Vorfahren der Hauptperson (auch sie selbst) und
   alle ihre Nachkommen. Partner, die durch Heirat in die Familie kamen, gehören nicht dazu.
@@ -2010,6 +2017,7 @@ Tabelle von Ondřej Chrpa.
   1024 px **Tabelle** in der unteren Leiste ([A9.5](A9-using-the-app.md#A9.5); bis App 3.27.0 **Mehr → Ansicht → Tabelle**). Die Ansicht wird wie die anderen gespeichert ([A6.1.1](#A6.1.1)).
 - **Gilt seit:** App 3.27.0
 
+<!-- zdroj: app:78bdac63 src/ui/table-view/table-columns.ts HOUSE_COLUMNS, table-houses.ts, strings.ts table.rows.houses · spec 198 -->
 <!-- zdroj: 3.36.0: app:cc8fc500 src/ui/search.ts:100 revealTablePerson (pole placeholderTree) -->
 <!-- zdroj: app:src/ui/table-view/table-model.ts ROW_TYPES, buildTableModel (isPlaceholder ven, svazek aspoň s jedním skutečným partnerem), bloodOf (předci hlavní osoby a všichni jejich potomci), makeContext (homeId, isLivingPerson) · table-columns.ts unionPartners (pokrevní partner jako Partner 1), gen (assignGenerations + 1), kin (findRelationship, kinSelf) · src/ui/table-view/table-ui.ts tableReadOnly (isReadOnly: viewMode, isLocked, isNewerData) · src/data.ts:655 isReadOnly · src/ui/bottom-sheet.ts:443 (do 3.27.0 Více → Pohled: Vějíř, Mapa, Tabulka; od 3.28.0 app:4b1373a7 index.html bb-view-table, commit bb5e4d12) · table-bar.ts countText, sortText · perf-budget test 5 000 osob · strings.ts viewModeSwitch.table, table.rows, rowType, rowTypeNote, countOf, sortedBy, readOnly, readOnlyShort · commity c34c47ff, 1b72e6d8 · spec 073 U2 · Události a Prameny (spec 073 U3 P2, K5.1–K5.4): commity 8de751c2, 63ed9def, 1a3a49f1, 3cf69ffa, strings.ts table.rows.events, rows.sources, perf-budget 5 000 osob (Události) a 2 000 pramenů · poděkování: Milan 10. 11. (dirigent:prace/1110-doc-tabulka, bod 4) · CHANGELOG.cs.md 3.27.0 · dirigent:prace/1110-app-tabulka-p1 · Žijící: strings.ts table.col.living, table.living (commit 7e648e24) · ústřední osoba mezi pohledy: commit 75de3a9b (T54 F1) · ↩ ↪ a Alt+šipky v Tabulce skryté: commity 79764eba, b1cbe546 (T54 G14) · režim prohlížení: app:ae207f3a, e8557654 src/ui/table-view/table-columns.ts checkColumn, columnKept, table-ui.ts setChecksOffer(!isBrowse), coverage, conflictAt, issueAt, tableRuleList, tableRowAction edit → detail -->
 

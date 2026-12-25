@@ -36,6 +36,20 @@ tylko w nim. Lista jest za każdym razem obliczana z badania, nic się do niej n
     tej pozycji nie ma;
   - terminal: **Co czeka** → pozycja albo `strom sync deleted`, `--take <klucz>`, `--keep`, `--undo`. Decyduje
     człowiek, nigdy agent.
+- **Badanie nowsze niż 1.46.0 (aplikacja nowsza niż 3.41.0):** gdy w wysłanym pliku brakuje ponad 10 osób i zarazem
+  ponad jednej dziesiątej osób badania, czeka jedna pozycja **W wysłanym pliku brakuje N z M osób** (w terminalu
+  „W pliku brakuje N osób z M”) zamiast pytania o każdą osobę:
+  - zwykle jest to niepełna kopia, a nie usuwanie. Do czasu decyzji nic nie znika z badania;
+  - **Zachowaj wszystkie** (w terminalu **Zostawić wszystkie**) zachowuje wszystkie osoby i badanie nie pyta o nie
+    ponownie. **Przejrzyj pojedynczo** (w terminalu **Przejrzeć pojedynczo**) zadaje pytanie o każdą z nich. Usunięcie
+    wszystkich naraz nie jest możliwe. **Cofnij** cofa odpowiedź, dopóki o żadnym z tych pytań nie zdecydowano;
+  - kolejne wysłanie zastępuje pozycję własną; gdy osoby wracają do pliku, pozycja znika sama;
+  - przy mniejszym ubytku i przy wysłaniu ze starszej aplikacji pytania są o osoby, jak dotąd. Pozycję ma też Archiwum
+    Strom;
+  - terminal: **Co czeka** → pozycja albo `strom sync missing`, `--keep`, `--each`, `--undo`. Decyduje człowiek, nigdy
+    agent.
+
+<!-- zdroj: research:94e3711c src/core/missing.ts (MISSING_LIMIT 10, zároveň > 1/10), src/core/sync.ts people.missing, src/core/waiting.ts missingAskedItems, src/commands/sync.ts sync missing, src/cli/menu-waiting.ts decideMissing · app:78bdac63 src/ui/waiting-missing-ui.ts, strings.ts missingAsk -->
 
 <a id="R6.1.1"></a>
 ### R6.1.1 Liczba i co jest tylko w terminalu
@@ -96,11 +110,14 @@ Rodzaj oczekiwania wyznacza sekcję, grupę i możliwe akcje: **skany**, **witry
 - Po zapisaniu skanów do badania zadanie się budzi z notatką, których skanów brakuje ([R6.7.2](#R6.7.2)).
 - **Obsługa:** terminal: `strom task wait T… --images B…:<od>-<do>`, potem `strom media add --inbox`; w **Co czeka**
   **Otwórz folder (zapisano M/N)**. Aplikacja: **Otwórz folder** (od aplikacji 3.23.0; wcześniej **Folder**).
-- **Lista w terminalu** (badanie nowsze niż 1.46.0): `strom task manual` wypisze zadania, które czekają na pliki zapisane
-  ręcznie do folderu: co zrobić, link, księgę, numery skanów, folder, nazwę pliku i stan (co leży w folderze, czego
-  brakuje, co badanie już ma). `--short` daje jeden wiersz na zadanie: numer, stronę, brakujące skany i co zrobić.
-  Z numerami zadań (`strom task manual T0001`) doda dlaczego, gdzie, cel i notatki. Zadania ze stroną, ale bez folderu
-  tylko policzy. Tylko czyta.
+- **Lista w terminalu** (badanie nowsze niż 1.46.0): `strom task manual` wypisze zadania, które czekają na pliki
+  zapisane ręcznie do folderu: co zrobić, link, księgę, numery skanów, folder, nazwę pliku i stan (co leży w folderze,
+  czego brakuje, co badanie już ma). `--short` daje jeden wiersz na zadanie: numer, stronę, brakujące skany i co
+  zrobić. Z numerami zadań (`strom task manual T0001`) doda dlaczego, gdzie, cel i notatki. Zadania ze stroną, ale bez
+  folderu tylko policzy. Tylko czyta. Z `--all` doda też pozostałe czekające zadania według tego, na co czekają (strona
+  bez folderu, list lub e-mail, rodzina, inne): czego się dowiedzieć, link, osoby i księgi, co wiadomo i jak zapisuje
+  się odpowiedź. Zadanie, które wykona tylko człowiek, jest oznaczone; wysłane prośby, strony do sprawdzenia i zgody
+  archiwów tylko liczy.
 - Archiwa tylko przez przeglądarkę, skany z aplikacji i co robi człowiek: [R9.6](R9-archives.md#R9.6), [R9.9](R9-archives.md#R9.9).
 - **Od aplikacji 3.30.0:** otwarta pozycja w aplikacji zaczyna się blokiem **Dostarczyć** (które skany i do którego
   folderu) z krokami **Strona archiwum ↗** → **Otwórz folder księgi** albo **Otwórz folder** → **Dodaj skany**
@@ -393,7 +410,12 @@ wiadomością.
   i **[k]  księgi z największą liczbą zadań N** we własnych wierszach i **[0]  Wstecz** ostatni; z filtrem
   **[0]  Bez filtra**. Grupa pokazuje drogę do siebie (**Strom › Co czeka › Matriční úřad …**, długa nazwa skrócona
   „…”) także po każdej akcji. Treść i kolejność się nie zmieniły.
+- **Badanie nowsze niż 1.46.0:** w badaniu z dwiema i więcej liniami zadania poza liniami, które żadnej linii nie
+  pomagają, stoją w **Co czeka** dopiero za pracą na liniach, z powodem jak w kolejce
+  ([R2.3](R2-lines-and-queue.md#R2.3)). Liczą się osobno („5 + 2”). Aplikacja:
+  [S4.4](S4-research-from-the-app.md#S4.4).
 
+<!-- zdroj: research:94e3711c src/core/waiting.ts offLines, waitingCounts, ordered, src/core/offline.ts waitStanding, ui.waiting.split.offline -->
 <!-- zdroj: research:src/core/waiting.ts:73 SECTION_RANK, :75 DECIDE_RANK, :468 together, :478-492 ordered · src/core/waitkind.ts:238 waitGroupOf · assets/lang/cs.json:2313-2320 wait.group.* (:2359) · src/cli/menu-waiting.ts:205-232 · app:strings.ts:11958 waitingFilterLabel · 1.38.0: research:0a1e3780, ccb2942f, 99d46a56 src/cli/menu-waiting.ts, src/cli/screen.ts listLines, crumbLine · cs.json ui.wait.kinds, ui.wait.f.sent, ui.wait.f.todo, ui.wait.f.back, ui.wait.f.unfilter, ui.wait.c.books, ui.wait.prompt · test/fixtures/screens/waiting-cs-80.txt · dirigent:spec/144 K5 -->
 
 <a id="R6.4.1"></a>

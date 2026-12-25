@@ -362,14 +362,15 @@ command as in the terminal, with the same limits.
 | `POST /material/assign` | people of files | `strom input assign` |
 | `POST /material/hide` | hide and show again (for a removed file of the tree with its places) | `strom input hide`, `unskip` |
 | `POST /material/edit` | title, kind and date, 1–500 files | `strom input edit` |
+| `POST /material/save` | title, kind, date and people of many files in one write, 1–500 files (a research newer than 1.46.0) | `strom input save` |
 | `POST /material/sort` | sorting 1–50 files; progress `GET /material/sort/<id>`, cancelling `…/cancel` | `strom material sort` |
 | `POST /material/sort` (51–1,500) | a run in batches ([R11.5.5](#R11.5.5)); progress `GET /material/sort/<run-…>`, cancelling `…/<run-…>/cancel` | |
 | `POST /material/sort/<id>/decided` | what a person decided of the proposals of a finished sorting or run: `accepted`, `refused`, `open` (taken back); only from the Strom app | |
 | `POST /material/delete` | delete 1–500 files permanently: first `dryRun` (the list and a confirmation), then with the confirmation | `strom input delete` |
 
 - The research announces what it can in `/status.features`: `media.app`, `material.links`, `material.edit`,
-  `material.uses` and `material.sort` (only where there is an agent). Without them the app behaves as with an older
-  research.
+  `material.save`, `material.uses` and `material.sort` (only where there is an agent). Without them the app behaves as
+  with an older research.
 - **From research 1.35.0:** also `material.sourceOf`, `material.left`, `material.sameAs`, `material.sortRun` and
   `material.delete`. Deleting refuses a changed list (`material.delete-changed` with the new list), a missing or old
   confirmation (`material.body`) and a writing that did not come from the app.

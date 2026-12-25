@@ -1670,13 +1670,19 @@ Tabulka ukazuje celý strom po řádcích: každou osobu, každý svazek, každo
 sloupcích. Slouží k hledání mezer, rozporů a nálezů kontroly napříč stromem. Nezávisí na hloubce **Předci** a **Potomci**.
 Pohled Tabulka vychází z tabulky od Ondřeje Chrpy.
 
-- **Řádky:** přepínač **Řádky**: **Osoby** · **Svazky** · **Události** · **Prameny**. Každý typ řádků má vlastní sloupce,
-  filtr a řazení.
+- **Řádky:** přepínač **Řádky**: **Osoby** · **Svazky** · **Události** · **Prameny** · **Domy**. Každý typ řádků má
+  vlastní sloupce, filtr a řazení.
   - **Osoby:** jeden řádek na osobu stromu; zástupné osoby (prázdné místo pro neznámého rodiče) se vynechávají.
   - **Svazky:** jeden řádek na svazek, který má aspoň jednoho skutečného partnera. **Partner 1** je ten z dvojice,
     kdo je pokrevní příbuzný hlavní osoby; jinak první partner svazku.
   - **Události:** jeden řádek na událost stromu ([A6.7.10](#A6.7.10)).
   - **Prameny:** jeden řádek na pramen stromu ([A6.7.11](#A6.7.11)).
+  - **Domy** (aplikace novější než 3.41.0): jeden řádek na dům stromu ([S10](S10-houses.md)), jen ke čtení. Sloupce
+    **Obec**, **Číslo domu** (i starší), **Jméno po chalupě**, **Obyvatel**, **Období** a **Poloha** (přesná, jen podle
+    obce, nebo žádná); ve **Sloupcích** jdou přidat **Podoba**, **Rody** a u stromu s výzkumem **Stav výzkumu**. Klik
+    na číslo otevře stránku domu. Hledání, filtry, seskupení podle obce, uložené pohledy i export CSV a XLSX fungují
+    jako jinde, **Rozsah** se domů netýká. Export s ochranou žijících vynechá osoby a události zhruba posledních 100
+    let a dům, který má jen nedávné zápisy.
 - **Hlavní osoba** je ústřední osoba stromu ([A6.1](#A6.1)). Podle ní se počítá sloupec **Vztah k hlavní osobě**
   a čip **Pokrevní příbuzní**: předci hlavní osoby (i ona sama) a všichni jejich potomci. Partneři, kteří do rodiny
   přišli sňatkem, mezi ně nepatří.
@@ -1712,6 +1718,7 @@ Pohled Tabulka vychází z tabulky od Ondřeje Chrpy.
   Pohled se pamatuje jako ostatní ([A6.1.1](#A6.1.1)).
 - **Platí od:** aplikace 3.27.0
 
+<!-- zdroj: app:78bdac63 src/ui/table-view/table-columns.ts HOUSE_COLUMNS, table-houses.ts, strings.ts table.rows.houses · spec 198 -->
 <!-- zdroj: 3.36.0: app:cc8fc500 src/ui/search.ts:100 revealTablePerson (pole placeholderTree) -->
 <!-- zdroj: app:src/ui/table-view/table-model.ts ROW_TYPES, buildTableModel (isPlaceholder ven, svazek aspoň s jedním skutečným partnerem), bloodOf (předci hlavní osoby a všichni jejich potomci), makeContext (homeId, isLivingPerson) · table-columns.ts unionPartners (pokrevní partner jako Partner 1), gen (assignGenerations + 1), kin (findRelationship, kinSelf) · src/ui/table-view/table-ui.ts tableReadOnly (isReadOnly: viewMode, isLocked, isNewerData) · src/data.ts:655 isReadOnly · src/ui/bottom-sheet.ts:443 (do 3.27.0 Více → Pohled: Vějíř, Mapa, Tabulka; od 3.28.0 app:4b1373a7 index.html bb-view-table, commit bb5e4d12) · table-bar.ts countText, sortText · perf-budget test 5 000 osob · strings.ts viewModeSwitch.table, table.rows, rowType, rowTypeNote, countOf, sortedBy, readOnly, readOnlyShort · commity c34c47ff, 1b72e6d8 · spec 073 U2 · Události a Prameny (spec 073 U3 P2, K5.1–K5.4): commity 8de751c2, 63ed9def, 1a3a49f1, 3cf69ffa, strings.ts table.rows.events, rows.sources, perf-budget 5 000 osob (Události) a 2 000 pramenů · poděkování: Milan 10. 11. (dirigent:prace/1110-doc-tabulka, bod 4) · CHANGELOG.cs.md 3.27.0 · dirigent:prace/1110-app-tabulka-p1 · Žijící: strings.ts table.col.living, table.living (commit 7e648e24) · ústřední osoba mezi pohledy: commit 75de3a9b (T54 F1) · ↩ ↪ a Alt+šipky v Tabulce skryté: commity 79764eba, b1cbe546 (T54 G14) · režim prohlížení: app:ae207f3a, e8557654 src/ui/table-view/table-columns.ts checkColumn, columnKept, table-ui.ts setChecksOffer(!isBrowse), coverage, conflictAt, issueAt, tableRuleList, tableRowAction edit → detail -->
 

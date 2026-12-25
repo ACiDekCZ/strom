@@ -1854,14 +1854,21 @@ The Table shows the whole tree in rows: each person, each union, each event or e
 columns. It serves for finding gaps, contradictions and findings of the check across the tree. It does not depend on
 the depth **Ancestors** and **Descendants**. The Table view is based on a table by Ondřej Chrpa.
 
-- **Rows:** the switch **Rows**: **People** · **Unions** · **Events** · **Sources**. Each row type has its own
-  columns, filter and sort.
+- **Rows:** the switch **Rows**: **People** · **Unions** · **Events** · **Sources** · **Houses**. Each row type has its
+  own columns, filter and sort.
   - **People:** one row per person of the tree; placeholder persons (an empty place for an unknown parent) are left
     out.
   - **Unions:** one row per union that has at least one real partner. **Partner 1** is the one of the couple who is a
     blood relative of the home person; otherwise the union's first partner.
   - **Events:** one row per event of the tree ([A6.7.10](#A6.7.10)).
   - **Sources:** one row per source of the tree ([A6.7.11](#A6.7.11)).
+  - **Houses** (an app newer than 3.41.0): one row per house of the tree ([S10](S10-houses.md)), to read only. The
+    columns **Town**, **House number** (the older ones too), **House name**, **People**, **Period** and **Location**
+    (exact, only by the municipality, or none); in **Columns** also **Look**, **Families** and, for a tree with a
+    research, **Research** can be added. A click on the number opens the page of the house. Search, filters, grouping
+    by town, saved views and the CSV and XLSX export work as elsewhere; **Scope** does not concern houses. An export
+    protecting living people leaves out people and events of roughly the last 100 years, and a house with recent
+    records only.
 - The **home person** is the central person of the tree ([A6.1](#A6.1)). From them the column **Relationship to home
   person** and the chip **Blood relatives** are counted: the home person's ancestors (the home person too) and all
   their descendants. Partners who came into the family by marriage are not among them.
@@ -1900,6 +1907,7 @@ the depth **Ancestors** and **Descendants**. The Table view is based on a table 
   The view is remembered like the others ([A6.1.1](#A6.1.1)).
 - **Since:** app 3.27.0
 
+<!-- zdroj: app:78bdac63 src/ui/table-view/table-columns.ts HOUSE_COLUMNS, table-houses.ts, strings.ts table.rows.houses · spec 198 -->
 <!-- zdroj: 3.36.0: app:cc8fc500 src/ui/search.ts:100 revealTablePerson (pole placeholderTree) -->
 <!-- zdroj: app:src/ui/table-view/table-model.ts ROW_TYPES, buildTableModel (isPlaceholder ven, svazek aspoň s jedním skutečným partnerem), bloodOf (předci hlavní osoby a všichni jejich potomci), makeContext (homeId, isLivingPerson) · table-columns.ts unionPartners (pokrevní partner jako Partner 1), gen (assignGenerations + 1), kin (findRelationship, kinSelf) · src/ui/table-view/table-ui.ts tableReadOnly (isReadOnly: viewMode, isLocked, isNewerData) · src/data.ts:655 isReadOnly · src/ui/bottom-sheet.ts:443 (do 3.27.0 Více → Pohled: Vějíř, Mapa, Tabulka; od 3.28.0 app:4b1373a7 index.html bb-view-table, commit bb5e4d12) · table-bar.ts countText, sortText · perf-budget test 5 000 osob · strings.ts viewModeSwitch.table, table.rows, rowType, rowTypeNote, countOf, sortedBy, readOnly, readOnlyShort · commity c34c47ff, 1b72e6d8 · spec 073 U2 · Události a Prameny (spec 073 U3 P2, K5.1–K5.4): commity 8de751c2, 63ed9def, 1a3a49f1, 3cf69ffa, strings.ts table.rows.events, rows.sources, perf-budget 5 000 osob (Události) a 2 000 pramenů · poděkování: Milan 10. 11. (dirigent:prace/1110-doc-tabulka, bod 4) · CHANGELOG.cs.md 3.27.0 · dirigent:prace/1110-app-tabulka-p1 · Žijící: strings.ts table.col.living, table.living (commit 7e648e24) · ústřední osoba mezi pohledy: commit 75de3a9b (T54 F1) · ↩ ↪ a Alt+šipky v Tabulce skryté: commity 79764eba, b1cbe546 (T54 G14) · režim prohlížení: app:ae207f3a, e8557654 src/ui/table-view/table-columns.ts checkColumn, columnKept, table-ui.ts setChecksOffer(!isBrowse), coverage, conflictAt, issueAt, tableRuleList, tableRowAction edit → detail -->
 

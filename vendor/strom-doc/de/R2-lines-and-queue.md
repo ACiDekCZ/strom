@@ -314,10 +314,10 @@ oder der Mensch über sie entscheidet (**Wer entscheidet** unten). So startet ke
 - **In der Sitzung:** das Briefing zur Aufgabe nennt, was sich seit ihrem Anlegen geändert hat: entschiedene
   Hypothesen, gelöste Widersprüche und Angaben ihrer Personen, belegt durch eine seitdem gefundene Quelle (höchstens
   8 Zeilen, die neuesten zuerst). Der Agent gibt so eine unnötige Aufgabe ohne Arbeit im Archiv zurück.
-- **Bedienung:** Terminal: `strom task list --review` (Aufgaben, Änderungen, Vorschläge und was der Agent entschieden hat), `strom task review`
-  (Lauf des Agenten, `--dry`, `--stop`), `--keep T…`, `--drop T…`, `--apply [T…]` (nach Vorschlag; ohne Nummern alle
-  mit Vorschlag), `--undo <id>` (die id nennt jede Entscheidung); Menü **Was wartet** → **Aufgaben neu zu bewerten**.
-  App: [R6.3.6](R6-awaiting-action.md#R6.3.6).
+- **Bedienung:** Terminal: `strom task list --review` (Aufgaben, Änderungen, Vorschläge und was der Agent entschieden
+  hat), `strom task review` (Lauf des Agenten, `--dry`, `--stop`), `--keep T…`, `--drop T…`, `--apply [T…]` (nach
+  Vorschlag; ohne Nummern alle mit Vorschlag), `--undo <id>` (die id nennt jede Entscheidung); Menü **Was wartet** →
+  **Aufgaben zur erneuten Prüfung**. App: [R6.3.6](R6-awaiting-action.md#R6.3.6).
 - **Gilt seit:** Forschung 1.44.0; Entscheidungen durch den Agenten Forschung neuer als 1.46.0
 
 <!-- zdroj (rozhoduje agent): research:6a3a7d2f, 381d4688 src/core/taskreview.ts (agentDecides, agentReview LeftToPerson own/unsure/undone/into/changed, review.waits, agentDropped → restored, dueForRun, autoReviewRun idle, undoReview person: true) · src/commands/session.ts autoReviewRun · dirigent:spec/194 K6.1–K6.5 -->

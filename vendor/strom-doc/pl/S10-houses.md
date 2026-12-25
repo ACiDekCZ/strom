@@ -1649,7 +1649,7 @@ o nie poprosi.
 | oś czasu rodu | chip **Domy ⌂**: wżenienie, wyjście z domu, ostatni w domu |
 | mapa | warstwa **Domy rodu** (domyślnie włączona, tylko gdy któryś dom ma punkt); dom bliżej niż 30 px od punktu miejscowości zostaje w miejscowości, dopóki mapa się nie przybliży; w migracji domów nie ma |
 | okno **Miejsca** | przy miejscowości **Domy rodu** z listą; **Domy w miejscowości ›**; pozycja **Historia domu <numer>** |
-| Tabela | kolumna **Dom** (dom urodzenia lub wydarzenia, link do strony, starszy numer w nawiasie); przy związkach **Dom ślubu**; chipy **W domu z historią** i **Bez domu** ([A6.7.2](A6-views.md#A6.7.2), [A6.7.6](A6-views.md#A6.7.6)) |
+| Tabela | kolumna **Dom** (dom urodzenia lub wydarzenia, link do strony, starszy numer w nawiasie); przy związkach **Dom ślubu**; chipy **W domu z historią** i **Bez domu** ([A6.7.2](A6-views.md#A6.7.2), [A6.7.6](A6-views.md#A6.7.6)); wiersze **Domy** w aplikacji nowszej niż 3.41.0 ([A6.7](A6-views.md#A6.7)) |
 | listy osób | warunki **Mieszkał(a) w domu**, **Ma dom**, **Mieszkał(a) w domu z historią** i **Wszedł(a) do domu przez ślub** (także w latach), według urodzenia, ślubu, spisu, miejsca zamieszkania i zgonu ([A11.2.5](A11-lists-of-people.md#A11.2.5)) |
 | Statystyki | temat **Domy** **Według domu** (z **Okres**, **Dom ›**) albo **Według miejscowości** (**Domy miejscowości ›**); najdłużej jedna rodzina, wżenienie ([A13.6](A13-tree-statistics.md#A13.6)) |
 | **Przegląd drzewa** | **Ciekawostki** zaczynają się blokiem **Domy** (z historią, najdłużej jedna rodzina, [A13.6](A13-tree-statistics.md#A13.6)); szczegóły rodu mają daną **Domy** z głównym domem rodu ([A4.1](A4-surnames-and-families.md#A4.1)) |

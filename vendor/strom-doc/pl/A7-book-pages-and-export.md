@@ -447,7 +447,11 @@ instalacji. **Eksportuj jako aplikację** w **Eksportuj wszystkie drzewa** umies
   zapisie; zawsze z Ustawień). Włączone: plik niesie znaczniki i pokazuje je według siebie, nie według Ustawień tego,
   kto go otwiera. Wyłączone: stany, pochodzenie, potwierdzenia, weryfikacje i importy danych do pliku nie trafiają;
   wartości i cytaty zostają ([S7.11](S7-reliability-and-verification.md#S7.11)).
+- **Aplikacja nowsza niż 3.41.0:** opcja **Otwórz w trybie przeglądania** jest włączona przy każdym otwarciu okna.
+  Wyłączona: plik otwiera się od razu do edycji, bez paska **Plik na razie tylko do odczytu**
+  ([A9.9.3](A9-using-the-app.md#A9.9.3)).
 
+<!-- zdroj: app:78bdac63 src/ui/encryption-ui.ts setupExportViewMode, strings.ts exportSwitch, exportHint -->
 <!-- zdroj 3.37.0: app:3ccfe6ca src/ui/encryption-ui.ts exportReliabilityOn, setupExportReliability, index.html export-content-reliability-row, src/privacy.ts applyReliability, obálka reliability {researchTree}, DataManager.fileReliability · dirigent:spec/167 §4 -->
 
 <!-- zdroj 3.36.0: app:c8d05006 obálka HTML names { surnameDisplay, titlesShown }, TreeMetadata.authorNames, src/person-name.ts setTreeNameDisplaySource · strings.ts settings.surnameDisplay, titles.settingLabel · dirigent:spec/166 C23 -->

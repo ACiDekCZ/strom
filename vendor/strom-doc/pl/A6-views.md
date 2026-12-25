@@ -1793,13 +1793,20 @@ w kolumnach. Służy do szukania luk, sprzeczności i ustaleń kontroli w całym
 **Przodkowie** i **Potomkowie**.
 Widok Tabela opiera się na tabeli Ondřeja Chrpy.
 
-- **Wiersze:** przełącznik **Wiersze**: **Osoby** · **Związki** · **Wydarzenia** · **Źródła**. Każdy typ wierszy ma
-  własne kolumny, filtr i sortowanie.
+- **Wiersze:** przełącznik **Wiersze**: **Osoby** · **Związki** · **Wydarzenia** · **Źródła** · **Domy**. Każdy typ
+  wierszy ma własne kolumny, filtr i sortowanie.
   - **Osoby:** jeden wiersz na osobę drzewa; osoby zastępcze (puste miejsce dla nieznanego rodzica) się pomija.
   - **Związki:** jeden wiersz na związek, który ma co najmniej jednego rzeczywistego partnera. **Partner 1** to ten
     z pary, kto jest krewnym osoby głównej; w przeciwnym razie pierwszy partner związku.
   - **Wydarzenia:** jeden wiersz na wydarzenie drzewa ([A6.7.10](#A6.7.10)).
   - **Źródła:** jeden wiersz na źródło drzewa ([A6.7.11](#A6.7.11)).
+  - **Domy** (aplikacja nowsza niż 3.41.0): jeden wiersz na dom drzewa ([S10](S10-houses.md)), tylko do odczytu.
+    Kolumny **Miejscowość**, **Numer domu** (także starsze), **Nazwa domu**, **Mieszkańcy**, **Okres** i **Położenie**
+    (dokładne, tylko według miejscowości albo brak); w **Kolumnach** można dodać **Wygląd**, **Rody** i przy drzewie
+    z badaniem **Stan badania**. Kliknięcie numeru otwiera stronę domu. Wyszukiwanie, filtry, grupowanie według
+    miejscowości, zapisane widoki oraz eksport CSV i XLSX działają jak gdzie indziej, **Zakres** domów nie dotyczy.
+    Eksport z ochroną osób żyjących pomija osoby i wydarzenia mniej więcej z ostatnich 100 lat oraz dom, który ma tylko
+    niedawne wpisy.
 - **Osoba główna** to osoba w centrum drzewa ([A6.1](#A6.1)). Według niej liczy się kolumnę **Pokrewieństwo z osobą
   główną** i chip **Krewni**: przodkowie osoby głównej (także ona sama) i wszyscy ich potomkowie. Partnerzy, którzy
   weszli do rodziny przez małżeństwo, do nich nie należą.
@@ -1836,6 +1843,7 @@ Widok Tabela opiera się na tabeli Ondřeja Chrpy.
   na dolnym pasku ([A9.5](A9-using-the-app.md#A9.5); do aplikacji 3.27.0 **Więcej → Widok → Tabela**). Widok jest zapamiętywany jak pozostałe ([A6.1.1](#A6.1.1)).
 - **Obowiązuje od:** aplikacja 3.27.0
 
+<!-- zdroj: app:78bdac63 src/ui/table-view/table-columns.ts HOUSE_COLUMNS, table-houses.ts, strings.ts table.rows.houses · spec 198 -->
 <!-- zdroj: 3.36.0: app:cc8fc500 src/ui/search.ts:100 revealTablePerson (pole placeholderTree) -->
 <!-- zdroj: app:src/ui/table-view/table-model.ts ROW_TYPES, buildTableModel (isPlaceholder ven, svazek aspoň s jedním skutečným partnerem), bloodOf (předci hlavní osoby a všichni jejich potomci), makeContext (homeId, isLivingPerson) · table-columns.ts unionPartners (pokrevní partner jako Partner 1), gen (assignGenerations + 1), kin (findRelationship, kinSelf) · src/ui/table-view/table-ui.ts tableReadOnly (isReadOnly: viewMode, isLocked, isNewerData) · src/data.ts:655 isReadOnly · src/ui/bottom-sheet.ts:443 (do 3.27.0 Více → Pohled: Vějíř, Mapa, Tabulka; od 3.28.0 app:4b1373a7 index.html bb-view-table, commit bb5e4d12) · table-bar.ts countText, sortText · perf-budget test 5 000 osob · strings.ts viewModeSwitch.table, table.rows, rowType, rowTypeNote, countOf, sortedBy, readOnly, readOnlyShort · commity c34c47ff, 1b72e6d8 · spec 073 U2 · Události a Prameny (spec 073 U3 P2, K5.1–K5.4): commity 8de751c2, 63ed9def, 1a3a49f1, 3cf69ffa, strings.ts table.rows.events, rows.sources, perf-budget 5 000 osob (Události) a 2 000 pramenů · poděkování: Milan 10. 11. (dirigent:prace/1110-doc-tabulka, bod 4) · CHANGELOG.cs.md 3.27.0 · dirigent:prace/1110-app-tabulka-p1 · Žijící: strings.ts table.col.living, table.living (commit 7e648e24) · ústřední osoba mezi pohledy: commit 75de3a9b (T54 F1) · ↩ ↪ a Alt+šipky v Tabulce skryté: commity 79764eba, b1cbe546 (T54 G14) · režim prohlížení: app:ae207f3a, e8557654 src/ui/table-view/table-columns.ts checkColumn, columnKept, table-ui.ts setChecksOffer(!isBrowse), coverage, conflictAt, issueAt, tableRuleList, tableRowAction edit → detail -->
 

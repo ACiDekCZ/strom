@@ -341,12 +341,14 @@ v terminálu, se stejnými mezemi.
 | `POST /material/assign` | osoby souborů | `strom input assign` |
 | `POST /material/hide` | skrýt a ukázat znovu (u odebraného souboru stromu s místy) | `strom input hide`, `unskip` |
 | `POST /material/edit` | titulek, druh a datum, 1–500 souborů | `strom input edit` |
+| `POST /material/save` | titulek, druh, datum a osoby víc souborů jedním zápisem, 1–500 souborů (výzkum novější než 1.46.0) | `strom input save` |
 | `POST /material/sort` | třídění 1–50 souborů; průběh `GET /material/sort/<id>`, zrušení `…/cancel` | `strom material sort` |
 | `POST /material/sort` (51–1 500) | běh po dávkách ([R11.5.5](#R11.5.5)); průběh `GET /material/sort/<run-…>`, zrušení `…/<run-…>/cancel` | |
 | `POST /material/sort/<id>/decided` | co člověk rozhodl o návrzích hotového třídění nebo běhu: `accepted`, `refused`, `open` (vzít zpět); jen z aplikace Strom | |
 | `POST /material/delete` | smazat natrvalo 1–500 souborů: nejdřív `dryRun` (výčet a potvrzení), pak s potvrzením | `strom input delete` |
 
-- Výzkum ohlásí, co umí, v `/status.features`: `media.app`, `material.links`, `material.edit`, `material.uses`
+- Výzkum ohlásí, co umí, v `/status.features`: `media.app`, `material.links`, `material.edit`, `material.save`,
+  `material.uses`
   a `material.sort` (jen kde je agent). Bez nich se aplikace chová jako se starším výzkumem.
 - **Od výzkumu 1.35.0:** i `material.sourceOf`, `material.left`, `material.sameAs`, `material.sortRun`
   a `material.delete`. Mazání odmítne změněný výčet (`material.delete-changed` s novým výčtem), chybějící

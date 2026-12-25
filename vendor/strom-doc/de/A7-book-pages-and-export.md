@@ -481,7 +481,11 @@ Installation öffnet. **Als App exportieren** in **Alle Stammbäume exportieren*
   schnelle Speichern; immer aus den Einstellungen). An: die Datei trägt die Marken und zeigt sie nach sich selbst,
   nicht nach den Einstellungen dessen, der sie öffnet. Aus: Status, Herkunft, Bestätigungen, Prüfungen und Importe der
   Angaben kommen nicht in die Datei; Werte und Zitate bleiben ([S7.11](S7-reliability-and-verification.md#S7.11)).
+- **App neuer als 3.41.0:** die Option **Im Ansichtsmodus öffnen** ist bei jedem Öffnen des Dialogs an. Aus: die Datei
+  öffnet sich direkt zum Bearbeiten, ohne die Leiste **Datei vorerst nur zum Lesen**
+  ([A9.9.3](A9-using-the-app.md#A9.9.3)).
 
+<!-- zdroj: app:78bdac63 src/ui/encryption-ui.ts setupExportViewMode, strings.ts exportSwitch, exportHint -->
 <!-- zdroj 3.37.0: app:3ccfe6ca src/ui/encryption-ui.ts exportReliabilityOn, setupExportReliability, index.html export-content-reliability-row, src/privacy.ts applyReliability, obálka reliability {researchTree}, DataManager.fileReliability · dirigent:spec/167 §4 -->
 
 <!-- zdroj 3.36.0: app:c8d05006 obálka HTML names { surnameDisplay, titlesShown }, TreeMetadata.authorNames, src/person-name.ts setTreeNameDisplaySource · strings.ts settings.surnameDisplay, titles.settingLabel · dirigent:spec/166 C23 -->

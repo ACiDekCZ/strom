@@ -271,8 +271,7 @@ tak nie uruchomi.
   60 zadań, resztę następny. `--dry` poda, ile zadań, i szacunek minut pracy agenta, niczego nie zapisze; `--stop`
   odłoży czekający przebieg, rozpoczęty dobiegnie do końca, a gotowe propozycje zostaną.
 - **Kto rozstrzyga** (badanie nowsze niż 1.46.0): jeden wybór wspólny z hipotezami, **Kto rozstrzyga hipotezy i zadania
-  do ponownego rozważenia** ([R10.3.2](R10-people-and-hypotheses.md#R10.3.2)). Do badania 1.46.0 zawsze rozstrzyga
-  człowiek.
+  do ponownej oceny** ([R10.3.2](R10-people-and-hypotheses.md#R10.3.2)). Do badania 1.46.0 zawsze rozstrzyga człowiek.
   - **Rozstrzyga AI** (domyślnie): co agent powie w przebiegu ponownej oceny, zostaje od razu wykonane. Zadanie wraca do
     kolejki albo jest porzucone; rozstrzygnięcie jest oznaczone jako agenta, ma powód i czas, a człowiek może je cofnąć;
   - **Rozstrzyga człowiek:** agent tylko proponuje, a propozycja czeka na człowieka;

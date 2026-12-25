@@ -146,10 +146,9 @@ je w każdej chwili zmienić. **Rozstrzyga człowiek**: agent tylko proponuje, a
 Powrót do rozstrzygania przez człowieka: `strom config set hypotheses.decide person`.
 
 W badaniu nowszym niż 1.46.0 ten sam wybór obowiązuje też dla zadań do ponownej oceny
-([R2.2.5](R2-lines-and-queue.md#R2.2.5)) i nazywa się **Kto rozstrzyga hipotezy i zadania do ponownego rozważenia**,
-w aplikacji nowszej niż 3.41.0 **Kto rozstrzyga hipotezy i zadania do ponownej oceny**. Wybór zapisany wcześniej dla
-hipotez obowiązuje też dla zadań. Przełączenie nie zmienia niczego już rozstrzygniętego, a propozycje, które już czekają,
-rozstrzyga człowiek.
+([R2.2.5](R2-lines-and-queue.md#R2.2.5)) i nazywa się **Kto rozstrzyga hipotezy i zadania do ponownej oceny**, tak samo
+w aplikacji nowszej niż 3.41.0. Wybór zapisany wcześniej dla hipotez obowiązuje też dla zadań. Przełączenie nie zmienia
+niczego już rozstrzygniętego, a propozycje, które już czekają, rozstrzyga człowiek.
 
 - **Pilnuje kod:**
   - bez zapisanego wyboru rozstrzyga AI: w nowym badaniu, w badaniu założonym wcześniej (do wersji 1.28.0 tego wyboru

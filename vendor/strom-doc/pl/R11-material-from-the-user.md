@@ -356,12 +356,14 @@ w terminalu, z tymi samymi granicami.
 | `POST /material/assign` | osoby plików | `strom input assign` |
 | `POST /material/hide` | ukryć i pokazać znowu (przy usuniętym pliku drzewa z miejscami) | `strom input hide`, `unskip` |
 | `POST /material/edit` | tytuł, rodzaj i data, 1–500 plików | `strom input edit` |
+| `POST /material/save` | tytuł, rodzaj, data i osoby wielu plików jednym zapisem, 1–500 plików (badanie nowsze niż 1.46.0) | `strom input save` |
 | `POST /material/sort` | porządkowanie 1–50 plików; postęp `GET /material/sort/<id>`, anulowanie `…/cancel` | `strom material sort` |
 | `POST /material/sort` (51–1 500) | przebieg partiami ([R11.5.5](#R11.5.5)); postęp `GET /material/sort/<run-…>`, anulowanie `…/<run-…>/cancel` | |
 | `POST /material/sort/<id>/decided` | co człowiek zdecydował o propozycjach zakończonego porządkowania lub przebiegu: `accepted`, `refused`, `open` (cofnięcie); tylko z aplikacji Strom | |
 | `POST /material/delete` | usunąć trwale 1–500 plików: najpierw `dryRun` (wykaz i potwierdzenie), potem z potwierdzeniem | `strom input delete` |
 
-- Badanie ogłasza, co umie, w `/status.features`: `media.app`, `material.links`, `material.edit`, `material.uses`
+- Badanie ogłasza, co umie, w `/status.features`: `media.app`, `material.links`, `material.edit`, `material.save`,
+  `material.uses`
   i `material.sort` (tylko tam, gdzie jest agent). Bez nich aplikacja zachowuje się jak ze starszym badaniem.
 - **Od badania 1.35.0:** też `material.sourceOf`, `material.left`, `material.sameAs`, `material.sortRun`
   i `material.delete`. Usuwanie odrzuci zmieniony wykaz (`material.delete-changed` z nowym wykazem), brakujące lub

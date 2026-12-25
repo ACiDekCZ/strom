@@ -499,10 +499,10 @@ HTML ([A7.7](A7-book-pages-and-export.md#A7.7)) tylko z włączonym przełączni
   - starszy prezent i plik bez przełącznika otwierają się jak dotąd: tylko do odczytu z paskiem **Plik na razie
     tylko do odczytu** i z powitaniem **Tylko podgląd** / **Uzupełnię, co wiem**.
 - **Obsługa:** **Eksport… › Aplikacja z danymi (HTML)**: przełącznik **Otwórz w trybie przeglądania** (przy całym
-  drzewie, widoku, osobie i przy wszystkich drzewach; nie przy szybkim zapisie). Domyślnie jest wyłączony i nie jest
-  zapamiętywany: przy każdym otwarciu okna jest wyłączony. **Podarować rodowód…** przełącznika nie ma; w kroku
-  **Podgląd i utworzenie** stoi przy aplikacji „Aplikacja otworzy się w trybie przeglądania; edycję można włączyć
-  przyciskiem Edytuj.”
+  drzewie, widoku, osobie i przy wszystkich drzewach; nie przy szybkim zapisie). Do aplikacji 3.41.0 jest przy każdym
+  otwarciu okna wyłączony, w nowszej włączony; nie jest zapamiętywany. **Podarować rodowód…** przełącznika nie ma;
+  w kroku **Podgląd i utworzenie** stoi przy aplikacji „Aplikacja otworzy się w trybie przeglądania; edycję można
+  włączyć przyciskiem Edytuj.”
 - **Obowiązuje od:** aplikacja 3.33.0
 - **Od aplikacji 3.37.0:** znaczniki wiarygodności przy danych są także w trybie przeglądania; dymek znacznika jest
   bez akcji. Zapisany HTML i aplikacja z prezentu pokazują znaczniki według pliku, nie według Ustawień obdarowanego;
@@ -514,7 +514,16 @@ HTML ([A7.7](A7-book-pages-and-export.md#A7.7)) tylko z włączonym przełączni
   robocze w trybie przeglądania nie są widoczne.
 - **Od aplikacji 3.40.0:** plik w trybie przeglądania zaczyna się zamiast powitania wprowadzeniem dla obdarowanego
   ([A9.9.4](#A9.9.4)).
+- **Aplikacja nowsza niż 3.41.0:** plik z drzewem otwiera się bez pasków:
+  - opcja **Otwórz w trybie przeglądania** jest włączona przy każdym otwarciu okna. Szybki zapis jej nie ma, a jego
+    plik otwiera się w trybie przeglądania;
+  - opcja wyłączona: plik otwiera się od razu do edycji. Drzewo zapisuje się od razu w przeglądarce, a krótki komunikat
+    mówi, że zmiany zostaną tylko w niej. Gdy drzewo z tego samego pliku jest już w przeglądarce, okno pyta jak dotąd;
+  - przejście na stromapp.info jest w dymku trybu przeglądania i w **O aplikacji**. Pasek ma tylko plik z nowszej
+    wersji aplikacji;
+  - pliki zapisane starszą aplikacją się nie zmieniają.
 
+<!-- zdroj: app:78bdac63 src/ui/encryption-ui.ts (exportViewMode), strings.ts exportHint, offToastLocal, localOnly, goOnline -->
 <!-- zdroj 3.39.0: app:da1e3412, 3b635a9e src/ui/person-list-alert-ui.ts (recommend jen isBrowse), src/gift-alerts.ts relations · strings.ts lists.alert.recommend, recommendRow · dirigent:spec/189 K1.7 -->
 <!-- zdroj 3.37.0: app:001ec1a6 (režim prohlížení: značky jako v úpravách, bublina bez akcí), app:3ccfe6ca DataManager.fileReliability, app:c87c1c87 DataManager.fileShielded · dirigent:spec/167 §4 -->
 <!-- zdroj: app:37a1d381 src/types.ts EmbeddedDataEnvelope.viewMode, src/data.ts handleEmbeddedData browseFromFile, importAllEmbeddedTrees keepBrowse · 539a937f src/export.ts buildFocusAppBlob (viewMode: true vždy), exportApp, exportFocusAsApp, exportAllAsApp viewMode · src/ui/encryption-ui.ts setupExportViewMode (jen html a ne quick, vždy aria-checked false), readExportViewMode · src/ui/import-export.ts · src/ui/gift-tree-ui.ts review.appBrowse (část app) · src/ui/share-ui.ts syncShareWelcomeBrowse · src/ui/app-mode.ts initViewMode (isBrowseFromFile → bez showViewModeBanner), stayWithFile (showExistingExportDialog), importAsNew · src/ui/browse-mode-ui.ts leaveBrowse, saveBrowseFileHere, showBrowseEditHint · index.html body.browse-mode.browse-file (#unsaved-copy-indicator, #file-link-indicator) · 2a20cbd5 tree-management.ts isSourcesMenuOffered + vw-file-row (Prameny i v souboru), bottom-sheet.ts showMoreMenuSheet sheet-stats (viewMode && browse), index.html body.view-mode.browse-file .vw-file-row · strings.ts viewMode.exportSwitch, exportHint, localOnly, offToastLocal, saveHere, goOnline, banner, share.welcomeBrowse, welcomeEdit, welcomeView, giftTree.review.appBrowse, viewMode.existingTitle · dirigent:spec/153 K2.1, K2.3 -->

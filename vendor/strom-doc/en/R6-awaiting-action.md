@@ -35,6 +35,20 @@ The list is worked out from the research each time; nothing is written into it.
     not have the item;
   - terminal: **What waits** → the item, or `strom sync deleted`, `--take <key>`, `--keep`, `--undo`. A person
     decides, never the agent.
+- **A research newer than 1.46.0 (an app newer than 3.41.0):** when a file sent lacks more than 10 people and also more
+  than a tenth of the research's people, one item **Missing from the file sent: N of M people** (in the terminal “N
+  people of M missing from the file”) waits instead of a question for each person:
+  - usually it is an incomplete copy, not a deletion. Until it is decided, nothing is taken away from the research;
+  - **Keep all** keeps all the people and the research does not ask about them again. **Go through one by one** asks a
+    question about each of them. Taking all of them away at once is not possible. **Undo** takes the answer back while
+    none of those questions has been decided;
+  - a further send replaces the item with its own; when the people are back in the file, the item goes by itself;
+  - a smaller loss, and a send from an older app, is asked about person by person as before. A Strom archive has the
+    item too;
+  - terminal: **What waits** → the item, or `strom sync missing`, `--keep`, `--each`, `--undo`. A person decides, never
+    the agent.
+
+<!-- zdroj: research:94e3711c src/core/missing.ts (MISSING_LIMIT 10, zároveň > 1/10), src/core/sync.ts people.missing, src/core/waiting.ts missingAskedItems, src/commands/sync.ts sync missing, src/cli/menu-waiting.ts decideMissing · app:78bdac63 src/ui/waiting-missing-ui.ts, strings.ts missingAsk -->
 
 <a id="R6.1.1"></a>
 ### R6.1.1 The count and what is only in the terminal
@@ -99,8 +113,11 @@ archive's permission**, **letter**, **family**, **web**, **other**.
 - **The list in the terminal** (research newer than 1.46.0): `strom task manual` lists the tasks that wait for files
   saved by hand into a folder: what to do, the link, the book, the image numbers, the folder, the file name and the
   state (what lies in the folder, what is missing, what the research already has). `--short` gives one row a task: its
-  number, the site, the missing images and what to do. With task numbers (`strom task manual T0001`) it adds why, where,
-  the goal and the notes. Tasks with a site but no folder are only counted. It only reads.
+  number, the site, the missing images and what to do. With task numbers (`strom task manual T0001`) it adds why,
+  where, the goal and the notes. Tasks with a site but no folder are only counted. It only reads. With `--all` it adds
+  the other waiting tasks by what they wait for (a site with no folder, a letter or an e-mail, the family, other): what
+  to find out, the link, the people and books, what is known and how the answer is written. A task only a person does
+  is marked; requests sent, sites to check and permissions of archives are only counted.
 - Browser-only archives, images from the app and what a person does: [R9.6](R9-archives.md#R9.6), [R9.9](R9-archives.md#R9.9).
 - **From app 3.30.0:** the opened item in the app begins with the block **Deliver** (which images and into which
   folder) with the steps **Archive website ↗** → **Open the book’s folder** or **Open folder** → **Add images**
@@ -395,7 +412,12 @@ message.
   N**) and **[b]  books with the most tasks N** on lines of their own and **[0]  Back** last; with a filter
   **[0]  Without the filter**. A group shows the way to itself (**Strom › What waits › Matriční úřad …**, a long name
   cut short with “…”) also after every action. The content and the order have not changed.
+- **A research newer than 1.46.0:** in a research with two or more lines, tasks off the lines that help none of them
+  stand in **What waits** after the work on the lines, with the reason as in the queue
+  ([R2.3](R2-lines-and-queue.md#R2.3)). They are counted apart (“5 + 2”). The app:
+  [S4.4](S4-research-from-the-app.md#S4.4).
 
+<!-- zdroj: research:94e3711c src/core/waiting.ts offLines, waitingCounts, ordered, src/core/offline.ts waitStanding, ui.waiting.split.offline -->
 <!-- zdroj: research:src/core/waiting.ts:73 SECTION_RANK, :75 DECIDE_RANK, :468 together, :478-492 ordered · src/core/waitkind.ts:238 waitGroupOf · assets/lang/cs.json:2313-2320 wait.group.* (:2359) · src/cli/menu-waiting.ts:205-232 · app:strings.ts:11958 waitingFilterLabel · 1.38.0: research:0a1e3780, ccb2942f, 99d46a56 src/cli/menu-waiting.ts, src/cli/screen.ts listLines, crumbLine · cs.json ui.wait.kinds, ui.wait.f.sent, ui.wait.f.todo, ui.wait.f.back, ui.wait.f.unfilter, ui.wait.c.books, ui.wait.prompt · test/fixtures/screens/waiting-cs-80.txt · dirigent:spec/144 K5 -->
 
 <a id="R6.4.1"></a>

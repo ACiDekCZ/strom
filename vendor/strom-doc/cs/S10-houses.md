@@ -1549,7 +1549,7 @@ domu a seznam pramenů; zapisuje jen to, co zjistí, s pramenem, a navazující 
 | časová osa rodu | čip **Domy ⌂**: přiženění a přivdání, odchod z domu, poslední v domě |
 | mapa | vrstva **Domy rodu** (výchozí zapnutá, jen když má nějaký dům bod); dům blíž než 30 px k bodu obce zůstane v obci, dokud se mapa nepřiblíží; v migraci domy nejsou |
 | okno **Místa** | u obce **Domy rodu** se seznamem; **Domy obce ›**; položka **Historie domu <číslo>** |
-| Tabulka | sloupec **Dům** (dům narození nebo události, odkaz na stránku, starší číslo v závorce); u svazků **Dům sňatku**; čipy **S domem s historií** a **Bez domu** ([A6.7.2](A6-views.md#A6.7.2), [A6.7.6](A6-views.md#A6.7.6)) |
+| Tabulka | sloupec **Dům** (dům narození nebo události, odkaz na stránku, starší číslo v závorce); u svazků **Dům sňatku**; čipy **S domem s historií** a **Bez domu** ([A6.7.2](A6-views.md#A6.7.2), [A6.7.6](A6-views.md#A6.7.6)); řádky **Domy** v aplikaci novější než 3.41.0 ([A6.7](A6-views.md#A6.7)) |
 | seznamy osob | podmínky **Žil(a) v domě**, **Má dům**, **Žil(a) v domě s historií** a **Přiženil(a) se / přivdala se do domu** (i v letech), podle narození, sňatku, sčítání, bydliště a úmrtí ([A11.2.5](A11-lists-of-people.md#A11.2.5)) |
 | Statistiky | téma **Domy** **Po domech** (s **Období**, **Dům ›**) nebo **Po obcích** (**Domy obce ›**); nejdéle jedna rodina, přiženění a přivdání ([A13.6](A13-tree-statistics.md#A13.6)) |
 | **Přehled stromu** | **Zajímavosti** začínají blokem **Domy** (s historií, nejdéle jedna rodina, [A13.6](A13-tree-statistics.md#A13.6)); detail rodu má údaj **Domy** s hlavním domem rodu ([A4.1](A4-surnames-and-families.md#A4.1)) |

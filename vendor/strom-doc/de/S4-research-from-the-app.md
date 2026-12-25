@@ -1525,7 +1525,19 @@ erledigen lässt und was nur in der Forschung, sagt [R6.5](R6-awaiting-action.md
   worauf ein Eintrag wartet, steht in einer gedämpften Zeile unter seiner Überschrift, und „ganze Forschung“ nur
   einmal. Eine Frage zu einem Ort sagt, wen und welche Jahre sie betrifft ([R4.5](R4-places.md#R4.5)). Der Abschnitt
   endet mit den Links **Aufgaben für einen Agenten** ([S4.4.19](#S4.4.19)).
+- **App neuer als 3.41.0 (Forschung neuer als 1.46.0), Forschung mit zwei und mehr Richtungen:** die Arbeit an den
+  Richtungen steht zuerst, die Arbeit außerhalb davon abseits:
+  - die Zeile und das Detail sagen, zu welcher Richtung die Aufgabe gehört oder welcher sie hilft, bei den übrigen den
+    Zweig;
+  - die Überschrift des Abschnitts und der Phase zählt die Arbeit an den Richtungen und getrennt **+ N außerhalb der
+    Richtungen**. Die Zahlen im Menü und an den Chips sind nur die Arbeit an den Richtungen;
+  - die Arbeit außerhalb der Richtungen ist am Ende ihrer Gruppe unter **Außerhalb der Richtungen (N)** eingeklappt.
+    Bei der Reihenfolge nach Zeit, bei der Suche und bei der Eingrenzung auf eine Person stehen die Einträge an ihrem
+    Platz. Gruppen nur mit Arbeit außerhalb der Richtungen kommen nach den übrigen;
+  - das kleine Panel zeigt die Einträge außerhalb der Richtungen nicht, es hat einen Link zu ihnen;
+  - **Zweig zeigen ›** im Detail (nur am Computer) öffnet **Richtungen** und hebt den Zweig 10 Sekunden lang hervor.
 
+<!-- zdroj: app:78bdac63 strings.ts waitingOffLineFold, waitingOffLineMore, waitingShowBranch, src/ui/research-overview-ui.ts · research:94e3711c feature waiting.offLine -->
 <!-- zdroj: app:4d689f7c src/ui/research-overview-ui.ts (taskNo v meta řádku detailu, waitingDoneGoneEl na vrcholu oddílu, waitingDoneLineEl jen sent v detailu; clearWaitingDone při zavření), src/waiting-done.ts (WAITING_DONE_MAX 20, jedna poznámka na položku, forgetWaitingDone), src/ui/research-waiting-write-ui.ts noteWaitingDone (answered, retried, images při woken, sent) · strings.ts live.waitingTask.taskNo, doneList, done.* · e2e/waiting-done-line.spec.ts -->
 <!-- zdroj: app:7cbdb386 src/person-page.ts waitingOpen (i bez sledování, researchBridgeUp), src/ui/person-page-ui.ts (openWaitingScope person) -->
 <!-- zdroj: 3.38.0 (1209): app:5fd52189 src/ui/research-ui.ts showPersonWaitingItems (live, jinak overviewDrawsResearch: viewing nebo researchBridgeUp; jinak showPersonWaiting) · src/ui/research-overview-ui.ts openWaitingScope (sledovaný, jinak overviewViewing; neotevřený → openResearchOverview; group: i phase: pryč), sectionPartOpen fáze při scope person · src/research-waiting.ts waitingGroupOpenByDefault(person) · src/ui/research-offline-ui.ts answerGrowingBranch, changeBranchMode, showBranchTasks přes researchSession · app:74110722 src/research-device.ts noteResearchWaiting (personIds), src/ui/overview-window-view.ts setWindowWaitingFocus (extras.waitingFocus) · strings.ts live.waitingPhaseTodo, waitingPhaseSent · e2e/card-waiting-answer.spec.ts · CHANGELOG.cs.md 3.38.0 · dirigent:prace/1209-app-drobnosti-338, 338b -->
@@ -2061,7 +2073,11 @@ Läufe der Richtungen zusammen ([R7.10.1](R7-when-the-agent-works.md#R7.10.1)).
 - **Bedienung:** App: **Forschung → Weitere Aktionen → Forschung für diesen Stammbaum… → Agenten gleichzeitig
   höchstens**. Terminal: `strom config set run.parallel <n>`.
 - **Gilt seit:** App 3.31.0 (Forschung 1.36.0)
+- **App neuer als 3.41.0 (Forschung neuer als 1.46.0):** ein Erhöhen bietet die Schaltfläche **Auf N erhöhen** mit dem
+  Satz „Jetzt gilt N. Die Erhöhung bestätigt das Forschungsterminal.“ Sie öffnet das Terminal, wo ein Mensch es
+  bestätigt ([R7.10.1](R7-when-the-agent-works.md#R7.10.1)). Weder das Telefon noch der Agent erhöht die Zahl.
 
+<!-- zdroj: app:78bdac63 strings.ts runsMaxRaiseTo, runsMaxNow · research:94e3711c run.limitLink -->
 <!-- zdroj: app:4de0835a src/ui/research-tree-settings-ui.ts renderResearchRunsRow (pod dl.research-tree-agent; bez run.limit, v archivu a bez agenta se nekreslí; RUN_LIMIT_MIN 1, cap z výzkumu), setResearchRunsMax (POST settings/runs, 403 runs.raise → runsMaxRaise + příkaz) · src/research-runs.ts atRunLimit · strings.ts research.runsMax, runsMaxHint, runsMaxRaise, live.runsLimitReached, runsSettingsLink · research:src/core/live.ts runsLimitWrite, src/core/liveruns.ts runLimits (cap 10) · app:docs/ZADANI_DEV_beh-po-liniich.md §5 · dirigent:spec/126 K2.3 -->
 
 <a id="S4.4.13"></a>
@@ -2269,7 +2285,21 @@ Arbeit. Geschrieben wird sofort über die Brücke, ohne Terminal ([R12.11](R12-w
   **Modell**, **Gründlichkeit**, **Nur für diesen Stammbaum**. Terminal: `strom agents use <agent> --model …
   --effort … [--for-tree]` ([R12.11](R12-where-the-agent-works.md#R12.11)).
 - **Gilt seit:** App 3.38.0 (Forschung 1.43.0)
+- **App neuer als 3.41.0 (Forschung neuer als 1.46.0):** die Gruppe **Zweiter Leser der Bilder** schaltet eine zweite,
+  unabhängige Lesung der Bilder durch einen anderen Agenten oder ein anderes Modell ein
+  ([R8.3](R8-reading-scans.md#R8.3)):
+  - **Aus** (Standard), **Bei Unsicherheit** (ein zweites Mal nur Bilder, deren erste Lesung unsicher ist oder nicht
+    zum Baum passt) und **Immer** (jedes Bild, aus dem Angaben geschrieben werden; verbraucht am meisten). Dazu Agent,
+    Modell und Gründlichkeit, **Bei Prüfaufgaben immer** (nur bei **Bei Unsicherheit**) und **Nur für diesen
+    Stammbaum**;
+  - es wird sofort geschrieben; das erste Einschalten wartet auf die Wahl des Agenten. Ein Leser, der gerade nicht
+    lesen kann, bleibt mit dem Grund gewählt, und die Forschung läuft vorerst ohne zusätzliche Prüfung weiter;
+  - einschalten oder ändern lässt er sich nur am Computer mit der Forschung, nicht am Gerät. Im Strom-Archiv und bei
+    einer Forschung ohne Agenten fehlt die Gruppe;
+  - wer ein Bild gelesen hat und ob die Lesungen übereinstimmen, steht bei der Quelle unter der Abschrift („Gelesen von
+    …, unabhängig von … · Die Lesungen stimmen überein.“). In Exporte kommt es nicht.
 
+<!-- zdroj: app:78bdac63 src/ui/second-reader-view.ts, src/second-reader-text.ts, strings.ts secondGroup, secondOff, secondSmart, secondAlways, secondVerify, secondWait, secondHeld, secondRaise, whoBoth, whoAgree · research:94e3711c feature druhého čtenáře -->
 <!-- zdroj: app:e49ea768, 795d1b55, 212fdb4d src/ui/research-tree-settings-ui.ts renderResearchAgentRows (agentSelect jen se 2+ agenty, model a effort výběry, bez effort řádku, scope přepínač; zařízení: text + agentOnPc), pickResearchAgentDefault, setResearchAgentDefault (POST settings/agent, zamčeno, agentSaved, odmítnutí zpět s důvodem, busy → dirRetry), src/ui/agent-default-view.ts · strings.ts install.agentRowLabel, read.colModel, read.colThorough, read.thorough, read.bySettings, research.agentForTree, agentScopeAll, agentScopeTree, agentWhyMissing, agentWhyCli, agentWhyOther, agentDefaultDown, agentSaved, agentOnPc · research:198013dc src/core/live.ts POST <token>/settings/agent {agent, model?, effort?, for: all|tree} (jen aplikace v prohlížeči na tomto počítači; zařízení 403), /status work.choices · dirigent:spec/181 -->
 
 <a id="S4.4.18"></a>

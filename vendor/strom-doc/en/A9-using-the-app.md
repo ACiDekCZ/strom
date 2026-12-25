@@ -498,9 +498,9 @@ The app in a gift ([A7.9](A7-book-pages-and-export.md#A7.9)) always opens in vie
   - on a phone the **More** sheet of a file has **Statistics** as a row of its own under the view tiles;
   - an older gift and a file without the switch open as before: read-only with the bar **File read-only for now** and
     with the welcome **Just look around** / **Add what I know**.
-- **Controls:** **Export… › App with data (HTML)**: the switch **Open in view mode** (for the whole tree, the view,
-  the person and for all trees; not at a quick save). The default is off and it is not remembered: each time the
-  dialog opens it is off. **Give a family tree…** has no switch; in the step **Preview and create** the app has “The
+- **Controls:** **Export… › App with data (HTML)**: the switch **Open in view mode** (for the whole tree, the view, the
+  person and for all trees; not at a quick save). Up to app 3.41.0 it is off each time the dialog opens, in a newer one
+  on; it is not remembered. **Give a family tree…** has no switch; in the step **Preview and create** the app has “The
   app opens in view mode; editing can be turned on with Edit.”
 - **Since:** app 3.33.0
 - **From app 3.37.0:** the reliability marks at facts are also in view mode; the bubble of a mark has no actions. The
@@ -513,7 +513,17 @@ The app in a gift ([A7.9](A7-book-pages-and-export.md#A7.9)) always opens in vie
   Lists for work are not visible in view mode.
 - **From app 3.40.0:** a file in view mode starts with the recipient's introduction instead of the welcome
   ([A9.9.4](#A9.9.4)).
+- **An app newer than 3.41.0:** a file with a tree opens without bars:
+  - the option **Open in view mode** is on each time the dialog opens. A quick save does not have it and its file opens
+    in view mode;
+  - the option off: the file opens ready for editing. The tree is saved into the browser at once and a short message
+    says that changes stay only there. When a tree from the same file already is in the browser, the dialog asks as
+    before;
+  - the way to stromapp.info is in the bubble of view mode and in **About**. Only a file from a newer version of the
+    app has a bar;
+  - files saved by an older app do not change.
 
+<!-- zdroj: app:78bdac63 src/ui/encryption-ui.ts (exportViewMode), strings.ts exportHint, offToastLocal, localOnly, goOnline -->
 <!-- zdroj 3.39.0: app:da1e3412, 3b635a9e src/ui/person-list-alert-ui.ts (recommend jen isBrowse), src/gift-alerts.ts relations · strings.ts lists.alert.recommend, recommendRow · dirigent:spec/189 K1.7 -->
 <!-- zdroj 3.37.0: app:001ec1a6 (režim prohlížení: značky jako v úpravách, bublina bez akcí), app:3ccfe6ca DataManager.fileReliability, app:c87c1c87 DataManager.fileShielded · dirigent:spec/167 §4 -->
 <!-- zdroj: app:37a1d381 src/types.ts EmbeddedDataEnvelope.viewMode, src/data.ts handleEmbeddedData browseFromFile, importAllEmbeddedTrees keepBrowse · 539a937f src/export.ts buildFocusAppBlob (viewMode: true vždy), exportApp, exportFocusAsApp, exportAllAsApp viewMode · src/ui/encryption-ui.ts setupExportViewMode (jen html a ne quick, vždy aria-checked false), readExportViewMode · src/ui/import-export.ts · src/ui/gift-tree-ui.ts review.appBrowse (část app) · src/ui/share-ui.ts syncShareWelcomeBrowse · src/ui/app-mode.ts initViewMode (isBrowseFromFile → bez showViewModeBanner), stayWithFile (showExistingExportDialog), importAsNew · src/ui/browse-mode-ui.ts leaveBrowse, saveBrowseFileHere, showBrowseEditHint · index.html body.browse-mode.browse-file (#unsaved-copy-indicator, #file-link-indicator) · 2a20cbd5 tree-management.ts isSourcesMenuOffered + vw-file-row (Prameny i v souboru), bottom-sheet.ts showMoreMenuSheet sheet-stats (viewMode && browse), index.html body.view-mode.browse-file .vw-file-row · strings.ts viewMode.exportSwitch, exportHint, localOnly, offToastLocal, saveHere, goOnline, banner, share.welcomeBrowse, welcomeEdit, welcomeView, giftTree.review.appBrowse, viewMode.existingTitle · dirigent:spec/153 K2.1, K2.3 -->
