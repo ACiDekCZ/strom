@@ -258,7 +258,7 @@ test.describe('The house page', () => {
         const menu = win.locator('.pp-menu');
         await expect(menu).toBeVisible();
         // A house done: "Research again…" (its main action, houseActionOf, as beside its state) above "Attach material…".
-        await expect(menu.locator('.pp-menu-item:visible')).toHaveText(['Open in the book…', 'House name…', 'Add house portrait…', /^Research again…/, 'Attach material…',
+        await expect(menu.locator('.pp-menu-item:visible')).toHaveText(['Open in the book…', /^Add to list…/, 'House name…', 'Add house portrait…', /^Research again…/, 'Attach material…',
             /^Take over research from a file…/, 'Merge with another house…']);
         await expect(menu.locator('[data-hp-menu="import"] .research-open-mark')).toHaveCount(1);
         await expect(menu.locator('[data-hp-menu="import"] .research-ai-badge')).toHaveCount(0);
@@ -292,7 +292,7 @@ test.describe('The house page', () => {
         const win = pageWin(page);
         await win.locator('.pp-more').click();
         const menu = win.locator('.pp-menu');
-        await expect(menu.locator('.pp-menu-item:visible')).toHaveText(['Open in the book…', 'House name…', 'Add house portrait…', /^Research again…/,
+        await expect(menu.locator('.pp-menu-item:visible')).toHaveText(['Open in the book…', /^Add to list…/, 'House name…', 'Add house portrait…', /^Research again…/,
             /^Discuss with the agent/, 'Attach material…', /^Take over research from a file…/, 'Merge with another house…']);
         const chat = menu.locator('[data-hp-menu="chat"]');
         await expect(chat.locator('.research-ai-badge')).toHaveCount(1);

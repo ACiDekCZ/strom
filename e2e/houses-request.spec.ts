@@ -282,7 +282,7 @@ test.describe('Houses: asking the research for a house\'s history', () => {
     test('⋯ menu, setting off: "Research the house…" with AI and the terminal, its second line, the dialog', async ({ page }) => {
         const houses = await setup(page);
         await openRowMenu(page);
-        await expect(menuItems(page)).toHaveText(['House page', /^Research the house…/, 'Attach material…', 'Merge with another house…']);
+        await expect(menuItems(page)).toHaveText(['House page', /^Add to list…/, /^Research the house…/, 'Attach material…', 'Merge with another house…']);
         const ask = actItem(page);
         await expect(ask).toHaveAttribute('data-action', 'act-research');
         await expect(ask.locator('.menu-item-note')).toHaveText('history, location and look of the house');
@@ -326,7 +326,7 @@ test.describe('Houses: asking the research for a house\'s history', () => {
     test('⋯ menu: a house done "Research again…" ("new sources only"); being researched or waiting nothing but its own items', async ({ page }) => {
         const houses = await setup(page, { on: true, rows: [row({ state: 'done', at: '2027-03-12' })] });
         await openRowMenu(page);
-        await expect(menuItems(page)).toHaveText(['House page', /^Research again…/, 'Attach material…', 'Merge with another house…']);
+        await expect(menuItems(page)).toHaveText(['House page', /^Add to list…/, /^Research again…/, 'Attach material…', 'Merge with another house…']);
         await expect(actItem(page).locator('.menu-item-note')).toHaveText('new sources only');
         await actItem(page).click();
         await expect(dialog(page)).toBeVisible();
@@ -341,7 +341,7 @@ test.describe('Houses: asking the research for a house\'s history', () => {
             await page.evaluate(() => window.Strom.UI.loadHouseStates());
             await openRowMenu(page);
             await expect(houseRow(page).locator(`.house-side .hs[data-state="${state}"]`)).toBeVisible();
-            await expect(menuItems(page)).toHaveText(['House page', 'Attach material…', 'Merge with another house…']);
+            await expect(menuItems(page)).toHaveText(['House page', /^Add to list…/, 'Attach material…', 'Merge with another house…']);
             await page.keyboard.press('Escape');
         }
     });
@@ -397,7 +397,7 @@ test.describe('Houses: asking the research for a house\'s history', () => {
     test('⋯ menu with house.chat: "Discuss with the agent" after the action, AI and the terminal, do=chat; a house the research does not know by the tree\'s key', async ({ page }) => {
         await setup(page, { features: [...HOUSE, 'house.chat'] });
         await openRowMenu(page);
-        await expect(menuItems(page)).toHaveText(['House page', /^Research the house…/, /^Discuss with the agent/, 'Attach material…',
+        await expect(menuItems(page)).toHaveText(['House page', /^Add to list…/, /^Research the house…/, /^Discuss with the agent/, 'Attach material…',
             'Merge with another house…']);
         const chat = page.locator('.houses-menu [role="menuitem"][data-action="chat"]');
         await expect(chat.locator('.research-ai-badge')).toHaveCount(1);
@@ -569,7 +569,7 @@ test.describe('Houses: asking the research for a house\'s history', () => {
         await submenu.locator('[data-action="houses"]').click();
         await expect(houseRow(page)).toBeVisible();
         await houseRow(page).locator('.house-more-btn').click();
-        await expect(menuItems(page)).toHaveText(['House page', /^Research the house…/, 'Attach material…']);
+        await expect(menuItems(page)).toHaveText(['House page', /^Add to list…/, /^Research the house…/, 'Attach material…']);
         await actItem(page).click();
         await expect(dialog(page)).toBeVisible();
         await dialog(page).locator('#hrq-go').click();
