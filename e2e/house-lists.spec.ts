@@ -128,6 +128,27 @@ test.describe('the Houses window, the gallery and the page of a house', () => {
         await expect(page.locator('#house-page-modal .hp')).toHaveAttribute('data-house', H3);
     });
 
+    test('a long name of a list stays in its own row of the menu', async ({ page }) => {
+        await open(page);
+        const LONG = 'Häuser der weitverzweigten Verwandtschaft an der Oberen Mühle und in Bělokamen';
+        await page.evaluate(name => { window.Strom.DataManager.createItemList({ kind: 'houses', name }); window.Strom.UI.showHousesWindow(); }, LONG);
+        for (const lang of ['en', 'de']) for (const width of [1280, 1024]) {
+            await page.setViewportSize({ width, height: 860 });
+            await page.evaluate(l => { window.Strom.UI.setLanguage(l as never); }, lang);
+            await more(page, H3).click();
+            await toList(page).click();
+            await expect(listRow(page, LONG)).toBeVisible();
+            const spill = await lists(page).locator('.tv-menu-item').evaluateAll(els => els.flatMap(e => {
+                const r = e.getBoundingClientRect(), l = e.querySelector('.tv-menu-label')!.getBoundingClientRect();
+                return l.top < r.top - 0.5 || l.bottom > r.bottom + 0.5 || l.right > r.right + 0.5 || r.height < 32 ? [e.textContent] : [];
+            }));
+            expect(spill).toEqual([]);
+            if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/5-lists-${lang}-${width}.png` });
+            await page.keyboard.press('Escape');
+            await page.keyboard.press('Escape');
+        }
+    });
+
     test('the house\'s page: the lists beside its ⋯, which stays through a redraw', async ({ page }) => {
         await open(page);
         await page.evaluate(id => window.Strom.UI.openHouse(id as never), H3);

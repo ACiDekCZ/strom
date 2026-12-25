@@ -13828,17 +13828,16 @@
         .tv-menu-note { padding: 0 14px 4px; font-size: 12px; color: var(--text-light); }
         .tv-menu-sep { height: 1px; margin: 5px 0; background: var(--divider); }
         .tv-menu-item {
-            display: flex; align-items: center; gap: 10px; width: 100%; height: 32px; padding: 0 14px; box-sizing: border-box;
-            border: none; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer;
+            display: flex; align-items: center; gap: 10px; width: 100%; min-height: 32px; padding: 5px 14px; box-sizing: border-box;
+            border: none; background: none; color: var(--text); font: inherit; line-height: 1.35; text-align: left; cursor: pointer;
         }
         .tv-menu-item[aria-disabled="true"] { color: var(--text-ghost); cursor: default; }
         .tv-menu-item:focus-visible { outline: none; background: var(--surface-2); box-shadow: inset 2px 0 0 var(--primary); }
         .tv-menu-icon { flex: none; width: 16px; text-align: center; color: var(--text-light); }
         .tv-menu-icon > svg, .bottom-sheet-icon > svg { display: block; margin: 0 auto; }
-        .tv-menu-label { flex: 1 1 auto; min-width: 0; }
+        .tv-menu-label { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
         .tv-menu-hint { flex: none; font-size: 11.5px; color: var(--text-faint); }
         /* An item's quiet second line ("Most tasks": books to download first). */
-        .tv-menu-item.has-desc { height: auto; min-height: 32px; padding-top: 5px; padding-bottom: 5px; }
         .tv-menu-desc { display: block; font-size: 11.5px; font-weight: 400; line-height: 1.35; color: var(--text-light); }
         /* Spec 191: a name asked for in the menu's place ("New list…"); a page of a phone's sheet too. */
         .tvm-new { display: flex; flex-direction: column; gap: 6px; padding: 4px 14px 8px; }
@@ -14483,8 +14482,7 @@
             .tv-view-discard, .tv-view-changed.is-note { min-height: 44px; }
             .export-table-link { min-height: 44px; }
             .tv-head-menu { display: none; }
-            .tv-menu-item { height: 44px; }
-            .tv-menu-item.has-desc { height: auto; min-height: 44px; }
+            .tv-menu-item { min-height: 44px; }
             .tvm-new-input, .tvm-new-acts > button { height: 44px; }
             .tvm-new-input { font-size: 16px; }
             .tv-cp-item, .tv-cp-ghead, .tv-cp-gtoggle { min-height: 44px; }
