@@ -163,6 +163,7 @@ import { timelineScopeMethods } from './timeline-scope-ui.js';
 import { treeOverviewMethods } from './tree-overview.js';
 import { statsWindowMethods } from './tree-stats-ui.js';
 import { personListsMethods } from './person-lists-ui.js';
+import { itemListsMethods } from './item-lists-ui.js';
 import { personListNewMethods } from './person-list-new-ui.js';
 import { personListRuleMethods } from './person-list-rule-ui.js';
 import { personListAddMethods } from './person-list-add.js';
@@ -1233,6 +1234,10 @@ Object.assign(UIClass.prototype, statsWindowMethods);
 type PersonListsMethods = typeof personListsMethods;
 export interface UIClass extends PersonListsMethods {}
 Object.assign(UIClass.prototype, personListsMethods);
+
+type ItemListsMethods = typeof itemListsMethods;
+export interface UIClass extends ItemListsMethods {}
+Object.assign(UIClass.prototype, itemListsMethods);
 type PersonListNewMethods = typeof personListNewMethods;
 export interface UIClass extends PersonListNewMethods {}
 Object.assign(UIClass.prototype, personListNewMethods);

@@ -1,0 +1,286 @@
+/**
+ * The lists of houses and of files in the dialog Lists (spec 191 §5): what
+ * their rows are, the detail of the chosen one and its rows. The dialog
+ * (./person-lists-ui.ts) keeps the state and runs the actions; the lists of
+ * people have their own detail there.
+ */
+
+import { DataManager } from '../data.js';
+import { strings } from '../strings.js';
+import { itemListAlert, itemListSort, shownFiles, shownHouses, type ItemFile } from '../item-lists.js';
+import type { ItemList } from '../list-kinds.js';
+import { collectHouses, houseIdOf, houseLabel, type TreeHouse } from '../houses.js';
+import { cachedMaterialList, materialDate, materialType, type MaterialItem } from '../materials.js';
+import { parseGedcomDate } from '../gedcom-date-read.js';
+import { overviewItems } from '../materials-overview.js';
+import { dateSortKey, parseFlexDate } from '../dates.js';
+import { materialThumbs } from '../material-thumbs.js';
+import { ITEM_LIST_ICON, LIST_KIND_COLOR, listKindIcon } from './list-kind-icon.js';
+import { itemNoteHtml, houseAlertSectionHtml } from './person-list-alert-detail.js';
+import { materialImageWait, materialItemSha, materialTileLetters } from './materials-ui.js';
+import { treeRecords } from './materials-window.js';
+import { setTileState, smallImgHtml, waitingTileHtml } from './image-slot.js';
+import { uiModule } from './module.js';
+import type { UIClass } from './index.js';
+
+/** The size of the previews asked for (shared with the Materials window's cache). */
+const THUMB_PX = 128;
+/** The shorter side of a row's preview (index.html, .pl-thumb). */
+const TILE_PX = 33;
+
+const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const DOTS = '<span aria-hidden="true">⋯</span>';
+
+/** One row of a list of houses or of files. */
+export interface ItemRow {
+    /** The row's key in the dialog: its first item's. */
+    id: string;
+    /** The items it stands for (houses joined by hand are one row). */
+    keys: string[];
+    name: string;
+    /** What stands beside the name: the town of a house, the note of a file. */
+    meta: string;
+    years: string;
+    note: string;
+    house?: TreeHouse;
+    item?: MaterialItem;
+    /** A house the tree has no more. */
+    gone: boolean;
+}
+
+interface ListedFile extends ItemFile { item: MaterialItem }
+
+/** What the rows are found in, read once for a drawing. */
+let houses: { key: string; list: TreeHouse[] } | null = null;
+let files: { key: string; list: ListedFile[] } | null = null;
+
+/** A drawing starts: the houses and files are read again when it needs them. */
+export function resetItemRows(): void {
+    houses = null;
+    files = null;
+}
+
+const dataKey = (): string => `${DataManager.getCurrentTreeId() ?? ''}|${DataManager.getRevision()}`;
+
+function treeHouses(): TreeHouse[] {
+    const key = dataKey();
+    if (houses?.key !== key) houses = { key, list: collectHouses(DataManager.getData()) };
+    return houses.list;
+}
+
+/** What a file is ordered by: its date as an ISO-like text, none when it cannot be read. */
+export function materialSortDate(date: string | undefined): string | undefined {
+    if (!date) return undefined;
+    const flex = parseFlexDate(date) ? date : parseGedcomDate(date);
+    return (flex && dateSortKey(flex)) || undefined;
+}
+
+/** Every file of the tree and of its research as the lists find it. */
+function listedFiles(ui: UIClass): ListedFile[] {
+    const key = dataKey();
+    if (files?.key !== key) {
+        const ctx = ui.materialsContext();
+        const archive = !!ctx?.caps.list;
+        const items = overviewItems(archive ? cachedMaterialList(ctx!.treeId) : null, treeRecords(archive), archive ? { unsentOff: ui.materialsUnsentOff() } : {});
+        files = {
+            key,
+            list: items.map(item => ({
+                sha: materialItemSha(item)?.toLowerCase(), att: item.attachment?.id, file: item.file?.id, name: item.title,
+                date: materialSortDate(item.date), hidden: !!item.hidden, item,
+            })),
+        };
+    }
+    return files.list;
+}
+
+/** A house the tree has no more: its number and "No longer in the tree · town", the name kept with it split where its key says. */
+export function goneHouse(name: string, key: string): { name: string; meta: string } {
+    const gone = strings.lists.items.gone;
+    for (const m of name.matchAll(/\s+/gu)) {
+        const town = name.slice(0, m.index);
+        const house = name.slice(m.index + m[0].length);
+        if (town && house && houseIdOf(town, house) === key) return { name: houseLabel(house), meta: `${gone} · ${town}` };
+    }
+    return { name, meta: gone };
+}
+
+/** The rows of a list of houses or files, in its order. */
+export function itemRows(ui: UIClass, list: ItemList): ItemRow[] {
+    if (list.kind === 'media') {
+        return shownFiles(list, listedFiles(ui)).map(f => ({
+            id: f.key, keys: [f.key], name: f.name, meta: f.note ?? '', years: f.file.item.date ? materialDate(f.file.item.date) : '',
+            note: f.note ?? '', item: f.file.item, gone: false,
+        }));
+    }
+    return shownHouses(DataManager.getData(), list, [], treeHouses()).map(h => {
+        const number = h.house ? houseLabel(h.house.text) : '';
+        return {
+            id: h.keys[0]!, keys: h.keys, years: '', note: h.note ?? '', gone: !h.house,
+            ...(h.house ? { house: h.house, name: h.house.name ? `${number} · ${h.house.name}` : number, meta: h.house.ref.town } : goneHouse(h.name, h.keys[0]!)),
+        };
+    });
+}
+
+/** "Houses · 3 · 1 missing": the line under a list's name in the overview. */
+export function itemListMeta(list: ItemList, rows: readonly ItemRow[]): string {
+    const t = strings.lists.items;
+    const gone = rows.filter(r => r.gone).length;
+    return t.rowMeta[list.kind](rows.length) + (gone ? ` · ${t.missing(gone)}` : '');
+}
+
+/** What the detail is drawn from: the parts of the dialog's state it needs. */
+export interface ItemDetailState {
+    ro: boolean;
+    narrow: boolean;
+    /** The name with the actions on its row ('' on a phone). */
+    nameRow: (acts: string) => string;
+    menuOpen: boolean;
+    sortOpen: boolean;
+    symOpen: boolean;
+    uaOpen: boolean;
+    noteDraft: string | null;
+    /** The row whose ⋯ is open. */
+    menuRow: string | null;
+    /** The row whose note is being typed. */
+    noteEdit: { id: string; text: string } | null;
+    focusRow: string | null;
+}
+
+/** The chosen list of houses or files. */
+export function itemListDetailHtml(list: ItemList, rows: ItemRow[], st: ItemDetailState): string {
+    const t = strings.lists;
+    const it = t.items;
+    const { ro, narrow } = st;
+    const kind = list.kind;
+    const more = ro ? '' : `<button type="button" class="secondary pl-more${st.menuOpen ? ' is-open' : ''}" data-act="menu-detail" data-key="menu-detail" aria-label="${esc(t.actions)}" title="${esc(t.actions)}" aria-haspopup="menu" aria-expanded="${st.menuOpen}">${DOTS}</button>`;
+    const inMaterials = kind === 'media' && openListInMaterials.run
+        ? `<button type="button" class="secondary" data-act="in-materials" data-key="in-materials"${rows.length ? '' : ' aria-disabled="true"'}>${esc(it.openInMaterials)}</button>` : '';
+    const acts = more || inMaterials ? `<div class="pl-acts">${inMaterials}${more}</div>` : '';
+    const icon = ITEM_LIST_ICON[kind];
+    const sub = narrow ? '' : `<div class="pl-sub"><span class="pl-badge" style="color:${LIST_KIND_COLOR[icon]}">${listKindIcon(icon, 13)}<span>${esc(it.badge[kind])}</span></span></div>`;
+    const gone = rows.filter(r => r.gone).length;
+    const sum = `<div class="pl-sum">${[it.sum[kind](rows.length), ...(gone ? [it.missing(gone)] : [])].map(numberHtml).join('')}</div>`;
+    const ua = kind === 'houses'
+        ? houseAlertSectionHtml(list, { ro, empty: rows.length === 0, noteDraft: st.noteDraft, symOpen: st.symOpen, open: st.uaOpen }) : '';
+    const sort = `<button type="button" class="pl-sort" data-act="sort" data-key="sort" aria-haspopup="menu" aria-expanded="${st.sortOpen}">${esc(t.sortBy(it.sort[itemListSort(list)]))}<span class="pl-caret" aria-hidden="true">▾</span></button>`;
+    const title = it.itemsIn[kind](rows.length);
+    const head = `<div class="pl-people-head"><span class="pl-people-title">${esc(title)}</span><span class="pl-head-gap"></span>${sort}</div>`;
+    const body = rows.length
+        ? `<div class="pl-people" role="list" aria-label="${esc(title)}">${itemListRowsHtml(list, rows, st)}</div>`
+        : `<div class="pl-people pl-people--empty"><p class="pl-empty-text">${esc(it.empty[kind])}</p></div>`;
+    return `${st.nameRow(acts)}${sub}${narrow ? acts : ''}${sum}${ua}${head}${body}`;
+}
+
+/** "3 houses" with its number bold (the words as the plural gives them). */
+function numberHtml(text: string): string {
+    const m = /^[\d\s.,\u00a0\u202f]*\d/u.exec(text);
+    const lead = m?.[0] ?? '';
+    return `<span class="pl-sum-i">${lead ? `<span class="pl-sum-v">${esc(lead)}</span>` : ''}${esc(text.slice(lead.length))}</span>`;
+}
+
+/** The rows: the handle, the position, a file's preview, the name, a file's date, the town or the note, ⋯, ×; a house's note under it. */
+export function itemListRowsHtml(list: ItemList, rows: readonly ItemRow[], st: ItemDetailState): string {
+    const t = strings.lists;
+    const it = t.items;
+    const { ro, narrow } = st;
+    const tab = rows.some(r => r.id === st.focusRow) ? st.focusRow : rows[0]?.id;
+    return rows.map((r, i) => {
+        const id = esc(r.id);
+        const handle = !ro && !narrow
+            ? `<span class="pl-handle" role="img" aria-label="${esc(t.handle)}" title="${esc(t.handle)}"><span aria-hidden="true">⠿</span></span>` : '';
+        const open = st.menuRow === r.id;
+        const dots = ro ? '' : `<button type="button" class="pl-dots pl-person-dots${narrow ? '' : ' pl-person-dots--quiet'}${open ? ' is-open' : ''}" data-act="person-menu" data-key="pdots-${id}" aria-label="${esc(`${t.actions}: ${r.name}`)}" aria-haspopup="menu" aria-expanded="${open}"${narrow ? '' : ' tabindex="-1"'}>${DOTS}</button>`;
+        const x = ro || narrow || r.gone ? ''
+            : `<button type="button" class="pl-x" data-act="remove" data-key="x-${id}" aria-label="${esc(`${t.remove}: ${r.name}`)}" title="${esc(t.remove)}"><span aria-hidden="true">×</span></button>`;
+        const goneX = r.gone && !ro
+            ? `<button type="button" class="pl-link pl-gone-x" data-act="remove" data-key="x-${id}" aria-label="${esc(`${it.removeShort}: ${r.name}`)}">${esc(it.removeShort)}</button>` : '';
+        const thumb = list.kind === 'media' && r.item ? itemThumbHtml(r.item) : '';
+        const note = itemNoteHtml(r.id, r.note, {
+            ro, edit: st.noteEdit?.id === r.id ? st.noteEdit.text : null, label: it.note[list.kind], inline: list.kind === 'media',
+        });
+        const described = note.describedBy ? ` aria-describedby="${esc(note.describedBy)}"` : '';
+        const meta = `<span class="pl-meta${r.gone ? ' is-gone' : ''}" title="${esc(r.meta)}">${esc(r.meta)}</span>`;
+        return `<div class="pl-person pl-item${r.gone ? ' is-gone' : ''}${note.cls}" role="listitem" data-pid="${id}" data-key="p-${id}" tabindex="${r.id === tab ? 0 : -1}"${described}>${handle}<span class="pl-num">${i + 1}</span>${thumb}`
+            + `<span class="pl-pname" title="${esc(r.name)}">${esc(r.name)}</span>${list.kind === 'media' ? `<span class="pl-years">${esc(r.years)}</span>` : ''}${meta}${goneX}${dots}${x}${note.html}</div>`;
+    }).join('');
+}
+
+/** A file's small preview: the tree's picture, the research's one (asked for when it comes into view), else its type's letters. */
+function itemThumbHtml(item: MaterialItem): string {
+    const cls = 'pl-thumb';
+    const letters = `<span class="pl-thumb-t">${esc(materialTileLetters(item))}</span>`;
+    const attrs = ' aria-hidden="true"';
+    const waits = waitingTileHtml(materialImageWait(item), { tag: 'span', cls, px: TILE_PX, content: letters, attrs });
+    if (waits) return waits;
+    const att = item.attachment;
+    if (att && !att.originalOnly && att.mimeType.startsWith('image/') && att.dataUrl) return `<span class="${cls}"${attrs}>${smallImgHtml(att.dataUrl, true)}</span>`;
+    const sha = materialItemSha(item);
+    if (!sha || item.origin === 'tree' || !['image', 'pdf'].includes(materialType(item.mime, item.name))) return `<span class="${cls}"${attrs}>${letters}</span>`;
+    const thumbs = materialThumbs();
+    if (thumbs.isBroken(sha, THUMB_PX)) return waitingTileHtml('failed', { tag: 'span', cls, px: TILE_PX, attrs });
+    const url = thumbs.urlOf(sha, THUMB_PX);
+    if (url) return `<span class="${cls}"${attrs}><img src="${esc(url)}" alt=""></span>`;
+    return `<span class="${cls}"${attrs} data-sha="${esc(sha)}"${thumbs.isWaiting(sha, THUMB_PX) ? ' data-img-state="loading"' : ''}>${letters}</span>`;
+}
+
+/**
+ * "Open in Materials" of a list of files: the Materials window with the filter
+ * of that list. The filter comes with the window's own part; until it sets
+ * this, the button is not drawn.
+ */
+export const openListInMaterials: { run: ((ui: UIClass, listId: string) => void) | null } = { run: null };
+
+let seen: IntersectionObserver | null = null;
+
+export const itemListsMethods = uiModule({
+    /** The previews the research has, asked for as their rows come into view. */
+    wantItemListThumbs(box: HTMLElement, rows: readonly ItemRow[]): void {
+        seen?.disconnect();
+        seen = null;
+        const waiting = [...box.querySelectorAll<HTMLElement>('.pl-thumb[data-sha]')];
+        // The queue's own rules of when the research may be asked (never on a device of the home network).
+        if (!waiting.length || !this.houseMaterialThumbsOn()) return;
+        const byId = new Map(rows.map(r => [r.id, r.item]));
+        const thumbs = materialThumbs();
+        const want = (el: HTMLElement): void => {
+            const sha = el.dataset.sha!;
+            const item = byId.get(el.closest<HTMLElement>('.pl-person')?.dataset.pid ?? '');
+            thumbs.want({ sha, px: THUMB_PX, mime: item?.mime, name: item?.file?.name ?? item?.title, bytes: item?.bytes }, url => {
+                if (!el.isConnected) return;
+                if (!url) {
+                    setTileState(el, thumbs.isBroken(sha, THUMB_PX) ? 'failed' : 'none', TILE_PX, el.querySelector('.pl-thumb-t'));
+                    return;
+                }
+                const img = document.createElement('img');
+                img.src = url;
+                img.alt = '';
+                el.replaceChildren(img);
+                el.removeAttribute('data-img-state');
+            }, () => el.isConnected);
+        };
+        if (typeof IntersectionObserver !== 'function') { waiting.forEach(want); return; }
+        seen = new IntersectionObserver(entries => {
+            for (const e of entries) {
+                if (!e.isIntersecting) continue;
+                seen?.unobserve(e.target);
+                want(e.target as HTMLElement);
+            }
+        });
+        waiting.forEach(el => seen!.observe(el));
+    },
+
+    /** Open what a row stands for: the house's page, or the file in the viewer with the list's files around it. */
+    openItemRow(list: ItemList, id: string, parent: string): void {
+        const rows = itemRows(this, list);
+        const row = rows.find(r => r.id === id);
+        if (row?.house) this.openHouse(row.house.id, parent);
+        if (!row?.item) return;
+        const items = rows.map(r => r.item).filter((i): i is MaterialItem => !!i);
+        this.openMaterialItems(items, items.indexOf(row.item), { where: 'section', label: list.name });
+    },
+});
+
+/** A list of houses that highlights (a list of files never does). */
+export function itemAlertOn(list: ItemList): boolean {
+    return !!itemListAlert(list);
+}
