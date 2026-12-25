@@ -295,6 +295,7 @@ import { showcaseOpenMethods } from './showcase-open-ui.js';
 import { browseScreensMethods } from './browse-screens-ui.js';
 import { setUIGetter } from '../ui-ref.js';
 import { setHouseFactsSource } from '../item-list-rules.js';
+import { setMediaFilesSource } from '../item-list-rules-media.js';
 import { setHouseResearchSource } from '../validation.js';
 
 export class UIClass {
@@ -1663,6 +1664,8 @@ setUIGetter(() => UI);
 setHouseResearchSource(data => UI.houseValidationResearch(data));
 // The rules of lists of houses read which have a story or a history from the same list (spec 202).
 setHouseFactsSource(data => UI.houseFactsNow(data));
+// The rules of lists of materials read the files of the Materials window (spec 202).
+setMediaFilesSource(data => UI.mediaFactsNow(data));
 // "Add to the tree…" of a house's row off the tree opens its dialog (spec 145 T34 §3).
 setHouseFamilyAdd((house, row, research) => UI.showHouseAddDialog(house, row, research));
 // "Open in Materials" of a list of files in the window Lists (spec 191 §2). Set here, not in materials-ui.ts:

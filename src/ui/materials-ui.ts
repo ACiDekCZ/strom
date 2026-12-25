@@ -21,6 +21,7 @@ import { researchActionLabel, researchMarkFlags } from './research-open-mark.js'
 import { DataManager } from '../data.js';
 import { TreeRenderer } from '../renderer.js';
 import { Attachment, Person, PersonId, TreeId } from '../types.js';
+import { resetItemRows } from './item-lists-ui.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { setMaterialsCountProvider } from '../card-signals.js';
 import { personMediaIndex, treeMedia, placeKey, personMediaCount, personMedia } from '../media.js';
@@ -1198,6 +1199,8 @@ export const materialsMethods = uiModule({
                 void this.refreshPersonMaterials(this.currentId);
             }
         }
+        // What the research can do may be known only now.
+        if (changed) this.mediaListFactsChanged();
         this.refreshMaterialsWindow();
         if (changed) {
             lastBridgeKey = key;
@@ -1250,6 +1253,8 @@ export const materialsMethods = uiModule({
     materialsListChanged(treeId: string): void {
         const ctx = this.materialsContext();
         if (!ctx || ctx.treeId !== treeId) return;
+        // First: the open Materials window may be on an automatic list.
+        this.mediaListFactsChanged();
         if (document.getElementById('person-modal')?.classList.contains('active')) this.renderMaterialsSection();
         this.refreshMaterialsWindow();
         this.refreshMaterialsCounts();
@@ -1283,7 +1288,7 @@ export const materialsMethods = uiModule({
         });
         const prime = () => {
             const ctx = this.materialsContext();
-            if (ctx) void primeMaterials(ctx.treeId).then(() => this.refreshMaterialsCounts());
+            if (ctx) void primeMaterials(ctx.treeId).then(() => { this.mediaListFactsChanged(); this.refreshMaterialsCounts(); });
             else this.refreshMaterialsCounts();
         };
         window.addEventListener('strom:tree-switched', prime);
@@ -1295,6 +1300,7 @@ export const materialsMethods = uiModule({
             queued = true;
             requestAnimationFrame(() => {
                 queued = false;
+                resetItemRows();
                 this.materialsTreeChanged();
             });
         };

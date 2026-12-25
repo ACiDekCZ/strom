@@ -9,11 +9,14 @@ import { DataManager } from '../data.js';
 import { getCurrentLanguage, strings } from '../strings.js';
 import { itemListAlert, itemListSort, listItems, shownFiles, shownHouses, type ItemFile, type ListItem } from '../item-lists.js';
 import { itemRuleKnown } from '../item-list-rules.js';
+import { mediaFactsNow, type MediaFacts } from '../item-list-rules-media.js';
+import { houseGroupIds } from '../houses-view.js';
 import type { ItemList } from '../list-kinds.js';
+import type { HouseId, StromData } from '../types.js';
 import { itemsByRule, listIsAuto } from '../person-lists-data.js';
 import { customMissing } from '../person-list-rules.js';
 import { collectHouses, houseIdOf, houseLabel, type TreeHouse } from '../houses.js';
-import { cachedMaterialList, materialDate, materialType, type MaterialItem } from '../materials.js';
+import { cachedMaterialList, cachedMaterials, materialDate, materialType, MATERIAL_LIST_FEATURE, type MaterialItem, type MaterialList } from '../materials.js';
 import { overviewItems } from '../materials-overview.js';
 import { mediaFactsOf, mediaFactsText, materialSortDate } from '../item-list-media-files.js';
 import { materialThumbs } from '../material-thumbs.js';
@@ -58,13 +61,23 @@ interface ListedFile extends ItemFile { item: MaterialItem }
 
 /** What the rows are found in, read once for a drawing. */
 let houses: { key: string; list: TreeHouse[] } | null = null;
-let files: { key: string; list: ListedFile[] } | null = null;
+let material: { key: string; list: MaterialList | null; off: ReadonlyMap<string, ReadonlySet<string>> | null; items: MaterialItem[] } | null = null;
+let files: { items: MaterialItem[]; list: ListedFile[] } | null = null;
+
+/** What the rules of lists of materials know of the files (spec 202); its `key` is a new one only when they are told otherwise. */
+let facts: { items: MaterialItem[]; batches: MaterialList['batches'] | null; houses: string; text: string; value: MediaFacts } | null = null;
+let factsRound = 0;
+/** The facts the lists were last drawn with. */
+let factsDrawn = '';
+/** Something was drawn without them since: once they are known the lists are drawn again, though they say the same. */
+let factsMissed = false;
 
 let drawn: { key: string; rows: Map<ItemList, { items: readonly ListItem[]; rows: ItemRow[] }> } | null = null;
 
 /** The files changed without the tree (the research's materials came): they are read again when a list needs them. */
 export function resetItemRows(): void {
     houses = null;
+    material = null;
     files = null;
     drawn = null;
 }
@@ -77,15 +90,26 @@ function treeHouses(): TreeHouse[] {
     return houses.list;
 }
 
-/** Every file of the tree and of its research as the lists find it. */
+/** Every file of the tree and of its research (the items of the Materials window), read once until either changes. */
+function materialItems(ui: UIClass): MaterialItem[] {
+    const ctx = ui.materialsContext();
+    const archive = !!ctx?.caps.list;
+    const list = archive ? cachedMaterialList(ctx!.treeId) : null;
+    const off = archive ? ui.materialsUnsentOff() : null;
+    const key = `${dataKey()}|${archive}`;
+    // What a source says of its file is taken as the list has it: whether the research runs now changes nothing.
+    if (material?.key !== key || material.list !== list || material.off !== off) {
+        material = { key, list, off, items: overviewItems(list, treeRecords(archive), { sourceOf: archive, ...(off?.size ? { unsentOff: off } : {}) }) };
+    }
+    return material.items;
+}
+
+/** The same files as the lists find them. */
 function listedFiles(ui: UIClass): ListedFile[] {
-    const key = dataKey();
-    if (files?.key !== key) {
-        const ctx = ui.materialsContext();
-        const archive = !!ctx?.caps.list;
-        const items = overviewItems(archive ? cachedMaterialList(ctx!.treeId) : null, treeRecords(archive), archive ? { unsentOff: ui.materialsUnsentOff() } : {});
+    const items = materialItems(ui);
+    if (files?.items !== items) {
         files = {
-            key,
+            items,
             list: items.map(item => ({
                 sha: materialItemSha(item)?.toLowerCase(), att: item.attachment?.id, file: item.file?.id, name: item.title,
                 date: materialSortDate(item.date), hidden: !!item.hidden, item,
@@ -93,6 +117,18 @@ function listedFiles(ui: UIClass): ListedFile[] {
         };
     }
     return files.list;
+}
+
+/**
+ * The research's keys of the houses its files are material of, where the tree has another (houseRowKeysNow); null when a
+ * file has a key the tree does not know and the research's list of houses is not read: the houses of files are not known.
+ */
+function houseKeysOf(ui: UIClass, items: readonly MaterialItem[]): ReadonlyMap<HouseId, string> | null {
+    if (!items.some(i => i.file?.houses?.length)) return new Map();
+    const keys = ui.houseRowKeysNow();
+    if (keys) return keys;
+    const own = new Set<string>(treeHouses().flatMap(houseGroupIds));
+    return items.every(i => (i.file?.houses ?? []).every(h => own.has(h.key))) ? new Map() : null;
 }
 
 /** The same, read now: the research's files may have come since they were read for a drawing. */
@@ -293,6 +329,46 @@ export const openListInMaterials: { run: ((ui: UIClass, listId: string) => void)
 let seen: IntersectionObserver | null = null;
 
 export const itemListsMethods = uiModule({
+    /**
+     * The files the rules of lists of materials work with (spec 202, setMediaFilesSource): those of the Materials window,
+     * their metadata only, nothing is asked of the research for it. Null when they are not known: a research that lists
+     * materials whose whole list was not read here (or one not heard yet, or on a phone), view mode, data that is not the
+     * open tree's.
+     */
+    mediaFactsNow(data: StromData): MediaFacts | null {
+        if (DataManager.isViewMode() || data !== DataManager.getData()) return null;
+        const ctx = this.materialsContext();
+        const archive = !!ctx?.caps.list;
+        // A research known not to list materials: the tree's own files are all there are.
+        const known = !ctx || (archive ? !!cachedMaterials(ctx.treeId)?.full : !!ctx.env.features && !ctx.env.features.includes(MATERIAL_LIST_FEATURE));
+        if (!known) {
+            factsMissed = true;
+            return null;
+        }
+        const items = materialItems(this);
+        const batches = archive ? cachedMaterialList(ctx!.treeId)?.batches ?? null : null;
+        const houseKeys = archive ? houseKeysOf(this, items) : new Map<HouseId, string>();
+        const keys = JSON.stringify(houseKeys && [...houseKeys]);
+        if (facts?.items === items && facts.batches === batches && facts.houses === keys) return facts.value;
+        const made = mediaFactsOf(items, { archive, batches: batches ?? [], houseKeys });
+        const text = `${DataManager.getCurrentTreeId() ?? ''}|${mediaFactsText(made, archive)}`;
+        const key = facts?.text === text ? facts.value.key : String(++factsRound);
+        facts = { items, batches, houses: keys, text, value: { ...made, key } };
+        return facts.value;
+    },
+
+    /** The automatic lists of materials are worked out and drawn again when the files are told otherwise than last time; nothing is stored. */
+    mediaListFactsChanged(): void {
+        this.ruleBuilderFactsChanged();
+        if (!DataManager.getItemLists('media').some(listIsAuto)) return;
+        const key = mediaFactsNow(DataManager.getData())?.key ?? '';
+        if (key === factsDrawn && !(key && factsMissed)) return;
+        factsDrawn = key;
+        factsMissed = false;
+        resetItemRows();
+        if (this.isPersonListsOpen()) this.queuePersonListsRender();
+    },
+
     /** The previews the research has, asked for as their rows come into view. */
     wantItemListThumbs(box: HTMLElement, rows: readonly ItemRow[]): void {
         seen?.disconnect();

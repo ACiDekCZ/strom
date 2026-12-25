@@ -3324,6 +3324,8 @@ class DataManagerClass {
         const custom = list && this.itemListRule(list.kind, input, id);
         if (list && !custom) return { ok: false, why: 'rule' };
         if (list && !custom!.auto && !this.itemContentKnown(list)) return { ok: false, why: 'offline' };
+        // A fixed list of materials begins to follow a rule only when its files are known (keepItemListByRule).
+        if (list?.kind === 'media' && custom!.auto && !list.custom?.auto && !itemRuleKnown(this.getLineageIndex(), custom!)) return { ok: false, why: 'offline' };
         return overByRule(this.changeItemList(id, l => withRuleSet(this.getLineageIndex(), l, custom!)));
     }
 

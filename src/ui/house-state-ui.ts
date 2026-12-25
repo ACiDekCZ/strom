@@ -330,8 +330,25 @@ export const houseStateMethods = uiModule({
         return facts.value;
     },
 
+    /**
+     * The research's key of each house of the tree where it is none of the tree's own, for the rules of lists of
+     * materials (spec 202), from the list as last read; null when that is not known (houseFactsNow).
+     */
+    houseRowKeysNow(): Map<HouseId, string> | null {
+        const b = this.houseResearchBridge();
+        if (!b || !list || list.base !== b.base) return null;
+        const out = new Map<HouseId, string>();
+        for (const h of housesOf(DataManager.getLineageIndex()).list) {
+            const key = this.houseResearchRow(h)?.key;
+            if (key && !houseGroupIds(h).includes(key)) out.set(h.id, key);
+        }
+        return out;
+    },
+
     /** The lists whose rules read those facts are worked out and drawn again when the facts are others than last time; nothing is stored. */
     houseListFactsChanged(): void {
+        // The materials of a house go by the research's key of it.
+        this.mediaListFactsChanged();
         this.ruleBuilderFactsChanged();
         const data = DataManager.getData();
         if (!DataManager.getItemLists('houses').some(listIsAuto)) return;
