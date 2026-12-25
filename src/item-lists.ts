@@ -5,8 +5,8 @@
  *
  * Nothing is guessed: a house is found by its key, else by the one row of the research that names the key among its other
  * keys, else by its record (A…); a file by the original's hash, else by the tree's attachment, else by the research's
- * number (I…). An item of a list made before the hash was written with it (no hash, its attachment gone) is the one
- * file of its name, when there is just one. A house found no more stays in the list under its last known name, a file found no more is only not shown.
+ * number (I…), never by its name (another file may have it). A house found no more stays in the list under its last
+ * known name, a file found no more is only not shown.
  */
 
 import type { Attachment, HouseId, ItemListSort, ListFileItem, ListHouseItem, PersonListAlert, StromData } from './types.js';
@@ -286,8 +286,8 @@ export function filesWithSha(items: readonly ListFileItem[], media: MediaOf, sha
  * The lists after the tree's files changed (a version of the research read: its files have new ids; a file replaced,
  * two joined): an item whose attachment is gone goes to the same file as it is now, by its hash or by what the
  * attachment was before; one whose original became known, or was replaced, takes the new hash. `whole`: a version from
- * elsewhere, every item is looked at, one with no hash and no attachment also by its name (only when one file has it and
- * no other item is it). `updated`: a list whose hash a change of the user's replaced gets this time.
+ * elsewhere, every item is looked at; one with no hash whose attachment is gone stays as it is, never another file of
+ * its name. `updated`: a list whose hash a change of the user's replaced gets this time.
  * The same array when nothing changes.
  */
 export function listsWithFilesMoved<L extends { kind?: string; media?: ListFileItem[]; updated: string }>(
@@ -304,11 +304,6 @@ export function listsWithFilesMoved<L extends { kind?: string; media?: ListFileI
     };
     const bySha = (sha: string | undefined): Attachment | undefined => (!sha ? undefined
         : (byOriginal ??= mapOf(originalShaOf)).get(sha) ?? (byWork ??= mapOf(a => (originalShaOf(a) ? undefined : work(a)))).get(sha));
-    const named = (name: string | undefined, taken: ReadonlySet<string>): Attachment | undefined => {
-        const n = name?.trim();
-        const alike = n ? files.filter(a => a.title?.trim() === n || a.name?.trim() === n) : [];
-        return alike.length === 1 && !taken.has(alike[0]!.id) ? alike[0] : undefined;
-    };
     let any = false;
     const next = lists.map(l => {
         if (l.kind !== 'media' || !l.media?.length) return l;
@@ -334,18 +329,6 @@ export function listsWithFilesMoved<L extends { kind?: string; media?: ListFileI
             const sha = originalShaOf(to) ?? item.sha ?? work(to);
             return { ...item, att: to.id, ...(sha ? { sha } : {}) };
         });
-        if (opts.whole) {
-            const taken = new Set(moved.flatMap(i => (i.att && after?.[i.att] ? [i.att] : [])));
-            moved.forEach((item, i) => {
-                if (item.sha || item.file || !item.att || after?.[item.att]) return;
-                const to = named(item.name, taken);
-                if (!to) return;
-                taken.add(to.id);
-                changed = true;
-                const sha = originalShaOf(to) ?? work(to);
-                moved[i] = { ...item, att: to.id, ...(sha ? { sha } : {}) };
-            });
-        }
         if (!changed) return l;
         any = true;
         return { ...l, media: eachFileOnce(moved), ...(replaced && opts.updated ? { updated: opts.updated } : {}) };

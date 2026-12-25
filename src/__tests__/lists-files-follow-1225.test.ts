@@ -1,7 +1,7 @@
 /**
  * A list of files made before the tree was tied to the research (1225, N3): its item knows only its attachment's id,
  * and a version of the research read gives every file a new one. The item goes with the file's hash, and finds the file
- * on this device and on another one, once, in its order and with its note; a list sent before this is mended when read.
+ * on this device and on another one, once, in its order and with its note; one taken away is never another file of its name (N5).
  */
 
 import { describe, expect, it } from 'vitest';
@@ -73,21 +73,31 @@ describe('sent and read back', () => {
         expect(appItemsChanged({ ...again, personLists: [list(media(again), { name: 'Jinak' })] }, once)).toBe(true);
     });
 
-    it('a list sent before this, without a hash: mended on this device and on another one', () => {
+    it('a list sent without a hash: found on this device by what its files were, on another one not guessed', () => {
         const mine = three();
         const old = withoutSha(sentBy(mine).replace(/\r?\n\d CONC /g, ''));
         expect(old).not.toMatch(/"sha":/);
         expect(found(carryOverMedia(read(old), mine).data)).toEqual(ALL);
-        expect(found(read(old))).toEqual(ALL);
+        expect(found(read(old))).toEqual([[undefined, 'n1'], [undefined, undefined], [undefined, 'n3']]);
     });
 
-    it('two files of one name are not guessed by it; a file gone stays an item of the list', () => {
-        const same = { a: att('a', 1, { name: 'x.png' }), b: att('b', 2, { name: 'x.png' }) };
+    it('a file taken away, another of the same name: the item stays not found, here and on another device (N5)', () => {
+        const both = tree([att('att_a', 1, { name: 'dopis.png', title: 'dopis' }), att('att_b', 2, { name: 'dopis.png', title: 'dopis' })],
+            [{ att: 'att_a', name: 'dopis.png', note: 'n1' }]);
+        const { att_b } = both.media!;
+        const mine = { ...both, media: { att_b: att_b! } } as StromData;
+        const ged = sentBy(mine);
+        const once = carryOverMedia(read(ged), mine).data;
+        for (const d of [read(ged), once, carryOverMedia(read(sentBy(once)), once).data]) {
+            expect(Object.values(d.media!).map(a => a.dataUrl)).toEqual([pic(2)]);
+            expect(found(d)).toEqual([[undefined, 'n1']]);
+            expect(media(d)[0]!.sha).toBeUndefined();
+        }
+        // Known or not what the attachment was, its name is never enough.
         const lists = [list([{ att: 'gone', name: 'x.png', note: 'n' }])];
-        expect(listsWithFilesMoved(lists, undefined, same, workingCopySha, { whole: true })).toBe(lists);
-        const taken = [list([{ att: 'a', name: 'x.png' }, { att: 'gone', name: 'x.png' }])];
-        const one = listsWithFilesMoved(taken, undefined, { a: same.a }, workingCopySha, { whole: true })!;
-        expect((one[0] as unknown as { media: ListFileItem[] }).media.map(i => i.att)).toEqual(['a', 'gone']);
+        const other = { b: att('b', 2, { name: 'x.png' }) };
+        expect(listsWithFilesMoved(lists, undefined, other, workingCopySha, { whole: true })).toBe(lists);
+        expect(listsWithFilesMoved(lists, { gone: att('gone', 1, { name: 'x.png' }) }, other, workingCopySha, { whole: true })).toBe(lists);
     });
 });
 
