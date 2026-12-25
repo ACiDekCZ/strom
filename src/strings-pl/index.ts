@@ -23,7 +23,8 @@ import { plPart15 } from './part15.js';
 import { plPart16 } from './part16.js';
 import { plDates } from './dates.js';
 
-export const stringsPL: StringsType = {
+// A call marked pure: a build that does not use the pack can leave it out (a bare spread it must keep).
+export const stringsPL: StringsType = /* @__PURE__ */ (() => ({
     ...plPart1,
     ...plPart2,
     ...plPart3,
@@ -41,4 +42,4 @@ export const stringsPL: StringsType = {
     ...plPart15,
     ...plPart16,
     ...plDates,
-};
+}))();

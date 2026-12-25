@@ -1,10 +1,13 @@
 /**
  * "How Strom works" in the running app: the help embedded in the HTML file.
  *
- * The build (scripts/bundle.js) defines __HELP_DATA__: per language the help
- * tree (src/help/help-types.ts) as raw-deflated JSON in base64. Nothing is
- * fetched: a language is inflated (DecompressionStream) and parsed the first
- * time it is asked for, then kept in memory. A build without the definition
+ * The build (scripts/bundle.js) puts it into the page as the element
+ * `strom-help-data`, JSON: per language the help tree (src/help/help-types.ts)
+ * as raw-deflated JSON in base64. It is data beside the app's script, not a
+ * part of it: the browser would read those megabytes as code at every start.
+ * Nothing is fetched: the element is parsed when the help is first asked for,
+ * a language inflated (DecompressionStream) and parsed the first time it is
+ * asked for, then kept in memory. A page without the element
  * (npm run watch, the unit tests) has a help without content; the tests put
  * one in with setEmbeddedHelp.
  */
@@ -14,9 +17,18 @@ import type {
 } from './help-types.js';
 import { HELP_LANGS } from './help-types.js';
 
-declare const __HELP_DATA__: EmbeddedHelp | undefined;
+/** The page's element, held from the start; its text is read by embeddedHelp. */
+let element: HTMLElement | null = typeof document !== 'undefined' && typeof document.getElementById === 'function'
+    ? document.getElementById('strom-help-data') : null;
+let embedded: EmbeddedHelp | null = null;
 
-let embedded: EmbeddedHelp | null = typeof __HELP_DATA__ !== 'undefined' ? __HELP_DATA__ : null;
+function embeddedHelp(): EmbeddedHelp | null {
+    if (element) {
+        embedded = JSON.parse(element.textContent || 'null') as EmbeddedHelp | null;
+        element = null;
+    }
+    return embedded;
+}
 
 interface Loaded {
     data: HelpLangData;
@@ -31,6 +43,7 @@ const EMPTY: HelpLangData = { parts: [], chapters: [], terms: [] };
 
 /** Replace the embedded help (tests; null: none). Drops what was loaded. */
 export function setEmbeddedHelp(data: EmbeddedHelp | null): void {
+    element = null;
     embedded = data;
     loaded.clear();
     loading.clear();
@@ -38,20 +51,22 @@ export function setEmbeddedHelp(data: EmbeddedHelp | null): void {
 
 /** Whether this build carries the help's content. */
 export function hasHelpData(): boolean {
-    return !!embedded && Object.keys(embedded.langs).length > 0;
+    const help = embeddedHelp();
+    return !!help && Object.keys(help.langs).length > 0;
 }
 
 /** The help language of an app language: its own when the help has it, else English. */
 export function helpLangOf(lang: string): HelpLang {
     const own = (HELP_LANGS as readonly string[]).includes(lang) ? (lang as HelpLang) : 'en';
-    return !embedded || embedded.langs[own] ? own : 'en';
+    const help = embeddedHelp();
+    return !help || help.langs[own] ? own : 'en';
 }
 
 /** The strom-doc commit the help was built from and the versions it describes. */
 export function helpDocInfo(): { docVersion: string; describes: HelpDescribes } {
     return {
-        docVersion: embedded?.docVersion ?? '',
-        describes: embedded?.describes ?? { app: '', research: '' },
+        docVersion: embeddedHelp()?.docVersion ?? '',
+        describes: embeddedHelp()?.describes ?? { app: '', research: '' },
     };
 }
 
@@ -88,11 +103,11 @@ export function loadHelp(lang: string): Promise<HelpLangData> {
     if (done) return Promise.resolve(done.data);
     let pending = loading.get(l);
     if (!pending) {
-        const source = embedded?.langs[l];
+        const source = embeddedHelp()?.langs[l];
         pending = (source ? inflate(source).then(text => JSON.parse(text) as HelpLangData) : Promise.resolve(EMPTY))
             .then(data => {
                 const entry = indexOf(data);
-                if (embedded?.langs[l] === source) loaded.set(l, entry);
+                if (embeddedHelp()?.langs[l] === source) loaded.set(l, entry);
                 return entry;
             })
             .finally(() => loading.delete(l));

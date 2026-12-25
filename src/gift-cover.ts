@@ -336,14 +336,17 @@ export function giftFacts(source: StromData | LineageIndex, recipients: readonly
 
 // ==================== The letter's template ====================
 
-/** The salutation's placeholders, one per language ("[oslovení]", "[name]", "[Name]", "[imię]"). */
-export const GIFT_SALUTATION_TOKENS: readonly string[] = (['cs', 'en', 'de', 'pl'] as const)
+/**
+ * The salutation's placeholders, one per language ("[oslovení]", "[name]", "[Name]", "[imię]").
+ * Asked for, not made at the start: that would read every language's strings (strings.ts).
+ */
+const giftSalutationTokens = (): string[] => (['cs', 'en', 'de', 'pl'] as const)
     .map(l => getStringsForLang(l).giftTree.salutationToken);
 
 /** The message with the salutation in place of every language's placeholder (§6). */
 export function giftMessage(letter: Pick<GiftLetter, 'message' | 'salutation'>): string {
     let text = letter.message ?? '';
-    for (const token of GIFT_SALUTATION_TOKENS) text = text.split(token).join('\u0000');
+    for (const token of giftSalutationTokens()) text = text.split(token).join('\u0000');
     return text.split('\u0000').join(letter.salutation ?? '');
 }
 

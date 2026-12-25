@@ -22843,7 +22843,7 @@ const stringsCZ: StringsType = {
             kept: 'Po kontrole ponecháno člověkem.',
         },
         onMap: {
-            notFound: (shown: number, missing: number) => `${strings.map.placeCount(shown)} na mapě · ${missing} mapa nenašla`,
+            notFound: (shown: number, missing: number) => `${stringsCZ.map.placeCount(shown)} na mapě · ${missing} mapa nenašla`,
             lookResearch: (n: number) => `Dohledat ve výzkumu (${n})`,
             lookResearchShort: 'Dohledat ve výzkumu',
             confirm: (n: number) => `${n} k potvrzení ›`,
@@ -23148,9 +23148,9 @@ const stringsCZ: StringsType = {
         offline: 'Bez internetu se mapový podklad nenačte. Už dohledané souřadnice zůstávají ve stromu.',
         missing: (shown: number, missing: number) =>
             shown > 0
-                ? `${strings.map.placeCount(shown)} na mapě, ${missing} bez polohy.`
-                : `${strings.map.placeCount(missing)} zatím bez polohy.`,
-        lookUp: (count: number) => `Najít ${strings.map.placeCount(count)} na mapě`,
+                ? `${stringsCZ.map.placeCount(shown)} na mapě, ${missing} bez polohy.`
+                : `${stringsCZ.map.placeCount(missing)} zatím bez polohy.`,
+        lookUp: (count: number) => `Najít ${stringsCZ.map.placeCount(count)} na mapě`,
         barSub: 'Mapa hledá hned a zdarma, výzkum při svém běhu.',
         barSubAway: 'Výzkum dohledává na počítači, kde běží.',
         barOffWhy: 'Dohledat místa ve výzkumu jde, až poběží.',
@@ -23161,7 +23161,7 @@ const stringsCZ: StringsType = {
         placeCount: (count: number) =>
             `${count} ${plural('cs', count, 'místo', 'místa', 'míst')}`,
         managePlaces: 'Místa',
-        allPlaced: (count: number) => `${strings.map.placeCount(count)} na mapě.`,
+        allPlaced: (count: number) => `${stringsCZ.map.placeCount(count)} na mapě.`,
         placesTitle: 'Místa',
         placesMenu: 'Místa…',
         rename: 'Přejmenovat…',
@@ -23192,9 +23192,9 @@ const stringsCZ: StringsType = {
         searching: 'Hledá se…',
         matched: (label: string) => label ? `Napárováno na ${label}` : 'Napárováno',
         geocodingTitle: 'Mapa hledá místa…',
-        done: (found: number) => `Na mapě je ${strings.map.placeCount(found)}.`,
+        done: (found: number) => `Na mapě je ${stringsCZ.map.placeCount(found)}.`,
         doneWithMisses: (found: number, missed: number) =>
-            `Na mapě je ${strings.map.placeCount(found)}. ${missed} se nepodařilo najít — pomůže opravit zápis nebo doplnit zemi.`,
+            `Na mapě je ${stringsCZ.map.placeCount(found)}. ${missed} se nepodařilo najít — pomůže opravit zápis nebo doplnit zemi.`,
         consentTitle: 'Najít místa na mapě online?',
         consentBody: (count: number, research: boolean) =>
             `Mapa OpenStreetMap (služba Nominatim) dostane ${count} ${plural('cs', count, 'název místa', 'názvy míst', 'názvů míst')} (například „Praha“) a hledá jen podle nich – hned a zdarma. `
@@ -23780,7 +23780,7 @@ const stringsCZ: StringsType = {
         addMoreSibling: 'Přidat a dalšího sourozence',
         addMoreKeys: 'Ctrl+Enter',
         addContinue: 'Přidat a pokračovat',
-        addContinueTitle: 'Příbuzný se přidá i s vazbou a otevře se jeho okno úprav: pak jde přidat fotku, události, prameny a přílohy.',
+        addContinueTitle: 'Osoba se přidá i s vazbou a otevře se její okno úprav: pak jde přidat fotku, události, prameny a přílohy.',
         addedList: (names: string) => `Přidáno: ${names}`,
         twin: 'Dvojče předchozího dítěte',
         twinDetail: (name: string, date: string) => date ? `(${name}, * ${date})` : `(${name})`,
@@ -39581,7 +39581,7 @@ const stringsDE: StringsType = {
             kept: 'Nach der Prüfung von einem Menschen beibehalten.',
         },
         onMap: {
-            notFound: (shown: number, missing: number) => `${strings.map.placeCount(shown)} auf der Karte · ${missing} nicht gefunden`,
+            notFound: (shown: number, missing: number) => `${stringsDE.map.placeCount(shown)} auf der Karte · ${missing} nicht gefunden`,
             lookResearch: (n: number) => `In der Forschung suchen (${n})`,
             lookResearchShort: 'In der Forschung suchen',
             confirm: (n: number) => `${n} zu bestätigen ›`,
@@ -39886,9 +39886,9 @@ const stringsDE: StringsType = {
         offline: 'Kein Internet, daher kann das Kartenbild nicht geladen werden. Die bereits vorhandenen Koordinaten bleiben im Stammbaum.',
         missing: (shown: number, missing: number) =>
             shown > 0
-                ? `${strings.map.placeCount(shown)} auf der Karte, ${missing} ohne Position.`
-                : `${strings.map.placeCount(missing)} noch ohne Position.`,
-        lookUp: (count: number) => `${strings.map.placeCount(count)} auf der Karte finden`,
+                ? `${stringsDE.map.placeCount(shown)} auf der Karte, ${missing} ohne Position.`
+                : `${stringsDE.map.placeCount(missing)} noch ohne Position.`,
+        lookUp: (count: number) => `${stringsDE.map.placeCount(count)} auf der Karte finden`,
         barSub: 'Die Karte sucht sofort und kostenlos, die Forschung bei ihrem Lauf.',
         barSubAway: 'Die Forschung sucht auf dem Computer, auf dem sie läuft.',
         barOffWhy: 'Orte in der Forschung nachschlagen geht, sobald sie läuft.',
@@ -39898,7 +39898,7 @@ const stringsDE: StringsType = {
         legendLabel: 'Punkte auf der Karte',
         placeCount: (count: number) => `${count} ${count === 1 ? 'Ort' : 'Orte'}`,
         managePlaces: 'Orte',
-        allPlaced: (count: number) => `${strings.map.placeCount(count)} auf der Karte.`,
+        allPlaced: (count: number) => `${stringsDE.map.placeCount(count)} auf der Karte.`,
         placesTitle: 'Orte',
         placesMenu: 'Orte…',
         rename: 'Umbenennen…',
@@ -39929,9 +39929,9 @@ const stringsDE: StringsType = {
         searching: 'Suche läuft…',
         matched: (label: string) => label ? `Zugeordnet zu ${label}` : 'Zugeordnet',
         geocodingTitle: 'Die Karte sucht Orte…',
-        done: (found: number) => `${strings.map.placeCount(found)} auf der Karte platziert.`,
+        done: (found: number) => `${stringsDE.map.placeCount(found)} auf der Karte platziert.`,
         doneWithMisses: (found: number, missed: number) =>
-            `${strings.map.placeCount(found)} platziert. ${missed} konnten nicht gefunden werden — Schreibweise prüfen oder das Land hinzufügen.`,
+            `${stringsDE.map.placeCount(found)} platziert. ${missed} konnten nicht gefunden werden — Schreibweise prüfen oder das Land hinzufügen.`,
         consentTitle: 'Orte online auf der Karte finden?',
         consentBody: (count: number, research: boolean) =>
             `Die Karte OpenStreetMap (Dienst Nominatim) erhält ${count === 1 ? '1 Ortsnamen' : `${count} Ortsnamen`} (zum Beispiel „Prag“) und sucht nur danach – sofort und kostenlos. `
@@ -51070,17 +51070,54 @@ const stringsDE: StringsType = {
     },
 };
 
+/**
+ * Set by the build (scripts/bundle.js) for the app's own script: the packs
+ * other than English are not in it but beside it, each as the text of an
+ * element `strom-lang-<code>` of the page, and read when first asked for. The
+ * browser then has a fifth less code to read at every start. Everywhere else
+ * (the unit tests, npm run watch) the packs are here. So a pack's functions
+ * name their own pack (stringsCZ.map…), never `strings` or the current
+ * language: beside the script those would stay English (the build checks it).
+ */
+declare const __LANG_PACKS_BESIDE__: boolean;
+
+/** For the build, which makes each pack's own script from its export; the app asks getStringsForLang. */
+export { stringsCZ, stringsDE, stringsPL };
+
 // Language dictionary
-const languagePacks: Record<Language, StringsType> = {
-    en: stringsEN,
-    cs: stringsCZ,
-    de: stringsDE,
-    pl: stringsPL
-};
+const languagePacks: Partial<Record<Language, StringsType>> = typeof __LANG_PACKS_BESIDE__ === 'boolean'
+    ? { en: stringsEN }
+    : { en: stringsEN, cs: stringsCZ, de: stringsDE, pl: stringsPL };
+
+/** The elements with the packs, held from the start: a page that replaces its body keeps its languages. */
+const packElements = typeof __LANG_PACKS_BESIDE__ === 'boolean' && typeof document !== 'undefined'
+    ? new Map(SUPPORTED_LANGUAGES.map(({ code }) => [code, document.getElementById(`strom-lang-${code}`)]))
+    : null;
+
+/**
+ * A pack from beside the script: its text run as a script of the page, at once
+ * (an inline script is allowed wherever the app itself runs; eval need not be).
+ */
+function packFromPage(lang: Language): StringsType | undefined {
+    const code = packElements?.get(lang)?.textContent;
+    if (!code) return undefined;
+    const holder = globalThis as { __stromLangPack?: StringsType };
+    const script = document.createElement('script');
+    script.textContent = code;
+    document.documentElement.append(script);
+    script.remove();
+    const pack = holder.__stromLangPack;
+    delete holder.__stromLangPack;
+    return pack;
+}
+
+function packOf(lang: Language): StringsType | undefined {
+    return lang in languagePacks ? languagePacks[lang] : languagePacks[lang] = packFromPage(lang);
+}
 
 /** Get the full string pack for a specific language (used by the family book). */
 export function getStringsForLang(lang: Language): StringsType {
-    return languagePacks[lang];
+    return packOf(lang) as StringsType;
 }
 
 // Current active strings (mutable)
@@ -51105,9 +51142,10 @@ export function countText(n: number): string {
  * Set language and update strings
  */
 export function setLanguage(lang: Language): void {
-    if (languagePacks[lang]) {
+    const pack = packOf(lang);
+    if (pack) {
         currentLanguage = lang;
-        strings = languagePacks[lang];
+        strings = pack;
         // Keep <html lang> in sync so screen readers, hyphenation and
         // spell-checkers use the active UI language.
         if (typeof document !== 'undefined' && document.documentElement) {

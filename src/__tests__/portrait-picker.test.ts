@@ -527,7 +527,7 @@ function dialogHeader(context = 'Upravit osobu'): { avatar: HTMLButtonElement; l
 }
 
 describe('Portrait from a photo… (§2)', () => {
-    const offer = () => personModalMethods.updatePortraitOffer.call(ui as never);
+    const offer = () => personModalMethods.updatePortraitOffer.call(Object.assign(ui, { renderSavedNote: () => undefined }) as never);
     const offerUi = () => Object.assign(ui, {
         choosePersonPhoto: (a: HTMLElement) => personModalMethods.choosePersonPhoto.call(ui as never, a),
     });
