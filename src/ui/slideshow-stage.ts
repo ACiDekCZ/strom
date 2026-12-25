@@ -17,6 +17,7 @@ import { imgSrcAttr } from '../image-src.js';
 import { factSentence } from '../slideshow-sentence.js';
 import type { HouseStop, PersonExtra, PersonStop, PhotoFace, PhotoStop, SlideshowStop, StopFact } from '../slideshow-stop.js';
 import { SLIDESHOW_TEMPO } from '../slideshow-tempo.js';
+import { birthMapHtml } from './slideshow-outlines.js';
 import { givenNamesOnly, pictureSize, placeNames, zoomView, type FrameBox, type Size } from '../slideshow-photo.js';
 
 /** One picture of the show as HTML and the words a screen reader hears for it. */
@@ -77,6 +78,7 @@ function extraHtml(extra: PersonExtra | undefined, stop: PersonStop, fine: boole
                 + line('sst-house-label', strings.slideshow.livedIn(stop.sex))
                 + line('sst-house-no', [extra.number, extra.houseName].filter(Boolean).join(' '))
                 + `${line('sst-house-town', extra.town)}</div></div>`;
+        case 'birthMap': return birthMapHtml(extra);
         default: return '';
     }
 }

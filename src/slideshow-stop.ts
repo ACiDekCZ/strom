@@ -27,7 +27,7 @@ import { materialDate } from './materials.js';
 import { treeMedia } from './media.js';
 import { shownName } from './person-name.js';
 import { clampRegion, regionOrder } from './photo-regions.js';
-import { compareHouses, placeKey } from './places.js';
+import { compareHouses, placeKey, townOfPlace } from './places.js';
 import { graphemes } from './text-clip.js';
 import { deathAgeOf } from './tree-overview.js';
 import { getStringsForLang, type Language } from './strings.js';
@@ -188,7 +188,7 @@ export interface StopFact { year?: string; place?: string }
 
 export type PersonExtra =
     | { kind: 'morePhotos'; photos: { id: string; src: string; title?: string; year?: string }[] }
-    | { kind: 'birthMap'; place: string; lat: number; lon: number }
+    | { kind: 'birthMap'; town: string; lat: number; lon: number }
     | { kind: 'house'; id: HouseId; number: string; houseName?: string; town: string; picture?: StopPicture };
 
 export interface StopPicture {
@@ -322,7 +322,7 @@ function morePhotos(ctx: StopContext, p: Person): PersonExtra | undefined {
 function birthMap(ctx: StopContext, told: Person): PersonExtra | undefined {
     const place = plainLine(told.birthPlace);
     const geo = place ? geoOfKey(ctx.data, placeKey(place)) : null;
-    return geo ? { kind: 'birthMap', place, lat: geo.lat, lon: geo.lon } : undefined;
+    return geo ? { kind: 'birthMap', town: townOfPlace(place)?.town || place.split(',')[0].trim(), lat: geo.lat, lon: geo.lon } : undefined;
 }
 
 /** A house with only the facts the show may tell. */

@@ -66,6 +66,18 @@ function regionZoom(size: ScreenSize): number {
     return 8 + Math.log2(Math.max(size.w, 600) / REFERENCE_W);
 }
 
+/** The small map of a birthplace is drawn for this size and scaled as a whole; its shape is the design's, 1.7 : 1. */
+export const BIRTH_MAP_SIZE: ScreenSize = { w: 312, h: 184 };
+/** The point's place in it: the town's name has room beside it. */
+export const BIRTH_ANCHOR = { x: 0.4, y: 0.58 };
+/** Near enough to tell the region, far enough for a border or a coast to come into it. */
+const BIRTH_ZOOM = 5.6;
+
+/** The camera of the small map at a birthplace. */
+export function birthCamera(place: PlaceGeo): MapCamera {
+    return cameraAt(place, BIRTH_ZOOM, BIRTH_MAP_SIZE, BIRTH_ANCHOR);
+}
+
 /** The camera with all the houses on the screen (the opening slide). `outlines` = no closer than a region. */
 export function introCamera(spots: readonly HouseSpot[], size: ScreenSize, outlines = false): MapCamera | null {
     if (!spots.length) return null;

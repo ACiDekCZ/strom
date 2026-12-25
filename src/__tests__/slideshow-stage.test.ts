@@ -45,8 +45,18 @@ describe('a stop of a person', () => {
         expect(out).not.toContain('<img src=x');
     });
 
-    it('keeps no place for a detail this version does not draw', () => {
-        const view = stopView(person({ extra: { kind: 'birthMap', place: 'Hollowmere', lat: 1, lon: 1 } }), { lang: 'en', portrait: 'none' })!;
+    it('draws the region of the birthplace with a border or a coast in it, its point and the town (K6.6)', () => {
+        for (const [lat, lon] of [[49.5, 15.5], [52.3, 19.2], [51.2, 10.4], [39.1, -84.5], [-33.9, 151.2]]) {
+            const view = stopView(person({ extra: { kind: 'birthMap', town: '<b>Hollowmere', lat, lon } }), { lang: 'en', portrait: 'none' })!;
+            expect(view.extra).toBe(true);
+            expect(view.html).toContain('data-extra="birthMap"');
+            expect(view.html).toMatch(/<path class="sst-map-(border|coast|land)" d="M/);
+            expect(view.html).toContain('&lt;b&gt;Hollowmere');
+        }
+    });
+
+    it('keeps no place for a detail this version does not know', () => {
+        const view = stopView(person({ extra: { kind: 'later' } }), { lang: 'en', portrait: 'none' })!;
         expect(view.extra).toBe(false);
         expect(view.html).not.toContain('extra');
     });

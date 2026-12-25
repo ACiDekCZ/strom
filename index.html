@@ -21110,6 +21110,12 @@
         }
         .sst-more-title span:not(:last-child) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
         .sst-more-title span:last-child { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+        /* The outlines are drawn for 312 px and scaled with the box. */
+        .sst-birth-map { position: relative; flex: none; width: calc(var(--h) * 1.7); height: var(--h); overflow: hidden; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--map-land); }
+        .sst-birth-map svg { width: 100%; height: 100%; }
+        .sst-birth-dot { position: absolute; right: max(6px, .8 * var(--u)); display: flex; align-items: center; height: 0; }
+        .sst-birth-dot i { --d: max(9px, 1.4 * var(--u)); flex: none; width: var(--d); height: var(--d); margin-left: calc(var(--d) / -2); border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 max(2px, .3 * var(--u)) var(--bg); }
+        .sst-birth-dot span { min-width: 0; margin-left: max(6px, .8 * var(--u)); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; text-align: left; font-size: max(12px, 2.1 * var(--u)); font-weight: 500; line-height: 1.15; color: var(--text); }
         .sst-house-line { display: flex; align-items: center; gap: calc(2.4 * var(--u)); min-width: 0; text-align: left; }
         .sst-house-line img { flex: none; height: var(--h); max-width: calc(var(--h) * 1.6); object-fit: cover; border-radius: var(--r-md); }
         .sst-house-line > div { min-width: 0; overflow-wrap: anywhere; }

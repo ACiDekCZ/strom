@@ -30,8 +30,6 @@ import type { PersonId, StromData } from '../types.js';
 export const SLIDESHOW_DIALOG_ID = 'slideshow-dialog';
 /** Over so many items the times and the counts of details are worked out after the dialog is open. */
 const LATER_FROM = 2000;
-/** Details the show's screen does not draw yet: the dialog does not offer them. */
-const NOT_DRAWN: readonly SlideshowDetail[] = ['birthMap'];
 
 export interface SlideshowDialogInput {
     /** None: the scope used last, else the family line of the person in focus, else the people on the screen. */
@@ -301,7 +299,7 @@ export const slideshowDialogMethods = uiModule({
             const cards = st.kind === 'photos' ? yearCardsBefore(stops, !!st.built.byDate).size : 0;
             // Cards with a year stand only between photos that go by date.
             const known = sh.counted.get(key) ?? availableDetails(ctx, st.kind, items, research)
-                .filter(d => !NOT_DRAWN.includes(d.key) && (d.key !== 'yearCards' || !!st.built.byDate));
+                .filter(d => d.key !== 'yearCards' || !!st.built.byDate);
             sh.counted.set(key, known);
             st.details = known;
             st.minutes = estimateMinutes(stops.filter(x => !!x) as TimedStop[],

@@ -14,7 +14,6 @@
  * end and of its highest point, never for all the levels between.
  */
 
-import { outlinePaths, outlineResolution, viewBounds, type OutlineView } from '../map-outlines.js';
 import { TILE_ATTRIBUTION, tilesForViewport, tileUrl } from '../map.js';
 import { SettingsManager } from '../settings.js';
 import {
@@ -23,18 +22,15 @@ import {
 } from '../slideshow-map.js';
 import { SLIDESHOW_TEMPO } from '../slideshow-tempo.js';
 import { loadMapTile, mapTilesBlocked, releaseMapTile } from './map-tiles.js';
+import { outlineSvg } from './slideshow-outlines.js';
 
 /** The background is shown when this much of the screen has come. */
 const ENOUGH = 0.7;
 /** A sheet this many levels away from the camera is a patch or a blur: it gives way to the others. */
 const FAR_LEVELS = 2.5;
-/** A sheet of outlines is drawn this many screens beyond each edge. */
-const OUTLINE_MARGIN = 0.6;
 
 interface Sheet { el: HTMLElement; camera: MapCamera; tiles: HTMLImageElement[] }
 interface Dot { el: HTMLElement; lat: number; lng: number }
-
-const svgPath = (cls: string, d: string): string => (d ? `<path class="${cls}" d="${d}"/>` : '');
 
 class Scene {
     readonly el = document.createElement('div');
@@ -163,17 +159,6 @@ class Scene {
         for (const d of this.dots) d.el.remove();
         this.dots = [];
     }
-}
-
-function outlineSvg(camera: MapCamera, size: ScreenSize): string {
-    const k = 2 ** camera.zoom, margin = Math.max(size.w, size.h) * OUTLINE_MARGIN;
-    const view: OutlineView = { x0: camera.x - size.w / 2 / k, y0: camera.y - size.h / 2 / k, k, width: size.w, height: size.h, margin };
-    const res = outlineResolution(viewBounds(view));
-    const paths = outlinePaths(view, res, { land: true });
-    // The world drawn by its land lies on water; nearer by there are the lines only.
-    return `<svg class="${paths.land ? 'has-land' : ''}" width="${size.w}" height="${size.h}" viewBox="0 0 ${size.w} ${size.h}" aria-hidden="true">`
-        + (paths.land ? `<rect class="sst-map-water" x="${-margin}" y="${-margin}" width="${size.w + 2 * margin}" height="${size.h + 2 * margin}"/>` : '')
-        + `${svgPath('sst-map-land', paths.land)}${svgPath('sst-map-coast', paths.coast)}${svgPath('sst-map-border', paths.borders)}</svg>`;
 }
 
 /** What the map stands at: a house, or all the houses of the show (the opening slide). */
