@@ -26,6 +26,8 @@ interface Serve {
     /** Its answers wait for this. */
     hold?: Promise<void>;
     ged?: string;
+    /** What the research's list says the two crops take (default 2 × 300 kB). */
+    bytes?: number;
 }
 
 /** `GET /excerpt/<S…>?clip=` and `GET /excerpts?missing=1` on the fake bridge; `asks` the crops asked for. */
@@ -33,12 +35,13 @@ async function serveExcerpts(page: Page, b: FakeBridge, opts: Serve = {}): Promi
     const asks: string[] = [];
     const cors = { 'access-control-allow-origin': '*', 'content-type': 'application/json' };
     await page.route(url => url.href.startsWith(`${BRIDGE}/excerpt`), async (route: Route) => {
+        const bytes = opts.bytes ?? 2 * 300 * 1024;
         if (b.down) return route.abort('connectionrefused');
         const url = new URL(route.request().url());
         if (url.pathname.endsWith('/excerpts')) {
             return route.fulfill({ status: 200, headers: cors, body: JSON.stringify({
-                head: b.head, level: 'app', count: 1, clips: 2, bytes: 2 * 300 * 1024, estimated: false,
-                sources: [{ source: 'S0001', why: 'scope', clips: ['C0001', 'C0002'], bytes: 2 * 300 * 1024, ready: true }],
+                head: b.head, level: 'app', count: 1, clips: 2, bytes, estimated: false,
+                sources: [{ source: 'S0001', why: 'scope', clips: ['C0001', 'C0002'], bytes, ready: true }],
             }) });
         }
         const ref = decodeURIComponent(url.pathname.split('/').pop() ?? '');
@@ -171,7 +174,7 @@ test.describe('source images only in the research in a gift (1220)', () => {
 
     test('several packages: an image missing in each of them counts once', async ({ page }) => {
         test.setTimeout(90_000);
-        await setup(page, { refuse: ['C0002'] });
+        await setup(page, { refuse: ['C0002'], bytes: 100_000_000 });
         await page.evaluate(() => {
             const D = window.Strom.DataManager;
             const [jan, eva] = ['Jan', 'Josef'].map(n => Object.values(D.getData().persons).find(p => p.firstName === n)!.id);
@@ -184,9 +187,18 @@ test.describe('source images only in the research in a gift (1220)', () => {
         const dialog = page.locator('#gift-modal');
         await expect(dialog.locator('.gift-rcp-r')).toHaveCount(2);
         await dialog.locator('#gift-nav [data-step="6"]').click();
+        // The size counts the research's images of every package (B094): two crops of 100 MB, in each of its parts.
+        await expect.poll(async () => Number(/(\d+)(?:\.\d+)? MB/.exec((await dialog.locator('#gift-nav').textContent()) ?? '')?.[1] ?? 0)).toBeGreaterThan(200);
+        const spooled = page.evaluate(() => new Promise<boolean>(resolve => {
+            const storage = navigator.storage;
+            const dir = storage.getDirectory.bind(storage);
+            storage.getDirectory = () => { resolve(true); return dir(); };
+        }));
         const downloaded = page.waitForEvent('download', { timeout: 60_000 });
         await dialog.locator('#gift-next').click();
         await downloaded;
+        // Such a batch is written over the page's files, not held in memory.
+        expect(await spooled).toBe(true);
         await expect(dialog.locator('.gift-run[data-phase="done"]')).toBeVisible({ timeout: 60_000 });
         await expect(dialog.locator('.gift-missing-images')).toHaveText('1 image did not load and is not in the file.');
     });

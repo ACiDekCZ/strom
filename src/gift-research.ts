@@ -71,6 +71,37 @@ export function giftResearchImages(
     return out;
 }
 
+/** An image nothing is known of (no list from the research, none kept in the app): rather more than most take. */
+export const UNKNOWN_IMAGE_BYTES = 250_000;
+
+/**
+ * The research's images `sources` would bring into a package, for the estimate of its size: those the app keeps and,
+ * with `load` (the research runs), the rest. An image the research gives no size for counts as the average of those
+ * known here, with none known as UNKNOWN_IMAGE_BYTES: rather more than less, as the way the package is written
+ * (in memory, or over files) goes by it.
+ */
+export function giftImagesEstimate(
+    sources: readonly Source[], treeId: string | null | undefined, head: string | undefined, list: MissingList | null | undefined, load: boolean,
+): { count: number; bytes: number } {
+    const listed = new Map((list?.sources ?? []).map(s => [s.source, s]));
+    let count = 0;
+    let known = 0;
+    let knownBytes = 0;
+    const add = (n: number, bytes: number): void => {
+        count += n;
+        if (bytes > 0) { known += n; knownBytes += bytes; }
+    };
+    for (const src of sources) {
+        for (const row of storedImagesOf(treeId, src)) add(1, row.excerpt.sizeBytes || 0);
+        const pending = load ? pendingClips(treeId, src, head).length : 0;
+        if (!pending) continue;
+        const entry = listed.get(sourceRefOf(src) ?? '');
+        add(pending, entry ? entry.bytes / Math.max(1, entry.clips.length || pending) * pending : 0);
+    }
+    const each = known ? knownBytes / known : UNKNOWN_IMAGE_BYTES;
+    return { count, bytes: Math.ceil(knownBytes + (count - known) * each) };
+}
+
 /**
  * The package's sources with the research's images put in (`excerpts` by source id, those the source has already
  * left out) and without any mark of an image held in the research (`imageHeld`, `heldClips`): the package has no

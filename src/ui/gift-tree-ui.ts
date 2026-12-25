@@ -9,8 +9,8 @@
  */
 
 import type { CardDensity, HouseId, Person, PersonId, Source, StromData, TreeId } from '../types.js';
-import { giftHeldSources, giftResearchImages, type GiftResearchImages } from '../gift-research.js';
-import { primeResearchImages, researchImagesPrimed } from '../research-images.js';
+import { giftHeldSources, giftImagesEstimate, giftResearchImages, type GiftResearchImages } from '../gift-research.js';
+import { primeResearchImages, researchImagesPrimed, researchImagesTotal } from '../research-images.js';
 import { normalizeCardFields, normalizeCardPhoto } from '../card-fields.js';
 import { forgetCardTypeCopy, NO_CARD_SIGNALS, renderCardLook, type CardLookPart, type CardLookTarget } from './card-fields-ui.js';
 import { DataManager } from '../data.js';
@@ -43,7 +43,7 @@ import { inferBirthUpperBounds, isLivingPerson, PRIVACY_ORDER, privacyModeLabel,
 import { giftPersonKey, loadGiftCardLook, loadGiftMemory, saveGiftMemory } from '../gift-memory.js';
 import {
     buildGiftBatch, buildGiftPackage, estimateGiftSize, GiftOutOfMemory, giftBatchFileName, giftFanShape, giftFileNames, giftNamesLabel, giftStepsFor, isAbortError,
-    type GiftBatchProgress, type GiftBatchResult, type GiftBatchRow, type GiftPackageEnv, type GiftPackageResult, type GiftPartKey, type GiftProgress, type GiftSizeEstimate, type GiftStep,
+    type GiftBatchProgress, type GiftBatchResult, type GiftBatchRow, type GiftImagesSize, type GiftPackageEnv, type GiftPackageResult, type GiftPartKey, type GiftProgress, type GiftSizeEstimate, type GiftStep,
 } from '../gift-package.js';
 import { buildGiftCover, giftDefaultSalutation, giftFacts } from '../gift-cover.js';
 import { AppExporter, reliabilityEnvelope } from '../export.js';
@@ -165,6 +165,8 @@ interface GiftUi {
     pdKey?: string;
     pd?: StromData;
     held?: Source[];
+    /** The size of the research's images for every estimate of the guide, and the state it was made for (the numbers' keys). */
+    images?: { key: string; size: GiftImagesSize };
     /** Step 5's typing: the cover page's preview drawn again a moment later. */
     letterTimer: number;
     /** A list or the selection (§7 [53]): its recipients' rows; null for a person or a couple. */
@@ -421,16 +423,16 @@ function protectedOf(u: GiftUi): { data: StromData; held: Source[] } {
 
 /**
  * Step 4's estimates: the package as chosen, and every part's size as if it were in (cached by the settings and the
- * fan's variants); `research` the research's images the sources would take (1220).
+ * fan's variants), with the research's images the sources would take (1220).
  */
-function estimatesOf(u: GiftUi, research?: { count: number; bytes: number }): GiftEstimates {
+function estimatesOf(u: GiftUi): GiftEstimates {
     const s = u.g.settings;
     const treeFanShape = treeFanShapeOf(u);
-    const key = JSON.stringify([cutKey(u.g), s.fan, treeFanShape ?? null, s.researchImages !== false && research ? research : null]);
+    const key = JSON.stringify([cutKey(u.g), s.fan, treeFanShape ?? null, u.images?.key ?? '']);
     if (!u.est || u.estKey !== key) {
         const now = new Date();
         const protectedData = protectedOf(u).data;
-        const opts = { now, protectedData, ...(treeFanShape ? { treeFanShape } : {}), ...(research?.count ? { researchImages: research } : {}) };
+        const opts = { now, protectedData, ...(treeFanShape ? { treeFanShape } : {}), ...imagesOption(u) };
         u.est = {
             now: estimateGiftSize(u.data, s, opts),
             all: estimateGiftSize(u.data, { ...s, photos: s.photos, parts: { app: true, pages: true, book: true, fan: true, gedcom: true } }, opts),
@@ -560,7 +562,12 @@ function realPerson(data: StromData, id: PersonId | null | undefined): Person | 
 /** The settings the summary and step 3 depend on, as a key (computed again only when it changes). */
 function cutKey(g: GiftState): string {
     const s = g.settings;
-    return JSON.stringify([s.cut, s.privacy, s.parts, s.photos, s.fan]);
+    return JSON.stringify([s.cut, s.privacy, s.parts, s.photos, s.fan, s.researchImages !== false]);
+}
+
+/** The research's images as an option of an estimate (none while the tree has none). */
+function imagesOption(u: GiftUi): { researchImages?: GiftImagesSize } {
+    return u.images ? { researchImages: u.images.size } : {};
 }
 
 /** The fan's shape in the app now when the package draws the fan as in the tree (the size counts it). */
@@ -570,9 +577,9 @@ function treeFanShapeOf(u: GiftUi): FanShape | undefined {
 
 function summaryOf(u: GiftUi): GiftSummary {
     const treeFanShape = treeFanShapeOf(u);
-    const key = JSON.stringify([cutKey(u.g), treeFanShape ?? null]);
+    const key = JSON.stringify([cutKey(u.g), treeFanShape ?? null, u.images?.key ?? '']);
     if (!u.summary || u.summaryKey !== key) {
-        u.summary = giftSummary(u.data, u.g.settings, new Date(), treeFanShape ? { treeFanShape } : {});
+        u.summary = giftSummary(u.data, u.g.settings, new Date(), { ...(treeFanShape ? { treeFanShape } : {}), ...imagesOption(u) });
         u.summaryKey = key;
     }
     return u.summary;
@@ -650,10 +657,10 @@ function batchShow(u: GiftUi): void {
 function batchStats(u: GiftUi): Map<string, GiftSummary> {
     const b = u.batch!;
     const common = batchCommon(u);
-    const key = JSON.stringify([common.cut.depth, common.cut.branches, !!common.cut.extended, common.cut.islandsOff ?? [], common.privacy, common.parts, common.photos, [...b.own], b.rows.map(r => r.key)]);
+    const key = JSON.stringify([common.cut.depth, common.cut.branches, !!common.cut.extended, common.cut.islandsOff ?? [], common.privacy, common.parts, common.photos, common.researchImages !== false, u.images?.key ?? '', [...b.own], b.rows.map(r => r.key)]);
     if (b.statsKey !== key) {
         const now = new Date();
-        b.stats = new Map(b.rows.filter(r => !r.lone).map(r => [r.key, giftSummary(u.data, giftBatchRowSettings(u.data, b, common, r), now)]));
+        b.stats = new Map(b.rows.filter(r => !r.lone).map(r => [r.key, giftSummary(u.data, giftBatchRowSettings(u.data, b, common, r), now, imagesOption(u))]));
         b.statsKey = key;
     }
     return b.stats;
@@ -701,7 +708,7 @@ export function giftSetBranch(cut: GiftCut, b: Pick<GiftBranch, 'siblingId' | 'g
 /** Step 2's numbers for the cut now: its people, the branches, the four depths' counts (cached by the cut). */
 function cutInfoOf(u: GiftUi): GiftCutInfo {
     const cut = u.g.settings.cut;
-    const key = JSON.stringify(cut);
+    const key = JSON.stringify([cut, u.g.settings.researchImages !== false, u.images?.key ?? '']);
     if (u.cutInfo && u.cutInfo.key === key) return u.cutInfo;
     const noAncestors = cut.recipients.every(r => ancestorGenerations(u.data, r).length === 0);
     const ids = giftCutIds(u.data, cut);
@@ -712,7 +719,7 @@ function cutInfoOf(u: GiftUi): GiftCutInfo {
         counts: giftDepthCounts(u.data, cut),
         model: null, modelKey: '',
         withPhotos: ids.size >= GIFT_CUT_LARGE_FROM
-            ? estimateGiftSize(u.data, { ...u.g.settings, photos: true }, { now: new Date() }).total
+            ? estimateGiftSize(u.data, { ...u.g.settings, photos: true }, { now: new Date(), ...imagesOption(u) }).total
             : null,
         islands, islandAll: islands.reduce((n, f) => n + f.ids.length, 0),
     };
@@ -836,6 +843,29 @@ export const giftTreeMethods = uiModule({
         const fetch = env.mode === 'fetch';
         const list = fetch && held.length ? this.heldImagesListFor(treeId, () => { if (ui === u) this.giftRender(); }) : null;
         return { images: giftResearchImages(held, treeId, env.head, list), fetch, housesOff };
+    },
+
+    /**
+     * The research's images for every estimate of the guide (B094): one package's, each row's of a batch and the
+     * choice of how the package is written count the images the package would take, those the app keeps and, while
+     * the research runs, the rest (their sizes from its list, asked for once).
+     */
+    giftImagesSize(u: GiftUi): void {
+        const treeId = DataManager.getCurrentTreeId();
+        if (!treeId || !Object.values(u.data.sources ?? {}).some(s => !!s?.imageHeld)) {
+            u.images = undefined;
+            return;
+        }
+        const again = (): void => { if (ui === u && u.run?.phase !== 'making') this.giftRender(); };
+        if (!researchImagesPrimed(treeId)) void primeResearchImages(treeId).then(again);
+        const env = this.researchImagesEnv();
+        const load = env.mode === 'fetch';
+        const list = load ? this.heldImagesListFor(treeId, again) : null;
+        const total = researchImagesTotal(treeId);
+        u.images = {
+            key: JSON.stringify([treeId, env.head ?? '', load, list ? [list.head, list.bytes] : null, total.images, total.bytes]),
+            size: (sources) => giftImagesEstimate(sources, treeId, env.head, list, load),
+        };
     },
 
     /**
@@ -1070,7 +1100,9 @@ export const giftTreeMethods = uiModule({
         const treeName = (treeId ? TreeManager.getTreeMetadata(treeId)?.name : '') || strings.giftTree.title;
         try {
             // A large package is written to the page's own files, not held as Blobs in memory (1127); its file stays for "Download again".
-            const spool = await spoolFor('gift', estimateGiftSize(u.data, settings, { now: new Date() }).total);
+            if (treeId) await primeResearchImages(treeId);
+            this.giftImagesSize(u);
+            const spool = await spoolFor('gift', estimateGiftSize(u.data, settings, { now: new Date(), ...imagesOption(u) }).total);
             if (ui !== u || u.run !== run) return;
             const result = await buildGiftPackage({
                 data: u.data, settings, treeName, signal: run.ctrl!.signal, spool, shownJoins: shownJoinsOf(treeId),
@@ -1164,7 +1196,10 @@ export const giftTreeMethods = uiModule({
         const treeId = TreeManager.getActiveTreeId();
         const treeName = (treeId ? TreeManager.getTreeMetadata(treeId)?.name : '') || strings.giftTree.title;
         try {
-            const spool = await spoolFor('gift', rows.reduce((n, r) => n + (stats.get(r.key)?.bytes ?? 0), 0));
+            if (treeId) await primeResearchImages(treeId);
+            this.giftImagesSize(u);
+            const sizes = batchStats(u);
+            const spool = await spoolFor('gift', rows.reduce((n, r) => n + (sizes.get(r.key)?.bytes ?? 0), 0));
             if (ui !== u || u.run !== run) return;
             const result = await buildGiftBatch({
                 data: u.data, items: plain.map(s => ({ settings: giftResolvedSettings(u.data, s) })), treeName, spool,
@@ -1330,11 +1365,11 @@ export const giftTreeMethods = uiModule({
     giftCoverHtml(): string {
         const u = ui!;
         const treeFanShape = treeFanShapeOf(u);
-        const key = JSON.stringify([u.g.settings, lang(), treeFanShape ?? null]);
+        const key = JSON.stringify([u.g.settings, lang(), treeFanShape ?? null, u.images?.key ?? '']);
         if (u.coverKey !== key) {
             const treeId = TreeManager.getActiveTreeId();
             const treeName = (treeId ? TreeManager.getTreeMetadata(treeId)?.name : '') || strings.giftTree.title;
-            u.coverHtml = giftCoverPreviewHtml(u.data, u.g.settings, { treeName, now: new Date(), ...(treeFanShape ? { treeFanShape } : {}) });
+            u.coverHtml = giftCoverPreviewHtml(u.data, u.g.settings, { treeName, now: new Date(), ...(treeFanShape ? { treeFanShape } : {}), ...imagesOption(u) });
             u.coverKey = key;
         }
         return u.coverHtml;
@@ -1387,6 +1422,7 @@ export const giftTreeMethods = uiModule({
         const g = u.g;
         const names = t.stepNames;
         const can = canGo(u);
+        this.giftImagesSize(u);
         const sum = summaryOf(u);
         overlay.dataset.step = String(g.step);
 
@@ -1506,7 +1542,7 @@ export const giftTreeMethods = uiModule({
         const offer = this.giftResearchOffer(u);
         const offered = offer ? offer.images.stored + (offer.fetch ? offer.images.pending : 0) : 0;
         const offeredBytes = offer ? offer.images.storedBytes + (offer.fetch ? offer.images.pendingBytes : 0) : 0;
-        const est = estimatesOf(u, offered ? { count: offered, bytes: offeredBytes } : undefined);
+        const est = estimatesOf(u);
         const size = (n: number): string => formatTreeSize(n, language);
         const cols = el('div', 'gift-cols is-s4');
         const left = el('div', 'gift-col gift-parts');

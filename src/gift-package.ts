@@ -1085,6 +1085,9 @@ const GEDCOM_PERSON_BYTES = 700;
 const GEDCOM_FAMILY_BYTES = 250;
 const COVER_BYTES = 40_000;
 
+/** The research's images of a package's sources: their count and size, or how to work them out from those sources (giftImagesEstimate). */
+export type GiftImagesSize = { count: number; bytes: number } | ((sources: readonly Source[]) => { count: number; bytes: number });
+
 export interface GiftSizeEstimate {
     /** Each part's bytes in the archive (0 for a part left out). */
     parts: { cover: number; app: number; pages: number; book: number; fan: number; gedcom: number };
@@ -1114,8 +1117,8 @@ export function estimateGiftSize(
     source: StromData | LineageIndex, settings: GiftSettings,
     opts: {
         appProgramBytes?: number; protectedData?: StromData; now?: Date; treeFanShape?: FanShape;
-        /** The research's images the package's sources would take (1220, giftResearchImages): with the photos and the choice. */
-        researchImages?: { count: number; bytes: number };
+        /** The research's images the package's sources would take (1220): with the photos and the choice; worked out from the sources held there. */
+        researchImages?: GiftImagesSize;
     } = {},
 ): GiftSizeEstimate {
     const now = opts.now ?? new Date();
@@ -1123,7 +1126,8 @@ export function estimateGiftSize(
         ?? giftProtectedData(source, settings.cut, settings.privacy, { photos: true, currentYear: now.getFullYear(), lang: settings.letter.lang });
     const persons = Object.values(data.persons).filter(p => !p.isPlaceholder).length;
     const families = Object.keys(data.partnerships).length;
-    const research = settings.researchImages !== false ? opts.researchImages : undefined;
+    const given = settings.researchImages !== false ? opts.researchImages : undefined;
+    const research = typeof given === 'function' ? given(giftHeldSources([data], null)) : given;
     const imageBytes = Math.round(treeImageChars(data) * 0.75) + (research?.bytes ?? 0);
     let imageCount = research?.count ?? 0;
     forEachImagePlace(data, (holder, key) => { if (holder[key]) imageCount++; });

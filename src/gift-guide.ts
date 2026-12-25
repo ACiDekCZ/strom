@@ -15,7 +15,7 @@ import {
 } from './gift-tree.js';
 import { defaultGiftSettings, giftPersonKey, loadGiftLastCustom, loadGiftLastPrivatePictures, loadGiftLastReplies, loadGiftMemory, saveGiftMemory } from './gift-memory.js';
 import { buildGiftCover, giftDefaultSalutation, giftLetterTemplate } from './gift-cover.js';
-import { estimateGiftSize, giftFanShape, giftFileNames, type GiftCoverFile, type GiftPartKey } from './gift-package.js';
+import { estimateGiftSize, giftFanShape, giftFileNames, type GiftCoverFile, type GiftImagesSize, type GiftPartKey } from './gift-package.js';
 import type { FanShape } from './fan-chart.js';
 import { shownName } from './person-name.js';
 import { computeFamilyStats } from './stats.js';
@@ -214,9 +214,14 @@ export interface GiftSummary {
     bytes: number;
 }
 
+interface GiftEstimateOptions { appProgramBytes?: number; treeFanShape?: FanShape; researchImages?: GiftImagesSize }
+
 /** The estimate's options of the summary and the cover's preview (only those given). */
-function giftEstimateOptions(o: { appProgramBytes?: number; treeFanShape?: FanShape }): { appProgramBytes?: number; treeFanShape?: FanShape } {
-    return { ...(o.appProgramBytes ? { appProgramBytes: o.appProgramBytes } : {}), ...(o.treeFanShape ? { treeFanShape: o.treeFanShape } : {}) };
+function giftEstimateOptions(o: GiftEstimateOptions): GiftEstimateOptions {
+    return {
+        ...(o.appProgramBytes ? { appProgramBytes: o.appProgramBytes } : {}), ...(o.treeFanShape ? { treeFanShape: o.treeFanShape } : {}),
+        ...(o.researchImages ? { researchImages: o.researchImages } : {}),
+    };
 }
 
 /** The living of a tree (placeholders out), decided as the protection decides it. */
@@ -234,7 +239,7 @@ export function giftLivingIds(data: StromData, currentYear: number): Set<PersonI
  */
 export function giftSummary(
     source: StromData | LineageIndex, settings: GiftSettings, now: Date,
-    o: { appProgramBytes?: number; treeFanShape?: FanShape } = {},
+    o: GiftEstimateOptions = {},
 ): GiftSummary {
     const cut = giftCutData(source, settings.cut);
     const ids = giftCutIds(source, settings.cut);
@@ -372,7 +377,7 @@ export function giftResolvedSettings(source: StromData | LineageIndex, settings:
  * them with their estimated sizes.
  */
 export function giftCoverPreviewHtml(
-    source: StromData | LineageIndex, settings: GiftSettings, o: { treeName: string; now: Date; appProgramBytes?: number; treeFanShape?: FanShape },
+    source: StromData | LineageIndex, settings: GiftSettings, o: { treeName: string; now: Date } & GiftEstimateOptions,
 ): string {
     const year = o.now.getFullYear();
     const data = giftProtectedData(source, settings.cut, settings.privacy, {

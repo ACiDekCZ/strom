@@ -10,8 +10,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { getDemoTree } from '../demo-tree.js';
 import type { PersonId, Source, SourceExcerpt, StromData } from '../types.js';
 import { defaultGiftFan, defaultGiftParts, defaultGiftPrivacy, type GiftSettings } from '../gift-tree.js';
+import { giftCoverPreviewHtml, giftSummary } from '../gift-guide.js';
 import { buildGiftPackage, estimateGiftSize, type GiftPackageEnv } from '../gift-package.js';
-import { applyGiftResearchImages, giftHeldSources, giftResearchImages } from '../gift-research.js';
+import { applyGiftResearchImages, giftHeldSources, giftImagesEstimate, giftResearchImages, UNKNOWN_IMAGE_BYTES } from '../gift-research.js';
 import { imageKey, memoryBackend, primeResearchImages, putResearchImage, resetKnownImageErrors, setResearchImageBackend, type MissingList } from '../research-images.js';
 
 const P = (key: string) => `demo_${key}` as PersonId;
@@ -163,5 +164,38 @@ describe('the guide\'s count and size (giftResearchImages)', () => {
         expect(off.total).toBe(base.total);
         const noPhotos = estimateGiftSize(tree, settings({ photos: false }), { now: NOW, researchImages: { count: 2, bytes: 400_000 } });
         expect(noPhotos.total).toBe(estimateGiftSize(tree, settings({ photos: false }), { now: NOW }).total);
+    });
+});
+
+describe('the estimate of every package counts the research\'s images (B094)', () => {
+    const treeId = 'tree-gift-size';
+    const sources = [
+        { id: 'a', title: 'A', refn: 'S0901', imageHeld: 'scope', heldClips: ['c1', 'c2'] },
+        { id: 'b', title: 'B', refn: 'S0903', imageHeld: 'scope', heldClips: ['c1', 'c2', 'c3'] },
+    ] as Source[];
+    const list = (bytes: number): MissingList => ({ head: 'h', count: 1, clips: 2, bytes, estimated: false, sources: [{ source: 'S0901', why: 'scope', clips: ['c1', 'c2'], bytes, ready: true }] });
+
+    it('an unsaid size is the average of the known ones, with none known rather more', async () => {
+        await primeResearchImages(treeId);
+        expect(giftImagesEstimate(sources, treeId, undefined, list(20_000), true)).toEqual({ count: 5, bytes: 50_000 });
+        expect(giftImagesEstimate(sources, treeId, undefined, null, true)).toEqual({ count: 5, bytes: 5 * UNKNOWN_IMAGE_BYTES });
+        // The research does not run: only what the app keeps.
+        expect(giftImagesEstimate(sources, treeId, undefined, null, false)).toEqual({ count: 0, bytes: 0 });
+        await putResearchImage({ key: imageKey(treeId, 'S0903', 'c1'), treeId, sourceRef: 'S0903', clip: 'c1', excerpt: excerpt('c1', 40_000), loadedAt: 1 });
+        expect(giftImagesEstimate(sources, treeId, undefined, null, false)).toEqual({ count: 1, bytes: 40_000 });
+        expect(giftImagesEstimate(sources, treeId, undefined, null, true)).toEqual({ count: 5, bytes: 200_000 });
+    });
+
+    it('the summary (each row of a batch) and the cover count them, only of the sources the protection left', () => {
+        const tree = heldTree();
+        const asked: string[][] = [];
+        const researchImages = (held: readonly Source[]) => { asked.push(held.map(s => s.id)); return { count: 2, bytes: 90_000_000 }; };
+        const base = giftSummary(tree, settings(), NOW).bytes;
+        expect(giftSummary(tree, settings(), NOW, { researchImages }).bytes).toBe(base + 90_000_000);
+        expect(asked).toEqual([['held_dead']]);
+        expect(giftSummary(tree, settings({ researchImages: false }), NOW, { researchImages }).bytes).toBe(base);
+        expect(giftSummary(tree, settings({ photos: false }), NOW, { researchImages }).bytes).toBeLessThan(base + 1);
+        const cover = { treeName: 'Berg', now: NOW };
+        expect(giftCoverPreviewHtml(tree, settings(), { ...cover, researchImages })).not.toBe(giftCoverPreviewHtml(tree, settings(), cover));
     });
 });
