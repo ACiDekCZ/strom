@@ -8,7 +8,10 @@
 
 import { strings, getCurrentLanguage } from './strings.js';
 import type { LineageIndex } from './lineage.js';
-import type { PersonId, PersonList, PersonListAlertPreset, PersonListAlertSymbol, StromData } from './types.js';
+import type { HouseId, PersonId, PersonList, PersonListAlertPreset, PersonListAlertSymbol, StromData } from './types.js';
+import { collectHouses, type HouseKeyRow, type TreeHouse } from './houses.js';
+import { itemListAlert, shownHouses } from './item-lists.js';
+import { isItemList } from './list-kinds.js';
 import { listIsAuto, personListsOf } from './person-lists-data.js';
 import { listDisplayName, listPersonIds } from './person-lists.js';
 import { clipText } from './card-signal-marks.js';
@@ -19,7 +22,7 @@ export interface AlertCtx {
     where: 'card' | 'table';
 }
 
-/** One list that highlights a person: the list, its name and symbol, its note and the person's note. */
+/** One list that highlights a person (or a house): the list, its name and symbol, its note and the person's (the house's) note. */
 export interface AlertMark {
     listId: string;
     name: string;
@@ -132,6 +135,35 @@ export function alertIndex(index: LineageIndex, ctx: AlertCtx): AlertMap {
     return out;
 }
 const EMPTY: AlertMap = new Map();
+
+/**
+ * Every highlighted house (its id among collectHouses, so houses joined by hand under the one that stands for them) with
+ * the lists of houses whose highlight is on, by the lists' names. `personNote` is the house's note. `rows`: the
+ * research's houses, when known; `houses`: collectHouses(data), when the caller has it.
+ */
+export function houseAlertIndex(data: StromData, rows: readonly HouseKeyRow[] = [], houses?: readonly TreeHouse[]): Map<HouseId, AlertMark[]> {
+    const out = new Map<HouseId, AlertMark[]>();
+    const lang = getCurrentLanguage();
+    const lists = (data.personLists ?? []).filter(isItemList)
+        .flatMap(list => {
+            const alert = itemListAlert(list);
+            return alert?.on ? [{ list, alert }] : [];
+        })
+        .sort((a, b) => a.list.name.localeCompare(b.list.name, lang) || a.list.id.localeCompare(b.list.id));
+    if (!lists.length) return out;
+    const all = houses ?? collectHouses(data);
+    for (const { list, alert } of lists) {
+        for (const row of shownHouses(data, list, rows, all)) {
+            if (!row.house) continue;
+            const mark: AlertMark = { listId: list.id, name: list.name, symbol: alert.symbol, gift: false, auto: false };
+            if (alert.note) mark.note = alert.note;
+            if (row.note) mark.personNote = row.note;
+            const at = out.get(row.house.id);
+            if (at) at.push(mark); else out.set(row.house.id, [mark]);
+        }
+    }
+    return out;
+}
 
 /** The people a list highlights, in the list's order. */
 export function alertListPeople(index: LineageIndex, list: PersonList): PersonId[] {

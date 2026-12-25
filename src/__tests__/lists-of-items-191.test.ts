@@ -46,6 +46,7 @@ import { listKindOf } from '../list-kinds.js';
 import {
     itemListAlert, itemListBytes, itemListOver, MAX_LIST_BYTES, MAX_LIST_ITEMS, refreshedFiles, refreshedHouses, shownFiles, shownHouses,
 } from '../item-lists.js';
+import { houseAlertIndex } from '../person-list-alerts.js';
 import { protectForOutput, type OutputKind } from '../output-privacy.js';
 import { applyLivingPrivacy, stripNotes } from '../privacy.js';
 import { buildChangePacket } from '../share-diff.js';
@@ -351,6 +352,22 @@ describe('houses and files of a list', () => {
             [undefined, undefined, ['zanikla|1']],
         ]);
         expect(rows[2]!.name).toBe('Zaniklá 1');
+    });
+
+    it('highlighted houses: only lists of houses whose highlight is on, by name, houses joined under the one that stands for them', () => {
+        const d = migrateData(tree());
+        const l = listOf(d, 'pl-domy') as ItemList;
+        l.houses!.push({ house: 'koprivna|9', name: 'Kopřivná 9', note: 'studna' });
+        d.houses = { 'koprivna|4': { merged: ['koprivna|9'] } } as never;
+        d.personLists!.push(
+            { ...structuredClone(l), id: 'pl-archiv', name: 'Archiv', alert: { ...l.alert!, symbol: null, note: undefined }, houses: [{ house: 'koprivna|9', name: 'Kopřivná 9' }] } as PersonList,
+            { ...structuredClone(l), id: 'pl-ticho', name: 'Bez symbolu', alert: { ...l.alert!, on: false } } as PersonList,
+        );
+        const marks = houseAlertIndex(d);
+        expect([...marks.keys()].sort()).toEqual(['belokamen|3', 'koprivna|4']);
+        expect(marks.get('koprivna|4')!.map(m => [m.listId, m.note, m.personNote])).toEqual([['pl-archiv', undefined, undefined], ['pl-domy', 'Objet v létě', 'studna']]);
+        expect(marks.get('belokamen|3')![0]).toMatchObject({ name: 'K návštěvě', symbol: { t: 'emoji', v: '🏠' }, personNote: 'klíče u souseda' });
+        expect(houseAlertIndex({ ...d, personLists: [listOf(d, 'pl-lide')] }).size).toBe(0);
     });
 
     it('a key changed by the research is found by its other keys, else by the record, and kept from then on', () => {
