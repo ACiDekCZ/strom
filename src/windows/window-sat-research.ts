@@ -514,7 +514,7 @@ export type MaterialsGroup = 'date' | 'batch' | 'added' | 'person';
 
 export type ResearchDialogArgs =
     /** The Materials window, filtered to a person (a REFN or a PersonId) or a batch. */
-    | { dialog: 'materials'; person?: string; batch?: string; group?: MaterialsGroup; files?: string[]; house?: string }
+    | { dialog: 'materials'; person?: string; batch?: string; group?: MaterialsGroup; files?: string[]; house?: string; list?: string }
     /** "Send material…" for a person or a source. */
     | { dialog: 'material'; personId: string }
     | { dialog: 'material'; sourceId: string }
@@ -525,7 +525,7 @@ export type ResearchDialogArgs =
 
 const MATERIALS_GROUPS: readonly MaterialsGroup[] = ['date', 'batch', 'added', 'person'];
 const DIALOG_KEYS: Record<ResearchDialogArgs['dialog'], ReadonlySet<string>> = {
-    materials: new Set(['dialog', 'person', 'batch', 'group', 'files', 'house']),
+    materials: new Set(['dialog', 'person', 'batch', 'group', 'files', 'house', 'list']),
     material: new Set(['dialog', 'personId', 'sourceId']),
     read: new Set(['dialog', 'readId', 'sourceId', 'personId']),
     'read-again': new Set(['dialog', 'sourceId', 'clip']),
@@ -549,10 +549,11 @@ export function readResearchDialogArgs(raw: unknown): ResearchDialogArgs | null 
             const files = a.files;
             if (files !== undefined && !(Array.isArray(files) && files.length <= 5000 && files.every(f => typeof f === 'string' && /^I\d{1,9}$/.test(f)))) return null;
             if (a.house !== undefined && !houseIdOf(a.house)) return null;
+            if (a.list !== undefined && !idOf(a.list)) return null;
             return {
                 dialog, ...(a.person ? { person: a.person as string } : {}), ...(a.batch ? { batch: a.batch as string } : {}),
                 ...(a.group ? { group: a.group as MaterialsGroup } : {}), ...(Array.isArray(files) && files.length ? { files: files as string[] } : {}),
-                ...(a.house ? { house: a.house as string } : {}),
+                ...(a.house ? { house: a.house as string } : {}), ...(a.list ? { list: a.list as string } : {}),
             };
         }
         case 'material':

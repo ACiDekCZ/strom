@@ -116,13 +116,12 @@ test.describe('Materials on a phone', () => {
         await tiles(page).nth(1).click();
         await expect(win(page).locator('.mw-selhead')).toContainText('2 files selected');
         const acts = bar(page).locator('.mw-selacts > button');
-        await expect(acts).toHaveText(['Link to…', 'Title…', 'Go through', '⋯']);
+        await expect(acts).toHaveText(['Link to…', 'Add to list…', 'Go through', '⋯']);
         for (const b of await acts.all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
         await bar(page).locator('[data-mw="sel-more"]').click();
-        await expect(page.locator('.mw-pop-selMenu [data-action]')).toHaveText(['Kind…', 'Date…', 'Remove a person…', 'Remove from the tree…']);
-        await page.keyboard.press('Escape');
+        await expect(page.locator('.mw-pop-selMenu [data-action]')).toHaveText(['Title…', 'Kind…', 'Date…', 'Remove a person…', 'Remove from the tree…']);
         // Title… as a sheet from the bottom.
-        await bar(page).locator('[data-mw="sel-title"]').click();
+        await page.locator('.mw-pop-selMenu [data-action="sel-title"]').click();
         const box = (await dialog(page).boundingBox())!;
         expect(Math.round(box.y + box.height)).toBe(PHONE.height);
         expect(Math.round(box.width)).toBe(PHONE.width);
@@ -135,7 +134,7 @@ test.describe('Materials on a phone', () => {
         await openWindow(page);
         await longPress(page, tiles(page).first());
         const acts = bar(page).locator('.mw-selacts > button');
-        await expect(acts).toHaveText(['Verknüpfen mit…', 'Titel…', 'Durchgehen', '⋯']);
+        await expect(acts).toHaveText(['Verknüpfen mit…', 'Zur Liste…', 'Durchgehen', '⋯']);
         for (const width of [PHONE.width, 360]) {
             await page.setViewportSize({ width, height: PHONE.height });
             // Measured until the new width's layout holds (the bar lays out again after the resize).

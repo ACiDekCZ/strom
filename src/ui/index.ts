@@ -163,7 +163,7 @@ import { timelineScopeMethods } from './timeline-scope-ui.js';
 import { treeOverviewMethods } from './tree-overview.js';
 import { statsWindowMethods } from './tree-stats-ui.js';
 import { personListsMethods } from './person-lists-ui.js';
-import { itemListsMethods } from './item-lists-ui.js';
+import { itemListsMethods, openListInMaterials } from './item-lists-ui.js';
 import { personListNewMethods } from './person-list-new-ui.js';
 import { personListRuleMethods } from './person-list-rule-ui.js';
 import { personListAddMethods } from './person-list-add.js';
@@ -1636,3 +1636,9 @@ setUIGetter(() => UI);
 setHouseResearchSource(data => UI.houseValidationResearch(data));
 // "Add to the tree…" of a house's row off the tree opens its dialog (spec 145 T34 §3).
 setHouseFamilyAdd((house, row, research) => UI.showHouseAddDialog(house, row, research));
+// "Open in Materials" of a list of files in the window Lists (spec 191 §2). Set here, not in materials-ui.ts:
+// the two modules import each other in a circle and the hook may not exist yet when that one loads.
+openListInMaterials.run = (ui, listId) => {
+    ui.closePersonLists();
+    ui.openMaterials({ list: listId });
+};

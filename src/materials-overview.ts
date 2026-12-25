@@ -61,6 +61,10 @@ export interface OverviewFilters {
     house: string | null;
     /** The research's keys of the chosen house (its numbers joined by hand, its row's key); none: the id alone. */
     houseKeys?: readonly string[] | null;
+    /** The files of one of the tree's lists of files (spec 191 §2; its id, not remembered), in the list's order. */
+    list?: string | null;
+    /** The keys of the items the list has, in its order (none: the list has no file here). */
+    listKeys?: ReadonlySet<string> | null;
 }
 
 export function emptyFilters(): OverviewFilters {
@@ -69,13 +73,13 @@ export function emptyFilters(): OverviewFilters {
 
 /** Filters that narrow the list ("Filters · N"; the search is not counted, showing hidden is). */
 export function activeFilterCount(f: OverviewFilters): number {
-    return (f.person ? 1 : 0) + (f.house ? 1 : 0) + (f.kinds.length ? 1 : 0) + (f.batch ? 1 : 0) + (f.noPerson ? 1 : 0)
+    return (f.person ? 1 : 0) + (f.house ? 1 : 0) + (f.kinds.length ? 1 : 0) + (f.batch ? 1 : 0) + (f.list ? 1 : 0) + (f.noPerson ? 1 : 0)
         + (f.noTitle ? 1 : 0) + (f.noSource ? 1 : 0) + (f.where ? 1 : 0) + (f.left ? 1 : 0) + (f.noSort ? 1 : 0) + (f.showHidden ? 1 : 0) + (f.files?.length ? 1 : 0);
 }
 
 /** Something leaves items out (groups then say "k of n" and skip groups without a match). */
 export function narrowing(f: OverviewFilters): boolean {
-    return !!(f.person || f.house || f.kinds.length || f.batch || f.noPerson || f.noTitle || f.noSource || f.where || f.left || f.noSort || f.files?.length || f.query.trim());
+    return !!(f.person || f.house || f.kinds.length || f.batch || f.list || f.noPerson || f.noTitle || f.noSource || f.where || f.left || f.noSort || f.files?.length || f.query.trim());
 }
 
 /** The remembered filters (`strom.materials.view` `filters`; the search, the person and a house are not kept, "any house" is). */
@@ -272,6 +276,7 @@ export function passesFilters(item: MaterialItem, f: OverviewFilters, words: str
     if (f.house && !itemOfHouse(item, f.house, f.houseKeys)) return false;
     if (f.kinds.length && !f.kinds.includes(itemKindFilter(item))) return false;
     if (f.batch && item.batch?.id !== f.batch) return false;
+    if (f.list && !f.listKeys?.has(item.key)) return false;
     if (f.files?.length && !(item.file && f.files.includes(item.file.id))) return false;
     if (f.noPerson && !itemWithoutPerson(item)) return false;
     // A family tree file has no title nor source to give (spec 117 §5): the review filters leave it out.
@@ -452,10 +457,10 @@ function folderChain(label: string): string[] {
     return parts.map((_, i) => parts.slice(0, i + 1).join(' / '));
 }
 
-export type OverviewGroupKind = 'batch' | 'loose' | 'day' | 'earlier' | 'person' | 'noperson';
+export type OverviewGroupKind = 'list' | 'batch' | 'loose' | 'day' | 'earlier' | 'person' | 'noperson';
 
 export interface OverviewGroup {
-    /** `b:<id>`, `loose`, `d:<YYYY-MM-DD>`, `earlier`, `p:<person key>`, `noperson` */
+    /** `l:<list id>` (the one group of a list of files), `b:<id>`, `loose`, `d:<YYYY-MM-DD>`, `earlier`, `p:<person key>`, `noperson` */
     key: string;
     kind: OverviewGroupKind;
     batch?: MaterialBatch;
@@ -605,6 +610,17 @@ function emptyGroup(key: string, kind: OverviewGroupKind): OverviewGroup {
     return { key, kind, items: [], root: [], folders: [], total: 0 };
 }
 
+/** A list's files as one group in the list's order (spec 191 §2); [] when none of them passes. */
+function listGroup(items: readonly MaterialItem[], filters: OverviewFilters, pass: (i: MaterialItem) => boolean, shown: (i: MaterialItem) => boolean): OverviewGroup[] {
+    const byKey = new Map(items.map(i => [i.key, i]));
+    const all = [...filters.listKeys ?? []].map(k => byKey.get(k)).filter((i): i is MaterialItem => !!i && shown(i));
+    const g = emptyGroup(`l:${filters.list}`, 'list');
+    g.items = all.filter(pass);
+    g.root = [...g.items];
+    g.total = all.length;
+    return g.items.length ? [g] : [];
+}
+
 /**
  * The groups to draw. With narrowing filters, groups without a match are
  * left out (a batch whose files are not known yet too: its files cannot be
@@ -617,6 +633,7 @@ export function overviewGroups(input: OverviewInput): OverviewGroup[] {
     const shown = (i: MaterialItem) => !i.hidden || filters.showHidden;
     const pass = (i: MaterialItem) => passesFilters(i, filters, words);
 
+    if (filters.list) return listGroup(items, filters, pass, shown);
     if (mode === 'date' || mode === 'added') return dateGroups(items, filters, input.now ?? Date.now(), pass, shown, narrow);
     if (mode === 'person') return personGroups(items, input.personName ?? (() => null), pass, shown);
 
@@ -825,6 +842,8 @@ export function overviewRows(groups: readonly OverviewGroup[], isOpen: (key: str
         }
     };
     for (const group of groups) {
+        // A list of files is flat: its tiles alone, without a header (spec 191 §2).
+        if (group.kind === 'list') { content(group, group.root); continue; }
         const open = isOpen(group.key);
         push({ type: 'group', key: group.key, top, height: m.group, group, open });
         if (!open) continue;

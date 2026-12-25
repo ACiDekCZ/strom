@@ -15,6 +15,7 @@
  * See src/ui/module.ts for the composition pattern.
  */
 
+import { canListMaterials, openMaterialListMenu } from './material-list-add.js';
 import { saveImageValue } from './image-file.js';
 import { researchActionLabel, researchMarkFlags } from './research-open-mark.js';
 import { DataManager } from '../data.js';
@@ -82,6 +83,8 @@ export interface MaterialsOpenOptions {
     files?: string[];
     /** A house of the tree (its id): the files of the house (spec 145 T9 §8, the house page's "Show in Materials ›"). */
     house?: string;
+    /** A list of files of the tree (its id): its files in its order (spec 191 §2, the window Lists' "Open in Materials"). */
+    list?: string;
 }
 
 /** Where a research write on items was asked from (the dialogs' context). */
@@ -281,6 +284,7 @@ const ACTION_LABEL: Record<MaterialActionId, () => string> = {
     removeFromTree: () => strings.materials.removeFromTree,
     edit: () => strings.materials.titleAndData,
     attach: () => strings.materials.attach,
+    toList: () => strings.lists.items.toList,
     makeSource: () => strings.materials.makeSource,
 };
 
@@ -542,6 +546,7 @@ export const materialsMethods = uiModule({
                 dialog: 'materials', ...(opts.person ? { person: opts.person } : {}), ...(opts.batch ? { batch: opts.batch } : {}),
                 ...(opts.group ? { group: opts.group } : {}), ...(opts.files?.length ? { files: opts.files } : {}),
                 ...(opts.house ? { house: opts.house } : {}),
+                ...(opts.list ? { list: opts.list } : {}),
             }, true);
             return;
         }
@@ -607,7 +612,7 @@ export const materialsMethods = uiModule({
             const ctx = this.materialsContext();
             if (ctx) void markBatchOpened(ctx.treeId, batch);
         }
-        this.initMaterialsWindow({ ...(group ? { group } : {}), person, batch, ...(files.length ? { files } : {}), ...(house ? { house } : {}) });
+        this.initMaterialsWindow({ ...(group ? { group } : {}), person, batch, ...(files.length ? { files } : {}), ...(house ? { house } : {}), ...(opts.list ? { list: opts.list } : {}) });
         (overlay.querySelector('.close-btn') as HTMLElement | null)?.focus();
     },
 
@@ -1024,6 +1029,8 @@ export const materialsMethods = uiModule({
             .filter(a => !(a.id === 'download' && (!item.attachment?.dataUrl || item.attachment.originalOnly)))
             .filter(a => !((a.id === 'removeFromTree' || a.id === 'makeSource') && (locked || DataManager.isReadOnly())))
             .filter(a => !(a.id === 'attach' && (attachLocked || DataManager.isReadOnly())))
+            // Add to list…: where the tree's lists can change (spec 191 §1).
+            .filter(a => !(a.id === 'toList' && !canListMaterials([item])))
             // Title and details: where they can change here (spec 102 §2).
             .filter(a => !(a.id === 'edit' && !['on', 'off'].includes(materialDetailsEdit(item, ctx) ?? '')))
             // Use as portrait: a person who can change, and not the portrait's source already (spec 107 §4).
@@ -1058,6 +1065,7 @@ export const materialsMethods = uiModule({
             this.closeMaterialsItemMenu();
             anchor.focus();
             if (action?.id === 'open' && opts.open) opts.open();
+            else if (action?.id === 'toList') openMaterialListMenu(this, anchor, [item]);
             else if (action) this.runMaterialItemAction(item, action, refn);
         }));
         menuKeyHandler = (e: KeyboardEvent) => {

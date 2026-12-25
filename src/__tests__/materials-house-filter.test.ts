@@ -191,6 +191,9 @@ describe('a satellite\'s Materials on a house', () => {
         expect(readResearchDialogArgs({ dialog: 'materials', house: 'no-bar' })).toBeNull();
         expect(readResearchDialogArgs({ dialog: 'materials', house: 'a|b|c' })).toBeNull();
         expect(readResearchDialogArgs({ dialog: 'materials', house: 16 })).toBeNull();
+        // A list of files (spec 191 §2).
+        expect(readResearchDialogArgs({ dialog: 'materials', list: 'l-1' })).toEqual({ dialog: 'materials', list: 'l-1' });
+        expect(readResearchDialogArgs({ dialog: 'materials', list: 'a b' })).toBeNull();
     });
 });
 

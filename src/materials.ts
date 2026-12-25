@@ -1097,7 +1097,7 @@ export function materialCaps(env: MaterialEnv & { openLinks?: boolean }): Materi
 
 export type MaterialActionId =
     | 'open' | 'assign' | 'removeFromPerson' | 'hide' | 'restore'
-    | 'openSystem' | 'showInBatch' | 'download' | 'useAsPortrait' | 'removeFromTree' | 'edit' | 'attach' | 'makeSource';
+    | 'openSystem' | 'showInBatch' | 'download' | 'useAsPortrait' | 'removeFromTree' | 'edit' | 'attach' | 'toList' | 'makeSource';
 
 export interface MaterialAction {
     id: MaterialActionId;
@@ -1140,6 +1140,8 @@ const ACTION_ROWS: ActionRow[] = [
     { id: 'edit', writes: (i) => !i.attachment, when: (i, c) => (i.attachment ? true : inArchive(i) && c.edit) },
     // Link to… (spec 102 §4): a file of the tree in the tree; material outside it needs its working copy from the bridge.
     { id: 'attach', writes: (i) => !inTree(i), when: (i, c) => inTree(i) || (inArchive(i) && c.assign) },
+    // Add to list… (spec 191 §1): the lists are the tree's, so no bridge; never a family tree file.
+    { id: 'toList', when: (i) => !i.tree },
     // Create a source from this file… (spec 102 §5): as Link to…, the file becomes the source's evidence.
     { id: 'makeSource', writes: (i) => !inTree(i), when: (i, c) => inTree(i) || (inArchive(i) && c.assign) },
     {

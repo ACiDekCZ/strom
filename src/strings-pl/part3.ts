@@ -281,6 +281,12 @@ export const plPart3: Pick<StringsType, 'deletedThings' | 'changes' | 'researchO
         fPerson: 'Osoba',
         fKind: 'Rodzaj',
         fBatch: 'Partia',
+        /** The filter by a list of files (spec 191 §2). */
+        fList: 'Lista',
+        allFiles: 'Wszystkie pliki',
+        sortList: 'Kolejność listy',
+        listOwnOrder: 'Lista ma własną kolejność',
+        summaryList: (n: number, list: string, k: number) => `${numPl(n)} ${plPl(n, 'plik', 'pliki', 'plików')} na liście ${list} · ${numPl(k)} bez osoby`,
         fFiles: 'Pliki',
         // The House filter (spec 145 T9 §8): files of houses (`material.houses`).
         fHouse: 'Dom',

@@ -12,6 +12,7 @@
  * See src/ui/module.ts for the composition pattern.
  */
 
+import { canListMaterials, openMaterialListMenu } from './material-list-add.js';
 import { isPendingImageUrl } from '../research-image-refs.js';
 import { imageLoads } from '../image-loads.js';
 import { materialImageWait } from './materials-ui.js';
@@ -935,6 +936,15 @@ export const materialViewerMethods = uiModule({
         const canMakeSource = item.tree ? false : inTree ? DataManager.canEditMedia(item.attachment!.id) : canAttach;
         // The person the materials were opened for (their card, the window filtered to them) is chosen at the start (1121).
         if (canAttach) action(m.attach, () => this.openAttachDialog([item], { personId: st.ctx.personId ?? this.materialContextPerson() }), { primary: true, write: !inTree, id: 'attach' });
+        // Add to list… (spec 191 §1): beside Link to…, the menu by the button.
+        if (canListMaterials([item])) {
+            action(strings.lists.items.toList, () => {
+                const button = (): HTMLElement | null => panel.querySelector('.mv-act[data-action="toList"]');
+                const at = button();
+                if (at) openMaterialListMenu(this, at, [item], { focusBack: button });
+            }, { id: 'toList' });
+            actions.lastElementChild?.setAttribute('aria-haspopup', 'menu');
+        }
         // Create a source from this file… (spec 102 §5): the second action, the same conditions as Link to….
         if (canMakeSource && this.canEditSources()) action(m.makeSource, () => void this.makeSourceFromMaterial(item, { personId: this.materialContextPerson() }), { write: !inTree, id: 'makeSource' });
         // Mark in the photo (spec 188 §2.1, §12): over the image shown; an older research's file greyed with its sentence.

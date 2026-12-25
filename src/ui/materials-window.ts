@@ -67,6 +67,11 @@ import { agentTaskSelWhy, agentTaskSplit } from './agent-task-ui.js';
 import { agentTaskTagState, latestMaterialTask } from '../agent-task-bridge.js';
 import { closeHeadMenu, openHeadMenu, SEP, type MenuEntry } from './table-view/table-headmenu.js';
 import { materialScopeSource } from './search-scope-ui.js';
+import { listItems, shownFiles } from '../item-lists.js';
+import type { ItemList } from '../list-kinds.js';
+import { canListItems } from './item-list-add.js';
+import { canListMaterials, materialItemFile, materialListsKey, openMaterialListMenu, type MaterialItemFile } from './material-list-add.js';
+import { startTileDrag, type TileDrag } from './material-tile-drag.js';
 
 const MODAL_ID = 'materials-modal';
 
@@ -133,7 +138,7 @@ function media(query: string): boolean {
 
 /** Controls that take each other's place when redrawn (the focus moves to the pair). */
 const FOCUS_PAIRS: Record<string, string> = {
-    'clear-person': 'person', 'clear-house': 'house', 'clear-kind': 'kind', 'clear-batch': 'batch', 'clear-files': 'files',
+    'clear-person': 'person', 'clear-house': 'house', 'clear-kind': 'kind', 'clear-batch': 'batch', 'clear-list': 'list', 'clear-files': 'files',
     'thumbs-pause': 'thumbs-resume', 'thumbs-resume': 'thumbs-pause', 'sel-hide': 'sel-restore', 'sel-restore': 'sel-hide',
     'sel-nosort': 'sel-sortagain', 'sel-sortagain': 'sel-nosort',
 };
@@ -181,7 +186,7 @@ function writeListPrefs(sort: ListSort | null, filters: OverviewFilters): void {
 /** The window's model: the research's archive with the tree's files, or the tree's own files alone. */
 type WindowModel = 'archive' | 'app';
 
-type PopKind = 'person' | 'house' | 'kind' | 'batch' | 'sheet' | 'batchMenu' | 'folderMenu' | 'selMenu' | 'headMenu' | 'itemMenu' | 'where';
+type PopKind = 'list' | 'person' | 'house' | 'kind' | 'batch' | 'sheet' | 'batchMenu' | 'folderMenu' | 'selMenu' | 'headMenu' | 'itemMenu' | 'where';
 
 /** A batch's reading: done, stopped (its menu closed, the window gone) or refused with the research's error. */
 type BatchLoad = { ok: true } | { ok: false; stopped: true } | { ok: false; error: MaterialError; stopped?: undefined };
@@ -259,6 +264,15 @@ interface Win {
     drawnUnsent: ReadonlyMap<string, ReadonlySet<string>> | null;
     /** This browser's memory of the files a closed proposal left (sortLeft) the tags were drawn with (spec 147 K6). */
     drawnLeft: string;
+    /** The tree's lists of files the filter List was drawn with (materialListsKey). */
+    drawnLists: string;
+    /** The files of the window as lists find them, for these items. */
+    listFiles?: { items: MaterialItem[]; files: MaterialItemFile[] };
+    /** The filter's list as shown: its items' keys (listItemKey) by the window's. */
+    listItemKeys: Map<string, string>;
+    /** A tile carried to another place of the list. */
+    drag: TileDrag | null;
+    offLists: (() => void) | null;
     /** The one strip of sorting over the window (spec 102 §1) as drawn last. */
     sortView: SortStripView | null;
     /** The strip closed with its × (A, E): away while its state stays, back with the next state or the next opening. */
@@ -285,8 +299,11 @@ function capsKey(caps: MaterialCaps, base: string | null): string {
     return `${caps.list}|${caps.assign}|${caps.thumb}|${!!caps.thumbKinds}|${caps.bridgeUp}|${caps.openLinks !== false}|${caps.links}|${caps.edit}|${caps.uses}|${caps.sort}|${caps.sortRun}|${caps.sourceOf}|${caps.left}|${caps.sameAs}|${!!caps.decided}|${caps.delete}|${!!caps.trees}|${!!caps.houses}|${caps.mediaApp}|${!!caps.sortWhat}|${!!caps.saveRegions}|${base ?? ''}`;
 }
 
-/** The selection bar's actions that go to its ⋯ when the bar runs over its row, in this order (199 §10). */
-const SEL_AWAY = ['sel-task', 'sel-date', 'sel-kind', 'sel-title'];
+/** The selection bar's own actions in their order (spec 191 §11); a phone's three, the rest of them in ⋯. */
+const SEL_BAR = ['sel-review', 'sel-attach', 'sel-list', 'sel-sort', 'sel-title', 'sel-kind', 'sel-date', 'sel-task'];
+const SEL_BAR_PHONE = ['sel-attach', 'sel-list', 'sel-review'];
+/** Those that go to its ⋯ when the bar runs over its row, in this order (spec 191 §11). */
+const SEL_AWAY = ['sel-task', 'sel-date', 'sel-kind', 'sel-title', 'sel-sort'];
 
 let win: Win | null = null;
 let generation = 0;
@@ -345,7 +362,7 @@ function emptyLayout(): OverviewLayout {
 
 export const materialsWindowMethods = uiModule({
     /** Fill the window `openMaterials` just put up (called once per opening). */
-    initMaterialsWindow(opts: { group?: MaterialsOpenOptions['group']; person: string | null; batch: string | null; files?: string[]; house?: string }): void {
+    initMaterialsWindow(opts: { group?: MaterialsOpenOptions['group']; person: string | null; batch: string | null; files?: string[]; house?: string; list?: string }): void {
         this.teardownMaterialsWindow();
         const overlay = document.getElementById(MODAL_ID);
         const body = overlay?.querySelector<HTMLElement>('#materials-window-body');
@@ -369,13 +386,15 @@ export const materialsWindowMethods = uiModule({
                 <div class="mw-thumbs" role="status" hidden></div>
                 <div class="mw-bulk" role="status" hidden></div>
                 <div class="mw-selbar" role="region" hidden></div>
-            </div>`;
+            </div>
+            <div class="mw-live" role="status" aria-live="polite"></div>`;
         // The last filters come back (spec 102 §8), except for a window opened for a person or a batch.
-        const filters: OverviewFilters = { ...emptyFilters(), ...(opts.person || opts.batch || opts.files || opts.house ? {} : prefs.filters) };
+        const filters: OverviewFilters = { ...emptyFilters(), ...(opts.person || opts.batch || opts.files || opts.house || opts.list ? {} : prefs.filters) };
         if (model === 'app') { filters.where = null; filters.house = null; }
         filters.person = opts.person;
         filters.batch = opts.batch;
         if (opts.files?.length) filters.files = opts.files;
+        if (opts.list) filters.list = opts.list;
         const w: Win = {
             gen: ++generation,
             model,
@@ -387,7 +406,8 @@ export const materialsWindowMethods = uiModule({
             filters,
             group,
             view: prefs.view,
-            sort: prefs.sort,
+            // A list of files opens in its own order (spec 191 §2).
+            sort: opts.list ? null : prefs.sort,
             open: new Map(),
             focusBatch: opts.batch,
             selecting: false,
@@ -430,6 +450,10 @@ export const materialsWindowMethods = uiModule({
             drawnAttachments: '',
             drawnUnsent: null,
             drawnLeft: '',
+            drawnLists: '',
+            listItemKeys: new Map(),
+            drag: null,
+            offLists: null,
             sortView: null,
             sortClosedState: null,
             sortAdded: 0,
@@ -460,6 +484,11 @@ export const materialsWindowMethods = uiModule({
             });
             w.ro.observe(w.scroller);
         }
+        // The lists of files are the tree's: a change of them (Undo, the window Lists) shows here.
+        const lists = () => { if (alive(w.gen) && materialListsKey() !== w.drawnLists) this.refreshMaterialsWindow(); };
+        const offSaved = DataManager.onTreeSaved(lists);
+        window.addEventListener('strom:data-changed', lists);
+        w.offLists = () => { offSaved(); window.removeEventListener('strom:data-changed', lists); };
         this.mwWireHeader();
         this.mwWireBody();
         this.mwWireDrop();
@@ -484,6 +513,8 @@ export const materialsWindowMethods = uiModule({
         w.io?.disconnect();
         w.ro?.disconnect();
         w.unsubThumbs?.();
+        w.offLists?.();
+        w.drag?.end(false);
         if (w.searchTimer) clearTimeout(w.searchTimer);
         if (w.pressTimer) clearTimeout(w.pressTimer);
         if (w.raf) cancelAnimationFrame(w.raf);
@@ -534,7 +565,8 @@ export const materialsWindowMethods = uiModule({
         this.mwSortStrip();
         const unsentNow = () => (w.model === 'archive' ? this.materialsUnsentOff() : null);
         const changed = capsKey(ctx.caps, ctx.base) !== w.drawnCaps || (cachedMaterials(w.treeId)?.list ?? null) !== w.list
-            || treeAttachmentsKey() !== w.drawnAttachments || sortLeftKey(w.treeId) !== w.drawnLeft || unsentNow() !== w.drawnUnsent;
+            || treeAttachmentsKey() !== w.drawnAttachments || sortLeftKey(w.treeId) !== w.drawnLeft || unsentNow() !== w.drawnUnsent
+            || materialListsKey() !== w.drawnLists;
         if (changed && !w.raf) {
             w.raf = requestAnimationFrame(() => {
                 w.raf = 0;
@@ -696,7 +728,7 @@ export const materialsWindowMethods = uiModule({
             w.model = model;
             const prefs = readPrefs();
             w.group = model === 'app' ? prefs.appGroup : prefs.group;
-            w.filters = { ...emptyFilters(), query: w.filters.query };
+            w.filters = { ...emptyFilters(), query: w.filters.query, ...(w.filters.list ? { list: w.filters.list } : {}) };
             w.focusBatch = null;
             opts = { ...opts, items: true };
         }
@@ -720,6 +752,7 @@ export const materialsWindowMethods = uiModule({
             w.filters.house = null;
             w.filters.houseKeys = null;
         }
+        this.mwListSync();
         this.mwSortMarks();
         w.drawnLeft = sortLeftKey(w.treeId);
         w.summary = overviewSummary(w.items, list, !!rec?.full);
@@ -823,7 +856,11 @@ export const materialsWindowMethods = uiModule({
         const rec = cachedMaterials(w.treeId);
         const s = w.summary;
         let text = '';
-        if (w.model === 'app') text = w.filters.noPerson ? m.summaryNoPerson(s.noPerson, s.files) : m.summaryApp(s.files, s.noPerson);
+        const list = this.mwList();
+        if (list && (w.model === 'app' || rec)) {
+            const items = w.groups.flatMap(g => g.items);
+            text = m.summaryList(items.length, list.name, items.filter(itemWithoutPerson).length);
+        } else if (w.model === 'app') text = w.filters.noPerson ? m.summaryNoPerson(s.noPerson, s.files) : m.summaryApp(s.files, s.noPerson);
         else if (!rec) text = ctx.caps.bridgeUp && !w.loadError ? m.loading : '';
         else if (w.filters.noPerson) text = m.summaryNoPerson(s.noPerson, s.files);
         else if (w.filters.house) {
@@ -853,12 +890,17 @@ export const materialsWindowMethods = uiModule({
             ? chip('house', m.fHouse, f.house ? m.filterChip(m.fHouse, f.house === 'any' ? m.anyHouseChip : this.mwHouseTitle(f.house)) : null) : '';
         const kindLabel = (k: KindFilter) => (k === 'none' ? m.kindNone : k === 'tree' ? m.kindTrees : m.kind[k] ?? k);
         const batchName = f.batch ? (w.list?.batches.find(b => b.id === f.batch)?.name ?? f.batch) : '';
+        // List ▾ (spec 191 §2): a tree with a list of files; an active one always.
+        const list = this.mwList();
+        const listChip = list || DataManager.getItemLists('media').length ? chip('list', m.fList, list ? m.filterChip(m.fList, list.name) : null) : '';
         const count = activeFilterCount(f);
         const toggle = (act: string, label: string, on: boolean) =>
             `<button type="button" class="mw-chip sel-opt mw-toggle${on ? ' is-active' : ''}" data-mw="${act}" aria-pressed="${on}">${esc(label)}</button>`;
-        const seg = (cls: string, aria: string, opts: { act: string; label: string; icon?: string; on: boolean }[]) =>
+        // A list has its own order: the grouping waits, none of it pressed (spec 191 §2).
+        const off = list ? ` aria-disabled="true" title="${esc(m.listOwnOrder)}"` : '';
+        const seg = (cls: string, aria: string, opts: { act: string; label: string; icon?: string; on: boolean }[], attrs = '') =>
             `<div class="mw-seg ${cls} sel-seg" role="group" aria-label="${esc(aria)}">${opts.map(o =>
-                `<button type="button" class="sel-opt" data-sel-form="seg" data-mw="${o.act}" aria-pressed="${o.on}"${o.icon ? ` aria-label="${esc(o.label)}" title="${esc(o.label)}"` : ''}>${o.icon ? `<span class="mw-seg-icon" aria-hidden="true">${o.icon}</span>` : ''}<span class="mw-seg-text">${esc(o.label)}</span></button>`).join('')}</div>`;
+                `<button type="button" class="sel-opt" data-sel-form="seg" data-mw="${o.act}" aria-pressed="${o.on && !attrs}"${attrs}${o.icon ? ` aria-label="${esc(o.label)}" title="${esc(o.label)}"` : ''}>${o.icon ? `<span class="mw-seg-icon" aria-hidden="true">${o.icon}</span>` : ''}<span class="mw-seg-text">${esc(o.label)}</span></button>`).join('')}</div>`;
         redraw(tools, `
             <div class="mw-chips">
                 ${f.files?.length ? chip('files', m.fFiles, m.filterChip(m.fFiles, f.files.length.toLocaleString(getCurrentLanguage())), false) : ''}
@@ -866,6 +908,7 @@ export const materialsWindowMethods = uiModule({
                 ${houseChip}
                 ${chip('kind', m.fKind, f.kinds.length ? m.filterChip(m.fKind, f.kinds.map(kindLabel).join(', ')) : null)}
                 ${w.model === 'archive' ? chip('batch', m.fBatch, f.batch ? m.filterChip(m.fBatch, batchName) : null) : ''}
+                ${listChip}
                 ${toggle('noperson', `${m.noPerson} · ${w.summary.noPerson.toLocaleString(getCurrentLanguage())}`, f.noPerson)}
                 ${ctx.caps.assign ? toggle('hidden', m.showHidden, f.showHidden) : ''}
                 ${count ? `<button type="button" class="link-button mw-clear" data-mw="clear">${esc(m.clearFilters)}</button>` : ''}
@@ -884,7 +927,7 @@ export const materialsWindowMethods = uiModule({
             ] : [
                 { act: 'group-batch', label: m.groupBatch, on: w.group === 'batch' },
                 { act: 'group-date', label: m.groupDate, on: w.group === 'date' },
-            ])}
+            ], off)}
             ${seg('mw-seg-view', m.viewAs, [
                 { act: 'view-grid', label: m.grid, icon: '▦', on: w.view === 'grid' },
                 { act: 'view-list', label: m.list, icon: '☰', on: w.view === 'list' },
@@ -1135,6 +1178,7 @@ export const materialsWindowMethods = uiModule({
         const m = strings.materials;
         switch (group.kind) {
             case 'batch': return group.batch?.name ?? '';
+            case 'list': return this.mwList()?.name ?? '';
             case 'loose': return m.loose;
             case 'earlier': return m.earlier;
             case 'person': {
@@ -1481,8 +1525,8 @@ export const materialsWindowMethods = uiModule({
         const m = strings.materials;
         const s = w.sort;
         const col = s ? this.mwSortColumns().find(c => c[0] === s.col)?.[1] ?? s.col : '';
-        const text = s ? m.sortChip(col, s.dir === 1 ? '↑' : '↓') : m.sortBy;
-        const aria = s ? `${m.sortBy}: ${col}, ${s.dir === 1 ? m.sortAscending : m.sortDescending}` : `${m.sortBy}: ${m.sortDefault}`;
+        const text = s ? m.sortChip(col, s.dir === 1 ? '↑' : '↓') : w.filters.list ? m.sortList : m.sortBy;
+        const aria = s ? `${m.sortBy}: ${col}, ${s.dir === 1 ? m.sortAscending : m.sortDescending}` : `${m.sortBy}: ${w.filters.list ? m.sortList : m.sortDefault}`;
         return `<button type="button" class="mw-chip sel-opt mw-sortby" data-mw="sort-menu" aria-haspopup="menu" aria-label="${esc(aria)}">${esc(text)} <span aria-hidden="true">▾</span></button>`;
     },
 
@@ -1495,7 +1539,7 @@ export const materialsWindowMethods = uiModule({
         const s = w.sort;
         const pick = (choice: SortChoice) => () => this.mwSetSort(chooseSort(win?.sort ?? null, choice));
         const entries: MenuEntry[] = [
-            { id: 'default', label: m.sortDefault, icon: '', checked: !s, run: pick(null) },
+            { id: 'default', label: w.filters.list ? m.sortList : m.sortDefault, icon: '', checked: !s, run: pick(null) },
             SEP,
             ...this.mwSortColumns().map(([col, label]) => ({ id: col, label, icon: '', checked: s?.col === col, run: pick({ col }) })),
             SEP,
@@ -1510,7 +1554,7 @@ export const materialsWindowMethods = uiModule({
         const w = win;
         if (!w) return;
         w.sort = sort;
-        writeListPrefs(w.sort, w.filters);
+        this.mwWriteListPrefs();
         w.scroller.scrollTop = 0;
         this.mwRebuild();
     },
@@ -1521,7 +1565,7 @@ export const materialsWindowMethods = uiModule({
         if (!w) return;
         const now = w.sort?.col === col ? w.sort.dir : 0;
         w.sort = now === 0 ? { col, dir: 1 } : now === 1 ? { col, dir: -1 } : null;
-        writeListPrefs(w.sort, w.filters);
+        this.mwWriteListPrefs();
         this.mwRebuild();
         w.overlay.querySelector<HTMLElement>(`.mw-lhead [data-col="${col}"]`)?.focus();
     },
@@ -1663,7 +1707,7 @@ export const materialsWindowMethods = uiModule({
         redraw(bar, `
             <span class="mw-selcount">${esc(n ? m.selected(n) : m.nothingSelected)}</span>
             <span class="mw-selacts" lang="${getCurrentLanguage()}">
-                ${shown.map(a => `<button type="button" class="${a.id === 'sel-attach' ? 'primary' : 'secondary'} mw-selbtn" data-mw="${a.id}"${off(a.why)}>${a.html ?? esc(a.label)}</button>`).join('')}
+                ${shown.map(a => `<button type="button" class="${a.id === 'sel-attach' ? 'primary' : 'secondary'} mw-selbtn" data-mw="${a.id}"${a.id === 'sel-list' ? ' aria-haspopup="menu"' : ''}${off(a.why)}>${a.html ?? esc(a.label)}</button>`).join('')}
                 ${more.length ? `<button type="button" class="secondary mw-selbtn mw-selmore" data-mw="sel-more" aria-haspopup="menu" aria-label="${esc(m.selMore)}" title="${esc(m.selMore)}">⋯</button>` : ''}
             </span>
             <span class="mw-gap"></span>
@@ -1680,9 +1724,9 @@ export const materialsWindowMethods = uiModule({
 
     /** The selection bar's own actions (the rest in its ⋯): a phone's three; wider, those of SEL_AWAY while they fit. */
     mwSelInline(): string[] {
-        if (media(MQ_MOBILE)) return ['sel-attach', 'sel-title', 'sel-review'];
+        if (media(MQ_MOBILE)) return SEL_BAR_PHONE;
         const away = SEL_AWAY.slice(0, win?.selFit?.away ?? 0);
-        return ['sel-review', 'sel-attach', 'sel-title', 'sel-kind', 'sel-date', 'sel-sort', 'sel-task'].filter(id => !away.includes(id));
+        return SEL_BAR.filter(id => !away.includes(id));
     },
 
     /** The bar runs over its row: the actions past its edge, or the count or "Clear selection" cut short. */
@@ -1779,6 +1823,8 @@ export const materialsWindowMethods = uiModule({
             // A phone's bar has room for the word only (the count is in the header).
             { id: 'sel-review', label: media(MQ_MOBILE) ? m.reviewShort : m.review(n), why: n ? null : m.nothingSelected },
             { id: 'sel-attach', label: m.attach, why: !n ? m.nothingSelected : readOnly ? strings.materials.treeReadOnly : null },
+            // Add to list… (spec 191 §1): the lists are the tree's; not at all in a tree that is read only.
+            ...(canListItems() ? [{ id: 'sel-list', label: strings.lists.items.toList, why: n ? null : m.nothingSelected }] : []),
             { id: 'sel-title', label: m.setTitle, why: editWhy },
             { id: 'sel-kind', label: m.setKind, why: editWhy },
             { id: 'sel-date', label: m.setDate, why: editWhy },
@@ -1859,8 +1905,9 @@ export const materialsWindowMethods = uiModule({
     mwFillSelMenu(pop: HTMLElement): void {
         const items = this.materialsSelection();
         const inline = this.mwSelInline();
-        // "Task for the agent…" first in ⋯ (spec 173 U4 §1).
-        const acts = this.mwSelActions(items).filter(a => !inline.includes(a.id)).sort((a, b) => Number(b.id === 'sel-task') - Number(a.id === 'sel-task'));
+        // "Task for the agent…" first in ⋯ (spec 173 U4 §1), then the bar's others in the bar's order (spec 191 §11).
+        const place = (id: string): number => (id === 'sel-task' ? -1 : SEL_BAR.includes(id) ? SEL_BAR.indexOf(id) : SEL_BAR.length);
+        const acts = this.mwSelActions(items).filter(a => !inline.includes(a.id)).sort((a, b) => place(a.id) - place(b.id));
         pop.innerHTML = acts.map(a => {
             const danger = a.id === 'sel-remove' || a.id === 'sel-delete';
             // Remove from the tree… and Delete permanently… each after a divider of its own.
@@ -1902,6 +1949,7 @@ export const materialsWindowMethods = uiModule({
                 return;
             case 'sel-task': this.openAgentTaskDialog({ ...agentTaskSplit(selection), from: 'materials' }); return;
             case 'sel-attach': this.mwRun('attach', items, { selection: true }); return;
+            case 'sel-list': this.mwSelToList(items); return;
             case 'sel-title': this.openBulkEditDialog('title', items, { done: end, refused: r => this.mwShowRefused(r) }); return;
             case 'sel-kind': this.openBulkEditDialog('kind', items, { done: end, refused: r => this.mwShowRefused(r) }); return;
             case 'sel-date': this.openBulkEditDialog('date', items, { done: end, refused: r => this.mwShowRefused(r) }); return;
@@ -2178,7 +2226,7 @@ export const materialsWindowMethods = uiModule({
         pop.className = `mw-pop mw-pop-${kind}`;
         const menu = kind === 'batchMenu' || kind === 'folderMenu' || kind === 'selMenu' || kind === 'headMenu' || kind === 'itemMenu';
         pop.setAttribute('role', menu ? 'menu' : 'dialog');
-        if (!menu) pop.setAttribute('aria-label', kind === 'where' ? m.whereTitle : kind === 'sheet' ? m.filtersTitle : kind === 'person' ? m.fPerson : kind === 'house' ? m.fHouse : kind === 'kind' ? m.fKind : m.fBatch);
+        if (!menu) pop.setAttribute('aria-label', kind === 'where' ? m.whereTitle : kind === 'sheet' ? m.filtersTitle : kind === 'person' ? m.fPerson : kind === 'house' ? m.fHouse : kind === 'kind' ? m.fKind : kind === 'list' ? m.fList : m.fBatch);
         w.overlay.appendChild(pop);
         w.pop = pop;
         w.popKind = kind;
@@ -2439,6 +2487,7 @@ export const materialsWindowMethods = uiModule({
                 ${batches.map(b => `<label class="mw-check-row"><input type="radio" name="mw-batch" data-pop="batch" value="${esc(b.id)}"${f.batch === b.id ? ' checked' : ''}> <span class="mw-check-text">${esc(b.name)}</span></label>`).join('')}
             </div>`);
         }
+        if (kind === 'list' || (sheet && (f.list || DataManager.getItemLists('media').length))) parts.push(this.mwListSectionHtml(sheet));
         if (sheet) {
             const toggle = (act: string, label: string, on: boolean) =>
                 `<button type="button" class="mw-chip sel-opt mw-toggle${on ? ' is-active' : ''}" data-pop="${act}" aria-pressed="${on}">${esc(label)}</button>`;
@@ -2453,7 +2502,7 @@ export const materialsWindowMethods = uiModule({
                     ${(w.model === 'app'
                         ? [['added', m.groupAdded], ['person', m.groupPerson]]
                         : [['batch', m.groupBatch], ['date', m.groupDate]]).map(([g, label]) =>
-                        `<button type="button" class="sel-opt" data-sel-form="seg" data-pop="group-${g}" aria-pressed="${w.group === g}">${esc(label)}</button>`).join('')}
+                        `<button type="button" class="sel-opt" data-sel-form="seg" data-pop="group-${g}" aria-pressed="${!f.list && w.group === g}"${f.list ? ` aria-disabled="true" title="${esc(m.listOwnOrder)}"` : ''}>${esc(label)}</button>`).join('')}
                 </div>
             </div>`);
             // Sort (the toolbar's Sort ▾ on a computer): the default order or a column, then its direction.
@@ -2461,7 +2510,7 @@ export const materialsWindowMethods = uiModule({
             parts.push(`<div class="mw-pop-section">
                 <div class="mw-pop-title">${esc(m.sortBy)}</div>
                 <div class="mw-pop-sort" role="group" aria-label="${esc(m.sortBy)}">
-                    ${toggle('sort-col-none', m.sortDefault, !s)}
+                    ${toggle('sort-col-none', f.list ? m.sortList : m.sortDefault, !s)}
                     ${this.mwSortColumns().map(([col, label]) => toggle(`sort-col-${col}`, label, s?.col === col)).join('')}
                 </div>
                 <div class="mw-seg sel-seg mw-pop-sortdir" role="group" aria-label="${esc(m.sortBy)}">
@@ -2507,11 +2556,19 @@ export const materialsWindowMethods = uiModule({
                 w.filters.batch = input.value || null;
                 this.mwFiltersChanged();
                 if (!sheet) { const back = w.popAnchor; this.mwClosePop(); back?.focus(); }
+            } else if (input.dataset.pop === 'list') {
+                this.mwSetList(input.value || null);
+                this.mwFiltersChanged();
+                if (sheet) {
+                    // The sort and the grouping below follow the list: the sheet anew, the focus on the same row.
+                    this.mwRefillSheet();
+                    w.pop?.querySelector<HTMLElement>('input[data-pop="list"]:checked')?.focus();
+                } else { this.mwClosePop(); w.overlay.querySelector<HTMLElement>('.mw-tools [data-mw="list"]')?.focus(); }
             }
         });
         pop.addEventListener('click', (e) => {
             const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-pop]');
-            if (!btn || btn.tagName === 'INPUT') return;
+            if (!btn || btn.tagName === 'INPUT' || btn.getAttribute('aria-disabled') === 'true') return;
             const sortPick = btn.dataset.pop?.match(/^sort-(col|dir)-(.+)$/);
             if (sortPick) {
                 const [, what, value] = sortPick;
@@ -2535,6 +2592,7 @@ export const materialsWindowMethods = uiModule({
                 case 'where-tree': w.filters.where = w.filters.where === 'tree' ? null : 'tree'; break;
                 case 'where-archive': w.filters.where = w.filters.where === 'archive' ? null : 'archive'; break;
                 case 'hidden': w.filters.showHidden = !w.filters.showHidden; break;
+                case 'manage-lists': this.mwManageLists(); return;
                 case 'group-batch': this.mwSetGroup('batch'); break;
                 case 'group-date': this.mwSetGroup('date'); break;
                 case 'group-added': this.mwSetGroup('added'); break;
@@ -2645,13 +2703,157 @@ export const materialsWindowMethods = uiModule({
         this.mwPlacePop();
     },
 
+    // ==================== THE LIST FILTER (spec 191 §2) ====================
+
+    /** The list of files the window shows (none: the filter is off, or the list is gone). */
+    mwList(): ItemList | null {
+        const id = win?.filters.list;
+        const list = id ? DataManager.getItemList(id) : undefined;
+        return list?.kind === 'media' ? list : null;
+    },
+
+    /** The window's files as lists find them (made once for the items). */
+    mwListFiles(): MaterialItemFile[] {
+        const w = win!;
+        if (w.listFiles?.items !== w.items) w.listFiles = { items: w.items, files: w.items.filter(i => !i.tree).map(materialItemFile) };
+        return w.listFiles!.files;
+    },
+
+    /** Before drawing: what is known of the files goes to the lists, the filter's list as it is now; one deleted ends the filter. */
+    mwListSync(): void {
+        const w = win!;
+        DataManager.refreshItemLists({ files: this.mwListFiles() });
+        w.drawnLists = materialListsKey();
+        w.listItemKeys = new Map();
+        const list = this.mwList();
+        if (!list) {
+            if (w.filters.list) this.mwSetList(null);
+            return;
+        }
+        for (const f of shownFiles(list, this.mwListFiles())) w.listItemKeys.set(f.file.item, f.key);
+        w.filters.listKeys = new Set(w.listItemKeys.keys());
+    },
+
+    /** The filter's list chosen (null: none): it comes in its own order, the window's sort is back after it. */
+    mwSetList(id: string | null): void {
+        const w = win;
+        if (!w || (w.filters.list ?? null) === id) return;
+        w.sort = id ? null : readPrefs().sort;
+        w.filters.list = id;
+        w.filters.listKeys = null;
+    },
+
+    /** The sort and the filters remembered; the sort of a list's files is of this opening only. */
+    mwWriteListPrefs(): void {
+        const w = win!;
+        writeListPrefs(w.filters.list ? readPrefs().sort : w.sort, w.filters);
+    },
+
+    /** The panel of List ▾ (and its part of the filters sheet): the lists of files with their counts, Manage lists…. */
+    mwListSectionHtml(sheet: boolean): string {
+        const w = win!;
+        const m = strings.materials;
+        const lists = DataManager.getItemLists('media').sort((a, b) => a.name.localeCompare(b.name, getCurrentLanguage()));
+        // The count is of the files the tree has; before the research's list is read, of the items.
+        const known = w.model === 'app' || !!cachedMaterials(w.treeId)?.full;
+        const count = (l: ItemList): string => (known ? shownFiles(l, this.mwListFiles()).length : listItems(l).length).toLocaleString(getCurrentLanguage());
+        const row = (id: string, label: string, n = '') => `<label class="mw-check-row"><input type="radio" name="mw-list" data-pop="list" value="${esc(id)}"${(w.filters.list ?? '') === id ? ' checked' : ''}> <span class="mw-check-text" title="${esc(label)}">${esc(label)}</span>${n ? `<span class="mw-pop-n">${n}</span>` : ''}</label>`;
+        return `<div class="mw-pop-section" role="radiogroup" aria-label="${esc(m.fList)}">
+                ${sheet ? `<div class="mw-pop-title">${esc(m.fList)}</div>` : ''}
+                ${row('', m.allFiles)}
+                ${lists.map(l => row(l.id, l.name, count(l))).join('')}
+                <button type="button" class="link-button mw-pop-manage" data-pop="manage-lists">${esc(strings.lists.manage)}</button>
+            </div>`;
+    },
+
+    /** The window Lists over this one, on the filter's list; closed, this window has its keys again. */
+    mwManageLists(): void {
+        const id = win?.filters.list;
+        this.mwClosePop();
+        this.showPersonLists({ kind: 'media', ...(id ? { listId: id } : {}) });
+        if (win && !this.dialogStack.includes(MODAL_ID)) this.dialogStack = [MODAL_ID, ...this.dialogStack];
+    },
+
+    /** "Add to list…" of the selection: the menu above its button; the selection and the place stay. */
+    mwSelToList(items: MaterialItem[]): void {
+        const w = win;
+        const button = w?.overlay.querySelector<HTMLElement>('.mw-selbar [data-mw="sel-list"]');
+        if (!w || !button || !canListMaterials(items)) return;
+        const batch = w.filters.batch ? w.list?.batches.find(b => b.id === w.filters.batch)?.name : undefined;
+        openMaterialListMenu(this, button, items, {
+            ...(batch ? { newName: batch } : {}), manage: () => this.mwManageLists(),
+            focusBack: () => win?.overlay.querySelector<HTMLElement>('.mw-selbar [data-mw="sel-list"]') ?? null,
+        });
+    },
+
+    /** The files can be put in another order here: the list's own order shown (moving makes it the manual one), outside selecting, in a tree that can be changed. */
+    mwCanOrder(): boolean {
+        const w = win;
+        const list = this.mwList();
+        return !!w && !!list && !w.sort && !w.selecting && canListItems();
+    },
+
+    /** A file to another place among those shown (`to`: its index there), said to a screen reader. */
+    mwListMove(key: string, to: number): void {
+        const w = win;
+        const list = this.mwList();
+        if (!w || !list || !this.mwCanOrder()) return;
+        const order = w.layout.order.map(i => i.key).filter(k => k !== key);
+        order.splice(Math.max(0, Math.min(order.length, to)), 0, key);
+        // Every file of the list in the order it has here: another filter's or the date order's rows keep their places.
+        const all = [...w.listItemKeys.keys()].filter(k => k !== key);
+        const next = order[order.indexOf(key) + 1];
+        const prev = order[order.indexOf(key) - 1];
+        all.splice(next ? all.indexOf(next) : prev ? all.indexOf(prev) + 1 : 0, 0, key);
+        const result = DataManager.orderItemList(list.id, all.map(k => w.listItemKeys.get(k)!));
+        if (!result.ok) return;
+        this.mwRebuild();
+        const live = w.overlay.querySelector<HTMLElement>('.mw-live');
+        if (live) live.textContent = strings.lists.moved(this.mwItem(key)?.title ?? '', order.indexOf(key) + 1, order.length);
+    },
+
+    /** Alt+arrows on a tile (a row): one place on or back, up and down a row of tiles. True when it was taken. */
+    mwListMoveKey(e: KeyboardEvent, key: string, at: number): boolean {
+        const w = win!;
+        const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: w.view === 'list' ? -1 : -w.metrics.cols, ArrowDown: w.view === 'list' ? 1 : w.metrics.cols }[e.key];
+        if (!step || !this.mwCanOrder()) return false;
+        e.preventDefault();
+        const to = at + step;
+        if (to >= 0 && to < w.layout.order.length) {
+            this.mwListMove(key, to);
+            this.mwFocusItem(key);
+        }
+        return true;
+    },
+
+    /** The mouse takes a tile to another place of the list. */
+    mwTileDragStart(e: PointerEvent): void {
+        const w = win;
+        const cell = (e.target as HTMLElement).closest<HTMLElement>('[role="gridcell"][data-key]');
+        const key = cell?.dataset.key;
+        if (!w || w.drag || !cell || !key || e.button !== 0 || e.shiftKey || (e.target as HTMLElement).closest('button, .mw-check') || !this.mwCanOrder()) return;
+        w.drag = startTileDrag(e, {
+            cell, key, canvas: w.canvas, scroller: w.scroller, rows: w.view === 'list',
+            started: () => { w.suppressClick = true; },
+            ended: (before) => {
+                w.drag = null;
+                if (!alive(w.gen) || before === undefined) return;
+                const rest = w.layout.order.map(i => i.key).filter(k => k !== key);
+                const to = before === null ? rest.length : rest.indexOf(before);
+                if (to < 0 || w.layout.order[to]?.key === key) return;
+                w.focusKey = key;
+                this.mwListMove(key, to);
+            },
+        });
+    },
+
     // ==================== CHANGES ====================
 
     mwFiltersChanged(): void {
         const w = win;
         if (!w) return;
         w.scroller.scrollTop = 0;
-        writeListPrefs(w.sort, w.filters);
+        this.mwWriteListPrefs();
         this.mwRebuild();
     },
 
@@ -2667,6 +2869,7 @@ export const materialsWindowMethods = uiModule({
         const w = win;
         if (!w) return;
         const query = w.filters.query;
+        this.mwSetList(null);
         w.filters = { ...emptyFilters(), query };
         w.focusBatch = null;
     },
@@ -2705,7 +2908,7 @@ export const materialsWindowMethods = uiModule({
         const index = w.layout.rowOf.get(key);
         if (index === undefined) return;
         const row = w.layout.rows[index];
-        const stickyH = w.metrics.group;
+        const stickyH = w.filters.list ? 0 : w.metrics.group;
         const top = row.top + w.canvas.offsetTop;
         const view = w.scroller.clientHeight;
         if (how === 'start') w.scroller.scrollTop = Math.max(0, top - stickyH);
@@ -2758,7 +2961,9 @@ export const materialsWindowMethods = uiModule({
         const w = win;
         if (!w) return;
         const f = w.filters;
+        if (btn.getAttribute('aria-disabled') === 'true') return;
         switch (btn.dataset.mw) {
+            case 'list': this.mwOpenPop('list', btn); return;
             case 'person': this.mwOpenPop('person', btn); return;
             case 'house': this.mwOpenPop('house', btn); return;
             case 'kind': this.mwOpenPop('kind', btn); return;
@@ -2775,6 +2980,7 @@ export const materialsWindowMethods = uiModule({
             case 'clear-kind': f.kinds = []; break;
             case 'clear-batch': f.batch = null; w.focusBatch = null; break;
             case 'clear-files': f.files = null; break;
+            case 'clear-list': this.mwSetList(null); break;
             case 'noperson': f.noPerson = !f.noPerson; break;
             case 'notitle': f.noTitle = !f.noTitle; break;
             case 'nosource': f.noSource = !f.noSource; break;
@@ -2832,6 +3038,7 @@ export const materialsWindowMethods = uiModule({
         w.canvas.addEventListener('pointerdown', (e) => {
             // A new touch: a long press's click was not delivered (a phone sends none), the tap counts.
             w.suppressClick = false;
+            if (e.pointerType !== 'touch') this.mwTileDragStart(e);
             if (e.pointerType !== 'touch' || !this.mwCanSelect()) return;
             const cell = (e.target as HTMLElement).closest<HTMLElement>('[role="gridcell"][data-key]');
             if (!cell?.dataset.key) return;
@@ -2856,6 +3063,8 @@ export const materialsWindowMethods = uiModule({
                 this.mwToggleSelect(key, true);
             }, LONG_PRESS_MS);
         });
+        // The browser's own dragging of a picture would take the tile's away.
+        w.canvas.addEventListener('dragstart', (e) => { if (w.filters.list) e.preventDefault(); });
         w.canvas.addEventListener('contextmenu', (e) => { if (w.suppressClick) e.preventDefault(); });
     },
 
@@ -2905,7 +3114,7 @@ export const materialsWindowMethods = uiModule({
                 }
                 case 'sel-more': this.mwOpenPop('selMenu', act); return;
                 case 'sort': this.mwSortBy(act.dataset.col as ListColumn); return;
-                case 'sel-review': case 'sel-attach': case 'sel-title': case 'sel-kind': case 'sel-date':
+                case 'sel-review': case 'sel-attach': case 'sel-list': case 'sel-title': case 'sel-kind': case 'sel-date':
                 case 'sel-assign': case 'sel-hide': case 'sel-restore': case 'sel-remove': case 'sel-remove-person': case 'sel-sort':
                 case 'sel-delete': case 'sel-task': case 'sel-nosort': case 'sel-sortagain': case 'sel-who':
                     if (disabled) return;
@@ -2944,6 +3153,7 @@ export const materialsWindowMethods = uiModule({
         const order = w.layout.order;
         const at = order.findIndex(i => i.key === key);
         if (at < 0) return;
+        if (e.altKey && this.mwListMoveKey(e, key, at)) return;
         const move = (index: number) => {
             const next = order[Math.max(0, Math.min(order.length - 1, index))];
             if (!next) return;

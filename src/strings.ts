@@ -3449,6 +3449,12 @@ const stringsEN = {
         fPerson: 'Person',
         fKind: 'Type',
         fBatch: 'Batch',
+        /** The filter by a list of files (spec 191 §2). */
+        fList: 'List',
+        allFiles: 'All files',
+        sortList: 'List order',
+        listOwnOrder: 'The list has its own order',
+        summaryList: (n: number, list: string, k: number) => `${numEn(n)} ${plural('en', n, 'file', 'files')} in the list ${list} · ${numEn(k)} without a person`,
         fFiles: 'Files',
         // The House filter (spec 145 T9 §8): files of houses (`material.houses`).
         fHouse: 'House',
@@ -20641,6 +20647,12 @@ const stringsCZ: StringsType = {
         fPerson: 'Osoba',
         fKind: 'Druh',
         fBatch: 'Dávka',
+        /** The filter by a list of files (spec 191 §2). */
+        fList: 'Seznam',
+        allFiles: 'Všechny soubory',
+        sortList: 'Pořadí seznamu',
+        listOwnOrder: 'Seznam má vlastní pořadí',
+        summaryList: (n: number, list: string, k: number) => `${numCs(n)} ${plural('cs', n, 'soubor', 'soubory', 'souborů')} v seznamu ${list} · ${numCs(k)} bez osoby`,
         fFiles: 'Soubory',
         // The House filter (spec 145 T9 §8): files of houses (`material.houses`).
         fHouse: 'Dům',
@@ -37354,6 +37366,12 @@ const stringsDE: StringsType = {
         fPerson: 'Person',
         fKind: 'Art',
         fBatch: 'Stapel',
+        /** The filter by a list of files (spec 191 §2). */
+        fList: 'Liste',
+        allFiles: 'Alle Dateien',
+        sortList: 'Reihenfolge der Liste',
+        listOwnOrder: 'Die Liste hat ihre eigene Reihenfolge',
+        summaryList: (n: number, list: string, k: number) => `${numDe(n)} ${plural('de', n, 'Datei', 'Dateien')} in der Liste ${list} · ${numDe(k)} ohne Person`,
         fFiles: 'Dateien',
         // The House filter (spec 145 T9 §8): files of houses (`material.houses`).
         fHouse: 'Haus',

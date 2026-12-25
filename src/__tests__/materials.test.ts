@@ -280,7 +280,7 @@ describe('materialActions', () => {
 
     it('archive item: open, link to, create a source, remove, hide, system, batch', () => {
         expect(ids(materialActions(by['m:I0001'], caps(), { person: 'P0001' })))
-            .toEqual(['open', 'attach', 'makeSource', 'removeFromPerson', 'hide', 'openSystem', 'showInBatch', 'useAsPortrait']);
+            .toEqual(['open', 'attach', 'toList', 'makeSource', 'removeFromPerson', 'hide', 'openSystem', 'showInBatch', 'useAsPortrait']);
     });
 
     it("use as portrait for a research's picture that names the person (1121): only for them, a picture, a research that assigns", () => {
@@ -313,7 +313,7 @@ describe('materialActions', () => {
 
     it('a hidden item restores instead of hiding', () => {
         expect(ids(materialActions(by['m:I0003'], caps(), { person: 'P0001' })))
-            .toEqual(['open', 'attach', 'makeSource', 'removeFromPerson', 'restore', 'openSystem']);
+            .toEqual(['open', 'attach', 'toList', 'makeSource', 'removeFromPerson', 'restore', 'openSystem']);
     });
 
     it('a person only through the batch: removing offers the whole batch', () => {
@@ -323,19 +323,19 @@ describe('materialActions', () => {
     });
 
     it('tree item: open, title and details, link to, create a source, download, use as portrait, remove from the tree', () => {
-        expect(ids(materialActions(by['a:t'], caps(), { person: 'P0001' }))).toEqual(['open', 'edit', 'attach', 'makeSource', 'download', 'useAsPortrait', 'removeFromTree']);
+        expect(ids(materialActions(by['a:t'], caps(), { person: 'P0001' }))).toEqual(['open', 'edit', 'attach', 'toList', 'makeSource', 'download', 'useAsPortrait', 'removeFromTree']);
     });
 
     it('use as portrait only for a picture the tree shows (not a PDF, not only its original)', () => {
         const pdf = personMaterials({ attachments: [att('p', { mimeType: 'application/pdf', name: 'p.pdf' })] })[0];
-        expect(ids(materialActions(pdf, caps()))).toEqual(['open', 'edit', 'attach', 'makeSource', 'download', 'removeFromTree']);
+        expect(ids(materialActions(pdf, caps()))).toEqual(['open', 'edit', 'attach', 'toList', 'makeSource', 'download', 'removeFromTree']);
         const only = personMaterials({ attachments: [att('o', { originalOnly: true, dataUrl: '' })] })[0];
         expect(ids(materialActions(only, caps()))).not.toContain('useAsPortrait');
     });
 
     it('an older research: no writes; bridge down: writes disabled', () => {
         expect(ids(materialActions(by['m:I0001'], caps({ assign: false }), { person: 'P0001' })))
-            .toEqual(['open', 'openSystem', 'showInBatch']);
+            .toEqual(['open', 'toList', 'openSystem', 'showInBatch']);
         const down = materialActions(by['m:I0001'], caps({ bridgeUp: false }), { person: 'P0001' });
         expect(down.filter(a => a.disabled === 'bridgeDown').map(a => a.id)).toEqual(['attach', 'makeSource', 'removeFromPerson', 'hide', 'useAsPortrait']);
         expect(down.find(a => a.id === 'open')?.disabled).toBeUndefined();

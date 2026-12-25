@@ -15,6 +15,7 @@ import {
     parseFilters, storedFilters, sortOverviewGroups, chooseSort, itemInTree, windowAddOffered, windowHeadMenu, dragCarriesFiles,
     fromKey, OverviewFilters, RowMetrics, firstFolderLine, inMaterialFolder, TreeRecord, itemWithoutPerson,
 } from '../materials-overview.js';
+import { tilePlace, type TilePlace } from '../ui/material-tile-drag.js';
 import { MaterialThumbQueue, ThumbDeps, thumbSource } from '../material-thumbs.js';
 
 const sha = (n: number) => n.toString(16).padStart(64, '0');
@@ -817,5 +818,50 @@ describe('add materials in the window (spec 102 §8)', () => {
         expect(dragCarriesFiles(['text/plain', 'Files'])).toBe(true);
         expect(dragCarriesFiles(['text/uri-list', 'text/plain'])).toBe(false);
         expect(dragCarriesFiles(null)).toBe(false);
+    });
+});
+
+describe('the filter by a list of files (spec 191 §2)', () => {
+    const items = overviewItems(sample(), []);
+    const listed = (keys: string[], more: Partial<OverviewFilters> = {}) => filters({ list: 'l1', listKeys: new Set(keys), ...more });
+    const groups = (f: OverviewFilters) => overviewGroups({ items, list: sample(), filters: f, mode: 'batch', batchLoaded: () => true });
+
+    it("shows the list's files flat in its order, whatever the grouping", () => {
+        const g = groups(listed(['m:I0005', 'm:I0001', 'm:I0003']));
+        expect(g.map(x => x.kind)).toEqual(['list']);
+        expect(g[0]!.items.map(i => i.key)).toEqual(['m:I0005', 'm:I0001', 'm:I0003']);
+    });
+
+    it('goes with the other filters, counts as one and is not remembered', () => {
+        const f = listed(['m:I0005', 'm:I0001'], { person: 'P0001' });
+        expect(groups(f).flatMap(g => g.items.map(i => i.key))).toEqual(['m:I0001']);
+        expect(activeFilterCount(f)).toBe(2);
+        expect(JSON.stringify(storedFilters(f))).not.toContain('l1');
+    });
+
+    it('a list with none of the files known shows nothing', () => {
+        expect(groups(listed([])).flatMap(g => g.items)).toEqual([]);
+        expect(passesFilters(items[0]!, filters({ list: 'l1', listKeys: null }))).toBe(false);
+    });
+});
+
+describe('where a carried tile goes (spec 191 §2)', () => {
+    const cell = (key: string, col: number, row: number): TilePlace => ({ key, left: col * 100, right: col * 100 + 90, top: row * 100, bottom: row * 100 + 90 });
+    const grid = [cell('a', 0, 0), cell('b', 1, 0), cell('c', 0, 1)];
+    const at = (x: number, y: number, rows = false) => { const p = tilePlace(grid, x, y, rows); return p && [p.before, p.at.key, p.after]; };
+
+    it('in front of the tile whose middle is right of the pointer; past a row at its end; past all at the end', () => {
+        expect(at(10, 20)).toEqual(['a', 'a', false]);
+        expect(at(80, 20)).toEqual(['b', 'b', false]);
+        expect(at(195, 20)).toEqual(['c', 'b', true]);
+        expect(at(20, 120)).toEqual(['c', 'c', false]);
+        expect(at(80, 300)).toEqual([null, 'c', true]);
+        expect(tilePlace([], 0, 0, false)).toBeNull();
+    });
+
+    it('rows by their middle', () => {
+        const rows = [cell('a', 0, 0), cell('b', 0, 1)];
+        expect(tilePlace(rows, 50, 60, true)).toMatchObject({ before: 'b', after: false });
+        expect(tilePlace(rows, 50, 170, true)).toMatchObject({ before: null, after: true });
     });
 });

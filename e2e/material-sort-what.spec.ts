@@ -201,11 +201,11 @@ test.describe('Process with the agent: sizes', () => {
             await page.keyboard.press('ControlOrMeta+a');
             const bar = win(page).locator('.mw-selbar');
             const inBar = (id: string) => bar.locator(`[data-mw="${id}"]`);
-            for (const id of ['sel-review', 'sel-attach', 'sel-sort', 'sel-more']) await expect(inBar(id)).toBeVisible();
+            for (const id of ['sel-review', 'sel-attach', 'sel-list', 'sel-more']) await expect(inBar(id)).toBeVisible();
             expect(await bar.evaluate(b => [b, ...b.querySelectorAll('.mw-selcount, .mw-selclear, .mw-selbtn')]
                 .filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.className))).toEqual([]);
-            // In order: the task first, then the date, the kind, the title; what is not in the bar is in ⋯.
-            const order = ['sel-task', 'sel-date', 'sel-kind', 'sel-title'];
+            // In order: the task first, then the date, the kind, the title, the agent's processing (spec 191 §11); what is not in the bar is in ⋯.
+            const order = ['sel-task', 'sel-date', 'sel-kind', 'sel-title', 'sel-sort'];
             const here = await Promise.all(order.map(async id => await inBar(id).count() > 0));
             expect(here).toEqual([...here].sort((a, b) => Number(a) - Number(b)));
             await inBar('sel-more').click();

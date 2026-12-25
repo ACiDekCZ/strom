@@ -39454,6 +39454,16 @@
         .mw-tools { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
         .mw-chips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
         .mw-gap { flex: 1; }
+        /* A list of files (spec 191 §2): the panel of List ▾, the grouping that waits, a tile carried to another place. */
+        .mw-pop-n { margin-left: auto; padding-left: 8px; color: var(--text-muted); font-size: 12px; font-variant-numeric: tabular-nums; flex-shrink: 0; }
+        .materials-window .mw-pop-manage, .mw-pop .mw-pop-manage { align-self: flex-start; margin-top: 4px; padding: 4px 2px; font-size: 13px; }
+        .materials-window .mw-seg button[aria-disabled="true"], .mw-pop .mw-seg button[aria-disabled="true"] { cursor: default; }
+        .mw-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+        .mw-canvas.is-ordering, .mw-canvas.is-ordering .mw-tile, .mw-canvas.is-ordering .mw-li { cursor: grabbing; user-select: none; -webkit-user-select: none; }
+        .mw-canvas .is-carried { opacity: 0.4; }
+        .mw-drop-line { position: absolute; z-index: 2; border-radius: var(--r-sm); background: var(--primary); pointer-events: none; }
+        .mw-ghost { position: fixed; left: 0; top: 0; z-index: 10; width: 96px; pointer-events: none; opacity: 0.9; border-radius: var(--r-md); box-shadow: var(--shadow-lg); overflow: hidden; }
+        .mw-ghost .mw-thumb { width: 100%; }
         /* A .sel-opt chip (src/ui/sel-css.ts); a filter's chip holds its own buttons, so no touch overlay. */
         .materials-window .mw-chip, .mw-pop .mw-chip {
             display: inline-flex; align-items: center; gap: 4px; height: 30px; box-sizing: border-box; padding: 0 12px;
@@ -39749,6 +39759,7 @@
             .mw-pop-foot button { min-height: 44px; }
             .materials-window .mw-more { width: 44px; height: 44px; }
             .mw-check-row { min-height: 44px; }
+            .materials-window .mw-pop-manage, .mw-pop .mw-pop-manage { min-height: 44px; }
             .mw-check { width: 26px; height: 26px; }
             .materials-window .mw-where { width: 44px; height: 44px; }
             .materials-window .mw-head .mw-add { height: 44px; }
