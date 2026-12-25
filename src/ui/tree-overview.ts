@@ -56,7 +56,7 @@ import { orphanedPlaceKeys } from '../places.js';
 import { totalPhotoBytes } from '../photo.js';
 import { totalAttachmentBytes, ATTACHMENT_WARN_BYTES } from '../attachments.js';
 import { imageLoads } from '../image-loads.js';
-import { upcomingAnniversaries, Anniversary } from '../anniversaries.js';
+import { anniversaryCircle, upcomingAnniversaries, withinCircle, Anniversary } from '../anniversaries.js';
 import { SettingsManager } from '../settings.js';
 import { shownName } from '../person-name.js';
 import { openPersonPopover } from './person-popover.js';
@@ -2163,14 +2163,18 @@ export const treeOverviewMethods = uiModule({
     },
 
     treeOverviewHighlightsData(): HighlightsData {
-        return cached('highlights', false, () => {
+        // Whose anniversaries (spec 078): the open tree's circle, of another tree worked out here; a file shows all.
+        const only = SettingsManager.isAnniversariesRelativesOnly() && DataManager.getCurrentTreeId() !== null;
+        return cached(`highlights:${only ? state!.data.defaultPersonId ?? '' : ''}`, false, () => {
             const data = state!.data;
             const unions = Object.values(data.partnerships);
             const children = unions.reduce((sum, u) => sum + (u.childIds?.length ?? 0), 0);
             return {
                 stats: this.treeOverviewFamilyStats(),
                 avgChildren: unions.length > 0 ? children / unions.length : null,
-                anniversaries: upcomingAnniversaries(data, new Date(), ANNIVERSARY_DAYS, SettingsManager.isDeathAnniversariesEnabled())
+                anniversaries: withinCircle(
+                    upcomingAnniversaries(data, new Date(), ANNIVERSARY_DAYS, SettingsManager.isDeathAnniversariesEnabled()),
+                    only ? anniversaryCircle(data) : null)
                     .slice(0, MAX_ANNIVERSARIES),
                 houses: overviewHouses(this.treeOverviewHouses()),
             };

@@ -45,7 +45,8 @@ function leanForMatching(data: import('./types.js').StromData): import('./types.
         const { photo, photoOriginalName, story, ...rest } = p;
         persons[id as keyof typeof persons] = rest;
     }
-    return { persons, partnerships: data.partnerships ?? {} };
+    // The default person: whose relatives' anniversaries show (spec 078).
+    return { persons, partnerships: data.partnerships ?? {}, ...(data.defaultPersonId !== undefined ? { defaultPersonId: data.defaultPersonId } : {}) };
 }
 
 /**

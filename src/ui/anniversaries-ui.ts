@@ -15,7 +15,7 @@ import { PersonId, Person, StromData, TreeId } from '../types.js';
 import { TreeManager } from '../tree-manager.js';
 import { getTreesDataForMatching } from '../cross-tree.js';
 import {
-    upcomingAnniversaries, onThisDay, withoutShielded, Anniversary, OnThisDayEvent,
+    upcomingAnniversaries, onThisDay, withoutShielded, withinCircle, anniversaryCircle, Anniversary, OnThisDayEvent,
     anniversaryDotLit, anniversaryListFingerprint, localDayKey, AnniversariesSeen,
 } from '../anniversaries.js';
 import { uiModule } from './module.js';
@@ -97,8 +97,10 @@ function soonAnniversaries(today: Date): readonly Anniversary[] {
     // The menu's count and dot ask on every refresh: worked out once per day,
     // setting and state of the tree, not over the whole tree each time (spec 160 U2).
     const deaths = DataManager.showsDeathAnniversaries();
-    return DataManager.derived('soon-anniversaries', `${localDayKey(today)}|${deaths}`,
-        data => withoutShielded(upcomingAnniversaries(data, today, ANNIVERSARY_SOON_DAYS, deaths), DataManager.fileShielded()));
+    const circle = DataManager.anniversaryCircle();
+    const of = circle ? String(DataManager.getDefaultPerson()) : '';
+    return DataManager.derived('soon-anniversaries', `${localDayKey(today)}|${deaths}|${of}`,
+        data => withinCircle(withoutShielded(upcomingAnniversaries(data, today, ANNIVERSARY_SOON_DAYS, deaths), DataManager.fileShielded()), circle));
 }
 
 function personName(p?: Person): string {
@@ -178,8 +180,9 @@ export const anniversariesUiMethods = uiModule({
         if (!modal || !list) return;
 
         const data = DataManager.getData();
-        const items = withoutShielded(
+        const all = withoutShielded(
             upcomingAnniversaries(data, new Date(), ANNIVERSARY_LIST_DAYS, DataManager.showsDeathAnniversaries()), DataManager.fileShielded());
+        const items = withinCircle(all, DataManager.anniversaryCircle());
         const a = strings.anniversaries;
 
         // The menu counts the next ANNIVERSARY_SOON_DAYS only, the list reaches
@@ -192,7 +195,14 @@ export const anniversariesUiMethods = uiModule({
         }
 
         list.innerHTML = items.length === 0
-            ? emptyStateHtml({
+            ? emptyStateHtml(all.length > 0 ? {
+                // Empty by the option alone (spec 078 K1.6): how many it hides and the way to it.
+                title: a.relativesEmptyTitle(ANNIVERSARY_LIST_DAYS),
+                text: a.relativesHidden(all.length),
+                actionLabel: a.relativesOpenSettings,
+                actionId: 'anniversaries-open-settings',
+                className: 'anniversaries-empty',
+            } : {
                 title: strings.emptyStates.anniversariesTitle,
                 text: strings.emptyStates.anniversariesText,
                 className: 'anniversaries-empty',
@@ -214,6 +224,11 @@ export const anniversariesUiMethods = uiModule({
             }).join('');
         list.querySelectorAll<HTMLElement>('.anniversary-row[data-person-id]').forEach(row => {
             row.addEventListener('click', () => this.focusPersonFromAnniversary(row.dataset.personId as PersonId));
+        });
+
+        list.querySelector('#anniversaries-open-settings')?.addEventListener('click', () => {
+            this.closeAnniversariesDialog();
+            this.showSettingsDialog('anniversaries');
         });
 
         modal.classList.add('active');
@@ -263,14 +278,17 @@ export const anniversariesUiMethods = uiModule({
         // The open tree first; the other visible trees only when asked for
         // (read from the cross-tree cache: people without their images).
         let found: { ev: OnThisDayEvent; data: StromData; otherTree?: { id: TreeId; name: string } } | null = null;
-        const own = withoutShielded(onThisDay(DataManager.getData(), today), DataManager.fileShielded());
+        const own = withinCircle(withoutShielded(onThisDay(DataManager.getData(), today), DataManager.fileShielded()), DataManager.anniversaryCircle());
         if (own.length > 0) found = { ev: own[0], data: DataManager.getData() };
         // A file shows its own tree only, not those its reader has in this browser.
         else if (treeId && SettingsManager.isOnThisDayAllTrees()) {
             const trees = await getTreesDataForMatching(TreeManager).catch(() => null);
             for (const [id, tree] of trees ?? []) {
                 if (id === treeId) continue;
-                const events = onThisDay(tree.data, today);
+                // By the relatives of that tree's own default person (spec 078).
+                const today0 = onThisDay(tree.data, today);
+                const events = today0.length > 0 && SettingsManager.isAnniversariesRelativesOnly()
+                    ? withinCircle(today0, anniversaryCircle(tree.data)) : today0;
                 if (events.length > 0 && (!found || events[0].years > found.ev.years)) {
                     found = { ev: events[0], data: tree.data, otherTree: { id, name: tree.name } };
                 }

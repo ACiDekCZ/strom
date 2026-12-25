@@ -35,7 +35,7 @@ type Internals = {
     embeddedEnvelope: EmbeddedDataEnvelope | null; activeEmbeddedTreeId: string | null;
 };
 const dm = DataManager as unknown as Internals;
-const settings = SettingsManager as unknown as { settings: { deathAnniversaries?: boolean } };
+const settings = SettingsManager as unknown as { settings: { deathAnniversaries?: boolean; anniversariesRelatives?: boolean } };
 
 function openFile(over: Partial<EmbeddedDataEnvelope> = {}, data = PEOPLE): void {
     dm.data = structuredClone(data);
@@ -57,11 +57,13 @@ beforeEach(() => {
     vi.stubGlobal('localStorage', store());
     vi.stubGlobal('sessionStorage', store());
     delete settings.settings.deathAnniversaries;
+    delete settings.settings.anniversariesRelatives;
 });
 afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
     delete settings.settings.deathAnniversaries;
+    delete settings.settings.anniversariesRelatives;
     Object.assign(dm, { viewMode: false, browseFromFile: false, embeddedEnvelope: null, activeEmbeddedTreeId: null });
 });
 
@@ -165,5 +167,38 @@ describe('the living a file protects', () => {
         // me, partner, sibman, mum: birthdays; dad: 25 years since the death; me + partner: the wedding.
         const all = upcomingAnniversaries(family, TODAY, 7).length;
         expect(ui.anniversaryBadgeCount()).toBe(all - 2);
+    });
+});
+
+describe('only relatives of the default person (spec 078)', () => {
+    const FAMILY = (): StromData => ({ ...tree([
+        { id: 'Cilka', birthDate: '1980-01-05' }, { id: 'Albína', birthDate: '1990-12-12' },
+    ]), defaultPersonId: P('Cilka') });
+
+    it('the reader\'s own tree goes by the option; a file shows all, whatever the option says', () => {
+        openFile({}, FAMILY());
+        settings.settings.anniversariesRelatives = true;
+        expect(DataManager.anniversaryCircle()).toBeNull();
+        expect(ui.anniversaryBadgeCount()).toBe(1);
+        dm.viewMode = false;
+        dm.currentTreeId = 'own' as TreeId;
+        expect(ui.anniversaryBadgeCount()).toBe(0);
+        expect(ui.anniversaryDotLit()).toBe(false);
+        settings.settings.anniversariesRelatives = false;
+        expect(ui.anniversaryBadgeCount()).toBe(1);
+    });
+
+    it('worked out once for the tree and its default person; another default person at once (K1.5)', () => {
+        openFile({}, FAMILY());
+        dm.viewMode = false;
+        dm.currentTreeId = 'own' as TreeId;
+        settings.settings.anniversariesRelatives = true;
+        const circle = DataManager.anniversaryCircle();
+        expect(circle).not.toBeNull();
+        expect(DataManager.anniversaryCircle()).toBe(circle);
+        expect(ui.anniversaryBadgeCount()).toBe(0);
+        dm.data.defaultPersonId = P('Albína');
+        expect(DataManager.anniversaryCircle()).not.toBe(circle);
+        expect(ui.anniversaryBadgeCount()).toBe(1);
     });
 });

@@ -7,7 +7,9 @@
  * occurrences (this year's or next year's) within the given horizon.
  */
 
-import { StromData } from './types.js';
+import type { PersonId, StromData } from './types.js';
+import { LAST_FOCUSED } from './model-values.js';
+import { collectBloodRelatives } from './layout/index.js';
 import { parseFlexDate } from './dates.js';
 import { isLivingPerson, inferBirthUpperBounds } from './privacy.js';
 
@@ -17,6 +19,47 @@ import { isLivingPerson, inferBirthUpperBounds } from './privacy.js';
  */
 export function withoutShielded<T extends { personIds: string[] }>(items: T[], shielded: ReadonlySet<string> | null): T[] {
     return shielded ? items.filter(i => !i.personIds.some(id => shielded.has(id))) : items;
+}
+
+/**
+ * The people whose anniversaries show under "Only relatives of the default person and their partners" (spec 078):
+ * `blood`: the person and their blood relatives of any degree; `near`: these and all their partners.
+ */
+export interface AnniversaryCircle {
+    blood: ReadonlySet<string>;
+    near: ReadonlySet<string>;
+}
+
+/**
+ * Why that option has no person to go by: no specific person set as the tree's default one (the first or the last
+ * focused person is nobody's choice of whose relatives to show), or the one set is not in the tree (any more).
+ */
+export type NoCircleReason = 'notSet' | 'missing';
+
+/** The default person the option goes by, or why there is none (then it hides nothing). */
+export function circlePerson(data: Pick<StromData, 'persons' | 'defaultPersonId'>): { id: PersonId } | { none: NoCircleReason } {
+    const id = data.defaultPersonId;
+    if (id === undefined || id === LAST_FOCUSED) return { none: 'notSet' };
+    return data.persons[id] ? { id } : { none: 'missing' };
+}
+
+/** The circle of the tree's default person; null without one (nothing is hidden). One pass over the tree: keep it. */
+export function anniversaryCircle(data: StromData): AnniversaryCircle | null {
+    const who = circlePerson(data);
+    if ('none' in who) return null;
+    const blood = collectBloodRelatives(data, who.id);
+    const near = new Set<string>(blood);
+    for (const u of Object.values(data.partnerships)) {
+        if (blood.has(u.person1Id)) near.add(u.person2Id);
+        if (blood.has(u.person2Id)) near.add(u.person1Id);
+    }
+    return { blood, near };
+}
+
+/** Only the anniversaries of the circle: a person in it, a wedding with a blood relative; all of them without a circle. */
+export function withinCircle<T extends { type: string; personIds: string[] }>(items: T[], circle: AnniversaryCircle | null): T[] {
+    if (!circle) return items;
+    return items.filter(i => i.type === 'wedding' ? i.personIds.some(id => circle.blood.has(id)) : i.personIds.every(id => circle.near.has(id)));
 }
 
 export type AnniversaryType = 'birthday' | 'wedding' | 'birth-milestone' | 'death-milestone' | 'death';

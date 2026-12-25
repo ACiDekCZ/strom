@@ -736,7 +736,7 @@ export const plPart3: Pick<StringsType, 'deletedThings' | 'changes' | 'researchO
             fLeft: 'Agent nie przypisał',
             tagLeft: 'Agent nie przypisał',
             noSort: 'Nie przetwarzaj',
-            sortAgain: 'Przetwarzaj',
+            sortAgain: 'Znów przetwarzać',
             fNoSort: 'Nie przetwarzaj',
             noSortDone: (n: number) => (n === 1 ? 'Plik nie będzie przetwarzany.' : `${nPl(n, 'plik', 'pliki', 'plików')} nie ${plPl(n, 'będzie', 'będą', 'będzie')} ${plPl(n, 'przetwarzany', 'przetwarzane', 'przetwarzanych')}.`),
             sortAgainDone: (n: number) => (n === 1 ? 'Plik znów będzie przetwarzany.' : `${nPl(n, 'plik', 'pliki', 'plików')} znów ${plPl(n, 'będzie', 'będą', 'będzie')} ${plPl(n, 'przetwarzany', 'przetwarzane', 'przetwarzanych')}.`),

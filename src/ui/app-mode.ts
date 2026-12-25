@@ -875,6 +875,19 @@ export const appModeMethods = uiModule({
         this.updateTreeSwitcher();   // badge count may change
     },
 
+    /** Only the default person's relatives and their partners (spec 078): the count, the dot, the lists and the card. */
+    toggleAnniversariesRelatives(enabled: boolean): void {
+        SettingsManager.setAnniversariesRelativesOnly(enabled);
+        // A card of somebody the option hides now goes.
+        const card = document.getElementById('otd-card');
+        if (enabled && card?.dataset.personId) {
+            const circle = DataManager.anniversaryCircle();
+            if (card.dataset.treeId || (circle && !circle.near.has(card.dataset.personId))) this.dismissOnThisDay();
+        }
+        this.updateTreeSwitcher();   // badge count may change
+        this.syncAnniversariesRelatives();
+    },
+
     showAuditLogDialog(treeId?: TreeId | string, parentDialogId?: string): void {
         const modal = document.getElementById('audit-log-modal');
         if (!modal) return;

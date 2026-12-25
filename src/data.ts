@@ -3,6 +3,7 @@
  * Handles persons, partnerships, and relationships with type safety
  */
 
+import { anniversaryCircle, type AnniversaryCircle } from './anniversaries.js';
 import { rewriteStorySources, storySourceIds } from './story-sources.js';
 import { applyImageFills, imageLoads, type FieldKey, type ImageFill } from './image-loads.js';
 import { CitationRef, citationFact, cleanTreeSourceEvents } from './citation-order.js';
@@ -905,6 +906,16 @@ class DataManagerClass {
             return this.embeddedEnvelope?.anniversaries?.deaths === true;
         }
         return SettingsManager.isDeathAnniversariesEnabled();
+    }
+
+    /**
+     * Whose anniversaries show in the open tree (spec 078): null = everyone's (the option off, no default person to go
+     * by, or a file: a gift and a saved page show all, the option is the reader's own). Worked out once per state of
+     * the tree and its default person, not at every redraw.
+     */
+    anniversaryCircle(): AnniversaryCircle | null {
+        if (this.currentTreeId === null || !SettingsManager.isAnniversariesRelativesOnly()) return null;
+        return this.derived('anniversary-circle', String(this.data.defaultPersonId ?? ''), anniversaryCircle);
     }
 
     /**

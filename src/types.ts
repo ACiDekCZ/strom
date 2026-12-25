@@ -3018,6 +3018,7 @@ export interface AppSettings {
     branchTint?: boolean;  // default: false - tint cards in the lineage colour (only while a marker is on)
     branchLegend?: boolean;  // default: false - show the branch-colour legend box
     deathAnniversaries?: boolean;  // default: false - include yearly death anniversaries
+    anniversariesRelatives?: boolean;  // default: false - only the default person's blood relatives and their partners (spec 078)
     onThisDayAllTrees?: boolean;   // default: false - "on this day" also from the other visible trees
     whatsNewAfterUpdate?: boolean;  // default: true - the "What's new" dialog at the first start of a new version
     /** Before 3.26: the ⇄ pill on cards (default true). Read only once, to bring it to `strom-card-signals.crossTree` (spec 066 P4 §8). */

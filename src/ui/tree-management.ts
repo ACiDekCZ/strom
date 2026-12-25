@@ -2164,6 +2164,8 @@ export const treeManagementMethods = uiModule({
         }
         // ⌂ beside "Focused on" leads to the new default person at once (spec 111 §5).
         updateDefaultFocusButtons();
+        // The anniversaries of the person's relatives alone (spec 078): the menu's count follows the new person.
+        this.refreshActionMenuBadges();
 
         this.closeDefaultPersonDialog();
         this.updateTreeManagerList();

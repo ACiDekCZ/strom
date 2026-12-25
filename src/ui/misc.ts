@@ -32,6 +32,7 @@ import {
     TreeId,
     LastFocusedMarker
 } from '../types.js';
+import { circlePerson } from '../anniversaries.js';
 import { LAST_FOCUSED } from '../model-values.js';
 import type { ScreenshotOs } from '../house-page.js';
 import { strings, getCurrentLanguage } from '../strings.js';
@@ -353,7 +354,7 @@ export const miscMethods = uiModule({
 
     // ---- SETTINGS DIALOG ----
     /** Settings; `section` 'fan': scrolled to the fan's group (the Appearance panel's link, spec 118 §10). */
-    showSettingsDialog(section?: 'fan' | 'privacy'): void {
+    showSettingsDialog(section?: 'fan' | 'privacy' | 'anniversaries'): void {
         const modal = document.getElementById('settings-modal');
         if (!modal) return;
         // A fresh opening (not a redraw while open, as on a language change): no
@@ -407,6 +408,7 @@ export const miscMethods = uiModule({
         if (otdToggle) otdToggle.checked = SettingsManager.isOnThisDayEnabled();
         const deathAnnToggle = document.getElementById('death-anniversaries-toggle') as HTMLInputElement | null;
         if (deathAnnToggle) deathAnnToggle.checked = DataManager.showsDeathAnniversaries();
+        this.syncAnniversariesRelatives();
         const otdAllToggle = document.getElementById('on-this-day-all-trees-toggle') as HTMLInputElement | null;
         if (otdAllToggle) otdAllToggle.checked = SettingsManager.isOnThisDayAllTrees();
         const whatsNewToggle = document.getElementById('whats-new-after-update-toggle') as HTMLInputElement | null;
@@ -476,6 +478,12 @@ export const miscMethods = uiModule({
         modal.classList.add('active');
         this.fitSurnameDisplaySetting();
         if (section === 'fan') document.getElementById('settings-group-fan')?.scrollIntoView({ block: 'start' });
+        // From the anniversaries' empty window (spec 078 K1.6): the option that hides them, focused.
+        if (section === 'anniversaries') {
+            const toggle = document.getElementById('anniversaries-relatives-toggle');
+            toggle?.closest('.settings-row')?.scrollIntoView({ block: 'center' });
+            toggle?.focus({ preventScroll: true });
+        }
         // From the block of an output (spec 151 §1): the row of the protection of the living, its checked mode focused.
         if (section === 'privacy') {
             const row = document.getElementById('output-privacy-setting');
@@ -566,6 +574,22 @@ export const miscMethods = uiModule({
             child.disabled = !parent.checked;
             child.closest('.settings-row')?.classList.toggle('is-disabled', !parent.checked);
         }
+    },
+
+    /**
+     * "Only relatives of the default person and their partners" (spec 078): as set; under it why it hides nothing
+     * while the open tree has no default person to go by (K1.4). Not offered where no tree of this device is open.
+     */
+    syncAnniversariesRelatives(): void {
+        const toggle = document.getElementById('anniversaries-relatives-toggle') as HTMLInputElement | null;
+        const why = document.getElementById('anniversaries-relatives-why');
+        const row = toggle?.closest<HTMLElement>('.settings-row');
+        if (!toggle || !why || !row) return;
+        row.style.display = DataManager.getCurrentTreeId() === null ? 'none' : '';
+        toggle.checked = SettingsManager.isAnniversariesRelativesOnly();
+        const who = circlePerson(DataManager.getData());
+        const a = strings.anniversaries;
+        why.textContent = !('none' in who) ? '' : who.none === 'missing' ? a.relativesMissing : a.relativesNotSet;
     },
 
     toggleResearchLinks(on: boolean): void {

@@ -45466,6 +45466,15 @@
                             <span class="settings-name" data-i18n="anniversaries.allTreesHint"></span>
                         </span>
                     </label>
+                    <!-- Whose anniversaries (spec 078): holds for the list, the count and the dot too, so it stands on its own. -->
+                    <label class="settings-checkbox settings-row">
+                        <input type="checkbox" id="anniversaries-relatives-toggle" aria-describedby="anniversaries-relatives-why" onchange="window.Strom.UI.toggleAnniversariesRelatives(this.checked)">
+                        <span class="settings-text">
+                            <span class="settings-name" data-i18n="anniversaries.relativesLabel"></span>
+                            <span class="settings-desc" data-i18n="anniversaries.relativesHint"></span>
+                            <span class="settings-desc" id="anniversaries-relatives-why"></span>
+                        </span>
+                    </label>
                     <label class="settings-checkbox settings-row">
                         <input type="checkbox" id="suggest-duplicates-toggle" onchange="window.Strom.UI.toggleSuggestDuplicates(this.checked)">
                         <span class="settings-text">

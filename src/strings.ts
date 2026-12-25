@@ -2249,6 +2249,14 @@ const stringsEN = {
         otdWedding: (a: string, b: string, ago: string) => `${ago}, ${a} & ${b} were married`,
         settingLabel: 'On this day',
         settingHint: 'Show a daily "on this day" reminder when opening a tree',
+        // Only the default person's blood relatives and their partners (spec 078).
+        relativesLabel: 'Only relatives of the default person and their partners',
+        relativesHint: 'For all anniversaries: the list, “On this day” and the number in the menu',
+        relativesNotSet: 'This tree has no specific default person (Default person and view), so the anniversaries of all people show.',
+        relativesMissing: 'The default person set is not in this tree, so the anniversaries of all people show.',
+        relativesEmptyTitle: (days: number) => `No anniversaries of close people in the next ${days} days`,
+        relativesHidden: (n: number) => `${nEn(n, 'anniversary', 'anniversaries')} of more distant people ${n === 1 ? 'is' : 'are'} hidden. Turning off “Only relatives of the default person and their partners” in Settings shows ${n === 1 ? 'it' : 'them'}.`,
+        relativesOpenSettings: 'Open Settings',
     },
 
     // "What's new" after an update (src/ui/release-notes-ui.ts)
@@ -19507,6 +19515,13 @@ const stringsCZ: StringsType = {
         otdWedding: (a: string, b: string, ago: string) => `${ago} se vzali ${a} a ${b}`,
         settingLabel: 'V tento den',
         settingHint: 'Při otevření stromu ukázat denní připomínku „v tento den“',
+        relativesLabel: 'Jen příbuzní výchozí osoby a jejich partneři',
+        relativesHint: 'Platí pro všechna výročí: seznam, „V tento den“ i číslo v nabídce',
+        relativesNotSet: 'Strom nemá konkrétní výchozí osobu (Výchozí osoba a pohled), proto se ukazují výročí všech osob.',
+        relativesMissing: 'Nastavená výchozí osoba ve stromu není, proto se ukazují výročí všech osob.',
+        relativesEmptyTitle: (days: number) => `Žádná výročí blízkých osob v příštích ${days} dnech`,
+        relativesHidden: (n: number) => `Skrytá výročí vzdálenějších osob: ${n}. Zobrazí se po vypnutí volby „Jen příbuzní výchozí osoby a jejich partneři“ v Nastavení.`,
+        relativesOpenSettings: 'Otevřít Nastavení',
     },
 
     // "What's new" after an update (src/ui/release-notes-ui.ts)
@@ -21110,7 +21125,7 @@ const stringsCZ: StringsType = {
             fLeft: 'Agent nezařadil',
             tagLeft: 'Agent nezařadil',
             noSort: 'Nezpracovávat',
-            sortAgain: 'Zpracovávat',
+            sortAgain: 'Znovu zpracovávat',
             fNoSort: 'Nezpracovávat',
             noSortDone: (n: number) => (n === 1 ? 'Soubor se nebude zpracovávat.' : `${nCs(n, 'soubor', 'soubory', 'souborů')} se ${plural('cs', n, 'nebude', 'nebudou', 'nebude')} zpracovávat.`),
             sortAgainDone: (n: number) => (n === 1 ? 'Soubor se bude znovu zpracovávat.' : `${nCs(n, 'soubor', 'soubory', 'souborů')} se ${plural('cs', n, 'bude', 'budou', 'bude')} znovu zpracovávat.`),
@@ -21352,7 +21367,7 @@ const stringsCZ: StringsType = {
             olderNext: 'Roztřídit dalších 50…',
             restNote: 'Návrh se tím uzavře a otevře se dialog Roztřídit agentem.',
             noSort: 'Netřídit',
-            sortAgain: 'Třídit',
+            sortAgain: 'Znovu třídit',
             fNoSort: 'Netřídit',
             noSortDone: (n: number) => (n === 1 ? 'Soubor se nebude třídit.' : `${nCs(n, 'soubor', 'soubory', 'souborů')} se ${plural('cs', n, 'nebude', 'nebudou', 'nebude')} třídit.`),
             sortAgainDone: (n: number) => (n === 1 ? 'Soubor se bude znovu třídit.' : `${nCs(n, 'soubor', 'soubory', 'souborů')} se ${plural('cs', n, 'bude', 'budou', 'bude')} znovu třídit.`),
@@ -36234,6 +36249,13 @@ const stringsDE: StringsType = {
         otdWedding: (a: string, b: string, ago: string) => `${ago} heirateten ${a} & ${b}`,
         settingLabel: 'An diesem Tag',
         settingHint: 'Beim Öffnen eines Stammbaums eine tägliche „An diesem Tag“-Erinnerung anzeigen',
+        relativesLabel: 'Nur Verwandte der Standardperson und ihre Partner',
+        relativesHint: 'Gilt für alle Jahrestage: die Liste, „An diesem Tag“ und die Zahl im Menü',
+        relativesNotSet: 'Dieser Stammbaum hat keine bestimmte Standardperson (Standardperson und -ansicht), daher erscheinen die Jahrestage aller Personen.',
+        relativesMissing: 'Die festgelegte Standardperson ist nicht in diesem Stammbaum, daher erscheinen die Jahrestage aller Personen.',
+        relativesEmptyTitle: (days: number) => `Keine Jahrestage nahestehender Personen in den nächsten ${days} Tagen`,
+        relativesHidden: (n: number) => `${nDe(n, 'Jahrestag', 'Jahrestage')} entfernterer Personen ${n === 1 ? 'ist' : 'sind'} ausgeblendet. Ohne die Option „Nur Verwandte der Standardperson und ihre Partner“ in den Einstellungen ${n === 1 ? 'erscheint er' : 'erscheinen sie'}.`,
+        relativesOpenSettings: 'Einstellungen öffnen',
     },
 
     // "What's new" after an update (src/ui/release-notes-ui.ts)

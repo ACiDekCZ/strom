@@ -419,3 +419,81 @@ for (const vp of [
         await expect.poll(async () => Math.round((await card.boundingBox())!.y)).toBe(Math.round(box.y));
     });
 }
+
+/** Spec 078: whose anniversaries show. Fixed clock (15 June 2026), invented data. */
+test.describe('only relatives of the default person and their partners', () => {
+    const DAY = '1950-06-15';
+    const setDefault = (page: Page, id: string | undefined) => page.evaluate((id) => {
+        window.Strom.DataManager.setDefaultPerson(id as never);
+        window.Strom.UI.updateTreeSwitcher();
+    }, id);
+
+    /** Otto (default, no anniversary near) with wife Ida; Rut is nobody's relative, born on this day. */
+    async function start(page: Page): Promise<void> {
+        await page.clock.setFixedTime(new Date('2026-06-15T10:00:00Z'));
+        await openApp(page, { onThisDay: true });
+        await seedTree(page, {
+            o1: { firstName: 'Otto', lastName: 'Old', birthDate: '1950-01-10', partners: ['i1'] },
+            i1: { firstName: 'Ida', lastName: 'Old', gender: 'female', birthDate: '1952-01-12' },
+            r1: { firstName: 'Rut', lastName: 'Far', gender: 'female', birthDate: DAY },
+        }, 'Old family');
+        await setDefault(page, 'o1');
+    }
+
+    test('off as before; on: the count, the card and the list without the distant ones, the list says how many and leads to the option', async ({ page }) => {
+        await start(page);
+        const badge = page.locator('#actions-ann-badge');
+        await expect(badge).toHaveText('1');
+        await page.evaluate(() => window.Strom.UI.maybeShowOnThisDay());
+        await expect(page.locator('#otd-card')).toContainText('Rut');
+
+        await page.evaluate(() => window.Strom.UI.showSettingsDialog());
+        const toggle = page.locator('#anniversaries-relatives-toggle');
+        await expect(toggle).not.toBeChecked();
+        await expect(page.locator('#anniversaries-relatives-why')).toBeHidden();
+        await toggle.check();
+        await expect(badge).toHaveText('');
+        await expect(page.locator('#otd-card')).toBeHidden();
+        await page.keyboard.press('Escape');
+
+        await page.evaluate(() => window.Strom.UI.showAnniversariesDialog());
+        const empty = page.locator('#anniversaries-modal .anniversaries-empty');
+        await expect(page.locator('#anniversaries-modal .anniversary-row')).toHaveCount(0);
+        await expect(empty).toContainText('1 anniversary of more distant people is hidden.');
+        await empty.getByRole('button', { name: 'Open Settings' }).click();
+        await expect(page.locator('#anniversaries-modal')).toBeHidden();
+        await expect(toggle).toBeInViewport();
+        await expect(toggle).toBeFocused();
+        await toggle.uncheck();
+        await expect(badge).toHaveText('1');
+        await page.keyboard.press('Escape');
+        await page.evaluate(() => window.Strom.UI.showAnniversariesDialog());
+        await expect(page.locator('#anniversaries-modal .anniversary-row')).toContainText(['Rut']);
+    });
+
+    test('without a default person, or with one no longer in the tree, nothing is hidden and Settings says why', async ({ page }) => {
+        await start(page);
+        await page.evaluate(() => window.Strom.UI.toggleAnniversariesRelatives(true));
+        await expect(page.locator('#actions-ann-badge')).toHaveText('');
+        await setDefault(page, undefined);
+        await expect(page.locator('#actions-ann-badge')).toHaveText('1');
+        await page.evaluate(() => window.Strom.UI.showSettingsDialog());
+        const why = page.locator('#anniversaries-relatives-why');
+        await expect(why).toContainText('no specific default person');
+        await page.keyboard.press('Escape');
+        await setDefault(page, 'gone');
+        await expect(page.locator('#actions-ann-badge')).toHaveText('1');
+        await page.evaluate(() => window.Strom.UI.showSettingsDialog());
+        await expect(why).toContainText('is not in this tree');
+    });
+
+    test('the default person chosen in its dialog: the count follows at once', async ({ page }) => {
+        await start(page);
+        await page.evaluate(() => window.Strom.UI.toggleAnniversariesRelatives(true));
+        await expect(page.locator('#actions-ann-badge')).toHaveText('');
+        await page.evaluate(() => window.Strom.UI.showDefaultPersonDialog(window.Strom.DataManager.getCurrentTreeId() as never));
+        await page.locator('#default-person-first').check();
+        await page.locator('#default-person-modal .buttons .primary').click();
+        await expect(page.locator('#actions-ann-badge')).toHaveText('1');
+    });
+});

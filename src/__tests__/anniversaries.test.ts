@@ -5,8 +5,10 @@
 import { describe, it, expect } from 'vitest';
 import {
     upcomingAnniversaries, onThisDay, anniversaryDotLit, anniversaryListFingerprint, localDayKey,
+    anniversaryCircle, circlePerson, withinCircle,
 } from '../anniversaries.js';
 import { StromData, PersonId, PartnershipId, Person, Partnership, Gender } from '../types.js';
+import { LAST_FOCUSED } from '../model-values.js';
 
 interface POpts {
     birthDate?: string; deathDate?: string; isDeceased?: boolean; partnerships?: string[];
@@ -184,5 +186,62 @@ describe('the menu dot after the anniversaries were opened (T51)', () => {
 
     it('the day key is the local calendar day', () => {
         expect(localDayKey(new Date(2026, 0, 5, 0, 30))).toBe('2026-01-05');
+    });
+});
+
+describe('only relatives of the default person and their partners (spec 078)', () => {
+    /**
+     * me: parents dad + mom; uncle (dad's brother) + his wife aunt, their son cousin + wife cousinWife; my wife, our
+     * daughter; the wife's father inLaw; a stranger. Everyone born on 16 June.
+     */
+    const family = (defaultPersonId?: string): StromData => {
+        const born = { birthDate: '1990-06-16' };
+        const ids: [string, Gender, string[], string[]][] = [
+            ['grandpa', 'male', [], ['dad', 'uncle']], ['dad', 'male', ['grandpa'], ['me']], ['mom', 'female', [], ['me']],
+            ['uncle', 'male', ['grandpa'], ['cousin']], ['aunt', 'female', [], ['cousin']], ['cousin', 'male', ['uncle', 'aunt'], []],
+            ['cousinWife', 'female', [], []], ['me', 'male', ['dad', 'mom'], ['kid']], ['wife', 'female', ['inLaw', 'inLawWife'], ['kid']],
+            ['kid', 'female', ['me', 'wife'], []], ['inLaw', 'male', [], ['wife']], ['inLawWife', 'female', [], ['wife']], ['stranger', 'male', [], []],
+        ];
+        const persons = ids.map(([id, g, parents, children]) => ({
+            ...person(id, id, g, born), parentIds: parents as PersonId[], childIds: children as PersonId[] }));
+        const d = data(persons, [
+            union('u1', 'cousin', 'cousinWife', '2010-06-17'), union('u2', 'me', 'wife', '2010-06-17'),
+            union('u3', 'inLaw', 'inLawWife', '2010-06-17'), union('u4', 'dad', 'mom', '2010-06-17'), union('u5', 'uncle', 'aunt', '2010-06-17'),
+        ]);
+        return defaultPersonId === undefined ? d : { ...d, defaultPersonId: defaultPersonId as PersonId };
+    };
+    const shown = (d: StromData) => {
+        const items = withinCircle(upcomingAnniversaries(d, TODAY), anniversaryCircle(d));
+        return {
+            people: items.filter(i => i.type !== 'wedding').map(i => i.personIds[0] as string).sort(),
+            weddings: items.filter(i => i.type === 'wedding').map(i => i.personIds.join('+')).sort(),
+        };
+    };
+
+    it('blood relatives of any degree, the person and all their partners stay; in-laws\' families and strangers go (K1.2)', () => {
+        expect(shown(family('me')).people).toEqual(['aunt', 'cousin', 'cousinWife', 'dad', 'grandpa', 'kid', 'me', 'mom', 'uncle', 'wife']);
+    });
+
+    it('a wedding stays when at least one of the couple is a blood relative (K1.2)', () => {
+        expect(shown(family('me')).weddings).toEqual(['cousin+cousinWife', 'dad+mom', 'me+wife', 'uncle+aunt']);
+    });
+
+    it('"on this day" goes by the same people (K1.3)', () => {
+        const d = family('me');
+        const day = withinCircle(onThisDay(d, new Date(2026, 5, 16)), anniversaryCircle(d)).map(e => e.personIds[0]);
+        expect(day).toContain('cousinWife');
+        expect(day).not.toContain('inLaw');
+        expect(day).not.toContain('stranger');
+    });
+
+    it('no specific default person, or one not in the tree: nothing is hidden, and why (K1.4)', () => {
+        for (const [id, why] of [[undefined, 'notSet'], [LAST_FOCUSED, 'notSet'], ['gone', 'missing']] as const) {
+            const d = family(id);
+            expect(circlePerson(d)).toEqual({ none: why });
+            expect(anniversaryCircle(d)).toBeNull();
+            expect(shown(d).people).toHaveLength(13);
+            expect(shown(d).weddings).toHaveLength(5);
+        }
+        expect(circlePerson(family('me'))).toEqual({ id: 'me' });
     });
 });

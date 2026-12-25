@@ -1083,6 +1083,16 @@ class SettingsManagerClass {
         this.save();
     }
 
+    /** Anniversaries only of the default person's blood relatives and their partners (spec 078). Default OFF. */
+    isAnniversariesRelativesOnly(): boolean {
+        return this.settings.anniversariesRelatives === true;
+    }
+
+    setAnniversariesRelativesOnly(enabled: boolean): void {
+        this.settings.anniversariesRelatives = enabled;
+        this.save();
+    }
+
     /** The ⇄ N pill of a person also in another tree: Settings → Show on card → Links (per device, spec 066 P4 §8). Default ON. */
     isCrossTreeBadgesEnabled(): boolean {
         return this.getCardSignals().crossTree;
