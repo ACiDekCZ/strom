@@ -13,7 +13,9 @@
 import type { Attachment, FactStatus, HouseId, Person, PersonId, Partnership, StromData } from './types.js';
 import type { HouseResearch } from './house-bridge.js';
 import { houseLocationOk } from './house-bridge.js';
-import type { SlideshowGeneration, SlideshowItem, SlideshowKind, SlideshowLiving } from './slideshow-items.js';
+import { slideshowFile, type SlideshowFiles, type SlideshowGeneration, type SlideshowItem, type SlideshowKind, type SlideshowLiving } from './slideshow-items.js';
+import { zoomFaces, type FrameBox } from './slideshow-photo.js';
+import { peopleOfFile } from './file-people.js';
 import { cardOccupation } from './card-fields.js';
 import { ageBetween, parseFlexDate, readableYear, yearOf } from './dates.js';
 import { parseGedcomDate } from './gedcom-date-read.js';
@@ -38,7 +40,7 @@ export type SlideshowSex = 'f' | 'm' | 'u';
 export const SLIDESHOW_DETAILS = {
     persons: ['yearsPlaces', 'occupation', 'partnerChildren', 'story', 'relationship', 'house', 'birthMap', 'morePhotos'],
     houses: ['whoLived', 'period', 'bornHere', 'oldNumbers', 'houseStory'],
-    photos: ['date', 'faceNames', 'ages', 'house', 'yearCards'],
+    photos: ['date', 'faceNames', 'faceZoom', 'ages', 'house', 'yearCards'],
 } as const satisfies Record<SlideshowKind, readonly string[]>;
 
 export type SlideshowDetail = typeof SLIDESHOW_DETAILS[SlideshowKind][number];
@@ -62,6 +64,8 @@ export interface StopContext {
     livingIds: ReadonlySet<PersonId>;
     /** The tree's default person, whom the relationship is told to. */
     homeId?: PersonId | null;
+    /** What the research knows of the files (photos). */
+    files?: SlideshowFiles;
     houses(): readonly TreeHouse[];
     /** Refs of facts (PlaceFact.ref) marked as a lead or only possible. */
     unsureRefs(): ReadonlySet<string>;
@@ -71,13 +75,13 @@ export interface StopContext {
 
 export function stopContext(data: StromData, opts: {
     lang: Language; details: Iterable<string>; living: SlideshowLiving; livingIds: ReadonlySet<PersonId>;
-    homeId?: PersonId | null; houses?: readonly TreeHouse[];
+    homeId?: PersonId | null; houses?: readonly TreeHouse[]; files?: SlideshowFiles;
 }): StopContext {
     let houses = opts.houses;
     let refs: Set<string> | undefined;
     let pictures: Map<PersonId, Attachment[]> | undefined;
     return {
-        data, lang: opts.lang, details: new Set(opts.details), living: opts.living, livingIds: opts.livingIds, homeId: opts.homeId,
+        data, lang: opts.lang, details: new Set(opts.details), living: opts.living, livingIds: opts.livingIds, homeId: opts.homeId, files: opts.files,
         houses: () => houses ??= collectHouses(data),
         unsureRefs: () => refs ??= unsureFactRefs(data),
         pictures: () => pictures ??= picturesByPerson(data),
@@ -274,20 +278,6 @@ function ageOf(told: Person): PersonStop['ageAtDeath'] {
 }
 
 const isLivingHidden = (ctx: StopContext, id: PersonId): boolean => ctx.living !== 'full' && ctx.livingIds.has(id);
-
-/** People a file belongs to: its places (a couple's both) and the people named at faces. */
-function peopleOfFile(data: StromData, file: Attachment): PersonId[] {
-    const out = new Set<PersonId>();
-    for (const place of file.places ?? []) {
-        if ('personId' in place) out.add(place.personId);
-        else if ('partnershipId' in place) {
-            const u = data.partnerships[place.partnershipId];
-            if (u) { out.add(u.person1Id); out.add(u.person2Id); }
-        }
-    }
-    for (const r of file.regions ?? []) if (r.kind === 'person' && r.state === 'confirmed' && r.personId) out.add(r.personId);
-    return [...out].filter(id => !!data.persons[id] && !data.persons[id].isPlaceholder);
-}
 
 function picturesByPerson(data: StromData): Map<PersonId, Attachment[]> {
     const out = new Map<PersonId, Attachment[]>();
@@ -523,36 +513,51 @@ export interface PhotoStop {
     /** The date in words, as the files' list says it. */
     date?: string;
     year?: number;
+    /** The year in words ("about 1912"); the plain number when it is sure. */
+    yearText?: string;
     /** Named faces in reading order (rows from the top, each from the left). */
     faces: PhotoFace[];
     /** People of the photo without a frame. */
     people: string[];
+    /** Faces the picture is slowly zoomed to, without a word. */
+    zooms?: FrameBox[];
     house?: string;
 }
 
 export function photoStop(ctx: StopContext, id: string): PhotoStop | null {
     const { data, details } = ctx;
-    const file = data.media?.[id];
-    if (!file || !file.dataUrl || !file.mimeType.startsWith('image/')) return null;
+    const file = slideshowFile(data, id, ctx.files);
+    if (!file) return null;
     const flex = fileFlexDate(file);
     const stop: PhotoStop = { kind: 'photo', id, src: file.dataUrl, faces: [], people: [] };
     const title = fileTitle(file);
     if (title) stop.title = title;
     if (details.has('date') && flex) stop.date = materialDate(flex);
     const year = yearOf(flex);
-    if (year !== null && (details.has('date') || details.has('yearCards'))) stop.year = year;
+    if (year !== null && (details.has('date') || details.has('yearCards'))) {
+        stop.year = year;
+        stop.yearText = readableYear(flex, ctx.lang) || String(year);
+    }
     const shown = (pid: PersonId | undefined): Person | null => {
         const p = pid ? data.persons[pid] : undefined;
         return p && !p.isPlaceholder && !(ctx.living === 'omit' && ctx.livingIds.has(p.id)) ? p : null;
     };
+    // Only frames a person confirmed: an agent's proposal never names anybody.
+    const frames = details.has('faceNames') || details.has('faceZoom')
+        ? regionOrder((file.regions ?? []).filter(r => r.kind === 'person' && r.state === 'confirmed')) : [];
+    if (details.has('faceZoom')) {
+        const zooms = zoomFaces(frames.filter(r => !r.stale && shown(r.personId)).map(r => {
+            const { x, y, w, h } = clampRegion(r);
+            return { x, y, w, h };
+        }));
+        if (zooms.length) stop.zooms = zooms;
+    }
     if (details.has('faceNames')) {
-        // Only frames a person confirmed: an agent's proposal never names anybody.
-        const frames = regionOrder((file.regions ?? []).filter(r => r.kind === 'person' && r.state === 'confirmed'));
         const framed = new Set<PersonId>();
         for (const r of frames) {
             const p = shown(r.personId);
             // Frames that may not fit the picture any more name nobody at a face; the person stays among the people of the photo.
-            if (!p || r.stale || framed.has(p.id)) continue;
+            if (!p || r.stale || framed.has(p.id) || shownName(p) === '?') continue;
             framed.add(p.id);
             const { x, y, w, h } = clampRegion(r);
             const face: PhotoFace = { x, y, w, h, name: shownName(p), given: p.firstName?.trim() || shownName(p) };
@@ -562,7 +567,7 @@ export function photoStop(ctx: StopContext, id: string): PhotoStop | null {
             }
             stop.faces.push(face);
         }
-        stop.people = peopleOfFile(data, file).filter(pid => !framed.has(pid)).map(shown).filter((p): p is Person => !!p).map(p => shownName(p));
+        stop.people = peopleOfFile(data, file).filter(pid => !framed.has(pid)).map(shown).filter((p): p is Person => !!p).map(p => shownName(p)).filter(n => n !== '?');
     }
     if (details.has('house')) {
         const at = (file.regions ?? []).find(r => r.kind === 'house' && r.state === 'confirmed' && r.houseId)?.houseId;
@@ -608,6 +613,7 @@ function hasDetail(stop: SlideshowStop, key: SlideshowDetail): boolean {
             switch (key) {
                 case 'date': return !!stop.date;
                 case 'faceNames': return stop.faces.length > 0 || stop.people.length > 0;
+                case 'faceZoom': return !!stop.zooms?.length;
                 case 'ages': return stop.faces.some(f => f.age);
                 case 'house': return !!stop.house;
                 default: return key === 'yearCards' && stop.year !== undefined;

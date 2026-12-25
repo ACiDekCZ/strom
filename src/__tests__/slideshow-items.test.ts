@@ -85,6 +85,23 @@ describe('slideshow items: photos and houses', () => {
         expect(built.skipped).toBe(3);
     });
 
+    it('the living on photos are counted once each and the photos stay whatever the choice', () => {
+        const data = family({ media: { a1: att('a1', { places: [{ personId: 's' as PersonId }, { personId: 'gf' as PersonId }] }), a2: att('a2', { places: [{ personId: 's' as PersonId }] }), a3: att('a3') } });
+        for (const living of ['full', 'nameAndPhoto', 'omit'] as const) {
+            const built = buildItems(data, { kind: 'photos', scope: 'given', ids: ['a1', 'a2', 'a3'], title: 'x', byDate: true }, opts(data, { living }));
+            expect(built).toMatchObject({ living: 1, byDate: true, skipped: 0 });
+            expect(built.items.map(i => !!i.living)).toEqual([true, true, false]);
+        }
+    });
+
+    it('a file only the research has is shown when its picture can be had', () => {
+        const record = att('archive:ff', { dataUrl: '' });
+        const known = new Map([['archive:ff', { record, src: 'archive:ff' }], ['archive:ee', { record }]]);
+        const built = buildItems(family(), { kind: 'photos', scope: 'given', ids: ['archive:ff', 'archive:ee'], title: 'x' }, opts(family(), { known }));
+        expect(built.items.map(i => i.id)).toEqual(['archive:ff']);
+        expect(built.skipped).toBe(1);
+    });
+
     it('a list of files by their ids in the tree', () => {
         const data = family({
             media: { a1: att('a1'), a2: att('a2') },

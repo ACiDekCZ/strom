@@ -10,7 +10,7 @@ import { graphemes } from '../text-clip.js';
 import type { Attachment, LifeEvent, PersonId, Story, StromData } from '../types.js';
 import type { HouseResearch } from '../house-bridge.js';
 import type { Language } from '../strings.js';
-import type { SlideshowLiving } from '../slideshow-items.js';
+import type { SlideshowFiles, SlideshowLiving } from '../slideshow-items.js';
 import { bigTree } from './helpers/big-tree.js';
 import { budgetReport, measureAgainstBudget } from './helpers/perf-budget.js';
 import { PNG, family, person, tree } from './helpers/slideshow-tree.js';
@@ -234,6 +234,46 @@ describe('houses and photos', () => {
         expect(JSON.stringify(s)).not.toContain('Velena');
         expect(s.year).toBe(1925);
         expect(s.title).toBeUndefined();
+    });
+
+    it('the living at a face follow the choice: all, no age, or no name and no zoom; the dead beside them stay told (K6.5)', () => {
+        const box = { y: 0.1, w: 0.2, h: 0.2, kind: 'person' as const, by: 'user' as const, state: 'confirmed' as const };
+        const data = family({
+            media: {
+                a1: att('a1', {
+                    date: '1970', places: [{ personId: 'm' as PersonId }, { personId: 's' as PersonId }], regions: [
+                        { ...box, x: 0.1, id: 'r1', personId: 'f' as PersonId }, { ...box, x: 0.5, id: 'r2', personId: 'm' as PersonId },
+                    ],
+                }),
+            },
+        });
+        const told = (living: SlideshowLiving) => {
+            const s = photoStop(ctxOf(data, { living }), 'a1')!;
+            return { src: s.src, faces: s.faces.map(f => [f.name, !!f.age]), people: s.people, zooms: s.zooms?.length };
+        };
+        expect(told('full')).toEqual({ src: PNG, faces: [['Hostivít Kroppwendt', true], ['Pastela Trubanec', true]], people: ['Radhost Kroppwendt'], zooms: 2 });
+        expect(told('nameAndPhoto')).toEqual({ src: PNG, faces: [['Hostivít Kroppwendt', true], ['Pastela Trubanec', false]], people: ['Radhost Kroppwendt'], zooms: 2 });
+        expect(told('omit')).toEqual({ src: PNG, faces: [['Hostivít Kroppwendt', true]], people: [], zooms: 1 });
+    });
+
+    it('a file only the research has is told by its record, the frames of the research go before the tree’s', () => {
+        const data = family({ media: { a1: att('a1') } });
+        const regions = [{ id: 'r1', x: 0.1, y: 0.1, w: 0.2, h: 0.2, kind: 'person' as const, by: 'user' as const, state: 'confirmed' as const, personId: 'gf' as PersonId }];
+        const files: SlideshowFiles = new Map([
+            ['a1', { regions }], ['archive:ff', { record: att('archive:ff', { dataUrl: '', title: 'Svatba', regions }), src: 'archive:ff' }],
+        ]);
+        const ctx = { ...ctxOf(data), files };
+        expect(photoStop(ctx, 'a1')).toMatchObject({ src: PNG, faces: [{ given: 'Kesmar' }] });
+        expect(photoStop(ctx, 'archive:ff')).toMatchObject({ src: 'archive:ff', title: 'Svatba', faces: [{ given: 'Kesmar' }] });
+        expect(photoStop(ctxOf(data), 'archive:ff')).toBeNull();
+    });
+
+    it('a guessed year stays a guess in words', () => {
+        const data = family({ media: { a1: att('a1', { date: '~1912' }) } });
+        const s = photoStop(ctxOf(data), 'a1')!;
+        expect(s.year).toBe(1912);
+        expect(s.yearText).not.toBe('1912');
+        expect(s.yearText).toContain('1912');
     });
 });
 

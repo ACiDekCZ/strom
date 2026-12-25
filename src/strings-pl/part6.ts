@@ -1492,6 +1492,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
             faceNames: 'Imiona przy twarzach',
             ages: 'Wiek osób',
             yearCards: 'Plansze z rokiem',
+            faceZoom: 'Zbliżenie na twarze',
         },
         livingLabel: 'Osoby żyjące',
         livingFull: 'Pokaż wszystko',

@@ -6,15 +6,16 @@
  * tree changes. What a stop says is slideshow-stop.ts.
  */
 
-import type { HouseId, PersonId, StromData } from './types.js';
+import type { Attachment, HouseId, PersonId, PhotoRegion, StromData } from './types.js';
 import { ancestorSlots, isDescentLink, rodGenerations, type LineageIndex, type RodId } from './lineage.js';
 import { inBirthOrder } from './marriage-order.js';
 import { listPersonIds, proposedSet } from './person-lists.js';
 import type { ListEnv } from './person-lists.js';
 import { isItemList, isPeopleList } from './list-kinds.js';
 import { collectHouses, type TreeHouse } from './houses.js';
-import { shownFiles, shownHouses, type ItemFile } from './item-lists.js';
+import { itemListSort, shownFiles, shownHouses, type ItemFile } from './item-lists.js';
 import { allMedia, findMedia } from './media.js';
+import { peopleOfFile } from './file-people.js';
 
 export type SlideshowKind = 'persons' | 'houses' | 'photos';
 
@@ -23,8 +24,8 @@ export type SlideshowSource =
     | { kind: 'persons'; scope: 'ancestors' | 'descendants'; personId: PersonId }
     | { kind: 'persons'; scope: 'visible' }
     | { kind: 'persons'; scope: 'list'; listId: string }
-    /** Handed over by the place it was started from, in its order; `title` names it. */
-    | { kind: 'houses' | 'photos'; scope: 'given'; ids: string[]; title: string }
+    /** Handed over by the place it was started from, in its order; `title` names it, `byDate` = that order is by date. */
+    | { kind: 'houses' | 'photos'; scope: 'given'; ids: string[]; title: string; byDate?: boolean }
     | { kind: 'houses' | 'photos'; scope: 'list'; listId: string };
 
 /** What is shown of living people: everything, the name and the photo, or nothing (left out). */
@@ -45,9 +46,29 @@ export interface SlideshowItems {
     items: SlideshowItem[];
     /** Items of the source that cannot be shown: no longer in the tree, a file without a picture. */
     skipped: number;
-    /** The living among the source's people (with 'omit' they are not among `items`). */
+    /** The living among the source's people (with 'omit' they are not among `items`); of photos the living they show or belong to (the photos stay). */
     living: number;
+    /** The items go by date (photos): cards with the year make sense. */
+    byDate?: boolean;
 }
+
+/** What the research knows of a file beside the tree's record of it. */
+export interface SlideshowFile {
+    /** The frames of the picture, instead of the tree's. */
+    regions?: PhotoRegion[];
+    /** The record of a file the tree does not have. */
+    record?: Attachment;
+    /** The address of its picture where the tree has none (ARCHIVE_PICTURE). */
+    src?: string;
+}
+
+/** Files by their id in the show: an attachment's, or archiveFileId() of one only the research has. */
+export type SlideshowFiles = ReadonlyMap<string, SlideshowFile>;
+
+/** The address of a picture only the research has: this and its hash. The show reads it when its turn comes. */
+export const ARCHIVE_PICTURE = 'archive:';
+
+export const archiveFileId = (sha: string): string => ARCHIVE_PICTURE + sha;
 
 export interface BuildItemsOptions {
     living: SlideshowLiving;
@@ -60,6 +81,8 @@ export interface BuildItemsOptions {
     houses?: readonly TreeHouse[];
     /** The files a list of files is matched against; without them the tree's own by their id. */
     files?: readonly ItemFile[];
+    /** What the research knows of the files. */
+    known?: SlideshowFiles;
 }
 
 const real = (data: StromData, id: PersonId): boolean => !!data.persons[id] && !data.persons[id].isPlaceholder;
@@ -135,19 +158,27 @@ function houseItems(data: StromData, source: SlideshowSource & { kind: 'houses' 
     return { items: [...ids].map(id => ({ id })), skipped };
 }
 
-/** Whether a file has a picture the show can put on the screen (a PDF or an original kept only by the research has none). */
-export function isShownPicture(data: StromData, id: string): boolean {
-    const file = findMedia(data, id);
-    return !!file && !file.removed && file.mimeType.startsWith('image/') && !!file.dataUrl;
+/** A file of the show with what the research knows of it; null for one taken out of the tree or without a picture. */
+export function slideshowFile(data: StromData, id: string, known?: SlideshowFiles): Attachment | null {
+    const more = known?.get(id);
+    const file = findMedia(data, id) ?? more?.record;
+    if (!file || file.removed || !file.mimeType.startsWith('image/')) return null;
+    const dataUrl = file.dataUrl || more?.src || '';
+    return !dataUrl ? null : more ? { ...file, dataUrl, ...(more.regions ? { regions: more.regions } : {}) } : file;
 }
 
-function photoItems(data: StromData, source: SlideshowSource & { kind: 'houses' | 'photos' }, opts: BuildItemsOptions): { items: SlideshowItem[]; skipped: number } {
+function photoItems(data: StromData, source: SlideshowSource & { kind: 'houses' | 'photos' }, opts: BuildItemsOptions): Omit<SlideshowItems, 'kind'> {
     let ids: string[];
     let skipped = 0;
-    if (source.scope === 'given') ids = source.ids;
+    let byDate = false;
+    if (source.scope === 'given') {
+        ids = source.ids;
+        byDate = !!source.byDate;
+    }
     else {
         const list = data.personLists?.find(l => l.id === source.listId);
-        if (!list || !isItemList(list) || list.kind !== 'media') return { items: [], skipped: 0 };
+        if (!list || !isItemList(list) || list.kind !== 'media') return { items: [], skipped: 0, living: 0 };
+        byDate = itemListSort(list) === 'date';
         const files: readonly ItemFile[] = opts.files ?? allMedia(data).map(a => ({
             att: a.id, ...(a.original?.sha256 ? { sha: a.original.sha256 } : {}), name: a.title || a.name, ...(a.date ? { date: a.date } : {}),
         }));
@@ -156,21 +187,25 @@ function photoItems(data: StromData, source: SlideshowSource & { kind: 'houses' 
         skipped = (list.media?.length ?? 0) - shown.length;
     }
     const seen = new Set<string>();
+    const living = new Set<PersonId>();
     const items: SlideshowItem[] = [];
     for (const id of ids) {
         if (seen.has(id) && id) continue;
         seen.add(id);
-        if (isShownPicture(data, id)) items.push({ id });
-        else skipped++;
+        const file = slideshowFile(data, id, opts.known);
+        if (!file) { skipped++; continue; }
+        const people = peopleOfFile(data, file).filter(p => opts.livingIds.has(p));
+        people.forEach(p => living.add(p));
+        items.push({ id, ...(people.length ? { living: true } : {}) });
     }
-    return { items, skipped };
+    return { items, skipped, living: living.size, byDate };
 }
 
 /** The items of a source in the show's order, with what was left out counted. */
 export function buildItems(data: StromData, source: SlideshowSource, opts: BuildItemsOptions): SlideshowItems {
     if (source.kind !== 'persons') {
-        const built = source.kind === 'houses' ? houseItems(data, source, opts) : photoItems(data, source, opts);
-        return { kind: source.kind, ...built, living: 0 };
+        return source.kind === 'photos' ? { kind: 'photos', ...photoItems(data, source, opts) }
+            : { kind: 'houses', ...houseItems(data, source, opts), living: 0 };
     }
     const { items, skipped } = personItems(data, source, opts);
     const living = items.reduce((n, item) => n + (item.living ? 1 : 0), 0);
