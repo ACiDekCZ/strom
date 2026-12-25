@@ -1,3 +1,4 @@
+import { collectHouses } from '../houses.js';
 import { describe, expect, it } from 'vitest';
 import { buildItems, type BuildItemsOptions, type SlideshowSource } from '../slideshow-items.js';
 import { buildLineages, rodOf } from '../lineage.js';
@@ -130,6 +131,18 @@ describe('slideshow items: photos and houses', () => {
         const o = opts(data);
         const all = buildItems(data, { kind: 'houses', scope: 'given', ids: ['nope'], title: 'x' }, o);
         expect(all).toEqual({ kind: 'houses', items: [], skipped: 1, living: 0 });
+    });
+
+    it('the living with a record in a house are counted once each', () => {
+        const data = family();
+        const [id, other] = ['s', 'gf'] as PersonId[];
+        for (const p of [id, other]) data.persons[p].birthAddress = '16';
+        for (const p of [id, other]) data.persons[p].birthPlace = 'Hollowmere';
+        data.persons[id].deathAddress = undefined;
+        const o = { ...opts(data), livingIds: new Set([id]) };
+        const ids = collectHouses(data).map(h => h.id as string);
+        expect(ids.length).toBeGreaterThan(0);
+        expect(buildItems(data, { kind: 'houses', scope: 'given', ids, title: 'x' }, o)).toMatchObject({ living: 1, skipped: 0 });
     });
 });
 

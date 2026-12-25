@@ -12,6 +12,7 @@
  */
 
 import { DataManager } from '../data.js';
+import { slideshowIcon } from './slideshow-icon.js';
 import { strings, getCurrentLanguage, joinAnd } from '../strings.js';
 import type { HouseId, Person, PersonId, PortraitCrop, ResearchLine, StromData } from '../types.js';
 import {
@@ -197,6 +198,8 @@ interface HousesWindowState {
     observer: IntersectionObserver | null;
     /** A house of the list (after its filter) has a portrait (spec 145 T14 §7): every row has the column of pictures. */
     pics: boolean;
+    /** The houses listed now, in the window's order (the view, the search, the chips). */
+    listed: TreeHouse[];
     /** The view "Show" (spec 145 T31 §1). */
     view: HousesView;
     /** The home person of "Ancestors' houses" (the person in the tree's centre, or the one the opener gave). */
@@ -227,7 +230,7 @@ function freshState(parent: string | null): HousesWindowState {
         filter: { query: '', onlyHistory: false }, sort: 'number', parent,
         houses: [], byId: new Map(), texts: new Map(),
         open: new Set(), allRecords: new Set(), closedTowns: new Set(), moreOpen: new Set(), shown: new Map(),
-        observer: null, pics: false,
+        observer: null, pics: false, listed: [],
         view: { kind: 'ancestors' }, homeId: null, mainId: null, homeGiven: false, viewSet: null, viewCount: 0, lines: [], scopeNote: null,
     };
 }
@@ -385,6 +388,7 @@ export const housesMethods = uiModule({
                 ${([['number', s.sortNumber], ['oldest', s.sortOldest], ['people', s.sortPeople], ['researched', s.sortResearched]] as const)
                     .map(([v, label]) => `<option value="${v}"${v === 'researched' ? ' hidden disabled' : ''}>${this.escapeHtml(label)}</option>`).join('')}
             </select>
+            <button type="button" class="secondary houses-show" id="houses-show" aria-label="${this.escapeHtml(strings.slideshow.play)}">${slideshowIcon()}<span>${this.escapeHtml(strings.slideshow.play)}</span></button>
             <span class="houses-count" id="houses-count"></span>
             <button type="button" class="house-more-btn houses-bar-more" id="houses-bar-more" aria-haspopup="menu" aria-label="${this.escapeHtml(s.many.barMore)}" hidden>⋯</button>`;
         modal.insertBefore(bar, modal.querySelector(':scope > .modal-content'));
@@ -537,6 +541,9 @@ export const housesMethods = uiModule({
             state.shown.clear();
             this.renderHousesList();
         };
+        // The slideshow of the houses shown (spec 056 §2).
+        const show = overlay.querySelector('#houses-show') as HTMLButtonElement;
+        show.onclick = () => this.showHousesSlideshow(state?.listed ?? [], { title: strings.slideshow.shownHouses, from: 'houses', returnFocus: show });
         // The bar's ⋯ (spec 145 T31 §2.2): the actions over every house of the view.
         const barMore = overlay.querySelector('#houses-bar-more') as HTMLButtonElement | null;
         if (barMore) barMore.onclick = () => this.openHousesBarMenu(barMore);
@@ -735,6 +742,12 @@ export const housesMethods = uiModule({
         if (totals) {
             totals.innerHTML = this.escapeHtml(s.count(result.shown, result.towns))
                 + (view.kind !== 'all' && result.totalTree > result.shown ? ` <span class="houses-count-all">${this.escapeHtml(V.countOf(result.totalTree))}</span>` : '');
+        }
+        state.listed = result.groups.flatMap(g => [...g.houses, ...g.more]);
+        const showBtn = document.getElementById('houses-show');
+        if (showBtn) {
+            showBtn.setAttribute('aria-disabled', String(!state.listed.length));
+            showBtn.title = state.listed.length ? strings.slideshow.play : strings.slideshow.noHouse;
         }
         // Opened outside the view (spec 145 T31 §1.5): which view it is not in, and back to it.
         const note = document.getElementById('houses-scope-note');

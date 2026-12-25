@@ -50,7 +50,7 @@ import {
 import type { PersonListAlertPreset } from '../types.js';
 import { isItemList, listKindOf, type ItemList, type ItemListKind } from '../list-kinds.js';
 import { ITEM_SORTS, itemListAlert, itemListSort } from '../item-lists.js';
-import { itemAlertOn, itemListDetailHtml, itemListMeta, itemRows, listNoPicture, openListInMaterials, resetItemRows, type ItemRow } from './item-lists-ui.js';
+import { itemAlertOn, itemListDetailHtml, itemListMeta, itemRows, listNothingToShow, openListInMaterials, resetItemRows, type ItemRow } from './item-lists-ui.js';
 import { sayItemListRefused } from './item-list-add.js';
 import { MATERIALS_EVENT, primeMaterials } from '../materials.js';
 
@@ -875,9 +875,9 @@ export const personListsMethods = uiModule({
         const t = strings.lists;
         // Houses and files (spec 191 §5): their items have no Table scope, map, rule or checklist.
         if (isItemList(list)) {
-            const why = list.kind === 'media' ? listNoPicture(itemRows(this, list)) : null;
+            const why = listNothingToShow(list.kind, itemRows(this, list));
             return [
-                ...(list.kind === 'media' ? [{ id: 'play', label: strings.slideshow.play, ...(why ? { disabled: true, why } : {}), run: () => this.playPersonList(list.id) }] : []),
+                { id: 'play', label: strings.slideshow.play, ...(why ? { disabled: true, why } : {}), run: () => this.playPersonList(list.id) },
                 { id: 'rename', label: t.menu.rename, run: () => this.startPersonListRename(list.id) },
                 { id: 'dup', label: t.menu.dup, run: () => this.duplicatePersonListUi(list.id) },
                 { id: 'delete', label: t.menu.delete, danger: true, run: () => this.deletePersonListUi(list.id) },
@@ -906,7 +906,9 @@ export const personListsMethods = uiModule({
     /** The slideshow's dialog over the window of lists; the focus comes back to Slideshow (or ⋯ where it is not). */
     playPersonList(listId: string): void {
         const back = document.querySelector<HTMLElement>('#person-lists-modal [data-key="play"]') ?? document.querySelector<HTMLElement>('#person-lists-modal [data-key="menu-detail"]');
-        if (DataManager.getItemList(listId)) { void this.showPhotosSlideshow({ kind: 'photos', scope: 'list', listId }, 'list', back); return; }
+        const items = DataManager.getItemList(listId);
+        if (items?.kind === 'houses') { this.showSlideshowDialog({ source: { kind: 'houses', scope: 'list', listId }, from: 'list', returnFocus: back }); return; }
+        if (items) { void this.showPhotosSlideshow({ kind: 'photos', scope: 'list', listId }, 'list', back); return; }
         this.showSlideshowDialog({ source: { kind: 'persons', scope: 'list', listId }, from: 'list', returnFocus: back });
     },
 

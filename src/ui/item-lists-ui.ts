@@ -171,6 +171,10 @@ export interface ItemDetailState {
 export const listNoPicture = (rows: readonly ItemRow[]): string | null =>
     (hasPicture(rows.flatMap(r => (r.item ? [r.item] : []))) ? null : strings.slideshow.listNoImage);
 
+/** The same for a list of either kind. */
+export const listNothingToShow = (kind: ItemList['kind'], rows: readonly ItemRow[]): string | null =>
+    (kind === 'media' ? listNoPicture(rows) : rows.some(r => !r.gone) ? null : strings.slideshow.listNoHouse);
+
 /** The chosen list of houses or files. */
 export function itemListDetailHtml(list: ItemList, rows: ItemRow[], st: ItemDetailState): string {
     const t = strings.lists;
@@ -181,9 +185,10 @@ export function itemListDetailHtml(list: ItemList, rows: ItemRow[], st: ItemDeta
     const inMaterials = kind === 'media' && openListInMaterials.run
         ? `<button type="button" class="secondary" data-act="in-materials" data-key="in-materials"${rows.length ? '' : ' aria-disabled="true"'}>${esc(it.openInMaterials)}</button>` : '';
     // The slideshow of the list's photos (spec 191 §2): the first action.
-    const why = kind === 'media' ? listNoPicture(rows) : null;
-    const show = kind === 'media'
-        ? `<button type="button" class="primary pl-show" data-act="play" data-key="play"${why ? ` aria-disabled="true" title="${esc(why)}" aria-describedby="pl-play-why"` : ''}>${slideshowIcon()}<span>${esc(strings.slideshow.play)}</span></button>`
+    // The houses' one is an ordinary button, as people have it (spec 056 §2).
+    const why = listNothingToShow(kind, rows);
+    const show = kind === 'media' || !narrow
+        ? `<button type="button" class="${kind === 'media' ? 'primary' : 'secondary'} pl-show" data-act="play" data-key="play"${why ? ` aria-disabled="true" title="${esc(why)}" aria-describedby="pl-play-why"` : ''}>${slideshowIcon()}<span>${esc(strings.slideshow.play)}</span></button>`
             + (why ? `<span class="pl-play-why" id="pl-play-why">${esc(why)}</span>` : '')
         : '';
     const acts = more || inMaterials || show ? `<div class="pl-acts">${show}${inMaterials}${more}</div>` : '';

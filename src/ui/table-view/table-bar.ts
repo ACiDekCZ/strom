@@ -10,6 +10,7 @@
  * Marks button (§7, hidden until it has its bubble).
  */
 
+import { slideshowIcon } from '../slideshow-icon.js';
 import { strings } from '../../strings.js';
 import { busySpinHtml } from '../busy.js';
 import { columnById, columnLabel, columnOffered, type SortSpec } from './table-columns.js';
@@ -275,6 +276,7 @@ export function createStatus(): HTMLElement {
     el.innerHTML = '<span class="tv-status-sel" hidden><b class="tv-status-sel-n" aria-live="polite"></b>'
         + `<button type="button" class="tv-status-link" data-sel="fill">${esc(strings.table.fillSelected)}</button>`
         + `<button type="button" class="tv-status-link" data-sel="list" aria-haspopup="menu" hidden>${esc(strings.lists.items.toList)}</button>`
+        + `<button type="button" class="tv-status-link tv-status-show" data-sel="show" hidden>${slideshowIcon()}<span>${esc(strings.slideshow.play)}</span></button>`
         + `<button type="button" class="tv-status-link" data-sel="clear">${esc(strings.table.clearSelection)}</button></span>`
         + '<span class="tv-status-count" aria-live="polite"></span>'
         + '<span class="tv-status-sort"></span>'
@@ -311,9 +313,9 @@ export function updateStatus(
  * The rows selected together in the status line (spec 178 §16): their
  * number, "Fill in for the selected…" (`fill`: offered here) and "Clear
  * selection"; the houses' "Add to list…" in the fill's place (`list`, spec
- * 191 §4); hidden under two rows.
+ * 191 §4) and their Slideshow (`show`); hidden under two rows.
  */
-export function updateSelectionStatus(el: HTMLElement, n: number, fill: boolean, list = false): void {
+export function updateSelectionStatus(el: HTMLElement, n: number, fill: boolean, list = false, show = false): void {
     const sel = el.querySelector<HTMLElement>('.tv-status-sel')!;
     sel.hidden = n < 2;
     el.classList.toggle('has-sel', n >= 2);
@@ -321,6 +323,7 @@ export function updateSelectionStatus(el: HTMLElement, n: number, fill: boolean,
     sel.querySelector('.tv-status-sel-n')!.textContent = strings.table.selectedN(n);
     sel.querySelector<HTMLElement>('[data-sel="fill"]')!.hidden = !fill;
     sel.querySelector<HTMLElement>('[data-sel="list"]')!.hidden = !list;
+    sel.querySelector<HTMLElement>('[data-sel="show"]')!.hidden = !show;
 }
 
 /**

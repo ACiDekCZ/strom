@@ -146,7 +146,7 @@ function personItems(data: StromData, source: SlideshowSource & { kind: 'persons
     }
 }
 
-function houseItems(data: StromData, source: SlideshowSource & { kind: 'houses' | 'photos' }, opts: BuildItemsOptions): { items: SlideshowItem[]; skipped: number } {
+function houseItems(data: StromData, source: SlideshowSource & { kind: 'houses' | 'photos' }, opts: BuildItemsOptions): Omit<SlideshowItems, 'kind'> {
     const houses = opts.houses ?? collectHouses(data);
     const ids = new Set<HouseId>();
     let skipped = 0;
@@ -155,10 +155,13 @@ function houseItems(data: StromData, source: SlideshowSource & { kind: 'houses' 
         for (const id of source.ids) if (known.has(id)) ids.add(id); else skipped++;
     } else {
         const list = data.personLists?.find(l => l.id === source.listId);
-        if (!list || !isItemList(list) || list.kind !== 'houses') return { items: [], skipped: 0 };
+        if (!list || !isItemList(list) || list.kind !== 'houses') return { items: [], skipped: 0, living: 0 };
         for (const row of shownHouses(data, list, [], houses)) if (row.house) ids.add(row.house.id); else skipped++;
     }
-    return { items: [...ids].map(id => ({ id })), skipped };
+    // Who of the living has a record in them: the choice about the living says how they are told.
+    const living = new Set<PersonId>();
+    for (const h of houses) if (ids.has(h.id)) for (const f of h.facts) if (opts.livingIds.has(f.personId)) living.add(f.personId);
+    return { items: [...ids].map(id => ({ id })), skipped, living: living.size };
 }
 
 /** A file of the show with what the research knows of it; null for one taken out of the tree or without a picture. */
@@ -208,7 +211,7 @@ function photoItems(data: StromData, source: SlideshowSource & { kind: 'houses' 
 export function buildItems(data: StromData, source: SlideshowSource, opts: BuildItemsOptions): SlideshowItems {
     if (source.kind !== 'persons') {
         return source.kind === 'photos' ? { kind: 'photos', ...photoItems(data, source, opts) }
-            : { kind: 'houses', ...houseItems(data, source, opts), living: 0 };
+            : { kind: 'houses', ...houseItems(data, source, opts) };
     }
     const { items, skipped } = personItems(data, source, opts);
     const living = items.reduce((n, item) => n + (item.living ? 1 : 0), 0);

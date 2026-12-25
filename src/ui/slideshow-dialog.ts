@@ -17,6 +17,7 @@ import { rodIndex } from './rod-view.js';
 import { shownName } from '../person-name.js';
 import { listDisplayName } from '../person-lists.js';
 import { isPeopleList } from '../list-kinds.js';
+import type { HouseResearch } from '../house-bridge.js';
 import { collectHouses } from '../houses.js';
 import { buildItems, type SlideshowItems, type SlideshowKind, type SlideshowLiving, type SlideshowSource } from '../slideshow-items.js';
 import { availableDetails, stopContext, stopOf, type SlideshowDetail, type StopContext } from '../slideshow-stop.js';
@@ -106,12 +107,13 @@ const canStart = (st: SlideshowDialogState): boolean => st.built.items.length > 
 function reasonText(st: SlideshowDialogState): string {
     if (canStart(st)) return '';
     const s = strings.slideshow;
+    if (st.kind === 'houses') return st.source.scope === 'list' ? s.listNoHouse : s.noHouse;
     if (st.kind === 'photos') return st.source.scope === 'list' ? s.listNoImage : s.noImage;
     return st.built.living > 0 && st.prefs.living === 'omit' ? s.allLiving : st.source.scope === 'list' ? s.emptyList : '';
 }
 
-/** The choice about the living has something to change: living people go through the show, or are named on its photos. */
-const asksOfLiving = (st: SlideshowDialogState): boolean => st.kind !== 'houses' && st.built.living > 0;
+/** The choice about the living has something to change: living people go through the show, or are named on its photos and at its houses. */
+const asksOfLiving = (st: SlideshowDialogState): boolean => st.built.living > 0;
 
 /** "48 people · 6 living · about 6 minutes", the numbers in bold. */
 export function slideshowDialogSummary(st: SlideshowDialogState): string {
@@ -219,10 +221,10 @@ export const slideshowDialogMethods = uiModule({
 
     /** The lists of the kind, in the order of the Lists window, with their people (proposed ones never count). */
     slideshowLists(kind: SlideshowKind): { id: string; name: string; count: number }[] {
-        if (!shared || kind === 'houses') return [];
+        if (!shared) return [];
         const { livingIds, files } = shared;
         const collator = new Intl.Collator(getCurrentLanguage(), { sensitivity: 'base', numeric: true });
-        const lists = kind === 'photos' ? DataManager.getItemLists('media').map(l => ({ id: l.id, name: l.name }))
+        const lists = kind !== 'persons' ? DataManager.getItemLists(kind === 'photos' ? 'media' : 'houses').map(l => ({ id: l.id, name: l.name }))
             : DataManager.getPersonLists().filter(isPeopleList).map(l => ({ id: l.id, name: listDisplayName(l) }));
         return lists
             .map(l => ({ ...l, count: slideshowItemsOf({ kind, scope: 'list', listId: l.id }, 'full', livingIds, () => [], files).items.length }))
@@ -292,10 +294,13 @@ export const slideshowDialogMethods = uiModule({
         const { items } = st.built;
         const count = (): void => {
             const ctx: StopContext = { ...sh.ctx, living: st.prefs.living, details: new Set(st.prefs.details) };
-            const stops = items.map(i => stopOf(ctx, st.kind, i));
+            // What the research says of a house: only what was read already.
+            const byId = st.kind === 'houses' ? new Map(ctx.houses().map(h => [h.id as string, h])) : null;
+            const research = (id: string): HouseResearch | null => { const h = byId?.get(id); return h ? this.housePageResearch(h, false) : null; };
+            const stops = items.map(i => stopOf(ctx, st.kind, i, research(i.id)));
             const cards = st.kind === 'photos' ? yearCardsBefore(stops, !!st.built.byDate).size : 0;
             // Cards with a year stand only between photos that go by date.
-            const known = sh.counted.get(key) ?? availableDetails(ctx, st.kind, items)
+            const known = sh.counted.get(key) ?? availableDetails(ctx, st.kind, items, research)
                 .filter(d => !NOT_DRAWN.includes(d.key) && (d.key !== 'yearCards' || !!st.built.byDate));
             sh.counted.set(key, known);
             st.details = known;

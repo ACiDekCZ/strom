@@ -51,10 +51,6 @@ describe('a stop of a person', () => {
         expect(view.html).not.toContain('extra');
     });
 
-    it('has nothing yet for a house', () => {
-        expect(stopView({ kind: 'house' } as never, { lang: 'en', portrait: 'none' })).toBeNull();
-    });
-
     it('writes the years without a dash where one is missing', () => {
         expect(lifeYears({ year: '1868' }, { year: '1940' })).toBe('1868 – 1940');
         expect(lifeYears({ year: '1868' })).toBe('* 1868');
@@ -66,6 +62,52 @@ describe('a stop of a person', () => {
         expect(portraitHtml(undefined, 'ready')).toBe('');
         expect(portraitHtml('data:image/png;base64,AA', 'none')).toBe('');
         expect(portraitHtml(undefined, 'loading')).toContain('sst-dots');
+    });
+});
+
+describe('a stop of a house', () => {
+    const house = (o: object = {}): SlideshowStop =>
+        ({ kind: 'house', id: 'h1', number: 'No. 16', town: 'Hollowmere', olderNumbers: [], families: [], moreFamilies: 0, ...o }) as unknown as SlideshowStop;
+    const view = (o: object = {}) => stopView(house(o), { lang: 'en', portrait: 'none' })!;
+
+    it('writes only the lines there is something for', () => {
+        const bare = view();
+        expect(bare.html).toContain('No. 16');
+        expect(bare.html).toContain('Hollowmere');
+        expect(bare.html).toContain('has-no-map');
+        expect(bare.html).not.toMatch(/sst-(house-title|house-old|families|family-years|axis|story|born-here|extra|house-credit)/);
+        expect(bare.extra).toBe(false);
+        expect(view({ location: { lat: 1, lng: 2, exact: true } }).html).not.toContain('has-no-map');
+    });
+
+    it('the families have their years on one axis; one record is a point, one without a year has no mark', () => {
+        const out = view({ families: [{ surname: 'Fennick', from: 1784, to: 1861 }, { surname: 'Thornby', from: 1861, to: 1861 }, { surname: 'Quill' }], moreFamilies: 2 }).html;
+        expect(out.match(/class="sst-family"/g)).toHaveLength(3);
+        expect(out.match(/class="sst-axis"/g)).toHaveLength(2);
+        expect(out).toContain('<span>1784</span><span>1861</span>');
+        expect(out).toContain('sst-more-families');
+        // One year alone makes no axis.
+        expect(view({ families: [{ surname: 'Quill', from: 1800, to: 1800 }] }).html).not.toContain('sst-axis');
+    });
+
+    it('without families the years of the records stand; the story goes before the births', () => {
+        expect(view({ period: { from: 1784, to: 1861 } }).html).toContain('1784');
+        const told = view({ story: 'A mill by the brook.', bornHere: ['Yselda'] }).html;
+        expect(told).toContain('sst-story');
+        expect(told).not.toContain('sst-born-here');
+        expect(view({ bornHere: ['Yselda', 'Orrin'] }).html).toContain('sst-born-here');
+    });
+
+    it('the picture comes later with its credit, and everything of the tree is escaped', () => {
+        const bad = '<img src=x onerror=1>';
+        const out = view({
+            number: bad, houseName: bad, town: bad, olderNumbers: [bad], story: bad, families: [{ surname: bad, from: 1, to: 2 }],
+            picture: { src: 'data:image/png;base64,AA', credit: bad },
+        });
+        expect(out.extra).toBe(true);
+        expect(out.html).toContain('sst-house-credit');
+        expect(out.html).not.toContain('<img src=x');
+        expect(view({ bornHere: [bad] }).html).not.toContain('<img src=x');
     });
 });
 

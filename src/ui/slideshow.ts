@@ -25,10 +25,11 @@ import { imgStateOf } from './image-slot.js';
 import { personPhotoKey } from './person-photo-model.js';
 import { livingPersonIds } from '../privacy.js';
 import { listDisplayName } from '../person-lists.js';
-import { stopContext, stopOf, type PhotoStop, type SlideshowStop, type StopContext } from '../slideshow-stop.js';
+import { stopContext, stopOf, type HouseStop, type PhotoStop, type SlideshowStop, type StopContext } from '../slideshow-stop.js';
 import { extraAt, photoTimes, SLIDESHOW_TEMPO, stopHold } from '../slideshow-tempo.js';
 import { NAMES_AT_ONCE, nameGroups, yearCardsBefore, type FrameBox } from '../slideshow-photo.js';
 import type { SlideshowFiles, SlideshowItem, SlideshowSource } from '../slideshow-items.js';
+import type { HouseSpot } from '../slideshow-map.js';
 import { rodIndex } from './rod-view.js';
 import { defaultSlideshowPrefs, readSlideshowPrefs, type SlideshowPrefs } from './slideshow-prefs.js';
 import { focusSlideshowOrigin, slideshowHomeId, slideshowItemsOf, slideshowTreeId } from './slideshow-dialog.js';
@@ -36,6 +37,7 @@ import { PREVIEW_PX } from '../image-ref.js';
 import { imageUrl } from '../image-src.js';
 import { endView, introView, loadingView, progressHtml, shownYears, SlideshowStage, stopView, yearView, type StagePortrait, type StopView } from './slideshow-stage.js';
 import { SlideshowPictures, type ArchivePictureReader } from './slideshow-pictures.js';
+import { SlideshowMap } from './slideshow-map.js';
 import { sharpPortrait } from './slideshow-portrait.js';
 import { holdScreen, releaseScreen } from './slideshow-wake.js';
 
@@ -87,6 +89,9 @@ let ownFullscreen = false;
 /** The press being made: where it began and whether the controls were there to be pressed. */
 let press: { x: number; y: number; touch: boolean; controls: boolean; dragged: boolean } | null = null;
 let wired = false;
+/** The map under a show of houses, and how long it flies to the current one (ms). */
+let map: SlideshowMap | null = null;
+let flight = 0;
 
 /** A drag this long and mostly sideways moves the show. */
 const DRAG_PX = 48;
@@ -97,6 +102,9 @@ const PORTRAIT_GIVE_UP_MS = 10000;
 const SHARP_U = 56;
 /** A detail's picture in `--u`: over a preview's pixels it is read in full. */
 const EXTRA_U = 17;
+
+/** The place of a house for the map; null = not even its town's is known. */
+const spotOf = (stop: HouseStop): HouseSpot | null => (stop.location ? { ...stop.location, town: stop.town } : null);
 
 const overlay = (): HTMLElement | null => document.getElementById('slideshow-overlay');
 const inOverlay = (sel: string): HTMLElement | null => document.querySelector<HTMLElement>(`#slideshow-overlay ${sel}`);
@@ -170,8 +178,9 @@ export const slideshowMethods = uiModule({
         // cards already exist, so nothing is switched (slideshowReturnView null).
         this.slideshowReturnView = null;
         const startView = TreeRenderer.getViewMode();
-        const photos = run?.source.kind === 'photos';
-        if (!photos && STANDALONE_VIEWS.includes(startView)) {
+        const photos = run?.source.kind === 'photos', houses = run?.source.kind === 'houses';
+        // Photos and houses have a ground of their own: the tree is not seen.
+        if (!photos && !houses && STANDALONE_VIEWS.includes(startView)) {
             this.slideshowReturnView = startView;
             TreeRenderer.presetViewMode('family');
             // The show reads positions/cards from the render — wait for it.
@@ -205,11 +214,15 @@ export const slideshowMethods = uiModule({
             ? yearCardsBefore(show.items.map(i => this.slideshowStopOf(i)), show.byDate ?? (show.source.scope === 'given' && !!show.source.byDate)) : new Map();
         pictures = photos ? new SlideshowPictures(p => this.onSlideshowPicture(p.id), show.archive) : null;
         document.body.classList.toggle('slideshow-photos', photos);
+        document.body.classList.toggle('slideshow-houses', houses);
         document.body.classList.add('slideshow-mode');
         document.body.classList.remove('slideshow-paused');
         document.body.classList.toggle('slideshow-click', byClick);
         this.wireSlideshow();
         stage = new SlideshowStage(inOverlay('.sst-stage')!, reducedMotion);
+        map?.remove();
+        map = houses ? new SlideshowMap(overlay()!) : null;
+        flight = 0;
         const title = this.slideshowTitle(show.source);
         document.getElementById('sst-name')!.textContent = title;
         inOverlay('.sst-show-name')!.textContent = title;
@@ -235,7 +248,7 @@ export const slideshowMethods = uiModule({
         this.clearSlideshowTimer();
         this.hideSlideshowControls();
         releaseScreen();
-        document.body.classList.remove('slideshow-mode', 'slideshow-click', 'slideshow-paused', 'slideshow-photos');
+        document.body.classList.remove('slideshow-mode', 'slideshow-click', 'slideshow-paused', 'slideshow-photos', 'slideshow-houses');
         delete document.body.dataset.slideshow;
         this.highlightSlideshowCard(null);
         if (document.fullscreenElement && !this.slideshowKeepsFullscreen) void document.exitFullscreen?.().catch(() => { /* ignore */ });
@@ -243,6 +256,8 @@ export const slideshowMethods = uiModule({
         ownFullscreen = false;
         stage?.clear();
         stage = null;
+        map?.remove();
+        map = null;
         ahead = [];
         pictures = null;
         onStage = null;
@@ -295,7 +310,9 @@ export const slideshowMethods = uiModule({
                 livingIds: livingPersonIds(data), homeId: slideshowHomeId(data), files: run.files,
             });
         }
-        return stopOf(stops, run.source.kind, item);
+        if (run.source.kind !== 'houses') return stopOf(stops, run.source.kind, item);
+        const house = stops.houses().find(h => h.id === item.id);
+        return house ? stopOf(stops, 'houses', item, this.housePageResearch(house, false)) : null;
     },
 
     /** Show the current stop (or the opening slide, or the end) and schedule the next one. `said` = also to a screen reader. */
@@ -306,16 +323,19 @@ export const slideshowMethods = uiModule({
         portraitTimers.forEach(clearTimeout);
         portraitTimers = [];
         const at = this.slideshowIndex;
-        const photos = run.source.kind === 'photos';
+        const photos = run.source.kind === 'photos', persons = run.source.kind === 'persons';
+        flight = 0;
         awaited = false;
         let view: StopView | null;
         let inAfter: number = SLIDESHOW_TEMPO.fadeOutMs;
         let picture: { img: HTMLImageElement; stop: PhotoStop } | null = null;
         if (at < 0) {
-            view = this.slideshowIntroView();
+            const all = run.items.map(i => this.slideshowStopOf(i)).filter((x): x is SlideshowStop => !!x);
+            view = introView(this.slideshowTitle(run.source), strings.slideshow[run.source.kind](run.items.length), shownYears(all));
+            map?.showAll(all.flatMap(x => (x.kind === 'house' && spotOf(x)) || []));
             this.highlightSlideshowCard(null);
             // The whole tree from afar behind the title.
-            if (!photos) ZoomPan.fitToScreen();
+            if (persons) ZoomPan.fitToScreen();
         } else if (card !== null) {
             view = yearView(card);
         } else if (at >= run.items.length) {
@@ -334,6 +354,10 @@ export const slideshowMethods = uiModule({
                 picture = { img: taken.img, stop };
             }
             if (stop?.kind === 'person') inAfter = this.travelToPerson(stop.personId);
+            if (stop?.kind === 'house') {
+                flight = map!.flyTo(spotOf(stop), reducedMotion() || stage.hurried);
+                inAfter = Math.max(inAfter, flight);
+            }
             if (portrait === 'loading') this.awaitSlideshowPortrait(item.id);
         }
         document.body.dataset.slideshow = view.kind;
@@ -371,8 +395,9 @@ export const slideshowMethods = uiModule({
         else if (this.slideshowIndex >= 0) {
             const stop = this.slideshowStopOf(run.items[this.slideshowIndex]);
             if (stop) {
-                hold = stopHold(stop, run.prefs.pace);
-                const detailAt = extraAt(stop, run.prefs.pace);
+                hold = stopHold(stop, run.prefs.pace, flight);
+                map?.quietFrom(performance.now() + hold - SLIDESHOW_TEMPO.quietTailMs);
+                const detailAt = extraAt(stop, run.prefs.pace, flight);
                 if (detailAt !== null) extraTimer = window.setTimeout(() => stage?.showExtra(), detailAt);
             }
         }
@@ -394,12 +419,6 @@ export const slideshowMethods = uiModule({
         document.querySelectorAll('.person-card.slideshow-current')
             .forEach(c => c.classList.remove('slideshow-current'));
         if (personId) document.querySelector(`.person-card[data-id="${CSS.escape(personId)}"]`)?.classList.add('slideshow-current');
-    },
-
-    slideshowIntroView(): StopView {
-        const run = this.slideshowRun!;
-        const all = run.items.map(i => this.slideshowStopOf(i)).filter((x): x is SlideshowStop => !!x);
-        return introView(this.slideshowTitle(run.source), strings.slideshow[run.source.kind](run.items.length), shownYears(all));
     },
 
     /** The end stands until somebody chooses: again from the start, or close. */
@@ -467,14 +486,14 @@ export const slideshowMethods = uiModule({
             const kept = item && ahead.find(a => a.id === item.id);
             if (!item || kept) return kept ?? null;
             const stop = this.slideshowStopOf(item);
-            if (stop?.kind !== 'person') return null;
-            const values = [stop.portrait?.src, ...(stop.extra?.kind === 'morePhotos' ? stop.extra.photos.map(p => p.src) : [])];
+            if (!stop || stop.kind === 'photo') return null;
+            const values = stop.kind === 'house' ? [stop.picture?.src] : [stop.portrait?.src, ...(stop.extra?.kind === 'morePhotos' ? stop.extra.photos.map(p => p.src) : [])];
             const pictures = values.filter((v): v is string => !!v).map(v => {
                 const img = new Image();
                 void imageUrl(v).then(url => { if (!url) return undefined; img.src = url; return img.decode(); }).catch(() => { /* its place says so */ });
                 return img;
             });
-            const sharp = stop.portrait?.sharp
+            const sharp = stop.kind === 'person' && stop.portrait?.sharp
                 ? sharpPortrait(DataManager.getData(), stop.personId, Math.round(SHARP_U * unit() * devicePixelRatio)) : Promise.resolve(null);
             return { id: item.id, pictures, sharp };
         };
@@ -700,10 +719,11 @@ export const slideshowMethods = uiModule({
         const refit = (): void => {
             if (!this.slideshowActive) return;
             stage?.fit();
+            map?.resize();
             const at = this.slideshowIndex, item = this.slideshowRun?.items[at];
-            if (this.slideshowRun?.source.kind === 'photos') return;
+            if (this.slideshowRun?.source.kind !== 'persons') return;
             if (at < 0) ZoomPan.fitToScreen();
-            else if (item && this.slideshowRun?.source.kind === 'persons') ZoomPan.glideToPerson(item.id as PersonId, treeScale(), 0);
+            else if (item) ZoomPan.glideToPerson(item.id as PersonId, treeScale(), 0);
         };
         window.addEventListener('resize', () => requestAnimationFrame(refit));
         document.addEventListener('fullscreenchange', () => {

@@ -211,6 +211,7 @@ import { anniversariesUiMethods } from './anniversaries-ui.js';
 import { slideshowMethods, type SlideshowRun } from './slideshow.js';
 import { slideshowDialogMethods } from './slideshow-dialog.js';
 import { slideshowFilesMethods } from './slideshow-files.js';
+import { slideshowHousesMethods } from './slideshow-houses.js';
 import { mapMethods, MapScope } from './map-ui.js';
 import type { ViewScope } from '../view-scope.js';
 import { mapPathMethods } from './map-path-ui.js';
@@ -1428,8 +1429,10 @@ export interface UIClass extends SlideshowDialogMethods {}
 Object.assign(UIClass.prototype, slideshowDialogMethods);
 
 type SlideshowFilesMethods = typeof slideshowFilesMethods;
-export interface UIClass extends SlideshowFilesMethods {}
+type SlideshowHousesMethods = typeof slideshowHousesMethods;
+export interface UIClass extends SlideshowFilesMethods, SlideshowHousesMethods {}
 Object.assign(UIClass.prototype, slideshowFilesMethods);
+Object.assign(UIClass.prototype, slideshowHousesMethods);
 
 type MapMethods = typeof mapMethods;
 export interface UIClass extends MapMethods {}

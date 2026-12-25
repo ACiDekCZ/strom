@@ -114,15 +114,15 @@ test.describe('Lists of houses and files: a computer', () => {
         await expect(d.locator('.pl-name')).toHaveText('To visit');
 
         await d.locator('[data-act="menu-detail"]').click();
-        await expect(d.locator('.pl-menu .pl-menu-label')).toHaveText(['Rename', 'Duplicate', 'Delete']);
-        await d.locator('.pl-menu [data-act="menu-run"]').nth(1).click();
+        await expect(d.locator('.pl-menu .pl-menu-label')).toHaveText(['Slideshow', 'Rename', 'Duplicate', 'Delete']);
+        await d.locator('.pl-menu [data-act="menu-run"]').filter({ hasText: 'Duplicate' }).click();
         await expect(names(page)).toHaveCount(5);
         await undo(page);
         await expect(names(page)).toHaveCount(4);
 
         await choose(page, 'To visit');
         await d.locator('[data-act="menu-detail"]').click();
-        await d.locator('.pl-menu [data-act="menu-run"]').nth(2).click();
+        await d.locator('.pl-menu [data-act="menu-run"]').filter({ hasText: 'Delete' }).click();
         await expect(names(page)).toHaveCount(3);
         await undo(page);
         await expect(names(page)).toHaveCount(4);

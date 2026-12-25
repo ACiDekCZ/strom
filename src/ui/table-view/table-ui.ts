@@ -64,6 +64,7 @@ import { housesAsk } from '../house-list-ui.js';
 import { openHouseAlertPanel } from '../house-alert-ui.js';
 import { houseLookLamp } from '../../house-bridge.js';
 import { houseStateText } from '../house-state-ui.js';
+import { slideshowIcon } from '../slideshow-icon.js';
 import { createBar, createStatus, createWindowButton, fitBarRow, updateAgentNote, updateBar, updateNav, updateResearchStatus, updateScope, updateSelectionStatus, updateStatus } from './table-bar.js';
 import { JumpHistory, jumpTargetCell, type JumpStep } from './table-jump.js';
 import { PIN_MAX, TablePins, pinRanks, pinSvg } from './table-pins.js';
@@ -1168,6 +1169,7 @@ export const tableMethods = uiModule({
                 const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-sel]');
                 const act = btn?.dataset.sel;
                 if (btn && act === 'list') this.openTableHouseLists(btn, this.tableSelectedHouses());
+                else if (btn && act === 'show') this.showTableHouses(this.tableSelectedHouses(), btn);
                 else if (act === 'fill') this.openTableFill('selected');
                 else if (act === 'clear') this.clearTableSelection();
             });
@@ -1365,7 +1367,7 @@ export const tableMethods = uiModule({
             if (!st.selected || !kept.includes(st.selected)) st.selectedRowKeys = new Set();
             else if (kept.length !== st.selectedRowKeys.size) st.selectedRowKeys = new Set(kept);
         }
-        updateSelectionStatus(mounted.status, st.selectedRowKeys.size, this.tableFillOffered(), type === 'houses' && canListItems());
+        updateSelectionStatus(mounted.status, st.selectedRowKeys.size, this.tableFillOffered(), type === 'houses' && canListItems(), type === 'houses');
         const researchShown = !!research && display.columns.some(c => c.group === 'research');
         updateResearchStatus(mounted.status, !research || !researchShown ? null
             : research.input.live ? { live: true, followed: !!research.input.followed }
@@ -2696,6 +2698,11 @@ export const tableMethods = uiModule({
         return (multi.length ? multi : area).map(k => byKey.get(k)).flatMap(r => (r?.kind === 'house' ? [r.house] : []));
     },
 
+    /** The slideshow of the houses selected together, in the Table's order (spec 056 §2). */
+    showTableHouses(houses: readonly TreeHouse[], returnFocus: HTMLElement): void {
+        this.showHousesSlideshow(houses, { title: strings.slideshow.selectedHouses, from: 'table', returnFocus });
+    },
+
     /** The lists of houses under `anchor` for these houses (spec 191 §4). */
     openTableHouseLists(anchor: HTMLElement, houses: readonly TreeHouse[]): void {
         if (!houses.length || !canListItems()) return;
@@ -3056,6 +3063,11 @@ export const tableMethods = uiModule({
         // Add to list › (spec 084 §4, 4c): the row's people, or those of a range selected across rows.
         const toList = this.tableRowListEntry(line, area, anchor);
         if (toList) entries.push(SEP, toList);
+        const together = line.kind === 'row' && line.row.kind === 'house' ? this.tableSelectedHouses(area) : [];
+        if (together.length > 1 && together.some(h => `h:${h.id}` === rowKey(line.row!))) {
+            if (!toList) entries.push(SEP);
+            entries.push({ id: 'slideshow', label: strings.slideshow.playN(together.length), icon: '', iconHtml: slideshowIcon(), run: () => this.showTableHouses(together, anchor) });
+        }
         // Remove from the list (spec 084 §9d): in the scope of a fixed list.
         const out = this.tableRowRemoveIds(line, area);
         if (out.length) entries.push({ id: 'listRemove', label: strings.lists.remove, icon: '', run: () => this.removeTableRowsFromList(out) });

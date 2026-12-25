@@ -6,8 +6,8 @@
  * A stop is a StopView made by stopView() from the whitelisted stop
  * (src/slideshow-stop.ts). Another kind of stop adds its case there and its
  * own `.sst-<kind>` rules in index.html; the change (`show`), the fitting and
- * the detail that comes later are shared. A stop with a background of its own
- * (a map, a photo) puts it in front of `.sst-region` in its html.
+ * the detail that comes later are shared. The map of the houses is no part of
+ * a slide: it lies under the stage and flies between them (slideshow-map.ts).
  */
 
 import { joinAnd, strings, type Language } from '../strings.js';
@@ -15,7 +15,7 @@ import { escapeHtml } from '../merge/steps/context.js';
 import { previewSource } from '../image-ref.js';
 import { imgSrcAttr } from '../image-src.js';
 import { factSentence } from '../slideshow-sentence.js';
-import type { PersonExtra, PersonStop, PhotoFace, PhotoStop, SlideshowStop, StopFact } from '../slideshow-stop.js';
+import type { HouseStop, PersonExtra, PersonStop, PhotoFace, PhotoStop, SlideshowStop, StopFact } from '../slideshow-stop.js';
 import { SLIDESHOW_TEMPO } from '../slideshow-tempo.js';
 import { givenNamesOnly, pictureSize, placeNames, zoomView, type FrameBox, type Size } from '../slideshow-photo.js';
 
@@ -126,6 +126,43 @@ function photoView(stop: PhotoStop, lang: Language): StopView {
     };
 }
 
+// ==================== HOUSE ====================
+
+/** Who lived in the house: under each family one axis over the years of all of them, its first and last record marked. Nothing between the marks says it lived there all the time. */
+function familiesHtml(stop: HouseStop): string {
+    const s = strings.slideshow;
+    const years = stop.families.flatMap(f => [f.from, f.to]).filter((y): y is number => y !== undefined);
+    const [from, to] = [Math.min(...years), Math.max(...years)];
+    const axis = years.length > 0 && to > from;
+    const at = (year: number): string => (100 * (year - from) / (to - from)).toFixed(1);
+    const rows = stop.families.map(f => {
+        const known = f.from !== undefined && f.to !== undefined ? [f.from, f.to] as const : null;
+        const marks = axis && known ? [...new Set(known.map(at))].map(x => `<i style="left:${x}%"></i>`).join('') : '';
+        return `<div class="sst-family"><div class="sst-family-line">${line('sst-family-name', f.surname, 'span')}${line('sst-family-years', known ? s.records(...known) : '', 'span')}</div>`
+            + `${marks ? `<div class="sst-axis" aria-hidden="true">${marks}</div>` : ''}</div>`;
+    }).join('');
+    const more = line('sst-more-families', stop.moreFamilies ? s.moreFamilies(stop.moreFamilies) : '');
+    return rows ? `<div class="sst-families">${rows}${axis ? `<div class="sst-axis-years" aria-hidden="true"><span>${from}</span><span>${to}</span></div>` : ''}${more}</div>` : '';
+}
+
+/** A house over its map (slideshow-map.ts lies under the stage). Without a place there is no map to show: the slide has the plain ground. */
+function houseView(stop: HouseStop, lang: Language): StopView {
+    const s = strings.slideshow;
+    const pic = stop.picture;
+    const picture = pic ? `<div class="sst-extra sst-house-picture" data-extra="picture"><img ${imgSrcAttr(pic.src)} alt="" decoding="async">${line('sst-house-credit', pic.credit)}</div>` : '';
+    const families = familiesHtml(stop);
+    const told = stop.story ? line('sst-story', stop.story) : line('sst-born-here', stop.bornHere?.length ? s.bornHere(joinAnd(lang, [...stop.bornHere])) : '');
+    const text = line('sst-house-number', stop.number) + line('sst-house-title', stop.houseName) + line('sst-house-place', stop.town)
+        + line('sst-house-old', stop.olderNumbers.length ? s.formerly(stop.olderNumbers.join(', ')) : '')
+        + (families || line('sst-family-years', stop.period ? s.records(stop.period.from, stop.period.to) : ''))
+        + told;
+    const cls = [!stop.location && 'has-no-map', !stop.location && !pic && 'is-bare', pic && 'has-picture'].filter(Boolean).join(' ');
+    return {
+        kind: 'house', extra: !!pic, said: [stop.number, stop.houseName, stop.town].filter(Boolean).join(', '),
+        html: `<div class="sst-house-stop ${cls}"><div class="sst-region"><div class="sst-text">${text}</div></div>${picture}</div>`,
+    };
+}
+
 /** A card with the year between two photos. */
 export function yearView(year: string): StopView {
     return { kind: 'year', extra: false, said: year, html: `<div class="sst-region"><div class="sst-text">${line('sst-year', year)}<div class="sst-rule"></div></div></div>` };
@@ -136,9 +173,9 @@ export function loadingView(): StopView {
     return { kind: 'loading', extra: false, said: '', html: '<span class="sst-dots is-in" aria-hidden="true"><i></i><i></i><i></i></span>' };
 }
 
-/** A stop as it is drawn; null for a kind that has no drawing yet. `fine` = its small pictures need more than a preview's pixels. */
-export function stopView(stop: SlideshowStop, o: { lang: Language; portrait: StagePortrait; fine?: boolean }): StopView | null {
-    return stop.kind === 'person' ? personView(stop, o.lang, o.portrait, !!o.fine) : stop.kind === 'photo' ? photoView(stop, o.lang) : null;
+/** A stop as it is drawn. `fine` = its small pictures need more than a preview's pixels. */
+export function stopView(stop: SlideshowStop, o: { lang: Language; portrait: StagePortrait; fine?: boolean }): StopView {
+    return stop.kind === 'person' ? personView(stop, o.lang, o.portrait, !!o.fine) : stop.kind === 'photo' ? photoView(stop, o.lang) : houseView(stop, o.lang);
 }
 
 // ==================== OPENING SLIDE AND END ====================
@@ -151,8 +188,9 @@ export function shownYears(stops: Iterable<SlideshowStop>): string {
     let all = 0, dated = 0, from = Infinity, to = -Infinity;
     for (const stop of stops) {
         all++;
-        if (stop.kind === 'house' || (stop.kind === 'person' && stop.living)) continue;
-        const years = stop.kind === 'photo' ? (stop.year === undefined ? [] : [stop.year]) : [stop.birth?.year, stop.death?.year].flatMap(y => (y?.match(/\d{3,4}/g) ?? []).map(Number));
+        if (stop.kind === 'person' && stop.living) continue;
+        const years = stop.kind === 'photo' ? (stop.year === undefined ? [] : [stop.year])
+            : stop.kind === 'house' ? (stop.period ? [stop.period.from, stop.period.to] : []) : [stop.birth?.year, stop.death?.year].flatMap(y => (y?.match(/\d{3,4}/g) ?? []).map(Number));
         if (!years.length) continue;
         dated++;
         from = Math.min(from, ...years);
@@ -227,6 +265,9 @@ export class SlideshowStage {
 
     constructor(private readonly host: HTMLElement, private readonly reduced: () => boolean) {}
 
+    /** The last change still runs: what is asked for now is there at once, without a flight. */
+    get hurried(): boolean { return performance.now() < this.changing; }
+
     /** The slide standing now (the one coming in, not the one fading out). */
     get current(): HTMLElement | null { return this.slide; }
 
@@ -256,6 +297,8 @@ export class SlideshowStage {
         if (fade) slide.style.animation = `sst-in ${fade}ms ease ${delay}ms both`;
         this.host.append(slide);
         this.slide = slide;
+        const picture = slide.querySelector<HTMLImageElement>('.sst-house-picture > img');
+        if (picture) this.frameHousePicture(picture);
         this.seenAt = now + delay;
         this.changing = now + delay + fade;
         this.fit();
@@ -267,6 +310,20 @@ export class SlideshowStage {
         if (!el || el.classList.contains('is-in')) return;
         el.classList.add('is-in');
         if (!atOnce) el.style.animation = `sst-in ${this.reduced() ? SLIDESHOW_TEMPO.reducedMs : SLIDESHOW_TEMPO.fadeOutMs}ms ease both`;
+    }
+
+    /** The picture of a house: its frame is never over twice its pixels; one that does not come leaves no frame. */
+    private frameHousePicture(img: HTMLImageElement): void {
+        const frame = img.parentElement!;
+        const size = (): void => {
+            if (img.naturalWidth) frame.style.setProperty('--most-w', `${Math.round(2 * Math.min(img.naturalWidth, img.naturalHeight * 1.5))}px`);
+        };
+        if (img.complete) size();
+        img.addEventListener('load', size);
+        img.addEventListener('error', () => {
+            frame.parentElement?.classList.remove('has-picture');
+            frame.remove();
+        });
     }
 
     // ---- A photo ----
@@ -397,8 +454,8 @@ export class SlideshowStage {
         const slide = this.slide;
         const region = slide?.querySelector<HTMLElement>('.sst-region');
         if (!slide || !region) return;
-        const story = slide.querySelector<HTMLElement>('.sst-story, .sst-sentence');
-        const name = slide.querySelector<HTMLElement>('.sst-person-name, .sst-title');
+        const story = slide.querySelector<HTMLElement>('.sst-story, .sst-sentence, .sst-born-here');
+        const name = slide.querySelector<HTMLElement>('.sst-person-name, .sst-title, .sst-house-title');
         story?.style.removeProperty('-webkit-line-clamp');
         // A detail in a band of its own lies under the region: only the text has to fit in that one.
         const band = region.querySelector<HTMLElement>(':scope > .sst-extra');
