@@ -425,7 +425,7 @@ export const plPart9: Pick<StringsType, 'lists'> = {
                     mNoPerson: 'Bez osoby', mHouse: 'Należy do domu', mKind: 'Rodzaj', mBatch: 'Partia', mYears: 'Data w okresie', mAdded: 'Dodano w okresie',
                     mItem: 'Konkretny plik', mList: 'Inna lista materiałów', mText: 'Tekst w nazwie',
                 },
-                sub: { mNoPerson: 'nikt nie jest przypisany', mHouse: 'jeden dom, dowolny dom lub lista domów', mKind: 'zdjęcie, dokument, zapis, …', mBatch: 'pliki jednego importu', mYears: 'data zdjęcia lub dokumentu', mAdded: 'kiedy plik przybył', mItem: 'jeden plik według nazwy', mList: 'materiały innej listy', mText: 'nazwa materiału' },
+                sub: { mNoPerson: 'nikt nie jest przypisany', mHouse: 'jeden dom, dowolny dom lub lista domów', mKind: 'zdjęcie, dokument, akt, …', mBatch: 'pliki jednego importu', mYears: 'data zdjęcia lub dokumentu', mAdded: 'kiedy plik przybył', mItem: 'jeden plik według nazwy', mList: 'materiały innej listy', mText: 'nazwa materiału' },
                 noDate: 'materiały bez daty się nie liczą',
                 say: {
                     people: (by: 'rod' | 'line' | 'list' | 'person', name: string, not: boolean) =>

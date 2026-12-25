@@ -112,6 +112,14 @@ describe('the catalog of a rule of materials', () => {
         expect(Object.keys(m.peopleSub)).toEqual(Object.keys(m.people));
     });
 
+    it('the kinds are called in the catalog as in their choice', () => {
+        for (const lang of ['en', 'cs', 'de', 'pl'] as const) {
+            setLanguage(lang);
+            const { photo, document, record } = strings.materials.kind;
+            expect(strings.lists.rules.m.sub.mKind.toLowerCase()).toBe(`${photo}, ${document}, ${record}, …`.toLowerCase());
+        }
+    });
+
     it('a new condition starts by its form', () => {
         const at = { index: index(), focusId: 'hostivit' as PersonId };
         expect(newRuleCond('mPeople', at, 'person')!.p).toEqual({ by: 'person', personId: 'hostivit', personName: 'Hostivít Prouzal' });

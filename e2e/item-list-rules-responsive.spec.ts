@@ -57,7 +57,7 @@ async function seedMaterials(page: Page): Promise<void> {
         must(dm.createItemList({ kind: 'media', name: MEDIA_LIST, custom: { v: 1, auto: true, root: { t: 'group', op: 'all', items: [
             cond('mPeople', { by: 'list', listId: people.id, listName: PEOPLE_LIST }),
             { t: 'group', op: 'any', items: [cond('mKind', { kinds: ['photo', 'document', 'record'] }), cond('mYears', { from: 1840, to: 1900 }), cond('mText', { query: 'Hochzeit Quellmoser' })] },
-            cond('mAdded', { days: 365 }),
+            cond('mAdded', { days: 30 }),
             cond('mList', { listId: box.id, listName: PHOTO_BOX }, true),
             cond('mItem', { att: letter.id, name: letter.title }, true),
         ] } } } as never));
@@ -164,7 +164,7 @@ async function ringFaults(page: Page, path: string): Promise<string[]> {
 
 for (const size of SIZES) {
     for (const scheme of ['light', 'dark'] as const) {
-        test.describe(`Automatic lists of houses at ${size.name}, ${scheme}`, () => {
+        test.describe(`Automatic lists at ${size.name}, ${scheme}`, () => {
             test.use({ viewport: size.viewport, colorScheme: scheme, hasTouch: size.touch, isMobile: size.touch && size.viewport.width < 640 });
 
             test('de: the overview, the dialog, the builder, the catalog, the detail and the people\'s builder fit', async ({ page }) => {

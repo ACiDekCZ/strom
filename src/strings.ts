@@ -31873,7 +31873,7 @@ const stringsCZ: StringsType = {
                     mNoPerson: 'Bez osoby', mHouse: 'Patří k domu', mKind: 'Druh', mBatch: 'Dávka', mYears: 'Datum v období', mAdded: 'Přidáno za období',
                     mItem: 'Konkrétní soubor', mList: 'Jiný seznam materiálů', mText: 'Text v názvu',
                 },
-                sub: { mNoPerson: 'nikdo u nich není přiřazen', mHouse: 'jeden dům, některý dům nebo seznam domů', mKind: 'fotka, dokument, záznam, …', mBatch: 'soubory jednoho importu', mYears: 'datum fotky nebo dokumentu', mAdded: 'kdy soubor přibyl', mItem: 'jeden soubor podle názvu', mList: 'materiály jiného seznamu', mText: 'název materiálu' },
+                sub: { mNoPerson: 'nikdo u nich není přiřazen', mHouse: 'jeden dům, některý dům nebo seznam domů', mKind: 'fotka, dokument, listina, …', mBatch: 'soubory jednoho importu', mYears: 'datum fotky nebo dokumentu', mAdded: 'kdy soubor přibyl', mItem: 'jeden soubor podle názvu', mList: 'materiály jiného seznamu', mText: 'název materiálu' },
                 noDate: 'materiál bez data nepatří',
                 say: {
                     people: (by: 'rod' | 'line' | 'list' | 'person', name: string, not: boolean) =>
@@ -48770,7 +48770,7 @@ const stringsDE: StringsType = {
                     mNoPerson: 'Ohne Person', mHouse: 'Gehört zu einem Haus', mKind: 'Art', mBatch: 'Stapel', mYears: 'Datum im Zeitraum', mAdded: 'Hinzugefügt im Zeitraum',
                     mItem: 'Bestimmte Datei', mList: 'Andere Materialliste', mText: 'Text im Namen',
                 },
-                sub: { mNoPerson: 'niemand ist zugeordnet', mHouse: 'ein Haus, irgendein Haus oder eine Häuserliste', mKind: 'Foto, Dokument, Eintrag, …', mBatch: 'die Dateien eines Imports', mYears: 'das Datum des Fotos oder Dokuments', mAdded: 'wann die Datei hinzukam', mItem: 'eine Datei nach Namen', mList: 'die Materialien einer anderen Liste', mText: 'der Name des Materials' },
+                sub: { mNoPerson: 'niemand ist zugeordnet', mHouse: 'ein Haus, irgendein Haus oder eine Häuserliste', mKind: 'Foto, Dokument, Urkunde, …', mBatch: 'die Dateien eines Imports', mYears: 'das Datum des Fotos oder Dokuments', mAdded: 'wann die Datei hinzukam', mItem: 'eine Datei nach Namen', mList: 'die Materialien einer anderen Liste', mText: 'der Name des Materials' },
                 noDate: 'Materialien ohne Datum zählen nicht',
                 say: {
                     people: (by: 'rod' | 'line' | 'list' | 'person', name: string, _not: boolean) =>
