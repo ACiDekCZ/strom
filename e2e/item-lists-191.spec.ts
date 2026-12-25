@@ -76,7 +76,7 @@ test.describe('Lists of houses and files: a computer', () => {
         await expect(dialog(page).locator('.pl-name')).toHaveText('For the book');
     });
 
-    test('a new list: the row Kind, houses with their tiles, materials with a name only', async ({ page }) => {
+    test('a new list: the row Kind, houses and materials with their tiles', async ({ page }) => {
         await seed(page);
         await open(page);
         await dialog(page).locator('.pl-kinds button').nth(2).click();
@@ -92,7 +92,10 @@ test.describe('Lists of houses and files: a computer', () => {
         await page.keyboard.press('ArrowLeft');
         await expect(d.locator('[data-kind="media"]')).toBeFocused();
         await expect(d.locator('#pln-title')).toHaveText('New list of materials');
-        await expect(d.locator('.pln-opt')).toHaveCount(0);
+        // So have materials, without the houses with a picture.
+        await expect(d.locator('.pln-opt[data-opt="empty"]')).toHaveClass(/is-on/);
+        await expect(d.locator('.pln-opt[data-opt="iList"]')).toBeVisible();
+        await expect(d.locator('.pln-opt[data-opt="iPic"]')).toHaveCount(0);
         await expect(d.locator('[data-act="create"]')).toBeDisabled();
         await d.locator('#pln-name').fill('Letters');
         await page.keyboard.press('Enter');

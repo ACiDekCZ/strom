@@ -1,5 +1,5 @@
 /**
- * The screens of the automatic lists of houses (spec 202) in German at 1440, 1024, 390 (touch) and a phone held
+ * The screens of the automatic lists of houses and of materials (spec 202) in German at 1440, 1024, 390 (touch) and a phone held
  * sideways, light and dark, with names around 30 characters: the overview of Lists, the dialog New list for houses,
  * the builder with several conditions (the number of people and the period open, a group, an exception), its
  * catalog, the detail of an automatic list, and the people's builder leading to a list of houses. Nothing is wider
@@ -29,6 +29,41 @@ const PEOPLE_LIST = 'Familie Quellmoser aus Mlýnky';
 const HOUSE_LIST = 'Häuser der Familie Quellmoser';
 const DWELLERS = 'Bewohner der Quellmoser-Häuser';
 const LONG_TOWN = 'Horní Vranice u Trnové Lhoty';
+
+const MEDIA_LIST = 'Fotografien der Familie Quellmoser';
+const PHOTO_BOX = 'Schachtel vom Dachboden in Horní Vranice';
+const PX = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+/** Files with long names, and an automatic list of materials with most of the conditions a tree without a research has. */
+async function seedMaterials(page: Page): Promise<void> {
+    await seed(page);
+    await page.evaluate(({ PEOPLE_LIST, MEDIA_LIST, PHOTO_BOX, PX }) => {
+        const S = window.Strom;
+        const dm = S.DataManager;
+        const files: [string, string, string, string][] = [
+            ['a', 'photo', 'Hochzeit von Arvid Quellmoser und Dorota Talvanen vor der Mühle', '1846'], ['b', 'photo', 'Benedikt in Uniform', '1871'],
+            ['k', 'photo', 'Bětka Ostrovidová-Quellmoserová', '1880'], ['g', 'document', 'Kaufvertrag über das Haus in Mlýnky', '1902'],
+        ];
+        for (const [who, kind, name, date] of files) {
+            const a = dm.addAttachment(who as never, { name: `${name}.png`, mimeType: 'image/png', dataUrl: `${PX}#${who}`, sizeBytes: 70, kind } as never)!;
+            dm.setMediaDetails(a.id, { title: name, date } as never);
+        }
+        const people = dm.getPersonLists().find(l => l.name === PEOPLE_LIST)!;
+        const letter = Object.values(dm.getData().media!).find(a => a.kind === 'document')!;
+        const must = (r: { ok: boolean }) => { if (!r.ok) throw new Error(JSON.stringify(r)); };
+        must(dm.createItemList({ kind: 'media', name: PHOTO_BOX, items: [{ att: letter.id, name: letter.title! }] } as never));
+        const box = dm.getItemLists('media').find(l => l.name === PHOTO_BOX)!;
+        const cond = (c: string, p: object, not = false) => ({ t: 'cond', c, p, ...(not ? { not: true } : {}) });
+        must(dm.createItemList({ kind: 'media', name: MEDIA_LIST, custom: { v: 1, auto: true, root: { t: 'group', op: 'all', items: [
+            cond('mPeople', { by: 'list', listId: people.id, listName: PEOPLE_LIST }),
+            { t: 'group', op: 'any', items: [cond('mKind', { kinds: ['photo', 'document', 'record'] }), cond('mYears', { from: 1840, to: 1900 }), cond('mText', { query: 'Hochzeit Quellmoser' })] },
+            cond('mAdded', { days: 365 }),
+            cond('mList', { listId: box.id, listName: PHOTO_BOX }, true),
+            cond('mItem', { att: letter.id, name: letter.title }, true),
+        ] } } } as never));
+        S.UI.dismissUndoToast();
+    }, { PEOPLE_LIST, MEDIA_LIST, PHOTO_BOX, PX });
+}
 
 async function seed(page: Page): Promise<void> {
     await page.clock.setFixedTime(NOW);
@@ -226,6 +261,61 @@ for (const size of SIZES) {
                 await f.locator('[data-key="keep"]').click();
                 await f.locator('#pln-name').fill('Häuser um Mlýnky – Quellmoser');
                 await expect(f.locator('.pln-opt[data-opt="iList"]')).toHaveClass(/is-on/);
+                await noOverflow(page, '#person-list-new', w);
+                await shot('dialog');
+            });
+
+            test('de: the builder of materials, its catalog, its choices and the dialog fit', async ({ page }) => {
+                await seedMaterials(page);
+                const w = size.viewport.width;
+                const menu = size.touch ? '.plr-sheet' : '.plr-menu';
+                const f = form(page);
+                const shot = async (name: string): Promise<void> => {
+                    if (!SHOTS || size.name === 'sideways') return;
+                    mkdirSync(SHOTS, { recursive: true });
+                    await page.screenshot({ path: join(SHOTS, `materialy-${name}-${size.name}-${scheme === 'light' ? 'svetly' : 'tmavy'}.png`) });
+                };
+                const id = await page.evaluate(n => window.Strom.DataManager.getItemLists('media').find(l => l.name === n)!.id, MEDIA_LIST);
+
+                await page.evaluate(id => window.Strom.UI.showNewPersonList({ listId: id } as never), id);
+                await expect(f.locator('.plr-row[data-path="4"]')).toBeVisible();
+                await expect(f.locator('.pln-total')).toContainText('3 Materialien');
+                await noOverflow(page, '#person-list-new', w);
+                expect(await overlapping(page, '#person-list-new', ROW_PARTS), 'parts of a row overlap').toEqual([]);
+                if (size.touch) expect(await smallTargets(page, '#person-list-new .plr')).toEqual([]);
+                await settled(f.locator('.plr-row[data-path="0"]'));
+                await shot('stavebnice');
+                await f.locator('.plr-row[data-path="4"]').scrollIntoViewIfNeeded();
+                if (w < 640) await shot('stavebnice-dole');
+                for (const path of ['0', '1', '1.1', '4']) expect(await ringFaults(page, path), `the ring of row ${path}`).toEqual([]);
+
+                // The catalog and the choices of files and of kinds.
+                const over = async (name: string): Promise<void> => {
+                    await noOverflow(page, menu, w);
+                    if (size.touch) expect(await smallTargets(page, menu)).toEqual([]);
+                    else expect(await menuFaults(page, menu), `${name} styled as a menu`).toEqual([]);
+                    await shot(name);
+                    if (size.touch) await page.evaluate(() => window.Strom.UI.hideBottomSheet()); else await page.keyboard.press('Escape');
+                    await expect(page.locator(menu)).toHaveCount(0);
+                };
+                await openMenu(page, f.locator('.plr > .plr-add [data-rb="add"]'), menu);
+                await over('katalog');
+                await openMenu(page, f.locator('.plr-row[data-path="4"] [data-pc="file"]'), menu);
+                await over('vyber-souboru');
+                await openMenu(page, f.locator('.plr-row[data-path="1.0"] [data-pc="kinds"]'), menu);
+                await over('vyber-druhu');
+                await page.evaluate(() => window.Strom.UI.closeNewPersonList());
+                await expect(f).toHaveCount(0);
+
+                // New list › Materials › of the people in a list, kept up to date.
+                await page.evaluate(() => window.Strom.UI.showNewPersonList());
+                await f.locator('[data-act="kind"][data-kind="media"]').click();
+                await f.locator('.pln-opt[data-opt="iList"] .pln-opt-label').click();
+                await f.locator('[data-key="keep"]').click();
+                await expect(f.locator('.pln-opt[data-opt="iList"] .pln-count')).toHaveText('4 Materialien');
+                // The suggested name is longer than a phone's field, which scrolls as every field does.
+                await expect(f.locator('#pln-name')).toHaveValue(new RegExp(PEOPLE_LIST));
+                await f.locator('#pln-name').fill('Quellmosers Fotokiste');
                 await noOverflow(page, '#person-list-new', w);
                 await shot('dialog');
             });
