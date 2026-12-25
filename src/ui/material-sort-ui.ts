@@ -21,7 +21,7 @@ import type { Attachment, MaterialKind, MediaPlace, PersonId } from '../types.js
 import {
     MaterialFile, MaterialItem, MaterialError, SortJob, SortLink, SORT_MAX_FILES, SORT_MAX_TEXT, type EditRequest,
     startMaterialSort, fetchMaterialSort, cancelMaterialSort, fetchMaterialSortRun, cancelMaterialSortRun, fetchMaterial, cachedMaterialList,
-    decideMaterialSort, matRegionsAuto, type SortDecision, type SortWhat,
+    decideMaterialSort, matRegionsAuto, materialDate, materialDateForInput, materialDateFromInput, type SortDecision, type SortWhat,
     type SortRunState,
     type SaveItem, type SaveResult, saveItemSays,
     fileExt, mergeIntoCache, materialErrorText, materialKindLabel, isPortraitCandidate, materialType, researchPersonsOf,
@@ -41,6 +41,8 @@ import {
 import { rememberWhoMaybe } from '../photo-who.js';
 import { sortDialogOptions, sortDialogView, sortHasPhoto, sortScopeFiles, sortScopePlan, SORT_MANY_BATCHES, type SortScope } from '../material-sort-dialog.js';
 import { houseLabel, houseTitle } from '../houses.js';
+import { factTagLabel } from '../story-sources.js';
+import { researchFactWords } from './device-progress-ui.js';
 import { researchPersonRef, sortAsksCost } from '../research-link.js';
 import { PersonPicker } from '../person-picker.js';
 import { researchAutoState, patchResearchAutoState, type ResearchSortRemembered, type ResearchAutoState, type ResearchSortLeft } from '../research-device.js';
@@ -350,6 +352,21 @@ export const materialSortMethods = uiModule({
         const key = row?.key ?? ofFile();
         const house = key ? this.treeHouseOf(key) : null;
         return house ? houseTitle(house) : row ? `${row.place.name} ${houseLabel(row.house)}`.trim() : null;
+    },
+
+    /** An event a proposal names by the research's record (E…) or a tag without words of the sorting's own, in words. */
+    materialSortEvent(event: string, owner: string): string {
+        const words = researchFactWords(DataManager.getData(), owner.startsWith('F') ? { family: owner } : { person: owner }, event);
+        return words?.label ?? factTagLabel(event, strings) ?? strings.gedcomNotes.genericEvent;
+    },
+
+    /** Someone or something of the research (P…, F…, S…) the tree does not have, in words: a person by the name the research said. */
+    materialSortUnknown(ref: string): string {
+        const s = this.materialSortWords();
+        if (ref.startsWith('F')) return s.unknownFamily;
+        if (ref.startsWith('S')) return s.unknownSource;
+        const name = nameWithoutYears(cachedMaterialList(this.materialsContext()?.treeId ?? '')?.people[ref] ?? '');
+        return name && name !== ref ? s.unknownRef(name) : s.unknownPerson;
     },
 
     /** The words of the sorting for the active tree's research (199). */
@@ -1502,16 +1519,18 @@ export const materialSortMethods = uiModule({
         const byId = this.materialSortItemMap(mc.treeId);
         const tree = sortTreeIndex(DataManager.getData(), personName);
         const names = {
-            event: (tag: string) => s.eventName[tag] ?? tag,
-            unknown: (ref: string) => s.unknownRef(ref),
+            event: (tag: string, ref: string) => s.eventName[tag] ?? this.materialSortEvent(tag, ref),
+            unknown: (ref: string) => this.materialSortUnknown(ref),
             eventLabel: s.event,
             sourceLabel: s.source,
             newSource: s.newSource,
-            houseLabel: (ref: string) => s.houseChip(this.materialSortHouse(ref) ?? s.unknownRef(ref)),
+            houseLabel: (ref: string) => s.houseChip(this.materialSortHouse(ref) ?? s.unknownHouse),
         };
         // Details and frames in one write (199): the research takes the sorting's frames and houses with an acceptance.
         const framesOn = () => !!this.materialsContext()?.caps.saveRegions;
         const chipOf = (link: SortLink, title?: string) => sortChip(link, tree, names, title);
+        /** A chip's words; a house's as known now (the research's houses may be read only after the proposal opened). */
+        const chipLabel = (c: SortChip) => c.house ? names.houseLabel(c.house) : c.label;
         // A photo the agent says is a portrait of a person who has none yet: offered as a chip (spec 102 §10).
         const withPortraits = (list: SortRow[]): SortRow[] => {
             for (const row of list) {
@@ -1695,7 +1714,7 @@ export const materialSortMethods = uiModule({
                 const ref = x.kind === 'house' ? x.suggestHouseId : x.suggestPersonId;
                 if (!ref) return null;
                 const sure = sortRegionSummary({ ...row, regions: [x] }, undefinedRegions(dropped.get(row.id)), choices.get(row.id)).named > 0;
-                return { name: x.kind === 'house' ? this.materialSortHouse(ref) ?? s.unknownRef(ref) : tree.person(ref)?.name ?? s.unknownRef(ref), sure };
+                return { name: x.kind === 'house' ? this.materialSortHouse(ref) ?? s.unknownHouse : tree.person(ref)?.name ?? this.materialSortUnknown(ref), sure };
             },
             under: row => {
                 const said = h('div', 'msp-zoom-said');
@@ -1838,7 +1857,7 @@ export const materialSortMethods = uiModule({
             if (full) {
                 const date = proposedField(row, 'date');
                 const kind = proposedField(row, 'kind');
-                if (date) put('is-date', date, 'date', { off: !!gone?.date, can: canDrop, run: off => drop(row.id, { date: off || undefined }) });
+                if (date) put('is-date', materialDate(date), 'date', { off: !!gone?.date, can: canDrop, run: off => drop(row.id, { date: off || undefined }) });
                 if (kind) put('is-kind', kindText(kind), 'kind', { off: !!gone?.kind, can: canDrop, run: off => drop(row.id, { kind: off || undefined }) });
             }
             const links = full ? [...row.chips.filter(c => c.kind === 'event'), ...row.chips.filter(c => c.kind !== 'event')] : row.chips;
@@ -1848,7 +1867,7 @@ export const materialSortMethods = uiModule({
                 if (off && !full) continue;
                 const face = full && !off && c.kind === 'person' && c.person
                     ? row.regions?.find(x => x.suggestPersonId === c.person && x.confidence !== 'low' && x.suggestSure === 'high' && !regionOff(gone, x.id)) : undefined;
-                put(`is-${c.kind}${c.place || c.person || c.house ? '' : ' is-unknown'}`, c.label, `link:${key}`, {
+                const chip = put(`is-${c.kind}${c.place || c.person || c.house ? '' : ' is-unknown'}`, chipLabel(c), `link:${key}`, {
                     off, can: canDrop && framesOn(), lead: face ? sortHeadThumb(thumb(row), face) : null,
                     run: x => {
                         const now = new Set(dropped.get(row.id)?.links ?? []);
@@ -1856,6 +1875,8 @@ export const materialSortMethods = uiModule({
                         drop(row.id, { links: now });
                     },
                 });
+                // Not in the tree: said in words, the research's number at the pointer.
+                if (chip && !c.place && !c.newSource) chip.title = c.link.ref;
             }
             // The proposal's own chips (§10): × takes one off while the proposal is open.
             const own = (cls: string, label: string, text: string, which: 'back' | 'portrait', lead?: HTMLElement) => {
@@ -1869,7 +1890,7 @@ export const materialSortMethods = uiModule({
             // Whom an unsure name says: only said, nothing is written of it.
             if (full && !state) for (const ref of sortRegionSummary(row, gone, choices.get(row.id)).maybe) {
                 const chip = h('span', 'msp-chip is-person is-maybe');
-                chip.append(h('span', 'msp-chip-label', s.maybe), document.createTextNode(' '), h('span', 'msp-chip-text', tree.person(ref)?.name ?? s.unknownRef(ref)));
+                chip.append(h('span', 'msp-chip-label', s.maybe), document.createTextNode(' '), h('span', 'msp-chip-text', tree.person(ref)?.name ?? this.materialSortUnknown(ref)));
                 chips.appendChild(chip);
             }
             if (!chips.childElementCount) return null;
@@ -1995,13 +2016,13 @@ export const materialSortMethods = uiModule({
                     const meta = h('div', 'msp-meta');
                     const date = row.date && (row.date.human === undefined || use.date) ? row.date.proposed : row.date?.human;
                     const kind = row.kind && (row.kind.human === undefined || use.kind) ? row.kind.proposed : row.kind?.human;
-                    const bits = [date ?? '', kind ? kindText(kind) : '', back ? s.twoSides : ''].filter(Boolean);
+                    const bits = [date ? materialDate(date) : '', kind ? kindText(kind) : '', back ? s.twoSides : ''].filter(Boolean);
                     if (bits.length) meta.appendChild(document.createTextNode(`${bits.join(' · ')} · `));
                     if (flag) meta.append(flag, ' · ');
                     if (conf) meta.appendChild(conf);
                     main.appendChild(meta);
                 }
-                for (const line of [fieldLine(row, 'title', v => v), fieldLine(row, 'date', v => v), fieldLine(row, 'kind', kindText)]) if (line) main.appendChild(line);
+                for (const line of [fieldLine(row, 'title', v => v), fieldLine(row, 'date', v => v ? materialDate(v) : v), fieldLine(row, 'kind', kindText)]) if (line) main.appendChild(line);
                 const chips = chipsEl(row);
                 if (chips) main.appendChild(chips);
                 const frames = framesLine(row, !state);
@@ -2070,7 +2091,8 @@ export const materialSortMethods = uiModule({
                 return el;
             };
             const title = input(s.fTitle, cur('title', row.item?.titled ? row.item.title : ''), 'msp-edit-title');
-            const date = input(s.fDate, cur('date', row.item?.date), 'msp-edit-date');
+            const dateWas = cur('date', row.item?.date);
+            const date = input(s.fDate, materialDateForInput(dateWas), 'msp-edit-date');
             const kindWrap = h('label', 'msp-field');
             kindWrap.appendChild(h('span', 'msp-field-label', s.fKind));
             const kind = h('select', 'msp-edit-kind');
@@ -2088,9 +2110,9 @@ export const materialSortMethods = uiModule({
             const chipBox = h('div', 'msp-chips');
             const drawChips = () => {
                 chipBox.replaceChildren(...chips.map((c, i) => {
-                    const chip = h('span', `msp-chip is-${c.kind}`, c.label);
+                    const chip = h('span', `msp-chip is-${c.kind}`, chipLabel(c));
                     const x = button('×', 'msp-chip-x', () => { chips = chips.filter((_, j) => j !== i); drawChips(); });
-                    x.setAttribute('aria-label', s.removeLink(c.label));
+                    x.setAttribute('aria-label', s.removeLink(chipLabel(c)));
                     chip.appendChild(x);
                     return chip;
                 }));
@@ -2125,7 +2147,7 @@ export const materialSortMethods = uiModule({
             const save = () => {
                 // Taken off and left as it was: still not written. Filled in by hand: written.
                 if (gone) dropped.set(row.id, { ...gone, title: gone.title && title.value === shown.title || undefined, date: gone.date && date.value === shown.date || undefined, kind: gone.kind && kind.value === shown.kind || undefined });
-                choices.set(row.id, { ...choices.get(row.id), edit: { title: title.value.trim(), date: date.value.trim(), kind: kind.value as MaterialKind | '', chips } });
+                choices.set(row.id, { ...choices.get(row.id), edit: { title: title.value.trim(), date: date.value === shown.date ? dateWas : materialDateFromInput(date.value) ?? date.value.trim(), kind: kind.value as MaterialKind | '', chips } });
                 editing = null;
                 void acceptRow(row.id);
             };
@@ -2352,7 +2374,8 @@ export const materialSortMethods = uiModule({
             if ('error' in res) return res.error.kind === 'down' ? s.whyLost : materialErrorText(res.error, agent);
             if (res.code === 'material.person') {
                 const id = typeof res.params?.id === 'string' ? res.params.id : '';
-                return s.whyPerson(row.chips.find(c => c.kind === 'person' && c.person === id)?.label ?? id);
+                const chip = row.chips.find(c => c.kind === 'person' && c.person === id);
+                return s.whyPerson((chip?.place ? chip.label : nameWithoutYears(cachedMaterialList(mc.treeId)?.people[id] ?? '')) || id);
             }
             if (res.code === 'material.house') {
                 const id = typeof res.params?.id === 'string' ? res.params.id : '';
@@ -2790,8 +2813,12 @@ export const materialSortMethods = uiModule({
 
         // A file hidden or restored meanwhile (Restore here, the toast's Undo): the rows say it as it is now.
         // Only then: the Materials window is redrawn with every poll of the research, the proposal stays as it is.
+        const houseRefs = () => [...new Set(rows.flatMap(x => [...x.chips.flatMap(c => c.house ? [c.house] : []), ...(x.regions ?? []).flatMap(f => f.suggestHouseId ? [f.suggestHouseId] : [])]))];
+        // Houses the tree does not write: the research's list says their names; it draws the proposal again when it comes.
+        if (houseRefs().some(ref => !this.materialSortHouse(ref))) this.houseStatesSync();
         const shownKey = () => JSON.stringify([hideCan(), materialsWindowOpen(),
-            unassigned.map(x => [x.id, x.item?.hidden ? x.item.hidden.reason ?? 'none' : ''])]);
+            unassigned.map(x => [x.id, x.item?.hidden ? x.item.hidden.reason ?? 'none' : '']),
+            houseRefs().map(ref => this.materialSortHouse(ref))]);
         let drawnKey = '';
         const redraw = () => {
             if (editing || zoomed) return;

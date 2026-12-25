@@ -863,6 +863,11 @@ export const plPart3: Pick<StringsType, 'deletedThings' | 'changes' | 'researchO
             source: (title: string) => `Źródło: ${title}`,
             eventName: { BIRT: 'Urodzenie', DEAT: 'Zgon', MARR: 'Ślub', BAPM: 'Chrzest', CHR: 'Chrzest', BURI: 'Pogrzeb' } as Record<string, string>,
             unknownRef: (ref: string) => `${ref} (nie ma w drzewie)`,
+            unknownPerson: 'Osoba, której nie ma w drzewie',
+            unknownFamily: 'Para, której nie ma w drzewie',
+            unknownSource: 'nie ma w drzewie',
+            /** After "House:". */
+            unknownHouse: 'nie ma w drzewie',
             fTitle: 'Tytuł',
             fDate: 'Data',
             fKind: 'Rodzaj',

@@ -104,25 +104,21 @@ export interface UndoPreview {
 }
 
 /**
- * The fact a preview's change is about in the app's words ("Birth – Hřibík Pýchavka"), from the research's
- * refs (`person` / `family`, `event`) and this tree's facts with their research ids (`_STROM_EID`); null when
- * the tree here does not hold it (the research's own words are shown then).
+ * A fact the research names by its record (E…) in the app's words, of the person or the couple (their research refs)
+ * it belongs to, with their name; `label` null when the tree here does not hold the fact, all null without the owner.
  */
-export function undoFieldWhat(data: StromData, f: { field: string; event?: unknown; person?: unknown; family?: unknown }): string | null {
-    const eid = researchFactRef(f.event);
+export function researchFactWords(data: StromData, owner: { person?: unknown; family?: unknown }, event: unknown): { label: string | null; name: string } | null {
+    const eid = researchFactRef(event);
     const factOf = (verify: Record<string, { eid?: string } | undefined> | undefined): string | null =>
         eid ? Object.entries(verify ?? {}).find(([, v]) => v?.eid === eid)?.[0] ?? null : null;
-    const pref = researchPersonRef(f.person);
+    const pref = researchPersonRef(owner.person);
     if (pref) {
         const person = Object.values(data.persons ?? {}).find(p => researchPersonRef(p?.refn) === pref);
         if (!person) return null;
-        const name = shownName(person);
-        if (f.field === 'person') return name;
-        if (f.field === 'name') return `${strings.research.factName} – ${name}`;
         const fact = factOf(person.researchVerify);
-        return fact ? `${originFactLabel(person, fact)} – ${name}` : null;
+        return { label: fact ? originFactLabel(person, fact) : null, name: shownName(person) };
     }
-    const fref = researchFamilyRef(f.family);
+    const fref = researchFamilyRef(owner.family);
     if (!fref) return null;
     const couple = Object.values(data.partnerships ?? {}).find(x => researchFamilyRef(x?.researchId) === fref);
     if (!couple) return null;
@@ -130,9 +126,23 @@ export function undoFieldWhat(data: StromData, f: { field: string; event?: unkno
     const ev = fact?.startsWith('event:') ? (couple.events ?? []).find(e => e?.id === fact.slice(6)) : undefined;
     const label = fact === 'marriage' ? strings.table.evKind.marriage : fact === 'divorce' ? strings.table.evKind.divorce
         : ev ? coupleEventLabel(ev) : '';
-    if (!label) return null;
     const names = [couple.person1Id, couple.person2Id].map(id => data.persons?.[id]).filter(p => !!p).map(p => shownName(p!));
-    return `${label} – ${names.join(' & ')}`;
+    return { label: label || null, name: names.join(' & ') };
+}
+
+/**
+ * The fact a preview's change is about in the app's words ("Birth – Hřibík Pýchavka"), from the research's
+ * refs (`person` / `family`, `event`) and this tree's facts with their research ids (`_STROM_EID`); null when
+ * the tree here does not hold it (the research's own words are shown then).
+ */
+export function undoFieldWhat(data: StromData, f: { field: string; event?: unknown; person?: unknown; family?: unknown }): string | null {
+    const w = researchFactWords(data, f, f.event);
+    if (!w) return null;
+    if (researchPersonRef(f.person)) {
+        if (f.field === 'person') return w.name;
+        if (f.field === 'name') return `${strings.research.factName} – ${w.name}`;
+    }
+    return w.label ? `${w.label} – ${w.name}` : null;
 }
 
 /** A preview's value as the app shows it: a GEDCOM date in the app's date style (also within a whole fact), else as said. */

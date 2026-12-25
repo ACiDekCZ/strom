@@ -157,6 +157,11 @@ const COUPLE_FACT_TYPE: Record<string, string> = {
 /** Tags read without a name of their own: the line goes on with its date. */
 const UNNAMED_FACT_TAGS = new Set(['EVEN', 'FACT', 'RETI', 'BLES', 'CAST', 'DSCR', 'IDNO', 'NCHI', 'NMR', 'PROP', 'SSN', 'DIV']);
 
+/** A fact's tag in words ("Baptism"); null: a tag without a name of its own, or an unknown one. */
+export function factTagLabel(tag: string, w: StoryFactWords): string | null {
+    return factLabel(tag, w) ?? null;
+}
+
 function factLabel(tag: string, w: StoryFactWords): string | null | undefined {
     if (tag === 'MARR') return w.personSources.citeUnion(null);
     const p = PERSON_FACT_TYPE[tag];

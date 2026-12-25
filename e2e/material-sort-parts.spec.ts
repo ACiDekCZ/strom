@@ -1,5 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
-import { fakeBridge, fakeMaterial, materialFile, MATERIAL_FEATURES, openResearch, poll, researchGed, UUID, BRIDGE, type FakeMaterial } from './research-bridge.js';
+import { fakeBridge, fakeMaterial, materialFile, fakeHousePictureRoutes, MATERIAL_FEATURES, openResearch, poll, researchGed, UUID, BRIDGE, type FakeMaterial } from './research-bridge.js';
 
 /**
  * Parts of the agent's proposal left out and put back, the footer's sum, the photo enlarged in place of the list and
@@ -41,12 +41,15 @@ const tab = (page: Page, name: string) => proposal(page).locator(`.msp-tab[data-
 const foot = (page: Page) => proposal(page).locator('.msp-write');
 const zoom = (page: Page) => proposal(page).locator('.msp-zoom');
 
-async function setup(page: Page, o: { lang?: string; width?: number; height?: number; sort?: boolean; both?: boolean; files?: ReturnType<typeof materialFile>[]; proposals?: unknown[] } = {}): Promise<FakeMaterial> {
+async function setup(page: Page, o: { lang?: string; width?: number; height?: number; sort?: boolean; both?: boolean; files?: ReturnType<typeof materialFile>[]; proposals?: unknown[]; houses?: boolean; left?: boolean } = {}): Promise<FakeMaterial> {
     await page.clock.setFixedTime(NOW);
     await page.setViewportSize({ width: 1440, height: 900 });
-    const m = fakeMaterial({ files: o.files ?? [1, 2, 3].map(n => materialFile(n, { batch: BATCH.id })), batches: [BATCH], people: { ...PEOPLE }, knownHouses: { A0016: 'horni lhota|16' }, sortProposals: (o.proposals ?? proposals()) as never });
-    await fakeBridge(page, { accepts: ACCEPTS, features: FEATURES, material: m, treeGed: researchGed() });
-    await openResearch(page, { media: true });
+    const m = fakeMaterial({ files: o.files ?? [1, 2, 3].map(n => materialFile(n, { batch: BATCH.id })), batches: [BATCH], people: { ...PEOPLE, ...(o.houses ? { P0044: 'Kordula Fíšková (1850–1901)' } : {}) }, knownHouses: { A0016: 'horni lhota|16', ...(o.houses ? { A0099: 'horni lhota|99' } : {}) }, ...(o.houses ? { knownPersons: ['P0044', 'P0045'] } : {}), sortProposals: (o.proposals ?? proposals()) as never });
+    const ged = o.houses ? researchGed().replace('1 REFN P0001\n2 TYPE strom-research', '1 REFN P0001\n2 TYPE strom-research\n1 OCCU kovář\n2 DATE 1880\n2 _STROM_STATUS probable\n2 _STROM_EID E0012') : researchGed();
+    await fakeBridge(page, { accepts: ACCEPTS, features: [...FEATURES, ...(o.houses ? ['house'] : []), ...(o.left ? ['material.left'] : [])], material: m, treeGed: ged });
+    if (o.houses) await fakeHousePictureRoutes(page, { houses: [{ row: { id: 'A0016', key: 'horni lhota|16', house: '16', place: { key: 'horni lhota', id: 'L0001', name: 'Horní Lhota' }, persons: 2, years: { from: 1820, to: 1880 }, state: 'done',
+        at: '2026-12-01T09:00:00Z', summary: { events: 0, holders: 0, residents: 0, unknown: 0, materials: 0, passed: 0 } }, images: [] }] });
+    await openResearch(page, { media: true, ged });
     await page.evaluate(({ uuid, base, accepts }) => {
         localStorage.setItem(`strom-research-bridge:${uuid}`, JSON.stringify({ base, accepts }));
     }, { uuid: UUID, base: BRIDGE, accepts: ACCEPTS });
@@ -271,3 +274,44 @@ test('a head confirmed without a name: the agent\'s name is offered in Who is in
     await page.keyboard.press('1');
     await expect.poll(() => m.files[0].regions?.find(r => r.id === 'r2')).toMatchObject({ state: 'confirmed', personId: 'P0002' });
 });
+
+test('dates, events, houses and people outside the tree in words; the date edited as the app writes it', async ({ page }) => {
+    const m = await setup(page, { houses: true, files: [materialFile(1, { batch: BATCH.id }), materialFile(2, { batch: BATCH.id, persons: ['P0044'] })], proposals: [{
+        id: 'I0001', title: 'Harvest', date: 'ABT 1931', why: '', sure: 'high', regionsBase: '',
+        links: [{ type: 'event', ref: 'P0001', event: 'E0012' }, { type: 'event', ref: 'P0001', event: 'E0099' }, { type: 'event', ref: 'P0002', event: 'EMIG' },
+            { type: 'person', ref: 'P0044' }, { type: 'person', ref: 'P0045' }, { type: 'event', ref: 'F0077', event: 'MARR' },
+            { type: 'house', ref: 'A0016' }, { type: 'house', ref: 'A0099' }], regions: [],
+    }] });
+    const chips = row(page, 'I0001').locator('.msp-chip-text');
+    await expect(chips.filter({ hasText: 'House: Horní Lhota' })).toHaveCount(1);
+    const said = await chips.allTextContents();
+    expect(said).toEqual([
+        expect.stringMatching(/^[^A-Z]*1931$/), expect.stringMatching(/Occupation · Josef Fíšek/), expect.stringMatching(/Event · Josef Fíšek/), expect.stringMatching(/Emigration · Anna Svobodová/),
+        expect.stringMatching(/Marriage · A couple not in the tree/), 'Kordula Fíšková (not in the tree)', 'A person not in the tree',
+        expect.stringMatching(/^House: Horní Lhota .*16/), 'House: not in the tree',
+    ]);
+    expect(said.join(' ')).not.toMatch(/\b[PFEA]\d{4}\b/);
+    await expect(row(page, 'I0001').locator('.msp-chip', { hasText: 'A person not in the tree' })).toHaveAttribute('title', 'P0045');
+    // The form shows the date as the app's other fields; left as it is, it is written as proposed.
+    await row(page, 'I0001').locator('.msp-edit').click();
+    const date = row(page, 'I0001').locator('.msp-edit-date');
+    await expect(date).toHaveValue('~1931');
+    await row(page, 'I0001').locator('.msp-accept-edited').click();
+    await expect(tab(page, 'done')).toContainText('1');
+    expect(items(m, 0)[0].date).toBe('ABT 1931');
+});
+
+for (const width of [390, 1024]) {
+    test(`German at ${width}, light and dark: a proposal in words, nothing spills`, async ({ page }) => {
+        await setup(page, { houses: true, lang: 'de', width, files: [materialFile(1, { batch: BATCH.id }), materialFile(2, { batch: BATCH.id, persons: ['P0044'] })], proposals: [{
+            id: 'I0001', title: LONG, date: 'ABT 1931', why: '', sure: 'high', regionsBase: '', regions: [],
+            links: [{ type: 'event', ref: 'P0001', event: 'E0012' }, { type: 'person', ref: 'P0044' }, { type: 'person', ref: 'P0045' }, { type: 'house', ref: 'A0016' }, { type: 'house', ref: 'A0099' }],
+        }] });
+        await expect(row(page, 'I0001')).toContainText('Haus: Horní Lhota');
+        for (const theme of ['light', 'dark']) {
+            await page.evaluate(t => window.Strom.SettingsManager.setTheme(t as never), theme);
+            expect(await proposal(page).evaluate(e => [e, ...e.querySelectorAll('.msp-list, .msp-row, .msp-chips')].filter(x => x.scrollWidth > x.clientWidth + 1).map(x => x.className))).toEqual([]);
+            if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/3-proposal-de-${width}-${theme}.png` });
+        }
+    });
+}

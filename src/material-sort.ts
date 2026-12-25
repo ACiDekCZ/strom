@@ -679,7 +679,9 @@ export function sortTreeIndex(data: StromData, nameOf: (id: PersonId) => string)
 
 /** A proposed link as a chip: where it goes in the tree and what it is called. */
 export interface SortChipNames {
-    event: (tag: string) => string;
+    /** What happened, by its GEDCOM tag or the research's record (E…) of the person or couple `ref`. */
+    event: (tag: string, ref: string) => string;
+    /** Someone or something (P…, F…, S…, A…) the tree does not know, in words. */
     unknown: (ref: string) => string;
     eventLabel: (what: string) => string;
     sourceLabel: (t: string) => string;
@@ -707,14 +709,14 @@ export function sortChip(link: SortLink, tree: SortTreeIndex, names: SortChipNam
         const f = tree.family(link.ref);
         const label = f ? f.name : names.unknown(link.ref);
         return link.type === 'event'
-            ? { link, kind: 'event', person: null, place: f ? { partnershipId: f.id } : null, label: names.eventLabel(`${names.event(link.event ?? '')} · ${label}`) }
+            ? { link, kind: 'event', person: null, place: f ? { partnershipId: f.id } : null, label: names.eventLabel(`${names.event(link.event ?? '', link.ref)} · ${label}`) }
             : { link, kind: 'person', person: null, place: f ? { partnershipId: f.id } : null, label };
     }
     const p = tree.person(link.ref);
     const label = p ? p.name : names.unknown(link.ref);
     if (link.type === 'event') {
         const fact = link.event === 'BIRT' ? 'birth' : link.event === 'DEAT' ? 'death' : undefined;
-        return { link, kind: 'event', person: link.ref, place: p ? { personId: p.id, ...(fact ? { fact } : {}) } : null, label: names.eventLabel(`${names.event(link.event ?? '')} · ${label}`) };
+        return { link, kind: 'event', person: link.ref, place: p ? { personId: p.id, ...(fact ? { fact } : {}) } : null, label: names.eventLabel(`${names.event(link.event ?? '', link.ref)} · ${label}`) };
     }
     return { link, kind: 'person', person: link.ref, place: p ? { personId: p.id } : null, label };
 }

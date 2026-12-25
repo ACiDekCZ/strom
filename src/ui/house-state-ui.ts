@@ -292,6 +292,8 @@ export const houseStateMethods = uiModule({
         this.refreshMapHouses();
         this.tableHousesChanged();
         this.refreshPlaceMenuHouses();
+        // A proposal of the agent says the houses by name.
+        this.materialSortProposalRefresh();
         // A file's houses in the viewer's "Where used" (1128): their text from the rows read now.
         if (document.querySelector('#image-viewer-panel .mv-uses [data-use="house"]')) redrawViewerList();
         // The houses of What the research knows (spec 145 T9 §7).
