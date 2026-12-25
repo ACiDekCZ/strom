@@ -21186,7 +21186,11 @@
         .sst-map.is-flying .sst-map-shade::before { opacity: 0; transition-duration: 0.4s; }
         .sst-map-credit {
             position: absolute; z-index: 1; right: 5vw; bottom: calc(5vh + 1.6 * var(--u)); padding: 2px 6px; border-radius: var(--r-tag);
-            background: color-mix(in srgb, var(--bg) 72%, transparent); font-size: max(11px, 1.5 * var(--u)); line-height: 1.3; color: var(--text-light);
+            background: color-mix(in srgb, var(--bg) 94%, transparent); font-size: max(11px, 1.5 * var(--u)); line-height: 1.3; color: var(--text-light);
+        }
+        /* Above the buttons while they are there. */
+        @media (orientation: landscape) {
+            .sst-controls-on .sst-map-credit { bottom: calc(max(24px, 5vh + 2.2 * var(--u)) + max(44px, 6.4 * var(--u)) + 1.2 * var(--u)); }
         }
         /* A name that would run under the picture stands with the text only; no credit where no map is seen. */
         .slideshow-overlay:has(.sst-slide:not(.is-out) .has-picture) .sst-map-dot span,
@@ -21213,7 +21217,7 @@
         .sst-house-picture { position: absolute; right: 5vw; top: 47%; transform: translateY(-50%); width: min(60 * var(--u), 40vw, var(--most-w, 100vw)); aspect-ratio: 3 / 2; border-radius: var(--r-lg); box-shadow: var(--shadow-lg); overflow: hidden; background: var(--bg); }
         .sst-house-picture > img { width: 100%; height: 100%; object-fit: cover; }
         .has-picture .sst-text { max-width: min(64 * var(--u), 44vw); }
-        .sst-house-credit { position: absolute; right: 0; bottom: 0; max-width: 100%; box-sizing: border-box; padding: 2px 6px; background: color-mix(in srgb, var(--bg) 72%, transparent); font-size: max(11px, 1.5 * var(--u)); line-height: 1.3; color: var(--text-light); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .sst-house-credit { position: absolute; right: 0; bottom: 0; max-width: 100%; box-sizing: border-box; padding: 2px 6px; background: color-mix(in srgb, var(--bg) 94%, transparent); font-size: max(11px, 1.5 * var(--u)); line-height: 1.3; color: var(--text-light); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         /* Neither a place nor a picture: its number and town stand in the middle. */
         .is-bare .sst-text { margin: 0; max-width: calc(110 * var(--u)); align-items: center; text-align: center; }
         .is-bare .sst-house-number { font-size: calc(max(44px, 12 * var(--u)) * var(--fit, 1)); }
@@ -21243,7 +21247,8 @@
         .sst-chrome::before { top: 0; height: 16%; background: linear-gradient(color-mix(in srgb, var(--bg) 88%, transparent), transparent); }
         .sst-chrome::after { bottom: 0; height: 26%; background: linear-gradient(transparent, color-mix(in srgb, var(--bg) 92%, transparent)); }
         .sst-hint, .sst-foot, .sst-paused { position: absolute; z-index: 1; }
-        .sst-hint { top: 5vh; right: 5vw; max-width: 90vw; text-align: right; font-size: max(13px, 2.2 * var(--u)); color: var(--text-light); }
+        /* Its own ground: it stands over a photo or a map as light as they come. */
+        .sst-hint { top: 5vh; right: 5vw; max-width: 90vw; box-sizing: border-box; padding: 2px 8px; border-radius: var(--r-tag); background: color-mix(in srgb, var(--bg) 94%, transparent); text-align: right; font-size: max(13px, 2.2 * var(--u)); color: var(--text-light); }
         .sst-foot { left: 5vw; right: 5vw; bottom: max(24px, 5vh + 2.2 * var(--u)); display: flex; align-items: flex-end; justify-content: space-between; gap: max(16px, 3 * var(--u)); }
         .sst-where { min-width: 0; }
         .sst-show-name { font-size: max(14px, 2.6 * var(--u)); font-weight: 600; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

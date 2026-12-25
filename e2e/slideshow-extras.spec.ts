@@ -232,3 +232,128 @@ for (const theme of ['light', 'dark'] as const) {
         }
     });
 }
+
+test('a screen reader hears the stop on click and stays in peace when the show goes by itself', async ({ page }) => {
+    await page.clock.setFixedTime(NOW);
+    await setUp(page);
+    await show(page, 'persons', ['map', 'axis'], ['yearsPlaces']);
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('#sst-live')).toHaveText(/^Radovan Želvíř.*1 of 2$/);
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => window.Strom.UI.startSlideshow({
+        source: { kind: 'persons', scope: 'given', title: 'X', ids: ['map', 'axis'] }, items: [{ id: 'map' }, { id: 'axis' }],
+        prefs: { advance: 'auto', pace: 'medium', living: 'full', intro: false, details: ['yearsPlaces'] },
+    } as never));
+    await expect(name(page)).toHaveText('Radovan Želvíř');
+    await expect(page.locator('#sst-live')).toHaveText('');
+});
+
+test('a person deleted during the show is passed over, the order stays', async ({ page }) => {
+    await page.clock.setFixedTime(NOW);
+    await setUp(page);
+    await show(page, 'persons', ['map', 'entry', 'axis'], ['yearsPlaces']);
+    await page.keyboard.press('ArrowRight');
+    await expect(name(page)).toHaveText('Radovan Želvíř');
+    await page.evaluate(() => window.Strom.DataManager.deletePerson('entry' as never));
+    await page.keyboard.press('ArrowRight');
+    await expect(name(page)).toHaveText('Čeněk Želvíř');
+});
+
+/** The least contrast of each text with what is really drawn under it: the text is hidden and the picture of the screen read. */
+async function contrasts(page: Page, selector: string): Promise<Record<string, number>> {
+    const places = await page.evaluate(selector => [...document.querySelectorAll<HTMLElement>(selector)].flatMap(el => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const r = range.getBoundingClientRect();
+        return r.width && r.height && el.textContent!.trim() ? [{ id: `${el.className || el.tagName}`, x: r.x, y: r.y, w: r.width, h: r.height, color: getComputedStyle(el).color }] : [];
+    }), selector);
+    const hide = await page.addStyleTag({ content: `${selector} { color: transparent !important; text-shadow: none !important; }` });
+    const png = (await page.screenshot()).toString('base64');
+    await hide.evaluate(e => (e as HTMLElement).remove());
+    return page.evaluate(async ({ png, places }) => {
+        const img = new Image();
+        img.src = `data:image/png;base64,${png}`;
+        await img.decode();
+        const c = document.createElement('canvas');
+        [c.width, c.height] = [img.width, img.height];
+        const x = c.getContext('2d', { willReadFrequently: true })!;
+        x.drawImage(img, 0, 0);
+        const lum = (r: number, g: number, b: number): number => {
+            const [R, G, B] = [r, g, b].map(v => (v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+            return 0.2126 * R + 0.7152 * G + 0.0722 * B;
+        };
+        const out: Record<string, number> = {};
+        for (const p of places) {
+            x.fillStyle = p.color;
+            const probe = document.createElement('canvas').getContext('2d')!;
+            probe.fillStyle = p.color;
+            probe.fillRect(0, 0, 1, 1);
+            const t = probe.getImageData(0, 0, 1, 1).data;
+            const text = lum(t[0], t[1], t[2]);
+            const d = x.getImageData(Math.max(0, Math.floor(p.x)), Math.max(0, Math.floor(p.y)), Math.max(1, Math.ceil(p.w)), Math.max(1, Math.ceil(p.h))).data;
+            let least = 21;
+            for (let i = 0; i < d.length; i += 4) {
+                const under = lum(d[i], d[i + 1], d[i + 2]);
+                least = Math.min(least, (Math.max(text, under) + 0.05) / (Math.min(text, under) + 0.05));
+            }
+            out[p.id] = Math.round(Math.min(out[p.id] ?? 21, least) * 100) / 100;
+        }
+        return out;
+    }, { png, places });
+}
+
+const WORDS = '.sst-slide:not(.is-out) :is(.sst-text > *:not(.sst-extra, .sst-families), .sst-face-name, .sst-photo-title, .sst-photo-date, .sst-under, .sst-house-number, .sst-family-name), .sst-hint, .sst-show-name, .sst-position, .sst-map-credit';
+
+for (const [width, height] of [[1920, 1080], [390, 844]]) {
+    test(`words over a white photo and a white map keep the contrast of 4.5, ${width}`, async ({ page }) => {
+        await page.setViewportSize({ width, height });
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await page.clock.setFixedTime(NOW);
+        await setUp(page);
+        await page.evaluate(() => {
+            const c = document.createElement('canvas');
+            [c.width, c.height] = [1600, 900];
+            const x = c.getContext('2d')!;
+            x.fillStyle = '#ffffff';
+            x.fillRect(0, 0, 1600, 900);
+            const media = (window.Strom.DataManager.getData() as unknown as { media: Record<string, Record<string, unknown>> }).media;
+            media.p1.dataUrl = c.toDataURL('image/jpeg', 0.9);
+            media.p1.regions = [{ id: 'r', kind: 'person', personId: 'map', x: 0.45, y: 0.4, w: 0.08, h: 0.14, state: 'confirmed' }];
+            // Every tile of the map is white.
+            [c.width, c.height] = [256, 256];
+            x.fillStyle = '#ffffff';
+            x.fillRect(0, 0, 256, 256);
+            (window as unknown as { white: string }).white = c.toDataURL('image/png').split(',')[1];
+            window.Strom.DataManager.setHouseUserData('horni lhotka|12' as never, { location: { lat: 49.95, lng: 15.8, how: 'manual' } } as never, 'seed');
+            window.Strom.UI.dismissUndoToast();
+        });
+        const white = await page.evaluate(() => (window as unknown as { white: string }).white);
+        let tiles = 0;
+        await page.route('**://tile.openstreetmap.org/**', route => { tiles++; return route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from(white, 'base64') }); });
+        await page.evaluate(() => window.Strom.SettingsManager.setMapTilesAcknowledged());
+
+        const low: string[] = [];
+        const measure = async (what: string): Promise<void> => {
+            await page.mouse.move(200, 200);
+            await page.mouse.move(210, 220);
+            await expect(page.locator('.slideshow-overlay')).toHaveClass(/sst-controls-on/);
+            await page.waitForTimeout(600);
+            const all = await contrasts(page, WORDS);
+            expect(Object.keys(all).length, what).toBeGreaterThan(3);
+            if (process.env.SHOTS) console.log(what, width, JSON.stringify(all));
+            await shot(page, `white-${what}-${width}`);
+            for (const [k, v] of Object.entries(all)) if (v < 4.5) low.push(`${what} ${k} ${v}`);
+        };
+        await show(page, 'photos', ['p1', 'p2'], ['date', 'faceNames']);
+        await page.keyboard.press('ArrowRight');
+        await expect(page.locator(`${SLIDE} .sst-face-name.is-in`)).toHaveCount(1);
+        await measure('photo');
+        await page.keyboard.press('Escape');
+        await show(page, 'houses', ['horni lhotka|12'], ['whoLived', 'period']);
+        await page.keyboard.press('ArrowRight');
+        await expect(page.locator(`${SLIDE} .sst-house-number`)).toContainText('12');
+        await measure('house');
+        expect(tiles).toBeGreaterThan(0);
+        expect(low).toEqual([]);
+    });
+}
