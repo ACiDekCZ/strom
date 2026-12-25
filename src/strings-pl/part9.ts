@@ -130,7 +130,7 @@ export const plPart9: Pick<StringsType, 'lists'> = {
             other: 'Inne…',
             listName: 'Nazwa listy',
             whereShort: 'Gdzie',
-            newHint: 'Powstanie lista stała z wyróżnieniem; notatkę listy i inne opcje można uzupełnić w Listach osób.',
+            newHint: 'Powstanie lista stała z wyróżnieniem; notatkę listy i inne opcje można uzupełnić w Listach.',
             personNote: 'Notatka o osobie (opcjonalna)',
             highlight: 'Wyróżnij',
             createHighlight: 'Utwórz i wyróżnij',

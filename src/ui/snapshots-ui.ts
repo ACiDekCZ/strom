@@ -10,8 +10,11 @@ import { countLivingPersons } from '../privacy.js';
 import { TreeManager } from '../tree-manager.js';
 import { TreeRenderer } from '../renderer.js';
 import { strings, getCurrentLanguage } from '../strings.js';
-import { TreeId } from '../types.js';
+import { PersonId, TreeId } from '../types.js';
 import { listSnapshots, totalSnapshotBytes, getSnapshotJson, deleteSnapshotsForTree, SnapshotMeta, SnapshotTrim, MAX_SNAPSHOTS_PER_TREE, snapshotCosts, snapshotBudgetBytes, treeImageIds } from '../snapshots.js';
+import { deleteBaselineRecords, listBaselines, parseShareBaselineKey, type BaselineInfo, type BaselineKind } from '../share-baselines.js';
+import { collectPoolGarbage } from '../media-pool.js';
+import { shownName } from '../person-name.js';
 import { uiModule } from './module.js';
 import { activatedElement, busyLocal } from './busy.js';
 import { safeFileName } from '../filenames.js';
@@ -34,8 +37,27 @@ function snapshotErrorMessage(err: unknown): string {
     return /lock/i.test(msg) ? strings.storageSafety.snapshotLocked : strings.storageSafety.snapshotFailed;
 }
 
-/** Trees already told today that their backups were trimmed (treeId → day). */
-const trimNoticeShown = new Map<string, string>();
+/** When each tree was last told that its backups were trimmed ({ [treeId]: ms }, on this device). */
+const TRIM_NOTICE_KEY = 'strom.trimNotice';
+const DAY_MS = 86_400_000;
+
+/** Whether the trimming is said now; notes that it was. */
+export function takeTrimNotice(trim: SnapshotTrim, now = Date.now()): boolean {
+    let told: Record<string, number> = {};
+    try { told = JSON.parse(localStorage.getItem(TRIM_NOTICE_KEY) ?? '{}') as Record<string, number> ?? {}; } catch { /* not told yet */ }
+    const last = told[trim.treeId];
+    if (typeof last === 'number' && now - last < (trim.own ? DAY_MS : 7 * DAY_MS)) return false;
+    try { localStorage.setItem(TRIM_NOTICE_KEY, JSON.stringify({ ...told, [trim.treeId]: now })); } catch { /* said again next time */ }
+    return true;
+}
+
+/** The kept state's kind as the dialog groups it: a record of an older version by what the tree knows of its shares. */
+function baselineKind(b: BaselineInfo, treeId: TreeId): BaselineKind | null {
+    if (b.kind) return b.kind;
+    const { exportId, seq } = parseShareBaselineKey(b.exportId);
+    if (seq > 0 || TreeManager.getShares(treeId).some(s => s.exportId === exportId)) return 'share';
+    return TreeManager.getTreeMetadata(treeId)?.receivedExportId === exportId ? 'received' : null;
+}
 
 /** "today 14:36" — backups are told apart by when they were taken. */
 function snapshotWhen(createdAt: number): string {
@@ -124,21 +146,20 @@ export const snapshotsUiMethods = uiModule({
 
     /**
      * Backups were removed to save space: a banner with the way to a lasting
-     * copy (export). Once per tree and day — trimming repeats with every new
-     * backup of a big tree, the message does not need to.
+     * copy (export). Once per tree and day when one made by hand or before a
+     * step of the person went; once a week when only daily ones did (each new
+     * daily backup of a big tree takes the oldest).
      */
     handleSnapshotsTrimmed(trim: SnapshotTrim): void {
         if (trim.tooBig) {
             this.handleSnapshotsTooBig(trim);
             return;
         }
-        const day = new Date().toISOString().slice(0, 10);
-        if (trimNoticeShown.get(trim.treeId) === day) return;
-        trimNoticeShown.set(trim.treeId, day);
+        if (!takeTrimNotice(trim)) return;
         const name = TreeManager.getTreeMetadata(trim.treeId as TreeId)?.name ?? '';
         const s = strings.snapshots;
         this.showStorageNotice('snapshots-trimmed-notice',
-            trim.storageFull ? s.trimmedFull(trim.kept) : s.trimmed(name, trim.kept), {
+            trim.storageFull ? s.trimmedFull(trim.kept) : s.trimmed(name, trim.kept, trim.removed, trim.cause), {
                 label: s.persistenceSave,
                 run: () => {
                     document.getElementById('snapshots-trimmed-notice')?.remove();
@@ -247,6 +268,8 @@ export const snapshotsUiMethods = uiModule({
             budgetEl.textContent = limited ? strings.snapshots.budgetNote(snapshotSize(budget)) : '';
         }
 
+        await this.renderKeptBaselines(treeId, new Set([...free, ...snaps.flatMap(m => Object.keys(m.media ?? {}))]));
+
         // While the list is empty the empty state carries "Create backup now";
         // the footer copy of it hides so the dialog has one primary action.
         const createBtn = document.querySelector<HTMLElement>('#snapshots-modal .snapshots-footer .primary');
@@ -289,6 +312,65 @@ export const snapshotsUiMethods = uiModule({
                 </div>
             </div>`;
         }).join('');
+    },
+
+    /**
+     * The states kept for additions from relatives (share-baselines.ts): how
+     * many the tree has and what they take, unfolded each with its date, whom
+     * it is for and its Delete. `free`: images the tree or a backup holds
+     * anyway. The copies kept for the research are not among them.
+     */
+    async renderKeptBaselines(treeId: TreeId, free: ReadonlySet<string>): Promise<void> {
+        const box = document.getElementById('snapshots-baselines') as HTMLDetailsElement | null;
+        if (!box) return;
+        const all = await listBaselines(treeId).catch(() => []);
+        if (this.snapshotsTreeId !== treeId) return;
+        box.hidden = all.length === 0;
+        if (!all.length) { box.replaceChildren(); return; }
+        const s = strings.snapshots.baselines;
+        const people = treeId === DataManager.getCurrentTreeId() ? DataManager.getData().persons : null;
+        const seen = new Set(free);
+        const rows = all.map(b => {
+            let bytes = b.size;
+            for (const [id, size] of Object.entries(b.media)) if (!seen.has(id)) { seen.add(id); bytes += size; }
+            const kind = baselineKind(b, treeId);
+            const person = b.person ? people?.[b.person as PersonId] : undefined;
+            const share = TreeManager.getShares(treeId).find(r => r.exportId === parseShareBaselineKey(b.exportId).exportId)?.name;
+            const what = kind === 'gift' ? (person ? s.giftFor(shownName(person)) : s.gift)
+                : kind === 'share' ? (share ? s.shareFor(share) : s.share) : kind === 'received' ? s.received : s.unknown;
+            return { b, kind, bytes, what };
+        });
+        const gifts = rows.filter(r => r.kind === 'gift');
+        const esc = (t: string): string => this.escapeHtml(t);
+        const del = strings.buttons.delete;
+        box.innerHTML = `<summary><span class="snapshots-baselines-t">${esc(s.title)}</span> <span class="snapshot-meta">${esc(s.sum(rows.length, snapshotSize(rows.reduce((n, r) => n + r.bytes, 0))))}</span></summary>`
+            + `<p class="snapshots-budget-note">${esc(s.hint)}</p>`
+            + rows.map((r, i) => `<div class="snapshot-row"><div class="snapshot-main"><div class="snapshot-date">${esc(r.what)}</div>`
+                + `<div class="snapshot-meta">${esc([snapshotWhen(r.b.savedAt), snapshotSize(r.bytes), r.b.usable ? '' : s.lost].filter(Boolean).join(' · '))}</div></div>`
+                + `<div class="snapshot-actions"><button type="button" class="snapshot-delete" data-baseline="${i}" title="${esc(del)}" aria-label="${esc(`${del}: ${r.what}, ${snapshotWhen(r.b.savedAt)}`)}">${iconSvg('trash')}</button></div></div>`).join('')
+            + (gifts.length > 1 ? `<button type="button" class="secondary" data-baseline="gifts">${esc(s.deleteGifts(gifts.length))}</button>` : '');
+        box.onclick = (e) => {
+            const which = (e.target as Element).closest<HTMLElement>('[data-baseline]')?.dataset.baseline;
+            if (which === undefined) return;
+            void this.deleteKeptBaselines(which === 'gifts' ? gifts : [rows[Number(which)]]);
+        };
+    },
+
+    /** Delete kept states after a question that says what goes and what stays; their images go with the usual cleanup. */
+    async deleteKeptBaselines(rows: { b: BaselineInfo; kind: BaselineKind | null; bytes: number; what: string }[]): Promise<void> {
+        const origin = activatedElement();
+        const s = strings.snapshots.baselines;
+        const names = rows.map(r => [r.what, snapshotWhen(r.b.savedAt), snapshotSize(r.bytes)].filter(Boolean).join(' · ')).join('\n');
+        const message = s.deleteMessage(names) + (rows.some(r => r.kind !== 'gift') ? ` ${s.deleteChanges}` : '');
+        if (!await this.showConfirm(message, s.deleteTitle(rows.length), { confirmLabel: strings.buttons.delete, variant: 'danger' })) return;
+        const done = await busyLocal(origin, strings.busy.deleting, async () => {
+            await deleteBaselineRecords(rows.map(r => r.b.exportId));
+            await collectPoolGarbage();
+            return true;
+        }, err => ({ ok: false, kind: 'error', text: snapshotErrorMessage(err), retry: () => { void this.deleteKeptBaselines(rows); } }));
+        if (!done) return;
+        this.showToast(s.deleted(rows.length));
+        await this.renderSnapshotsList();
     },
 
     /**

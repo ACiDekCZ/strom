@@ -2483,7 +2483,7 @@ class DataManagerClass {
         await createSnapshot(treeId, this.data, 'other-window', Date.now(), TreeManager.backupResearchBase(treeId, TreeManager.researchBaseOf(treeId)));
     }
 
-    async snapshotNow(reason: SnapshotReason): Promise<string | null> {
+    async snapshotNow(reason: SnapshotReason, opts: Pick<SnapshotOptions, 'clean'> = {}): Promise<string | null> {
         if (this.viewMode || !this.currentTreeId) return null;
         // Around the research a backup is taken whatever the setting: the app never trusts the research blindly.
         // Before a merge or an import too (spec 134 K0.4): "Before merge" and "Before import" are promised whatever the setting.
@@ -2491,7 +2491,9 @@ class DataManagerClass {
         if (!always && !TreeManager.isAutoBackupEnabled(this.currentTreeId)) return null;
         if (reason === 'pre-research-load' || reason === 'pre-first-send' || reason === 'pre-merge' || reason === 'pre-merge-undo' || reason === 'pre-import') {
             try {
-                return (await createSnapshot(this.currentTreeId, this.data, reason, Date.now(), this.backupBase())).id;
+                // Before a load: the newest backup serves when it has the same data.
+                return (await createSnapshot(this.currentTreeId, this.data, reason, Date.now(), this.backupBase(),
+                    reason === 'pre-research-load' ? { ...opts, reuse: true } : {})).id;
             } catch (err) {
                 console.warn('The backup could not be written', reason, err);
                 return null;

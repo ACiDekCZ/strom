@@ -29,6 +29,13 @@ vi.mock('../storage.js', () => ({
         async delete(store: string, key: string): Promise<void> {
             st(store).delete(key);
         },
+        async setTogether(writes: { store: string; key: string; value: unknown }[], deletes: { store: string; key: string }[] = []): Promise<void> {
+            for (const d of deletes) st(d.store).delete(d.key);
+            for (const w of writes) st(w.store).set(w.key, structuredClone(w.value));
+        },
+        async getMany<T>(store: string, keys: string[]): Promise<Map<string, T | null>> {
+            return new Map(keys.map(k => [k, (st(store).get(k) as T) ?? null]));
+        },
         async keys(store: string): Promise<string[]> {
             return [...st(store).keys()];
         },
@@ -45,7 +52,8 @@ import { AuditLogManager } from '../audit-log.js';
 import { SettingsManager } from '../settings.js';
 import { CryptoSession, encrypt, isEncrypted } from '../crypto.js';
 import { createSnapshot, deleteSnapshotsForTree, listSnapshots, reencodeAllSnapshots, getSnapshotJson } from '../snapshots.js';
-import { saveBaseline, saveBaselineJson, reencodeAllBaselines, loadBaseline, hasBaseline, BASELINE_TEXT_MAX } from '../share-baselines.js';
+import { saveBaseline, PACK_MIN, reencodeAllBaselines, loadBaseline, hasBaseline } from '../share-baselines.js';
+import { isSealed, type PackedText } from '../packed-text.js';
 import { findAnyEncryptedRecord } from '../encryption-migrate.js';
 import { isMultiTreeBackup, readEmbeddedHtml, readWindowAssignment } from '../backup-formats.js';
 import { handleMessage, onTreeSavedElsewhere } from '../tab-sync.js';
@@ -391,8 +399,8 @@ describe('S23 encryption toggle converts side stores', () => {
         await CryptoSession.unlock('enc-password');
         expect(await reencodeAllSnapshots()).toBe(0);
         expect(await reencodeAllBaselines()).toBe(0);
-        const snap = [...st('snapshots').values()][0] as { encrypted?: unknown };
-        expect(isEncrypted(snap.encrypted)).toBe(true);
+        const snap = [...st('snapshots').values()][0] as { packed: PackedText };
+        expect(isSealed(snap.packed)).toBe(true);
         expect(isEncrypted((st('shareBaselines').get('exp_1') as { encrypted?: unknown }).encrypted)).toBe(true);
         expect(await findAnyEncryptedRecord()).not.toBeNull();
 
@@ -406,27 +414,21 @@ describe('S23 encryption toggle converts side stores', () => {
         expect(await findAnyEncryptedRecord()).toBeNull();
     });
 
-    it('a baseline too large for one text (a tree with gigabytes of photos, 1127) is kept as a Blob, not in plain text once encryption is on', async () => {
-        const pad = new Uint8Array(BASELINE_TEXT_MAX + 1).fill(0x78);
-        const big = new Blob(['{"persons":{"p1":{"firstName":"Big"}},"partnerships":{},"pad":"', pad, '"}']);
-        expect(await saveBaselineJson('t1', 'exp_big', big, 1000)).toBe(true);
-        const rec = st('shareBaselines').get('exp_big') as { plain?: string; blob?: Blob };
-        expect(rec.plain).toBeUndefined();
-        expect(rec.blob?.size).toBe(big.size);
+    it('a large baseline of an older version kept as a Blob (1127) follows encryption on, packed', async () => {
+        const json = JSON.stringify({ persons: { p1: { firstName: 'Big' } }, partnerships: {}, pad: 'x'.repeat(PACK_MIN) });
+        st('shareBaselines').set('exp_big', { exportId: 'exp_big', treeId: 't1', savedAt: 1000, blob: new Blob([json]) });
         expect(await hasBaseline('exp_big')).toBe(true);
         expect((await loadBaseline('exp_big'))?.persons).toHaveProperty('p1');
-        // A small one stays text.
-        expect(await saveBaselineJson('t1', 'exp_small', new Blob([JSON.stringify(tree(['Small']))]), 1000)).toBe(true);
-        expect(typeof (st('shareBaselines').get('exp_small') as { plain?: string }).plain).toBe('string');
-
         encryptionOn = true;
         await CryptoSession.unlock('enc-password');
         expect(await reencodeAllBaselines()).toBe(0);
-        expect(st('shareBaselines').has('exp_big')).toBe(false);
-        expect(isEncrypted((st('shareBaselines').get('exp_small') as { encrypted?: unknown }).encrypted)).toBe(true);
-        expect(await saveBaselineJson('t1', 'exp_big2', big, 2000)).toBe(false);
+        const rec = st('shareBaselines').get('exp_big') as { blob?: Blob; packed: PackedText };
+        expect(rec.blob).toBeUndefined();
+        expect(isSealed(rec.packed)).toBe(true);
+        expect((await loadBaseline('exp_big'))?.persons).toHaveProperty('p1');
         encryptionOn = false;
         CryptoSession.lock();
+        expect(await hasBaseline('exp_big')).toBe(false);
     });
 
     it('audit logs follow encryption on', async () => {

@@ -69,6 +69,57 @@ async function walk(page: Page, count: number): Promise<string[]> {
 test.describe('the slideshow dialog: a computer', () => {
     test.use({ viewport: { width: 1440, height: 900 } });
 
+    test('Actions, a list: those of people, houses and files in groups; each starts its show and the choice is remembered', async ({ page }) => {
+        await page.clock.setFixedTime(NOW);
+        await family(page);
+        await page.evaluate(() => {
+            const dm = window.Strom.DataManager;
+            // The house he was born in.
+            Object.assign(dm.getData().persons['c' as never] as object, { birthPlace: 'Hollowmere', birthAddress: 'čp. 12' });
+            const a = dm.addAttachment('c' as never, {
+                name: 'Harvest.png', mimeType: 'image/png', sizeBytes: 70, addedAt: '2026-10-01T10:00:00.000Z',
+                dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+            } as never)!;
+            const items = dm as unknown as { createItemList(o: unknown): unknown };
+            items.createItemList({ kind: 'houses', name: 'To visit', items: [{ house: 'hollowmere|12', name: 'House 12' }] });
+            items.createItemList({ kind: 'media', name: 'Evening', items: [{ att: a.id, name: a.name }] });
+        });
+        await fromActions(page);
+        const list = dlg(page).locator('.ssd-list');
+        await expect(radio(page, 'scope-list')).toBeVisible();
+        expect(await list.locator('optgroup').evaluateAll(g => g.map(x => (x as HTMLOptGroupElement).label))).toEqual(['People', 'Houses', 'Photos and files']);
+        const scopes = await dlg(page).locator('input[name=ssd-scope]').count();
+        const title = dlg(page).locator('h2');
+        const people = await title.textContent();
+
+        await list.selectOption({ label: 'To visit · 1' });
+        await expect(title).not.toHaveText(people!);
+        expect(await dlg(page).locator('input[name=ssd-scope]').count()).toBe(scopes);
+        await start(page).click();
+        await running(page);
+        await page.keyboard.press('Escape');
+        await over(page);
+
+        // Remembered; a list of files is read once chosen.
+        await fromActions(page);
+        await expect(list.locator('option:checked')).toHaveText('To visit · 1');
+        await list.selectOption({ label: 'Evening · 1' });
+        await expect(start(page)).toBeEnabled();
+        await start(page).click();
+        await running(page);
+        await page.keyboard.press('Escape');
+        await over(page);
+
+        // Back to people: their title and their settings.
+        await fromActions(page);
+        await expect(list.locator('option:checked')).toHaveText('Evening · 1');
+        await list.selectOption({ label: 'Letters · 3' });
+        await expect(title).toHaveText(people!);
+        await start(page).click();
+        await running(page);
+        await expect(name(page)).toHaveText('Letters');
+    });
+
     test('Actions: the family line of the person in focus is ready, Enter starts it; the scope is remembered', async ({ page }) => {
         await page.clock.setFixedTime(NOW);
         await family(page);

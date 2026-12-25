@@ -35,6 +35,13 @@ vi.mock('../storage.js', () => ({
         async delete(store: string, key: string): Promise<void> {
             st(store).delete(key);
         },
+        async setTogether(writes: { store: string; key: string; value: unknown }[], deletes: { store: string; key: string }[] = []): Promise<void> {
+            for (const d of deletes) st(d.store).delete(d.key);
+            for (const w of writes) st(w.store).set(w.key, structuredClone(w.value));
+        },
+        async getMany<T>(store: string, keys: string[]): Promise<Map<string, T | null>> {
+            return new Map(keys.map(k => [k, (st(store).get(k) as T) ?? null]));
+        },
         async keys(store: string): Promise<string[]> {
             return [...st(store).keys()];
         },
@@ -188,9 +195,9 @@ describe('the baselines of a share (share-baselines.ts)', () => {
         await saveBaseline('t1', 'a', tree(), 1000, 'initials');
         await saveBaseline('t1', 'a#1', tree(), 3000, 'initials', 1);
         await saveBaseline('t2', 'b', tree(), 2000);
-        expect(await listBaselines('t1')).toEqual([
-            { exportId: 'a#1', savedAt: 3000, privacy: 'initials', seq: 1, usable: true },
-            { exportId: 'a', savedAt: 1000, privacy: 'initials', seq: 0, usable: true },
+        expect(await listBaselines('t1')).toMatchObject([
+            { exportId: 'a#1', savedAt: 3000, privacy: 'initials', seq: 1, usable: true, kind: null },
+            { exportId: 'a', savedAt: 1000, privacy: 'initials', seq: 0, usable: true, kind: null },
         ]);
         expect((await listBaselines('t2'))[0]).toMatchObject({ exportId: 'b', privacy: null });
     });

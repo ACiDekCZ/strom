@@ -14,6 +14,13 @@ export interface EncryptedData {
     data: string;    // base64
 }
 
+/** Encrypted bytes kept as bytes (CryptoSession.encryptBytes). */
+export interface SealedBytes {
+    salt: string;    // base64
+    iv: string;      // base64
+    data: ArrayBuffer;
+}
+
 // ==================== CONSTANTS ====================
 
 const ENCRYPTION_VERSION = 1;
@@ -322,6 +329,31 @@ class CryptoSessionClass {
         ));
 
         return new TextDecoder().decode(decryptedBuffer);
+    }
+
+    /**
+     * encrypt of bytes, kept as bytes (a compressed record, packed-text.ts:
+     * no base64 around them). The same key, IV length and salt as `encrypt`.
+     * @throws Error if session is locked
+     */
+    async encryptBytes(bytes: Uint8Array): Promise<SealedBytes> {
+        if (!this.derivedKey || !this.currentSalt) {
+            throw new Error('Session is locked - unlock first');
+        }
+        const salt = bufferToBase64(this.currentSalt.slice().buffer as ArrayBuffer);
+        const iv = generateRandomBytes(IV_LENGTH);
+        const data = await subtle().encrypt({ name: 'AES-GCM', iv: iv as BufferSource }, this.derivedKey, bytes as BufferSource);
+        return { salt, iv: bufferToBase64(iv.buffer as ArrayBuffer), data };
+    }
+
+    /** The bytes encryptBytes sealed; WrongPasswordError when the key is another one. */
+    async decryptBytes(sealed: SealedBytes): Promise<Uint8Array> {
+        if (!this.derivedKey) {
+            throw new Error('Session is locked - unlock first');
+        }
+        const key = this.derivedKey;
+        const iv = new Uint8Array(base64ToBuffer(sealed.iv));
+        return new Uint8Array(await decryptOrWrongPassword(() => subtle().decrypt({ name: 'AES-GCM', iv }, key, sealed.data)));
     }
 
     /**

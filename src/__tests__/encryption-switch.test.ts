@@ -53,8 +53,9 @@ vi.mock('../storage.js', () => ({
             if (failing('set', store, key)) throw quota();
             st(store).set(key, structuredClone(value));
         },
-        async setTogether(writes: { store: string; key: string; value: unknown }[]): Promise<void> {
+        async setTogether(writes: { store: string; key: string; value: unknown }[], deletes: { store: string; key: string }[] = []): Promise<void> {
             for (const w of writes) if (failing('set', w.store, w.key)) throw quota();
+            for (const d of deletes) st(d.store).delete(d.key);
             for (const w of writes) st(w.store).set(w.key, structuredClone(w.value));
         },
         async delete(store: string, key: string): Promise<void> {
@@ -75,6 +76,7 @@ vi.mock('../storage.js', () => ({
 
 import { TreeManager } from '../tree-manager.js';
 import { SettingsManager } from '../settings.js';
+import { isSealed, type PackedText } from '../packed-text.js';
 import { CryptoSession, isEncrypted } from '../crypto.js';
 import { createSnapshot, getSnapshotJson, listSnapshots } from '../snapshots.js';
 import { switchEncryption, settlePendingSwitchAtStart, storedTreesNotIn } from '../encryption-switch.js';
@@ -166,7 +168,7 @@ async function expectBackupKept(): Promise<void> {
 
 /** A snapshot payload record (not its meta) in the stored form. */
 function backupForms(): boolean[] {
-    return [...st('snapshots').entries()].filter(([k]) => !k.startsWith('meta:')).map(([, v]) => isEncrypted((v as { encrypted?: unknown }).encrypted));
+    return [...st('snapshots').entries()].filter(([k]) => !k.startsWith('meta:')).map(([, v]) => isSealed((v as { packed: PackedText }).packed));
 }
 
 beforeEach(() => {

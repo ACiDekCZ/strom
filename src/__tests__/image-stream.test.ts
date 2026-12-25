@@ -18,6 +18,7 @@ vi.mock('../settings.js', async (orig) => {
     return { ...real, SettingsManager: Object.assign(Object.create(Object.getPrototypeOf(real.SettingsManager)), real.SettingsManager, { isEncryptionEnabled: () => false }) };
 });
 
+import * as shareBaselines from '../share-baselines.js';
 import { StorageManager } from '../storage.js';
 import { expandedData } from '../image-expand.js';
 import { jsonFileWithImages, htmlFileWithImages, countPoolRefs, scriptSafeJson, IMAGES_PER_READ } from '../image-stream.js';
@@ -293,8 +294,9 @@ describe('the files of a tree holding references: as from the expanded tree, a f
         vi.spyOn(exporter, 'getExportHtml').mockReturnValue('<html><head></head><body></body></html>');
         vi.spyOn(exporter, 'downloadHtml').mockImplementation((html: string | Blob) => { files.push(html); });
         const baselines: string[] = [];
-        vi.spyOn(StorageManager, 'set').mockImplementation(async (store: string, _k: unknown, rec: unknown) => {
-            if (store === 'shareBaselines') baselines.push((rec as { plain: string }).plain);
+        vi.spyOn(shareBaselines, 'saveBaselineJson').mockImplementation(async (_t, _e, json) => {
+            baselines.push(typeof json === 'string' ? json : await json.text());
+            return true;
         });
         vi.spyOn(StorageManager, 'getAll').mockResolvedValue([] as never);
         readSizes = [];

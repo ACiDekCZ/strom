@@ -768,10 +768,10 @@ const referenceProviders = new Map<string, () => Promise<Iterable<string>>>();
 /**
  * The record kinds that name pooled images, asked in this order. The cleanup
  * runs only when all of them have registered — one missing would make its
- * images look unused. 'memory': what this window (and its satellites) holds
+ * images look unused. 'baselines': the shares' baselines (share-baselines.ts). 'memory': what this window (and its satellites) holds
  * of the open tree beyond its record (pool-memory.ts).
  */
-const REFERENCE_KINDS = ['trees', 'snapshots', 'memory'] as const;
+const REFERENCE_KINDS = ['trees', 'snapshots', 'baselines', 'memory'] as const;
 
 export type PoolReferenceKind = typeof REFERENCE_KINDS[number];
 

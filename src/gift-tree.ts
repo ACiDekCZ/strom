@@ -241,6 +241,11 @@ export interface GiftSettings {
      */
     researchImages?: boolean;
     /**
+     * A copy of the tree as the gift has it stays in the browser, for a reply to be compared with later
+     * (exportBaseline). Absent: on; false keeps none.
+     */
+    replies?: boolean;
+    /**
      * Each fact's reliability mark in the whole package (spec 167 §4, "Fact reliability"): the app's file carries
      * it (its envelope), the pages and the book mark each fact, the cover page explains the marks; false leaves
      * out all a mark is read from (applyReliability). Absent: on (the guide fills in Settings › Outputs).

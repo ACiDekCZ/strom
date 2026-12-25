@@ -34,6 +34,8 @@ const oneOf = <T extends string>(v: unknown, of: readonly T[], or: T): T => (of.
 function cleanScope(raw: unknown): SlideshowSource | undefined {
     if (!raw || typeof raw !== 'object') return undefined;
     const s = raw as Record<string, unknown>;
+    // Of houses and photos only a list can be shown from the menu.
+    if ((s.kind === 'houses' || s.kind === 'photos') && s.scope === 'list' && typeof s.listId === 'string') return { kind: s.kind, scope: 'list', listId: s.listId };
     if (s.kind !== 'persons') return undefined;
     if (s.scope === 'visible') return { kind: 'persons', scope: 'visible' };
     const key = s.scope === 'rod' ? 'rodId' : s.scope === 'ancestors' || s.scope === 'descendants' ? 'personId' : s.scope === 'list' ? 'listId' : null;

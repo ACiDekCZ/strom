@@ -13,6 +13,7 @@ import { APP_VERSION } from './version.js';
 import { encrypt, EncryptedData } from './crypto.js';
 import { AuditLogManager } from './audit-log.js';
 import { applyContentOptions, applyPrivatePictures, ContentOptions, PrivacyMode } from './privacy.js';
+import type { BaselineDetails } from './share-baselines.js';
 import { protectForOutput } from './output-privacy.js';
 import { dropItemLists } from './list-kinds.js';
 import { safeFileName } from './filenames.js';
@@ -187,7 +188,7 @@ export function jsonForScript(value: unknown): string {
  * before, its JSON read from the pool a few images at a time). `spool`:
  * that JSON written to its file (a large tree, spool.ts), let go of once saved.
  */
-function exportBaseline(treeId: TreeId, exportId: string, data: StromData, spool?: Spool | null, privacy?: PrivacyMode): () => void {
+function exportBaseline(treeId: TreeId, exportId: string, data: StromData, spool?: Spool | null, privacy?: PrivacyMode, about: Pick<BaselineDetails, 'kind' | 'person'> = { kind: 'share' }): () => void {
     const kept: StromData | string = countPoolRefs(data) > 0 ? poolRefSnapshot(data) : JSON.stringify(data);
     return () => {
         void (async () => {
@@ -195,7 +196,7 @@ function exportBaseline(treeId: TreeId, exportId: string, data: StromData, spool
             // With its images read from the pool as a Blob: a tree whose images weigh gigabytes is never one text (1127).
             const json = typeof kept === 'string' ? kept : (await jsonFileWithImages(kept, { spool })).blob;
             try {
-                await saveBaselineJson(treeId, exportId, json, Date.now(), privacy);
+                await saveBaselineJson(treeId, exportId, json, Date.now(), { privacy, ...about });
             } finally {
                 if (typeof json !== 'string') await spool?.drop(json);
             }
@@ -577,7 +578,7 @@ class AppExporterClass {
      * `spool`: the file written there (a large tree's, spool.ts). `reliability`: the
      * facts' marks go with the file (spec 167 §4, the envelope's `reliability`).
      */
-    async buildFocusAppBlob(data: StromData, opts: { treeName: string; senderName?: string; senderMessage?: string; trackTreeId?: TreeId; view?: EmbeddedDataEnvelope['view']; cardPhoto?: CardPhoto; spool?: Spool | null; reliability?: EmbeddedReliability; giftAlerts?: EmbeddedDataEnvelope['giftAlerts']; giftResearch?: EmbeddedDataEnvelope['giftResearch']; giftStart?: string }): Promise<Blob> {
+    async buildFocusAppBlob(data: StromData, opts: { treeName: string; senderName?: string; senderMessage?: string; trackTreeId?: TreeId; keepBaseline?: boolean; view?: EmbeddedDataEnvelope['view']; cardPhoto?: CardPhoto; spool?: Spool | null; reliability?: EmbeddedReliability; giftAlerts?: EmbeddedDataEnvelope['giftAlerts']; giftResearch?: EmbeddedDataEnvelope['giftResearch']; giftStart?: string }): Promise<Blob> {
         if (!this.isBuiltVersion()) throw new Error(strings.export.devModeNotSupported);
         const html = this.getExportHtml();
         const exportId = generateExportId();
@@ -611,7 +612,8 @@ class AppExporterClass {
         let baseline: (() => void) | null = null;
         if (opts.trackTreeId) {
             TreeManager.setLastExportId(opts.trackTreeId, exportId);
-            baseline = exportBaseline(opts.trackTreeId, exportId, data, opts.spool);
+            // Without it a reply still finds its tree; it only cannot be compared with what was given.
+            if (opts.keepBaseline !== false) baseline = exportBaseline(opts.trackTreeId, exportId, data, opts.spool, undefined, { kind: 'gift', person: data.defaultPersonId ?? undefined });
         }
         const file = await htmlFileWithImages(html, envelope, (e) => `<script>window.STROM_EMBEDDED_DATA = ${jsonForScript(e)};<\/script>`, opts.spool);
         baseline?.();

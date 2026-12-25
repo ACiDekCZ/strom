@@ -156,7 +156,7 @@ test.describe('view mode: Actions and More carry what an exported page can do', 
         const rows = (await dropdown.locator(':scope > .tree-switcher-action:visible, :scope > .actions-submenu-wrap:visible > .actions-submenu-row')
             .allInnerTexts()).map(t => t.replace(/\s+/g, ' ').trim());
         expect(rows.map(r => r.replace(/\s*\d+$/, ''))).toEqual(['Introduction', 'View mode The tree read-only: no editing, checks or research actions.',
-            'Anniversaries', 'Lists of people…', 'Export…', 'For the family ›', 'Tree overview', 'Statistics', 'How Strom works', 'Settings']);
+            'Anniversaries', 'Lists…', 'Export…', 'For the family ›', 'Tree overview', 'Statistics', 'How Strom works', 'Settings']);
         await expect(page.locator('#actions-view-about-row')).toHaveCount(0);
         // Lists of people read only (spec 084 §2): the badge, no way to change a list.
         await page.locator('#actions-lists-row').click();
@@ -203,7 +203,7 @@ test.describe('view mode: Actions and More carry what an exported page can do', 
         // "For the family ›" as in editing (menu 1020 D18); Full screen where the browser offers it (spec 082 K1.3).
         // The window's selection (spec 098 §10, §12: it works in an exported page too).
         expect(rows.map(r => r.replace(/\s*\d+$/, ''))).toEqual(['View mode The tree read-only: no editing, checks or research actions.', 'Introduction',
-            'Anniversaries', 'Lists of people', 'For the family ›', 'Tree overview', 'Statistics', 'Selection No selection ›', 'Full screen']);
+            'Anniversaries', 'Lists', 'For the family ›', 'Tree overview', 'Statistics', 'Selection No selection ›', 'Full screen']);
         await expect(sheet.locator('.bottom-sheet-pair').last().locator('.bottom-sheet-item')).toHaveText(['Settings', 'How Strom works', 'About Strom']);
         await page.locator('#sheet-family').click();
         await page.locator('#sheet-book').click();

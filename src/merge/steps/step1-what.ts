@@ -156,7 +156,7 @@ function scopeHtml(ctx: StepContext, env: Step1Env | undefined): string {
     const more = share ? scope !== 's' : scope === 'c' || scope === 'd';
     // A reply to a share of unknown protection (spec 179 K5.3): how its protected-looking people merge (under the s) tile in place of the counts).
     const unknown = ctx.choices.source.kind === 'share' && !!env?.replyUnknownPrivacy()
-        ? `<p class="merge-s1-note" id="merge-s1-share-privacy">${escapeHtml(strings.share.replyUnknownPrivacy)}</p>` : '';
+        ? `<p class="merge-s1-note" id="merge-s1-share-privacy">${escapeHtml(env!.replyHasBaseline() ? strings.share.replyUnknownPrivacy : strings.share.replyNoBaseline)}</p>` : '';
     const moreBtn = `<button type="button" class="link-button merge-s1-more" data-s1="more" aria-expanded="${more}">${escapeHtml(W.moreOptions)}</button>`;
     const prefilled = ctx.choices.prefilledFrom ? `<p class="merge-s1-note merge-s1-prefilled">${escapeHtml(W.prefilledFrom(ctx.choices.prefilledFrom))}</p>` : '';
     if (share) {

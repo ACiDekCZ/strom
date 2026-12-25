@@ -34,7 +34,8 @@ vi.mock('../storage.js', () => ({
             st(store).set(key, structuredClone(value));
             return Promise.resolve();
         },
-        setTogether(writes: { store: string; key: string; value: unknown }[]): Promise<void> {
+        setTogether(writes: { store: string; key: string; value: unknown }[], deletes: { store: string; key: string }[] = []): Promise<void> {
+            for (const d of deletes) st(d.store).delete(d.key);
             for (const w of writes) st(w.store).set(w.key, structuredClone(w.value));
             return Promise.resolve();
         },
@@ -51,6 +52,7 @@ vi.mock('../storage.js', () => ({
     },
 }));
 
+import { isSealed, type PackedText } from '../packed-text.js';
 import { TreeManager } from '../tree-manager.js';
 import { DataManager } from '../data.js';
 import { SettingsManager } from '../settings.js';
@@ -171,8 +173,8 @@ describe('a tree of an older data version, written here for the first time', () 
 
         const backups = await preMigrationBackups(T2);
         expect(backups).toHaveLength(1);
-        const record = st('snapshots').get(backups[0].id) as { encrypted?: unknown; plain?: string; gzip?: string };
-        expect(record.encrypted).toBeDefined();
+        const record = st('snapshots').get(backups[0].id) as { packed: PackedText; plain?: string; gzip?: string };
+        expect(isSealed(record.packed)).toBe(true);
         expect(record.plain ?? record.gzip).toBeUndefined();
         expect(JSON.parse((await getSnapshotJson(backups[0].id))!)).toEqual(stored);
     });

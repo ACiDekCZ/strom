@@ -359,7 +359,7 @@ function giftPackageEnv(treeId: TreeId | null, settings: GiftSettings, onCover: 
     const lineFonts = appFontFaceCss([...POSTER_SERIF_FACES, ...POSTER_LINE_FACES]);
     return {
         app: (data, { cards, cardLook, ...o }) => AppExporter.buildFocusAppBlob(data, {
-            ...o, ...giftCardsView(cards, cardLook), ...(treeId ? { trackTreeId: treeId } : {}),
+            ...o, ...giftCardsView(cards, cardLook), ...(treeId ? { trackTreeId: treeId, keepBaseline: settings.replies !== false } : {}),
         }),
         // The facts' marks read as the author's tree reads them (spec 167 §4), the app's file too.
         researchTree: reliabilityEnvelope(treeId).researchTree,
@@ -1608,6 +1608,18 @@ export const giftTreeMethods = uiModule({
             const box = el('div', 'gift-house-stories');
             box.innerHTML = outputSwitchHtml('gift-house-stories', D.houseStoriesLiving, D.houseStoriesLivingHint, s.houseStoriesLiving === true);
             bindOutputSwitches(box, (_key, on) => { s.houseStoriesLiving = on; this.giftRender(); });
+            left.appendChild(box);
+        }
+
+        // A copy kept for additions from relatives: only the package's app can be sent back.
+        if (s.parts.app) {
+            const box = el('div', 'gift-replies');
+            box.innerHTML = outputSwitchHtml('gift-replies', K.replies, K.repliesHint, s.replies !== false);
+            bindOutputSwitches(box, (_key, on) => {
+                s.replies = on;
+                if (u.batch?.common) u.batch.common.replies = on;
+                this.giftRender();
+            });
             left.appendChild(box);
         }
 

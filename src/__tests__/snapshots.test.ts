@@ -15,6 +15,7 @@ import { registerPoolReferences, withPoolLock, collectPoolGarbageLocked, POOL_UN
 // No stored trees and nothing in memory here: they name no images (the cleanup needs every kind).
 registerPoolReferences('trees', async () => []);
 registerPoolReferences('memory', async () => []);
+registerPoolReferences('baselines', async () => []);
 
 /** A cleanup a week after the marks (an unused image is first only marked, spec 135 D7). */
 function cleanupWeekLater(): Promise<number> {
@@ -40,7 +41,8 @@ vi.mock('../storage.js', () => ({
             storeOf(store).set(key, value);
             return Promise.resolve();
         },
-        setTogether(writes: { store: string; key: string; value: unknown }[]): Promise<void> {
+        setTogether(writes: { store: string; key: string; value: unknown }[], deletes: { store: string; key: string }[] = []): Promise<void> {
+            for (const d of deletes) storeOf(d.store).delete(d.key);
             for (const w of writes) storeOf(w.store).set(w.key, w.value);
             return Promise.resolve();
         },
@@ -203,7 +205,7 @@ describe('snapshot space budget', () => {
             await createSnapshot(TREE, data([`P${i}`]), 'manual', 1000 + i * DAY);
         }
         expect(await listSnapshots(TREE)).toHaveLength(MIN_SNAPSHOTS_KEPT);
-        expect(events).toEqual([{ treeId: TREE, removed: 1, kept: MIN_SNAPSHOTS_KEPT, storageFull: true }]);
+        expect(events).toEqual([{ treeId: TREE, removed: 1, kept: MIN_SNAPSHOTS_KEPT, storageFull: true, cause: 'text', own: true }]);
         vi.unstubAllGlobals();
     });
 

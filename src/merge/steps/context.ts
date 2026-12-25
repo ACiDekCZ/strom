@@ -154,6 +154,8 @@ export interface Step1Env {
     protectedImport(): PrivacyMark | null;
     /** A reply to a share whose protection is not known (spec 179 K5.3): names from initials and shortened dates do not overwrite. */
     replyUnknownPrivacy(): boolean;
+    /** The state the reply was made from is kept here. */
+    replyHasBaseline(): boolean;
     /** A reply to a share with its baseline (spec 179 §5): what it brings against the share and the share's date; null otherwise. */
     shareInfo(): { date: string; summary: ShareReplySummary } | null;
     /** The file's program, date and encoding ("MyHeritage · 14 NOV 2026 · UTF-8"), '' when unknown. */

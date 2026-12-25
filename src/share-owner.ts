@@ -162,7 +162,7 @@ export async function advanceShareBaseline(
     treeId: TreeId, exportId: string, seq: number, current: StromData, privacy: PrivacyMode, now: number = Date.now(),
 ): Promise<boolean> {
     TreeManager.markShareSent(treeId, exportId, seq);
-    const kept = await saveBaseline(treeId, shareBaselineKey(exportId, seq), current, now, privacy, seq);
+    const kept = await saveBaseline(treeId, shareBaselineKey(exportId, seq), current, now, privacy, seq, 'share');
     await pruneShareBaselines(treeId, exportId, seq);
     return kept;
 }
@@ -234,7 +234,7 @@ export async function advanceReceivedBaseline(
 ): Promise<boolean> {
     if (!packet.seq) return false;
     const privacy = await getBaselinePrivacy(baseKey);
-    return saveBaseline(treeId, baseKey, applyChangePacket(base, packet), now, privacy ?? undefined, packet.seq);
+    return saveBaseline(treeId, baseKey, applyChangePacket(base, packet), now, privacy ?? undefined, packet.seq, 'received');
 }
 
 /** The relative's change file back to the owner (relativeBackPacket). */

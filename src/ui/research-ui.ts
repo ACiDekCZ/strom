@@ -3651,7 +3651,7 @@ export const researchUiMethods = uiModule({
                 TreeRenderer.restoreFromSession();
             }
             // Always a backup first (whatever the setting): the load can be taken back — with the tie it built on.
-            backupId = await DataManager.snapshotNow('pre-research-load');
+            backupId = await DataManager.snapshotNow('pre-research-load', { clean: this.researchNothingOwn(treeId) });
             const was = TreeManager.getTreeMetadata(treeId)?.research;
             if (was) tieBefore = { head: was.head ?? '', fingerprint: was.fingerprint ?? '', syncedAt: was.syncedAt, ...(was.sent ? { sent: was.sent } : {}) };
             // Images still on their way: a field keeps the image it had until the new one comes (spec 116).
@@ -5819,7 +5819,7 @@ export const researchUiMethods = uiModule({
         const stable = migrateData(previous && !this.researchKeepsLoneFamilies(s.researchId) ? carryOverUnknownPartners(kept, previous) : kept);
         if (active) {
             // Following replaces the tree again and again: one backup, before the first time.
-            if (!s.backedUp) s.backedUp = !!await DataManager.snapshotNow('pre-research-load');
+            if (!s.backedUp) s.backedUp = !!await DataManager.snapshotNow('pre-research-load', { clean: this.researchNothingOwn(s.treeId) });
             if (DataManager.replaceWithSourceData(s.treeId, stable)) this.refreshSearch();
             // Left while the backup was taken: stored for that tree, as for one not open.
             else if (DataManager.getCurrentTreeId() !== s.treeId) active = false;

@@ -796,6 +796,7 @@ class MergerUIClass {
             gedcomSummary: () => (this.gedcomLive ? document.getElementById('gedcom-summary') : null),
             protectedImport: () => this.protectedImport,
             replyUnknownPrivacy: () => this.replyUnknownPrivacy,
+            replyHasBaseline: () => !!this.mergeState?.base,
             shareInfo: () => this.shareInfo(),
             sourceMeta: () => this.sourceMeta(),
             sourceTiles: () => this.sourceTiles(),

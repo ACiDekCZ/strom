@@ -123,6 +123,9 @@ const LAST_CARDS_KEY = '@lastCards';
 /** The key of the last remembered choice of "Also private pictures" (spec 145 T15) in this tree. */
 const LAST_PRIVATE_PICTURES_KEY = '@lastPrivatePictures';
 
+/** The key of the last remembered choice of "Allow for additions from relatives" in this tree. */
+const LAST_REPLIES_KEY = '@lastReplies';
+
 function parseLetter(raw: unknown): GiftLetter {
     const o = isObj(raw) ? raw : {};
     return {
@@ -157,6 +160,7 @@ export function parseGiftMemory(raw: unknown, recipients: readonly PersonId[]): 
         ...(typeof s.houseStoriesLiving === 'boolean' ? { houseStoriesLiving: s.houseStoriesLiving } : {}),
         ...(typeof s.reliability === 'boolean' ? { reliability: s.reliability } : {}),
         ...(typeof s.privatePictures === 'boolean' ? { privatePictures: s.privatePictures } : {}),
+        ...(typeof s.replies === 'boolean' ? { replies: s.replies } : {}),
         ...(typeof s.researchImages === 'boolean' ? { researchImages: s.researchImages } : {}),
     };
     // "Custom…" without its settings (a damaged entry): the default type.
@@ -201,6 +205,7 @@ export function saveGiftMemory(treeId: string | null | undefined, key: string, m
         all[LAST_CARDS_KEY] = settings.cards === 'custom' && settings.cardLook ? 'custom' : settings.cards;
         // "Also private pictures" as chosen last: a new recipient of this tree starts with it.
         if (typeof settings.privatePictures === 'boolean') all[LAST_PRIVATE_PICTURES_KEY] = settings.privatePictures;
+        if (typeof settings.replies === 'boolean') all[LAST_REPLIES_KEY] = settings.replies;
         storage.setItem(giftMemoryKey(treeId), JSON.stringify(all));
     } catch { /* not kept */ }
 }
@@ -232,4 +237,10 @@ export function loadGiftLastCustom(treeId: string | null | undefined, storage: S
 export function loadGiftLastPrivatePictures(treeId: string | null | undefined, storage: StorageLike | null = defaultStorage()): boolean {
     if (!storage || !treeId) return false;
     try { return readAll(storage, treeId)[LAST_PRIVATE_PICTURES_KEY] === true; } catch { return false; }
+}
+
+/** Whether the tree's last gift kept the state for additions from relatives: a new recipient starts so. On until someone switches it off. */
+export function loadGiftLastReplies(treeId: string | null | undefined, storage: StorageLike | null = defaultStorage()): boolean {
+    if (!storage || !treeId) return true;
+    try { return readAll(storage, treeId)[LAST_REPLIES_KEY] !== false; } catch { return true; }
 }

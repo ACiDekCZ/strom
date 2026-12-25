@@ -8,7 +8,9 @@
  * snapshot holds a reference per image, shared with the stored tree and every
  * other snapshot that has it. Consecutive backups differ in a few kB of text,
  * not in their images, so twenty backups of a tree with 80 MB of scans add
- * little beyond the tree itself.
+ * little beyond the tree itself. The text is compressed also when it is
+ * encrypted (compressed first), and kept as bytes (packed-text.ts); the forms
+ * of older versions stay readable and are converted in the background.
  */
 
 import { StromData } from './types.js';
@@ -19,8 +21,10 @@ import { CryptoSession, EncryptedData } from './crypto.js';
 import type { ImageMetaRecord } from './image-meta.js';
 import {
     withPoolLock, poolImages, stringifyPooled, unpoolJson, notePoolSizes, packImageMeta, unpackImageMeta,
-    collectPoolGarbageLocked, registerPoolReferences, bytesToBase64, base64ToBytes,
+    collectPoolGarbageLocked, registerPoolReferences, pooledIds, bytesToBase64, base64ToBytes,
 } from './media-pool.js';
+import { packText, unpackText, isPackedText, isSealed, type PackedText } from './packed-text.js';
+import { sha256Bytes } from './sha256.js';
 import { treeImages, settleStoredImages } from './image-intern.js';
 import { partsHeadKey } from './tree-parts.js';
 import { missingFiles } from './research-files.js';
@@ -51,10 +55,26 @@ export interface SnapshotMeta {
      * rotation never deletes it (planRetention), only a delete by hand does.
      */
     keepFor?: string;
+    /**
+     * What the data are, but for where the tree was looked at: the same tree
+     * backed up again has the same (keyed by the session's key with
+     * encryption on). Absent: a backup of an older version.
+     */
+    content?: string;
+    /**
+     * Taken before the research's version was loaded into a tree without any
+     * edit of its own: only the CLEAN_LOADS_KEPT newest are kept. Absent: it
+     * had some, or it is not known.
+     */
+    clean?: true;
 }
 
 /** Options of createSnapshot. */
 export interface SnapshotOptions {
+    /** See SnapshotMeta.clean. */
+    clean?: boolean;
+    /** The newest backup is given back, and none written, when it has the very same data. */
+    reuse?: boolean;
     /** See SnapshotMeta.keepFor. */
     keepFor?: string;
     /**
@@ -77,7 +97,9 @@ export interface SnapshotResearchBase {
 /** IndexedDB record: meta + exactly one payload encoding. */
 interface StoredSnapshot {
     meta: SnapshotMeta;
-    encrypted?: EncryptedData;   // encryption on → same path as tree data
+    packed?: PackedText;         // gzip(JSON), encrypted after it with encryption on
+    // Older versions:
+    encrypted?: EncryptedData;   // the JSON, not compressed
     gzip?: string;               // base64(gzip(JSON))
     plain?: string;              // uncompressed JSON (fallback)
     /** Catalog entries of its pooled images (image-meta.ts), encrypted with an encrypted payload. */
@@ -103,6 +125,9 @@ export const SNAPSHOT_QUOTA_SHARE = 0.1;
 /** The newest snapshots always kept, whatever the space (a safety net). */
 export const MIN_SNAPSHOTS_KEPT = 3;
 
+/** Backups before a load of the research's version into a tree without its own edits (SnapshotMeta.clean): the newest ones kept. */
+export const CLEAN_LOADS_KEPT = 2;
+
 /** Browser storage this full (usage / quota) keeps only MIN_SNAPSHOTS_KEPT. */
 export const STORAGE_PRESSURE_RATIO = 0.8;
 
@@ -114,8 +139,12 @@ export const SNAPSHOTS_TRIMMED_EVENT = 'strom:snapshots-trimmed';
 
 export interface SnapshotTrim {
     treeId: string;
-    /** How many snapshots the space rule removed. */
+    /** How many snapshots the space rule removed that someone could want back (not SnapshotMeta.clean ones); 0 only with `tooBig`. */
     removed: number;
+    /** One of them was not a daily one (made by hand, before an import, with own edits, …). */
+    own?: boolean;
+    /** What the space went on: images the tree does not have any more, or the text of the backups. */
+    cause: 'images' | 'text';
     /** How many are left. */
     kept: number;
     /** The browser's storage is nearly full (not just this tree's budget). */
@@ -130,18 +159,9 @@ export interface SnapshotTrim {
  * never the payloads (tens of MB each for a tree with scans).
  */
 const META_PREFIX = 'meta:';
+/** A record being converted, until it is checked (convertOldSnapshots). */
+const NEW_PREFIX = 'new:';
 
-// ---- gzip via CompressionStream (with graceful fallback) ----
-async function gzipToBase64(text: string): Promise<string | null> {
-    if (typeof CompressionStream === 'undefined') return null;
-    try {
-        const stream = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
-        const buf = await new Response(stream).arrayBuffer();
-        return bytesToBase64(new Uint8Array(buf));
-    } catch {
-        return null;
-    }
-}
 async function gunzipFromBase64(b64: string): Promise<string> {
     const stream = new Blob([base64ToBytes(b64) as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'));
     return new Response(stream).text();
@@ -152,36 +172,87 @@ function dayKey(ms: number): string {
     return new Date(ms).toISOString().slice(0, 10);
 }
 
-/** Write a snapshot record + its meta for `data` in the current encryption mode. */
-async function writeSnapshot(data: StromData, meta: SnapshotMeta): Promise<SnapshotMeta> {
-    const encrypted = SettingsManager.isEncryptionEnabled() && CryptoSession.isUnlocked();
+/** Tree data ready to be stored: its images in the pool, its text naming them. */
+interface Prepared {
+    encrypted: boolean;
+    json: string;
+    media: Record<string, number>;
+    imageMeta: ImageMetaRecord;
+    content: string;
+}
+
+/** Where the tree was looked at (tree-parts.ts VIEW_STATE_KEYS): no change of the tree. */
+const VIEW_STATE = /,"lastFocus(?:PersonId|DepthUp|DepthDown)":(?:"[^"]*"|-?\d+|null)|"lastFocus(?:PersonId|DepthUp|DepthDown)":(?:"[^"]*"|-?\d+|null),?/g;
+
+async function contentOf(json: string, encrypted: boolean): Promise<string> {
+    const text = new TextEncoder().encode(json.replace(VIEW_STATE, ''));
+    const pepper = encrypted ? await CryptoSession.contentPepper() : new Uint8Array(0);
+    const input = new Uint8Array(pepper.length + text.length);
+    input.set(pepper);
+    input.set(text, pepper.length);
+    return bytesToBase64(new Uint8Array(await sha256Bytes(input)));
+}
+
+/** Put the images of `data` into the pool, in the current encryption mode. Under withPoolLock until its record is written. */
+async function prepare(data: StromData, treeId: string): Promise<Prepared> {
+    const encrypted = SettingsManager.isEncryptionEnabled();
+    // The session may have been locked while the lock was waited for: never written in the open instead.
+    if (encrypted && !CryptoSession.isUnlocked()) throw new Error('Encryption enabled but session locked — refusing to write an unencrypted snapshot');
     for (const m of await allMetas()) notePoolSizes(m.media);
     // New images into the pool, references named as they are (another kind's stored again, image-intern.ts).
     const images = treeImages(data);
-    const { ids, media, meta: imageMeta } = await poolImages(images.urls, images.refIds, encrypted, meta.treeId);
+    const { ids, media, meta: imageMeta } = await poolImages(images.urls, images.refIds, encrypted, treeId);
     const json = stringifyPooled(data, ids);
-    const stored: StoredSnapshot = { meta: { ...meta, sizeBytes: 0 } };
+    return { encrypted, json, media, imageMeta, content: await contentOf(json, encrypted) };
+}
+
+/** A record and its small meta record in one transaction; `drop`: a key that goes with it. */
+async function put(stored: StoredSnapshot, drop?: string): Promise<void> {
+    await StorageManager.setTogether([
+        { store: 'snapshots', key: stored.meta.id, value: stored },
+        { store: 'snapshots', key: META_PREFIX + stored.meta.id, value: stored.meta },
+    ], drop ? [{ store: 'snapshots', key: drop }] : []);
+}
+
+/** Write a snapshot record + its meta for prepared data. */
+async function writeSnapshot(p: Prepared, meta: SnapshotMeta): Promise<SnapshotMeta> {
+    const packed = await packText(p.json, p.encrypted);
+    const stored: StoredSnapshot = { meta: { ...meta, sizeBytes: packed.data.byteLength, content: p.content }, packed };
     delete stored.meta.media;
-    if (Object.keys(media).length) stored.meta.media = media;
-    const packed = await packImageMeta(imageMeta, encrypted);
-    if (packed) stored.imageMeta = packed;
-    if (encrypted) {
-        stored.encrypted = await CryptoSession.encrypt(json);
-        stored.meta.sizeBytes = JSON.stringify(stored.encrypted).length;
-    } else {
-        const gz = await gzipToBase64(json);
-        if (gz !== null) { stored.gzip = gz; stored.meta.sizeBytes = gz.length; }
-        else { stored.plain = json; stored.meta.sizeBytes = json.length; }
-    }
-    await StorageManager.set('snapshots', meta.id, stored);
-    await StorageManager.set('snapshots', META_PREFIX + meta.id, stored.meta);
+    if (Object.keys(p.media).length) stored.meta.media = p.media;
+    const imageMeta = await packImageMeta(p.imageMeta, p.encrypted);
+    if (imageMeta) stored.imageMeta = imageMeta;
+    await put(stored);
+    return stored.meta;
+}
+
+/**
+ * The newest backup of the tree when it holds the very same data (`p`), its
+ * images included: no other one is needed. The research base the data build
+ * on now is noted with it (the same data stand for the newer base too).
+ */
+async function sameAsNewest(treeId: string, p: Prepared, research: SnapshotResearchBase | undefined, clean = false): Promise<SnapshotMeta | null> {
+    const newest = (await metasForTree(treeId))[0];
+    if (!newest?.content || newest.content !== p.content) return null;
+    const ids = Object.keys(newest.media ?? {});
+    if (ids.length && (await pooledIds(ids)).size < ids.length) return null;
+    const stored = await StorageManager.get<StoredSnapshot>('snapshots', newest.id);
+    if (!stored || !isPackedText(stored.packed) || isSealed(stored.packed) !== p.encrypted) return null;
+    // A daily one would give way to a later one of the same day: it is the backup before the load now.
+    const reason = newest.reason === 'auto' ? 'pre-research-load' as const : newest.reason;
+    // Own edits not ruled out this time: it stays as long as any other.
+    const less = !!newest.clean && !clean;
+    if (reason === newest.reason && !less && (!research || JSON.stringify(research) === JSON.stringify(newest.research))) return newest;
+    stored.meta = { ...stored.meta, reason, ...(research ? { research } : {}) };
+    if (less) delete stored.meta.clean;
+    await put(stored);
     return stored.meta;
 }
 
 /**
  * Create a snapshot of `data` for a tree. `now` is passed in for testability.
- * Encrypts like tree data when encryption is unlocked, else gzips (or stores
- * plain if compression is unavailable). Enforces retention before returning.
+ * Compressed, and encrypted when encryption is on. Enforces retention before
+ * returning. `opts.reuse`: the newest backup when it has the same data.
  */
 export function createSnapshot(
     treeId: string, data: StromData, reason: SnapshotReason, now: number, research?: SnapshotResearchBase | null,
@@ -197,9 +268,13 @@ export function createSnapshot(
     return withPoolLock(async () => {
         const personCount = Object.values(data.persons).filter(p => !p.isPlaceholder).length;
         const id = `snap_${now}_${uniqueIdSuffix()}`;
-        const meta = await writeSnapshot(data, {
+        const base = research ? research.files ? { ...research, files: missingFiles(research.files, data) } : research : undefined;
+        const prepared = await prepare(data, treeId);
+        const same = opts.reuse ? await sameAsNewest(treeId, prepared, base, opts.clean) : null;
+        if (same) return same;
+        const meta = await writeSnapshot(prepared, {
             id, treeId, createdAt: now, personCount, sizeBytes: 0, reason,
-            ...(research ? { research: research.files ? { ...research, files: missingFiles(research.files, data) } : research } : {}), ...(opts.keepFor ? { keepFor: opts.keepFor } : {}),
+            ...(base ? { research: base } : {}), ...(opts.keepFor ? { keepFor: opts.keepFor } : {}), ...(opts.clean ? { clean: true as const } : {}),
         });
         if (opts.retention !== 'skip') await enforceRetention(treeId);
         await collectPoolGarbageLocked();
@@ -217,7 +292,7 @@ export function createSnapshot(
  * before those records existed is read once in full and gets its meta record.
  */
 async function allMetas(): Promise<SnapshotMeta[]> {
-    const keys = await StorageManager.keys('snapshots');
+    const keys = (await StorageManager.keys('snapshots')).filter(k => !k.startsWith(NEW_PREFIX));
     const metaKeys = new Set(keys.filter(k => k.startsWith(META_PREFIX)));
     const out: SnapshotMeta[] = [];
     for (const key of keys) {
@@ -289,11 +364,11 @@ export function snapshotCosts(metas: SnapshotMeta[], free: Iterable<string> = []
  * kept for a merge (`keepFor`) is never dropped: it counts towards the limits,
  * so the others go first, and alone it may leave the tree over them.
  * `ignoreKeep`: as if nothing were kept for a merge (what the rotation would
- * take without it, spec 134 §8 8e). Pure, for tests.
+ * take without it, spec 134 §8 8e). `forSpace`: those the space rule drops. Pure, for tests.
  */
 export function planRetention(
     metas: SnapshotMeta[], budget: number, free: Iterable<string> = [], opts: { ignoreKeep?: boolean } = {}
-): { keep: SnapshotMeta[]; dropCount: number; dropSpace: number } {
+): { keep: SnapshotMeta[]; dropCount: number; dropSpace: number; forSpace: SnapshotMeta[] } {
     const kept = (m: SnapshotMeta): boolean => !!m.keepFor && !opts.ignoreKeep;
     const seen = new Set<string>(free);
     /** What `m` adds to the space beyond the images already counted. */
@@ -315,19 +390,19 @@ export function planRetention(
     /** The others kept so far: the newest MIN_SNAPSHOTS_KEPT of them stay whatever the space. */
     let others = 0;
     let dropCount = 0;
-    let dropSpace = 0;
+    const forSpace: SnapshotMeta[] = [];
     for (const m of metas) {
         if (kept(m)) continue;
         if (count >= MAX_SNAPSHOTS_PER_TREE) { dropCount++; continue; }
         const { size, fresh } = cost(m);
-        if (others >= MIN_SNAPSHOTS_KEPT && used + size > budget) { dropSpace++; continue; }
+        if (others >= MIN_SNAPSHOTS_KEPT && used + size > budget) { forSpace.push(m); continue; }
         for (const id of fresh) seen.add(id);
         used += size;
         count++;
         others++;
         keepIds.add(m.id);
     }
-    return { keep: metas.filter(m => keepIds.has(m.id)), dropCount, dropSpace };
+    return { keep: metas.filter(m => keepIds.has(m.id)), dropCount, dropSpace: forSpace.length, forSpace };
 }
 
 /**
@@ -340,16 +415,17 @@ export async function snapshotBudgetBytes(): Promise<number> {
 }
 
 /**
- * Retention: merge same-day auto snapshots (keep the newest per day), cap the
+ * Retention: merge same-day auto snapshots (keep the newest per day) and the
+ * ones before a load without own edits (CLEAN_LOADS_KEPT), cap the
  * count at MAX_SNAPSHOTS_PER_TREE and the space at SNAPSHOT_TREE_BUDGET_BYTES
  * (nearly full browser storage: only the newest MIN_SNAPSHOTS_KEPT). Snapshots
  * removed for space are announced (SNAPSHOTS_TRIMMED_EVENT) — the user should
- * know their safety net got shorter, and why.
+ * know their safety net got shorter, and why; not those before a load without
+ * own edits (the research has that state).
  */
 async function enforceRetention(treeId: string): Promise<void> {
     const list = await metasForTree(treeId);
 
-    // Collapse auto snapshots to one per calendar day (keep the newest).
     const { kept: afterDaily, dropped } = collapseDailyAutos(list);
     for (const m of dropped) await removeSnapshotRecords(m.id);
 
@@ -364,19 +440,27 @@ async function enforceRetention(treeId: string): Promise<void> {
     // tree is too big for backups on this device — worth saying so.
     const tooBig = !storageFull && afterDaily.length > 0
         && (snapshotCosts(afterDaily, free).get(afterDaily[0].id) ?? 0) > budget;
-    if ((plan.dropSpace > 0 || tooBig) && typeof window !== 'undefined') {
-        const detail: SnapshotTrim = { treeId, removed: plan.dropSpace, kept: plan.keep.length, storageFull };
+    const wanted = plan.forSpace.filter(m => !m.clean);
+    if ((wanted.length > 0 || tooBig) && typeof window !== 'undefined') {
+        const text = afterDaily.reduce((n, m) => n + (m.sizeBytes || 0), 0);
+        const all = [...snapshotCosts(afterDaily, free).values()].reduce((a, b) => a + b, 0);
+        const detail: SnapshotTrim = {
+            treeId, removed: wanted.length, kept: plan.keep.length, storageFull,
+            cause: all - text > text ? 'images' : 'text', ...(wanted.some(m => m.reason !== 'auto') ? { own: true } : {}),
+        };
         if (tooBig) detail.tooBig = true;
         window.dispatchEvent(new CustomEvent(SNAPSHOTS_TRIMMED_EVENT, { detail }));
     }
 }
 
-/** Auto snapshots collapsed to the newest per calendar day (metas newest first). */
+/** Auto snapshots collapsed to the newest per calendar day, clean ones before a load to the CLEAN_LOADS_KEPT newest (metas newest first). */
 function collapseDailyAutos(list: SnapshotMeta[]): { kept: SnapshotMeta[]; dropped: SnapshotMeta[] } {
     const seenAutoDays = new Set<string>();
     const kept: SnapshotMeta[] = [];
     const dropped: SnapshotMeta[] = [];
+    let cleanLoads = 0;
     for (const m of list) {
+        if (m.clean && m.reason === 'pre-research-load' && !m.keepFor && ++cleanLoads > CLEAN_LOADS_KEPT) { dropped.push(m); continue; }
         if (m.reason === 'auto') {
             const key = dayKey(m.createdAt);
             if (seenAutoDays.has(key)) { dropped.push(m); continue; }
@@ -469,6 +553,10 @@ export function deleteSnapshot(id: string): Promise<void> {
 
 /** A snapshot's record decoded to its JSON, images still as references. */
 async function readSnapshotText(s: StoredSnapshot): Promise<string | null> {
+    if (isPackedText(s.packed)) {
+        if (isSealed(s.packed) && !CryptoSession.isUnlocked()) throw new Error('locked');
+        return unpackText(s.packed);
+    }
     if (s.encrypted) {
         if (!CryptoSession.isUnlocked()) throw new Error('locked');
         return CryptoSession.decrypt(s.encrypted);
@@ -513,6 +601,11 @@ export async function getSnapshotJson(id: string): Promise<string | null> {
     return (await getSnapshotPayload(id))?.json ?? null;
 }
 
+/** Whether a record is encrypted, in any of its forms. */
+function recordEncrypted(s: StoredSnapshot): boolean {
+    return !!s.encrypted || (isPackedText(s.packed) && isSealed(s.packed));
+}
+
 /** Whether an auto snapshot already exists for `treeId` on the given day. */
 export async function hasAutoSnapshotOnDay(treeId: string, now: number): Promise<boolean> {
     const key = dayKey(now);
@@ -550,7 +643,7 @@ export function reencodeAllSnapshots(): Promise<number> {
         for (const meta of await allMetas()) {
             const s = await StorageManager.get<StoredSnapshot>('snapshots', meta.id);
             if (!s?.meta?.id) continue;
-            if (!!s.encrypted === encryptionOn && !wrongPool(s.meta)) continue;   // already in the right form
+            if (recordEncrypted(s) === encryptionOn && !wrongPool(s.meta)) continue;   // already in the right form
             try {
                 const text = await readSnapshotText(s);
                 if (text === null) { failed++; continue; }
@@ -558,7 +651,7 @@ export function reencodeAllSnapshots(): Promise<number> {
                 notePoolSizes(s.meta.media);
                 const data = JSON.parse(text) as StromData;
                 await settleStoredImages(data);
-                await writeSnapshot(data, s.meta);
+                await writeSnapshot(await prepare(data, s.meta.treeId), s.meta);
             } catch (err) {
                 console.error('Snapshot re-encoding failed', s.meta.id, err);
                 failed++;
@@ -568,6 +661,57 @@ export function reencodeAllSnapshots(): Promise<number> {
         await collectPoolGarbageLocked(Date.now(), { dropKind: encryptionOn ? 'p:' : 'e:' });
         return failed;
     });
+}
+
+/**
+ * The backups an older version wrote (base64, or encrypted without being
+ * compressed) kept in today's form, one after another in the background. The
+ * new record is written beside the old one, read back and its text compared,
+ * and only then takes its place in one transaction: an interruption or a full
+ * storage leaves the backup as it was. Returns how many were converted.
+ */
+export async function convertOldSnapshots(): Promise<number> {
+    let done = 0;
+    await withPoolLock(async () => {
+        for (const key of await StorageManager.keys('snapshots')) {
+            if (key.startsWith(NEW_PREFIX)) await StorageManager.delete('snapshots', key);
+        }
+    });
+    // A backup of today's form has `content`: the others are looked at whole, one at a time.
+    for (const meta of (await allMetas()).filter(m => !m.content)) {
+        const temp = NEW_PREFIX + meta.id;
+        try {
+            const converted = await withPoolLock(async () => {
+                const encrypted = SettingsManager.isEncryptionEnabled();
+                if (encrypted && !CryptoSession.isUnlocked()) return false;
+                const s = await StorageManager.get<StoredSnapshot>('snapshots', meta.id);
+                // Another mode than now: a switch of the encryption is on its way and takes it along.
+                if (!s?.meta?.id || s.packed || recordEncrypted(s) !== encrypted) return false;
+                const text = await readSnapshotText(s);
+                if (text === null) return false;
+                await StorageManager.set('snapshots', temp, { form: await packText(text, encrypted) });
+                const form = (await StorageManager.get<{ form: PackedText }>('snapshots', temp))?.form;
+                if (!isPackedText(form) || await unpackText(form) !== text) {
+                    console.warn('A backup stays as it was: its new form differs', meta.id);
+                    await StorageManager.delete('snapshots', temp);
+                    return false;
+                }
+                const next: StoredSnapshot = {
+                    meta: { ...s.meta, sizeBytes: form.data.byteLength, content: await contentOf(text, encrypted) },
+                    packed: form, ...(s.imageMeta ? { imageMeta: s.imageMeta } : {}),
+                };
+                await put(next, temp);
+                return true;
+            });
+            if (converted) done++;
+        } catch (err) {
+            // Most likely the storage is full: the backups stay as they are, the next start tries again.
+            console.warn('Converting a backup failed', meta.id, err);
+            await StorageManager.delete('snapshots', temp).catch(() => {});
+            break;
+        }
+    }
+    return done;
 }
 
 // The pool keeps every image a snapshot names.

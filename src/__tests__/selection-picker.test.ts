@@ -89,7 +89,7 @@ describe('selectionPickerHtml (§2, 2a)', () => {
         expect(html).toContain(`data-sec="lists" data-none="${s.noMatch.lists}" data-empty="${s.noLists}">${s.noLists}</li>`);
     });
 
-    it('the footer: "Save the selection as a list…" only when offered, "Lists of people…" always', () => {
+    it('the footer: "Save the selection as a list…" only when offered, "Lists…" always', () => {
         const without = selectionPickerHtml(markup());
         expect(without).not.toContain('sp-selpick-save');
         expect(without).toContain(`class="sp-rodpick-savebtn sp-selpick-manage">${s.manage}`);

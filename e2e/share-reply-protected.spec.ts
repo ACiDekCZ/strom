@@ -172,6 +172,33 @@ test('C5: the returned whole file joins the protected living by id, nothing doub
     await expect(mergeCount(wizard, 'joined')).toHaveText(String(Object.keys(FAMILY).length));
 });
 
+test('a reply whose kept state was deleted: said so, and it merges all the same (B093)', async ({ page, browser }, testInfo) => {
+    const first = await ownerSharesTwice(page, testInfo);
+    const { whole, packet } = await relativeAnswers(browser, first, testInfo);
+    await page.evaluate(() => new Promise<void>(resolve => {
+        const open = indexedDB.open('strom-db');
+        open.onsuccess = () => {
+            const tx = open.result.transaction('shareBaselines', 'readwrite');
+            tx.objectStore('shareBaselines').clear();
+            tx.oncomplete = () => { open.result.close(); resolve(); };
+        };
+    }));
+    // The changes alone need that state: said, nothing opens.
+    await page.locator('#file-input').setInputFiles(packet);
+    await expect(page.getByText('The state these changes follow is not kept in this browser')).toBeVisible();
+    await expect(page.locator('#share-packet-modal')).toBeHidden();
+    await page.keyboard.press('Escape');
+    // The whole tree merges.
+    await page.locator('#html-input').setInputFiles(whole);
+    await expect(page.locator('#share-reply-privacy')).toContainText('is not kept in this browser, so the reply cannot be compared with it');
+    await page.locator('#share-reply-modal').getByRole('button', { name: 'Review and merge' }).click();
+    const wizard = page.locator('#merge-modal');
+    await expect(wizard).toContainText('is not kept in this browser');
+    await mergeCompare(wizard);
+    await expect(mergeCount(wizard, 'added')).toHaveText('1');
+    await expect(mergeCount(wizard, 'joined')).toHaveText(String(Object.keys(FAMILY).length));
+});
+
 /** The tree's protected living after the write: names, other spellings and birth dates. */
 async function livingAfter(page: Page) {
     return page.evaluate(() => {

@@ -35,6 +35,11 @@ beforeEach(() => {
     vi.spyOn(StorageManager, 'set').mockImplementation(async (s, k, v) => { st(s).set(k as string, v); });
     vi.spyOn(StorageManager, 'get').mockImplementation(async (s, k) => st(s).get(k as string) as never);
     vi.spyOn(StorageManager, 'delete').mockImplementation(async (s, k) => { st(s).delete(k as string); });
+    vi.spyOn(StorageManager, 'keys').mockImplementation(async (s) => [...st(s).keys()]);
+    vi.spyOn(StorageManager, 'setTogether').mockImplementation(async (writes, deletes = []) => {
+        for (const d of deletes) st(d.store).delete(d.key as string);
+        for (const w of writes) st(w.store).set(w.key, w.value);
+    });
     vi.spyOn(StorageManager, 'getAll').mockImplementation(async (s) => [...st(s).values()] as never);
 });
 
@@ -62,7 +67,7 @@ describe('history store', () => {
         const raw = JSON.stringify([...st('shareBaselines').values()]);
         expect(raw).not.toContain('Lhota');
         expect(raw).not.toContain('P0003');
-        for (const rec of st('shareBaselines').values()) expect(isEncrypted((rec as { encrypted?: unknown }).encrypted)).toBe(true);
+        for (const [key, rec] of st('shareBaselines')) if (!key.startsWith('meta:')) expect(isEncrypted((rec as { encrypted?: unknown }).encrypted)).toBe(true);
         expect((await loadHistoryCache(RID))?.places['Lhota u Kolína'].events).toEqual(['E1']);
         expect(await loadHideQueue(RID)).toEqual(queue);
 

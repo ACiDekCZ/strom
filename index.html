@@ -39571,6 +39571,12 @@
         .snapshots-auto { margin: 0 0 12px; }
         .snapshots-budget-note { margin: 0 0 8px; font-size: 12px; line-height: 1.5; color: var(--text-light); }
         .snapshots-budget-note[hidden] { display: none; }
+        .snapshots-baselines { margin: 12px 0; font-size: 13px; }
+        .snapshots-baselines[hidden] { display: none; }
+        .snapshots-baselines > summary { cursor: pointer; padding: 6px 0; }
+        .snapshots-baselines .snapshot-row { margin-bottom: 6px; }
+        .snapshots-baselines .snapshot-date { overflow-wrap: anywhere; }
+        @media (pointer: coarse) { .snapshots-baselines > summary { padding: 12px 0; } }
 
         /* Attachments */
         .attachments-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; }
@@ -46221,6 +46227,7 @@
             <div id="snapshots-total" class="snapshots-total"></div>
             <p class="snapshots-budget-note" id="snapshots-budget-note" hidden></p>
             <div id="snapshots-list" class="snapshots-list"></div>
+            <details class="snapshots-baselines" id="snapshots-baselines" hidden></details>
             <p class="snapshots-persistence" id="snapshots-persistence" hidden></p>
             <div class="snapshots-export" id="snapshots-export" hidden></div>
             <p class="snapshots-note" data-i18n="snapshots.inBrowser"></p>

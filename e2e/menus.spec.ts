@@ -91,7 +91,7 @@ test.describe('actions menu "Tree:" submenu', () => {
         expect(rows[1]).toBe('Sources');
         // The tree's files (spec 102 §1): a tree without a research, with their number.
         expect(rows[2]).toBe('Materials 0');
-        expect(rows[3]).toBe('Lists of people…');
+        expect(rows[3]).toBe('Lists…');
         expect(rows[4]).toBe('Export…');
         expect(rows[5]).toBe('For the family ›');
         // "Ancestor research · New" only while it is new (menu 1020 §1.1): seen here, so the tree's list has it.

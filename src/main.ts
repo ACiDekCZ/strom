@@ -31,6 +31,8 @@ import { PERSISTENCE_EVENT } from './persistence.js';
 import { FILE_COPY_EVENT, RESEARCH_BASE_EVENT, UPDATE_BACKUP_FAILED_EVENT } from './tree-manager.js';
 import { SNAPSHOTS_TRIMMED_EVENT, SNAPSHOT_CREATED_EVENT, SnapshotTrim } from './snapshots.js';
 import { collectPoolGarbage } from './media-pool.js';
+import { convertOldRecords } from './convert-records.js';
+import './share-baselines.js';
 import { backfillImageMeta } from './image-meta-backfill.js';
 import { imageCacheStats, setImageCacheLimits, releaseImageUrls } from './image-src.js';
 import { expandedData } from './image-expand.js';
@@ -1195,8 +1197,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     // memory): marked, and removed by a cleanup a week later. Off the startup path.
     // Then the image catalog for trees stored before it (one image at a time;
     // encrypted ones once unlocked — again a while after unlocking).
+    // Then the records of older versions kept in today's smaller form (backups, baselines).
     setTimeout(() => {
         void collectPoolGarbage()
+            .then(convertOldRecords)
             .then(() => backfillImageMeta(TreeManager.getTrees().map(t => t.id)))
             .catch(err => console.warn('Image catalog backfill failed', err));
     }, 30_000);
@@ -1207,7 +1211,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         void UI.showLocalUnlockPrompt(async () => {
             await UI.onLocalDataUnlocked?.();
             setTimeout(() => {
-                void backfillImageMeta(TreeManager.getTrees().map(t => t.id)).catch(err => console.warn('Image catalog backfill failed', err));
+                void convertOldRecords().then(() => backfillImageMeta(TreeManager.getTrees().map(t => t.id))).catch(err => console.warn('Image catalog backfill failed', err));
             }, 30_000);
         });
         console.log(`Strom v${APP_VERSION} initialized (locked)`);

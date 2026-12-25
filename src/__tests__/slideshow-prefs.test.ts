@@ -28,6 +28,16 @@ describe('the remembered choices of the slideshow', () => {
         expect(readSlideshowPrefs('t1', 'photos')).toEqual(defaultSlideshowPrefs('photos'));
     });
 
+    it('the last choice from the menu may be a list of houses or of files (K6.2)', () => {
+        for (const kind of ['houses', 'photos'] as const) {
+            const mine = { ...defaultSlideshowPrefs('persons'), scope: { kind, scope: 'list' as const, listId: 'l2' } };
+            writeSlideshowPrefs('t1', 'persons', mine);
+            expect(readSlideshowPrefs('t1', 'persons')).toEqual(mine);
+        }
+        store.set(SLIDESHOW_PREFS_KEY, JSON.stringify({ t1: { persons: { scope: { kind: 'houses', scope: 'list' } } } }));
+        expect(readSlideshowPrefs('t1', 'persons').scope).toBeUndefined();
+    });
+
     it('values it does not know are left out', () => {
         store.set(SLIDESHOW_PREFS_KEY, JSON.stringify({ t1: { persons: { advance: 'x', pace: 9, living: 'none', intro: 'no', details: ['nonsense'], scope: { kind: 'persons', scope: 'rod' } } } }));
         expect(readSlideshowPrefs('t1', 'persons')).toEqual({ ...defaultSlideshowPrefs('persons'), details: [] });

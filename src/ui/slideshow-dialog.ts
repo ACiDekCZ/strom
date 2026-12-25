@@ -24,7 +24,8 @@ import { availableDetails, stopContext, stopOf, type SlideshowDetail, type StopC
 import { estimateMinutes, type TimedStop } from '../slideshow-tempo.js';
 import { readSlideshowPrefs, writeSlideshowPrefs, type SlideshowPrefs } from './slideshow-prefs.js';
 import { yearCardsBefore } from '../slideshow-photo.js';
-import type { ShowFiles } from './slideshow-files.js';
+import { showFiles, type ShowFiles } from './slideshow-files.js';
+import { allMedia } from '../media.js';
 import type { PersonId, StromData } from '../types.js';
 
 export const SLIDESHOW_DIALOG_ID = 'slideshow-dialog';
@@ -43,14 +44,17 @@ export interface SlideshowDialogInput {
 
 /** One row of "What to show". */
 interface ScopeRow { key: string; label: string; source: SlideshowSource; count: number }
-interface ListChoice { id: string; name: string; count: number }
+interface ListChoice { kind: SlideshowKind; id: string; name: string; count: number }
 
 export interface SlideshowDialogState {
     kind: SlideshowKind;
     from: SlideshowDialogInput['from'];
     source: SlideshowSource;
     scopes: ScopeRow[];
+    /** The lists offered: of every kind from the Actions menu and a person (K6.2), else of the kind it was opened with. */
     lists: ListChoice[];
+    /** The files of a list of photos are being read: nothing to start yet. */
+    reading?: boolean;
     prefs: SlideshowPrefs;
     /** "Content and privacy" unfolded; not remembered. */
     open: boolean;
@@ -65,8 +69,10 @@ const esc = (t: string): string => t.replace(/&/g, '&amp;').replace(/</g, '&lt;'
 let state: SlideshowDialogState | null = null;
 let returnFocus: HTMLElement | null = null;
 /** The work of this opening: the living, the houses, the counts by scope and living. */
-let shared: { data: StromData; livingIds: Set<PersonId>; ctx: StopContext; files?: ShowFiles; counted: Map<string, SlideshowDialogState['details']> } | null = null;
+let shared: { data: StromData; livingIds: Set<PersonId>; ctx: StopContext; files?: ShowFiles; reading?: boolean; counted: Map<string, SlideshowDialogState['details']> } | null = null;
 let later = 0;
+
+const LIST_KINDS: readonly SlideshowKind[] = ['persons', 'houses', 'photos'];
 
 const sourceKey = (s: SlideshowSource): string => (s.scope === 'list' ? 'list' : s.scope);
 
@@ -100,14 +106,21 @@ export function focusSlideshowOrigin(el: HTMLElement | null | undefined): void {
     now?.focus({ preventScroll: true });
 }
 
-const canStart = (st: SlideshowDialogState): boolean => st.built.items.length > 0;
+const canStart = (st: SlideshowDialogState): boolean => !st.reading && st.built.items.length > 0;
 
 function reasonText(st: SlideshowDialogState): string {
-    if (canStart(st)) return '';
+    if (canStart(st) || st.reading) return '';
     const s = strings.slideshow;
     if (st.kind === 'houses') return st.source.scope === 'list' ? s.listNoHouse : s.noHouse;
     if (st.kind === 'photos') return st.source.scope === 'list' ? s.listNoImage : s.noImage;
     return st.built.living > 0 && st.prefs.living === 'omit' ? s.allLiving : st.source.scope === 'list' ? s.emptyList : '';
+}
+
+const titleOf = (kind: SlideshowKind): string => ({ persons: strings.slideshow.titlePersons, houses: strings.slideshow.titleHouses, photos: strings.slideshow.titlePhotos })[kind];
+
+function contextOf(data: StromData, livingIds: Set<PersonId>, files?: ShowFiles): StopContext {
+    // What is shown of the living and which details: set with each count (countSlideshowDialog).
+    return stopContext(data, { lang: getCurrentLanguage(), details: [], living: 'full', livingIds, homeId: slideshowHomeId(data), files: files?.known });
 }
 
 /** The choice about the living has something to change: living people go through the show, or are named on its photos and at its houses. */
@@ -117,6 +130,7 @@ const asksOfLiving = (st: SlideshowDialogState): boolean => st.built.living > 0;
 export function slideshowDialogSummary(st: SlideshowDialogState): string {
     const s = strings.slideshow;
     const { built, prefs } = st;
+    if (st.reading) return '…';
     const parts = [s[st.kind](built.items.length)];
     if (st.kind === 'persons' && built.living > 0) parts.push(prefs.living === 'omit' ? s.livingLeftOut(built.living) : s.living(built.living));
     if (built.skipped > 0) parts.push(s.skipped(built.skipped));
@@ -143,6 +157,17 @@ function segment(name: string, label: string, options: readonly (readonly [strin
         + '</div>';
 }
 
+/** The lists' options, in groups by their kind when there is more than one kind (K6.2). */
+function listOptions(st: SlideshowDialogState): string {
+    const s = strings.slideshow;
+    const chosen = st.scopes.find(r => r.key === 'list')?.source;
+    const option = (l: ListChoice): string =>
+        `<option value="${esc(l.id)}"${chosen?.scope === 'list' && chosen.listId === l.id ? ' selected' : ''}>${esc(l.name)} · ${l.count}</option>`;
+    const groups = LIST_KINDS.map(kind => ({ kind, lists: st.lists.filter(l => l.kind === kind) })).filter(g => g.lists.length);
+    return groups.length < 2 && groups[0]?.kind === st.kind ? st.lists.map(option).join('')
+        : groups.map(g => `<optgroup label="${esc(s.listGroups[g.kind])}">${g.lists.map(option).join('')}</optgroup>`).join('');
+}
+
 /** The dialog's body, everything between its heading and its buttons. */
 export function slideshowDialogHtml(st: SlideshowDialogState): string {
     const s = strings.slideshow;
@@ -152,7 +177,7 @@ export function slideshowDialogHtml(st: SlideshowDialogState): string {
         const isList = r.key === 'list';
         const select = isList && st.lists.length
             ? `<select class="ssd-list" data-ssd="list" data-key="list-select" aria-label="${esc(s.scopeList)}">`
-                + st.lists.map(l => `<option value="${esc(l.id)}"${st.source.scope === 'list' && st.source.listId === l.id ? ' selected' : ''}>${esc(l.name)} · ${l.count}</option>`).join('')
+                + listOptions(st)
                 + '</select>'
             : '';
         return `<div class="ssd-scope"><label class="ssd-row"><input type="radio" name="ssd-scope" value="${r.key}"${on ? ' checked' : ''} data-ssd="scope" data-key="scope-${r.key}">`
@@ -191,16 +216,16 @@ export const slideshowDialogMethods = uiModule({
     showSlideshowDialog(input: SlideshowDialogInput): void {
         this.closeSlideshowDialog(false);
         const data = DataManager.getData();
-        const kind: SlideshowKind = input.source?.kind ?? 'persons';
-        const prefs = readSlideshowPrefs(slideshowTreeId(), kind);
+        // From the menu: the kind of what was shown last, its list still there.
+        const last = input.source ? undefined : readSlideshowPrefs(slideshowTreeId(), 'persons').scope;
+        const anyKind = !input.source || (input.source.kind === 'persons' && input.from === 'person');
         const livingIds = livingPersonIds(data);
         shared = {
-            data, livingIds, counted: new Map(), files: input.files,
-            ctx: stopContext(data, { lang: getCurrentLanguage(), details: prefs.details, living: prefs.living, livingIds, homeId: slideshowHomeId(data), files: input.files?.known }),
+            data, livingIds, counted: new Map(), files: input.files, ctx: contextOf(data, livingIds, input.files),
         };
-        const lists = this.slideshowLists(kind);
-        const scopes = this.slideshowScopes(kind, input.source, lists);
-        const wanted = input.source ?? prefs.scope;
+        const lists = (anyKind ? LIST_KINDS : [input.source!.kind]).flatMap(k => this.slideshowLists(k));
+        const wanted = input.source ?? last;
+        const scopes = this.slideshowScopes(input.source?.kind ?? 'persons', wanted, lists);
         const found = wanted && scopes.find(r => (wanted.scope === 'list'
             ? r.key === 'list' && lists.some(l => l.id === wanted.listId)
             : JSON.stringify(r.source) === JSON.stringify(wanted)));
@@ -210,11 +235,37 @@ export const slideshowDialogMethods = uiModule({
         const source = found && wanted ? wanted : row?.source;
         if (!source) return;
         returnFocus = input.returnFocus;
+        const kind = source.kind;
+        const prefs = readSlideshowPrefs(slideshowTreeId(), kind);
         state = { kind, from: input.from, source, scopes, lists, prefs, open: false, built: { kind, items: [], skipped: 0, living: 0 }, details: null, minutes: null };
         this.openSlideshowDialogOverlay();
+        this.readSlideshowFiles();
         this.countSlideshowDialog();
         this.renderSlideshowDialog();
         document.querySelector<HTMLElement>(`#${SLIDESHOW_DIALOG_ID} [data-ssd="start"]`)?.focus();
+    },
+
+    /** The files for a list of photos chosen in the dialog, read only then (K6.2): the dialog does not wait for them. */
+    readSlideshowFiles(): void {
+        const st = state;
+        const sh = shared;
+        if (!st || !sh) return;
+        st.reading = st.kind === 'photos' && !sh.files;
+        if (!st.reading || sh.reading) return;
+        sh.reading = true;
+        void showFiles(this).catch(() => undefined).then(files => {
+            // The dialog closed (or opened anew) meanwhile.
+            if (shared !== sh || !state) return;
+            // Not read: the tree's own files are shown.
+            sh.files = files ?? { list: allMedia(sh.data).map(a => ({ att: a.id, name: a.title || a.name, ...(a.date ? { date: a.date } : {}) })), known: { get: () => undefined }, archive: async () => null };
+            sh.ctx = contextOf(sh.data, sh.livingIds, sh.files);
+            sh.counted.clear();
+            state.lists = state.lists.filter(l => l.kind !== 'photos').concat(this.slideshowLists('photos'));
+            state.reading = false;
+            if (state.kind !== 'photos') return;
+            this.countSlideshowDialog();
+            this.renderSlideshowDialog();
+        });
     },
 
     /** The lists of the kind, in the order of the Lists window, with their people (those the agent proposed too). */
@@ -222,10 +273,14 @@ export const slideshowDialogMethods = uiModule({
         if (!shared) return [];
         const { livingIds, files } = shared;
         const collator = new Intl.Collator(getCurrentLanguage(), { sensitivity: 'base', numeric: true });
-        const lists = kind !== 'persons' ? DataManager.getItemLists(kind === 'photos' ? 'media' : 'houses').map(l => ({ id: l.id, name: l.name }))
-            : DataManager.getPersonLists().filter(isPeopleList).map(l => ({ id: l.id, name: listDisplayName(l) }));
+        const lists = kind !== 'persons' ? DataManager.getItemLists(kind === 'photos' ? 'media' : 'houses').map(l => ({ kind, id: l.id, name: l.name }))
+            : DataManager.getPersonLists().filter(isPeopleList).map(l => ({ kind, id: l.id, name: listDisplayName(l) }));
         return lists
-            .map(l => ({ ...l, count: slideshowItemsOf({ kind, scope: 'list', listId: l.id }, 'full', livingIds, () => [], files).items.length }))
+            .map(l => {
+                const built = slideshowItemsOf({ kind, scope: 'list', listId: l.id } as SlideshowSource, 'full', livingIds, () => [], files);
+                // Until the research's files are read, those the tree lacks count too: the list's number.
+                return { ...l, count: built.items.length + (kind === 'photos' && !files ? built.skipped : 0) };
+            })
             .sort((a, b) => collator.compare(a.name, b.name));
     },
 
@@ -255,7 +310,8 @@ export const slideshowDialogMethods = uiModule({
             // A list with somebody in it first, unless the one asked for is here.
             const first = lists.find(l => l.count > 0) ?? lists[0];
             const listId = given?.scope === 'list' && lists.some(l => l.id === given.listId) ? given.listId : first.id;
-            rows.push({ key: 'list', label: s.scopeList, source: { kind: 'persons', scope: 'list', listId }, count: 0 });
+            const listKind = lists.find(l => l.id === listId)!.kind;
+            rows.push({ key: 'list', label: s.scopeList, source: { kind: listKind, scope: 'list', listId } as SlideshowSource, count: 0 });
         }
         // An empty scope (nobody on the screen, as on the map) is not offered.
         return rows.filter(r => r.key === 'list' || r.count > 0);
@@ -264,13 +320,12 @@ export const slideshowDialogMethods = uiModule({
     openSlideshowDialogOverlay(): void {
         const st = state!;
         const s = strings.slideshow;
-        const title = { persons: s.titlePersons, houses: s.titleHouses, photos: s.titlePhotos }[st.kind];
         const overlay = document.createElement('div');
         overlay.className = 'modal-overlay active ssd-overlay';
         overlay.id = SLIDESHOW_DIALOG_ID;
         overlay.innerHTML = '<div class="modal ssd-modal" role="dialog" aria-modal="true" data-dialog-kind="choice" data-skeleton="done">'
             + '<div class="ssd-grip" aria-hidden="true"></div>'
-            + `<div class="modal-header"><h2>${esc(title)}</h2><button type="button" class="close-btn ssd-x" data-ssd="cancel" aria-label="${esc(strings.buttons.close)}">×</button></div>`
+            + `<div class="modal-header"><h2>${esc(titleOf(st.kind))}</h2><button type="button" class="close-btn ssd-x" data-ssd="cancel" aria-label="${esc(strings.buttons.close)}">×</button></div>`
             + '<div class="modal-content"><div class="ssd-body"></div><p class="ssd-reason" id="ssd-reason" role="status"></p></div>'
             + `<div class="buttons"><button type="button" class="secondary" data-dismiss data-ssd="cancel">${esc(strings.buttons.cancel)}</button>`
             + `<button type="button" class="primary" data-ssd="start">${esc(s.start)}</button></div></div>`;
@@ -351,7 +406,17 @@ export const slideshowDialogMethods = uiModule({
     updateSlideshowDialog(change: Partial<SlideshowPrefs>, source?: SlideshowSource): void {
         if (!state) return;
         state.prefs = { ...state.prefs, ...change };
-        if (source) state.source = source;
+        if (source) {
+            state.source = source;
+            // Another kind has its own settings (K6.2).
+            if (source.kind !== state.kind) {
+                state.kind = source.kind;
+                state.prefs = readSlideshowPrefs(slideshowTreeId(), source.kind);
+                const h2 = document.querySelector(`#${SLIDESHOW_DIALOG_ID} h2`);
+                if (h2) h2.textContent = titleOf(source.kind);
+            }
+            this.readSlideshowFiles();
+        }
         this.countSlideshowDialog();
         this.renderSlideshowDialog();
     },
@@ -375,8 +440,8 @@ export const slideshowDialogMethods = uiModule({
         switch (el.dataset.ssd) {
             case 'scope': this.updateSlideshowDialog({}, state.scopes.find(r => r.key === el.value)?.source); return;
             case 'list': {
-                const kind = state.kind;
-                const source: SlideshowSource = { kind, scope: 'list', listId: el.value };
+                const kind = state.lists.find(l => l.id === el.value)?.kind ?? state.kind;
+                const source = { kind, scope: 'list', listId: el.value } as SlideshowSource;
                 const row = state.scopes.find(r => r.key === 'list');
                 if (row) row.source = source;
                 this.updateSlideshowDialog({}, source);
@@ -419,7 +484,12 @@ export const slideshowDialogMethods = uiModule({
         const treeId = slideshowTreeId();
         const { scope: kept, ...choices } = prefs;
         const scope = from === 'actions' ? source : kept;
-        writeSlideshowPrefs(treeId, kind, scope ? { ...choices, scope } : choices);
+        if (kind === 'persons') writeSlideshowPrefs(treeId, kind, scope ? { ...choices, scope } : choices);
+        else {
+            writeSlideshowPrefs(treeId, kind, choices);
+            // What the menu showed last is kept with the people's choices, whatever its kind.
+            if (from === 'actions') writeSlideshowPrefs(treeId, 'persons', { ...readSlideshowPrefs(treeId, 'persons'), scope: source });
+        }
         const back = returnFocus;
         const files = shared?.files;
         this.closeSlideshowDialog(false);

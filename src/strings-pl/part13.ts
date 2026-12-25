@@ -390,6 +390,8 @@ export const plPart13: Pick<StringsType, 'giftTree'> = {
                 ? `Dołącz obrazy źródeł z badania (${n}, około ${size})`
                 : `Dołącz obrazy źródeł z badania (${n})`,
             researchImagesHint: 'Obrazy, których aplikacja jeszcze nie ma, zostaną wczytane z badania podczas tworzenia paczki.',
+            replies: 'Uwzględnić uzupełnienia od krewnych',
+            repliesHint: 'Włączone: w przeglądarce zostaje kopia drzewa z tej chwili, aby można było później porównać z nią uzupełnienia od krewnych.',
             researchImagesKept: 'Obrazy, które aplikacja ma już z badania.',
             researchOff: (images: number, houses: boolean) => `Badanie nie działa: ${[
                 images ? `${images} ${plPl(images, 'obraz źródła', 'obrazy źródeł', 'obrazów źródeł')}` : '',
@@ -441,7 +443,7 @@ export const plPart13: Pick<StringsType, 'giftTree'> = {
             people: (n: number) => nPl(n, 'osoba', 'osoby', 'osób'),
             note: 'Wybrane listy dają w aplikacji znaczniki, notatki i „Polecamy obejrzeć”, a na stronie startowej sekcję o tej nazwie. Listy bez wyróżnień i niewybrane nie trafiają do prezentu.',
             none: 'W drzewie nie ma listy z wyróżnieniem. Ciekawe osoby można wyróżnić w',
-            noneLink: 'Listach osób ›',
+            noneLink: 'Listach ›',
             review: (n: number, k: number, names: string) => `${nPl(n, 'osoba', 'osoby', 'osób')} na ${nPl(k, 'liście', 'listach', 'listach')}: ${names}`,
             reviewNone: 'brak',
             leftOut: (n: number, per: string) => `Pominięto: ${nPl(n, 'osobę', 'osoby', 'osób')} – chronione żyjące (${per}).`,

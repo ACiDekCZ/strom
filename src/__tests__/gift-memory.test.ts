@@ -279,6 +279,17 @@ describe('"Also private pictures" in the memory (spec 145 T15)', () => {
         expect(start(st, 't1', 'b').privatePictures).toBe(false);
     });
 
+    it('"Allow for additions from relatives" is on until switched off, then a new recipient starts as the last one', () => {
+        const st = memStorage();
+        expect(start(st, 't1', 'a').replies).toBeUndefined();
+        save(st, 'a', { replies: false });
+        expect(start(st, 't1', 'b').replies).toBe(false);
+        save(st, 'b', { replies: true });
+        expect(start(st, 't1', 'c').replies ?? true).toBe(true);
+        expect(start(st, 't1', 'a').replies).toBe(false);
+        expect(start(st, 't2', 'b').replies).toBeUndefined();
+    });
+
     it('a damaged value is off', () => {
         const settings = { ...defaultGiftSettings([P('a')], LETTER), privatePictures: 'yes' };
         expect(parseGiftMemory({ lastAt: 'x', settings, cutSize: 1 }, [P('a')])!.settings.privatePictures).toBeUndefined();
@@ -288,7 +299,7 @@ describe('"Also private pictures" in the memory (spec 145 T15)', () => {
         const st = memStorage();
         const all: Required<GiftSettings> = {
             ...defaultGiftSettings([P('a')], LETTER), cards: 'custom', cardLook: parseGiftCardLook({ density: 'compact' })!, fileName: 'Gift.zip',
-            houseLocations: false, privatePictures: true, houseStoriesLiving: true, researchImages: false, reliability: false, alertLists: ['l1'],
+            houseLocations: false, privatePictures: true, houseStoriesLiving: true, researchImages: false, replies: false, reliability: false, alertLists: ['l1'],
         };
         save(st, 'a', all);
         const { alertLists: _lists, ...kept } = all;

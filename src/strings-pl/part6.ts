@@ -1182,6 +1182,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         collabBadgeTitle: 'Trwa współpraca',
         replyTitle: (sender: string) => `${sender} odsyła udostępnione drzewo`,
         replyIntro: (tree: string) => `Ten plik jest odpowiedzią na udostępnione drzewo „${tree}”. Scalić uzupełnione dane?`,
+        replyNoBaseline: 'Stan pierwotnego prezentu lub udostępnienia nie jest zapisany w tej przeglądarce, dlatego porównanie z nim nie jest dostępne; imiona z inicjałów i skrócone daty nie nadpiszą danych drzewa.',
         replyUnknownPrivacy: 'Ochrona pierwotnego udostępnienia nie jest znana (starsza wersja); imiona z inicjałów i skrócone daty nie nadpiszą danych drzewa.',
         replyCounts: (tree: string, name: string, d: string, n: number, m: number, kinds: string, k: number) => {
             const brings = [n ? nPl(n, 'nową osobę', 'nowe osoby', 'nowych osób') : '', m ? `zmiany u ${nPl(m, 'osoby', 'osób', 'osób')}${kinds ? ` (${kinds})` : ''}` : ''].filter(Boolean).join(' i ');
@@ -1298,7 +1299,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         changesHint: 'Wysyła tylko uzupełnienia. Plik wraca do osoby, która udostępniła drzewo.',
         packetSaved: 'Zapisano plik ze zmianami',
         noChanges: 'Od ostatniego udostępnienia nic się nie zmieniło',
-        baselineMissing: 'Brak stanu bazowego dla tych zmian – lepiej poprosić o cały plik',
+        baselineMissing: 'Stan, do którego odnoszą się te zmiany, nie jest zapisany w tej przeglądarce, dlatego nie da się ich otworzyć; scalić można całe drzewo od nadawcy',
         treeNotFound: 'Brak pasującego drzewa dla tych zmian – potrzebny jest cały plik',
         // Preview of an opened change file at the recipient.
         previewTitle: (sender: string) => `${sender} przesyła zmiany`,
@@ -1456,6 +1457,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         scopeDesShort: 'Potomkowie',
         scopeVisible: 'Osoby na ekranie',
         scopeList: 'Lista',
+        listGroups: { persons: 'Osoby', houses: 'Domy', photos: 'Zdjęcia i pliki' },
         persons: (n: number) => `${n} ${plPl(n, 'osoba', 'osoby', 'osób')}`,
         houses: (n: number) => `${n} ${plPl(n, 'dom', 'domy', 'domów')}`,
         photos: (n: number) => `${n} ${plPl(n, 'zdjęcie', 'zdjęcia', 'zdjęć')}`,

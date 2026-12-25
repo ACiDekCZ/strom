@@ -3441,6 +3441,19 @@ export const researchSyncMethods = uiModule({
     },
 
     /**
+     * The open tree has nothing the research does not: it is what was loaded
+     * or sent last, no edit or file waits (SnapshotMeta.clean). False when
+     * that is not known.
+     */
+    researchNothingOwn(treeId: TreeId): boolean {
+        const link = TreeManager.getTreeMetadata(treeId)?.research;
+        if (!link?.fingerprint || DataManager.getCurrentTreeId() !== treeId) return false;
+        const st = researchAutoState(treeId);
+        return !st.edits && !st.unsentSince && this.researchSyncFingerprints(treeId, link).current === link.fingerprint
+            && !this.researchUntold(treeId, link, DataManager.getData());
+    },
+
+    /**
      * The backup taken before the research's version was last loaded, while
      * the open tree is still just what was loaded (no edit since) and for a
      * week at most: "Restore the state before loading".

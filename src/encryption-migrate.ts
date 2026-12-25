@@ -9,6 +9,8 @@ import { StorageManager } from './storage.js';
 import { TreeManager } from './tree-manager.js';
 import { AuditLogManager } from './audit-log.js';
 import { isEncrypted, EncryptedData } from './crypto.js';
+import { sealedAsEncrypted } from './packed-text.js';
+import { anyEncryptedBaseline } from './share-baselines.js';
 
 /**
  * Convert snapshots, baselines and audit logs to the CURRENT encryption mode.
@@ -77,12 +79,11 @@ export async function findAnyEncryptedRecord(): Promise<EncryptedData | null> {
     }
     // One snapshot at a time: payloads can be tens of MB each (meta records skipped).
     for (const key of await StorageManager.keys('snapshots')) {
-        if (key.startsWith('meta:')) continue;
-        const rec = await StorageManager.get<{ encrypted?: unknown }>('snapshots', key);
+        if (key.startsWith('meta:') || key.startsWith('new:')) continue;
+        const rec = await StorageManager.get<{ encrypted?: unknown; packed?: unknown }>('snapshots', key);
         if (isEncrypted(rec?.encrypted)) return rec!.encrypted as EncryptedData;
+        const sealed = sealedAsEncrypted(rec?.packed);
+        if (sealed) return sealed;
     }
-    for (const rec of await StorageManager.getAll<{ encrypted?: unknown }>('shareBaselines')) {
-        if (isEncrypted(rec?.encrypted)) return rec.encrypted;
-    }
-    return null;
+    return anyEncryptedBaseline();
 }

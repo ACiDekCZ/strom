@@ -200,7 +200,7 @@ test('the "More" sheet (menu 1020 §7): Undo|Redo tiles, content, For the family
     // "Ancestor research · New" only while it is new (menu 1020 §1.1); seen here: in the tree's sheet.
     // The window's selection under the View tiles in every tree (spec 098 §10).
     // View mode's row with its description right under Undo | Redo (spec 153 §9).
-    expect(rows).toEqual(['View mode The tree read-only: no editing, checks or research actions.', 'Anniversaries', 'Lists of people', 'Export…', 'For the family ›', 'Selection No selection ›', 'Full screen', 'Tree: My Family Tree ›', 'Add family…']);
+    expect(rows).toEqual(['View mode The tree read-only: no editing, checks or research actions.', 'Anniversaries', 'Lists', 'Export…', 'For the family ›', 'Selection No selection ›', 'Full screen', 'Tree: My Family Tree ›', 'Add family…']);
     await expect(pairs.nth(1)).toHaveAttribute('aria-label', 'View');
     await expect(pairs.nth(1).locator('.bottom-sheet-item')).toHaveText(['Fan', 'Map', 'Timeline', 'Statistics']);
     await expect(pairs.nth(2).locator('.bottom-sheet-item')).toHaveText(['Settings', 'How Strom works', 'About Strom']);

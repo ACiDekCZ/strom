@@ -1110,7 +1110,7 @@ export const shareUiMethods = uiModule({
             const { saveBaseline } = await import('../share-baselines.js');
             // With the protection it was shared with: the changes sent back keep it (spec 151 §3).
             const privacy = PRIVACY_ORDER.includes(envelope.privacy as PrivacyMode) ? envelope.privacy : undefined;
-            void expandedData(DataManager.getData()).then(data => saveBaseline(treeId, envelope.exportId, data, Date.now(), privacy)).catch(() => {});
+            void expandedData(DataManager.getData()).then(data => saveBaseline(treeId, envelope.exportId, data, Date.now(), privacy, undefined, 'received')).catch(() => {});
             try { localStorage.removeItem(COLLAB_HIDE_KEY(treeId)); } catch { /* ignore */ }
         }
         this.updateCollabBar();
@@ -1480,8 +1480,12 @@ export const shareUiMethods = uiModule({
             unknown.hidden = true;
             const exportId = envelope.replyToExportId;
             if (exportId) {
-                void import('../share-baselines.js').then(({ getBaselinePrivacy }) => getBaselinePrivacy(exportId)).then(privacy => {
-                    if (modal.dataset.targetTreeId === targetTreeId) unknown.hidden = privacy !== null;
+                void import('../share-baselines.js').then(async ({ getBaselinePrivacy, hasBaseline }) =>
+                    [await getBaselinePrivacy(exportId), await hasBaseline(exportId)] as const).then(([privacy, kept]) => {
+                    if (modal.dataset.targetTreeId !== targetTreeId) return;
+                    // The gift was made without it, or it was deleted since: said, the reply merges as any tree.
+                    unknown.textContent = kept ? strings.share.replyUnknownPrivacy : strings.share.replyNoBaseline;
+                    unknown.hidden = kept && privacy !== null;
                 });
             }
         }
