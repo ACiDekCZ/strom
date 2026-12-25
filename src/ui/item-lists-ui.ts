@@ -7,7 +7,7 @@
 
 import { DataManager } from '../data.js';
 import { getCurrentLanguage, strings } from '../strings.js';
-import { itemListAlert, itemListSort, shownFiles, shownHouses, type ItemFile } from '../item-lists.js';
+import { itemListAlert, itemListSort, listItems, shownFiles, shownHouses, type ItemFile, type ListItem } from '../item-lists.js';
 import type { ItemList } from '../list-kinds.js';
 import { collectHouses, houseIdOf, houseLabel, type TreeHouse } from '../houses.js';
 import { cachedMaterialList, materialDate, materialType, type MaterialItem } from '../materials.js';
@@ -58,7 +58,7 @@ interface ListedFile extends ItemFile { item: MaterialItem }
 let houses: { key: string; list: TreeHouse[] } | null = null;
 let files: { key: string; list: ListedFile[] } | null = null;
 
-let drawn: { key: string; rows: Map<ItemList, ItemRow[]> } | null = null;
+let drawn: { key: string; rows: Map<ItemList, { items: readonly ListItem[]; rows: ItemRow[] }> } | null = null;
 
 /** The files changed without the tree (the research's materials came): they are read again when a list needs them. */
 export function resetItemRows(): void {
@@ -117,13 +117,18 @@ export function goneHouse(name: string, key: string): { name: string; meta: stri
     return { name, meta: gone };
 }
 
-/** The rows of a list of houses or files, in its order; worked out once until the tree, the files or the language changes. */
+/**
+ * The rows of a list of houses or files, in its order: what is in it now (an automatic one by its rule). Worked out once
+ * until the tree, the files, the language or what the rule gives changes.
+ */
 export function itemRows(ui: UIClass, list: ItemList): ItemRow[] {
     const key = `${dataKey()}|${getCurrentLanguage()}`;
     if (drawn?.key !== key) drawn = { key, rows: new Map() };
-    let rows = drawn.rows.get(list);
-    if (!rows) drawn.rows.set(list, rows = rowsOf(ui, list));
-    return rows;
+    const live = DataManager.liveItemList(list);
+    const items = listItems(live);
+    let hit = drawn.rows.get(list);
+    if (hit?.items !== items) drawn.rows.set(list, hit = { items, rows: rowsOf(ui, live) });
+    return hit!.rows;
 }
 
 function rowsOf(ui: UIClass, list: ItemList): ItemRow[] {

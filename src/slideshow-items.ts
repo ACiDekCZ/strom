@@ -11,6 +11,7 @@ import { ancestorSlots, isDescentLink, rodGenerations, type LineageIndex, type R
 import { inBirthOrder } from './marriage-order.js';
 import { listPersonIds, personListsOf } from './person-lists.js';
 import type { ListEnv } from './person-lists.js';
+import { liveItemList } from './item-list-rules.js';
 import { isItemList } from './list-kinds.js';
 import { collectHouses, type TreeHouse } from './houses.js';
 import { itemListSort, shownFiles, shownHouses, type ItemFile } from './item-lists.js';
@@ -155,9 +156,9 @@ function houseItems(data: StromData, source: SlideshowSource & { kind: 'houses' 
         const known = new Set(houses.map(h => h.id));
         for (const id of source.ids) if (known.has(id)) ids.add(id); else skipped++;
     } else {
-        const list = data.personLists?.find(l => l.id === source.listId);
-        if (!list || !isItemList(list) || list.kind !== 'houses') return { items: [], skipped: 0, living: 0 };
-        for (const row of shownHouses(data, list, [], houses)) if (row.house) ids.add(row.house.id); else skipped++;
+        const stored = data.personLists?.find(l => l.id === source.listId);
+        if (!stored || !isItemList(stored) || stored.kind !== 'houses') return { items: [], skipped: 0, living: 0 };
+        for (const row of shownHouses(data, liveItemList(opts.index, stored, opts.listEnv), [], houses)) if (row.house) ids.add(row.house.id); else skipped++;
     }
     // Who of the living has a record in them: the choice about the living says how they are told.
     const living = new Set<PersonId>();
@@ -183,8 +184,9 @@ function photoItems(data: StromData, source: SlideshowSource & { kind: 'houses' 
         byDate = !!source.byDate;
     }
     else {
-        const list = data.personLists?.find(l => l.id === source.listId);
-        if (!list || !isItemList(list) || list.kind !== 'media') return { items: [], skipped: 0, living: 0 };
+        const stored = data.personLists?.find(l => l.id === source.listId);
+        if (!stored || !isItemList(stored) || stored.kind !== 'media') return { items: [], skipped: 0, living: 0 };
+        const list = liveItemList(opts.index, stored, opts.listEnv);
         byDate = itemListSort(list) === 'date';
         const files: readonly ShowItemFile[] = opts.files ?? allMedia(data).map(a => ({
             att: a.id, ...(a.original?.sha256 ? { sha: a.original.sha256 } : {}), name: a.title || a.name, ...(a.date ? { date: a.date } : {}),

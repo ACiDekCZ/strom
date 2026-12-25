@@ -39,8 +39,8 @@ export function isItemCond(cond: RuleCond): cond is HouseCond {
 // What the research knows of the houses
 // ---------------------------------------------------------------------------
 
-/** The houses the research has a story or a history of, by their key; `key` changes with them. */
-export interface HouseFacts { key: string; story: ReadonlySet<HouseId>; research: ReadonlySet<HouseId> }
+/** The houses the research has a story (null: a research that does not say it) or a history of, by their key; `key` changes with them. */
+export interface HouseFacts { key: string; story: ReadonlySet<HouseId> | null; research: ReadonlySet<HouseId> }
 
 let factsSource: ((data: StromData) => HouseFacts | null) | null = null;
 
@@ -53,15 +53,18 @@ export function houseFactsOf(data: StromData): HouseFacts | null {
     return factsSource?.(data) ?? null;
 }
 
-/** Whether the rule asks for what only the research knows of a house. */
-function asksResearch(node: RuleNode): boolean {
-    if (node.t === 'group') return node.items.some(asksResearch);
-    return node.c === 'hHas' && (node.p.what === 'story' || node.p.what === 'research');
+/** What of the houses only the research knows does the rule ask for. */
+function askedOfResearch(node: RuleNode): ('story' | 'research')[] {
+    if (node.t === 'group') return node.items.flatMap(askedOfResearch);
+    return node.c === 'hHas' && (node.p.what === 'story' || node.p.what === 'research') ? [node.p.what] : [];
 }
 
 /** Whether the rule can be worked out now (its houses' facts are known). */
 export function itemRuleKnown(index: LineageIndex, custom: CustomRule | RuleGroup): boolean {
-    return !asksResearch('root' in custom ? custom.root : custom) || !!houseFactsOf(index.data);
+    const asked = askedOfResearch('root' in custom ? custom.root : custom);
+    if (!asked.length) return true;
+    const facts = houseFactsOf(index.data);
+    return !!facts && asked.every(what => !!facts[what]);
 }
 
 // ---------------------------------------------------------------------------
@@ -163,16 +166,15 @@ function computeHouses(index: LineageIndex, cond: HouseCond, env: ListEnv, st: E
         }
         case 'hHas': {
             const { what, have } = cond.p;
-            const facts = what === 'story' || what === 'research' ? houseFactsOf(data) : null;
-            if ((what === 'story' || what === 'research') && !facts) return new Set();
+            const known = what === 'story' || what === 'research' ? houseFactsOf(data)?.[what] : null;
+            if ((what === 'story' || what === 'research') && !known) return new Set();
             const has = (h: TreeHouse): boolean => {
                 switch (what) {
                     // Only whether there is one: no picture is loaded for this.
                     case 'portrait': return hasHousePortrait(entryOf(data, h));
                     case 'location': return !!entryOf(data, h)?.location;
                     case 'name': return !!h.name;
-                    case 'story': return facts!.story.has(h.id);
-                    case 'research': return facts!.research.has(h.id);
+                    case 'story': case 'research': return known!.has(h.id);
                 }
             };
             return where(h => has(h) === have);
@@ -221,7 +223,7 @@ function houseSet(index: LineageIndex, cond: HouseCond, env: ListEnv, st: EvalSt
     const keep = cond.c !== 'hList' && !(cond.c === 'hPeople' && cond.p.by === 'list');
     if (!keep) return computeHouses(index, cond, env, st);
     const { ruleData } = ruleCacheOf(index);
-    const facts = asksResearch(cond) ? houseFactsOf(index.data)?.key ?? '-' : '';
+    const facts = askedOfResearch(cond).length ? houseFactsOf(index.data)?.key ?? '-' : '';
     const key = `houses:${JSON.stringify([cond.c, cond.p, facts])}`;
     let hit = ruleData.get(key) as Set<HouseId> | undefined;
     if (!hit) ruleData.set(key, hit = computeHouses(index, cond, env, st));

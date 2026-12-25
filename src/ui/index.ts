@@ -294,6 +294,7 @@ import { showcaseOpenMethods } from './showcase-open-ui.js';
 // View mode on the screens (spec 153 §4–§6): redrawn on strom:browse-changed.
 import { browseScreensMethods } from './browse-screens-ui.js';
 import { setUIGetter } from '../ui-ref.js';
+import { setHouseFactsSource } from '../item-list-rules.js';
 import { setHouseResearchSource } from '../validation.js';
 
 export class UIClass {
@@ -1660,6 +1661,8 @@ export const UI = new UIClass();
 setUIGetter(() => UI);
 // The checks of houses read the research's list of houses the UI keeps (spec 145 T9).
 setHouseResearchSource(data => UI.houseValidationResearch(data));
+// The rules of lists of houses read which have a story or a history from the same list (spec 202).
+setHouseFactsSource(data => UI.houseFactsNow(data));
 // "Add to the tree…" of a house's row off the tree opens its dialog (spec 145 T34 §3).
 setHouseFamilyAdd((house, row, research) => UI.showHouseAddDialog(house, row, research));
 // "Open in Materials" of a list of files in the window Lists (spec 191 §2). Set here, not in materials-ui.ts:

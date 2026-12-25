@@ -3442,13 +3442,14 @@ class DataManagerClass {
     /**
      * What the research says now of the listed houses (its keys and records) or files (the original's hash), written to
      * the lists: nothing a person did, so no undo step, no new time of the list (it is sent nowhere for this).
-     * Only in the main window; false when nothing changes.
+     * Only in the main window; false when nothing changes. Not an automatic list: its rule gives its content, kept with
+     * the tree's next save (spec 202).
      */
     refreshItemLists(known: { houses?: readonly HouseKeyRow[]; files?: readonly ItemFile[] }): boolean {
         if (this.windowSink || this.viewMode || this.batchActive || this.listsReadOnly() || !this.getItemLists().length) return false;
         let changed = false;
         const next = this.data.personLists!.map(l => {
-            if (!isItemList(l)) return l;
+            if (!isItemList(l) || listIsAuto(l)) return l;
             const items = l.kind === 'houses'
                 ? refreshedHouses(this.data, l.houses ?? [], known.houses ?? [])
                 : refreshedFiles(l.media ?? [], known.files ?? []);

@@ -175,7 +175,7 @@ test.describe('Lists of houses and files: a computer', () => {
 
         await d.locator('.pl-item').nth(1).hover();
         await d.locator('.pl-item').nth(1).locator('.pl-person-dots').click();
-        await expect(d.locator('.pl-menu .pl-menu-label')).toHaveText(['Move up', 'Move down', 'Open file', 'Note on the file', 'Remove from the list']);
+        await expect(d.locator('.pl-menu .pl-menu-label')).toHaveText(['Move up', 'Move down', 'Open file', 'Note on the material', 'Remove from the list']);
         await d.locator('.pl-menu [data-run="note"]').click();
         await page.keyboard.type('For page 12');
         await page.keyboard.press('Enter');

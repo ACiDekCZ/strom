@@ -11,7 +11,9 @@ import type { LineageIndex } from './lineage.js';
 import type { HouseId, PersonId, PersonList, PersonListAlertPreset, PersonListAlertSymbol, StromData } from './types.js';
 import { collectHouses, type HouseKeyRow, type TreeHouse } from './houses.js';
 import { itemListAlert, shownHouses } from './item-lists.js';
+import { houseFactsOf, liveItemList } from './item-list-rules.js';
 import { isItemList } from './list-kinds.js';
+import { listsLeadingToItems } from './lists-out.js';
 import { listIsAuto, personListsOf } from './person-lists-data.js';
 import { listDisplayName, listPersonIds } from './person-lists.js';
 import { clipText } from './card-signal-marks.js';
@@ -80,12 +82,24 @@ function listsKey(lists: readonly PersonList[]): string {
     return lists.map(l => `${l.id}\u0001${listDisplayName(l)}\u0001${l.updated}\u0001${JSON.stringify(l.alert)}\u0001${JSON.stringify(l.personNotes ?? null)}\u0001${(l.personIds ?? []).join(',')}`).join('\u0002');
 }
 
+/**
+ * What the research knows of the houses, when one of the highlighting lists leads to a list of houses (spec 202): their
+ * people change with it, though neither the tree nor the lists do.
+ */
+function factsKey(data: Pick<StromData, 'personLists'>, lists: readonly PersonList[]): string {
+    const all = data.personLists;
+    if (!all?.some(l => l.kind === 'houses' && listIsAuto(l)) || !lists.some(l => l.custom?.auto)) return '';
+    const leading = listsLeadingToItems(all);
+    return lists.some(l => leading.has(l.id)) ? `\u0003${houseFactsOf(data as StromData)?.key ?? ''}` : '';
+}
+
 /** What the highlights of the open tree were last drawn with (the tree or the Table). */
 let drawnKey = '';
 
 /** What the highlights read of the lists that highlight at all: a change of it draws the tree or the Table again. */
 export function alertsKey(data: Pick<StromData, 'personLists' | 'personListsDropped'>): string {
-    return listsKey(personListsOf(data).filter(l => l.alert?.on));
+    const on = personListsOf(data).filter(l => l.alert?.on);
+    return listsKey(on) + factsKey(data, on);
 }
 
 /** A render draws the highlights as they are now. */
@@ -107,7 +121,7 @@ export function alertIndex(index: LineageIndex, ctx: AlertCtx): AlertMap {
     if (lists.length === 0) return EMPTY;
     let byKey = caches.get(index);
     if (!byKey) { byKey = new Map(); caches.set(index, byKey); }
-    const key = `${ctx.mode}|${ctx.where}|${getCurrentLanguage()}|${listsKey(lists)}`;
+    const key = `${ctx.mode}|${ctx.where}|${getCurrentLanguage()}|${listsKey(lists)}${factsKey(index.data, lists)}`;
     const hit = byKey.get(key);
     if (hit) return hit;
     const out = new Map<PersonId, AlertMark[]>();
@@ -139,9 +153,11 @@ const EMPTY: AlertMap = new Map();
 /**
  * Every highlighted house (its id among collectHouses, so houses joined by hand under the one that stands for them) with
  * the lists of houses whose highlight is on, by the lists' names. `personNote` is the house's note. `rows`: the
- * research's houses, when known; `houses`: collectHouses(data), when the caller has it.
+ * research's houses, when known; `houses`: collectHouses(data), when the caller has it. `index`: the tree's index, asked for
+ * only with an automatic list (spec 202: its houses now; without it the ones stored with it).
  */
-export function houseAlertIndex(data: StromData, rows: readonly HouseKeyRow[] = [], houses?: readonly TreeHouse[]): Map<HouseId, AlertMark[]> {
+export function houseAlertIndex(data: StromData, rows: readonly HouseKeyRow[] = [], houses?: readonly TreeHouse[],
+    index?: () => LineageIndex): Map<HouseId, AlertMark[]> {
     const out = new Map<HouseId, AlertMark[]>();
     const lang = getCurrentLanguage();
     const lists = (data.personLists ?? []).filter(isItemList)
@@ -153,11 +169,12 @@ export function houseAlertIndex(data: StromData, rows: readonly HouseKeyRow[] = 
     if (!lists.length) return out;
     const all = houses ?? collectHouses(data);
     for (const { list, alert } of lists) {
-        for (const row of shownHouses(data, list, rows, all)) {
+        const auto = listIsAuto(list);
+        for (const row of shownHouses(data, auto && index ? liveItemList(index(), list) : list, rows, all)) {
             if (!row.house) continue;
-            const mark: AlertMark = { listId: list.id, name: list.name, symbol: alert.symbol, gift: false, auto: false };
+            const mark: AlertMark = { listId: list.id, name: list.name, symbol: alert.symbol, gift: false, auto };
             if (alert.note) mark.note = alert.note;
-            if (row.note) mark.personNote = row.note;
+            if (row.note && !auto) mark.personNote = row.note;
             const at = out.get(row.house.id);
             if (at) at.push(mark); else out.set(row.house.id, [mark]);
         }

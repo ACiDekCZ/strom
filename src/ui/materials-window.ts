@@ -2764,7 +2764,7 @@ export const materialsWindowMethods = uiModule({
     mwList(): ItemList | null {
         const id = win?.filters.list;
         const list = id ? DataManager.getItemList(id) : undefined;
-        return list?.kind === 'media' ? list : null;
+        return list?.kind === 'media' ? DataManager.liveItemList(list) : null;
     },
 
     /** The window's files as lists find them (made once for the items). */
@@ -2808,7 +2808,7 @@ export const materialsWindowMethods = uiModule({
     mwListSectionHtml(sheet: boolean): string {
         const w = win!;
         const m = strings.materials;
-        const lists = DataManager.getItemLists('media').sort((a, b) => a.name.localeCompare(b.name, getCurrentLanguage()));
+        const lists = DataManager.getItemLists('media').map(l => DataManager.liveItemList(l)).sort((a, b) => a.name.localeCompare(b.name, getCurrentLanguage()));
         // The count is of the files the tree has; before the research's list is read, of the items.
         const known = w.model === 'app' || !!cachedMaterials(w.treeId)?.full;
         const count = (l: ItemList): string => (known ? shownFiles(l, this.mwListFiles()).length : listItems(l).length).toLocaleString(getCurrentLanguage());

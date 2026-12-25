@@ -18,9 +18,15 @@ import { fetchHouse, fetchHouses, houseCache, houseFamilyCount, houseFeature, ho
 import { houseOutputFilter } from '../house-privacy.js';
 import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
-import type { HouseUserData, StromData } from '../types.js';
+import type { HouseId, HouseUserData, StromData } from '../types.js';
 import type { HouseResearchOf } from '../validation.js';
 import { onBridgeStatus } from './research-sync-ui.js';
+import { housesOf } from '../person-list-rules.js';
+import { houseFactsOf, type HouseFacts } from '../item-list-rules.js';
+import type { LineageIndex } from '../lineage.js';
+import { listIsAuto } from '../person-lists-data.js';
+import { resetItemRows } from './item-lists-ui.js';
+import { resetHouseAlertMarks } from './house-alert-ui.js';
 import { uiModule } from './module.js';
 import { overviewChanged } from '../windows/overview-window.js';
 import { guardEdit } from './browse-mode-ui.js';
@@ -200,9 +206,18 @@ export function houseTownStatesText(rows: readonly HouseStateOf[], lang: Languag
 }
 
 /** The research's list as last read, per bridge (`base`). */
-let list: { base: string; rev: string; rows: HouseListRow[]; byKey: Map<string, HouseListRow> } | null = null;
+interface ReadHouses { base: string; rev: string; rows: HouseListRow[]; byKey: Map<string, HouseListRow> }
+let list: ReadHouses | null = null;
 let loading: string | null = null;
 let listening = false;
+
+/** What the list read says of the tree's houses, for the rules of lists (spec 202); `key` is a new one only when a house gained or lost its story or history. */
+let facts: { list: ReadHouses; index: LineageIndex; storyKnown: boolean; said: string; value: HouseFacts } | null = null;
+let factsRound = 0;
+/** The facts the lists were last drawn with. */
+let factsDrawn = '';
+/** Something was drawn without them since (the bridge down): once known again the lists are drawn again, though they say the same. */
+let factsMissed = false;
 
 /** How long the research is asked whether it knows a house without a row (`GET /houses/<key>`). */
 const HOUSE_CHECK_TIMEOUT_MS = 5000;
@@ -283,8 +298,54 @@ export const houseStateMethods = uiModule({
         DataManager.setHousesUserDataQuiet(changes, strings.auditLog.houseChanged(label));
     },
 
+    /**
+     * The houses the research has a story or a history of, for the rules of lists of houses (spec 202, setHouseFactsSource):
+     * from the list as last read, nothing is asked of the research for it. Null when it is not known: a tree without a
+     * research, its bridge down, the list not read yet, view mode, data that is not the open tree's.
+     */
+    houseFactsNow(data: StromData): HouseFacts | null {
+        if (DataManager.isViewMode() || data !== DataManager.getData()) return null;
+        const b = this.houseResearchBridge();
+        if (!b || !list || list.base !== b.base) {
+            factsMissed = true;
+            return null;
+        }
+        const index = DataManager.getLineageIndex();
+        const storyKnown = houseFeature(b.features, 'house.storyState');
+        if (facts?.list === list && facts.index === index && facts.storyKnown === storyKnown) return facts.value;
+        const story = new Set<HouseId>(), research = new Set<HouseId>();
+        for (const h of housesOf(index).list) {
+            const { byKey } = list;
+            const key = houseGroupIds(h).find(id => byKey.has(id));
+            const row = key === undefined ? undefined : byKey.get(key);
+            if (row?.storyState?.status) story.add(h.id);
+            if (row?.state === 'done') research.add(h.id);
+        }
+        const said = JSON.stringify([b.researchId, storyKnown ? [...story] : null, [...research]]);
+        const key = facts?.said === said ? facts.value.key : String(++factsRound);
+        facts = { list, index, storyKnown, said, value: { key, story: storyKnown ? story : null, research } };
+        return facts.value;
+    },
+
+    /** The lists whose rules read those facts are worked out and drawn again when the facts are others than last time; nothing is stored. */
+    houseListFactsChanged(): void {
+        const data = DataManager.getData();
+        if (!DataManager.getItemLists('houses').some(listIsAuto)) return;
+        const key = houseFactsOf(data)?.key ?? '';
+        if (key === factsDrawn && !(key && factsMissed)) return;
+        factsDrawn = key;
+        factsMissed = false;
+        resetItemRows();
+        resetHouseAlertMarks();
+        this.tableListMarksChanged();
+        if (this.isPersonListsOpen()) this.queuePersonListsRender();
+        this.alertMarksChanged();
+    },
+
     /** The list changed: the open Houses window and Places' town lines show it. */
     houseStatesChanged(): void {
+        // First: the windows below draw the lists' highlights.
+        this.houseListFactsChanged();
         this.refreshHousesWindow();
         this.refreshHousePage();
         this.refreshPlaceTownHouseStates();

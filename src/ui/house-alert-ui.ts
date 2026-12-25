@@ -25,8 +25,13 @@ let cache: { data: StromData; key: string; index: Map<HouseId, AlertMark[]> } | 
 function marksNow(): Map<HouseId, AlertMark[]> {
     const data = DataManager.getData();
     const key = `${DataManager.getRevision()}|${getCurrentLanguage()}`;
-    if (!cache || cache.data !== data || cache.key !== key) cache = { data, key, index: houseAlertIndex(data) };
+    if (!cache || cache.data !== data || cache.key !== key) cache = { data, key, index: houseAlertIndex(data, [], undefined, () => DataManager.getLineageIndex()) };
     return cache.index;
+}
+
+/** The lists hold other houses though the tree is the same (what the research knows of them came, spec 202). */
+export function resetHouseAlertMarks(): void {
+    cache = null;
 }
 
 /** The symbols after a house's number ('' none). */
@@ -49,7 +54,7 @@ function listHouses(listId: string): TreeHouse[] {
     const list = DataManager.getItemList(listId);
     if (!list) return [];
     const data = DataManager.getData();
-    return shownHouses(data, list, [], collectHouses(data)).flatMap(r => (r.house ? [r.house] : []));
+    return shownHouses(data, DataManager.liveItemList(list), [], collectHouses(data)).flatMap(r => (r.house ? [r.house] : []));
 }
 
 function panelHtml(st: HousePanel, marks: readonly AlertMark[], houses: readonly TreeHouse[]): string {

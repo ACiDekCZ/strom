@@ -28,7 +28,7 @@ import { runBusy, nextPaint, busyButtonHtml } from '../busy.js';
 import { isPhoneBar, isTabletOrMobile } from '../../breakpoints.js';
 import { strings, countText, getCurrentLanguage, type Language } from '../../strings.js';
 import { uiModule } from '../module.js';
-import { applyHouseInfo, cellOf, columnById, columnLabel, columnNote, dateCell, eventPersons, eventTypeLabel, setChecksOffer, setHouseOffer, setResearchOffer, sharedAgeRows, type SortSpec } from './table-columns.js';
+import { applyHouseInfo, cellOf, columnById, columnLabel, columnNote, dateCell, dropListMarks, eventPersons, eventTypeLabel, setChecksOffer, setHouseOffer, setResearchOffer, sharedAgeRows, type SortSpec } from './table-columns.js';
 import {
     applyResearch, isResearchChipId, researchChipCounts, researchChipOffer, researchColumnLiveOff, researchConflictWhat, researchOffer,
     researchAgentRow, researchOpenConflicts, researchTableEnv, type ResearchChipId, type ResearchColumnId, type ResearchNewWindow, type ResearchTableEnv, type ResearchTableInput,
@@ -2119,6 +2119,16 @@ export const tableMethods = uiModule({
                 return row ? houseStateText(row, getCurrentLanguage()) : this.houseResearchUnknown(h) ? strings.houses.st.unknown : null;
             },
         });
+    },
+
+    /** What the lists highlight changed without the tree (spec 202): the marks kept with the table's rows are read again. */
+    tableListMarksChanged(): void {
+        if (!model) return;
+        dropListMarks(model);
+        // The Houses table on screen is drawn again by tableHousesChanged.
+        if (view?.type !== 'persons') return;
+        view = null;
+        if (TreeRenderer.getViewMode() === 'table' && mounted) this.redrawTableNow();
     },
 
     /** The research's houses changed: the Houses table on screen drawn with them. */

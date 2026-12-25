@@ -271,7 +271,7 @@ const houseMarks = new WeakMap<TableContext, ReadonlyMap<string, readonly AlertM
 function markedNumberCell(ctx: TableContext, house: TreeHouse): CellValue {
     const cell = houseNumberCell(house, ctx.houses().rank(house.id));
     let index = houseMarks.get(ctx);
-    if (!index) houseMarks.set(ctx, index = houseAlertIndex(ctx.data, [], ctx.houses().all()));
+    if (!index) houseMarks.set(ctx, index = houseAlertIndex(ctx.data, [], ctx.houses().all(), () => ctx.lineage().index));
     const alerts = index.get(house.id);
     return alerts ? { ...cell, alerts } : cell;
 }
@@ -1196,6 +1196,16 @@ export const HOUSE_COLUMNS: readonly ColumnDef[] = cols('houses', [
 
 /** The cells that read `houseInfo`: dropped when it says something else (applyHouseInfo). */
 const HOUSE_INFO_COLUMNS = ['hPoint', 'hLook', 'hState'] as const;
+
+/** The cells of a person that show the highlights of lists. */
+const LIST_MARK_COLUMNS = ['name', 'alert'] as const;
+
+/** The lists hold other houses or people though the tree is the same (spec 202): the cells with their highlights are read again. */
+export function dropListMarks(model: TableModel): void {
+    // Kept only once a house's cell was read.
+    if (houseMarks.delete(model.ctx)) for (const row of model.houses) row.cache.delete('hNum');
+    for (const row of model.persons) for (const col of LIST_MARK_COLUMNS) row.cache.delete(col);
+}
 
 /** Give the model what the app knows of its houses now (always anew: the caller calls it when that changed). */
 export function applyHouseInfo(model: TableModel, info: TableContext['houseInfo']): void {
