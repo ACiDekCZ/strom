@@ -134,3 +134,9 @@ export function itemListSheetPage(ui: UIClass, ask: ItemListAsk): {
         })), { id: add.id, label: add.label, icon: '+', run: add.run, ...(add.form ? { form: add.form } : {}) }],
     };
 }
+
+/** Why the filter of a window cannot be saved as a list (spec 202 §7), naming the parts it is for. */
+export function filterRefusal(why: 'cannot' | 'differs' | 'unknown', kind: ItemListKind, parts: readonly string[]): string {
+    const no = strings.lists.items.filterNo;
+    return why === 'unknown' ? no.unknown : (why === 'cannot' ? no.cannot : no.differs[kind])(parts.join(', '));
+}

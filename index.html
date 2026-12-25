@@ -39841,6 +39841,8 @@
         /* A list of files (spec 191 §2): the panel of List ▾, the grouping that waits, a tile carried to another place. */
         .mw-pop-n { margin-left: auto; padding-left: 8px; color: var(--text-muted); font-size: 12px; font-variant-numeric: tabular-nums; flex-shrink: 0; }
         .materials-window .mw-pop-manage, .mw-pop .mw-pop-manage { align-self: flex-start; margin-top: 4px; padding: 4px 2px; font-size: 13px; }
+        /* "Save filter as a list…" of a filter no rule gives (spec 202 §7): greyed, the reason under it; the keyboard still reaches it. */
+        :is(.materials-window, .mw-pop) .mw-pop-manage[aria-disabled="true"] { color: var(--text-ghost); text-decoration: none; cursor: default; }
         .materials-window .mw-seg button[aria-disabled="true"], .mw-pop .mw-seg button[aria-disabled="true"] { cursor: default; }
         .mw-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
         .mw-canvas.is-ordering, .mw-canvas.is-ordering .mw-tile, .mw-canvas.is-ordering .mw-li { cursor: grabbing; user-select: none; -webkit-user-select: none; }

@@ -25,6 +25,8 @@ import {
     readHousesSort, splitHouseChanges, type HouseDoneOf, type HouseFamilyOf, type HousesFilter, type HousesSort, type HousesView, type HousesViewSet,
     type HouseTownGroup,
 } from '../houses-view.js';
+import { housesFilterChosen, housesFilterRule, type HousesFilterPart, type HousesShown } from '../item-list-filter-rule.js';
+import { filterRefusal } from './item-list-add.js';
 import { encodeHousesView, housesViewMemoryKey, loadHousesView, parseHousesView, saveHousesView } from '../houses-view-memory.js';
 import { TreeRenderer } from '../renderer.js';
 import { resolveDefaultTarget } from './default-focus.js';
@@ -1553,14 +1555,52 @@ export const housesMethods = uiModule({
         const can = any && !DataManager.housesReadOnly() && !DataManager.isBrowse();
         const b = can ? this.houseResearchBridge() : null;
         const on = !!b && (houseFeature(b.features, 'house.findPicture') || HOUSE_MANY_ORDER.some(k => houseManyFeature(b.features, k)));
-        btn.hidden = !on && !(can && this.housesResearchOff());
+        btn.hidden = !on && !(can && this.housesResearchOff()) && !(any && state && housesFilterChosen(this.housesShownFilter()) && this.housesSaveFilterItem());
     },
 
     /** The bar's ⋯ opened: its actions over the houses shown. */
     openHousesBarMenu(btn: HTMLElement): void {
-        const items = this.housesBarItems(btn);
-        if (!items.length) return;
-        this.openHousesMenu(btn, strings.houses.many.barMore, [items]);
+        const save = this.housesSaveFilterItem(btn);
+        this.openHousesMenu(btn, strings.houses.many.barMore, [this.housesBarItems(btn), save ? [save] : []]);
+    },
+
+    /** What the window shows, as "Save filter as a list…" reads it: only the chips that work now. */
+    housesShownFilter(): HousesShown {
+        const { filter: f, view, viewSet } = state!;
+        return { filter: { ...f, researched: !!f.researched && !!this.houseDoneOf(), family: !!f.family && !!this.houseFamilyOf() }, view, viewSet };
+    },
+
+    /**
+     * "Save filter as a list…", the last of the bar's ⋯ (spec 202 §7), with what the filter holds; a filter no rule gives
+     * exactly: greyed, with the parts it is for. None with every house shown or where the lists cannot change.
+     */
+    housesSaveFilterItem(opener?: HTMLElement | null): HouseMenuItem | null {
+        if (!state || DataManager.listsReadOnly() || DataManager.isBrowse()) return null;
+        const shown = this.housesShownFilter();
+        const lines = state.lines;
+        const rule = housesFilterRule(DataManager.getLineageIndex(), shown, { line: id => lines.find(l => l.id === id)?.name || id });
+        if (!rule) return null;
+        const s = strings.houses, t = strings.lists.items;
+        const label = (part: HousesFilterPart): string => {
+            switch (part) {
+                case 'line': case 'ancestors': return this.housesScopeName({ shown: true });
+                case 'town': return state?.houses.find(h => h.townKey === shown.filter.town)?.ref.town ?? shown.filter.town ?? '';
+                case 'history': return s.onlyHistory;
+                case 'researched': return s.researchedOnly;
+                case 'family': return s.familyOnly;
+                case 'search': return t.filterNo.search;
+            }
+        };
+        const labels = rule.parts.map(label);
+        const item = { key: 'save-filter', label: t.saveFilter };
+        if (!rule.ok) return { ...item, note: filterRefusal(rule.why, 'houses', labels), off: true, run: () => {} };
+        return {
+            ...item, note: labels.join(' · '),
+            run: () => {
+                opener?.focus({ preventScroll: true });
+                this.showNewListOfFilter('houses', rule.root, s.title, labels, labels.join(', '));
+            },
+        };
     },
 
     /** A preview of houses at once refused or unanswered: its own words, else the refusal as a write's. */

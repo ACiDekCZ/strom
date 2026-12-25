@@ -270,7 +270,7 @@ test.describe('A town\'s houses at once (spec 145 T18)', () => {
         await expect(request).toContainText('Research the houses shown (1)…');
         await expect(request.locator('.menu-item-note')).toHaveText('Ancestors’ houses: Josef Fíšek · 1 town');
         await expect(menu.locator('[role="menuitem"]')).toHaveText([/^Research the houses shown/, /^Look up locations of the houses shown/,
-            /^Look up portraits of the houses shown/, /^Write stories about the houses shown/]);
+            /^Look up portraits of the houses shown/, /^Write stories about the houses shown/, /^Save filter as a list…Not possible as a condition: Ancestors’ houses/]);
         // The agent's work through the bridge: the AI badge alone.
         await expect(menu.locator('.research-ai-badge')).toHaveCount(4);
         await expect(menu.locator('.research-open-mark')).toHaveCount(0);

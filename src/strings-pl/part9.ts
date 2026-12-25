@@ -314,6 +314,16 @@ export const plPart9: Pick<StringsType, 'lists'> = {
             freezeSub: { houses: 'Stanie się stała z obecnymi domami', media: 'Stanie się stała z obecnymi materiałami' },
             filled: { houses: (n: number) => `Uzupełniono: ${nPl(n, 'dom', 'domy', 'domów')}`, media: (n: number) => `Uzupełniono: ${nPl(n, 'materiał', 'materiały', 'materiałów')}` },
             offline: 'Część reguły jest znana tylko z badania; widoczna jest ostatnia znana zawartość.',
+            saveFilter: 'Zapisz filtr jako listę…',
+            saveFilterTitle: 'Zapisz filtr jako listę',
+            fromFilter: (w: string, parts: string) => `Warunki z filtra okna ${w}: ${parts}.`,
+            filterNo: {
+                cannot: (parts: string) => `Nie da się zapisać jako warunek: ${parts}.`,
+                differs: { houses: (parts: string) => `Warunek dałby teraz inne domy: ${parts}.`, media: (parts: string) => `Warunek dałby teraz inne materiały: ${parts}.` },
+                unknown: 'Nie wszystkie materiały z badania są już wczytane, filtra nie można teraz zapisać.',
+                search: 'Wyszukiwanie',
+                files: (max: number) => `Pliki (więcej niż ${max})`,
+            },
             alert: {
                 offHint: 'Domy z listy otrzymują symbol i notatkę na stronie domu, w oknie Domy i w Tabeli.',
                 notePh: 'Co wyróżnienie mówi o tych domach',

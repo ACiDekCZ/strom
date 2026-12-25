@@ -83,7 +83,7 @@ const MAX_GENERATIONS = 10;
 const MAX_DAYS = 3650;
 
 /** Where the dialog comes from: the rule choice (new), or a view saved as a list. */
-export type NewListSource = 'new' | 'table' | 'unions' | 'search' | 'rod' | 'line' | 'selection';
+export type NewListSource = 'new' | 'table' | 'unions' | 'search' | 'rod' | 'line' | 'selection' | 'filter';
 
 /**
  * What the dialog opens with (D3b and D4 call it with a rule or people):
@@ -100,6 +100,7 @@ export type NewListSource = 'new' | 'table' | 'unions' | 'search' | 'rod' | 'lin
  *    of houses or materials (spec 202; an empty group starts an empty builder), kept up to date unless `dynamic`
  *    says no. `listId` of such a list edits its rule.
  *  - `kind`: the kind chosen at the start (spec 191 §5; default people).
+ *  - `filterFrom`: with the source `filter` (a window's filter as a rule, spec 202 §7) what stands over the builder.
  *  - `openLists`: open Lists of people on the new list afterwards (default true).
  *  - `onSaved`: called with the list made or changed.
  */
@@ -115,6 +116,7 @@ export interface NewPersonListOptions {
     /** Edit rule…: open with a new condition's place under the rule and the catalog open (§9 "Add condition…"). */
     startWith?: 'addCondition';
     kind?: ItemListKind;
+    filterFrom?: string;
     openLists?: boolean;
     onSaved?: (list: PersonList) => void;
 }
@@ -169,6 +171,7 @@ interface NewListState extends KindChoice {
     /** Save as list of a custom rule (a person's family, spec 164 §7): saved as it is, the builder not shown. */
     saveCustom: RuleGroup | null;
     pinOut: string;
+    filterFrom: string;
     openLists: boolean;
     onSaved: ((list: PersonList) => void) | null;
     opener: HTMLElement | null;
@@ -473,7 +476,7 @@ export const personListNewMethods = uiModule({
         const editItems = opts.listId ? DataManager.getItemList(opts.listId) : undefined;
         const editList: PersonList | null = opts.listId ? editItems ?? DataManager.getPersonList(opts.listId) ?? null : null;
         const source: NewListSource = opts.source ?? 'new';
-        const mode: NewListState['mode'] = editList ? 'edit' : source === 'new' ? 'new' : 'save';
+        const mode: NewListState['mode'] = editList ? 'edit' : source === 'new' || source === 'filter' ? 'new' : 'save';
         const kind: NewKind = editItems?.kind ?? (mode === 'new' && opts.kind ? opts.kind : 'people');
         const rule = editList?.rule ?? opts.rule ?? null;
         // One given person ("New list with this person…") is also the person of ancestors / descendants.
@@ -493,6 +496,7 @@ export const personListNewMethods = uiModule({
             saveRule: mode === 'save' ? opts.rule ?? null : null,
             saveCustom: mode === 'save' && opts.custom ? cloneRuleNode(opts.custom) : null,
             pinOut: opts.pinOut ?? '',
+            filterFrom: opts.filterFrom ?? '',
             openLists: opts.openLists ?? true,
             onSaved: opts.onSaved ?? null,
             opener: active instanceof HTMLElement ? active : null,
@@ -524,7 +528,7 @@ export const personListNewMethods = uiModule({
         const custom = mode === 'save' ? null : editList?.custom?.root ?? fromRule ?? opts.custom ?? (editItems ? emptyRuleRoot() : null);
         if (custom) {
             st.opt = 'custom';
-            st.rb = newRuleBuilder(cloneRuleNode(custom), st.listId, editList?.custom || fromRule ? cloneRuleNode(custom) : null, kind);
+            st.rb = newRuleBuilder(cloneRuleNode(custom), st.listId, editList?.custom || fromRule || source === 'filter' ? cloneRuleNode(custom) : null, kind);
         }
         if (mode === 'edit' && st.opt === 'empty') st.opt = 'ancestors';
         if (!canKeep(st)) st.dynamic = false;
@@ -553,6 +557,23 @@ export const personListNewMethods = uiModule({
         first?.focus({ preventScroll: true });
         if (first instanceof HTMLInputElement && first.type === 'text') first.select();
         if (addCond && st.opt === 'custom') this.ruleBuilderStartAdd();
+    },
+
+    /**
+     * "Save filter as a list…" of the Materials or Houses window (spec 202 §7): the dialog New list with the filter's
+     * rule, kept up to date; the new list opens in Lists. The window stays under both, with its keys once they close.
+     */
+    showNewListOfFilter(kind: ItemListKind, root: RuleGroup, window: string, labels: readonly string[], name: string): void {
+        const under = [...this.dialogStack];
+        const over = (open: () => void): void => {
+            open();
+            this.dialogStack = [...under, ...this.dialogStack.filter(d => !under.includes(d))];
+        };
+        over(() => this.showNewPersonList({
+            kind, custom: root, source: 'filter', name: name.slice(0, 120), dynamic: true, openLists: false,
+            filterFrom: strings.lists.items.fromFilter(window, labels.join(', ')),
+            onSaved: list => over(() => this.showPersonLists({ kind, listId: list.id })),
+        }));
     },
 
     isNewPersonListOpen(): boolean {
@@ -638,6 +659,7 @@ export const personListNewMethods = uiModule({
         const scroll = modal.querySelector<HTMLElement>('.pln-body')?.scrollTop ?? 0;
 
         const title = st.mode === 'edit' ? t.new.editTitle
+            : st.source === 'filter' ? t.items.saveFilterTitle
             : st.mode === 'new' ? (st.kind === 'people' ? t.new.title : t.items.newTitle[st.kind])
                 : st.source === 'rod' ? t.save.rodTitle : st.source === 'line' ? t.save.lineTitle
                     : st.source === 'search' ? t.save.searchTitle : t.save.title;
@@ -652,6 +674,7 @@ export const personListNewMethods = uiModule({
                 + `<input type="text" id="pln-name" class="pln-name" data-key="name" maxlength="120" autocomplete="off" spellcheck="false" value="${esc(st.name)}"${st.opt === 'agent' ? ` placeholder="${esc(t.agent.namePh)}"` : ''} aria-describedby="pln-name-err">`
                 + `<p class="pln-err" id="pln-name-err" hidden></p></div>`;
         }
+        if (st.filterFrom) body += `<p class="pln-sentence">${esc(st.filterFrom)}</p>`;
         if (st.mode === 'save') body += this.newPersonListSaveHtml();
         else body += this.newPersonListOptionsHtml();
         // A list from the agent (spec 190 §2) has no "Keep up to date": the agent keeps a fixed list.

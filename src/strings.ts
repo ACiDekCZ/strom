@@ -14617,6 +14617,17 @@ const stringsEN = {
             freezeSub: { houses: 'Becomes fixed with the houses it has now', media: 'Becomes fixed with the items it has now' },
             filled: { houses: (n: number) => `Added: ${nEn(n, 'house', 'houses')}`, media: (n: number) => `Added: ${nEn(n, 'item', 'items')}` },
             offline: 'Part of the rule is known only from the research; the last known content is shown.',
+            /** "Save filter as a list…" of the Materials and Houses windows (spec 202 §7); `cannot`, `differs`: the parts it cannot be saved for. */
+            saveFilter: 'Save filter as a list…',
+            saveFilterTitle: 'Save filter as a list',
+            fromFilter: (w: string, parts: string) => `Conditions from the filter of ${w}: ${parts}.`,
+            filterNo: {
+                cannot: (parts: string) => `Not possible as a condition: ${parts}.`,
+                differs: { houses: (parts: string) => `A condition would give other houses now: ${parts}.`, media: (parts: string) => `A condition would give other items now: ${parts}.` },
+                unknown: 'Not all materials are read from the research yet, so the filter cannot be saved now.',
+                search: 'Search',
+                files: (max: number) => `Files (more than ${max})`,
+            },
             alert: {
                 offHint: "The list's houses get a symbol and a note on the house's page, in the Houses window and in the Table.",
                 notePh: 'What the highlight says about these houses',
@@ -31762,6 +31773,16 @@ const stringsCZ: StringsType = {
             freezeSub: { houses: 'Stane se pevným se současnými domy', media: 'Stane se pevným se současnými materiály' },
             filled: { houses: (n: number) => `Doplněno: ${nCs(n, 'dům', 'domy', 'domů')}`, media: (n: number) => `Doplněno: ${nCs(n, 'materiál', 'materiály', 'materiálů')}` },
             offline: 'Část pravidla je známá jen z výzkumu; ukazuje se poslední známý obsah.',
+            saveFilter: 'Uložit filtr jako seznam…',
+            saveFilterTitle: 'Uložit filtr jako seznam',
+            fromFilter: (w: string, parts: string) => `Podmínky z filtru okna ${w}: ${parts}.`,
+            filterNo: {
+                cannot: (parts: string) => `Jako podmínka nejde: ${parts}.`,
+                differs: { houses: (parts: string) => `Podmínka by teď dala jiné domy: ${parts}.`, media: (parts: string) => `Podmínka by teď dala jiné materiály: ${parts}.` },
+                unknown: 'Materiály z výzkumu ještě nejsou načtené všechny, filtr teď nejde uložit.',
+                search: 'Hledání',
+                files: (max: number) => `Soubory (víc než ${max})`,
+            },
             alert: {
                 offHint: 'Domy ze seznamu dostanou symbol a poznámku na stránce domu, v okně Domy a v Tabulce.',
                 notePh: 'Co upozornění o těchto domech říká',
@@ -48659,6 +48680,16 @@ const stringsDE: StringsType = {
             freezeSub: { houses: 'Wird fest mit den jetzigen Häusern', media: 'Wird fest mit den jetzigen Materialien' },
             filled: { houses: (n: number) => `Ergänzt: ${nDe(n, 'Haus', 'Häuser')}`, media: (n: number) => `Ergänzt: ${nDe(n, 'Material', 'Materialien')}` },
             offline: 'Ein Teil der Regel ist nur aus der Forschung bekannt; gezeigt wird der letzte bekannte Inhalt.',
+            saveFilter: 'Filter als Liste speichern…',
+            saveFilterTitle: 'Filter als Liste speichern',
+            fromFilter: (w: string, parts: string) => `Bedingungen aus dem Filter von ${w}: ${parts}.`,
+            filterNo: {
+                cannot: (parts: string) => `Als Bedingung nicht möglich: ${parts}.`,
+                differs: { houses: (parts: string) => `Eine Bedingung ergäbe jetzt andere Häuser: ${parts}.`, media: (parts: string) => `Eine Bedingung ergäbe jetzt andere Materialien: ${parts}.` },
+                unknown: 'Noch nicht alle Materialien der Forschung sind geladen, der Filter lässt sich jetzt nicht speichern.',
+                search: 'Suche',
+                files: (max: number) => `Dateien (mehr als ${max})`,
+            },
             alert: {
                 offHint: 'Die Häuser der Liste erhalten Symbol und Notiz auf der Seite des Hauses, im Fenster Häuser und in der Tabelle.',
                 notePh: 'Was der Hinweis über diese Häuser sagt',

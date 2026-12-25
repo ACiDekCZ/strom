@@ -71,10 +71,12 @@ import { closeHeadMenu, openHeadMenu, SEP, type MenuEntry } from './table-view/t
 import { materialScopeSource } from './search-scope-ui.js';
 import { itemListSort, listItems, shownFiles, type ShownFile } from '../item-lists.js';
 import { materialSortDate } from '../item-list-media-files.js';
+import { FILTER_FILES_MAX, materialsFilterOn, materialsFilterRule, type FilterRule, type MaterialsFilterPart } from '../item-list-filter-rule.js';
+import { mediaKindName } from '../item-list-rules-media.js';
 import { itemsByRule } from '../person-lists-data.js';
 import { contentUnknown } from './item-lists-ui.js';
 import type { ItemList } from '../list-kinds.js';
-import { canListItems } from './item-list-add.js';
+import { canListItems, filterRefusal } from './item-list-add.js';
 import { canListMaterials, materialItemFile, materialListsKey, openMaterialListMenu, type MaterialItemFile } from './material-list-add.js';
 import { startTileDrag, type TileDrag } from './material-tile-drag.js';
 
@@ -897,9 +899,9 @@ export const materialsWindowMethods = uiModule({
             ? chip('house', m.fHouse, f.house ? m.filterChip(m.fHouse, f.house === 'any' ? m.anyHouseChip : this.mwHouseTitle(f.house)) : null) : '';
         const kindLabel = (k: KindFilter) => (k === 'none' ? m.kindNone : k === 'tree' ? m.kindTrees : m.kind[k] ?? k);
         const batchName = f.batch ? (w.list?.batches.find(b => b.id === f.batch)?.name ?? f.batch) : '';
-        // List ▾ (spec 191 §2): a tree with a list of files; an active one always.
+        // List ▾ (spec 191 §2): a tree with a list of files, or a filter to save as one (spec 202 §7); an active one always.
         const list = this.mwList();
-        const listChip = list || DataManager.getItemLists('media').length ? chip('list', m.fList, list ? m.filterChip(m.fList, list.name) : null) : '';
+        const listChip = list || DataManager.getItemLists('media').length || this.mwFilterSavable() ? chip('list', m.fList, list ? m.filterChip(m.fList, list.name) : null) : '';
         const count = activeFilterCount(f);
         const toggle = (act: string, label: string, on: boolean) =>
             `<button type="button" class="mw-chip sel-opt mw-toggle${on ? ' is-active' : ''}" data-mw="${act}" aria-pressed="${on}">${esc(label)}</button>`;
@@ -2545,7 +2547,7 @@ export const materialsWindowMethods = uiModule({
                 ${batches.map(b => `<label class="mw-check-row"><input type="radio" name="mw-batch" data-pop="batch" value="${esc(b.id)}"${f.batch === b.id ? ' checked' : ''}> <span class="mw-check-text">${esc(b.name)}</span></label>`).join('')}
             </div>`);
         }
-        if (kind === 'list' || (sheet && (f.list || DataManager.getItemLists('media').length))) parts.push(this.mwListSectionHtml(sheet));
+        if (kind === 'list' || (sheet && (f.list || DataManager.getItemLists('media').length || this.mwFilterSavable()))) parts.push(this.mwListSectionHtml(sheet));
         if (sheet) {
             const toggle = (act: string, label: string, on: boolean) =>
                 `<button type="button" class="mw-chip sel-opt mw-toggle${on ? ' is-active' : ''}" data-pop="${act}" aria-pressed="${on}">${esc(label)}</button>`;
@@ -2651,6 +2653,7 @@ export const materialsWindowMethods = uiModule({
                 case 'where-archive': w.filters.where = w.filters.where === 'archive' ? null : 'archive'; break;
                 case 'hidden': w.filters.showHidden = !w.filters.showHidden; break;
                 case 'manage-lists': this.mwManageLists(); return;
+                case 'save-filter': this.mwSaveFilter(); return;
                 case 'group-batch': this.mwSetGroup('batch'); break;
                 case 'group-date': this.mwSetGroup('date'); break;
                 case 'group-added': this.mwSetGroup('added'); break;
@@ -2837,7 +2840,85 @@ export const materialsWindowMethods = uiModule({
                 ${row('', m.allFiles)}
                 ${lists.map(l => row(l.id, l.name, count(l))).join('')}
                 <button type="button" class="link-button mw-pop-manage" data-pop="manage-lists">${esc(strings.lists.manage)}</button>
+                ${this.mwSaveFilterHtml()}
             </div>`;
+    },
+
+    /** A filter is on and the tree's lists can change: "Save filter as a list…" is there (spec 202 §7). */
+    mwFilterSavable(): boolean {
+        return !!win && !DataManager.listsReadOnly() && materialsFilterOn(this.mwFilterNow());
+    },
+
+    /** The filter with the search as it is written now: a word written a moment ago is not in the window's filter yet. */
+    mwFilterNow(): OverviewFilters {
+        const w = win!;
+        return { ...w.filters, query: w.overlay.querySelector<HTMLInputElement>('#materials-search')?.value ?? w.filters.query };
+    },
+
+    /** The window's filter as a rule of a list of materials (null: no filter is on). */
+    mwFilterRule(): FilterRule<MaterialsFilterPart> | null {
+        const w = win!;
+        return materialsFilterRule(DataManager.getLineageIndex(), this.mwFilterNow(), w.items, {
+            person: key => nameWithoutYears(w.names.get(key) ?? key),
+            batch: id => w.list?.batches.find(b => b.id === id)?.name ?? id,
+            house: id => this.mwHouseTitle(id),
+            list: id => DataManager.getItemList(id)?.name ?? '',
+        });
+    },
+
+    /** A part of the filter by the name its chip has. */
+    mwFilterPartLabel(part: MaterialsFilterPart): string {
+        const m = strings.materials;
+        const no = strings.lists.items.filterNo;
+        switch (part) {
+            case 'files': return (win?.filters.files?.length ?? 0) > FILTER_FILES_MAX ? no.files(FILTER_FILES_MAX) : m.fFiles;
+            case 'person': return m.fPerson;
+            case 'house': return m.fHouse;
+            case 'kind': return m.fKind;
+            case 'batch': return m.fBatch;
+            case 'list': return m.fList;
+            case 'noPerson': return m.noPerson;
+            case 'search': return no.search;
+            case 'hidden': return m.showHidden;
+            case 'noTitle': return m.fNoTitle;
+            case 'noSource': return m.fNoSource;
+            case 'inTree': return m.fInTree;
+            case 'onlyArchive': return m.fOnlyArchive;
+            case 'left': return this.materialSortWords().fLeft;
+            case 'noSort': return this.materialSortWords().fNoSort;
+        }
+    },
+
+    /** "Save filter as a list…" under Manage lists…; a filter no rule gives exactly: greyed, with the parts it is for. */
+    mwSaveFilterHtml(): string {
+        const rule = this.mwFilterSavable() ? this.mwFilterRule() : null;
+        if (!rule) return '';
+        const t = strings.lists.items;
+        const why = rule.ok ? '' : filterRefusal(rule.why, 'media', rule.parts.map(p => this.mwFilterPartLabel(p)));
+        return `<button type="button" class="link-button mw-pop-manage" data-pop="save-filter"${why ? ' aria-disabled="true" aria-describedby="mw-save-why"' : ''}>${esc(t.saveFilter)}</button>`
+            + (why ? `<p class="mw-where-text" id="mw-save-why">${esc(why)}</p>` : '');
+    },
+
+    /** The dialog New list with the filter's rule, named by what the filter holds. */
+    mwSaveFilter(): void {
+        const w = win;
+        const rule = w && this.mwFilterSavable() ? this.mwFilterRule() : null;
+        if (!w || !rule?.ok) return;
+        const m = strings.materials;
+        const f = w.filters;
+        const value: Partial<Record<MaterialsFilterPart, string>> = {
+            files: m.filterChip(m.fFiles, (f.files?.length ?? 0).toLocaleString(getCurrentLanguage())),
+            person: f.person ? nameWithoutYears(w.names.get(f.person) ?? f.person) : '',
+            house: f.house === 'any' ? m.filterChip(m.fHouse, m.anyHouseChip) : f.house ? this.mwHouseTitle(f.house) : '',
+            kind: f.kinds.map(mediaKindName).join(', '),
+            batch: f.batch ? w.list?.batches.find(b => b.id === f.batch)?.name ?? f.batch : '',
+            list: f.list ? DataManager.getItemList(f.list)?.name ?? '' : '',
+        };
+        const anchor = w.popAnchor;
+        this.mwClosePop();
+        anchor?.focus();
+        this.showNewListOfFilter('media', rule.root, m.title, rule.parts.map(p => this.mwFilterPartLabel(p)),
+            rule.parts.map(p => value[p] ?? this.mwFilterPartLabel(p)).join(', '));
     },
 
     /** The window Lists over this one, on the filter's list; closed, this window has its keys again. */
