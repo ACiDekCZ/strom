@@ -1014,6 +1014,8 @@ is always fixed: it has no rule, no ticking off and no brief for the agent.
   - the research keeps the lists and returns them unchanged ([S2.2.4](S2-edits-from-the-app.md#S2.2.4)).
     `strom list ls` and `strom list show` show them; the research adds neither a person nor a task to them. They are
     edited only in the app.
+- **Slideshow** in the detail of a list of people, houses or materials (on a phone under ⋯) opens the slideshow in the
+  list's order ([A6.9](A6-views.md#A6.9)).
 - **Controls:** **Actions → Lists of people…**. **Add to list…**: ⋯ of a house in the window **Houses**, a gallery
   tile and ⋯ of the house page, **Table › Houses** (several selected ones too); in the window **Materials** the
   selection bar, ⋯ of a file and the viewer. A list of materials: **Open in Materials** or the filter **List**.

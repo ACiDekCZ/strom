@@ -212,6 +212,10 @@ w [R3.5.1](R3-verification-and-citation.md#R3.5.1).
     który niesie plik aplikacji, potem po szczegółach i nazwie. Notatka jednego wydarzenia nigdy nie poprawi innego;
     przy dwóch takich samych wydarzeniach jednej osoby (ten sam typ, dzień i źródło), których nic z tego nie
     rozróżnia, notatka nie jest brana przy żadnym. Drzewo z aplikacji bez zmian nie zmienia żadnej notatki.
+  - **Opis nazwanego wydarzenia i służby wojskowej (badanie nowsze niż 1.46.0):** trafia do aplikacji jako wiersz
+    notatki wydarzenia. Opis nadpisany w aplikacji zastępuje w badaniu stary, usunięty znika i tam, a wiersz dopisany
+    obok niego jest notatką. Gdy opis zmieniło tymczasem także badanie, decyduje człowiek. Opis, którego brakuje w
+    pliku, który go nigdy nie niósł, nie jest usuwany.
   - **Notatka uczestnika:** notatki uczestnika wydarzenia (chrzestnego, świadka…) z aplikacji badanie 1.34.0 nie
     bierze; od badania 1.35.0 bierze ją według [S2.3.2](#S2.3.2).
   - **Notatki zapisane do podobnego wydarzenia:** `strom sync` badania starszego niż 1.34.0 mógł zapisać do wydarzenia

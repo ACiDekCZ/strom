@@ -221,6 +221,10 @@ in a research newer than 1.46.0 it holds at once and a question arises only exce
     (E…), which the app's file carries, then by its details and its name. The note of one event never corrects
     another; of two alike events of one person (the same type, day and source) that nothing of this tells apart,
     neither note is taken. An unedited tree from the app changes no note.
+  - **The description of a named event and of military service (a research newer than 1.46.0):** it goes to the app as
+    a line of the event's note. A description rewritten in the app replaces the old one in the research, a deleted one
+    disappears there too, and a line written beside it is a note. When the research has changed the description
+    meanwhile too, a person decides. A description missing in a file that never carried it is not removed.
   - **A participant's note:** research 1.34.0 does not take the note of a participant of an event (a godparent, a
     witness…) from the app; from research 1.35.0 it takes it as [S2.3.2](#S2.3.2) says.
   - **Notes written to an alike event:** `strom sync` of a research older than 1.34.0 could write to an event the note

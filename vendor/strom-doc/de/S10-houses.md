@@ -1824,7 +1824,7 @@ legt eine Folgeaufgabe nur an, wenn ein Mensch darum bittet.
 | Suche | Gruppe **Häuser** über den Personen (höchstens 5); bei einer über die Hausnummer gefundenen Person **Haus ›** |
 | Warteschlange und **Wartet auf Bearbeitung** | Aufgaben **Hausgeschichte <Nummer>, <Ort>**, **Recherche für Haus <Nummer> übernehmen**, **Ortsgerüst <Ort> für Häuser**; **Hausseite ›**; eine Frage zum Haus mit „Haus <Nummer> ›“; eine neue Fassung der Erzählung „Die Erzählung über Haus <Nummer> wartet auf Freigabe“ ([S10.14](#S10.14)) |
 | Fenster **Materialien** | **Verknüpfen mit…** → **Haus** ordnet eine Datei der Forschung einem Haus zu ([A3.5.4](A3-evidence-in-the-app.md#A3.5.4)); **Wo verwendet** hat die Zeile **Haus** mit einem Link auf die Hausseite ([A3.5.3](A3-evidence-in-the-app.md#A3.5.3)); Filter **Haus** und auf der Hausseite **In Materialien zeigen ›** ([A3.5.1](A3-evidence-in-the-app.md#A3.5.1)) |
-| Erzählung einer Person | in der App Link **Haus <Nummer> ›** auf ein Haus mit freigegebener Erzählung ([S10.14](#S10.14)); im Buch und in den Familienseiten auch auf einen Entwurf ([S10.14.2](#S10.14.2)) |
+| Erzählung einer Person | in der App Link **Haus <Nummer> ›** auf ein Haus mit freigegebener Erzählung (App neuer als 3.41.0: auch mit einem Entwurf) ([S10.14](#S10.14)); im Buch und in den Familienseiten auch auf einen Entwurf ([S10.14.2](#S10.14.2)) |
 | GEDCOM | Datensatz `_HOUSE` nur für ein Haus mit Namen oder ein zusammengeführtes (Ort, Nummern mit Datum, Name, „dasselbe Haus“); Trennung, Lage, Ausblenden der Lage von Hand und freigegebene Ereignisse nur in JSON (ab App 3.37.0 auch in GEDCOM, [S10.15](#S10.15)); die Erzählung über das Haus trägt GEDCOM nicht |
 
 - **Die Forschung und `_HOUSE`:** `strom sync` liest Häuser aus dem GEDCOM der App als Wort eines Menschen: Name,
@@ -1953,9 +1953,10 @@ sie keine Quelle: sie erzählt nur nach, was die Forschung belegt hat.
   <Nummer> wartet auf Freigabe“ mit dem Link **Haus <Nummer> ›** auf den Abschnitt **Erzählung**, im Terminal „Eine
   neue Fassung der Erzählung über das Haus <Haus> – die freigegebene bleibt bis zur Entscheidung“. Der erste Entwurf
   steht dort nicht: er wird auf der Hausseite freigegeben, oder mit `strom story approve A…`.
-- Die **Erzählung einer Person**, die im Haus lebte, hat in der App unter dem Text den Link **Haus <Nummer> ›** auf die
-  Erzählung des Hauses, nur wenn das Haus eine freigegebene Erzählung hat; der Text des Hauses wird nicht wiederholt.
-  Im Buch und in den Familienseiten siehe [S10.14.2](#S10.14.2).
+- Die **Erzählung einer Person**, die im Haus lebte, hat in der App unter dem Text den Link **Haus <Nummer> ›** auf
+  die Erzählung des Hauses, nur wenn das Haus eine freigegebene Erzählung hat (in einer App neuer als 3.41.0 auch
+  einen Entwurf); der Text des Hauses wird nicht wiederholt. Im Buch und in den Familienseiten siehe
+  [S10.14.2](#S10.14.2).
 - **Grenzen:** die App nimmt die Erzählung über das Haus nur über die Brücke der Forschung (GEDCOM trägt sie nicht);
   ohne Verbindung zur Forschung gibt es weder den Abschnitt noch den Link.
 - **Bedienung:** App: Hausseite → **Erzählung**, **In der Forschung freigeben**, **Vergleichen**; Terminal:

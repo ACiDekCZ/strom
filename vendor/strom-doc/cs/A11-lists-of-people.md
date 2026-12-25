@@ -968,6 +968,8 @@ odškrtávání ani zadání pro agenta nemá.
   - strom s takovým seznamem (verze dat 34) otevře starší aplikace jen ke čtení;
   - výzkum seznamy uchová a vrátí beze změny ([S2.2.4](S2-edits-from-the-app.md#S2.2.4)). `strom list ls` a `strom
     list show` je ukážou; osobu ani úkol k nim výzkum nepřidá. Upravují se jen v aplikaci.
+- **Promítat** v detailu seznamu osob, domů i materiálů (na telefonu v ⋯) otevře průlet v pořadí seznamu
+  ([A6.9](A6-views.md#A6.9)).
 - **Ovládání:** **Akce → Seznamy osob…**. **Do seznamu…**: ⋯ domu v okně **Domy**, dlaždice galerie a ⋯ stránky domu,
   **Tabulka › Domy** (i víc vybraných); v okně **Materiály** lišta výběru, ⋯ souboru a prohlížeč. Seznam materiálů:
   **Otevřít v Materiálech** nebo filtr **Seznam**.

@@ -627,7 +627,7 @@ najednou.
 - Filtry s počty: **Bez titulku**, **Bez pramene**, vedle archivu **Ve stromu** a **Jen v archivu**.
 - **Projít (N)** otevře prohlížeč s poli prvního souboru: Enter nebo → uloží a jde na další, ← zpět, **Přeskočit**,
   Esc skončí; P připojí, S vytvoří pramen. Na telefonu se soubory přepínají tažením.
-- Výběr: **Projít**, **Připojit k…**, **Titulek…**, **Druh…**, **Datum…**; pod ⋯ **Odstranit ze stromu…**,
+- Výběr: **Projít**, **Promítat** (aplikace novější než 3.41.0, [A6.9](A6-views.md#A6.9)), **Připojit k…**, **Titulek…**, **Druh…**, **Datum…**; pod ⋯ **Odstranit ze stromu…**,
   **Odebrat osobu…** a vedle archivu **Přiřadit k osobě…** a **Skrýt…**.
 - **Titulek…** umí **Přidat číslo podle pořadí v dávce**, s náhledem. **Druh…** a **Datum…** soubory, které hodnotu
   už mají, vynechají, pokud se nezaškrtne přepsání.
@@ -800,7 +800,7 @@ po nejvýš 50.
     neumí, pozná kopie podle obsahu souborů, které zná, a nezařazené podle návrhů, které si pamatuje.
 - **Aplikace novější než 3.41.0 (výzkum novější než 1.46.0):** dlaždice jsou pod nadpisem **Co zpracovat** a přibyla
   **Fotky bez rámečků**: fotky, na kterých ještě nikdo osoby a domy nehledal. U souboru, který titulek a zařazení už
-  má, se doplní jen rámečky. Volba v ⋯ souboru je **Nezpracovávat** / **Zpracovávat**.
+  má, se doplní jen rámečky. Volba v ⋯ souboru je **Nezpracovávat** / **Znovu zpracovávat**.
 - **Ovládání:** okno **Materiály**: pruh třídění, výběr, ⋯ dávky → dialog **Roztřídit agentem**.
 - **Platí od:** aplikace 3.30.0, výzkum 1.35.0
 

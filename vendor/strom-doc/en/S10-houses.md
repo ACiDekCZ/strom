@@ -1713,7 +1713,7 @@ follow-up task only when a person asks for one.
 | search | the group **Houses** above the people (at most 5); for a person found by a house number **House ›** |
 | queue and **Awaiting action** | the tasks **House history <number>, <town>**, **Take over research for house <number>**, **Town skeleton <town> for houses**; **House page ›**; a house question with “House <number> ›”; a new version of the story “The story of house <number> waits for approval” ([S10.14](#S10.14)) |
 | the **Materials** window | **Link to…** → **House** attaches a file of the research to a house ([A3.5.4](A3-evidence-in-the-app.md#A3.5.4)); **Where used** has the row **House** with a link to the house page ([A3.5.3](A3-evidence-in-the-app.md#A3.5.3)); the filter **House** and on the house page **Show in Materials ›** ([A3.5.1](A3-evidence-in-the-app.md#A3.5.1)) |
-| a person's story | in the app the link **House <number> ›** to a house with an approved story ([S10.14](#S10.14)); in the book and the family pages to a draft too ([S10.14.2](#S10.14.2)) |
+| a person's story | in the app the link **House <number> ›** to a house with an approved story (an app newer than 3.41.0: a draft too) ([S10.14](#S10.14)); in the book and the family pages to a draft too ([S10.14.2](#S10.14.2)) |
 | GEDCOM | the record `_HOUSE` only for a house with a name or merged (town, numbers with dates, name, “same house”); separation, location, hiding the location by hand and revealed events only in JSON (from app 3.37.0 also in GEDCOM, [S10.15](#S10.15)); GEDCOM does not carry the story of a house |
 
 - **The research and `_HOUSE`:** `strom sync` reads houses from the app's GEDCOM as a person's word: the name, a
@@ -1840,8 +1840,8 @@ research documented.
   of the house <house> — the approved one stays until a decision”. The first draft is not there: it is approved on the
   house page, or with `strom story approve A…`.
 - **A person's story**, of someone who lived in the house, has in the app under the text the link **House <number> ›**
-  to the house's story, only when the house has an approved story; the house's text is not repeated. In the book and
-  in the family pages see [S10.14.2](#S10.14.2).
+  to the house's story, only when the house has an approved story (in an app newer than 3.41.0 a draft too); the
+  house's text is not repeated. In the book and in the family pages see [S10.14.2](#S10.14.2).
 - **Limits:** the app takes the story of a house only through the research's bridge (GEDCOM does not carry it);
   without a connection to the research there is neither the section nor the link.
 - **Controls:** app: house page → **Story**, **Approve in the research**, **Compare**; terminal:

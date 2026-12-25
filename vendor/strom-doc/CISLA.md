@@ -501,6 +501,7 @@ nenapsáno) · `neplatí od <verze>`.
 | A6.8.4 | A6-views.md | aplikace 3.30.0 | platí | Co výběr v dalším okně udělá v hlavním okně | What a choice in another window does in the main window | Was eine Wahl in einem weiteren Fenster im Hauptfenster bewirkt | Co wybór w kolejnym oknie zrobi w oknie głównym |
 | A6.8.5 | A6-views.md | aplikace 3.35.0 | platí | Zapamatovaná okna | Remembered windows | Gemerkte Fenster | Zapamiętane okna |
 | A6.8.6 | A6-views.md | aplikace 3.35.0 | platí | Zapamatované okno na jiné obrazovce | A remembered window on another screen | Ein gemerktes Fenster auf einem anderen Bildschirm | Zapamiętane okno na innym ekranie |
+| A6.9 | A6-views.md | aplikace novější než 3.41.0 | platí | Průlet stromem, fotkami a domy | Slideshow of the tree, photos and houses | Diashow von Stammbaum, Fotos und Häusern | Pokaz drzewa, zdjęć i domów |
 | A7 | A7-book-pages-and-export.md | aplikace 1.0.0 | platí | Kniha, stránky a export | Book, pages and export | Buch, Seiten und Export | Księga, strony i eksport |
 | A7.1 | A7-book-pages-and-export.md | aplikace 1.2.0 | neplatí od 3.33.0 | Kdo je žijící osoba | Who is a living person | Wer eine lebende Person ist | Kto jest osobą żyjącą |
 | A7.2 | A7-book-pages-and-export.md | aplikace 1.2.0 | neplatí od 3.33.0 | Ochrana žijících | Privacy of living people | Schutz lebender Personen | Ochrona osób żyjących |

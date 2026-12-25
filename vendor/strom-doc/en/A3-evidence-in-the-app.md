@@ -675,8 +675,9 @@ selected files together.
   archive**.
 - **Go through (N)** opens the viewer with the fields of the first file: Enter or → saves and goes to the next, ←
   back, **Skip**, Esc ends; P links, S creates a source. On a phone the files are switched by swiping.
-- A selection: **Go through**, **Link to…**, **Title…**, **Kind…**, **Date…**; under ⋯ **Remove from the tree…**,
-  **Remove a person…** and beside an archive **Assign to a person…** and **Hide…**.
+- A selection: **Go through**, **Slideshow** (an app newer than 3.41.0, [A6.9](A6-views.md#A6.9)), **Link to…**,
+  **Title…**, **Kind…**, **Date…**; under ⋯ **Remove from the tree…**, **Remove a person…** and beside an archive
+  **Assign to a person…** and **Hide…**.
 - **Title…** can **Add a number in the batch's order**, with a preview. **Kind…** and **Date…** skip files that
   already have a value unless overwriting is ticked.
 - **Limits:** the tree's files change in one step of **Undo**. The research's files in batches of 500, over 500 with

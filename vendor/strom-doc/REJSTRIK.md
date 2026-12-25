@@ -1706,6 +1706,18 @@ Pojmy aplikace a jejího spojení s výzkumem, v abecedním pořadí.
 
 - **Čísla:** [A9.9](cs/A9-using-the-app.md#A9.9), A9.9.1, A9.9.2, A9.9.3, A9.9.4, A7.7, A7.9
 
+<a id="slideshow"></a>
+### Průlet stromem
+
+| Jazyk | Termín | Definice |
+|---|---|---|
+| cs | Průlet stromem (TV) · Průlet po domech (TV) · Promítání fotek (TV) · Promítat | Promítání osob, domů nebo fotek na celou obrazovku, jedna zastávka po druhé, samo nebo na klik. Strom ani seznamy nemění. |
+| en | Tree slideshow (TV) · House slideshow (TV) · Photo slideshow (TV) · Slideshow | People, houses or photos shown on the full screen, one stop after another, by itself or on click. It changes neither the tree nor the lists. |
+| de | Diashow durch den Stammbaum (TV) · Diashow der Häuser (TV) · Foto-Diashow (TV) · Diashow | Personen, Häuser oder Fotos im Vollbild, eine Station nach der anderen, von selbst oder per Klick. Stammbaum und Listen ändert sie nicht. |
+| pl | Przelot przez drzewo (TV) · Przelot po domach (TV) · Pokaz zdjęć (TV) · Pokaz slajdów | Osoby, domy lub zdjęcia na pełnym ekranie, jeden przystanek po drugim, samoczynnie albo na kliknięcie. Nie zmienia drzewa ani list. |
+
+- **Čísla:** [A6.9](cs/A6-views.md#A6.9), A11.13, A3.5.7, A9.9.1
+
 <a id="family-line"></a>
 ### Rod
 

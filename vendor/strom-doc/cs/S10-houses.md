@@ -1560,7 +1560,7 @@ domu a seznam pramenů; zapisuje jen to, co zjistí, s pramenem, a navazující 
 | hledání | skupina **Domy** nad osobami (nejvýš 5); u osoby nalezené číslem domu **Dům ›** |
 | fronta a **Čeká na vyřízení** | úkoly **Historie domu <číslo>, <obec>**, **Převzít rešerši domu <číslo>**, **Kostra obce <obec> pro domy**; **Stránka domu ›**; otázka domu s „Dům <číslo> ›“; nová verze vyprávění „Vyprávění o domě <číslo> čeká na schválení“ ([S10.14](#S10.14)) |
 | okno **Materiály** | **Připojit k…** → **Dům** připojí soubor výzkumu k domu ([A3.5.4](A3-evidence-in-the-app.md#A3.5.4)); **Kde je použit** má řádek **Dům** s odkazem na stránku domu ([A3.5.3](A3-evidence-in-the-app.md#A3.5.3)); filtr **Dům** a na stránce domu **Ukázat v Materiálech ›** ([A3.5.1](A3-evidence-in-the-app.md#A3.5.1)) |
-| vyprávění osoby | v aplikaci odkaz **Dům <číslo> ›** na dům se schváleným vyprávěním ([S10.14](#S10.14)); v knize a ve stránkách rodu i na koncept ([S10.14.2](#S10.14.2)) |
+| vyprávění osoby | v aplikaci odkaz **Dům <číslo> ›** na dům se schváleným vyprávěním (aplikace novější než 3.41.0: i s návrhem) ([S10.14](#S10.14)); v knize a ve stránkách rodu i na koncept ([S10.14.2](#S10.14.2)) |
 | GEDCOM | záznam `_HOUSE` jen pro dům se jménem nebo spojený (obec, čísla s datem, jméno, „tentýž dům“); oddělení, poloha, ruční skrytí polohy a odkryté události jen v JSON (od aplikace 3.37.0 i v GEDCOM, [S10.15](#S10.15)); vyprávění o domě GEDCOM nenese |
 
 - **Výzkum a `_HOUSE`:** `strom sync` čte domy z GEDCOM aplikace jako slovo člověka: jméno, chybějící číslo
@@ -1674,7 +1674,7 @@ převypráví, co doložil výzkum.
   s odkazem **Dům <číslo> ›** na oddíl **Vyprávění**, v terminálu „Nová verze vyprávění o domě <dům> – schválené
   zůstává až do rozhodnutí“. První koncept tam není: schvaluje se na stránce domu, nebo `strom story approve A…`.
 - **Vyprávění osoby**, která v domě žila, má v aplikaci pod textem odkaz **Dům <číslo> ›** na vyprávění domu, jen
-  když dům má schválené vyprávění; text domu se neopakuje. V knize a ve stránkách rodu viz [S10.14.2](#S10.14.2).
+  když dům má schválené vyprávění (v aplikaci novější než 3.41.0 i návrh); text domu se neopakuje. V knize a ve stránkách rodu viz [S10.14.2](#S10.14.2).
 - **Hranice:** aplikace bere vyprávění o domě jen z mostu výzkumu (GEDCOM ho nenese); bez spojení s výzkumem oddíl
   ani odkaz není.
 - **Ovládání:** aplikace: stránka domu → **Vyprávění**, **Schválit ve výzkumu**, **Porovnat**; terminál:

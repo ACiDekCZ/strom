@@ -403,7 +403,7 @@ Na místě úprav jsou věci ke čtení.
 | **Prameny** osoby a stromu, prohlížeč pramene | jen ke čtení: bez úpravy, smazání a přidání pramene, citování, hledání pramene ve výzkumu, přidání výřezu a materiálu, bez obrázků z výzkumu a štítků spolehlivosti; řádek pramene otevře prohlížeč jen ke čtení. **Prameny** v nabídce **Akce** ve vlastní aplikaci i v dárku a souboru HTML ([A9.9.3](#A9.9.3)), jen když strom nějaký pramen má |
 | **Vyprávění** | ke čtení: bez schválení konceptu a porovnání nové verze |
 | **Co ví výzkum** ([S3.2](S3-what-the-research-knows.md#S3.2)) | rozpory s hodnotami a prameny, hypotézy jako text a prohledané prameny; bez rozhodnutí rozporu, přenechání agentovi, nabídky hypotéz, čekání a fronty |
-| nabídka **Akce** (⋯) | v tomto pořadí: **Prohlížení**, **Výročí**, **Seznamy osob…**, **Materiály**, **Prameny**, **Export…**, **Pro rodinu ›** (**Darovat rodokmen…** jen ve vlastní aplikaci, **Kniha rodu**, stránky, **Plakát…**, **Průlet stromem (TV)**), **Přehled stromu**, **Jak Strom funguje**, **Nastavení**. Bez **Strom:** a **Výzkum** |
+| nabídka **Akce** (⋯) | v tomto pořadí: **Prohlížení**, **Výročí**, **Seznamy osob…**, **Materiály**, **Prameny**, **Export…**, **Pro rodinu ›** (**Darovat rodokmen…** jen ve vlastní aplikaci, **Kniha rodu**, stránky, **Plakát…**, **Průlet stromem (TV)…**, [A6.9](A6-views.md#A6.9)), **Přehled stromu**, **Jak Strom funguje**, **Nastavení**. Bez **Strom:** a **Výzkum** |
 | Tabulka ([A6.7](A6-views.md#A6.7)) | bez sloupců skupin **Kontroly** a **Spolehlivost a výzkum**, sloupců úplnosti a značek v buňkách; uložený pohled, který je má, je jen nezobrazí a po **Upravovat** je ukáže zase. Řádky ani buňky nejdou upravit, pohled ani pravidlo uložit; sloupce, filtry a řazení jdou měnit jen pro tuto chvíli. Klik na úpravu řádku otevře čtecí detail |
 | **Přehled stromu** | hlavička a oddíly kromě **Na co se zaměřit** a **Kvalita dat** |
 | Domy, Materiály, Mapa | **Domy**: ⋯ u domu nabídne jen **Stránka domu**, bez otázek a akcí výzkumu, bod domu nejde posunout, **Uložit stránku domu** zůstává; **Materiály**: bez přidání, upuštění, hromadných akcí, třídění agentem a čipů kontroly; **Mapa**: bez hledání a potvrzování poloh a bez **Míst** |
@@ -496,6 +496,16 @@ Aplikace v dárku ([A7.9](A7-book-pages-and-export.md#A7.9)) se otevře v režim
 - **Výročí v souboru (aplikace novější než 3.41.0):** v režimu prohlížení se jednou denně po zavření úvodu ukáže karta
   **V tento den** a v ⋯ je počet dnešních výročí. Jestli se připomínají i úmrtí, určí u nově vytvořeného dárku jeho
   autor; u exportu HTML a staršího dárku ten, kdo soubor čte.
+- **Výročí jen blízkých osob (aplikace novější než 3.41.0):** **Nastavení → Upozornění → Jen příbuzní výchozí osoby
+  a jejich partneři** (výchozí vypnuto) omezí seznam **Výročí**, kartu **V tento den**, číslo v nabídce i výročí
+  v **Přehledu stromu**. Platí ve vlastní aplikaci; soubor a dárek volbu nemají a ukazují výročí všech:
+  - zůstanou pokrevní příbuzní výchozí osoby stromu ([A6.1.1](A6-views.md#A6.1.1)) v jakémkoli stupni a jejich
+    partneři; svatba, když je aspoň jeden z páru pokrevní příbuzný;
+  - strom bez **Konkrétní osoby** (i s **Naposledy zobrazenou**), nebo když ta osoba ve stromu už není, ukazuje výročí
+    všech a Nastavení to řekne;
+  - ostatní stromy v kartě **V tento den** se řídí každý svou výchozí osobou;
+  - když v seznamu nic nezbude, okno řekne, kolik výročí vzdálenějších osob je skrytých, a nabídne **Otevřít
+    Nastavení**.
 
 <!-- zdroj: app:78bdac63 src/ui/encryption-ui.ts (exportViewMode), strings.ts exportHint, offToastLocal, localOnly, goOnline -->
 <!-- zdroj 3.39.0: app:da1e3412, 3b635a9e src/ui/person-list-alert-ui.ts (recommend jen isBrowse), src/gift-alerts.ts relations · strings.ts lists.alert.recommend, recommendRow · dirigent:spec/189 K1.7 -->
@@ -710,6 +720,11 @@ osobu**).
   kroku, ve kterém ztratí poslední dítě, i přes **Přepojit…**. Zůstane pár s vlastními údaji, pár zadaný člověkem nebo
   převzatý z importu a pár, jehož dítě bylo ze stromu smazáno celé. Dříve vzniklé prázdné páry najde kontrola stromu
   ([A5.11.3](A5-tree-check.md#A5.11.3)).
+- **Fotka a Přidat a pokračovat (aplikace novější než 3.41.0):**
+  - kroužek v hlavičce dialogu vybere fotku nové osoby hned, stejně jako v okně **Přidat osobu** ([A9.14](#A9.14));
+  - **Přidat a pokračovat** přidá osobu s vazbou jako jeden krok **Zpět** a otevře okno její úpravy s událostmi,
+    prameny a přílohami. Po zavření se vrátí okno, ze kterého se přidávalo, i s neuloženými úpravami. Při **Propojit
+    existující osobu** se nenabízí.
 - **Ovládání:** aplikace: nabídka osoby, karta, okno **Vztahy: {jméno}** › **+ Přidat …**; v dialogu **Přidat
   a další dítě**, **Dvojče předchozího dítěte**, **Sňatek**.
 - **Platí od:** aplikace 3.38.0
@@ -809,6 +824,15 @@ Osoba, která právě přibyla, se ve stromu ukáže; osoby jde otevřít z klá
 - **Hledání:** každý řádek osoby ve výsledcích **Hledat ve stromu…** má tužku „Upravit {jméno}“ (vždy vidět; na
   dotyku a telefonu 44 px), která otevře úpravu osoby hned; Shift+Enter na zvýrazněném řádku totéž
   ([A9.10](#A9.10)).
+- **Nová osoba najednou (aplikace novější než 3.41.0):** okno **Přidat osobu** vezme všechno v jednom kroku:
+  - **fotka** jde vybrat hned, i před jménem: klepnutím na kroužek v hlavičce, přetažením obrázku na něj, nebo vložením
+    ze schránky, když je kroužek vybraný;
+  - **Uložit a pokračovat** (Ctrl+Enter, na Macu ⌘+Enter) osobu uloží jako jeden krok **Zpět** a totéž okno pokračuje
+    její úpravou: události, prameny, přílohy a vztahy;
+  - **Vrátit** v hlavičce uloženou osobu zase odebere a vrátí vyplněný formulář i s fotkou, dokud je její přidání
+    poslední změnou;
+  - zavření před uložením se zeptá, protože se zahodí celý formulář i s fotkou; po uložení se zahodí jen změny od
+    uložení.
 - **Ovládání:** aplikace: karta, **Ukázat** v oznámení, **+ Rodina**, tužka ve výsledcích hledání.
 - **Platí od:** aplikace 3.38.0
 

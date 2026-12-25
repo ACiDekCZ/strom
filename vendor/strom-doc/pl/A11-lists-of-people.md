@@ -1002,6 +1002,8 @@ odhaczania ani zlecenia dla agenta nie ma.
   - drzewo z taką listą (wersja danych 34) starsza aplikacja otwiera tylko do odczytu;
   - badanie listy przechowuje i oddaje bez zmian ([S2.2.4](S2-edits-from-the-app.md#S2.2.4)). `strom list ls` i
     `strom list show` je pokazują; osoby ani zadania badanie do nich nie dodaje. Zmienia się je tylko w aplikacji.
+- **Pokaz slajdów** w szczegółach listy osób, domów lub materiałów (na telefonie w ⋯) otwiera pokaz w kolejności listy
+  ([A6.9](A6-views.md#A6.9)).
 - **Obsługa:** **Akcje → Listy osób…**. **Do listy…**: ⋯ domu w oknie **Domy**, kafelek galerii i ⋯ strony domu,
   **Tabela › Domy** (także kilka zaznaczonych); w oknie **Materiały** pasek zaznaczenia, ⋯ pliku i przeglądarka
   plików. Lista materiałów: **Otwórz w Materiałach** albo filtr **Lista**.

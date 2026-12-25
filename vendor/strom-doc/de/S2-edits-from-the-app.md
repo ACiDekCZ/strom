@@ -236,6 +236,11 @@ genauen Regeln stehen in [R5.2](R5-conflicts.md#R5.2); Abschriften von Quellen a
     Ereignisses korrigiert nie ein anderes; bei zwei gleichen Ereignissen einer Person (gleiche Art, gleicher Tag und
     gleiche Quelle), die nichts davon unterscheidet, wird bei keinem die Notiz übernommen. Ein unbearbeiteter
     Stammbaum aus der App ändert keine Notiz.
+  - **Beschreibung eines benannten Ereignisses und des Militärdienstes (Forschung neuer als 1.46.0):** sie geht als
+    Zeile der Notiz des Ereignisses in die App. Eine in der App überschriebene Beschreibung ersetzt in der Forschung
+    die alte, eine gelöschte verschwindet auch dort, und eine dazugeschriebene Zeile ist eine Notiz. Hat inzwischen
+    auch die Forschung die Beschreibung geändert, entscheidet ein Mensch. Eine Beschreibung, die in einer Datei fehlt,
+    die sie nie enthielt, wird nicht entfernt.
   - **Notiz eines Beteiligten:** die Notiz eines Beteiligten eines Ereignisses (Pate, Zeuge…) übernimmt die
     Forschung 1.34.0 aus der App nicht; ab Forschung 1.35.0 übernimmt sie sie nach [S2.3.2](#S2.3.2).
   - **Notizen, die zu einem ähnlichen Ereignis geschrieben wurden:** `strom sync` einer Forschung älter als 1.34.0

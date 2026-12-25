@@ -1086,6 +1086,8 @@ ist immer fest: Regel, Abhaken und Auftrag für den Agenten hat sie nicht.
   - die Forschung bewahrt die Listen auf und gibt sie unverändert zurück ([S2.2.4](S2-edits-from-the-app.md#S2.2.4)).
     `strom list ls` und `strom list show` zeigen sie; weder eine Person noch eine Aufgabe fügt die Forschung ihnen
     hinzu. Bearbeitet werden sie nur in der App.
+- **Diashow** im Detail einer Liste von Personen, Häusern oder Materialien (auf dem Telefon unter ⋯) öffnet die
+  Diashow in der Reihenfolge der Liste ([A6.9](A6-views.md#A6.9)).
 - **Bedienung:** **Aktionen → Personenlisten…**. **Zur Liste…**: ⋯ eines Hauses im Fenster **Häuser**, Kachel der
   Galerie und ⋯ der Hausseite, **Tabelle › Häuser** (auch mehrere ausgewählte); im Fenster **Materialien** die
   Auswahlleiste, ⋯ der Datei und der Betrachter. Liste von Materialien: **In Materialien öffnen** oder der Filter

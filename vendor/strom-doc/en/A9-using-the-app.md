@@ -426,7 +426,7 @@ In place of editing there are things to read.
 | **Sources** of a person and of the tree, the source viewer | read-only: without editing, deleting and adding a source, citing, finding the source in the research, adding a clip and material, without images from the research and reliability labels; a source's row opens the viewer read-only. **Sources** in the **Actions** menu in one's own app and in a gift and an HTML file too ([A9.9.3](#A9.9.3)), only when the tree has some source |
 | **Story** | to read: without approving a draft and comparing a new version |
 | **What the research knows** ([S3.2](S3-what-the-research-knows.md#S3.2)) | conflicts with their values and sources, hypotheses as text and the sources searched; without deciding a conflict, leaving it to the agent, the offer of hypotheses, waiting and the queue |
-| the **Actions** menu (⋯) | in this order: **View mode**, **Anniversaries**, **Lists of people…**, **Materials**, **Sources**, **Export…**, **For the family ›** (**Give a family tree…** only in one's own app, **Family book**, pages, **Poster…**, **Slideshow (TV)**), **Tree overview**, **How Strom works**, **Settings**. Without **Tree:** and **Research** |
+| the **Actions** menu (⋯) | in this order: **View mode**, **Anniversaries**, **Lists of people…**, **Materials**, **Sources**, **Export…**, **For the family ›** (**Give a family tree…** only in one's own app, **Family book**, pages, **Poster…**, **Tree slideshow (TV)…**, [A6.9](A6-views.md#A6.9)), **Tree overview**, **How Strom works**, **Settings**. Without **Tree:** and **Research** |
 | the Table ([A6.7](A6-views.md#A6.7)) | without the columns of the groups **Checks** and **Reliability and research**, the completeness columns and the marks in cells; a saved view that has them only does not show them, and after **Edit** shows them again. Rows and cells cannot be edited, a view or a rule cannot be saved; columns, filters and sorting can be changed only for the moment. A click on editing a row opens the reading detail |
 | the **Tree overview** | the header and the sections except **Where to focus** and **Data quality** |
 | Houses, Materials, Map | **Houses**: ⋯ at a house offers only **House page**, without the research's questions and actions, the point of a house cannot be moved, **Save house page** stays; **Materials**: without adding, dropping, batch actions, sorting by the agent and the check chips; **Map**: without finding and confirming locations and without **Places** |
@@ -525,6 +525,17 @@ The app in a gift ([A7.9](A7-book-pages-and-export.md#A7.9)) always opens in vie
 - **Anniversaries in a file (an app newer than 3.41.0):** in view mode, once a day after the introduction is closed,
   the card **On this day** shows, and ⋯ has the number of today's anniversaries. Whether deaths are recalled too is
   decided for a newly made gift by its author; for an HTML export and an older gift by whoever reads the file.
+- **Anniversaries of close people only (an app newer than 3.41.0):** **Settings → Notifications → Only relatives of
+  the default person and their partners** (default off) narrows the list **Anniversaries**, the card **On this day**,
+  the number in the menu and the anniversaries in the **Tree overview**. It holds in one's own app; a file and a gift
+  do not have the choice and show the anniversaries of everybody:
+  - what stays are the blood relatives of the tree's default person ([A6.1.1](A6-views.md#A6.1.1)) of any degree and
+    their partners; a wedding when at least one of the couple is a blood relative;
+  - a tree without a **Specific person** (with **Last focused** too), or whose person is no longer in it, shows the
+    anniversaries of everybody and Settings says so;
+  - the other trees in the card **On this day** each go by their own default person;
+  - when nothing is left in the list, the window says how many anniversaries of more distant people are hidden, and
+    offers **Open Settings**.
 
 <!-- zdroj: app:78bdac63 src/ui/encryption-ui.ts (exportViewMode), strings.ts exportHint, offToastLocal, localOnly, goOnline -->
 <!-- zdroj 3.39.0: app:da1e3412, 3b635a9e src/ui/person-list-alert-ui.ts (recommend jen isBrowse), src/gift-alerts.ts relations · strings.ts lists.alert.recommend, recommendRow · dirigent:spec/189 K1.7 -->
@@ -753,6 +764,12 @@ existing person**).
   the same step in which it loses its last child, also through **Reassign…**. A couple with details of its own, a
   couple entered by a person or taken from an import, and a couple whose child was deleted from the tree altogether
   stay. Empty couples left from earlier are found by the tree check ([A5.11.3](A5-tree-check.md#A5.11.3)).
+- **A photo and Add and continue (an app newer than 3.41.0):**
+  - the circle in the dialog's header chooses the new person's photo at once, as in the window **Add person**
+    ([A9.14](#A9.14));
+  - **Add and continue** adds the person with the relationship as one **Undo** step and opens the window for editing
+    them, with events, sources and attachments. After it is closed, the window the adding started from comes back,
+    with its unsaved edits too. With **Link existing person** it is not offered.
 - **Controls:** app: the person menu, the card, the window **Relationships: {name}** › **+ Add …**; in the dialog
   **Add and another child**, **Twin of the previous child**, **Marriage**.
 - **Since:** app 3.38.0
@@ -865,6 +882,15 @@ A person who has just been added shows in the tree; people can be opened from th
 - **Search:** every person's row in the results of **Search the tree…** has a pencil “Edit {name}” (always shown; on
   touch and on a phone 44 px) that opens editing the person at once; Shift+Enter on the highlighted row does the same
   ([A9.10](#A9.10)).
+- **A new person all at once (an app newer than 3.41.0):** the window **Add person** takes everything in one go:
+  - **a photo** can be chosen at once, before the name too: by clicking the circle in the header, by dragging a
+    picture onto it, or by pasting from the clipboard while the circle is selected;
+  - **Save and continue** (Ctrl+Enter, on a Mac ⌘+Enter) saves the person as one **Undo** step and the same window
+    goes on with editing them: events, sources, attachments and relationships;
+  - **Undo** in the header takes the saved person away again and brings back the filled form with the photo, as long
+    as adding them is the last change;
+  - closing before saving asks, because the whole form with the photo is discarded; after saving only the changes made
+    since are discarded.
 - **Controls:** app: the card, **Show** in the notice, **+ Family**, the pencil in the search results.
 - **Since:** app 3.38.0
 

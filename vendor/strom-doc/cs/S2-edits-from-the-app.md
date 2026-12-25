@@ -198,6 +198,10 @@ v [R5.2](R5-conflicts.md#R5.2); přepisy pramenů z aplikace v [R3.5.1](R3-verif
     které soubor aplikace nese, pak podle podrobností a názvu. Poznámka jedné události nikdy neopraví jinou; u dvou
     stejných událostí jedné osoby (stejný typ, den a pramen), které nic z toho nerozliší, se poznámka nebere u žádné.
     Strom z aplikace bez úprav žádnou poznámku nezmění.
+  - **Popis pojmenované události a vojenské služby (výzkum novější než 1.46.0):** do aplikace jde jako řádek poznámky
+    události. Popis přepsaný v aplikaci nahradí ve výzkumu starý, smazaný zmizí i tam a řádek připsaný k němu je
+    poznámka. Když popis mezitím změnil i výzkum, rozhodne člověk. Popis chybějící v souboru, který ho nikdy nenesl, se
+    neodebere.
   - **Poznámka účastníka:** poznámku účastníka události (kmotra, svědka…) z aplikace výzkum 1.34.0 nebere; od
     výzkumu 1.35.0 ji bere podle [S2.3.2](#S2.3.2).
   - **Poznámky zapsané k podobné události:** `strom sync` výzkumu staršího než 1.34.0 mohl k události zapsat poznámku

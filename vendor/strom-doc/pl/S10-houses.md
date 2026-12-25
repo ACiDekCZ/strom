@@ -1660,7 +1660,7 @@ o nie poprosi.
 | wyszukiwanie | grupa **Domy** nad osobami (najwyżej 5); przy osobie znalezionej po numerze domu **Dom ›** |
 | kolejka i **Czeka na załatwienie** | zadania **Historia domu <numer>, <miejscowość>**, **Przejmij kwerendę domu <numer>**, **Szkielet miejscowości <miejscowość> dla domów**; **Strona domu ›**; pytanie domu z „Dom <numer> ›”; nowa wersja opowieści „Opowieść o domu <numer> czeka na zatwierdzenie” ([S10.14](#S10.14)) |
 | okno **Materiały** | **Połącz z…** → **Dom** dołącza plik badania do domu ([A3.5.4](A3-evidence-in-the-app.md#A3.5.4)); **Gdzie użyto** ma wiersz **Dom** z linkiem do strony domu ([A3.5.3](A3-evidence-in-the-app.md#A3.5.3)); filtr **Dom** i na stronie domu **Pokaż w Materiałach ›** ([A3.5.1](A3-evidence-in-the-app.md#A3.5.1)) |
-| opowieść osoby | w aplikacji link **Dom <numer> ›** do domu z zatwierdzoną opowieścią ([S10.14](#S10.14)); w księdze i na stronach rodu także do szkicu ([S10.14.2](#S10.14.2)) |
+| opowieść osoby | w aplikacji link **Dom <numer> ›** do domu z zatwierdzoną opowieścią (aplikacja nowsza niż 3.41.0: także ze szkicem) ([S10.14](#S10.14)); w księdze i na stronach rodu także do szkicu ([S10.14.2](#S10.14.2)) |
 | GEDCOM | zapis `_HOUSE` tylko dla domu z nazwą lub połączonego (miejscowość, numery z datą, nazwa, „ten sam dom”); rozdzielenie, położenie, ręczne ukrycie położenia i odkryte wydarzenia tylko w JSON (od aplikacji 3.37.0 także w GEDCOM, [S10.15](#S10.15)); opowieści o domu GEDCOM nie przenosi |
 
 - **Badanie i `_HOUSE`:** `strom sync` czyta domy z GEDCOM aplikacji jako słowo człowieka: nazwę, brakujący numer
@@ -1782,8 +1782,8 @@ badanie ustaliło o domu i jego miejscowości; niczego nie szuka od nowa. Tak ja
   do czasu decyzji obowiązuje wersja zatwierdzona”. Pierwszego szkicu tam nie ma: zatwierdza się go na stronie domu
   albo `strom story approve A…`.
 - **Opowieść osoby**, która w domu mieszkała, ma w aplikacji pod tekstem link **Dom <numer> ›** do opowieści domu,
-  tylko gdy dom ma zatwierdzoną opowieść; tekst domu się nie powtarza. W księdze i na stronach rodu zob.
-  [S10.14.2](#S10.14.2).
+  tylko gdy dom ma zatwierdzoną opowieść (w aplikacji nowszej niż 3.41.0 także szkic); tekst domu się nie powtarza. W
+  księdze i na stronach rodu zob. [S10.14.2](#S10.14.2).
 - **Granice:** aplikacja bierze opowieść o domu tylko z mostu badania (GEDCOM jej nie przenosi); bez połączenia
   z badaniem nie ma sekcji ani linku.
 - **Obsługa:** aplikacja: strona domu → **Opowieść**, **Zatwierdź w badaniu**, **Porównaj**; terminal:

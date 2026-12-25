@@ -458,7 +458,7 @@ An der Stelle des Bearbeitens steht, was sich lesen lässt.
 | **Quellen** der Person und des Stammbaums, die Ansicht einer Quelle | nur zum Lesen: ohne Bearbeiten, Löschen und Hinzufügen einer Quelle, Zitieren, Suchen der Quelle in der Forschung, Hinzufügen eines Ausschnitts und Materials, ohne Bilder aus der Forschung und Etiketten der Verlässlichkeit; die Zeile einer Quelle öffnet die Ansicht nur zum Lesen. **Quellen** im Menü **Aktionen** in der eigenen App und auch in einem Geschenk und einer HTML-Datei ([A9.9.3](#A9.9.3)), nur wenn der Stammbaum eine Quelle hat |
 | **Erzählung** | zum Lesen: ohne Freigabe eines Entwurfs und Vergleich einer neuen Version |
 | **Was die Forschung weiß** ([S3.2](S3-what-the-research-knows.md#S3.2)) | Widersprüche mit Werten und Quellen, Hypothesen als Text und durchsuchte Quellen; ohne Entscheiden eines Widerspruchs, Überlassen an den Agenten, Angebot von Hypothesen, Warten und Warteschlange |
-| das Menü **Aktionen** (⋯) | in dieser Reihenfolge: **Ansichtsmodus**, **Jahrestage**, **Personenlisten…**, **Materialien**, **Quellen**, **Export…**, **Für die Familie ›** (**Stammbaum verschenken…** nur in der eigenen App, **Familienbuch**, Seiten, **Poster…**, **Diashow (TV-Modus)**), **Stammbaum-Überblick**, **So funktioniert Strom**, **Einstellungen**. Ohne **Stammbaum:** und **Forschung** |
+| das Menü **Aktionen** (⋯) | in dieser Reihenfolge: **Ansichtsmodus**, **Jahrestage**, **Personenlisten…**, **Materialien**, **Quellen**, **Export…**, **Für die Familie ›** (**Stammbaum verschenken…** nur in der eigenen App, **Familienbuch**, Seiten, **Poster…**, **Diashow durch den Stammbaum (TV)…**, [A6.9](A6-views.md#A6.9)), **Stammbaum-Überblick**, **So funktioniert Strom**, **Einstellungen**. Ohne **Stammbaum:** und **Forschung** |
 | die Tabelle ([A6.7](A6-views.md#A6.7)) | ohne Spalten der Gruppen **Prüfungen** und **Verlässlichkeit und Forschung**, Spalten der Vollständigkeit und Zeichen in Zellen; eine gespeicherte Ansicht, die sie hat, zeigt sie nur nicht und nach **Bearbeiten** wieder. Zeilen und Zellen lassen sich nicht bearbeiten, Ansicht und Regel nicht speichern; Spalten, Filter und Sortierung lassen sich nur für den Moment ändern. Ein Klick auf das Bearbeiten einer Zeile öffnet das Lesedetail |
 | der **Stammbaum-Überblick** | der Kopf und die Abschnitte außer **Worauf achten** und **Datenqualität** |
 | Häuser, Materialien, Karte | **Häuser**: ⋯ bei einem Haus bietet nur **Hausseite**, ohne Fragen und Aktionen der Forschung, der Punkt eines Hauses lässt sich nicht verschieben, **Hausseite speichern** bleibt; **Materialien**: ohne Hinzufügen, Ablegen, Sammelaktionen, Sortieren durch den Agenten und Chips der Prüfung; **Karte**: ohne Suchen und Bestätigen von Lagen und ohne **Orte** |
@@ -563,6 +563,17 @@ Die App im Geschenk ([A7.9](A7-book-pages-and-export.md#A7.9)) öffnet sich imme
   Einstiegs die Karte **An diesem Tag**, und unter ⋯ steht die Zahl der heutigen Jahrestage. Ob auch an Todestage
   erinnert wird, bestimmt bei einem neu erstellten Geschenk sein Autor; beim HTML-Export und bei einem älteren
   Geschenk, wer die Datei liest.
+- **Jahrestage nur naher Personen (App neuer als 3.41.0):** **Einstellungen → Hinweise → Nur Verwandte der
+  Standardperson und ihre Partner** (Standard aus) begrenzt die Liste **Jahrestage**, die Karte **An diesem Tag**, die
+  Zahl im Menü und die Jahrestage im **Stammbaum-Überblick**. Es gilt in der eigenen App; Datei und Geschenk haben die
+  Wahl nicht und zeigen die Jahrestage aller:
+  - es bleiben die Blutsverwandten der Standardperson des Stammbaums ([A6.1.1](A6-views.md#A6.1.1)) in jedem Grad und
+    ihre Partner; eine Hochzeit, wenn mindestens einer des Paares blutsverwandt ist;
+  - ein Stammbaum ohne **Bestimmte Person** (auch mit **Zuletzt fokussiert**), oder wenn diese Person nicht mehr im
+    Stammbaum ist, zeigt die Jahrestage aller, und die Einstellungen sagen es;
+  - die anderen Stammbäume in der Karte **An diesem Tag** richten sich jeder nach seiner Standardperson;
+  - bleibt in der Liste nichts übrig, sagt das Fenster, wie viele Jahrestage entfernterer Personen ausgeblendet sind,
+    und bietet **Einstellungen öffnen** an.
 
 <!-- zdroj: app:78bdac63 src/ui/encryption-ui.ts (exportViewMode), strings.ts exportHint, offToastLocal, localOnly, goOnline -->
 <!-- zdroj 3.39.0: app:da1e3412, 3b635a9e src/ui/person-list-alert-ui.ts (recommend jen isBrowse), src/gift-alerts.ts relations · strings.ts lists.alert.recommend, recommendRow · dirigent:spec/189 K1.7 -->
@@ -803,6 +814,13 @@ verknüpft eine Person, die schon im Stammbaum ist (**Vorhandene Person verknüp
   **Umhängen…**. Es bleiben ein Paar mit eigenen Angaben, ein von einem Menschen eingegebenes oder aus einem Import
   übernommenes Paar und ein Paar, dessen Kind ganz aus dem Stammbaum gelöscht wurde. Früher entstandene leere Paare
   findet die Prüfung des Stammbaums ([A5.11.3](A5-tree-check.md#A5.11.3)).
+- **Foto und Hinzufügen und weiter (App neuer als 3.41.0):**
+  - der Kreis im Kopf des Dialogs wählt das Foto der neuen Person sofort, wie im Fenster **Person hinzufügen**
+    ([A9.14](#A9.14));
+  - **Hinzufügen und weiter** fügt die Person mit der Beziehung als einen Schritt **Rückgängig** hinzu und öffnet das
+    Fenster zu ihrer Bearbeitung mit Ereignissen, Quellen und Anhängen. Nach dem Schließen kommt das Fenster zurück,
+    aus dem hinzugefügt wurde, auch mit ungespeicherten Änderungen. Bei **Vorhandene Person verknüpfen** wird es nicht
+    angeboten.
 - **Bedienung:** App: Menü der Person, Karte, Fenster **Beziehungen: {Name}** › **+ … hinzufügen**; im Dialog
   **Hinzufügen und weiteres Kind**, **Zwilling des vorigen Kindes**, **Heirat**.
 - **Gilt seit:** App 3.38.0
@@ -924,6 +942,15 @@ der Suche öffnen.
 - **Suche:** jede Zeile einer Person in den Ergebnissen von **Im Stammbaum suchen…** hat einen Stift „{Name}
   bearbeiten“ (immer sichtbar; bei Touch und auf dem Telefon 44 px), der das Bearbeiten der Person sofort öffnet;
   Umschalt+Enter auf der hervorgehobenen Zeile tut dasselbe ([A9.10](#A9.10)).
+- **Neue Person in einem Zug (App neuer als 3.41.0):** das Fenster **Person hinzufügen** nimmt alles auf einmal auf:
+  - ein **Foto** lässt sich sofort wählen, auch vor dem Namen: per Klick auf den Kreis im Kopf, durch Ziehen eines
+    Bildes darauf oder durch Einfügen aus der Zwischenablage, wenn der Kreis ausgewählt ist;
+  - **Speichern und weiter** (Strg+Enter, auf dem Mac ⌘+Enter) speichert die Person als einen Schritt **Rückgängig**,
+    und dasselbe Fenster geht mit ihrer Bearbeitung weiter: Ereignisse, Quellen, Anhänge und Beziehungen;
+  - **Rückgängig** im Kopf nimmt die gespeicherte Person wieder weg und bringt das ausgefüllte Formular samt Foto
+    zurück, solange ihr Hinzufügen die letzte Änderung ist;
+  - das Schließen vor dem Speichern fragt nach, weil das ganze Formular samt Foto verworfen wird; nach dem Speichern
+    werden nur die Änderungen seit dem Speichern verworfen.
 - **Bedienung:** App: Karte, **Zeigen** in der Meldung, **+ Familie**, Stift in den Suchergebnissen.
 - **Gilt seit:** App 3.38.0
 

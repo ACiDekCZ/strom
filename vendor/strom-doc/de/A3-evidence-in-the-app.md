@@ -728,8 +728,9 @@ Das Fenster **Materialien** geht viele Dateien auf einmal durch: die Filter zeig
 - **Durchgehen (N)** öffnet den Betrachter mit den Feldern der ersten Datei: Enter oder → speichert und geht zur
   nächsten, ← zurück, **Überspringen**, Esc beendet; P verknüpft, S legt eine Quelle an. Auf dem Telefon werden die
   Dateien durch Wischen gewechselt.
-- Eine Auswahl: **Durchgehen**, **Verknüpfen mit…**, **Titel…**, **Art…**, **Datum…**; unter ⋯ **Aus dem Stammbaum
-  entfernen…**, **Person entfernen…** und neben einem Archiv **Einer Person zuordnen…** und **Ausblenden…**.
+- Eine Auswahl: **Durchgehen**, **Diashow** (App neuer als 3.41.0, [A6.9](A6-views.md#A6.9)), **Verknüpfen mit…**,
+  **Titel…**, **Art…**, **Datum…**; unter ⋯ **Aus dem Stammbaum entfernen…**, **Person entfernen…** und neben einem
+  Archiv **Einer Person zuordnen…** und **Ausblenden…**.
 - **Titel…** kann **Nummer nach Reihenfolge im Stapel anhängen**, mit Vorschau. **Art…** und **Datum…** lassen
   Dateien, die schon einen Wert haben, aus, wenn das Ersetzen nicht angehakt ist.
 - **Grenzen:** die Dateien des Stammbaums ändern sich in einem Schritt **Rückgängig**. Dateien der Forschung in

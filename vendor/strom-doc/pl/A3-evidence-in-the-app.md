@@ -666,8 +666,9 @@ zaznaczone pliki jednocześnie.
 - Filtry z liczbami: **Bez tytułu**, **Bez źródła**, obok archiwum **W drzewie** i **Tylko w archiwum**.
 - **Przejrzyj (N)** otwiera podgląd z polami pierwszego pliku: Enter lub → zapisuje i przechodzi do następnego, ←
   wstecz, **Pomiń**, Esc kończy; P łączy, S tworzy źródło. Na telefonie pliki przełącza się przesunięciem.
-- Zaznaczenie: **Przejrzyj**, **Połącz z…**, **Tytuł…**, **Rodzaj…**, **Data…**; pod ⋯ **Usuń z drzewa…**, **Usuń
-  osobę…** i obok archiwum **Przypisz do osoby…** i **Ukryj…**.
+- Zaznaczenie: **Przejrzyj**, **Pokaz slajdów** (aplikacja nowsza niż 3.41.0, [A6.9](A6-views.md#A6.9)), **Połącz
+  z…**, **Tytuł…**, **Rodzaj…**, **Data…**; pod ⋯ **Usuń z drzewa…**, **Usuń osobę…** i obok archiwum **Przypisz do
+  osoby…** i **Ukryj…**.
 - **Tytuł…** umie **Dodaj numer według kolejności w partii**, z podglądem. **Rodzaj…** i **Data…** pomijają pliki,
   które wartość już mają, jeśli nie zaznaczy się zastąpienia.
 - **Granice:** pliki drzewa zmieniają się jednym krokiem **Cofnij**. Pliki badania partiami po 500, powyżej 500
@@ -854,7 +855,8 @@ najwyżej 50.
     pamięta.
 - **Aplikacja nowsza niż 3.41.0 (badanie nowsze niż 1.46.0):** kafelki są pod nagłówkiem **Co przetworzyć** i doszły
   **Zdjęcia bez ramek**: zdjęcia, na których nikt jeszcze nie szukał osób i domów. Przy pliku, który ma już tytuł i
-  przypisanie, uzupełniane są tylko ramki. Opcja w ⋯ pliku to **Nie przetwarzaj** / **Przetwarzaj**.
+  przypisanie, uzupełniane są tylko ramki. Opcja w ⋯ pliku to **Nie przetwarzaj** / **Znów
+  przetwarzać**.
 - **Obsługa:** okno **Materiały**: pasek porządkowania, zaznaczenie, ⋯ partii → okno **Uporządkuj agentem**.
 - **Obowiązuje od:** aplikacja 3.30.0, badanie 1.35.0
 

@@ -425,7 +425,7 @@ W miejscu edycji są rzeczy do czytania.
 | **Źródła** osoby i drzewa, podgląd źródła | tylko do odczytu: bez edycji, usunięcia i dodania źródła, cytowania, szukania źródła w badaniu, dodania wycinka i materiału, bez obrazów z badania i etykiet wiarygodności; wiersz źródła otwiera podgląd tylko do odczytu. **Źródła** w menu **Akcje** we własnej aplikacji i także w prezencie i pliku HTML ([A9.9.3](#A9.9.3)), tylko gdy drzewo ma jakieś źródło |
 | **Opowieść** | do czytania: bez zatwierdzenia szkicu i porównania nowej wersji |
 | **Co wie badanie** ([S3.2](S3-what-the-research-knows.md#S3.2)) | sprzeczności z wartościami i źródłami, hipotezy jako tekst i przeszukane źródła; bez rozstrzygnięcia sprzeczności, przekazania agentowi, menu hipotez, oczekiwania i kolejki |
-| menu **Akcje** (⋯) | w tej kolejności: **Tryb przeglądania**, **Rocznice**, **Listy osób…**, **Materiały**, **Źródła**, **Eksport…**, **Dla rodziny ›** (**Podarować rodowód…** tylko we własnej aplikacji, **Księga rodu**, strony, **Plakat…**, **Przelot przez drzewo (TV)**), **Przegląd drzewa**, **Jak działa Strom**, **Ustawienia**. Bez **Drzewo:** i **Badanie** |
+| menu **Akcje** (⋯) | w tej kolejności: **Tryb przeglądania**, **Rocznice**, **Listy osób…**, **Materiały**, **Źródła**, **Eksport…**, **Dla rodziny ›** (**Podarować rodowód…** tylko we własnej aplikacji, **Księga rodu**, strony, **Plakat…**, **Przelot przez drzewo (TV)…**, [A6.9](A6-views.md#A6.9)), **Przegląd drzewa**, **Jak działa Strom**, **Ustawienia**. Bez **Drzewo:** i **Badanie** |
 | Tabela ([A6.7](A6-views.md#A6.7)) | bez kolumn grup **Kontrole** i **Wiarygodność i badanie**, kolumn kompletności i oznaczeń w komórkach; zapisany widok, który je ma, tylko ich nie pokazuje, a po **Edytuj** pokazuje je znowu. Wierszy ani komórek nie można edytować, widoku ani reguły zapisać; kolumny, filtry i sortowanie można zmieniać tylko na tę chwilę. Kliknięcie edycji wiersza otwiera szczegół do czytania |
 | **Przegląd drzewa** | nagłówek i sekcje poza **Na czym się skupić** i **Jakość danych** |
 | Domy, Materiały, Mapa | **Domy**: ⋯ przy domu oferuje tylko **Strona domu**, bez pytań i działań badania, punktu domu nie można przesunąć, **Zapisz stronę domu** zostaje; **Materiały**: bez dodawania, upuszczania, działań zbiorczych, porządkowania przez agenta i chipów kontroli; **Mapa**: bez wyszukiwania i potwierdzania położeń i bez okna **Miejsca** |
@@ -525,6 +525,17 @@ HTML ([A7.7](A7-book-pages-and-export.md#A7.7)) tylko z włączonym przełączni
 - **Rocznice w pliku (aplikacja nowsza niż 3.41.0):** w trybie przeglądania raz dziennie po zamknięciu wstępu pokazuje
   się karta **Tego dnia**, a w ⋯ jest liczba dzisiejszych rocznic. Czy przypominane są też zgony, wyznacza przy nowo
   utworzonym prezencie jego autor; przy eksporcie HTML i starszym prezencie ten, kto plik czyta.
+- **Rocznice tylko bliskich osób (aplikacja nowsza niż 3.41.0):** **Ustawienia → Powiadomienia → Tylko krewni osoby
+  domyślnej i ich partnerzy** (domyślnie wyłączone) zawęża listę **Rocznice**, kartę **Tego dnia**, liczbę w menu
+  i rocznice w **Przeglądzie drzewa**. Obowiązuje we własnej aplikacji; plik i prezent tej opcji nie mają i pokazują
+  rocznice wszystkich:
+  - zostają krewni osoby domyślnej drzewa ([A6.1.1](A6-views.md#A6.1.1)) w dowolnym stopniu pokrewieństwa i ich
+    partnerzy; ślub, gdy co najmniej jedno z pary jest krewnym;
+  - drzewo bez **Konkretnej osoby** (także z **Ostatnio wyświetlaną**), lub gdy tej osoby nie ma już w drzewie,
+    pokazuje rocznice wszystkich, a Ustawienia o tym mówią;
+  - pozostałe drzewa na karcie **Tego dnia** kierują się każde swoją osobą domyślną;
+  - gdy na liście nic nie zostanie, okno mówi, ile rocznic dalszych osób jest ukrytych, i proponuje **Otwórz
+    Ustawienia**.
 
 <!-- zdroj: app:78bdac63 src/ui/encryption-ui.ts (exportViewMode), strings.ts exportHint, offToastLocal, localOnly, goOnline -->
 <!-- zdroj 3.39.0: app:da1e3412, 3b635a9e src/ui/person-list-alert-ui.ts (recommend jen isBrowse), src/gift-alerts.ts relations · strings.ts lists.alert.recommend, recommendRow · dirigent:spec/189 K1.7 -->
@@ -752,6 +763,11 @@ z istniejącą osobą**).
   w tym samym kroku, w którym traci ostatnie dziecko, także przez **Przenieś…**. Zostaje para z własnymi danymi, para
   wprowadzona przez człowieka lub przejęta z importu i para, której dziecko usunięto z drzewa całkowicie. Puste pary
   powstałe wcześniej znajduje kontrola drzewa ([A5.11.3](A5-tree-check.md#A5.11.3)).
+- **Zdjęcie i Dodaj i kontynuuj (aplikacja nowsza niż 3.41.0):**
+  - kółko w nagłówku okna wybiera zdjęcie nowej osoby od razu, tak samo jak w oknie **Dodaj osobę** ([A9.14](#A9.14));
+  - **Dodaj i kontynuuj** dodaje osobę z relacją jako jeden krok **Cofnij** i otwiera okno jej edycji z wydarzeniami,
+    źródłami i załącznikami. Po zamknięciu wraca okno, z którego się dodawało, także z niezapisanymi zmianami. Przy
+    łączeniu istniejącej osoby nie jest proponowane.
 - **Obsługa:** aplikacja: menu osoby, karta, okno **Relacje: {imię}** › **+ Dodaj …**; w oknie **Dodaj i kolejne
   dziecko**, **Bliźnię poprzedniego dziecka**, **Ślub**.
 - **Obowiązuje od:** aplikacja 3.38.0
@@ -861,6 +877,15 @@ Osoba, która właśnie przybyła, pokazuje się w drzewie; osoby można otworzy
 - **Wyszukiwanie:** każdy wiersz osoby w wynikach **Szukaj w drzewie…** ma ołówek „Edytuj {imię}” (zawsze widoczny; na
   ekranie dotykowym i telefonie 44 px), który od razu otwiera edycję osoby; Shift+Enter na podświetlonym wierszu robi
   to samo ([A9.10](#A9.10)).
+- **Nowa osoba za jednym razem (aplikacja nowsza niż 3.41.0):** okno **Dodaj osobę** przyjmuje wszystko naraz:
+  - **zdjęcie** można wybrać od razu, także przed imieniem: kliknięciem kółka w nagłówku, przeciągnięciem na nie
+    obrazu albo wklejeniem ze schowka, gdy kółko jest zaznaczone;
+  - **Zapisz i kontynuuj** (Ctrl+Enter, na Macu ⌘+Enter) zapisuje osobę jako jeden krok **Cofnij**, a to samo okno
+    przechodzi do jej edycji: wydarzenia, źródła, załączniki i relacje;
+  - **Cofnij** w nagłówku usuwa zapisaną osobę i przywraca wypełniony formularz razem ze zdjęciem, dopóki jej dodanie
+    jest ostatnią zmianą;
+  - zamknięcie przed zapisaniem pyta, bo odrzuca cały formularz razem ze zdjęciem; po zapisaniu odrzuca tylko zmiany
+    od zapisania.
 - **Obsługa:** aplikacja: karta, **Pokaż** w powiadomieniu, **+ Rodzina**, ołówek w wynikach wyszukiwania.
 - **Obowiązuje od:** aplikacja 3.38.0
 
