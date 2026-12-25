@@ -223,3 +223,87 @@ test.describe('the saved pages', () => {
         expect(ex.asks).not.toContain('S0002/C0003');
     });
 });
+
+test.describe("the person's page", () => {
+    async function exportOf(page: Page, first: string): Promise<Locator> {
+        await page.evaluate((first) => {
+            const p = Object.values(window.Strom.DataManager.getData().persons).find((p: any) => p.firstName === first) as any;
+            window.Strom.UI.showPersonPage(p.id);
+        }, first);
+        await page.locator('.pp-save').click();
+        const dialog = page.locator('.pp-export');
+        await expect(dialog).toBeVisible();
+        return dialog;
+    }
+    async function save(page: Page, dialog: Locator): Promise<string> {
+        const [download] = await Promise.all([page.waitForEvent('download'), dialog.locator('[data-ppx="save"]').click()]);
+        return readFileSync((await download.path())!, 'utf-8');
+    }
+
+    test('the research runs: only the images of the page are loaded, into the file', { tag: '@smoke' }, async ({ page }) => {
+        const { ex } = await start(page);
+        const dialog = await exportOf(page, 'Josef');
+        await expect(dialog.locator('[data-ppx-row="images"]')).toContainText('2');
+        await expect(dialog.locator('#ppx-research')).toBeHidden();
+        expect(ex.asks).toEqual([]);
+        const html = await save(page, dialog);
+        expect(has(html)).toEqual(['C0001', 'C0002']);
+        noMark(html);
+        expect(ex.asks).toEqual(['S0001/C0001', 'S0001/C0002']);
+    });
+
+    test('without the images nothing is loaded', async ({ page }) => {
+        const { ex } = await start(page);
+        const dialog = await exportOf(page, 'Josef');
+        await dialog.locator('[data-ppx-media="images"]').uncheck();
+        expect(has(await save(page, dialog))).toEqual([]);
+        expect(ex.asks).toEqual([]);
+    });
+
+    test('the research not running: the images kept in the app go in, the dialog says how many are missing', async ({ page }) => {
+        const { b } = await start(page);
+        await openSource(page, 'S0002', 1);
+        b.down = true;
+        await poll(page);
+        let dialog = await exportOf(page, 'Josef');
+        await expect(dialog.locator('#ppx-research')).toHaveText('The research is not running: 2 source images are missing from the output.');
+        const html = await save(page, dialog);
+        expect(has(html)).toEqual([]);
+        noMark(html);
+        dialog = await exportOf(page, 'Jan');
+        await dialog.locator('input[name="ppx-privacy"][value="full"]').check();
+        await expect(dialog.locator('#ppx-research')).toBeHidden();
+        expect(has(await save(page, dialog))).toEqual(['C0003']);
+    });
+
+    test('an image that does not load: said once the file is saved', async ({ page }) => {
+        const { ex } = await start(page);
+        ex.refuse.set('C0002', { status: 500, body: { code: 'x' } });
+        expect(has(await save(page, await exportOf(page, 'Josef')))).toEqual(['C0001']);
+        await expect(page.locator('.toast', { hasText: '1 source image did not load and is missing from the output.' })).toBeVisible();
+    });
+
+    test('closed while the images load: no file', async ({ page }) => {
+        const { ex } = await start(page);
+        const go = held(ex);
+        const dialog = await exportOf(page, 'Josef');
+        let files = 0;
+        page.on('download', () => { files++; });
+        await dialog.locator('[data-ppx="save"]').click();
+        await expect(dialog.locator('#ppx-research')).toHaveText('Loading source images from the research: 0 of 2');
+        await dialog.locator('[data-ppx="close"]').click();
+        await expect(dialog).toHaveCount(0);
+        go();
+        await page.waitForTimeout(300);
+        expect(files).toBe(0);
+    });
+
+    test('a living person protected: the image of the source is not loaded', async ({ page }) => {
+        const { ex } = await start(page);
+        const dialog = await exportOf(page, 'Jan');
+        await dialog.locator('input[name="ppx-privacy"][value="anonymous"]').check();
+        const html = await save(page, dialog);
+        expect(has(html)).toEqual([]);
+        expect(ex.asks).not.toContain('S0002/C0003');
+    });
+});

@@ -15,7 +15,7 @@ import { TreeManager } from '../tree-manager.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { healthDay, healthBridgeOf } from './tree-health-ui.js';
 import { newestScopeReport, activeAi, hasUnreadAi } from '../tree-health.js';
-import { PersonId, PartnershipId, StromData, Attachment } from '../types.js';
+import { PersonId, PartnershipId, Source, StromData, Attachment } from '../types.js';
 import { buildLineages, type RodId } from '../lineage.js';
 import { windowFamilyPages } from '../family-pages.js';
 import { ensureFamilyPagesAppCss } from '../family-pages-css.js';
@@ -64,6 +64,7 @@ import { activatedElement } from './busy.js';
 import { imagesToAwait } from '../image-loads.js';
 import { imagesBeforeOutput, imagesReadyForPrint } from './output-images.js';
 import { personPageImageIds, withImagesWhole } from '../page-images.js';
+import { withOutputImages, type OutputExcerpts } from '../output-research-images.js';
 import { ensureImageMeta } from '../media-pool.js';
 import { imageMetaOf } from '../image-meta.js';
 import { imageBlob, startImageHydrator } from '../image-src.js';
@@ -115,6 +116,8 @@ export const PERSON_PAGE_EXPORT_ID = 'person-page-export-modal';
 const CSS_ID = 'person-page-css';
 /** Over 15 MB a file may not pass by e-mail (§5.1). */
 const LARGE_BYTES = 15_000_000;
+/** An image still in the research, as the size line weighs it before it is loaded (150 kB on average, in base64). */
+const HELD_IMAGE_CHARS = 200_000;
 /** A swipe this far down closes the export dialog shown as a bottom sheet. */
 const SHEET_SWIPE_CLOSE_PX = 80;
 /** The export dialog's groups, in its order. */
@@ -1661,18 +1664,25 @@ export const personPageMethods = uiModule({
         // The file carries the pooled images whole: only the ones its page can show (page-images.ts).
         const tree = DataManager.getData();
         const data = await withImagesWhole(tree, personPageImageIds(tree, state.current.personId));
+        // The images the app keeps from the research (B094); those only there are loaded when the file is saved.
+        const kept = this.outputImageSourceIds(tree);
+        const stored = kept.size ? await this.researchImagesForOutput([...kept].map(id => tree.sources![id]), false) : {};
         if (!state) return;
-        this.showPersonPageExport(share, data);
+        this.showPersonPageExport(share, data, stored);
     },
 
     // ── "Save as HTML" (§5.1, §5.5, §6.1) ──
 
-    showPersonPageExport(share: boolean, data: StromData = DataManager.getData()): void {
+    showPersonPageExport(share: boolean, tree: StromData = DataManager.getData(), stored: OutputExcerpts = {}): void {
         if (!state) return;
         this.closePersonPageExport();
         const personId = state.current.personId;
         const P = strings.personPage;
         const X = P.export;
+        let data = withOutputImages(tree, stored);
+        // The page's images only in the research: counted by the sources it cites after its protection (B094).
+        const heldSources = (page: PersonPageData): Source[] => Object.keys(page.tree.sources ?? {}).map(id => tree.sources?.[id]).filter((s): s is Source => !!s);
+        const heldImages = (page: PersonPageData) => this.outputImagesMissing(heldSources(page));
         // Attachment images over 1600 px go into the file reduced (§3.5); the tree keeps the originals.
         let shrunk = new Map<string, string>();
         const fileData = (): StromData => withShrunkAttachments(data, personId, shrunk);
@@ -1699,8 +1709,9 @@ export const personPageMethods = uiModule({
         const hasMarks = !!full.marks && (full.marks.person.size > 0 || full.marks.unions.size > 0);
         const shown = GROUP_ORDER.filter(g => full.counts[g] > 0);
         // The images "Attach images" adds, counted as the size line counts them (the portrait aside).
-        const imageCount = full.counts.excerpts + full.counts.materials
-            ? estimatePersonPageSize(full, fileOpts({ ...PERSON_PAGE_ALL_GROUPS }, 'full')).images : 0;
+        const heldAtStart = heldImages(full);
+        const imageCount = (full.counts.excerpts + full.counts.materials
+            ? estimatePersonPageSize(full, fileOpts({ ...PERSON_PAGE_ALL_GROUPS }, 'full')).images : 0) + (heldAtStart.canLoad ? heldAtStart.count : 0);
         const living = full.living.size > 0;
         const groups: PersonPageGroups = { ...PERSON_PAGE_ALL_GROUPS, ...(saved?.groups ?? {}) };
         // Chosen for this tree, else the Settings' default (spec 151 §6, K1.3; spec 166 K1.5: as every output's dialog).
@@ -1779,6 +1790,7 @@ export const personPageMethods = uiModule({
                     <span class="ppx-size-hint">${esc(X.sizeHint)}</span>
                     <span class="ppx-size-large" id="ppx-size-large" hidden>${esc(M.big)}</span>
                 </div>
+                <p class="ppx-note ppx-research" id="ppx-research" role="status" hidden></p>
                 <p class="ppx-note ppx-omit" id="ppx-omit" hidden>${esc(P.omitLeft)}</p>
                 <div class="buttons">
                     <span class="ppx-remember">${esc(X.remember)}</span>
@@ -1800,6 +1812,11 @@ export const personPageMethods = uiModule({
             (overlay.querySelector('#ppx-file') as HTMLElement).textContent = fileName;
             (overlay.querySelector('#ppx-file-sub') as HTMLElement).textContent = fileName;
             const size = estimatePersonPageSize(page, opts);
+            const held = page.omitted || !groups.excerpts ? null : heldImages(page);
+            if (held?.canLoad) { size.images += held.count; size.bytes += held.count * HELD_IMAGE_CHARS; }
+            const note = overlay.querySelector('#ppx-research') as HTMLElement;
+            note.hidden = !held?.note;
+            note.textContent = held?.note ?? '';
             (overlay.querySelector('#ppx-size-mb') as HTMLElement).textContent = X.size(personPageSizeMb(size.bytes, getCurrentLanguage()), size.images);
             (overlay.querySelector('#ppx-size-large') as HTMLElement).hidden = size.bytes <= LARGE_BYTES;
             // A living person under "Leave out the living" (spec 151 P2, story 4): no page to save, a sentence says why.
@@ -1823,9 +1840,41 @@ export const personPageMethods = uiModule({
             const p = current.page.tree.persons[current.page.personId];
             return { html, name: personPageFileName(current.page), title: p ? shownName(p) : P.title };
         };
+        // Saving loads the images only in the research while it runs (the dialog shows how far, closing it stops);
+        // a sentence on those still missing ('' for none), null when the dialog was closed meanwhile.
+        const loadHeld = async (): Promise<string | null> => {
+            const page = current?.page;
+            const held = page && !page.omitted && groups.excerpts ? heldImages(page) : null;
+            if (!page || !held?.count) return '';
+            const controls = [...overlay.querySelectorAll<HTMLInputElement | HTMLButtonElement>('input, [data-ppx="save"], [data-ppx="share"]')].filter(x => !x.disabled);
+            controls.forEach(x => { x.disabled = true; });
+            const stop = new AbortController();
+            const watch = setInterval(() => { if (!overlay.isConnected) stop.abort(); }, 100);
+            const note = overlay.querySelector('#ppx-research') as HTMLElement;
+            try {
+                const images = await this.loadOutputImages(heldSources(page), stop.signal, (done, total) => {
+                    note.hidden = false;
+                    note.textContent = strings.researchImages.output.loading(done, total);
+                });
+                images.release();
+                if (!overlay.isConnected) return null;
+                data = withOutputImages(tree, { ...stored, ...images.whole });
+                fullProt = protectPersonPageTree(fileData(), 'full', now);
+                refresh();
+                return images.note(strings.researchImages.output);
+            } catch (e) {
+                if (stop.signal.aborted) return null;
+                throw e;
+            } finally {
+                clearInterval(watch);
+                controls.forEach(x => { x.disabled = false; });
+            }
+        };
         const saveFile = async (): Promise<void> => {
             remember();
+            const missing = await loadHeld();
             await shrinking;
+            if (missing === null) return;
             const out = build();
             this.closePersonPageExport();
             if (!out) return;
@@ -1840,9 +1889,9 @@ export const personPageMethods = uiModule({
                 a.click();
                 a.remove();
                 setTimeout(() => URL.revokeObjectURL(url), 1000);
-                this.showToast(X.saved(out.name), 4000, { kind: 'person-page' });
+                this.showToast(missing ? `${X.saved(out.name)} ${missing}` : X.saved(out.name), missing ? 8000 : 4000, { kind: 'person-page' });
             } catch {
-                this.showToast(X.error, 8000, { kind: 'person-page', action: { label: X.retry, run: () => this.showPersonPageExport(false, data) } });
+                this.showToast(X.error, 8000, { kind: 'person-page', action: { label: X.retry, run: () => this.showPersonPageExport(false, tree, stored) } });
             }
         };
         const shareFile = async (): Promise<void> => {
@@ -1856,7 +1905,7 @@ export const personPageMethods = uiModule({
                 await navigator.share({ files: [file], title: out.title });
             } catch (err) {
                 if ((err as { name?: string } | null)?.name === 'AbortError') return;
-                this.showToast(X.error, 8000, { kind: 'person-page', action: { label: X.retry, run: () => this.showPersonPageExport(true, data) } });
+                this.showToast(X.error, 8000, { kind: 'person-page', action: { label: X.retry, run: () => this.showPersonPageExport(true, tree, stored) } });
             }
         };
 
