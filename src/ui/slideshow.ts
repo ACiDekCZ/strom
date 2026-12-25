@@ -25,7 +25,7 @@ import { imgStateOf } from './image-slot.js';
 import { personPhotoKey } from './person-photo-model.js';
 import { livingPersonIds } from '../privacy.js';
 import { listDisplayName } from '../person-lists.js';
-import { stopContext, stopOf, type HouseStop, type PhotoStop, type SlideshowStop, type StopContext } from '../slideshow-stop.js';
+import { say, stopContext, stopOf, type HouseStop, type PhotoStop, type SlideshowStop, type StopContext } from '../slideshow-stop.js';
 import { extraAt, photoTimes, SLIDESHOW_TEMPO, stopHold } from '../slideshow-tempo.js';
 import { NAMES_AT_ONCE, nameGroups, yearCardsBefore, type FrameBox } from '../slideshow-photo.js';
 import type { SlideshowFiles, SlideshowItem, SlideshowSource } from '../slideshow-items.js';
@@ -57,6 +57,8 @@ export interface SlideshowRun {
 
 /** The show's own shared work (living, houses, pictures); made anew when the tree's data are replaced. */
 let stops: StopContext | null = null;
+/** The show's name, as it was when it started (a person deleted meanwhile is still the one it is about). */
+let showName = '';
 /** The tree's place on the screen before the show. */
 let viewBefore: { scale: number; x: number; y: number } | null = null;
 /** The stage of the running show; its overlay stands in the page all the time. */
@@ -136,26 +138,32 @@ export const slideshowMethods = uiModule({
             .map(p => p.id);
     },
 
-    /** What the show goes through, in words: "Novák family line", "Ancestors of …", a list's name. */
-    slideshowTitle(source: SlideshowSource): string {
+    /**
+     * What the show goes through, in words: "Novák family line", "Ancestors of …", a list's name. With the living
+     * left out it names none of them: "Ancestors" alone.
+     */
+    slideshowTitle({ source, prefs }: SlideshowRun): string {
         const s = strings.slideshow;
+        const ctx = this.slideshowContext();
         const data = DataManager.getData();
+        const told = (text: string): string => (ctx ? say(ctx, text) : text);
         switch (source.scope) {
             case 'rod': {
                 const { index, labels } = rodIndex();
-                return s.scopeRod(labels.get(source.rodId) ?? index.rods.get(source.rodId)?.surname ?? '');
+                return s.scopeRod(told(labels.get(source.rodId) ?? index.rods.get(source.rodId)?.surname ?? ''));
             }
             case 'ancestors':
             case 'descendants': {
                 const person = data.persons[source.personId];
                 const name = person ? shownName(person) : '';
+                if (!person || (prefs.living === 'omit' && ctx?.livingIds.has(person.id))) return source.scope === 'ancestors' ? s.scopeAncShort : s.scopeDesShort;
                 return source.scope === 'ancestors' ? s.scopeAncestors(name) : s.scopeDescendants(name);
             }
             case 'visible': return s.scopeVisible;
-            case 'given': return source.title;
+            case 'given': return told(source.title);
             case 'list': {
                 const list = data.personLists?.find(l => l.id === source.listId);
-                return list ? listDisplayName(list) : s.scopeList;
+                return list ? told(listDisplayName(list)) : s.scopeList;
             }
         }
     },
@@ -223,9 +231,9 @@ export const slideshowMethods = uiModule({
         map?.remove();
         map = houses ? new SlideshowMap(overlay()!) : null;
         flight = 0;
-        const title = this.slideshowTitle(show.source);
-        document.getElementById('sst-name')!.textContent = title;
-        inOverlay('.sst-show-name')!.textContent = title;
+        showName = this.slideshowTitle(show);
+        document.getElementById('sst-name')!.textContent = showName;
+        inOverlay('.sst-show-name')!.textContent = showName;
         inOverlay('.sst-hint')!.textContent = byClick ? strings.slideshow.hintClick : strings.slideshow.hint;
         this.hideSlideshowControls();
         this.renderSlideshowPause();
@@ -303,8 +311,8 @@ export const slideshowMethods = uiModule({
         if (view) TreeRenderer.setViewMode(view);
     },
 
-    /** What a stop says, read from the tree as it is now; null = the item is gone meanwhile. */
-    slideshowStopOf(item: SlideshowItem): SlideshowStop | null {
+    /** The work the stops share, over the tree as it is now; null = no show runs. */
+    slideshowContext(): StopContext | null {
         const run = this.slideshowRun;
         if (!run) return null;
         const data = DataManager.getData();
@@ -314,6 +322,13 @@ export const slideshowMethods = uiModule({
                 livingIds: livingPersonIds(data), homeId: slideshowHomeId(data), files: run.files,
             });
         }
+        return stops;
+    },
+
+    /** What a stop says, read from the tree as it is now; null = the item is gone meanwhile. */
+    slideshowStopOf(item: SlideshowItem): SlideshowStop | null {
+        const run = this.slideshowRun, stops = this.slideshowContext();
+        if (!run || !stops) return null;
         if (run.source.kind !== 'houses') return stopOf(stops, run.source.kind, item);
         const house = stops.houses().find(h => h.id === item.id);
         return house ? stopOf(stops, 'houses', item, this.housePageResearch(house, false)) : null;
@@ -335,7 +350,7 @@ export const slideshowMethods = uiModule({
         let picture: { img: HTMLImageElement; stop: PhotoStop } | null = null;
         if (at < 0) {
             const all = run.items.map(i => this.slideshowStopOf(i)).filter((x): x is SlideshowStop => !!x);
-            view = introView(this.slideshowTitle(run.source), strings.slideshow[run.source.kind](run.items.length), shownYears(all));
+            view = introView(showName, strings.slideshow[run.source.kind](run.items.length), shownYears(all));
             map?.showAll(all.flatMap(x => (x.kind === 'house' && spotOf(x)) || []));
             this.highlightSlideshowCard(null);
             // The whole tree from afar behind the title.
@@ -343,7 +358,7 @@ export const slideshowMethods = uiModule({
         } else if (card !== null) {
             view = yearView(card);
         } else if (at >= run.items.length) {
-            view = endView(this.slideshowTitle(run.source), failed.size);
+            view = endView(showName, failed.size);
             this.highlightSlideshowCard(null);
         } else {
             const item = run.items[at];
