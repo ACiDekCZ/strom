@@ -3036,6 +3036,11 @@ class DataManagerClass {
         return personListsOf(this.data);
     }
 
+    /** The lists of every kind: what a rule may lead to, and through (a loop, spec 202). */
+    getAllLists(): PersonList[] {
+        return allListsOf(this.data);
+    }
+
     getPersonList(id: string): PersonList | undefined {
         return personListsOf(this.data).find(l => l.id === id);
     }

@@ -65,4 +65,16 @@ test('the open window follows the research; opening it stores nothing and asks n
     expect(await stored(page)).toBe(before);
     expect(asked.filter(a => !a.startsWith('GET'))).toEqual([]);
     expect(await page.locator('.toast').allTextContents()).toEqual(toasts);
+
+    // An open rule is counted again when the research says more.
+    await page.evaluate(() => window.Strom.UI.showNewPersonList({
+        kind: 'houses', name: 'Told', custom: { t: 'group', op: 'all', items: [{ t: 'cond', c: 'hHas', p: { what: 'story', have: true } }] },
+    }));
+    const total = page.locator('.pln-total');
+    await expect(total).toHaveText('Matching: 1 house');
+    Object.assign(said, { rev: 'r3', houses: [row('16', 'final'), row('17', 'draft')] });
+    statusHouses.rev = 'r3';
+    await poll(page);
+    await expect(total).toHaveText('Matching: 2 houses');
+    await expect(page.locator('.plr-row .plr-k')).toHaveText('2 houses');
 });

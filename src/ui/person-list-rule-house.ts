@@ -9,12 +9,34 @@
  */
 
 import { strings } from '../strings.js';
-import type { RuleParamsMap, RuleYears } from '../types.js';
-import { condMissing, hasHouseIds, livedInHouseIds, marriedIntoHouseIds, ruleHouseChoices, ruleHouseOf, ruleMarriedHouseChoices, yearsText } from '../person-list-rules.js';
+import type { RuleCond, RuleParamsMap, RuleYears } from '../types.js';
+import { condMissing, evalNode, hasHouseIds, listCycle, livedInHouseIds, marriedIntoHouseIds, ruleHouseChoices, ruleHouseOf, ruleMarriedHouseChoices, yearsText } from '../person-list-rules.js';
 import { houseTitle } from '../houses.js';
-import { ctlPick, escHtml, readYears, registerRuleCondEditor, yearsFieldsHtml, type RulePickRow } from './person-list-rule-editors.js';
+import { DataManager } from '../data.js';
+import { houseListPick, houseListRows } from './item-list-rule-houses.js';
+import { ctlPick, escHtml, readYears, registerRuleCondEditor, yearsFieldsHtml, type RuleEditorCtx, type RulePickRow } from './person-list-rule-editors.js';
 
 type Lived = RuleParamsMap['livedInHouse'];
+type LivedCond = Extract<RuleCond, { c: 'livedInHouse' | 'livedInHouseList' }>;
+
+/** The houses to choose from, and (spec 202) over them the lists of houses; the choice makes the one condition the other, the years stay. */
+function pickLivedHouse(cond: LivedCond, el: HTMLElement, ctx: RuleEditorCtx): void {
+    const t = strings.lists.rules;
+    const { years } = cond.p;
+    const chosen = cond.c === 'livedInHouse' ? cond.p.house : `list:${cond.p.listId}`;
+    const lists = houseListRows(ctx, cond.c === 'livedInHouseList' ? cond.p.listId : '', id => `list:${id}`);
+    if (lists.length) lists[0]!.head = t.pick.fromHouseList;
+    const rows: RulePickRow[] = [...lists, ...ruleHouseChoices(ctx.index).map((h, i): RulePickRow => ({
+        id: h.id, label: h.name, value: strings.lists.persons(h.persons), checked: h.id === chosen,
+        ...(lists.length && i === 0 ? { head: t.pick.oneHouse } : {}),
+    }))];
+    ctx.menu(el, t.cond.livedInHouse, rows, (id) => {
+        const row = rows.find(r => r.id === id);
+        if (!row || id === chosen) return;
+        const p = id.startsWith('list:') ? { listId: id.slice(5), listName: row.label } : { house: id, houseName: row.label };
+        ctx.update({ t: 'cond', c: 'listId' in p ? 'livedInHouseList' : 'livedInHouse', p: { ...p, ...(years ? { years } : {}) } } as RuleCond);
+    }, { wide: true, search: t.pick.search });
+}
 
 /** The condition's parameters with the years typed (none when both ends are empty). */
 export function withYears(p: Lived, years: RuleYears): Lived {
@@ -47,17 +69,7 @@ registerRuleCondEditor('livedInHouse', {
         return y ? withYears(cond.p, y) : null;
     },
     click: (cond, el, ctx) => {
-        if (el.dataset.pc !== 'place') return;
-        const t = strings.lists.rules;
-        const p = cond.p;
-        const rows: RulePickRow[] = ruleHouseChoices(ctx.index).map(h => ({
-            id: h.id, label: h.name, value: strings.lists.persons(h.persons), checked: h.id === p.house,
-        }));
-        ctx.menu(el, t.cond.livedInHouse, rows, (id) => {
-            const h = rows.find(r => r.id === id);
-            if (!h || id === p.house) return;
-            ctx.update({ ...cond, p: { ...p, house: id, houseName: h.label } });
-        }, { wide: true, search: t.pick.search });
+        if (el.dataset.pc === 'place') pickLivedHouse(cond, el, ctx);
     },
     hint: (cond, ctx) => cond.p.house && ruleHouseOf(ctx.index, cond.p.house)
         ? strings.houses.integration.rulePreview(livedInHouseIds(ctx.index, cond.p).size)
@@ -73,6 +85,35 @@ function typedYears<P extends { years?: RuleYears }>(p: P, years: RuleYears): P 
     const { years: _old, ...rest } = p;
     return (years.from !== undefined || years.to !== undefined ? { ...rest, years } : rest) as P;
 }
+
+// "Lived in the house" of any house of a list (spec 202): the same row with a list chosen in it, not a row of the catalog.
+registerRuleCondEditor('livedInHouseList', {
+    group: 'c', order: 1,
+    under: 'livedInHouse',
+    create: () => ({ listId: '', listName: '' }),
+    // The control is the house's one (its key), so the focus stays on it when the choice changes the condition.
+    paramsHtml: (cond, ctx) => houseListPick({ ...ctx, key: name => ctx.key(name === 'list' ? 'place' : name) }, cond.p.listId, cond.p.listName, strings.lists.rules.pick.houseList)
+        + `<span class="plr-u">${escHtml(strings.houses.integration.ruleYears)}</span>`
+        + yearsFieldsHtml(cond.p.years ?? {}, ctx),
+    change: (cond, el) => {
+        const y = readYears({ p: cond.p.years ?? {} }, el);
+        return y ? typedYears(cond.p, y) : null;
+    },
+    input: (cond, el) => {
+        const y = readYears({ p: cond.p.years ?? {} }, el);
+        return y ? typedYears(cond.p, y) : null;
+    },
+    click: (cond, el, ctx) => {
+        if (el.dataset.pc === 'list') pickLivedHouse(cond, el, ctx);
+    },
+    hint: (cond, ctx) => {
+        const { listId } = cond.p;
+        // A loop is said under the row instead; a missing list by its control.
+        if (!listId || condMissing(ctx.index, cond) || (ctx.listId && listCycle(DataManager.getAllLists(), ctx.listId, listId))) return '';
+        return strings.houses.integration.rulePreview(evalNode(ctx.index, cond).size);
+    },
+    firstControl: 'place',
+});
 
 registerRuleCondEditor('hasHouse', {
     group: 'c', order: 2,

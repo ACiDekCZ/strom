@@ -393,7 +393,10 @@ export function availableChips(model: TableModel, type: RowType): QuickChipId[] 
 /** Chips that wait for the checks (§13i: disabled until the findings are computed). */
 export const CHECK_CHIPS: readonly ChipId[] = ['finding', 'unusual'];
 
-const UNCONFIRMED_STEPS: ReadonlySet<string> = new Set(RELIABILITY_ORDER.slice(RELIABILITY_ORDER.indexOf('proven'), RELIABILITY_ORDER.indexOf('lead') + 1));
+let unconfirmed: ReadonlySet<string> | null = null;
+/** From "proven" to "lead". Made at the first use: this file may load before reliability.ts has its order (they import each other through the lists). */
+const unconfirmedSteps = (): ReadonlySet<string> =>
+    unconfirmed ??= new Set(RELIABILITY_ORDER.slice(RELIABILITY_ORDER.indexOf('proven'), RELIABILITY_ORDER.indexOf('lead') + 1));
 
 function col(type: RowType, id: string): ColumnDef {
     return columnById(type, id)!;
@@ -507,7 +510,7 @@ export function personPassesChip(model: TableModel, row: PersonRow, item: ChipFi
         case 'unconfirmed':
             return ['relN', 'relB', 'relD'].some(id => {
                 const pill = cellOf(model, row, col('persons', id)).pill;
-                return !!pill && UNCONFIRMED_STEPS.has(pill);
+                return !!pill && unconfirmedSteps().has(pill);
             });
         default:
             if (isResearchChipId(item.chip) && ctx.research) return researchChipsCached(ctx.research, p, newWindowOf(item)).has(item.chip);

@@ -1,0 +1,337 @@
+/**
+ * spec 202: the rule builder of a list of houses — its catalog, editors, counts and words, what the research has not said
+ * yet, loops over the kinds of lists, "Lived in the house" of a list of houses, and the dialog opened with a new and an
+ * existing rule (showNewPersonList). The dialog is drawn into a stand-in for the page. Invented names only.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../storage.js', () => ({
+    StorageManager: {
+        async init() {}, async get() { return null; }, async set() {}, async setTogether() {}, async delete() {},
+        async keys() { return []; }, async getAll() { return []; }, async flush() {},
+    },
+}));
+
+import { DataManager } from '../data.js';
+import { setHouseFactsSource } from '../item-list-rules.js';
+import type { ItemList } from '../list-kinds.js';
+import { evalNode } from '../person-list-rules.js';
+import { setLanguage, strings } from '../strings.js';
+import { TreeRenderer } from '../renderer.js';
+import type { CustomRule, HouseId, PersonId, PersonList, RuleCond, RuleGroup, StromData } from '../types.js';
+import { houseHasChoices } from '../ui/item-list-rule-houses.js';
+import {
+    newRuleCond, ruleCatalog, ruleCondEditor, ruleCondsOffered, ruleCondStart, type RuleEditorCtx, type RulePickRow,
+} from '../ui/person-list-rule-editors.js';
+import { newRuleBuilder, personListRuleMethods, ruleBuilderBlock, ruleBuilderCounts, ruleBuilderCountsNow, ruleBuilderKnown } from '../ui/person-list-rule-ui.js';
+import { personListNewMethods } from '../ui/person-list-new-ui.js';
+import { STROM_DATA_VERSION } from '../version.js';
+import { village } from './helpers/house-village-fixture.js';
+
+const H16 = 'belokamen|16' as HouseId;
+const cond = (c: string, p: object, not = false): RuleCond => ({ t: 'cond', c, p, ...(not ? { not: true } : {}) } as unknown as RuleCond);
+const all = (...items: RuleCond[]): RuleGroup => ({ t: 'group', op: 'all', items });
+const auto = (root: RuleGroup): CustomRule & { auto: boolean } => ({ v: 1, root, auto: true });
+const houseList = (id: string, root: RuleGroup | null, houses: string[] = []): PersonList =>
+    ({ id, kind: 'houses', name: id, dynamic: false, sort: 'place', updated: '2026-06-01', personIds: [], houses: houses.map(house => ({ house, name: house })), ...(root ? { custom: auto(root) } : {}) } as unknown as PersonList);
+const peopleList = (id: string, root: RuleGroup | null, personIds: string[] = []): PersonList =>
+    ({ id, name: id, dynamic: false, sort: 'manual', updated: '2026-06-01', personIds, ...(root ? { custom: auto(root) } : {}) } as unknown as PersonList);
+
+/** The open tree: the village with these lists. */
+function open(lists: PersonList[] = [], data: StromData = village()): void {
+    (DataManager as unknown as { data: StromData }).data = { ...data, version: STROM_DATA_VERSION, personLists: lists };
+}
+const index = () => DataManager.getLineageIndex();
+
+function fakeCtx(listId: string | null = null) {
+    const updates: RuleCond[] = [];
+    const menus: Array<{ rows: RulePickRow[]; pick: (id: string) => void }> = [];
+    const ctx: RuleEditorCtx = {
+        path: '0', index: index(), focusId: 'hostivit' as PersonId, host: null, listId, key: name => `0:${name}`,
+        update: c => { updates.push(c); },
+        menu: (_a, _t, rows, pick) => { menus.push({ rows, pick }); },
+        pickPerson: (_a, _s, pick) => pick('lubor' as PersonId),
+    };
+    return { ctx, updates, menus };
+}
+const ctl = (pc: string, value = '', v?: string) =>
+    ({ dataset: { pc, ...(v !== undefined ? { v } : {}) }, value, checked: false, nextElementSibling: null }) as unknown as HTMLInputElement;
+const editor = (c: RuleCond) => ruleCondEditor(c.c)! as unknown as {
+    paramsHtml(c: RuleCond, x: RuleEditorCtx): string; hint?(c: RuleCond, x: RuleEditorCtx): string; hintHtml?(c: RuleCond, x: RuleEditorCtx): string;
+    input(c: RuleCond, el: HTMLInputElement, x: RuleEditorCtx): object | null; click(c: RuleCond, el: HTMLElement, x: RuleEditorCtx): void;
+};
+
+/** A stand-in for the page: what the dialog draws, and the parts it writes to. */
+function fakePage() {
+    const parts = new Map<string, { textContent: string; innerHTML: string; disabled: boolean; hidden: boolean }>();
+    const part = (sel: string) => {
+        let p = parts.get(sel);
+        if (!p) parts.set(sel, p = { textContent: '', innerHTML: '', disabled: false, hidden: false, classList: { toggle() {} }, setAttribute() {}, removeAttribute() {}, scrollTo() {}, scrollTop: 0 } as never);
+        return p!;
+    };
+    const modal = {
+        innerHTML: '', classList: { toggle() {} }, contains: () => false,
+        querySelector: (sel: string) => (sel === '.pln-total' || sel.includes('"create"') ? part(sel) : null),
+    };
+    let shown = false;
+    const overlay = { classList: {}, addEventListener() {}, querySelector: () => null, remove() { shown = false; } };
+    vi.stubGlobal('document', {
+        activeElement: null, createElement: () => overlay, body: { appendChild() { shown = true; } },
+        querySelector: (sel: string) => (shown && sel.endsWith('.pln-modal') ? modal : null),
+        getElementById: () => (shown ? overlay : null),
+    });
+    vi.stubGlobal('HTMLElement', class {});
+    vi.stubGlobal('HTMLInputElement', class {});
+    const ui = {
+        ...personListRuleMethods, ...personListNewMethods, dialogStack: [] as string[],
+        clearDialogStack() {}, pushDialog() {}, isPersonListsOpen: () => false, newListAgentReset() {}, showPersonLists: vi.fn(), showToast: vi.fn(),
+        closeRuleMenu: () => false, activeResearchId: () => null,
+    };
+    return { ui: ui as unknown as typeof personListNewMethods & typeof ui, modal, total: () => part('.pln-total').textContent, isOpen: () => shown };
+}
+
+beforeEach(() => {
+    vi.useFakeTimers({ now: new Date('2026-06-15T12:00:00Z') });
+    setLanguage('en');
+    vi.stubGlobal('document', { querySelector: () => null, getElementById: () => null, querySelectorAll: () => [] });
+    vi.spyOn(TreeRenderer, 'getFocusPersonId').mockReturnValue('hostivit' as PersonId);
+    open();
+});
+afterEach(() => { setHouseFactsSource(null); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+describe('the catalog of a rule of houses', () => {
+    const rows = (domain?: 'houses' | 'media') => ruleCatalog(index(), domain).map(x => (x.v ? `${x.c}:${x.v}` : x.c));
+
+    it('has the conditions of houses only, in the order of their groups; people never see them', () => {
+        open([houseList('kept', null, [H16])]);
+        expect(rows('houses')).toEqual([
+            'hPeople:rod', 'hPeople:list', 'hPeople:person', 'hMarriedIn', 'hHas', 'hHistory', 'hCount', 'hNear', 'hYears', 'hItem', 'hList', 'hText',
+        ]);
+        expect(rows().some(c => /^h[A-Z]/.test(c) && c !== 'hasHouse')).toBe(false);
+        expect(rows('media')).toEqual([]);
+    });
+
+    it('leaves out another list without one, and everything without houses', () => {
+        expect(rows('houses')).not.toContain('hList');
+        open([], { ...village(), persons: {}, partnerships: {} });
+        expect(rows('houses')).toEqual([]);
+    });
+
+    it('"Lived in the house" is one row for a house and a list of houses', () => {
+        expect(rows()).toContain('livedInHouse');
+        expect(rows()).not.toContain('livedInHouseList');
+        expect(ruleCondsOffered(index()).has('livedInHouseList')).toBe(true);
+    });
+
+    it('a new condition starts by its form', () => {
+        const at = { index: index(), focusId: 'hostivit' as PersonId };
+        expect(newRuleCond('hPeople', at, 'person')!.p).toMatchObject({ by: 'person', personId: 'hostivit' });
+        const byList = newRuleCond('hPeople', at, 'list')!;
+        expect(byList.p).toEqual({ by: 'list', listId: '', listName: '' });
+        expect(ruleCondStart(byList)).toMatchObject({ firstControl: 'list', openOnAdd: true });
+        expect((newRuleCond('hPeople', at, 'rod')!.p as { rodIds: string[] }).rodIds).toHaveLength(1);
+        expect(ruleCondStart(newRuleCond('hCount', at)!).openOnAdd).toBeUndefined();
+    });
+});
+
+describe('the editors of the conditions of houses', () => {
+    it('another line or person keeps the number of people and the years', () => {
+        const { ctx, updates } = fakeCtx();
+        const c = cond('hPeople', { by: 'person', personId: 'hostivit', personName: 'x', min: 2, years: { from: 1850 } }, true);
+        editor(c).click(c, ctl('person'), ctx);
+        expect(updates[0]).toMatchObject({ not: true, p: { by: 'person', personId: 'lubor', min: 2, years: { from: 1850 } } });
+    });
+
+    it('the number of people and the years: under a link, 1 and empty are not stored, a wrong number is', () => {
+        const { ctx, updates } = fakeCtx();
+        const c = cond('hPeople', { by: 'person', personId: 'dobromil', personName: 'x' });
+        const e = editor(c);
+        expect(e.paramsHtml(c, ctx)).not.toContain('data-pc="min"');
+        expect(e.hintHtml!(c, ctx)).toContain(strings.lists.rules.peopleMore);
+        e.click(c, ctl('more'), ctx);
+        expect(updates).toEqual([c]);
+        expect(e.paramsHtml(c, ctx)).toContain('data-pc="min"');
+        expect(e.hintHtml!(c, ctx)).toContain(strings.lists.rules.peopleLess);
+        expect(e.input(c, ctl('min', '3'), ctx)).toMatchObject({ min: 3 });
+        expect(e.input({ ...c, p: { ...c.p, min: 3 } } as RuleCond, ctl('min', '1'), ctx)).not.toHaveProperty('min');
+        expect(e.input(c, ctl('min', '0'), ctx)).toMatchObject({ min: NaN });
+        const dated = { ...c, p: { ...c.p, years: { from: 1850 } } } as RuleCond;
+        expect(e.hintHtml!(dated, ctx)).toBe('');
+        expect(e.input(dated, ctl('from', ''), ctx)).not.toHaveProperty('years');
+    });
+
+    it('the towns with houses come first, with their houses', () => {
+        const { ctx, menus, updates } = fakeCtx();
+        const c = cond('hNear', { placeKey: '', placeName: '', km: 0 });
+        editor(c).click(c, ctl('place'), ctx);
+        expect(menus[0]!.rows.map(r => [r.label, r.value])).toEqual([['Bělokamen', '1 house'], ['Mlýnkovice', '1 house'], ['Zálesí', '1 person']]);
+        menus[0]!.pick('belokamen');
+        expect(updates[0]!.p).toEqual({ placeKey: 'belokamen', placeName: 'Bělokamen', km: 0 });
+    });
+
+    it('a house by number and town, and the facts of the research only in a research tree', () => {
+        const { ctx, menus, updates } = fakeCtx();
+        const c = cond('hItem', { house: '', houseName: '' });
+        editor(c).click(c, ctl('house'), ctx);
+        expect(menus[0]!.rows.map(r => r.id)).toContain(H16);
+        menus[0]!.pick(H16);
+        expect(updates[0]!.p).toMatchObject({ house: H16 });
+        expect(houseHasChoices(false)).toEqual(['portrait', 'location', 'name']);
+        expect(houseHasChoices(false, 'story')).toContain('story');
+        expect(houseHasChoices(true)).toEqual(['portrait', 'location', 'name', 'story', 'research']);
+    });
+});
+
+describe('loops over the kinds of lists', () => {
+    const lists = (): PersonList[] => [
+        peopleList('Dwellers', all(cond('livedInHouseList', { listId: 'Farms', listName: 'Farms' }))),
+        houseList('Farms', all(cond('hHistory', {}))), houseList('Mills', null, [H16]),
+    ];
+
+    it('a list of people that leads back to the houses is off, with the path', () => {
+        open(lists());
+        const { ctx, menus } = fakeCtx('Farms');
+        const c = cond('hPeople', { by: 'list', listId: '', listName: '' });
+        editor(c).click(c, ctl('list'), ctx);
+        const why = strings.lists.rules.cycle('Farms → Dwellers → Farms');
+        expect(menus[0]!.rows.find(r => r.id === 'Dwellers')).toMatchObject({ disabled: true, why, sub: why });
+        const st = newRuleBuilder(all(cond('hPeople', { by: 'list', listId: 'Dwellers', listName: 'Dwellers' })), 'Farms', null, 'houses');
+        expect(ruleBuilderBlock(st)).toBe(strings.lists.rules.cantSave);
+        const ui = fakePage().ui;
+        ui.ruleBuilderAttach(st, { changed() {} });
+        expect(ui.ruleBuilderHtml()).toContain(why);
+        ui.ruleBuilderDetach();
+    });
+
+    it('a list of houses that leads back to the people is off in "Lived in the house"', () => {
+        open([lists()[0]!, houseList('Farms', all(cond('hPeople', { by: 'list', listId: 'Dwellers', listName: '' }))), lists()[2]!]);
+        const { ctx, menus } = fakeCtx('Dwellers');
+        const c = cond('livedInHouse', { house: '', houseName: '' });
+        editor(c).click(c, ctl('place'), ctx);
+        expect(menus[0]!.rows.find(r => r.id === 'list:Farms')).toMatchObject({ disabled: true });
+        expect(menus[0]!.rows.find(r => r.id === 'list:Mills')!.disabled).toBeUndefined();
+    });
+});
+
+describe('"Lived in the house" of a list of houses', () => {
+    it('offers the lists over the houses; the choice changes the condition both ways and keeps the years', () => {
+        open([houseList('Mills', null, [H16])]);
+        const { ctx, updates, menus } = fakeCtx();
+        const one = cond('livedInHouse', { house: H16, houseName: 'x', years: { from: 1860 } }, true);
+        editor(one).click(one, ctl('place'), ctx);
+        expect(menus[0]!.rows[0]).toMatchObject({ id: 'list:Mills', head: strings.lists.rules.pick.fromHouseList, value: '1 house' });
+        expect(menus[0]!.rows[1]).toMatchObject({ head: strings.lists.rules.pick.oneHouse });
+        menus[0]!.pick('list:Mills');
+        const many = updates[0]!;
+        expect(many).toEqual(cond('livedInHouseList', { listId: 'Mills', listName: 'Mills', years: { from: 1860 } }));
+        expect(editor(many).paramsHtml(many, ctx)).toMatch(/data-pc="list" data-key="0:place"/);
+        expect(editor(many).hint!(many, ctx)).toBe(strings.houses.integration.rulePreview(evalNode(index(), many).size));
+        editor(many).click(many, ctl('list'), ctx);
+        menus[1]!.pick(H16);
+        expect(updates[1]).toMatchObject({ c: 'livedInHouse', p: { house: H16, years: { from: 1860 } } });
+    });
+
+    it('is as before without a list of houses', () => {
+        const { ctx, menus } = fakeCtx();
+        const c = cond('livedInHouse', { house: '', houseName: '' });
+        editor(c).click(c, ctl('place'), ctx);
+        expect(menus[0]!.rows.every(r => !r.head && !r.id.startsWith('list:'))).toBe(true);
+    });
+});
+
+describe('counts and words', () => {
+    const drawn = (root: RuleGroup): { html: string; st: ReturnType<typeof newRuleBuilder> } => {
+        const { ui } = fakePage();
+        const st = newRuleBuilder(root, null, null, 'houses');
+        ui.ruleBuilderAttach(st, { changed() {} });
+        const html = ui.ruleBuilderHtml();
+        ui.ruleBuilderDetach();
+        return { html, st };
+    };
+
+    it('are of houses; what is missing is said by its kind', () => {
+        const { html } = drawn(all(cond('hHistory', {}), cond('hItem', { house: '', houseName: '' }), cond('hPeople', { by: 'rod', rodIds: [], rodName: '' })));
+        expect(html).toMatch(/plr-k">2 houses</);
+        expect(html).toContain(strings.lists.rules.fill.house);
+        expect(html).toContain(strings.lists.rules.fill.rod);
+        expect(html).not.toMatch(/\d (person|people)</);
+    });
+
+    it('what the research has not said yet has no count, never "0"; once it is said, it is counted', () => {
+        const root = all(cond('hHas', { what: 'story', have: true }), cond('hHistory', {}));
+        const { html, st } = drawn(root);
+        expect(ruleBuilderKnown(st)).toBe(false);
+        expect(ruleBuilderBlock(st)).toBeNull();
+        expect(html).toContain('plr-k">–<');
+        expect(html).toContain(strings.lists.rules.unknownHint);
+        expect(html).not.toContain('0 houses');
+        expect(html).not.toContain(strings.lists.rules.zeroHere);
+        expect(ruleBuilderCounts(st).nodes.get('1')).toBe(2);
+        setHouseFactsSource(() => ({ key: 'k1', story: new Set([H16]), research: new Set() }));
+        expect(ruleBuilderCountsNow(st)).toMatchObject({ total: 1 });
+        expect(ruleBuilderKnown(st)).toBe(true);
+        expect(drawn(root).html).not.toContain(strings.lists.rules.unknownHint);
+    });
+
+    it('the rule of people is counted in people as ever', () => {
+        const { ui } = fakePage();
+        ui.ruleBuilderAttach(newRuleBuilder(all(cond('livedInHouse', { house: H16, houseName: '' })), null), { changed() {} });
+        expect(ui.ruleBuilderHtml()).toMatch(/plr-k">\d+ people</);
+        ui.ruleBuilderDetach();
+    });
+});
+
+describe('the dialog opened with a rule of a list of houses', () => {
+    const stored = (id: string): ItemList => DataManager.getItemList(id)!;
+
+    it('a new one: the builder of houses without what is of people, saved as an automatic list', () => {
+        const page = fakePage();
+        const saved = vi.fn();
+        page.ui.showNewPersonList({ kind: 'houses', custom: all(cond('hHistory', {})), name: 'Old farms', openLists: false, onSaved: saved });
+        const { rules, items } = strings.lists;
+        expect(page.modal.innerHTML).toContain(items.newTitle.houses);
+        expect(page.modal.innerHTML).toContain(items.keepOn.houses);
+        for (const no of ['data-act="templates"', 'data-act="by"', 'data-act="show-tree"', 'data-kind="people"']) expect(page.modal.innerHTML).not.toContain(no);
+        expect(page.total()).toBe(rules.matchN.houses(2));
+        page.ui.saveNewPersonList();
+        const list = saved.mock.calls[0]![0] as ItemList;
+        expect(stored(list.id)).toMatchObject({ kind: 'houses', name: 'Old farms', custom: { auto: true, root: all(cond('hHistory', {})) } });
+        expect(stored(list.id).houses!.map(h => h.house).sort()).toEqual([H16, 'mlynkovice|8']);
+        expect(page.isOpen()).toBe(false);
+    });
+
+    it('an existing one: its rule, saved into it; the same rule changes nothing', () => {
+        open([houseList('Farms', all(cond('hHistory', {})))]);
+        const page = fakePage();
+        page.ui.showNewPersonList({ listId: 'Farms', openLists: false });
+        expect(page.modal.innerHTML).toContain(strings.lists.rules.h.cond.hHistory);
+        const before = JSON.stringify(stored('Farms'));
+        page.ui.saveNewPersonList();
+        expect(JSON.stringify(stored('Farms'))).toBe(before);
+        page.ui.showNewPersonList({ listId: 'Farms', openLists: false });
+        page.ui.ruleBuilderSet(all(cond('hText', { query: 'mlynk' })), null);
+        page.ui.saveNewPersonList();
+        expect(stored('Farms').custom!.root).toEqual(all(cond('hText', { query: 'mlynk' })));
+        expect(stored('Farms').houses!.map(h => h.house)).toEqual(['mlynkovice|8']);
+    });
+
+    it('nothing matches, or it is not known: said differently; a fixed list cannot be made of the unknown', () => {
+        const page = fakePage();
+        page.ui.showNewPersonList({ kind: 'houses', custom: all(cond('hText', { query: 'nowhere' })), name: 'A' });
+        expect(page.total()).toBe(strings.lists.rules.nobodyN.houses);
+        page.ui.showNewPersonList({ kind: 'houses', custom: all(cond('hHas', { what: 'research', have: false })), name: 'B', dynamic: false });
+        expect(page.total()).toBe(strings.lists.rules.unknownNow);
+        page.ui.saveNewPersonList();
+        expect(page.ui.showToast).toHaveBeenCalledWith(strings.lists.items.ruleOffline, undefined, expect.objectContaining({ kind: 'over-dialog' }));
+        expect(page.isOpen()).toBe(true);
+        expect(DataManager.getItemLists('houses')).toEqual([]);
+        page.ui.closeNewPersonList(false);
+    });
+
+    it('a list of files has no rule to edit', () => {
+        open([{ ...houseList('Papers', null), kind: 'media', houses: undefined, media: [] } as unknown as PersonList]);
+        const page = fakePage();
+        page.ui.showNewPersonList({ listId: 'Papers' });
+        expect(page.isOpen()).toBe(false);
+    });
+});

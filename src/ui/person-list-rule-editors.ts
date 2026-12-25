@@ -21,11 +21,20 @@
  *  - `hint(cond, ctx)`: a quiet line under the row (`.plr-s`), '' for none;
  *  - `firstControl`: the `data-pc` focused after the condition is added (its
  *    first missing parameter; a choice opens at once when `openOnAdd`).
+ *
+ * The editors belong to the kind of list they are of (spec 202, RuleDomain):
+ * a condition is only ever in the rules of one kind. One that the catalog
+ * offers in several forms ("Houses of a family line", "Houses of a person")
+ * has `variants`; one that another condition's row turns into has `under`.
  */
 
 import type { LineageIndex } from '../lineage.js';
+import type { ItemListKind } from '../list-kinds.js';
 import type { PersonId, RuleCond, RuleCondName, RuleParamsMap, RuleYears } from '../types.js';
 import { strings } from '../strings.js';
+
+/** What the lists of a rule hold (spec 202): each kind has its own conditions. */
+export type RuleDomain = 'people' | ItemListKind;
 
 export type RuleCatalogGroup = 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g' | 'h';
 
@@ -93,6 +102,16 @@ export interface RulePickOpts {
 type CondOf<C extends RuleCondName> = Extract<RuleCond, { c: C }>;
 type Control = HTMLInputElement | HTMLSelectElement;
 
+/** One of the forms the catalog offers a condition in, each a row of its own there. */
+export interface RuleCondVariant<C extends RuleCondName = RuleCondName> {
+    v: string;
+    order: number;
+    available?(index: LineageIndex): boolean;
+    create(ctx: { index: LineageIndex; focusId: PersonId | null }): RuleParamsMap[C];
+    firstControl?: string;
+    openOnAdd?: boolean;
+}
+
 export interface RuleCondEditor<C extends RuleCondName = RuleCondName> {
     group: RuleCatalogGroup;
     order: number;
@@ -108,31 +127,59 @@ export interface RuleCondEditor<C extends RuleCondName = RuleCondName> {
     firstControl?: string;
     /** Open the first control's choice right after the condition is added (a person, a place, a list). */
     openOnAdd?: boolean;
+    /** The forms the catalog offers instead of the condition itself, and which of them a condition is. */
+    variants?: ReadonlyArray<RuleCondVariant<C>>;
+    variantOf?(cond: CondOf<C>): string;
+    /** Not in the catalog: the row of this condition turns into it (it is offered when that one is). */
+    under?: RuleCondName;
+    /** `hintHtml` follows a typed field too (as `hint` does). */
+    liveHint?: boolean;
 }
 
-const editors = new Map<RuleCondName, RuleCondEditor>();
+const editors = new Map<RuleCondName, { domain: RuleDomain; editor: RuleCondEditor }>();
 
-/** Register (or replace) the editor of a condition. */
-export function registerRuleCondEditor<C extends RuleCondName>(c: C, editor: RuleCondEditor<C>): void {
-    editors.set(c, editor as unknown as RuleCondEditor);
+/** Register (or replace) the editor of a condition of the rules of `domain`. */
+export function registerRuleCondEditor<C extends RuleCondName>(c: C, editor: RuleCondEditor<C>, domain: RuleDomain = 'people'): void {
+    editors.set(c, { domain, editor: editor as unknown as RuleCondEditor });
 }
 
 export function ruleCondEditor(c: RuleCondName): RuleCondEditor | null {
-    return editors.get(c) ?? null;
+    return editors.get(c)?.editor ?? null;
 }
 
-/** The conditions the catalog offers for this tree, by group and order. */
-export function ruleCatalog(index: LineageIndex): Array<{ c: RuleCondName; group: RuleCatalogGroup }> {
+/** A row of the catalog: a condition, or one of its forms (`v`). */
+export interface RuleCatalogItem { c: RuleCondName; v?: string; group: RuleCatalogGroup }
+
+/** The conditions the catalog of a kind of list offers for this tree, by group and order. */
+export function ruleCatalog(index: LineageIndex, domain: RuleDomain = 'people'): RuleCatalogItem[] {
+    const offered = (x: { available?(index: LineageIndex): boolean }): boolean => !x.available || x.available(index);
     return [...editors.entries()]
-        .filter(([, e]) => !e.available || e.available(index))
-        .sort((a, b) => a[1].group.localeCompare(b[1].group) || a[1].order - b[1].order)
-        .map(([c, e]) => ({ c, group: e.group }));
+        .filter(([, e]) => e.domain === domain && !e.editor.under && offered(e.editor))
+        .flatMap(([c, { editor }]): Array<RuleCatalogItem & { order: number }> => editor.variants
+            ? editor.variants.filter(offered).map(x => ({ c, v: x.v, group: editor.group, order: x.order }))
+            : [{ c, group: editor.group, order: editor.order }])
+        .sort((a, b) => a.group.localeCompare(b.group) || a.order - b.order)
+        .map(({ order: _order, ...item }) => item);
 }
 
-/** A new condition with the editor's defaults. */
-export function newRuleCond(c: RuleCondName, ctx: { index: LineageIndex; focusId: PersonId | null }): RuleCond | null {
-    const e = editors.get(c);
-    return e ? ({ t: 'cond', c, p: e.create(ctx) } as RuleCond) : null;
+/** The conditions this tree can use: the catalog's, and those their rows turn into. */
+export function ruleCondsOffered(index: LineageIndex, domain: RuleDomain = 'people'): Set<RuleCondName> {
+    const out = new Set(ruleCatalog(index, domain).map(x => x.c));
+    for (const [c, { editor }] of editors) if (editor.under && out.has(editor.under)) out.add(c);
+    return out;
+}
+
+/** A new condition (in the form `v`) with the editor's defaults. */
+export function newRuleCond(c: RuleCondName, ctx: { index: LineageIndex; focusId: PersonId | null }, v?: string): RuleCond | null {
+    const e = ruleCondEditor(c);
+    const from = v ? e?.variants?.find(x => x.v === v) : e;
+    return from ? ({ t: 'cond', c, p: from.create(ctx) } as RuleCond) : null;
+}
+
+/** Where a condition just added starts: its control to focus, and whether that control's choice opens. */
+export function ruleCondStart(cond: RuleCond): { firstControl?: string; openOnAdd?: boolean } {
+    const e = ruleCondEditor(cond.c);
+    return e?.variants?.find(x => x.v === e.variantOf?.(cond as never)) ?? e ?? {};
 }
 
 export function escHtml(s: string): string {
@@ -218,7 +265,8 @@ export function readYears(cond: { p: RuleYears }, el: Control, min = YEAR_MIN, m
     return next;
 }
 
-function yearsEditor(): RuleCondEditor<'born' | 'died' | 'married'> {
+/** A condition that is only its years "from – to". */
+export function yearsEditor(): RuleCondEditor<'born' | 'died' | 'married'> {
     const html = (p: RuleYears, ctx: RuleEditorCtx): string => yearsFieldsHtml(p, ctx);
     const read = (cond: { p: RuleYears }, el: Control): RuleYears | null => {
         const name = el.dataset.pc;

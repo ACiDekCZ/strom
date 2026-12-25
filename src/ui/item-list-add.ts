@@ -37,16 +37,25 @@ export function itemListTargets(kind: ItemListKind): { lists: ItemList[]; more: 
     return { lists: lists.slice(0, MENU_LISTS), more: lists.length > MENU_LISTS };
 }
 
+/** Why a change was refused, in words ('' when it was not, or there is nothing to say). */
+export function itemListRefusal(list: ItemList | null, result: { ok: boolean; why?: string; byRule?: true }): string {
+    if (result.ok) return '';
+    const t = strings.lists.items;
+    if (result.byRule) return t.ruleTooMany(MAX_LIST_ITEMS);
+    switch (result.why) {
+        case 'count': return t.full(Math.max(0, MAX_LIST_ITEMS - (list ? listItems(list).length : 0)));
+        case 'size': return t.tooLarge;
+        case 'rule': return t.ruleRefused;
+        case 'offline': return t.ruleOffline;
+        default: return '';
+    }
+}
+
 /** Says why a change was refused; true when it was. */
 export function sayItemListRefused(ui: UIClass, list: ItemList | null, result: { ok: boolean; why?: string; byRule?: true }): boolean {
-    if (result.ok) return false;
-    const t = strings.lists.items;
-    if (result.byRule) ui.showToast(t.ruleTooMany(MAX_LIST_ITEMS));
-    else if (result.why === 'count') ui.showToast(t.full(Math.max(0, MAX_LIST_ITEMS - (list ? listItems(list).length : 0))));
-    else if (result.why === 'size') ui.showToast(t.tooLarge);
-    else if (result.why === 'rule') ui.showToast(t.ruleRefused);
-    else if (result.why === 'offline') ui.showToast(t.ruleOffline);
-    return true;
+    const text = itemListRefusal(list, result);
+    if (text) ui.showToast(text);
+    return !result.ok;
 }
 
 /** One item in the list goes out, else those not in it are added; all in it: only said. */

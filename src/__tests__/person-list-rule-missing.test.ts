@@ -72,6 +72,7 @@ describe('§11 another list in a list', () => {
         lists[1].personIds = [id('p1')];
         const data = tree([person('p1', 'Bětka')], lists);
         vi.spyOn(DataManager, 'getPersonLists').mockReturnValue(lists);
+        vi.spyOn(DataManager, 'getAllLists').mockReturnValue(lists);
         const ix = lineageIndexOf(data);
         // Editing "Mill workers": "Neighbours" → Millers → Mill workers would be a loop, and so would Millers.
         const { ctx, menus } = fakeCtx(ix, 'b');
@@ -90,6 +91,7 @@ describe('§11 another list in a list', () => {
     it('a deleted list is drawn as its name with "missing"', () => {
         const lists = [listOf('a', 'Millers')];
         vi.spyOn(DataManager, 'getPersonLists').mockReturnValue(lists);
+        vi.spyOn(DataManager, 'getAllLists').mockReturnValue(lists);
         const ix = lineageIndexOf(tree([person('p1', 'Bětka')], lists));
         const { ctx } = fakeCtx(ix, 'a');
         const gone = listCond('x', 'Old list') as Extract<RuleCond, { c: 'list' }>;

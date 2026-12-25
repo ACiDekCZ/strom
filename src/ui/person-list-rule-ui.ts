@@ -13,6 +13,10 @@
  * picked from it (not in the third level). On a phone the joining word goes
  * before the name and the menus are sheets from below.
  *
+ * A list of houses has the same builder with its own conditions and words
+ * (`domain`, spec 202). What only the research knows of the houses may not be
+ * read yet: such a condition has no count then, and neither has the rule.
+ *
  * The rule's tree is changed by the pure steps of src/person-list-rule-edit.ts;
  * the dialog owns the state (RuleBuilderState) and draws the builder's HTML
  * where it wants it.
@@ -23,18 +27,22 @@ import { strings } from '../strings.js';
 import { placeMenuVertically } from './menu-place.js';
 import type { PersonId, RuleCond, RuleGroup, RuleNode } from '../types.js';
 import type { LineageIndex } from '../lineage.js';
-import { condMissing, condNeed, evalRuleCounts, listCycle, nodeLabel, ruleIssues, type RuleCounts, type RuleNeed } from '../person-list-rules.js';
+import { condMissing, condNeed, evalRuleCounts, listCycle, nodeLabel, ruleIssues, ruleListRefs, type RuleCounts, type RuleNeed } from '../person-list-rules.js';
 import {
     addCondition, addGroup, canAddGroup, canExcept, cloneRuleNode, dissolveGroup, duplicateNode, firstIncomplete,
     groupWithNext, groupWithNextState, joinPath, moveBounds, moveNode, moveNodeTo, nodeAt, normalizeRule,
     parentOf, removeNode, replaceCondition, setGroupOp, toggleExcept, type RuleEdit,
 } from '../person-list-rule-edit.js';
-import { escHtml as esc, newRuleCond, ruleCatalog, ruleCondEditor, type RuleEditorCtx, type RulePickOpts, type RulePickRow } from './person-list-rule-editors.js';
+import {
+    escHtml as esc, newRuleCond, ruleCatalog, ruleCondEditor, ruleCondStart,
+    type RuleCatalogItem, type RuleDomain, type RuleEditorCtx, type RulePickOpts, type RulePickRow,
+} from './person-list-rule-editors.js';
 import './person-list-rule-cond-editors.js';
 import './person-list-rule-near.js';
 import './person-list-rule-house.js';
 import './person-list-rule-family.js';
-import { condName } from '../item-list-rules.js';
+import './item-list-rule-houses.js';
+import { condName, evalItemRuleCounts, houseFactsOf, itemRuleKnown } from '../item-list-rules.js';
 import { foldSearch2 } from '../section-search-match.js';
 import { openPersonPopover } from './person-popover.js';
 import { readRecent } from './tree-overview.js';
@@ -46,6 +54,8 @@ import { uiModule } from './module.js';
 /** The builder's state, kept by the dialog while it is open. */
 export interface RuleBuilderState {
     root: RuleGroup;
+    /** What the list holds: its catalog, its counts and its words. */
+    domain: RuleDomain;
     /** The rule the dialog opened with (null: none) – "Discard the unfinished rule?". */
     start: RuleGroup | null;
     /** The steps back (Ctrl+Z, "Undo" of a removal). */
@@ -56,7 +66,7 @@ export interface RuleBuilderState {
     listId: string | null;
     /** What to focus after the next drawing: a row, or a control of it. */
     focus: { path: string; ctl?: string } | { add: string } | null;
-    counts: { key: string; index: LineageIndex; value: RuleCounts } | null;
+    counts: { key: string; index: LineageIndex; value: RuleCounts; known: boolean } | null;
 }
 
 /** What the dialog does when the rule changes. */
@@ -78,8 +88,8 @@ let menuAnchor: HTMLElement | null = null;
 let closePersonPick: (() => void) | null = null;
 let drag: { cleanup: () => void; path: string; lo: number; k: number } | null = null;
 
-export function newRuleBuilder(root: RuleGroup, listId: string | null, start: RuleGroup | null = null): RuleBuilderState {
-    return { root: normalizeRule(root), start, undo: [], typingFrom: null, listId, focus: null, counts: null };
+export function newRuleBuilder(root: RuleGroup, listId: string | null, start: RuleGroup | null = null, domain: RuleDomain = 'people'): RuleBuilderState {
+    return { root: normalizeRule(root), domain, start, undo: [], typingFrom: null, listId, focus: null, counts: null };
 }
 
 function isNarrow(): boolean {
@@ -105,14 +115,47 @@ let lastCountMs = 0;
 /** "Counting…" is shown (the rows' counts "…"). */
 let countBusy = false;
 
+/** How many of what the list holds: "3 people", "3 houses". */
+export function ruleCountText(domain: RuleDomain, n: number): string {
+    return domain === 'people' ? strings.lists.persons(n) : strings.lists.items.sum[domain](n);
+}
+
+/** What the counts are of: the rule, and (where houses decide) what the research has said of the houses. */
+function countKey(st: RuleBuilderState): string {
+    const key = JSON.stringify(st.root);
+    return st.domain === 'houses' || key.includes('"livedInHouseList"') ? `${key}|${houseFactsOf(index().data)?.key ?? ''}` : key;
+}
+
+/** The houses' counts; a condition or group the research has not said enough for has none ("–"), never 0. */
+function houseCounts(ix: LineageIndex, st: RuleBuilderState): { value: RuleCounts; known: boolean } {
+    const value = evalItemRuleCounts(ix, st.root, { now: Date.now() }, st.listId ?? undefined);
+    const known = itemRuleKnown(ix, st.root);
+    if (!known) {
+        for (const path of value.nodes.keys()) {
+            const node = nodeAt(st.root, path);
+            if (node && !itemRuleKnown(ix, node.t === 'group' ? node : { t: 'group', op: 'all', items: [node] })) value.nodes.set(path, null);
+        }
+        value.zeroAt = null;
+    }
+    return { value, known };
+}
+
 function countNow(st: RuleBuilderState, key: string, ix: LineageIndex): void {
     const t0 = performance.now();
-    st.counts = { key, index: ix, value: evalRuleCounts(ix, st.root, { now: Date.now() }, st.listId ?? undefined) };
+    st.counts = {
+        key, index: ix,
+        ...(st.domain === 'houses' ? houseCounts(ix, st) : { value: evalRuleCounts(ix, st.root, { now: Date.now() }, st.listId ?? undefined), known: true }),
+    };
     lastCountMs = performance.now() - t0;
 }
 
+/** Whether the total can be said: false while the research has not said what the rule asks for (the counts are those of ruleBuilderCounts). */
+export function ruleBuilderKnown(st: RuleBuilderState): boolean {
+    return st.counts?.known !== false;
+}
+
 function countsFresh(st: RuleBuilderState): boolean {
-    return !!st.counts && st.counts.key === JSON.stringify(st.root) && st.counts.index === index();
+    return !!st.counts && st.counts.key === countKey(st) && st.counts.index === index();
 }
 
 /**
@@ -123,7 +166,7 @@ function countsFresh(st: RuleBuilderState): boolean {
  * written again then, without a drawing.
  */
 export function ruleBuilderCounts(st: RuleBuilderState): RuleCounts {
-    const key = JSON.stringify(st.root);
+    const key = countKey(st);
     const ix = index();
     if (!st.counts) countNow(st, key, ix);
     else if (st.counts.key !== key || st.counts.index !== ix) scheduleCount(st);
@@ -137,7 +180,7 @@ export function ruleBuilderCountsBusy(st: RuleBuilderState): boolean {
 
 /** Count the rule (now, without the pause): the tests and the preview in the tree need the result at once. */
 export function ruleBuilderCountsNow(st: RuleBuilderState): RuleCounts {
-    if (!countsFresh(st)) countNow(st, JSON.stringify(st.root), index());
+    if (!countsFresh(st)) countNow(st, countKey(st), index());
     if (countTimer) { clearTimeout(countTimer); countTimer = null; }
     countBusy = false;
     return st.counts!.value;
@@ -150,7 +193,7 @@ function scheduleCount(st: RuleBuilderState): void {
         if (rb !== st || countsFresh(st)) return;
         const run = (): void => {
             if (rb !== st) return;
-            if (!countsFresh(st)) countNow(st, JSON.stringify(st.root), index());
+            if (!countsFresh(st)) countNow(st, countKey(st), index());
             countBusy = false;
             const ui = getUI() as unknown as { ruleBuilderRefreshCounts(): void };
             ui.ruleBuilderRefreshCounts();
@@ -175,13 +218,13 @@ export function ruleBuilderBlock(st: RuleBuilderState): string | null {
     if (!st.root.items.length) return t.noConditions;
     const inc = firstIncomplete(st.root);
     if (inc) return t.incomplete(inc.n);
-    const issues = ruleIssues(st.root, { lists: DataManager.getPersonLists(), listId: st.listId ?? undefined });
+    const issues = ruleIssues(st.root, { lists: DataManager.getAllLists(), listId: st.listId ?? undefined });
     if (!issues.length) return null;
     return issues.some(i => i.kind === 'exceptFirst' || i.kind === 'exceptOnly') ? t.needPlus : t.cantSave;
 }
 
 /** What an incomplete condition shows in place of its count. */
-function fillText(need: RuleNeed): string {
+function fillText(need: RuleNeed, domain: RuleDomain): string {
     const f = strings.lists.rules.fill;
     switch (need) {
         case 'person': return f.person;
@@ -189,6 +232,7 @@ function fillText(need: RuleNeed): string {
         case 'list': return f.list;
         case 'years': return f.year;
         case 'text': case 'occupation': return f.text;
+        case 'rod': case 'line': case 'house': return domain === 'people' ? '–' : f[need];
         default: return '–';
     }
 }
@@ -202,11 +246,27 @@ function zeroPath(st: RuleBuilderState, counts: RuleCounts): string | null {
     return counts.zeroAt;
 }
 
-/** The loop a condition "Another list" makes (§11): "would make a loop: A → B → A", or null. */
+/** The loop a condition leading to a list (of any kind) makes (§11): "would make a loop: A → B → A", or null. */
 function rowCycle(st: RuleBuilderState | null, node: RuleNode): string | null {
-    if (!st?.listId || node.t !== 'cond' || node.c !== 'list' || !node.p.listId) return null;
-    const names = listCycle(DataManager.getPersonLists(), st.listId, node.p.listId);
+    const to = st?.listId && node.t === 'cond' ? ruleListRefs(node)[0] : undefined;
+    if (!to) return null;
+    const names = listCycle(DataManager.getAllLists(), st!.listId!, to);
     return names ? strings.lists.rules.cycle(names.join(' → ')) : null;
+}
+
+/** The words of the catalog: its headings, and the name and the line under it of a row. */
+function catalogWords(domain: RuleDomain): { heads: Partial<Record<string, string>>; name(x: RuleCatalogItem): string; sub(x: RuleCatalogItem): string | undefined } {
+    const t = strings.lists.rules;
+    type Words = Partial<Record<string, string>>;
+    if (domain === 'people') {
+        return { heads: t.catalog.head as Words, name: x => (t.cond as Words)[x.c] ?? x.c, sub: x => (t.catalog.sub as Words)[x.c] };
+    }
+    // A condition in several forms (the houses of a line, a list, a person): each by its form.
+    return {
+        heads: t.h.head as Words,
+        name: x => (x.v ? (t.h.people as Words)[x.v] : (t.h.cond as Words)[x.c]) ?? x.c,
+        sub: x => (x.v ? t.h.peopleSub as Words : t.h.sub as Words)[x.v ?? x.c],
+    };
 }
 
 function rowKey(path: string, name: string): string {
@@ -250,6 +310,8 @@ export const personListRuleMethods = uiModule({
     /** "+ Add condition" and (not in the last level) "+ Add group" of a group. */
     ruleAddHtml(groupPath: string): string {
         const t = strings.lists.rules;
+        // Nothing to add from: a tree without houses.
+        if (rb && !ruleCatalog(index(), rb.domain).length) return '';
         return `<div class="plr-add">`
             + `<button type="button" class="pl-link" data-rb="add" data-key="${esc(rowKey(groupPath, 'add'))}" aria-haspopup="menu" aria-expanded="false">+ ${esc(t.addCondition)}</button>`
             + (canAddGroup(groupPath) ? `<button type="button" class="pl-link" data-rb="add-group" data-key="${esc(rowKey(groupPath, 'addg'))}" aria-haspopup="menu" aria-expanded="false">+ ${esc(t.addGroup)}</button>` : '')
@@ -266,7 +328,7 @@ export const personListRuleMethods = uiModule({
         const need = node.t === 'cond' ? condNeed(node) : null;
         const busy = !need && rb ? ruleBuilderCountsBusy(rb) : false;
         const cycle = rowCycle(rb, node);
-        const countText = need ? fillText(need) : cycle ? '–' : busy ? '…' : n === null || n === undefined ? '–' : strings.lists.persons(n);
+        const countText = need ? fillText(need, rb?.domain ?? 'people') : cycle ? '–' : busy ? '…' : n === null || n === undefined ? '–' : ruleCountText(rb?.domain ?? 'people', n);
         const miss = need ? ' miss' : busy ? ' is-busy' : '';
         const zero = rb && zeroPath(rb, counts) === path ? `<span class="plr-zero">${esc(t.zeroHere)}</span>` : '';
         const name = node.t === 'cond' ? condName(node) : t.group;
@@ -374,6 +436,11 @@ export const personListRuleMethods = uiModule({
         el?.focus({ preventScroll: false });
     },
 
+    /** The research said more (or other) of the houses: an open rule that depends on it is counted again. */
+    ruleBuilderFactsChanged(): void {
+        if (rb && !countsFresh(rb)) this.ruleBuilderRefreshCounts();
+    },
+
     /** The counts in the rows without a new drawing (while a year is typed). */
     ruleBuilderRefreshCounts(): void {
         const st = rb;
@@ -388,7 +455,7 @@ export const personListRuleMethods = uiModule({
             if (!node) continue;
             const need = node.t === 'cond' ? condNeed(node) : null;
             const n = counts.nodes.get(path);
-            const text = need ? fillText(need) : rowCycle(st, node) ? '–' : busy ? '…' : n === null || n === undefined ? '–' : strings.lists.persons(n);
+            const text = need ? fillText(need, st.domain) : rowCycle(st, node) ? '–' : busy ? '…' : n === null || n === undefined ? '–' : ruleCountText(st.domain, n);
             for (const cell of row.querySelectorAll<HTMLElement>(':scope > .plr-k, :scope > .plr-m > .plr-k2')) {
                 cell.textContent = text;
                 cell.classList.toggle('miss', !!need);
@@ -413,6 +480,20 @@ export const personListRuleMethods = uiModule({
      */
     ruleRowHintRefresh(m: HTMLElement, node: RuleCond, path: string): void {
         const editor = ruleCondEditor(node.c);
+        if (editor?.hintHtml && editor.liveHint) {
+            const html = editor.hintHtml(node as never, this.ruleEditorCtx(path));
+            let box = m.querySelector<HTMLElement>(':scope > .plr-sx');
+            if (!html) box?.remove();
+            else if (!box || box.innerHTML !== html) {
+                if (!box) {
+                    box = document.createElement('div');
+                    box.className = 'plr-s plr-sx';
+                    m.append(box);
+                }
+                box.innerHTML = html;
+            }
+            return;
+        }
         if (!editor?.hint || editor.hintHtml) return;
         const text = editor.hint(node as never, this.ruleEditorCtx(path));
         let el = m.querySelector<HTMLElement>(':scope > .plr-s:not(.plr-cyc):not(.plr-sx)');
@@ -527,28 +608,31 @@ export const personListRuleMethods = uiModule({
         const st = rb;
         if (!st) return;
         const t = strings.lists.rules;
-        const items = ruleCatalog(index());
-        const heads = t.catalog.head as Partial<Record<string, string>>;
-        const subs = t.catalog.sub as Partial<Record<string, string>>;
+        const items = ruleCatalog(index(), st.domain);
+        const words = catalogWords(st.domain);
+        const idOf = (x: RuleCatalogItem): string => (x.v ? `${x.c}:${x.v}` : x.c);
         let last = '';
-        const rows: RuleMenuRow[] = items.map(({ c, group }) => {
+        const rows: RuleMenuRow[] = items.map((x) => {
             // Groups f and g (count, text) sit under the facts' heading.
-            const g = group === 'f' || group === 'g' ? 'e' : group;
-            const row: RuleMenuRow = { id: c, label: (t.cond as Partial<Record<string, string>>)[c] ?? c, ...(subs[c] ? { sub: subs[c] } : {}), ...(g !== last && heads[g] ? { head: heads[g] } : {}) };
+            const g = x.group === 'f' || x.group === 'g' ? 'e' : x.group;
+            const sub = words.sub(x);
+            const head = g !== last ? words.heads[g] : undefined;
+            const row: RuleMenuRow = { id: idOf(x), label: words.name(x), ...(sub ? { sub } : {}), ...(head ? { head } : {}) };
             last = g;
             return row;
         });
-        this.openRuleMenu(anchor, asGroup ? t.addGroup : t.addCondition, rows, (c) => {
+        this.openRuleMenu(anchor, asGroup ? t.addGroup : t.addCondition, rows, (id) => {
             const s = rb;
-            if (!s) return;
-            const cond = newRuleCond(c as RuleCond['c'], { index: index(), focusId: focusId() });
+            const item = items.find(x => idOf(x) === id);
+            if (!s || !item) return;
+            const cond = newRuleCond(item.c, { index: index(), focusId: focusId() }, item.v);
             if (!cond) return;
             const r: RuleEdit | null = asGroup ? addGroup(s.root, groupPath, cond) : addCondition(s.root, groupPath, cond);
             if (!r) return;
-            const editor = ruleCondEditor(cond.c);
-            this.ruleBuilderSet(r.root, { path: r.path, ctl: editor?.firstControl });
-            if (editor?.openOnAdd && editor.firstControl) {
-                const ctl = document.querySelector<HTMLElement>(`.pln-overlay [data-key="${CSS.escape(rowKey(r.path, `p-${editor.firstControl}`))}"]`);
+            const { firstControl, openOnAdd } = ruleCondStart(cond);
+            this.ruleBuilderSet(r.root, { path: r.path, ctl: firstControl });
+            if (openOnAdd && firstControl) {
+                const ctl = document.querySelector<HTMLElement>(`.pln-overlay [data-key="${CSS.escape(rowKey(r.path, `p-${firstControl}`))}"]`);
                 ctl?.click();
             }
         }, { wide: true, search: t.catalog.search, none: t.catalog.none, ...(onClose ? { onClose } : {}) });

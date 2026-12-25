@@ -371,6 +371,8 @@ export const plPart9: Pick<StringsType, 'lists'> = {
             missingRef: { person: 'Reguła odwołuje się do brakującej osoby', place: 'Reguła odwołuje się do brakującego miejsca', list: 'Reguła odwołuje się do brakującej listy', rod: 'Reguła odwołuje się do brakującego rodu', line: 'Reguła odwołuje się do brakującej linii badań', house: 'Reguła odwołuje się do brakującego domu' },
             missingNote: (ref: string, n: string) => `${ref}: ${n} – warunek liczy się jako pusty.`,
             matchN: { houses: (n: number) => `Pasuje: ${nPl(n, 'dom', 'domy', 'domów')}`, media: (n: number) => `Pasuje: ${nPl(n, 'materiał', 'materiały', 'materiałów')}` },
+            unknownNow: 'Liczba nie jest jeszcze znana',
+            unknownHint: 'ta informacja pochodzi z badań i nie została jeszcze wczytana',
             nobodyN: { houses: 'Żaden dom nie pasuje', media: 'Żaden materiał nie pasuje' },
             previousN: { houses: (n: number) => `dotąd ${nPl(n, 'dom', 'domy', 'domów')}`, media: (n: number) => `dotąd ${nPl(n, 'materiał', 'materiały', 'materiałów')}` },
             peopleMore: 'Liczba osób i okres ›',

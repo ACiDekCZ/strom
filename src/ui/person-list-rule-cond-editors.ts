@@ -320,9 +320,10 @@ registerRuleCondEditor('list', {
         const t = strings.lists.rules;
         const lists = DataManager.getPersonLists();
         const self = ctx.listId;
+        const all = DataManager.getAllLists();
         // A list leading back to this one is disabled with the loop's path (§11); the list's people as the value.
         const rows: RulePickRow[] = lists.filter(l => l.id !== self).map(l => {
-            const cycle = self ? listCycle(lists, self, l.id) : null;
+            const cycle = self ? listCycle(all, self, l.id) : null;
             const value = String(listPersonIds(ctx.index, l).length);
             return cycle
                 ? { id: l.id, label: l.name, value, checked: l.id === cond.p.listId, disabled: true, why: t.cycle(cycle.join(' → ')), sub: t.cycle(cycle.join(' → ')) }

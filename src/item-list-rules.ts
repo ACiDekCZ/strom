@@ -102,7 +102,7 @@ export function houseListOf(data: StromData, id: string): ItemList | undefined {
 }
 
 /** The condition on people that says whose houses `hPeople` takes (a person: null). */
-function peopleCond(p: PeopleOf): RuleCond | null {
+export function peopleCond(p: PeopleOf): RuleCond | null {
     switch (p.by) {
         case 'rod': return { t: 'cond', c: 'rod', p: { rodIds: p.rodIds, rodName: p.rodName } };
         case 'line': return { t: 'cond', c: 'line', p: { directionId: p.directionId, lineName: p.lineName } };

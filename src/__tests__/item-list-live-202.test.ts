@@ -79,6 +79,7 @@ function research(features = ['house', 'house.storyState']) {
     const nothing = (): void => {};
     const ui = {
         ...houseStateMethods, on: true,
+        ruleBuilderFactsChanged: nothing,
         houseResearchBridge() { return this.on ? { researchId: 'rs-1', base, features } : null; },
         moveOldHouseKeys: nothing, queueAutoPortraits: nothing, refreshHousesWindow: nothing, refreshHousePage: nothing,
         refreshPlaceTownHouseStates: nothing, refreshPlaceHousesRows: nothing, refreshMapHouses: nothing, tableHousesChanged: nothing,

@@ -329,6 +329,7 @@ export const houseStateMethods = uiModule({
 
     /** The lists whose rules read those facts are worked out and drawn again when the facts are others than last time; nothing is stored. */
     houseListFactsChanged(): void {
+        this.ruleBuilderFactsChanged();
         const data = DataManager.getData();
         if (!DataManager.getItemLists('houses').some(listIsAuto)) return;
         const key = houseFactsOf(data)?.key ?? '';

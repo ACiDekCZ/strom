@@ -44,11 +44,12 @@ import { listIsAuto, rulePersonIds } from '../person-lists.js';
 import { customLabel, customPersonIds, customToRule, makeListTemplate, ruleNeeds, ruleToCustom } from '../person-list-rules.js';
 import { cloneRuleNode, editedConditions, emptyRuleRoot, firstIncomplete, nodeAt } from '../person-list-rule-edit.js';
 import { templateRoot, templatesFor, type BuiltinListTemplate } from '../person-list-templates.js';
-import { ruleCatalog, ruleCondEditor } from './person-list-rule-editors.js';
+import { ruleCondEditor, ruleCondsOffered } from './person-list-rule-editors.js';
+import { itemListRefusal } from './item-list-add.js';
 import { ruleResearchTree } from './person-list-rule-cond-editors.js';
 import { SettingsManager } from '../settings.js';
 import {
-    newRuleBuilder, ruleBuilderBlock, ruleBuilderCounts, ruleBuilderCountsBusy, type RuleBuilderState, type RuleMenuRow,
+    newRuleBuilder, ruleBuilderBlock, ruleBuilderCounts, ruleBuilderCountsBusy, ruleBuilderKnown, type RuleBuilderState, type RuleMenuRow,
 } from './person-list-rule-ui.js';
 import { MQ_PHONE_BAR } from '../breakpoints.js';
 import type { ViewMode } from '../types.js';
@@ -88,7 +89,9 @@ export type NewListSource = 'new' | 'table' | 'unions' | 'search' | 'rod' | 'lin
  *  - `source`: new (default) or the view saved as a list.
  *  - `pinOut`: the pinned rows outside the filter (names), said in amber (§6b).
  *  - `listId`: Edit rule… of this list (the choice without name and Empty).
- *  - `custom`: open the builder with this custom rule (new or edit).
+ *  - `custom`: open the builder with this custom rule (new or edit). With `kind` 'houses' it is a rule of a list
+ *    of houses (spec 202; an empty group starts an empty builder), kept up to date unless `dynamic` says no.
+ *    `listId` of a list of houses edits its rule.
  *  - `kind`: the kind chosen at the start (spec 191 §5; default people).
  *  - `openLists`: open Lists of people on the new list afterwards (default true).
  *  - `onSaved`: called with the list made or changed.
@@ -328,7 +331,7 @@ function ruleOffered(root: RuleGroup, offered: ReadonlySet<string>): boolean {
 
 /** The templates the menu offers in this tree: the device's own, then the built-in ones (§7). */
 function offeredTemplates(): { own: ListTemplate[]; builtin: BuiltinListTemplate[] } {
-    const offered = new Set<string>(ruleCatalog(DataManager.getLineageIndex()).map(x => x.c));
+    const offered: ReadonlySet<string> = ruleCondsOffered(DataManager.getLineageIndex());
     return {
         own: SettingsManager.getListTemplates().filter(t => ruleOffered(t.root, offered)),
         builtin: templatesFor(ruleResearchTree()).filter(t => {
@@ -365,9 +368,13 @@ export const personListNewMethods = uiModule({
     showNewPersonList(opts: NewPersonListOptions = {}): void {
         if (DataManager.listsReadOnly()) return;
         this.closeNewPersonList(false);
-        const editList = opts.listId ? DataManager.getPersonList(opts.listId) ?? null : null;
+        const editItems = opts.listId ? DataManager.getItemList(opts.listId) : undefined;
+        // A list of files has no rule to edit.
+        if (editItems?.kind === 'media') return;
+        const editList: PersonList | null = opts.listId ? editItems ?? DataManager.getPersonList(opts.listId) ?? null : null;
         const source: NewListSource = opts.source ?? 'new';
         const mode: NewListState['mode'] = editList ? 'edit' : source === 'new' ? 'new' : 'save';
+        const kind: NewKind = editItems?.kind ?? (mode === 'new' && opts.kind ? opts.kind : 'people');
         const rule = editList?.rule ?? opts.rule ?? null;
         // One given person ("New list with this person…") is also the person of ancestors / descendants.
         const one = opts.personIds?.length === 1 ? opts.personIds[0] : null;
@@ -376,12 +383,12 @@ export const personListNewMethods = uiModule({
         const lines = offeredResearchLines(null);
         const active = document.activeElement;
         const st: NewListState = {
-            kind: mode === 'new' && opts.kind ? opts.kind : 'people', kinds: mode === 'new' && !opts.personIds && !opts.rule && !opts.custom, parked: null,
+            kind, kinds: mode === 'new' && !opts.personIds && !opts.rule && !opts.custom, parked: null,
             mode, source, overlayId: mode === 'save' ? SAVE_ID : NEW_ID,
             listId: editList?.id ?? null,
             opt: 'empty', rodId: firstRod, personId: personOf(focus) ? focus : null, gens: 0,
             lineId: lines[0]?.id ?? null, days: 30, customDays: false,
-            dynamic: editList ? listIsAuto(editList) : opts.dynamic ?? (mode === 'save' && (source === 'rod' || source === 'line' || source === 'selection')),
+            dynamic: editList ? listIsAuto(editList) : opts.dynamic ?? (kind === 'houses' || (mode === 'save' && (source === 'rod' || source === 'line' || source === 'selection'))),
             name: opts.name ?? '', nameTouched: opts.name !== undefined,
             given: opts.personIds ? [...opts.personIds] : null,
             saveRule: mode === 'save' ? opts.rule ?? null : null,
@@ -418,10 +425,10 @@ export const personListNewMethods = uiModule({
         const addCond = mode === 'edit' && opts.startWith === 'addCondition' && !!editList && (!!editList.custom || !!editList.rule);
         const fromRule: RuleGroup | null = addCond && !editList!.custom && editList!.rule
             ? { t: 'group', op: 'all', items: [ruleToCustom(editList!.rule, DataManager.getLineageIndex())] } : null;
-        const custom = mode === 'save' ? null : editList?.custom?.root ?? fromRule ?? opts.custom ?? null;
-        if (custom) {
+        const custom = mode === 'save' ? null : editList?.custom?.root ?? fromRule ?? opts.custom ?? (editItems ? emptyRuleRoot() : null);
+        if (custom && kind !== 'media') {
             st.opt = 'custom';
-            st.rb = newRuleBuilder(cloneRuleNode(custom), st.listId, editList?.custom || fromRule ? cloneRuleNode(custom) : null);
+            st.rb = newRuleBuilder(cloneRuleNode(custom), st.listId, editList?.custom || fromRule ? cloneRuleNode(custom) : null, kind);
         }
         if (mode === 'edit' && st.opt === 'empty') st.opt = 'ancestors';
         if (!canKeep(st)) st.dynamic = false;
@@ -548,11 +555,11 @@ export const personListNewMethods = uiModule({
                 + `<input type="text" id="pln-name" class="pln-name" data-key="name" maxlength="120" autocomplete="off" spellcheck="false" value="${esc(st.name)}"${st.opt === 'agent' ? ` placeholder="${esc(t.agent.namePh)}"` : ''} aria-describedby="pln-name-err">`
                 + `<p class="pln-err" id="pln-name-err" hidden></p></div>`;
         }
-        if (st.kind !== 'people') body += `<p class="pln-kind-hint">${esc(t.items.empty[st.kind])}</p>`;
+        if (st.kind !== 'people') body += st.opt === 'custom' ? this.newPersonListRuleHtml() : `<p class="pln-kind-hint">${esc(t.items.empty[st.kind])}</p>`;
         else if (st.mode === 'save') body += this.newPersonListSaveHtml();
         else body += this.newPersonListOptionsHtml();
         // A list from the agent (spec 190 §2) has no "Keep up to date": the agent keeps a fixed list.
-        if ((canKeep(st) || st.mode !== 'save') && st.opt !== 'agent' && st.kind === 'people') body += this.newPersonListKeepHtml();
+        if ((canKeep(st) || st.mode !== 'save') && st.opt !== 'agent' && (st.kind === 'people' || st.opt === 'custom')) body += this.newPersonListKeepHtml();
 
         const primary = st.mode === 'new' ? t.create : strings.buttons.save;
         const rule = st.opt === 'custom' && st.mode !== 'save';
@@ -582,6 +589,8 @@ export const personListNewMethods = uiModule({
      * hidden while nobody matches, on a phone in ⋯ instead).
      */
     newPersonListFootExtraHtml(): string {
+        // Houses have nothing to show in the tree.
+        if (state?.kind !== 'people') return '';
         return `<button type="button" class="secondary pln-show" data-act="show-tree" data-key="show-tree" hidden>${esc(strings.lists.rules.showInTree)}</button>`;
     },
 
@@ -803,7 +812,8 @@ export const personListNewMethods = uiModule({
      */
     newPersonListMoreRows(): RuleMenuRow[] {
         const st = state;
-        if (!st?.rb) return [];
+        // The templates and "Show in the tree" are of people.
+        if (!st?.rb || st.kind !== 'people') return [];
         const t = strings.lists.templates;
         const rows: RuleMenuRow[] = [];
         if (phoneBar()) {
@@ -874,10 +884,12 @@ export const personListNewMethods = uiModule({
     newPersonListRuleHtml(): string {
         const st = state!;
         const t = strings.lists;
-        return `<div class="pln-by"><span class="pln-legend pln-by-k" id="pln-based">${esc(t.new.basedOn)}:</span>`
+        // A list of houses has only the conditions: no other ways to start, no templates.
+        const by = st.kind !== 'people' ? '' : `<span class="pln-legend pln-by-k" id="pln-based">${esc(t.new.basedOn)}:</span>`
             + `<button type="button" class="pln-ctl pln-bybtn" data-act="by" data-key="by" aria-haspopup="menu" aria-expanded="false">`
-            + `<span class="pln-ctl-t">${esc(t.new.customRule)}</span><span class="pln-caret" aria-hidden="true">▾</span></button>`
-            + `<span class="pln-by-gap"></span>${st.mode === 'new' ? this.newPersonListTemplateHtml() : ''}`
+            + `<span class="pln-ctl-t">${esc(t.new.customRule)}</span><span class="pln-caret" aria-hidden="true">▾</span></button>`;
+        return `<div class="pln-by">${by}`
+            + `<span class="pln-by-gap"></span>${st.mode === 'new' && st.kind === 'people' ? this.newPersonListTemplateHtml() : ''}`
             + `<button type="button" class="pln-more" data-act="more" data-key="more" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(t.rules.more)}"><span aria-hidden="true">⋯</span></button>`
             + `</div>`
             + this.newPersonListFromHtml()
@@ -982,7 +994,7 @@ export const personListNewMethods = uiModule({
         const t = strings.lists;
         const filter = st.source === 'table' || st.source === 'unions';
         const label = filter ? t.save.keepFilter : t.keep;
-        const sub = filter ? (st.dynamic ? t.save.keepFilterOn : t.save.keepFilterOff) : (st.dynamic ? t.keepOn : t.keepOff);
+        const sub = filter ? (st.dynamic ? t.save.keepFilterOn : t.save.keepFilterOff) : st.kind !== 'people' ? (st.dynamic ? t.items.keepOn : t.items.keepOff)[st.kind] : (st.dynamic ? t.keepOn : t.keepOff);
         const off = !canKeep(st);
         return `<div class="pln-keep${off ? ' is-off' : ''}"><button type="button" class="pln-switch" role="switch" data-act="keep" data-key="keep"`
             + ` aria-checked="${st.dynamic}" aria-labelledby="pln-keep-t" aria-describedby="pln-keep-s"${off ? ' aria-disabled="true"' : ''}>`
@@ -1038,11 +1050,15 @@ export const personListNewMethods = uiModule({
             const r = strings.lists.rules;
             const n = block === null ? ruleBuilderCounts(st.rb).total : null;
             const busy = block === null && ruleBuilderCountsBusy(st.rb);
+            const say = st.kind === 'people' ? { match: r.match, nobody: r.nobody, previous: r.previous }
+                : { match: r.matchN[st.kind], nobody: r.nobodyN[st.kind], previous: r.previousN[st.kind] };
+            // Not read from the research yet: neither a count nor "No house matches".
+            const known = ruleBuilderKnown(st.rb);
             total.classList.toggle('is-block', block !== null);
             total.classList.toggle('is-busy', busy);
             // A slow count: "Counting…" and, quietly, the total so far (§6); no spinner.
-            if (busy) total.innerHTML = `<span>${esc(r.computing)}</span> <span class="pln-prev">${esc(r.previous(n ?? 0))}</span>`;
-            else total.textContent = block ?? (n ? r.match(n) : r.nobody);
+            if (busy && known) total.innerHTML = `<span>${esc(r.computing)}</span> <span class="pln-prev">${esc(say.previous(n ?? 0))}</span>`;
+            else total.textContent = block ?? (!known ? r.unknownNow : n ? say.match(n) : say.nobody);
             const show = modal.querySelector<HTMLElement>('[data-act="show-tree"]');
             if (show) show.hidden = !n;
         }
@@ -1203,9 +1219,9 @@ export const personListNewMethods = uiModule({
         if (!st) return;
         if (opt === 'custom' && !st.rb) {
             // The builder starts from the tile's rule when it is complete (the same people), else empty.
-            const rule = st.opt !== 'custom' ? ruleOf(st, st.opt) : null;
+            const rule = st.opt !== 'custom' && st.kind === 'people' ? ruleOf(st, st.opt) : null;
             const root: RuleGroup = rule ? { t: 'group', op: 'all', items: [ruleToCustom(rule, DataManager.getLineageIndex())] } : emptyRuleRoot();
-            st.rb = newRuleBuilder(root, st.listId);
+            st.rb = newRuleBuilder(root, st.listId, null, st.kind);
             st.rb.focus = rule ? { path: '0' } : { add: '' };
         }
         if (opt === 'custom' && st.rb) this.newPersonListAttachRule(st.rb);
@@ -1363,17 +1379,47 @@ export const personListNewMethods = uiModule({
         });
     },
 
+    /** Create (or Save) of a list of houses or files: empty, or by its rule; a refusal is said over the dialog, which stays. */
+    saveNewItemList(): void {
+        const st = state;
+        if (!st || st.kind === 'people') return;
+        const root = customRoot(st);
+        if (root && ruleBuilderBlock(st.rb!) !== null) return;
+        const custom = root ? { v: 1 as const, root: cloneRuleNode(root), auto: st.dynamic } : null;
+        const before = st.listId ? DataManager.getItemList(st.listId) ?? null : null;
+        let list: PersonList;
+        if (st.mode === 'edit') {
+            if (!before || !custom) return;
+            list = before;
+            if (JSON.stringify(before.custom?.root ?? null) !== JSON.stringify(custom.root) || listIsAuto(before) !== st.dynamic) {
+                const result = DataManager.setItemListCustomRule(before.id, custom);
+                if (!result.ok) { this.sayNewItemListRefused(itemListRefusal(before, result)); return; }
+                list = result.list;
+            }
+        } else {
+            const name = DataManager.suggestPersonListName(st.name.trim());
+            if (!name) return;
+            const result = DataManager.createItemList({ kind: st.kind, name, ...(custom ? { custom } : {}) });
+            if (!result.ok) { this.sayNewItemListRefused(itemListRefusal(null, result)); return; }
+            list = result.list;
+        }
+        const { openLists, onSaved, mode } = st;
+        this.closeNewPersonList(false);
+        if (openLists) this.showPersonLists({ listId: list.id });
+        onSaved?.(list);
+        if (mode === 'edit' && !openLists) st.opener?.focus({ preventScroll: true });
+    },
+
+    sayNewItemListRefused(text: string): void {
+        if (text) this.showToast(text, undefined, { kind: 'over-dialog', clearOf: '.pln-foot' });
+    },
+
     /** Create (or Save): the list made with the suggested name when the typed one is taken. */
     saveNewPersonList(): void {
         const st = state;
         if (!st || DataManager.listsReadOnly()) return;
         if (st.kind !== 'people') {
-            const name = DataManager.suggestPersonListName(st.name.trim());
-            if (!name) return;
-            const result = DataManager.createItemList({ kind: st.kind, name });
-            if (!result.ok) return;
-            this.closeNewPersonList(false);
-            this.showPersonLists({ listId: result.list.id });
+            this.saveNewItemList();
             return;
         }
         // A list from the agent (spec 190 §2, §4): the task goes to the research; the dialog closes with its answer.
