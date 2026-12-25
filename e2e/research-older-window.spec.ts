@@ -185,7 +185,8 @@ for (const width of [1440, 1024, 390]) {
             const r = row(page, 'X0021');
             if (!await r.isVisible()) await page.locator('#research-overview .research-overview__waiting-group').first().click();
             await expect(r).toBeVisible();
-            await r.scrollIntoViewIfNeeded();
+            // The overview may redraw the row while it is being scrolled to.
+            await expect(() => r.scrollIntoViewIfNeeded({ timeout: 1000 })).toPass();
             expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
             if (process.env.SNIMKY_DIR) await page.screenshot({ path: `${process.env.SNIMKY_DIR}/starsi-okno-radek-de-${width}-${scheme}.png` });
             await page.evaluate(() => window.Strom.UI.closeResearchOverview());

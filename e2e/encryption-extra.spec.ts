@@ -43,14 +43,13 @@ function snapshotPayloads(page: Page): Promise<Array<{ kind: string; text: strin
             const all = req.result.transaction('snapshots', 'readonly').objectStore('snapshots').getAll();
             all.onsuccess = async () => {
                 const out: Array<{ kind: string; text: string }> = [];
-                for (const rec of all.result as Array<{ meta?: unknown; gzip?: string; encrypted?: unknown }>) {
+                for (const rec of all.result as Array<{ meta?: unknown; packed?: { gz?: 1; iv?: string; data: ArrayBuffer } }>) {
                     if (!rec.meta) continue;
-                    if (typeof rec.gzip === 'string') {
-                        const bytes = Uint8Array.from(atob(rec.gzip), c => c.charCodeAt(0));
-                        const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+                    if (rec.packed?.gz && rec.packed.iv === undefined) {
+                        const stream = new Blob([rec.packed.data]).stream().pipeThrough(new DecompressionStream('gzip'));
                         out.push({ kind: 'gzip', text: await new Response(stream).text() });
                     } else {
-                        out.push({ kind: rec.encrypted ? 'encrypted' : 'other', text: '' });
+                        out.push({ kind: rec.packed?.iv !== undefined ? 'encrypted' : 'other', text: '' });
                     }
                 }
                 resolve(out);

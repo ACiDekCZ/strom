@@ -2178,7 +2178,7 @@ const backupReasons = (page: Page) => page.evaluate(() => new Promise<string[]>(
 }));
 
 test.describe('data protection around the research', () => {
-    test('a backup before the first send and before every load, whatever the backup setting; "Restore the state before loading" brings the tree back', async ({ page }) => {
+    test('a backup before the first send, serving also the load of a tree unchanged since, whatever the backup setting; "Restore the state before loading" brings the tree back', async ({ page }) => {
         const bridge = await autoTree(page);
         writesAtOnce(bridge);
         await page.evaluate(() => window.Strom.TreeManager.setAutoBackups(window.Strom.TreeManager.getActiveTreeId()!, false));
@@ -2196,7 +2196,8 @@ test.describe('data protection around the research', () => {
         await page.evaluate(() => { void window.Strom.UI.researchLoadNewer(); });
         await acceptLoad(page);
         await expect.poll(() => page.evaluate(() => window.Strom.TreeManager.getActiveTreeMetadata()?.research?.head)).toBe('fe11fe11fe11');
-        expect((await backupReasons(page))[0]).toBe('pre-research-load');
+        // Nothing edited since the backup before the first send: that one serves, no other is written (B093).
+        expect(await backupReasons(page)).toEqual(['pre-first-send']);
         const toast = page.locator('.toast', { hasText: 'Research version loaded.' });
         await expect(toast.getByRole('button', { name: 'Restore the state before loading' })).toBeVisible();
         // Still offered in Research while nothing was edited: the first hour as the block.
