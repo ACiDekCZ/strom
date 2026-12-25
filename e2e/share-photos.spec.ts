@@ -117,7 +117,14 @@ test('179 K4.1: photos smaller by default, the size line and the 25 MB warning, 
     // No photos (through the warning): less than smaller, the warning gone.
     await warn.getByRole('button', { name: 'No photos' }).click();
     await expect(seg.getByRole('button', { name: 'No photos' })).toHaveAttribute('aria-pressed', 'true');
-    await expect.poll(() => totalMb(share)).toBeLessThan(small);
+    // The line says whole MB from 10 MB on: a photo of a few hundred kB may not show there, the count behind it is asked.
+    await expect.poll(() => totalMb(share)).toBeLessThanOrEqual(small);
+    await expect(row.locator('[data-sh-size]')).not.toContainText('1 photo');
+    const counted = await page.evaluate(async () => {
+        const of = async (photos: 'small' | 'none') => (await window.Strom.UI.estimateShareSize('whole', photos)).total;
+        return { small: await of('small'), none: await of('none') };
+    });
+    expect(counted.small - counted.none).toBeGreaterThan(20 * 1024);
     await expect(warn).toBeHidden();
 
     // The choice is remembered; the smaller file is smaller than the full one by most of the photo.
