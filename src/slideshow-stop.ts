@@ -6,6 +6,10 @@
  * possible is left out without a question mark. A new field of the tree is
  * not shown until somebody adds it here.
  *
+ * With the living left out a text somebody wrote (a story, a title, a house's
+ * name, a place) names them as every protected output does (`say`,
+ * living-texts.ts); the tree itself is never changed.
+ *
  * Pure: reads the tree, draws nothing. The sentence made of a person's facts
  * is slideshow-sentence.ts, the times slideshow-tempo.ts.
  */
@@ -24,6 +28,7 @@ import { parseGedcomDate } from './gedcom-date-read.js';
 import { collectHouses, houseLabel, houseTitle, type TreeHouse } from './houses.js';
 import { findRelationship } from './kinship.js';
 import { geoOfKey } from './live-follow-map.js';
+import { livingTextScrub } from './living-texts.js';
 import { marriagesInOrder } from './marriage-order.js';
 import { materialDate } from './materials.js';
 import { treeMedia } from './media.js';
@@ -76,6 +81,8 @@ export interface StopContext {
     pictures(): ReadonlyMap<PersonId, readonly Attachment[]>;
     /** The sources whose entry names, as far as the tree knows, a living person. */
     livingSources(): ReadonlySet<string>;
+    /** A text with the living named as an output that leaves them out names them (say() asks only then). */
+    withoutLiving(text: string): string;
 }
 
 export function stopContext(data: StromData, opts: {
@@ -86,13 +93,32 @@ export function stopContext(data: StromData, opts: {
     let refs: Set<string> | undefined;
     let pictures: Map<PersonId, Attachment[]> | undefined;
     let livingSources: Set<string> | undefined;
+    let scrub: ((text: string) => string) | undefined;
+    const said = new Map<string, string>();
     return {
         data, lang: opts.lang, details: new Set(opts.details), living: opts.living, livingIds: opts.livingIds, homeId: opts.homeId, files: opts.files,
         houses: () => houses ??= collectHouses(data),
         unsureRefs: () => refs ??= unsureFactRefs(data),
         pictures: () => pictures ??= picturesByPerson(data),
         livingSources: () => livingSources ??= sourcesNamingLiving(data, opts.livingIds),
+        withoutLiving: text => {
+            let out = said.get(text);
+            if (out === undefined) said.set(text, out = (scrub ??= livingScrub(data, opts.livingIds, opts.lang))(text));
+            return out;
+        },
     };
+}
+
+/** The rules of the protected outputs (living-texts.ts) over the tree without the living. */
+function livingScrub(data: StromData, livingIds: ReadonlySet<PersonId>, lang: Language): (text: string) => string {
+    if (!livingIds.size) return text => text;
+    const persons = Object.fromEntries(Object.entries(data.persons).filter(([id]) => !livingIds.has(id as PersonId))) as StromData['persons'];
+    return livingTextScrub({ ...data, persons }, data, getStringsForLang(lang).giftTree.trace.omitted)?.free ?? (text => text);
+}
+
+/** A text of the tree as the show may say it: with the living left out it names none of them. */
+export function say(ctx: StopContext, text: string): string {
+    return text && ctx.living === 'omit' ? ctx.withoutLiving(text) : text;
 }
 
 /** The same show with other details (the shared work is kept). */
@@ -177,15 +203,18 @@ export function clipWords(text: string, max: number): string {
     return `${(end > max / 2 ? head.slice(0, end) : head).join('').trimEnd()}…`;
 }
 
-/** The first paragraph of a story in plain text, at most two sentences; '' when it carries working marks (then none of it is told). */
-export function storyLine(text: string | undefined): string {
+/**
+ * The first paragraph of a story in plain text, at most two sentences; '' when it carries working marks (then none
+ * of it is told). `told` = the names it may say, before it is cut, so no name is met in half.
+ */
+export function storyLine(text: string | undefined, told: (text: string) => string = t => t): string {
     const paragraphs = (text ?? '').replace(/\r\n?/g, '\n').split(/\n\s*\n/)
         .map(p => p.split('\n').map(l => l.trim()).filter(l => l && !/^#{1,6}\s/.test(l)))
         .filter(lines => lines.length && !lines.every(l => /^[-*]\s/.test(l)));
     if (!paragraphs.length) return '';
     const plain = paragraphs[0].join(' ').replace(/\*+/g, '').replace(/\s+/g, ' ').trim();
     if (WORK_TEXT.test(plain)) return '';
-    return clipWords(firstSentences(plain, STORY_SENTENCES), STORY_MAX);
+    return clipWords(firstSentences(told(plain), STORY_SENTENCES), STORY_MAX);
 }
 
 // ==================== PERSON ====================
@@ -261,9 +290,9 @@ function relationshipKicker(ctx: StopContext, id: PersonId): string {
     return capFirst(r.term[ctx.lang], ctx.lang);
 }
 
-function factOf(date: string | undefined, place: string | undefined, lang: Language): StopFact | undefined {
-    const year = readableYear(date, lang);
-    const where = plainLine(place);
+function factOf(ctx: StopContext, date: string | undefined, place: string | undefined): StopFact | undefined {
+    const year = readableYear(date, ctx.lang);
+    const where = say(ctx, plainLine(place));
     return year || where ? { ...(year ? { year } : {}), ...(where ? { place: where } : {}) } : undefined;
 }
 
@@ -325,7 +354,7 @@ function morePhotos(ctx: StopContext, p: Person): PersonExtra | undefined {
         .filter(f => f.id !== own && !peopleOfFile(ctx.data, f).some(id => id !== p.id && isLivingHidden(ctx, id)))
         .slice(0, 2)
         .map(f => {
-            const title = fileTitle(f);
+            const title = say(ctx, fileTitle(f));
             const year = readableYear(fileFlexDate(f), ctx.lang);
             return { id: f.id, src: f.dataUrl, ...(title ? { title } : {}), ...(year ? { year } : {}) };
         });
@@ -335,7 +364,7 @@ function morePhotos(ctx: StopContext, p: Person): PersonExtra | undefined {
 function birthMap(ctx: StopContext, told: Person): PersonExtra | undefined {
     const place = plainLine(told.birthPlace);
     const geo = place ? geoOfKey(ctx.data, placeKey(place)) : null;
-    return geo ? { kind: 'birthMap', town: townOfPlace(place)?.town || place.split(',')[0].trim(), lat: geo.lat, lon: geo.lon } : undefined;
+    return geo ? { kind: 'birthMap', town: say(ctx, townOfPlace(place)?.town || place.split(',')[0].trim()), lat: geo.lat, lon: geo.lon } : undefined;
 }
 
 /** A house with only the facts the show may tell. */
@@ -349,12 +378,12 @@ function houseNumber(text: string, lang: Language): string {
     return lang === 'cs' && /^\d/.test(text.trim()) ? `čp.\u00a0${text.trim()}` : houseLabel(text);
 }
 
-function housePicture(data: StromData, id: HouseId): StopPicture | undefined {
-    const own = data.houses?.[id];
+function housePicture(ctx: StopContext, id: HouseId): StopPicture | undefined {
+    const own = ctx.data.houses?.[id];
     const src = own?.photo || own?.portrait;
     if (!own || !src) return undefined;
     const from = own.portraitSource;
-    const credit = [plainLine(from?.credit), plainLine(from?.license)].filter(Boolean).join(' · ');
+    const credit = say(ctx, [plainLine(from?.credit), plainLine(from?.license)].filter(Boolean).join(' · '));
     return { src, ...(own.photo ? {} : { w: PORTRAIT_SIDE, h: PORTRAIT_SIDE }), ...(credit ? { credit } : {}) };
 }
 
@@ -370,10 +399,11 @@ function lastHouse(ctx: StopContext, id: PersonId): PersonExtra | undefined {
     }
     if (!best) return undefined;
     const { house } = best;
-    const picture = housePicture(ctx.data, house.id);
+    const picture = housePicture(ctx, house.id);
+    const name = say(ctx, plainLine(house.name));
     return {
-        kind: 'house', id: house.id, number: houseNumber(house.text, ctx.lang), town: house.ref.town,
-        ...(plainLine(house.name) ? { houseName: plainLine(house.name) } : {}), ...(picture ? { picture } : {}),
+        kind: 'house', id: house.id, number: say(ctx, houseNumber(house.text, ctx.lang)), town: say(ctx, house.ref.town),
+        ...(name ? { houseName: name } : {}), ...(picture ? { picture } : {}),
     };
 }
 
@@ -486,15 +516,15 @@ export function personStop(ctx: StopContext, item: Pick<SlideshowItem, 'id' | 'g
     if (nameOnly) return stop;
     const told = toldPerson(p);
     if (details.has('yearsPlaces')) {
-        const birth = factOf(told.birthDate, told.birthPlace, lang);
-        const death = factOf(told.deathDate, told.deathPlace, lang);
+        const birth = factOf(ctx, told.birthDate, told.birthPlace);
+        const death = factOf(ctx, told.deathDate, told.deathPlace);
         if (birth) stop.birth = birth;
         if (death) stop.death = death;
         const age = living ? undefined : ageOf(told);
         if (age) stop.ageAtDeath = age;
     }
     if (details.has('occupation')) {
-        const job = plainLine(cardOccupation(told) ?? undefined).replace(/[.\s]+$/, '');
+        const job = say(ctx, plainLine(cardOccupation(told) ?? undefined).replace(/[.\s]+$/, ''));
         if (job) stop.occupation = capFirst(job, lang);
     }
     if (details.has('partnerChildren')) {
@@ -504,7 +534,7 @@ export function personStop(ctx: StopContext, item: Pick<SlideshowItem, 'id' | 'g
         if (children.length) stop.children = children.length;
     }
     if (details.has('story')) {
-        const story = storyLine(p.story?.text);
+        const story = storyLine(p.story?.text, text => say(ctx, text));
         if (story) stop.story = story;
     }
     const extra = (details.has('morePhotos') ? morePhotos(ctx, p) : undefined)
@@ -544,12 +574,12 @@ export function houseStop(ctx: StopContext, house: TreeHouse, research?: HouseRe
     const own = data.houses?.[house.id];
     const facts = toldFacts(ctx, house).filter(f => !isLivingHidden(ctx, f.personId) && data.persons[f.personId]);
     const stop: HouseStop = {
-        kind: 'house', id: house.id, number: houseNumber(house.text, lang), town: house.ref.town, olderNumbers: [], families: [], moreFamilies: 0,
+        kind: 'house', id: house.id, number: say(ctx, houseNumber(house.text, lang)), town: say(ctx, house.ref.town), olderNumbers: [], families: [], moreFamilies: 0,
     };
-    const name = plainLine(house.name);
+    const name = say(ctx, plainLine(house.name));
     if (name) stop.houseName = name;
     if (details.has('oldNumbers')) {
-        const others = house.numbers.filter(n => compareHouses(n.house, house.text) !== 0).map(n => n.house);
+        const others = house.numbers.filter(n => compareHouses(n.house, house.text) !== 0).map(n => say(ctx, n.house));
         stop.olderNumbers = [...new Set(others)];
     }
     const found = research?.location;
@@ -557,7 +587,7 @@ export function houseStop(ctx: StopContext, house: TreeHouse, research?: HouseRe
     if (own?.location && !own.hideLocation) stop.location = { lat: own.location.lat, lng: own.location.lng, exact: true };
     else if (!own?.hideLocation && found && houseLocationOk(found)) stop.location = { lat: found.lat, lng: found.lon, exact: true };
     else if (town) stop.location = { lat: town.lat, lng: town.lon, exact: false };
-    const picture = housePicture(data, house.id);
+    const picture = housePicture(ctx, house.id);
     if (picture) stop.picture = picture;
     if (details.has('whoLived')) {
         const families = familiesOf(data, facts);
@@ -572,7 +602,7 @@ export function houseStop(ctx: StopContext, house: TreeHouse, research?: HouseRe
     }
     if (details.has('houseStory')) {
         const story = research?.story;
-        const text = story && story.status !== null ? storyLine(story.text) : '';
+        const text = story && story.status !== null ? storyLine(story.text, t => say(ctx, t)) : '';
         if (text) stop.story = text;
     }
     return stop;
@@ -640,7 +670,7 @@ export function photoStop(ctx: StopContext, id: string): PhotoStop | null {
     if (!file) return null;
     const flex = fileFlexDate(file);
     const stop: PhotoStop = { kind: 'photo', id, src: file.dataUrl, faces: [], people: [] };
-    const title = fileTitle(file);
+    const title = say(ctx, fileTitle(file));
     if (title) stop.title = title;
     if (details.has('date') && flex) stop.date = materialDate(flex);
     const year = yearOf(flex);
@@ -682,7 +712,7 @@ export function photoStop(ctx: StopContext, id: string): PhotoStop | null {
     if (details.has('house')) {
         const at = (file.regions ?? []).find(r => r.kind === 'house' && r.state === 'confirmed' && r.houseId)?.houseId;
         const house = at ? ctx.houses().find(h => h.id === at) : undefined;
-        if (house) stop.house = [houseTitle(house), plainLine(house.name)].filter(Boolean).join(' · ');
+        if (house) stop.house = say(ctx, [houseTitle(house), plainLine(house.name)].filter(Boolean).join(' · '));
     }
     return stop;
 }

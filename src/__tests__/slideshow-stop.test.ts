@@ -360,6 +360,61 @@ describe('what the dialog offers (K6.6)', () => {
     });
 });
 
+describe('the living left out are named in no text (1225 N1)', () => {
+    const HOUSE = 'mrholin|16';
+    /** Every text somebody wrote names Radhost, who lives; Hostivít, his father, is dead. */
+    const named = (living: SlideshowLiving, text = 'Na dvoře stojí Radhost Kroppwendt a Hostivít Kroppwendt.') => {
+        const data = family({
+            media: { a1: att('a1', { title: text, places: [{ personId: 'gf' as PersonId }], date: '1912' }) },
+            houses: { [HOUSE]: { name: 'U Radhosta Kroppwendta' } } as unknown as StromData['houses'],
+        });
+        Object.assign(P(data, 'gf'), {
+            story: { text } as Story, birthPlace: 'Mrholín', birthAddress: 'čp. 16',
+            events: [{ id: 'e1', type: 'occupation', note: 'kovář u Radhosta Kroppwendta' } as LifeEvent, { id: 'e2', type: 'residence', date: '1890', place: 'Mrholín, čp. 16' } as LifeEvent],
+        });
+        const before = structuredClone(data);
+        const ctx = ctxOf(data, { living });
+        const house = collectHouses(data).find(h => h.name)!;
+        const all = [
+            stop(ctxOf(data, { living, details: ['yearsPlaces', 'occupation', 'story', 'house'] }), 'gf'), stop(ctxOf(data, { living, details: ['morePhotos'] }), 'gf'),
+            houseStop(ctx, house, { story: { text, status: 'approved' } } as unknown as HouseResearch), photoStop(ctx, 'a1')!,
+        ];
+        expect(data).toEqual(before);
+        // Each of them says its text: the check below would pass over a missing one.
+        for (const [i, key] of (['story', 'extra', 'story', 'title'] as const).entries()) expect(all[i]).toHaveProperty(key);
+        return { all, json: JSON.stringify(all) };
+    };
+
+    it('a story, a title, a house’s name and story, an occupation: only the dead are named', () => {
+        const { json } = named('omit');
+        expect(json).not.toMatch(/Radhost/);
+        expect(json).toContain('žijící osoba (vynechána)');
+        expect(json).toContain('Hostivít Kroppwendt');
+    });
+
+    it('a declined name goes too, and one the cut would leave in half', () => {
+        expect(named('omit', 'Dopis poslali Radhostu Kroppwendtovi z města.').json).not.toMatch(/Radhost/);
+        const long = `${'Mlýn stál u řeky a mlel celému kraji '.repeat(6)}a pak přišel Radhost Kroppwendt a všechno prodal do města.`;
+        expect(named('omit', long).json).not.toMatch(/Radhost/);
+    });
+
+    it('a dead namesake keeps the name', () => {
+        const data = family();
+        data.persons['old' as PersonId] = person('old', 'Radhost', 'Kroppwendt', 'male', { birthDate: '1840', deathDate: '1899' });
+        P(data, 'gf').story = { text: 'Bratr Radhost Kroppwendt byl mlynář.' } as Story;
+        expect(stop(ctxOf(data, { living: 'omit' }), 'gf').story).toBe('Bratr Radhost Kroppwendt byl mlynář.');
+    });
+
+    it('with the name and the photo, or with everything, the texts stay as written', () => {
+        for (const living of ['nameAndPhoto', 'full'] as const) {
+            const { json } = named(living);
+            expect(json).toContain('Radhost Kroppwendt a Hostivít');
+            expect(json).toContain('U Radhosta Kroppwendta');
+            expect(json).not.toContain('vynechána');
+        }
+    });
+});
+
 describe('a large show', () => {
     it('the counts and every stop of 2 000 people (the most worked out at once) without a pause', () => {
         const data = bigTree(2000);
@@ -371,6 +426,24 @@ describe('a large show', () => {
             for (const i of items) personStop(ctx, i);
         }, { budgetMs: 400, calibrationRounds: 8, referenceMs: 44 });
         console.log(budgetReport('Slideshow stops, 2000 people', m, 400));
+        if (m.judged) expect(m.ms).toBeLessThan(400);
+    }, 60_000);
+
+    it('340 people with a story each, the living left out: the start and every step without a pause', () => {
+        const data = bigTree(2000);
+        const everyone = Object.values(data.persons);
+        const alive = everyone.slice(-60);
+        const livingIds = new Set(alive.map(p => p.id));
+        const items = everyone.filter(p => !livingIds.has(p.id)).slice(0, 340).map(p => ({ id: p.id }));
+        items.forEach((item, i) => {
+            const who = alive[i % alive.length];
+            P(data, item.id).story = { text: `Dům č. ${i} koupil ${who.firstName} ${who.lastName}. ${'Mlýn stál u řeky a mlel celému kraji. '.repeat(20)}` } as Story;
+        });
+        const m = measureAgainstBudget(() => {
+            const ctx = stopContext(data, { lang: 'cs', details: ALL, living: 'omit', livingIds, homeId: null });
+            for (const i of items) personStop(ctx, i);
+        }, { budgetMs: 400, calibrationRounds: 8, referenceMs: 44 });
+        console.log(budgetReport('Slideshow stops, 340 stories without the living', m, 400));
         if (m.judged) expect(m.ms).toBeLessThan(400);
     }, 60_000);
 });
