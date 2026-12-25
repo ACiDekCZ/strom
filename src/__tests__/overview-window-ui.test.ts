@@ -321,6 +321,20 @@ describe('the window\'s actions run today\'s functions', () => {
         expect(overviewWindowMethods.overviewWindowState.call(on as never)?.extras.verifyStopping).toBeUndefined();
     });
 
+    it('"Work on the queue…" opened in the window: the bridge asked here, only its work goes back (1225)', async () => {
+        const freshWorkState = vi.fn(async (): Promise<unknown> => ({ work: { gate: '80 %' }, bridge: { base: 'http://127.0.0.1:1/secret' } }));
+        fake.live = null;
+        expect(run(fakeUi({ freshWorkState }), { action: 'work-state' })).toBeNull();
+        expect(freshWorkState).not.toHaveBeenCalled();
+        fake.live = liveOf();
+        const ui = stateUi({ freshWorkState });
+        await expect(run(ui, { action: 'work-state' })).resolves.toEqual({ work: { gate: '80 %' } });
+        expect(freshWorkState).toHaveBeenCalledTimes(1);
+        // The bridge does not answer: nothing, the dialog stays by what was known.
+        freshWorkState.mockResolvedValueOnce(null);
+        await expect(run(ui, { action: 'work-state' })).resolves.toBeNull();
+    });
+
     it('"All questions" of the window: read here, its failure goes back, the snapshot says the read runs meanwhile (§11.2)', async () => {
         fake.live = liveOf();
         let finish!: (v: string | null) => void;

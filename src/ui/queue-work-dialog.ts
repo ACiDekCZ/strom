@@ -996,27 +996,34 @@ export const queueWorkMethods = uiModule({
     /**
      * The dialog just opened: the research asked once for its state, as a setting changed in its terminal
      * (`run.gate`, the most agents at once) sends no event and the regular ask does not fill a followed session.
-     * No answer: the dialog stays by what was known. The overview's own window asks no bridge.
+     * No answer: the dialog stays by what was known.
      */
     async askWorkDialogState(state: QueueWorkState, rid: string, base: string | undefined, overlay: HTMLElement): Promise<void> {
-        if (!rid || overviewMode() === 'window') return;
+        if (!rid) return;
+        const now = await this.freshWorkState(rid, base ?? (state as Partial<LiveSession>).bridge?.base);
+        if (now && document.getElementById(DIALOG_ID) === overlay) this.syncWorkDialogTexts(rid, now);
+    },
+
+    /**
+     * The research's state asked of its bridge now (null: no answer). The overview's own window asks no bridge:
+     * it asks the main window (overview-window-view.ts, the action `work-state`), which comes here.
+     */
+    async freshWorkState(rid: string, base?: string): Promise<Pick<QueueWorkState, 'work'> | null> {
         const live = liveSession();
         const s = live && !live.ended && live.researchId === rid ? live : null;
-        let now: QueueWorkState | null = null;
         if (s) {
             try {
                 const asked = s.workingEvents ?? 0;
                 const status = await fetchStatus(`${s.bridge.status}?poll=1`);
-                if (!status || s.ended || liveSession() !== s) return;
+                if (!status || s.ended || liveSession() !== s) return null;
                 this.onLiveStatus(s, status, asked);
-                now = s;
-            } catch { return; /* the event stream says when the bridge is gone */ }
-        } else {
-            if (!researchReachable()) return;
-            now = await this.askResearchBridge(rid, BRIDGE_ANSWER_MS, base ?? (state as Partial<LiveSession>).bridge?.base);
-            if (now) this.refreshResearchSyncUi();
+                return s;
+            } catch { return null; /* the event stream says when the bridge is gone */ }
         }
-        if (now && document.getElementById(DIALOG_ID) === overlay) this.syncWorkDialogTexts(rid, now);
+        if (!researchReachable()) return null;
+        const now = await this.askResearchBridge(rid, BRIDGE_ANSWER_MS, base);
+        if (now) this.refreshResearchSyncUi();
+        return now;
     },
 
     /** The dialog open while its research's state is drawn anew: its sentences by it. */

@@ -628,6 +628,11 @@ export const overviewWindowMethods = uiModule({
                 // Tasks to reconsider (spec 194 U4): a decision, its Undo, the agent's run, its estimate or Stop through
                 // this window's bridge; the outcome to the window, which says it (its toasts, its rows).
                 return this.reviewWindowWrite(s, a.args);
+            case 'work-state':
+                // "Work on the queue…" opened in the window: the bridge asked here, only its `work` goes back.
+                if (!s) return null;
+                return this.freshWorkState(s.researchId, s.bridge.base)
+                    .then(now => (now ? { work: cloneSafe(now.work, bridgeSecrets(s.bridge.base)) } : null));
             case 'queue-bulk': {
                 // A write of the Queue's selection (or its Undo) through this window's bridge; its outcome to the window.
                 return this.queueBulkWrite(a.args);

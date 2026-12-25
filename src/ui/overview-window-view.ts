@@ -318,6 +318,11 @@ export function overviewWindowOverrides(port: OverviewWindowPort, read: () => Ov
             if (a && typeof a === 'object' && 'ok' in a) return a as { ok: true } | { ok: false; text: string };
             return { ok: false, text: a === null ? strings.busy.mainWindowSilent : strings.live.runStopFailed };
         },
+        // "Work on the queue…" just opened here: the main window asks the research's bridge, its `work` comes back.
+        async freshWorkState(): Promise<Pick<LiveSession, 'work'> | null> {
+            const a = await port.ask('work-state', undefined, BRIDGE_ANSWER_MS + OVERVIEW_ANSWER_WAIT_MS);
+            return a && typeof a === 'object' && 'work' in a ? a as Pick<LiveSession, 'work'> : null;
+        },
         // Research for this tree at the work outside the directions: a dialog of the main window.
         openOffLineSettings(): void { run('offline-settings'); },
         // Research for this tree at Books (Faster by downloading › Settings…): a dialog of the main window.

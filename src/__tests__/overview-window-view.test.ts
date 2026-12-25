@@ -317,6 +317,16 @@ describe('the overview\'s controls ask the main window', () => {
         expect(port.focusMain).toHaveBeenCalledTimes(1);
     });
 
+    it('"Work on the queue…" opened here takes the fresh work of the main window\'s bridge, nothing without its answer (1225)', async () => {
+        const { o, port } = overrides();
+        port.ask.mockResolvedValueOnce({ work: { gate: '80 %' } });
+        await expect(o.freshWorkState('r1')).resolves.toEqual({ work: { gate: '80 %' } });
+        expect(port.ask).toHaveBeenCalledWith('work-state', undefined, expect.any(Number));
+        port.ask.mockResolvedValueOnce(null);
+        await expect(o.freshWorkState('r1')).resolves.toBeNull();
+        expect(port.focusMain).not.toHaveBeenCalled();
+    });
+
     it('145 T9 §7: the houses of What the research knows are the snapshot\'s; a house\'s row opens its page in the main window', () => {
         const house = { key: 'x:belokamen|16', conflict: false, name: 'Bělokamen čp. 16', personRef: null, words: ['U Prouzalů'], house: true, houseId: 'belokamen|16', title: 'Bělokamen čp. 16', holders: 3, residents: 5, look: true, unknown: 2 };
         const { o, sent, port } = overrides(stateOf({ extras: { ...emptyOverviewExtras(), houses: [house] as never } }));

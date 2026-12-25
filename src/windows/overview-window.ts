@@ -586,7 +586,12 @@ export type OverviewAction =
      * Tasks to reconsider (spec 194 U4 §1, §2): a decision, its Undo, the agent's run, its estimate or its Stop,
      * written by the main window through its bridge and answered with the bridge's outcome.
      */
-    | { action: 'review'; args: ReviewWindowWrite };
+    | { action: 'review'; args: ReviewWindowWrite }
+    /**
+     * "Work on the queue…" just opened in the window: the research's bridge asked now by the main window and its
+     * `work` answered (`{ work }`), as a setting changed in the terminal (`run.gate`) sends no event.
+     */
+    | { action: 'work-state'; args?: Record<string, never> };
 
 export type OverviewActionId = OverviewAction['action'];
 export type OverviewActionArgs<T extends OverviewActionId> = Extract<OverviewAction, { action: T }>['args'];
@@ -600,7 +605,7 @@ export const OVERVIEW_ACTION_IDS = [
     'waiting-answer', 'waiting-answer-edit', 'queue-answer', 'queue-answer-whole', 'waiting-sent', 'waiting-unsent', 'waiting-group-sent', 'waiting-scope', 'waiting-retry', 'waiting-agent-retry', 'waiting-group-agent-retry', 'waiting-file', 'waiting-audit', 'waiting-aside',
     'waiting-import', 'waiting-deleted', 'waiting-missing', 'hypothesis-ask', 'hypotheses-accept', 'answer-task', 'waiting-decide', 'waiting-proposal', 'research-link',
     'queue-list', 'queue-order', 'queue-bulk', 'diary-read', 'log-read', 'diary-search', 'section-focus', 'show-branch', 'agent-task', 'agent-task-changes',
-    'review',
+    'review', 'work-state',
 ] as const satisfies readonly OverviewActionId[];
 
 /** Actions whose result shows in the main window: the overview window asks it to the front after them. */
@@ -730,6 +735,7 @@ export function readOverviewAction(action: unknown, args: unknown): OverviewActi
         case 'books-settings':
         case 'runs-settings':
         case 'verify-stop':
+        case 'work-state':
         case 'follow-live':
         case 'stop-follow':
         case 'turn-on':
