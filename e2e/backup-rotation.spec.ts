@@ -86,3 +86,33 @@ test('with localStorage full too the nearly full storage does not keep coming ba
     await expect(page.locator('.snapshot-row')).toHaveCount(3);
     await expect(page.locator(notice)).toHaveCount(0);
 });
+
+for (const size of [{ width: 390, height: 844 }, { width: 844, height: 390 }, { width: 1024, height: 768 }, { width: 1440, height: 900 }]) {
+    test(`the notice covers neither the top nor the buttons of the backups window (${size.width})`, async ({ page }) => {
+        await page.setViewportSize(size);
+        await openApp(page);
+        await createFirstPerson(page, 'Jan', 'Novak');
+        await backUp(page, 'manual', 20);
+        await page.evaluate(() => {
+            window.Strom.UI.setLanguage('de');
+            return window.Strom.UI.showSnapshotsDialog();
+        });
+        await expect(page.locator('.snapshot-row')).toHaveCount(20);
+        await page.locator('.snapshots-footer .primary').click();
+        await expect(page.locator(`${notice}.show`)).toBeVisible();
+        const covered = () => page.evaluate(sel => {
+            const n = document.querySelector(sel)!.getBoundingClientRect();
+            return ['.modal-header h2', '.modal-header .close-btn', '.snapshots-auto', '.snapshots-footer'].filter(s => {
+                const r = document.querySelector(`#snapshots-modal ${s}`)!.getBoundingClientRect();
+                return r.left < n.right && r.right > n.left && r.top < n.bottom && r.bottom > n.top;
+            });
+        }, notice);
+        await expect.poll(covered).toEqual([]);
+        // Closed and opened again under the standing notice: the same; without the window its own place.
+        await page.locator('#snapshots-modal .close-btn').click();
+        await expect.poll(() => page.locator(notice).evaluate(n => (n as HTMLElement).style.top)).toBe('');
+        await page.evaluate(() => window.Strom.UI.showSnapshotsDialog());
+        await expect.poll(covered).toEqual([]);
+        await page.locator('#snapshots-auto-toggle').click({ trial: true });
+    });
+}

@@ -12510,6 +12510,9 @@
             transition: opacity 0.2s, transform 0.2s;
         }
         .storage-notice.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+        /* Over the list of the backups window (src/ui/notice-place.ts): as wide as it may be, so that it stays low. */
+        .storage-notice.over-backups { width: min(640px, calc(100vw - 32px)); }
+        .storage-notice.over-backups > span { flex: 1; }
         .storage-notice .pwa-update-btn { flex-shrink: 0; }
         .storage-notice .notice-link { flex-shrink: 0; font-size: 13px; color: var(--text-light); text-decoration: none; padding: 6px 2px; }
         @media (hover: hover) { .storage-notice .notice-link:hover { text-decoration: underline; } }
