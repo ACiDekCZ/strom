@@ -487,7 +487,7 @@ export const slideshowMethods = uiModule({
             if (!item || kept) return kept ?? null;
             const stop = this.slideshowStopOf(item);
             if (!stop || stop.kind === 'photo') return null;
-            const values = stop.kind === 'house' ? [stop.picture?.src] : [stop.portrait?.src, ...(stop.extra?.kind === 'morePhotos' ? stop.extra.photos.map(p => p.src) : [])];
+            const values = stop.kind === 'house' ? [stop.picture?.src] : [stop.portrait?.src, ...(stop.extra?.kind === 'morePhotos' ? stop.extra.photos.map(p => p.src) : stop.extra?.kind === 'registerEntry' ? [stop.extra.src] : [])];
             const pictures = values.filter((v): v is string => !!v).map(v => {
                 const img = new Image();
                 void imageUrl(v).then(url => { if (!url) return undefined; img.src = url; return img.decode(); }).catch(() => { /* its place says so */ });

@@ -1483,6 +1483,8 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
             house: 'Dom',
             birthMap: 'Mapa miejsca urodzenia',
             morePhotos: 'Więcej zdjęć',
+            registerEntry: 'Wpis z księgi metrykalnej',
+            timeline: 'Oś czasu',
             whoLived: 'Kto tu mieszkał',
             period: 'Okres',
             bornHere: 'Kto się tu urodził',
@@ -1523,6 +1525,11 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         moreFamilies: (n: number) => `i jeszcze ${n} ${plPl(n, 'ród', 'rody', 'rodów')}`,
         bornHere: (names: string) => `Urodzeni tutaj: ${names}`,
         livedIn: (sex: 'f' | 'm' | 'u') => (sex === 'f' ? 'Mieszkała w domu' : sex === 'm' ? 'Mieszkał w domu' : 'Miejsce zamieszkania'),
+        /** Under the points of a life's time axis. */
+        axis: {
+            birth: 'narodziny', wedding: 'ślub', death: 'śmierć', military: 'wojsko', emigration: 'emigracja', immigration: 'imigracja',
+            children: (n: number) => nPl(n, 'dziecko', 'dzieci', 'dzieci'),
+        },
         inPhoto: (names: string) => `Na zdjęciu: ${names}`,
         andMore: (n: number) => `i jeszcze ${n}`,
         photoAge: (name: string, n: number, approx: boolean) => `${name}, ${approx ? 'około ' : ''}${n} ${approx ? (n === 1 ? 'roku' : 'lat') : plPl(n, 'rok', 'lata', 'lat')}`,

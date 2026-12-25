@@ -15,7 +15,7 @@ import { escapeHtml } from '../merge/steps/context.js';
 import { previewSource } from '../image-ref.js';
 import { imgSrcAttr } from '../image-src.js';
 import { factSentence } from '../slideshow-sentence.js';
-import type { HouseStop, PersonExtra, PersonStop, PhotoFace, PhotoStop, SlideshowStop, StopFact } from '../slideshow-stop.js';
+import type { HouseStop, PersonExtra, PersonStop, PhotoFace, PhotoStop, SlideshowStop, StopFact, TimelinePoint } from '../slideshow-stop.js';
 import { SLIDESHOW_TEMPO } from '../slideshow-tempo.js';
 import { birthMapHtml } from './slideshow-outlines.js';
 import { givenNamesOnly, pictureSize, placeNames, zoomView, type FrameBox, type Size } from '../slideshow-photo.js';
@@ -66,6 +66,21 @@ function moreTitle(title?: string, year?: string): string {
     return title || year ? `<figcaption class="sst-more-title">${line('', title, 'span')}${line('', title && year ? `\u00a0· ${year}` : year, 'span')}</figcaption>` : '';
 }
 
+/** A life's time axis: the points lie by their years, but never so close that their words would meet. */
+export function timelineHtml(points: readonly TimelinePoint[]): string {
+    const words = strings.slideshow.axis;
+    const n = points.length, gap = Math.min(24, 100 / n);
+    const [from, to] = [points[0].at, points[n - 1].at];
+    const places = points.map(p => (to > from ? gap / 2 + (100 - gap) * (p.at - from) / (to - from) : gap / 2));
+    for (let i = 1; i < n; i++) places[i] = Math.max(places[i], places[i - 1] + gap);
+    for (let i = n - 1, most = 100 - gap / 2; i >= 0; i--) {
+        places[i] = Math.min(places[i], most);
+        most = places[i] - gap;
+    }
+    return `<div class="sst-life">${points.map((p, i) => `<div class="sst-life-point" style="left:${places[i].toFixed(1)}%;width:${gap.toFixed(1)}%">`
+        + `<b>${escapeHtml(p.year)}</b><i></i><span>${escapeHtml(p.what === 'children' ? words.children(p.children ?? 0) : words[p.what])}</span></div>`).join('')}</div>`;
+}
+
 /** The detail as HTML; '' for one this version does not draw, so no place is kept for it. */
 function extraHtml(extra: PersonExtra | undefined, stop: PersonStop, fine: boolean): string {
     const pic = (src: string): string => imgSrcAttr(fine ? src : previewSource(src));
@@ -79,6 +94,8 @@ function extraHtml(extra: PersonExtra | undefined, stop: PersonStop, fine: boole
                 + line('sst-house-no', [extra.number, extra.houseName].filter(Boolean).join(' '))
                 + `${line('sst-house-town', extra.town)}</div></div>`;
         case 'birthMap': return birthMapHtml(extra);
+        case 'registerEntry': return `<img class="sst-entry" ${pic(extra.src)} alt="" decoding="async">`;
+        case 'timeline': return timelineHtml(extra.points);
         default: return '';
     }
 }

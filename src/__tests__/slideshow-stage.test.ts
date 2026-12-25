@@ -1,7 +1,7 @@
 /** The slides of the slideshow as HTML and the times inside a stop (spec 056 part 2). */
 
 import { describe, expect, it } from 'vitest';
-import { endView, introView, lifeYears, portraitHtml, progressHtml, shownYears, stopView } from '../ui/slideshow-stage.js';
+import { endView, introView, lifeYears, portraitHtml, progressHtml, shownYears, stopView, timelineHtml } from '../ui/slideshow-stage.js';
 import { extraAt, SLIDESHOW_TEMPO, stopDuration, stopHold } from '../slideshow-tempo.js';
 import type { SlideshowStop } from '../slideshow-stop.js';
 
@@ -52,6 +52,24 @@ describe('a stop of a person', () => {
             expect(view.html).toContain('data-extra="birthMap"');
             expect(view.html).toMatch(/<path class="sst-map-(border|coast|land)" d="M/);
             expect(view.html).toContain('&lt;b&gt;Hollowmere');
+        }
+    });
+
+    it('draws the entry of a register as a picture without a word', () => {
+        const out = html(person({ extra: { kind: 'registerEntry', src: 'data:image/png;base64,AA' } }));
+        expect(out).toMatch(/<div class="sst-extra" data-extra="registerEntry"><img class="sst-entry" [^>]*alt=""[^>]*><\/div>/);
+    });
+
+    it('lays the points of a life by their years, never closer than their words need (K6.6)', () => {
+        const points = (...years: number[]) => years.map(at => ({ what: 'wedding' as const, year: `${at}`, at }));
+        const places = (...years: number[]) => [...timelineHtml(points(...years)).matchAll(/left:([\d.]+)%;width:([\d.]+)%/g)].map(m => [Number(m[1]), Number(m[2])]);
+        expect(places(1800, 1850, 1900).map(p => p[0])).toEqual([12, 50, 88]);
+        for (const years of [[1800, 1801, 1802, 1803, 1900], [1800, 1897, 1898, 1899, 1900], [1850, 1850, 1850], [1800, 1801, 1899, 1900]]) {
+            const at = places(...years);
+            const gap = at[0][1];
+            expect(at[0][0]).toBeGreaterThanOrEqual(gap / 2 - 0.1);
+            expect(at[at.length - 1][0]).toBeLessThanOrEqual(100 - gap / 2 + 0.1);
+            for (let i = 1; i < at.length; i++) expect(at[i][0] - at[i - 1][0]).toBeGreaterThanOrEqual(gap - 0.11);
         }
     });
 

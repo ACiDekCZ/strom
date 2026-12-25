@@ -17,7 +17,9 @@ import { slideshowFile, type SlideshowFiles, type SlideshowGeneration, type Slid
 import { zoomFaces, type FrameBox } from './slideshow-photo.js';
 import { peopleOfFile } from './file-people.js';
 import { cardOccupation } from './card-fields.js';
+import { shownCitationsOn } from './citation-order.js';
 import { ageBetween, parseFlexDate, readableYear, yearOf } from './dates.js';
+import { excerptImageUrl } from './excerpts.js';
 import { parseGedcomDate } from './gedcom-date-read.js';
 import { collectHouses, houseLabel, houseTitle, type TreeHouse } from './houses.js';
 import { findRelationship } from './kinship.js';
@@ -25,6 +27,7 @@ import { geoOfKey } from './live-follow-map.js';
 import { marriagesInOrder } from './marriage-order.js';
 import { materialDate } from './materials.js';
 import { treeMedia } from './media.js';
+import { PARTNERSHIP_CITATION_FIELDS } from './model-values.js';
 import { shownName } from './person-name.js';
 import { clampRegion, regionOrder } from './photo-regions.js';
 import { compareHouses, placeKey, townOfPlace } from './places.js';
@@ -38,7 +41,7 @@ export type SlideshowSex = 'f' | 'm' | 'u';
 
 /** What can be switched on and off in the dialog, by kind, in its order. */
 export const SLIDESHOW_DETAILS = {
-    persons: ['yearsPlaces', 'occupation', 'partnerChildren', 'story', 'relationship', 'house', 'birthMap', 'morePhotos'],
+    persons: ['yearsPlaces', 'occupation', 'partnerChildren', 'story', 'relationship', 'house', 'birthMap', 'morePhotos', 'registerEntry', 'timeline'],
     houses: ['whoLived', 'period', 'bornHere', 'oldNumbers', 'houseStory'],
     photos: ['date', 'faceNames', 'faceZoom', 'ages', 'house', 'yearCards'],
 } as const satisfies Record<SlideshowKind, readonly string[]>;
@@ -71,6 +74,8 @@ export interface StopContext {
     unsureRefs(): ReadonlySet<string>;
     /** The pictures of each person. */
     pictures(): ReadonlyMap<PersonId, readonly Attachment[]>;
+    /** The sources whose entry names, as far as the tree knows, a living person. */
+    livingSources(): ReadonlySet<string>;
 }
 
 export function stopContext(data: StromData, opts: {
@@ -80,11 +85,13 @@ export function stopContext(data: StromData, opts: {
     let houses = opts.houses;
     let refs: Set<string> | undefined;
     let pictures: Map<PersonId, Attachment[]> | undefined;
+    let livingSources: Set<string> | undefined;
     return {
         data, lang: opts.lang, details: new Set(opts.details), living: opts.living, livingIds: opts.livingIds, homeId: opts.homeId, files: opts.files,
         houses: () => houses ??= collectHouses(data),
         unsureRefs: () => refs ??= unsureFactRefs(data),
         pictures: () => pictures ??= picturesByPerson(data),
+        livingSources: () => livingSources ??= sourcesNamingLiving(data, opts.livingIds),
     };
 }
 
@@ -189,7 +196,13 @@ export interface StopFact { year?: string; place?: string }
 export type PersonExtra =
     | { kind: 'morePhotos'; photos: { id: string; src: string; title?: string; year?: string }[] }
     | { kind: 'birthMap'; town: string; lat: number; lon: number }
-    | { kind: 'house'; id: HouseId; number: string; houseName?: string; town: string; picture?: StopPicture };
+    | { kind: 'house'; id: HouseId; number: string; houseName?: string; town: string; picture?: StopPicture }
+    | { kind: 'registerEntry'; src: string }
+    | { kind: 'timeline'; points: TimelinePoint[] };
+
+export type TimelineWord = 'birth' | 'wedding' | 'children' | 'death' | 'military' | 'emigration' | 'immigration';
+/** A point of the time axis: its year in words, where it lies in time, and how many children it stands for. */
+export interface TimelinePoint { what: TimelineWord; year: string; at: number; children?: number }
 
 export interface StopPicture {
     src: string;
@@ -218,7 +231,7 @@ export interface PersonStop {
     ageAtDeath?: { years: number; approx: boolean };
     /** At most two sentences. With a story the sentence made of the facts is not shown (factSentence). */
     story?: string;
-    /** At most one: More photos before the birthplace map before the house. */
+    /** At most one: More photos before the birthplace map before the house before the register entry before the time axis. */
     extra?: PersonExtra;
 }
 
@@ -364,6 +377,101 @@ function lastHouse(ctx: StopContext, id: PersonId): PersonExtra | undefined {
     };
 }
 
+/**
+ * The sources an entry of which a living person may be read in. The tree
+ * knows only who cites it: a birth names the parents too, a wedding both and
+ * their parents, and everything else (a death, a source of the person as a
+ * whole) the closest family; godparents and witnesses as they are linked.
+ */
+function sourcesNamingLiving(data: StromData, livingIds: ReadonlySet<PersonId>): Set<string> {
+    const out = new Set<string>();
+    const note = (sources: readonly string[] | undefined, named: () => readonly (PersonId | undefined)[]): void => {
+        if (sources?.length && named().some(id => id && livingIds.has(id))) for (const id of sources) out.add(id);
+    };
+    const parents = (p: Person | undefined): PersonId[] => (p ? [p.id, ...p.parentIds] : []);
+    const linked = (e: { participants?: { personId?: PersonId }[] }): (PersonId | undefined)[] => (e.participants ?? []).map(x => x.personId);
+    for (const p of Object.values(data.persons)) {
+        const family = (): PersonId[] => [...parents(p), ...p.childIds, ...p.partnerships.flatMap(id => {
+            const u = data.partnerships[id];
+            return u ? [u.person1Id, u.person2Id] : [];
+        })];
+        note(p.birthSourceIds, () => parents(p));
+        note(p.deathSourceIds, family);
+        note(p.sourceIds, family);
+        for (const e of p.events ?? []) note(e.sourceIds, () => [...(e.type === 'baptism' ? parents(p) : family()), ...linked(e)]);
+    }
+    for (const u of Object.values(data.partnerships)) {
+        const couple = [...parents(data.persons[u.person1Id]), ...parents(data.persons[u.person2Id])];
+        for (const f of PARTNERSHIP_CITATION_FIELDS) note(u[f], () => [...couple, ...linked(u)]);
+        for (const e of u.events ?? []) note(e.sourceIds, () => [...couple, ...linked(e)]);
+    }
+    return out;
+}
+
+/** The person's weddings the show may tell of: sure ones, the partner not hidden. */
+function weddingsOf(ctx: StopContext, p: Person): Partnership[] {
+    return marriagesInOrder(ctx.data, p.id).map(id => ctx.data.partnerships[id])
+        .filter(u => !!u && isTold(u.startStatus) && u.status !== 'partners' && ![u.person1Id, u.person2Id].some(id => id !== p.id && isLivingHidden(ctx, id)));
+}
+
+/** The picture of the person's own entry in a register: of the birth, a wedding or the death; never one that names a living person. */
+function registerEntry(ctx: StopContext, told: Person): PersonExtra | undefined {
+    const { data } = ctx;
+    const personId = told.id;
+    const ofEvent = (type: 'baptism' | 'burial'): string[] => (told.events ?? []).filter(e => e.type === type)
+        .flatMap(e => shownCitationsOn(data, told, { personId, eventId: e.id }, e.sourceIds));
+    const ids = [
+        ...(isTold(told.birthStatus) ? shownCitationsOn(data, told, { personId, fact: 'birth' }, told.birthSourceIds) : []), ...ofEvent('baptism'),
+        ...weddingsOf(ctx, told).flatMap(u => shownCitationsOn(data, u, { partnershipId: u.id }, u.sourceIds)),
+        ...(isTold(told.deathStatus) ? shownCitationsOn(data, told, { personId, fact: 'death' }, told.deathSourceIds) : []), ...ofEvent('burial'),
+    ];
+    for (const id of ids) {
+        const clip = data.sources?.[id]?.excerpts?.find(e => !!e.dataUrl);
+        if (clip && !ctx.livingSources().has(id)) return { kind: 'registerEntry', src: excerptImageUrl(clip) };
+    }
+    return undefined;
+}
+
+/** From so many points on there is an axis to look at; more than the most could not be read from across a room. */
+const TIMELINE_MIN = 3;
+const TIMELINE_MAX = 5;
+/** What stays first when there are too many. */
+const TIMELINE_ORDER: readonly TimelineWord[] = ['birth', 'death', 'wedding', 'children', 'emigration', 'immigration', 'military'];
+
+/** The life as points on a time axis: only what is sure and has a year, the children together. */
+function timeline(ctx: StopContext, told: Person): PersonExtra | undefined {
+    const { data, lang } = ctx;
+    const points: TimelinePoint[] = [];
+    const add = (what: TimelineWord, date: string | undefined): void => {
+        const at = yearOf(date), year = readableYear(date, lang);
+        if (at !== null && year && !points.some(p => p.what === what && p.year === year)) points.push({ what, year, at });
+    };
+    add('birth', told.birthDate);
+    add('death', told.deathDate);
+    for (const u of weddingsOf(ctx, told)) add('wedding', u.startDate);
+    for (const what of ['emigration', 'immigration', 'military'] as const) {
+        for (const e of told.events ?? []) if (e.type === what) add(what, e.date);
+    }
+    // The children only when the year of each is known and may be told: a part of them would say something else.
+    const children = childrenOf(data, told).map(id => data.persons[id]);
+    const born = children.filter(c => isTold(c.birthStatus) && !isLivingHidden(ctx, c.id))
+        .map(c => ({ at: yearOf(c.birthDate), year: readableYear(c.birthDate, lang) }))
+        .filter((c): c is { at: number; year: string } => c.at !== null && !!c.year).sort((a, b) => a.at - b.at);
+    if (born.length && born.length === children.length) {
+        const [first, last] = [born[0], born[born.length - 1]];
+        points.push({
+            what: 'children', at: (first.at + last.at) / 2, children: born.length,
+            year: first.at === last.at ? first.year : /^\d+$/.test(first.year + last.year) ? `${first.year}–${last.year}` : `${first.year} – ${last.year}`,
+        });
+    }
+    if (points.length < TIMELINE_MIN) return undefined;
+    const order = (p: TimelinePoint): number => TIMELINE_ORDER.indexOf(p.what);
+    const kept = points.sort((a, b) => order(a) - order(b)).slice(0, TIMELINE_MAX);
+    // Of one year, the birth comes first and the death last.
+    const inYear = (p: TimelinePoint): number => (p.what === 'birth' ? 0 : p.what === 'death' ? 2 : 1);
+    return { kind: 'timeline', points: kept.sort((a, b) => a.at - b.at || inYear(a) - inYear(b)) };
+}
+
 /** What the show says of a person; null when the person is not in the tree (any more). */
 export function personStop(ctx: StopContext, item: Pick<SlideshowItem, 'id' | 'generation'>): PersonStop | null {
     const { data, details, lang } = ctx;
@@ -401,7 +509,9 @@ export function personStop(ctx: StopContext, item: Pick<SlideshowItem, 'id' | 'g
     }
     const extra = (details.has('morePhotos') ? morePhotos(ctx, p) : undefined)
         ?? (details.has('birthMap') ? birthMap(ctx, told) : undefined)
-        ?? (details.has('house') ? lastHouse(ctx, p.id) : undefined);
+        ?? (details.has('house') ? lastHouse(ctx, p.id) : undefined)
+        ?? (details.has('registerEntry') ? registerEntry(ctx, told) : undefined)
+        ?? (details.has('timeline') ? timeline(ctx, told) : undefined);
     if (extra) stop.extra = extra;
     return stop;
 }
@@ -628,7 +738,7 @@ function hasDetail(stop: SlideshowStop, key: SlideshowDetail): boolean {
  */
 export function availableDetails(ctx: StopContext, kind: SlideshowKind, items: readonly SlideshowItem[],
     research?: (id: HouseId) => HouseResearch | null | undefined): { key: SlideshowDetail; count: number }[] {
-    const extras: readonly SlideshowDetail[] = ['relationship', 'house', 'birthMap', 'morePhotos'];
+    const extras: readonly SlideshowDetail[] = ['relationship', 'house', 'birthMap', 'morePhotos', 'registerEntry', 'timeline'];
     const keys: readonly SlideshowDetail[] = SLIDESHOW_DETAILS[kind];
     const counts = new Map<SlideshowDetail, number>(keys.map(k => [k, 0]));
     // The facts at one go; what stands alone on a stop (at most one extra) and the relationship each by itself.

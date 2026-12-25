@@ -21116,6 +21116,13 @@
         .sst-birth-dot { position: absolute; right: max(6px, .8 * var(--u)); display: flex; align-items: center; height: 0; }
         .sst-birth-dot i { --d: max(9px, 1.4 * var(--u)); flex: none; width: var(--d); height: var(--d); margin-left: calc(var(--d) / -2); border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 max(2px, .3 * var(--u)) var(--bg); }
         .sst-birth-dot span { min-width: 0; margin-left: max(6px, .8 * var(--u)); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; text-align: left; font-size: max(12px, 2.1 * var(--u)); font-weight: 500; line-height: 1.15; color: var(--text); }
+        .sst-entry { display: block; min-width: 0; max-width: min(100%, 110 * var(--u)); max-height: max(min(64px, 14vh), 12 * var(--u)); border-radius: var(--r-sm); }
+        .sst-life { --year-h: calc(max(13px, 2.5 * var(--u)) * 1.2); --gap: max(4px, .6 * var(--u)); --dot: max(6px, 1 * var(--u)); position: relative; width: calc(80 * var(--u)); max-width: 100%; display: grid; }
+        .sst-life::before { content: ''; position: absolute; left: 0; right: 0; top: calc(var(--year-h) + var(--gap) + var(--dot) / 2); border-top: 1px solid var(--line-color); }
+        .sst-life-point { grid-area: 1 / 1; position: relative; box-sizing: border-box; transform: translateX(-50%); padding: 0 2px; display: flex; flex-direction: column; align-items: center; gap: var(--gap); text-align: center; }
+        .sst-life-point b { height: var(--year-h); font-family: var(--font-serif); font-size: max(13px, 2.5 * var(--u)); font-weight: 400; line-height: 1.2; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
+        .sst-life-point i { width: var(--dot); height: var(--dot); border-radius: 50%; background: var(--text-light); }
+        .sst-life-point span { max-width: 100%; font-size: max(12px, 2.1 * var(--u)); line-height: 1.2; color: var(--text-light); overflow-wrap: break-word; hyphens: auto; }
         .sst-house-line { display: flex; align-items: center; gap: calc(2.4 * var(--u)); min-width: 0; text-align: left; }
         .sst-house-line img { flex: none; height: var(--h); max-width: calc(var(--h) * 1.6); object-fit: cover; border-radius: var(--r-md); }
         .sst-house-line > div { min-width: 0; overflow-wrap: anywhere; }

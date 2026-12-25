@@ -9475,6 +9475,8 @@ const stringsEN = {
             house: 'House',
             birthMap: 'Birthplace map',
             morePhotos: 'More photos',
+            registerEntry: 'Register entry',
+            timeline: 'Timeline',
             whoLived: 'Who lived here',
             period: 'Period',
             bornHere: 'Who was born here',
@@ -9515,6 +9517,11 @@ const stringsEN = {
         moreFamilies: (n: number) => `and ${n} more ${plural('en', n, 'family', 'families')}`,
         bornHere: (names: string) => `Born here: ${names}`,
         livedIn: (_sex: 'f' | 'm' | 'u') => 'Lived here',
+        /** Under the points of a life's time axis. */
+        axis: {
+            birth: 'birth', wedding: 'wedding', death: 'death', military: 'military service', emigration: 'emigration', immigration: 'immigration',
+            children: (n: number) => `${n} ${plural('en', n, 'child', 'children')}`,
+        },
         inPhoto: (names: string) => `In the photo: ${names}`,
         andMore: (n: number) => `and ${n} more`,
         photoAge: (name: string, n: number, approx: boolean) => `${name}, ${approx ? 'about ' : ''}${n}`,
@@ -26621,6 +26628,8 @@ const stringsCZ: StringsType = {
             house: 'Dům',
             birthMap: 'Mapa narození',
             morePhotos: 'Další fotky',
+            registerEntry: 'Zápis z matriky',
+            timeline: 'Časový pás',
             whoLived: 'Kdo tu žil',
             period: 'Období',
             bornHere: 'Kdo se tu narodil',
@@ -26661,6 +26670,11 @@ const stringsCZ: StringsType = {
         moreFamilies: (n: number) => (n === 1 ? 'a další rod' : `a ${plural('cs', n, 'další', 'další', 'dalších')} ${n} ${plural('cs', n, 'rod', 'rody', 'rodů')}`),
         bornHere: (names: string) => `Narození v domě: ${names}`,
         livedIn: (sex: 'f' | 'm' | 'u') => (sex === 'f' ? 'Žila v domě' : sex === 'm' ? 'Žil v domě' : 'Bydliště'),
+        /** Under the points of a life's time axis. */
+        axis: {
+            birth: 'narození', wedding: 'sňatek', death: 'úmrtí', military: 'vojna', emigration: 'vystěhování', immigration: 'přistěhování',
+            children: (n: number) => `${n} ${plural('cs', n, 'dítě', 'děti', 'dětí')}`,
+        },
         inPhoto: (names: string) => `Na fotce ${names}`,
         andMore: (n: number) => `a ${plural('cs', n, 'další', 'další', 'dalších')} ${n}`,
         photoAge: (name: string, n: number, approx: boolean) => `${name}, ${approx ? 'asi ' : ''}${n} ${plural('cs', n, 'rok', 'roky', 'let')}`,
@@ -43404,6 +43418,8 @@ const stringsDE: StringsType = {
             house: 'Haus',
             birthMap: 'Karte des Geburtsorts',
             morePhotos: 'Weitere Fotos',
+            registerEntry: 'Kirchenbucheintrag',
+            timeline: 'Zeitleiste',
             whoLived: 'Wer hier lebte',
             period: 'Zeitraum',
             bornHere: 'Wer hier geboren wurde',
@@ -43444,6 +43460,11 @@ const stringsDE: StringsType = {
         moreFamilies: (n: number) => `und ${n} ${plural('de', n, 'weitere Familie', 'weitere Familien')}`,
         bornHere: (names: string) => `Hier geboren: ${names}`,
         livedIn: (_sex: 'f' | 'm' | 'u') => 'Lebte im Haus',
+        /** Under the points of a life's time axis. */
+        axis: {
+            birth: 'Geburt', wedding: 'Heirat', death: 'Tod', military: 'Militärdienst', emigration: 'Auswanderung', immigration: 'Einwanderung',
+            children: (n: number) => `${n} ${plural('de', n, 'Kind', 'Kinder')}`,
+        },
         inPhoto: (names: string) => `Auf dem Foto: ${names}`,
         andMore: (n: number) => `und ${n} weitere`,
         photoAge: (name: string, n: number, approx: boolean) => `${name}, ${approx ? 'etwa ' : ''}${n} ${plural('de', n, 'Jahr', 'Jahre')}`,

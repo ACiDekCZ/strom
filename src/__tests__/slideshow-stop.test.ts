@@ -94,6 +94,74 @@ describe('a person’s stop', () => {
         expect(stop(ctxOf(data, { details: ['morePhotos'] }), 'gf').extra).toMatchObject({ photos: [{ id: 'a3' }] });
     });
 
+    describe('the entry in a register', () => {
+        const clip = (id: string) => ({ id, title: 'sign. 12', excerpts: [{ id: `x${id}`, dataUrl: `${PNG}${id}`, width: 9, height: 9, sizeBytes: 9, caption: 'WORK' }] });
+        const withEntry = () => family({ sources: { s1: clip('s1'), s2: clip('s2'), s3: { id: 's3', title: 'no picture' } } } as unknown as Partial<StromData>);
+        const entry = (data: StromData, id: string, o: Parameters<typeof ctxOf>[1] = {}) => stop(ctxOf(data, { details: ['registerEntry'], ...o }), id).extra;
+
+        it('is the picture alone, of the birth before the wedding before the death', () => {
+            const data = withEntry();
+            Object.assign(P(data, 'gf'), { birthSourceIds: ['s3'], deathSourceIds: ['s2'] });
+            Object.values(data.partnerships)[0].sourceIds = ['s1'];
+            expect(entry(data, 'gf')).toEqual({ kind: 'registerEntry', src: `${PNG}s1` });
+            P(data, 'gf').birthSourceIds = ['s2'];
+            expect(entry(data, 'gf')).toEqual({ kind: 'registerEntry', src: `${PNG}s2` });
+        });
+
+        it('is never one a living person may be read in, whatever the choice about the living', () => {
+            const data = withEntry();
+            P(data, 's').birthSourceIds = ['s1'];
+            P(data, 'f').birthSourceIds = ['s1'];
+            // The wife and the son of 1980 may stand in the entry of the death.
+            P(data, 'f').deathSourceIds = ['s2'];
+            for (const living of ['full', 'nameAndPhoto'] as const) for (const id of ['s', 'f']) expect(entry(data, id, { living })).toBeUndefined();
+            P(data, 'a').events = [{ id: 'b', type: 'baptism', sourceIds: ['s1'], participants: [{ id: 'g', role: 'godparent', personId: 'm' }] } as unknown as LifeEvent];
+            delete P(data, 's').birthSourceIds;
+            expect(entry(data, 'a')).toBeUndefined();
+            delete P(data, 'a').events![0].participants;
+            expect(entry(data, 'a')).toEqual({ kind: 'registerEntry', src: `${PNG}s1` });
+        });
+
+        it('is not of a fact that is only possible', () => {
+            const data = withEntry();
+            Object.assign(P(data, 'gf'), { birthSourceIds: ['s1'], birthStatus: 'lead', events: [{ id: 'b', type: 'baptism', sourceIds: ['s1'], status: 'possible' }] });
+            expect(entry(data, 'gf')).toBeUndefined();
+        });
+    });
+
+    describe('the time axis', () => {
+        const axis = (data: StromData, id: string, o: Parameters<typeof ctxOf>[1] = {}) => {
+            const x = stop(ctxOf(data, { details: ['timeline'], ...o }), id).extra;
+            return x?.kind === 'timeline' ? x.points.map(p => `${p.what} ${p.year}`) : undefined;
+        };
+
+        it('has the birth, the wedding, the children together and the death in the order of time', () => {
+            expect(axis(family(), 'gf')).toEqual(['birth 1868', 'wedding 1893', 'children 1895–1902', 'death 1930']);
+        });
+
+        it('is not there under three years, nor of facts that are not sure', () => {
+            const data = family();
+            expect(axis(data, 's')).toBeUndefined();
+            Object.values(data.partnerships)[0].startStatus = 'possible';
+            P(data, 'a').birthStatus = 'lead';
+            expect(axis(data, 'gf')).toBeUndefined();
+        });
+
+        it('says a guess in words and keeps five points at most', () => {
+            const data = family();
+            P(data, 'a').birthDate = '~1895';
+            P(data, 'gf').events = [{ id: 'e1', type: 'military', date: '1888' }, { id: 'e2', type: 'emigration', date: '1910' }] as LifeEvent[];
+            expect(axis(data, 'gf')).toEqual(['birth 1868', 'wedding 1893', 'children kolem 1895 – 1902', 'emigration 1910', 'death 1930']);
+        });
+
+        it('leaves out a living partner and living children who are not told', () => {
+            const data = family();
+            Object.values(data.partnerships)[1].startDate = '1970';
+            expect(axis(data, 'f')).toEqual(['birth 1902', 'wedding 1970', 'death 1975', 'children 1980']);
+            expect(axis(data, 'f', { living: 'nameAndPhoto' })).toBeUndefined();
+        });
+    });
+
     it('nobody for a person no longer in the tree', () => {
         expect(personStop(ctxOf(family()), { id: 'gone' })).toBeNull();
     });
