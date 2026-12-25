@@ -209,6 +209,19 @@ test.describe('Houses: the research\'s queue and Awaiting action (§14)', () => 
         await onHousePage(page, 'Bělokamen čp. 4');
     });
 
+    test('390 px of a computer: the overview over the whole window goes, the page of the house is not under it (1225)', async ({ page }) => {
+        await researchWithHouses(page);
+        await page.setViewportSize({ width: 390, height: 844 });
+        const item = overview(page).locator('.research-overview__waiting-item[data-id="T0042"]');
+        const link = item.locator('.live-waiting-house');
+        await page.evaluate(() => window.Strom.UI.openResearchOverview({ showWaiting: true }));
+        await expect(overview(page)).toHaveClass(/research-overview--sheet/);
+        await item.locator('.research-overview__waiting-row').click();
+        await link.click();
+        await expect(overview(page)).toHaveCount(0);
+        await onHousePage(page, 'Bělokamen čp. 4');
+    });
+
     test('the overview\'s own window has the band Houses of What the research knows; a house\'s row opens its page in the main window (145 T9 §7)', async ({ page }) => {
         await researchWithHouses(page, { knows: true });
         await page.evaluate(() => window.Strom.UI.openResearchOverview());

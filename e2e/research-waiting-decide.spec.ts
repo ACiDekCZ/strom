@@ -211,6 +211,41 @@ test.describe('a conflict decided in its row of Awaiting action', () => {
         expect(await links(page)).toEqual([]);
     });
 
+    /** A narrow window of a computer (N4, 1225): the overview covers it whole; what it asks is above it, clicked as a person would. */
+    test('390, not paired: the code asked above the overview, a wrong one said, the right one writes the choice; a refusal and a deletion too', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        const person = item('X0013', 'Anna Svobodová', 'PERSON', 'kept', 'deleted by send I0042', { person: 'P0002', sides: { user: 'keep', research: 'remove' } });
+        const { bridge, decide } = await setup(page, { paired: false, waiting: [PARENTS, WEDDING, EVENT, person] });
+        await openOverview(page);
+        await expect(ov(page)).toHaveClass(/research-overview--sheet/);
+        await pick(rowIn(page, 'X0021'), 'X0021', 'research').click();
+        const code = page.locator('#confirmation-modal input');
+        // Gone back and asked again: the first question does not hold the second.
+        await page.locator('#confirm-cancel-btn').click();
+        await expect(code).toBeHidden();
+        await pick(rowIn(page, 'X0021'), 'X0021', 'research').click();
+        await code.click();
+        await code.fill('000000');
+        await page.locator('#confirm-ok-btn').click();
+        await expect(page.locator('#confirm-message')).toContainText('4 tries left');
+        decide.replies.push(ok('X0021', 'research', 0, OPENED));
+        await code.click();
+        await code.fill(HERE_CODE);
+        await shot(page, 'overview-code-en-390');
+        await page.locator('#confirm-ok-btn').click();
+        await expect(rowIn(page, 'X0021')).toHaveCount(0);
+        expect(decide.asks).toEqual([{ id: 'X0021', body: { take: 'research' } }]);
+        expect(bridge.here!.starts).toBe(2);
+        // Paired now: the next is written at once; a deletion asks above the overview.
+        decide.replies.push(ok('X0009', 'user', 1, OPENED));
+        await pick(rowIn(page, 'X0009'), 'X0009', 'user').click();
+        await expect(rowIn(page, 'X0009')).toHaveCount(0);
+        await pick(rowIn(page, 'X0013'), 'X0013', 'research').click();
+        await page.locator('#confirm-cancel-btn').click();
+        await expect(rowIn(page, 'X0013')).toBeVisible();
+        expect(decide.asks).toHaveLength(2);
+    });
+
     test('an older research: the link to that conflict with do=decide; no item of any kind opens the menu', async ({ page }) => {
         const other = (id: string, kind: string, extra: Record<string, unknown> = {}) => ({ id, what: `Item ${id}`, on: 'user', at, kind, phase: 'todo', person: 'P0003', actions: [], ...extra });
         await setup(page, { features: ['waiting.groups'], waiting: [PARENTS, other('T0101', 'web'), other('takeover', 'takeover'), other('T0102', 'permission', { host: 'archive.example.org' })] });

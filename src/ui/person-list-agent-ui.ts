@@ -1138,6 +1138,7 @@ export const personListAgentMethods = uiModule({
         btn.dataset.list = v.listId;
         btn.onclick = (e) => {
             e.stopPropagation();
+            this.leaveOverviewSheet();
             this.openQueueList(v.listId);
         };
         text.append(' ', btn);

@@ -492,6 +492,7 @@ export const houseStateMethods = uiModule({
         if (v.house) btn.dataset.house = v.house;
         btn.onclick = (e) => {
             e.stopPropagation();
+            this.leaveOverviewSheet();
             if (v.house) this.openHouse(v.house);
             else if (v.town) this.showTownHouses(v.town);
         };

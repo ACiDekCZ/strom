@@ -2500,6 +2500,9 @@
         #confirmation-modal.over-dialog { z-index: 510; }
         /* Discard… of the photos waiting on a device (spec 094 §7): above the sheet from below (2500) it was asked from. */
         #confirmation-modal.over-sheet { z-index: 2600; }
+        /* Asked from the research overview over the whole narrow window (1000), its sheets and forms: a question, the
+           pairing's code, an error, always above it. */
+        body:has(> .research-overview--sheet) #confirmation-modal { z-index: 2610; }
         .about-share .ui-icon { color: var(--primary); }
         /* Touch: both support buttons a finger high. */
         @media (pointer: coarse) {
@@ -41839,6 +41842,8 @@
             .link-button.research-queue__line-run-show { min-height: 40px; }
         }
         #queue-work-modal { z-index: 190; align-items: flex-start; padding: clamp(12px, 10vh, 96px) 12px 12px; }
+        /* Opened from the overview over the whole narrow window (1000): above it. */
+        body:has(> .research-overview--sheet) #queue-work-modal { z-index: 1040; }
         #queue-work-modal .modal.queue-work {
             width: 460px; max-width: calc(100vw - 24px); min-width: 0; border-radius: var(--r-lg);
             max-height: calc(100vh - clamp(12px, 10vh, 96px) - 12px);

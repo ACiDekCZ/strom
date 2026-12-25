@@ -1000,6 +1000,11 @@ export const researchOverviewMethods = uiModule({
         void this.showResearchTreeSettings(treeId, { focus: 'runs-max' });
     },
 
+    /** The overview over a whole narrow window hides the other windows: before one of them opens it closes. */
+    leaveOverviewSheet(): void {
+        if (document.querySelector('#research-overview.research-overview--sheet')) this.closeResearchOverview();
+    },
+
     /** ⤡ (and Escape): back to the small panel; following goes on. Without following: the overview closes. */
     closeResearchOverview(): void {
         // The overview's own window has no ⤡: it closes as a window.
@@ -3362,7 +3367,11 @@ export const researchOverviewMethods = uiModule({
             const link = el('button', 'link-button house-page-link live-waiting-house', strings.houses.integration.houseLink(houseLabel(house.text)));
             link.type = 'button';
             link.dataset.house = house.id;
-            link.onclick = () => this.openHouse(house.id);
+            // The house's page is under a full-screen overview: it goes first.
+            link.onclick = () => {
+                this.leaveOverviewSheet();
+                this.openHouse(house.id);
+            };
             meta.appendChild(link);
         }
         const lineText = waitingLineText(s, w, s.waitingScope);

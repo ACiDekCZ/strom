@@ -156,7 +156,7 @@ export const waitingDecideMethods = {
         const treeId = DataManager.getCurrentTreeId();
         const at = this.waitingConflictInTree(w);
         if (at && this.researchConflictSendFirst(at.personId, at.c)) {
-            if (this.isResearchOverviewOpen() && matchMedia('(max-width: 640px)').matches) this.closeResearchOverview();
+            this.leaveOverviewSheet();
             this.showPersonResearchDialog(at.personId, { conflict: id });
             return;
         }
