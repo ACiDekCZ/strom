@@ -77,7 +77,7 @@ export function timelineHtml(points: readonly TimelinePoint[]): string {
         places[i] = Math.min(places[i], most);
         most = places[i] - gap;
     }
-    return `<div class="sst-life">${points.map((p, i) => `<div class="sst-life-point" style="left:${places[i].toFixed(1)}%;width:${gap.toFixed(1)}%">`
+    return `<div class="sst-life">${points.map((p, i) => `<div class="sst-life-point" style="left:${(places[i] - gap / 2).toFixed(1)}%;width:${gap.toFixed(1)}%">`
         + `<b>${escapeHtml(p.year)}</b><i></i><span>${escapeHtml(p.what === 'children' ? words.children(p.children ?? 0) : words[p.what])}</span></div>`).join('')}</div>`;
 }
 

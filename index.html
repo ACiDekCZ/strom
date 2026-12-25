@@ -21098,7 +21098,7 @@
         .sst-dots i:nth-child(2) { background: var(--text-faint); }
 
         /* The detail: its place is kept from the start, so nothing moves when it comes. */
-        .sst-extra { opacity: 0; display: flex; justify-content: center; align-items: flex-start; gap: calc(1.6 * var(--u)); --h: max(min(90px, 19vh), 17 * var(--u)); }
+        .sst-extra { opacity: 0; max-width: 100%; display: flex; justify-content: center; align-items: flex-start; gap: calc(1.6 * var(--u)); --h: max(min(90px, 19vh), 17 * var(--u)); }
         .sst-extra.is-in { opacity: 1; }
         .has-extra > .sst-extra { position: absolute; top: 63vh; left: 0; right: 0; }
         .sst-text > .sst-extra { justify-content: flex-start; margin-top: calc(1.4 * var(--u)); }
@@ -21119,7 +21119,7 @@
         .sst-entry { display: block; min-width: 0; max-width: min(100%, 110 * var(--u)); max-height: max(min(64px, 14vh), 12 * var(--u)); border-radius: var(--r-sm); }
         .sst-life { --year-h: calc(max(13px, 2.5 * var(--u)) * 1.2); --gap: max(4px, .6 * var(--u)); --dot: max(6px, 1 * var(--u)); position: relative; width: calc(80 * var(--u)); max-width: 100%; display: grid; }
         .sst-life::before { content: ''; position: absolute; left: 0; right: 0; top: calc(var(--year-h) + var(--gap) + var(--dot) / 2); border-top: 1px solid var(--line-color); }
-        .sst-life-point { grid-area: 1 / 1; position: relative; box-sizing: border-box; transform: translateX(-50%); padding: 0 2px; display: flex; flex-direction: column; align-items: center; gap: var(--gap); text-align: center; }
+        .sst-life-point { grid-area: 1 / 1; position: relative; box-sizing: border-box; min-width: 0; padding: 0 2px; display: flex; flex-direction: column; align-items: center; gap: var(--gap); text-align: center; }
         .sst-life-point b { height: var(--year-h); font-family: var(--font-serif); font-size: max(13px, 2.5 * var(--u)); font-weight: 400; line-height: 1.2; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
         .sst-life-point i { width: var(--dot); height: var(--dot); border-radius: 50%; background: var(--text-light); }
         .sst-life-point span { max-width: 100%; font-size: max(12px, 2.1 * var(--u)); line-height: 1.2; color: var(--text-light); overflow-wrap: break-word; hyphens: auto; }
