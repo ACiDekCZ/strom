@@ -282,7 +282,7 @@ describe('a share and what comes back', () => {
 });
 
 describe('a list renamed and then deleted (its last name in the rules leading to it)', () => {
-    const NEW = ['Kamenné domy', 'Zdejší lidé', 'Truhla'];
+    const NEW = ['Nový název A', 'Nový název B', 'Nový název C'];
     const [HOUSES, PEOPLE, FILES] = ['pl-domy', 'pl-lide', 'pl-soubory'];
     const kinds = { put: ['list'], off: ['list'] } as const;
 
