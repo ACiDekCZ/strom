@@ -54,7 +54,7 @@ import {
     GIFT_CARDS, GIFT_DEFAULT_CARDS, GIFT_DEFAULT_DEPTH, giftCardView, GIFT_DEPTHS, giftBranchCandidates, giftCutData, giftCutIds, giftDepthCounts, giftIslandFamilies,
     giftAlertPlans, giftIslandsIn, giftProtectedData, type GiftBranch, type GiftCardLook, type GiftCardView, type GiftCards, type GiftIslandFamily, type GiftCut, type GiftDepth, type GiftLang, type GiftLetter, type GiftSettings,
 } from '../gift-tree.js';
-import { giftAlertSummary, planGiftAlerts, type GiftAlertPlan } from '../gift-alerts.js';
+import { giftAlertSummary, orderedGiftPlans, planGiftAlerts, planGiftItemLists, type GiftAlertPlan } from '../gift-alerts.js';
 import { alertsKey, alertSymbolHtml } from '../person-list-alerts.js';
 import { ancestorGenerations, descentParentIds } from '../lineage.js';
 import { isViewLinksMaster, loadViewLinks } from '../view-links.js';
@@ -805,10 +805,12 @@ function branchRelation(u: GiftUi, b: GiftBranch): { kin: string; path: string }
  */
 function alertPlansOf(u: GiftUi): GiftAlertPlan[] {
     const s = batchCommon(u);
-    const key = `${u.batch ? 'batch' : JSON.stringify(s.cut)}|${JSON.stringify(s.privacy)}|${alertsKey(u.data)}`;
+    const key = `${u.batch ? 'batch' : JSON.stringify(s.cut)}|${JSON.stringify(s.privacy)}|${s.photos}|${alertsKey(u.data)}`;
     if (u.alertKey === key && u.alertPlans) return u.alertPlans;
     u.alertKey = key;
-    u.alertPlans = u.batch ? planGiftAlerts(u.data, u.data, new Set()) : giftAlertPlans(u.data, s.cut, s.privacy);
+    u.alertPlans = u.batch
+        ? orderedGiftPlans(u.data, [...planGiftAlerts(u.data, u.data, new Set()), ...planGiftItemLists(u.data, s.photos ? u.data : { ...u.data, media: {} }, u.data)])
+        : giftAlertPlans(u.data, s.cut, s.privacy, new Date().getFullYear(), { photos: s.photos, protectedData: () => protectedOf(u).data });
     return u.alertPlans;
 }
 
@@ -2144,17 +2146,21 @@ export const giftTreeMethods = uiModule({
             box.appendChild(note);
             return;
         }
-        const order = alertChosen(u);
+        // A list of houses or files the package has nothing of stays out: not ticked, and the summary says so.
+        const out = new Set(plans.filter(p => p.kind !== 'people' && !p.items).map(p => p.listId));
+        const chosenNow = (): string[] => alertChosen(u).filter(id => !out.has(id));
+        const keep = (next: string[]): void => { s.alertLists = [...next, ...alertChosen(u).filter(id => out.has(id))]; };
+        const order = chosenNow();
         const chosen = new Set(order);
         // The chosen lists in the giver's order (the gift's app, its cover page and its tour show them so), the others after them.
         const shown = [...order.map(id => plans.find(p => p.listId === id)!), ...plans.filter(p => !chosen.has(p.listId))];
         const move = (id: string, d: -1 | 1): void => {
-            const next = alertChosen(u);
+            const next = chosenNow();
             const i = next.indexOf(id);
             const j = i + d;
             if (i < 0 || j < 0 || j >= next.length) return;
             [next[i], next[j]] = [next[j], next[i]];
-            s.alertLists = next;
+            keep(next);
             this.giftRender();
             // The focus stays on the moved list's button (on the other one at an end).
             const box = document.querySelector<HTMLElement>('#gift-modal .gift-ua');
@@ -2171,23 +2177,23 @@ export const giftTreeMethods = uiModule({
             input.checked = on;
             input.dataset.gk = `alert-${p.listId}`;
             input.dataset.list = p.listId;
-            input.disabled = p.people.length === 0;
+            input.disabled = p.items === 0;
             input.addEventListener('change', () => {
                 // A ticked list goes to the end of the order, an unticked one out of it.
-                const next = alertChosen(u).filter(id => id !== p.listId);
+                const next = chosenNow().filter(id => id !== p.listId);
                 if (input.checked) next.push(p.listId);
-                s.alertLists = next;
+                keep(next);
                 this.giftRender();
             });
             const text = el('span', 'gift-pt-x');
             const t = el('span', 'gift-pt-t ua-gift-name');
             t.innerHTML = alertSymbolHtml(p.symbol);
             t.appendChild(el('span', 'ua-gift-lname', p.name));
-            const sub = [p.gift ? A.kindGift : A.kindWork, A.count(p.people.length, p.inCut) + (p.omitted ? `, ${A.omitted(p.omitted)}` : '')];
+            const sub = [p.gift ? A.kindGift : A.kindWork, (p.kind === 'people' ? A.count : A.countItems[p.kind])(p.items, p.inCut) + (p.omitted ? `, ${A.omitted(p.omitted)}` : '')];
             if (p.auto) sub.push(A.autoSaved);
             text.append(t, el('span', 'gift-pt-d', sub.join(' · ')));
             const side = el('span', 'gift-ua-side');
-            side.appendChild(el('span', 'gift-pt-s', A.people(p.people.length)));
+            side.appendChild(el('span', 'gift-pt-s', this.giftListItems(p.kind, p.items)));
             if (on && order.length > 1) {
                 const k = order.indexOf(p.listId);
                 const moves = el('span', 'gift-ua-moves');
@@ -2210,6 +2216,11 @@ export const giftTreeMethods = uiModule({
         box.append(rows, el('p', 'gift-note', `${A.note} ${A.orderNote}`));
     },
 
+    /** "3 people", "12 houses", "5 items": what a list of the kind has. */
+    giftListItems(kind: GiftAlertPlan['kind'], n: number): string {
+        return kind === 'people' ? strings.giftTree.alert.people(n) : strings.lists.items.sum[kind](n);
+    },
+
     /** Step 6's row "Highlights" (spec 189 §13) and what the protection left out of them (V6). */
     giftAlertReview(dl: HTMLElement, row: (dt: string, dd: string, step: number | null) => void): void {
         const u = ui!;
@@ -2217,7 +2228,10 @@ export const giftTreeMethods = uiModule({
         const plans = alertPlansOf(u);
         if (!plans.some(p => p.inCut > 0)) return;
         const sum = giftAlertSummary(plans, alertChosen(u));
-        row(A.head, sum.lists.length ? A.review(sum.people, sum.lists.length, sum.lists.map(l => l.name).join(', ')) : A.reviewNone, 4);
+        const itemsOf = (kind: 'houses' | 'media'): number => sum.lists.reduce((n, l) => n + (l.kind === kind ? l.items : 0), 0);
+        const what = (['people', 'houses', 'media'] as const).filter(k => sum.lists.some(l => l.kind === k))
+            .map(k => this.giftListItems(k, k === 'people' ? sum.people : itemsOf(k))).join(', ');
+        row(A.head, sum.lists.length ? A.review(what, sum.lists.length, sum.lists.map(l => l.name).join(', ')) : A.reviewNone, 4);
         const dd = dl.lastElementChild as HTMLElement | null;
         if (!dd) return;
         dd.classList.add('ua-sum-line');
@@ -2225,6 +2239,8 @@ export const giftTreeMethods = uiModule({
         if (sum.omittedPeople) lines.push(A.leftOut(sum.omittedPeople, sum.omitted.map(o => `${o.name} ${o.count}`).join(', ')));
         for (const n of sum.notesHidden) lines.push(A.noteHidden(n.name));
         if (sum.personNotesHidden) lines.push(A.personNotesHidden(sum.personNotesHidden));
+        if (sum.itemNotesHidden) lines.push(A.itemNotesHidden(sum.itemNotesHidden));
+        for (const l of sum.empty) lines.push(A.emptyList[l.kind](l.name));
         if (!lines.length) return;
         const skip = el('p', 'vw-quiet ua-sum-skip', `${lines.join(' ')} `);
         const fixId = sum.notesHidden[0]?.listId ?? plans.find(p => p.personNotesHidden > 0 && alertChosen(u).includes(p.listId))?.listId;

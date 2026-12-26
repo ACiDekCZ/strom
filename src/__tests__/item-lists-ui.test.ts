@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { goneHouse, itemListDetailHtml, itemListMeta, type ItemDetailState, type ItemRow } from '../ui/item-lists-ui.js';
 import { materialSortDate } from '../item-list-media-files.js';
-import { houseAlertSectionHtml, itemNoteHtml } from '../ui/person-list-alert-detail.js';
+import { itemAlertSectionHtml, itemNoteHtml } from '../ui/person-list-alert-detail.js';
 import { houseIdOf } from '../houses.js';
 import { strings } from '../strings.js';
 import type { ItemList } from '../list-kinds.js';
@@ -45,11 +45,15 @@ describe('the detail of a list of houses or files (191)', () => {
         expect(html).not.toContain('pl-handle');
     });
 
-    it('the highlight: the symbol and the note only, its own symbol named', () => {
-        const html = houseAlertSectionHtml(houses({ alert } as unknown as Partial<ItemList>), { ro: false, empty: false, noteDraft: null, symOpen: false, open: true });
+    it('the highlight: the symbol, the note and for recipients, its own symbol named', () => {
+        const html = itemAlertSectionHtml(houses({ alert } as unknown as Partial<ItemList>), { ro: false, noteDraft: null, symOpen: false, open: true });
         expect(html).toContain('Interesting story · house page, Houses window, Table');
         expect(html).toContain('id="ua-note"');
-        expect(html).not.toMatch(/ua-where|ua-gift/);
+        expect(html).not.toContain('ua-where');
+        expect(html).toMatch(/data-key="ua-gift"><span>/);
+        const gift = itemAlertSectionHtml(houses({ alert: { ...alert, gift: true } } as unknown as Partial<ItemList>), { ro: false, noteDraft: null, symOpen: false, open: true });
+        expect(gift).toContain('data-key="ua-gift" checked>');
+        expect(gift).toContain('Table · for recipients');
     });
 
     it('a house has a note without a highlight; a file shows its own in the row', () => {

@@ -437,7 +437,7 @@ describe('changes of a list (DataManager)', () => {
         expect(domy().updated).toBe(updated);
     });
 
-    it('the highlight: of houses only, a taken name refuses it, a part of it goes on its own', () => {
+    it('the highlight: a taken name refuses it, a part of it goes on its own', () => {
         const name = DataManager.getItemLists('media')[0]!.name;
         expect(DataManager.changeItemListAlert('pl-domy', { on: true }, { name }).ok).toBe(false);
         DataManager.changeItemListAlert('pl-domy', { on: true, preset: 'house', symbol: { t: 'emoji', v: '🏠' }, note: 'N' });
@@ -446,8 +446,12 @@ describe('changes of a list (DataManager)', () => {
         expect(domy().alert).toMatchObject({ on: true, preset: 'house' });
         expect(domy().alert).not.toHaveProperty('note');
         const media = DataManager.getItemLists('media')[0]!;
+        expect(media.alert).toBeUndefined();
         DataManager.changeItemListAlert(media.id, { on: true });
-        expect(DataManager.getItemList(media.id)!.alert).toEqual(media.alert);
+        // Never for recipients by itself (spec 203).
+        expect(DataManager.getItemList(media.id)!.alert).toMatchObject({ on: true, symbol: null, gift: false });
+        DataManager.changeItemListAlert(media.id, { gift: true });
+        expect(DataManager.getItemList(media.id)!.alert).toMatchObject({ on: true, gift: true });
     });
 
     it('the order dragged leaves an item not shown in its place, and is the manual one from then on', async () => {

@@ -32,7 +32,8 @@ import { stripMedia } from './attachments.js';
 import type { FanStyle } from './fan-colors.js';
 import { dropDanglingPortraitSources } from './photo.js';
 import { protectForOutput } from './output-privacy.js';
-import { applyGiftAlerts, defaultGiftAlertLists, hasAlertLists, planGiftAlerts, type GiftAlertPlan } from './gift-alerts.js';
+import { getStringsForLang } from './strings.js';
+import { applyGiftAlerts, defaultGiftAlertLists, hasAlertLists, hasItemAlertLists, orderedGiftPlans, planGiftAlerts, planGiftItemLists, type GiftAlertPlan } from './gift-alerts.js';
 
 // ==================== Model ====================
 
@@ -620,7 +621,9 @@ export function giftProtectedData(
     const year = opts.currentYear ?? new Date().getFullYear();
     // The lists of people (spec 189 §13, §16): only the chosen lists with a highlight, fixed as they are now,
     // without the protected living and without a note naming one of the whole tree.
-    applyGiftAlerts(sub, giftAlertPlansOf(source, sub, cut, privacy, year), opts.alertLists ?? defaultGiftAlertLists(dataOf(source)));
+    const chosen = opts.alertLists ?? defaultGiftAlertLists(dataOf(source));
+    const people = giftPeoplePlans(source, sub, cut, privacy, year);
+    applyGiftAlerts(sub, people, chosen);
     // One protection for the outputs (spec 166 K1.5): the gift's row of OUTPUT_STEPS with its own choices — the
     // research's workshop gone, its texts naming the living no more than the file does (spec 163 K1.4: a hypothesis
     // joining one of them), in the package's language; nor the living of the tree outside the cut, unless the others
@@ -638,22 +641,44 @@ export function giftProtectedData(
     // The houses' portraits for private use (spec 145 T15): only their link unless the package says otherwise.
     out = applyPrivatePictures(out, opts.privatePictures === true);
     dropDanglingPortraitSources(out);
+    // The lists of houses and files (spec 203) last, of the houses and files that are in the package now; the lists of
+    // people as the protection left them.
+    const items = chosen.length ? giftItemPlans(source, out, sub, year, opts.lang) : [];
+    if (items.some(p => p.list && chosen.includes(p.listId))) {
+        const ready = people.map(p => ({ ...p, list: out.personLists?.find(l => l.id === p.listId) ?? null }));
+        applyGiftAlerts(out, [...ready, ...items], chosen);
+    }
     return out;
 }
 
 /**
  * The lists with a highlight of the whole tree as a gift of `cut` would carry them (spec 189 §13, §16): the
  * people in the cut without the protected living, the notes without those naming a protected living person of
- * the whole tree; `sub` the cut's tree when the caller has it.
+ * the whole tree; the houses and files that are in the package (spec 203; none of the files when it goes without
+ * `photos`). `protectedData`: the package's data with the photos, when the caller has them.
  */
 export function giftAlertPlans(
     source: StromData | LineageIndex, cut: GiftCut, privacy: GiftPrivacy, currentYear: number = new Date().getFullYear(),
+    opts: { photos?: boolean; protectedData?: () => StromData } = {},
 ): GiftAlertPlan[] {
-    if (!hasAlertLists(dataOf(source))) return [];
-    return giftAlertPlansOf(source, giftCutData(source, cut), cut, privacy, currentYear);
+    const whole = dataOf(source);
+    if (!hasAlertLists(whole)) return [];
+    const sub = giftCutData(source, cut);
+    const people = giftPeoplePlans(source, sub, cut, privacy, currentYear);
+    if (!hasItemAlertLists(whole)) return people;
+    const kept = opts.protectedData?.() ?? giftProtectedData(source, cut, privacy, { photos: true, currentYear, alertLists: [] });
+    const { media: _media, ...without } = kept;
+    return orderedGiftPlans(whole, [...people, ...giftItemPlans(source, opts.photos === false ? without : kept, sub, currentYear)]);
 }
 
-function giftAlertPlansOf(source: StromData | LineageIndex, sub: StromData, cut: GiftCut, privacy: GiftPrivacy, year: number): GiftAlertPlan[] {
+/** The lists of houses and files over the package's protected data `out`: the living outside the cut are named in none, however the others are shown. */
+function giftItemPlans(source: StromData | LineageIndex, out: StromData, sub: StromData, year: number, lang?: GiftLang): GiftAlertPlan[] {
+    const whole = dataOf(source);
+    if (!hasItemAlertLists(whole)) return [];
+    return planGiftItemLists(source, out, sub, { outside: cutOutside(whole, sub, year), ...(lang ? { omittedLabel: getStringsForLang(lang).giftTree.trace.omitted } : {}) });
+}
+
+function giftPeoplePlans(source: StromData | LineageIndex, sub: StromData, cut: GiftCut, privacy: GiftPrivacy, year: number): GiftAlertPlan[] {
     const whole = dataOf(source);
     if (!hasAlertLists(whole)) return [];
     const protectedIds = protectedLivingIn(sub, cut, privacy, year);

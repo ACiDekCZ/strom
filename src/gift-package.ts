@@ -24,7 +24,7 @@
  * failure (out of memory among them) is noted and the next one follows.
  */
 
-import { peopleListsOf } from './list-kinds.js';
+import { dropItemLists, peopleListsOf } from './list-kinds.js';
 import type { EmbeddedReliability, GiftAlertsEnvelope, HouseId, Partnership, PartnershipId, Person, PersonId, Source, SourceExcerpt, StromData } from './types.js';
 import { applyGiftResearchImages, giftHeldSources } from './gift-research.js';
 import { missingImageKeys } from './output-research-images.js';
@@ -880,9 +880,12 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
         if (parts.gedcom) {
             begin('gedcom');
             await hold();
+            // The lists of houses and files are for the app and the cover page only (spec 203).
+            const gedTree = { ...withRefs };
+            dropItemLists(gedTree);
             // From the references: the file reads its images a few at a time (ged-export-images.ts).
             const gedOpts = trace ? { researchTrace: trace } : {};
-            const ged = hasPoolRefs(withRefs) ? await exportGedcomBlobWithImages(withRefs, treeName, gedOpts, spool) : exportToGedcom(withRefs, treeName, gedOpts).content;
+            const ged = hasPoolRefs(withRefs) ? await exportGedcomBlobWithImages(gedTree, treeName, gedOpts, spool) : exportToGedcom(gedTree, treeName, gedOpts).content;
             await put(names.gedcom, ged, 'gedcom');
             end();
         }

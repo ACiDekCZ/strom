@@ -3403,25 +3403,24 @@ class DataManagerClass {
         return this.changeItemList(id, l => ((l.sort as string) === sort || !ITEM_SORTS[l.kind].includes(sort) || (sort === 'manual' && itemsByRule(l)) ? l : { ...l, sort: sort as PersonListSort }));
     }
 
-    /** The highlight of a list of houses (none: null); a list of files has none. */
+    /** The highlight of a list of houses or files (none: null). */
     setItemListAlert(id: string, alert: PersonListAlert | null): ItemListResult {
         const clean = alert ? sanitizePersonListAlert(alert) : null;
         return this.changeItemList(id, l => {
-            if (l.kind !== 'houses' || JSON.stringify(l.alert ?? null) === JSON.stringify(clean)) return l;
+            if (JSON.stringify(l.alert ?? null) === JSON.stringify(clean)) return l;
             const { alert: _was, ...rest } = l;
             return (clean ? { ...rest, alert: clean } : rest) as ItemList;
         });
     }
 
     /**
-     * The highlight of a list of houses changed in part, as setPersonListAlert: one undo step with a toast; `name`
+     * The highlight of a list of houses or files changed in part, as setPersonListAlert: one undo step with a toast; `name`
      * renames the list with it. One never set starts from the defaults (on, no symbol).
      */
     changeItemListAlert(id: string, patch: Partial<PersonListAlert>, opts: { name?: string; toast?: string } = {}): ItemListResult {
         const name = opts.name?.trim();
         if (name && this.isPersonListNameTaken(name, id)) return { ok: false, why: 'name' };
         return this.changeItemList(id, l => {
-            if (l.kind !== 'houses') return l;
             const base: PersonListAlert = itemListAlert(l) ?? { on: true, symbol: null, where: { card: true, table: false }, gift: false };
             const alert = sanitizePersonListAlert({ ...base, ...patch });
             if (!alert) return l;

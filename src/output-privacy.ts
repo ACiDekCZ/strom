@@ -200,7 +200,8 @@ const AGENT_WORK_OUT: ReadonlySet<OutputKind> = new Set<OutputKind>(['gift', 'sh
 /**
  * The outputs that carry the lists of houses and files (spec 191), of full data only: the backup and the file of the
  * tree. A gift, a share and any output protecting the living go without them (their names and notes are free
- * text about people), the app's own saved file too (src/export.ts).
+ * text about people), the app's own saved file too (src/export.ts). A gift gets the chosen ones back after its
+ * protection, made anew of what is in it (spec 203, planGiftItemLists).
  */
 const ITEM_LISTS_OUT: ReadonlySet<OutputKind> = new Set<OutputKind>(['html', 'gedcom']);
 

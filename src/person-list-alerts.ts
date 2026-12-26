@@ -160,7 +160,7 @@ export function houseAlertIndex(data: StromData, rows: readonly HouseKeyRow[] = 
     index?: () => LineageIndex): Map<HouseId, AlertMark[]> {
     const out = new Map<HouseId, AlertMark[]>();
     const lang = getCurrentLanguage();
-    const lists = (data.personLists ?? []).filter(isItemList)
+    const lists = (data.personLists ?? []).filter(isItemList).filter(l => l.kind === 'houses')
         .flatMap(list => {
             const alert = itemListAlert(list);
             return alert?.on ? [{ list, alert }] : [];
@@ -172,7 +172,7 @@ export function houseAlertIndex(data: StromData, rows: readonly HouseKeyRow[] = 
         const auto = listIsAuto(list);
         for (const row of shownHouses(data, auto && index ? liveItemList(index(), list) : list, rows, all)) {
             if (!row.house) continue;
-            const mark: AlertMark = { listId: list.id, name: list.name, symbol: alert.symbol, gift: false, auto };
+            const mark: AlertMark = { listId: list.id, name: list.name, symbol: alert.symbol, gift: alert.gift, auto };
             if (alert.note) mark.note = alert.note;
             if (row.note && !auto) mark.personNote = row.note;
             const at = out.get(row.house.id);

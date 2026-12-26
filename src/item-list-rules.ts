@@ -368,12 +368,22 @@ export function liveItemList(index: LineageIndex, list: ItemList, env: ListEnv =
     if (!list.custom?.auto || !itemRuleKnown(index, list.custom)) return list;
     const { ruleData } = ruleCacheOf(index);
     // A rule may lead through lists that depend on the day, the home person or the research: the key names them all.
-    const key = `itemList:${JSON.stringify([list.id, list.custom, houseFactsOf(index.data)?.key ?? '', list.kind === 'media' ? mediaFactsNow(index.data)?.key ?? '' : '', Math.floor((env.now ?? Date.now()) / 60_000), env.homeId ?? '', env.lang ?? '', linkedListsKey(index.data, list.custom.root)])}`;
+    const key = `itemList:${JSON.stringify([list.id, list.custom, houseFactsOf(index.data)?.key ?? '', list.kind === 'media' ? mediaFactsNow(index.data)?.key ?? '' : '', Math.floor((env.now ?? Date.now()) / 60_000), env.homeId ?? '', env.lang ?? '', !!env.out, linkedListsKey(index.data, list.custom.root)])}`;
     let items = ruleData.get(key) as ListItem[] | undefined;
     if (!items) {
         ruleData.set(key, items = list.kind === 'media' ? mediaRuleItems(index, list.custom, env, list.id) : itemRuleItems(index, list.custom, env, list.id, list.houses));
     }
     return { ...list, [list.kind]: items };
+}
+
+/**
+ * The list as an output may tell it: its houses or files now, and while its rule cannot be worked out its last content
+ * without what only the research's point of a house hidden by hand says (houseIdsOfList).
+ */
+export function itemListForOut(index: LineageIndex, list: ItemList): ItemList {
+    if (list.kind !== 'houses' || !list.custom?.auto) return liveItemList(index, list, { out: true });
+    const ids = houseIdsOfList(index, list, { out: true });
+    return { ...list, houses: housesOf(index).list.filter(h => ids.has(h.id)).map(h => ({ house: h.id, name: houseTitle(h) })) };
 }
 
 /**

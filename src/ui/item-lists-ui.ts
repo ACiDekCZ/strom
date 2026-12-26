@@ -21,7 +21,7 @@ import { overviewItems } from '../materials-overview.js';
 import { mediaFactsOf, mediaFactsText, materialSortDate } from '../item-list-media-files.js';
 import { materialThumbs } from '../material-thumbs.js';
 import { ITEM_LIST_ICON, LIST_KIND_COLOR, listKindIcon } from './list-kind-icon.js';
-import { itemNoteHtml, houseAlertSectionHtml } from './person-list-alert-detail.js';
+import { itemAlertSectionHtml, itemNoteHtml } from './person-list-alert-detail.js';
 import { materialImageWait, materialItemSha, materialTileLetters } from './materials-ui.js';
 import { treeRecords } from './materials-window.js';
 import { setTileState, smallImgHtml, waitingTileHtml } from './image-slot.js';
@@ -254,8 +254,7 @@ export function itemListDetailHtml(list: ItemList, rows: ItemRow[], st: ItemDeta
     const subHtml = subParts ? `<div class="pl-sub">${subParts}</div>` : '';
     const gone = rows.filter(r => r.gone).length;
     const sum = `<div class="pl-sum">${[count === '–' ? t.rules.unknownNow : it.sum[kind](count), ...(gone ? [it.missing(gone)] : [])].map(numberHtml).join('')}</div>`;
-    const ua = kind === 'houses'
-        ? houseAlertSectionHtml(list, { ro, empty: rows.length === 0, noteDraft: st.noteDraft, symOpen: st.symOpen, open: st.uaOpen }) : '';
+    const ua = itemAlertSectionHtml(list, { ro, noteDraft: st.noteDraft, symOpen: st.symOpen, open: st.uaOpen });
     const sort = `<button type="button" class="pl-sort" data-act="sort" data-key="sort" aria-haspopup="menu" aria-expanded="${st.sortOpen}">${esc(t.sortBy(it.sort[itemListSort(list)]))}<span class="pl-caret" aria-hidden="true">▾</span></button>`;
     const title = it.itemsIn[kind](count);
     const head = `<div class="pl-people-head"><span class="pl-people-title">${esc(title)}</span><span class="pl-head-gap"></span>${sort}</div>`;
@@ -419,7 +418,7 @@ export const itemListsMethods = uiModule({
     },
 });
 
-/** A list of houses that highlights (a list of files never does). */
+/** A list of houses or files that highlights. */
 export function itemAlertOn(list: ItemList): boolean {
     return !!itemListAlert(list)?.on;
 }

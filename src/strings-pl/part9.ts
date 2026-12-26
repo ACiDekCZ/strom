@@ -325,8 +325,9 @@ export const plPart9: Pick<StringsType, 'lists'> = {
                 files: (max: number) => `Pliki (więcej niż ${max})`,
             },
             alert: {
-                offHint: 'Domy z listy otrzymują symbol i notatkę na stronie domu, w oknie Domy i w Tabeli.',
-                notePh: 'Co wyróżnienie mówi o tych domach',
+                offHint: { houses: 'Domy z listy otrzymują symbol i notatkę na stronie domu, w oknie Domy i w Tabeli.', media: 'Lista może być dla obdarowanych: z symbolem i notatką w prezencie i w trybie przeglądania.' },
+                notePh: { houses: 'Co wyróżnienie mówi o tych domach', media: 'Co lista mówi o tych zdjęciach i dokumentach' },
+                giftHint: { houses: 'W prezencie zaznaczona. W prezencie i w trybie przeglądania lista jest wśród polecanych, można ją otworzyć lub wyświetlić jako pokaz.', media: 'W prezencie zaznaczona. W prezencie i w trybie przeglądania lista jest wśród polecanych, można ją otworzyć lub wyświetlić jako pokaz. Lista nie dodaje do prezentu żadnego pliku; w innych miejscach aplikacji zdjęcia nie mają znaku.' },
                 houseSum: 'Dom · strona domu, okno Domy, Tabela',
                 houseHint: 'Symbol i notatka są widoczne na stronie domu, w oknie Domy i w Tabeli › Domy.',
                 noHouseNote: 'Brak notatki do domu.',

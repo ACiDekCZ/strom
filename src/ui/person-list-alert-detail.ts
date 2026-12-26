@@ -7,7 +7,7 @@
  */
 
 import { strings } from '../strings.js';
-import type { ItemList } from '../list-kinds.js';
+import type { ItemList, ItemListKind } from '../list-kinds.js';
 import { itemListAlert } from '../item-lists.js';
 import type { PersonId, PersonList, PersonListAlert, PersonListAlertPreset, PersonListAlertSymbol } from '../types.js';
 import { ALERT_NOTE_MAX, ALERT_PERSON_NOTE_MAX, ALERT_PRESETS, graphemeCount, listIsAuto } from '../person-lists-data.js';
@@ -194,18 +194,18 @@ export function personNoteHtml(list: PersonList, pid: PersonId, o: { ro: boolean
     return { cls: src ? ' has-ua-note' : ' has-ua-add', html: `<div class="ua-pnote">${src}<button type="button" class="pl-link" data-act="ua-pnote" data-key="ua-pn-add-${esc(pid)}">${esc(a.addNote)}</button></div>` };
 }
 
-/** What a list of houses shows where: its symbol's name and the places ("House · house page, Houses window, Table"). */
-export function houseAlertSum(alert: PersonListAlert): string {
+/** What a list of houses shows where: its symbol's name and the places ("House · house page, Houses window, Table"); a list of files shows nowhere in the app. Both say when they are for recipients. */
+export function itemAlertSum(kind: ItemListKind, alert: PersonListAlert): string {
     const sum = strings.lists.items.alert.houseSum;
-    return `${symbolLabel(alert)}${sum.slice(sum.indexOf(' · '))}`;
+    return `${symbolLabel(alert)}${kind === 'houses' ? sum.slice(sum.indexOf(' · ')) : ''}${alert.gift ? ` · ${strings.lists.alert.forRecipients}` : ''}`;
 }
 
 /**
- * The section Highlight of a list of houses (spec 191 §6): the folded row of
- * a list of people, its grid with the symbol and the list's note only. A house
- * is highlighted on its page, in the Houses window and in the Table, always all.
+ * The section Highlight of a list of houses or files (spec 191 §6, spec 203): the folded row of a list of people, its
+ * grid with the symbol, the list's note and whether it is for recipients. A house is highlighted on its page, in the
+ * Houses window and in the Table, always all; a file gets no mark anywhere, its list's highlight is for a gift only.
  */
-export function houseAlertSectionHtml(list: ItemList, o: { ro: boolean; empty: boolean; noteDraft: string | null; symOpen: boolean; open: boolean }): string {
+export function itemAlertSectionHtml(list: ItemList, o: { ro: boolean; noteDraft: string | null; symOpen: boolean; open: boolean }): string {
     const a = strings.lists.alert;
     const h = strings.lists.items.alert;
     const alert = itemListAlert(list);
@@ -214,14 +214,14 @@ export function houseAlertSectionHtml(list: ItemList, o: { ro: boolean; empty: b
         if (!on) return '';
         const note = on.note ? `<div class="ua-ro">${esc(on.note)}</div>` : '';
         return `<section class="ua-sec" aria-label="${esc(a.title)}"><div class="pln-keep"><span class="ua-sym-lead">${alertSymbolHtml(on.symbol)}</span>`
-            + `<div class="pln-keep-text"><span class="pln-keep-t">${esc(a.ro)}</span><span class="pln-keep-s">${esc(houseAlertSum(on))}</span>${note}</div></div></section>`;
+            + `<div class="pln-keep-text"><span class="pln-keep-t">${esc(a.ro)}</span><span class="pln-keep-s">${esc(itemAlertSum(list.kind, on))}</span>${note}</div></div></section>`;
     }
     const sw = `<button type="button" class="pln-switch" role="switch" aria-checked="${!!on}" data-act="ua-toggle" data-key="ua-toggle" aria-labelledby="ua-title" aria-describedby="ua-sum"><span class="pln-switch-track" aria-hidden="true"></span></button>`;
     const title = `<span class="pln-keep-t" id="ua-title">${esc(a.title)}</span>`;
     if (!on) {
-        return `<section class="ua-sec is-line"><div class="pln-keep is-off-line">${sw}<div class="pln-keep-text">${title}<span class="pln-keep-s" id="ua-sum">${esc(h.offHint)}</span></div></div></section>`;
+        return `<section class="ua-sec is-line"><div class="pln-keep is-off-line">${sw}<div class="pln-keep-text">${title}<span class="pln-keep-s" id="ua-sum">${esc(h.offHint[list.kind])}</span></div></div></section>`;
     }
-    const sum = houseAlertSum(on);
+    const sum = itemAlertSum(list.kind, on);
     const edit = `<button type="button" class="pl-link ua-edit" data-act="ua-edit" data-key="ua-edit" aria-expanded="${o.open}" aria-controls="ua-grid">${esc(o.open ? strings.lists.fold : a.edit)}</button>`;
     const head = `<div class="pln-keep">${sw}<div class="pln-keep-text">${title}<span class="pln-keep-s" id="ua-sum" title="${esc(sum)}">${alertSymbolHtml(on.symbol)}${esc(sum)}</span></div>${edit}</div>`;
     if (!o.open) return `<section class="ua-sec is-line">${head}</section>`;
@@ -230,8 +230,10 @@ export function houseAlertSectionHtml(list: ItemList, o: { ro: boolean; empty: b
     const grid = '<div class="ua-grid" id="ua-grid">'
         + `<div class="ua-k">${esc(a.symbol)}</div><div class="ua-v"><div class="ua-row"><button type="button" class="ua-symbtn" data-act="ua-sym" data-key="ua-sym" aria-haspopup="menu" aria-expanded="${o.symOpen}" aria-label="${esc(`${a.symbol}: ${label}`)}">`
         + `${alertSymbolHtml(on.symbol)}<span class="ua-symbtn-t">${esc(label)}</span><span class="pl-caret" aria-hidden="true">▾</span></button></div></div>`
-        + `<label class="ua-k" for="ua-note">${esc(a.note)}</label><div class="ua-v"><textarea class="ua-ta" id="ua-note" data-key="ua-note" rows="2" placeholder="${esc(h.notePh)}" aria-describedby="ua-note-n">${esc(note)}</textarea>`
-        + `${countHtml(graphemeCount(note), ALERT_NOTE_MAX, 'ua-note-n')}<span class="ua-hint">${esc(h.houseHint)}</span></div></div>`;
+        + `<label class="ua-k" for="ua-note">${esc(a.note)}</label><div class="ua-v"><textarea class="ua-ta" id="ua-note" data-key="ua-note" rows="2" placeholder="${esc(h.notePh[list.kind])}" aria-describedby="ua-note-n">${esc(note)}</textarea>`
+        + `${countHtml(graphemeCount(note), ALERT_NOTE_MAX, 'ua-note-n')}${list.kind === 'houses' ? `<span class="ua-hint">${esc(h.houseHint)}</span>` : ''}</div>`
+        + `<div class="ua-k" id="ua-gift-k">${esc(a.giftKey)}</div><div class="ua-v" role="group" aria-labelledby="ua-gift-k"><label class="ua-check"><input type="checkbox" data-act="ua-gift" data-key="ua-gift"${on.gift ? ' checked' : ''}><span>${esc(a.gift)}</span></label>`
+        + `<span class="ua-hint">${esc(h.giftHint[list.kind])}</span></div></div>`;
     return `<section class="ua-sec is-line">${head}${grid}</section>`;
 }
 

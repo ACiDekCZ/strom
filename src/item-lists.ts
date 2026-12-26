@@ -39,9 +39,9 @@ export function listItems(list: ItemList): readonly ListItem[] {
     return (list.kind === 'houses' ? list.houses : list.media) ?? [];
 }
 
-/** The highlight of a list of houses, as the app draws it; a list of files has none. */
+/** The highlight of a list of houses or files, as the app draws it. A list of files gets no marks in the app: its highlight is for a gift only (spec 203). */
 export function itemListAlert(list: ItemList): PersonListAlert | null {
-    if (list.kind !== 'houses' || !list.alert) return null;
+    if (!list.alert) return null;
     const symbol: unknown = list.alert.symbol;
     return sanitizePersonListAlert(typeof symbol === 'string' ? { ...list.alert, symbol: { t: 'emoji', v: symbol } } : list.alert);
 }

@@ -180,12 +180,12 @@ function allLists(): PersonList[] {
     return items.length ? [...DataManager.getPersonLists(), ...items] : DataManager.getPersonLists();
 }
 
-/** The highlight of a list of any kind (a list of files has none). */
+/** The highlight of a list of any kind. */
 function alertOf(list: PersonList): PersonListAlert | undefined {
     return isItemList(list) ? itemListAlert(list) ?? undefined : list.alert;
 }
 
-/** Change the highlight of a list of people or of houses: one undo step. */
+/** Change the highlight of a list of any kind: one undo step. */
 function changeAlert(listId: string, patch: Partial<PersonListAlert>, opts: { name?: string; toast?: string }): void {
     if (DataManager.getItemList(listId)) DataManager.changeItemListAlert(listId, patch, opts);
     else DataManager.setPersonListAlert(listId, patch, opts);
@@ -938,7 +938,7 @@ export const personListsMethods = uiModule({
         const t = strings.lists;
         if (menu.kind === 'symbol') {
             const list = anyList(menu.listId);
-            return list ? symbolMenuHtml(alertOf(list), menu, isItemList(list)) : '';
+            return list ? symbolMenuHtml(alertOf(list), menu, list.kind === 'houses') : '';
         }
         if (menu.kind === 'removed') {
             const list = st.selId ? DataManager.getPersonList(st.selId) : undefined;
@@ -1402,7 +1402,7 @@ export const personListsMethods = uiModule({
             st.menu = null;
             const a = strings.lists.alert;
             const cur = alert.symbol;
-            const presets = presetsFor(isItemList(list)).map(p => ({
+            const presets = presetsFor(list.kind === 'houses').map(p => ({
                 id: `ua-sheet-${p}`, label: presetName(p), iconHtml: alertSymbolHtml({ t: 'emoji', v: PRESET_EMOJI[p] }),
                 value: cur?.t === 'emoji' && cur.v === PRESET_EMOJI[p] ? '✓' : undefined,
                 run: () => this.setAlertPreset(listId, p),
@@ -1734,10 +1734,10 @@ export const personListsMethods = uiModule({
             case 'ua-where':
             case 'ua-gift': {
                 if (!listId || !(el instanceof HTMLInputElement)) return;
-                const list = DataManager.getPersonList(listId);
+                const list = anyList(listId);
                 const a = strings.lists.alert;
                 const patch = act === 'ua-gift' ? { gift: el.checked } : { where: { [el.dataset.where === 'table' ? 'table' : 'card']: el.checked } as { card: boolean; table: boolean } };
-                if (list) DataManager.setPersonListAlert(listId, patch, { toast: a.savedToast(listDisplayName(list)) });
+                if (list) changeAlert(listId, patch, { toast: a.savedToast(listDisplayName(list)) });
                 this.renderPersonLists();
                 this.focusPersonLists(`[data-key="${CSS.escape(el.dataset.key ?? '')}"]`);
                 return;
