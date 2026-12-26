@@ -801,7 +801,8 @@ function branchRelation(u: GiftUi, b: GiftBranch): { kin: string; path: string }
 
 /**
  * The lists with a highlight as the package would carry them (spec 189 §13, §16), computed again when the cut,
- * the protection or the lists change. A batch: every list over the whole tree (each row's cut differs).
+ * the protection or the lists change. A batch: every list over the whole tree (each row's cut differs), so its
+ * counts are the lists' own, never shown as what a package has.
  */
 function alertPlansOf(u: GiftUi): GiftAlertPlan[] {
     const s = batchCommon(u);
@@ -2189,7 +2190,9 @@ export const giftTreeMethods = uiModule({
             const t = el('span', 'gift-pt-t ua-gift-name');
             t.innerHTML = alertSymbolHtml(p.symbol);
             t.appendChild(el('span', 'ua-gift-lname', p.name));
-            const sub = [p.gift ? A.kindGift : A.kindWork, (p.kind === 'people' ? A.count : A.countItems[p.kind])(p.items, p.inCut) + (p.omitted ? `, ${A.omitted(p.omitted)}` : '')];
+            const sub = [p.gift ? A.kindGift : A.kindWork];
+            // Of a batch only the list's own size is known (at the side), not how much of it a package has.
+            if (!u.batch) sub.push((p.kind === 'people' ? A.count : A.countItems[p.kind])(p.items, p.inCut) + (p.omitted ? `, ${A.omitted(p.omitted)}` : ''));
             if (p.auto) sub.push(A.autoSaved);
             text.append(t, el('span', 'gift-pt-d', sub.join(' · ')));
             const side = el('span', 'gift-ua-side');
@@ -2214,6 +2217,7 @@ export const giftTreeMethods = uiModule({
             rows.appendChild(row);
         }
         box.append(rows, el('p', 'gift-note', `${A.note} ${A.orderNote}`));
+        if (u.batch) box.appendChild(el('p', 'gift-note gift-ua-batch', `${A.batchCounts} ${A.batchOnly}`));
     },
 
     /** "3 people", "12 houses", "5 items": what a list of the kind has. */
@@ -2228,14 +2232,17 @@ export const giftTreeMethods = uiModule({
         const plans = alertPlansOf(u);
         if (!plans.some(p => p.inCut > 0)) return;
         const sum = giftAlertSummary(plans, alertChosen(u));
-        const itemsOf = (kind: 'houses' | 'media'): number => sum.lists.reduce((n, l) => n + (l.kind === kind ? l.items : 0), 0);
         const what = (['people', 'houses', 'media'] as const).filter(k => sum.lists.some(l => l.kind === k))
-            .map(k => this.giftListItems(k, k === 'people' ? sum.people : itemsOf(k))).join(', ');
-        row(A.head, sum.lists.length ? A.review(what, sum.lists.length, sum.lists.map(l => l.name).join(', ')) : A.reviewNone, 4);
+            .map(k => this.giftListItems(k, sum[k])).join(', ');
+        const names = sum.lists.map(l => l.name).join(', ');
+        // A batch: each package has its own part of the lists, so only the lists are named (working every package out would hold the guide).
+        const batch = !!u.batch;
+        row(A.head, !sum.lists.length ? A.reviewNone : batch ? A.batchReview(sum.lists.length, names) : A.review(what, sum.lists.length, names), 4);
         const dd = dl.lastElementChild as HTMLElement | null;
         if (!dd) return;
         dd.classList.add('ua-sum-line');
         const lines: string[] = [];
+        if (batch && sum.lists.length) lines.push(A.batchOnly);
         if (sum.omittedPeople) lines.push(A.leftOut(sum.omittedPeople, sum.omitted.map(o => `${o.name} ${o.count}`).join(', ')));
         for (const n of sum.notesHidden) lines.push(A.noteHidden(n.name));
         if (sum.personNotesHidden) lines.push(A.personNotesHidden(sum.personNotesHidden));

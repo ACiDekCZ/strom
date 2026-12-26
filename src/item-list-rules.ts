@@ -31,7 +31,7 @@ import { strings } from './strings.js';
 import { isHouseCondName, listIsAuto } from './person-lists-data.js';
 import { researchLinesOfIndex, ruleCacheOf, type ListEnv } from './person-lists.js';
 import {
-    NEAR_MAX_KM, combineGroup, condMissing, condSet, countRule, gone, haversineKm, houseKeysNear, housesOf, linkedListsKey, placeInTree, ruleHouseOf, ruleLabel,
+    NEAR_MAX_KM, combineGroup, condMissing, condSet, countRule, gone, haversineKm, houseKeysNear, housesOf, linkedLists, linkedListsKey, placeInTree, ruleHouseOf, ruleLabel,
     yearsAreGiven, yearsAreRight, yearsText, type EvalState, type MissingRef, type RuleCounts, type RuleNeed,
 } from './person-list-rules.js';
 
@@ -177,8 +177,17 @@ export function itemCondMissing(index: LineageIndex, cond: HouseCond | MediaCond
 
 const entryOf = (data: StromData, house: TreeHouse): HouseUserData | undefined => data.houses?.[house.id];
 
-/** Whether an output must not tell the research's point of the house: its location is hidden by hand. */
+/** Whether an output must not tell where the house stands: its location is hidden by hand. */
 const hiddenOut = (data: StromData, house: TreeHouse, env: ListEnv): boolean => !!env.out && !!entryOf(data, house)?.hideLocation;
+
+/** The point a rule may go by (a person's, else the research's `found`); for an output a hidden house has none, whoever gave it. */
+const pointOf = (data: StromData, house: TreeHouse, env: ListEnv, found?: { lat: number; lon: number }): { lat: number; lon: number } | null =>
+    (hiddenOut(data, house, env) ? null : mapHouseLocation(house, data.houses, { location: found }));
+
+/** Whether the rule goes by the houses' points, itself or through the lists it leads to. */
+const asksPoints = (data: StromData, root: RuleNode): boolean =>
+    [root, ...linkedLists(data.personLists ?? [], root).flatMap(l => l.custom?.root ?? [])]
+        .some(node => askedOfResearch(data, node).some(what => what === 'located' || what === 'points'));
 
 /** The people with a fact at each house, without years: read once per index. */
 function peopleAt(index: LineageIndex, house: TreeHouse): Set<PersonId> {
@@ -221,7 +230,7 @@ function computeHouses(index: LineageIndex, cond: HouseCond, env: ListEnv, st: E
                 switch (what) {
                     // Only whether there is one: no picture is loaded for this.
                     case 'portrait': return hasHousePortrait(entryOf(data, h)) || known!.has(h.id);
-                    case 'location': return !!mapHouseLocation(h, data.houses, null) || (!!known?.has(h.id) && !hiddenOut(data, h, env));
+                    case 'location': return !!pointOf(data, h, env) || (!!known?.has(h.id) && !hiddenOut(data, h, env));
                     case 'name': return !!h.name || known!.has(h.id);
                     case 'story': case 'research': return known!.has(h.id);
                 }
@@ -243,7 +252,7 @@ function computeHouses(index: LineageIndex, cond: HouseCond, env: ListEnv, st: E
                 if (keys.has(h.townKey) || sameTown(h.ref.town)) return true;
                 if (!center) return false;
                 // Where the map draws the house; its town only when it has no point.
-                const at = mapHouseLocation(h, data.houses, hiddenOut(data, h, env) ? null : { location: points?.get(h.id) }) ?? geoOfKey(data, h.townKey);
+                const at = pointOf(data, h, env, points?.get(h.id)) ?? geoOfKey(data, h.townKey);
                 return !!at && haversineKm(center, at) <= p.km;
             });
         }
@@ -315,9 +324,9 @@ export function houseIdsOfList(index: LineageIndex, list: ItemList, env: ListEnv
     }
     const { byId, list: all } = housesOf(index);
     const ids = new Set((list.houses ?? []).flatMap(h => byId.get(h.house)?.id ?? []));
-    // For an output: what the last content says by the research's point of a house hidden by hand is said without it.
-    if (env.out && list.custom?.auto && askedOfResearch(index.data, list.custom.root).some(what => what === 'located' || what === 'points')) {
-        const hidden = all.filter(h => hiddenOut(index.data, h, env) && !mapHouseLocation(h, index.data.houses, null));
+    // For an output: what the last content says by the point of a house hidden by hand is said without it.
+    if (env.out && list.custom?.auto && asksPoints(index.data, list.custom.root)) {
+        const hidden = all.filter(h => hiddenOut(index.data, h, env));
         const without = hidden.length ? evalItems(index, list.custom.root, env, { visiting: new Set([...st.visiting, list.id]) }) : ids;
         for (const h of hidden) if (without.has(h.id)) ids.add(h.id); else ids.delete(h.id);
     }
@@ -378,7 +387,7 @@ export function liveItemList(index: LineageIndex, list: ItemList, env: ListEnv =
 
 /**
  * The list as an output may tell it: its houses or files now, and while its rule cannot be worked out its last content
- * without what only the research's point of a house hidden by hand says (houseIdsOfList).
+ * without what only the point of a house hidden by hand says (houseIdsOfList).
  */
 export function itemListForOut(index: LineageIndex, list: ItemList): ItemList {
     if (list.kind !== 'houses' || !list.custom?.auto) return liveItemList(index, list, { out: true });

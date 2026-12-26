@@ -11,7 +11,7 @@ import { buildGiftBatch, buildGiftPackage, type GiftPackageEnv } from '../gift-p
 import {
     defaultGiftFan, defaultGiftParts, defaultGiftPrivacy, giftAlertPlans, giftProtectedData, type GiftCut, type GiftSettings,
 } from '../gift-tree.js';
-import { liveItemList, itemListForOut } from '../item-list-rules.js';
+import { liveItemList, itemListForOut, setHouseFactsSource } from '../item-list-rules.js';
 import { shownHouses } from '../item-lists.js';
 import { lineageIndexOf } from '../person-lists.js';
 import { protectForOutput } from '../output-privacy.js';
@@ -163,6 +163,60 @@ describe('lists of houses and files in a gift (spec 203)', () => {
         expect(auto.houses!.map(h => h.house)).toEqual(['belokamen|16']);
         expect(auto.custom).toBeUndefined();
         expect(JSON.stringify(out)).not.toContain('50.1234');
+    });
+
+    /** Lists by where Bělokamen no. 16 stands: its point, placed by a person or found by the research, is near Zálesí, its town is not. */
+    function byPoint(hidden: boolean, by: 'person' | 'research', town = { lat: 50, lon: 14 }): StromData {
+        const d = tree();
+        d.places = { belokamen: { name: 'Bělokamen', ...town }, zalesi: { name: 'Zálesí', lat: 50.2, lon: 14 } } as never;
+        d.houses = { 'belokamen|16': { merged: ['belokamen|9'], ...(by === 'person' ? { location: { lat: 50.2, lng: 14, how: 'manual' } } : {}), ...(hidden ? { hideLocation: true } : {}) } } as never;
+        const auto = (c: string, p: object): object => ({ custom: { v: 1, auto: true, root: { t: 'group', op: 'all', items: [{ t: 'cond', c, p }] } } });
+        const near = { placeKey: 'zalesi', placeName: 'Zálesí', km: 10 };
+        // The content stored in the app, where the point is known.
+        const houses = [{ house: 'belokamen|16', name: 'Bělokamen čp. 16' }];
+        const of = (id: string, more: object): PersonList => list(id, { name: id, alert: alert(true), ...more });
+        d.personLists = [
+            of('has', { kind: 'houses', sort: 'place', houses, ...auto('hHas', { what: 'location', have: true }) }),
+            of('near', { kind: 'houses', sort: 'place', houses, ...auto('hNear', near) }),
+            of('through', { kind: 'houses', sort: 'place', houses, ...auto('hList', { listId: 'has', listName: 'has' }) }),
+            of('lived-has', { sort: 'old', ...auto('livedInHouseList', { listId: 'has', listName: 'has' }) }),
+            of('lived-near', { sort: 'old', ...auto('livedInHouseList', { listId: 'near', listName: 'near' }) }),
+        ];
+        return d;
+    }
+    const BY_POINT = ['has', 'near', 'through', 'lived-has', 'lived-near'];
+
+    for (const by of ['person', 'research'] as const) {
+        it(`a house whose location is hidden is judged as one without a point, whoever gave it (${by}); one not hidden is in`, () => {
+            const known = { key: 'k', located: new Set(by === 'research' ? ['belokamen|16'] : []), points: new Map(by === 'research' ? [['belokamen|16', { lat: 50.2, lon: 14 }]] : []) };
+            try {
+                // The research answers, and it is off (the lists keep their last content).
+                for (const facts of [known, null]) {
+                    setHouseFactsSource(() => facts as never);
+                    expect((gift(byPoint(false, by)).personLists ?? []).map(l => l.id).sort(), `shown ${!!facts}`).toEqual([...BY_POINT].sort());
+                    const out = gift(byPoint(true, by));
+                    expect((out.personLists ?? []).map(l => l.id), `hidden ${!!facts}`).toEqual([]);
+                    // Its town alone is near: the house stays by it, not by its point.
+                    const town = gift(byPoint(true, by, { lat: 50.19, lon: 14 }));
+                    expect((town.personLists ?? []).map(l => l.id).sort(), `town ${!!facts}`).toEqual(['lived-near', 'near']);
+                }
+            } finally { setHouseFactsSource(null); }
+        });
+    }
+
+    it('the app itself still goes by the hidden point', () => {
+        const d = byPoint(true, 'person');
+        const index = lineageIndexOf(d);
+        for (const id of ['has', 'near', 'through']) expect(liveItemList(index, d.personLists!.find(l => l.id === id) as ItemList).houses!.map(h => h.house), id).toEqual(['belokamen|16']);
+    });
+
+    it('the summary counts a house and a file in two lists once, as it does people', () => {
+        const d = tree();
+        const again = (id: string, of: string): PersonList => ({ ...structuredClone(d.personLists!.find(l => l.id === of)!), id, name: id });
+        d.personLists!.push(again('l-houses-2', 'l-houses'), again('l-files-2', 'l-files'), again('l-people-2', 'l-people'));
+        const sum = giftAlertSummary(plansOf(d), defaultGiftAlertLists(d));
+        expect(sum.lists).toHaveLength(6);
+        expect([sum.people, sum.houses, sum.media]).toEqual([1, 2, 1]);
     });
 
     it('the content for an output is never taken from the one worked out for the app', () => {

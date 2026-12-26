@@ -45,6 +45,8 @@ export interface GiftAlertPlan {
     items: number;
     /** Of them the ones it carries (the protected living left out). */
     people: PersonId[];
+    /** The houses or files it carries, by their keys in the package (to count one in two lists once). */
+    itemKeys: string[];
     /** The protected living left out. */
     omitted: number;
     /** Who they are (to count a person in two lists once). */
@@ -180,7 +182,7 @@ export function planGiftAlerts(
         }
         out.push({
             listId: l.id, kind: 'people', items: people.length, name: listDisplayName(l) || l.name, symbol: alert.symbol, gift: !!alert.gift, auto,
-            inCut: inCut.length, people, omitted: inCut.length - people.length,
+            inCut: inCut.length, people, itemKeys: [], omitted: inCut.length - people.length,
             omittedIds: inCut.filter(id => protectedIds.has(id)), noteHidden, personNotesHidden, list,
         });
     }
@@ -246,11 +248,12 @@ export function planGiftItemLists(
         } else {
             list = { ...list, media: filesIn(out, live).map(({ item, att }) => ({ att, ...noteOf(item.note) })) };
         }
-        const items = l.kind === 'houses' ? shownHouses(out, list).length : list.media!.length;
+        const itemKeys = l.kind === 'houses' ? shownHouses(out, list).map(r => r.house?.id ?? r.keys[0]!) : list.media!.map(m => m.att!);
+        const items = itemKeys.length;
         return {
             listId: l.id, kind: l.kind, name: l.name, symbol: alert.symbol, gift: alert.gift, auto: listIsAuto(l),
             inCut: l.kind === 'houses' ? shownHouses(whole, live).filter(r => r.house).length : listItems(live).length, items,
-            people: [], omitted: 0, omittedIds: [], noteHidden: !!alert.note && !clean(alert.note), personNotesHidden: hidden,
+            people: [], itemKeys, omitted: 0, omittedIds: [], noteHidden: !!alert.note && !clean(alert.note), personNotesHidden: hidden,
             list: items ? list : null,
         };
     });
@@ -279,6 +282,9 @@ export interface GiftAlertSummary {
     lists: { listId: string; name: string; kind: GiftAlertPlan['kind']; items: number }[];
     /** People in all the chosen lists of people (each once). */
     people: number;
+    /** Houses and files in all the chosen lists of the kind (each once). */
+    houses: number;
+    media: number;
     /** The chosen lists of houses or files the package has nothing of: left out. */
     empty: { listId: string; name: string; kind: ItemListKind }[];
     omitted: { listId: string; name: string; count: number }[];
@@ -295,10 +301,11 @@ export function giftAlertSummary(plans: readonly GiftAlertPlan[], chosen: readon
     // The lists in the order of the choice (the giver's), as the package carries them.
     const picked = [...pick].map(id => plans.find(p => p.listId === id)).filter((p): p is GiftAlertPlan => !!p);
     const on = picked.filter(p => p.items > 0);
+    const itemsOf = (kind: ItemListKind): number => new Set(on.flatMap(p => (p.kind === kind ? p.itemKeys : []))).size;
     return {
         lists: on.map(p => ({ listId: p.listId, name: p.name, kind: p.kind, items: p.items })),
         empty: picked.flatMap(p => (p.items || p.kind === 'people' ? [] : [{ listId: p.listId, name: p.name, kind: p.kind }])),
-        people: new Set(on.flatMap(p => p.people)).size,
+        people: new Set(on.flatMap(p => p.people)).size, houses: itemsOf('houses'), media: itemsOf('media'),
         omitted: picked.filter(p => p.omitted > 0).map(p => ({ listId: p.listId, name: p.name, count: p.omitted })),
         omittedPeople: new Set(picked.flatMap(p => p.omittedIds)).size,
         notesHidden: on.filter(p => p.noteHidden).map(p => ({ listId: p.listId, name: p.name })),

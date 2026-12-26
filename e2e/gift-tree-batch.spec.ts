@@ -149,6 +149,35 @@ test('a list: couples as one package, one person\'s own settings, Family trees 2
     await expect(dialog.locator('.gift-last')).toBeVisible();
 });
 
+test('highlights: the lists are named without counts of a package, and each package carries its own part of them', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const listId = await sampleWithList(page);
+    await page.evaluate(() => {
+        const D = window.Strom.DataManager;
+        // Of the tree, but in no package: the person alone has none.
+        const lone = Object.values(D.getData().persons).find(p => p.firstName === 'Ingvar')!;
+        for (const [name, ids] of [['Only Ingvar', [lone.id]], ['Of the family', ['demo_daniel', lone.id]]] as const) {
+            const l = D.createPersonList({ name, dynamic: false, personIds: [...ids] as never, sort: 'manual' })!;
+            D.setPersonListAlert(l.id, { on: true, symbol: { t: 'emoji', v: '⭐' }, where: { card: true, table: false }, gift: true });
+        }
+    });
+    const dialog = await openFromList(page, listId);
+    await dialog.locator('#gift-nav [data-step="4"]').click();
+    const rows = dialog.locator('.gift-ua .ua-gift-row');
+    await expect(rows.locator('.gift-pt-d')).toHaveText(['For recipients', 'For recipients']);
+    await expect(rows.locator('.gift-pt-s')).toHaveText(['1 person', '2 people']);
+    await expect(dialog.locator('.gift-ua-batch')).toHaveText(/^The counts are of the whole family tree\. Each package carries only the part/);
+    await dialog.locator('#gift-nav [data-step="6"]').click();
+    const dd = dialog.locator('.gift-review-dl dd.ua-sum-line');
+    await expect(dd).toContainText('2 lists: Only Ingvar, Of the family');
+    await expect(dd).not.toContainText(/\d (person|people)/);
+    await expect(dd.locator('.ua-sum-skip')).toContainText('a list with nothing there is left out of it.');
+    for (const width of [1440, 1024, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        expect(await dialog.evaluate(el => [...el.querySelectorAll<HTMLElement>('.gift-review-dl, .ua-sum-line')].every(x => x.scrollWidth <= x.clientWidth + 1)), String(width)).toBe(true);
+    }
+});
+
 test('a package that fails is a warning row and the others are made; Cancel all leaves nothing', async ({ page }) => {
     test.setTimeout(90_000);
     await page.setViewportSize({ width: 1440, height: 900 });
