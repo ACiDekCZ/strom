@@ -11,7 +11,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { openApp } from './helpers';
+import { openApp, setHousesView } from './helpers';
 import { form, lists, menuFaults, noOverflow, NOW, openMenu, overlapping, settled, smallTargets } from './list-rules-seed';
 
 const SHOTS = process.env.STROM_ITEM_LIST_SHOTS ?? '';
@@ -24,6 +24,7 @@ const SIZES = [
 ] as const;
 
 const ROW_PARTS = '.plr-row .plr-n, .plr-row .plr-pick, .plr-row .plr-k, .plr-row .plr-k2, .plr-row .plr-d, .plr-row .plr-s, .plr-row .sel-seg, .plr-row input, .plr-row .plr-u, .plr-top > *, .pln-more';
+const DETAIL_PARTS = '.pl-detail-head > *, .pl-item, .pl-rule > *, .pl-badges > *';
 
 const PEOPLE_LIST = 'Familie Quellmoser aus Mlýnky';
 const HOUSE_LIST = 'Häuser der Familie Quellmoser';
@@ -287,6 +288,17 @@ for (const size of SIZES) {
                 await shot('stavebnice');
                 await f.locator('.plr-row[data-path="4"]').scrollIntoViewIfNeeded();
                 if (w < 640) await shot('stavebnice-dole');
+                // On a phone the joining word, a long name (it wraps) and the count share a row.
+                if (w < 640) {
+                    expect(await f.locator('.plr-row > .plr-m').evaluateAll(els => els.filter((el) => {
+                        const n = el.querySelector(':scope > .plr-n')!.getBoundingClientRect();
+                        return [...el.querySelectorAll(':scope > .plr-ci, :scope > .plr-k2')].some((e) => {
+                            const b = e.getBoundingClientRect();
+                            const mid = (b.top + b.bottom) / 2;
+                            return mid < n.top || mid > n.bottom;
+                        });
+                    }).map(el => el.textContent))).toEqual([]);
+                }
                 for (const path of ['0', '1', '1.1', '4']) expect(await ringFaults(page, path), `the ring of row ${path}`).toEqual([]);
 
                 // The catalog and the choices of files and of kinds.
@@ -318,6 +330,105 @@ for (const size of SIZES) {
                 await f.locator('#pln-name').fill('Quellmosers Fotokiste');
                 await noOverflow(page, '#person-list-new', w);
                 await shot('dialog');
+            });
+
+            test('de: the overview and the detail of a list of materials, and saving the filter of Materials and of Houses as a list fit', async ({ page }) => {
+                await seedMaterials(page);
+                const w = size.viewport.width;
+                const f = form(page);
+                const shot = async (name: string): Promise<void> => {
+                    if (!SHOTS || size.name === 'sideways') return;
+                    mkdirSync(SHOTS, { recursive: true });
+                    await page.screenshot({ path: join(SHOTS, `${name}-${size.name}-${scheme === 'light' ? 'svetly' : 'tmavy'}.png`) });
+                };
+                const id = await page.evaluate(n => window.Strom.DataManager.getItemLists('media').find(l => l.name === n)!.id, MEDIA_LIST);
+
+                // The overview, the detail with its rule in words and its menu.
+                await page.evaluate(() => window.Strom.UI.showPersonLists());
+                const row = lists(page).locator(`.pl-row[data-list="${id}"]`);
+                await expect(row.locator('.pl-row-meta')).toHaveText('Materialien · 3 · automatisch');
+                await noOverflow(page, '#person-lists-modal', w);
+                if (size.touch) expect(await smallTargets(page, '#person-lists-modal')).toEqual([]);
+                await row.scrollIntoViewIfNeeded();
+                await shot('materialy-prehled');
+                await row.click();
+                const detail = lists(page).locator('.pl-detail');
+                await expect(detail.locator('.pl-rule')).toContainText(PEOPLE_LIST);
+                await expect(detail.locator('.pl-item')).toHaveCount(3);
+                await noOverflow(page, '#person-lists-modal', w);
+                expect(await overlapping(page, '#person-lists-modal', DETAIL_PARTS), 'parts of the detail overlap').toEqual([]);
+                if (size.touch) expect(await smallTargets(page, '#person-lists-modal .pl-detail')).toEqual([]);
+                await shot('materialy-detail');
+                await detail.locator('[data-act="menu-detail"]').click();
+                const freeze = page.getByRole('menuitem', { name: /^Einfrieren/ });
+                await expect(freeze).toBeVisible();
+                await settled(freeze);
+                await noOverflow(page, size.touch ? '.bottom-sheet' : '.pl-menu', w);
+                await shot('materialy-detail-nabidka');
+                if (size.touch) await page.evaluate(() => window.Strom.UI.hideBottomSheet()); else await page.keyboard.press('Escape');
+                await expect(freeze).toHaveCount(0);
+                await page.evaluate(() => window.Strom.UI.closePersonLists());
+                await expect(lists(page)).toHaveCount(0);
+
+                // The dialog a filter opens: its sentence, the rule, the long name.
+                const dialog = async (name: string): Promise<void> => {
+                    await expect(f.locator('.pln-sentence')).toBeVisible();
+                    await settled(f.locator('.plr-row').first());
+                    await noOverflow(page, '#person-list-new', w);
+                    expect(await overlapping(page, '#person-list-new', ROW_PARTS), 'parts of a row overlap').toEqual([]);
+                    if (size.touch) expect(await smallTargets(page, '#person-list-new')).toEqual([]);
+                    await shot(name);
+                    await page.evaluate(() => window.Strom.UI.closeNewPersonList());
+                    await expect(f).toHaveCount(0);
+                };
+
+                // Materials: a person with a long name.
+                const mw = page.locator('#materials-modal');
+                const save = page.locator('[data-pop="save-filter"]');
+                const choice = async (): Promise<void> => {
+                    const chip = mw.locator('.mw-tools [data-mw="list"]');
+                    await (await chip.isVisible() ? chip : mw.locator('.mw-filters-btn')).click();
+                    await expect(save).toBeVisible();
+                    await save.scrollIntoViewIfNeeded();
+                    await settled(save);
+                    await noOverflow(page, '#materials-modal', w);
+                    if (size.touch) expect((await save.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
+                };
+                await page.evaluate(() => (window.Strom.UI as unknown as { openMaterials(o: unknown): void }).openMaterials({ person: 'k' }));
+                await expect(mw.locator('.mw-canvas .mw-tile')).toHaveCount(1);
+                await choice();
+                await expect(save).not.toHaveAttribute('aria-disabled', 'true');
+                await shot('filtr-materialy');
+                await save.click();
+                await dialog('filtr-materialy-dialog');
+                await page.evaluate(() => (window.Strom.UI as unknown as { closeMaterials(): void }).closeMaterials());
+
+                // Houses: those with a history; then the search, which is no condition.
+                await setHousesView(page, 'all');
+                await page.evaluate(() => window.Strom.UI.showHousesWindow({}));
+                const more = page.locator('#houses-bar-more');
+                const item = page.getByRole('menuitem', { name: /^Filter als Liste speichern/ });
+                // The window's ⋯ have a tap area wider than their box, so the page and the menu are measured, not the window.
+                const menuInside = async (): Promise<void> => {
+                    await noOverflow(page, size.touch ? '.bottom-sheet' : '.houses-menu', w);
+                    const box = (await item.boundingBox())!;
+                    expect(box.x >= 0 && box.x + box.width <= w).toBe(true);
+                };
+                await page.locator('#houses-only-history').click();
+                await more.click();
+                await expect(item).toBeVisible();
+                await settled(item);
+                await menuInside();
+                if (size.touch) expect((await item.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
+                await shot('filtr-domy');
+                await item.click();
+                await dialog('filtr-domy-dialog');
+                await page.locator('#houses-modal .hm-search input').first().fill('vranice');
+                await more.click();
+                await expect(item).toHaveAttribute('aria-disabled', 'true');
+                await settled(item);
+                await menuInside();
+                await shot('filtr-domy-nejde');
             });
         });
     }

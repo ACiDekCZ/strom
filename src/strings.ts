@@ -48682,7 +48682,7 @@ const stringsDE: StringsType = {
             offline: 'Ein Teil der Regel ist nur aus der Forschung bekannt; gezeigt wird der letzte bekannte Inhalt.',
             saveFilter: 'Filter als Liste speichern…',
             saveFilterTitle: 'Filter als Liste speichern',
-            fromFilter: (w: string, parts: string) => `Bedingungen aus dem Filter von ${w}: ${parts}.`,
+            fromFilter: (w: string, parts: string) => `Bedingungen aus dem Filter im Fenster ${w}: ${parts}.`,
             filterNo: {
                 cannot: (parts: string) => `Als Bedingung nicht möglich: ${parts}.`,
                 differs: { houses: (parts: string) => `Eine Bedingung ergäbe jetzt andere Häuser: ${parts}.`, media: (parts: string) => `Eine Bedingung ergäbe jetzt andere Materialien: ${parts}.` },

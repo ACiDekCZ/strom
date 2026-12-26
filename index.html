@@ -43095,12 +43095,12 @@
         @media (pointer: coarse) {
             .modal .pl-close, .modal .pl-back { width: 44px; height: 44px; }
             .pl-row { min-height: 56px; }
-            .modal .pl-dots { width: 40px; height: 40px; visibility: visible; }
+            .modal .pl-dots { width: 44px; height: 44px; visibility: visible; }
             .modal .pl-pencil { width: 40px; height: 40px; }
             .pl-person { min-height: 48px; }
             .modal .pl-x { width: 40px; height: 40px; opacity: 1; }
             .modal .pl-menu-item, .plr-menu .pl-menu-item { min-height: 44px; }
-            .pl-sort, .pl-order-opt, .pl-filter-opt, .pl-search, .pl-acts > button, .pl-note .secondary { min-height: 44px; }
+            .pl-sort, .pl-order-opt, .pl-filter-opt, .pl-search, .pl-acts > button, .modal .pl-new, .pl-note .secondary { min-height: 44px; }
             .pl-handle { width: 44px; height: 44px; margin: 0 -12px 0 -8px; }
             .pl-person .pl-check { width: 44px; height: 44px; margin: 0 -10px; }
             .pl-check-box { width: 24px; height: 24px; font-size: 14px; }
@@ -43413,12 +43413,14 @@
             .plr-row, .pln-modal--de .plr-row { grid-template-columns: minmax(0, 1fr) 40px; padding: 8px 0; }
             .plr-row > .plr-h, .plr-row > .plr-c, .plr-row > .plr-k { display: none; }
             .plr-ci { display: inline; }
-            .plr-n { font-size: 14px; line-height: 36px; }
+            /* A long name wraps between the joining word and the count, which stay in its row. */
+            .plr-n { flex: 1 1 0; min-width: 96px; padding: 8px 0; font-size: 14px; line-height: 20px; white-space: normal; }
             .plr-k2 { display: inline; margin-left: auto; font-size: 12.5px; line-height: 36px; color: var(--text-light); white-space: nowrap; font-variant-numeric: tabular-nums; }
             .plr-p { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 100%; min-width: 0; }
             .plr-kmseg.sel-seg { display: none; }
             .modal .pln-show { display: none; }
             .modal.pln-modal button.pln-ctl.plr-pick.plr-kmpick { display: inline-flex; }
+            .modal.pln-modal button.pln-ctl.plr-pick { max-width: 100%; }
             .plr-axes { grid-template-columns: minmax(0, 1fr); gap: 2px; }
             .plr-al { line-height: 24px; margin-top: 4px; }
             .modal.pln-modal input.pln-ctl.plr-txt { width: 100%; }
@@ -44012,9 +44014,10 @@
             .pl-people-head { position: sticky; top: 0; z-index: 2; background: var(--surface); }
             .pl-person { scroll-margin-top: 104px; }
             .modal .pl-name-row > .pl-acts > button { min-height: 44px; }
+            .modal .pl-acts > .pl-more, .modal .pl-name-row > .pl-acts > .pl-more { min-width: 44px; }
             .ua-sec.is-line .pln-keep { padding-top: 2px; }
             .modal .ua-sec.is-line .ua-edit { padding: 12px 0; }
-            .modal .pl-rule.is-line .pl-link { padding: 12px 0; }
+            .modal .pl-rule.is-line .pl-link { min-height: 44px; padding: 12px 0; }
             .modal .pl-sum .pl-tile-link { padding: 10px 0; }
         }
         /* More room for the people (1220): a computer and a tablet give the dialog the window's height (12 px from each edge)
