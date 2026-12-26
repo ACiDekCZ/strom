@@ -15,7 +15,7 @@ import { houseTitle } from './houses.js';
 import { fileFinder, itemListBytes, MAX_LIST_BYTES, MAX_LIST_ITEMS, sameFile, type ItemFile } from './item-lists.js';
 import { isItemList, type ItemList } from './list-kinds.js';
 import { houseIdsOfList, houseListOf, peopleCond, peopleName } from './item-list-rules.js';
-import { foldText, queryWords } from './material-words.js';
+import { queryWords, textHasWords } from './material-words.js';
 import { isMediaCondName } from './person-lists-data.js';
 import type { ListEnv } from './person-lists.js';
 import {
@@ -39,6 +39,8 @@ export interface RuleFile extends ItemFile {
     /** What names it among the files. */
     id: string;
     name: string;
+    /** What a search of the Materials window looks in (materialSearchText). */
+    text: string;
     /** Its date as the app writes dates. */
     flex?: string;
     /** Its people (directly, from sorting, through the batch), as MediaFacts.personKey names them. */
@@ -207,10 +209,7 @@ export function mediaSet(index: LineageIndex, cond: MediaCond, env: ListEnv, st:
         case 'mList': return new Set(idsOfList(mediaListOf(data, cond.p.listId)!));
         case 'mText': {
             const words = queryWords(cond.p.query);
-            return where(f => {
-                const title = foldText(f.name);
-                return words.every(w => title.includes(w));
-            });
+            return where(f => textHasWords(f, () => f.text, words));
         }
     }
 }

@@ -64,7 +64,7 @@ export function materialsFilterRule(index: LineageIndex, f: OverviewFilters, ite
     names: { person: (key: string) => string; batch: (id: string) => string; house: (id: string) => string; list: (id: string) => string }): FilterRule<MaterialsFilterPart> | null {
     if (!materialsFilterOn(f)) return null;
     const cannot = ([
-        [!!f.files && f.files.length > FILTER_FILES_MAX, 'files'], [!!f.query.trim(), 'search'], [f.showHidden, 'hidden'], [f.noTitle, 'noTitle'], [f.noSource, 'noSource'],
+        [!!f.files && f.files.length > FILTER_FILES_MAX, 'files'], [f.showHidden, 'hidden'], [f.noTitle, 'noTitle'], [f.noSource, 'noSource'],
         [f.where === 'tree', 'inTree'], [f.where === 'archive', 'onlyArchive'], [f.left, 'left'], [!!f.noSort, 'noSort'],
     ] as const).flatMap(([on, part]) => (on ? [part] : []));
     if (cannot.length) return { ok: false, why: 'cannot', parts: cannot };
@@ -109,6 +109,7 @@ export function materialsFilterRule(index: LineageIndex, f: OverviewFilters, ite
         parts.push({ part: 'list', shows: shows({ list: f.list, listKeys: f.listKeys ?? null }), node: { t: 'cond', c: 'mList', p: { listId: f.list, listName: names.list(f.list) } } });
     }
     if (f.noPerson) parts.push({ part: 'noPerson', shows: shows({ noPerson: true }), node: { t: 'cond', c: 'mNoPerson', p: {} } });
+    if (f.query.trim()) parts.push({ part: 'search', shows: shows({ query: f.query }), node: { t: 'cond', c: 'mText', p: { query: f.query.trim() } } });
 
     // A rule through a list may need more than the files (the houses the research tells of).
     if (parts.some(p => p.node && !itemRuleKnown(index, p.node.t === 'group' ? p.node : all([p.node])))) return { ok: false, why: 'unknown', parts: [] };

@@ -118,14 +118,33 @@ test.describe('a computer', () => {
         });
     }
 
+    test('Materials: the search becomes the condition of a text, a word only in the description too', async ({ page }) => {
+        await open(page);
+        await page.evaluate(() => {
+            const dm = window.Strom.DataManager;
+            const deed = dm.mediaOf({ personId: 'a' } as never).find(a => a.title === 'deed')!;
+            dm.setMediaDetails(deed.id, { note: 'Žňová slavnost' });
+        });
+        await openMaterials(page, { person: 'a' });
+        // Opened at once, before the window searches: the words written are not left out.
+        await materials(page).locator('#materials-search').fill('slavnost znova');
+        await openListChoice(page);
+        await save(page).click();
+        await expect(form(page).locator('.pln-sentence')).toHaveText('Conditions from the filter of Materials: Person, Search.');
+        await expect(form(page).locator('#pln-name')).toHaveValue('Radovan Želvíř, Search: slavnost znova');
+        await expect(form(page).locator('.pln-total')).toContainText('1');
+        await form(page).locator('[data-act="create"]').click();
+        await expect(lists(page).locator('.pl-item')).toHaveCount(1);
+        expect(await made(page, 'media')).toEqual([{ name: 'Radovan Želvíř, Search: slavnost znova', auto: true, now: ['deed'] }]);
+    });
+
     test('Materials: a filter that is no condition is greyed with its reason, the keyboard reaches it and it opens nothing', async ({ page }) => {
         await open(page);
         await openMaterials(page, { person: 'a' });
-        // Opened at once, before the window searches: the word written is not left out.
-        await materials(page).locator('#materials-search').fill('deed');
+        await materials(page).locator('[data-mw="notitle"]').click();
         await openListChoice(page);
         await expect(save(page)).toHaveAttribute('aria-disabled', 'true');
-        await expect(page.locator('#mw-save-why')).toHaveText('Not possible as a condition: Search.');
+        await expect(page.locator('#mw-save-why')).toHaveText('Not possible as a condition: Without title.');
         await save(page).focus();
         await expect(save(page)).toBeFocused();
         await page.keyboard.press('Enter');

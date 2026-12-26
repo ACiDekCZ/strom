@@ -10,7 +10,7 @@ import { dateSortKey, parseFlexDate } from './dates.js';
 import { parseGedcomDate } from './gedcom-date-read.js';
 import { itemKindFilter, itemWithoutPerson } from './materials-overview.js';
 import { mediaPersonIds } from './media.js';
-import type { MaterialItem } from './materials.js';
+import { materialSearchText, type MaterialItem } from './materials.js';
 import { researchPersonRef } from './research-link.js';
 
 const flexOf = (date: string | undefined): string | undefined => (!date ? undefined : (parseFlexDate(date) ? date : parseGedcomDate(date)) || undefined);
@@ -26,7 +26,7 @@ export function ruleFileOf(item: MaterialItem): RuleFile {
     const sha = (item.file?.sha ?? item.attachment?.original?.sha256)?.toLowerCase();
     const flex = flexOf(item.date), date = materialSortDate(item.date);
     return {
-        id: item.key, name: item.title,
+        id: item.key, name: item.title, text: materialSearchText(item),
         ...(sha ? { sha } : {}), ...(item.attachment ? { att: item.attachment.id } : {}), ...(item.file ? { file: item.file.id } : {}),
         ...(flex ? { flex } : {}), ...(date ? { date } : {}), ...(item.hidden ? { hidden: true } : {}),
         people: item.persons, inTree: item.attachment?.places?.length ? mediaPersonIds({ places: item.attachment.places }) : [],

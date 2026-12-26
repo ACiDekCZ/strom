@@ -32,11 +32,11 @@ function att(id: string, more: Partial<Attachment> = {}): Attachment {
 const MATERIAL = {
     files: [
         { id: 'I1', name: 'dopis.jpg', title: 'Dopis', sha: sha('1'), persons: ['P0001'], kind: 'document' },
-        { id: 'I2', name: 'foto.jpg', sha: sha('2'), persons: [], batch: 'B1', kind: 'photo', houses: [{ key: 'belokamen|16' }] },
+        { id: 'I2', name: 'foto.jpg', sha: sha('2'), persons: [], batch: 'B1', kind: 'photo', path: 'Krabice/Půda/foto.jpg', houses: [{ key: 'belokamen|16' }] },
         { id: 'I3', name: 'matrika.jpg', sha: sha('3'), persons: [], sorted: { persons: ['P0002'] }, houses: [{ key: 'belokamen|16' }] },
         { id: 'I4', name: 'skryty.jpg', sha: sha('4'), persons: ['P0001'], kind: 'document', hidden: { reason: 'unrelated' } },
         { id: 'I5', name: 'strom.ged', sha: sha('5'), persons: [], tree: true, kind: 'tree' },
-        { id: 'I6', name: 'volny.jpg', sha: sha('6'), persons: [] },
+        { id: 'I6', name: 'volny.jpg', sha: sha('6'), persons: [], notes: [{ by: 'user', text: 'Žňová slavnost, dopis chybí' }] },
         { id: 'I7', name: 'dopis-kopie.jpg', sha: sha('1'), persons: ['P0001'], batch: 'B1', kind: 'photo' },
     ],
     batches: [{ id: 'B1', name: 'Skeny', files: 2, persons: ['P0002'] }], people: {}, fetchedAt: 1,
@@ -47,7 +47,7 @@ const RECORDS: TreeRecord[] = [
 ];
 const OWN: TreeRecord[] = [
     { att: att('a1', { kind: 'photo', places: [{ personId: 'lubor' as PersonId }] } as Partial<Attachment>), persons: ['lubor'], uses: 1 },
-    { att: att('a2', { kind: 'document', places: [{ personId: 'hostivit' as PersonId }] } as Partial<Attachment>), persons: ['hostivit'], uses: 1 },
+    { att: att('a2', { kind: 'document', note: 'Žňová slavnost', places: [{ personId: 'hostivit' as PersonId }] } as Partial<Attachment>), persons: ['hostivit'], uses: 1 },
     { att: att('a3', { places: [{ sourceId: 's1' }] } as never), persons: [], uses: 1 },
 ];
 
@@ -109,31 +109,48 @@ describe('the filter of the Materials window', () => {
             [{}, { person: 'P0001' }, { person: 'P0002' }], [{}, { kinds: ['photo'] }, { kinds: ['document', 'none'] }, { kinds: ['tree'] }],
             [{}, { batch: 'B1' }], [{}, { noPerson: true }], [{}, { files: [id('I1'), id('I2')] }],
             [{}, { house: 'any' }, { house: HOUSE, houseKeys: [HOUSE] }], [{}, { list: 'ml', listKeys: listKeys() }],
+            // Two words, one of a note alone, one of a folder alone, none.
+            [{}, { query: ' DOPIS jpg ' }, { query: 'znova' }, { query: 'krabice puda' }, { query: 'nikde' }],
         ]));
-        expect(got.ok).toBeGreaterThan(200);
+        expect(got.refused).toBe(0);
+        expect(got.ok).toBe(3 * 4 * 2 * 2 * 2 * 3 * 2 * 5 - 1);
     });
 
     it('every combination, without an archive', () => {
         source(null, OWN);
         const got = check(tree(), combos<OverviewFilters>([
             [{}, { person: 'lubor' }, { person: 'hostivit' }], [{}, { kinds: ['photo'] }, { kinds: ['none'] }], [{}, { noPerson: true }],
-            [{}, { list: 'ml', listKeys: listKeys() }],
+            [{}, { list: 'ml', listKeys: listKeys() }], [{}, { query: 'ZNOVA slavnost' }, { query: 'a3' }],
         ]));
         expect(got.refused).toBe(0);
-        expect(got.ok).toBe(35);
+        expect(got.ok).toBe(107);
+    });
+
+    it('the search: every word, without accents, also one only in a note or in the folder', () => {
+        const found = (query: string): string[] => {
+            const rule = toRule(tree(), { query });
+            expect(rule).toEqual({ ok: true, parts: ['search'], root: { t: 'group', op: 'all', items: [{ t: 'cond', c: 'mText', p: { query: query.trim() } }] } });
+            const got = rule?.ok ? evalItemNode(lineageIndexOf(tree()), rule.root) : new Set<string>();
+            return items.filter(i => got.has(i.key)).map(i => i.file!.id);
+        };
+        expect(found('žňová')).toEqual(['I6']);
+        expect(found(' SLAVNOST dopis ')).toEqual(['I6']);
+        expect(found('Krabice')).toEqual(['I2']);
+        expect(found('skryty')).toEqual([]);
+        expect(toRule(tree(), { query: '  ' })).toBeNull();
     });
 
     it('no filter: nothing to save; a part no condition says is named, alone and beside others', () => {
         expect(toRule(tree(), {})).toBeNull();
         const parts: [Partial<OverviewFilters>, MaterialsFilterPart][] = [
-            [{ query: 'dopis' }, 'search'], [{ showHidden: true }, 'hidden'], [{ noTitle: true }, 'noTitle'], [{ noSource: true }, 'noSource'],
+            [{ showHidden: true }, 'hidden'], [{ noTitle: true }, 'noTitle'], [{ noSource: true }, 'noSource'],
             [{ where: 'tree' }, 'inTree'], [{ where: 'archive' }, 'onlyArchive'], [{ left: true }, 'left'], [{ noSort: true }, 'noSort'],
         ];
         for (const [f, part] of parts) {
             expect(toRule(tree(), f)).toEqual({ ok: false, why: 'cannot', parts: [part] });
             expect(toRule(tree(), { ...f, kinds: ['photo'] })).toEqual({ ok: false, why: 'cannot', parts: [part] });
         }
-        expect(toRule(tree(), Object.assign({}, ...parts.slice(0, 5).map(p => p[0])))).toMatchObject({ parts: ['search', 'hidden', 'noTitle', 'noSource', 'inTree'] });
+        expect(toRule(tree(), Object.assign({}, ...parts.slice(0, 4).map(p => p[0])))).toMatchObject({ parts: ['hidden', 'noTitle', 'noSource', 'inTree'] });
     });
 
     it('files: any of them up to the limit, over it refused', () => {

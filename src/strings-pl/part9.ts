@@ -433,9 +433,9 @@ export const plPart9: Pick<StringsType, 'lists'> = {
                 peopleSub: { rod: 'jest przy nich ktoś z rodu', line: 'jest przy nich ktoś z linii badania', list: 'jest przy nich ktoś z listy osób', person: 'jest przy nich ta osoba' },
                 cond: {
                     mNoPerson: 'Bez osoby', mHouse: 'Należy do domu', mKind: 'Rodzaj', mBatch: 'Partia', mYears: 'Data w okresie', mAdded: 'Dodano w okresie',
-                    mItem: 'Konkretny plik', mList: 'Inna lista materiałów', mText: 'Tekst w nazwie',
+                    mItem: 'Konkretny plik', mList: 'Inna lista materiałów', mText: 'Tekst w nazwie lub opisie',
                 },
-                sub: { mNoPerson: 'nikt nie jest przypisany', mHouse: 'jeden dom, dowolny dom lub lista domów', mKind: 'zdjęcie, dokument, akt, …', mBatch: 'pliki jednego importu', mYears: 'data zdjęcia lub dokumentu', mAdded: 'kiedy plik przybył', mItem: 'jeden plik według nazwy', mList: 'materiały innej listy', mText: 'nazwa materiału' },
+                sub: { mNoPerson: 'nikt nie jest przypisany', mHouse: 'jeden dom, dowolny dom lub lista domów', mKind: 'zdjęcie, dokument, akt, …', mBatch: 'pliki jednego importu', mYears: 'data zdjęcia lub dokumentu', mAdded: 'kiedy plik przybył', mItem: 'jeden plik według nazwy', mList: 'materiały innej listy', mText: 'tytuł, nazwa pliku, folder i notatki' },
                 noDate: 'materiały bez daty się nie liczą',
                 say: {
                     people: (by: 'rod' | 'line' | 'list' | 'person', name: string, not: boolean) =>
@@ -447,7 +447,7 @@ export const plPart9: Pick<StringsType, 'lists'> = {
                     batch: (name: string, not: boolean) => `${not ? 'partii' : 'partia'} ${name}`,
                     years: (y: string, not: boolean) => `${not ? 'daty' : 'data'} ${y}`,
                     added: (p: string, not: boolean) => `${not ? 'materiałów dodanych' : 'dodano'} ${p}`,
-                    text: (q: string) => `tekst „${q}” w nazwie`,
+                    text: (q: string) => `tekst „${q}” w nazwie lub opisie`,
                 },
             },
             /** The conditions' catalog and parameters, the preview (spec 136 §3, §4, §6). */

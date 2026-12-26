@@ -2,8 +2,8 @@
  * The editors of the conditions of a rule of a list of materials (spec 202 §4), beside those of houses and built
  * of the same controls: the materials of a family line, a research line, a list of people or a person, without a
  * person, of a house (or of the houses of a list), of a kind, a batch, with a date or added in a period, a
- * particular file, another list of materials and a text in the name. They mean what the filter of the Materials
- * window does. Offered only when there is a file not hidden; while the files are not known they stay, without a count.
+ * particular file, another list of materials and a text in the name or description. They mean what the filter
+ * of the Materials window does. Offered only when there is a file not hidden; while the files are not known they stay, without a count.
  */
 
 import { DataManager } from '../data.js';

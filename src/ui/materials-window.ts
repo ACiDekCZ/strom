@@ -2920,7 +2920,7 @@ export const materialsWindowMethods = uiModule({
         const rule = w && this.mwFilterSavable() ? this.mwFilterRule() : null;
         if (!w || !rule?.ok) return;
         const m = strings.materials;
-        const f = w.filters;
+        const f = this.mwFilterNow();
         const value: Partial<Record<MaterialsFilterPart, string>> = {
             files: m.filterChip(m.fFiles, (f.files?.length ?? 0).toLocaleString(getCurrentLanguage())),
             person: f.person ? nameWithoutYears(w.names.get(f.person) ?? f.person) : '',
@@ -2928,6 +2928,7 @@ export const materialsWindowMethods = uiModule({
             kind: f.kinds.map(mediaKindName).join(', '),
             batch: f.batch ? w.list?.batches.find(b => b.id === f.batch)?.name ?? f.batch : '',
             list: f.list ? DataManager.getItemList(f.list)?.name ?? '' : '',
+            search: m.filterChip(strings.lists.items.filterNo.search, f.query.trim()),
         };
         const anchor = w.popAnchor;
         this.mwClosePop();

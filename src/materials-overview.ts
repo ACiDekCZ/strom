@@ -14,7 +14,7 @@ import { houseTitle, type TreeHouse } from './houses.js';
 import { houseGroupIds } from './houses-view.js';
 import {
     MaterialItem, MaterialList, MaterialBatch, MaterialFile, MaterialKind,
-    materialFileItem, attachmentItem, materialFolder, materialLinkedTo,
+    materialFileItem, attachmentItem, materialFolder, materialLinkedTo, materialMatches,
 } from './materials.js';
 import { foldText, queryWords } from './material-words.js';
 
@@ -218,20 +218,6 @@ export function overviewItems(list: MaterialList | null, tree: readonly TreeReco
     return [...items, ...treeOnly];
 }
 
-/** Search text of an item, folded once. */
-const hayCache = new WeakMap<MaterialItem, string>();
-function hay(item: MaterialItem): string {
-    let h = hayCache.get(item);
-    if (h === undefined) {
-        h = foldText([
-            item.title, item.file?.name, item.attachment?.name, item.path,
-            ...(item.file?.notes ?? []).map(n => n.text), item.attachment?.note,
-        ].filter(Boolean).join('\n'));
-        hayCache.set(item, h);
-    }
-    return h;
-}
-
 /**
  * A file nobody is on: a research file (directly, from sorting or through
  * its batch), or a file of the tree at no person (only at a source or a
@@ -283,11 +269,7 @@ export function passesFilters(item: MaterialItem, f: OverviewFilters, words: str
     if (f.where && (f.where === 'tree') !== itemInTree(item)) return false;
     if (f.left && !item.agentLeft) return false;
     if (f.noSort && !item.noSort) return false;
-    if (words.length) {
-        const h = hay(item);
-        if (!words.every(w => h.includes(w))) return false;
-    }
-    return true;
+    return materialMatches(item, f.query, words);
 }
 
 // ==================== HOUSES (spec 145 T9 §8) ====================

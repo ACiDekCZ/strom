@@ -14738,9 +14738,9 @@ const stringsEN = {
                 peopleSub: { rod: 'files with someone of the line', line: 'files with someone of the research line', list: 'files with someone from a list of people', person: 'files with the person' },
                 cond: {
                     mNoPerson: 'Without a person', mHouse: 'Belongs to a house', mKind: 'Kind', mBatch: 'Batch', mYears: 'Date in a period', mAdded: 'Added in a period',
-                    mItem: 'A particular file', mList: 'Another list of items', mText: 'Text in the name',
+                    mItem: 'A particular file', mList: 'Another list of items', mText: 'Text in the name or description',
                 },
-                sub: { mNoPerson: 'files with nobody assigned', mHouse: 'one house, any house or a list of houses', mKind: 'photo, document, record, …', mBatch: 'the files of one import', mYears: 'the date of the photo or document', mAdded: 'when the file came', mItem: 'one file by its name', mList: 'the items of another list', mText: 'the title of the item' },
+                sub: { mNoPerson: 'files with nobody assigned', mHouse: 'one house, any house or a list of houses', mKind: 'photo, document, record, …', mBatch: 'the files of one import', mYears: 'the date of the photo or document', mAdded: 'when the file came', mItem: 'one file by its name', mList: 'the items of another list', mText: 'the title, the file name, the folder and the notes' },
                 noDate: 'items without a date are left out',
                 say: {
                     people: (by: 'rod' | 'line' | 'list' | 'person', name: string, _not: boolean) =>
@@ -14752,7 +14752,7 @@ const stringsEN = {
                     batch: (name: string, _not: boolean) => `batch ${name}`,
                     years: (y: string, _not: boolean) => `date ${y}`,
                     added: (p: string, not: boolean) => `${not ? 'items ' : ''}added ${p}`,
-                    text: (q: string) => `text “${q}” in the name`,
+                    text: (q: string) => `text “${q}” in the name or description`,
                 },
             },
             /** The conditions' catalog and parameters, the preview (spec 136 §3, §4, §6). */
@@ -31892,9 +31892,9 @@ const stringsCZ: StringsType = {
                 peopleSub: { rod: 'je u nich někdo z rodu', line: 'je u nich někdo z linie výzkumu', list: 'je u nich někdo ze seznamu osob', person: 'je u nich tato osoba' },
                 cond: {
                     mNoPerson: 'Bez osoby', mHouse: 'Patří k domu', mKind: 'Druh', mBatch: 'Dávka', mYears: 'Datum v období', mAdded: 'Přidáno za období',
-                    mItem: 'Konkrétní soubor', mList: 'Jiný seznam materiálů', mText: 'Text v názvu',
+                    mItem: 'Konkrétní soubor', mList: 'Jiný seznam materiálů', mText: 'Text v názvu nebo popisu',
                 },
-                sub: { mNoPerson: 'nikdo u nich není přiřazen', mHouse: 'jeden dům, některý dům nebo seznam domů', mKind: 'fotka, dokument, listina, …', mBatch: 'soubory jednoho importu', mYears: 'datum fotky nebo dokumentu', mAdded: 'kdy soubor přibyl', mItem: 'jeden soubor podle názvu', mList: 'materiály jiného seznamu', mText: 'název materiálu' },
+                sub: { mNoPerson: 'nikdo u nich není přiřazen', mHouse: 'jeden dům, některý dům nebo seznam domů', mKind: 'fotka, dokument, listina, …', mBatch: 'soubory jednoho importu', mYears: 'datum fotky nebo dokumentu', mAdded: 'kdy soubor přibyl', mItem: 'jeden soubor podle názvu', mList: 'materiály jiného seznamu', mText: 'název, jméno souboru, složka a poznámky' },
                 noDate: 'materiál bez data nepatří',
                 say: {
                     people: (by: 'rod' | 'line' | 'list' | 'person', name: string, not: boolean) =>
@@ -31906,7 +31906,7 @@ const stringsCZ: StringsType = {
                     batch: (name: string, not: boolean) => `${not ? 'dávky' : 'dávka'} ${name}`,
                     years: (y: string, not: boolean) => `${not ? 'data' : 'datum'} ${y}`,
                     added: (p: string, not: boolean) => `${not ? 'materiálů přidaných' : 'přidáno'} ${p}`,
-                    text: (q: string) => `text „${q}“ v názvu`,
+                    text: (q: string) => `text „${q}“ v názvu nebo popisu`,
                 },
             },
             /** The conditions' catalog and parameters, the preview (spec 136 §3, §4, §6). */
@@ -48799,9 +48799,9 @@ const stringsDE: StringsType = {
                 peopleSub: { rod: 'mit jemandem aus dem Stamm', line: 'mit jemandem aus der Forschungslinie', list: 'mit jemandem aus einer Personenliste', person: 'mit dieser Person' },
                 cond: {
                     mNoPerson: 'Ohne Person', mHouse: 'Gehört zu einem Haus', mKind: 'Art', mBatch: 'Stapel', mYears: 'Datum im Zeitraum', mAdded: 'Hinzugefügt im Zeitraum',
-                    mItem: 'Bestimmte Datei', mList: 'Andere Materialliste', mText: 'Text im Namen',
+                    mItem: 'Bestimmte Datei', mList: 'Andere Materialliste', mText: 'Text im Namen oder in der Beschreibung',
                 },
-                sub: { mNoPerson: 'niemand ist zugeordnet', mHouse: 'ein Haus, irgendein Haus oder eine Häuserliste', mKind: 'Foto, Dokument, Urkunde, …', mBatch: 'die Dateien eines Imports', mYears: 'das Datum des Fotos oder Dokuments', mAdded: 'wann die Datei hinzukam', mItem: 'eine Datei nach Namen', mList: 'die Materialien einer anderen Liste', mText: 'der Name des Materials' },
+                sub: { mNoPerson: 'niemand ist zugeordnet', mHouse: 'ein Haus, irgendein Haus oder eine Häuserliste', mKind: 'Foto, Dokument, Urkunde, …', mBatch: 'die Dateien eines Imports', mYears: 'das Datum des Fotos oder Dokuments', mAdded: 'wann die Datei hinzukam', mItem: 'eine Datei nach Namen', mList: 'die Materialien einer anderen Liste', mText: 'Titel, Dateiname, Ordner und Notizen' },
                 noDate: 'Materialien ohne Datum zählen nicht',
                 say: {
                     people: (by: 'rod' | 'line' | 'list' | 'person', name: string, _not: boolean) =>
@@ -48815,7 +48815,7 @@ const stringsDE: StringsType = {
                     batch: (name: string, _not: boolean) => `Stapel ${name}`,
                     years: (y: string, _not: boolean) => `Datum ${y}`,
                     added: (p: string, not: boolean) => `${not ? 'Materialien, ' : ''}hinzugefügt ${p}`,
-                    text: (q: string) => `Text „${q}“ im Namen`,
+                    text: (q: string) => `Text „${q}“ im Namen oder in der Beschreibung`,
                 },
             },
             /** The conditions' catalog and parameters, the preview (spec 136 §3, §4, §6). */

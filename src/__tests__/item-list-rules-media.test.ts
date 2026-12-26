@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { evalItemNode, evalItemRuleCounts, itemCustomLabel, itemRuleKnown, liveItemList, setHouseFactsSource, withItemRuleFilled, withItemSnapshot } from '../item-list-rules.js';
 import { mediaFactsOf, mediaFactsText } from '../item-list-media-files.js';
-import { setMediaFilesSource, type MediaFacts } from '../item-list-rules-media.js';
+import { mediaFactsNow, setMediaFilesSource, type MediaFacts } from '../item-list-rules-media.js';
 import type { ItemList } from '../list-kinds.js';
 import { emptyFilters, overviewItems, passesFilters, type OverviewFilters, type TreeRecord } from '../materials-overview.js';
 import type { MaterialItem, MaterialList } from '../materials.js';
@@ -123,6 +123,24 @@ describe('conditions about the file', () => {
         expect(kind('photo', 'document')).toEqual(keys('I1', 'I2', 'a1'));
         expect(kind('none')).toEqual(filtered({ kinds: ['none'] }));
         expect(kind('tree')).toEqual(keys('I5'));
+    });
+
+    it('the text: what the window\u2019s search takes, a note and the folder too; a note told otherwise is another key', () => {
+        const noted = (note: string): void => void source({ ...MATERIAL, files: MATERIAL.files.map(f => (f.id === 'I6' ? { ...f, path: 'Truhla/volny.jpg', notes: [{ by: 'user', text: note }] } : f)) } as MaterialList, [OWN]);
+        const key = (): string => mediaFactsNow(tree())!.key;
+        noted('Žňová slavnost');
+        const before = key();
+        for (const query of ['znova', 'truhla SLAVNOST']) {
+            expect(give(tree(), cond('mText', { query }))).toEqual(keys('I6'));
+            expect(give(tree(), cond('mText', { query }))).toEqual(filtered({ query }));
+        }
+        expect(give(tree(), all(cond('mYears', { from: 1905 }), cond('mText', { query: 'znova' }, true)))).toEqual(keys('I1'));
+        noted('Žňová slavnost');
+        expect(key()).toBe(before);
+        noted('Posvícení');
+        expect(key()).not.toBe(before);
+        expect(give(tree(), cond('mText', { query: 'znova' }))).toEqual([]);
+        expect(give(tree(), cond('mText', { query: 'posviceni' }))).toEqual(keys('I6'));
     });
 
     it('the batch, the words of the title without accents, the day it came', () => {
@@ -292,7 +310,7 @@ describe('time on a large made-up tree', () => {
         const material = {
             files: Array.from({ length: 3000 }, (_, i) => ({
                 id: `I${i}`, name: `sken-${i}.jpg`, title: `Pohled ${i}`, sha: i.toString(16).padStart(64, '0'), persons: [`P${1 + (i * 7) % people.length}`],
-                kind: i % 3 ? 'photo' : 'document', date: String(1780 + (i % 170)), at: '2026-06-14T10:00:00Z',
+                kind: i % 3 ? 'photo' : 'document', date: String(1780 + (i % 170)), at: '2026-06-14T10:00:00Z', path: `Krabice ${i % 40}/sken-${i}.jpg`, notes: [{ by: 'user', text: `Žňová slavnost ${i}` }],
             })),
             batches: [], people: {}, fetchedAt: 1,
         } as unknown as MaterialList;

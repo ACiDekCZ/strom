@@ -24,7 +24,7 @@ import { strings } from './strings.js';
 import { ResearchWriteHeld, writeHeldOfCode } from './research-write-held.js';
 import { formatDateForInput, formatFlexDate, normalizeDateInput, parseFlexDate } from './dates.js';
 import { parseGedcomDate } from './ged-parser.js';
-import { foldText } from './material-words.js';
+import { foldText, queryWords, textHasWords } from './material-words.js';
 import { formatGedcomDate } from './ged-exporter.js';
 
 // ==================== CAPABILITIES ====================
@@ -676,15 +676,17 @@ export function batchFolderLabel(item: Pick<MaterialItem, 'batch' | 'path'> & { 
 
 export { foldText };
 
-/** Does the item match a search (every word, without diacritics, in title, name, path and notes)? */
-export function materialMatches(item: MaterialItem, query: string): boolean {
-    const words = foldText(query).split(/\s+/).filter(Boolean);
-    if (words.length === 0) return true;
-    const hay = foldText([
+/** What a search of materials looks in: the title, the file's names, its path and its notes. */
+export function materialSearchText(item: MaterialItem): string {
+    return [
         item.title, item.file?.name, item.attachment?.name, item.path,
         ...(item.file?.notes ?? []).map(n => n.text), item.attachment?.note,
-    ].filter(Boolean).join('\n'));
-    return words.every(w => hay.includes(w));
+    ].filter(Boolean).join('\n');
+}
+
+/** Does the item match a search (every word, without diacritics, in materialSearchText)? */
+export function materialMatches(item: MaterialItem, query: string, words: readonly string[] = queryWords(query)): boolean {
+    return textHasWords(item, () => materialSearchText(item), words);
 }
 
 /**
