@@ -112,6 +112,7 @@ body { font-family: var(--font-sans); font-size: 15px; line-height: 1.5; -webkit
 .ua-cover-pr { font-size: 13px; color: var(--text-light); }
 .ua-cover-pt { font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ua-cover-more { margin: 6px 0 0; font-size: 13px; color: var(--text-light); }
+.ua-cover-tour { white-space: nowrap; }
 @media print {
   @page { size: A4; margin: 15mm; }
   .gl-page { min-height: 0; overflow: visible; }

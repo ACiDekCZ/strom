@@ -138,6 +138,11 @@ test('the panel: plays and comes back; houses open with the list only and back t
     await btn.click();
     await panel(app).locator('.ua-rec-ov [data-rec="open"][data-list="l-files"]').click();
     await expect(app.locator('.mw-tile-title')).toHaveText(['At the pond']);
+    // The files are in this file: nothing about folders, the browser and backups; the picture opens, nothing to edit.
+    await expect(app.locator('#materials-modal :is(.mw-where, .mw-head-more)')).toHaveCount(0);
+    await app.locator('.mw-tile').first().click();
+    await expect(app.getByText('Where used')).toBeVisible();
+    await expect(app.getByText(/only in this browser/)).toHaveCount(0);
     expect(errors).toEqual([]);
     await app.context().close();
 });
@@ -149,6 +154,11 @@ test('a phone: More offers the lists, a list plays from the panel and comes back
     await app.locator('#bb-view-more').click();
     await app.locator('.bottom-sheet').getByText('Recommended to look at (2)').click();
     await expect(panel(app).locator('[data-rec="tour"]')).toHaveText('Tour of 2 people ▶');
+    // The whole name is there, on more lines beside the two buttons.
+    for (const name of await panel(app).locator('.ua-rec-ov-name, .ua-rec-lname-t').all()) {
+        await expect(name).toHaveText(PEOPLE);
+        expect(await name.evaluate(e => getComputedStyle(e).textOverflow !== 'ellipsis' && e.scrollWidth <= e.clientWidth + 1)).toBe(true);
+    }
     const btn = panel(app).locator(play('l-people'));
     await expect(btn).toHaveCount(1);
     await btn.click();

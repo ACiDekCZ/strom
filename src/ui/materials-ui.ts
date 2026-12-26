@@ -589,7 +589,7 @@ export const materialsMethods = uiModule({
                     <div class="mw-titles">
                         <h2 id="materials-title">${esc(m.title)}</h2>
                         <span class="mw-summary" role="status" aria-live="polite"></span>
-                        <button type="button" class="mw-where" data-mw="where" aria-haspopup="dialog" aria-expanded="false" aria-label="${esc(m.whereTitle)}" title="${esc(m.whereTitle)}">ⓘ</button>
+                        ${DataManager.isBrowseFromFile() ? '' : `<button type="button" class="mw-where" data-mw="where" aria-haspopup="dialog" aria-expanded="false" aria-label="${esc(m.whereTitle)}" title="${esc(m.whereTitle)}">ⓘ</button>`}
                     </div>
                     <div class="mw-selhead">
                         <span class="mw-selhead-count" role="status"></span>
@@ -597,7 +597,7 @@ export const materialsMethods = uiModule({
                     </div>
                     <button type="button" class="secondary mw-add" data-mw="add"${add ? '' : ' hidden'}>${esc(m.addMaterials)}</button>
                     <button type="button" class="mw-more mw-head-show" data-mw="show" data-key="mw-show" aria-label="${esc(strings.slideshow.play)}">${slideshowIcon(18)}</button>
-                    <button type="button" class="mw-more mw-head-more" data-mw="head-menu" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(m.moreActions)}" title="${esc(m.moreActions)}">⋯</button>
+                    ${DataManager.isBrowseFromFile() ? '' : `<button type="button" class="mw-more mw-head-more" data-mw="head-menu" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(m.moreActions)}" title="${esc(m.moreActions)}">⋯</button>`}
                     <div class="mw-toolbar">
                         <input type="search" id="materials-search" class="mw-search" placeholder="${esc(m.search)}" aria-label="${esc(m.search)}" autocomplete="off" spellcheck="false">
                         <div class="mw-tools"></div>

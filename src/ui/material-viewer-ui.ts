@@ -872,7 +872,7 @@ export const materialViewerMethods = uiModule({
 
         // Where it is kept (§2.4), and an older research.
         if (item.origin === 'both') body.appendChild(h('p', 'mv-sentence', agent ? m.keptArchiveResearch : m.keptArchive));
-        else if (item.origin === 'tree') body.appendChild(h('p', 'mv-sentence', m.keptApp));
+        else if (item.origin === 'tree' && !DataManager.isBrowseFromFile()) body.appendChild(h('p', 'mv-sentence', m.keptApp));
         // The file of a source that comes to the tree (spec 102 §7): in the tree through the source.
         else if (inArchive && item.sourceOf?.some(s => s.inTree)) body.appendChild(h('p', 'mv-sentence', m.agentSort.keptViaSource));
         else if (inArchive) body.appendChild(h('p', 'mv-sentence', agent ? m.archiveOnlyResearch : m.archiveOnly));
