@@ -33,6 +33,7 @@ import { DataManager, migrateData } from '../data.js';
 import { noteFilesChanged, toldDifferences } from '../files-told.js';
 import { convertToStrom, parseGedcom } from '../ged-parser.js';
 import { exportToGedcom } from '../ged-exporter.js';
+import { setHouseFactsSource } from '../item-list-rules.js';
 import { setMediaFilesSource } from '../item-list-rules-media.js';
 import { itemListBytes, MAX_LIST_BYTES, MAX_LIST_ITEMS } from '../item-lists.js';
 import { saveMaterialList, setMaterialsBackend, type MaterialList } from '../materials.js';
@@ -42,6 +43,7 @@ import { SettingsManager } from '../settings.js';
 import { setLanguage, strings } from '../strings.js';
 import { TreeManager } from '../tree-manager.js';
 import type { Attachment, CustomRule, HouseId, PersonId, PersonList, RuleCond, RuleGroup, StromData, TreeId, TreeMetadata } from '../types.js';
+import { itemListRows } from '../ui/item-list-rule-houses.js';
 import { countShown, itemListDetailHtml, itemListMeta, itemListsMethods, itemRows, resetItemRows, type ItemDetailState } from '../ui/item-lists-ui.js';
 import { itemListTargets } from '../ui/item-list-add.js';
 import { materialListsKey } from '../ui/material-list-add.js';
@@ -361,6 +363,38 @@ describe('an automatic list of materials in the window Lists', () => {
         const fixed = itemListDetailHtml(get('pl-pevny'), itemRows(ui as never, get('pl-pevny')), st);
         for (const word of ['pl-handle', 'pl-person-dots', 'class="pl-x"', 'klíče u souseda', 'Materiály v seznamu · 1']) expect(fixed).toContain(word);
         expect(itemListMeta(get('pl-pevny'), itemRows(ui as never, get('pl-pevny')))).toBe('Materiály · 1');
+    });
+
+    it('the files not read or read in part: the count is of the last content, not of the files found here; without one “–”, in choices too', async () => {
+        const from = tree();
+        const has = { t: 'cond', c: 'hHas', p: { what: 'story', have: true } };
+        listOf(from, 'pl-fotky').media = [{ att: 'a1', name: 'a1.png' }, { sha: sha('8'), file: 'I8', name: 'I8.jpg' }, { sha: sha('9'), file: 'I9', name: 'I9.jpg' }] as never;
+        from.personLists!.push({ ...media('pl-pribehy', { custom: auto(all(has as never)) }), kind: 'houses', houses: [] } as never);
+        const ui = app(RESEARCH);
+        await open(from);
+        setHouseFactsSource(() => null);
+        try {
+            const count = (id: string): number | '–' => countShown(get(id), itemRows(ui as never, get(id)));
+            const choice = (kind: 'media' | 'houses', id: string) => itemListRows(kind, { listId: '' } as never, '').find(r => r.id === id)!.value;
+            const list = get('pl-fotky');
+            for (const part of [false, true]) {
+                if (part) await saveMaterialList(T, answer(file('I8', { persons: ['P0001'] })), { kind: 'person', person: 'P0001' });
+                resetItemRows();
+                const rows = itemRows(ui as never, list);
+                expect(rows).toHaveLength(part ? 2 : 1);
+                expect(count('pl-fotky')).toBe(3);
+                expect(itemListMeta(list, rows)).toBe('Materiály · 3 · automatický');
+                const html = itemListDetailHtml(list, rows, st);
+                expect(html).toContain('Materiály v seznamu · 3');
+                expect(html).toContain(strings.lists.items.offline);
+                expect([choice('media', 'pl-fotky'), choice('media', 'pl-dum'), choice('houses', 'pl-pribehy')]).toEqual(['3 materiály', '–', '–']);
+                expect([count('pl-dum'), count('pl-pribehy')]).toEqual(['–', '–']);
+            }
+            // Known again: what the rule gives now.
+            await saveMaterialList(T, answer(file('I8'), file('I9', { kind: 'letter' })), { kind: 'all' });
+            resetItemRows();
+            expect([count('pl-fotky'), choice('media', 'pl-fotky'), count('pl-dum')]).toEqual([2, '2 materiály', 0]);
+        } finally { setHouseFactsSource(null); }
     });
 
     it('nothing matches: said, with Edit rule…; not known now: the last content, never "no material" nor 0', async () => {

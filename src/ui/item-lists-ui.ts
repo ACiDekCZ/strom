@@ -181,8 +181,20 @@ function rowsOf(ui: UIClass, list: ItemList): ItemRow[] {
 /** Whether what an automatic list holds is not known now (the research has not said it): the last content is shown. */
 export const contentUnknown = (list: ItemList): boolean => !!list.custom?.auto && !itemRuleKnown(DataManager.getLineageIndex(), list.custom);
 
-/** "–" where neither what the rule gives nor any last content is known: never "0". */
-export const countShown = (list: ItemList, rows: readonly ItemRow[]): number | '–' => (!rows.length && contentUnknown(list) ? '–' : rows.length);
+/**
+ * How many houses or files an automatic list has: while the files are not known, those of its last content (the rows are
+ * only of the ones found here); "–" where neither what the rule gives nor any last content is known: never "0".
+ */
+export function countShown(list: ItemList, rows: readonly ItemRow[]): number | '–' {
+    if (!contentUnknown(list)) return rows.length;
+    return (list.kind === 'media' && !mediaFactsNow(DataManager.getData()) ? listItems(list).length : rows.length) || '–';
+}
+
+/** The same of a list offered in a choice, where its rows are not drawn. */
+export function countOffered(list: ItemList): number | '–' {
+    const n = listItems(DataManager.liveItemList(list)).length;
+    return !n && contentUnknown(list) ? '–' : n;
+}
 
 /** "Houses · 3 · 1 missing", "Houses · 7 · automatic": the line under a list's name in the overview. */
 export function itemListMeta(list: ItemList, rows: readonly ItemRow[]): string {

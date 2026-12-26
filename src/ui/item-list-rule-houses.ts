@@ -9,13 +9,13 @@
 import { DataManager } from '../data.js';
 import { strings } from '../strings.js';
 import { houseTitle } from '../houses.js';
-import { listItems } from '../item-lists.js';
 import { itemRuleKnown, peopleCond } from '../item-list-rules.js';
 import type { LineageIndex } from '../lineage.js';
 import { condMissing, housesOf, listCycle, ruleHouseOf, rulePlaceChoices, yearsAreGiven } from '../person-list-rules.js';
 import { shownName } from '../person-name.js';
 import type { ItemListKind } from '../list-kinds.js';
 import type { ItemPeople, PersonId, RuleCond, RuleGroup, RuleParamsMap, RuleYears } from '../types.js';
+import { countOffered } from './item-lists-ui.js';
 import { rulePersonText, ruleResearchTree } from './person-list-rule-cond-editors.js';
 import {
     ctlPick, ctlSeg, ctlSelect, ctlUnit, escHtml, readYears, registerRuleCondEditor, ruleCondEditor, typedInt, yearsEditor, yearsUnitHtml,
@@ -310,8 +310,9 @@ export function itemListRows(kind: ItemListKind, ctx: RuleEditorCtx, chosen: str
     return (others.length ? others : lists).map((l): RulePickRow => {
         const loop = ctx.listId ? listCycle(all, ctx.listId, l.id) : null;
         const why = loop ? strings.lists.rules.cycle(loop.join(' → ')) : '';
+        const n = countOffered(l);
         return {
-            id: idOf(l.id), label: l.name, value: countOf(listItems(DataManager.liveItemList(l)).length, kind), checked: l.id === chosen,
+            id: idOf(l.id), label: l.name, value: n === '–' ? n : countOf(n, kind), checked: l.id === chosen,
             ...(why ? { disabled: true, why, sub: why } : {}),
         };
     });
