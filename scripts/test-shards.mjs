@@ -343,6 +343,10 @@ async function check() {
                     got[i] = await listed(suite, jobs[i], join(dir, `${suite}-${i}.json`));
                 }
             };
+            // The whole suite first, alone: it fills Playwright's cache of compiled files. Playwright writes the cache
+            // in place, so with several starting on an empty one (CI) a run could read a file another had half written.
+            got[0] = await listed(suite, jobs[0], join(dir, `${suite}-0.json`));
+            next = 1;
             await Promise.all([worker(), worker(), worker(), worker()]);
             const [whole, ...pieces] = got;
             const problems = partsProblems(pieces, whole);

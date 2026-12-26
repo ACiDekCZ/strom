@@ -163,6 +163,30 @@ async function ringFaults(page: Page, path: string): Promise<string[]> {
     });
 }
 
+test.describe('Automatic lists on a phone with a wide font', () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+    test('de: the choice goes under the word Conditions, ⋯ stays by the word', async ({ page }) => {
+        await seed(page);
+        await page.addStyleTag({ content: '#person-list-new * { font-family: Verdana, "DejaVu Sans", sans-serif !important; letter-spacing: 0.3px !important; }' });
+        await page.evaluate(name => {
+            const id = window.Strom.DataManager.getItemLists('houses').find(l => l.name === name)!.id;
+            window.Strom.UI.showNewPersonList({ listId: id } as never);
+        }, HOUSE_LIST);
+        const f = form(page);
+        await expect(f.locator('.plr-row[data-path="1.2"]')).toBeVisible();
+        const at = await f.evaluate(el => {
+            const box = (q: string) => { const r = el.querySelector(q)!.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, mid: (r.top + r.bottom) / 2, left: r.left, right: r.right }; };
+            return { more: box('.pln-more'), word: box('.plr-top .plr-tk'), seg: box('.plr-top .sel-seg') };
+        });
+        expect(at.seg.top, 'the choice is under the word').toBeGreaterThanOrEqual(at.word.bottom);
+        expect(Math.abs(at.more.mid - at.word.mid)).toBeLessThanOrEqual(3);
+        expect(at.seg.right <= at.more.left || at.seg.top >= at.more.bottom, 'the choice is clear of ⋯').toBe(true);
+        await noOverflow(page, '#person-list-new', 390);
+        if (SHOTS) { mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: join(SHOTS, 'siroke-pismo-390.png') }); }
+    });
+});
+
 for (const size of SIZES) {
     for (const scheme of ['light', 'dark'] as const) {
         test.describe(`Automatic lists at ${size.name}, ${scheme}`, () => {
@@ -211,11 +235,11 @@ for (const size of SIZES) {
                 await noOverflow(page, '#person-list-new', w);
                 expect(await overlapping(page, '#person-list-new', ROW_PARTS), 'parts of a row overlap').toEqual([]);
                 if (size.touch) expect(await smallTargets(page, '#person-list-new .plr')).toEqual([]);
-                // ⋯ alone has no row of its own; a word stands by its field, in the middle of it; a choice is as wide as its words.
+                // ⋯ alone has no row of its own: it is by the word Conditions, also when a wide font puts the choice under it; a word stands by its field, in the middle of it; a choice is as wide as its words.
                 expect(await f.evaluate(el => {
                     const mid = (e: Element) => { const r = e.getBoundingClientRect(); return (r.top + r.bottom) / 2; };
                     const out: string[] = [];
-                    if (Math.abs(mid(el.querySelector('.pln-more')!) - mid(el.querySelector('.plr-top .sel-seg')!)) > 3) out.push('⋯ off the row of Conditions');
+                    if (Math.abs(mid(el.querySelector('.pln-more')!) - mid(el.querySelector('.plr-top .plr-tk')!)) > 3) out.push('⋯ off the row of Conditions');
                     for (const unit of el.querySelectorAll('.plr-un')) {
                         const field = mid(unit.querySelector('input')!);
                         for (const c of unit.children) if (Math.abs(mid(c) - field) > 2) out.push(`${c.className} "${c.textContent}" off its field`);
