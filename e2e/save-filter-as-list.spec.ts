@@ -97,6 +97,27 @@ test.describe('a computer', () => {
         await expect(materials(page)).toBeHidden();
     });
 
+    for (const width of [1440, 1280, 1100, 1024]) {
+        test(`Materials: List ▾ for the saving sends no other filter of the row away (de, ${width})`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 900 });
+            await open(page, 'de');
+            await openMaterials(page);
+            const chips = () => materials(page).locator('.mw-tools > .mw-chips > .mw-chip:visible').evaluateAll(els => els.map(e => e.querySelector('[data-mw]')?.getAttribute('data-mw') ?? e.getAttribute('data-mw')));
+            const row = materials(page).locator('.mw-tools');
+            await expect(tiles(page)).toHaveCount(3);
+            const height = await row.evaluate(e => e.clientHeight);
+            const before = await chips();
+            if (width >= 1280) expect(before).toEqual(['person', 'kind', 'noperson']);
+            await materials(page).locator('#materials-search').fill('portrait');
+            await expect(tiles(page)).toHaveCount(1);
+            expect((await chips()).filter(c => c !== 'list')).toEqual(before);
+            expect(await row.evaluate(e => e.clientHeight)).toBe(height);
+            await openListChoice(page);
+            await expect(save(page)).toBeVisible();
+            expect(await wide(page)).toBe(true);
+        });
+    }
+
     test('Materials: a filter that is no condition is greyed with its reason, the keyboard reaches it and it opens nothing', async ({ page }) => {
         await open(page);
         await openMaterials(page, { person: 'a' });

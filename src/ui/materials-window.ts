@@ -962,13 +962,28 @@ export const materialsWindowMethods = uiModule({
         const first = tools?.querySelector<HTMLElement>('.mw-chips');
         if (!tools || !show?.offsetParent || !first?.offsetParent) return;
         const middle = (el: HTMLElement): number => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; };
-        const away = [...first.querySelectorAll<HTMLElement>(':scope > button.mw-chip:not(.is-active)')].reverse();
-        for (const chip of away) {
+        const fits = (): boolean => {
             const start = first.querySelector<HTMLElement>(':scope > :not(.is-away)') ?? first;
-            if (Math.abs(middle(show) - middle(start)) < start.offsetHeight / 2) return;
+            return Math.abs(middle(show) - middle(start)) < start.offsetHeight / 2;
+        };
+        // List ▾ there only to save the filter (spec 202 §7) never sends another filter away: the rest first, then it.
+        const list = first.querySelector<HTMLElement>(':scope > button.mw-chip[data-mw="list"]:not(.is-active)');
+        const extra = list && !DataManager.getItemLists('media').length ? list : null;
+        const focused = !!extra && document.activeElement === extra;
+        extra?.classList.add('is-away');
+        const away = [...first.querySelectorAll<HTMLElement>(':scope > button.mw-chip:not(.is-active):not(.is-away)')].reverse();
+        for (const chip of away) {
+            if (fits()) break;
             chip.classList.add('is-away');
             tools.classList.add('has-away');
         }
+        if (!extra) return;
+        extra.classList.remove('is-away');
+        if (!extra.offsetParent || fits()) return;
+        // Filters is there and holds it; without Filters its place is after the review filters in the row under.
+        if (tools.classList.contains('has-away')) extra.classList.add('is-away');
+        else tools.querySelector('.mw-tools-row2 > .mw-gap')?.before(extra);
+        if (focused) (extra.offsetParent ? extra : tools.querySelector<HTMLElement>('.mw-filters-btn'))?.focus();
     },
 
     /** The files the window shows, each once in its order; a hidden one and a family tree file are never in a slideshow. */
