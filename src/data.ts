@@ -2003,6 +2003,9 @@ class DataManagerClass {
         }
     }
 
+    /** The lists just read are stored as they came (loadStromData `tiedAfter`). */
+    private listsAsRead = false;
+
     /**
      * The stored people of every list kept up to date by a custom rule
      * brought up to its people now (spec 136 D3), so an older app shows a
@@ -2011,7 +2014,7 @@ class DataManagerClass {
      */
     private refreshCustomSnapshots(): void {
         const lists = this.data.personLists;
-        if (!lists?.some(l => l.custom?.auto)) return;
+        if (this.listsAsRead || !lists?.some(l => l.custom?.auto)) return;
         try {
             const index = this.getLineageIndex();
             let changed = false;
@@ -6868,8 +6871,9 @@ class DataManagerClass {
 
     /**
      * Load new data, replacing existing data in current tree
+     * @param opts.tiedAfter The tie to its research comes only after: until then its files are not known, the lists stay as read
      */
-    loadStromData(newData: StromData, opts: { researchVersion?: boolean } = {}): void {
+    loadStromData(newData: StromData, opts: { researchVersion?: boolean; tiedAfter?: boolean } = {}): void {
         this.rollbackEditSession();   // whole-data replacement ends a staged dialog
         // Undo choke point (see clearData) — an accidental import-over is
         // now one Ctrl+Z away instead of silently corrupting the stack.
@@ -6878,7 +6882,8 @@ class DataManagerClass {
         this.beginMutation();
         this.data = migrateData(newData);
         if (opts.researchVersion) this.pendingTold = 'kept';
-        this.commitMutation(strings.undo.loadedData, true);
+        this.listsAsRead = !!opts.tiedAfter;
+        try { this.commitMutation(strings.undo.loadedData, true); } finally { this.listsAsRead = false; }
         // Audit log
         const personCount = Object.keys(this.data.persons).length;
         const partnershipCount = Object.keys(this.data.partnerships).length;

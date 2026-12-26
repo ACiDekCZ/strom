@@ -156,6 +156,17 @@ describe('where the files come from', () => {
         expect(now()).toBeNull();
     });
 
+    it('a tree loaded before its tie to the research is known keeps the content it came with', () => {
+        const from = tree();
+        listOf(from, 'pl-fotky').media = [{ sha: sha('b'), file: 'I1', name: 'I1.jpg' }] as never;
+        app('none');
+        DataManager.loadStromData(copy(from), { tiedAfter: true });
+        expect(stored('pl-fotky')).toEqual(['I1']);
+        // A tree with no research at all: only its own files.
+        DataManager.loadStromData(copy(from));
+        expect(stored('pl-fotky')).toEqual(['a1']);
+    });
+
     it('the files are read once for a state of the tree and the list; the same said again keeps the key', async () => {
         const ui = app(RESEARCH);
         await saveMaterialList(T, answer(file('I1')), { kind: 'all' });

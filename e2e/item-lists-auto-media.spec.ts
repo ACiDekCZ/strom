@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { openApp } from './helpers.js';
-import { fakeBridge, fakeMaterial, materialFile, MATERIAL_FEATURES, openResearch, poll, researchGed, BRIDGE } from './research-bridge.js';
+import { fakeBridge, fakeMaterial, materialFile, MATERIAL_FEATURES, openResearch, poll, researchGed, BRIDGE, UUID } from './research-bridge.js';
 
 /**
  * An automatic list of materials (spec 202) from its making to its freezing: the tiles of the dialog New list with their
@@ -344,6 +344,27 @@ test.describe('a computer', () => {
         expect(await stored()).toBe(before);
         expect(sent).toEqual([]);
     });
+    for (const into of [true, false]) {
+        test(`a JSON file of a tree with a research, ${into ? 'into the open tree' : 'as a new tree'}: the list keeps the files of the research it came with`, async ({ page }) => {
+            await openApp(page);
+            if (into) await page.evaluate(() => { (window.Strom.UI as unknown as { importToCurrentTree: boolean }).importToCurrentTree = true; });
+            const json = {
+                persons: { a: person('a', 'Radovan') }, partnerships: {}, research: { id: UUID },
+                personLists: [{
+                    id: 'pl-foto', kind: 'media', name: 'Photos', dynamic: false, sort: 'date', updated: '2026-06-01T10:00:00.000Z', personIds: [],
+                    media: [{ sha: 'ab'.repeat(32), file: 'I0001', name: 'wedding.jpg' }],
+                    custom: { v: 1, auto: true, root: { t: 'group', op: 'all', items: [{ t: 'cond', c: 'mKind', p: { kinds: ['photo'] } }] } },
+                }],
+            };
+            await page.locator('#file-input').setInputFiles({ name: 'zelvir.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(json)) });
+            if (!into) await page.locator('#import-tree-modal .buttons .primary').click();
+            await expect.poll(() => page.evaluate(() => !!window.Strom.TreeManager.getActiveTreeMetadata()?.research)).toBe(true);
+            // Its files are only known once the research lists them: an edit until then keeps them too.
+            await page.evaluate(() => window.Strom.DataManager.updatePerson('a' as never, { firstName: 'Radoslav' } as never));
+            expect(await page.evaluate(() => (window.Strom.DataManager.getData().personLists ?? []).map(l => (l as { media?: { file?: string }[] }).media?.map(m => m.file))))
+                .toEqual([['I0001']]);
+        });
+    }
 });
 
 test.describe('a phone', () => {

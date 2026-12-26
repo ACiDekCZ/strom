@@ -1539,7 +1539,7 @@ export const importExportMethods = uiModule({
             // Back up the current state before overwriting it.
             void DataManager.snapshotNow('pre-import');
             // Load data directly into current tree
-            DataManager.loadStromData(data);
+            DataManager.loadStromData(data, { tiedAfter: !!this.pendingImportResearch });
             const loadedId = DataManager.getCurrentTreeId();
             if (loadedId) this.restoreImportResearch(loadedId);
             TreeRenderer.render();
