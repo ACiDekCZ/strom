@@ -7,9 +7,9 @@
  */
 
 import {
-    CARD_SIGNAL_ACTION, FACT_CONFIRM_ACTION, FACT_REVERT_ACTION, HISTORY_HIDE_ACTION, HISTORY_STEP_ACTION, HOUSES_OPEN_ACTION,
+    CARD_SIGNAL_ACTION, EXCERPT_LOAD_ACTION, FACT_CONFIRM_ACTION, FACT_REVERT_ACTION, HISTORY_HIDE_ACTION, HISTORY_STEP_ACTION, HOUSES_OPEN_ACTION,
     PLACES_LIVE_ACTION, PLACES_OPEN_ACTION, PLACES_QUEUE_ACTION, RESEARCH_DIALOG_ACTION, VERIFY_PERSON_ACTION, readCardSignalArgs,
-    readFactConfirmArgs, readFactRevertArgs, readHistoryHideArgs, readHistoryStepArgs, readHousesOpenArgs, readPlacesLiveArgs,
+    readExcerptLoadArgs, readFactConfirmArgs, readFactRevertArgs, readHistoryHideArgs, readHistoryStepArgs, readHousesOpenArgs, readPlacesLiveArgs,
     readPlacesOpenArgs, readPlacesQueueArgs, readResearchDialogArgs, readVerifyPersonArgs, registerMainResearchAction,
     type HistoryWriteStep, type MaterialsGroup,
 } from '../windows/window-sat-research.js';
@@ -18,6 +18,7 @@ import type { ManageTab } from '../history-manage.js';
 import type { PlacesIdentifyBody, PlacesIdentifyResult, PlacesReadResult } from '../places-bridge.js';
 import type { FactConfirmResult } from '../research-verify.js';
 import type { RevertResult } from '../research-revert.js';
+import type { ExcerptLoadAnswer, ExcerptLoadArgs } from '../research-images.js';
 import type { LiveWaiting } from '../research-link.js';
 import type { PersonId } from '../types.js';
 import type { MapScope } from './map-ui.js';
@@ -55,6 +56,8 @@ export interface SatResearchMainDeps {
     showMaterialDialog(target: { personId: PersonId } | { sourceId: string }): void;
     showReadDocumentDialog(opts?: { readId?: string; sourceId?: string; personId?: string }): void;
     showReadSourceAgain(sourceId: string, clip?: string): void;
+    /** An image left out of the research's file loaded through this window's bridge into the shared store. */
+    loadExcerptHere(args: ExcerptLoadArgs): Promise<ExcerptLoadAnswer>;
 }
 
 /** Register every action a satellite may ask the main window for. */
@@ -148,6 +151,11 @@ export function registerSatelliteResearchActions(ui: SatResearchMainDeps): void 
             }
             return ui.historyWriteHere(a);
         },
+    });
+    // An image of a satellite's source that is only in the research: loaded here, read there from the shared store.
+    registerMainResearchAction(EXCERPT_LOAD_ACTION, {
+        read: readExcerptLoadArgs,
+        run: (a) => ui.loadExcerptHere(a),
     });
     // A research dialog of a satellite that needs the bridge's address (Materials, "Send material…", a reading,
     // "Read again…"): opened here, with this window's bridge, as this window's own button opens it.

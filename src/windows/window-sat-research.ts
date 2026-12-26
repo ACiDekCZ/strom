@@ -17,6 +17,7 @@
 import type { PlaceCheckFlag, PlacesIdentifyBody } from '../places-bridge.js';
 import type { FactConfirmErrorCode, FactConfirmResult } from '../research-verify.js';
 import type { RevertResult } from '../research-revert.js';
+import type { ExcerptLoadArgs } from '../research-images.js';
 import { researchLinkActionOf } from '../research-link.js';
 import { isBridgelessWindow } from '../research-device.js';
 import { HISTORY_PLACE_ID_RE, HISTORY_REGION_RE, sanitizeHideQueue, type HistoryHideOp } from '../history.js';
@@ -505,6 +506,24 @@ export type BridgeWhere = 'here' | 'main' | 'down';
 export function bridgeHereOrMain(up: boolean, base: string | null | undefined): BridgeWhere {
     if (up && base) return 'here';
     return up && satMainForward() ? 'main' : 'down';
+}
+
+/** A window of its own whose main window is closed: nothing of the research's comes here until it is open again. */
+export function satMainClosed(): boolean {
+    return isBridgelessWindow() && !!forward && !forward.mainOpen();
+}
+
+/** An image left out of the research's file, for a satellite's source: loaded by the main window into the shared store. */
+export const EXCERPT_LOAD_ACTION = 'excerpt-load';
+
+/** `excerpt-load`'s arguments as they came (null: malformed). */
+export function readExcerptLoadArgs(raw: unknown): ExcerptLoadArgs | null {
+    const a = argsObject(raw);
+    if (!a || Object.keys(a).some(k => k !== 'treeId' && k !== 'sourceRef' && k !== 'clip')) return null;
+    if (!idOf(a.treeId)) return null;
+    if (typeof a.sourceRef !== 'string' || !/^S\d+$/.test(a.sourceRef)) return null;
+    if (typeof a.clip !== 'string' || !/^[A-Za-z0-9-]{1,32}$/.test(a.clip)) return null;
+    return { treeId: a.treeId, sourceRef: a.sourceRef, clip: a.clip };
 }
 
 /** A research dialog of a satellite opened in the main window (with its bridge), the main window coming forward. */

@@ -237,6 +237,44 @@ describe('research dialogs that need the bridge address, in a satellite window',
             expect(closed.ui.researchImagesEnv()).toMatchObject({ mode: 'bridgeOff', viaMain: false });
         });
 
+        it('a source\'s held image comes through the main window; what is said when it cannot is the true reason', async () => {
+            const held = { id: 's-77', refn: 'S77', title: 'Liber natorum', imageHeld: 'limit', heldClips: ['C0001'] };
+            const satWin = await page({ satellite: true, features: ['excerpt.get'] });
+            const { strings } = await import('../strings.js');
+            const r = strings.researchImages;
+            expect(satWin.ui.researchImagesEnv()).toMatchObject({ mode: 'bridgeOff', viewer: 'fetch' });
+            expect(satWin.ui.researchImagesViewerHtml(held)).toContain('viewer-load-images');
+            // The research does not run: it is said to wait for it, not to be left out for its size.
+            satWin.ui.researchBridgeUp.mockReturnValue(false);
+            const off = satWin.ui.researchImagesViewerHtml(held);
+            expect(off).toContain(r.heldBridgeOff(1));
+            expect(off).not.toContain(r.heldWhy.limit);
+            const closed = await page({ satellite: true, mainOpen: false, features: ['excerpt.get'] });
+            const shut = closed.ui.researchImagesViewerHtml(held);
+            expect(shut).toContain(strings.places.dialog.mainClosed);
+            expect(shut).not.toContain(r.heldWhy.limit);
+            expect(shut).not.toContain(r.heldBridgeOff(1));
+        });
+
+        it('the main window loads an image only for its open tree with its bridge, and reads what it is asked strictly', async () => {
+            const mainWin = await page({ satellite: false, features: ['excerpt.get'] });
+            const { readExcerptLoadArgs } = mainWin.sat;
+            const ok = { treeId: TREE, sourceRef: 'S77', clip: 'C0001' };
+            expect(readExcerptLoadArgs(ok)).toEqual(ok);
+            for (const bad of [null, [], { ...ok, sourceRef: '../S77' }, { ...ok, clip: 'a/b' }, { ...ok, treeId: '' }, { ...ok, base: BRIDGE }]) {
+                expect(readExcerptLoadArgs(bad)).toBeNull();
+            }
+            const fetched = vi.fn(async () => new Response(JSON.stringify({ excerpts: [], missing: ['C0001'] }), { status: 200 }));
+            vi.stubGlobal('fetch', fetched);
+            expect(await mainWin.ui.loadExcerptHere({ ...ok, treeId: 'tree-other' })).toBe('failed');
+            expect(fetched).not.toHaveBeenCalled();
+            mainWin.ui.researchBridgeUp.mockReturnValueOnce(false);
+            expect(await mainWin.ui.loadExcerptHere(ok)).toBe('off');
+            expect(fetched).not.toHaveBeenCalled();
+            expect(await mainWin.ui.loadExcerptHere(ok)).toBe('missingScan');
+            expect(fetched).toHaveBeenCalledTimes(1);
+        });
+
         it('the duplicate verdicts are not asked for nor noted in a satellite', async () => {
             const satWin = await page({ satellite: true, features: ['duplicates.judge'] });
             await satWin.ui.startDuplicateVerdicts(TREE, { persons: {} }, []);

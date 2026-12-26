@@ -818,6 +818,42 @@ export async function loadResearchImage(
     return kept ?? image;
 }
 
+/** What a window of its own asks the main window to load: one excerpt of its tree's source. */
+export interface ExcerptLoadArgs { treeId: string; sourceRef: string; clip: string }
+
+/** The main window's answer: the image is in the store, its research does not run ('off'), or why it did not come. */
+export type ExcerptLoadAnswer = 'stored' | 'off' | LoadError;
+
+/** The answer as it came in a message (anything else: the loading failed). */
+export function readExcerptLoadAnswer(raw: unknown): ExcerptLoadAnswer {
+    if (raw === 'stored' || raw === 'off' || raw === 'missingScan' || raw === 'revoked' || raw === 'timeout') return raw;
+    const merged = raw && typeof raw === 'object' ? (raw as { merged?: unknown }).merged : null;
+    return typeof merged === 'string' && /^S\d+$/.test(merged) ? { merged } : 'failed';
+}
+
+/**
+ * An excerpt another window of the app loads, by the bridge this one has not (`ask`): the image goes into the
+ * store both read, never through the message, and is read from there. A known failure is remembered here too.
+ */
+export async function loadResearchImageElsewhere(
+    args: ExcerptLoadArgs, head: string | undefined, ask: (args: ExcerptLoadArgs) => Promise<unknown>,
+): Promise<StoredResearchImage | 'off' | LoadError> {
+    const { treeId, sourceRef, clip } = args;
+    const answer = readExcerptLoadAnswer(await ask(args));
+    if (answer !== 'stored') {
+        if (answer === 'missingScan') rememberImageError(treeId, head, sourceRef, clip, 'missingScan');
+        if (answer === 'revoked') rememberImageError(treeId, head, sourceRef, '*', 'revoked');
+        return answer;
+    }
+    await primeResearchImages(treeId);
+    const [row] = await store().get([imageKey(treeId, sourceRef, clip)]);
+    if (!row?.excerpt?.dataUrl) return 'failed';
+    const light = await lightRow(row);
+    remember(light);
+    notify(treeId, sourceRef);
+    return light;
+}
+
 /** One source of the bridge's list of what is only in the research. */
 export interface MissingSource {
     source: string;

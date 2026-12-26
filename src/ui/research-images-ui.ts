@@ -29,14 +29,14 @@ import { isOutsideImage } from '../media-pool.js';
 import { missingImageKeys, type OutputExcerpts } from '../output-research-images.js';
 import { barHtml } from './prog-bar.js';
 import {
-    RESEARCH_IMAGE_EVENT, HeldImageMode, LoadError, LoadErrorKind, MissingList, QueueSnapshot, ResearchImageQueue,
+    EXCERPT_TIMEOUT_MS, ExcerptLoadAnswer, ExcerptLoadArgs, RESEARCH_IMAGE_EVENT, HeldImageMode, LoadError, LoadErrorKind, MissingList, QueueSnapshot, ResearchImageQueue,
     fetchMissingList, formatImageBytes, hasResearchImages, heldImageMode, knownImageError, loadErrorKind,
-    holdResearchImages, loadResearchImage, pendingClips, primeResearchImages, pruneDeliveredImages, recheckStoredImages, removeResearchImages,
+    holdResearchImages, loadResearchImage, loadResearchImageElsewhere, pendingClips, primeResearchImages, pruneDeliveredImages, recheckStoredImages, removeResearchImages,
     researchImagesPrimed, researchImagesTotal, setReloadableTree, shownExcerpts, sourceRefOf, storedImagesOf,
     touchResearchImages, type StoredResearchImage,
 } from '../research-images.js';
 import { storageEstimate } from '../storage-space.js';
-import { bridgeHereOrMain } from '../windows/window-sat-research.js';
+import { EXCERPT_LOAD_ACTION, bridgeHereOrMain, satMainClosed, satMainForward } from '../windows/window-sat-research.js';
 import { onResearchCameUp } from './research-came-up.js';
 
 // Spec 172 §9: switched on from the Sources window's mark, "Load all from the research…" comes alive in place.
@@ -50,6 +50,9 @@ function esc(text: string): string {
         .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
+/** A satellite waits this much longer than the main window for the research's image. */
+const MAIN_WAIT_EXTRA_MS = 15_000;
+
 const size = (bytes: number): string => formatImageBytes(bytes, getCurrentLanguage());
 
 /** What the app can do with held images of the open tree right now. */
@@ -60,12 +63,14 @@ interface ImagesEnv {
     head: string | undefined;
     mode: HeldImageMode;
     auto: boolean;
-    /** A window of its own while the main window holds the running bridge: images load there, nothing loads here. */
+    /** A window of its own while the main window holds the running bridge: no bulk load nor output's load here. */
     viaMain: boolean;
+    /** The source viewer: as `mode`, and through the main window in a window of its own (`viaMain`). */
+    viewer: HeldImageMode;
 }
 
 /** The source viewer's load (one source, its excerpts one by one). */
-interface ViewerRun { sourceId: string; abort: AbortController; clips: string[]; index: number }
+interface ViewerRun { sourceId: string; abort: AbortController; clips: string[]; index: number; viaMain: boolean }
 
 let viewerRun: ViewerRun | null = null;
 let viewerOpenedFor: string | null = null;
@@ -124,13 +129,28 @@ export const researchImagesMethods = uiModule({
         const link = ctx?.link;
         const base = link ? parseLiveBridge(storedResearchBridge(link.id)?.base)?.base ?? '' : '';
         const where = bridgeHereOrMain(!!link && this.researchBridgeUp(link.id), base);
-        const mode = heldImageMode({
+        const modeFor = (bridgeUp: boolean): HeldImageMode => heldImageMode({
             onComputer: researchReachable(),
             linked: !!link,
-            bridgeUp: where === 'here',
+            bridgeUp,
             features: link ? this.researchStatusOf(link.id)?.features : null,
         });
-        return { treeId, researchId: link?.id ?? null, base, head: link?.head, mode, auto: link?.autoLoadImages !== false, viaMain: where === 'main' };
+        const mode = modeFor(where === 'here');
+        return { treeId, researchId: link?.id ?? null, base, head: link?.head, mode, auto: link?.autoLoadImages !== false, viaMain: where === 'main', viewer: modeFor(where !== 'down') };
+    },
+
+    /** A satellite's excerpt loaded through this window's bridge into the store both windows read. */
+    async loadExcerptHere(a: ExcerptLoadArgs): Promise<ExcerptLoadAnswer> {
+        const env = this.researchImagesEnv();
+        if (env.treeId !== a.treeId) return 'failed';
+        if (env.mode !== 'fetch') return 'off';
+        try {
+            const result = await loadResearchImage(a.treeId, env.base, env.head, a.sourceRef, a.clip);
+            return typeof result === 'object' && 'key' in result ? 'stored' : result;
+        } catch {
+            // No room to keep it.
+            return 'failed';
+        }
     },
 
     /** Listen once for stored images changing (a load, a removal, the first read of a tree). */
@@ -233,11 +253,18 @@ export const researchImagesMethods = uiModule({
     researchImagesBridgeChanged(): void {
         this.ensureResearchImages();
         const env = this.researchImagesEnv();
-        const key = `${env.treeId}|${env.mode}|${env.head ?? ''}`;
+        const key = `${env.treeId}|${env.mode}|${env.head ?? ''}|${env.viewer}|${satMainClosed()}`;
         if (key === lastModeKey) return;
         const sameTree = lastModeKey.split('|')[0] === String(env.treeId);
         const headChanged = sameTree && lastModeKey.split('|')[2] !== (env.head ?? '');
         lastModeKey = key;
+        // Once it runs again, the open source loads by itself.
+        if (env.viewer !== 'fetch') viewerAutoTried = false;
+        // The main window that loads for this one closed, or its research stopped: no answer is waited for.
+        if (viewerRun?.viaMain && env.viewer !== 'fetch') {
+            viewerRun.abort.abort();
+            viewerRun = null;
+        }
         // The Research menu's images row needs a research that hands images out.
         this.refreshResearchMenu();
         // A new research version may bring loaded images in its file: the stored copies go.
@@ -360,20 +387,20 @@ export const researchImagesMethods = uiModule({
             // Why the research left it out (when it said so), after "The image is in the research."
             const reason = heldReasonKey(src.imageHeld);
             const text = (shown > 0 ? r.heldMore(n) : r.heldN(n)) + (reason !== 'other' ? ` ${r.heldWhy[reason]}` : '');
-            if (env.mode === 'fetch') {
+            if (env.viewer === 'fetch') {
                 const bytes = this.heldBytesOf(ref);
                 chunks.push(row(esc(text), ` <button type="button" class="secondary viewer-load-images">${esc(n > 1 ? r.loadMany : r.load)}</button>${bytes ? `<span class="muted viewer-load-size"> · ${esc(size(bytes))}</span>` : ''}`));
-            } else if (env.mode === 'bridgeOff' && env.viaMain) {
-                // A window of its own: the research runs (in the main window), so only that the image is in the research.
-                chunks.push(row(esc(text)));
-            } else if (env.mode === 'bridgeOff') chunks.push(row(esc(`${shown > 0 ? r.heldMore(n) : r.heldN(n)} ${r.heldBridgeOff(n)}`)));
-            else if (env.mode === 'device') chunks.push(row(esc(r.heldDevice)));
+            } else if (env.viewer === 'bridgeOff') {
+                // A window of its own with the main window closed: whether the research runs is not known here.
+                const why = satMainClosed() ? strings.places.dialog.mainClosed : r.heldBridgeOff(n);
+                chunks.push(row(esc(`${shown > 0 ? r.heldMore(n) : r.heldN(n)} ${why}`)));
+            } else if (env.viewer === 'device') chunks.push(row(esc(r.heldDevice)));
             else chunks.push(row(esc(r.held[heldReasonKey(src.imageHeld)])));
         }
         if (failed.length > 0) {
             const timeout = failed.every(c => viewerErrors.get(c) === 'timeout');
             chunks.push(row(esc(timeout ? r.errTimeout : r.errFailed),
-                env.mode === 'fetch' ? ` <button type="button" class="secondary viewer-load-retry">${esc(r.retry)}</button>` : ''));
+                env.viewer === 'fetch' ? ` <button type="button" class="secondary viewer-load-retry">${esc(r.retry)}</button>` : ''));
         }
         return chunks.join('');
     },
@@ -424,7 +451,7 @@ export const researchImagesMethods = uiModule({
     maybeAutoLoadViewerImages(src: Source): void {
         if (viewerRun || viewerSuppressed || viewerAutoTried || viewerOpenedFor !== src.id) return;
         const env = this.researchImagesEnv();
-        if (env.mode !== 'fetch' || !env.auto || !researchImagesPrimed(env.treeId ?? '')) return;
+        if (env.viewer !== 'fetch' || !env.auto || !researchImagesPrimed(env.treeId ?? '')) return;
         if (pendingClips(env.treeId, src, env.head).filter(c => !viewerErrors.has(c)).length === 0) return;
         viewerAutoTried = true;
         void this.loadViewerImages(src.id);
@@ -436,10 +463,13 @@ export const researchImagesMethods = uiModule({
         const src = DataManager.getData().sources?.[sourceId];
         const env = this.researchImagesEnv();
         const ref = src ? sourceRefOf(src) : null;
-        if (!src || !ref || !env.treeId || env.mode !== 'fetch') return;
+        if (!src || !ref || !env.treeId || env.viewer !== 'fetch') return;
+        const { treeId } = env;
+        // No bridge of this window's own: the main window loads each.
+        const main = env.viaMain ? satMainForward() : null;
         const clips = pendingClips(env.treeId, src, env.head).filter(c => !viewerErrors.has(c));
         if (clips.length === 0) return;
-        const run: ViewerRun = { sourceId, abort: new AbortController(), clips, index: 0 };
+        const run: ViewerRun = { sourceId, abort: new AbortController(), clips, index: 0, viaMain: !!main };
         viewerRun = run;
         viewerAutoTried = true;
         this.renderSourceViewer();
@@ -447,18 +477,22 @@ export const researchImagesMethods = uiModule({
             for (let i = 0; i < clips.length; i++) {
                 run.index = i;
                 if (i > 0) this.renderSourceViewer();
-                let result: Awaited<ReturnType<typeof loadResearchImage>>;
+                let result: Awaited<ReturnType<typeof loadResearchImageElsewhere>>;
                 try {
-                    result = await loadResearchImage(env.treeId, env.base, env.head, ref, clips[i], run.abort.signal);
+                    result = main
+                        ? await loadResearchImageElsewhere({ treeId, sourceRef: ref, clip: clips[i] }, env.head,
+                            a => main.ask(EXCERPT_LOAD_ACTION, a, EXCERPT_TIMEOUT_MS + MAIN_WAIT_EXTRA_MS))
+                        : await loadResearchImage(treeId, env.base, env.head, ref, clips[i], run.abort.signal);
                 } catch {
                     return;
                 }
                 if (run.abort.signal.aborted) return;
                 if (typeof result === 'object' && 'key' in result) continue;
+                // The main window knows before this one that the research stopped: no failure, the line follows.
+                if (result === 'off') break;
                 const kind = loadErrorKind(result);
                 // The research stopped running: the rest waits for it (the line says so).
-                if ((kind === 'failed' || kind === 'timeout') && !this.researchImagesEnv().base) break;
-                if ((kind === 'failed' || kind === 'timeout') && this.researchImagesEnv().mode !== 'fetch') break;
+                if ((kind === 'failed' || kind === 'timeout') && this.researchImagesEnv().viewer !== 'fetch') break;
                 if (kind === 'revoked' || kind === 'merged') {
                     viewerErrors.set('*', result);
                     break;

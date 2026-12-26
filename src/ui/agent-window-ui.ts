@@ -99,6 +99,8 @@ export const agentWindowMethods = uiModule({
             if (mirroredStatusId && mirroredStatusId !== st?.researchId) setMirroredResearchStatus(mirroredStatusId, null);
             mirroredStatusId = st?.researchId ?? null;
             if (st) setMirroredResearchStatus(st.researchId, st.status as LiveStatus, st.up !== false);
+            // An open source's images only in the research load, or say why not, by whether it runs now.
+            this.researchImagesBridgeChanged();
         }
         if (changed.includes('cards') || changed.includes('link')) researchMirrorChanged();
         // The Table reads the link, the status, the agent's work and the places (not the session's other news, nor following).

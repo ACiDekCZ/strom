@@ -11,7 +11,7 @@ import {
     setResearchImageBackend, memoryBackend, ResearchImageBackend, primeResearchImages, loadResearchImage,
     storedImagesOf, shownExcerpts, pendingClips, removeResearchImages, researchImagesTotal, pruneDeliveredImages,
     fetchExcerpt, fetchMissingList, MISSING_LIST_TIMEOUT_MS, heldImageMode, sourceImageState, ResearchImageQueue, resetKnownImageErrors,
-    StoredResearchImage, LoadError, formatImageBytes, hasResearchImages,
+    StoredResearchImage, LoadError, formatImageBytes, hasResearchImages, loadResearchImageElsewhere, imageKey,
 } from '../research-images.js';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
@@ -320,5 +320,35 @@ describe('the bulk queue', () => {
             }, () => up);
         const end = await q.start();
         expect(end).toMatchObject({ phase: 'bridgeOff', done: 1, loaded: 1, failedSources: 0 });
+    });
+});
+
+describe('an image another window of the app loads', () => {
+    const args = { treeId: 'T-else', sourceRef: 'S0001', clip: 'c3fa91b0d22' };
+    const row = (): StoredResearchImage => ({
+        key: imageKey(args.treeId, args.sourceRef, args.clip), ...args, loadedAt: 1,
+        excerpt: { id: 'x1', clip: args.clip, dataUrl: PNG } as StoredResearchImage['excerpt'],
+    });
+    const src = { id: 's1', refn: 'S0001', title: 'Křest', heldClips: [args.clip] } as unknown as Source;
+
+    it('is read from the shared store, though this window had read the tree before', async () => {
+        const store = memoryBackend();
+        setResearchImageBackend(store);
+        await primeResearchImages(args.treeId);
+        const got = await loadResearchImageElsewhere(args, 'h1', async (a) => {
+            expect(a).toEqual(args);
+            await store.put(row());
+            return 'stored';
+        });
+        expect(got).toMatchObject({ key: row().key });
+        expect(storedImagesOf(args.treeId, src)).toHaveLength(1);
+    });
+
+    it('a refusal keeps its reason; no answer, a strange one or no row in the store is a failure', async () => {
+        setResearchImageBackend(memoryBackend());
+        const answer = (a: unknown) => loadResearchImageElsewhere(args, 'h1', async () => a);
+        for (const err of ['missingScan', 'revoked', 'timeout', 'off'] as const) expect(await answer(err)).toBe(err);
+        expect(await answer({ merged: 'S0002' })).toEqual({ merged: 'S0002' });
+        for (const bad of [null, undefined, 'x', { merged: '<b>' }, { ok: true }, 'stored']) expect(await answer(bad)).toBe('failed');
     });
 });
