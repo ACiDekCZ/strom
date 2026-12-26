@@ -210,7 +210,8 @@ vidět. Velký strom s mnoha fotkami se tak vejde do paměti, kterou prohlíže�
   - kniha, rodinné stránky, plakát, balíček změn a soubor pod heslem drží obrázky v paměti celé, proto se ptají dřív
     než export po obrázcích;
   - mez se týká paměti stránky, ne místa na disku: místo v úložišti prohlížeče hlídají zálohy a okno **Kde jsou
-    data** ([S8.1](#S8.1)).
+    data** ([S8.1](#S8.1)); obrazy pramenů načtené z výzkumu při nedostatku místa ustoupí samy
+    ([A3.8](A3-evidence-in-the-app.md#A3.8)).
 - **Ovládání:** oznámení „Strom „…“ se blíží mezi paměti, kterou tento prohlížeč aplikaci dává…“; otázka **Paměť
   nemusí stačit**; **Změnit strukturu…** → **Kopie celého stromu**. Správa stromů má u velikosti takového stromu
   „· obrázky sdílené“ ([A14.1](A14-trees-and-structure.md#A14.1)).

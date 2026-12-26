@@ -225,7 +225,8 @@ jednej stronie.
   - księga, strony rodzinne, plakat, paczka zmian i plik chroniony hasłem trzymają obrazy w pamięci w całości,
     dlatego pytają wcześniej niż eksport obraz po obrazie;
   - granica dotyczy pamięci strony, nie miejsca na dysku: miejsca w pamięci przeglądarki pilnują kopie zapasowe
-    i okno **Gdzie są dane** ([S8.1](#S8.1)).
+    i okno **Gdzie są dane** ([S8.1](#S8.1)); obrazy źródeł wczytane z badania przy braku miejsca ustępują same
+    ([A3.8](A3-evidence-in-the-app.md#A3.8)).
 - **Obsługa:** powiadomienie „Drzewo „…” zbliża się do granicy pamięci, którą ta przeglądarka daje aplikacji…”;
   pytanie **Pamięci może nie wystarczyć**; **Zmień strukturę…** → **Kopia całego drzewa**. Zarządzanie drzewami ma
   przy rozmiarze takiego drzewa „· obrazy wspólne” ([A14.1](A14-trees-and-structure.md#A14.1)).

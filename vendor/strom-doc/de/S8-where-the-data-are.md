@@ -242,7 +242,8 @@ Browser einer Seite gibt.
   - Buch, Familienseiten, Poster, ein Änderungspaket und eine Datei mit Passwort halten die Bilder ganz im Speicher,
     darum fragen sie früher als ein Export Bild für Bild;
   - die Grenze betrifft den Speicher der Seite, nicht den Platz auf dem Datenträger: den Platz im Speicher des Browsers
-    überwachen die Sicherungen und das Fenster **Wo die Daten liegen** ([S8.1](#S8.1)).
+    überwachen die Sicherungen und das Fenster **Wo die Daten liegen** ([S8.1](#S8.1)); aus der Forschung geladene
+    Quellenbilder weichen bei Platzmangel von selbst ([A3.8](A3-evidence-in-the-app.md#A3.8)).
 - **Bedienung:** der Hinweis „Der Stammbaum „…“ nähert sich dem Speicher, den dieser Browser der App gibt…“; die
   Frage **Der Speicher reicht womöglich nicht**; **Struktur ändern…** → **Kopie des ganzen Stammbaums**. Stammbäume
   verwalten zeigt bei der Größe eines solchen Stammbaums „· Bilder geteilt“ ([A14.1](A14-trees-and-structure.md#A14.1)).

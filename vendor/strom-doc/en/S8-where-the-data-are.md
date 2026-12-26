@@ -229,7 +229,8 @@ storage only when it is visible. A large tree with many photos thus fits into th
   - the book, the family pages, the poster, a package of changes and a password-protected file hold the images in
     memory whole, so they ask sooner than an export image by image;
   - the limit concerns the page's memory, not space on the disk: space in the browser's storage is watched by the
-    backups and the window **Where the data is** ([S8.1](#S8.1)).
+    backups and the window **Where the data is** ([S8.1](#S8.1)); source images loaded from the research give way by
+    themselves when space runs short ([A3.8](A3-evidence-in-the-app.md#A3.8)).
 - **Controls:** the notice "The tree “…” is close to the memory this browser gives the app…"; the question **Memory
   may not be enough**; **Change structure…** → **Copy of the whole tree**. Manage trees shows "· images shared" at the
   size of such a tree ([A14.1](A14-trees-and-structure.md#A14.1)).
