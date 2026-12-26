@@ -5,7 +5,7 @@
 
 import { describe, it, expect } from 'vitest';
 import {
-    browseStartKey, browseStartModel, openingSurface, readBrowseStartSeen, tourHashScope, writeBrowseStartSeen,
+    browseStartKey, browseStartModel, openingSurface, playHashList, readBrowseStartSeen, tourHashScope, writeBrowseStartSeen,
     type BrowseStartInput, type OpeningInput,
 } from '../browse-start.js';
 import { buildLineages } from '../lineage.js';
@@ -157,6 +157,15 @@ describe('tourHashScope', () => {
         expect(tourHashScope('#tour=', lists)).toBeNull();
         expect(tourHashScope('', lists)).toBeNull();
         expect(tourHashScope('#person=kuba', lists)).toBeNull();
+    });
+});
+
+describe('playHashList (spec 203)', () => {
+    it('takes a recommended list; anything else is an ordinary opening', () => {
+        expect(playHashList('#play=l-domy', ['l-domy'])).toBe('l-domy');
+        expect(playHashList(`#play=${encodeURIComponent('l dům')}`, ['l dům'])).toBe('l dům');
+        for (const h of ['#play=l-nic', '#play=all', '#play=', '#play=%E0%A4%A', '#tour=l-domy', '']) expect(playHashList(h, ['l-domy']), h).toBeNull();
+        expect(playHashList('#play=l-domy', [])).toBeNull();
     });
 });
 

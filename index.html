@@ -18614,7 +18614,7 @@
         .modal button.sw-go:focus-visible, .sw-start button.ua-rec-go:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
         @media (hover: hover) { .modal button.sw-go:hover, .sw-start button.ua-rec-go:hover { text-decoration-thickness: 2px; } }
         /* Recommended in the start: the panel's overview rows (names as text), its tour buttons secondary. */
-        .sw-start .ua-rec-ov-name { flex: 1 1 auto; min-width: 0; font: 600 13.5px var(--font-sans); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .sw-start .ua-rec-ov-name { flex: 1 1 130px; min-width: 0; font: 600 13.5px var(--font-sans); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .sw-start .sw-rec-start { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 10px; }
         .sw-start .sw-rec-start button { max-width: 100%; overflow-wrap: anywhere; }
         /* How the tree reads: the tree's cards made small (not clickable). */
@@ -21042,7 +21042,7 @@
         body.slideshow-mode .person-card .add-btn,
         body.slideshow-mode .person-card .rel-link-icon { display: none !important; }
         /* The window the show was started from (Lists) waits under it. */
-        body.slideshow-mode .modal-overlay { visibility: hidden; }
+        body.slideshow-mode .modal-overlay, body.slideshow-mode .ua-rec, body.slideshow-mode #ua-tour { visibility: hidden; }
 
         /* ---- The stage (slideshow-stage.ts): one slide, during a change two ---- */
         @keyframes sst-in { from { opacity: 0; } to { opacity: 1; } }
@@ -43698,8 +43698,8 @@
         .ua-rec-body { overflow-y: auto; padding: 4px 8px 12px; }
         .ua-rec-list { padding: 12px 0 6px; }
         .ua-rec-list + .ua-rec-list { border-top: 1px solid var(--divider); }
-        .ua-rec-lname { display: flex; align-items: center; gap: 7px; margin: 0 8px; font: 600 13.5px var(--font-sans); color: var(--text); min-width: 0; }
-        .ua-rec-lname-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .ua-rec-lname { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; margin: 0 8px; font: 600 13.5px var(--font-sans); color: var(--text); min-width: 0; }
+        .ua-rec-lname-t { flex: 1 1 130px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .ua-rec-lname .ua-sym { font-size: 15px; }
         .ua-rec-lname .ua-rec-cnt { margin-left: auto; flex: none; font-weight: 400; font-size: 12px; color: var(--text-light); }
         .ua-rec-lnote { margin: 4px 8px 6px; font-size: 12.5px; line-height: 1.5; color: var(--text-light); white-space: pre-line; overflow-wrap: anywhere; }
@@ -43723,11 +43723,13 @@
         .ua-rec-top { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
         /* More lists (1221 §1): a row per list with its own tour, the tour of them all below. */
         .ua-rec-ov { align-self: stretch; display: flex; flex-direction: column; border-top: 1px solid var(--divider); }
-        .ua-rec-ov-r { display: flex; align-items: center; gap: 8px; min-height: 40px; min-width: 0; border-bottom: 1px solid var(--divider); }
+        .ua-rec-ov-r { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 40px; min-width: 0; border-bottom: 1px solid var(--divider); }
         .ua-rec-ov-r .ua-sym { flex: none; font-size: 15px; }
-        .ua-rec button.ua-rec-ov-name { flex: 1 1 auto; min-width: 0; margin: 0; padding: 0; border: 0; background: none; text-align: left; cursor: pointer;
+        .ua-rec button.ua-rec-ov-name { flex: 1 1 130px; min-width: 0; margin: 0; padding: 0; border: 0; background: none; text-align: left; cursor: pointer;
             font: 600 13.5px var(--font-sans); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .ua-rec-ov-r .ua-rec-cnt { flex: none; font-size: 12px; color: var(--text-light); font-variant-numeric: tabular-nums; }
+        /* A list's tour or window and its slideshow (spec 203): together, under the name where the row is too narrow. */
+        .ua-rec-acts { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
         .ua-rec button.ua-rec-go { flex: none; margin: 0 0 0 8px; padding: 0; border: 0; background: none; cursor: pointer; white-space: nowrap;
             font: 500 12.5px var(--font-sans); color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
         @media (hover: hover) { .ua-rec button.ua-rec-ov-name:hover { text-decoration: underline; text-underline-offset: 2px; } }

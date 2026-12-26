@@ -20,7 +20,7 @@ import {
     browseStartKey, browseStartModel as buildBrowseStartModel, introHasMessage, readBrowseStartSeen, writeBrowseStartSeen,
     type BrowseStartActionId, type BrowseStartCan, type BrowseStartLook, type BrowseStartModel,
 } from '../browse-start.js';
-import { recommendBlock, recommendOverviewHtml, recommendStartHtml, recommendTourOf, type RecommendBlock } from './person-list-alert-ui.js';
+import { openRecommendedItems, playRecommended, recommendBlock, recommendLeadText, recommendOverviewHtml, recommendStartHtml, recommendTourOf, type RecommendBlock } from './person-list-alert-ui.js';
 import { attachScrollHint } from './modal-skeleton.js';
 import { uiModule } from './module.js';
 import { MQ_PHONE_BAR } from '../breakpoints.js';
@@ -152,7 +152,7 @@ function bodyHtml(m: BrowseStartModel, rec: RecommendBlock | null, touch: boolea
     const data = DataManager.getData();
     const recHtml = rec
         ? `<section class="sw-sect sw-rec"><h3 class="sw-sec">${esc(a.recommendTitle)}</h3>`
-            + `<p class="sw-lead">${esc(a.recommendLead(rec.rec.n, rec.rec.lists.length))}</p>`
+            + `<p class="sw-lead">${esc(recommendLeadText(rec.rec))}</p>`
             + recommendOverviewHtml(rec, 'text') + `<div class="sw-rec-start">${recommendStartHtml(rec, false)}</div></section>`
         : '';
     const look = `<section class="sw-sect"><h3 class="sw-sec">${esc(t.secLook)}</h3>${m.look.map(lookRow).join('')}</section>`;
@@ -173,12 +173,12 @@ function bodyHtml(m: BrowseStartModel, rec: RecommendBlock | null, touch: boolea
     return `<div class="sw-col">${recHtml}${look}</div><div class="sw-col sw-col-side">${read}${can}</div>${phone}`;
 }
 
-/** Recommended in the left column of a phone held sideways: its lead and the tour (1221 §4). */
+/** Recommended in the left column of a phone held sideways: its lead, the lists and the tour (1221 §4, spec 203). */
 function headRecHtml(rec: RecommendBlock | null): string {
     if (!rec) return '';
     const a = strings.lists.alert;
-    return `<h3 class="sw-sec">${esc(a.recommendTitle)}</h3><p class="sw-lead">${esc(a.recommendLead(rec.rec.n, rec.rec.lists.length))}</p>`
-        + `<div class="sw-rec-start">${recommendStartHtml(rec, false)}</div>`;
+    return `<h3 class="sw-sec">${esc(a.recommendTitle)}</h3><p class="sw-lead">${esc(recommendLeadText(rec.rec))}</p>`
+        + recommendOverviewHtml(rec, 'text') + `<div class="sw-rec-start">${recommendStartHtml(rec, false)}</div>`;
 }
 
 export const browseStartMethods = uiModule({
@@ -189,7 +189,7 @@ export const browseStartMethods = uiModule({
 
     /** What the start shows for the tree open now. */
     browseStartModel(focusId: PersonId | null = TreeRenderer.getFocusPersonId()): BrowseStartModel {
-        const rec = recommendBlock();
+        const rec = recommendBlock(this);
         let mapPlaces = 0;
         try { mapPlaces = this.mapPlacesFor(undefined).length; } catch { /* no map data */ }
         return buildBrowseStartModel({
@@ -201,7 +201,7 @@ export const browseStartMethods = uiModule({
             mapPlaces,
             materials: this.materialsAppCount(),
             sourcesOffered: this.isSourcesMenuOffered(),
-            rec: { n: rec?.rec.n ?? 0, lists: rec?.rec.lists.length ?? 0 },
+            rec: { n: rec?.rec.total ?? 0, lists: rec?.rec.all.length ?? 0 },
         });
     },
 
@@ -217,7 +217,7 @@ export const browseStartMethods = uiModule({
         const reopen = !!opts.reopen;
         const focusId = TreeRenderer.getFocusPersonId();
         const m = this.browseStartModel(focusId);
-        const rec = recommendBlock();
+        const rec = recommendBlock(this);
         const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
         const t = strings.browseStart;
         const again = open;
@@ -357,6 +357,12 @@ export const browseStartMethods = uiModule({
             return;
         }
         if (open?.history) {
+            // Over the start a slideshow of its list: Back ends that, the start stays (with an entry of its own again).
+            if (this.slideshowActive) {
+                this.stopSlideshow();
+                try { history.pushState({ [HISTORY_KEY]: 1 }, ''); } catch { open.history = false; }
+                return;
+            }
             open.history = false;
             this.closeBrowseStart('browse');
         }
@@ -379,11 +385,21 @@ export const browseStartMethods = uiModule({
         setTimeout(tick, 0);
     },
 
-    /** A press in the start's body: a "View ›", or a tour of Recommended. */
+    /**
+     * A press in the start's body: a "View ›", or in Recommended a list's slideshow (the start stays open under it and
+     * gets the focus back), a list of houses or files in its window, or a tour.
+     */
     browseStartClick(target: HTMLElement): void {
         const go = target.closest<HTMLElement>('[data-sw]');
         if (go?.dataset.sw) { this.browseStartAction(go.dataset.sw as BrowseStartActionId); return; }
         const rec = open?.rec;
+        if (playRecommended(this, target)) return;
+        const items = target.closest<HTMLElement>('[data-rec="open"]')?.dataset.list;
+        if (items) {
+            this.closeBrowseStart('action');
+            openRecommendedItems(this, items);
+            return;
+        }
         const tourOf = rec ? recommendTourOf(target, rec) : null;
         if (!tourOf) return;
         this.closeBrowseStart('action');

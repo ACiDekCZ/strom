@@ -33,6 +33,7 @@ import type { HouseSpot } from '../slideshow-map.js';
 import { rodIndex } from './rod-view.js';
 import { defaultSlideshowPrefs, readSlideshowPrefs, type SlideshowPrefs } from './slideshow-prefs.js';
 import { focusSlideshowOrigin, slideshowHomeId, slideshowItemsOf, slideshowTreeId } from './slideshow-dialog.js';
+import { showFiles, type ShowFiles } from './slideshow-files.js';
 import { PREVIEW_PX } from '../image-ref.js';
 import { imageUrl } from '../image-src.js';
 import { endView, introView, loadingView, progressHtml, shownYears, SlideshowStage, stopView, yearView, type StagePortrait, type StopView } from './slideshow-stage.js';
@@ -170,12 +171,24 @@ export const slideshowMethods = uiModule({
         }
     },
 
+    /** Whether a show of the source started at once would have anything to show (startSlideshowOf). */
+    slideshowHasItems(source: SlideshowSource): boolean {
+        const { living } = readSlideshowPrefs(slideshowTreeId(), source.kind);
+        return slideshowItemsOf(source, living, livingPersonIds(DataManager.getData()), () => this.buildSlideshowStops()).items.length > 0;
+    },
+
     /** Start at once with the remembered choices, without the dialog (the person's menu); the dialog where nobody would be shown. */
     startSlideshowOf(source: SlideshowSource, returnFocus: HTMLElement | null = null): void {
-        const { scope: _scope, ...prefs } = readSlideshowPrefs(slideshowTreeId(), source.kind);
-        const { items } = slideshowItemsOf(source, prefs.living, livingPersonIds(DataManager.getData()), () => this.buildSlideshowStops());
-        if (items.length === 0) this.showSlideshowDialog({ source, from: 'person', returnFocus });
-        else void this.startSlideshow({ source, items, prefs, returnFocus });
+        const start = (files?: ShowFiles): void => {
+            const { scope: _scope, ...prefs } = readSlideshowPrefs(slideshowTreeId(), source.kind);
+            const { items, byDate } = slideshowItemsOf(source, prefs.living, livingPersonIds(DataManager.getData()), () => this.buildSlideshowStops(), files);
+            if (items.length === 0) this.showSlideshowDialog({ source, from: 'person', returnFocus, ...(files ? { files } : {}) });
+            else void this.startSlideshow({ source, items, prefs, returnFocus, ...(byDate ? { byDate } : {}), ...(files ? { files: files.known, archive: files.archive } : {}) });
+        };
+        // Photos beside a research: those only it has too, as the dialog reads them. A file has its own pictures only.
+        if (source.kind !== 'photos' || DataManager.isViewMode()) { start(); return; }
+        const tree = DataManager.getCurrentTreeId();
+        void showFiles(this).catch(() => undefined).then(files => { if (DataManager.getCurrentTreeId() === tree) start(files); });
     },
 
     /** Run a show; without one the people on the screen with the default choices and no opening slide. */

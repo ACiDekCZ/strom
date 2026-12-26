@@ -7,8 +7,9 @@
  * text is in the letter's language, not the app's.
  */
 
-import type { Gender, Person, PersonId, StromData } from './types.js';
-import { peopleListsOf } from './list-kinds.js';
+import type { Gender, Person, PersonId, PersonList, PersonListAlertSymbol, StromData } from './types.js';
+import { isItemList } from './list-kinds.js';
+import { itemListAlert, shownHouses } from './item-lists.js';
 import type { LineageIndex } from './lineage.js';
 import { ancestorGenerations, buildLineages, descentParentIds, isMarriedInOnly, rodLabels, rods } from './lineage.js';
 import { founderPlace, rodLivingCount, romanNumeral } from './rods-overview.js';
@@ -27,7 +28,7 @@ import { outputLegendHtml } from './ui/fact-status.js';
 import { PERSON_PAGE_VIZ_LIGHT_TOKENS } from './person-page-viz-css.js';
 import { alertSymbolHtml } from './person-list-alerts.js';
 import { cardYears } from './card-fields.js';
-import { hasNumberedHouse } from './houses.js';
+import { collectHouses, hasNumberedHouse } from './houses.js';
 
 /** The cover page's own rules (the design's `.gl-*`), on the family pages' tokens. */
 export const GIFT_COVER_CSS = `html, body { margin: 0; background: var(--surface); color: var(--text); }
@@ -443,13 +444,44 @@ const COVER_LIST_PEOPLE = 5;
  * app a link to the list's tour in it; then a link to the app. Empty without
  * such a list.
  */
+interface CoverList {
+    list: PersonList;
+    kind: 'people' | 'houses' | 'media';
+    symbol: PersonListAlertSymbol;
+    people: PersonId[];
+    houses: { name: string; note?: string }[];
+    files: number;
+    /** There is something for a slideshow: of files a picture. */
+    plays: boolean;
+}
+
+/** The lists with a highlight the package carries, in its order, with what is in them; an empty one is left out. */
+function coverLists(data: StromData): CoverList[] {
+    const houses = (data.personLists ?? []).some(l => l.kind === 'houses') ? collectHouses(data) : [];
+    return (data.personLists ?? []).flatMap((list): CoverList[] => {
+        const none = { list, people: [], houses: [], files: 0, plays: true };
+        if (!isItemList(list)) {
+            const people = list.kind ? [] : (list.personIds ?? []).filter(id => !!data.persons[id] && !data.persons[id].isPlaceholder);
+            return list.alert?.on && people.length ? [{ ...none, kind: 'people', symbol: list.alert.symbol, people }] : [];
+        }
+        const alert = itemListAlert(list);
+        if (!alert?.on) return [];
+        if (list.kind === 'houses') {
+            const shown = shownHouses(data, list, [], houses).flatMap(r => (r.house ? [{ name: r.name, ...(r.note ? { note: r.note } : {}) }] : []));
+            return shown.length ? [{ ...none, kind: 'houses', symbol: alert.symbol, houses: shown }] : [];
+        }
+        const files = (list.media ?? []).flatMap(f => (f.att && data.media?.[f.att] ? [data.media[f.att]] : []));
+        return files.length ? [{ ...none, kind: 'media', symbol: alert.symbol, files: files.length, plays: files.some(f => f.mimeType.startsWith('image/')) }] : [];
+    });
+}
+
 /** The points of "In the app" in the letter's language (no script on the page: a tap and a click at once). */
 export function inAppHtml(data: StromData, lang: GiftLang): string {
     const L = getStringsForLang(lang);
     const C = L.giftTree.cover;
     const v = L.viewModeSwitch;
     const bare = (label: string): string => label.replace(/\s*…$/, '');
-    const lists = (peopleListsOf(data.personLists) ?? []).some(l => l.alert?.on && (l.personIds ?? []).some(id => !!data.persons[id] && !data.persons[id].isPlaceholder));
+    const lists = coverLists(data).length > 0;
     const points = [
         C.inApp1,
         C.inApp2(v.map, v.timeline, v.fan, hasNumberedHouse(data) ? bare(L.houses.menu) : undefined),
@@ -460,15 +492,17 @@ export function inAppHtml(data: StromData, lang: GiftLang): string {
 }
 
 export function recommendSectionHtml(data: StromData, info: Pick<GiftCoverInfo, 'lang' | 'files' | 'parts' | 'alertRelations' | 'alertPages'>): string {
-    const lists = (peopleListsOf(data.personLists) ?? []).filter(l => l.alert?.on && (l.personIds ?? []).some(id => !!data.persons[id]));
+    const lists = coverLists(data);
     if (lists.length === 0) return '';
-    const C = getStringsForLang(info.lang).giftTree.cover;
+    const L = getStringsForLang(info.lang);
+    const C = L.giftTree.cover;
     const rel = new Map((info.alertRelations ?? []).map(r => [r.person, r.text]));
     const app = info.parts.app ? info.files.find(f => f.part === 'app') : undefined;
-    const blocks = lists.map(l => {
-        const people = (l.personIds ?? []).filter(id => !!data.persons[id] && !data.persons[id].isPlaceholder);
-        const notes = new Map((l.personNotes ?? []).map(n => [n.person, n.note]));
-        const rows = people.slice(0, COVER_LIST_PEOPLE).map(id => {
+    const blocks = lists.map((l) => {
+        const { list, people } = l;
+        const notes = new Map((list.personNotes ?? []).map(n => [n.person, n.note]));
+        const rows = l.kind === 'houses' ? l.houses.slice(0, COVER_LIST_PEOPLE).map(h =>
+            `<div class="ua-cover-p"><span class="ua-cover-pn">${esc(h.name)}</span>${h.note ? `<span class="ua-cover-pt">${esc(h.note)}</span>` : ''}</div>`).join('') : people.slice(0, COVER_LIST_PEOPLE).map(id => {
             const p = data.persons[id];
             // The years as the gift's app shows them (Recommended, the tour): "* 1802–1804 † <1850".
             const y = cardYears(p, false, 'signs');
@@ -481,13 +515,18 @@ export function recommendSectionHtml(data: StromData, info: Pick<GiftCoverInfo, 
                 + (r ? `<span class="ua-cover-pr">${esc(r)}</span>` : '')
                 + (n ? `<span class="ua-cover-pt">${esc(n)}</span>` : '') + '</div>';
         }).join('');
-        // With the app: the rest of the list there, and its tour (the app starts it from "#tour=<list>").
-        const rest = people.length > COVER_LIST_PEOPLE ? `${esc(C.recommendMore(people.length - COVER_LIST_PEOPLE))}<span class="ua-cover-sep"> · </span>` : '';
+        // With the app: the rest of the list there (of files how many), its tour (people) and its slideshow: the app
+        // starts them from "#tour=<list>" and "#play=<list>".
+        const left = people.length + l.houses.length - COVER_LIST_PEOPLE;
+        const sep = '<span class="ua-cover-sep"> · </span>';
+        const files = l.kind === 'media' ? esc(L.lists.items.sum.media(l.files)) : '';
+        const go = (what: 'tour' | 'play', text: string): string =>
+            `<a class="sp-card-go ua-cover-tour" href="${esc(`${hrefOf(app!.path)}#${what}=${encodeURIComponent(list.id)}`)}">${esc(text)}</a>`;
         const more = app
-            ? `<p class="ua-cover-more">${rest}<a class="sp-card-go ua-cover-tour" href="${esc(`${hrefOf(app.path)}#tour=${encodeURIComponent(l.id)}`)}">${esc(C.recommendListGo)}</a></p>`
-            : '';
-        return `<div class="ua-cover-list"><h3 class="gl-h3 ua-cover-lname">${alertSymbolHtml(l.alert!.symbol)}<span>${esc(l.name)}</span></h3>`
-            + (l.alert?.note ? `<p class="ua-cover-lnote">${esc(l.alert.note)}</p>` : '')
+            ? `<p class="ua-cover-more">${[left > 0 ? esc(C.recommendMore(left)) : '', files, l.kind === 'people' ? go('tour', C.recommendListGo) : '', l.plays ? go('play', C.recommendPlayGo) : ''].filter(Boolean).join(sep)}</p>`
+            : files ? `<p class="ua-cover-more">${files}</p>` : '';
+        return `<div class="ua-cover-list"><h3 class="gl-h3 ua-cover-lname">${alertSymbolHtml(l.symbol)}<span>${esc(list.name)}</span></h3>`
+            + (list.alert?.note ? `<p class="ua-cover-lnote">${esc(list.alert.note)}</p>` : '')
             + rows + more + '</div>';
     }).join('');
     const go = app ? `<a class="sp-card-go" href="${esc(hrefOf(app.path))}">${esc(C.recommendGo)}</a>` : '';

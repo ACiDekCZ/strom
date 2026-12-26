@@ -204,6 +204,7 @@ export const plPart14: Pick<StringsType, 'houses'> = {
             back: (view: string) => `Wróć do ${view}`,
             emptyAncestors: (n: string) => `U przodków osoby ${n} nie zapisano żadnego domu.`,
             emptyLine: (g: string, n: string) => `W linii ${g} ${n} nie zapisano żadnego domu.`,
+            list: (name: string) => `Domy z listy „${name}”`,
             emptyNoHome: 'Drzewo nie ma osoby w środku; domów przodków nie da się ustalić.',
             emptyQuery: (view: string, q: string) => `Żaden z ${view} nie pasuje do wyszukiwania „${q}”.`,
             showAll: 'Pokaż wszystkie domy',

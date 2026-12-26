@@ -17,8 +17,8 @@ import { SettingsManager } from '../settings.js';
 import { AppExporter } from '../export.js';
 import { MergerUI, mergeAnalysisLong, MERGE_ANALYSIS_LONG_AT } from '../merge/index.js';
 import { classifyShareFile, replyProtectedIds } from '../share.js';
-import { openingSurface, tourHashScope } from '../browse-start.js';
-import { recommendBlock } from './person-list-alert-ui.js';
+import { openingSurface, playHashList, tourHashScope } from '../browse-start.js';
+import { playableLists, recommendBlock } from './person-list-alert-ui.js';
 import { packetHeldBack, shareDateText, type ChangePacket, type HeldBackChange } from '../share-diff.js';
 import { getCurrentLanguage, strings } from '../strings.js';
 import { formatFlexDate } from '../dates.js';
@@ -1000,11 +1000,13 @@ export const shareUiMethods = uiModule({
     maybeShowShareSurface(): boolean {
         const envelope = DataManager.getEmbeddedEnvelope();
         const kind = classifyShareFile(envelope, (id) => TreeManager.findTreeBySharedExportId(id));
-        // A file in view mode opens on the recipient's start once (1221 §2); a valid "#tour=…" goes straight to its tour (an unknown list: as without it).
+        // A file in view mode opens on the recipient's start once (1221 §2); a valid "#tour=…" or "#play=…" goes straight to its tour or slideshow (an unknown list: as without it).
         const browse = DataManager.isBrowseFromFile();
+        const rec = recommendBlock(this)?.rec;
         const surface = openingSurface({
             reply: kind.kind === 'reply',
-            tour: tourHashScope(location.hash, recommendBlock()?.rec.lists.map(l => l.list.id) ?? []) !== null,
+            tour: tourHashScope(location.hash, rec?.lists.map(l => l.list.id) ?? []) !== null
+                || playHashList(location.hash, playableLists(this, rec)) !== null,
             browseFromFile: browse,
             seen: browse && this.browseStartSeen(),
             welcome: kind.kind === 'welcome',

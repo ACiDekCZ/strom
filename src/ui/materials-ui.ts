@@ -425,8 +425,9 @@ export const materialsMethods = uiModule({
     materialsWindowContext(): MaterialsContext | null {
         const ctx = this.materialsContext();
         if (ctx?.caps.list) return ctx;
-        const treeId = DataManager.getCurrentTreeId();
-        if (!treeId || !this.materialsWindowOn()) return null;
+        // A file in view mode has no tree of its own here: '' names none (nothing is stored under it).
+        const treeId = DataManager.isBrowseFromFile() ? '' : this.materialsWindowOn() ? DataManager.getCurrentTreeId() : null;
+        if (treeId === null) return null;
         const env: MaterialEnv = { features: null, linked: false, onComputer: researchReachable(), bridgeUp: false };
         return { treeId, researchId: '', base: null, env, caps: materialCaps(env), agent: !!ctx?.agent };
     },
@@ -536,7 +537,8 @@ export const materialsMethods = uiModule({
      * come from `opts`, are shown as active and are not kept after closing.
      */
     openMaterials(opts: MaterialsOpenOptions = {}): void {
-        if (!this.materialsWindowOn()) return;
+        // A file in view mode offers no Materials of its own; a recommended list of files opens there (spec 203 K3.2).
+        if (!this.materialsWindowOn() && !(opts.list && DataManager.isBrowseFromFile())) return;
         const archive = this.materialsListOn();
         // A window of its own beside a research archive: the Materials window opens in the main window, whose
         // bridge lists and fetches the files (this window has no address of it), and that window comes forward.

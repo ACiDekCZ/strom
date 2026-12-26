@@ -112,6 +112,7 @@ export const plPart13: Pick<StringsType, 'giftTree'> = {
             recommendMore: (n: number) => `i ${n} więcej w aplikacji`,
             recommendGo: 'Oprowadzanie w aplikacji ›',
             recommendListGo: 'Oprowadzanie po liście w aplikacji ›',
+            recommendPlayGo: 'Pokaz slajdów w aplikacji ›',
             inAppH: 'W aplikacji',
             inApp1: 'Osoba otwiera się dotknięciem lub kliknięciem: dane, opowieść i zdjęcia.',
             inApp2: (map: string, tl: string, fan: string, houses?: string) => `${map} pokaże, skąd pochodzi ród i dokąd się przenosił; ${houses ? `${tl}, ${fan} i ${houses}` : `${tl} i ${fan}`} pokażą go z innych stron.`,

@@ -254,8 +254,8 @@ test.describe('The tour in a gift\'s app', () => {
         const ov = rec.locator('.ua-rec-ov .ua-rec-ov-r');
         await expect(ov.locator('.ua-rec-ov-name')).toHaveText(['Soldiers 1914–1918', 'Brothers']);
         await expect(ov.locator('.ua-rec-cnt')).toHaveText(['3', '2']);
-        await expect(ov.nth(1).locator('.ua-rec-go')).toHaveAttribute('aria-label', 'Tour of the list Brothers, 2 people');
-        await ov.nth(1).locator('.ua-rec-go').click();
+        await expect(ov.nth(1).locator('[data-rec="list"]')).toHaveAttribute('aria-label', 'Tour of the list Brothers, 2 people');
+        await ov.nth(1).locator('[data-rec="list"]').click();
         const tour = app.locator('#ua-tour');
         await expect(tour).toBeVisible();
         await expect(tour.locator('.ua-tour-pos')).toHaveText('1 of 2');

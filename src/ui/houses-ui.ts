@@ -65,6 +65,8 @@ import { closeHeadMenu, type HeadMenuEnd } from './table-view/table-headmenu.js'
 import { houseListItems } from './house-list-ui.js';
 import { houseAlertSymsHtml, openHouseAlertPanel } from './house-alert-ui.js';
 import { giftFileHouseResearch } from '../gift-file-research.js';
+import { shownHouses } from '../item-lists.js';
+import { listDisplayName } from '../person-lists.js';
 
 /** The background queue of the houses' automatic portraits (spec 145 T14 §3) and the pictures that did not come. */
 const autoPortraits = createAutoPortraitQueue();
@@ -221,6 +223,8 @@ interface HousesWindowState {
     lines: ResearchLine[];
     /** Opened outside the view (a house or a town from elsewhere): "All houses" for this opening only, and the view it left. */
     scopeNote: { house?: HouseId; town?: string; was: HousesView } | null;
+    /** Opened with the houses of one list (spec 203), for this opening only; null: none. */
+    list: { id: string; name: string; ids: ReadonlySet<HouseId> } | null;
 }
 
 let state: HousesWindowState | null = null;
@@ -233,13 +237,31 @@ function freshState(parent: string | null): HousesWindowState {
         houses: [], byId: new Map(), texts: new Map(),
         open: new Set(), allRecords: new Set(), closedTowns: new Set(), moreOpen: new Set(), shown: new Map(),
         observer: null, pics: false, listed: [],
-        view: { kind: 'ancestors' }, homeId: null, mainId: null, homeGiven: false, viewSet: null, viewCount: 0, lines: [], scopeNote: null,
+        view: { kind: 'ancestors' }, homeId: null, mainId: null, homeGiven: false, viewSet: null, viewCount: 0, lines: [], scopeNote: null, list: null,
     };
 }
 
 /** This device's storage for the remembered view (none where there is no window, e.g. the unit tests). */
 function housesViewStorage(): Storage | null {
     try { return window.localStorage; } catch { return null; }
+}
+
+/** The value of "Show" while the window shows one list's houses. */
+const LIST_VIEW = 'list';
+
+/** The houses of a list as the window has them now; null: no such list, or none of its houses is in the tree. */
+function housesOfList(listId: string): HousesWindowState['list'] {
+    const list = DataManager.getItemList(listId);
+    if (list?.kind !== 'houses') return null;
+    const ids = new Set(shownHouses(DataManager.getData(), DataManager.liveItemList(list), []).flatMap(h => (h.house ? [h.house.id] : [])));
+    return ids.size ? { id: listId, name: listDisplayName(list), ids } : null;
+}
+
+/** What the window is narrowed to: a list's houses, else the view's; null: every house. */
+function windowInView(st: HousesWindowState): ((h: TreeHouse) => boolean) | null {
+    const { view, viewSet, list } = st;
+    if (list) return h => list.ids.has(h.id);
+    return view.kind === 'all' ? null : h => houseInView(h, view, viewSet);
 }
 
 /** A research line's glyph as the research's lines show it (↑ ↓ ⌕ ?). */
@@ -297,9 +319,10 @@ export const housesMethods = uiModule({
     /**
      * Open the Houses window: `town` shows one town only, `house` opens its
      * row; `onlyHistory` starts with the chip "With history" on (spec 145 T9,
-     * the tree overview); `parent` is the dialog it came from (back to it on close).
+     * the tree overview); `parent` is the dialog it came from (back to it on close);
+     * `list` shows the houses of that list only, until every house is asked for (spec 203).
      */
-    showHousesWindow(opts: { town?: string; house?: HouseId; onlyHistory?: boolean; parent?: string; home?: PersonId } = {}): void {
+    showHousesWindow(opts: { town?: string; house?: HouseId; onlyHistory?: boolean; parent?: string; home?: PersonId; list?: string } = {}): void {
         const data = DataManager.getData();
         const parent = opts.parent ?? null;
         state = freshState(parent);
@@ -321,6 +344,8 @@ export const housesMethods = uiModule({
         const keep = parseHousesView(remembered);
         state.lines = this.housesOfferedLines(data, keep?.kind === 'line' ? keep.lineId : null);
         state.view = loadHousesView(housesViewStorage(), treeId, state.lines.map(l => l.id), !!state.mainId);
+        state.list = opts.list ? housesOfList(opts.list) : null;
+        if (state.list) state.view = { kind: 'all' };
         this.computeHousesViewSet(data);
         // Opened from elsewhere on a house (or a town) outside the view: every house for this opening only, and a word on it.
         if (state.view.kind !== 'all') {
@@ -470,6 +495,10 @@ export const housesMethods = uiModule({
         if (!state) return;
         state.view = view;
         state.scopeNote = null;
+        if (state.list) {
+            state.list = null;
+            this.renderHousesViewSelect();
+        }
         state.shown.clear();
         this.computeHousesViewSet(DataManager.getData());
         if (remember) saveHousesView(housesViewStorage(), DataManager.getCurrentTreeId() ?? null, view);
@@ -484,7 +513,7 @@ export const housesMethods = uiModule({
         const homeName = this.housesHomeName({ kind: 'ancestors' });
         const opt = (value: string, label: string): string => `<option value="${this.escapeHtml(value)}">${this.escapeHtml(label)}</option>`;
         const lines = state.lines.map(l => opt(encodeHousesView({ kind: 'line', lineId: l.id }), housesViewNames({ kind: 'line', lineId: l.id }, homeName, state!.lines)!.option));
-        sel.innerHTML = opt('ancestors', V.ancestors(homeName || '–'))
+        sel.innerHTML = (state.list ? opt(LIST_VIEW, V.list(state.list.name)) : '') + opt('ancestors', V.ancestors(homeName || '–'))
             + (state.mainId ? opt('home', V.ancestors(this.housesHomeName({ kind: 'home' }))) : '')
             + (lines.length ? `<optgroup label="${this.escapeHtml(V.linesGroup)}">${lines.join('')}</optgroup>` : '')
             + opt('all', V.all);
@@ -593,7 +622,8 @@ export const housesMethods = uiModule({
         // "Back to the ancestors' houses" (spec 145 T31 §1.5): the view remembered, the town it was opened on let go.
         if (t.closest('.houses-scope-back')) {
             const was = state.scopeNote?.was;
-            if (was) {
+            if (state.list) this.setHousesView({ kind: 'all' }, false);
+            else if (was) {
                 if (state.filter.town && (state.scopeNote?.town || state.scopeNote?.house)) delete state.filter.town;
                 this.setHousesView(was, false);
             }
@@ -601,7 +631,7 @@ export const housesMethods = uiModule({
         }
         // "Show all houses" / "Search all houses" of an empty list (spec 145 T31 §1.6): the search stays.
         if (t.closest('.houses-empty-all')) {
-            this.setHousesView({ kind: 'all' }, true);
+            this.setHousesView({ kind: 'all' }, !state.list);
             return;
         }
         if (t.closest('.houses-empty-clear')) {
@@ -711,8 +741,8 @@ export const housesMethods = uiModule({
         // The view first (spec 145 T31 §1.1): its people were worked out when it was chosen, here only looked up.
         const view = state.view;
         const viewSet = state.viewSet;
-        const filter: HousesFilter = view.kind === 'all' ? { ...state.filter, view }
-            : { ...state.filter, view, inView: (h: TreeHouse) => houseInView(h, view, viewSet) };
+        const inView = windowInView(state);
+        const filter: HousesFilter = { ...state.filter, view, ...(inView ? { inView } : {}) };
         const result = houseTownGroups(state.houses, filter, doneOf ? state.sort : (state.sort === 'researched' ? 'number' : state.sort),
             state.texts, lang, doneOf ?? undefined, familyOf ?? undefined);
         const V = s.view;
@@ -736,14 +766,14 @@ export const housesMethods = uiModule({
         }
         const viewSel = document.getElementById('houses-view') as HTMLSelectElement | null;
         if (viewSel) {
-            viewSel.value = encodeHousesView(view);
-            viewSel.title = names?.option ?? V.all;
+            viewSel.value = state.list ? LIST_VIEW : encodeHousesView(view);
+            viewSel.title = state.list ? V.list(state.list.name) : names?.option ?? V.all;
         }
         // "12 houses in 3 towns · of 48": the view hides some houses, they are not gone.
         const totals = document.getElementById('houses-count');
         if (totals) {
             totals.innerHTML = this.escapeHtml(s.count(result.shown, result.towns))
-                + (view.kind !== 'all' && result.totalTree > result.shown ? ` <span class="houses-count-all">${this.escapeHtml(V.countOf(result.totalTree))}</span>` : '');
+                + (inView && result.totalTree > result.shown ? ` <span class="houses-count-all">${this.escapeHtml(V.countOf(result.totalTree))}</span>` : '');
         }
         state.listed = result.groups.flatMap(g => [...g.houses, ...g.more]);
         const showBtn = document.getElementById('houses-show');
@@ -761,6 +791,9 @@ export const housesMethods = uiModule({
                 const town = scope.town ? state.houses.find(h => h.townKey === scope.town)?.ref.town ?? scope.town : '';
                 const text = house ? V.outside(V.houseWhat(houseTitle(house)), was.among) : V.outsideTown(town, was.among);
                 note.innerHTML = `${this.escapeHtml(text)}<button type="button" class="houses-load-more houses-scope-back">${this.escapeHtml(V.back(was.short))}</button>`;
+                note.hidden = false;
+            } else if (state.list) {
+                note.innerHTML = `${this.escapeHtml(V.list(state.list.name))}<button type="button" class="houses-load-more houses-scope-back">${this.escapeHtml(V.showAll)}</button>`;
                 note.hidden = false;
             } else {
                 note.innerHTML = '';
@@ -807,7 +840,7 @@ export const housesMethods = uiModule({
                 : familyOf && state.filter.family ? s.emptyFamily : s.emptyHistory;
             // Clearing the search and the chips keeps the view; "Search all houses" switches the view and keeps the search.
             list.innerHTML = `<div class="houses-empty"><p>${this.escapeHtml(text)}</p>
-                <div class="houses-empty-btns">${btn('houses-empty-clear', s.clearSearch)}${names ? btn('houses-empty-all', q ? V.searchAll : V.showAll) : ''}</div></div>`;
+                <div class="houses-empty-btns">${btn('houses-empty-clear', s.clearSearch)}${names || state.list ? btn('houses-empty-all', q ? V.searchAll : V.showAll) : ''}</div></div>`;
             return;
         }
         const onMap = this.townsWithHousePointNow();
@@ -1320,13 +1353,12 @@ export const housesMethods = uiModule({
     /** The window's view and chips as the actions take them (spec 145 T31 §2.1): never its search. */
     housesActionFilter(): Pick<HousesFilter, 'inView' | 'onlyHistory' | 'researched' | 'family'> {
         if (!state) return { onlyHistory: false };
-        const view = state.view;
-        const viewSet = state.viewSet;
+        const inView = windowInView(state);
         return {
             onlyHistory: state.filter.onlyHistory,
             ...(state.filter.researched ? { researched: true } : {}),
             ...(state.filter.family ? { family: true } : {}),
-            ...(view.kind === 'all' ? {} : { inView: (h: TreeHouse) => houseInView(h, view, viewSet) }),
+            ...(inView ? { inView } : {}),
         };
     },
 
@@ -1354,6 +1386,7 @@ export const housesMethods = uiModule({
     housesScopeName(scope: HousesManyScope): string {
         if ('townKey' in scope) return this.houseTownName(scope.townKey);
         if (!state) return strings.houses.view.all;
+        if (state.list) return strings.houses.view.list(state.list.name);
         return housesViewNames(state.view, this.housesHomeName(), state.lines)?.option ?? strings.houses.view.all;
     },
 
@@ -2209,6 +2242,8 @@ export const housesMethods = uiModule({
         }
         state.lines = this.housesOfferedLines(data, state.view.kind === 'line' ? state.view.lineId
             : state.scopeNote?.was.kind === 'line' ? state.scopeNote.was.lineId : null);
+        // The list's houses anew too; the list gone, or empty: every house.
+        if (state.list) state.list = housesOfList(state.list.id);
         this.computeHousesViewSet(data);
         this.renderHousesViewSelect();
         this.renderHousesList();

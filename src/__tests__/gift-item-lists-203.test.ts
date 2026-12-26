@@ -3,6 +3,7 @@
  * carries: fixed, only of the houses and files that are in it, nothing of the protected living in the cut or outside
  * it, no hidden location, no research's numbers; the finished files searched for all of it. Every name is invented.
  */
+import { inAppHtml, recommendSectionHtml } from '../gift-cover.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { exportToGedcom } from '../ged-exporter.js';
 import { defaultGiftAlertLists, giftAlertSummary, hasAlertLists, planGiftItemLists } from '../gift-alerts.js';
@@ -187,6 +188,47 @@ describe('lists of houses and files in a gift (spec 203)', () => {
             const out = protectForOutput(tree(), 'full' as never, kind);
             expect((out.personLists ?? []).filter(l => l.kind), kind).toEqual([]);
         }
+    });
+});
+
+describe('"Start here.html" (spec 203 K3.3)', () => {
+    const APP = { part: 'app' as const, path: 'Strom (app).html', bytes: 1 };
+    const page = (d: StromData, app = true, lang: 'en' | 'cs' | 'de' | 'pl' = 'cs'): string =>
+        recommendSectionHtml(d, { lang, files: app ? [APP] : [], parts: { ...defaultGiftParts(), app } } as never);
+    const links = (html: string): string[] => [...html.matchAll(/#((?:tour|play)=[^"]+)"/g)].map(m => m[1]);
+    const names = (html: string): string[] => [...html.matchAll(/<\/span><span>([^<]*)<\/span><\/h3>/g)].map(m => m[1]);
+
+    it('every kind in the order of the choice: people have a tour, each a slideshow in the app', () => {
+        const html = page(gift(tree(), ['l-files', 'l-people', 'l-houses']));
+        expect(names(html)).toHaveLength(3);
+        expect(links(html)).toEqual(['play=l-files', 'tour=l-people', 'play=l-people', 'play=l-houses']);
+        expect(html).toContain('1 materiál<span');
+        expect(html).toContain('Rodný dům');
+        expect(html).toContain('Promítnout v aplikaci ›');
+    });
+
+    it('only houses, only files: the section is there, and the point on the recommended lists too', () => {
+        for (const [id, play] of [['l-houses', 'play=l-houses'], ['l-files', 'play=l-files'], ['l-people', 'play=l-people']] as const) {
+            const d = gift(tree(), [id]);
+            expect(links(page(d)).filter(l => l.startsWith('play'))).toEqual([play]);
+            expect(inAppHtml(d, 'cs')).toContain('⭐');
+        }
+        expect(page(gift(tree(), []))).toBe('');
+    });
+
+    it('the texts are in the language of the package; without the app no link', () => {
+        const d = gift(tree());
+        for (const [lang, text] of [['en', 'Slideshow in the app ›'], ['de', 'Diashow in der App ›'], ['pl', 'Pokaz slajdów w aplikacji ›']] as const) expect(page(d, true, lang)).toContain(text);
+        const bare = page(d, false);
+        expect(bare).not.toContain('href');
+        expect(names(bare)).toHaveLength(3);
+        expect(bare).toContain('1 materiál');
+    });
+
+    it('files without a picture have no slideshow', () => {
+        const d = gift(tree());
+        for (const m of Object.values(d.media!)) m.mimeType = 'application/pdf';
+        expect(links(page(d))).toEqual(['tour=l-people', 'play=l-people', 'play=l-houses']);
     });
 });
 

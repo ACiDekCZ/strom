@@ -143,7 +143,7 @@ export interface OpeningInput {
     /** The file is a tree already saved here: "The tree exists already". */
     existing?: boolean;
     reply: boolean;
-    /** A valid "#tour=…" in the address (tourHashScope): the tour starts, no start, nothing remembered. */
+    /** A valid "#tour=…" or "#play=…" in the address (tourHashScope, playHashList): the tour or the slideshow starts, no start, nothing remembered. */
     tour: boolean;
     browseFromFile: boolean;
     seen: boolean;
@@ -171,6 +171,15 @@ export function tourHashScope(hash: string, listIds: readonly string[]): string 
     let scope: string;
     try { scope = decodeURIComponent(m[1]); } catch { return null; }
     return scope === 'all' || listIds.includes(scope) ? scope : null;
+}
+
+/** The recommended list whose slideshow "#play=<list>" of an address asks for (spec 203 K3.3); null as in tourHashScope. */
+export function playHashList(hash: string, listIds: readonly string[]): string | null {
+    const m = /^#play=(.+)$/.exec(hash);
+    if (!m) return null;
+    let id: string;
+    try { id = decodeURIComponent(m[1]); } catch { return null; }
+    return listIds.includes(id) ? id : null;
 }
 
 /** The key the start is remembered as seen under: per file (its exportId), else per address. */
