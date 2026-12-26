@@ -216,7 +216,14 @@ test.describe('Lists of houses and files: a computer', () => {
         await d.locator('#ua-note').fill('Ask at the mill');
         await d.locator('#ua-note').blur();
         await expect.poll(async () => (await alert())?.note).toBe('Ask at the mill');
-        await expect(d.locator('.ua-sec')).not.toContainText(/gift|person card/i);
+        await expect(d.locator('.ua-sec')).not.toContainText(/person card/i);
+        // For recipients (spec 203): off until ticked, one step back of its own.
+        const gift = async () => ((await alert()) as { gift?: boolean } | null)?.gift ?? false;
+        expect(await gift()).toBe(false);
+        await d.locator('.ua-sec [data-act="ua-gift"]').first().click();
+        await expect.poll(gift).toBe(true);
+        await undo(page);
+        await expect.poll(gift).toBe(false);
         await undo(page);
         await expect.poll(async () => (await alert())?.note).toBeUndefined();
         await undo(page);

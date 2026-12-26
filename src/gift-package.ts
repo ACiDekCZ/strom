@@ -36,7 +36,7 @@ import {
     defaultGiftFan, giftCutData, giftCutIds, giftIslandsIn, giftLivingShown, giftProtectedData, giftProtectedLivingIds, giftShieldedLivingIds, giftShortensLiving, giftSourcesTakenIds, giftTreeCut, giftUnionsSourcesTakenIds,
     type GiftCardLook, type GiftCards, type GiftFan, type GiftLang, type GiftLetter, type GiftParts, type GiftSettings,
 } from './gift-tree.js';
-import { getStringsForLang, joinAnd } from './strings.js';
+import { getStringsForLang, joinAnd, getCurrentLanguage, setLanguage } from './strings.js';
 import { giftAlertRelations } from './gift-alerts.js';
 import { cutOutside, withoutReliability } from './privacy.js';
 import { FACT_MARK_KEYS, markShielded, reliabilityCounts, reliabilityOptionsOf, type MarkStep, type OutputMarkOptions } from './reliability.js';
@@ -492,7 +492,15 @@ export function giftFanShape(data: StromData, id: PersonId): { shape: 'two' | 'h
 }
 
 /** The fan poster of one recipient: the SVG and its size; null without a fan (not in the data). */
-export function giftFanPoster(
+export function giftFanPoster(...args: Parameters<typeof fanPosterNow>): ReturnType<typeof fanPosterNow> {
+    // The fan and its legend speak the interface's language; the package lends them its own (as the book does).
+    const [lang, ui] = [args[2], getCurrentLanguage()];
+    if (ui === lang) return fanPosterNow(...args);
+    setLanguage(lang);
+    try { return fanPosterNow(...args); } finally { setLanguage(ui); }
+}
+
+function fanPosterNow(
     data: StromData, personId: PersonId, lang: GiftLang, opts: GiftFanOptions & { treeName?: string; dateLabel?: string; fontCss?: string } = {},
 ): { svg: string; widthPx: number; heightPx: number; model: FanModel } | null {
     const p = data.persons[personId];
@@ -1064,11 +1072,14 @@ export async function buildGiftBatch(input: GiftBatchInput): Promise<GiftBatchRe
 // ==================== The size estimate (§5) ====================
 
 /**
- * The app's program in the built page (strom.html of 3.32: about 15.4 MB,
- * most of it the embedded fonts and help). The bundle cannot know its own
+ * The app's program in the built page (strom.html of 3.42: about 20.9 MB,
+ * most of it the embedded fonts and help, 7.9 MB in the archive: the fonts
+ * are packed already, so it deflates less than plain text). The bundle cannot know its own
  * size when it is built (it would change it); the guide may pass the real one.
  */
-export const GIFT_APP_PROGRAM_BYTES = 15_500_000;
+export const GIFT_APP_PROGRAM_BYTES = 20_900_000;
+/** What the program deflates to (measured on strom.html of 3.42). */
+export const GIFT_APP_RATIO = 0.38;
 
 /** Text deflates to about this share (HTML, scripts, JSON, GEDCOM); images stay as they are. */
 export const GIFT_TEXT_RATIO = 0.3;
@@ -1163,7 +1174,7 @@ export function estimateGiftSize(
 
     const textParts = {
         cover: text(COVER_BYTES),
-        app: p.app ? text((opts.appProgramBytes ?? GIFT_APP_PROGRAM_BYTES) + json) : 0,
+        app: p.app ? Math.round((opts.appProgramBytes ?? GIFT_APP_PROGRAM_BYTES) * GIFT_APP_RATIO) + text(json) : 0,
         pages: p.pages ? text(PAGES_SHELL_BYTES + persons * PAGES_PERSON_BYTES + families * PAGES_FAMILY_BYTES) : 0,
         book: p.book ? text(BOOK_SHELL_BYTES + persons * BOOK_PERSON_BYTES) : 0,
         fan: p.fan ? fanBytes : 0,

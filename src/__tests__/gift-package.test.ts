@@ -10,13 +10,14 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { existsSync, readFileSync } from 'node:fs';
 import { getDemoTree } from '../demo-tree.js';
 import type { PersonId, StromData } from '../types.js';
 import { defaultGiftFan, defaultGiftParts, defaultGiftPrivacy, type GiftLang, type GiftParts, type GiftSettings } from '../gift-tree.js';
 import { giftProtectedData } from '../gift-tree.js';
 import { CARD_FIELD_KEYS, PLACE_KEYS, normalizeCardFields } from '../card-fields.js';
 import {
-    buildGiftBatch, buildGiftPackage, estimateGiftSize, giftFanPoster, giftFanShape, giftFileNames, giftStepsFor, giftTreeName, GiftOutOfMemory, isOutOfMemory,
+    buildGiftBatch, buildGiftPackage, estimateGiftSize, giftFanPoster, giftFanShape, giftFileNames, giftStepsFor, giftTreeName, GiftOutOfMemory, isOutOfMemory, GIFT_APP_PROGRAM_BYTES, GIFT_APP_RATIO,
     type GiftCoverInfo, type GiftPackageEnv, type GiftProgress,
 } from '../gift-package.js';
 import { blobBytes, hasUnzip, readZipEntries, unzipTest, zipFiles } from './helpers/zip-read.js';
@@ -581,7 +582,35 @@ describe('many packages (D3)', () => {
     });
 });
 
+describe("the fan speaks the package's language (spec 203, 1225 N1)", () => {
+    it('its title and legend are the same whatever language the app has, and the app keeps its own', async () => {
+        const { setLanguage, getCurrentLanguage } = await import('../strings.js');
+        const made = (ui: GiftLang): string => {
+            setLanguage(ui);
+            const svg = giftFanPoster(sensitiveTree(), P('daniel'), 'cs', { colorMode: 'gender' })!.svg;
+            expect(getCurrentLanguage()).toBe(ui);
+            return svg;
+        };
+        const was = getCurrentLanguage();
+        try {
+            const cs = made('cs');
+            expect(made('de')).toBe(cs);
+            expect(made('en')).toBe(cs);
+            setLanguage('de');
+            expect(giftFanPoster(sensitiveTree(), P('daniel'), 'de', { colorMode: 'gender' })!.svg).not.toBe(cs);
+        } finally { setLanguage(was); }
+    });
+});
+
 describe('estimateGiftSize (§5)', () => {
+    it.skipIf(!existsSync('strom.html'))('the program of the app counts for about what the built page takes in an archive', async () => {
+        const { gzipSync } = await import('node:zlib');
+        const real = gzipSync(readFileSync('strom.html')).length;
+        const told = GIFT_APP_PROGRAM_BYTES * GIFT_APP_RATIO;
+        expect(told).toBeGreaterThan(real * 0.8);
+        expect(told).toBeLessThan(real * 1.25);
+    });
+
     it('without photos not more, without the app less; parts left out count nothing', () => {
         const data = sensitiveTree();
         const s = settingsFor(['daniel']);
