@@ -293,7 +293,7 @@ export function startSatelliteSelection(client: SatelliteClient): void {
         ask: (id, args, waitMs) => client.researchActionResult(id, args, waitMs),
     });
     // The open source's images come through the main window: what it says of them follows its closing and return.
-    client.on('connection', () => UI.researchImagesBridgeChanged());
+    client.on('connection', () => UI.researchImagesMainChanged());
 }
 
 /** A launch as launchQueue hands it over. */

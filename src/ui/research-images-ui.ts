@@ -79,6 +79,9 @@ const viewerErrors = new Map<string, LoadError>();
 /** "Remove from the app" in this opening: no load by itself until it is opened again. */
 let viewerSuppressed = false;
 let viewerAutoTried = false;
+/** What the viewer's block was drawn for (viewerKey). */
+let viewerDrawn = '';
+const viewerKey = (mode: HeldImageMode): string => `${mode}|${satMainClosed()}`;
 let listening = false;
 let lastModeKey = '';
 
@@ -224,6 +227,9 @@ export const researchImagesMethods = uiModule({
             // A new research version may bring some of them in its file.
             if (DataManager.getCurrentTreeId() === treeId) void pruneDeliveredImages(treeId, DataManager.getData());
             if (researchImagesTotal(treeId).images > 0) this.onResearchImagesChanged(treeId);
+            // A source opened before the read ended (a window of its own reads them only then): it loads by itself now.
+            const open = viewerOpenedFor && DataManager.getCurrentTreeId() === treeId ? DataManager.getData().sources?.[viewerOpenedFor] : null;
+            if (open) this.maybeAutoLoadViewerImages(open);
         });
     },
 
@@ -253,18 +259,11 @@ export const researchImagesMethods = uiModule({
     researchImagesBridgeChanged(): void {
         this.ensureResearchImages();
         const env = this.researchImagesEnv();
-        const key = `${env.treeId}|${env.mode}|${env.head ?? ''}|${env.viewer}|${satMainClosed()}`;
+        const key = `${env.treeId}|${env.mode}|${env.head ?? ''}`;
         if (key === lastModeKey) return;
         const sameTree = lastModeKey.split('|')[0] === String(env.treeId);
         const headChanged = sameTree && lastModeKey.split('|')[2] !== (env.head ?? '');
         lastModeKey = key;
-        // Once it runs again, the open source loads by itself.
-        if (env.viewer !== 'fetch') viewerAutoTried = false;
-        // The main window that loads for this one closed, or its research stopped: no answer is waited for.
-        if (viewerRun?.viaMain && env.viewer !== 'fetch') {
-            viewerRun.abort.abort();
-            viewerRun = null;
-        }
         // The Research menu's images row needs a research that hands images out.
         this.refreshResearchMenu();
         // A new research version may bring loaded images in its file: the stored copies go.
@@ -279,6 +278,26 @@ export const researchImagesMethods = uiModule({
             this.renderExportSourceImages();
         }
         this.syncBookImagesNote();
+    },
+
+    /**
+     * A window of its own: the main window, or the research there, came or went. Only an open source with images
+     * only in the research follows it; otherwise the store of images is not even opened here.
+     */
+    researchImagesMainChanged(): void {
+        if (!this.sourceViewerId || !document.getElementById('source-viewer-modal')?.classList.contains('active')) return;
+        if (!DataManager.getData().sources?.[this.sourceViewerId]?.imageHeld) return;
+        const { viewer } = this.researchImagesEnv();
+        if (viewerKey(viewer) === viewerDrawn) return;
+        if (viewer !== 'fetch') {
+            // Once it runs again, the open source loads by itself; the answer to a load on its way is not waited for.
+            viewerAutoTried = false;
+            if (viewerRun?.viaMain) {
+                viewerRun.abort.abort();
+                viewerRun = null;
+            }
+        }
+        this.renderSourceViewer();
     },
 
     // ==================== SOURCE VIEWER ====================
@@ -340,6 +359,7 @@ export const researchImagesMethods = uiModule({
         if (!src.imageHeld) return '';
         const r = strings.researchImages;
         const env = this.researchImagesEnv();
+        viewerDrawn = viewerKey(env.viewer);
         const ref = sourceRefOf(src);
         const treeId = env.treeId;
         const shown = shownExcerpts(treeId, src).length;
