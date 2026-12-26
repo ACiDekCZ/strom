@@ -40,7 +40,8 @@ const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFi
 
 /** The point of a house: the person's (placed or confirmed), else the research's; null: none known. */
 export function mapHouseLocation(
-    house: Pick<TreeHouse, 'id'>, user: Readonly<Record<HouseId, HouseUserData>> | undefined, research: HouseResearch | null | undefined,
+    house: Pick<TreeHouse, 'id'>, user: Readonly<Record<HouseId, HouseUserData>> | undefined,
+    research: { location?: { lat: number; lon: number } } | null | undefined,
 ): MapHouseLocation | null {
     const own = user?.[house.id]?.location;
     if (own && finite(own.lat) && finite(own.lng)) return { lat: own.lat, lon: own.lng, how: own.how };

@@ -123,7 +123,7 @@ export function planGiftAlerts(
     const out: GiftAlertPlan[] = [];
     for (const l of lists) {
         const auto = listIsAuto(l);
-        const ids = listPersonIds(index ??= indexOf(source), home && opts.recipient ? listForRecipient(l, home, opts.recipient, whole) : l);
+        const ids = listPersonIds(index ??= indexOf(source), home && opts.recipient ? listForRecipient(l, home, opts.recipient, whole) : l, { out: true });
         const inCut = ids.filter(id => !!sub.persons[id] && !sub.persons[id].isPlaceholder);
         const people = inCut.filter(id => !protectedIds.has(id));
         const alert = l.alert!;

@@ -7,9 +7,10 @@
  * condition is never in the other kind's rule. Lists of people and of houses may lead to each other ("houses of the
  * people in a list", "lived in a house of a list"), so a loop is followed over every kind.
  *
- * What only the research knows of a house (its story, its history) comes from `setHouseFactsSource`. While it is not
- * known (the research is off, a tree without one, the read-only view), a rule asking for it cannot be worked out: the
- * list keeps and shows its last content, nothing is guessed.
+ * What only the research knows of a house (its story, its history, its point, its name, its picture) comes from
+ * `setHouseFactsSource`. While it is not known (the research is off, the read-only view), a rule asking for it cannot be
+ * worked out: the list keeps and shows its last content, nothing is guessed. In a tree without a research the points,
+ * names and pictures are the tree's own (NO_HOUSE_RESEARCH); a story or a history is not known there.
  */
 
 import type { CustomRule, HouseId, HouseUserData, ItemPeople, ListFileItem, ListHouseItem, PersonId, PersonList, RuleCond, RuleGroup, RuleNode, RuleYears, StromData } from './types.js';
@@ -23,6 +24,7 @@ import {
 } from './item-list-rules-media.js';
 import { AUTO_ITEM_SORT, isItemList, type ItemList } from './list-kinds.js';
 import { geoOfKey } from './live-follow-map.js';
+import { mapHouseLocation } from './map-houses.js';
 import { rodLabels, type RodId } from './lineage.js';
 import { shownName } from './person-name.js';
 import { strings } from './strings.js';
@@ -45,34 +47,66 @@ export function isItemCond(cond: RuleCond): cond is HouseCond | MediaCond {
 // What the research knows of the houses
 // ---------------------------------------------------------------------------
 
-/** The houses the research has a story (null: a research that does not say it) or a history of, by their key; `key` changes with them. */
-export interface HouseFacts { key: string; story: ReadonlySet<HouseId> | null; research: ReadonlySet<HouseId> }
+/** What the research knows of the tree's houses, by their key; `key` changes with it. A part missing or null is not known (now). */
+export interface HouseFacts {
+    key: string;
+    /** The houses it has a story of. */
+    story?: ReadonlySet<HouseId> | null;
+    /** The houses it has a history of. */
+    research?: ReadonlySet<HouseId> | null;
+    /** The houses it placed on the map. */
+    located?: ReadonlySet<HouseId> | null;
+    /** Its points of the houses without a person's; null also while some are still on their way. */
+    points?: ReadonlyMap<HouseId, { lat: number; lon: number }> | null;
+    /** The houses it has a name of. */
+    named?: ReadonlySet<HouseId> | null;
+    /** The houses it keeps a picture of. */
+    pictured?: ReadonlySet<HouseId> | null;
+}
+type HouseFact = Exclude<keyof HouseFacts, 'key'>;
+
+/** The facts of a tree without a research: no point, name or picture but the tree's own. */
+export const NO_HOUSE_RESEARCH: HouseFacts = { key: '', story: null, research: null, located: new Set(), points: new Map(), named: new Set(), pictured: new Set() };
 
 let factsSource: ((data: StromData) => HouseFacts | null) | null = null;
+let factsWanted: ((data: StromData, points: boolean) => void) | null = null;
 
-/** Who tells what the research knows of a tree's houses (null: not known now). */
-export function setHouseFactsSource(source: ((data: StromData) => HouseFacts | null) | null): void {
+/**
+ * Who tells what the research knows of a tree's houses (null: not known now), and who is told that a rule needs the
+ * points, names or pictures not read yet (`points`: the houses' own results, not only their list).
+ */
+export function setHouseFactsSource(source: ((data: StromData) => HouseFacts | null) | null, wanted: ((data: StromData, points: boolean) => void) | null = null): void {
     factsSource = source;
+    factsWanted = wanted;
 }
 
 export function houseFactsOf(data: StromData): HouseFacts | null {
-    return factsSource?.(data) ?? null;
+    return factsSource ? factsSource(data) : NO_HOUSE_RESEARCH;
 }
 
-/** What of the houses only the research knows does the rule ask for. */
-function askedOfResearch(node: RuleNode): ('story' | 'research')[] {
-    if (node.t === 'group') return node.items.flatMap(askedOfResearch);
-    return node.c === 'hHas' && (node.p.what === 'story' || node.p.what === 'research') ? [node.p.what] : [];
+/** What of the houses the research knows does the rule ask for. */
+function askedOfResearch(data: StromData, node: RuleNode): HouseFact[] {
+    if (node.t === 'group') return node.items.flatMap(n => askedOfResearch(data, n));
+    if (node.c === 'hNear') return node.p.km > 0 && geoOfKey(data, node.p.placeKey) ? ['points'] : [];
+    if (node.c !== 'hHas') return [];
+    switch (node.p.what) {
+        case 'story': case 'research': return [node.p.what];
+        case 'location': return ['located'];
+        case 'name': return ['named'];
+        case 'portrait': return ['pictured'];
+    }
 }
 
 /** Whether the rule can be worked out now (its houses' facts, or the files, are known). */
 export function itemRuleKnown(index: LineageIndex, custom: CustomRule | RuleGroup): boolean {
     const root = 'root' in custom ? custom.root : custom;
     if (!mediaRuleKnown(index.data, root)) return false;
-    const asked = askedOfResearch(root);
+    const asked = askedOfResearch(index.data, root);
     if (!asked.length) return true;
     const facts = houseFactsOf(index.data);
-    return !!facts && asked.every(what => !!facts[what]);
+    const missing = asked.filter(what => !facts?.[what]);
+    if (missing.some(what => what !== 'story' && what !== 'research')) factsWanted?.(index.data, missing.some(what => what === 'points' || what === 'located'));
+    return !missing.length;
 }
 
 // ---------------------------------------------------------------------------
@@ -143,6 +177,9 @@ export function itemCondMissing(index: LineageIndex, cond: HouseCond | MediaCond
 
 const entryOf = (data: StromData, house: TreeHouse): HouseUserData | undefined => data.houses?.[house.id];
 
+/** Whether an output must not tell the research's point of the house: its location is hidden by hand. */
+const hiddenOut = (data: StromData, house: TreeHouse, env: ListEnv): boolean => !!env.out && !!entryOf(data, house)?.hideLocation;
+
 /** The people with a fact at each house, without years: read once per index. */
 function peopleAt(index: LineageIndex, house: TreeHouse): Set<PersonId> {
     const { ruleData } = ruleCacheOf(index);
@@ -176,14 +213,16 @@ function computeHouses(index: LineageIndex, cond: HouseCond, env: ListEnv, st: E
         }
         case 'hHas': {
             const { what, have } = cond.p;
-            const known = what === 'story' || what === 'research' ? houseFactsOf(data)?.[what] : null;
-            if ((what === 'story' || what === 'research') && !known) return new Set();
+            const [asked] = askedOfResearch(data, cond);
+            const known = asked ? houseFactsOf(data)?.[asked] : null;
+            // For an output the tree's own points are enough for the houses it asks about (houseIdsOfList).
+            if (asked && !known && !(env.out && asked === 'located')) return new Set();
             const has = (h: TreeHouse): boolean => {
                 switch (what) {
                     // Only whether there is one: no picture is loaded for this.
-                    case 'portrait': return hasHousePortrait(entryOf(data, h));
-                    case 'location': return !!entryOf(data, h)?.location;
-                    case 'name': return !!h.name;
+                    case 'portrait': return hasHousePortrait(entryOf(data, h)) || known!.has(h.id);
+                    case 'location': return !!mapHouseLocation(h, data.houses, null) || (!!known?.has(h.id) && !hiddenOut(data, h, env));
+                    case 'name': return !!h.name || known!.has(h.id);
                     case 'story': case 'research': return known!.has(h.id);
                 }
             };
@@ -198,11 +237,14 @@ function computeHouses(index: LineageIndex, cond: HouseCond, env: ListEnv, st: E
             const p = cond.p;
             const { keys, sameTown } = houseKeysNear(index, p);
             const center = p.km > 0 ? geoOfKey(data, p.placeKey) : null;
-            const near = (g: { lat: number; lon: number } | null | undefined): boolean => !!center && !!g && haversineKm(center, g) <= p.km;
+            const points = center ? houseFactsOf(data)?.points : null;
+            if (center && !points && !env.out) return new Set();
             return where(h => {
                 if (keys.has(h.townKey) || sameTown(h.ref.town)) return true;
-                const own = entryOf(data, h)?.location;
-                return own ? near({ lat: own.lat, lon: own.lng }) : near(geoOfKey(data, h.townKey));
+                if (!center) return false;
+                // Where the map draws the house; its town only when it has no point.
+                const at = mapHouseLocation(h, data.houses, hiddenOut(data, h, env) ? null : { location: points?.get(h.id) }) ?? geoOfKey(data, h.townKey);
+                return !!at && haversineKm(center, at) <= p.km;
             });
         }
         case 'hYears': {
@@ -233,7 +275,7 @@ function houseSet(index: LineageIndex, cond: HouseCond, env: ListEnv, st: EvalSt
     const keep = cond.c !== 'hList' && !(cond.c === 'hPeople' && cond.p.by === 'list');
     if (!keep) return computeHouses(index, cond, env, st);
     const { ruleData } = ruleCacheOf(index);
-    const facts = askedOfResearch(cond).length ? houseFactsOf(index.data)?.key ?? '-' : '';
+    const facts = askedOfResearch(index.data, cond).length ? [houseFactsOf(index.data)?.key ?? '-', !!env.out] : '';
     const key = `houses:${JSON.stringify([cond.c, cond.p, facts])}`;
     let hit = ruleData.get(key) as Set<HouseId> | undefined;
     if (!hit) ruleData.set(key, hit = computeHouses(index, cond, env, st));
@@ -271,8 +313,15 @@ export function houseIdsOfList(index: LineageIndex, list: ItemList, env: ListEnv
     if (list.custom?.auto && itemRuleKnown(index, list.custom)) {
         return evalItems(index, list.custom.root, env, { visiting: new Set([...st.visiting, list.id]) });
     }
-    const { byId } = housesOf(index);
-    return new Set((list.houses ?? []).flatMap(h => byId.get(h.house)?.id ?? []));
+    const { byId, list: all } = housesOf(index);
+    const ids = new Set((list.houses ?? []).flatMap(h => byId.get(h.house)?.id ?? []));
+    // For an output: what the last content says by the research's point of a house hidden by hand is said without it.
+    if (env.out && list.custom?.auto && askedOfResearch(index.data, list.custom.root).some(what => what === 'located' || what === 'points')) {
+        const hidden = all.filter(h => hiddenOut(index.data, h, env) && !mapHouseLocation(h, index.data.houses, null));
+        const without = hidden.length ? evalItems(index, list.custom.root, env, { visiting: new Set([...st.visiting, list.id]) }) : ids;
+        for (const h of hidden) if (without.has(h.id)) ids.add(h.id); else ids.delete(h.id);
+    }
+    return ids;
 }
 
 /** The files of a list of materials, the same way. */

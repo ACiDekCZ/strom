@@ -14,7 +14,7 @@ import { houseGroupIds, type HouseDoneOf, type HouseFamilyOf } from '../houses-v
 import { placeKey } from '../places.js';
 import { formatPlaceDate } from '../place-identity.js';
 import { formatFlexDate } from '../dates.js';
-import { fetchHouse, fetchHouses, houseCache, houseFamilyCount, houseFeature, houseLocateNotFound, housePointState, houseRowIndex, houseStatus, type HouseListRow, type HousePointState, type HouseResearch, type HouseState, type HouseWork } from '../house-bridge.js';
+import { fetchHouse, fetchHouses, houseCache, houseFamilyCount, houseLookLamp, houseFeature, houseLocateNotFound, housePointState, houseRowIndex, houseStatus, type HouseListRow, type HousePointState, type HouseResearch, type HouseState, type HouseWork } from '../house-bridge.js';
 import { houseOutputFilter } from '../house-privacy.js';
 import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
@@ -22,7 +22,9 @@ import type { HouseId, HouseUserData, StromData } from '../types.js';
 import type { HouseResearchOf } from '../validation.js';
 import { onBridgeStatus } from './research-sync-ui.js';
 import { housesOf } from '../person-list-rules.js';
-import { houseFactsOf, type HouseFacts } from '../item-list-rules.js';
+import { houseFactsOf, NO_HOUSE_RESEARCH, type HouseFacts } from '../item-list-rules.js';
+import { mapHouseLocation } from '../map-houses.js';
+import { mapHouseReadRound } from './map-houses-ui.js';
 import type { LineageIndex } from '../lineage.js';
 import { listIsAuto } from '../person-lists-data.js';
 import { resetItemRows } from './item-lists-ui.js';
@@ -211,13 +213,17 @@ let list: ReadHouses | null = null;
 let loading: { base: string; done: Promise<void> } | null = null;
 let listening = false;
 
-/** What the list read says of the tree's houses, for the rules of lists (spec 202); `key` is a new one only when a house gained or lost its story or history. */
-let facts: { list: ReadHouses; index: LineageIndex; storyKnown: boolean; said: string; value: HouseFacts } | null = null;
+/** What the list read says of the tree's houses, for the rules of lists (spec 202); `key` is a new one only when they say something else. */
+let facts: { list: ReadHouses; index: LineageIndex; storyKnown: boolean; round: number; said: string; value: HouseFacts } | null = null;
 let factsRound = 0;
 /** The facts the lists were last drawn with. */
 let factsDrawn = '';
 /** Something was drawn without them since (the bridge down): once known again the lists are drawn again, though they say the same. */
 let factsMissed = false;
+/** The bridge whose points of houses a rule asked for ('' none): they are read, and read again as its list changes. */
+let pointsWanted = '';
+/** The facts the missing points were last asked for with. */
+let pointsAskedFor: HouseFacts | null = null;
 
 /** How long the research is asked whether it knows a house without a row (`GET /houses/<key>`). */
 const HOUSE_CHECK_TIMEOUT_MS = 5000;
@@ -251,7 +257,10 @@ export const houseStateMethods = uiModule({
                 // Rows taken into the tree waiting for the tree's send go to the research (spec 145 T34 §3).
                 void this.flushHouseLinks();
                 const rev = houseStatus(status)?.rev;
-                if (rev && list?.base === b.base && list.rev === rev) return;
+                if (rev && list?.base === b.base && list.rev === rev) {
+                    if (pointsWanted === b.base && this.retryMapHouses()) this.readHousePoints();
+                    return;
+                }
                 void this.loadHouseStates(rev);
             });
         }
@@ -302,32 +311,88 @@ export const houseStateMethods = uiModule({
     },
 
     /**
-     * The houses the research has a story or a history of, for the rules of lists of houses (spec 202, setHouseFactsSource):
-     * from the list as last read, nothing is asked of the research for it. Null when it is not known: a tree without a
-     * research, its bridge down, the list not read yet, view mode, data that is not the open tree's.
+     * What the research knows of the houses, for the rules of lists of houses (spec 202, setHouseFactsSource): from the
+     * list as last read and the houses' results read so far, nothing is asked of the research for it (houseFactsWanted
+     * does). Null when it is not known: its bridge down, the list not read yet, view mode, data that is not the open tree's.
      */
     houseFactsNow(data: StromData): HouseFacts | null {
         if (DataManager.isViewMode() || data !== DataManager.getData()) return null;
         const b = this.houseResearchBridge();
+        if (!b && this.houseNoResearch()) return NO_HOUSE_RESEARCH;
         if (!b || !list || list.base !== b.base) {
             factsMissed = true;
             return null;
         }
         const index = DataManager.getLineageIndex();
         const storyKnown = houseFeature(b.features, 'house.storyState');
-        if (facts?.list === list && facts.index === index && facts.storyKnown === storyKnown) return facts.value;
-        const story = new Set<HouseId>(), research = new Set<HouseId>();
+        if (facts?.list === list && facts.index === index && facts.storyKnown === storyKnown && facts.round === mapHouseReadRound()) return facts.value;
+        const story = new Set<HouseId>(), research = new Set<HouseId>(), located = new Set<HouseId>(), named = new Set<HouseId>(), pictured = new Set<HouseId>();
+        const points = new Map<HouseId, { lat: number; lon: number }>();
+        let locatedKnown = true, pointsKnown = true;
         for (const h of housesOf(index).list) {
             const { byKey } = list;
             const key = houseGroupIds(h).find(id => byKey.has(id));
             const row = key === undefined ? undefined : byKey.get(key);
             if (row?.storyState?.status) story.add(h.id);
             if (row?.state === 'done') research.add(h.id);
+            if (row?.name) named.add(h.id);
+            if (houseLookLamp(b.features, row, data.houses?.[h.id])) pictured.add(h.id);
+            // A person's point goes first, the research's is not needed there.
+            if (!row || mapHouseLocation(h, data.houses, null)) continue;
+            const at = this.mapHousePointRead(h);
+            if (at) points.set(h.id, at);
+            if (at || row.summary.located) located.add(h.id);
+            else if (at === undefined) locatedKnown = false;
+            if (at === undefined) pointsKnown = false;
         }
-        const said = JSON.stringify([b.researchId, storyKnown ? [...story] : null, [...research]]);
+        const said = JSON.stringify([b.researchId, storyKnown ? [...story] : null, [...research], locatedKnown ? [...located] : null,
+            pointsKnown ? [...points].map(([id, p]) => [id, p.lat, p.lon]) : null, [...named], [...pictured]]);
         const key = facts?.said === said ? facts.value.key : String(++factsRound);
-        facts = { list, index, storyKnown, said, value: { key, story: storyKnown ? story : null, research } };
+        facts = {
+            list, index, storyKnown, round: mapHouseReadRound(), said,
+            value: { key, story: storyKnown ? story : null, research, located: locatedKnown ? located : null, points: pointsKnown ? points : null, named, pictured },
+        };
         return facts.value;
+    },
+
+    /** The open tree has no research that keeps houses: none at all, or one whose bridge answers without the feature `house`. */
+    houseNoResearch(): boolean {
+        const treeId = DataManager.getCurrentTreeId();
+        const researchId = (treeId ? TreeManager.getTreeMetadata(treeId)?.research?.id : undefined)?.toLowerCase();
+        if (!researchId) return true;
+        const status = this.researchBridgeUp(researchId) ? this.researchStatusOf(researchId) : null;
+        return !!status && !houseFeature(status.features, 'house');
+    },
+
+    /**
+     * A rule of a list needs what was not read yet: the research's list of houses, with `points` also its points of the
+     * houses without a person's (their results, two at a time, as the map reads them). The lists follow once it came.
+     */
+    houseFactsWanted(data: StromData, points: boolean): void {
+        if (DataManager.isViewMode() || data !== DataManager.getData()) return;
+        const b = this.houseResearchBridge();
+        if (!b) return;
+        this.houseStatesSync();
+        if (!points) return;
+        pointsWanted = b.base;
+        const now = this.houseFactsNow(data);
+        if (!now || now === pointsAskedFor) return;
+        pointsAskedFor = now;
+        this.readHousePoints();
+    },
+
+    /** Ask for the results of the houses the research placed that have no person's point (only those not read or changed since). */
+    readHousePoints(): void {
+        const data = DataManager.getData();
+        for (const h of housesOf(DataManager.getLineageIndex()).list) {
+            if (mapHouseLocation(h, data.houses, null) || this.houseResearchRow(h)?.summary.located === false) continue;
+            this.mapHouseResearch(h);
+        }
+    },
+
+    /** The results asked for came (or did not): the lists whose rules asked for the points are worked out again. */
+    housePointsRead(): void {
+        if (pointsWanted && pointsWanted === this.houseResearchBridge()?.base) this.houseListFactsChanged();
     },
 
     /**
@@ -365,6 +430,11 @@ export const houseStateMethods = uiModule({
 
     /** The list changed: the open Houses window and Places' town lines show it. */
     houseStatesChanged(): void {
+        // The points a rule asked for follow the rows.
+        if (pointsWanted && pointsWanted === this.houseResearchBridge()?.base) {
+            this.retryMapHouses();
+            this.readHousePoints();
+        }
         // First: the windows below draw the lists' highlights.
         this.houseListFactsChanged();
         this.refreshHousesWindow();
@@ -444,9 +514,7 @@ export const houseStateMethods = uiModule({
         if (!researchId) return null;
         const b = this.houseResearchBridge();
         if (!b) {
-            // A research whose bridge answers without the feature `house` keeps no houses.
-            const status = this.researchBridgeUp(researchId) ? this.researchStatusOf(researchId) : null;
-            return status && !houseFeature(status.features, 'house') ? null : 'unknown';
+            return this.houseNoResearch() ? null : 'unknown';
         }
         this.houseStatesSync();
         if (list?.base !== b.base) return 'unknown';

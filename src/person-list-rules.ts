@@ -294,10 +294,13 @@ function nearKeys(index: LineageIndex, p: Omit<RuleParamsMap['near'], 'events'>)
     return out;
 }
 
-/** The places of "Town or surroundings" of a house (spec 202): the keys as nearKeys, and whether a town is the chosen place's own. */
+/**
+ * The places of "Town or surroundings" of a house (spec 202) that count by name, whatever the distance: the keys as
+ * nearKeys gives them for the place only, and whether a town is the chosen place's own.
+ */
 export function houseKeysNear(index: LineageIndex, p: RuleParamsMap['hNear']): { keys: Set<string>; sameTown: (town: string) => boolean } {
     const town = townKey(p.placeName || p.placeKey);
-    return { keys: nearKeys(index, p), sameTown: name => townKey(name) === town };
+    return { keys: nearKeys(index, { ...p, km: 0 }), sameTown: name => townKey(name) === town };
 }
 
 /** The tree's places a condition can choose (a person's birth, death, marriage or residence place), most people first. */

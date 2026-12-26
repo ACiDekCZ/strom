@@ -78,3 +78,49 @@ test('the open window follows the research; opening it stores nothing and asks n
     await expect(total).toHaveText('Matching: 2 houses');
     await expect(page.locator('.plr-row .plr-k')).toHaveText('2 houses');
 });
+
+test('the surroundings go by the research\'s point of a house: the open rule says it is not known yet, then counts it, and the list follows', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2027-03-20T10:30:00Z'));
+    const placed = (no: string, located: boolean) => ({ ...row(no, null), summary: { ...row(no, null).summary, located } });
+    const statusHouses = { on: true, rev: 'r1', counts: { done: 0, running: 0, queued: 0, waiting: 0, held: 0 } };
+    await fakeBridge(page, { features: ['house'], links: ['send', 'open', 'live', 'app', 'setup'], statusExtra: { houses: statusHouses } });
+    // The results of the houses come only once let go.
+    let letGo = (): void => {};
+    const gate = new Promise<void>(resolve => { letGo = resolve; });
+    const asked: string[] = [];
+    await page.route(u => `${u.origin}${u.pathname}`.startsWith(`${BRIDGE}/houses`), async (route: Route) => {
+        const key = decodeURIComponent(new URL(route.request().url()).pathname.split('/houses/')[1] ?? '');
+        if (!key) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ rev: 'r1', houses: [placed('16', true), placed('17', false)] }) });
+        asked.push(key);
+        await gate;
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...placed(key.split('|')[1], true), numbers: [], location: { lat: 50.19, lon: 14 } }) });
+    });
+    await openResearch(page);
+    await page.evaluate((H17) => {
+        const dm = window.Strom.DataManager;
+        for (const p of Object.values(dm.getData().persons) as { id: string; firstName: string }[]) {
+            const no = p.firstName === 'Josef' ? '16' : p.firstName === 'Jan' ? '17' : '';
+            if (no) dm.updatePerson(p.id as never, { birthPlace: 'Bělokamen', birthAddress: `čp. ${no}`, birthDate: '1820', deathPlace: 'Zálesí' } as never);
+        }
+        dm.getData().places = { belokamen: { name: 'Bělokamen', lat: 50, lon: 14 }, zalesi: { name: 'Zálesí', lat: 50.2, lon: 14 } } as never;
+        dm.createItemList({ kind: 'houses', name: 'Around', items: [{ house: H17 as never, name: 'House 17' }] });
+        Object.assign(dm.getItemLists('houses')[0], { sort: 'place', custom: { v: 1, auto: true, root: { t: 'group', op: 'all', items: [{ t: 'cond', c: 'hNear', p: { placeKey: 'zalesi', placeName: 'Zálesí', km: 10 } }] } } });
+        window.Strom.UI.dismissUndoToast();
+    }, H17);
+    await poll(page);
+    await page.evaluate(() => window.Strom.UI.showPersonLists({ listId: window.Strom.DataManager.getItemLists('houses')[0].id }));
+    // The last content, until the research says where the house is.
+    await expect.poll(() => shown(page)).toEqual(['17']);
+    await page.evaluate(() => window.Strom.UI.showNewPersonList({
+        kind: 'houses', name: 'Near', custom: { t: 'group', op: 'all', items: [{ t: 'cond', c: 'hNear', p: { placeKey: 'zalesi', placeName: 'Zálesí', km: 10 } }] },
+    }));
+    const hint = page.locator('.plr-row .plr-sx');
+    await expect(hint).toBeVisible();
+    await expect.poll(() => asked).toEqual([H16]);
+    letGo();
+    await expect(page.locator('.pln-total')).toHaveText('Matching: 1 house');
+    await expect(hint).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect.poll(() => shown(page)).toEqual(['16']);
+    expect(asked).toEqual([H16]);
+});

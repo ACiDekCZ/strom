@@ -179,6 +179,28 @@ describe('outputs without the lists of houses and files (K3.3)', () => {
         expect(named).not.toMatch(/Ctirad|50\.1234/);
     });
 
+    it('the research\'s point of a house whose location is hidden by hand is told by no list, known or stored', () => {
+        const near = { placeKey: 'zalesi', placeName: 'Zálesí', km: 10 };
+        for (const c of [cond('hHas', { what: 'location', have: true }), cond('hNear', near)]) {
+            const d = tree();
+            d.places = { belokamen: { name: 'Bělokamen', lat: 50, lon: 14 }, mlynkovice: { name: 'Mlýnkovice', lat: 50.5, lon: 14 }, zalesi: { name: 'Zálesí', lat: 50.2, lon: 14 } } as never;
+            const list = listOf(d, 'pl-domy');
+            list.custom = auto(all(c));
+            // The content stored when the research's point was known.
+            list.houses = [{ house: 'belokamen|16', name: 'Bělokamen 16' }] as never;
+            const known = { key: 'k', located: new Set(['belokamen|16']), points: new Map([['belokamen|16', { lat: 50.2, lon: 14 }]]) } as never;
+            const lived = (hidden: boolean, facts: (() => never) | null): string[] => {
+                setHouseFactsSource(facts);
+                d.houses = { 'belokamen|16': { merged: ['belokamen|9'], ...(hidden ? { hideLocation: true } : {}) } } as never;
+                return sorted(listOf(protectForOutput(copy(d), 'full', 'share'), 'pl-lide'));
+            };
+            for (const facts of [() => known, () => null as never]) {
+                expect(lived(true, facts), c.c).toEqual([]);
+                expect(lived(false, facts), c.c).toEqual(LIVED);
+            }
+        }
+    });
+
     it('the gift has the list with its people and without the name of the list of houses', () => {
         const d = tree();
         const [plan] = planGiftAlerts(d, d, new Set(['ctirad' as PersonId]));

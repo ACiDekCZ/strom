@@ -1662,8 +1662,8 @@ export const UI = new UIClass();
 setUIGetter(() => UI);
 // The checks of houses read the research's list of houses the UI keeps (spec 145 T9).
 setHouseResearchSource(data => UI.houseValidationResearch(data));
-// The rules of lists of houses read which have a story or a history from the same list (spec 202).
-setHouseFactsSource(data => UI.houseFactsNow(data));
+// The rules of lists of houses read what the research knows of them from the same list (spec 202).
+setHouseFactsSource(data => UI.houseFactsNow(data), (data, points) => UI.houseFactsWanted(data, points));
 // The rules of lists of materials read the files of the Materials window (spec 202).
 setMediaFilesSource(data => UI.mediaFactsNow(data));
 // "Add to the tree…" of a house's row off the tree opens its dialog (spec 145 T34 §3).

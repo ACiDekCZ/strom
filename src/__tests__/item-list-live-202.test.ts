@@ -41,6 +41,7 @@ import { setLanguage } from '../strings.js';
 import { TreeManager } from '../tree-manager.js';
 import type { CustomRule, PersonId, PersonList, RuleCond, RuleGroup, StromData, TreeId, TreeMetadata } from '../types.js';
 import { houseStateMethods } from '../ui/house-state-ui.js';
+import { mapHousesMethods } from '../ui/map-houses-ui.js';
 import { itemRows } from '../ui/item-lists-ui.js';
 import { STROM_DATA_VERSION } from '../version.js';
 import { village } from './helpers/house-village-fixture.js';
@@ -70,15 +71,27 @@ const row = (key: string, more: Partial<HouseListRow> = {}): object =>
     ({ key, place: { key: 'belokamen', name: 'Bělokamen' }, house: key.split('|')[1], state: 'none', persons: 1,
         summary: { events: 0, holders: 0, residents: 0, unknown: 0, materials: 0, passed: 0 }, ...more });
 
+const idOf = (key: string): string => `H000${key.split('|')[1]}`;
+
 let port = 100;
 /** The house methods over a bridge whose list says these rows. */
 function research(features = ['house', 'house.storyState']) {
     const base = `http://127.0.0.1:${++port}/t`;
     const answer = { rev: 'r1', houses: [] as object[] };
-    const fetched = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify(answer), { status: 200 }));
+    /** The houses' own results by key: their point, null none, 'down' no answer. */
+    const results = new Map<string, { lat: number; lon: number } | null | 'down'>();
+    const fetched = vi.spyOn(globalThis, 'fetch').mockImplementation(async input => {
+        const key = decodeURIComponent(/\/houses\/([^?]+)/.exec(String(input))?.[1] ?? '');
+        if (!key) return new Response(JSON.stringify(answer), { status: 200 });
+        const at = results.get(key);
+        if (at === 'down') throw new TypeError('no answer');
+        return new Response(JSON.stringify({ ...row(key, { id: idOf(key) }), numbers: [], ...(at ? { location: at } : {}) }), { status: 200 });
+    });
     const nothing = (): void => {};
     const ui = {
         ...houseStateMethods, on: true,
+        mapHouseResearch: mapHousesMethods.mapHouseResearch, readMapHouses: mapHousesMethods.readMapHouses,
+        mapHousePointRead: mapHousesMethods.mapHousePointRead, retryMapHouses: mapHousesMethods.retryMapHouses, mapPathOn: () => false,
         ruleBuilderFactsChanged: nothing, mediaListFactsChanged: nothing,
         houseResearchBridge() { return this.on ? { researchId: 'rs-1', base, features } : null; },
         moveOldHouseKeys: nothing, queueAutoPortraits: nothing, refreshHousesWindow: nothing, refreshHousePage: nothing,
@@ -86,12 +99,13 @@ function research(features = ['house', 'house.storyState']) {
         refreshPlaceMenuHouses: nothing, materialSortProposalRefresh: nothing, isResearchOverviewOpen: () => true, renderResearchOverview: nothing,
         tableListMarksChanged: vi.fn(), isPersonListsOpen: () => true, queuePersonListsRender: vi.fn(), alertMarksChanged: vi.fn(), showToast: vi.fn(),
     };
-    setHouseFactsSource(data => ui.houseFactsNow.call(ui as never, data));
+    setHouseFactsSource(data => ui.houseFactsNow.call(ui as never, data), (data, points) => ui.houseFactsWanted.call(ui as never, data, points));
     const read = async (rev: string, ...rows: object[]): Promise<void> => {
         Object.assign(answer, { rev, houses: rows });
         await ui.loadHouseStates.call(ui as never, rev);
     };
-    return { ui, fetched, read };
+    const asked = (): string[] => fetched.mock.calls.map(c => decodeURIComponent(/\/houses\/([^?]+)/.exec(String(c[0]))?.[1] ?? '')).filter(Boolean);
+    return { ui, fetched, read, results, asked };
 }
 
 beforeEach(async () => {
@@ -126,7 +140,7 @@ describe('what the research knows of the houses', () => {
         await r.read('r1', row(H16, { state: 'done', story: { status: 'final' } } as never), row(M8, { story: { status: null, task: 'queued' } } as never));
         const facts = houseFactsOf(DataManager.getData())!;
         expect([...facts.story!]).toEqual([H16]);
-        expect([...facts.research]).toEqual([H16]);
+        expect([...facts.research!]).toEqual([H16]);
         expect(live('pl-pribeh')).toEqual([H16]);
         expect(r.fetched).toHaveBeenCalledTimes(1);
     });
@@ -156,7 +170,7 @@ describe('what the research knows of the houses', () => {
         const r = research(['house']);
         await r.read('r1', row(H16, { state: 'done' }));
         const facts = houseFactsOf(DataManager.getData())!;
-        expect([facts.story, [...facts.research]]).toEqual([null, [H16]]);
+        expect([facts.story, [...facts.research!]]).toEqual([null, [H16]]);
         expect(live('pl-pribeh')).toEqual([M8]);
     });
 
@@ -173,6 +187,121 @@ describe('what the research knows of the houses', () => {
         expect(r.ui.queuePersonListsRender).toHaveBeenCalledTimes(drawn + 1);
         expect(r.ui.tableListMarksChanged).toHaveBeenCalled();
         expect(rowsOf('pl-pribeh')).toEqual([M8]);
+    });
+});
+
+describe('the point of a house from the research (as the map draws it)', () => {
+    const PLACES = { belokamen: { name: 'Bělokamen', lat: 50, lon: 14 }, mlynkovice: { name: 'Mlýnkovice', lat: 50.5, lon: 14 }, zalesi: { name: 'Zálesí', lat: 50.2, lon: 14 } };
+    const NEAR = { placeKey: 'zalesi', placeName: 'Zálesí', km: 10 };
+    const located = (key: string, at = true, more: object = {}): object => {
+        const r = row(key, { id: idOf(key), ...more }) as { summary: object };
+        return { ...r, summary: { ...r.summary, located: at } };
+    };
+    /** The open tree with an automatic list of this condition and the content stored with it. */
+    const withList = async (c: RuleCond, stored: string[] = [M8], linked = true, own?: object): Promise<void> => {
+        const d = tree();
+        d.places = structuredClone(PLACES) as never;
+        if (own) d.houses = own as never;
+        d.personLists = [houses('pl-bod', { sort: 'place', custom: auto(all(c)), alert, houses: stored.map(house => ({ house, name: house })) })];
+        const meta = TreeManager.getTreeMetadata(T)!;
+        if (linked) (meta as { research?: object }).research = { id: 'rs-1' }; else delete (meta as { research?: object }).research;
+        (DataManager as unknown as { data: StromData }).data = d;
+    };
+    const has = (have: boolean): RuleCond => cond('hHas', { what: 'location', have });
+
+    it('"has a location" and "has none" go by the research\'s list, and no house is asked about', async () => {
+        for (const [have, want] of [[true, [H16]], [false, [M8]]] as const) {
+            await withList(has(have), []);
+            const r = research();
+            await r.read('r1', located(H16), located(M8, false));
+            expect(live('pl-bod'), String(have)).toEqual(want);
+            expect(r.asked()).toEqual([]);
+        }
+    });
+
+    it('a research that does not say which it placed is asked house by house', async () => {
+        await withList(has(true), [M8]);
+        const r = research();
+        r.results.set(H16, { lat: 50.01, lon: 14 });
+        await r.read('r1', row(H16, { id: idOf(H16) } as never), row(M8, { id: idOf(M8) } as never));
+        expect(live('pl-bod')).toEqual([M8]);
+        await vi.waitFor(() => expect(live('pl-bod')).toEqual([H16]));
+        expect(r.asked().sort()).toEqual([H16, M8]);
+    });
+
+    it('"surroundings" measure from the research\'s point; until it is read the last content stays, then the open list follows', async () => {
+        await withList(cond('hNear', NEAR), [M8]);
+        const r = research();
+        r.results.set(H16, { lat: 50.19, lon: 14 });
+        await r.read('r1', located(H16), located(M8, false));
+        expect(rowsOf('pl-bod')).toEqual([M8]);
+        await vi.waitFor(() => expect(houseFactsOf(DataManager.getData())!.points).toBeTruthy());
+        await vi.waitFor(() => expect(rowsOf('pl-bod')).toEqual([H16]));
+        expect(r.asked()).toEqual([H16]);
+        expect(r.ui.queuePersonListsRender).toHaveBeenCalled();
+    });
+
+    it('a person\'s point goes before the research\'s and is not asked for; a house without any goes by its town', async () => {
+        await withList(cond('hNear', NEAR), []);
+        DataManager.getData().houses = { [H16]: { merged: ['belokamen|9'], location: { lat: 50, lng: 14, how: 'manual' } } } as never;
+        DataManager.getData().places!['mlynkovice' as never] = { name: 'Mlýnkovice', lat: 50.21, lon: 14 } as never;
+        const r = research();
+        r.results.set(H16, { lat: 50.19, lon: 14 });
+        await r.read('r1', located(H16), located(M8, false));
+        expect(live('pl-bod')).toEqual([M8]);
+        expect(r.asked()).toEqual([]);
+    });
+
+    it('an answer that did not come keeps the last content and is not asked for in a loop; the next list asks again', async () => {
+        await withList(cond('hNear', NEAR), [M8]);
+        const r = research();
+        r.results.set(H16, 'down');
+        await r.read('r1', located(H16), located(M8, false));
+        expect(live('pl-bod')).toEqual([M8]);
+        await new Promise(resolve => setTimeout(resolve, 30));
+        for (let i = 0; i < 3; i++) expect(live('pl-bod')).toEqual([M8]);
+        expect(r.asked()).toEqual([H16]);
+        r.results.set(H16, { lat: 50.19, lon: 14 });
+        await r.read('r2', located(H16), located(M8, false));
+        await vi.waitFor(() => expect(live('pl-bod')).toEqual([H16]));
+        expect(r.asked()).toEqual([H16, H16]);
+    });
+
+    it('with the research off the last content stays; a tree without a research goes by its own points and towns', async () => {
+        for (const c of [has(true), cond('hNear', NEAR)]) {
+            await withList(c, [M8]);
+            const r = research();
+            r.ui.on = false;
+            Object.assign(r.ui, { researchBridgeUp: () => false, researchStatusOf: () => null });
+            expect(live('pl-bod')).toEqual([M8]);
+            await withList(c, [M8], false);
+            expect(live('pl-bod')).toEqual([]);
+            await withList(c, [M8], false, { [H16]: { merged: ['belokamen|9'], location: { lat: 50.2, lng: 14, how: 'manual' } } });
+            expect(live('pl-bod')).toEqual([H16]);
+        }
+    });
+
+    it('a name the research knows is a name of the house', async () => {
+        await withList(cond('hHas', { what: 'name', have: true }), []);
+        const r = research();
+        await r.read('r1', row(H16, { name: 'U Prouzalů' } as never), row(M8));
+        expect(live('pl-bod')).toEqual([H16]);
+    });
+
+    it('a picture the research keeps is a picture of the house, as in the table', async () => {
+        await withList(cond('hHas', { what: 'portrait', have: true }), []);
+        const r = research(['house', 'house.lookImage']);
+        const plain = row(H16) as { summary: object };
+        await r.read('r1', { ...plain, summary: { ...plain.summary, lookImage: true } }, row(M8));
+        expect(live('pl-bod')).toEqual([H16]);
+    });
+
+    it('the next save stores what the research made of it', async () => {
+        await withList(has(true), [M8]);
+        const r = research();
+        await r.read('r1', located(H16), located(M8, false));
+        DataManager.updatePerson('hostivit' as PersonId, { firstName: 'Hostislav' } as never);
+        await vi.waitFor(() => expect(DataManager.getItemList('pl-bod')!.houses!.map(h => h.house)).toEqual([H16]));
     });
 });
 

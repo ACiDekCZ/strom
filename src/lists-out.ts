@@ -95,7 +95,7 @@ export function withListsPinned(data: StromData): StromData {
     lists.forEach((l, i) => {
         if (!leading.has(l.id)) return;
         const { custom, customUnknown: _unknown, rule: _rule, origin, ...rest } = l;
-        const personIds = custom?.auto ? listPersonIds(index!, l).slice() : l.personIds ?? [];
+        const personIds = custom?.auto ? listPersonIds(index!, l, { out: true }).slice() : l.personIds ?? [];
         const name = listNameOut(l, lists);
         out[i] = {
             ...rest, dynamic: false, personIds,

@@ -179,6 +179,10 @@ export function houseHasChoices(research: boolean, keep?: HouseHas): HouseHas[] 
         .filter(w => (w !== 'story' && w !== 'research') || research || w === keep);
 }
 
+/** What only the research knows may not have been read yet: no count then, and the reason. */
+const unknownHint = (cond: RuleCond, ctx: RuleEditorCtx): string =>
+    itemRuleKnown(ctx.index, { t: 'group', op: 'all', items: [cond] }) ? '' : strings.lists.rules.unknownHint;
+
 registerRuleCondEditor('hHas', {
     group: 'b', order: 0,
     available: hasHouses,
@@ -201,8 +205,7 @@ registerRuleCondEditor('hHas', {
             if (id !== cond.p.what) ctx.update({ ...cond, p: { ...cond.p, what: id as HouseHas } });
         });
     },
-    // What only the research knows may not have been read yet: no count then, and the reason.
-    hint: (cond, ctx) => itemRuleKnown(ctx.index, { t: 'group', op: 'all', items: [cond] } as RuleGroup) ? '' : strings.lists.rules.unknownHint,
+    hint: unknownHint,
     firstControl: 'have-1',
 }, 'houses');
 
@@ -263,7 +266,8 @@ registerRuleCondEditor('hNear', {
     change: (cond, el) => nearFieldChange(cond.p, el),
     input: (cond, el) => el.dataset.pc === 'kmn' ? nearFieldChange(cond.p, el) : null,
     click: (cond, el, ctx) => nearFieldClick(cond.p, el, ctx, () => houseTownRows(ctx.index, cond.p.placeKey), p => ctx.update({ ...cond, p })),
-    hintHtml: (cond, ctx) => nearNoCenterHtml(cond.p, ctx),
+    hintHtml: (cond, ctx) => nearNoCenterHtml(cond.p, ctx) || escHtml(unknownHint(cond, ctx)),
+    liveHint: true,
     firstControl: 'place',
     openOnAdd: true,
 }, 'houses');

@@ -227,6 +227,21 @@ describe('counts and words', () => {
         expect(drawn(root).html).not.toContain(strings.lists.rules.unknownHint);
     });
 
+    it('a location only the research knows is counted once it is read, in the open dialog', () => {
+        const root = all(cond('hHas', { what: 'location', have: true }));
+        const at = { story: null, research: null };
+        setHouseFactsSource(() => ({ ...at, key: 'k0', located: null, points: null }));
+        const { html, st } = drawn(root);
+        expect(html).toContain(strings.lists.rules.unknownHint);
+        expect(ruleBuilderKnown(st)).toBe(false);
+        setHouseFactsSource(() => ({ ...at, key: 'k1', located: new Set([H16]), points: null }));
+        expect(ruleBuilderCountsNow(st)).toMatchObject({ total: 1 });
+        // A tree without a research: its own points, nothing is waited for.
+        setHouseFactsSource(null);
+        expect(ruleBuilderKnown(drawn(root).st)).toBe(true);
+        expect(drawn(root).html).not.toContain(strings.lists.rules.unknownHint);
+    });
+
     it('the rule of people is counted in people as ever', () => {
         const { ui } = fakePage();
         ui.ruleBuilderAttach(newRuleBuilder(all(cond('livedInHouse', { house: H16, houseName: '' })), null), { changed() {} });

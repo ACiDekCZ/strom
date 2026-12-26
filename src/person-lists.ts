@@ -43,6 +43,8 @@ export interface ListEnv {
     now?: number;
     /** The Table's model when the caller has one (a tableFilter rule then filters exactly what the Table shows). */
     tableModel?: TableModel;
+    /** Worked out for an output: a house's location hidden by hand counts only as far as the tree itself has it (spec 145 T10). */
+    out?: true;
 }
 
 /** The kind a list shows (icon, badge): a fixed checklist is a work list. */
@@ -358,7 +360,7 @@ function signature(data: StromData, list: PersonList, env: ListEnv): string {
     const facts = dep?.table ? houseFactsOf(data)?.key ?? '' : '';
     const linked = list.custom && auto ? linkedListsKey(data, list.custom.root) : '';
     const lang = list.sort === 'name' ? env.lang ?? getCurrentLanguage() : '';
-    return JSON.stringify([list.id, list.updated, list.sort, auto, list.rule ?? null, list.custom ?? null, list.personIds ?? null, day, table, lang, facts, linked]);
+    return JSON.stringify([list.id, env.out ?? false, list.updated, list.sort, auto, list.rule ?? null, list.custom ?? null, list.personIds ?? null, day, table, lang, facts, linked]);
 }
 
 /**

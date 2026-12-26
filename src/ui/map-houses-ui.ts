@@ -17,7 +17,7 @@ import { strings } from '../strings.js';
 import { TreeRenderer } from '../renderer.js';
 import { collectHouses, houseTitle, type TreeHouse } from '../houses.js';
 import { houseGroupIds } from '../houses-view.js';
-import { fetchHouse, houseCache, type HouseResearch } from '../house-bridge.js';
+import { fetchHouse, houseCache, type HouseListRow, type HouseReadResult, type HouseResearch } from '../house-bridge.js';
 import { pointInViewport, project, unproject } from '../map.js';
 import { HOUSE_MAP_MAX_ZOOM, houseElsewhereHtml } from '../house-map.js';
 import {
@@ -73,7 +73,25 @@ let readCount = 0;
 export function mapHouseReadCount(): number {
     return readCount;
 }
+/** Bumped whenever what is known of the results changes: one came, one failed, a failed one may be asked for again. */
+let readRound = 0;
+export function mapHouseReadRound(): number {
+    return readRound;
+}
+/** The results that did not come because the bridge did not answer or refused: asked for again once it answers (retryMapHouses). */
+const unanswered = new Set<string>();
 let redrawQueued = false;
+
+/** A row of the research as its result is asked for: another state, day or point asks again. */
+const readMark = (row: HouseListRow): string => [row.state, row.at ?? '', row.summary.located ?? '', row.summary.locationOk ?? ''].join('|');
+
+/** A result asked for ended, one way or the other. */
+function readEnded(id: string, r: HouseReadResult): void {
+    inFlight.delete(id);
+    if (r.ok) readCount++;
+    else if (r.code === 'network' || r.code === 'timeout' || r.code === 'refused') unanswered.add(id);
+    readRound++;
+}
 
 /** The points of the houses now (every house with a point), kept until the tree, the list or a result changes. */
 let pointsNow: { sig: string; points: MapHousePoint[] } | null = null;
@@ -124,7 +142,7 @@ export const mapHousesMethods = uiModule({
         if (!row) return null;
         const got = houseCache(b.base).get(row.key) ?? null;
         // A house the research has a record of: its result once, again when its row changes.
-        const mark = `${row.state}|${row.at ?? ''}`;
+        const mark = readMark(row);
         const id = `${b.base}\u0000${row.key}`;
         if (row.id && asked.get(id) !== mark) {
             asked.set(id, mark);
@@ -143,9 +161,9 @@ export const mapHousesMethods = uiModule({
             inFlight.add(id);
             void fetchHouse(next.base, next.key).then(r => {
                 reading--;
-                inFlight.delete(id);
-                if (r.ok) readCount++;
+                readEnded(id, r);
                 this.readMapHouses();
+                if (!reading) this.housePointsRead();
                 // The path by houses also counts the results still coming (the legend's "loading · k of n").
                 if ((r.ok && r.house.location) || this.mapPathOn()) this.refreshMapHouses();
             });
@@ -157,6 +175,28 @@ export const mapHousesMethods = uiModule({
         const b = this.houseResearchBridge();
         const row = b ? this.houseResearchRow(house) : null;
         return b && row ? houseCache(b.base).get(row.key) ?? null : null;
+    },
+
+    /** The research's point of a house as far as it was read: null none, undefined not known yet. */
+    mapHousePointRead(house: TreeHouse): { lat: number; lon: number } | null | undefined {
+        const b = this.houseResearchBridge();
+        const row = b ? this.houseResearchRow(house) : null;
+        if (!b || !row || row.summary.located === false) return null;
+        const at = mapHouseLocation(house, undefined, houseCache(b.base).get(row.key));
+        if (at) return { lat: at.lat, lon: at.lon };
+        if (!row.id) return null;
+        const id = `${b.base}\u0000${row.key}`;
+        const read = asked.get(id) === readMark(row) && !inFlight.has(id) && !unanswered.has(id) && !queue.some(q => q.base === b.base && q.key === row.key);
+        return read ? null : undefined;
+    },
+
+    /** The bridge answers: the results it did not give are asked for again when next needed; whether there were any. */
+    retryMapHouses(): boolean {
+        if (!unanswered.size) return false;
+        for (const id of unanswered) asked.delete(id);
+        unanswered.clear();
+        readRound++;
+        return true;
     },
 
     /**
@@ -509,13 +549,16 @@ export const mapHousesMethods = uiModule({
             .filter(x => !!x.row?.id && x.row.summary.located !== false && !cache.get(x.row.key) && !mapHouseLocation(x.h, user, null))
             .map(x => x.row!);
         if (!todo.length) return { rest: null };
-        for (const row of todo) asked.set(`${b.base}\u0000${row.key}`, `${row.state}|${row.at ?? ''}`);
+        for (const row of todo) {
+            asked.set(`${b.base}\u0000${row.key}`, readMark(row));
+            inFlight.add(`${b.base}\u0000${row.key}`);
+        }
         const work = (async () => {
             const next = async (): Promise<void> => {
                 const row = todo.shift();
                 if (!row) return;
                 const r = await fetchHouse(b.base, row.key);
-                if (r.ok) readCount++;
+                readEnded(`${b.base}\u0000${row.key}`, r);
                 if (r.ok && r.house.location) {
                     this.refreshMapHouses();
                     this.refitMapTownView(townKey);
@@ -525,7 +568,7 @@ export const mapHousesMethods = uiModule({
             await Promise.all(Array.from({ length: READ_AT_ONCE }, next));
         })();
         let done = false;
-        void work.then(() => { done = true; });
+        void work.then(() => { done = true; this.housePointsRead(); });
         await Promise.race([work, new Promise<void>(resolve => setTimeout(resolve, TOWN_READ_WAIT_MS))]);
         return { rest: done ? null : work };
     },
