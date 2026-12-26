@@ -14,6 +14,8 @@ import { lineageIndexOf } from '../person-lists.js';
 import { setLanguage } from '../strings.js';
 import type { Attachment, CustomRule, HouseId, PersonId, PersonList, RuleCond, RuleGroup, RuleNode, StromData } from '../types.js';
 import { village } from './helpers/house-village-fixture.js';
+import { budgetReport, measureAgainstBudget } from './helpers/perf-budget.js';
+import { syntheticTree } from './helpers/synthetic-tree.js';
 
 const AT = '2026-06-01T10:00:00.000Z';
 const NOW = new Date('2026-06-15T12:00:00Z');
@@ -278,4 +280,38 @@ describe('the stored content', () => {
         expect(r.list.media!.map(i => i.file ?? i.att)).toEqual(['I1', 'I2', 'a1']);
         expect(r.list.media![0].note).toBe('n');
     });
+});
+
+describe('time on a large made-up tree', () => {
+    const BUDGET = 60;
+    it(`the files told again and four automatic lists of materials within ${BUDGET} ms after a change`, () => {
+        // 5 000 people, 3 000 files of the research, each at one of them.
+        const { data } = syntheticTree({ persons: 5000 });
+        const people = Object.values(data.persons);
+        people.forEach((p, i) => { p.refn = `P${i + 1}`; });
+        const material = {
+            files: Array.from({ length: 3000 }, (_, i) => ({
+                id: `I${i}`, name: `sken-${i}.jpg`, title: `Pohled ${i}`, sha: i.toString(16).padStart(64, '0'), persons: [`P${1 + (i * 7) % people.length}`],
+                kind: i % 3 ? 'photo' : 'document', date: String(1780 + (i % 170)), at: '2026-06-14T10:00:00Z',
+            })),
+            batches: [], people: {}, fetchedAt: 1,
+        } as unknown as MaterialList;
+        const rod = [...lineageIndexOf(data).rods.keys()][0]!;
+        const lists = [
+            list('lide', '', { kind: undefined, custom: auto(all(cond('born', { from: 1750, to: 1850 }))) }),
+            list('fotky', 'media', { custom: auto(all(cond('mKind', { kinds: ['photo'] }))) }),
+            list('rod', 'media', { custom: auto(all(cond('mPeople', { by: 'rod', rodIds: [rod], rodName: '' }))) }),
+            list('ze-seznamu', 'media', { custom: auto(all(cond('mPeople', { by: 'list', listId: 'lide', listName: '' }), cond('mYears', { from: 1800, to: 1900 }))) }),
+            list('text', 'media', { custom: auto(all(cond('mText', { query: '7' }))) }),
+        ];
+        const d = { ...data, personLists: lists };
+        source(material, []);
+        for (const l of lists.slice(1)) expect(liveItemList(lineageIndexOf(d), l as ItemList).media!.length, l.id).toBeGreaterThan(0);
+        let ix = lineageIndexOf(d);
+        const run = (): void => { source(material, []); for (const l of lists) withItemSnapshot(ix, l); };
+        // The index is made after each change with no list at all too, so its time is not the lists'.
+        const m = measureAgainstBudget(() => { run(); ix = { ...ix, data: { ...d } }; }, { budgetMs: BUDGET, calibrationRounds: 4, referenceMs: 22, minPairs: 2, maxPairs: 5, maxWallMs: 60_000 });
+        console.log(budgetReport('four automatic lists of materials, 3 000 files', m, BUDGET));
+        if (m.judged) expect(m.ms).toBeLessThan(BUDGET);
+    }, 180_000);
 });
