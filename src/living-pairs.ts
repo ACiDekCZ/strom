@@ -16,7 +16,9 @@
  *   these texts;
  * - the surname stays with those who stay: "Jiří a Kateřina Lhotákovi" of a
  *   dead Jiří and a living Kateřina is "Jiří Lhoták a K. L.", of a living
- *   Jiří and a dead Kateřina "J. L. a Kateřina Lhotákovi".
+ *   Jiří and a dead Kateřina "J. L. a Kateřina Lhotákovi";
+ * - a place joined with a given name is no list: "Hrubá Skála a Alžběta" is
+ *   not Alžběta Hrubá, "Jiří a Český Brod" not Jiří Brod (`isPlace`).
  */
 
 import { foldWord, nameForms, type NameToken } from './name-words.js';
@@ -59,10 +61,14 @@ const JOINS = new Set(['a', 'i', 'und', 'and', 'et', 'oraz', 'e', 'ed', 'y', 'og
 const PEOPLE_MAX = 12;
 /** At most so many words of one person in the list. */
 const WORDS_MAX = 4;
-/** What stands beside a name in brackets: a year, a number. */
-const BRACKET = /^\s*[([][^()[\]\n]{1,40}[)\]]/u;
+/** What stands beside a name in brackets: a year, a number; of at most so many characters. */
+const BRACKET_MAX = 40;
+const BRACKET = new RegExp(`^\\s*[([][^()[\\]\\n]{1,${BRACKET_MAX}}[)\\]]`, 'u');
 const SPACE = /^(?:[^\S\n]+|[^\S\n]*\n[^\S\n]*)$/u;
 const PLURAL = /(?:ovi|ovy|ovych|ovym|ovymi|owie|ow|owom|owych|owym|owymi|ich|ych|imi|ymi|um|om|scy|ccy|dzcy|sti|cti)$/;
+
+/** An adjective as a place name has it (Hrubá, Český, Dolní), and in the cases no given name ends as; one in -ová or -ové is none. */
+const ADJECTIVE = /(?:(?<!ov)[áé]|[ýí]|ého|ému|ém|ým)$/iu;
 
 /** The forms a family's surname takes beside those of one person: more of the plural (Lhotákům, Kowalscy, Horští). */
 export function familyForms(word: string): Set<string> {
@@ -128,21 +134,48 @@ interface Next {
     bracket?: number;
 }
 
+/** The longest of `JOINS` and the letters they begin with: most words of a text are told by these. */
+const JOIN_MAX = Math.max(...[...JOINS].map(w => w.length));
+const JOIN_FIRST = new Set([...JOINS, 'u'].flatMap(w => [w, w.toLocaleUpperCase(), w.normalize('NFD')]).map(w => w.charCodeAt(0)));
+
+/** Whether the word `k` joins two people. */
+function joins(tokens: readonly NameToken[], k: number, text: string): boolean {
+    const t = tokens[k]!;
+    if (t.raw.length > JOIN_MAX + 1 || !JOIN_FIRST.has(t.raw.charCodeAt(0)) || !(t.raw === 'u' || JOINS.has(t.raw) || JOINS.has(t.raw.normalize('NFC').toLocaleLowerCase()))) return false;
+    const after = k + 1 < tokens.length ? text.slice(t.end, tokens[k + 1]!.start) : '';
+    // "Prokop se Zuzanou", not the reflexive "se" ("s Prokopem se nikdo nesešel")
+    if (t.key === 'se' && !(k + 1 < tokens.length && /(?:em|ou|[iy]m)$/.test(tokens[k + 1]!.key))) return false;
+    // the German "u." for "und" — "u" alone is Czech for "at"
+    return (t.raw === 'u' ? /^\.\s+$/u : /^\s+$/u).test(after);
+}
+
+/**
+ * The words a list may begin at: nothing but words with a capital, or in brackets, between them and what joins two
+ * people. Few words of a text are, and `pairFinder` need not be asked about the others.
+ */
+export function listStarts(tokens: readonly NameToken[], text: string): Uint8Array {
+    const starts = new Uint8Array(tokens.length);
+    const signs = /[&+/]/.test(text);
+    const brackets = /[([]/.test(text);
+    for (let k = 1; k < tokens.length; k++) {
+        // What joins two people stands before a name.
+        if (!((tokens[k + 1]?.cap && joins(tokens, k, text)) || (signs && tokens[k]!.cap && /[&+/]/.test(text.slice(tokens[k - 1]!.end, tokens[k]!.start))))) continue;
+        for (let j = k - 1; j >= 0 && !starts[j]; j--) {
+            if (tokens[j]!.cap) starts[j] = 1;
+            else if (!brackets || !/[([]/.test(text.slice(Math.max(0, tokens[j]!.start - BRACKET_MAX - 1), tokens[j]!.start))) break;
+        }
+    }
+    return starts;
+}
+
 /**
  * Finds the lists of people under one surname that begin at a word. `tableOf`: the forms of a given name in another
- * language of the registers ("Georgius" of Jiří), a weaker match which says nothing of the list's case.
+ * language of the registers ("Georgius" of Jiří), a weaker match which says nothing of the list's case. `isName`: whether a
+ * word is anybody's given name, in the tree or in the lists of given names.
  */
-export function pairFinder(hidden: NamesBy, kept: NamesBy, isGiven: (key: string) => boolean, formsOf: FormsOf, tableOf: FormsOf): (tokens: readonly NameToken[], i: number, text: string) => PairFound | null {
+export function pairFinder(hidden: NamesBy, kept: NamesBy, isGiven: (key: string) => boolean, isName: (key: string) => boolean, formsOf: FormsOf, tableOf: FormsOf): (tokens: readonly NameToken[], i: number, text: string) => PairFound | null {
     const cache = new Map<string, Set<string>>();
     const family = (w: string) => cache.get(w) ?? cache.set(w, familyForms(w)).get(w)!;
-
-    const joins = (tokens: readonly NameToken[], k: number, text: string): boolean => {
-        const after = k + 1 < tokens.length ? text.slice(tokens[k]!.end, tokens[k + 1]!.start) : '';
-        // "Prokop se Zuzanou", not the reflexive "se" ("s Prokopem se nikdo nesešel")
-        if (tokens[k]!.key === 'se' && !(k + 1 < tokens.length && /(?:em|ou|[iy]m)$/.test(tokens[k + 1]!.key))) return false;
-        // the German "u." for "und" — "u" alone is Czech for "at"
-        return tokens[k]!.raw === 'u' ? /^\.\s+$/u.test(after) : /^\s+$/u.test(after) && JOINS.has(tokens[k]!.raw.normalize('NFC').toLocaleLowerCase());
-    };
 
     const next = (tokens: readonly NameToken[], k: number, text: string): Next => {
         const none: Next = { how: 'end', at: -1 };
@@ -184,6 +217,14 @@ export function pairFinder(hidden: NamesBy, kept: NamesBy, isGiven: (key: string
         for (let k = from; k <= to; k++) if (!isGiven(tokens[k]!.key)) return false;
         return true;
     };
+
+    /**
+     * Whether an adjective and the word after it, one of them the surname in the singular, are a place ("Hrubá Skála",
+     * "Český Brod"): the other word is nobody's given name, neither in the tree nor in the lists of given names,
+     * and no initial or number of a person.
+     */
+    const isPlace = (adjective: string, other: NameToken): boolean =>
+        ADJECTIVE.test(adjective.normalize('NFC')) && other.key.length > 1 && !/\p{N}/u.test(other.key) && !isName(other.key);
 
     /** Whose of these names the words are: 2 as the person bears it, 1 in another form. */
     const best = (names: readonly BorneName[], tokens: readonly NameToken[], from: number, to: number): NameFit | undefined => {
@@ -284,6 +325,8 @@ export function pairFinder(hidden: NamesBy, kept: NamesBy, isGiven: (key: string
         const plural = isPlural(key, end.living);
         const people = membersOf(end.living, others, tokens, [...before, end], before.length, plural ? key : '');
         const one = people[people.length - 1]!;
+        const beside = tokens[end.surname - 1]!;
+        if (!plural && end.apart === undefined && isPlace(beside.raw, beside)) return null;
         if (!plural) singular(people, one, tokens, end.surname);
         const first = people[0]!;
         // the end of a name begun before ("Karel Novák, Jiří a Kateřina Lhotákovi" read from Novák)
@@ -334,6 +377,8 @@ export function pairFinder(hidden: NamesBy, kept: NamesBy, isGiven: (key: string
             at = r.next.at;
         }
         if (!anyOf(living, groups, tokens)) return null;
+        const beside = tokens[last + 1]!;
+        if (!plural && SPACE.test(gap) && living.every((n) => isPlace(n.surname[n.surname.length - 1]!, beside))) return null;
         const others = lazy(kept, tokens, i, text);
         const people = membersOf(living, others, tokens, groups, -1, plural ? key : '');
         if (!plural) singular(people, people[0]!, tokens, i);

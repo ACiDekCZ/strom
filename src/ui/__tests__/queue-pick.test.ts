@@ -170,6 +170,29 @@ describe('the bar: how many each action changes, and why', () => {
         expect(ui.queueBulkDoneText('park', { done, skipped: [], failed: [] }, 0)).toBe(strings.live.bulkDone.park(2));
     });
 
+    it('one task that was not saved is said in the singular', () => {
+        const said = (k: number): string[] => {
+            const L = strings.live;
+            return [L.bulkFailed(k), L.bulkPartial(8, k), L.bulkPartialGone(8, k), L.bulkRevertedPart(3, 10, k), L.bulkSkippedDoing(k)];
+        };
+        setLanguage('cs');
+        expect(said(1)).toEqual(['1 nešel', '8 hotovo, 1 se nezapsal – důvod je u řádku. Výběr drží jen jej.', '8 hotovo, 1 se nezapsal:', 'Vráceno 3 z 10 · 1 nešel', '1 přeskočeno: agent na něm pracuje']);
+        expect(said(2)).toEqual(['2 nešly', '8 hotovo, 2 se nezapsaly – důvod je u řádku. Výběr drží jen je.', '8 hotovo, 2 se nezapsaly:', 'Vráceno 3 z 10 · 2 nešly', '2 přeskočeno: agent na nich pracuje']);
+        expect(said(5).slice(0, 3)).toEqual(['5 nešlo', '8 hotovo, 5 se nezapsalo – důvod je u řádku. Výběr drží jen je.', '8 hotovo, 5 se nezapsalo:']);
+        setLanguage('en');
+        expect([said(1)[1], said(2)[1], said(1)[4], said(2)[4]]).toEqual([
+            '8 done, 1 not saved – the reason is in the row. Only that one stays selected.', '8 done, 2 not saved – the reason is in the row. Only those stay selected.',
+            '1 skipped: an agent is working on it', '2 skipped: an agent is working on them']);
+        setLanguage('de');
+        expect([said(1)[1], said(2)[1]]).toEqual([
+            '8 erledigt, 1 nicht gespeichert – der Grund steht in der Zeile. Nur diese bleibt ausgewählt.', '8 erledigt, 2 nicht gespeichert – der Grund steht in der Zeile. Nur diese bleiben ausgewählt.']);
+        setLanguage('pl');
+        expect([said(1)[1], said(5)[1], said(1)[4], said(5)[4]]).toEqual([
+            '8 gotowe, 1 niezapisane – powód jest w wierszu. Zaznaczone zostaje tylko ono.', '8 gotowe, 5 niezapisane – powód jest w wierszu. Zaznaczone zostają tylko one.',
+            'Pominięto 1: agent nad nim pracuje', 'Pominięto 5: agent nad nimi pracuje']);
+        setLanguage('en');
+    });
+
     it('says it in four languages, without addressing anyone', () => {
         for (const lang of ['en', 'cs', 'de', 'pl'] as const) {
             setLanguage(lang);

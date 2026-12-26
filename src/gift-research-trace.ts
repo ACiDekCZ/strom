@@ -12,9 +12,9 @@
  */
 
 import type { GedcomResearchTrace, GedcomTraceEdge, GedcomTracePerson } from './ged-exporter.js';
-import { formsCache, nameFinder, partnerSurnames, type NameFinder } from './living-names.js';
+import { formsOfName, nameFinder, partnerSurnames, type NameFinder } from './living-names.js';
 import type { PairFound } from './living-pairs.js';
-import { NAME_GAP, foldWord, nameForms, nameTokens, wordsAt, wordsOf, capitalized, type NameToken } from './name-words.js';
+import { NAME_GAP, foldWord, nameForms, nameTokens, wordSigns, wordsAt, wordsOf, capitalized, type NameToken, type WordSigns } from './name-words.js';
 import { shownName } from './person-name.js';
 import { getStringsForLang, type Language } from './strings.js';
 import type { Person, PersonId, ResearchConflict, ResearchConflictValue, ResearchEdgeHypo, ResearchHypothesis, ResearchVariantLink, StromData } from './types.js';
@@ -96,7 +96,7 @@ function allNameWords(p: Person): string[] {
 interface NameMatcher {
     /** The person (their id); null for a name the file carries as it is. */
     who: PersonId | null;
-    words: Set<string>[];
+    words: ReadonlySet<string>[];
     /** The name as the file writes it; null: keep the text (a person of the file). */
     to: string | null;
 }
@@ -160,9 +160,18 @@ export function livingNames(data: StromData, source: StromData, omittedLabel: st
     const { refs, hidden } = hiddenPeople(data, source, omittedLabel, outside);
     if (hidden.length === 0 && refs.size === 0) return SAME;
     let rules: NameRules | null = null;
+    let signs: WordSigns | null = null;
     return text => {
-        rules ??= strictRules(nameIndex(data, source, hidden, outside));
-        return scrubNames(text, rules, refs);
+        if (!rules || !signs) {
+            const index = nameIndex(data, source, hidden, outside);
+            const { finder, singleOf, signs: words } = index;
+            rules = strictRules(index);
+            const all = finder.signs;
+            signs = wordSigns(function* (): Iterable<string> { yield* all(); yield* singleOf.keys(); yield* words; for (const n of refs.keys()) yield foldWord(n); },
+                key => all().has(key) || singleOf.has(key) || words.has(key), raw => refs.has(raw));
+        }
+        // Without a word of a protected name nothing of the text can change (most of the research's texts).
+        return signs.in(text) ? scrubNames(text, rules, refs) : text;
     };
 }
 
@@ -325,24 +334,30 @@ interface NameIndex {
     /** A name word alone: whose (null: more people's). */
     singleOf: Map<string, PersonId | null>;
     /** The folded forms of a name word (cached). */
-    formsOf: (word: string) => Set<string>;
+    formsOf: (word: string) => ReadonlySet<string>;
     /** Lists of people, small letters and guessed names. */
     finder: NameFinder;
+    /** The words (folded) of which a protected whole name has one: with `singleOf` and `finder.signs()` all a text can change by. */
+    signs: Set<string>;
 }
 
 /** The matchers of `livingNames` (built at its first text: most outputs have no research text at all). */
 function nameIndex(data: StromData, source: StromData, hidden: readonly { src: Person; to: string }[], outside?: CutOutside): NameIndex {
     const keptOutside = outside?.deceased ?? [];
-    const formsOf = formsCache();
+    const formsOf = formsOfName;
     const keptPeople: Person[] = [];
     const matchers: NameMatcher[] = [];
-    const singles: { who: PersonId; forms: Set<string> }[] = [];
+    const singles: { who: PersonId; forms: ReadonlySet<string> }[] = [];
     const fileWords = new Set<string>();
     const hiddenWords: { who: PersonId; word: string }[] = [];
     // The other forms of a protected person's name (a nickname, the name after the farm, a Latin form) name
     // them as the whole name does: replaced with it, unless a one-word form is a word someone of the file carries.
     const variantsOf: { who: PersonId; order: string[]; to: string }[] = [];
+    // A whole name is known by its surname: the given names alone would be in most texts.
+    const signs = new Set<string>();
+    const surnames = new Set<ReadonlySet<string>>();
     for (const { src, to } of hidden) {
+        for (const w of wordsOf(src.lastName, src.marriedSurname)) { surnames.add(formsOf(w)); for (const f of formsOf(w)) signs.add(f); }
         for (const order of wholeNameOrders(src)) if (order.length > 1) matchers.push({ who: src.id, words: order.map(formsOf), to });
         for (const order of variantOrders(src)) variantsOf.push({ who: src.id, order, to });
         for (const w of allNameWords(src)) hiddenWords.push({ who: src.id, word: w });
@@ -381,6 +396,7 @@ function nameIndex(data: StromData, source: StromData, hidden: readonly { src: P
     matchers.sort((a, b) => b.words.length - a.words.length || (a.to === null ? 1 : 0) - (b.to === null ? 1 : 0));
     const byFirst = new Map<string, NameMatcher[]>();
     for (const m of matchers) {
+        if (m.to !== null && !m.words.some(w => surnames.has(w))) for (const f of m.words[0]) signs.add(f);
         for (const f of m.words[0]) {
             const list = byFirst.get(f);
             if (list) list.push(m); else byFirst.set(f, [m]);
@@ -396,7 +412,7 @@ function nameIndex(data: StromData, source: StromData, hidden: readonly { src: P
         }
     }
     const partnersOf = partnerSurnames(source, ...(outside?.tree ? [outside.tree] : []));
-    return { byFirst, singleOf, formsOf, finder: nameFinder(hidden, () => keptPeople, partnersOf, formsOf) };
+    return { byFirst, singleOf, formsOf, signs, finder: nameFinder(hidden, () => keptPeople, partnersOf, formsOf) };
 }
 
 /** A name found in a text: its last word, where it ends, whose it is and what the file writes (null: it stays). */
@@ -404,12 +420,12 @@ export interface NameHit { last: number; end: number; who: PersonId | null; to: 
 
 /** How `scrubNames` finds the names of a text: the strict way of `livingNames`, or the mild one of the tree's own texts (living-texts.ts). */
 export interface NameRules {
-    formsOf: (word: string) => Set<string>;
+    formsOf: (word: string) => ReadonlySet<string>;
     /** The name starting at the word `i` (it starts with a capital). */
     find: (tokens: readonly NameToken[], i: number, text: string) => NameHit | null;
     /** Finds also the lists of people under one surname and the names in small letters. */
-    finder?: Pick<NameFinder, 'maybeList' | 'pairs' | 'small'>;
-    /** `find` and `finder.small` find a name only where one of its `reach` words is a `sign`: elsewhere they are not asked. */
+    finder?: Pick<NameFinder, 'maybeList' | 'listStarts' | 'pairs' | 'small'>;
+    /** `find` and `finder.small` find a name only where one of its `reach` words is a `sign`, as each of `refs` is: elsewhere they are not asked. */
     near?: { sign: (raw: string) => boolean; reach: () => number };
     /** A name word alone, written as "…": whose (null: more people's). None: words alone stay. */
     singleOf?: ReadonlyMap<string, PersonId | null>;
@@ -455,11 +471,12 @@ export function scrubNames(text: string, rules: NameRules, refs: ReadonlyMap<str
     // The last word that may be the surname of a list: a list begins at it at the latest.
     let lastList = finder ? tokens.length - 1 : -1;
     while (lastList >= 0 && !((!signs || signs[lastList]) && tokens[lastList].cap && finder!.maybeList(tokens[lastList].key))) lastList--;
+    const starts = lastList >= 0 ? finder!.listStarts(tokens, text) : null;
     const reach = near?.reach() ?? 0;
     let sign = -1;
     for (let i = 0; i < tokens.length; i++) {
         const t = tokens[i];
-        if (i <= lastList && t.cap && !(list && i <= list.last)) list = finder!.pairs(tokens, i, text) ?? list;
+        if (starts?.[i] && i <= lastList && t.cap && !(list && i <= list.last)) list = finder!.pairs(tokens, i, text) ?? list;
         const piece = list?.pieces.get(i);
         // Someone of the list who stays gets the surname, unless either word goes when alone (`singleOf`).
         const alone = piece?.adds !== undefined && !!singleOf && (singleOf.has(t.key) || singleOf.has(foldWord(piece.adds)));
@@ -468,7 +485,8 @@ export function scrubNames(text: string, rules: NameRules, refs: ReadonlyMap<str
             i = piece.last;
             continue;
         }
-        const ref = refs.get(t.raw);
+        // A number is a sign too.
+        const ref = !signs || signs[i] ? refs.get(t.raw) : undefined;
         if (ref) {
             // "H. L. (P0103)": the number right after the same person's name goes with its brackets.
             const prev = named.last;
@@ -512,7 +530,7 @@ export function scrubNames(text: string, rules: NameRules, refs: ReadonlyMap<str
  * which `nameBefore` takes whole with the number (the initial too, not "H. …").
  */
 function shortNameAhead(
-    tokens: readonly NameToken[], i: number, text: string, at: number, refs: ReadonlyMap<string, NameRef>, formsOf: (word: string) => Set<string>,
+    tokens: readonly NameToken[], i: number, text: string, at: number, refs: ReadonlyMap<string, NameRef>, formsOf: (word: string) => ReadonlySet<string>,
 ): boolean {
     for (let j = i + 1; j < tokens.length; j++) {
         const tk = tokens[j];
@@ -535,7 +553,7 @@ function shortNameAhead(
  * null: no such name.
  */
 function nameBefore(
-    tokens: readonly NameToken[], i: number, text: string, at: number, person: Person, formsOf: (word: string) => Set<string>,
+    tokens: readonly NameToken[], i: number, text: string, at: number, person: Person, formsOf: (word: string) => ReadonlySet<string>,
 ): number | null {
     const words = wordsOf(person.firstName, person.lastName, person.marriedSurname, person.marriedFirstName);
     const initials = new Set(words.map(w => foldWord(w).charAt(0)));

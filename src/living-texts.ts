@@ -32,7 +32,7 @@
 
 import type { LifeEvent, Partnership, Person, PersonId, Story, StromData } from './types.js';
 import { GIVENS_MAX, hiddenPeople, scrubNames, type CutOutside, type NameHit, type NameRef, type NameRules } from './gift-research-trace.js';
-import { formsCache, isInitial, nameFinder, namesOf, partnerSurnames, shortNamesOf, surnameFits, type ShortName } from './living-names.js';
+import { formsOfName, isInitial, nameFinder, namesOf, partnerSurnames, shortNamesOf, surnameFits, type ShortName } from './living-names.js';
 import { NAME_GAP, foldWord, wordSigns, wordsAt, wordsOf, type NameToken } from './name-words.js';
 import { sourceTranslationStart } from './source-translation.js';
 
@@ -57,7 +57,7 @@ export function livingTextScrub(data: StromData, source: StromData, omittedLabel
     for (const [n, ref] of allRefs) if (RESEARCH_NUMBER.test(n)) refs.set(n, ref);
     if (!hidden.length && !refs.size) return null;
 
-    const formsOf = formsCache();
+    const formsOf = formsOfName;
     const hiddenIds = new Set(hidden.map(h => h.src.id));
     const keptPeople = function* (): Iterable<Person> {
         for (const p of Object.values(data.persons)) if (!p.isPlaceholder && !hiddenIds.has(p.id)) yield p;
@@ -146,9 +146,13 @@ export function livingTextScrub(data: StromData, source: StromData, omittedLabel
     };
 
     const wholeAt = before ? finder.whole : finder.any;
-    const signs = wordSigns(key => finder.signs().has(key) || nicknames.has(key), raw => refs.has(raw));
-    // A short name has no more given names than GIVENS_MAX before its surname; no surname has more words than a whole name.
-    const near = { sign: signs.of, reach: () => finder.longest() + GIVENS_MAX };
+    const signs = wordSigns(function* (): Iterable<string> {
+        yield* finder.signs();
+        yield* nicknames.keys();
+        for (const n of refs.keys()) yield foldWord(n);
+    }, key => finder.signs().has(key) || nicknames.has(key), raw => refs.has(raw));
+    // The first word of the surname is the sign, a short name has at most GIVENS_MAX given names before it.
+    const near = { sign: signs.of, reach: () => Math.max(finder.longest(), GIVENS_MAX + 1) };
     const more = { near, ...(before ? {} : { finder }) };
     const free: NameRules = {
         ...more, formsOf, oneStop: true,

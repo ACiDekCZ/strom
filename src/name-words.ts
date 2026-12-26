@@ -85,10 +85,18 @@ export class NameToken {
     get cap(): boolean { return this.capital ??= capitalized(this.raw); }
 }
 
+/** What a character is, found out once: 1 a capital, 2 not. */
+const capitals = new Uint8Array(0x10000);
+
 /** A word starting with a capital (the name as a name, not "will", "mlynář"). */
 export function capitalized(raw: string): boolean {
+    const code = raw.charCodeAt(0);
+    const known = capitals[code];
+    if (known) return known === 1;
     const c = raw.charAt(0);
-    return c !== c.toLocaleLowerCase() && c === c.toLocaleUpperCase();
+    const is = c !== c.toLocaleLowerCase() && c === c.toLocaleUpperCase();
+    if (c) capitals[code] = is ? 1 : 2;
+    return is;
 }
 
 /** What may stand between the words of one name: a space, a comma ("Lunde, Halvar"), a hyphen. */
@@ -106,18 +114,71 @@ export function nameTokens(text: string): NameToken[] {
     return tokens;
 }
 
+/** What a character is in a word: none of it, one whose word has to be read whole, else the code of its folded letter. */
+const NO_LETTER = 1, READ_WHOLE = 2;
+const letters = new Uint16Array(0x10000);
+function letterOf(code: number): number {
+    const c = String.fromCharCode(code);
+    let is: number;
+    // Half of a character, and the Greek sigma, whose small form depends on where it stands.
+    if ((code >= 0xD800 && code <= 0xDFFF) || code === 0x3A3) is = READ_WHOLE;
+    else if (!/[\p{L}\p{M}\p{N}]/u.test(c)) is = NO_LETTER;
+    else {
+        const f = foldWord(c);
+        is = f.length === 1 ? f.charCodeAt(0) : READ_WHOLE;
+    }
+    return letters[code] = is;
+}
+
+/** So many first letters of a word tell most words of a text from the signs. */
+const BEGINNING = 4;
+const BEGINNINGS = 1 << 16;
+const addLetter = (hash: number, letter: number): number => (hash * 37 + letter) & (BEGINNINGS - 1);
+
+/** The words that may matter, see `wordSigns`. */
+export interface WordSigns { of: (raw: string) => boolean; in: (text: string) => boolean }
+
 /**
  * The words that may matter (`isSign`, of the folded word; `isRaw`, as written), each judged once: `in` says whether a
- * text has any, as most texts of a tree name nobody protected and are not read any further.
+ * text has any, as most texts of a tree name nobody protected and are not read any further. `words`: all of them, folded
+ * (asked at the first text), so a word beginning as none of them is passed over by its first letters, without being looked up:
+ * every text of an output goes through here.
  */
-export function wordSigns(isSign: (key: string) => boolean, isRaw?: (raw: string) => boolean): { of: (raw: string) => boolean; in: (text: string) => boolean } {
+export function wordSigns(words: () => Iterable<string>, isSign: (key: string) => boolean, isRaw?: (raw: string) => boolean): WordSigns {
     const judged = new Map<string, boolean>();
-    const of = (raw: string): boolean => {
+    const judge = (raw: string): boolean => {
         let is = judged.get(raw);
         if (is === undefined) judged.set(raw, is = isSign(foldWord(raw)) || !!isRaw?.(raw));
         return is;
     };
-    return { of, in: text => (text.match(WORD) ?? []).some(of) };
+    let begin: Uint8Array | null = null;
+    const beginnings = (): Uint8Array => {
+        if (begin) return begin;
+        begin = new Uint8Array(BEGINNINGS);
+        for (const key of words()) {
+            let hash = 0;
+            for (let k = 0; k < key.length && k < BEGINNING; k++) hash = addLetter(hash, key.charCodeAt(k));
+            begin[hash] = 1;
+        }
+        return begin;
+    };
+    const isIn = (text: string): boolean => {
+        const known = beginnings();
+        for (let i = 0; i < text.length; i++) {
+            const start = i;
+            let hash = 0;
+            for (; i < text.length; i++) {
+                const code = text.charCodeAt(i);
+                const letter = letters[code] || letterOf(code);
+                if (letter === NO_LETTER) break;
+                if (letter === READ_WHOLE) return (text.match(WORD) ?? []).some(judge);
+                if (i - start < BEGINNING) hash = addLetter(hash, letter);
+            }
+            if (i > start && known[hash] && judge(text.slice(start, i))) return true;
+        }
+        return false;
+    };
+    return { of: isIn, in: isIn };
 }
 
 /** Whether the words of a name stand at `i`, each with a capital and nothing but a NAME_GAP between them. */

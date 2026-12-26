@@ -353,6 +353,31 @@ describe('several people under one surname', () => {
         for (const text of ['Orvald a Jitka Lhotákovi', 'Lhotákovi Orvald, Barbora a Jitka']) expect(noteOut(family(text, namesake))).toBe(text);
     });
 
+    it('a place joined with a given name is no list of people; a real list of the same surname is', () => {
+        const rough: Row = ['l1', 'Alžběta', 'Hrubá', 'female', { birthDate: '1961' }];
+        const more: Row[] = [
+            ['l4', 'Jiří', 'Brod', 'male', { birthDate: '1970' }], ['l5', 'Prokop', 'Hrubý', 'male', { birthDate: '1965' }],
+            ['l6', 'Jitka', 'Lhotáková', 'female', { birthDate: '1961' }], ['d5', 'Kunhilda', 'Tarnwecková', 'female', { deathDate: '1931' }],
+        ];
+        each([
+            // a surname in the shape of an adjective before a word that is nobody's given name, in any case
+            ...['Hrubá Skála a Alžběta', 'z Hrubé Skály a Alžběty', 'v Hrubé Skále, Alžběta a Prokop', 'Alžběta a Dolní Hrubá', 'Jiří a Český Brod'].map(t => [t, t] as const),
+            // a given name of the tree or of the lists, whoever bears it
+            ['Hrubá Kunhilda a Alžběta', 'Hrubá Kunhilda a A. H.'],
+            ['Hrubá Marcela a Alžběta', 'Hrubá Marcela a A. H.'],
+            ['Alžběta a Marcela Hrubá', 'A. H. a Marcela Hrubá'],
+            ['Hrubá Alžběta a Marcela', 'A. H. a Marcela'],
+            // the plural, a surname of another shape, anything but a space between
+            ['u Hrubých Kvida a Alžběty', 'u Hrubých Kvida a A. H.'],
+            ['Lhotáková Norberta a Jitka', 'Lhotáková Norberta a J. L.'],
+            ['Hrubá K a Alžběta', 'Hrubá K a A. H.'],
+            ['Hrubá P0109 a Alžběta', 'Hrubá P0109 a A. H.'],
+            ['Jitka a Tarnweckové Lhotáková', 'J. L. a Tarnweckové Lhotáková'],
+            ['Hrubá: Norberta a Alžběta', 'Hrubá: Norberta a A. H.'],
+            ['Alžběta a Prokop Hrubí', 'A. H. a P. H.'],
+        ], text => noteOut(withNote(text, more, rough)));
+    });
+
     it('a wife of the family who stays is not given her husband\'s form of the surname; the reflexive "se" joins nobody', () => {
         const data = family('Anna a Jitka Lhotáková; Anna a Jitka Lhotákovi', [...DEAD, ['d4', 'Anna', 'Tlumivarová', 'female', { deathDate: '1931' }]]);
         (data.partnerships as Record<string, unknown>)['u2'] = { id: 'u2', person1Id: 'd2', person2Id: 'd4', status: 'married', childIds: [] };

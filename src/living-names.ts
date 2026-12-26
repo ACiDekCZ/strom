@@ -21,11 +21,12 @@
  * the living one, and the name goes.
  */
 
+import { AMBIGUOUS_GIVEN_NAMES, GIVEN_NAME_GENDER } from './given-name-gender.js';
 import { givenNameGroup, otherGivenForms } from './given-names.js';
 import type { NameHit } from './gift-research-trace.js';
-import { givenFits, familyForms, pairFinder, type BorneName, type PairFound } from './living-pairs.js';
+import { givenFits, familyForms, listStarts, pairFinder, type BorneName, type PairFound } from './living-pairs.js';
 import { nameFormKind } from './name-forms.js';
-import { foldWord, nameForms, nameTokens, wordSigns, wordsAt, wordsOf, type NameToken } from './name-words.js';
+import { NAME_GAP, foldWord, nameForms, nameTokens, wordSigns, wordsOf, type NameToken } from './name-words.js';
 import type { Partnership, Person, PersonId } from './types.js';
 
 /** One way a text writes a person's whole name. */
@@ -120,7 +121,13 @@ const besideName = (tokens: readonly NameToken[], k: number, text: string): bool
  * in another language too (its forms with the name's own ones).
  */
 function orderAt(o: NameOrder, tokens: readonly NameToken[], i: number, text: string, formsOf: FormsOf, tableOf?: FormsOf): 0 | 1 | 2 {
-    if (i < 0 || !wordsAt(o.words.map((w, k) => (tableOf && !o.surname[k] ? tableOf(w) : formsOf(w))), tokens, i, text)) return 0;
+    if (i < 0 || i + o.words.length > tokens.length) return 0;
+    // The last word first: the names tried begin with the first one already, and most end there.
+    for (let k = o.words.length - 1; k >= 0; k--) {
+        const t = tokens[i + k]!, w = o.words[k]!;
+        if (!t.cap || !(tableOf && !o.surname[k] ? tableOf(w) : formsOf(w)).has(t.key)) return 0;
+        if (k > 0 && !NAME_GAP.test(text.slice(tokens[i + k - 1]!.end, t.start))) return 0;
+    }
     for (let k = 0; k < o.words.length - 1; k++) {
         if (!text.slice(tokens[i + k]!.end, tokens[i + k + 1]!.start).includes(',')) continue;
         // In a list the comma parts two people: "Eva Lhotáková, Jitka", "Lhotáková, Jitka Nováková".
@@ -145,7 +152,7 @@ function surnameIs(o: NameOrder, word: string, key: string): boolean {
 function givenIs(o: NameOrder, word: string, tokens: readonly NameToken[], i: number, k: number): boolean {
     const key = tokens[i + k]!.key, own = foldWord(word);
     if (key === own || otherGivenForms(word).includes(key)) return true;
-    if (nameForms(word).has(key)) return givenFits(own, o.who.gender, key);
+    if (formsOfName(word).has(key)) return givenFits(own, o.who.gender, key);
     return !o.words.some((w, x) => o.surname[x] && /[^iu]$/.test(foldWord(w)) && foldWord(w) === tokens[i + x]!.key);
 }
 
@@ -311,9 +318,15 @@ function keptNames(people: () => Iterable<Person>, partnersOf: (id: PersonId) =>
             return map.get(key.charAt(0)) ?? [];
         };
     };
+    const own = new Map<Person, NameOrder[]>();
+    const ordersOnce = (p: Person): NameOrder[] => {
+        let orders = own.get(p);
+        if (!orders) own.set(p, orders = ordersOf(p, null));
+        return orders;
+    };
     return {
-        orders: byLetter(p => ordersOf(p, null).map((o): [string, NameOrder] => [o.words[0]!, o])),
-        anyLanguage: byLetter(p => ordersOf(p, null).flatMap(o => {
+        orders: byLetter(p => ordersOnce(p).map((o): [string, NameOrder] => [o.words[0]!, o])),
+        anyLanguage: byLetter(p => ordersOnce(p).flatMap(o => {
             const letters = new Set([o.words[0]!, ...(o.surname[0] ? [] : otherGivenForms(o.words[0]!))].map(w => foldWord(w).charAt(0)));
             return [...letters].map((l): [string, NameOrder] => [l, o]);
         })),
@@ -338,15 +351,22 @@ function pushTo<T>(map: Map<string, T[]>, key: string, value: T): void {
     if (list) list.push(value); else map.set(key, [value]);
 }
 
-/** The forms of the names' words, each worked out once. */
-export function formsCache(forms: (word: string) => Set<string> = nameForms): (word: string) => Set<string> {
-    const cache = new Map<string, Set<string>>();
+/** The forms of a word, kept: an output looks through the same names several times. As many words as a large tree has. */
+const FORMS_KEPT = 20000;
+function formsCache(forms: (word: string) => ReadonlySet<string>): FormsOf {
+    const cache = new Map<string, ReadonlySet<string>>();
     return w => {
         let f = cache.get(w);
-        if (!f) cache.set(w, f = forms(w));
+        if (!f) {
+            if (cache.size >= FORMS_KEPT) cache.clear();
+            cache.set(w, f = forms(w));
+        }
         return f;
     };
 }
+/** `nameForms` of a word, `familyForms` and `tableForms`, each found out once. */
+export const formsOfName: FormsOf = formsCache(nameForms);
+const formsOfFamily: FormsOf = formsCache(familyForms);
 
 /** The forms of a given name in the other languages of the registers, without those that are another name there (Johann, not "Johanna"). */
 function tableForms(word: string): Set<string> {
@@ -357,6 +377,7 @@ function tableForms(word: string): Set<string> {
     }
     return out;
 }
+const formsOfTable: FormsOf = formsCache(tableForms);
 
 type Find = (tokens: readonly NameToken[], i: number, text: string) => NameHit | null;
 
@@ -369,12 +390,62 @@ export interface NameFinder {
     small: Find;
     /** Whether a word may be the surname of a list (`pairs`): most texts have none. */
     maybeList: (key: string) => boolean;
+    /** The words a list may begin at (`pairs` finds none at the others). */
+    listStarts: (tokens: readonly NameToken[], text: string) => ArrayLike<unknown>;
     pairs: (tokens: readonly NameToken[], i: number, text: string) => PairFound | null;
     keptShort: (key: string) => readonly ShortName[];
     /** The words (folded) of which a text has one when any of these finds something in it: the protected's surnames. */
     signs: () => ReadonlySet<string>;
     /** The most words of a name of `whole`, `any` and `small`. */
     longest: () => number;
+}
+
+/** Values by any form of a word: many people share a name, so its forms are kept once. In the order added, or by `compare`. */
+interface FormIndex<T> {
+    add: (word: string, forms: FormsOf, value: T) => void;
+    has: (key: string) => boolean;
+    get: (key: string) => readonly T[];
+}
+function formIndex<T>(compare?: (a: T, b: T) => number): FormIndex<T> {
+    type Row = { n: number; value: T };
+    const byWord = new Map<FormsOf, Map<string, Row[]>>();
+    const byForm = new Map<string, Row[][]>();
+    const found = new Map<string, readonly T[]>();
+    let n = 0;
+    return {
+        add: (word, forms, value) => {
+            let words = byWord.get(forms);
+            if (!words) byWord.set(forms, words = new Map());
+            let rows = words.get(word);
+            if (!rows) {
+                words.set(word, rows = []);
+                for (const f of forms(word)) pushTo(byForm, f, rows);
+            }
+            rows.push({ n: n++, value });
+        },
+        has: key => byForm.has(key),
+        get: key => {
+            let list = found.get(key);
+            if (!list) {
+                const words = byForm.get(key);
+                if (!words) return [];
+                const rows = words.flat().sort((a, b) => (compare?.(a.value, b.value) || a.n - b.n));
+                found.set(key, list = rows.map(r => r.value));
+            }
+            return list;
+        },
+    };
+}
+
+/** Whether a word (folded) is a form of a given name of the lists, whoever bears it. */
+let listed: Set<string> | null = null;
+function isListedGiven(key: string): boolean {
+    if (givenNameGroup(key) !== undefined) return true;
+    if (!listed) {
+        listed = new Set();
+        for (const n of [...Object.keys(GIVEN_NAME_GENDER), ...AMBIGUOUS_GIVEN_NAMES]) for (const f of nameForms(n)) listed.add(f);
+    }
+    return listed.has(key);
 }
 
 /**
@@ -385,51 +456,84 @@ export function nameFinder(
     hidden: readonly { src: Person; to: string }[], people: () => Iterable<Person>, partnersOf: (id: PersonId) => readonly string[], formsOf: FormsOf,
 ): NameFinder {
     const kept = keptNames(people, partnersOf);
-    const tableOf = formsCache(tableForms);
-    const givenOf = formsCache(w => { const t = tableOf(w), own = formsOf(w); return t.size ? new Set([...own, ...t]) : new Set(own); });
-    const byForms = <T>(map: Map<string, T[]>, forms: Iterable<string>, value: T): void => { for (const f of forms) pushTo(map, f, value); };
-    const longestFirst = (map: Map<string, NameOrder[]>): void => { for (const list of map.values()) list.sort((a, b) => b.words.length - a.words.length); };
+    const tableOf = formsOfTable;
+    const givenOf = formsCache(w => { const t = tableOf(w), own = formsOf(w); return t.size ? new Set([...own, ...t]) : own; });
+    // The protected names and the signs of them: enough for a text that names nobody, as most do.
+    interface Names { all: { orders: NameOrder[]; partner: NameOrder[]; borne: BorneName[] }[]; signs: Set<string>; longest: number }
+    let read: Names | null = null;
+    const familyOf = formsOfFamily;
+    const names = (): Names => {
+        if (read) return read;
+        const signs = new Set<string>(), families = new Set<string>(), singles = new Set<string>();
+        let longest = 0;
+        const sign = (word: string, done: Set<string>, forms: FormsOf): void => {
+            if (done.has(word)) return;
+            done.add(word);
+            for (const f of forms(word)) signs.add(f);
+        };
+        const all = hidden.map(({ src, to }) => {
+            const partners = partnersOf(src.id);
+            const of = { orders: ordersOf(src, to), partner: partnerOrdersOf(src, to, partners), borne: borneNamesOf(src, to, partners) };
+            // The forms of a family's surname are those of one person's and more.
+            for (const b of of.borne) sign(b.surname[0]!, families, familyOf);
+            for (const o of [...of.orders, ...of.partner]) {
+                longest = Math.max(longest, o.words.length);
+                const word = o.words[Math.max(0, o.surname.indexOf(true))]!;
+                if (!families.has(word)) sign(word, singles, formsOf);
+            }
+            return of;
+        });
+        return read = { all, signs, longest };
+    };
 
     // The protected names by the forms of their first word: as the tree has them, the guessed ones, those of a list by the surname's.
-    let maps: { orders: Map<string, NameOrder[]>; guessed: Map<string, NameOrder[]>; borne: Map<string, BorneName[]>; given: Set<string>; signs: Set<string>; longest: number } | null = null;
+    let maps: { orders: FormIndex<NameOrder>; guessed: FormIndex<NameOrder>; borne: FormIndex<BorneName>; given: Set<string> } | null = null;
     const get = (): NonNullable<typeof maps> => {
         if (maps) return maps;
-        const orders = new Map<string, NameOrder[]>(), guessed = new Map<string, NameOrder[]>(), borne = new Map<string, BorneName[]>();
-        const given = new Set<string>(), signs = new Set<string>(), signed = new Set<string>();
-        let longest = 0;
-        const sign = (o: NameOrder): void => {
-            longest = Math.max(longest, o.words.length);
-            const word = o.words[Math.max(0, o.surname.indexOf(true))]!;
-            if (signed.has(word)) return;
-            signed.add(word);
-            for (const f of formsOf(word)) signs.add(f);
-        };
-        for (const { src, to } of hidden) {
-            const partners = partnersOf(src.id);
-            for (const o of ordersOf(src, to)) {
-                sign(o);
-                byForms(orders, formsOf(o.words[0]!), o);
-                if (o.surname.includes(true) && o.words.some((w, k) => !o.surname[k] && tableOf(w).size)) byForms(guessed, (o.surname[0] ? formsOf : givenOf)(o.words[0]!), o);
+        const longer = (a: NameOrder, b: NameOrder): number => b.words.length - a.words.length;
+        const orders = formIndex(longer), guessed = formIndex(longer), borne = formIndex<BorneName>();
+        const given = new Set<string>(), givens = new Set<string>();
+        const guess = (o: NameOrder): void => guessed.add(o.words[0]!, o.surname[0] ? formsOf : givenOf, o);
+        for (const of of names().all) {
+            for (const o of of.orders) {
+                orders.add(o.words[0]!, formsOf, o);
+                if (o.surname.includes(true) && o.words.some((w, k) => !o.surname[k] && tableOf(w).size)) guess(o);
             }
-            for (const o of partnerOrdersOf(src, to, partners)) {
-                sign(o);
-                byForms(guessed, (o.surname[0] ? formsOf : givenOf)(o.words[0]!), o);
-            }
-            for (const b of borneNamesOf(src, to, partners)) {
-                byForms(borne, familyForms(b.surname[0]!), b);
-                for (const g of b.given) for (const f of givenOf(g)) given.add(f);
+            for (const o of of.partner) guess(o);
+            for (const b of of.borne) {
+                borne.add(b.surname[0]!, familyOf, b);
+                for (const g of b.given) {
+                    if (givens.has(g)) continue;
+                    givens.add(g);
+                    for (const f of givenOf(g)) given.add(f);
+                }
             }
         }
-        for (const f of borne.keys()) signs.add(f);
-        longestFirst(orders);
-        longestFirst(guessed);
-        return maps = { orders, guessed, borne, given, signs, longest };
+        return maps = { orders, guessed, borne, given };
     };
+
+    // The given names of those named whole, in any form: asked only where a list may begin with a place.
+    let othersGiven: Set<string> | null = null;
+    const isName = (key: string): boolean => {
+        if (get().given.has(key) || isListedGiven(key)) return true;
+        if (!othersGiven) {
+            othersGiven = new Set();
+            const words = new Set<string>();
+            for (const p of people()) for (const w of wordsOf(p.firstName)) words.add(w);
+            for (const w of words) for (const f of givenOf(w)) othersGiven.add(f);
+        }
+        return othersGiven.has(key);
+    };
+
+    /** Whether a word with a capital follows as the next of a name: a whole name has two words at least. */
+    const goesOn = (tokens: readonly NameToken[], i: number, text: string): boolean =>
+        i + 1 < tokens.length && tokens[i + 1]!.cap && NAME_GAP.test(text.slice(tokens[i]!.end, tokens[i + 1]!.start));
 
     /** The longest protected whole name at `i`, unless someone named whole bears what is written there. */
     const whole: Find = (tokens, i, text) => {
+        if (!goesOn(tokens, i, text)) return null;
         let hit: { o: NameOrder; fit: 1 | 2 } | null = null;
-        for (const o of get().orders.get(tokens[i]!.key) ?? []) {
+        for (const o of get().orders.get(tokens[i]!.key)) {
             if (hit && (o.words.length < hit.o.words.length || hit.fit === 2)) break;
             const fit = orderAt(o, tokens, i, text, formsOf);
             if (fit && (!hit || fit > hit.fit)) hit = { o, fit };
@@ -450,7 +554,8 @@ export function nameFinder(
 
     /** A protected name as nobody recorded it (a partner's surname, a given name in another language), unless someone named whole bears it. */
     const guess: Find = (tokens, i, text) => {
-        const o = get().guessed.get(tokens[i]!.key)?.find(x => orderAt(x, tokens, i, text, formsOf, givenOf));
+        if (!goesOn(tokens, i, text)) return null;
+        const o = get().guessed.get(tokens[i]!.key).find(x => orderAt(x, tokens, i, text, formsOf, givenOf));
         if (!o) return null;
         const last = i + o.words.length - 1;
         for (let j = i; j >= 0 && j >= i - 2; j--) {
@@ -474,7 +579,7 @@ export function nameFinder(
         let hit: { o: NameOrder; fit: 1 | 2 } | null = null;
         const { orders, guessed } = get();
         for (const list of [orders, guessed]) {
-            for (const o of list.get(tokens[i]!.key) ?? []) {
+            for (const o of list.get(tokens[i]!.key)) {
                 if (list === guessed && !o.partner) continue;
                 if (hit && (o.words.length < hit.o.words.length || hit.fit === 2)) break;
                 const fit = smallFit(o, tokens, i, text, formsOf, true);
@@ -490,9 +595,10 @@ export function nameFinder(
     };
 
     return {
-        whole, any, small: smallAt, keptShort: kept.short, signs: () => get().signs, longest: () => get().longest,
+        whole, any, small: smallAt, keptShort: kept.short, signs: () => names().signs, longest: () => names().longest,
         maybeList: key => get().borne.has(key),
-        pairs: pairFinder(key => get().borne.get(key) ?? [], kept.borne, key => get().given.has(key), formsOf, tableOf),
+        listStarts,
+        pairs: pairFinder(key => get().borne.get(key), kept.borne, key => get().given.has(key), isName, formsOf, tableOf),
     };
 }
 
@@ -501,13 +607,13 @@ export function nameFinder(
  * a partner's surname or in another language, and nobody of `others` bears it so.
  */
 export function otherNameFinder(people: readonly Person[], others: readonly Person[], tree: Parameters<typeof partnerSurnames>[0]): (text: string) => boolean {
-    const finder = nameFinder(people.map(src => ({ src, to: '' })), () => others, partnerSurnames(tree), formsCache());
-    const signs = wordSigns(key => finder.signs().has(key));
+    const finder = nameFinder(people.map(src => ({ src, to: '' })), () => others, partnerSurnames(tree), formsOfName);
+    const signs = wordSigns(finder.signs, key => finder.signs().has(key));
     return text => {
         if (!signs.in(text)) return false;
         const tokens = nameTokens(text);
-        const lists = tokens.some(t => t.cap && finder.maybeList(t.key));
-        return tokens.some((t, i) => (t.cap && ((lists && !!finder.pairs(tokens, i, text)) || (finder.any(tokens, i, text)?.to ?? null) !== null))
+        const starts = tokens.some(t => t.cap && finder.maybeList(t.key)) ? finder.listStarts(tokens, text) : null;
+        return tokens.some((t, i) => (t.cap && ((!!starts?.[i] && !!finder.pairs(tokens, i, text)) || (finder.any(tokens, i, text)?.to ?? null) !== null))
             || (finder.small(tokens, i, text)?.to ?? null) !== null);
     };
 }
