@@ -16,6 +16,7 @@
 import type { CustomRule, HouseId, HouseUserData, ItemPeople, ListFileItem, ListHouseItem, PersonId, PersonList, RuleCond, RuleGroup, RuleNode, RuleYears, StromData } from './types.js';
 import type { LineageIndex } from './lineage.js';
 import { foldSearch } from './history-manage.js';
+import { houseGroupIds } from './houses-view.js';
 import { hasHousePortrait, houseTitle, livedAtHouse, type TreeHouse } from './houses.js';
 import { MAX_LIST_BYTES, MAX_LIST_ITEMS, itemListBytes, listItemKey, type ListItem } from './item-lists.js';
 import {
@@ -29,7 +30,7 @@ import { rodLabels, type RodId } from './lineage.js';
 import { shownName } from './person-name.js';
 import { strings } from './strings.js';
 import { isHouseCondName, listIsAuto } from './person-lists-data.js';
-import { researchLinesOfIndex, ruleCacheOf, type ListEnv } from './person-lists.js';
+import { listPersonIds, researchLinesOfIndex, ruleCacheOf, type ListEnv } from './person-lists.js';
 import {
     NEAR_MAX_KM, combineGroup, condMissing, condSet, countRule, gone, haversineKm, houseKeysNear, housesOf, linkedLists, linkedListsKey, placeInTree, ruleHouseOf, ruleLabel,
     yearsAreGiven, yearsAreRight, yearsText, type EvalState, type MissingRef, type RuleCounts, type RuleNeed,
@@ -339,7 +340,32 @@ function mediaIdsOfList(index: LineageIndex, list: ItemList, env: ListEnv, st: E
     if (list.custom?.auto && itemRuleKnown(index, list.custom)) {
         return evalItems(index, list.custom.root, env, { visiting: new Set([...st.visiting, list.id]) });
     }
-    return storedMediaIds(index.data, list);
+    return hiddenPointTells(index, list, env) ? mediaWithoutHidden(index, list, env, st) : storedMediaIds(index.data, list);
+}
+
+/** Whether for an output a list of houses or people the rule of `list` leads to is another without the points of the houses hidden by hand. */
+function hiddenPointTells(index: LineageIndex, list: ItemList, env: ListEnv): boolean {
+    if (!env.out || !list.custom?.auto || !asksPoints(index.data, list.custom.root)) return false;
+    const { out: _out, ...within } = env;
+    return linkedLists(index.data.personLists ?? [], list.custom.root).some(l => {
+        if (!l.custom?.auto) return false;
+        if (isItemList(l) && l.kind === 'media') return false;
+        const ids = (e: ListEnv): ReadonlySet<string> => (isItemList(l) ? houseIdsOfList(index, l, e) : new Set(listPersonIds(index, l, e)));
+        const app = ids(within), out = ids(env);
+        return app.size !== out.size || [...app].some(id => !out.has(id));
+    });
+}
+
+/**
+ * The files of a list of materials whose rule cannot be worked out now and whose last content may say where a hidden house
+ * stands: what the rule gives without its point, only of the files whose houses are known (none while the files are not).
+ */
+function mediaWithoutHidden(index: LineageIndex, list: ItemList, env: ListEnv, st: EvalState): Set<string> {
+    const facts = mediaFactsNow(index.data);
+    if (!facts) return new Set();
+    const own = new Set<string>(housesOf(index).list.flatMap(houseGroupIds));
+    const given = evalItems(index, list.custom!.root, env, { visiting: new Set([...st.visiting, list.id]) });
+    return new Set(facts.files.filter(f => given.has(f.id) && f.houses.every(k => own.has(k))).map(f => f.id));
 }
 
 /** The items a rule of a list of houses gives, in the houses' order (town, number); `had`: a house's known record goes on with it. */
@@ -387,11 +413,16 @@ export function liveItemList(index: LineageIndex, list: ItemList, env: ListEnv =
 
 /**
  * The list as an output may tell it: its houses or files now, and while its rule cannot be worked out its last content
- * without what only the point of a house hidden by hand says (houseIdsOfList).
+ * without what only the point of a house hidden by hand says (houseIdsOfList, mediaWithoutHidden).
  */
 export function itemListForOut(index: LineageIndex, list: ItemList): ItemList {
-    if (list.kind !== 'houses' || !list.custom?.auto) return liveItemList(index, list, { out: true });
-    const ids = houseIdsOfList(index, list, { out: true });
+    const env: ListEnv = { out: true };
+    if (!list.custom?.auto) return list;
+    if (list.kind === 'media') {
+        if (itemRuleKnown(index, list.custom) || !hiddenPointTells(index, list, env)) return liveItemList(index, list, env);
+        return { ...list, media: mediaItemsOf(index.data, mediaWithoutHidden(index, list, env, { visiting: new Set() })) };
+    }
+    const ids = houseIdsOfList(index, list, env);
     return { ...list, houses: housesOf(index).list.filter(h => ids.has(h.id)).map(h => ({ house: h.id, name: houseTitle(h) })) };
 }
 

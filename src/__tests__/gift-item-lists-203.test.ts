@@ -12,6 +12,7 @@ import {
     defaultGiftFan, defaultGiftParts, defaultGiftPrivacy, giftAlertPlans, giftProtectedData, type GiftCut, type GiftSettings,
 } from '../gift-tree.js';
 import { liveItemList, itemListForOut, setHouseFactsSource } from '../item-list-rules.js';
+import { setMediaFilesSource } from '../item-list-rules-media.js';
 import { shownHouses } from '../item-lists.js';
 import { lineageIndexOf } from '../person-lists.js';
 import { protectForOutput } from '../output-privacy.js';
@@ -203,6 +204,58 @@ describe('lists of houses and files in a gift (spec 203)', () => {
             } finally { setHouseFactsSource(null); }
         });
     }
+
+    /** Lists of files by where their house stands, through lists of houses and people; `m-host` is of Bělokamen no. 16, `m-plain` of no house. */
+    function filesByPoint(hidden: boolean): StromData {
+        const d = byPoint(hidden, 'person');
+        d.media = { 'm-host': file('m-host', 'hostivit', 'hostivit.png', SHA('a')), 'm-plain': file('m-plain', 'lubor', 'lubor.png', SHA('e')) } as never;
+        const both = [{ sha: SHA('a'), att: 'm-host', name: 'hostivit.png' }, { sha: SHA('e'), att: 'm-plain', name: 'lubor.png' }];
+        const of = (id: string, c: string, p: object, media = both.slice(0, 1), more: object[] = []): PersonList => list(id, {
+            kind: 'media', name: id, alert: alert(true), sort: 'date', media,
+            custom: { v: 1, auto: true, root: { t: 'group', op: 'any', items: [{ t: 'cond', c, p }, ...more] } },
+        });
+        const text = { t: 'cond', c: 'mText', p: { query: 'lubor' } };
+        for (const id of ['has', 'near', 'through']) {
+            d.personLists!.push(of(`m-${id}`, 'mHouse', { by: 'list', listId: id, listName: id }));
+            d.personLists!.push(of(`m-in-${id}`, 'mList', { listId: `m-${id}`, listName: `m-${id}` }));
+        }
+        d.personLists!.push(of('m-lived', 'mPeople', { by: 'list', listId: 'lived-has', listName: 'lived-has' }));
+        d.personLists!.push(of('m-mixed', 'mHouse', { by: 'list', listId: 'has', listName: 'has' }, both, [text]));
+        // A rule that goes by no point keeps its content.
+        d.personLists!.push(of('m-text', 'mText', { query: 'lubor' }, both.slice(1)));
+        return d;
+    }
+    const BY_HOUSE = ['m-has', 'm-near', 'm-through', 'm-in-has', 'm-in-near', 'm-in-through', 'm-lived'];
+    /** The files as a research tells them; its keys of the houses known (`row`: the hidden house goes by one of its own), or not. */
+    const filesOf = (keys: 'known' | 'unknown', row: string) => ({
+        key: `f-${keys}-${row}`, batches: new Map(), houseKeys: keys === 'known' ? new Map([['belokamen|16', row]]) : null, personKey: (p: { id: string }) => p.id,
+        files: ([['m-host', 'a', ['hostivit'], [row]], ['m-plain', 'e', ['lubor'], []]] as const).map(([att, c, people, houses]) => ({
+            id: att, att, sha: SHA(c), name: att, text: att === 'm-plain' ? 'lubor' : 'hostivit', people, inTree: people, noPerson: false, houses, kind: 'photo',
+        })),
+    });
+
+    it('a file of a house whose location is hidden is in no list for its point, with the research on, off and never read', () => {
+        const media = (d: StromData): Record<string, string[]> => Object.fromEntries((gift(d).personLists ?? []).flatMap(l => (l.kind === 'media' ? [[l.id, (l as ItemList).media!.map(i => i.att!)]] : [])));
+        const houses = { key: 'k', located: new Set(), points: new Map() };
+        try {
+            for (const [name, facts, files] of [
+                ['on', houses, filesOf('known', 'h:A16')], ['houses off', null, filesOf('known', 'h:A16')],
+                ['off, its own key', null, filesOf('unknown', 'h:A16')], ['off, the tree’s key', null, filesOf('unknown', 'belokamen|16')], ['never read', null, null],
+            ] as const) {
+                setHouseFactsSource(() => facts as never);
+                setMediaFilesSource(() => files as never);
+                const shown = media(filesByPoint(false));
+                expect(Object.keys(shown).sort(), `${name}: shown`).toEqual([...BY_HOUSE, 'm-mixed', 'm-text'].sort());
+                expect(shown['m-mixed'].slice().sort(), `${name}: shown`).toEqual(['m-host', 'm-plain']);
+                const hidden = media(filesByPoint(true));
+                // Files never read: which of them is of the hidden house is not known, so a list that goes by it says nothing.
+                expect(hidden, `${name}: hidden`).toEqual({ ...(files ? { 'm-mixed': ['m-plain'] } : {}), 'm-text': ['m-plain'] });
+                // The app itself goes by the point as before.
+                const d = filesByPoint(true), index = lineageIndexOf(d);
+                expect(liveItemList(index, d.personLists!.find(l => l.id === 'm-has') as ItemList).media!.map(i => i.att), name).toEqual(['m-host']);
+            }
+        } finally { setHouseFactsSource(null); setMediaFilesSource(null); }
+    });
 
     it('the app itself still goes by the hidden point', () => {
         const d = byPoint(true, 'person');
