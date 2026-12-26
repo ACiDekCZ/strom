@@ -13,7 +13,7 @@ import {
 import { groupRetryFailText, waitingActions, waitingPhase, waitingRetryRefusedText, waitingSection, waitingTaskActions, waitingTodoCount } from '../research-waiting.js';
 import { directionRefusal, directionRetryHelps } from '../research-directions-write.js';
 import { readQueueBulkAnswer } from '../research-queue-bulk.js';
-import { taskHandedText, waitingHandedLine } from '../task-handed.js';
+import { answeredItem, syncHandedForms, taskHandedText, waitingHandedLine } from '../task-handed.js';
 import { agentTaskBlock } from '../waiting-agent-text.js';
 import { setLanguage, type Language } from '../strings.js';
 
@@ -123,5 +123,27 @@ describe('an older research', () => {
         expect(sanitizeWaiting([handed()], false)[0].handed).toBeUndefined();
         expect(waitingSentReply(409, { code: 'other', params: { to: 'Karel' } }, null)).toMatchObject({ code: 'unknown' });
         expect(waitingSentReply(409, { code: 'other' }, null)).not.toHaveProperty('handed');
+    });
+});
+
+describe('an answer of it being written', () => {
+    const form = (task: string) => ({ task, said: [] as (string | null)[], setHanded(why: string | null) { this.said.push(why); } });
+
+    it('is told when the list says its task is handed over, and when it is back; one gone from the list is told nothing', () => {
+        const [gone, one, other] = [form('T0099'), form('T0042'), form('T0043')];
+        const list = sanitizeWaiting([handed(), handed({ id: 'T0043', kind: 'letter', section: 'letter', handed: undefined, phase: 'todo' })], true);
+        syncHandedForms(list, [gone, one, other], 'en');
+        expect(gone.said).toEqual([]);
+        expect(one.said).toEqual([taskHandedText({ to: 'Karel Ukázkový', since: '2026-12-24' }, 'en')]);
+        expect(other.said).toEqual([null]);
+    });
+
+    it('goes to the item as it was before: the letter it answers, else as the list says it now', () => {
+        const [before] = sanitizeWaiting([handed({ kind: 'letter', section: 'letter', handed: undefined, phase: 'todo' })], true);
+        const [now] = sanitizeWaiting([handed()], true);
+        const later = { ...before, what: 'Projít matriku Čapkov 1842' };
+        expect(answeredItem([now], before)).toBe(before);
+        expect(answeredItem([later], before)).toBe(later);
+        expect(answeredItem([], before)).toBe(before);
     });
 });

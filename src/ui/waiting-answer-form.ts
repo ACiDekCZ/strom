@@ -166,6 +166,8 @@ export class WaitingAnswerForm {
     private err: WaitingAnswerError | null = null;
     /** Why a send failed, when the host knows better than "failed" (an answer changed meanwhile, spec 185 §5); cleared by the next send. */
     refusal = '';
+    /** The task is handed over to somebody (spec 201): why is shown until it is taken back or the form closed. */
+    private handed = false;
     private finished = false;
     private readonly choices: HTMLInputElement[] = [];
     private readonly takeBackButtons: HTMLButtonElement[] = [];
@@ -373,6 +375,38 @@ export class WaitingAnswerForm {
     /** The sentence under the field changed (spec 185 §3: the agent started or stopped working meanwhile). */
     setHint(text: string): void {
         if (this.hintLine.textContent !== text) this.hintLine.textContent = text;
+    }
+
+    /** The task the answer is of. */
+    get task(): string {
+        return this.opts.task;
+    }
+
+    /** Something is written or chosen here, or a failed send is said: worth keeping on the screen. */
+    get hasContent(): boolean {
+        return this.err !== null || this.files.length > 0 || this.textarea.value.trim() !== '';
+    }
+
+    /**
+     * The task was handed over (spec 201), found by a send or by the list read again before it: `why` under the field,
+     * what is written stays. null: with this research's agent again, the sentence goes.
+     */
+    setHanded(why: string | null): void {
+        if (this.finished) return;
+        const was = this.handed;
+        this.handed = why !== null;
+        // A send running says how it went itself.
+        if (this.busy) return;
+        if (why !== null) {
+            if (this.err === 'fail' && this.refusal === why) return;
+            this.refusal = why;
+            this.err = 'fail';
+        } else {
+            if (!was) return;
+            this.refusal = '';
+            this.err = null;
+        }
+        this.update();
     }
 
     /** Close by Cancel: what is written stays as the draft. */

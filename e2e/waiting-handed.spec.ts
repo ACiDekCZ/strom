@@ -170,3 +170,105 @@ test('an answer to a task handed over meanwhile: why, with the name, in the form
     if (process.env.HANDED_SNAPS) await page.screenshot({ path: `${process.env.HANDED_SNAPS}/odmitnuto-en-1440-light.png` });
     expect(bridge.writes.map(w => [w.task, w.body.do])).toEqual([['T0041', 'answer']]);
 });
+
+/** The research says its list anew (its events come again by themselves). */
+async function readAgain(page: Page, bridge: Bridge): Promise<void> {
+    const asks = bridge.asks;
+    await expect.poll(() => bridge.asks).toBeGreaterThan(asks + 1);
+}
+
+const TEXT = 'Záznam na webu je, křest 3. 4. 1871.';
+const WHY = `The task is handed over to ${TO} (since 12/24); nothing was written. It can be taken back on the computer with the research, in the command line.`;
+const LETTER = {
+    id: 'T0043', what: 'Dotaz rodině na křestní list Hostivíta Pivoňky', kind: 'letter', at: '2026-12-24T09:00:00Z', person: 'P0001', section: 'letters', phase: 'todo',
+    group: { key: 'letters', name: 'Dopisy', kind: 'letter' }, actions: ['answer'],
+};
+
+for (const when of ['refused', 'read before it is sent'] as const) {
+    for (const id of ['T0041', 'T0043']) {
+        test(`the overview, ${id} ${when}: why and the text stay over the next lists until closed; taken back, the draft is there`, async ({ page }) => {
+            const bridge = await follow(page, 1440);
+            bridge.waiting = [...items(), { ...LETTER }];
+            await readAgain(page, bridge);
+            const before = bridge.waiting;
+            await openOverview(page);
+            const item = await openItem(page, id);
+            if (id === 'T0041') await item.locator('.waiting-actions [data-action="answer"]').click();
+            await item.locator('.waiting-answer textarea').fill(TEXT);
+            if (when === 'refused') await item.locator('.waiting-answer__send').click();
+            else bridge.waiting = bridge.waiting.map(w => w.id === id ? handed(id, String(w.what), 0) : w);
+            await expect(item.locator('.waiting-answer__error')).toHaveText(WHY);
+            await readAgain(page, bridge);
+            await page.evaluate(() => window.Strom.UI.renderResearchOverview());
+            await expect(item).toHaveCount(1);
+            await expect(item.locator('.waiting-answer__error')).toBeVisible();
+            await expect(item.locator('.waiting-answer__error')).toHaveText(WHY);
+            await expect(item.locator('.waiting-answer textarea')).toHaveValue(TEXT);
+            // Nothing else to do with it there.
+            await expect(item.locator('.waiting-actions')).toHaveCount(0);
+            const snaps = process.env.HANDED_SNAPS;
+            if (snaps && when === 'refused') {
+                await item.evaluate(o => o.scrollIntoView({ block: 'center' }));
+                await page.screenshot({ path: `${snaps}/odmitnuto-zustava-${id}-1440.png` });
+            }
+            // Closed by hand: among those handed over, no form.
+            await item.locator('.waiting-answer__cancel').click();
+            const there = await openItem(page, id);
+            await expect(there.locator('.research-overview__waiting-sent')).toContainText('handed over to');
+            await expect(there.locator('.waiting-answer')).toHaveCount(0);
+            // Taken back in the research: the draft in the form, no reason any more.
+            bridge.waiting = before;
+            const back = page.locator(`#research-overview .research-overview__waiting-item[data-id="${id}"]:not(:has(.research-overview__waiting-sent))`);
+            await readAgain(page, bridge);
+            const again = await openItem(page, id);
+            await expect(back).toHaveCount(1);
+            if (id === 'T0041') await again.locator('.waiting-actions [data-action="answer"]').click();
+            await expect(again.locator('.waiting-answer textarea')).toHaveValue(TEXT);
+            await expect(again.locator('.waiting-answer__error')).toBeHidden();
+        });
+    }
+
+    test(`the panel's dialog, ${when}: why and the text stay; taken back while open, why goes`, async ({ page }) => {
+        const bridge = await follow(page, 1440);
+        const before = bridge.waiting;
+        await page.locator('#live-panel [data-action="answer"]').first().click();
+        const form = page.locator('.waiting-answer[data-task="T0041"]');
+        await form.locator('textarea').fill(TEXT);
+        if (when === 'refused') await form.locator('.waiting-answer__send').click();
+        else bridge.waiting = bridge.waiting.map(w => w.id === 'T0041' ? handed('T0041', String(w.what), 0) : w);
+        await expect(form.locator('.waiting-answer__error')).toHaveText(WHY);
+        await readAgain(page, bridge);
+        await expect(form.locator('.waiting-answer__error')).toHaveText(WHY);
+        await expect(form.locator('textarea')).toHaveValue(TEXT);
+        bridge.waiting = before;
+        await expect(form.locator('.waiting-answer__error')).toBeHidden();
+        await expect(form.locator('textarea')).toHaveValue(TEXT);
+    });
+}
+
+for (const [width, locale] of [[1024, 'de-DE'], [390, 'de-DE']] as const) {
+    test.describe(`${width}`, () => {
+        test.use({ locale });
+        test(`${width}: an answer refused there says why and keeps the text over the next lists; nothing spills sideways`, async ({ page }) => {
+            const bridge = await follow(page, width);
+            if (width === 390) await page.locator('#live-panel .live-panel-toggle').click();
+            else await openOverview(page);
+            const item = await openItem(page, 'T0041');
+            await item.locator('.waiting-actions [data-action="answer"]').click();
+            const form = page.locator('.waiting-answer[data-task="T0041"]');
+            await form.locator('textarea').fill(TEXT);
+            await page.locator('.waiting-answer__send, .waiting-answer-sheet__send').first().click();
+            const said = form.locator('.waiting-answer__error');
+            await expect(said).toContainText(TO);
+            await readAgain(page, bridge);
+            await expect(said).toContainText(TO);
+            await expect(form.locator('textarea')).toHaveValue(TEXT);
+            for (const theme of ['light', 'dark']) {
+                await page.evaluate(t => document.documentElement.setAttribute('data-theme', t), theme);
+                expect(await form.evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
+                expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+                if (process.env.HANDED_SNAPS) await page.screenshot({ path: `${process.env.HANDED_SNAPS}/odmitnuto-de-${width}-${theme}.png` });
+            }
+        });
+    });
+}

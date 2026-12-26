@@ -727,22 +727,27 @@ export async function readAnsweredQueue(treeId: string, signal?: AbortSignal | n
     return asRecord(part) && Array.isArray(asRecord(part)!.queue) ? sanitizeAnsweredQueue(part) : null;
 }
 
-/** What the glance does not say of what waits: a child's move with its families, a conflict with its sides (B091). */
-export interface WaitingParts { moves: Map<string, ChildMove>; conflicts: Map<string, LiveWaiting> }
+/**
+ * What the glance does not say of what waits: a child's move with its families, a conflict with its sides (B091), to
+ * whom a task is handed over (spec 201); `all`: the items as the status says them.
+ */
+export interface WaitingParts { moves: Map<string, ChildMove>; conflicts: Map<string, LiveWaiting>; handed: Map<string, LiveWaiting>; all: LiveWaiting[] }
 
 /**
  * The status's waiting part (`GET status/waiting`): its `move` / `moved` items with their families by ID (feature
- * `hypothesis.move`, spec 194 U4 §5) and the conflicts decided by a side (`take`, both values said). Null: not
- * answered (what is shown stays).
+ * `hypothesis.move`, spec 194 U4 §5), the conflicts decided by a side (`take`, both values said) and the tasks handed
+ * over (spec 201). Null: not answered (what is shown stays).
  */
 export async function readWaitingParts(treeId: string, signal?: AbortSignal | null): Promise<WaitingParts | null> {
     const part = asRecord(await readJson('status/waiting', treeId, signal));
     if (!part || !Array.isArray(part.waiting)) return null;
-    const out: WaitingParts = { moves: new Map(), conflicts: new Map() };
-    for (const w of sanitizeWaiting(part.waiting, true, false, false, false, false, false, false, true)) {
+    const all = sanitizeWaiting(part.waiting, true, false, false, false, false, false, false, true);
+    const out: WaitingParts = { moves: new Map(), conflicts: new Map(), handed: new Map(), all };
+    for (const w of all) {
         const m = childMoveOfWaiting(w);
         if (m) out.moves.set(w.id, m);
         else if (w.kind === 'conflict' && w.conflict?.take && w.conflict.values) out.conflicts.set(w.id, w);
+        else if (w.kind === 'handed') out.handed.set(w.id, w);
     }
     return out;
 }

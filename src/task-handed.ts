@@ -3,7 +3,7 @@
  * Awaiting a reply reads. Handing over and taking back is done only in the research's command line.
  */
 
-import type { LiveWaiting, TaskHanded } from './research-link.js';
+import { researchTaskRef, type LiveWaiting, type TaskHanded } from './research-link.js';
 import { waitingDayShown } from './research-waiting-write.js';
 import { getStringsForLang, type Language } from './strings.js';
 
@@ -27,4 +27,24 @@ export function waitingHandedLine(w: LiveWaiting, lang: Language, now: number = 
         h?.since ? waitingDayShown(h.since, now, lang) : '',
         h?.results ? L.waitingHandedResults(h.results) : '',
     ].filter(Boolean).join(' · ');
+}
+
+/** What an answer form of a task needs to be told (`setHanded`), without the DOM. */
+export interface HandedForm { readonly task: string; setHanded(why: string | null): void }
+
+/**
+ * The open answer forms by the list as the research says it now: one of a task handed over says why nothing can be
+ * written, one of a task taken back no longer does. A task gone from the list says nothing here.
+ */
+export function syncHandedForms(waiting: readonly LiveWaiting[], forms: Iterable<HandedForm>, lang: Language, now: number = Date.now()): void {
+    for (const form of forms) {
+        const w = waiting.find(x => researchTaskRef(x.id) === form.task);
+        if (w) form.setHanded(w.kind === 'handed' ? taskHandedText(w.handed, lang, now) : null);
+    }
+}
+
+/** The item an answer goes to: as the list says it now, but as it was before it was handed over (its kind, what it waits for). */
+export function answeredItem(waiting: readonly LiveWaiting[], w: LiveWaiting): LiveWaiting {
+    const now = waiting.find(x => x.id === w.id);
+    return now && now.kind !== 'handed' ? now : w;
 }

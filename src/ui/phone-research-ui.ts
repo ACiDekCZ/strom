@@ -55,7 +55,7 @@ import {
     queueAnswerOutcome, rememberOwnAnswer, type QueueAnswerOutcome,
 } from './queue-answered-core.js';
 import { waitingAsk } from '../research-waiting.js';
-import { taskHandedText } from '../task-handed.js';
+import { syncHandedForms, taskHandedText, waitingHandedLine } from '../task-handed.js';
 import { postDecide, postHypothesisMove, type HypothesisMoveBody } from '../research-decide.js';
 import { conflictSidesSaid, waitingConflictPersonName } from '../conflict-devices.js';
 import { conflictChoices, conflictRemoves, conflictValueSaid } from '../conflict-words.js';
@@ -130,6 +130,10 @@ let answeredQueue: { tree: string; tasks: DeviceAnsweredTask[] } | null = null;
 let waitingMoves: { tree: string; moves: Map<string, ChildMove> } | null = null;
 /** The conflicts waiting that are decided by a side, with both values (B091); null: not read. */
 let waitingConflicts: { tree: string; items: Map<string, LiveWaiting> } | null = null;
+/** The tasks handed over (spec 201), to whom and since when (the status's waiting part); null: not read. */
+let waitingHanded: { tree: string; items: Map<string, LiveWaiting> } | null = null;
+/** The answer open on the screen: told when its task is handed over meanwhile. */
+let phoneAnswerOpen: { tree: string; form: WaitingAnswerForm } | null = null;
 /** A move asked under its row (its item's ID): the sentence of what changes, Move and Cancel. */
 let moveAsking: string | null = null;
 /** Tasks to look at again decided here (`tree|T…`): their rows go before the research says it. */
@@ -706,7 +710,8 @@ const WAITING_ACTION_ORDER: Record<PhoneWaitingKind, readonly DeviceWaitingDo[]>
 export function phoneWaitingActions(w: Pick<DeviceGlanceWaiting, 'id' | 'kind' | 'section' | 'phase' | 'retry' | 'hypothesis' | 'do'>,
     o: { decided?: boolean; allows?: (d: DeviceWaitingDo) => boolean } = {}): DeviceWaitingDo[] {
     const kind = phoneWaitingKind(w);
-    if (o.decided) return [];
+    // Handed over (spec 201): nothing is written here, whatever the glance offers.
+    if (o.decided || w.kind === 'handed') return [];
     return WAITING_ACTION_ORDER[kind].filter((d) => {
         if (!w.do.includes(d)) return false;
         if (d === 'sent' && w.phase !== 'todo') return false;
@@ -1128,6 +1133,22 @@ function phoneMoveRowData(item: DeviceGlanceWaiting, here: WaitingHere | undefin
     };
 }
 
+/** The row of a task handed over (spec 201): to whom, since when and the results back, as in the overview; no action. */
+function phoneHandedRowData(item: DeviceGlanceWaiting, handed: LiveWaiting | undefined, o: { g: DeviceGlance; lang: string; now: number; locked?: boolean }): WaitingRowData {
+    const person = item.person && o.g.people[item.person] ? item.person : undefined;
+    return {
+        id: item.id,
+        tag: strings.live.waitingHandedKind,
+        isNew: false,
+        text: item.what,
+        ...(person ? { person, personName: o.g.people[person].name } : {}),
+        meta: handed ? waitingHandedLine(handed, getCurrentLanguage(), o.now) : '',
+        acts: [],
+        busy: false,
+        locked: !!o.locked,
+    };
+}
+
 /** A row's data from the item and what was done here. */
 export function phoneWaitingRowData(item: DeviceGlanceWaiting, here: WaitingHere | undefined, o: {
     g: DeviceGlance; lang: string; now: number; seen: string | null; pc: string; allows: (d: DeviceWaitingDo) => boolean; locked?: boolean;
@@ -1139,8 +1160,11 @@ export function phoneWaitingRowData(item: DeviceGlanceWaiting, here: WaitingHere
     move?: PhoneMoveRow;
     /** A conflict decided here by a side: its item with both values (B091; absent: decided on the computer). */
     conflict?: LiveWaiting;
+    /** A task handed over: its item with to whom and since when (absent: not read). */
+    handed?: LiveWaiting;
 }): WaitingRowData {
     const r = strings.deviceResearch;
+    if (item.kind === 'handed') return phoneHandedRowData(item, o.handed, o);
     const kind = phoneWaitingKind(item);
     if (kind === 'move') return phoneMoveRowData(item, here, o);
     const clock = (iso: string): string => formatLiveClock(Date.parse(iso), o.now, o.lang);
@@ -2004,6 +2028,7 @@ export const phoneResearchMethods = uiModule({
         const moves = waitingMoves?.tree === treeId ? waitingMoves.moves : null;
         const moveAllowed = !archive && !!features?.move && researchDeviceAllows('hypothesis-move') && !phoneComputerOnly.has('move');
         const sides = !archive && waitingConflicts?.tree === treeId && researchDeviceAllows('conflict') && !phoneComputerOnly.has('conflict') ? waitingConflicts.items : null;
+        const handed = waitingHanded?.tree === treeId ? waitingHanded.items : null;
         const rows: KeyedRow[] = [];
         for (const e of shown.items) {
             if (e.task) {
@@ -2021,6 +2046,7 @@ export const phoneResearchMethods = uiModule({
                     ...(archive ? {} : { agent: (what: PhoneWaitingAgent) => phoneWaitingAgentLink(treeId, item, what) }),
                     move: { m: moves?.get(item.id) ?? null, asking: moveAsking === item.id, allowed: moveAllowed },
                     ...(sides?.has(item.id) ? { conflict: sides.get(item.id)! } : {}),
+                    ...(handed?.has(item.id) ? { handed: handed.get(item.id)! } : {}),
                 })),
             });
         }
@@ -2640,6 +2666,7 @@ export const phoneResearchMethods = uiModule({
         }
         const close = (): void => {
             form.keepDraftNow();
+            if (phoneAnswerOpen?.form === form) phoneAnswerOpen = null;
             sheet.remove();
         };
         const form: WaitingAnswerForm = new WaitingAnswerForm({
@@ -2686,6 +2713,7 @@ export const phoneResearchMethods = uiModule({
             },
             cancel: close,
             done: () => {
+                if (phoneAnswerOpen?.form === form) phoneAnswerOpen = null;
                 sheet.remove();
                 this.renderPhoneResearch();
                 void this.refreshPhoneResearch();
@@ -2720,6 +2748,7 @@ export const phoneResearchMethods = uiModule({
         sheet.append(head, what, body, foot);
         drawFiles();
         document.body.append(sheet);
+        phoneAnswerOpen = { tree: treeId, form };
         send.setAttribute('aria-disabled', String(!form.canSend));
         now?.setAttribute('aria-disabled', String(!form.canSend));
         form.focus();
@@ -3288,9 +3317,12 @@ export const phoneResearchMethods = uiModule({
             if (parts) {
                 waitingMoves = features.move ? { tree: treeId, moves: parts.moves } : null;
                 waitingConflicts = { tree: treeId, items: parts.conflicts };
+                waitingHanded = { tree: treeId, items: parts.handed };
+                if (phoneAnswerOpen?.tree === treeId) syncHandedForms(parts.all, [phoneAnswerOpen.form], getCurrentLanguage());
             } else if (!features.waitingGroups) {
                 waitingMoves = null;
                 waitingConflicts = null;
+                waitingHanded = null;
             }
             if (answered) answeredQueue = { tree: treeId, tasks: answered };
             else if (!features.answerEdit) answeredQueue = null;
@@ -3456,6 +3488,8 @@ export function resetPhoneResearchForTests(): void {
     answeredUndo.clear();
     waitingMoves = null;
     waitingConflicts = null;
+    waitingHanded = null;
+    phoneAnswerOpen = null;
     moveAsking = null;
     reviewGone.clear();
     reviewAllAsking = null;

@@ -2405,6 +2405,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         bulkSkippedDoing: (k: number) => `Pominięto ${numPl(k)}: agent nad nimi pracuje`,
         bulkFailed: (k: number) => `${numPl(k)} nie powiodło się`,
         bulkPartial: (n: number, k: number) => `${numPl(n)} gotowe, ${numPl(k)} niezapisane – powód jest w wierszu. Zaznaczone zostają tylko one.`,
+        bulkPartialGone: (n: number, k: number) => `${numPl(n)} gotowe, ${numPl(k)} niezapisane:`,
         bulkBridgeLost: (i: number, n: number) => `Zapisano ${numPl(i)} z ${numPl(n)}, potem most badań przestał odpowiadać. Reszta pozostaje zaznaczona.`,
         bulkNoState: 'Te badania nie odkładają ani nie porzucają przez most; pojedynczo przez ⋯.',
         bulkDropTitle: (n: number) => `Porzucić ${nPl(n, 'zadanie', 'zadania', 'zadań')}?`,

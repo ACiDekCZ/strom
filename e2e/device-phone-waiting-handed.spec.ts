@@ -1,0 +1,110 @@
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { test, expect, Page } from '@playwright/test';
+import { fakeGlance, startDeviceGateway, FakeGateway } from './device-gateway';
+import { seedResearchPromoSeen, seedWhatsNewSeen } from './helpers.js';
+
+/**
+ * A task handed over to another person or computer (spec 201) on a phone's Research screen: the same as in the
+ * overview (handed over, to whom, since when, the results back) and no action, though the glance offers "Back to
+ * To do" of it; an answer being written when its task is handed over says so at once and keeps its text. Invented
+ * people only.
+ */
+
+const TREE = '6a1d2c3e-4b5f-4a6b-8c7d-9e0f1a2b3c4d';
+const NAME = 'Pálenští ze Mlýnků';
+const T = Date.parse('2026-12-26T12:00:00Z');
+const TO = 'Maxmilián Vymyšlený-Pomněnkový';
+const letter = (id: string, what: string) => ({
+    id, what, on: 'the parish office', at: '2026-12-24T09:00:00Z', kind: 'letter', section: 'letter', phase: 'todo',
+    group: { key: 'letters', name: 'Dopisy', kind: 'office' }, person: 'P0001', actions: ['answer', 'sent'],
+});
+const handed = (id: string, what: string) => ({
+    ...letter(id, what), on: `handed to ${TO} 2026-12-24`, kind: 'handed', section: 'other', phase: 'sent', sentAt: '2026-12-24T09:00:00Z', sentDay: '2026-12-24',
+    group: { key: 'handed', name: 'Předáno', kind: 'other' }, handed: { to: TO, since: '2026-12-24', results: 2 },
+    // As the research's glance offers it (a sent item), though its bridge refuses it (409 task.handed).
+    actions: ['unsent', 'answer'],
+});
+
+let gw: FakeGateway;
+const row = (page: Page, id: string) => page.locator(`#phone-research .phone-wait[data-id="${id}"]`);
+
+async function snap(page: Page, name: string): Promise<void> {
+    const dir = process.env.HANDED_SNAPS;
+    if (!dir) return;
+    mkdirSync(dir, { recursive: true });
+    await page.screenshot({ path: join(dir, `${name}.png`) });
+}
+
+test.beforeEach(async ({ page }) => {
+    gw = await startDeviceGateway();
+    gw.trees = [{ id: TREE, name: NAME, archive: false }];
+    gw.computer = { name: '127.0.0.1', label: 'Pracovna' };
+    gw.features = ['waiting.groups', 'waiting.sentDay'];
+    gw.glance = () => fakeGlance({ id: TREE, name: NAME }, { people: { P0001: { name: 'Josef Pálenský', span: '1840–1901' } } });
+    await page.clock.setFixedTime(T);
+    gw.clockOffsetMs = T - Date.now();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await seedResearchPromoSeen(page);
+    await seedWhatsNewSeen(page);
+    await page.addInitScript(() => {
+        try {
+            localStorage.setItem('strom-tour-offered', '1');
+            localStorage.setItem('strom-device-home-line', 'hidden');
+        } catch { /* none */ }
+    });
+});
+test.afterEach(async () => { await gw.close(); });
+
+async function paired(page: Page): Promise<void> {
+    await page.goto(gw.pairCode().url);
+    await expect(page.locator('#device-boot')).toHaveCount(0, { timeout: 20000 });
+    await expect(page.locator('#phone-research')).toBeVisible({ timeout: 15000 });
+}
+
+for (const [locale, scheme, tag, line] of [
+    ['en-US', 'light', 'Handed over', `handed over to ${TO} · 12/24 · 2 results back`],
+    ['de-DE', 'dark', 'Übergeben', `übergeben an ${TO} · 24.12. · 2 Ergebnisse zurück`],
+] as const) {
+    test.describe(`on a phone (${locale})`, () => {
+        test.use({ locale, timezoneId: 'UTC', colorScheme: scheme });
+
+        test('says to whom, since when and the results back; no action, nothing runs over', async ({ page }) => {
+            gw.waiting = [handed('T0041', 'Projít matriku oddaných Dolní Mlýnky 1838–1861'), letter('T0043', 'Dopis farnímu úřadu')];
+            await paired(page);
+            const r = row(page, 'T0041');
+            await expect(r.locator('.phone-wait__tag').first()).toHaveText(tag);
+            await expect(r.locator('.phone-wait__meta-text')).toHaveText(`· ${line}`);
+            await expect(r.locator('.phone-wait__acts button')).toHaveCount(0);
+            await expect(row(page, 'T0043').locator('.phone-wait__acts button').first()).toBeVisible();
+            expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+            await r.scrollIntoViewIfNeeded();
+            await snap(page, `telefon-uvod-${locale}-${scheme}`);
+        });
+    });
+}
+
+test.describe('an answer being written (en)', () => {
+    test.use({ locale: 'en-US', timezoneId: 'UTC' });
+
+    test('its task handed over meanwhile: said in the open form at once, the text stays; taken back, it can be sent', async ({ page }) => {
+        gw.waiting = [letter('T0043', 'Dopis farnímu úřadu')];
+        await paired(page);
+        await row(page, 'T0043').locator('button[data-do="answer"]').click();
+        const form = page.locator('#phone-waiting-answer');
+        await form.locator('textarea').fill('The office has written back.');
+        const why = form.locator('.waiting-answer__error');
+        await expect.poll(() => gw.streams()).toBeGreaterThan(0);
+
+        gw.waiting = [handed('T0043', 'Dopis farnímu úřadu')];
+        gw.sendEvent({ event: 'change', data: { head: 'b1' } });
+        await expect(why).toContainText(`handed over to ${TO}`);
+        await expect(form.locator('textarea')).toHaveValue('The office has written back.');
+
+        gw.waiting = [letter('T0043', 'Dopis farnímu úřadu')];
+        gw.sendEvent({ event: 'change', data: { head: 'b2' } });
+        await expect(why).toBeHidden();
+        await expect(form.locator('textarea')).toHaveValue('The office has written back.');
+        await expect(form.locator('.phone-answer__send')).toHaveAttribute('aria-disabled', 'false');
+    });
+});

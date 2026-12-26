@@ -49,7 +49,7 @@ import {
 } from '../research-waiting.js';
 import { WaitingAnswerForm, WaitingAnswerMode, allImagesAnswerTexts, answerFormKey, waitingAnswerChangedNote } from './waiting-answer-form.js';
 import { appendImagesDetail, bindImagesDrop, clearImagesSeen, forgetImagesArrived, imagesShortEl, itemKey, noteImagesArrived } from './waiting-images-ui.js';
-import { answerPlace, clearOverviewImages, foldOverviewImages, overviewImagesResult, auditFixedRowDrawn, waitingAuditMarkEl, waitingAuditShown } from './waiting-task-ui.js';
+import { answerPlace, syncHandedDialogs, clearOverviewImages, foldOverviewImages, overviewImagesResult, auditFixedRowDrawn, waitingAuditMarkEl, waitingAuditShown } from './waiting-task-ui.js';
 import { formatLiveClock } from '../live-time.js';
 import { type WaitingDone, clearWaitingDone, waitingDoneFor, waitingDoneGone, waitingDoneText } from '../waiting-done.js';
 import { waitsText } from '../research-holds.js';
@@ -107,7 +107,7 @@ import { overviewSectionLabel, sectionTitle } from './live-section-edit.js';
 import { helpMark, keepHelpMarkFocus } from './help-mark.js';
 import { keepSectionControlFocus } from './live-section-edit-ui.js';
 import { joinAnd } from '../strings.js';
-import { HANDED_GROUP, waitingHandedLine } from '../task-handed.js';
+import { HANDED_GROUP, answeredItem, syncHandedForms, waitingHandedLine } from '../task-handed.js';
 import { canOpenWindows, openInNewWindow } from '../windows/window-open.js';
 import { focusOverviewWindow, focusSectionWindow, openSectionWindow, overviewChanged, overviewInWindow, sectionWindowsOffered, sectionWindowsOpen } from '../windows/overview-window.js';
 import { overviewSectionKey, type OverviewSectionKey } from '../windows/window-role.js';
@@ -439,6 +439,25 @@ function offLineFoldRow(f: OffLineFold, first: boolean): HTMLLIElement {
     btn.append(chevron, el('span', undefined, L.waitingOffLineFold(f.items.length)));
     btn.onclick = f.toggle;
     return li;
+}
+
+/**
+ * The item whose answer form was drawn last, as it was before its task was handed over (spec 201). While the form
+ * stands, the item is drawn where it was, with why and what is written, not among those handed over.
+ */
+let answeredHere: { key: string; w: LiveWaiting } | null = null;
+
+/** The research's list as Awaiting action draws it: an answer being written keeps its item in its place. */
+function waitingWithAnswer(s: LiveSession): readonly LiveWaiting[] {
+    syncHandedForms(s.waiting, [...answerForms].filter(([key]) => key.startsWith(itemKey(s, ''))).map(([, f]) => f), getCurrentLanguage(), researchNow());
+    const at = answeredHere;
+    if (!at) return s.waiting;
+    const i = s.waiting.findIndex(w => w.kind === 'handed' && itemKey(s, w.id) === at.key);
+    if (i < 0) return s.waiting;
+    // A letter's form is its open detail (spec 185 D5): kept only with something in it.
+    const letter = waitingLetterKind(at.w) && s.waitingView.detail === at.w.id ? answerForms.get(answerFormKey(at.key, 'answer')) : undefined;
+    const stands = answeringKey === at.key ? answerForms.has(answerFormKey(at.key, answeringMode)) : !!letter && !letter.spent && letter.hasContent;
+    return stands ? s.waiting.map((x, k) => k === i ? at.w : x) : s.waiting;
 }
 
 /** The open answer form closes (its draft stays). */
@@ -1085,6 +1104,8 @@ export const researchOverviewMethods = uiModule({
         queueMicrotask(keepLineFocus());
         queueMicrotask(keepSuggestFocus());
         queueMicrotask(keepAnswerFocus());
+        // An answer open in the panel's dialog or a sheet: its task handed over meanwhile, or taken back.
+        for (const at of new Set([liveSession(), researchSession()])) if (at) syncHandedDialogs(at);
         queueMicrotask(keepKeyFocus());
         queueMicrotask(keepHelpMarkFocus());
         queueMicrotask(keepChoiceOpen);
@@ -1760,7 +1781,7 @@ export const researchOverviewMethods = uiModule({
         const view = s.waitingView;
         // Narrowed to a direction or a person (spec 150 K1.2, K2.3): before the kinds, phases and places.
         const scope = s.waitingScope ?? null;
-        const waiting = scopedWaiting(s.waiting, scope);
+        const waiting = scopedWaiting(waitingWithAnswer(s), scope);
         // The work of the directions counted, that outside them said apart (spec 050).
         const offLine = waitingOffLineOn(s);
         const todo = waitingLineTodoCount(s);
@@ -3320,7 +3341,9 @@ export const researchOverviewMethods = uiModule({
         // "Retry with the agent" (spec 089 §1.2) stands among the actions of an item without the Deliver block.
         // A device of the home network (spec 094 §4, 4.4): its photos go with the item, as a computer's files do.
         const phoneOnly = mode === 'sheet' && !inDeviceMode();
-        let views = waitingActions(w, { writes, links: mode !== 'sheet' && this.researchLinkAvailable('task'), phone: phoneOnly, retry: true });
+        // Handed over while its answer was being written: only why and what is written, until the form is closed.
+        const heldTask = answeredHere?.w === w && s.waiting.some(x => x.id === w.id && x.kind === 'handed') ? researchTaskRef(w.id) : null;
+        let views = heldTask ? null : waitingActions(w, { writes, links: mode !== 'sheet' && this.researchLinkAvailable('task'), phone: phoneOnly, retry: true });
         const key = itemKey(s, w.id);
         // The body (spec 105 U4 §3): the text stands once, whole, in the open row above; first what changed of the answer,
         // then what it waits on, the images, the browser's note, the person · direction, the actions and their hint.
@@ -3346,7 +3369,7 @@ export const researchOverviewMethods = uiModule({
         // A decision (1219): what it waits on as one muted line under the heading, no "Waiting on" box; a place question
         // says whom and when its facts are of.
         // Handed over: its row above says to whom and when.
-        const onBox = letter || w.kind === 'handed' ? null : w.section === 'decide' ? this.overviewDecideLine(s, w, mode) : this.overviewWaitingOnBox(s, w);
+        const onBox = letter || heldTask || w.kind === 'handed' ? null : w.section === 'decide' ? this.overviewDecideLine(s, w, mode) : this.overviewWaitingOnBox(s, w);
         if (onBox) detail.appendChild(onBox);
         // The addresses of its text: links here (the row is a button and holds none).
         const links = textWithLinks(w.what).filter(p => p.url);
@@ -3363,10 +3386,10 @@ export const researchOverviewMethods = uiModule({
         const bNoteEl = bNote ? this.browserNoteEl(bNote, s.researchId) : null;
         if (bNoteEl) detail.appendChild(bNoteEl);
         // Its button there too with the Deliver block, or without actions of its kind; else among the actions below.
-        const retryEl = this.waitingRetryEl(s, w, mode, deliver || !views);
+        const retryEl = heldTask ? null : this.waitingRetryEl(s, w, mode, deliver || !views);
         if (retryEl) detail.appendChild(retryEl);
         // A finding of how the task is recorded (spec 109 §1.2): under what it waits on and its images, above its actions.
-        const audit = this.waitingAuditEl(s, w, mode);
+        const audit = heldTask ? null : this.waitingAuditEl(s, w, mode);
         if (audit) detail.appendChild(audit);
         const meta = el('div', 'research-overview__waiting-meta');
         const person = personByRefn(w.person);
@@ -3415,6 +3438,10 @@ export const researchOverviewMethods = uiModule({
             meta.appendChild(no);
         }
         detail.appendChild(meta);
+        if (heldTask) {
+            detail.insertBefore(this.overviewAnswerForm(s, w, heldTask, answeringKey === key ? answeringMode : 'answer').root, meta);
+            return detail;
+        }
         // What a hand did here and the research took (Sent: the item stays), kept after its toast.
         const done = this.waitingDoneLineEl(s, w);
         if (done) detail.appendChild(done);
@@ -3815,6 +3842,7 @@ export const researchOverviewMethods = uiModule({
     overviewAnswerForm(s: LiveSession, w: LiveWaiting, task: string, mode: WaitingAnswerMode = 'answer'): WaitingAnswerForm {
         const key = itemKey(s, w.id);
         const formKey = answerFormKey(key, mode);
+        if (w.kind !== 'handed') answeredHere = { key, w };
         let form = answerForms.get(formKey);
         if (form && !form.spent) {
             // The sentence under the field by the state now (spec 185 §3: the agent started or stopped meanwhile).
@@ -3838,7 +3866,7 @@ export const researchOverviewMethods = uiModule({
             ...(answerNow ? { extra: [answerNow.el] } : {}),
             send: async (text, check, files) => {
                 // The item as the research says it now (its wording may have changed meanwhile).
-                const now = s.waiting.find(x => x.id === w.id) ?? w;
+                const now = answeredItem(s.waiting, w);
                 const then = answerNow?.then();
                 const outcome = await this.sendWaitingAnswer(s, now, text, undefined, check, { ...(files ? { files } : {}), ...(then ? { then } : {}) });
                 if (outcome === 'changed') {

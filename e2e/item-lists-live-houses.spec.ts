@@ -124,3 +124,19 @@ test('the surroundings go by the research\'s point of a house: the open rule say
     await expect.poll(() => shown(page)).toEqual(['16']);
     expect(asked).toEqual([H16]);
 });
+
+test('a list whose content was never known says so, not that its last known content is shown', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2027-03-20T10:30:00Z'));
+    await fakeBridge(page, { features: ['house', 'house.storyState'], links: ['send', 'open', 'live', 'app', 'setup'] });
+    await openResearch(page);
+    await page.evaluate(() => {
+        const dm = window.Strom.DataManager;
+        dm.createItemList({ kind: 'houses', name: 'With research', items: [] });
+        Object.assign(dm.getItemLists('houses')[0], { custom: { v: 1, auto: true, root: { t: 'group', op: 'all', items: [{ t: 'cond', c: 'hHas', p: { what: 'research', have: true } }] } } });
+        window.Strom.UI.dismissUndoToast();
+        window.Strom.UI.showPersonLists({ listId: dm.getItemLists('houses')[0].id });
+    });
+    await expect(page.locator('.pl-empty-text')).toHaveText('Part of the rule is known only from the research; what belongs in the list is not known yet.');
+    await expect(page.locator('.pl-sum')).toContainText('The count is not known yet');
+    await expect(page.getByText('last known content')).toHaveCount(0);
+});

@@ -30541,6 +30541,15 @@
             .live-queue-row.queue-press, .live-queue-row.is-picking { -webkit-user-select: none; user-select: none; }
         }
         .queue-bulk-more__caret { font-size: 10px; color: var(--text-light); }
+        /* What a run did not change and the list no longer shows: the task and why. */
+        .queue-bulk-missed {
+            list-style: none; margin: 0; padding: 0; max-height: min(180px, 26vh); overflow-y: auto; overscroll-behavior: contain;
+            display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; line-height: 1.45;
+        }
+        .queue-bulk-missed:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+        .queue-bulk-missed__task { overflow-wrap: anywhere; }
+        .queue-bulk-missed__text { display: block; color: var(--text); }
+        .queue-bulk-missed__why { display: block; color: var(--danger); }
         .queue-bulk-bar.dbk-bar--sheet {
             margin: 8px 0 0; border-radius: var(--r-lg) var(--r-lg) 0 0; box-shadow: var(--shadow-lg);
             padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
@@ -30558,6 +30567,8 @@
             .queue-bulk-bar.dbk-bar--sheet .queue-bulk-act { order: 1; flex: 0 1 auto; min-height: 36px; padding: 2px 14px; white-space: nowrap; }
             .queue-bulk-bar.dbk-bar--sheet .link-button.dbk-clear { order: 2; margin-left: auto; flex: none; white-space: nowrap; min-height: 36px; }
             .queue-bulk-bar.dbk-bar--sheet > .dbk-sum, .queue-bulk-bar.dbk-bar--sheet > .dbk-busy { order: 3; flex: 1 1 0; min-width: 0; }
+            .queue-bulk-bar.dbk-bar--sheet:has(> .queue-bulk-missed) { flex-wrap: wrap; }
+            .queue-bulk-bar.dbk-bar--sheet > .queue-bulk-missed { order: 4; flex: 1 1 100%; max-height: 60px; }
         }
         .research-overview__foot {
             display: flex; align-items: center; gap: 12px; justify-content: space-between;
@@ -30704,6 +30715,8 @@
         @media (min-width: 641px) and (max-width: 1024px) {
             body:has(> .research-overview--overlay) .toast[data-kind="queue-next"] { bottom: calc(var(--bottom-bar-h, 0px) + 68px); }
         }
+        /* The selection's bar at the window's bottom: the toast above it, not over its words (queue-pick-ui.ts measures). */
+        html body.queue-bar-low:has(.queue-bulk-bar) .toast[data-kind="queue-next"] { bottom: var(--queue-bar-top); }
         @media (pointer: coarse) {
             .toast[data-kind="queue-next"] .toast-action { min-height: 44px; padding: 0 4px; }
         }

@@ -413,6 +413,9 @@ describe('an automatic list of houses in the window Lists', () => {
         const none = itemListDetailHtml(get('None'), rowsOf(get('None')), st);
         expect(none).toContain(rules.unknownNow);
         expect(none).not.toContain(items.emptyAuto.houses);
+        // No row: no last content is spoken of.
+        expect(none).toContain(items.offlineNone);
+        expect(none).not.toContain(items.offline);
         expect(none.replace(/<[^>]*>/g, ' ')).not.toMatch(/\b0\b/);
     });
 
@@ -420,6 +423,9 @@ describe('an automatic list of houses in the window Lists', () => {
         open([{ ...houseList('N', null, [H]), customUnknown: unknownRule } as unknown as PersonList]);
         const html = itemListDetailHtml(get('N'), rowsOf(get('N')), st);
         expect(html).toContain(strings.lists.items.newerRule);
+        const empty = { ...get('N'), items: [] } as ItemList;
+        expect(itemListDetailHtml(empty, [], st)).toContain(strings.lists.items.newerRuleNone);
+        expect(itemListDetailHtml(empty, [], st)).not.toContain(strings.lists.items.newerRule);
         expect(html).not.toContain('class="pl-x"');
         expect(itemRuleRows({} as never, get('N'))).toEqual([]);
         const before = JSON.stringify(get('N'));

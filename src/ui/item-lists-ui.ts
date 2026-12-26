@@ -247,6 +247,9 @@ export function itemListDetailHtml(list: ItemList, rows: ItemRow[], st: ItemDeta
     const byRule = itemsByRule(list);
     const unknown = contentUnknown(list);
     const count = countShown(list, rows);
+    // Without any row there is no last content to speak of.
+    const newerRule = rows.length ? it.newerRule : it.newerRuleNone;
+    const offline = rows.length ? it.offline : it.offlineNone;
     const more = ro ? '' : `<button type="button" class="secondary pl-more${st.menuOpen ? ' is-open' : ''}" data-act="menu-detail" data-key="menu-detail" aria-label="${esc(t.actions)}" title="${esc(t.actions)}" aria-haspopup="menu" aria-expanded="${st.menuOpen}">${DOTS}</button>`;
     const inMaterials = kind === 'media' && openListInMaterials.run
         ? `<button type="button" class="secondary" data-act="in-materials" data-key="in-materials"${rows.length ? '' : ' aria-disabled="true"'}>${esc(it.openInMaterials)}</button>` : '';
@@ -261,7 +264,7 @@ export function itemListDetailHtml(list: ItemList, rows: ItemRow[], st: ItemDeta
     const icon = ITEM_LIST_ICON[kind];
     const sub = narrow ? '' : `<span class="pl-badge" style="color:${LIST_KIND_COLOR[icon]}">${listKindIcon(icon, 13)}<span>${esc((byRule ? it.badgeAuto : it.badge)[kind])}</span></span>`;
     // An automatic list says that its rule fills it, or why it shows the last content (no warning in force).
-    const said = !byRule || st.ruleNote ? '' : !listIsAuto(list) ? it.newerRule : unknown ? it.offline : t.autoInfo;
+    const said = !byRule || st.ruleNote ? '' : !listIsAuto(list) ? newerRule : unknown ? offline : t.autoInfo;
     const subParts = sub + (said ? `<span class="pl-sub-note">${esc(said)}</span>` : '');
     const subHtml = subParts ? `<div class="pl-sub">${subParts}</div>` : '';
     const gone = rows.filter(r => r.gone).length;
@@ -272,7 +275,7 @@ export function itemListDetailHtml(list: ItemList, rows: ItemRow[], st: ItemDeta
     const head = `<div class="pl-people-head"><span class="pl-people-title">${esc(title)}</span><span class="pl-head-gap"></span>${sort}</div>`;
     const body = rows.length
         ? `<div class="pl-people" role="list" aria-label="${esc(title)}">${itemListRowsHtml(list, rows, st)}</div>`
-        : `<div class="pl-people pl-people--empty"><p class="pl-empty-text">${esc(!byRule ? it.empty[kind] : !listIsAuto(list) ? it.newerRule : unknown ? it.offline : it.emptyAuto[kind])}</p>${byRule ? st.editRule : ''}</div>`;
+        : `<div class="pl-people pl-people--empty"><p class="pl-empty-text">${esc(!byRule ? it.empty[kind] : !listIsAuto(list) ? newerRule : unknown ? offline : it.emptyAuto[kind])}</p>${byRule ? st.editRule : ''}</div>`;
     return `${st.nameRow(acts)}${subHtml}${st.ruleRow}${st.ruleNote}${narrow ? acts : ''}${sum}${ua}${head}${body}`;
 }
 

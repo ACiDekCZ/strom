@@ -96,6 +96,8 @@ export interface ManagedBridge {
     bulk?: boolean;
     /** Tasks the research turns down (409 `queue.doing`: taken meanwhile), one at a time and at once alike. */
     refuse?: Set<string>;
+    /** Tasks handed over (spec 201) as a write comes: refused (`task.handed`), out of the queue, an item of Awaiting a reply. */
+    handOver?: Map<string, { to: string; since: string }>;
     /** `queue.state` (in `features`, with `queue.next`): the tasks dropped through the bridge, kept to be put back. */
     dropped?: Map<string, Record<string, unknown>>;
     /** `/status.busy` (absent: none sent). */
@@ -339,6 +341,19 @@ const isStateBody = (body: Record<string, unknown>): boolean => STATE_DO.include
 
 /** `POST /queue/<T>` with `queue.next`: next / last / default / restore, answered with the place before (`was`). */
 function answerQueueNext(b: ManagedBridge, n: NonNullable<ManagedBridge['queueNext']>, id: string, body: Record<string, unknown>): BridgeReply {
+    const h = b.handOver?.get(id);
+    if (h) {
+        const what = b.queue.find(x => x.id === id)?.text;
+        if (what !== undefined) {
+            b.queue = b.queue.filter(x => x.id !== id);
+            if (b.paged) b.paged.rev++;
+            b.waiting = [...b.waiting, {
+                id, what, on: `handed to ${h.to}`, at: `${h.since}T09:00:00Z`, kind: 'handed', section: 'other', phase: 'sent', sentAt: `${h.since}T09:00:00Z`,
+                sentDay: h.since, group: { key: 'handed', name: 'Předáno', kind: 'other' }, handed: { ...h, results: 0 }, actions: [],
+            }];
+        }
+        return { status: 409, body: { error: 'task.handed', code: 'task.handed', params: { task: id, ...h } } };
+    }
     if (b.dropped !== undefined && isStateBody(body)) return answerQueueState(b, n, id, body);
     const q = b.queue.find(x => x.id === id);
     if (!q || q.state !== 'next') return { status: 404, body: { error: 'queue.none' } };

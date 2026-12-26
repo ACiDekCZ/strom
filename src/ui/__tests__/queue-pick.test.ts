@@ -174,7 +174,7 @@ describe('the bar: how many each action changes, and why', () => {
         for (const lang of ['en', 'cs', 'de', 'pl'] as const) {
             setLanguage(lang);
             const L = strings.live;
-            const texts = [L.bulkRegion, L.bulkWhyLead(10), L.bulkWhyNext(1), L.bulkSaving(3, 10), L.bulkDone.next(10), L.bulkPartial(8, 2),
+            const texts = [L.bulkRegion, L.bulkWhyLead(10), L.bulkWhyNext(1), L.bulkSaving(3, 10), L.bulkDone.next(10), L.bulkPartial(8, 2), L.bulkPartialGone(8, 2),
                 L.bulkBridgeLost(4, 10), L.bulkNoState, L.bulkDropTitle(3), L.bulkDropText, L.bulkReverted, L.bulkRevertedPart(3, 10, 7),
                 L.queuePickAll(240), L.queuePickOutside(2), L.bulkNone, L.bulkResetNone, L.bulkStop];
             for (const t of texts) {

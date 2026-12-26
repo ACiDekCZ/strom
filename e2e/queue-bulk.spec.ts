@@ -274,3 +274,55 @@ test.describe('the Queue\'s selection in the overview\'s own window', () => {
         expect(asked.filter(u => /\/queue(\/T\d+)?$/.test(u))).toEqual([]);
     });
 });
+
+test.describe('tasks handed over (spec 201) among the picked', () => {
+    const TO = 'Hostivít Pivoňka-Ukázkový z Dolního Pivoňkova';
+    /** Nothing of the bar's words under the toast; the toast itself in the window. */
+    const covered = (page: Page) => page.evaluate(() => {
+        const t = document.querySelector('.toast.show[data-kind="queue-next"]:not(.toast-held)')?.getBoundingClientRect();
+        const b = document.querySelector('.queue-bulk-bar')?.getBoundingClientRect();
+        if (!t || !b) return 'not drawn';
+        if (t.top < 0 || t.left < 0 || t.right > innerWidth || t.bottom > innerHeight) return 'out of the window';
+        return t.left < b.right && b.left < t.right && t.top < b.bottom && b.top < t.bottom ? 'covered' : 'clear';
+    });
+
+    for (const [width, height, locale] of [[1440, 900, 'en-US'], [1024, 900, 'de-DE'], [390, 844, 'de-DE']] as const) {
+        test.describe(`${width}`, () => {
+            test.use({ locale });
+            test(`${width}: gone from the queue, the bar still says which and why; the toast covers none of it`, async ({ page }) => {
+                const b = await followManaged(page, { features: [...BASE, 'queue.bulk', 'waiting.groups'], queue: queue(), paged: true, size: { width, height }, fastReconnect: true });
+                b.handOver = new Map([['T0702', { to: TO, since: '2026-12-24' }], ['T0703', { to: TO, since: '2026-12-24' }]]);
+                if (width === 390) await page.locator('#live-panel .live-panel-toggle').click();
+                else await openOverview(page);
+                await unfold(page);
+                await pickBtn(page).click();
+                for (const i of [1, 2, 3, 4]) await box(page, i).click();
+                await act(page, 'next').click();
+                await expect(page.locator('.toast.show[data-kind="queue-next"]')).toHaveCount(1);
+                // The research no longer has them in its queue: no row, the bar has them with whom they are.
+                await expect(rows(page).and(page.locator('[data-task="T0703"]'))).toHaveCount(0);
+                const missed = bar(page).locator('.queue-bulk-missed__task');
+                await expect(missed).toHaveCount(2);
+                for (const [i, n] of [[0, 2], [1, 3]]) {
+                    await expect(missed.nth(i)).toContainText(`svazek ${n}`);
+                    await expect(missed.nth(i)).toContainText(TO);
+                }
+                await expect(bar(page).locator('.dbk-sum')).toHaveText(width === 1440 ? '2 done, 2 not saved:' : '2 erledigt, 2 nicht gespeichert:');
+                await expect.poll(() => covered(page)).toBe('clear');
+                // The next status takes nothing of it.
+                await page.waitForResponse(r => r.url().includes('/events'));
+                await page.waitForResponse(r => r.url().includes('/events'));
+                await expect(missed).toHaveCount(2);
+                for (const theme of ['light', 'dark']) {
+                    await page.evaluate(t => document.documentElement.setAttribute('data-theme', t), theme);
+                    expect(await overview(page).evaluate(e => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
+                    expect(await bar(page).evaluate(e => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
+                    await expect.poll(() => covered(page)).toBe('clear');
+                    if (process.env.HANDED_SNAPS) await page.screenshot({ path: `${process.env.HANDED_SNAPS}/fronta-${locale.slice(0, 2)}-${width}-${theme}.png` });
+                }
+                await bar(page).locator('.dbk-clear').click();
+                await expect(bar(page)).toHaveCount(0);
+            });
+        });
+    }
+});

@@ -10446,6 +10446,7 @@ const stringsEN = {
         bulkSkippedDoing: (k: number) => `${numEn(k)} skipped: an agent is working on them`,
         bulkFailed: (k: number) => `${numEn(k)} failed`,
         bulkPartial: (n: number, k: number) => `${numEn(n)} done, ${numEn(k)} not saved – the reason is in the row. Only those stay selected.`,
+        bulkPartialGone: (n: number, k: number) => `${numEn(n)} done, ${numEn(k)} not saved:`,
         bulkBridgeLost: (i: number, n: number) => `${numEn(i)} of ${numEn(n)} saved, then the research's bridge stopped answering. The rest stay selected.`,
         bulkNoState: 'This research cannot park or drop through the bridge; one at a time via ⋯.',
         bulkDropTitle: (n: number) => `Drop ${nEn(n, 'task', 'tasks')}?`,
@@ -14618,6 +14619,7 @@ const stringsEN = {
             emptyAuto: { houses: 'No house matches the rule now.', media: 'No item matches the rule now.' },
             /** A rule only a newer app reads: the list is shown with its last content, nothing changes it by hand. */
             newerRule: 'The rule comes from a newer version of the app; the last known content is shown.',
+            newerRuleNone: 'The rule comes from a newer version of the app; what belongs in the list is not known yet.',
             /** "Keep by the rule" of a list of items: what done by hand goes. */
             keepConfirm: {
                 houses: (added: number, notes: boolean, manual: boolean) => `The list will be worked out from the rule. Dropped: ${[added ? `houses added by hand (${added})` : '', notes ? 'the notes on houses' : '', manual ? 'the manual order' : ''].filter(Boolean).join(', ')}.`,
@@ -14627,6 +14629,7 @@ const stringsEN = {
             freezeSub: { houses: 'Becomes fixed with the houses it has now', media: 'Becomes fixed with the items it has now' },
             filled: { houses: (n: number) => `Added: ${nEn(n, 'house', 'houses')}`, media: (n: number) => `Added: ${nEn(n, 'item', 'items')}` },
             offline: 'Part of the rule is known only from the research; the last known content is shown.',
+            offlineNone: 'Part of the rule is known only from the research; what belongs in the list is not known yet.',
             /** "Save filter as a list…" of the Materials and Houses windows (spec 202 §7); `cannot`, `differs`: the parts it cannot be saved for. */
             saveFilter: 'Save filter as a list…',
             saveFilterTitle: 'Save filter as a list',
@@ -27749,6 +27752,7 @@ const stringsCZ: StringsType = {
         bulkSkippedDoing: (k: number) => `${numCs(k)} přeskočeno: agent na nich pracuje`,
         bulkFailed: (k: number) => `${numCs(k)} nešly`,
         bulkPartial: (n: number, k: number) => `${numCs(n)} hotovo, ${numCs(k)} se nezapsaly – důvod je u řádku. Výběr drží jen je.`,
+        bulkPartialGone: (n: number, k: number) => `${numCs(n)} hotovo, ${numCs(k)} se nezapsaly:`,
         bulkBridgeLost: (i: number, n: number) => `Zapsáno ${numCs(i)} z ${numCs(n)}, pak most výzkumu přestal odpovídat. Zbylé zůstávají označené.`,
         bulkNoState: 'Odložit a Vzdát tento výzkum přes most neumí; po jednom přes ⋯.',
         bulkDropTitle: (n: number) => `Vzdát ${nCs(n, 'úkol', 'úkoly', 'úkolů')}?`,
@@ -31803,6 +31807,7 @@ const stringsCZ: StringsType = {
             badgeAuto: { houses: 'Automatický seznam domů', media: 'Automatický seznam materiálů' },
             emptyAuto: { houses: 'Pravidlu teď nevyhovuje žádný dům.', media: 'Pravidlu teď nevyhovuje žádný materiál.' },
             newerRule: 'Pravidlo je z novější verze aplikace; ukazuje se poslední známý obsah.',
+            newerRuleNone: 'Pravidlo je z novější verze aplikace; obsah seznamu zatím není znám.',
             keepConfirm: {
                 houses: (added: number, notes: boolean, manual: boolean) => `Obsah se bude počítat z pravidla. Zahodí se: ${[added ? `ručně přidané domy (${added})` : '', notes ? 'poznámky k domům' : '', manual ? 'ruční pořadí' : ''].filter(Boolean).join(', ')}.`,
                 media: (added: number, notes: boolean, manual: boolean) => `Obsah se bude počítat z pravidla. Zahodí se: ${[added ? `ručně přidané materiály (${added})` : '', notes ? 'poznámky k materiálům' : '', manual ? 'ruční pořadí' : ''].filter(Boolean).join(', ')}.`,
@@ -31811,6 +31816,7 @@ const stringsCZ: StringsType = {
             freezeSub: { houses: 'Stane se pevným se současnými domy', media: 'Stane se pevným se současnými materiály' },
             filled: { houses: (n: number) => `Doplněno: ${nCs(n, 'dům', 'domy', 'domů')}`, media: (n: number) => `Doplněno: ${nCs(n, 'materiál', 'materiály', 'materiálů')}` },
             offline: 'Část pravidla je známá jen z výzkumu; ukazuje se poslední známý obsah.',
+            offlineNone: 'Část pravidla je známá jen z výzkumu; obsah seznamu zatím není znám.',
             saveFilter: 'Uložit filtr jako seznam…',
             saveFilterTitle: 'Uložit filtr jako seznam',
             fromFilter: (w: string, parts: string) => `Podmínky z filtru okna ${w}: ${parts}.`,
@@ -44698,6 +44704,7 @@ const stringsDE: StringsType = {
         bulkSkippedDoing: (k: number) => `${numDe(k)} übersprungen: ein Agent arbeitet daran`,
         bulkFailed: (k: number) => `${numDe(k)} nicht möglich`,
         bulkPartial: (n: number, k: number) => `${numDe(n)} erledigt, ${numDe(k)} nicht gespeichert – der Grund steht in der Zeile. Nur diese bleiben ausgewählt.`,
+        bulkPartialGone: (n: number, k: number) => `${numDe(n)} erledigt, ${numDe(k)} nicht gespeichert:`,
         bulkBridgeLost: (i: number, n: number) => `${numDe(i)} von ${numDe(n)} gespeichert, dann antwortete die Brücke der Forschung nicht mehr. Der Rest bleibt ausgewählt.`,
         bulkNoState: 'Zurückstellen und Aufgeben kann diese Forschung nicht über die Brücke; einzeln über ⋯.',
         bulkDropTitle: (n: number) => `${nDe(n, 'Aufgabe', 'Aufgaben')} aufgeben?`,
@@ -48733,6 +48740,7 @@ const stringsDE: StringsType = {
             badgeAuto: { houses: 'Automatische Häuserliste', media: 'Automatische Materialliste' },
             emptyAuto: { houses: 'Derzeit passt kein Haus zur Regel.', media: 'Derzeit passt kein Material zur Regel.' },
             newerRule: 'Die Regel stammt aus einer neueren Version der App; gezeigt wird der letzte bekannte Inhalt.',
+            newerRuleNone: 'Die Regel stammt aus einer neueren Version der App; der Inhalt der Liste ist noch nicht bekannt.',
             keepConfirm: {
                 houses: (added: number, notes: boolean, manual: boolean) => `Der Inhalt wird nach der Regel ermittelt. Verworfen wird: ${[added ? `von Hand hinzugefügte Häuser (${added})` : '', notes ? 'Notizen zu Häusern' : '', manual ? 'die manuelle Reihenfolge' : ''].filter(Boolean).join(', ')}.`,
                 media: (added: number, notes: boolean, manual: boolean) => `Der Inhalt wird nach der Regel ermittelt. Verworfen wird: ${[added ? `von Hand hinzugefügte Materialien (${added})` : '', notes ? 'Notizen zu Materialien' : '', manual ? 'die manuelle Reihenfolge' : ''].filter(Boolean).join(', ')}.`,
@@ -48741,6 +48749,7 @@ const stringsDE: StringsType = {
             freezeSub: { houses: 'Wird fest mit den jetzigen Häusern', media: 'Wird fest mit den jetzigen Materialien' },
             filled: { houses: (n: number) => `Ergänzt: ${nDe(n, 'Haus', 'Häuser')}`, media: (n: number) => `Ergänzt: ${nDe(n, 'Material', 'Materialien')}` },
             offline: 'Ein Teil der Regel ist nur aus der Forschung bekannt; gezeigt wird der letzte bekannte Inhalt.',
+            offlineNone: 'Ein Teil der Regel ist nur aus der Forschung bekannt; der Inhalt der Liste ist noch nicht bekannt.',
             saveFilter: 'Filter als Liste speichern…',
             saveFilterTitle: 'Filter als Liste speichern',
             fromFilter: (w: string, parts: string) => `Bedingungen aus dem Filter im Fenster ${w}: ${parts}.`,

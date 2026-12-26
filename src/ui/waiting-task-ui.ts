@@ -14,7 +14,7 @@ import type { Source } from '../types.js';
 import { browserNote } from '../research-browser.js';
 import { isHelpOpen } from './help-ui.js';
 import { strings, getCurrentLanguage } from '../strings.js';
-import { taskHandedText } from '../task-handed.js';
+import { answeredItem, syncHandedForms, taskHandedText } from '../task-handed.js';
 import { LiveWaiting, inShowcase, researchDeviceAllows, researchLinkMark, researchNow, researchTaskRef, type WaitingTakeBack } from '../research-link.js';
 import { markShowcaseOff } from './sample-why.js';
 import { WaitActionView, deliverSentence, deliverSteps, deliverWebUrl, imagesState, waitingActions, waitingAsk, waitingDeliver, waitingLetterKind, waitingPhase } from '../research-waiting.js';
@@ -297,6 +297,12 @@ export function auditResearchUnavailable(s: LiveSession): boolean {
     return s.ended || s.lostSince !== null;
 }
 
+/** The answers open in the panel's dialog and in the sheets, by the research's list just read: handed over meanwhile, or taken back. */
+export function syncHandedDialogs(s: LiveSession): void {
+    const own = [...dialogForms, ...sheetForms].filter(([key]) => key.startsWith(itemKey(s, ''))).map(([, f]) => f);
+    if (own.length > 0) syncHandedForms(s.waiting, own, getCurrentLanguage(), researchNow());
+}
+
 export const waitingTaskMethods = uiModule({
     /**
      * The task's numbers as the research says them now: those asked for
@@ -462,7 +468,7 @@ export const waitingTaskMethods = uiModule({
     /** "Replace with this one" of an answer given meanwhile (spec 185 §5): only where the bridge takes a change. */
     waitingAnswerReplace(s: LiveSession, w: LiveWaiting): Pick<WaitingAnswerFormOptions, 'replace'> {
         if (!this.liveWaitingWrites(s).answerEdit) return {};
-        return { replace: (text, a) => this.replaceWaitingAnswer(s, s.waiting.find(x => x.id === w.id) ?? w, text, a.at) };
+        return { replace: (text, a) => this.replaceWaitingAnswer(s, answeredItem(s.waiting, w), text, a.at) };
     },
 
     /**
@@ -827,7 +833,7 @@ export const waitingTaskMethods = uiModule({
             ...this.waitingAnswerTexts(s, w),
             ...(answerNow ? { extra: [answerNow.el] } : {}),
             send: async (text, check, files) => {
-                const now = s.waiting.find(x => x.id === w.id) ?? w;
+                const now = answeredItem(s.waiting, w);
                 const then = answerNow?.then();
                 const outcome = await this.sendWaitingAnswer(s, now, text, undefined, check, { ...(files ? { files } : {}), ...(then ? { then } : {}) });
                 if (outcome === 'changed' && !body.querySelector('.waiting-answer-changed')) body.prepend(waitingAnswerChangedNote());
@@ -917,7 +923,7 @@ export const waitingTaskMethods = uiModule({
                 ...(mode === 'all-images' ? allImagesAnswerTexts() : { ...this.waitingAnswerTexts(s, w, { clamp: true }), ...this.waitingAnswerReplace(s, w) }),
                 ...(now0 ? { extra: [now0.el] } : {}),
                 send: async (text, check, files) => {
-                    const now = s.waiting.find(x => x.id === w.id) ?? w;
+                    const now = answeredItem(s.waiting, w);
                     const then = now0?.then();
                     const outcome = await this.sendWaitingAnswer(s, now, text, undefined, check, { ...(files ? { files } : {}), ...(then ? { then } : {}) });
                     const sheetBody = document.querySelector(`#${SHEET_ID} .waiting-answer-sheet__body`);
@@ -1020,7 +1026,7 @@ export const waitingTaskMethods = uiModule({
                 ...this.waitingAnswerTexts(s, w, { clamp: true }), ...this.waitingAnswerReplace(s, w),
                 ...(now0 ? { extra: [now0.el] } : {}),
                 send: async (text, check, files) => {
-                    const now = s.waiting.find(x => x.id === w.id) ?? w;
+                    const now = answeredItem(s.waiting, w);
                     const then = now0?.then();
                     const outcome = await this.sendWaitingAnswer(s, now, text, undefined, check, { ...(files ? { files } : {}), ...(then ? { then } : {}) });
                     const at = document.querySelector(`#${SHEET_ID} .waiting-answer-list__body`);

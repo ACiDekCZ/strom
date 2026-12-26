@@ -310,6 +310,7 @@ export const plPart9: Pick<StringsType, 'lists'> = {
             badgeAuto: { houses: 'Automatyczna lista domów', media: 'Automatyczna lista materiałów' },
             emptyAuto: { houses: 'Żaden dom nie pasuje teraz do reguły.', media: 'Żaden materiał nie pasuje teraz do reguły.' },
             newerRule: 'Reguła pochodzi z nowszej wersji aplikacji; pokazuje się ostatnia znana zawartość.',
+            newerRuleNone: 'Reguła pochodzi z nowszej wersji aplikacji; zawartość listy nie jest jeszcze znana.',
             keepConfirm: {
                 houses: (added: number, notes: boolean, manual: boolean) => `Zawartość będzie wyliczana z reguły. Przepadnie: ${[added ? `domy dodane ręcznie (${added})` : '', notes ? 'notatki do domów' : '', manual ? 'ręczna kolejność' : ''].filter(Boolean).join(', ')}.`,
                 media: (added: number, notes: boolean, manual: boolean) => `Zawartość będzie wyliczana z reguły. Przepadnie: ${[added ? `materiały dodane ręcznie (${added})` : '', notes ? 'notatki do materiałów' : '', manual ? 'ręczna kolejność' : ''].filter(Boolean).join(', ')}.`,
@@ -318,6 +319,7 @@ export const plPart9: Pick<StringsType, 'lists'> = {
             freezeSub: { houses: 'Stanie się stała z obecnymi domami', media: 'Stanie się stała z obecnymi materiałami' },
             filled: { houses: (n: number) => `Uzupełniono: ${nPl(n, 'dom', 'domy', 'domów')}`, media: (n: number) => `Uzupełniono: ${nPl(n, 'materiał', 'materiały', 'materiałów')}` },
             offline: 'Część reguły jest znana tylko z badania; widoczna jest ostatnia znana zawartość.',
+            offlineNone: 'Część reguły jest znana tylko z badania; zawartość listy nie jest jeszcze znana.',
             saveFilter: 'Zapisz filtr jako listę…',
             saveFilterTitle: 'Zapisz filtr jako listę',
             fromFilter: (w: string, parts: string) => `Warunki z filtra okna ${w}: ${parts}.`,

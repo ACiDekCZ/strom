@@ -11,7 +11,7 @@
  */
 
 import { isPhoneBar } from '../breakpoints.js';
-import { inShowcase, showcaseActionMark, type LiveQueueItem } from '../research-link.js';
+import { inShowcase, researchNow, showcaseActionMark, type LiveQueueItem } from '../research-link.js';
 import type { DirectionWriteRefused } from '../research-directions-write.js';
 import { moveQueueItemFirst } from '../research-queue-pages.js';
 import {
@@ -46,6 +46,9 @@ interface PickRun {
     bulk: boolean;
 }
 
+/** A task a run did not change: its text and why. */
+export interface QueuePickMissed { id: string; text: string; why: string }
+
 interface PickState {
     base: string;
     ids: Set<string>;
@@ -57,6 +60,10 @@ interface PickState {
     sum: string;
     /** Why a task of the last run was not changed (said under its text). */
     problems: Map<string, string>;
+    /** The same tasks by their text: one that left the queue meanwhile (handed over) has no row to say it at, the bar does. */
+    missed: QueuePickMissed[];
+    /** How many the last run changed and refused, when some of each (`sum` says it). */
+    part: { done: number; refused: number } | null;
     /** The bridge stopped answering: the action again with the tasks left. */
     retry: { do: QueueBulkDo; tasks: string[] } | null;
     /** The queue's counts when the selection was last pruned. */
@@ -112,7 +119,7 @@ export function queuePicked(s: QueuePickSession | null | undefined): ReadonlySet
 /** "Select": the selection on, nothing picked yet. */
 export function startQueuePick(s: QueuePickSession): void {
     pick = {
-        base: s.bridge.base, ids: new Set(), anchor: null, items: new Map(), busy: null, sum: '', problems: new Map(),
+        base: s.bridge.base, ids: new Set(), anchor: null, items: new Map(), busy: null, sum: '', problems: new Map(), missed: [], part: null,
         retry: null, countsKey: null, allPending: false,
     };
 }
@@ -159,6 +166,8 @@ export function toggleQueuePick(s: QueuePickSession | null | undefined, id: stri
     else p.ids.delete(id);
     p.anchor = id;
     p.sum = '';
+    p.missed = [];
+    p.part = null;
     p.retry = null;
 }
 
@@ -169,6 +178,8 @@ export function toggleQueuePickAll(s: QueuePickSession | null | undefined, ids: 
     if (bulkBoxState(ids, p.ids) === 'all') for (const id of ids) p.ids.delete(id);
     else for (const id of ids) p.ids.add(id);
     p.sum = '';
+    p.missed = [];
+    p.part = null;
     p.retry = null;
 }
 
@@ -179,6 +190,8 @@ export function clearQueuePick(s: QueuePickSession | null | undefined): void {
     p.ids.clear();
     p.anchor = null;
     p.sum = '';
+    p.missed = [];
+    p.part = null;
     p.retry = null;
     p.problems.clear();
 }
@@ -232,6 +245,11 @@ export function queuePickProblem(s: QueuePickSession | null | undefined, id: str
     return held(s)?.problems.get(id) ?? '';
 }
 
+/** The tasks of the last run not changed that the list does not show now (gone from the queue, another filter): said in the bar. */
+export function queuePickMissed(s: QueuePickSession | null | undefined, shown: readonly string[] = shownOrder): QueuePickMissed[] {
+    return (held(s)?.missed ?? []).filter(m => !shown.includes(m.id));
+}
+
 /** A run of the bar writes now. */
 export function queuePickRunning(s: QueuePickSession | null | undefined): boolean {
     return !!held(s)?.busy;
@@ -258,6 +276,8 @@ export function finishQueuePickAll(s: QueuePickSession | null | undefined, shown
     const p = held(s);
     if (!p) return;
     p.allPending = false;
+    p.missed = [];
+    p.part = null;
     for (const id of shown) p.ids.add(id);
     p.sum = total > shown.length ? (shown.length >= cap ? strings.live.queuePickCap(shown.length, total) : strings.live.queuePickLoaded(shown.length, total)) : '';
 }
@@ -412,6 +432,23 @@ function refocusTask(id: string): void {
     const box = document.querySelector<HTMLInputElement>(`${sel} input.dbk-box`);
     if (box && !box.disabled) box.focus({ preventScroll: true });
     else document.querySelector<HTMLElement>(sel)?.focus({ preventScroll: true });
+}
+
+/** How near the window's bottom the bar must reach for the toast to stand over it (the toast's usual place and height). */
+const TOAST_ZONE_PX = 200;
+let liftWatched = false;
+
+/** The toast of the Queue stands above the selection's bar while that is at the window's bottom, never over its words. */
+function liftQueueToast(): void {
+    const box = document.querySelector<HTMLElement>('#research-overview .queue-bulk-bar')?.getBoundingClientRect();
+    const low = !!box && box.height > 0 && box.bottom > window.innerHeight - TOAST_ZONE_PX;
+    if (low) document.body.style.setProperty('--queue-bar-top', `${Math.round(window.innerHeight - box.top + 8)}px`);
+    document.body.classList.toggle('queue-bar-low', low);
+    if (!low || liftWatched) return;
+    liftWatched = true;
+    window.addEventListener('resize', liftQueueToast);
+    // The bar goes with the overview's scroll once the list's end is reached.
+    document.addEventListener('scroll', liftQueueToast, { capture: true, passive: true });
 }
 
 export const queuePickMethods = uiModule({
@@ -631,6 +668,7 @@ export const queuePickMethods = uiModule({
      * writes, its progress with Stop; after a silent bridge, Try again with the tasks left.
      */
     queuePickBar(s: LiveSession): HTMLElement | null {
+        requestAnimationFrame(liftQueueToast);
         const p = held(s);
         if (!p) return null;
         const offer = this.queuePickOffer(s);
@@ -731,7 +769,24 @@ export const queuePickMethods = uiModule({
             if (why && !p.sum) bar.appendChild(el('p', 'dbk-sum', why));
             if (!offer.state && !p.sum) bar.appendChild(el('p', 'dbk-sum', L.bulkNoState));
         }
-        if (p.sum) bar.appendChild(el('p', 'dbk-sum', p.sum));
+        const missed = queuePickMissed(s);
+        // All the refused left the queue: they are listed under the sentence, none is in its row nor picked.
+        const sum = p.part && missed.length >= p.part.refused ? L.bulkPartialGone(p.part.done, p.part.refused) : p.sum;
+        if (sum) bar.appendChild(el('p', 'dbk-sum', sum));
+        if (missed.length > 0) {
+            const list = bar.appendChild(el('ul', 'queue-bulk-missed'));
+            // It scrolls when long: reachable by the keyboard.
+            list.tabIndex = 0;
+            list.setAttribute('aria-label', sum || L.bulkRegion);
+            for (const m of missed) {
+                const li = list.appendChild(el('li', 'queue-bulk-missed__task'));
+                li.dataset.task = m.id;
+                li.appendChild(el('span', 'queue-bulk-missed__text', m.text));
+                // Handed over: to whom and since when, once the research's list says it.
+                const w = s.waiting.find(x => x.kind === 'handed' && sameQueueTask(x.id, m.id));
+                li.appendChild(el('span', 'queue-bulk-missed__why', w ? taskHandedText(w.handed, getCurrentLanguage(), researchNow()) : m.why));
+            }
+        }
         if (!acts.firstChild) acts.remove();
         return bar;
     },
@@ -891,6 +946,8 @@ export const queuePickMethods = uiModule({
         const run: PickRun = { do: what, tasks: [...tasks], i: 0, n: tasks.length, current: null, stop: false, bulk };
         p.busy = run;
         p.sum = '';
+        p.missed = [];
+        p.part = null;
         p.retry = null;
         p.problems.clear();
         this.renderResearchOverview();
@@ -912,10 +969,14 @@ export const queuePickMethods = uiModule({
         const keep = [...refusedAt.keys(), ...out.left.map(back)];
         if (held(researchSession()) === p) {
             p.problems = refusedAt;
+            p.missed = tasks.filter(t => refusedAt.has(t)).map(id => ({ id, text: p.items.get(id)?.text ?? id, why: refusedAt.get(id)! }));
             if (out.lost) {
                 p.retry = { do: what, tasks: tasks.filter(t => out.left.some(l => sameQueueTask(l, t))) };
                 p.sum = L.bulkBridgeLost(out.done.length, tasks.length);
-            } else if (refusedAt.size > 0) p.sum = L.bulkPartial(out.done.length, refusedAt.size);
+            } else if (refusedAt.size > 0) {
+                p.sum = L.bulkPartial(out.done.length, refusedAt.size);
+                p.part = { done: out.done.length, refused: refusedAt.size };
+            }
             if (keep.length === 0) endQueuePick();
             else {
                 p.ids = new Set(tasks.filter(t => keep.includes(t)));
