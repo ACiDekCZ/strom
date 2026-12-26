@@ -55,7 +55,9 @@ export type WaitingAnswerOutcome =
     | 'answered';
 
 /** What the host's send says: how it went, or the answer the task holds already (409 waiting.answered, spec 185 §5). */
-export type WaitingAnswerSendResult = WaitingAnswerOutcome | { answered: LiveAnswered };
+export type WaitingAnswerSendResult = WaitingAnswerOutcome | { answered: LiveAnswered }
+    /** Not taken, with why (a task handed over, spec 201): said in the form as it is. */
+    | { refused: string };
 
 export type WaitingAnswerError = 'busy' | 'fail' | 'unpaired';
 
@@ -434,13 +436,17 @@ export class WaitingAnswerForm {
         let outcome: WaitingAnswerOutcome;
         try {
             const res = await go();
-            if (typeof res === 'object' && res) {
+            if (typeof res === 'object' && res && 'refused' in res) {
+                this.refusal = res.refused;
+                outcome = 'fail';
+            } else if (typeof res === 'object' && res) {
                 this.busy = false;
                 this.err = null;
                 this.showAnswered(res.answered);
                 return 'answered';
+            } else {
+                outcome = res;
             }
-            outcome = res;
         } catch {
             outcome = 'fail';
         }

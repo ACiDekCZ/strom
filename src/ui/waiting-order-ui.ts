@@ -187,7 +187,8 @@ export function waitingDrawn(): { order: WaitingOrder; flat: boolean } {
 
 /** The name of the place an item belongs to, as its group's heading says it. */
 export function waitingGroupName(w: LiveWaiting): string {
-    return w.kind === 'place' ? strings.places.waiting.group : w.group?.name ?? strings.live.waitingOtherGroup;
+    return w.kind === 'place' ? strings.places.waiting.group
+        : w.kind === 'handed' ? strings.live.waitingHandedKind : w.group?.name ?? strings.live.waitingOtherGroup;
 }
 
 /** The "more" of each clamped text drawn (a group's title, an item's "Waiting on"), watched for its column's width. */

@@ -18,6 +18,7 @@ import {
     LiveWaiting, ResearchAccepts, WaitingInbox, researchTaskRef, isResearchHead, cleanText, withAppVersion, waitingNote, imageNumber, imageNumbers,
     sanitizeWaitingInbox, MAX_IMAGE_NUMBER, WAITING_RETRY_FEATURE, parseDeviceBridge, WAITING_ANSWER_EDIT_FEATURE, WAITING_ANSWER_WHOLE_FEATURE, liveAnswered, DEVICE_AGENT_START,
     type LiveAnswered,
+    sanitizeTaskHanded, type TaskHanded,
 } from './research-link.js';
 import { waitingPhase, waitingTaskActions, WaitingPhase, fileExt } from './research-waiting.js';
 import { uploadHeaders, mediaReplyId, DEFAULT_MEDIA_MAX_BYTES } from './originals.js';
@@ -154,7 +155,7 @@ export function waitingGroupHasNote(items: readonly LiveWaiting[]): boolean {
 }
 
 /** Kinds that take no file (409 `waiting.no-file`; a story, a permission, a takeover offer no task actions anyway). */
-const NO_FILE_KINDS: ReadonlySet<string> = new Set(['check', 'permission', 'takeover', 'story']);
+const NO_FILE_KINDS: ReadonlySet<string> = new Set(['check', 'permission', 'takeover', 'story', 'handed']);
 
 /** An item the bridge takes a file for (`file` in its actions, a task of a kind that takes one). */
 export function waitingFileWritable(w: LiveWaiting): boolean {
@@ -212,7 +213,9 @@ export type WaitingWriteCode =
     // spec 185: the task has the person's answer already, not taken up yet (409 `waiting.answered`, `answer`); an
     // answer's change: the agent took it up already (409 `answer.taken`), another answer is there now (409
     // `answer.changed`, `at`), it cannot be taken back (409 `answer.no-undo`).
-    | 'answered' | 'taken' | 'answer-changed' | 'no-undo';
+    | 'answered' | 'taken' | 'answer-changed' | 'no-undo'
+    // spec 201: the task is handed over to another person or computer (409 `task.handed`, `handed`); nothing written.
+    | 'handed';
 
 export interface WaitingWriteRefused {
     ok: false;
@@ -244,6 +247,8 @@ export interface WaitingWriteRefused {
     changed?: string[];
     /** `answered`: the answer the task holds already (absent: not said). */
     answer?: LiveAnswered;
+    /** `handed`: to whom and since when. */
+    handed?: TaskHanded;
 }
 
 export interface WaitingSentDone {
@@ -320,6 +325,9 @@ export function retryAfterSeconds(value: string | null | undefined): number | nu
     return Number.parseInt(value, 10);
 }
 
+/** Whom a refused task is handed over to: in `params`, or beside the code. */
+const handedOf = (r: Record<string, unknown>): TaskHanded => sanitizeTaskHanded(asRecord(r.params) ?? r);
+
 /** A refusal by its HTTP status and the bridge's code (shared by every write). */
 function refusal(status: number, body: unknown, retryAfter: string | null | undefined): WaitingWriteRefused {
     const r = asRecord(body) ?? {};
@@ -333,6 +341,7 @@ function refusal(status: number, body: unknown, retryAfter: string | null | unde
     const gone = code === 'waiting.none' || code === 'group.none' || code === 'task.none' || code === 'answer.none';
     if (status === 404) return out(gone ? 'none' : 'unknown');
     if (status === 409) {
+        if (code === 'task.handed') return { ...out('handed'), handed: handedOf(r) };
         if (code === 'waiting.answered') {
             const answer = liveAnswered(r.answer);
             return { ...out('answered'), ...(answer ? { answer } : {}) };
@@ -491,12 +500,13 @@ export function waitingAnswerReply(status: number, body: unknown, retryAfter?: s
  * - `changed` (409 `waiting.changed`, `at`: what the item says now): it waits for something else since read;
  * - `not` (409 `retry.not`): the task cannot go back (no `retry` at its item);
  * - `limit` (409 `retry.limit`, `until`): back three times in 24 hours, again from `until`;
+ * - `handed` (409 `task.handed`, `handed`): handed over to another person or computer;
  * - `none` (404 `waiting.none`, `group.none`): it waits no more, or nothing waits in the place;
  * - `app-only` (403): the bridge took the request for not the app's;
  * - `bad` (400, or not sent at all: a task or key it does not take);
  * - `down`: no answer, or any other answer (busy, locked, failed, another code).
  */
-export type WaitingRetryCode = 'changed' | 'not' | 'limit' | 'none' | 'app-only' | 'bad' | 'down';
+export type WaitingRetryCode = 'changed' | 'not' | 'limit' | 'none' | 'app-only' | 'bad' | 'down' | 'handed';
 
 export interface WaitingRetryRefused {
     ok: false;
@@ -509,6 +519,8 @@ export interface WaitingRetryRefused {
     until?: string;
     /** `changed`: the item's `at` now (absent: not said). */
     at?: string;
+    /** `handed`: to whom and since when. */
+    handed?: TaskHanded;
 }
 
 export interface WaitingRetryDone {
@@ -555,6 +567,7 @@ function retryRefusal(status: number, body: unknown): WaitingRetryRefused {
             const until = time(r.until ?? params.until);
             return { ...out('limit'), ...(until ? { until } : {}) };
         }
+        if (code === 'task.handed') return { ...out('handed'), handed: handedOf(r) };
         if (code === 'retry.not') return out('not');
         if (code === 'waiting.none' || code === 'group.none') return out('none');
         return out('down');
@@ -1005,7 +1018,7 @@ export async function retryGroup(base: string, key: string, opts: { timeoutMs?: 
     return result.ok || isRetryRefused(result) ? result : retryNoAnswer();
 }
 
-const RETRY_CODES: readonly string[] = ['changed', 'not', 'limit', 'none', 'app-only', 'bad', 'down'];
+const RETRY_CODES: readonly string[] = ['changed', 'not', 'limit', 'none', 'app-only', 'bad', 'down', 'handed'];
 function isRetryRefused(r: WaitingRetryRefused | WaitingWriteRefused): r is WaitingRetryRefused {
     return RETRY_CODES.includes(r.code) && !('retryAfter' in r);
 }

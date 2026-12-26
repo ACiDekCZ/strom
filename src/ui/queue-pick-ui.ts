@@ -19,10 +19,11 @@ import {
     type QueueBulkBefore, type QueueBulkDo, type QueueBulkOutcome, type QueueBulkRequest, type QueueBulkWritten,
 } from '../research-queue-bulk.js';
 import { bulkBoxState } from '../section-search-filter.js';
-import { strings } from '../strings.js';
+import { getCurrentLanguage, strings } from '../strings.js';
 import { busySpinHtml } from './busy.js';
 import { uiModule } from './module.js';
 import { directionRefusedText } from './research-directions-ui.js';
+import { TASK_HANDED_CODE, taskHandedText } from '../task-handed.js';
 import { queueNextOffered, taskOrderOffered, taskStateOffered } from './research-offline-ui.js';
 import { el, researchSession, type LiveSession } from './research-ui.js';
 import { markShowcaseOff } from './sample-why.js';
@@ -379,10 +380,11 @@ export function queueBulkPrimary(acts: readonly QueueBulkAct[]): QueueBulkAct | 
 }
 
 /** Why a task of a run was not changed, at its row. */
-function skippedText(code: string, what: QueueBulkDo): string {
+export function skippedText(code: string, what: QueueBulkDo): string {
     const L = strings.live;
     if (code === 'queue.doing') return what === 'park' || what === 'drop' || what === 'wake' ? L.taskStateDoing : L.taskDoing;
     if (code === 'queue.permission') return L.taskStatePermission;
+    if (code === TASK_HANDED_CODE) return taskHandedText(undefined, getCurrentLanguage());
     return L.taskStateWas;
 }
 

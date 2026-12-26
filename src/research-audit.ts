@@ -267,7 +267,7 @@ export function auditLeftLines(p: AuditPreview, hasAgent: boolean, t: AuditPrevi
  * toast), the research writing (try again), locked or its disk full (Fix
  * disabled), anything else (the bridge's general sentence).
  */
-export type AuditFixError = 'changed' | 'gone' | 'busy' | 'locked' | 'disk' | 'other';
+export type AuditFixError = 'changed' | 'gone' | 'busy' | 'locked' | 'disk' | 'handed' | 'other';
 
 export function auditFixError(r: { code: string; held?: { kind: string } | null }): AuditFixError {
     switch (r.code) {
@@ -278,6 +278,7 @@ export function auditFixError(r: { code: string; held?: { kind: string } | null 
         case 'busy': return 'busy';
         case 'locked': return 'locked';
         case 'full': return 'disk';
+        case 'handed': return 'handed';
         case 'held': return r.held?.kind === 'disk' ? 'disk' : 'other';
         default: return 'other';
     }

@@ -135,9 +135,9 @@ export function agentTaskBlock(w: LiveWaiting, n: number, ctx: AgentTextContext)
     const title = oneLine(ctx.title?.(w) ?? w.what) || w.what;
     lines.push(`### ${n}. ${w.id} · ${title}`);
     const section = waitingSection(w);
-    const group = w.group && w.kind !== 'place' ? `${w.group.name} (${L.waitingGroupKinds[w.group.kind as WaitingGroupKind] ?? w.group.kind})` : '';
-    line(A.kind, [L.waitingKinds[section], group].filter(Boolean).join(' · '));
-    if (!onSaysNothing(w.on) && w.kind !== 'place') line(A.onLabel, w.on);
+    const group = w.group && w.kind !== 'place' && w.kind !== 'handed' ? `${w.group.name} (${L.waitingGroupKinds[w.group.kind as WaitingGroupKind] ?? w.group.kind})` : '';
+    line(A.kind, [w.kind === 'handed' ? L.waitingHandedKind : L.waitingKinds[section], group].filter(Boolean).join(' · '));
+    if (!onSaysNothing(w.on) && w.kind !== 'place' && w.kind !== 'handed') line(A.onLabel, w.on);
     line(A.to, w.to);
     // The people it is about: their REFN and name (never their dates).
     const ids = [...new Set([...(w.person ? [w.person] : []), ...(w.personIds ?? [])])];
@@ -173,8 +173,12 @@ export function agentTaskBlock(w: LiveWaiting, n: number, ctx: AgentTextContext)
     line(A.doneWhen, w.doneWhen);
     if (w.inbox) line(A.folder, w.inbox.dir || w.inbox.folder);
     if (waitingForImages(w)) line(A.deliver, deliverSentence(waitingDeliver(w, ctx.books ?? null), L.waitingTask));
-    if (waitingPhase(w) === 'sent') line(A.sentOn, w.sentDay ?? isoDay(w.sentAt ?? w.at));
+    if (w.kind === 'handed') line(L.waitingHandedKind, [w.handed?.to, w.handed?.since].filter(Boolean).join(' · '));
+    else if (waitingPhase(w) === 'sent') line(A.sentOn, w.sentDay ?? isoDay(w.sentAt ?? w.at));
     else line(A.since, isoDay(w.at));
+
+    // Handed over (spec 201): with someone else, nothing to answer.
+    if (w.kind === 'handed') return lines;
 
     // What is decided and how it is answered.
     const human = decidedByPerson(w);

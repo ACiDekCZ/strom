@@ -9,6 +9,7 @@
  * already has such a direction. Bridge text is set as text, never HTML.
  */
 
+import { TASK_HANDED_CODE, taskHandedText } from '../task-handed.js';
 import { scopedWaiting, waitingForImages } from '../research-waiting.js';
 import { deviceComputerName, inDeviceMode } from './device-mode-ui.js';
 import { researchMarkFlags, setResearchActionLabel } from './research-open-mark.js';
@@ -473,6 +474,8 @@ export function directionProblemText(id: string): string {
  */
 export function directionRefusedText(r: DirectionWriteRefused, created = false): string {
     const L = strings.live;
+    // A task handed over (spec 201): its own whole sentence.
+    if (r.errorCode === TASK_HANDED_CODE) return taskHandedText(r.handed, getCurrentLanguage());
     const why = directionRefusedWhy(r);
     const not = (): string => why ? `${created ? L.dirNotCreated : L.dirNotSaved} ${why}` : created
         ? (r.reason ? L.dirNotCreatedSaid(r.reason) : L.dirNotCreated)

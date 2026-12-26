@@ -49,12 +49,13 @@ import {
     type WaitingRetryRefused, type WaitingWriteRefused,
 } from '../research-waiting-write.js';
 import { openSentDayPopover } from './waiting-sent-day.js';
-import { WaitingAnswerForm, type WaitingAnswerOutcome } from './waiting-answer-form.js';
+import { WaitingAnswerForm, type WaitingAnswerSendResult } from './waiting-answer-form.js';
 import {
     answerEditForm, answerTakenHere, answerUndoBox, answeredLineText, answeredQueueTag, forgetOwnAnswer, ownAnswerText, readAnswerWhole,
     queueAnswerOutcome, rememberOwnAnswer, type QueueAnswerOutcome,
 } from './queue-answered-core.js';
 import { waitingAsk } from '../research-waiting.js';
+import { taskHandedText } from '../task-handed.js';
 import { postDecide, postHypothesisMove, type HypothesisMoveBody } from '../research-decide.js';
 import { conflictSidesSaid, waitingConflictPersonName } from '../conflict-devices.js';
 import { conflictChoices, conflictRemoves, conflictValueSaid } from '../conflict-words.js';
@@ -750,6 +751,7 @@ function waitingRefusedText(r: WaitingWriteRefused | WaitingRetryRefused): strin
         case 'not': return strings.live.waitingRetry.errNot;
         case 'limit': return strings.live.waitingRetry.errNot;
         case 'held': return (r as WaitingWriteRefused).held?.said || W.writeFailed;
+        case 'handed': return taskHandedText(r.handed, getCurrentLanguage());
         case 'network': case 'down': case 'failed': return W.failed;
         default: return W.writeFailed;
     }
@@ -2645,7 +2647,7 @@ export const phoneResearchMethods = uiModule({
             ...(isCheck ? {} : deviceAnswerTexts(item, features?.answerEdit === true)),
             // A task asking to take back (`task.takeBack`): Yes / No above the field, its words through the gateway.
             ...(!isCheck && features?.takeBack && item.takeBack ? { takeBack: item.takeBack } : {}),
-            send: async (text, check): Promise<WaitingAnswerOutcome> => {
+            send: async (text, check): Promise<WaitingAnswerSendResult> => {
                 const base = deviceBridgeBase(treeId);
                 if (isCheck) {
                     if (!check) return 'fail';
@@ -2655,6 +2657,7 @@ export const phoneResearchMethods = uiModule({
                         this.showToast(T.answerSaved, 6000);
                         return 'saved';
                     }
+                    if (res.code === 'handed') return { refused: waitingRefusedText(res) };
                     return res.code === 'none' ? (setWaitingHere(item, { gone: true }), 'gone') : res.code === 'changed' ? 'changed'
                         : res.code === 'no-answer' ? 'no-answer' : res.code === 'busy' || res.code === 'locked' ? 'busy' : 'fail';
                 }
@@ -2664,6 +2667,7 @@ export const phoneResearchMethods = uiModule({
                     { answerEdit: features?.answerEdit === true }, { from: sentFiles, onFile: (n) => { sentFiles = n; } });
                 sentFiles = sent.sentFiles;
                 const res = sent.res;
+                if (!res.ok && res.code === 'handed') return { refused: waitingRefusedText(res) };
                 if (!res.ok && sent.atFile) return res.code === 'busy' || res.code === 'locked' ? 'busy' : res.code === 'none' ? 'gone' : 'fail';
                 if (res.ok) {
                     // With `waiting.answer.edit` the task shows under Answered (spec 185 §7), never as "Sent 14:41".

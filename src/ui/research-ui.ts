@@ -107,6 +107,7 @@ import { directionPlacesKept, type TaskOrderDo, type DirectionPlaces } from '../
 import { ownWriteRunning, ownWritesSettled } from '../research-own-writes.js';
 import { agentMirror } from '../windows/agent-mirror.js';
 import { type WaitingScope } from '../research-waiting.js';
+import { waitingHandedLine } from '../task-handed.js';
 import { isOffLine, waitingItemOpenKeys, waitingLineTodoCount, waitingOffLineCount, waitingOffLineOn } from '../research-waiting.js';
 import { FLAT_GROUP, OTHER_GROUP, listedBook, panelWaiting, panelWaitingGroups, textWithLinks, todoWaiting, waitingSection, waitingTodoCount, type WaitingGroupOpts } from '../research-waiting.js';
 import { bookHeadTitle, bookTitle, urgentBooks } from '../research-books.js';
@@ -2312,7 +2313,8 @@ function liveTimeText(ts: number, kind: LiveTimeKind): string {
 /** The short label of a waiting item's kind (text, not an icon). */
 export function waitingKindLabel(w: LiveWaiting): HTMLElement {
     const section = waitingSection(w);
-    return el('span', `live-kind live-kind--${section}`, strings.live.waitingKinds[section]);
+    // Handed over (spec 201): a kind of its own under the chip Other.
+    return el('span', `live-kind live-kind--${section}`, w.kind === 'handed' ? strings.live.waitingHandedKind : strings.live.waitingKinds[section]);
 }
 
 /** Text with its http(s) addresses as links (each piece set as text, never HTML). */
@@ -6154,8 +6156,9 @@ export const researchUiMethods = uiModule({
             if (lineText) text.appendChild(el('small', 'live-time live-waiting-line', lineText)).title = lineText;
             // "on" is the agent's free text; "user" only repeats the heading.
             // A compact row: a long instruction is clamped to two lines here, whole in the overview.
-            if (!waitsOnUser(w.on)) {
-                const on = text.appendChild(el('small', 'live-time live-waiting-on', r.waitingOn(w.on!)));
+            const handed = w.kind === 'handed' ? waitingHandedLine(w, getCurrentLanguage(), researchNow()) : '';
+            if (handed || !waitsOnUser(w.on)) {
+                const on = text.appendChild(el('small', 'live-time live-waiting-on', handed || r.waitingOn(w.on!)));
                 on.title = on.textContent ?? '';
             }
             const at = timeEl(w.at, 'ago');

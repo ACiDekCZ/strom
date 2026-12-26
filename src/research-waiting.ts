@@ -12,7 +12,9 @@ import {
 } from './research-link.js';
 import { bookTitle, bookWebUrl, bookWholeOnDisk, sortBooksMost } from './research-books.js';
 import { getStringsForLang, type strings, type Language } from './strings.js';
+import type { TaskHanded } from './research-link.js';
 import type { WaitingWrites } from './research-waiting-write.js';
+import { taskHandedText } from './task-handed.js';
 
 export type WaitingPhase = 'todo' | 'sent';
 /**
@@ -594,9 +596,10 @@ const IMAGES_LINK_ORDER: readonly WaitingLinkAction[] = ['chat', 'answer', 'fold
  * The task link's actions an item offers, in their order: only those the
  * research named at it (`actions`); null when it named none (an older
  * research: "Answer" as before). A story, an archive's question or a takeover
- * never goes by the task link. What was sent is not marked sent again.
+ * never goes by the task link; a task handed over offers nothing. What was sent is not marked sent again.
  */
 export function waitingTaskActions(w: LiveWaiting): WaitingLinkAction[] | null {
+    if (w.kind === 'handed') return [];
     if (!w.actions || w.kind === 'story' || w.kind === 'houseStory' || w.kind === 'permission' || w.kind === 'takeover' || w.kind === 'hypothesis'
         || w.kind === 'import' || w.kind === 'deleted' || w.kind === 'missing') return null;
     return (w.kind === 'images' ? IMAGES_LINK_ORDER : ACTION_ORDER).filter(a => w.actions!.includes(a) && !(a === 'sent' && waitingPhase(w) === 'sent'));
@@ -1496,16 +1499,17 @@ export function waitingGroupRetryReason<T extends Pick<LiveWaiting, 'id' | 'retr
  * something else now, it cannot go back any more, the limit (when again), the
  * research not answering (anything else: it should not happen).
  */
-export function waitingRetryRefusedText(r: { code: string; until?: string }, lang: Language, now: number = Date.now()): string {
+export function waitingRetryRefusedText(r: { code: string; until?: string; handed?: TaskHanded }, lang: Language, now: number = Date.now()): string {
     const R = getStringsForLang(lang).live.waitingRetry;
     if (r.code === 'changed') return R.errChanged;
     if (r.code === 'not' || r.code === 'none') return R.errNot;
     if (r.code === 'limit') return R.limit(retryWhenText(r.until, now, lang));
+    if (r.code === 'handed') return taskHandedText(r.handed, lang, now);
     return R.errDown;
 }
 
 /** A place's refusal as its toast says it: "Nothing was returned: " + the reason (one sentence), lower case, without its period. */
-export function groupRetryFailText(r: { code: string; until?: string }, lang: Language, now: number = Date.now()): string {
+export function groupRetryFailText(r: { code: string; until?: string; handed?: TaskHanded }, lang: Language, now: number = Date.now()): string {
     const first = waitingRetryRefusedText(r, lang, now).replace(/[.!?]$/, '').trim();
     return getStringsForLang(lang).live.waitingRetry.groupFail(first.charAt(0).toLocaleLowerCase(lang) + first.slice(1));
 }

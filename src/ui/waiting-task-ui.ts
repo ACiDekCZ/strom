@@ -14,6 +14,7 @@ import type { Source } from '../types.js';
 import { browserNote } from '../research-browser.js';
 import { isHelpOpen } from './help-ui.js';
 import { strings, getCurrentLanguage } from '../strings.js';
+import { taskHandedText } from '../task-handed.js';
 import { LiveWaiting, inShowcase, researchDeviceAllows, researchLinkMark, researchNow, researchTaskRef, type WaitingTakeBack } from '../research-link.js';
 import { markShowcaseOff } from './sample-why.js';
 import { WaitActionView, deliverSentence, deliverSteps, deliverWebUrl, imagesState, waitingActions, waitingAsk, waitingDeliver, waitingLetterKind, waitingPhase } from '../research-waiting.js';
@@ -212,6 +213,7 @@ function auditErrorText(error: AuditFixError | undefined): string {
         case 'busy': return A.auditErr503;
         case 'locked': return A.auditErrLocked;
         case 'disk': return A.auditErrDisk;
+        case 'handed': return taskHandedText(undefined, getCurrentLanguage());
         case 'other': return strings.live.waitingWrite.failed;
         default: return '';
     }

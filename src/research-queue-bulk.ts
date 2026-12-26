@@ -66,7 +66,7 @@ export type QueueBulkRequest =
     | { do: 'restore'; was: (QueueBulkWas & { task: string })[] };
 
 /** The skipped codes a task keeps its row's reason for (the rest of the run goes on). */
-const SKIP_CODES = ['queue.doing', 'queue.state', 'queue.permission', 'queue.none'];
+const SKIP_CODES = ['queue.doing', 'queue.state', 'queue.permission', 'queue.none', 'task.handed'];
 
 /** The same task, written as "T12" or "T0012". */
 export function sameQueueTask(a: string, b: string): boolean {

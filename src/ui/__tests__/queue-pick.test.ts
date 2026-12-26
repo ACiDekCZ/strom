@@ -185,3 +185,13 @@ describe('the bar: how many each action changes, and why', () => {
         }
     });
 });
+
+describe('a task handed over (spec 201)', () => {
+    it('left out of the change says why at its row, not that it moved', () => {
+        for (const lang of ['en', 'cs', 'de', 'pl'] as const) {
+            setLanguage(lang);
+            expect(ui.skippedText('task.handed', 'next'), lang).toBe(strings.live.taskHanded('', ''));
+            expect(ui.skippedText('queue.state', 'next'), lang).toBe(strings.live.taskStateWas);
+        }
+    });
+});

@@ -1430,7 +1430,7 @@ export const researchOffLineMethods = uiModule({
             if (!opts.undo && !final && directionRetryHelps(r)) taskRetries.set(task, () => void this.changeTaskState(task, what));
             this.renderLivePanel();
             // Not where it was: the queue as the research has it now.
-            if (r.errorCode === 'queue.state' || r.errorCode === 'queue.none') this.researchStatusAfterWrite(s);
+            if (r.errorCode === 'queue.state' || r.errorCode === 'queue.none' || r.errorCode === 'task.handed') this.researchStatusAfterWrite(s);
             return false;
         }
         if (r.head) this.researchTakeOwnWriteHead(s.researchId, head, r.head, r.parent);

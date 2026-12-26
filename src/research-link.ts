@@ -4135,6 +4135,11 @@ export interface LiveWaiting {
     sentAt?: string;
     /** The day it was sent ("2026-11-24"; only with phase 'sent', from a research with `waiting.sentDay`): shown as it is (spec 149). */
     sentDay?: string;
+    /**
+     * 'handed' (spec 201): the task is handed over to another person or computer: to whom, since which day and how many
+     * results came back. Awaits a reply, takes no action here; taken back only in the research's command line.
+     */
+    handed?: TaskHanded & { results: number };
     /** The research's order (the list comes sorted; kept for after a filter). */
     order?: number;
     /** A task's priority, 1–5. */
@@ -4573,7 +4578,9 @@ export interface WaitingPlaceChange { from: WaitingPlaceForm; to: WaitingPlaceFo
 /** The bridge feature that sends the fields of `waiting` items above. */
 export const WAITING_GROUPS_FEATURE = 'waiting.groups';
 /** A task's kind in the waiting list (`waiting.groups`). */
-export type WaitingTaskKind = 'takeover' | 'check' | 'images' | 'letter' | 'family' | 'web' | 'other';
+export type WaitingTaskKind = 'takeover' | 'check' | 'images' | 'letter' | 'family' | 'web' | 'handed' | 'other';
+/** To whom a task is handed over ('' = not said) and since which day ("2026-12-25"; '' = not said). */
+export interface TaskHanded { to: string; since: string }
 /** The chips of "Awaiting action", in their order. */
 export const WAITING_SECTIONS = ['decide', 'images', 'letter', 'family', 'web', 'other'] as const;
 export type WaitingSection = typeof WAITING_SECTIONS[number];
@@ -4682,7 +4689,7 @@ export function sanitizeWaitingMove(value: unknown, needHypothesis = true): Wait
 /** Each kind's chip. */
 const KIND_SECTION: Record<string, WaitingSection> = {
     story: 'decide', permission: 'decide', place: 'decide', branch: 'decide', hypothesis: 'decide', conflict: 'decide', move: 'decide', moved: 'decide', takeover: 'decide', check: 'decide',
-    import: 'decide', images: 'images', letter: 'letter', family: 'family', web: 'web', other: 'other',
+    import: 'decide', images: 'images', letter: 'letter', family: 'family', web: 'web', handed: 'other', other: 'other',
 };
 
 /** A research direction ("research" in the research, id G…): kinds, state, counts. */
@@ -7084,7 +7091,7 @@ export function sanitizeArchiveHeld(value: unknown): QueueArchiveHeld | null {
     };
 }
 
-const TASK_KINDS: readonly WaitingTaskKind[] = ['takeover', 'check', 'images', 'letter', 'family', 'web', 'other'];
+const TASK_KINDS: readonly WaitingTaskKind[] = ['takeover', 'check', 'images', 'letter', 'family', 'web', 'handed', 'other'];
 
 /**
  * Longest "on" kept with a waiting item: an archive's terms, or the whole
@@ -7160,6 +7167,12 @@ export function sanitizeWaitingInbox(value: unknown): WaitingInbox | null {
     return out;
 }
 
+/** To whom and since when a task is handed over, as an item (`handed`) or a refusal's `params` say it. */
+export function sanitizeTaskHanded(value: unknown): TaskHanded {
+    const r = asRecord(value);
+    return { to: cleanText(r?.to, 120), since: importAskDay(r?.since) };
+}
+
 /** The fields of a `waiting.groups` research. Untrusted input: anything wrong is dropped, the item stays. */
 function waitingGroupFields(r: Record<string, unknown>, kind: LiveWaiting['kind']): Partial<LiveWaiting> {
     const out: Partial<LiveWaiting> = {};
@@ -7180,6 +7193,11 @@ function waitingGroupFields(r: Record<string, unknown>, kind: LiveWaiting['kind'
         if (Number.isFinite(Date.parse(sentAt))) out.sentAt = sentAt;
         const sentDay = importAskDay(r.sentDay);
         if (sentDay) out.sentDay = sentDay;
+    }
+    if (kind === 'handed') {
+        // Handed over: with someone else, never to do here.
+        out.phase = 'sent';
+        out.handed = { ...sanitizeTaskHanded(r.handed), results: asCount(asRecord(r.handed)?.results) ?? 0 };
     }
     const order = asCount(r.order);
     if (order !== null) out.order = order;

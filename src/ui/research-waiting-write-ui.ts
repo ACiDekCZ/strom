@@ -26,6 +26,7 @@ import {
 import { herePairingFor } from '../research-here.js';
 import { deviceAwayNow, inDeviceMode } from './device-mode-ui.js';
 import type { WaitingAnswerOutcome, WaitingAnswerSendResult } from './waiting-answer-form.js';
+import { taskHandedText } from '../task-handed.js';
 import { WaitingPhase, groupRetryFailText, imagesState, waitingPhase, waitingRetryRefusedText } from '../research-waiting.js';
 import type { UploadOutcome } from './waiting-images-upload.js';
 import { imagesSentence, itemKey, takeOwnImages } from './waiting-images-ui.js';
@@ -96,7 +97,7 @@ function focusInRow(id: string): boolean {
 
 /** A refusal another try may mend (the research busy, locked, held or not answering; not one it will never take). */
 function retryHelps(r: WaitingWriteRefused): boolean {
-    return r.code !== 'not-sendable' && r.code !== 'app-only' && r.code !== 'bad-body' && r.code !== 'none';
+    return r.code !== 'not-sendable' && r.code !== 'app-only' && r.code !== 'bad-body' && r.code !== 'none' && r.code !== 'handed';
 }
 
 const states = new WeakMap<LiveSession, WriteState>();
@@ -142,6 +143,7 @@ function refusedText(r: WaitingWriteRefused): string {
         case 'failed': return W.writeFailed;
         // The research's own sentence says what to do there (017 U7).
         case 'held': return r.held?.said || W.failed;
+        case 'handed': return taskHandedText(r.handed, getCurrentLanguage());
         default: return W.failed;
     }
 }
@@ -765,6 +767,8 @@ export const researchWaitingWriteMethods = uiModule({
             case 'busy': case 'locked': return 'busy';
             // Held by the research (sealed elsewhere …): its own sentence and way, the form says it was not saved.
             case 'held': this.showWaitingRefused(result); return 'fail';
+            // Handed over meanwhile (spec 201): why, in the form; the status asked above draws the item so.
+            case 'handed': return { refused: refusedText(result) };
             default: return 'fail';
         }
     },
@@ -805,6 +809,8 @@ export const researchWaitingWriteMethods = uiModule({
             case 'taken': case 'none': return 'gone';
             case 'busy': case 'locked': return 'busy';
             case 'held': this.showWaitingRefused(result); return 'fail';
+            // Handed over meanwhile (spec 201): why, in the form; the status asked above draws the item so.
+            case 'handed': return { refused: refusedText(result) };
             default: return 'fail';
         }
     },
@@ -830,7 +836,7 @@ export const researchWaitingWriteMethods = uiModule({
      * so; gone already: it goes silently; 409 changed: nothing written, the status asked again (K1.4); the pairing
      * gone meanwhile: forgotten here, the form says it (pair again). Never throws.
      */
-    async sendWaitingCheck(s: LiveSession, w: LiveWaiting, check: WaitingCheck, text: string, expect?: string): Promise<WaitingAnswerOutcome> {
+    async sendWaitingCheck(s: LiveSession, w: LiveWaiting, check: WaitingCheck, text: string, expect?: string): Promise<WaitingAnswerSendResult> {
         const task = researchTaskRef(w.id);
         let mode = this.waitingCheckMode(s);
         if (!task || !mode) return 'fail';
@@ -869,6 +875,8 @@ export const researchWaitingWriteMethods = uiModule({
             case 'busy': case 'locked': return 'busy';
             case 'unpaired': return 'unpaired';
             case 'held': this.showWaitingRefused(result); return 'fail';
+            // Handed over meanwhile (spec 201): why, in the form; the status asked above draws the item so.
+            case 'handed': return { refused: refusedText(result) };
             default: return 'fail';
         }
     },
@@ -1094,7 +1102,7 @@ export const researchWaitingWriteMethods = uiModule({
                 else this.showToast(W.fileSent, 4000, { kind: 'waiting-file-sent' });
                 return;
             }
-            this.showToast(why[result.code] ?? W.fileFailed, 6000, { kind: 'waiting-failed' });
+            this.showToast(result.code === 'handed' ? refusedText(result) : why[result.code] ?? W.fileFailed, 6000, { kind: 'waiting-failed' });
             return;
         }
         const line = busyStep(origin, `${W.fileSending(file.name)} ${formatBytes(file.size)}`);
@@ -1116,7 +1124,7 @@ export const researchWaitingWriteMethods = uiModule({
                     this.showToast(W.fileSent, 4000, { kind: 'waiting-file-sent' });
                     return;
                 }
-                const text = why[result.code] ?? W.fileFailed;
+                const text = result.code === 'handed' ? refusedText(result) : why[result.code] ?? W.fileFailed;
                 // A file the research does not take: another one; a research busy or a failed write: once more.
                 const pick = result.code === 'too-large' || result.code === 'type' || result.code === 'no-file';
                 const retry = result.code === 'busy' || result.code === 'locked' || result.code === 'failed';

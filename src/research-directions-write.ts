@@ -18,7 +18,7 @@
 import {
     LiveDirection, LiveDirectionKind, DirectionLimits, LiveOffLine, LiveQueueItem, OffLineBranch, OffLineMode, OFF_LINE_MODES,
     cleanText, isResearchHead, researchBranchRef, researchDirectionRef, researchPersonRef, researchTaskRef,
-    sanitizeDirections, sanitizeOffLine, sanitizeOffLineBranch, sanitizeQueue, withAppVersion,
+    sanitizeDirections, sanitizeOffLine, sanitizeOffLineBranch, sanitizeQueue, sanitizeTaskHanded, withAppVersion, type TaskHanded,
 } from './research-link.js';
 import { ResearchWriteHeld, writeHeldOfCode } from './research-write-held.js';
 import {
@@ -65,6 +65,8 @@ export interface DirectionWriteRefused {
     command?: string;
     /** 409 `settings.agent.ready` (spec 181): why the agent cannot be chosen now (`missing`, `cli`, `auth`, `limit`, …) and until when a limit lasts. */
     agentWhy?: { why: string; resets: string };
+    /** 409 `task.handed` (spec 201): to whom the task is handed over and since when. */
+    handed?: TaskHanded;
 }
 
 /** A write done: the research's version after it and the one it was made on (absent: not said). */
@@ -99,6 +101,7 @@ export function directionRefusal(status: number, body: unknown, retryAfter?: str
     const held = status === 409 || status === 507 ? writeHeldOfCode(errorCode, r.error, r.params) : null;
     if (held) return { ...out('held'), held };
     if (status === 409) {
+        if (errorCode === 'task.handed') return { ...out('conflict'), handed: sanitizeTaskHanded(asRecord(r.params) ?? r) };
         if (errorCode === 'directions.exists') {
             const e = asRecord(r.existing);
             const id = researchDirectionRef(e?.id);

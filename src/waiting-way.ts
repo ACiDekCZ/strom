@@ -80,6 +80,8 @@ export const WAITING_WAYS: Record<WaitingKind, WayOf> = {
     family: task,
     web: task,
     other: task,
+    // Handed over (spec 201): taken back only in the research's command line.
+    handed: () => null,
     // The research asks it in its own window; no link leads to the question.
     takeover: () => null,
     none: task,

@@ -17,6 +17,7 @@ import type { DirectionPlaces } from '../../research-directions-write.js';
 import type { ChangeKind } from '../../research-changes.js';
 import { todoWaiting } from '../../research-waiting.js';
 import { waitingSentDayOf } from '../../research-waiting-write.js';
+import { waitingHandedLine } from '../../task-handed.js';
 import { AGENT_DONE_MS, personStoryState } from '../../card-signals.js';
 import { isOpenHypothesis } from '../../view-links.js';
 import { edgeEndText, edgeEstimateText, edgeNextText, effectiveNext } from '../../research-edge.js';
@@ -408,6 +409,10 @@ function externalWaits(env: ResearchTableEnv, p: Person): { text: string; id: st
     const R = strings.table.res;
     for (const w of p.refn ? env.sent.get(p.refn) ?? [] : []) {
         seen.add(w.id);
+        if (w.kind === 'handed') {
+            out.push({ id: w.id, text: `${w.what} · ${waitingHandedLine(w, getCurrentLanguage())}` });
+            continue;
+        }
         const kind = w.kind && w.kind in R.waitTypes ? R.waitTypes[w.kind] : (w.what || R.waitTypes.other);
         out.push({ id: w.id, text: [R.waitSent(kind, dayText(waitingSentDayOf(w) || undefined)), w.group?.name].filter(Boolean).join(' · ') });
     }

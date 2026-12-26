@@ -55,6 +55,7 @@ import { directionRetryHelps } from '../research-directions-write.js';
 import { shownName } from '../person-name.js';
 import { foldSearch2, idNumber, matchDoc, type SearchDoc, type SearchHit, type SearchToken } from '../section-search-match.js';
 import { getCurrentLanguage } from '../strings.js';
+import { TASK_HANDED_CODE, taskHandedText } from '../task-handed.js';
 import { directionRefusedText } from './research-directions-ui.js';
 import { personByRefn } from './research-offline-ui.js';
 import { el, overviewViewing, researchDateLabel, researchSession, type LiveSession } from './research-ui.js';
@@ -581,6 +582,7 @@ export const reviewWaitingMethods = uiModule({
         }
         for (const x of [...local, ...r.skipped]) {
             if (x.code === 'queue.doing') reviewProblems.set(x.task, k.errDoing);
+            else if (x.code === TASK_HANDED_CODE) reviewProblems.set(x.task, taskHandedText(undefined, getCurrentLanguage()));
             else if (x.code === 'review.human' || x.code === 'review.no-proposal') reviewSkipped.set(x.task, x.code);
         }
         this.reviewTakeGone(s, r);

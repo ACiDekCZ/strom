@@ -107,6 +107,7 @@ import { overviewSectionLabel, sectionTitle } from './live-section-edit.js';
 import { helpMark, keepHelpMarkFocus } from './help-mark.js';
 import { keepSectionControlFocus } from './live-section-edit-ui.js';
 import { joinAnd } from '../strings.js';
+import { HANDED_GROUP, waitingHandedLine } from '../task-handed.js';
 import { canOpenWindows, openInNewWindow } from '../windows/window-open.js';
 import { focusOverviewWindow, focusSectionWindow, openSectionWindow, overviewChanged, overviewInWindow, sectionWindowsOffered, sectionWindowsOpen } from '../windows/overview-window.js';
 import { overviewSectionKey, type OverviewSectionKey } from '../windows/window-role.js';
@@ -2136,7 +2137,7 @@ export const researchOverviewMethods = uiModule({
         const found = o.matched ? filterWaiting(o.matched, o.filter) : null;
         const groups: QueueFilterGroup[] = [];
         const tags: QueueFilterChip[] = [];
-        const placeName = (key: string, name: string | null): string => name
+        const placeName = (key: string, name: string | null): string => key === HANDED_GROUP ? L.waitingHandedKind : name
             ?? (key === PLACES_GROUP ? strings.places.waiting.group : key === OTHER_GROUP ? L.waitingOtherGroup : waitingPlaceNameOf(s, key) ?? key);
         const places = waitingPlaceTags(base, o.pp.places).map((t): QueueFilterChip => {
             const label = placeName(t.key, t.name);
@@ -2543,12 +2544,13 @@ export const researchOverviewMethods = uiModule({
         const people = w.kind === 'story' ? storyWaitingPeople(w).map(p => p.name) : w.kind === 'houseStory' ? [this.houseStoryWaitingWho(w)].filter(Boolean)
             : w.kind === 'import' ? (w.importAsk?.samples ?? []).map(p => p.name) : w.kind === 'missing' ? missingAskNames(w)
                 : [personByRefn(w.person)].filter((p): p is Person => !!p).map(fullName);
+        if (w.handed?.to) people.push(w.handed.to);
         const task = researchTaskRef(w.id);
         const hypo = w.kind === 'hypothesis' ? w.id : /\bH\d+\b/.exec(w.on)?.[0];
         const what = w.kind === 'story' ? strings.story.nvWaitingItem : w.kind === 'houseStory' ? this.houseStoryWaitingText(w) : w.kind === 'branch' ? waitBranchText(w, s) : w.kind === 'aside' ? this.asideText(w, s)
             : w.kind === 'import' ? `${strings.live.importAsk.question} ${w.what}`
                 : w.deletedAsk ? `${strings.live.deletedAsk.title(w.deletedAsk.count)} ${w.what}` : w.what;
-        const place = w.kind === 'place' ? strings.places.waiting.group : w.group?.name;
+        const place = w.kind === 'place' ? strings.places.waiting.group : w.kind === 'handed' ? strings.live.waitingHandedKind : w.group?.name;
         // Its book's title and archive (spec 105 §1), as its book's heading says them.
         const book = booksOn(s) ? bookById(s, w.book) : null;
         const bookText = book ? [bookTitle(book), book.archive?.name] : [];
@@ -2603,7 +2605,8 @@ export const researchOverviewMethods = uiModule({
             const info = listedBook(g.book);
             return info ? bookTitle(info) : g.book.title;
         }
-        return g.key === PLACES_GROUP ? strings.places.waiting.group : g.group?.name ?? strings.live.waitingOtherGroup;
+        return g.key === PLACES_GROUP ? strings.places.waiting.group
+            : g.key === HANDED_GROUP ? strings.live.waitingHandedKind : g.group?.name ?? strings.live.waitingOtherGroup;
     },
 
     /**
@@ -2661,7 +2664,7 @@ export const researchOverviewMethods = uiModule({
         const row = el('div', 'research-overview__waiting-grouphead');
         const places = g.key === PLACES_GROUP;
         const name = this.waitingGroupTitle(g);
-        const kind = places ? name : L.waitingGroupKinds[g.group?.kind ?? 'other'];
+        const kind = places || g.key === HANDED_GROUP ? name : L.waitingGroupKinds[g.group?.kind ?? 'other'];
         // How many images its items miss together (a research that says which).
         const missing = places ? null : waitingGroupMissing(g.items);
         const missingText = missing ? L.waitingTask.groupMissing(missing) : '';
@@ -2985,7 +2988,8 @@ export const researchOverviewMethods = uiModule({
     waitingKindTag(w: LiveWaiting): HTMLElement {
         const tag = waitingKindLabel(w);
         const section = waitingSection(w);
-        if (!waitingTagSections.has(section)) return tag;
+        // Handed over: its word is not the chip's.
+        if (w.kind === 'handed' || !waitingTagSections.has(section)) return tag;
         tag.dataset.filterTag = section;
         tag.title = strings.live.tagFilter(strings.live.waitingChips[section]);
         tag.addEventListener('click', (e) => {
@@ -3065,7 +3069,13 @@ export const researchOverviewMethods = uiModule({
         }
         const img = imagesState(w);
         if (img) meta.appendChild(imagesShortEl(itemKey(s, w.id), img));
-        if (waitingPhase(w) === 'sent') {
+        if (w.kind === 'handed') {
+            // Handed over (spec 201): to whom, since when, how many results came back.
+            const now = researchNow();
+            const lang = getCurrentLanguage();
+            meta.appendChild(el('span', 'research-overview__waiting-sent', waitingHandedLine(w, lang, now)));
+            if (w.handed?.since) meta.appendChild(el('span', 'research-overview__waiting-age', waitingDayAgo(w.handed.since, now, lang)));
+        } else if (waitingPhase(w) === 'sent') {
             // The day it went out as the research says it (`sentDay`), counted by the calendar (spec 149 K1.4).
             const day = waitingSentDayOf(w.sentAt ? w : { sentAt: w.at });
             if (day) {
@@ -3335,7 +3345,8 @@ export const researchOverviewMethods = uiModule({
             && !views.some(v => v.key === 'retry');
         // A decision (1219): what it waits on as one muted line under the heading, no "Waiting on" box; a place question
         // says whom and when its facts are of.
-        const onBox = letter ? null : w.section === 'decide' ? this.overviewDecideLine(s, w, mode) : this.overviewWaitingOnBox(s, w);
+        // Handed over: its row above says to whom and when.
+        const onBox = letter || w.kind === 'handed' ? null : w.section === 'decide' ? this.overviewDecideLine(s, w, mode) : this.overviewWaitingOnBox(s, w);
         if (onBox) detail.appendChild(onBox);
         // The addresses of its text: links here (the row is a button and holds none).
         const links = textWithLinks(w.what).filter(p => p.url);
@@ -3422,6 +3433,8 @@ export const researchOverviewMethods = uiModule({
             return detail;
         }
 
+        // Handed over: nothing to do with it here.
+        if (w.kind === 'handed') return detail;
         const actions = el('div', 'research-overview__waiting-actions');
         // The research runs on the computer: a phone gets no (research) into it, only the bridge's writes.
         const hint = this.appendWaitingActions(actions, w, s, mode);

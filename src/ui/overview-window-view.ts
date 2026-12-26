@@ -12,7 +12,7 @@
 
 import type { PersonId, ResearchHypothesis } from '../types.js';
 import type { LiveDirection, LiveStatus, LiveWaiting } from '../research-link.js';
-import { liveAnswered, researchSchemeUrl, researchTaskRef, RESEARCH_LINK_ACTIONS, type ResearchConflictTake, type ResearchLinkAction, type ResearchLinkParams } from '../research-link.js';
+import { cleanText, liveAnswered, researchSchemeUrl, researchTaskRef, RESEARCH_LINK_ACTIONS, type ResearchConflictTake, type ResearchLinkAction, type ResearchLinkParams } from '../research-link.js';
 import { announcedResearchScheme } from '../research-device.js';
 import type { DirectionMove } from '../research-directions.js';
 import type { DirectionStateDo, TaskOrderDo } from '../research-directions-write.js';
@@ -150,7 +150,9 @@ const ANSWER_OUTCOMES: ReadonlySet<string> = new Set<WaitingAnswerOutcome>(['sav
 function answerOutcomeOf(r: unknown): WaitingAnswerSendResult {
     if (typeof r === 'string') return ANSWER_OUTCOMES.has(r) && r !== 'answered' ? r as WaitingAnswerOutcome : 'fail';
     const answered = r && typeof r === 'object' ? liveAnswered((r as { answered?: unknown }).answered) : null;
-    return answered ? { answered } : 'fail';
+    if (answered) return { answered };
+    const refused = r && typeof r === 'object' ? cleanText((r as { refused?: unknown }).refused, 400) : '';
+    return refused ? { refused } : 'fail';
 }
 
 /** A queued task's answer's outcome as the main window sent it; else failed. */
