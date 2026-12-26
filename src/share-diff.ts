@@ -934,11 +934,13 @@ const byIds = <T extends { id: string }>(list: readonly T[] | undefined): Record
 /**
  * A tree as a share may have protected it, each worked out when asked for:
  * in `mode`, or in every protection when it is not known. `whole`: the tree
- * a share of a part was cut from.
+ * a share of a part was cut from. Each also as the versions before 3.42 wrote
+ * the texts: a share sent then comes back with those.
  */
 export function sharedProtections(data: StromData, mode: PrivacyMode | null = null, whole?: StromData): (() => StromData)[] {
     const modes = mode ? [mode] : PRIVACY_ORDER.filter(m => m !== 'full');
-    return modes.flatMap(m => m === 'full' ? [] : [() => protectForOutput(data, m, 'sharePacket', whole ? { whole } : {})]);
+    return [false, true].flatMap(textsBefore => modes.flatMap(m => m === 'full' ? []
+        : [() => protectForOutput(data, m, 'sharePacket', { ...(whole ? { whole } : {}), ...(textsBefore ? { textsBefore } : {}) })]));
 }
 
 /** The file's own content of a record (its picture), as a share's smaller copy must not replace it. */

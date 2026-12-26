@@ -12,6 +12,8 @@ import type { PrivacyMode } from '../privacy.js';
 import { protectForOutput, type OutputKind } from '../output-privacy.js';
 import { applyChangePacket, applyPacketOntoData, buildProtectedChangePacket, isEmptyPacket, sharedProtections, summarizeChangePacket, type KeptByTree } from '../share-diff.js';
 import { restoreSharedTexts } from '../living-texts.js';
+import { livingNames } from '../gift-research-trace.js';
+import { housePrivacyContext } from '../house-privacy.js';
 import { scopedExportData } from '../subtree.js';
 import { bigTree } from './helpers/big-tree.js';
 import { budgetReport, measureAgainstBudget } from './helpers/perf-budget.js';
@@ -292,4 +294,220 @@ describe('a large tree', () => {
         console.log(budgetReport('protectForOutput 3000', m, budget.budgetMs));
         if (m.judged) expect(m.ms).toBeLessThan(budget.budgetMs);
     }, 60_000);
+});
+
+// ─── Several people, small letters, a partner's surname, another language ───
+
+/** Orvald's note over Jitka Kvrdlišová (living), her living husband Prokop Lhoták and their living son Vít; `married`: her surname after the wedding is in the tree. */
+const family = (notes: string, more: Row[] = [], married = true): StromData => {
+    const data = tree([
+        ['d1', 'Orvald', 'Tarnweck', 'male', { birthDate: '1900', deathDate: '1970', notes }],
+        ['l1', 'Jitka', 'Kvrdlišová', 'female', { birthDate: '1961', refn: 'P0103', ...(married ? { marriedSurname: 'Lhotáková' } : {}) }],
+        ['l2', 'Prokop', 'Lhoták', 'male', { birthDate: '1960' }], ['l3', 'Vít', 'Lhoták', 'male', { birthDate: '1990' }], ...more,
+    ]);
+    (data.partnerships as Record<string, unknown>)['u1'] = { id: 'u1', person1Id: 'l2', person2Id: 'l1', status: 'married', childIds: [] };
+    return data;
+};
+const DEAD: Row[] = [
+    ['d2', 'Orvald', 'Lhoták', 'male', { birthDate: '1870', deathDate: '1930' }],
+    ['d3', 'Barbora', 'Lhotáková', 'female', { birthDate: '1872', deathDate: '1931' }],
+];
+const each = (cases: readonly (readonly [string, string])[], out: (text: string) => string): void => {
+    for (const [text, want] of cases) expect(out(text), text).toBe(want);
+};
+
+describe('several people under one surname', () => {
+    // The same texts as the research's tests, so both programs write the same.
+    it('every living one of them, in any case and language', () => {
+        each([
+            ['Prokop a Jitka Lhotákovi.', 'P. L. a J. L.'],
+            ['Manželé Jitka a Prokop Lhotákovi žili v Lhotě.', 'Manželé J. L. a P. L. žili v Lhotě.'],
+            ['Prokop, Jitka a Vít Lhotákovi', 'P. L., J. L. a V. L.'],
+            ['dopis Vítovi a Jitce Lhotákovým', 'dopis V. L. a J. L.'],
+            ['s Vítem a Jitkou Lhotákovými', 's V. L. a J. L.'],
+            ['Prokop & Jitka Lhotákovi; Prokop s Jitkou Lhotákovi', 'P. L. & J. L.; P. L. s J. L.'],
+            ['Prokop und Jitka Lhoták; Prokop u. Jitka Lhoták', 'P. L. und J. L.; P. L. u. J. L.'],
+            ['Prokop and Jitka Lhotáks, Prokop, Jitka, and Vít Lhoták', 'P. L. and J. L., P. L., J. L., and V. L.'],
+            ['Prokop i Jitka Lhotákowie', 'P. L. i J. L.'],
+            ['PROKOP A JITKA LHOTÁKOVI', 'P. L. A J. L.'],
+            ['Prokop (1950) a Jitka (P0103) Lhotákovi.', 'P. L. (1950) a J. L.'],
+            ['Lhotákovi Prokop a Jitka', 'P. L. a J. L.'],
+            ['manželé Lhotákovi (Prokop, Jitka a Vít)', 'manželé Lhotákovi (P. L., J. L. a V. L.)'],
+            ['Prokop a Jitka Lhotákovi'.normalize('NFD'), 'P. L. a J. L.'],
+        ], text => noteOut(family(text, DEAD)));
+    });
+
+    it('the deceased of the list keep the name and the surname; other lists stay', () => {
+        each([
+            ['Prokop a Barbora Lhotákovi', 'P. L. a Barbora Lhotákovi'],
+            ['Orvald a Jitka Lhotákovi žili', 'Orvald Lhoták a J. L. žili'],
+            ['dům Orvalda a Jitky Lhotákových', 'dům Orvalda Lhotákových a J. L.'],
+            ['Orvald, Jitka a Barbora Lhotákovi', 'Orvald, J. L. a Barbora Lhotákovi'],
+            ['Lhotákovi Prokop a Barbora', 'Lhotákovi P. L. a Barbora'],
+            ['Kvido a Jitka Lhotákovi', 'Kvido Lhotákovi a J. L.'],
+            ['Orvald und Jitka Lhoták', 'Orvald Lhoták und J. L.'],
+            ['Orvald a Jitka Lhotáková', 'Orvald a J. L.'],
+            ...['Orvald a Barbora Lhotákovi', 'Prokop a Jitka Novákovi', 'Prokop a Jitka, Lhota', 'Barbora Lhotáková, Prokop a Vít'].map(t => [t, t] as const),
+        ], text => noteOut(family(text, DEAD)));
+        const namesake = [...DEAD, ['d4', 'Jitka', 'Lhotáková', 'female', { deathDate: '1931' }] as Row];
+        for (const text of ['Orvald a Jitka Lhotákovi', 'Lhotákovi Orvald, Barbora a Jitka']) expect(noteOut(family(text, namesake))).toBe(text);
+    });
+
+    it('a wife of the family who stays is not given her husband\'s form of the surname; the reflexive "se" joins nobody', () => {
+        const data = family('Anna a Jitka Lhotáková; Anna a Jitka Lhotákovi', [...DEAD, ['d4', 'Anna', 'Tlumivarová', 'female', { deathDate: '1931' }]]);
+        (data.partnerships as Record<string, unknown>)['u2'] = { id: 'u2', person1Id: 'd2', person2Id: 'd4', status: 'married', childIds: [] };
+        expect(noteOut(data)).toBe('Anna a J. L.; Anna Lhotákovi a J. L.');
+        const shed: Row = ['l1', 'Vít', 'Kůlna', 'male', { birthDate: '1970' }];
+        const text = 'S VÍTEM [čp. 5] SE V KŮLNĚ NIKDO NESEŠEL';
+        expect(noteOut(withNote(text, [], shed))).toBe(text);
+        expect(noteOut(withNote('Zuzana se Vítem Kůlnou', [['l9', 'Zuzana', 'Kůlna', 'female', { birthDate: '1972' }]], shed))).toBe('Z. K. se V. K.');
+    });
+
+    it('a record\'s words: in square brackets', () => {
+        const data = family('');
+        data.persons['d1' as PersonId].sourceIds = ['s1'] as unknown as Person['sourceIds'];
+        data.sources = { s1: { id: 's1', title: 'Prokop a Jitka Lhotákovi, 1985' } } as unknown as StromData['sources'];
+        expect(protectForOutput(data, 'initials', 'html', { year: YEAR }).sources!['s1' as never]['title']).toBe('[P. L.] a [J. L.], 1985');
+    });
+});
+
+describe('a whole name in small letters', () => {
+    it('goes; ordinary words of the same letters stay', () => {
+        each([
+            ['psala jitka lhotáková, lhotáková jitka, jitka lhotakova', 'psala J. L., J. L., J. L.'],
+            ['dopis od jitky lhotákové; Jitka lhotáková', 'dopis od J. L.; J. L.'],
+            ['orvald lhoták a jitka to ví', 'orvald lhoták a jitka to ví'],
+        ], text => noteOut(family(text, DEAD)));
+        const dana: Row = ['l1', 'Dana', 'Malá', 'female', { birthDate: '1970' }];
+        for (const text of ['daň daná malá', 'daně malé i velké', 'Dana malá, sestra větší']) expect(noteOut(withNote(text, [], dana))).toBe(text);
+        expect(noteOut(withNote('přišla dana malá', [], dana))).toBe('přišla D. M.');
+    });
+});
+
+describe('a woman under her partner\'s surname, which the tree does not have as hers', () => {
+    const out = (text: string, more: Row[] = DEAD): string => noteOut(family(text, more, false));
+
+    it('alone, in any case, the surname first, with both surnames or another given name', () => {
+        each([
+            ['Psala Jitka Lhotáková.', 'Psala J. K.'],
+            ['dopis od Jitky Lhotákové, s Jitkou Lhotákovou', 'dopis od J. K., s J. K.'],
+            ['Lhotáková Jitka; Lhotáková, Jitka', 'J. K.; J. K.'],
+            ['Jitka Kvrdlišová Lhotáková, Jitka Lhotáková Kvrdlišová', 'J. K., J. K.'],
+            ['Jitka Marie Lhotáková', 'J. K.'],
+            ['Jitka Lhoták; Jitka Lhotáks Brief', 'J. K.; J. K. Brief'],
+            ['psala jitka lhotáková', 'psala J. K.'],
+            ['Prokop a Jitka Lhotákovi; Prokop a Jitka Kvrdlišovi', 'P. L. a J. K.; Prokop Kvrdlišovi a J. K.'],
+        ], out);
+    });
+
+    it('not a deceased namesake, a man of a like name, a short name or either word alone', () => {
+        const namesake: Row = ['d4', 'Jitka', 'Lhotáková', 'female', { birthDate: '1870', deathDate: '1931' }];
+        for (const text of ['Kmotra Jitka Lhotáková', 'od Jitky Lhotákové', 'Lhotáková Jitka', 'jitka lhotáková']) expect(out(text, [namesake]), text).toBe(text);
+        for (const text of ['J. Lhotáková', 'Jitka a Lhotákovi', 'Jitka, Lhotáková', 'Barbora Lhotáková', 'Eva Lhotáková, Jitka']) expect(out(text), text).toBe(text);
+        const jana = family('grunt Jana Lhotáka, Janem Lhotákem; Jany Lhotákové', [], false);
+        jana.persons['l1' as PersonId].firstName = 'Jana';
+        expect(noteOut(jana)).toBe('grunt Jana Lhotáka, Janem Lhotákem; J. K.');
+    });
+
+    it('a deceased who bears it only by the same guess does not keep it', () => {
+        const data = family('Jitka Lhotáková', [['d4', 'Jitka', 'Tlumivarová', 'female', { deathDate: '1931' }], ...DEAD], false);
+        (data.partnerships as Record<string, unknown>)['u2'] = { id: 'u2', person1Id: 'd2', person2Id: 'd4', status: 'married', childIds: [] };
+        expect(noteOut(data)).toBe('J. K.');
+    });
+
+    it('surnames of other kinds', () => {
+        for (const [his, hers] of [['Černý', 'Černá'], ['Kowalski', 'Kowalska'], ['Zvonek', 'Zvonková'], ['Weber', 'Weberová'], ['Hora', 'Horová'], ['Jarní', 'Jarní'], ['Ashgrove', 'Ashgrove']]) {
+            const data = family(`Psala Jitka ${hers}, pak odešla`, [], false);
+            data.persons['l2' as PersonId].lastName = his!;
+            expect(noteOut(data), hers).toBe('Psala J. K., pak odešla');
+        }
+    });
+
+    it('a partner outside the cut', () => {
+        const whole = family('Psala Jitka Lhotáková', [], false);
+        const cut = scopedExportData(whole, { ids: new Set(['d1', 'l1'] as PersonId[]) });
+        expect(protectForOutput(cut, 'initials', 'gift', { year: YEAR, whole }).persons['d1' as PersonId].notes).toBe('Psala J. K.');
+        const without = scopedExportData(whole, { ids: new Set(['d1'] as PersonId[]) });
+        expect(protectForOutput(without, 'initials', 'gift', { year: YEAR, whole }).persons['d1' as PersonId].notes).not.toMatch(/Jitka|Lhot/);
+    });
+});
+
+describe('a given name in another language of the registers', () => {
+    const jiri = (notes: string, more: Row[] = []): string => noteOut(withNote(notes, more, ['l1', 'Jiří', 'Lhoták', 'male', { birthDate: '1970' }]));
+
+    it('goes beside the surname only', () => {
+        each([
+            ['Georgius Lhoták, Georg Lhoták; Lhoták Georgius', 'J. L., J. L.; J. L.'],
+            ['dům Georga Lhotáka', 'dům J. L.'],
+            ['Georgius a Lhoták; Georg Novák; Georg', 'Georgius a Lhoták; Georg Novák; Georg'],
+            ['Georgius a Barbora Lhotákovi', 'J. L. a Barbora Lhotákovi'],
+        ], text => jiri(text, DEAD));
+    });
+
+    it('a deceased of that name in any language keeps it, another name of the same letters too', () => {
+        for (const first of ['Georg', 'Jiří']) {
+            const text = 'Georgius Lhoták';
+            expect(jiri(text, [['d4', first, 'Lhoták', 'male', { deathDate: '1880' }]]), first).toBe(text);
+        }
+        const jan: Row = ['l1', 'Jan', 'Lhoták', 'male', { birthDate: '1970' }];
+        for (const text of ['Johanna Lhoták', 'Johanna Lhotáková', 'Josef Lhoták']) expect(noteOut(withNote(text, [], jan)), text).toBe(text);
+        expect(noteOut(withNote('Paula Lhoták', [], ['l1', 'Pavel', 'Lhoták', 'male', { birthDate: '1970' }]))).toBe('Paula Lhoták');
+    });
+
+    it('with a partner\'s surname', () => {
+        const data = family('Catharina Lhotáková', [], false);
+        data.persons['l1' as PersonId].firstName = 'Kateřina';
+        expect(noteOut(data)).toBe('K. K.');
+    });
+});
+
+describe('the research\'s texts and a house\'s story know the same names', () => {
+    const TEXT = 'Orvald a Jitka Lhotákovi, jitka lhotáková, Jitka Lhotáková';
+    // The deceased Jitka and Prokop: the given names alone are no one's secret, so only the whole names go.
+    const others: Row[] = [...DEAD, ['d5', 'Jitka', 'Novotná', 'female', { deathDate: '1931' }]];
+
+    it('livingNames', () => {
+        const data = family('', others, false);
+        const out = protectForOutput(data, 'initials', 'html', { year: YEAR });
+        expect(livingNames(out, data, '…')(TEXT)).toBe('Orvald Lhoták a J. K., J. K., J. K.');
+        // A surname nobody of the output carries goes alone too, so it is not put after the one who stays.
+        const alone = family('', [], false);
+        expect(livingNames(protectForOutput(alone, 'initials', 'html', { year: YEAR }), alone, '…')('Orvald a Jitka Lhotákovi')).toBe('Orvald a J. K.');
+    });
+
+    it('namesLiving', () => {
+        const ctx = housePrivacyContext(family('', DEAD, false), NOW);
+        for (const text of ['Orvald a Jitka Lhotákovi', 'jitka lhotáková', 'Jitka Lhotáková']) expect(ctx.namesLiving(text), text).toBe(true);
+        for (const text of ['Orvald a Barbora Lhotákovi', 'Jitka a Lhotákovi']) expect(ctx.namesLiving(text), text).toBe(false);
+    });
+});
+
+describe('the new forms in a share and back', () => {
+    const D1 = 'd1' as PersonId;
+    const NOTE = 'Jitka Kvrdlišová; Orvald a Jitka Lhotákovi; jitka lhotáková; Jitka Lhotáková';
+    const owner = (): StromData => family(NOTE, DEAD, false);
+
+    for (const mode of MODES) {
+        for (const textsBefore of [false, true]) {
+            it(`${mode}${textsBefore ? ', sent by an older version' : ''}: the texts come back as the owner's own, a change of one is offered`, () => {
+                const base = protectForOutput(owner(), mode, 'share', { year: YEAR, textsBefore });
+                expect(base.persons[D1].notes).not.toContain('Jitka Kvrdlišová');
+                expect(base.persons[D1].notes!.includes('Jitka Lhotáková')).toBe(textsBefore);
+                const back = structuredClone(base);
+                back.persons[D1].birthPlace = 'Quenby';
+                const incoming = structuredClone(back);
+                restoreSharedTexts(incoming, owner(), sharedProtections(owner(), mode));
+                expect(incoming.persons[D1].notes).toBe(NOTE);
+                const packet = buildProtectedChangePacket(base, back, mode, { baseExportId: 'x1' }, YEAR);
+                const kept: KeptByTree[] = [];
+                const out = applyPacketOntoData(owner(), packet, null, kept);
+                expect(out.persons[D1]).toMatchObject({ notes: NOTE, birthPlace: 'Quenby' });
+                expect(kept).toEqual([]);
+                back.persons[D1].notes += ' Umřel doma.';
+                const changed = buildProtectedChangePacket(base, back, mode, { baseExportId: 'x1' }, YEAR);
+                expect(applyPacketOntoData(owner(), changed).persons[D1].notes).toBe(NOTE);
+                expect(summarizeChangePacket(owner(), changed).toDecide).toHaveLength(1);
+            });
+        }
+    }
 });

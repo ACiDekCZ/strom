@@ -134,6 +134,8 @@ export interface ProtectOptions {
      * protected stay ids; the protected stay protected.
      */
     keepFull?: ReadonlySet<PersonId>;
+    /** The tree's texts as the versions before 3.42 wrote them (`livingTextScrub`): to know the texts of a share sent then. */
+    textsBefore?: boolean;
     /** The app's own saved file: no lists of houses and files under full data either (spec 191 P3). */
     withoutItemLists?: boolean;
 }
@@ -266,7 +268,7 @@ export function protectForOutput(data: StromData, mode: PrivacyMode, kind: Outpu
     if (applied !== 'full') {
         protectTreeLists(out, data, S.giftTree.trace.omitted, outside);
         // The tree's own texts too: a deceased's note names the living as the output does (B078).
-        protectTexts(out, data, S.giftTree.trace.omitted, outside);
+        protectTexts(out, data, S.giftTree.trace.omitted, outside, opts.textsBefore);
     }
     // 2c. A gift, a share and an output protecting the living carry a list as a finished fixed one: no brief, no
     // proposed people (spec 190 N2); the backup and an unprotected file of the tree keep both.

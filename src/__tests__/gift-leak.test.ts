@@ -397,3 +397,17 @@ describe('K6.4 with the extended cut (spec 163 K1.4, K2.1, K2.2): the families o
         }
     });
 });
+
+describe('B078: the living of a text in every form, in no part of the package', () => {
+    it('a couple under one surname, small letters, a partner\'s surname, another language; the deceased stay', async () => {
+        const d = leakTree();
+        // Isolde has no married name in the tree; Brannoch is a George by his second given name.
+        d.persons[id('C')].firstName = 'Brannoch Jiří';
+        d.persons[id('aldous')].notes = 'Brannoch and Isolde Fairbrook wrote; Aldous and Isolde Fairbrook too. '
+            + 'Seen: isolde brennholt, Isolde Fairbrook, Georgius Fairbrook. Aldous and Maudlin Fairbrook rest here.';
+        const p = await pack({ ...defaultGiftPrivacy(), others: 'initials' }, d);
+        expect(p.app).toContain('Aldous and Maudlin Fairbrook rest here.');
+        expect(p.app).toContain('B. F. and I. B. wrote; Aldous Fairbrook and I. B. too. Seen: I. B., I. B., B. F.');
+        for (const [name, text] of p.texts) expect(text, name).not.toMatch(/Brannoch|Isolde|isolde brennholt|Georgius/);
+    });
+});

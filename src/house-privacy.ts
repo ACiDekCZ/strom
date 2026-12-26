@@ -30,6 +30,7 @@ import { inferBirthUpperBounds, isLivingPerson, isRecentPerson, recentFrom } fro
 import { personResearchRef } from './verify.js';
 import { yearOf } from './dates.js';
 import { shortNameFinder, wholeNameFinder } from './gift-research-trace.js';
+import { otherNameFinder } from './living-names.js';
 import { storyPlainText } from './story-text.js';
 
 /** What one output knows of the tree's people, built once for all its houses. */
@@ -113,8 +114,10 @@ export function housePrivacyContext(data: StromData, now: Date): HousePrivacyCon
                 const people = Object.values(data.persons).filter(p => !p.isPlaceholder);
                 const living = people.filter(p => ctx.living(p.id));
                 const whole = wholeNameFinder(living);
-                const short = shortNameFinder(living, people.filter(p => !ctx.living(p.id)));
-                finder = t => whole(t) || short(t);
+                const others = people.filter(p => !ctx.living(p.id));
+                const short = shortNameFinder(living, others);
+                const other = otherNameFinder(living, others, data);
+                finder = t => whole(t) || short(t) || other(t);
             }
             // As it reads: a name with an emphasis inside (`**Eva** *Berg*`) is one name.
             return finder(storyPlainText(text));

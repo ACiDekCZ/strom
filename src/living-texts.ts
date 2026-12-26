@@ -13,11 +13,15 @@
  *   as the output names them ("…" for the number of one left out);
  * - a name written short ("J. Lhotáková", "Lhotáková J.") or with a name the
  *   tree does not have ("Jitka Marie Lhotáková"): the same;
+ * - several people under one surname ("Prokop a Jitka Lhotákovi"): each of the
+ *   protected so, the others keep their name and the surname;
+ * - a whole name in small letters, a woman's name under her partner's surname
+ *   and a given name in another language beside the surname (living-names.ts);
  * - a given name or a surname alone stays;
  * - a name someone the output names whole may bear as written (a deceased
  *   namesake, "J. Lhotáková" of a deceased Josefa) stays, but for the number;
  * - words of a record (a transcript, a translation, a citation, a source's
- *   title, an excerpt's caption): only the whole name and the number, in
+ *   title, an excerpt's caption): only the whole names and the number, in
  *   square brackets ("[J. L.]"), so an edit of the record's words shows.
  * What describes a living person without the name stays as it is.
  *
@@ -27,147 +31,12 @@
  */
 
 import type { LifeEvent, Partnership, Person, PersonId, Story, StromData } from './types.js';
-import {
-    GIVENS_MAX, NAME_GAP, foldWord, hiddenPeople, nameForms, scrubNames, wordsAt, wordsOf,
-    type CutOutside, type NameHit, type NameRef, type NameRules, type NameToken,
-} from './gift-research-trace.js';
-import { nameFormKind } from './name-forms.js';
+import { GIVENS_MAX, hiddenPeople, scrubNames, type CutOutside, type NameHit, type NameRef, type NameRules } from './gift-research-trace.js';
+import { formsCache, isInitial, nameFinder, namesOf, partnerSurnames, shortNamesOf, surnameFits, type ShortName } from './living-names.js';
+import { NAME_GAP, foldWord, wordSigns, wordsAt, wordsOf, type NameToken } from './name-words.js';
 import { sourceTranslationStart } from './source-translation.js';
 
 // ─── The names in a text ────────────────────────────────────────────────────
-
-/** One way a text writes a person's whole name. */
-interface NameOrder {
-    who: Person;
-    /** What the output writes; null: it names the person whole. */
-    to: string | null;
-    words: string[];
-    /** Which of the words are of the surname (its gender is compared). */
-    surname: boolean[];
-    /** The word a comma may stand after ("Lhotáková, Jitka": the surname's last); -1: none. */
-    comma: number;
-}
-
-/** The names a person goes by: given names and surnames, each as its words, and the forms standing for the whole name. */
-function namesOf(p: Person): { given: string[][]; surnames: string[][]; whole: string[][]; nicknames: string[][] } {
-    const given = [wordsOf(p.firstName), wordsOf(p.marriedFirstName)].filter(g => g.length);
-    const surnames = [wordsOf(p.lastName), wordsOf(p.marriedSurname)].filter(s => s.length);
-    const whole: string[][] = [], nicknames: string[][] = [];
-    for (const v of p.nameVariants ?? []) {
-        const words = wordsOf(v);
-        const kind = nameFormKind(p, v);
-        if (kind === 'nickname' && words.length) nicknames.push(words);
-        if (words.length > 1) whole.push(words);
-        if (words.length !== 1) continue;
-        // One word: another given name or another surname (a spelling does not say which).
-        if (kind !== 'houseName') given.push(words);
-        if (kind !== 'nickname' && kind !== 'latin') surnames.push(words);
-    }
-    return { given, surnames, whole, nicknames };
-}
-
-/** The ways a text writes a person's whole name. */
-function ordersOf(who: Person, to: string | null): NameOrder[] {
-    const { given, surnames, whole } = namesOf(who);
-    const out: NameOrder[] = [];
-    const seen = new Set<string>();
-    const add = (parts: { w: string[]; s: boolean }[], comma = -1): void => {
-        const words = parts.flatMap(p => p.w);
-        const key = words.map(foldWord).join(' ');
-        if (words.length < 2 || seen.has(key)) return;
-        seen.add(key);
-        out.push({ who, to, words, surname: parts.flatMap(p => p.w.map(() => p.s)), comma });
-    };
-    const givens = given.flatMap(g => g.length > 1 ? [g, ...g.map(w => [w])] : [g]);
-    for (const g of givens) {
-        for (const s of surnames) {
-            add([{ w: g, s: false }, { w: s, s: true }]);
-            add([{ w: s, s: true }, { w: g, s: false }], s.length - 1);
-            // Both surnames: "Jitka Nováková Lhotáková".
-            for (const s2 of surnames) if (s2 !== s) add([{ w: g, s: false }, { w: s, s: true }, { w: s2, s: true }]);
-        }
-    }
-    for (const w of whole) {
-        add([{ w, s: false }]);
-        add([{ w: [...w].reverse(), s: false }]);
-    }
-    return out;
-}
-
-/**
- * Whether a surname as a text writes it (`key`, folded) can be the person's:
- * the case forms of a surname and of its other gender overlap ("Jana Nováka"
- * is Jan Novák's, "Jany Novákové" Jana Nováková's). A sex not known fits both.
- */
-function surnameFits(surname: string, gender: Person['gender'], key: string): boolean {
-    const w = foldWord(surname);
-    if (key === w || (gender !== 'male' && gender !== 'female')) return true;
-    if (gender === 'female') {
-        if (w.length >= 6 && w.endsWith('ova')) {
-            const stem = w.slice(0, -3);
-            return key === stem || key === `${stem}s` || (key.startsWith(`${stem}ov`) && key !== `${stem}ovi`);
-        }
-        return !/á$/i.test(surname.normalize('NFC')) || !/(?:ho|mu|ym|y|i)$/.test(key);
-    }
-    if (/(?:ova|ove|ovou)$/.test(key) && !/(?:ova|ove|ovou)$/.test(w)) return false;
-    return !/[yi]$/.test(w) || !/(?:[ae]|ou)$/.test(key);
-}
-
-type FormsOf = (word: string) => ReadonlySet<string>;
-
-/** Whether the words `k` and `k + 1` stand together, both capitalised: one name. */
-const besideName = (tokens: readonly NameToken[], k: number, text: string): boolean => k >= 0 && k + 1 < tokens.length
-    && tokens[k]!.cap && tokens[k + 1]!.cap && /^\s+$/.test(text.slice(tokens[k]!.end, tokens[k + 1]!.start));
-
-/** Whether a name stands at `i`: 2 as the person bears it, 1 in another form, 0 not. */
-function orderAt(o: NameOrder, tokens: readonly NameToken[], i: number, text: string, formsOf: FormsOf): 0 | 1 | 2 {
-    if (i < 0 || !wordsAt(o.words.map(formsOf), tokens, i, text)) return 0;
-    for (let k = 0; k < o.words.length - 1; k++) {
-        if (!text.slice(tokens[i + k]!.end, tokens[i + k + 1]!.start).includes(',')) continue;
-        // In a list the comma parts two people: "Eva Lhotáková, Jitka", "Lhotáková, Jitka Nováková".
-        const last = i + o.words.length - 1;
-        if (k !== o.comma || besideName(tokens, i - 1, text) || besideName(tokens, last, text)) return 0;
-    }
-    if (o.words.every((w, k) => foldWord(w) === tokens[i + k]!.key)) return 2;
-    return o.words.every((w, k) => !o.surname[k] || surnameFits(w, o.who.gender, tokens[i + k]!.key)) ? 1 : 0;
-}
-
-/** A name written short: given names (the first at least by its initial), then the surname. */
-interface ShortName { who: Person; to: string | null; given: string[]; surname: string[] }
-
-function shortNamesOf(who: Person, to: string | null): ShortName[] {
-    const { given, surnames } = namesOf(who);
-    return given.flatMap(g => surnames.map(s => ({ who, to, given: g, surname: s })));
-}
-
-/** An initial with its full stop ("J.", "Ch."). */
-const isInitial = (t: NameToken, text: string): boolean => t.cap && text[t.end] === '.' && (t.key.length === 1 || t.key === 'ch');
-
-/** The people named whole by the output, looked up only when a protected name is found (most texts have none). */
-interface KeptNames { orders: (key: string) => readonly NameOrder[]; short: (key: string) => readonly ShortName[] }
-
-/**
- * Kept names by the first letter of their first word (a surname's for the
- * short ones): the case forms change only a name's end.
- */
-function keptNames(people: () => Iterable<Person>): KeptNames {
-    let maps: { orders: Map<string, NameOrder[]>; short: Map<string, ShortName[]> } | null = null;
-    const push = <T>(map: Map<string, T[]>, word: string, value: T): void => {
-        const k = foldWord(word).charAt(0);
-        const list = map.get(k);
-        if (list) list.push(value); else map.set(k, [value]);
-    };
-    const get = (): NonNullable<typeof maps> => {
-        if (maps) return maps;
-        maps = { orders: new Map(), short: new Map() };
-        for (const p of people()) {
-            for (const o of ordersOf(p, null)) push(maps.orders, o.words[0]!, o);
-            for (const s of shortNamesOf(p, null)) push(maps.short, s.surname[0]!, s);
-        }
-        return maps;
-    };
-    return { orders: key => get().orders.get(key.charAt(0)) ?? [], short: key => get().short.get(key.charAt(0)) ?? [] };
-}
 
 /** The scrubbers of the tree's own texts: `free` for what someone wrote, `record` for the words of a record. */
 export interface TextScrub { free: (text: string) => string; record: (text: string) => string }
@@ -179,28 +48,25 @@ const RESEARCH_NUMBER = /^P\d{1,9}$/;
  * The scrubbers of a protected copy's texts (`data`, `source` before the
  * protection; the rules above); null when the copy names everyone as they
  * are. `outside`: for a cut, the people of the whole tree outside it.
+ * `before`: as the versions before 3.42 wrote them, without lists of people,
+ * small letters and guessed names; only to know the texts of a share sent then.
  */
-export function livingTextScrub(data: StromData, source: StromData, omittedLabel: string, outside?: CutOutside): TextScrub | null {
+export function livingTextScrub(data: StromData, source: StromData, omittedLabel: string, outside?: CutOutside, before = false): TextScrub | null {
     const { refs: allRefs, hidden } = hiddenPeople(data, source, omittedLabel, outside);
     const refs = new Map<string, NameRef>();
     for (const [n, ref] of allRefs) if (RESEARCH_NUMBER.test(n)) refs.set(n, ref);
     if (!hidden.length && !refs.size) return null;
 
-    const cache = new Map<string, Set<string>>();
-    const formsOf = (w: string): Set<string> => {
-        let f = cache.get(w);
-        if (!f) cache.set(w, f = nameForms(w));
-        return f;
-    };
+    const formsOf = formsCache();
     const hiddenIds = new Set(hidden.map(h => h.src.id));
     const keptPeople = function* (): Iterable<Person> {
         for (const p of Object.values(data.persons)) if (!p.isPlaceholder && !hiddenIds.has(p.id)) yield p;
         for (const p of outside?.deceased ?? []) if (!p.isPlaceholder && !source.persons[p.id]) yield p;
     };
-    const kept = keptNames(keptPeople);
+    const partnersOf = before ? () => [] : partnerSurnames(source, ...(outside?.tree ? [outside.tree] : []));
+    const finder = nameFinder(hidden, keptPeople, partnersOf, formsOf);
 
-    // The protected names by the forms of their first word, the short ones by those of the surname.
-    const orders = new Map<string, NameOrder[]>();
+    // The short names of the protected by the forms of their surname.
     const short = new Map<string, ShortName[]>();
     const nicknames = new Map<string, { who: PersonId; to: string; words: string[] }[]>();
     const push = <T>(map: Map<string, T[]>, word: string, value: T): void => {
@@ -215,8 +81,7 @@ export function livingTextScrub(data: StromData, source: StromData, omittedLabel
         const nicks: { who: PersonId; to: string; words: string[] }[] = [];
         const ownWords = new Set<string>();
         for (const { src, to } of hidden) {
-            for (const o of ordersOf(src, to)) push(orders, o.words[0]!, o);
-            for (const s of shortNamesOf(src, to)) push(short, s.surname[0]!, s);
+            for (const s of shortNamesOf(src, to, partnersOf(src.id))) push(short, s.surname[0]!, s);
             for (const w of wordsOf(src.firstName, src.marriedFirstName, src.lastName, src.marriedSurname)) ownWords.add(foldWord(w));
             for (const words of namesOf(src).nicknames) nicks.push({ who: src.id, to, words });
         }
@@ -227,29 +92,6 @@ export function livingTextScrub(data: StromData, source: StromData, omittedLabel
             }
             for (const n of nicks) if (n.words.length > 1 || !ownWords.has(foldWord(n.words[0]!))) push(nicknames, n.words[0]!, n);
         }
-        for (const list of orders.values()) list.sort((a, b) => b.words.length - a.words.length);
-    };
-
-    /** The longest protected whole name at `i`, unless someone named whole bears what is written there. */
-    const wholeAt = (tokens: readonly NameToken[], i: number, text: string): NameHit | null => {
-        let hit: { o: NameOrder; fit: 1 | 2 } | null = null;
-        for (const o of orders.get(tokens[i]!.key) ?? []) {
-            if (hit && (o.words.length < hit.o.words.length || hit.fit === 2)) break;
-            const fit = orderAt(o, tokens, i, text, formsOf);
-            if (fit && (!hit || fit > hit.fit)) hit = { o, fit };
-        }
-        if (!hit) return null;
-        const last = i + hit.o.words.length - 1;
-        // A kept name over the same words, or a longer one around them ("Marie Jitka Lhotáková").
-        for (let j = i; j >= 0 && j >= i - 2; j--) {
-            for (const k of kept.orders(tokens[j]!.key)) {
-                const end = j + k.words.length - 1;
-                if (end < last) continue;
-                const fit = orderAt(k, tokens, j, text, formsOf);
-                if (fit && (end > last || j < i || fit >= hit.fit)) return { last: end, end: tokens[end]!.end, who: null, to: null };
-            }
-        }
-        return { last, end: tokens[last]!.end, who: hit.o.who.id, to: hit.o.to };
     };
 
     /** A protected name written short at `i`, unless someone named whole may be written so. */
@@ -263,8 +105,8 @@ export function livingTextScrub(data: StromData, source: StromData, omittedLabel
             && (isInitial(t, text) ? foldWord(n.given[k]!).startsWith(t.key) : formsOf(n.given[k]!).has(t.key));
         const named = (given: readonly NameToken[], at: number): ShortName | null => {
             const key = tokens[at]!.key;
-            const n = short.get(key)?.find(x => givenIs(x, 0, given[0]!) && surnameAt(x, at));
-            return n && !kept.short(key).some(x => given.every((t, k) => givenIs(x, k, t)) && surnameAt(x, at)) ? n : null;
+            const n = short.get(key)?.find(x => !(x.partner && isInitial(given[0]!, text)) && givenIs(x, 0, given[0]!) && surnameAt(x, at));
+            return n && !finder.keptShort(key).some(x => given.every((t, k) => givenIs(x, k, t)) && surnameAt(x, at)) ? n : null;
         };
         const t = tokens[i]!;
         // "M. J. Lhotáková" is read from its first initial only.
@@ -303,15 +145,20 @@ export function livingTextScrub(data: StromData, source: StromData, omittedLabel
         return null;
     };
 
+    const wholeAt = before ? finder.whole : finder.any;
+    const signs = wordSigns(key => finder.signs().has(key) || nicknames.has(key), raw => refs.has(raw));
+    // A short name has no more given names than GIVENS_MAX before its surname; no surname has more words than a whole name.
+    const near = { sign: signs.of, reach: () => finder.longest() + GIVENS_MAX };
+    const more = { near, ...(before ? {} : { finder }) };
     const free: NameRules = {
-        formsOf, oneStop: true,
+        ...more, formsOf, oneStop: true,
         find: (tokens, i, text) => wholeAt(tokens, i, text) ?? shortAt(tokens, i, text) ?? nicknameAt(tokens, i, text),
     };
-    const record: NameRules = { formsOf, find: wholeAt, write: to => `[${to}]` };
+    const record: NameRules = { ...more, formsOf, find: wholeAt, write: to => `[${to}]` };
     const through = (rules: NameRules) => (text: string): string => {
         if (!text) return text;
         if (!built) build();
-        return scrubNames(text, rules, refs);
+        return signs.in(text) ? scrubNames(text, rules, refs) : text;
     };
     return { free: through(free), record: through(record) };
 }
@@ -407,11 +254,11 @@ function scrubKind(kind: TextKind, text: string, scrub: TextScrub): string {
 /**
  * The step of `protectForOutput` (B078): every free text of `data` names the
  * protected as the copy does (`source`: the tree before the protection).
- * Mutates `data`, a copy; a tree whose texts name nobody protected stays as
+ * Mutates `data`, a copy (`before`: `livingTextScrub`); a tree whose texts name nobody protected stays as
  * it is.
  */
-export function protectTexts(data: StromData, source: StromData, omittedLabel: string, outside?: () => CutOutside): void {
-    const scrub = livingTextScrub(data, source, omittedLabel, outside?.());
+export function protectTexts(data: StromData, source: StromData, omittedLabel: string, outside?: () => CutOutside, before = false): void {
+    const scrub = livingTextScrub(data, source, omittedLabel, outside?.(), before);
     if (!scrub) return;
     for (const h of textHolders(data)) {
         for (const [field, kind] of Object.entries(h.fields)) {

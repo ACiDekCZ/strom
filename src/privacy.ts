@@ -1566,7 +1566,7 @@ export function cutOutside(whole: StromData, cut: StromData, currentYear: number
         if (p.isPlaceholder || cut.persons[p.id]) continue;
         (isLivingPerson(p, currentYear, bounds) ? living : deceased).push(p);
     }
-    return { living, deceased };
+    return { living, deceased, tree: whole };
 }
 
 /**

@@ -80,6 +80,23 @@ for (const group of GROUPS) {
     for (const f of forms) KEY.set(f, forms[0]);
 }
 
+/** The first form of a group (folded) → its forms (folded). */
+const FORMS = new Map<string, readonly string[]>(GROUPS.map(group => {
+    const forms = group.split(' ').map(fold);
+    return [forms[0], forms];
+}));
+
+/** The name (one word) in the other languages of the registers, folded; none when no group has it. */
+export function otherGivenForms(name: string): readonly string[] {
+    const word = fold(name);
+    return (FORMS.get(KEY.get(word) ?? '') ?? []).filter(f => f !== word);
+}
+
+/** The group a word belongs to (its first form); undefined: none. */
+export function givenNameGroup(word: string): string | undefined {
+    return KEY.get(fold(word));
+}
+
 function key(name: string): string {
     return fold(name).split(' ').map(w => KEY.get(w) ?? w).join(' ');
 }
