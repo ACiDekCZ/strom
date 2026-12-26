@@ -46,6 +46,14 @@ and drawn by these scripts (no real records, no photographs, no generated images
   their own beside them. Test: `node --test tools/ukazka/family-data.test.ts` (with `STROM_CLI` also by the research's
   import).
 
+- For the slideshow, the automatic lists and a gift (`demo-lists.ts`): the family photo of 1953 (`photos/family.jpg`,
+  drawn by `gen-portraits.mjs --group`, in git) with its five people marked, an automatic list of the houses of the
+  family line, one of its photos and records, and a fixed list of two houses for the recipients of a gift with its note.
+  `family-ged.ts` adds the photo and the lists to the family (the lists as the app's own records, `_STROM_LIST`);
+  `build-demo.ts` writes the frames after the sync (`strom input regions`); the mill's story is the agent's draft
+  (`demo-houses.ts`). `build-ukazka.ts` fails when a list or a frame is missing.
+  Test: `node --test tools/ukazka/demo-lists.test.ts`.
+
 ## Two modes of `build-demo.ts`
 
 - **Screenshots** (default): "now" is the moment of the build, an agent stays at work (`worker.mjs`, its pid in

@@ -25,6 +25,7 @@
 // STROM_CLI names strom-research's sources (as for build-demo.ts); their package.json gives `researchVersion`, this
 // repository's package.json `appVersion` and `sampleVersion`. Run it isolated: the demo has its own HOME and strom
 // config under <outdir>/work, and no network (no-net.cjs).
+import { FAMILY_PHOTO, LIST_IDS, PHOTO_PEOPLE } from "./demo-lists.ts";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -74,7 +75,8 @@ const sha256 = (buf: Buffer | string) => createHash("sha256").update(buf).digest
 /** One bridge answer (JSON or text), asked again while the bridge is still working it out (202, 503). */
 async function ask(url: string, as: "json" | "text"): Promise<J | string> {
   for (let i = 0; ; i++) {
-    const r = await fetch(url);
+    // as this version of the app asks: the bridge gives the tree's lists only to a version that reads them
+    const r = await fetch(url, { headers: { "X-Strom-App-Version": appVersion } });
     if (r.ok && r.status !== 202) return as === "json" ? ((await r.json()) as J) : await r.text();
     if ((r.status === 202 || r.status === 503) && i < 120) {
       await new Promise((ok) => setTimeout(ok, 500));
@@ -373,6 +375,10 @@ async function build(lang: SampleLang): Promise<void> {
   const { failed, notes } = check(lang, text, [token, `:${port}/`], meta.asOf);
   failed.push(...family.failed);
   notes.push(`the tree: ${family.persons} people (the family of the shots ${family.family}), ${family.portraits} portraits`);
+  // the lists and the family photo of the sample (demo-lists.ts), with its five people marked
+  for (const id of Object.values(LIST_IDS)) if (!ged.includes(`\n1 _STROM_ID ${id}\n`)) failed.push(`the tree lacks the list ${id}`);
+  const framed = JSON.stringify(material).match(/"r[a-z]+1953"/g) ?? [];
+  if (new Set(framed).size !== PHOTO_PEOPLE.length) failed.push(`${FAMILY_PHOTO.name}: ${new Set(framed).size} people marked of ${PHOTO_PEOPLE.length}`);
   for (const n of notes) console.log(`${lang}: ${n}`);
   if (failed.length) {
     fs.writeFileSync(path.join(dest, `strom-ukazka-${lang}.json.failed`), text);

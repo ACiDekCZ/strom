@@ -32,6 +32,8 @@ import { fileURLToPath } from "node:url";
 import { addPlaces } from "./demo-places.ts";
 import { add323, prepare323 } from "./demo-323.ts";
 import { SAMPLE, fixedMoment, sampleTreeId } from "./sample.ts";
+import { FAMILY_PHOTO, PHOTO_PEOPLE, photoFrames } from "./demo-lists.ts";
+import { TEXT } from "./family-data.ts";
 import { SAMPLE_TAIL, SampleClock } from "./sample-clock.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -463,7 +465,6 @@ await addPlaces({ lang, strom, at, P, d, env, from: 25, to: 15.5 });
 // the history of the houses on for this tree — only in a person's run (SHOWCASE_NO_ACCEPT=0, as the archives below).
 {
   const { addHouses } = await import("./demo-houses.ts");
-  const { TEXT } = await import("./family-data.ts");
   const homePlace = TEXT[lang].places.home;
   const consent = process.env.SHOWCASE_NO_ACCEPT === "0";
   const agent = (...a: string[]) => { once = { ...once, STROM_IN_AGENT: "1" }; return strom(...a); };
@@ -611,10 +612,21 @@ if (SAMPLE) {
   const ged = path.join(home, "Downloads", "family.ged");
   fs.mkdirSync(path.dirname(ged), { recursive: true });
   const tsx = path.join(here, "..", "..", "node_modules", ".bin", "tsx");
-  const conv = spawnSync(tsx, [path.join(here, "family-ged.ts"), path.join(famDir, "family-photos.json"), people, TREE_ID, ged], { encoding: "utf8" });
+  const conv = spawnSync(tsx, [path.join(here, "family-ged.ts"), path.join(famDir, "family-photos.json"), people, TREE_ID, ged, lang], { encoding: "utf8" });
   if (conv.status !== 0) throw new Error(`family-ged ${lang}: ${conv.stderr}`);
   at(SAMPLE_TAIL.sync);
   strom("sync", ged, "--apply");
+  // who is where on the family photo (demo-lists.ts): the frames are in no GEDCOM, the app writes them into the research
+  // when the person draws them — a detail of a photo, no consent
+  const inputs = path.join(cwd, "data", "inputs");
+  const photo = fs.readdirSync(inputs).filter((f) => /^I\d+\.json$/.test(f))
+    .map((f) => JSON.parse(fs.readFileSync(path.join(inputs, f), "utf8")) as { id: string; name?: string })
+    .find((i) => i.name === FAMILY_PHOTO.name)?.id;
+  if (!photo) throw new Error(`build-demo: no ${FAMILY_PHOTO.name} in the material`);
+  const said = JSON.parse(fs.readFileSync(people, "utf8")) as { persons?: { id: string; name: string }[] };
+  const byName = (key: string) => said.persons?.find((x) => x.name === TEXT[lang].names[key]!.join(" "))?.id;
+  at(SAMPLE_TAIL.frames);
+  strom("input", "regions", photo, "--set", JSON.stringify(photoFrames(Object.fromEntries(PHOTO_PEOPLE.map((k) => [k, byName(k)])))), "--base", "");
 }
 if (AS_OF) at(SAMPLE_TAIL.export);
 strom("export", "gedcom");

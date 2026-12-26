@@ -51,6 +51,8 @@ interface HousesText {
   credit: string;
   /** The material's title of the mill's picture taken in (the research titles it by its host first). */
   pictureTitle: string;
+  /** The mill's story as the agent wrote it (a draft): `first`, `last` the family's first and last holder of the mill. */
+  story: { title: string; text: (first: string, last: string) => string };
   town: { summary: string; green: string; valley: string; fields: [string, string, string][] };
   /** The person's request answered (a person's run only): the research's sessions. */
   sessions: { townResult: string; townSummary: string; townNext: string; result: string; summary: string; next: string };
@@ -95,6 +97,10 @@ const TEXT: Record<HousesLang, HousesText> = {
     map: "Dnešní letecký snímek",
     credit: "Strom, ukázková kresba",
     pictureTitle: "Kresba mlýna čp. 12",
+    story: {
+      title: "Mlýn u potoka",
+      text: (first, last) => `Mlýn pod vsí prý stál už v roce 1786; ten rok ale uvádí jen pozdější obecní kronika. Při přečíslování v roce 1805 dostal místo čísla 9 číslo 12.\n\nV květnu 1868 mlýn vyhořel. Zmizela střecha i mlýnice, vodní kolo zůstalo a do roka stála nová, zděná obytná část.\n\nOd roku 1832 přecházel mlýn v jedné rodině z otce na syna: prvním držitelem byl ${first}, posledním zapsaným ${last}.`,
+    },
     town: {
       summary: "Farnost Dolní Lhota, katastrální území Dolní Lhota; pozemkové knihy od roku 1850, obecní kronika od roku 1923.",
       green: "Náves od jihu s kaplí a rybníčkem",
@@ -156,6 +162,10 @@ const TEXT: Record<HousesLang, HousesText> = {
     map: "Today's aerial photograph",
     credit: "Strom, sample drawing",
     pictureTitle: "Drawing of the mill no. 12",
+    story: {
+      title: "The mill on the brook",
+      text: (first, last) => `The mill below the village is said to have stood by 1786, though only a later parish history gives the year. When the houses were numbered anew in 1805, it became no. 12 instead of no. 9.\n\nIn May 1868 the mill burnt. The roof and the milling floor were lost, the water wheel was left standing, and within a year there was a new dwelling part of brick.\n\nFrom 1832 the mill passed from father to son in one family: its first holder was ${first}, the last one on record ${last}.`,
+    },
     town: {
       summary: "The parish of Thornbury; court rolls from 1850, a parish magazine from 1923.",
       green: "The green from the south, with the chapel and the pond",
@@ -217,6 +227,10 @@ const TEXT: Record<HousesLang, HousesText> = {
     map: "Heutiges Luftbild",
     credit: "Strom, Beispielzeichnung",
     pictureTitle: "Zeichnung der Mühle Nr. 12",
+    story: {
+      title: "Die Mühle am Bach",
+      text: (first, last) => `Die Mühle unterhalb des Dorfes soll schon 1786 gestanden haben; das Jahr nennt allerdings erst eine spätere Ortschronik. Bei der Neunummerierung 1805 erhielt sie statt der Nr. 9 die Nr. 12.\n\nIm Mai 1868 brannte die Mühle. Dach und Mahlstube gingen verloren, das Wasserrad blieb stehen, und binnen eines Jahres stand ein neuer, gemauerter Wohnteil.\n\nAb 1832 ging die Mühle in einer Familie vom Vater auf den Sohn über: Erster Besitzer war ${first}, letzter eingetragener ${last}.`,
+    },
     town: {
       summary: "Pfarrei Oberndorf, Gemarkung Oberndorf; Grundbücher ab 1850, Ortschronik ab 1923.",
       green: "Der Dorfplatz von Süden mit Kapelle und Weiher",
@@ -278,6 +292,10 @@ const TEXT: Record<HousesLang, HousesText> = {
     map: "Dzisiejsze zdjęcie lotnicze",
     credit: "Strom, rysunek przykładowy",
     pictureTitle: "Rysunek młyna nr 12",
+    story: {
+      title: "Młyn nad potokiem",
+      text: (first, last) => `Młyn poniżej wsi miał stać już w 1786 roku, choć ten rok podaje dopiero późniejsza kronika gminy. Przy przenumerowaniu w 1805 roku otrzymał numer 12 zamiast 9.\n\nW maju 1868 roku młyn spłonął. Przepadły dach i izba młyńska, koło wodne ocalało, a w ciągu roku stanęła nowa, murowana część mieszkalna.\n\nOd 1832 roku młyn przechodził w jednej rodzinie z ojca na syna: pierwszym właścicielem był ${first}, a ostatnim zapisanym ${last}.`,
+    },
     town: {
       summary: "Parafia Wierzbno Dolne, obręb Wierzbno Dolne; księgi hipoteczne od 1850 r., kronika gminy od 1923 r.",
       green: "Plac wiejski od południa z kapliczką i stawem",
@@ -413,27 +431,30 @@ export function addHouses(c: HousesCtx): { mill: string; other: string } {
   const hypo: { kin?: string; holder0?: string } = {};
   const src: { land?: string; souls?: string } = {};
   const millDone = session(asked.task, () => {
+    const row = (j: J) => { const x = j.item; if (typeof x !== "string") throw new Error(`no item in ${JSON.stringify(j).slice(0, 200)}`); return x; };
     item("name", "--name", T.name);
     item("number", "--number", "9", "--until", "1805", "--certainty", "high");
     item("number", "--number", HOUSE_MILL, "--since", "1805", "--certainty", "high");
-    item("event", "--kind", "built", "--date", "1786", "--text", T.events.built, "--certainty", "guess");
-    item("event", "--kind", "renumber", "--date", "1805", "--text", T.events.renumber, "--certainty", "high");
-    item("event", "--kind", "fire", "--date", "1868-05", "--text", T.events.fire, "--certainty", "high");
-    item("event", "--kind", "rebuilt", "--date", "1869", "--text", T.events.rebuilt, "--certainty", "medium");
+    // what the mill's story below rests on
+    const told: string[] = [];
+    told.push(row(item("event", "--kind", "built", "--date", "1786", "--text", T.events.built, "--certainty", "guess")));
+    told.push(row(item("event", "--kind", "renumber", "--date", "1805", "--text", T.events.renumber, "--certainty", "high")));
+    told.push(row(item("event", "--kind", "fire", "--date", "1868-05", "--text", T.events.fire, "--certainty", "high")));
+    told.push(row(item("event", "--kind", "rebuilt", "--date", "1869", "--text", T.events.rebuilt, "--certainty", "medium")));
     // the sources of its rows (spec 145 T33): the land register's entry of the mill for its holders, the parish's
     // register of souls for its residents — the app numbers them in the house's list of sources, each row its number
     const land = src.land = idIn(agent("source", "add", T.sources.land, "--kind", "land", "--information", "primary", "--url", `https://example.org/land/${c.lang}/12`), "S");
     const souls = src.souls = idIn(agent("source", "add", T.sources.souls, "--kind", "church", "--information", "secondary"), "S");
     const fol = (n: number) => ["--source", land, "--locator", `fol. ${n}`];
     const pag = (n: number) => ["--source", souls, "--locator", `pag. ${n}`];
-    const row = (j: J) => { const x = j.item; if (typeof x !== "string") throw new Error(`no item in ${JSON.stringify(j).slice(0, 200)}`); return x; };
     rows.holder0 = row(item("holder", "--name", holder0, "--since", "1801", "--until", "1832", "--how", "purchase", "--certainty", "medium", ...fol(3)));
-    item("holder", "--name", name("matej"), "--person", c.P.matej!, "--since", "1832", "--until", "1863", "--how", "purchase", "--certainty", "high", ...fol(3));
+    told.push(row(item("holder", "--name", name("matej"), "--person", c.P.matej!, "--since", "1832", "--until", "1863", "--how", "purchase", "--certainty", "high", ...fol(3))));
     item("holder", "--name", name("jan"), "--person", c.P.jan!, "--since", "1863", "--until", "1894", "--how", "inheritance", "--certainty", "high", ...fol(7));
     // the lease within Jan's holding: the app counts a gap from the latest end so far, no "not known 1885–1894"
     item("holder", "--name", T.lessee, "--since", "1875", "--until", "1885", "--how", "other", "--certainty", "medium", ...fol(9));
     item("holder", "--name", name("vaclav"), "--person", c.P.vaclav!, "--since", "1894", "--until", "1932", "--how", "inheritance", "--certainty", "high", ...fol(12));
-    item("holder", "--name", name("josef"), "--person", c.P.josef!, "--since", "1932", "--until", "1950", "--how", "inheritance", "--certainty", "medium", ...fol(18));
+    const last = item("holder", "--name", name("josef"), "--person", c.P.josef!, "--since", "1932", "--until", "1950", "--how", "inheritance", "--certainty", "medium", ...fol(18));
+    told.push(row(last));
     item("resident", "--name", name("jan"), "--person", c.P.jan!, "--role", "retired", "--since", "1894", "--until", "1902", ...pag(96));
     rows.kin = row(item("resident", "--name", T.kin.name, "--role", "lodger", "--since", "1866", "--until", "1871", ...pag(41)));
     item("resident", "--name", T.servant, "--role", "servant", "--since", "1880", "--until", "1880", ...pag(77));
@@ -464,6 +485,9 @@ export function addHouses(c: HousesCtx): { mill: string; other: string } {
     item("passed", "--what", T.passed.chronicle, "--found", "no");
     item("passed", "--checklist", "--what", T.passed.checklist);
     item("material", "--memory", T.memory);
+    // the mill's story (the slideshow of houses tells it, spec 056 U16): the agent's draft, nobody approved it
+    if (typeof last.house !== "string") throw new Error(`no house in ${JSON.stringify(last).slice(0, 200)}`);
+    agent("story", "set", last.house, "--title", T.story.title, "--text", T.story.text(name("matej"), name("josef")), ...told.flatMap((x) => ["--fact", x]));
   }, T.sessions.result, T.sessions.summary, T.sessions.next);
 
   // its look check found a picture to go through: the research closes the mill with a task of its look (research

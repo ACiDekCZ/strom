@@ -5,10 +5,13 @@
 // post-war print (grey). Rendered by Chromium as a square JPEG of 256 px at quality 0.8, the size the app itself
 // keeps a person's photo in (src/photo.ts PHOTO_SIZE, PHOTO_QUALITY). One set for every language.
 //   node gen-portraits.mjs [outdir] [--sheet <file.png>] [--more]
+//   node gen-portraits.mjs --group [file.jpg]
 // → <outdir>/<key>.jpg (default ./portraits); --sheet: all of them side by side, large and at the card's size.
 // --more: also the people of MORE (the fan's outer rings and Jana's descendants, for the fan's portraits in every
 // ring). Only into a folder of their own (SHOWCASE_PORTRAITS of that run): ./portraits and the whole set stay as
 // they are.
+// --group: only the family photo (default ./photos/family.jpg): five people with the faces of their
+// portraits, the parents older and in front, on one print; who and where their heads are is FAMILY_PHOTO of demo-lists.ts.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -16,11 +19,13 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // Playwright of the Strom repository this folder lives in (tools/ukazka)
 const { chromium } = createRequire(path.resolve(HERE, '../../package.json'))('playwright');
+import { FAMILY_PHOTO } from './demo-lists.ts';
 
 const args = process.argv.slice(2);
 const sheetAt = args.indexOf('--sheet');
 const sheet = sheetAt >= 0 ? path.resolve(args[sheetAt + 1]) : null;
 const more = args.includes('--more');
+const groupAt = args.indexOf('--group');
 const out = path.resolve(args.find((a, i) => !a.startsWith('--') && (sheetAt < 0 || i !== sheetAt + 1)) ?? path.join(HERE, 'portraits'));
 
 /**
@@ -107,7 +112,7 @@ function rnd(key) {
     return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; };
 }
 
-function portraitSvg(p) {
+function portraitSvg(p, figureOnly = false) {
     const r = rnd(p.key);
     const T = toner(p.era);
     const cx = 128 + (r() - 0.5) * 4, cy = 104 + (r() - 0.5) * 3;
@@ -336,8 +341,7 @@ function portraitSvg(p) {
     const E = ERA[p.era];
     const paper = `rgb(${E.paper.join(',')})`;
     const id = p.key;
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
-  <defs>
+    const defs = `<defs>
     <radialGradient id="bg-${id}" cx="0.36" cy="0.34" r="0.85"><stop offset="0" stop-color="${T(0.84)}"/><stop offset="0.55" stop-color="${T(0.62)}"/><stop offset="1" stop-color="${T(0.4)}"/></radialGradient>
     <radialGradient id="shade-${id}" cx="0.78" cy="0.6" r="0.65"><stop offset="0" stop-color="${T(0.1)}" stop-opacity="0.32"/><stop offset="1" stop-color="${T(0.1)}" stop-opacity="0"/></radialGradient>
     <radialGradient id="cheek-${id}" cx="0.4" cy="0.42" r="0.62"><stop offset="0.55" stop-color="${T(0.1)}" stop-opacity="0"/><stop offset="1" stop-color="${T(0.1)}" stop-opacity="0.28"/></radialGradient>
@@ -349,12 +353,8 @@ function portraitSvg(p) {
     <filter id="rough-${id}" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="${seed}"/><feDisplacementMap in="SourceGraphic" scale="3.2"/></filter>
     <filter id="grain-${id}"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="3" seed="${seed + 7}"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncA type="linear" slope="${E.grain * 2.2}"/></feComponentTransfer></filter>
     <filter id="soft-${id}"><feGaussianBlur stdDeviation="0.35"/></filter>
-  </defs>
-  <rect width="256" height="256" fill="${paper}"/>
-  <g mask="url(#m-${id})">
-    <rect width="256" height="256" fill="url(#bg-${id})"/>
-    <rect x="150" width="106" height="256" fill="url(#hatch-${id})" opacity="0.18"/>
-    <g filter="url(#rough-${id})">
+  </defs>`;
+    const figure = `<g filter="url(#rough-${id})">
       <g filter="url(#soft-${id})">
       <g transform="translate(128 100) scale(1.2) translate(-128 -100)">
       ${back ? H(back) : ''}
@@ -376,10 +376,65 @@ function portraitSvg(p) {
       ${front ? `<path d="${front}" fill="url(#hatch-${id})" opacity="0.22"/>` : ''}
       </g>
       </g>
-    </g>
+    </g>`;
+    if (figureOnly) return `${defs}${figure}`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  ${defs}
+  <rect width="256" height="256" fill="${paper}"/>
+  <g mask="url(#m-${id})">
+    <rect width="256" height="256" fill="url(#bg-${id})"/>
+    <rect x="150" width="106" height="256" fill="url(#hatch-${id})" opacity="0.18"/>
+    ${figure}
   </g>
   <rect width="256" height="256" filter="url(#grain-${id})" opacity="1"/>
 </svg>`;
+}
+
+/** The parents as they were in 1953, thirty years after their portraits; the children are the age of theirs. */
+const IN_1953 = {
+    josef: { era: 'post', age: 'middle', hair: 'receding', grey: 0.5, turn: 0.15 },
+    marie: { era: 'post', age: 'middle', hair: 'pinned', grey: 0.35, turn: -0.15 },
+};
+
+/** The family photo: each figure placed so that its head fills its box of FAMILY_PHOTO, those behind drawn first. */
+function groupSvg() {
+    const { width, height, heads } = FAMILY_PHOTO;
+    const T = toner('post');
+    const people = Object.entries(heads).sort(([, a], [, b]) => a.y - b.y).map(([key, box]) => {
+        // the head with its hair in portraitSvg's own 256 × 256: 100 × 127 round (128, 96.5)
+        const s = box.h / 127;
+        const p = { ...PEOPLE.find((x) => x.key === key), ...IN_1953[key], key };
+        return `<g transform="translate(${box.x + box.w / 2 - 128 * s} ${box.y + box.h / 2 - 96.5 * s}) scale(${s})">${portraitSvg(p, true)}</g>`;
+    });
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
+  <defs>
+    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${T(0.86)}"/><stop offset="1" stop-color="${T(0.55)}"/></linearGradient>
+    <radialGradient id="edge" cx="0.5" cy="0.45" r="0.75"><stop offset="0.6" stop-color="${T(0)}" stop-opacity="0"/><stop offset="1" stop-color="${T(0)}" stop-opacity="0.35"/></radialGradient>
+    <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="3" seed="1953"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncA type="linear" slope="0.2"/></feComponentTransfer></filter>
+  </defs>
+  <rect width="${width}" height="${height}" fill="url(#wall)"/>
+  ${Array.from({ length: 13 }, (_, i) => `<path d="M ${i * 100},0 V ${height}" stroke="${T(0.45)}" stroke-width="2" opacity="0.35"/>`).join('')}
+  ${people.join('')}
+  <rect width="${width}" height="${height}" fill="url(#edge)"/>
+  <rect width="${width}" height="${height}" filter="url(#grain)"/>
+  <rect x="7" y="7" width="${width - 14}" height="${height - 14}" fill="none" stroke="${T(0.97)}" stroke-width="14"/>
+</svg>`;
+}
+
+if (groupAt >= 0) {
+    const file = path.resolve(args[groupAt + 1] ?? FAMILY_PHOTO.file);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const { width, height } = FAMILY_PHOTO;
+    const b = await chromium.launch();
+    try {
+        const page = await b.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
+        await page.setContent(`<!doctype html><html><body style="margin:0;background:#fff">${groupSvg()}</body></html>`);
+        await page.screenshot({ path: file, type: 'jpeg', quality: 80 });
+        console.log(`family photo ${file} ${fs.statSync(file).size} B`);
+    } finally {
+        await b.close();
+    }
+    process.exit(0);
 }
 
 fs.mkdirSync(out, { recursive: true });

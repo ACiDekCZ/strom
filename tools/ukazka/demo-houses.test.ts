@@ -36,9 +36,9 @@ function run(lang: HousesLang, consent: boolean, home: [number, number] = [49.5,
     }
     if (a === "house" && c === "look-picture") return { house: "A0001", input: "I0042" };
     if (a === "source" && b === "add") return { source: { id: `S09${String(++n).padStart(2, "0")}` } };
-    if (a === "house" && b === "add" && (c === "holder" || c === "resident")) {
+    if (a === "house" && b === "add" && (c === "holder" || c === "resident" || c === "event")) {
       const id = `${c[0]}${Object.keys(rows).filter((k) => k[0] === c[0]).length + 1}`;
-      rows[id] = args[args.indexOf("--name") + 1]!;
+      rows[id] = c === "event" ? "" : args[args.indexOf("--name") + 1]!;
       return { house: "A0001", item: id };
     }
     if (a === "house" && b === "family" && c === "add") {
@@ -203,6 +203,16 @@ for (const lang of LANGS) {
     assert.ok(decide > doneAt);
     // all before no. 5 is asked for
     assert.ok(calls.findIndex((c) => c.args[1] === "request" && c.args.includes("5")) > decide);
+  });
+
+  test(`${lang}: the mill has its story, the agent's draft on its facts`, () => {
+    const { calls } = run(lang, false);
+    const stories = calls.filter((c) => c.args.slice(0, 2).join(" ") === "story set");
+    assert.equal(stories.length, 1);
+    const { as, args } = stories[0]!;
+    assert.equal(as, "agent");
+    assert.ok(args.includes("--title") && args.includes("--text") && !args.includes("--final"));
+    assert.ok(args.filter((a) => a === "--fact").length >= 3);
   });
 
   test(`${lang}: every text is written, the pictures exist, one field name is the mill's`, () => {

@@ -45,11 +45,11 @@ export class SampleClock {
 
 /**
  * The last commands of a sample, in minutes before its "now" (build-demo.ts): the shared inbox's images taken, the
- * family synced in, the tree exported. Each runs on strom's clock for as long as it really takes, and the export writes
- * its own time into the file (_STROM_ASOF): an export at the moment itself ends after it (found in 1129: 2 s on a busy
- * computer, check-sample failed), so the tail leaves room before the moment.
+ * family synced in, the people marked on its photo, the tree exported. Each runs on strom's clock for as long as it
+ * really takes, and the export writes its own time into the file (_STROM_ASOF): an export at the moment itself ends after
+ * it (found in 1129: 2 s on a busy computer, check-sample failed), so the tail leaves room before the moment.
  */
-export const SAMPLE_TAIL = { inbox: 4, sync: 2, export: 1 } as const;
+export const SAMPLE_TAIL = { inbox: 4, sync: 2.2, frames: 1.3, export: 0.9 } as const;
 
 /**
  * The research packed for `strom demo` only when strom finds it whole: `strom check` first (an error ends the build),

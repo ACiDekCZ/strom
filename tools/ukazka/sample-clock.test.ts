@@ -47,7 +47,7 @@ test("moments in order stay as the generator set them", () => {
 });
 
 /** The sample's end as build-demo.ts runs it: the last session closed at 4.5 minutes, then the tail, each command slow. */
-function tail(minutes: { inbox: number; sync: number; export: number }): SampleClock {
+function tail(minutes: { inbox: number; sync: number; frames: number; export: number }): SampleClock {
   const clock = new SampleClock(NOW);
   const run = (m: number, ms: number) => {
     const at = clock.next(m);
@@ -57,6 +57,7 @@ function tail(minutes: { inbox: number; sync: number; export: number }): SampleC
   run(minutes.inbox, 90_000); // media add --inbox: its images, on a busy computer (1129: about 90 s)
   run(minutes.inbox - 1.5, 3_000); // person list
   run(minutes.sync, 30_000); // sync of the family (349 changes)
+  run(minutes.frames, 3_000); // input regions: the people on the family photo
   run(minutes.export, 3_000); // export gedcom: writes its own time into the file (_STROM_ASOF)
   return clock;
 }
@@ -64,7 +65,7 @@ function tail(minutes: { inbox: number; sync: number; export: number }): SampleC
 test("1129: the sample's tail ends before its moment even when its commands are slow; an export at the moment does not", () => {
   assert.equal(tail(SAMPLE_TAIL).overrun(), 0);
   // the old tail (media add at 2, sync at 1.2, the export at the moment itself): the file's time after the moment
-  assert.ok(tail({ inbox: 2, sync: 1.2, export: 0 }).overrun() > 0);
+  assert.ok(tail({ inbox: 2, sync: 1.2, frames: 0.6, export: 0 }).overrun() > 0);
   // and even quick commands overran with an export at the moment: it ends a moment after it
   const quick = new SampleClock(NOW);
   quick.ran(quick.next(0), 2_000);
