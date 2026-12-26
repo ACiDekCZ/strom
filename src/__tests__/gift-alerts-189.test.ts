@@ -196,7 +196,7 @@ describe('gift highlights (spec 189 U4)', () => {
         expect(bare).toBe('');
     });
 
-    it('the cover page links each list to its tour in the app, only with the app (1221)', () => {
+    it('the cover page links each list to its tour and slideshow in the app, only with the app (1221, spec 203)', () => {
         const data = giftProtectedData(tree(), cut(), defaultGiftPrivacy(), { photos: false, currentYear: YEAR, alertLists: ['work', 'farm'] });
         // Seven people in the farm's list: five on the page, the rest in the app.
         const extra = ['a1', 'a2', 'a3', 'a4', 'a5'].map(k => person(k, `Aster${k}`, 'Brask', 'male', { birthDate: '1800', deathDate: '1850' }));
@@ -212,7 +212,9 @@ describe('gift highlights (spec 189 U4)', () => {
         // In the order of the gift's lists (the giver's order).
         expect(links).toEqual([
             ['Ilsa%20Brask%20-%20app.html#tour=work', 'Tour of this list in the app ›'],
+            ['Ilsa%20Brask%20-%20app.html#play=work', 'Slideshow in the app ›'],
             ['Ilsa%20Brask%20-%20app.html#tour=farm', 'Tour of this list in the app ›'],
+            ['Ilsa%20Brask%20-%20app.html#play=farm', 'Slideshow in the app ›'],
         ]);
         expect(withApp).toContain('and 2 more in the app<span class="ua-cover-sep"> · </span><a class="sp-card-go ua-cover-tour"');
         expect(withApp).toContain('>Look in the app ›</a>');
