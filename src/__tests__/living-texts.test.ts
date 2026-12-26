@@ -378,6 +378,33 @@ describe('several people under one surname', () => {
         ], text => noteOut(withNote(text, more, rough)));
     });
 
+    it('a common given name or pet name is no place, though nobody in the tree bears it', () => {
+        const rough: Row = ['l1', 'Bohdana', 'Škvrnitá', 'female', { birthDate: '1961' }];
+        each(['Květa', 'Jarka', 'Vanesa', 'Máňa', 'Maruška', 'Bětka'].map(n => [`Škvrnitá ${n} a Bohdana`, `Škvrnitá ${n} a B. Š.`] as const),
+            text => noteOut(withNote(text, [], rough)));
+        expect(noteOut(withNote('Škvrnitá Skála a Bohdana', [], rough))).toBe('Škvrnitá Skála a Bohdana');
+    });
+
+    it('in capitals an "A" between a name and a place is the word "and", else a middle initial', () => {
+        const ota: Row = ['l1', 'Ota', 'Úlehla', 'male', { birthDate: '1961' }];
+        const more: Row[] = [['l2', 'Alžběta', 'Hrubá', 'female', { birthDate: '1961' }], ['l3', 'Jana', 'Malá', 'female', { birthDate: '1970', marriedSurname: 'Kvrdlišová' }]];
+        const out = (text: string, others: Row[]): string => noteOut(withNote(text, others, ota));
+        each([
+            ...['OTA A MALÁ ÚLEHLA – VÝLET', 'VÝLET: OTA A DOLNÍ ÚLEHLA', 'OTA A MALÁ ÚLEHLA'.normalize('NFD')].map(t => [t, t] as const),
+            // an initial: with its full stop, before the surname, before a given name or a word that is no adjective
+            ['OTA A. MALÁ ÚLEHLA', 'O. Ú.'],
+            ['OTA A ÚLEHLA', 'O. Ú.'],
+            ['OTA A NORBERT ÚLEHLA', 'O. Ú. A NORBERT ÚLEHLA'],
+            ['OTA A NORWIN ÚLEHLA', 'O. Ú. A NORWIN ÚLEHLA'],
+            ['Ota A Malá Úlehla', 'O. Ú.'],
+        ], text => out(text, []));
+        each([
+            ['HRUBÁ A. A ALŽBĚTA', 'A. H. A ALŽBĚTA'],
+            // the adjective is a protected surname
+            ['JANA A MALÁ – VÝLET', 'J. K. – VÝLET'],
+        ], text => out(text, more));
+    });
+
     it('a wife of the family who stays is not given her husband\'s form of the surname; the reflexive "se" joins nobody', () => {
         const data = family('Anna a Jitka Lhotáková; Anna a Jitka Lhotákovi', [...DEAD, ['d4', 'Anna', 'Tlumivarová', 'female', { deathDate: '1931' }]]);
         (data.partnerships as Record<string, unknown>)['u2'] = { id: 'u2', person1Id: 'd2', person2Id: 'd4', status: 'married', childIds: [] };

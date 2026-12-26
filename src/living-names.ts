@@ -24,7 +24,7 @@
 import { AMBIGUOUS_GIVEN_NAMES, GIVEN_NAME_GENDER } from './given-name-gender.js';
 import { givenNameGroup, otherGivenForms } from './given-names.js';
 import type { NameHit } from './gift-research-trace.js';
-import { givenFits, familyForms, listStarts, pairFinder, type BorneName, type PairFound } from './living-pairs.js';
+import { givenFits, familyForms, listStarts, pairFinder, type BorneName, type PairFound, placeTest, type IsPlace } from './living-pairs.js';
 import { nameFormKind } from './name-forms.js';
 import { NAME_GAP, foldWord, nameForms, nameTokens, wordSigns, wordsOf, type NameToken } from './name-words.js';
 import type { Partnership, Person, PersonId } from './types.js';
@@ -394,6 +394,8 @@ export interface NameFinder {
     listStarts: (tokens: readonly NameToken[], text: string) => ArrayLike<unknown>;
     pairs: (tokens: readonly NameToken[], i: number, text: string) => PairFound | null;
     keptShort: (key: string) => readonly ShortName[];
+    /** Whether an adjective and the word beside it are a place, not people. */
+    isPlace: IsPlace;
     /** The words (folded) of which a text has one when any of these finds something in it: the protected's surnames. */
     signs: () => ReadonlySet<string>;
     /** The most words of a name of `whole`, `any` and `small`. */
@@ -595,7 +597,7 @@ export function nameFinder(
     };
 
     return {
-        whole, any, small: smallAt, keptShort: kept.short, signs: () => names().signs, longest: () => names().longest,
+        whole, any, small: smallAt, keptShort: kept.short, isPlace: placeTest(isName), signs: () => names().signs, longest: () => names().longest,
         maybeList: key => get().borne.has(key),
         listStarts,
         pairs: pairFinder(key => get().borne.get(key), kept.borne, key => get().given.has(key), isName, formsOf, tableOf),

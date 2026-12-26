@@ -92,6 +92,30 @@ const MALE = `
     Giuseppe Giovanni Francesco Luigi Pietro Paolo Antonio Carlo Alessandro Lorenzo Matteo Riccardo Roberto Salvatore
     Vincenzo Domenico Enrico Federico Giacomo Giorgio Leonardo Massimo Raffaele Sergio Stefano Umberto Vittorio Alberto
     Angelo Dario Fabio Franco Gianni Renato Rocco Sandro Tommaso Pierre Jacques Henri Marcel Philippe
+    Alešek Adámek Antoš Toník Toníček Tonek Tóno Blažek Bořík Bohouš Bohoušek Bohuš Béďa Bertík Čenda Dalimil Dalimír
+    Danek Davídek Drahoš Dobroš Dušánek Edek Emilek Emánek Evžík Fanouš Ferda Ferdík Fráňa Francek Frantík Gustík
+    Honzík Honzíček Ivánek Ivoš Ivošek Jakoubek Janek Jaroušek Jarda Jára Jarek Jarouš Jeník Jeníček Jenda Jindříšek
+    Jiřík Jiříček Josífek Jožin Karlík Karlíček Krištof Kubík Kubíček Květoslav Květoš Květoň Ladík Lojzek Lojzík
+    Luboslav Ludva Lukášek Martínek Matýsek Matýs Michálek Mikulášek Milánek Milouš Milivoj Mireček Míťa Nikolaj
+    Ondrášek Ondráš Olda Otík Oto Pavlík Pavlíček Pepíček Pepča Pepek Petřík Petříček Pravoš Prokůpek Radan Radko
+    Radomil Radoš Rosťa Ruda Rudla Rudek Slávek Slavoj Slavoš Stanek Stáník Svatomír Šebek Šimek Šimůnek Šimonek Štefek
+    Štěpánek Tomášek Tomík Vašík Václavek Venca Viktorek Vilda Vilík Vítek Víťa Vladan Vladík Vlastík Vlastimír
+    Vlastislav Vojtík Vojtíšek Vavřík Zdenda Želimír Živan Juraj Ďuro Ďurko Jožo Jožko Andrej Mišo Miško Števo Števko
+    Peťo Paľo Pavol Palko Janko Janči Jano Janík Ľubo Ľudovít Laco Lacko Matúš Maroš Imrich Imro Gejza Fero Ferko Edo
+    Dezider Branislav Braňo Boris Árpád Alojz Alexej Vojto Vilo Svetozár Stano Slavo Rudo Rastislav Rasťo Radúz Miro
+    Metod Marko Levoslav Koloman Jaro Jarko Izák Henrich Elemér Dionýz Bystrík Aurel Alfonz Tichomír Žigmund Valér
+    Vladko Adaś Alojzy Antek Arek Bartek Bolek Boguś Bronek Czarek Czesiek Darek Eryk Eustachy Felek Franek Florek
+    Gabryś Genek Gienek Grzesiek Grześ Heniek Henio Iwo Iwan Jacenty Jaś Jasiek Jasio Jasiu Jędrek Jurek Józek Józio
+    Julek Kacperek Karolek Kazek Kazik Kazio Krzysiek Krzyś Lolek Lucek Lutek Łukaszek Maciek Maciuś Mateuszek Mietek
+    Michaś Mikołajek Miron Oktawian Olek Pawełek Pietrek Piotrek Piotruś Przemek Rafałek Romek Rysiek Rysio Ryś Sławek
+    Stach Staszek Stasiek Staś Szymek Tadek Tadzio Tomek Tolek Wacek Waldek Walek Wiesiek Wiktorek Witek Władek Włodek
+    Wojtek Wojtuś Zbyszek Zdzisiek Zenek Ziutek Zygmuś Apolinary Cyprian Cyryl Donat Eligiusz Faustyn Gaweł Gerwazy
+    Gracjan Kasper Klaudiusz Korneliusz Lucjusz Makary Modest Prosper Saturnin Symeon Tobiasz Walerian Walery Zefiryn
+    Aloys Anderl Bartl Bartel Bastian Bernhardt Ede Ekkehard Ekkehart Emmeran Ferdl Franzl Fred Frieder Friedhelm Fritzl
+    Gerhardt Girgl Gundolf Hansl Hansjörg Hanspeter Hartmann Heini Heiner Heribert Hias Holger Ignatz Isidor Jobst
+    Jörgen Jupp Karsten Karlchen Leander Lenz Leonhardt Loisl Marius Matthes Michl Peterl Poldl Ralf Reinhardt Reinhart
+    Rudi Schorsch Seppl Siegmar Sigismund Swen Thilo Tilman Tillmann Tilo Utz Volkmar Wastl Willibald Wiggerl Wolfhard
+    Xaverl Kunibert Lambrecht Eckehard Gereon Dominikus Kornelius Winfrid Wido
 `;
 
 /** A woman's name in every language of the registers. */
@@ -165,6 +189,38 @@ const FEMALE = `
     Dorothea Francisca Johanna Josepha Juliana Leopoldina Magdalena Maximiliana Rosina Sabina Theresia Ursula Wenceslava
     Giulia Francesca Chiara Giovanna Paola Giuseppina Federica Sara Silvia Valentina Alessandra Bianca Caterina Concetta
     Elisa Gabriella Ilaria Lorenza Lucrezia Margherita Raffaella Roberta Teresa Vittoria Carla Cristina
+    Alenka Andulka Anča Ančka Aneta Anetka Andělka Aninka Anina Anka Aranka Apolenka Augustina Barča Baruška Bedřiška
+    Berta Běla Běta Bětka Bibiana Blaženka Bohumilka Bohunka Boženka Božka Brigita Bronka Cecilka Danka Danuše Danuška
+    Darja Daria Darinka Dáša Dita Dobruše Dorka Dorotka Doubravka Drahuše Drahuška Eliščka Emanuela Emilka Evička Evka
+    Evinka Evženie Fanynka Fanka Filoména Gábina Gita Gizela Háta Hanička Hanka Hedvička Helenka Irenka Irina Iveta
+    Ivetka Ivanka Ivča Ivka Izolda Jaromila Janička Janka Jarka Jaruška Jarča Jarunka Jarmilka Jasna Jiřinka Jituška
+    Jitunka Judita Julča Julinka Julka Káča Kačka Káťa Katka Katuška Kateřinka Karolínka Kamilka Klárka Klárinka
+    Klotylda Konstancie Krasava Krista Kristýnka Květa Květoslava Květuše Květuška Ladislava Lenička Libena Líba Libuška
+    Lída Lidka Lidunka Liduška Liliana Lubomíra Luboslava Lucka Lucinka Luďka Ludmilka Ludvíka Lumíra Madla Madlenka
+    Magdička Majka Majda Manka Máňa Mánička Marcelka Marika Markétka Martička Martinka Mařena Mařka Maruška Maryška
+    Michala Milka Miladka Milenka Milica Miluše Miluška Milunka Miruška Mojmíra Monča Monička Naďa Nanynka Natálka Noemi
+    Oktávie Olina Olinka Olympie Patricie Pavlínka Petruška Petruše Polyxena Radana Radoslava Radomíra Rebeka Romanka
+    Rostislava Rozárka Rozálka Rozina Růža Růženka Sabinka Silva Slávka Slavěna Slavomíra Sněžana Soňka Světlana Sylva
+    Sylvie Štefka Štěpka Táňa Tatiana Terka Terezka Terinka Týna Tina Tonička Tonka Uršulka Vanesa Věnceslava Verča
+    Verunka Veronka Věrka Věruška Vilma Vilemínka Viktorka Vítězslava Vlaďka Vlastička Vlastislava Violeta Vojtěška
+    Zbyňka Zdena Zdislava Zinaida Zlatka Zlatuše Zlatuška Zoja Zorka Zuza Zuzka Zuzanka Žofka Žofinka Marienka Viera
+    Vierka Ľubica Ľuba Ľubka Terézia Anastázia Verona Želmíra Drahuša Elenka Estera Etela Etelka Juliška Jozefína
+    Margita Martuška Otília Sidónia Stanka Timea Valéria Zlatica Alica Barborka Ania Asia Basia Baśka Beatka Bogusia
+    Celinka Cesia Ela Elka Elżunia Ewka Ewunia Frania Franka Gosia Gośka Grażynka Halinka Hania Hela Helcia Henia Irka
+    Iwonka Iza Jadzia Jagienka Jola Jolka Józia Justynka Kasia Kaśka Kazia Krysia Kryśka Krystynka Lilka Lodzia Lucynka
+    Lusia Magdusia Madzia Małgosia Małgorzatka Mania Marysia Maryna Maryla Marylka Nastka Olka Oleńka Paulinka
+    Renia Renatka Róża Rózia Stasia Stefa Stefcia Tereska Terenia Tosia Tola Ula Urszulka Wandzia Wera Weronka Wiera
+    Wiesia Wiola Władzia Zosia Zośka Zuzia Iga Kalina Karina Luiza Łucja Liwia Marlena Mariola Martyna Patrycja Roksana
+    Sonia Violetta Wioleta Beatrycze Brygida Halszka Irmina Joasia Judyta Klementyna Olimpia Pulcheria Radosława Waleria
+    Domicela Balbina Bibianna Anastazja Anielka Eufemia Eufrozyna Genia Leopoldyna Anni Annchen Anneli Annerose Betti
+    Britta Burga Burgl Cilli Centa Carina Corinna Dorle Dorchen Edda Elly Emmi Emmy Evi Frida Fanni Geli Gerti
+    Gitta Gitti Grit Gunda Gunhild Hanni Hannchen Hanne Heidrun Heidemarie Heiderose Helma Henny Hella Henrike Hiltrud
+    Imke Inga Ingelore Ingeburg Inka Irmi Isabell Jette Johanne Julchen Karola Kathi Kätchen Käthe Kati Klärchen
+    Klementine Kreszentia Kriemhild Lene Lenchen Liesl Liesbeth Lisbeth Lisette Lili Lilli Loni Lore Lorchen Lieselore
+    Lisl Luischen Mariele Mariechen Marlies Marita Margret Margrit Margrete Maren Maike Meike Mechthilde Meta Mina Mitzi
+    Mizzi Moni Nanni Nannerl Ortrud Reni Resl Rike Rosl Rosi Röschen Rosel Rosine Senta Siglinde Sigrun Steffi Sybille
+    Traudl Traudel Traude Trudel Trudchen Ursel Uschi Vroni Walli Waltraut Waltraute Zenzi Cathrin Gunhilde
+    Heidelinde Svantje Tabea Verena Wibke
 `;
 
 /**
@@ -179,6 +235,8 @@ export const AMBIGUOUS_GIVEN_NAMES: readonly string[] = (`
     Leslie Lindsay Lou Luca Lynn Marian Marion Maxi Michele Mika Mischa Misha Míša Morgan Nicola Nikita Nikola Noa Noel
     Ola Ollie Parker Pat Quinn Reese Rene René Riley Robin Rory Rowan Sam Sasha Sascha Saša Shannon Sidney Simone Skylar
     Sydney Taylor Terry Toni Tracy Uli Valery Vanja Vivian Vlasta Beverly Cecil_
+    Andi Berti Bertl Boža Christl Franzi Friedel Friedl Gusta Gustl Hansi Jindra Jožka Kája Luďa Míla Míra Pája Péťa
+    Poldi Sigi Sláva Eda Gabi Milda Wally Stáňa Ulli Venda
 `).split(/\s+/).filter(n => n && !n.endsWith('_'));
 
 /** A given name's key: no accents, no case (ł, ø and ß spelled out). */

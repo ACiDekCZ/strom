@@ -41,6 +41,9 @@ import { sourceTranslationStart } from './source-translation.js';
 /** The scrubbers of the tree's own texts: `free` for what someone wrote, `record` for the words of a record. */
 export interface TextScrub { free: (text: string) => string; record: (text: string) => string }
 
+/** A word written whole in capitals. */
+const inCapitals = (raw: string): boolean => /^(?:\p{Lu}\p{M}*){2,}$/u.test(raw);
+
 /** A person's number in the research (another program's REFN may be any word or number). */
 const RESEARCH_NUMBER = /^P\d{1,9}$/;
 
@@ -108,13 +111,21 @@ export function livingTextScrub(data: StromData, source: StromData, omittedLabel
             const n = short.get(key)?.find(x => !(x.partner && isInitial(given[0]!, text)) && givenIs(x, 0, given[0]!) && surnameAt(x, at));
             return n && !finder.keptShort(key).some(x => given.every((t, k) => givenIs(x, k, t)) && surnameAt(x, at)) ? n : null;
         };
+        /**
+         * "OTA A MALÁ ÚLEHLA": in capitals an "A" with no full stop, before an adjective of a place, is the word
+         * "and", not a middle initial. "OTA A ÚLEHLA" can be either and stays a name, as does an "A" before a
+         * given name or a protected surname.
+         */
+        const isAnd = (k: number): boolean => !before && k > i && k + 1 < tokens.length && tokens[k]!.raw === 'A' && !isInitial(tokens[k]!, text)
+            && inCapitals(tokens[k - 1]!.raw) && inCapitals(tokens[k + 1]!.raw)
+            && !short.has(tokens[k + 1]!.key) && finder.isPlace(tokens[k + 1]!.raw, tokens[k + 1]!);
         const t = tokens[i]!;
         // "M. J. Lhotáková" is read from its first initial only.
         const inside = i > 0 && isInitial(tokens[i - 1]!, text) && /^\.\s*$/.test(gap(i - 1));
         const given: NameToken[] = [];
         for (let k = i; !inside && given.length < GIVENS_MAX && k < tokens.length; k++) {
             given.push(tokens[k]!);
-            if (!goesOn(k)) break;
+            if (!goesOn(k) || isAnd(k)) break;
             const n = given.length > 1 || isInitial(t, text) ? named(given, k + 1) : null;
             if (n) {
                 const last = k + n.surname.length;

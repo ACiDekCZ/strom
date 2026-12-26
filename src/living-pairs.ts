@@ -104,6 +104,17 @@ export function givenFits(name: string, sex: BorneName['sex'], key: string): boo
 /** Whether a surname as written (folded) is a family's plural, and not a surname that only ends so (one in -ych or -ow). */
 const isPlural = (key: string, bearers: readonly BorneName[]): boolean => PLURAL.test(key) && !bearers.some((n) => foldWord(n.surname[n.surname.length - 1]!) === key);
 
+/** Whether an adjective and a word beside it (or the adjective itself) are a place. */
+export type IsPlace = (adjective: string, other: NameToken) => boolean;
+
+/**
+ * Whether an adjective and the word after it, one of them the surname in the singular, are a place ("Hrubá Skála",
+ * "Český Brod"): the other word is nobody's given name (`isName`), neither in the tree nor in the lists of given
+ * names, and no initial or number of a person.
+ */
+export const placeTest = (isName: (key: string) => boolean): IsPlace => (adjective, other) =>
+    ADJECTIVE.test(adjective.normalize('NFC')) && other.key.length > 1 && !/\p{N}/u.test(other.key) && !isName(other.key);
+
 type FormsOf = (word: string) => ReadonlySet<string>;
 /** The names whose surname may begin with a word (folded): by its forms, or by its first letter alone. */
 export type NamesBy = (key: string) => readonly BorneName[];
@@ -218,13 +229,7 @@ export function pairFinder(hidden: NamesBy, kept: NamesBy, isGiven: (key: string
         return true;
     };
 
-    /**
-     * Whether an adjective and the word after it, one of them the surname in the singular, are a place ("Hrubá Skála",
-     * "Český Brod"): the other word is nobody's given name, neither in the tree nor in the lists of given names,
-     * and no initial or number of a person.
-     */
-    const isPlace = (adjective: string, other: NameToken): boolean =>
-        ADJECTIVE.test(adjective.normalize('NFC')) && other.key.length > 1 && !/\p{N}/u.test(other.key) && !isName(other.key);
+    const isPlace = placeTest(isName);
 
     /** Whose of these names the words are: 2 as the person bears it, 1 in another form. */
     const best = (names: readonly BorneName[], tokens: readonly NameToken[], from: number, to: number): NameFit | undefined => {

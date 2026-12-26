@@ -41,6 +41,12 @@ describe('guessGender (spec 178 §2)', () => {
         expect(guessGender('?')).toBeNull();
     });
 
+    it('knows the common names and pet names of Czech, Slovak, German and Polish families; one of either sex says nothing', () => {
+        for (const name of ['Květa', 'Jarka', 'Vanesa', 'Máňa', 'Maruška', 'Bětka', 'Zuzka', 'Vierka', 'Małgosia', 'Kasia', 'Käthe', 'Resl']) expect(guessGender(name), name).toBe('female');
+        for (const name of ['Jarda', 'Toník', 'Vítek', 'Juraj', 'Ďuro', 'Jožko', 'Staszek', 'Wojtek', 'Schorsch', 'Rudi']) expect(guessGender(name), name).toBe('male');
+        for (const name of ['Jindra', 'Kája', 'Míla', 'Stáňa', 'Friedl']) expect(guessGender(name), name).toBeNull();
+    });
+
     it('compares without accents and case', () => {
         expect(givenNameKey('Václav')).toBe('vaclav');
         expect(givenNameKey('Łukasz')).toBe('lukasz');
@@ -53,6 +59,6 @@ describe('guessGender (spec 178 §2)', () => {
         for (const name of AMBIGUOUS_GIVEN_NAMES) expect(GIVEN_NAME_GENDER[givenNameKey(name)], name).toBeUndefined();
         const size = Object.keys(GIVEN_NAME_GENDER).length;
         expect(size).toBeGreaterThanOrEqual(1500);
-        expect(size).toBeLessThanOrEqual(2500);
+        expect(size).toBeLessThanOrEqual(3000);
     });
 });
