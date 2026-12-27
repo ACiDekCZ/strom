@@ -7,7 +7,7 @@
  * person page and book: family-pages-snapshot.test.ts.
  */
 
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterAll, afterEach, vi } from 'vitest';
 import { PageSet, buildPageSet } from '../family-pages.js';
 import { buildPageSetHtml, buildPageSetHtmlAsync, pageSetRenderedPages, pageSetSearchHtml, pageSetSectionHtml } from '../family-pages-html.js';
 import { PAGE_SET_SCRIPT } from '../family-pages-css.js';
@@ -17,6 +17,11 @@ import { setLanguage } from '../strings.js';
 import { familyPagesFixture, FP_NOW, CLIP_IMG, PHOTO_IMG } from './helpers/family-pages-fixture.js';
 import { syntheticTree } from './helpers/synthetic-tree.js';
 import { budgetReport, measureAgainstBudget } from './helpers/perf-budget.js';
+
+// These build whole sets; under a load of the machine two of them took over vitest's 5 s. How fast a set is, the budget
+// at the end judges (normalized to the machine): the limit of the rest only guards against a hang.
+vi.setConfig({ testTimeout: 120_000 });
+afterAll(() => { vi.resetConfig(); });
 
 /** Calibration rounds for the set's budget: about as long as building the set of 500 people. */
 const SET_CALIBRATION_ROUNDS = 40;
