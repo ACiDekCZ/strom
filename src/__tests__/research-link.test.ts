@@ -12,7 +12,7 @@ import { changeKind, changeAdds, sanitizeLiveLog, textKind, textPersonRefs, text
     sanitizeWorking, extractChangedRefs, personsByRefs, humanizeChange,
     isGedcomFileName, normalizeResearchId, parseEventData, isSafariBrowser,
     sanitizeResearchLinks, researchSchemeUrl, researchSourceRef, researchClip, researchPersonRef, researchTaskRef,
-    researchNewUrl, researchAdoptToken, researchConflictRef, researchIntakeRef,
+    researchHandoverUrl, researchNewUrl, researchAdoptToken, researchConflictRef, researchIntakeRef,
     researchLinkScheme, DEFAULT_RESEARCH_SCHEME, RESEARCH_LINK_ACTIONS, researchGedcomTitles,
     researchHasTitles, withResearchTitles, withoutTitles, hasTitles,
 } from '../research-link.js';
@@ -1063,6 +1063,10 @@ describe('the research\'s own link scheme (a second install beside the main one)
         expect(researchSchemeUrl('media', { tree: UUID, sha: SHA }, 'strom-research-beta')).toBe(`strom-research-beta://media?tree=${UUID}&sha=${SHA}`);
         expect(researchNewUrl(token, 'chrome', undefined, 'strom-research-beta')).toBe(`strom-research-beta://new?app=${token}&browser=chrome`);
         expect(researchNewUrl(token)).toBe(`strom-research://new?app=${token}`);
+        // Without a tree too: a task of another research opened in the terminal (spec 201).
+        expect(researchHandoverUrl()).toBe('strom-research://handover?do=open');
+        expect(researchHandoverUrl('strom-research-beta')).toBe('strom-research-beta://handover?do=open');
+        expect(researchHandoverUrl('evil://x?')).toBe('strom-research://handover?do=open');
         expect(researchNewUrl(token, undefined, undefined, 'evil://x?')).toBe(`strom-research://new?app=${token}`);
     });
 

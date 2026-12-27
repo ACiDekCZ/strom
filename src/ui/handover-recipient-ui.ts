@@ -8,7 +8,7 @@ import { recognizeHandoverFile, type HandoverFileSaid } from '../task-handover-f
 import { newHandoverAsk, postHandover, putHandoverFile, readHandoverFile, readHandoverJob, type HandoverAnswer } from '../task-handover-bridge.js';
 import type { HandoverFile, HandoverJob, HandoverRefused } from '../task-handover.js';
 import { fileTaskWords, HANDOVER_STROM, handoverFileText, handoverOffered, handoverRefusedText, handoverUnsure } from '../task-handover-view.js';
-import { parseLiveBridge, researchLinkMark, researchSchemeUrl } from '../research-link.js';
+import { parseLiveBridge, researchHandoverUrl, researchLinkMark, researchSchemeUrl } from '../research-link.js';
 import { announcedResearchLinks, announcedResearchScheme, isBridgelessWindow, researchLinksEnabled, storedResearchBridge } from '../research-device.js';
 import { momentDayShown } from '../research-waiting-write.js';
 import { sha256OfBlob } from '../sha256.js';
@@ -268,6 +268,7 @@ export const handoverRecipientMethods = uiModule({
                 a.rel = 'noopener';
                 a.title = t.newWindow;
                 a.setAttribute('aria-label', `${t.installGuide}, ${t.newWindow}`);
+                if (!result) this.drawHandoverByTerminal(body, foot, a, false);
                 break;
             }
             case 'older':
@@ -285,6 +286,7 @@ export const handoverRecipientMethods = uiModule({
                     setResearchActionLabel(run, t.openRun, researchLinkMark('open'));
                 }
                 again(readAgain, !url);
+                if (!result) this.drawHandoverByTerminal(body, foot, foot.querySelector('.primary'), true);
                 break;
             }
             case 'task': this.drawHandoverOpenTask(o, body, foot); break;
@@ -316,6 +318,29 @@ export const handoverRecipientMethods = uiModule({
             }
         }
         (foot.querySelector<HTMLElement>('.primary') ?? foot.querySelector<HTMLElement>('button'))?.focus({ preventScroll: true });
+    },
+
+    /**
+     * No research runs to take the file: its terminal opens it, by a link (`before` it stands) and by hand. The way by hand
+     * goes only where a research here said that it knows the link; one that may not know it would open nothing. The research proves nothing for this link, so its
+     * end says nothing either (a terminal may well be open).
+     */
+    drawHandoverByTerminal(body: HTMLElement, foot: HTMLElement, before: Element | null, known: boolean): void {
+        if (!researchHere()) return;
+        const t = L();
+        const sure = known && announcedResearchLinks().includes('handover');
+        const link = researchLinksEnabled();
+        if (link && known) body.appendChild(el('p', 'handover-quiet', t.openByLinkSays));
+        if (!sure || !link) {
+            const p = body.appendChild(el('p', 'handover-quiet', `${known ? t.openByHand : t.openHereToo} `));
+            p.id = 'handover-in-by-hand';
+            p.append(el('code', '', 'strom unpack'));
+        }
+        if (!link) return;
+        const url = researchHandoverUrl(announcedResearchScheme());
+        const b = button('secondary', '', 'handover-in-terminal', () => void this.launchResearchLink(url, 'terminal', b, { quietLimit: true }));
+        setResearchActionLabel(b, t.openByLink, researchLinkMark('handover'));
+        foot.insertBefore(b, before);
     },
 
     /** What is in the file, in the sender's words, and what opening it does. */

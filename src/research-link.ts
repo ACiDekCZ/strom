@@ -76,7 +76,7 @@ export const RESEARCH_LINK_ACTIONS = [
     'send', 'excerpt', 'app', 'open', 'chat', 'task', 'review', 'research',
     'new', 'update', 'sessions', 'conflict', 'story', 'sync-undo', 'setup', 'live',
     'direction', 'finish', 'media', 'archive', 'seal', 'experiment', 'history', 'fixes', 'doctor', 'places',
-    'history-kinds', 'history-align', 'hypothesis', 'hypotheses', 'work', 'book', 'house', 'runs', 'ask',
+    'history-kinds', 'history-align', 'hypothesis', 'hypotheses', 'work', 'book', 'house', 'runs', 'ask', 'handover',
 ] as const;
 export type ResearchLinkAction = typeof RESEARCH_LINK_ACTIONS[number];
 
@@ -110,6 +110,8 @@ export const RESEARCH_LINK_MARKS: Readonly<Record<ResearchLinkAction, ResearchAc
     hypothesis: 'terminal', hypotheses: 'terminal',
     // More runs at once: the terminal says what it means and a person confirms it, no agent starts.
     runs: 'terminal',
+    // A task of another research opened (spec 201): the terminal asks for its file and says what it holds, no agent starts.
+    handover: 'terminal',
     // The agent's work: a conversation, or a session the terminal starts with its estimate.
     chat: 'agent', history: 'agent', places: 'agent',
     // Work on the queue (spec 052 §5): the terminal shows what runs and starts the agent's sessions on a yes;
@@ -474,7 +476,7 @@ const DEVICE_ALLOWS: Readonly<Record<ResearchDeviceAction, DeviceRule>> = {
     // until it lets `device/media` through (spec 157 U4/U5): the computer's alone, the device says where it goes (K2.2).
     'read-document': false,
     // The terminal for a person, the research's settings and approvals: only on the computer.
-    open: false, review: false, research: false, new: false, update: false, sessions: false,
+    open: false, review: false, research: false, new: false, update: false, sessions: false, handover: false,
     story: false, 'sync-undo': false, setup: false, finish: false, archive: false, seal: false, experiment: false,
     // Asking the agent about Strom (spec 099, state F): never from a device, `agent.start` or not.
     ask: false,
@@ -723,7 +725,7 @@ const SHOWCASE_ALLOWS: Readonly<Record<ResearchShowcaseAction, ShowcaseShown>> =
     'sync-undo-this': 'hide', 'fact-confirm': 'hide', 'verify-stop': 'hide', 'sources-split': 'hide', 'run-stop': 'hide',
     'run-limit': 'hide', runs: 'hide', task: 'hide', places: 'hide', history: 'hide', fixes: 'hide', 'direction-work': 'hide',
     verify: 'hide', 'verify-bulk': 'hide', 'material-sort': 'hide', 'read-document': 'hide',
-    open: 'hide', review: 'hide', research: 'hide', new: 'hide', update: 'hide', sessions: 'hide', story: 'hide',
+    open: 'hide', review: 'hide', research: 'hide', new: 'hide', update: 'hide', sessions: 'hide', handover: 'hide', story: 'hide',
     'sync-undo': 'hide', setup: 'hide', finish: 'hide', archive: 'hide', seal: 'hide', experiment: 'hide', doctor: 'hide', ask: 'hide',
     'history-kinds': 'hide', 'history-align': 'hide', house: 'hide', 'house-story': 'hide', 'house-picture': 'hide', 'house-manual': 'hide', 'house-locate': 'hide', 'house-request-many': 'hide', 'house-next': 'hide', 'house-family-check': 'hide', 'house-family-find': 'hide', 'house-family-find-plain': 'hide', 'house-extend': 'hide', 'house-family-reject': 'hide', 'house-resident-link': 'hide', 'settings-pictures': 'hide', 'places-queue': 'hide', 'places-check': 'hide', 'places-unqueue': 'hide', 'agent-task': 'hide', 'agent-task-undo': 'hide', 'agent-task-changes': 'hide', 'conflict-decide': 'off', 'hypothesis-decide': 'off', 'decide-bulk': 'off', 'here-pair': 'hide', 'waiting-check': 'hide', 'conflict-claim': 'off', 'conflict-apply': 'off', 'photo-regions': 'hide', 'photo-regions-find': 'hide', 'photo-regions-find-many': 'hide', 'list-task': 'hide', 'list-describe': 'hide', 'health-run': 'hide', 'health-stop': 'hide', 'audit-decide': 'hide',
     'review-decide': 'hide', 'review-run': 'hide', 'hypothesis-move': 'off',
@@ -1401,7 +1403,12 @@ export function askQuestionCut(q: string | null | undefined): boolean {
 /** The app's version as an `ask` link may carry it (the research's own shape). */
 const ASK_APP_RE = /^\d{1,4}\.\d{1,4}\.\d{1,6}(?:-[0-9A-Za-z.-]{1,40})?(?:\+[0-9A-Za-z.-]{1,40})?$/;
 
-/** "Start research with this tree": the one link without a tree (the research makes one). */
+/** "Open the task" where no research runs (spec 201): its terminal asks for the file; the link carries nothing else, not even a tree. */
+export function researchHandoverUrl(scheme: string = DEFAULT_RESEARCH_SCHEME): string {
+    return `${researchLinkScheme(scheme)}://handover?do=open`;
+}
+
+/** "Start research with this tree": a link without a tree (the research makes one). */
 export function researchNewUrl(token: string, browser?: string, file?: string, scheme: string = DEFAULT_RESEARCH_SCHEME, name?: string): string | null {
     const app = researchAdoptToken(token);
     if (!app) return null;
@@ -1636,6 +1643,9 @@ export function researchSchemeUrl(action: ResearchLinkAction, p: ResearchLinkPar
         }
         case 'new':
             // Carries a token, not a tree: see researchNewUrl.
+            return null;
+        case 'handover':
+            // No tree: see researchHandoverUrl.
             return null;
         case 'review': {
             const person = researchPersonRef(p.person);
