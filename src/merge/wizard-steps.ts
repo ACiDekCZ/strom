@@ -82,7 +82,7 @@ export function hasPairs(plan: MergePlan): boolean {
 /** Whether step 4 holds something to decide on the way: a conflict of relations, or details decided one by one. */
 function rulesToDecide(choices: Pick<WizardChoices, 'mode' | 'scope'>, plan: MergePlan): boolean {
     if (choices.mode !== 'add' || step4Need(plan) === 'skip') return false;
-    if (plan.items.some(i => i.kind === 'relation')) return true;
+    if (plan.items.some(i => i.kind === 'relation' && i.rel !== 'unknown-parents')) return true;
     if (choices.scope === 'c') return plan.conflicts.differences > 0;
     // A reply to a share: only what contradicts waits to be decided, the rest has its rule.
     return choices.scope === 's' && plan.items.some(i => i.kind === 'field' && !!i.walk);

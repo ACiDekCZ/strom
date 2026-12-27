@@ -272,13 +272,23 @@ export function checkMergeResult(state: MergeState, result: { mergedData: StromD
     }
     report('fileLost', lostFiles);
 
+    // A "?" whose place a parent of the import took (spec 204 §7), where the children have that parent.
+    const filled = new Set<string>();
+    const filledUnions = new Set<string>();
+    for (const f of relations?.fillStandIns ?? []) {
+        const by = inResult(f.by);
+        if (!by || !f.children.every(id => merged.persons[id]?.parentIds.includes(by))) continue;
+        filled.add(f.standIn);
+        for (const uid of existingData.persons[f.standIn]?.partnerships ?? []) filledUnions.add(uid);
+    }
+
     // Everything of the tree is still there.
-    report('targetPersonLost', Object.values(existingData.persons).filter(p => !merged.persons[p.id]).map(p => personLabel(p, p.id)));
+    report('targetPersonLost', Object.values(existingData.persons).filter(p => !merged.persons[p.id] && !filled.has(p.id)).map(p => personLabel(p, p.id)));
     // What a conflict of relations replaced with the import's (K5.5) is gone on purpose.
     report('targetUnionLost', Object.keys(existingData.partnerships)
-        .filter(id => !merged.partnerships[id as PartnershipId] && !relations?.dropUnions?.includes(id as PartnershipId)));
+        .filter(id => !merged.partnerships[id as PartnershipId] && !relations?.dropUnions?.includes(id as PartnershipId) && !filledUnions.has(id)));
     report('targetLinkLost', parentLinks(existingData)
-        .filter(([c, p]) => !merged.persons[c]?.parentIds?.includes(p) && !relations?.dropLinks?.includes(`${c}<${p}`))
+        .filter(([c, p]) => !merged.persons[c]?.parentIds?.includes(p) && !relations?.dropLinks?.includes(`${c}<${p}`) && !filled.has(p))
         .map(([c, p]) => `${personLabel(existingData.persons[c], c)} ← ${personLabel(existingData.persons[p], p)}`));
     report('targetSourceLost', Object.keys(existingData.sources ?? {}).filter(id => !mergedSources[id]));
     const mergedMediaIds = new Set(mergedMedia.map(m => m.id));

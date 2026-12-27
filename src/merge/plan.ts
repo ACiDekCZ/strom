@@ -108,6 +108,8 @@ export type PlanItem =
     | { kind: 'partnership-add' | 'link-add'; id: string; on: boolean }
     /** A conflict of relations and the choice that holds for it (K5.5). */
     | { kind: 'relation'; key: string; rel: RelKind; choice: RelChoice; union?: PartnershipId }
+    /** A "?" of the tree the import's parent `by` takes the place of, for these children of the tree (spec 204 §7). */
+    | { kind: 'stand-in-fill'; standIn: PersonId; by: PersonId; children: PersonId[] }
     /** A couple of the tree the import's partner replaces ("From the import" of a second partner; the tree's id). */
     | { kind: 'partnership-drop'; id: PartnershipId }
     /** A parent link of the tree the import's parents replace ("From the import" of other parents; the tree's ids). */
@@ -533,7 +535,7 @@ function fillItems(state: MergeState, w: WizardChoices, items: readonly PlanItem
  * "?" spouse of someone already in the tree, any "?" of scope d). A new tree
  * of the whole source takes them all.
  */
-function placeholderEnds(state: MergeState, w: WizardChoices, items: readonly PlanItem[], fate: ReadonlyMap<PersonId, PersonId | 'new'>): Map<PersonId, PersonId | 'new'> {
+function placeholderEnds(state: MergeState, w: Pick<WizardChoices, 'mode' | 'scope'>, items: readonly PlanItem[], fate: ReadonlyMap<PersonId, PersonId | 'new'>): Map<PersonId, PersonId | 'new'> {
     const source = state.incomingData;
     const tree = state.existingData;
     const out = new Map<PersonId, PersonId | 'new'>();
@@ -567,6 +569,18 @@ function placeholderEnds(state: MergeState, w: WizardChoices, items: readonly Pl
     return out;
 }
 
+/** Where the import's persons end by a plan, as buildPlan worked the conflicts of relations out. */
+export function endsOfPlan(plan: Pick<MergePlan, 'mode' | 'scope' | 'items'>, state: MergeState): EndOf {
+    const fate = new Map<PersonId, PersonId | 'new'>();
+    for (const i of plan.items) {
+        if (i.kind === 'person-join' && i.on) fate.set(i.id, i.target);
+        else if (i.kind === 'person-add' && i.on && !i.ownTree) fate.set(i.id, 'new');
+        else if (i.kind === 'skip' && i.standIn) fate.set(i.id, 'new');
+    }
+    const standInEnds = placeholderEnds(state, plan, plan.items, fate);
+    return id => fate.get(id) ?? standInEnds.get(id);
+}
+
 /**
  * The conflicts of relations of the plan (K5.5) and what each choice does:
  * the plan's `relation` items, the drops of the tree's couples and links an
@@ -582,11 +596,25 @@ function relationEffects(state: MergeState, w: WizardChoices, rules: PlanRules, 
     const loops = new Set<string>();
     const items: PlanItem[] = [];
     const parentsOf = (id: PersonId): PersonId[] => source.persons[id]?.parentIds ?? [];
+    const childrenInSource = (children: readonly PersonId[]): PersonId[] =>
+        (Object.keys(source.persons) as PersonId[]).filter(id => { const e = ends(id); return !!e && e !== 'new' && children.includes(e); });
     for (const c of relationConflicts(state, ends, w.scope === 'c' || w.scope === 'd' || w.scope === 's')) {
-        const choice = relationChoice(c, w.relations, rules, c.union ? isUnionProtected(tree.partnerships[c.union.tree]) : false);
+        let choice = relationChoice(c, w.relations, rules, c.union ? isUnionProtected(tree.partnerships[c.union.tree]) : false);
+        const family = c.fill ? childrenInSource(c.fill.children) : [];
+        // One of its links unticked in the plan: the family keeps its "?".
+        if (family.some(s => parentsOf(s).some(par => w.offLinks?.includes(`${s}<${par}`)))) choice = 'mine';
         items.push({ kind: 'relation', key: c.key, rel: c.kind, choice, ...(c.union ? { union: c.union.tree } : {}) });
         if (c.kind === 'loop') { loops.add(`${c.sourcePerson}<${c.theirs[0]}`); continue; }
-        if (c.kind === 'parents' || c.kind === 'third-parent') {
+        if (c.fill) {
+            if (choice === 'import') {
+                for (const f of c.fill.fills) items.push({ kind: 'stand-in-fill', standIn: f.standIn, by: f.by, children: [...c.fill.children] });
+            } else {
+                for (const s of family) for (const par of parentsOf(s)) {
+                    const e = ends(par);
+                    if (e && (e === 'new' || !c.mine.includes(e))) left.add(`${s}<${par}`);
+                }
+            }
+        } else if (c.kind === 'parents' || c.kind === 'third-parent') {
             const theirs = new Set(c.theirsAt.filter((id): id is PersonId => !!id));
             if (choice === 'import') {
                 for (const p of c.mine) if (!theirs.has(p)) items.push({ kind: 'link-drop', child: c.person, parent: p });
@@ -924,6 +952,7 @@ function stateOfPlan(plan: MergePlan, target: StromData, source: StromData): Mer
         else if (item.kind === 'relation' && item.rel === 'loop') (relations.leftLinks ??= []).push(item.key.slice('loop|'.length));
         else if (item.kind === 'partnership-drop') (relations.dropUnions ??= []).push(item.id);
         else if (item.kind === 'link-drop') (relations.dropLinks ??= []).push(`${item.child}<${item.parent}`);
+        else if (item.kind === 'stand-in-fill') (relations.fillStandIns ??= []).push({ standIn: item.standIn, by: item.by, children: [...item.children] });
         else if (item.kind === 'relation' && item.rel === 'marriage' && item.choice === 'import') {
             const all: Partial<Record<PartnershipConflictField, 'use_incoming'>> = { status: 'use_incoming', startDate: 'use_incoming', startPlace: 'use_incoming', endDate: 'use_incoming' };
             partnershipResolutions.set(item.key.slice('marriage|'.length) as PartnershipId, all);

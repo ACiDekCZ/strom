@@ -207,6 +207,8 @@ export interface MergeRelations {
     dropUnions?: PartnershipId[];
     /** Parent links of the tree removed: `${child}<${parent}`, the tree's ids. */
     dropLinks?: string[];
+    /** "?" of the tree a parent of the import takes the place of (`by`: the import's id), for these children of the tree. */
+    fillStandIns?: Array<{ standIn: PersonId; by: PersonId; children: PersonId[] }>;
 }
 
 /** Where the import guide stands: its step, the furthest step reached, its choices. */

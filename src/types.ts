@@ -2418,6 +2418,8 @@ export interface MergeEdit {
     key: string;
     before?: unknown;
     after?: unknown;
+    /** A record the merge removed: the one after it in the tree's order (an undo puts it back in its place). */
+    next?: string;
 }
 
 /**

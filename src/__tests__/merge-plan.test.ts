@@ -141,6 +141,23 @@ describe(`planCounts on random pairs of invented trees (${RUNS} seeds)`, () => {
     }, 60_000);
 });
 
+/** What the plan's real parents replace: the "?" gone with its family and links, every child of it under the real parent (spec 204 §7). */
+function filled(plan: MergePlan, target: StromData, after: StromData, errors: string[], at: (id: PersonId) => PersonId | undefined): Set<string> {
+    const out = new Set<string>();
+    for (const i of plan.items) {
+        if (i.kind !== 'stand-in-fill') continue;
+        const stand = target.persons[i.standIn];
+        const by = at(i.by);
+        if (!stand?.isPlaceholder) errors.push(`${i.standIn} replaced, not a "?"`);
+        if (after.persons[i.standIn]) errors.push(`"?" ${i.standIn} kept though replaced`);
+        for (const c of stand?.childIds ?? []) if (!by || !after.persons[c].parentIds.includes(by)) errors.push(`${c} without the real parent`);
+        out.add(i.standIn);
+        for (const u of stand?.partnerships ?? []) out.add(u);
+        for (const c of stand?.childIds ?? []) out.add(`${c}<${i.standIn}`);
+    }
+    return out;
+}
+
 /** The tree's parent links, as "child<parent". */
 const links = (data: StromData): string[] => Object.values(data.persons).flatMap(p => p.parentIds.map(par => `${p.id}<${par}`));
 
@@ -161,11 +178,12 @@ async function applyOne(seed: number): Promise<string[]> {
     if (JSON.stringify(target) !== targetBefore) errors.push('target changed in place');
     if (JSON.stringify(source) !== sourceBefore) errors.push('source changed in place');
     const after = result.data;
+    const replaced = filled(plan, target, after, errors, id => result.trace?.persons.get(id));
     // Nothing of the tree is lost.
-    for (const id of Object.keys(target.persons)) if (!after.persons[id as PersonId]) errors.push(`tree person ${id} gone`);
-    for (const id of Object.keys(target.partnerships)) if (!after.partnerships[id as PartnershipId]) errors.push(`tree couple ${id} gone`);
+    for (const id of Object.keys(target.persons)) if (!after.persons[id as PersonId] && !replaced.has(id)) errors.push(`tree person ${id} gone`);
+    for (const id of Object.keys(target.partnerships)) if (!after.partnerships[id as PartnershipId] && !replaced.has(id)) errors.push(`tree couple ${id} gone`);
     const afterLinks = new Set(links(after));
-    for (const l of links(target)) if (!afterLinks.has(l)) errors.push(`tree link ${l} gone`);
+    for (const l of links(target)) if (!afterLinks.has(l) && !replaced.has(l)) errors.push(`tree link ${l} gone`);
     // Every source person where the plan says, pending ones included (not in the tree).
     const at = (id: PersonId): PersonId | undefined => {
         const to = result.trace?.persons.get(id);
@@ -293,10 +311,11 @@ async function applyStep3(seed: number): Promise<string[]> {
     if (JSON.stringify(target) !== targetBefore) errors.push('target changed in place');
     if (JSON.stringify(source) !== sourceBefore) errors.push('source changed in place');
     const after = result.data;
-    for (const id of Object.keys(target.persons)) if (!after.persons[id as PersonId]) errors.push(`tree person ${id} gone`);
-    for (const id of Object.keys(target.partnerships)) if (!after.partnerships[id as PartnershipId]) errors.push(`tree couple ${id} gone`);
+    const replaced = filled(plan, target, after, errors, id => result.trace?.persons.get(id));
+    for (const id of Object.keys(target.persons)) if (!after.persons[id as PersonId] && !replaced.has(id)) errors.push(`tree person ${id} gone`);
+    for (const id of Object.keys(target.partnerships)) if (!after.partnerships[id as PartnershipId] && !replaced.has(id)) errors.push(`tree couple ${id} gone`);
     const afterLinks = new Set(links(after));
-    for (const l of links(target)) if (!afterLinks.has(l)) errors.push(`tree link ${l} gone`);
+    for (const l of links(target)) if (!afterLinks.has(l) && !replaced.has(l)) errors.push(`tree link ${l} gone`);
     const gone = dangling(after);
     if (gone.length) errors.push(`dangling ${gone.slice(0, 3).join(', ')}`);
     // The added: in the tree, or in a tree of their own.
@@ -387,16 +406,17 @@ async function applyRules(seed: number): Promise<string[]> {
     const again = verifyResult(plan, target, source, result.data, result.trace);
     if (again.length) errors.push(`verify ${JSON.stringify(again)}`);
     const after = result.data;
+    const replaced = filled(plan, target, after, errors, id => result.trace?.persons.get(id));
     const droppedUnions = new Set(plan.items.flatMap(i => i.kind === 'partnership-drop' ? [i.id] : []));
     const droppedLinks = new Set(plan.items.flatMap(i => i.kind === 'link-drop' ? [`${i.child}<${i.parent}`] : []));
-    for (const id of Object.keys(target.persons)) if (!after.persons[id as PersonId]) errors.push(`tree person ${id} gone`);
+    for (const id of Object.keys(target.persons)) if (!after.persons[id as PersonId] && !replaced.has(id)) errors.push(`tree person ${id} gone`);
     for (const id of Object.keys(target.partnerships)) {
         const gone = !after.partnerships[id as PartnershipId];
-        if (gone !== droppedUnions.has(id as PartnershipId)) errors.push(`tree couple ${id} ${gone ? 'gone' : 'kept though replaced'}`);
+        if (gone !== droppedUnions.has(id as PartnershipId) && !(gone && replaced.has(id))) errors.push(`tree couple ${id} ${gone ? 'gone' : 'kept though replaced'}`);
     }
     const afterLinks = new Set(links(after));
     for (const l of links(target)) {
-        if (!afterLinks.has(l) && !droppedLinks.has(l)) errors.push(`tree link ${l} gone`);
+        if (!afterLinks.has(l) && !replaced.has(l) && !droppedLinks.has(l)) errors.push(`tree link ${l} gone`);
         if (afterLinks.has(l) && droppedLinks.has(l)) errors.push(`tree link ${l} kept though replaced`);
     }
     const gone = dangling(after);

@@ -160,11 +160,13 @@ export function mergeEdits(before: StromData, after: StromData): MergeEdit[] {
     for (const coll of RECORD_COLLECTIONS) {
         const was = ((before as unknown as Record<string, unknown>)[coll] ?? {}) as Record<string, unknown>;
         const now = ((after as unknown as Record<string, unknown>)[coll] ?? {}) as Record<string, unknown>;
-        for (const id of Object.keys(was)) {
+        const ids = Object.keys(was);
+        for (const [at, id] of ids.entries()) {
             const a = was[id];
             const b = now[id];
             if (b === undefined) {
-                out.push({ in: coll, id, key: '', before: compactValue(a) });
+                const next = ids[at + 1];
+                out.push({ in: coll, id, key: '', before: compactValue(a), ...(next !== undefined ? { next } : {}) });
                 continue;
             }
             if (a === b) continue;

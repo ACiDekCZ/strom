@@ -13,10 +13,11 @@ import { strings } from '../../strings.js';
 import type { StepContext } from './context.js';
 import { escapeHtml } from './context.js';
 import type { MatchDecision, MergeState } from '../types.js';
+import { endsOfPlan } from '../plan.js';
 import type { FieldKind, MergePlan, PlanRules, RuleChoice, RuleSource } from '../plan.js';
 import {
     FIELD_KINDS, afterText, mergeDifferences, relationConflicts, relationRows, resolveField, ruleCounts, samePersonOf,
-    type EndOf, type FieldDifference, type Protection, type RelChoice, type RelConflict, type RuleExample,
+    type FieldDifference, type Protection, type RelChoice, type RelConflict, type RuleExample,
 } from '../plan-rules.js';
 import { step4Need } from '../wizard-steps.js';
 import type { PartnershipStatus, Person, PersonId } from '../../types.js';
@@ -140,23 +141,12 @@ function rulesOf(ctx: StepContext): PlanRules {
     return ctx.choices.rules ?? { all: 'mine' };
 }
 
-/** Where the import's persons end by the plan (joined: the tree's id, added: 'new'). */
-function planEnds(plan: MergePlan, state: MergeState): EndOf {
-    const ends = new Map<PersonId, PersonId | 'new'>();
-    for (const i of plan.items) {
-        if (i.kind === 'person-join' && i.on) ends.set(i.id, i.target);
-        else if (i.kind === 'person-add' && i.on && !i.ownTree) ends.set(i.id, 'new');
-        else if (i.kind === 'skip' && i.standIn) ends.set(i.id, 'new');
-    }
-    return id => ends.get(id) ?? (state.incomingData.persons[id]?.isPlaceholder ? 'new' : undefined);
-}
-
 /** The plan's conflicts of relations with what each is about, and the choice that holds. */
 function planRelations(plan: MergePlan, state: MergeState): Array<{ c: RelConflict; choice: RelChoice }> {
     const chosen = new Map<string, RelChoice>();
     for (const i of plan.items) if (i.kind === 'relation') chosen.set(i.key, i.choice);
     if (!chosen.size) return [];
-    return relationConflicts(state, planEnds(plan, state), plan.scope === 'c' || plan.scope === 'd' || plan.scope === 's')
+    return relationConflicts(state, endsOfPlan(plan, state), plan.scope === 'c' || plan.scope === 'd' || plan.scope === 's')
         .filter(c => chosen.has(c.key)).map(c => ({ c, choice: chosen.get(c.key)! }));
 }
 
@@ -180,8 +170,9 @@ export function renderStep4(host: HTMLElement, ctx: StepContext): void {
     const need = step4Need(plan);
     const rels = planRelations(plan, ctx.state);
     let html: string;
-    if (need === 'skip') html = skippedHtml(ctx, v);
-    else if (need === 'relations-only') {
+    // Unknown parents replaced by real ones ask nothing, but opened from the summary they can be kept.
+    if (need === 'skip' && !rels.length) html = skippedHtml(ctx, v);
+    else if (need !== 'full') {
         const W = strings.mergeWizard;
         const n = mergeDifferences(ctx.state, ctx.choices.scope).length;
         html = `<div class="merge-s4 is-rels-only"><p class="merge-s4-note">${escapeHtml(W.step4Skipped(scopeLabel(plan), n))} ${escapeHtml(W.relOnly)}</p>`
@@ -395,7 +386,7 @@ const ROW_NAMES = 3;
 function relationsHtml(ctx: StepContext, rels: Array<{ c: RelConflict; choice: RelChoice }>): string {
     const W = strings.mergeWizard;
     const { state } = ctx;
-    const ends = ctx.plan ? planEnds(ctx.plan, state) : null;
+    const ends = ctx.plan ? endsOfPlan(ctx.plan, state) : null;
     const q = (view?.query ?? '').trim().toLocaleLowerCase();
     const names = (c: RelConflict): string => c.kind === 'loop'
         ? `${nameOf(state.existingData.persons[c.mine[0]])} ↔ ${nameOf(state.existingData.persons[c.person])}`
@@ -412,7 +403,8 @@ function relationsHtml(ctx: StepContext, rels: Array<{ c: RelConflict; choice: R
         const tag = row.length > 1 ? `${W.relKinds[c.kind]} · ${W.relChildren(row.length)}` : W.relKinds[c.kind];
         const same = ends ? samePersonOf(state, c, ends) : null;
         const fk = escapeHtml(c.key);
-        const seg = c.options.map(o => `<button type="button" class="sel-opt" data-sel-form="seg" role="radio" aria-checked="${choice === o}" data-rel="${escapeHtml(keys.join(' '))}" data-choice="${o}" data-fk="rel-${fk}-${o}">${escapeHtml(label[o])}</button>`).join('')
+        const optionLabel = (o: RelChoice): string => c.kind === 'unknown-parents' && o === 'mine' ? W.relKeepUnknown(c.mine.length === (c.fill?.fills.length ?? 0)) : label[o];
+        const seg = c.options.map(o => `<button type="button" class="sel-opt" data-sel-form="seg" role="radio" aria-checked="${choice === o}" data-rel="${escapeHtml(keys.join(' '))}" data-choice="${o}" data-fk="rel-${fk}-${o}">${escapeHtml(optionLabel(o))}</button>`).join('')
             + (same ? `<button type="button" class="sel-opt merge-s4-same" data-sel-form="seg" role="radio" aria-checked="false" data-same="${escapeHtml(same.source)}" data-same-to="${escapeHtml(same.tree)}"`
                 + ` title="${escapeHtml(W.samePersonTitle(nameOf(state.incomingData.persons[same.source]), nameOf(state.existingData.persons[same.tree])))}" data-fk="same-${escapeHtml(same.source)}">${escapeHtml(W.samePerson)}</button>` : '');
         return `<div class="merge-s4-rel" data-rel-kind="${c.kind}" data-key="${fk}"${row.length > 1 ? ` data-count="${row.length}"` : ''}>`

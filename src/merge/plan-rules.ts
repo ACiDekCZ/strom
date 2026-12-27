@@ -13,6 +13,7 @@ import { isPoolRef } from '../image-ref.js';
 import { detectConflicts, suggestResolution } from './matching.js';
 import { detectPartnershipConflicts, existingTargetOf, incomingAddedAsNew } from './executor.js';
 import { isAncestorOrSelf } from './merge-check.js';
+import { FamilyFill, standInFills } from './real-parents.js';
 import { factStatusOf, reliabilityStep, userTreeOrigin } from '../reliability.js';
 import { factSourceIds, factVerifyInfo, factVerifyReaders } from '../verify.js';
 import { sameImageSync } from '../image-equal.js';
@@ -396,8 +397,12 @@ export function ruleCounts(state: MergeState, rules: PlanRules, scope?: string):
 
 // ==================== CONFLICTS OF RELATIONS (K5.5) ====================
 
-/** other parents · a second partner · a different marriage · a third parent · an ancestor–descendant loop */
-export type RelKind = 'parents' | 'partner' | 'marriage' | 'third-parent' | 'loop';
+/**
+ * other parents · a second partner · a different marriage · a third parent ·
+ * an ancestor–descendant loop · unknown parents ("?") the import knows, which
+ * is no question: they are replaced unless said otherwise (spec 204 §7)
+ */
+export type RelKind = 'unknown-parents' | 'parents' | 'partner' | 'marriage' | 'third-parent' | 'loop';
 /** Keep mine · From the import · Both (only a partner and a marriage). */
 export type RelChoice = 'mine' | 'import' | 'both';
 
@@ -420,6 +425,10 @@ export interface RelConflict {
     fields: Array<{ field: PartnershipConflictField; mine: string; theirs: string }>;
     /** The choices it offers; a loop only "Keep mine" (it is never written). */
     options: RelChoice[];
+    /** Unknown parents: who takes whose place, in the whole family. */
+    fill?: FamilyFill;
+    /** The keys of the same family's other children (a choice saved for one of them holds). */
+    also?: string[];
 }
 
 /** Where a person of the import ends in the target: the tree's id when joined, 'new' when added, undefined when not written. */
@@ -468,6 +477,8 @@ export function relationConflicts(state: MergeState, ends: EndOf = defaultEnds(s
     const tree = state.existingData;
     const source = state.incomingData;
     const out: RelConflict[] = [];
+    const fillOf = standInFills(state, ends);
+    const filled = new Map<FamilyFill, RelConflict>();
     const real = (data: StromData, id: PersonId): boolean => !!data.persons[id] && !data.persons[id].isPlaceholder;
     const at = (id: PersonId): PersonId | null => { const e = ends(id); return e && e !== 'new' ? e : null; };
     for (const s of Object.values(source.persons)) {
@@ -489,6 +500,19 @@ export function relationConflicts(state: MergeState, ends: EndOf = defaultEnds(s
             ends2.push(e);
         }
         const extra = ends2.filter(e => e === 'new' || !mine.includes(e));
+        const fill = extra.length ? fillOf(c) : null;
+        if (fill) {
+            const first = filled.get(fill);
+            if (first) { (first.also ??= []).push(`parents|${s.id}`); continue; }
+            const by = fill.fills.map(f => f.by);
+            const r: RelConflict = {
+                key: `parents|${s.id}`, kind: 'unknown-parents', person: c, sourcePerson: s.id, mine, theirs: by, theirsAt: by.map(at),
+                fields: [], options: ['import', 'mine'], fill,
+            };
+            filled.set(fill, r);
+            out.push(r);
+            continue;
+        }
         if (!extra.length || mine.length + extra.length <= 2) continue;
         const shared = ends2.some(e => e !== 'new' && mine.includes(e));
         out.push({
@@ -607,13 +631,14 @@ export function samePersonOf(state: MergeState, c: RelConflict, ends: EndOf = de
 
 /**
  * The choice that holds for a conflict of relations: the one made for it;
- * a loop always "Keep mine"; a marriage without one by the rules (kind
+ * a loop always "Keep mine"; unknown parents are replaced; a marriage without one by the rules (kind
  * 'marriage' and wider, a protected couple's details kept); else "Keep mine".
  */
 export function relationChoice(c: RelConflict, chosen: Readonly<Record<string, RelChoice>> | undefined, rules: PlanRules, protectedUnion = false): RelChoice {
     if (c.kind === 'loop') return 'mine';
-    const own = chosen?.[c.key];
+    const own = chosen?.[c.key] ?? c.also?.map(k => chosen?.[k]).find(Boolean);
     if (own && c.options.includes(own)) return own;
+    if (c.kind === 'unknown-parents') return 'import';
     if (c.kind !== 'marriage') return 'mine';
     const rule = ruleFor(rules, c.person, 'marriage', c.mine[0]);
     if (rule.choice === 'both') return 'both';
@@ -638,8 +663,8 @@ export function isUnionProtected(union: Partnership | undefined): boolean {
  * relations), only the conflicts of relations (scopes a) and b) with some),
  * or the whole step (scopes c, d).
  */
-export function planNeedsStep4(plan: { mode: string; scope: string; items: ReadonlyArray<{ kind: string }> }): 'skip' | 'relations-only' | 'full' {
+export function planNeedsStep4(plan: { mode: string; scope: string; items: ReadonlyArray<{ kind: string; rel?: string }> }): 'skip' | 'relations-only' | 'full' {
     if (plan.mode !== 'add') return 'skip';
     if (plan.scope !== 'a' && plan.scope !== 'b') return 'full';
-    return plan.items.some(i => i.kind === 'relation') ? 'relations-only' : 'skip';
+    return plan.items.some(i => i.kind === 'relation' && i.rel !== 'unknown-parents') ? 'relations-only' : 'skip';
 }

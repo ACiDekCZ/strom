@@ -399,6 +399,54 @@ function personReasons(record: MergeRecord, data: StromData, pid: PersonId, touc
     return out;
 }
 
+// ==================== UNKNOWN PARENTS REPLACED ====================
+
+/** A family whose "?" parents the merge replaced by real ones: it goes back whole, or stays whole. */
+interface FilledFamily {
+    standIns: Set<string>;
+    unions: Set<string>;
+    children: Set<string>;
+    /** The parents this merge added in their place. */
+    added: Set<string>;
+}
+
+/** The families of `record` whose "?" parents gave way (the only persons of the tree a merge removes). */
+function filledFamilies(record: MergeRecord): FilledFamily[] {
+    const edits = record.edits ?? [];
+    const out: FilledFamily[] = [];
+    for (const e of edits) {
+        if (e.in !== 'persons' || e.key !== '' || e.after !== undefined || !isPlain(e.before) || e.before.isPlaceholder !== true) continue;
+        const list = (v: unknown): string[] => Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+        const unions = list(e.before.partnerships);
+        const children = list(e.before.childIds);
+        let family = out.find(f => unions.some(u => f.unions.has(u)) || children.some(c => f.children.has(c)));
+        if (!family) {
+            family = { standIns: new Set(), unions: new Set(), children: new Set(), added: new Set() };
+            out.push(family);
+        }
+        family.standIns.add(e.id);
+        for (const u of unions) family.unions.add(u);
+        for (const c of children) family.children.add(c);
+    }
+    if (!out.length) return out;
+    const added = new Set<string>(record.added);
+    for (const e of edits) {
+        if (e.in !== 'persons' || e.key !== 'parentIds' || !Array.isArray(e.after)) continue;
+        const family = out.find(f => f.children.has(e.id));
+        if (family) for (const id of e.after) if (typeof id === 'string' && added.has(id)) family.added.add(id);
+    }
+    return out;
+}
+
+/** The change belongs to the family's exchange of parents (it is undone with the family only). */
+function editOfFamily(e: MergeEdit, f: FilledFamily): boolean {
+    if (e.in === 'partnerships') return f.unions.has(e.id);
+    if (e.in !== 'persons') return false;
+    if (f.standIns.has(e.id)) return true;
+    if (e.key === 'parentIds') return f.children.has(e.id);
+    return e.key === 'partnerships' && Array.isArray(e.before) && e.before.some(u => typeof u === 'string' && f.unions.has(u));
+}
+
 // ==================== REMOVING RECORDS ====================
 
 interface Gone {
@@ -506,6 +554,33 @@ function citedSources(data: StromData): Set<string> {
     return out;
 }
 
+/** Records the merge removed and the undo gave back stand where they were (the first person is who the tree opens on). */
+function putBackInOrder(record: MergeRecord, current: StromData, data: StromData): void {
+    const back = new Map<string, MergeEdit[]>();
+    for (const e of record.edits ?? []) {
+        if (e.key !== '' || e.in === '' || !e.next || collOf(current, e.in)?.[e.id] !== undefined || collOf(data, e.in)?.[e.id] === undefined) continue;
+        back.set(e.in, [...(back.get(e.in) ?? []), e]);
+    }
+    for (const [name, edits] of back) {
+        const coll = collOf(data, name)!;
+        const moved = new Set(edits.map(e => e.id));
+        const before = new Map<string, string[]>();
+        for (const e of edits) if (e.next !== undefined && coll[e.next] !== undefined) before.set(e.next, [...(before.get(e.next) ?? []), e.id]);
+        const order: string[] = [];
+        const placed = new Set<string>();
+        const place = (id: string): void => {
+            if (placed.has(id)) return;
+            placed.add(id);
+            for (const b of before.get(id) ?? []) place(b);
+            order.push(id);
+        };
+        const ids = Object.keys(coll);
+        for (const id of ids) if (!moved.has(id)) place(id);
+        for (const id of ids) place(id);
+        (data as unknown as Record<string, unknown>)[name] = Object.fromEntries(order.map(id => [id, coll[id]]));
+    }
+}
+
 // ==================== THE UNDO ====================
 
 interface Run {
@@ -526,6 +601,15 @@ function run(record: MergeRecord, current: StromData, choices: UndoChoices): Run
     const kept: ChangedSince[] = [];
     const touched = mergePersons(record);
     const later = laterOn(record, current, current.merges ?? []);
+    // Who stood in a family with a "?" is not someone linked to its new parent since.
+    const families = filledFamilies(record);
+    for (const f of families) {
+        for (const id of f.children) touched.add(id);
+        for (const id of f.unions) {
+            const u = data.partnerships[id as PartnershipId];
+            if (u) touched.add(u.person1Id).add(u.person2Id);
+        }
+    }
 
     // Persons: removed, unless changed since (kept unless chosen).
     const gone: Gone = { persons: new Set(), unions: new Set(), sources: new Set(), media: new Set() };
@@ -541,6 +625,26 @@ function run(record: MergeRecord, current: StromData, choices: UndoChoices): Run
         gone.persons.add(u.ref);
         items.push(u.id);
     }
+    // A parent kept in the place of a "?" keeps the other one of the family too.
+    for (const f of families) {
+        const stays = [...f.added].find(id => held.has(id));
+        if (!stays) continue;
+        for (const id of f.added) {
+            if (!gone.persons.has(id) || forced.has(`p:${id}`)) continue;
+            gone.persons.delete(id);
+            held.add(id);
+            items.splice(items.indexOf(`p:${id}`), 1);
+            kept.push({ id: `p:${id}`, what: 'relative', at: '', person: stays as PersonId });
+        }
+    }
+    // Its "?" come back only when none of the parents in their place stays.
+    const familyBack = (f: FilledFamily): boolean => {
+        const there = [...f.added].filter(id => !!data.persons[id as PersonId] && !gone.persons.has(id));
+        if (there.length) return false;
+        return !only || f.added.size > 0 || [...f.standIns].some(id => only.has(`t:persons/${id}`));
+    };
+    const staying = families.filter(f => !familyBack(f));
+    const returning = families.filter(familyBack);
     // Couples: removed, unless a partner is a person kept so.
     const keptUnions = new Set<string>();
     for (const u of open.filter(x => x.kind === 'partnership' && chosen(x))) {
@@ -564,7 +668,9 @@ function run(record: MergeRecord, current: StromData, choices: UndoChoices): Run
     const revertUnit = (u: Unit): void => {
         const ctx: RevertCtx = { kept: keptIds, force: forced.has(u.id), conflict: false };
         let picture = false;
+        let waits = false;
         for (const e of u.edits) {
+            if (staying.some(f => editOfFamily(e, f))) { waits = true; continue; }
             const coll = e.in === '' ? null : collOf(data, e.in);
             const rec = coll ? coll[e.id] : undefined;
             if (e.in !== '' && e.key !== '' && !isPlain(rec)) continue;   // the record is gone since
@@ -586,13 +692,23 @@ function run(record: MergeRecord, current: StromData, choices: UndoChoices): Run
         }
         if (picture) kept.push({ id: u.id, what: 'picture', at: '', ...(u.person ? { person: u.person } : {}) });
         else if (ctx.conflict && !ctx.force) kept.push({ id: u.id, what: 'edited', at: '', ...(u.person ? { person: u.person } : {}) });
-        else items.push(u.id);
+        else if (!waits) items.push(u.id);
     };
     const editUnits = open.filter(x => x.edits.length && x.kind !== 'data');
     for (const u of editUnits.filter(chosen)) revertUnit(u);
+    // By parts: a family going back takes its changes along, whichever items name them.
+    if (only && returning.length) {
+        for (const u of editUnits.filter(x => !chosen(x))) {
+            const own = u.edits.filter(e => returning.some(f => editOfFamily(e, f)));
+            if (!own.length) continue;
+            if (own.length === u.edits.length) revertUnit(u);
+            else { const before = items.length; revertUnit({ ...u, edits: own }); items.length = before; }
+        }
+    }
 
     // Sources and files: removed, unless what stays still cites them.
     removeRecords(data, gone);
+    putBackInOrder(record, current, data);
     const cited = citedSources(data);
     const srcGone: Gone = { persons: new Set(), unions: new Set(), sources: new Set(), media: new Set() };
     for (const u of open.filter(x => x.kind === 'source' && chosen(x))) {

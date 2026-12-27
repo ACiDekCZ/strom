@@ -54,6 +54,7 @@ import { mergeNoteText } from './notes.js';
 import { censusTypeText, isLegacyCensus } from '../events.js';
 import { sourcePlaceKey } from '../source-location.js';
 import { sameFileRecord } from './id-match.js';
+import { writeStandInFills } from './real-parents.js';
 import { checkMergeResult, isAncestorOrSelf } from './merge-check.js';
 import { MARRIAGE_EVENT_ID, allShareCopies, joinSameShareCopies, shareIdMaker, tidyShares, treeShareIds } from '../shared-events.js';
 import { mergeIncomingHouses } from '../houses.js';
@@ -848,6 +849,12 @@ export async function executeMerge(givenState: MergeState): Promise<MergeResult>
             const parent = mergedData.persons[parentId];
             if (parent) parent.childIds = parent.childIds.filter(id => id !== child.id);
         }
+
+        // Unknown parents the import knows: the real ones take the place of the "?" (spec 204 §7).
+        writeStandInFills(mergedData, (state.relations?.fillStandIns ?? []).flatMap(f => {
+            const by = mapping.persons.get(f.by);
+            return by ? [{ standIn: f.standIn, by, children: f.children }] : [];
+        }));
 
         // Guarantee childIds/parentIds are symmetric and partnership children
         // agree with parentIds — no dangling or one-sided links survive.

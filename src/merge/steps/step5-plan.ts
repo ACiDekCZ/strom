@@ -43,14 +43,14 @@ import { sourceText } from './step4-rules.js';
 import { VirtualList } from '../virtual-list.js';
 
 /** The groups of the list, in their order. */
-export type PlanGroupKey = 'new' | 'joined' | 'fields' | 'shareFixes' | 'decided4' | 'fills' | 'sourcesJoined' | 'links' | 'sources' | 'places' | 'media' | 'skipped' | 'notTaken';
+export type PlanGroupKey = 'new' | 'joined' | 'fields' | 'shareFixes' | 'decided4' | 'fills' | 'sourcesJoined' | 'unknownParents' | 'links' | 'sources' | 'places' | 'media' | 'skipped' | 'notTaken';
 
 /** One line of the list. */
 export interface PlanLine {
     /**
      * Unique within the list: `p:<id>` a new person, `j:<id>` a joined one,
      * `s:<id>` one not added, `f:<treePerson>|<field>` a detail, `l:<id>` a
-     * couple or a link the import adds, `c:`/`d:` one a group connects or the
+     * couple or a link the import adds, `u:<child>` unknown parents replaced, `c:`/`d:` one a group connects or the
      * tree loses, `r:<kind>:<id>` a record, `x:<tag>` what is not taken over,
      * `h:<id>` a protected living person's changes not taken over (1210 C8).
      */
@@ -207,6 +207,24 @@ export function planList(plan: MergePlan, state: MergeState, offLinks: readonly 
         return { key: `r:source:${i.id}`, on: true, can: false, name, years: '', text, find: fold(`${name} ${text}`) } satisfies PlanLine;
     });
     if (c.sourcesJoined) add('sourcesJoined', W.gSourcesJoined, c.sourcesJoined, W.sourcesJoinedSum(c.sourcesJoined), sourcesJoined);
+
+    // Unknown parents ("?") the import knows: said even though nothing was asked (spec 204 §7); one line per family.
+    const families = new Map<string, Array<Extract<PlanItem, { kind: 'stand-in-fill' }>>>();
+    for (const i of byKind('stand-in-fill')) {
+        const real = !source.persons[i.by]?.isPlaceholder;
+        const key = i.children[0];
+        if (real) families.set(key, [...(families.get(key) ?? []), i]);
+    }
+    if (families.size) {
+        const lines = [...families].map(([key, fills]): PlanLine => {
+            const name = fills[0].children.map(id => nameIn(tree, id)).join(', ');
+            const text = `? → ${fills.map(f => nameIn(source, f.by)).join(' + ')}`;
+            return { key: `u:${key}`, on: true, can: false, name, years: '', text, find: fold(`${name} ${text}`) };
+        });
+        const names = [...families.values()].map(f => nameIn(tree, f[0].children[0]));
+        const shown = names.length > 3 ? `${names.slice(0, 3).join(', ')} +${(names.length - 3).toLocaleString()}` : names.join(', ');
+        add('unknownParents', W.relKinds['unknown-parents'], families.size, W.sumPlaceholders([...families.values()].every(f => f.length === 2), shown), lines);
+    }
 
     // Couples and links: what the import adds (one left out by a choice of step 4 stays out here), what the tree loses.
     const off = new Set(offLinks);
