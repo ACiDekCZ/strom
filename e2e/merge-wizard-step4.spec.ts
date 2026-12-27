@@ -225,10 +225,10 @@ test('step 4 with four of the same question (spec 204 §7): one answer for all, 
 
     const group = wizard.locator('.merge-s4-relgroup[data-ask="parents"]');
     const rows = group.locator('.merge-s4-rel');
-    await expect(group.locator('.merge-s4-all')).toContainText('Who are the parents? The same for all 4:');
+    await expect(group.locator('.merge-s4-all')).toContainText('Who are the parents? The same for all (4 differences):');
     // One question stands for them, the others wait behind a link.
     await expect(rows).toHaveCount(1);
-    await expect(group.locator('.merge-s4-relmore')).toHaveText('and 3 more with the same question');
+    await expect(group.locator('.merge-s4-relmore')).toHaveText('and 3 more differences with the same question');
     const all = group.locator('.merge-s4-all');
     await all.getByRole('radio', { name: 'as in the file rodokmen-jilmovi.ged' }).click();
     await expect(all.getByRole('radio', { name: 'as in the file rodokmen-jilmovi.ged' })).toHaveAttribute('aria-checked', 'true');

@@ -503,7 +503,7 @@ function relationsHtml(ctx: StepContext, v: View, rels: readonly RelItem[]): str
     const html = [...groups].map(([ask, rows]) => {
         if (ask === 'loop' || rows.length < 2) return rows.map(r => relRowHtml(ctx, r, null)).join('');
         const common = commonChoice(rows);
-        const label = `${W.relAsk[ask]} ${W.relAllSame(rows.length)}`;
+        const label = `${W.relAsk[ask]} ${W.relAllSame(rows.flat().length)}`;
         const bulk = (['import', 'mine'] as const).map(o => `<button type="button" class="sel-opt" data-sel-form="seg" role="radio" aria-checked="${common === o}" data-rel-all="${ask}" data-choice="${o}" data-fk="all-${ask}-${o}">`
             + `${escapeHtml(o === 'import' ? sourceBy(ctx.choices.source) : ask === 'unknown' ? keepUnknown(rows[0][0].c) : W.relByTree(ctx.choices.targetName))}</button>`).join('');
         const open = rows.length <= REL_SHOWN || v.relOpen.has(ask);
@@ -512,7 +512,7 @@ function relationsHtml(ctx: StepContext, v: View, rels: readonly RelItem[]): str
         const exceptions = rows.filter(r => rowChoice(r) !== common);
         const shown = !open ? (exceptions.length ? exceptions : rows.slice(0, 1))
             : search && q ? rows.filter(r => r.some(x => relNames(ctx.state, x.c).toLocaleLowerCase().includes(q))) : rows;
-        const rest = open ? 0 : rows.length - shown.length;
+        const rest = open ? 0 : rows.flat().length - shown.flat().length;
         return `<div class="merge-s4-relgroup" data-ask="${ask}"><div class="merge-s4-all"><span class="merge-s4-q">${escapeHtml(label)}</span>`
             + `<div class="sel-seg" role="radiogroup" aria-label="${escapeHtml(label)}">${bulk}</div></div>`
             + `<p class="merge-s4-note">${escapeHtml(W.relExceptions)}</p>`

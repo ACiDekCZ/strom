@@ -50,7 +50,7 @@ test('a GEDCOM file opens the guide; Esc after the comparison asks with three bu
     const ask = page.locator('#merge-close-confirm');
     await expect(ask).toBeVisible();
     await expect(ask.locator('button')).toHaveCount(3);
-    await expect(ask.locator('.merge-close-message')).toHaveText('Nothing was written. This can be saved and finished later.');
+    await expect(ask.locator('.merge-close-message')).toHaveText('Nothing was written. This can be saved and finished later. 1 group with no link to the tree is still to be decided.');
 });
 
 /** The tree Modřínovi, the file of the Jilms merged into it: the guide on step 1. */

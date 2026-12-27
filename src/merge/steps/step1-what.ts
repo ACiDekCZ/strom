@@ -54,16 +54,17 @@ function sourceHtml(ctx: StepContext, env: Step1Env | undefined, gedcom: boolean
     const W = strings.mergeWizard;
     const c = ctx.choices;
     const tree = env?.sourceTree() ?? null;
+    const what = W.whatInFile(isTreeSource(c.source));
     const meta = tree ? treeLine(tree) : env?.sourceMeta() ?? '';
     const summary = [c.source.label, W.treeLine(c.source.persons, false, false, null)].join(' · ');
     // A protected file (spec 151 §13): its line under the tiles (a GEDCOM's summary has it already); on a phone, whose
     // summary is one line a tap opens, the line stands under that line while it is closed (index.html).
     const mark = env?.protectedImport() ?? null;
-    return `<section class="merge-s1-src" aria-label="${escapeHtml(W.whatInFile)}">
+    return `<section class="merge-s1-src" aria-label="${escapeHtml(what)}">
             <button type="button" class="merge-s1-sumline" aria-expanded="false" title="${escapeHtml(summary)}"><span class="merge-s1-sumtext">${escapeHtml(summary)}</span><span class="merge-s1-chev" aria-hidden="true">▾</span></button>
             ${mark ? protectedImportLineHtml(mark, { cls: 'merge-s1-protected-sum' }) : ''}
             <div class="merge-s1-srcbody">
-                <h4 class="merge-s1-h">${escapeHtml(W.whatInFile)}</h4>
+                <h4 class="merge-s1-h">${escapeHtml(what)}</h4>
                 <div class="merge-s1-file"><b class="merge-s1-name" title="${escapeHtml(c.source.label)}">${escapeHtml(c.source.label)}</b>${meta ? `<span class="merge-s1-meta">${escapeHtml(meta)}</span>` : ''}</div>
                 ${gedcom ? '<div class="merge-s1-summary"></div>' : tilesHtml(env?.sourceTiles() ?? [[strings.gedcom.persons, c.source.persons]])}
                 ${!gedcom && mark ? protectedImportLineHtml(mark, { id: 'merge-s1-protected' }) : ''}
@@ -246,7 +247,7 @@ function whatHtml(ctx: StepContext, env: Step1Env | undefined, json: boolean): s
     const W = strings.mergeWizard;
     const c = ctx.choices;
     if (c.source.persons === 0) {
-        return `<section class="merge-s1-what"><p class="merge-s1-empty">${escapeHtml(W.emptySource)}</p></section>`;
+        return `<section class="merge-s1-what"><p class="merge-s1-empty">${escapeHtml(W.emptySource(isTreeSource(c.source)))}</p></section>`;
     }
     const mode = modeOf(c);
     const all: Array<[StepMode, string]> = [['add', W.modeAdd], ['compare', W.optCompare], ['new', W.optNewTree]];

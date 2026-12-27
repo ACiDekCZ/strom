@@ -45,6 +45,7 @@ import {
     deleteMergeSession,
     renameMergeSession
 } from '../merge/index.js';
+import { mergeLeft } from '../merge/wizard-text.js';
 import { PersonPicker } from '../person-picker.js';
 import { AppExporter } from '../export.js';
 import { SettingsManager } from '../settings.js';
@@ -1138,15 +1139,14 @@ export const treeManagementMethods = uiModule({
             else orphans.push(session);
         }
         const mergeName = (session: (typeof pendingMerges)[number]) => pendingMergeSourceName(session, strings.merge.pendingMergeLabel);
+        const leftFacts = (stats: (typeof pendingMerges)[number]['stats']): string[] => {
+            const left = mergeLeft(stats);
+            return left.texts.map(t => left.waits ? `<span class="pending-merge-left">${esc(t)}</span>` : esc(t));
+        };
         /** Its facts, as HTML. */
         const mergeFacts = (session: (typeof pendingMerges)[number]): string[] => [
-            // What is left to decide (spec 204 §9); with nothing left, how far it got.
-            (session.stats.pending ?? 0) > 0
-                ? `<span class="pending-merge-left">${esc(strings.mergeWizard.pendingLeft(session.stats.pending ?? 0))}</span>`
-                : (session.stats.pendingGroups ?? 0) > 0
-                ? `<span class="pending-merge-left">${esc(strings.mergeWizard.pendingGroupsLeft(session.stats.pendingGroups ?? 0))}</span>`
-                : esc(strings.merge.reviewedCount(session.stats.reviewed, session.stats.total)),
-            ...(session.stats.conflicts > 0 ? [esc(strings.merge.pendingMergeConflicts(session.stats.conflicts))] : []),
+            // What is left to decide (spec 204 §9), as the guide itself says it.
+            ...leftFacts(session.stats),
             esc(st.savedAt(formatRelativeDateTime(new Date(session.savedAt).getTime(), lang))),
         ];
         const mergeLinks = (session: (typeof pendingMerges)[number], resume: boolean) => `

@@ -28,7 +28,7 @@ import { HELP_LINKS } from '../help/topics.js';
 import { bindResearchUndoStep, researchUndoStep, researchUndoStepHtml, type ResearchUndoStep } from './research-undo-step.js';
 import type { SendCounts } from '../research-changes.js';
 import {
-    canUndoRecord, dayText, historyLine, peopleRemoved, recordGroups, recordText, stateLabel, undoModel, undoResearchView, undoShown,
+    canUndoRecord, dayText, historyLine, isOwnTreeOf, peopleRemoved, recordGroups, recordText, stateLabel, undoModel, undoResearchView, undoShown,
     type UndoLine, type UndoModel,
 } from '../merge/undo-view.js';
 
@@ -52,6 +52,22 @@ function treeName(treeId: TreeId): string {
     return TreeManager.getTreeMetadata(treeId)?.name ?? '';
 }
 
+/**
+ * The trees a merge made of groups with no link to its tree (a tree of its
+ * own each), by the names they have now: their records carry the merge's id
+ * with the group after it. One deleted since is not there; a locked one is
+ * not read.
+ */
+async function ownTreesOf(recordId: string): Promise<string[]> {
+    const names: string[] = [];
+    for (const tree of TreeManager.getTrees()) {
+        if (!tree.mergeCount) continue;
+        const data = await treeData(tree.id).catch(() => null);
+        if (data && isOwnTreeOf(data, recordId)) names.push(tree.name);
+    }
+    return names;
+}
+
 /** The Merge history's tree, and its record shown (9b). */
 let historyTree: TreeId | null = null;
 let shownRecord: { treeId: TreeId; record: MergeRecord; key: object } | null = null;
@@ -63,6 +79,8 @@ interface UndoState {
     record: MergeRecord;
     data: StromData;
     model: UndoModel;
+    /** Trees of their own the merge made of groups with no link to the tree: they stay. */
+    ownTrees: string[];
     /** Kept items chosen to be undone anyway (Undo of the segment). */
     undo: Set<string>;
     /** Choose only some…: the ticked items; null undoes everything. */
@@ -232,7 +250,7 @@ export const mergeHistoryMethods = uiModule({
                 return;
             }
             undoState = {
-                treeId, recordId, record, data, model: undoModel(record, data),
+                treeId, recordId, record, data, model: undoModel(record, data), ownTrees: await ownTreesOf(recordId),
                 undo: new Set(), only: null, ...(parentDialogId ? { parent: parentDialogId } : {}), busy: false, error: '',
             };
             this.clearDialogStack();
@@ -262,6 +280,7 @@ export const mergeHistoryMethods = uiModule({
         const now = undoShown(model, record, st.data, st.undo);
         const parts: string[] = [];
         parts.push(`<p class="merge-undo-lead">${esc(W.undoLead(record.source.label || '?', day))}</p>`);
+        if (st.ownTrees.length) parts.push(`<p class="merge-undo-note merge-undo-own">${esc(W.undoOwnTrees(st.ownTrees))}</p>`);
         if (block === 'locked') parts.push(`<p class="merge-undo-warn" data-why="locked">${esc(W.lockedUndo(name))}</p>`);
         else if (block) parts.push(`<p class="merge-undo-warn" data-why="read-only">${esc(W.undoReadOnly(name))}</p>`);
         if (model.partly) parts.push(`<p class="merge-undo-partly">${esc(model.partly)}</p>`);

@@ -58,6 +58,36 @@ export function unknownParentsText(families: ReadonlyMap<PersonId, ReadonlyArray
     return (past ? W.sumPlaceholdersPast : W.sumPlaceholders)([...families.values()].every(f => f.length === 2), shown);
 }
 
+/** One difference between the import and the tree (a detail or a relation) and whose side holds. */
+export interface Difference {
+    side: 'mine' | 'import' | 'both';
+    /** Its line of the detailed list; a relation's own key instead. */
+    key: string;
+    relation: boolean;
+}
+
+/**
+ * The differences of the merge with the side that holds for each: the one
+ * count of them the guide tells, on What applies and in the summary. Details
+ * only where What applies asks about them (c, d, a reply to a share); unknown
+ * parents are no choice between the two, one still to decide is not decided.
+ */
+export function decidedDifferences(plan: MergePlan): Difference[] {
+    const details = plan.scope === 'c' || plan.scope === 'd' || plan.scope === 's';
+    const out: Difference[] = [];
+    for (const i of plan.items) {
+        if (i.kind === 'relation' && i.rel !== 'unknown-parents') {
+            // A loop is never written: the tree's side holds.
+            out.push({ side: i.rel === 'loop' ? 'mine' : i.choice, key: i.key, relation: true });
+        } else if (details && i.kind === 'field-both') {
+            out.push({ side: 'both', key: `f:${i.person}|${i.field}`, relation: false });
+        } else if (details && i.kind === 'field' && i.before !== '' && i.field !== 'notes' && !i.walk && changesValue(i)) {
+            out.push({ side: i.on ? 'import' : 'mine', key: `f:${i.person}|${i.field}`, relation: false });
+        }
+    }
+    return out;
+}
+
 /** The links the write adds between people the tree already has (a couple, a parent). */
 function linksInTree(plan: MergePlan, state: MergeState): string[] {
     const joined = new Set(plan.items.flatMap(i => i.kind === 'person-join' && i.on ? [i.id] : []));
@@ -140,11 +170,11 @@ export function summaryLines(plan: MergePlan, state: MergeState, tense: 'future'
     if (families.size) say('placeholders', unknownParentsText(families, state, past), 4, ['unknownParents'], [...families.keys()].map(id => `u:${id}`));
 
     // The differences and the conflicts of relations with the choice that holds for each.
-    const relations = plan.items.flatMap(i => i.kind === 'relation' && i.rel !== 'unknown-parents' ? [i.key] : []);
-    const differences = !rules ? [] : plan.items.filter((i): i is Item<'field' | 'field-both'> =>
-        (i.kind === 'field' && i.before !== '' && i.field !== 'notes' && !i.walk && changesValue(i)));
-    const decided = relations.length + differences.length;
-    if (decided) say('decided', W.sumDecided(decided), 4, details, differences.map(i => `f:${i.person}|${i.field}`), relations);
+    const decided = decidedDifferences(plan);
+    if (decided.length) {
+        say('decided', W.sumDecided(decided.length), 4, details,
+            decided.filter(d => !d.relation).map(d => d.key), decided.filter(d => d.relation).map(d => d.key));
+    }
 
     if (c.skipped) {
         const why = plan.items.flatMap(i => i.kind === 'skip' ? [{ id: i.id, reason: i.reason as string }] : i.kind === 'person-join' && !i.on && !i.standIn ? [{ id: i.id, reason: 'step2' }] : []);

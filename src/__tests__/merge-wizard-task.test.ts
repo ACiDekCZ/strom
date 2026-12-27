@@ -70,6 +70,18 @@ describe('taskLine', () => {
         expect(taskLine(ws(3), plan(), tctx({ whom: { n: 40, of: 43 } })).task).toBe(W.taskWhomSome(40, 43));
     });
 
+    it('step 3 speaks of unticking only while someone added has a checkbox', () => {
+        const W = strings.mergeWizard;
+        const at = (items: unknown[], groups: unknown[] = []) =>
+            taskLine(ws(3), { ...plan(), items, groups } as unknown as MergePlan, tctx({ whom: { n: items.length, of: 5 } })).state;
+        const add = (id: string) => ({ kind: 'person-add', id, on: true });
+        const own = { key: 'g', kind: 'family', persons: ['a'], decision: { kind: 'own-tree' } };
+        expect(at([add('a')])).toBe(W.stateWhom);
+        expect(at([add('a')], [own])).toBe(W.stateWhomNone);
+        expect(at([add('a'), add('b')], [own, { key: 's', kind: 'singles', persons: ['b'], decision: { kind: 'loose' } }])).toBe(W.stateWhom);
+        expect(at([{ kind: 'skip', id: 'a' }], [{ key: 's', kind: 'singles', persons: ['a'], decision: { kind: 'skip' } }])).toBe(W.stateWhomNone);
+    });
+
     it('the write and what follows it name the tree', () => {
         const W = strings.mergeWizard;
         expect(taskLine(ws(5), plan(), tctx({ writing: true }))).toMatchObject({ task: W.writingTask('Bělokamenští'), state: W.writingSafe });

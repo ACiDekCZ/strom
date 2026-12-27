@@ -16,6 +16,7 @@ import { formatDateTime } from '../../format.js';
 import type { MergeRecord } from '../../types.js';
 import type { Step6Env, StepContext } from './context.js';
 import { escapeHtml, glyph, stepHeading } from './context.js';
+import { isTreeSource } from '../wizard-text.js';
 import { renderPlanListReadOnly, renderSentencesWritten } from './step5-plan.js';
 import { researchLinkMark } from '../../research-link.js';
 import { researchActionLabel } from '../../ui/research-open-mark.js';
@@ -82,7 +83,7 @@ export function closeStep6Detail(): boolean {
 function totalsText(r: MergeRecord): string {
     const W = strings.mergeWizard;
     const c = r.counts;
-    return `${W.doneTotals(c.total, c.joined, c.added, c.skipped)}${r.backupId ? ` ${W.doneBackup}` : ''}`;
+    return `${W.doneTotals(c.total, c.joined, c.added, c.skipped, isTreeSource(r.source))}${r.backupId ? ` ${W.doneBackup}` : ''}`;
 }
 
 function runAct(env: Step6Env, act: string): void {

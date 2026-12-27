@@ -6,7 +6,8 @@
  */
 
 import type { MergeWizardState } from './types.js';
-import { changesValue, type MergePlan } from './plan.js';
+import type { MergePlan } from './plan.js';
+import { decidedDifferences } from './summary.js';
 import { nextStep, type WizardStep } from './wizard-steps.js';
 import { strings } from '../strings.js';
 import { isTreeSource, sourceBy, sourceFrom } from './wizard-text.js';
@@ -60,7 +61,7 @@ function firstStep(ws: MergeWizardState, ctx: TaskContext): TaskLine {
     const W = strings.mergeWizard;
     const c = ws.choices;
     const line = (task: string, state: string): TaskLine => ({ task, state, kind: 'none' });
-    if (c.source.persons === 0) return line(W.taskEmpty, W.stateEmpty);
+    if (c.source.persons === 0) return line(W.taskEmpty(isTreeSource(c.source)), W.stateEmpty);
     if (c.json) return line(W.modeJson, W.modeJsonDesc);
     if (c.mode === 'new') return line(W.taskNewTree(ctx.newTree ?? c.targetName, c.source.persons), W.stateNewTree);
     // No tree can take the import: another one, or a new tree.
@@ -93,23 +94,25 @@ function pairsStep(ws: MergeWizardState, plan: MergePlan | null, ctx: TaskContex
 
 /**
  * Whose choices hold on What applies (§7): the tree's by default, else each
- * side with its number; so a choice for all is told at once. Unknown
- * parents are no choice between the two.
+ * side with its number of differences (the ones the summary counts); so a
+ * choice for all is told at once.
  */
 function rulesState(c: MergeWizardState['choices'], plan: MergePlan | null): string {
     const W = strings.mergeWizard;
     const n = { mine: 0, import: 0, both: 0 };
-    for (const i of plan?.items ?? []) {
-        if (i.kind === 'relation' && i.rel !== 'unknown-parents' && i.rel !== 'loop') n[i.choice]++;
-        else if (i.kind === 'field-both') n.both++;
-        else if (i.kind === 'field' && i.before !== '' && i.field !== 'notes' && !i.walk) n[i.on && changesValue(i) ? 'import' : 'mine']++;
-    }
+    for (const d of plan ? decidedDifferences(plan) : []) n[d.side]++;
     if (!n.import && !n.both) return (c.rules?.all ?? 'mine') === 'mine' ? W.stateRulesDefault(c.targetName) : W.stateRulesOther;
     return W.stateRulesNow([
-        ...(n.mine ? [`${W.relByTree(c.targetName)} (${n.mine.toLocaleString()})`] : []),
-        ...(n.import ? [`${sourceBy(c.source)} (${n.import.toLocaleString()})`] : []),
-        ...(n.both ? [`${W.both.toLocaleLowerCase()} (${n.both.toLocaleString()})`] : []),
+        ...(n.mine ? [W.differencesOf(W.relByTree(c.targetName), n.mine)] : []),
+        ...(n.import ? [W.differencesOf(sourceBy(c.source), n.import)] : []),
+        ...(n.both ? [W.differencesOf(W.both.toLocaleLowerCase(), n.both)] : []),
     ].join(', '));
+}
+
+/** Someone added has a checkbox of their own on Whom to add; a family with no link to the tree is decided as a whole. */
+function canUntick(plan: MergePlan | null): boolean {
+    const whole = new Set((plan?.groups ?? []).filter(g => g.kind !== 'singles').flatMap(g => g.persons));
+    return !!plan?.items.some(i => i.kind === 'person-add' && i.on && !whole.has(i.id));
 }
 
 /** The task line of the step the guide stands on: what it asks, and where it is with it (§2). */
@@ -137,7 +140,7 @@ export function taskLine(ws: MergeWizardState, plan: MergePlan | null, ctx: Task
         case 3: {
             const { n, of } = ctx.whom ?? { n: 0, of: 0 };
             const task = groupsWait ? W.taskWhomQ : n === of ? W.taskWhom(n) : W.taskWhomSome(n, of);
-            return { task, state: wait ?? W.stateWhom, kind: wait ? 'wait' : 'none' };
+            return { task, state: wait ?? (canUntick(plan) ? W.stateWhom : W.stateWhomNone), kind: wait ? 'wait' : 'none' };
         }
         case 4: {
             return { task: W.taskRules, state: wait ?? rulesState(c, plan), kind: wait ? 'wait' : 'none' };

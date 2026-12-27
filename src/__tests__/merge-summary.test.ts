@@ -10,7 +10,8 @@ import { createMergeState, updateMatchDecision } from '../merge/matching.js';
 import { applyPlan, buildPlan, type MergePlan, type PlanRules, type PlanScope, type WizardChoices } from '../merge/plan.js';
 import { summaryLines, type SummaryKey, type SummaryLine } from '../merge/summary.js';
 import { planList } from '../merge/steps/step5-plan.js';
-import type { MergeState } from '../merge/types.js';
+import type { MergeState, MergeWizardState } from '../merge/types.js';
+import { taskLine } from '../merge/wizard-task.js';
 import { StorageManager } from '../storage.js';
 import { getCurrentLanguage, setLanguage, strings, type Language } from '../strings.js';
 import type { Person, PersonId, PlanSource, StromData, TreeId } from '../types.js';
@@ -90,6 +91,15 @@ async function check(plan: MergePlan, state: MergeState): Promise<SummaryLine[]>
     expect(people('changes'), 'changed in the tree').toEqual([...real.changed].sort());
     const total = said(lines, 'added') + said(lines, 'joined') + said(lines, 'skipped');
     expect(total + plan.items.filter(i => i.kind === 'person-pending').length, 'everyone of the import').toBe(plan.source.persons);
+    // What applies tells the same differences as the summary, one number for both (204 K3).
+    if (plan.scope === 'c' || plan.scope === 'd' || plan.scope === 's') {
+        const at = { step: 4, reached: 4, compared: true, choices: choices(plan.scope, state.incomingData) } as unknown as MergeWizardState;
+        const decidedPlan = { ...plan, groups: [], items: plan.items.filter(i => i.kind !== 'person-pending') } as MergePlan;
+        const told = taskLine(at, decidedPlan, { comparing: false, writing: false, path: [1, 2, 4, 5], pairs: { of: 0, auto: 0, decided: 0 } }).state;
+        const n = [...told.matchAll(/\((\d+)[^)]*\)/g)].reduce((s, m) => s + Number(m[1]), 0);
+        // With the tree's side everywhere it names the tree, no number.
+        if (/\d/.test(told)) expect(n, `differences: ${told}`).toBe(said(lines, 'decided'));
+    }
     // Every sentence opens on lines the detailed list has, in the groups it names.
     const list = planList(plan, state);
     for (const l of lines) {

@@ -338,6 +338,11 @@ export function undoModel(record: MergeRecord, data: StromData): UndoModel {
     };
 }
 
+/** The tree was made by merge `recordId` of a group with no link to its tree (write: its record's id is the merge's with the group after it). */
+export function isOwnTreeOf(data: StromData, recordId: string): boolean {
+    return !!data.merges?.some(r => r.target.newTree && r.id.startsWith(`${recordId}-`));
+}
+
 /**
  * Real people the undo removes with these choices: the ticked ones (all
  * when `only` is null), those kept because they changed since aside unless

@@ -6790,6 +6790,10 @@
             outline: none;
             border-color: var(--primary);
         }
+        /* A checkbox, a radio and a slider have no frame of their own to color: a ring from the keyboard, unless their tile draws it. */
+        .modal input:where([type="checkbox"], [type="radio"], [type="range"]):focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+        .modal :is(.su-opt, .settings-segment .settings-radio, .research-transcripts-card, .prc-pick, .prv-choosable, .prs-claim,
+            .research-review-scope, .research-second__opt, .mdlg-scope, .queue-work__opt) input:focus-visible { outline: none; }
         /* Soft focus halo for text fields (not for checkboxes/radios). */
         .modal input:not([type="checkbox"], [type="radio"], [type="range"]):focus,
         .modal select:focus, .modal textarea:focus {
@@ -22484,6 +22488,7 @@
             padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--r-md);
             background: var(--surface); color: var(--text); font-family: var(--font-serif); font-size: 13.5px;
         }
+        .merge-connect-who { display: none; margin: 0; font-size: 13px; color: var(--text-light); overflow-wrap: anywhere; }
         .merge-connect-list { margin-bottom: 0; }
         .merge-connect-list > li[aria-selected="true"] { box-shadow: inset 0 0 0 1px var(--accent); font-weight: 600; }
         .merge-connect-none { padding: 6px 10px; color: var(--text-light); font-size: 13px; }
@@ -22530,7 +22535,8 @@
             .merge-s3-pick-list > li { min-height: 44px; display: flex; align-items: center; flex-wrap: wrap; gap: 0 4px; }
             .modal label.merge-s3-tile { min-height: 44px; }
             .merge-s3-gsingles > li, .merge-s3-gdecide > .sel-opt, .merge-connect-rel > .sel-opt { min-height: 44px; }
-            .modal .merge-s3 .merge-s3-groups .link-button { min-height: 44px; }
+            .modal .merge-s3 .merge-s3-groups .link-button { min-width: 44px; min-height: 44px; }
+            #merge-connect-modal input.merge-connect-q { min-height: 44px; }
         }
         /* A phone (14c): the step scrolls as a whole, the list keeps its own scroll; a row is name and years over where it links. */
         @media (max-width: 640px) {
@@ -22555,6 +22561,8 @@
             .sel-seg.merge-s3-gdecide > .sel-opt:first-child, .sel-seg.merge-s3-gdecide > .sel-opt:last-child { border-radius: 0; }
             .merge-s3-gbulk-l { flex-basis: 100%; }
             .merge-s3-gwho, .merge-s3-gdo, .merge-s3-gstate { padding-left: 0; }
+            /* The select cuts a long name together with its years. */
+            .merge-connect-who:not([hidden]) { display: block; }
             .merge-s3-gsingles { margin-left: 0; }
             .merge-s3-glist > li.merge-s3-grow { padding: 10px; }
             #merge-connect-modal .modal.modal--md, #merge-s3-gpreview .modal.modal--md {
@@ -22756,7 +22764,8 @@
         @media (hover: hover) { .modal button.merge-sum-line:hover { background: transparent; color: var(--text); } .merge-sum-line:hover .merge-sum-caret { color: var(--text); } }
         @media (pointer: coarse) {
             .merge-sum-body > .merge-step-note > .link-button { display: block; }
-            .modal .merge-sum-links .link-button, .modal .merge-sum-back, .modal .merge-sum-body .link-button, .modal .merge-sum-item > .merge-sum-change { min-height: 44px; }
+            .modal .merge-sum-links .link-button, .modal .merge-sum-back, .modal .merge-sum-body .link-button, .modal .merge-sum-item > .merge-sum-change { min-width: 44px; min-height: 44px; }
+            .modal button.merge-sum-line { min-height: 44px; }
         }
         @media (max-width: 640px) {
             /* Done on a phone: the order of the page, not of the history's record. */
@@ -22882,6 +22891,7 @@
             .modal .merge-s5 > :is(.merge-s5-main, .merge-s5-side) .link-button, .modal .merge-s5 button.merge-s5-caret { min-height: 44px; }
             .modal .merge-s5 button.merge-s5-caret { width: 32px; }
             .modal .merge-s5-into > .sel-opt { min-height: 44px; }
+            .modal :is(.merge-s5, .merge-s6) input.merge-s5-search[type="search"], .modal .merge-s4 input.merge-s4-search { min-height: 44px; }
             .modal .merge-s5 .merge-s5-act { min-height: 44px; }
             .modal label.merge-s5-remember-row { min-height: 44px; align-items: center; }
         }

@@ -21,6 +21,7 @@ import { strings } from '../../strings.js';
 import type { MergeState } from '../types.js';
 import type { PersonId, StromData } from '../../types.js';
 import type { SelectVariant, WizardChoices } from '../plan.js';
+import { isTreeSource, sourceTreeName } from '../wizard-text.js';
 import {
     connectRefusal, connectedNew, connectionTerm, dependentsVia, displayName, familyName, groupSurnames, leftOutFor, livingNew, newPersons, selectionOf, unlinkedGroups,
     variantSelection, type GroupDecision, type Generations, type NewConnection, type NewRel, type Selection, type UnlinkedGroup,
@@ -559,7 +560,7 @@ function groupsHtml(view: View, groups: readonly UnlinkedGroup[], asked: Unlinke
     const nothingLinked = groups.every(g => g.key === 'all' || g.key.startsWith('all/'));
     const total = groups.reduce((n, g) => n + g.persons.length, 0);
     const head = nothingLinked
-        ? `<div class="merge-s3-nolink"><h4 class="merge-s3-nolink-t">${escapeHtml(W.nothingLinkedTitle(choices.targetName))}</h4>
+        ? `<div class="merge-s3-nolink"><h4 class="merge-s3-nolink-t">${escapeHtml(W.nothingLinkedTitle(choices.targetName, sourceTreeName(choices.source)))}</h4>
 <p class="merge-s3-glead">${escapeHtml(W.nothingLinked(total))}</p>
 <p class="merge-s3-nolink-new"><button type="button" class="link-button" data-nl="new">${escapeHtml(W.optNewTree)}</button></p></div>`
         : '';
@@ -586,12 +587,14 @@ function groupsHtml(view: View, groups: readonly UnlinkedGroup[], asked: Unlinke
         let who: string;
         if (singles) {
             const off = view.singlesOff.filter(id => !view.sel.ticked.has(id) && !g.persons.includes(id));
+            // Not added: there is nobody to untick, the names only say who it is.
+            const left = decision?.kind === 'skip';
             const li = (id: PersonId, on: boolean): string => {
                 const p = source.persons[id];
                 const years = p ? yearsText({ born: yearOf(p.birthDate), died: yearOf(p.deathDate) }) : '';
                 const place = p ? (p.birthPlace || p.deathPlace || '') : '';
-                return `<li><label class="merge-s3-gcheck"><input type="checkbox" data-single="${escapeHtml(id)}"${on ? ' checked' : ''}>`
-                    + `<span class="merge-s3-name">${escapeHtml(displayName(p) || '?')}</span></label>`
+                const name = `<span class="merge-s3-name">${escapeHtml(displayName(p) || '?')}</span>`;
+                return `<li>${left ? name : `<label class="merge-s3-gcheck"><input type="checkbox" data-single="${escapeHtml(id)}"${on ? ' checked' : ''}>${name}</label>`}`
                     + `${years ? `<span class="merge-s3-years">${escapeHtml(years)}</span>` : ''}<span class="merge-s3-gplace">${escapeHtml(place)}</span></li>`;
             };
             who = `<ul class="merge-s3-gsingles" aria-label="${escapeHtml(g.title)}">${g.persons.map(id => li(id, true)).join('')}${off.map(id => li(id, false)).join('')}</ul>`;
@@ -736,16 +739,18 @@ function openConnect(view: View, g: UnlinkedGroup, opener: HTMLElement): void {
     const treeIds = (Object.keys(tree.persons) as PersonId[]).filter(id => !tree.persons[id]?.isPlaceholder);
     const importIds = (Object.keys(source.persons) as PersonId[]).filter(importOk);
     const opt = (id: PersonId): string => `<option value="${escapeHtml(id)}"${id === from ? ' selected' : ''}>${escapeHtml(personText(source, id))}</option>`;
+    const searchLabel = W.connectSearch(choices.targetName, sourceTreeName(choices.source));
     const relSeg = (['parent', 'child', 'partner'] as NewRel[]).map(r =>
         `<button type="button" class="sel-opt" data-sel-form="seg" role="radio" data-rel="${r}" aria-checked="${r === rel}">${escapeHtml(relLabel(r))}</button>`).join('');
     const html = `<div class="modal-header"><h2 id="merge-connect-t">${escapeHtml(W.connectTitle(g.title))}</h2>
   <button type="button" class="close-btn" data-dismiss aria-label="${escapeHtml(strings.buttons.close)}">&times;</button></div>
 <div class="merge-connect-f"><label for="merge-connect-from">${escapeHtml(W.connectFrom)}</label>
-<select id="merge-connect-from" class="merge-connect-from">${g.persons.map(opt).join('')}</select></div>
+<select id="merge-connect-from" class="merge-connect-from">${g.persons.map(opt).join('')}</select>
+<p class="merge-connect-who"></p></div>
 <div class="merge-connect-f"><span id="merge-connect-is">${escapeHtml(W.connectIs)}</span>
 <div class="sel-seg merge-connect-rel" role="radiogroup" aria-labelledby="merge-connect-is">${relSeg}</div></div>
 <div class="merge-connect-f"><span id="merge-connect-to-l">${escapeHtml(W.connectTo)}</span>
-<input type="search" class="merge-s3-pick-q merge-connect-q" placeholder="${escapeHtml(W.connectSearch(choices.targetName))}" aria-label="${escapeHtml(W.connectSearch(choices.targetName))}" autocomplete="off" spellcheck="false">
+<input type="search" class="merge-s3-pick-q merge-connect-q" placeholder="${escapeHtml(searchLabel)}" aria-label="${escapeHtml(searchLabel)}" autocomplete="off" spellcheck="false">
 <ul class="merge-s3-pick-list merge-connect-list" role="listbox" aria-labelledby="merge-connect-to-l"></ul></div>
 <p class="merge-s3-pick-sentence merge-connect-sentence" aria-live="polite"></p>
 <div class="buttons">
@@ -759,6 +764,14 @@ function openConnect(view: View, g: UnlinkedGroup, opener: HTMLElement): void {
     const listEl = overlay.querySelector<HTMLElement>('.merge-connect-list')!;
     const sentence = overlay.querySelector<HTMLElement>('.merge-connect-sentence')!;
     const go = overlay.querySelector<HTMLButtonElement>('.merge-connect-go')!;
+    // A select cuts a long name together with its years: they stand under it, whole.
+    const who = overlay.querySelector<HTMLElement>('.merge-connect-who')!;
+    const drawWho = (): void => {
+        const p = source.persons[from];
+        const years = p ? yearsText({ born: yearOf(p.birthDate), died: yearOf(p.deathDate) }) : '';
+        who.textContent = [years, p?.birthPlace || p?.deathPlace || ''].filter(Boolean).join(' · ');
+        who.hidden = !who.textContent;
+    };
     const first = (data: StromData, id: PersonId): string => {
         const p = data.persons[id];
         return p?.firstName?.trim() || displayName(p) || '?';
@@ -783,7 +796,7 @@ function openConnect(view: View, g: UnlinkedGroup, opener: HTMLElement): void {
             const data = h.in === 'tree' ? tree : source;
             const p = data.persons[h.id];
             const years = p ? yearsText({ born: yearOf(p.birthDate), died: yearOf(p.deathDate) }) : '';
-            const where = h.in === 'tree' ? W.connectInTree : W.connectInImport;
+            const where = h.in === 'tree' ? W.connectInTree : W.connectInImport(isTreeSource(choices.source));
             const on = !!to && to.id === h.id && to.in === h.in;
             return `<li role="option" tabindex="-1" data-to="${escapeHtml(h.id)}" data-in="${h.in}" aria-selected="${on}"><span class="merge-s3-name">${escapeHtml(displayName(p) || '?')}</span>`
                 + ` <span class="merge-s3-pick-side">${years ? `${escapeHtml(years)} · ` : ''}${escapeHtml(where)}</span></li>`;
@@ -803,7 +816,7 @@ function openConnect(view: View, g: UnlinkedGroup, opener: HTMLElement): void {
         listEl.querySelectorAll('[role="option"]').forEach(o => o.setAttribute('aria-selected', String(o === li)));
         drawResult();
     };
-    fromSel.addEventListener('change', () => { from = fromSel.value as PersonId; drawResult(); });
+    fromSel.addEventListener('change', () => { from = fromSel.value as PersonId; drawWho(); drawResult(); });
     overlay.querySelector('.merge-connect-rel')!.addEventListener('click', e => {
         const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-rel]');
         if (!b) return;
@@ -835,6 +848,7 @@ function openConnect(view: View, g: UnlinkedGroup, opener: HTMLElement): void {
         decideGroups(view, [g.key], d);
     });
     drawList();
+    drawWho();
     drawResult();
     q.focus();
 }

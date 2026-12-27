@@ -10,6 +10,7 @@
 import { strings } from '../strings.js';
 import { inferBirthUpperBounds, isLivingPerson, type PrivacyMode } from '../privacy.js';
 import type { Person, PersonId, StromData } from '../types.js';
+import { isTreeSource } from './wizard-text.js';
 import { changesValue, planCounts, type MergePlan, type PlanItem } from './plan.js';
 import { afterText } from './plan-rules.js';
 
@@ -102,6 +103,6 @@ export function exportPlan(plan: MergePlan, ctx: PlanExportContext): { txt: stri
     group(t.gNotTaken, plan.notTaken.filter(d => d.count > 0).map(d => t.notTakenItem(d.label ? `${d.tag} – ${d.label}` : d.tag, d.count, d.example)));
 
     const c = planCounts(plan);
-    lines.push(`${t.cntJoined} ${c.joined} · ${t.cntNew} ${c.added} · ${t.cntSkipped} ${c.skipped} · ${t.cntPending} ${c.pending} · ${t.cntTotal(c.total)}`, '');
+    lines.push(`${t.cntJoined} ${c.joined} · ${t.cntNew} ${c.added} · ${t.cntSkipped} ${c.skipped} · ${t.cntPending} ${c.pending} · ${t.cntTotal(c.total, isTreeSource(plan.source))}`, '');
     return { txt: lines.join('\n'), json: JSON.stringify(plan, null, 2) };
 }

@@ -38,6 +38,43 @@ export function sourceBy(source: Named): string {
     return isTreeSource(source) ? W.relByTree(source.label) : W.relByFile(source.label);
 }
 
+/** The source's name when it is a tree, for a sentence that names both trees; undefined for a file. */
+export function sourceTreeName(source: Named | null | undefined): string | undefined {
+    return source && isTreeSource(source) ? source.label : undefined;
+}
+
+/** How far a saved merge is, as the counts of its save tell it. */
+export interface MergeLeft {
+    reviewed: number;
+    total: number;
+    pending?: number;
+    pendingGroups?: number;
+}
+
+/**
+ * What a saved merge still waits for, in the words and the numbers of the
+ * guide's task line (spec 204 §9): the pairs and the groups to decide, or
+ * that everything is decided. A merge saved without those counts (an older
+ * version, or before its comparison) says how many people were gone through.
+ */
+export function mergeLeft(stats: MergeLeft): { texts: string[]; waits: boolean } {
+    const W = strings.mergeWizard;
+    if (stats.pending === undefined && stats.pendingGroups === undefined) {
+        return { texts: [strings.merge.reviewedCount(stats.reviewed, stats.total)], waits: false };
+    }
+    const texts = [
+        ...(stats.pending ? [W.pendingLeft(stats.pending)] : []),
+        ...(stats.pendingGroups ? [W.pendingGroupsLeft(stats.pendingGroups)] : []),
+    ];
+    return texts.length ? { texts, waits: true } : { texts: [W.allDecided], waits: false };
+}
+
+/** What closing the guide says about the decisions made: the pairs decided of those asked about, and the groups that still wait. */
+export function closeText(pairs: { decided: number; of: number }, groupsLeft: number): string {
+    const W = strings.mergeWizard;
+    return (pairs.of ? W.closeMsg(pairs.decided, pairs.of) : W.closeMsgPlain) + (groupsLeft ? ` ${W.closeGroups(groupsLeft)}` : '');
+}
+
 /** How many kinds of not taken over lines step 1 names in its line; the rest is behind "Show all". */
 export const NOT_TAKEN_SHOWN = 3;
 

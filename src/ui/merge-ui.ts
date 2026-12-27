@@ -45,6 +45,7 @@ import * as CrossTree from '../cross-tree.js';
 import { AuditLogManager } from '../audit-log.js';
 import { uiModule } from './module.js';
 import { targetBlock } from '../merge/wizard-ui.js';
+import { mergeLeft, sourceTreeName, type MergeLeft } from '../merge/wizard-text.js';
 import { treeEditCount } from '../merge/resume-change.js';
 import { contentFingerprint } from '../research-link.js';
 import type { MergeState } from '../merge/types.js';
@@ -106,7 +107,7 @@ export const mergeUiMethods = uiModule({
                 ? choices.targetName || (current?.target ? TreeManager.getTreeMetadata(current.target.treeId)?.name ?? '' : '')
                 : '';
             const crashed = !!(opts.atStart && currentMerge && targetName);
-            message.textContent = crashed ? strings.mergeWizard.crashed(targetName) : strings.merge.pendingMergeFound;
+            message.textContent = crashed ? strings.mergeWizard.crashed(targetName, sourceTreeName(choices?.source)) : strings.merge.pendingMergeFound;
         }
 
         let html = '';
@@ -157,12 +158,12 @@ export const mergeUiMethods = uiModule({
      * the matching, by how many edits (the merge goes on and finds the
      * suggestions again; nothing is decided here).
      */
-    async pendingMergeLines(state: MergeState | null, stats: { reviewed: number; total: number }): Promise<{ meta: string[]; changed: string }> {
+    async pendingMergeLines(state: MergeState | null, stats: MergeLeft): Promise<{ meta: string[]; changed: string }> {
         const W = strings.mergeWizard;
         const meta: string[] = [];
         const step = state?.wizard?.step;
         if (step) meta.push(W.steps[step - 1] ?? '');
-        meta.push(strings.merge.reviewedCount(stats.reviewed, stats.total));
+        meta.push(...mergeLeft(stats).texts);
         const target = state?.target;
         if (!state || !target) return { meta, changed: '' };
         try {

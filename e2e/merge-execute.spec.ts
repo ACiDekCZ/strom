@@ -537,7 +537,7 @@ test('tree merge close → save → pending-merge dialog resume, then discard le
     const item = pendingDialog.locator('.pending-merge-item');
     await expect(item).toHaveCount(1);
     await expect(item.locator('.pending-merge-name')).toHaveText('Target + Source');
-    await expect(item.locator('.pending-merge-meta')).toContainText('1/2');
+    await expect(item.locator('.pending-merge-meta')).toContainText('1 group with no link to the tree left to decide');
     await item.locator('.btn-resume').click();
     await expect(pendingDialog).not.toHaveClass(/active/);
     wizard = page.locator('#merge-modal');

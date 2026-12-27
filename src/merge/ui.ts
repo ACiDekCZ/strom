@@ -58,8 +58,8 @@ import { closeStepList, MergeWizard, targetBlock, targetBlockText, wizardRoute, 
 import type { WizardStep } from './wizard-steps.js';
 import { protectedPersonIds, type PrivacyMark } from '../privacy.js';
 import { parkDirection, restoreDirection, withoutDirection } from './direction.js';
-import { sourceName } from './wizard-text.js';
-import { importedBefore, isRepeatOf, planCounts, repeatCounts, planTakesAll, scopeExample, type MergePlan, type MergeRecord, type PlanMode, type PlanSource, type ScopeExample } from './plan.js';
+import { closeText, sourceName } from './wizard-text.js';
+import { importedBefore, isRepeatOf, planCounts, repeatCounts, planTakesAll, scopeExample, wizardPlan, type MergePlan, type MergeRecord, type PlanMode, type PlanSource, type ScopeExample } from './plan.js';
 import { newTreeName, writePlan, type TargetChange, type WritePhase } from './write.js';
 import { heldLinks, unsentMerges } from './research-hold.js';
 import { peopleKeys, sharesPeople, SAME_PEOPLE_MIN } from './same-people.js';
@@ -528,7 +528,8 @@ class MergerUIClass {
                 const asked = state.matches.filter(m => state.decisions.has(m.incomingId) || m.score < AUTO_CONFIRM_SCORE);
                 const pairs = asked.length;
                 const open = asked.filter(m => !state.decisions.has(m.incomingId)).length;
-                message.textContent = pairs ? strings.mergeWizard.closeMsg(pairs - open, pairs) : strings.mergeWizard.closeMsgPlain;
+                const groups = (wizardPlan(state)?.groups ?? []).filter(g => g.decision === null).length;
+                message.textContent = closeText({ decided: pairs - open, of: pairs }, groups);
             }
             dialog.classList.add('active');
         }

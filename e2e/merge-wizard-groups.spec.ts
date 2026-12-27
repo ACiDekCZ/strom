@@ -134,6 +134,10 @@ test('an undecided group holds the guide: the primary leads to it and the task s
     await expect(singles).toHaveAttribute('aria-current', 'true');
     await expect(answer(wizard)).toHaveCount(2);
     await decide(wizard, 'skip');
+    // Not added: plain names, nothing ticked and nothing said about unticking.
+    await expect(singles.locator('.merge-s3-gsingles input')).toHaveCount(0);
+    await expect(singles.locator('.merge-s3-gsingles')).toContainText('Ludiše Jilmová');
+    await expect(singles).not.toContainText(/untick/i);
     await expect(wizard.locator('.merge-s3-undecided')).toBeHidden();
     await expect(wizard.locator('#merge-answer')).toBeHidden();
     await expect(wizard.locator('#merge-next')).toHaveText('Continue to the summary');
@@ -213,6 +217,13 @@ test('Separate tree: after the write a new tree "{target} – {group}" holds the
     }, `Modřínovi – ${title}`);
     expect(own).toEqual(['Božetěch', 'Milohlava', 'Radhost']);
     await expect(page.locator('.import-next-row--split')).toHaveCount(0);
+
+    // Undoing the merge says that tree stays (204 K1).
+    await page.evaluate(() => {
+        const S = window.Strom;
+        S.UI.showUndoMerge(S.DataManager.getCurrentTreeId(), S.DataManager.getData().merges[0].id);
+    });
+    await expect(page.locator('.merge-undo-own')).toHaveText(`The separate tree Modřínovi – ${title} made by the merge stays.`);
 });
 
 test('nothing in the import is linked (6f): the explanation and its three ways, Add unlinked lets the guide on', async ({ page }) => {
