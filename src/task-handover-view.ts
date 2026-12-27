@@ -346,7 +346,8 @@ export interface RecipientTask {
     id: string;
     /** The name as it came in the file. */
     what: string;
-    state: 'open' | 'working' | 'done' | 'returned';
+    /** `begun`: worked on and not finished, nobody at it now (the research says `working` of both). */
+    state: 'open' | 'working' | 'begun' | 'done' | 'returned';
     returnedIn?: HandoverReturnedIn;
     /** Whether a result can hold it now. */
     can: boolean;
@@ -356,7 +357,7 @@ export interface RecipientTask {
 export function recipientTasks(r: HandoverRecipient, working: HandoverSource['working'] = []): RecipientTask[] {
     const busy = new Set(working.filter(w => !w.paused && !!w.task).map(w => w.task));
     const all = r.tasks.map((t): RecipientTask => {
-        const state = busy.has(t.what) || busy.has(t.id) ? 'working' : t.state ?? (t.returnedIn ? 'returned' : 'open');
+        const state = busy.has(t.what) || busy.has(t.id) ? 'working' : t.state === 'working' && !r.working ? 'begun' : t.state ?? (t.returnedIn ? 'returned' : 'open');
         return { id: t.id, what: t.what, state, ...(t.returnedIn ? { returnedIn: t.returnedIn } : {}), can: state !== 'working' && (state !== 'returned' || t.returnedIn?.finished === false) };
     });
     return r.changedSince && all.every(t => t.state === 'returned') ? all.map(t => ({ ...t, can: true })) : all;
@@ -366,13 +367,16 @@ export function recipientTasks(r: HandoverRecipient, working: HandoverSource['wo
 export function recipientNextMany(r: HandoverRecipient, tasks: readonly RecipientTask[], working = false): { next: RecipientNext; done: number; rest: number } {
     const done = tasks.filter(t => t.state === 'done').length;
     const open = tasks.filter(t => t.state === 'open');
-    const rest = open.length + tasks.filter(t => t.state === 'working').length;
+    const begun = tasks.some(t => t.state === 'begun');
+    const rest = open.length + tasks.filter(t => t.state === 'working' || t.state === 'begun').length;
     const next = (): RecipientNext => {
         if (done) return 'return';
         if (r.working || working || tasks.some(t => t.state === 'working')) return 'working';
         if (!rest) return r.changedSince ? 'return' : 'returned';
         // Something found, yet no task told done by a research that says nothing of each: returned as one task is.
         if (r.tasks.every(t => !t.state)) return recipientNext(r);
+        // One begun may go back unfinished; those not begun yet can still be worked on.
+        if (begun) return open.length && r.archives > 0 ? 'run' : 'return';
         return r.archives > 0 ? 'run' : 'archives';
     };
     return { next: next(), done, rest };
@@ -386,6 +390,7 @@ export function recipientTaskWord(t: RecipientTask, lang: Language, day: (iso: s
     switch (t.state) {
         case 'returned': return returned;
         case 'working': return L.taskWorking;
+        case 'begun': return L.taskBegun;
         case 'done': return L.taskDone;
         case 'open': return back ? returned : L.taskOpen;
     }
@@ -463,18 +468,19 @@ export function queueTaskFrom(h: LiveHandover | undefined, task: string, lang: L
 export function returnLines(p: Pick<HandoverReturnPreview, 'counts' | 'sincePrev' | 'prev' | 'examples'>, lang: Language): { text: string; example: string }[] {
     const L = getStringsForLang(lang).live.handover;
     const c: HandoverReturnCounts = p.prev && p.sincePrev ? p.sincePrev : p.counts;
-    const example = (kinds: readonly string[]): string => p.examples.find(e => kinds.includes(e.kind))?.title ?? '';
+    // The research names examples of the whole file: of what came since the result before only where that is all there is.
+    const example = (kinds: readonly string[], n: number, of: number | undefined): string => (n < (of ?? 0) ? '' : p.examples.find(e => kinds.includes(e.kind))?.title ?? '');
     const out: { text: string; example: string }[] = [];
-    const add = (n: number | undefined, say: (n: number) => string, kinds: readonly string[]): void => {
-        if (n) out.push({ text: say(n), example: example(kinds) });
+    const add = (n: number | undefined, say: (n: number) => string, kinds: readonly string[], of?: number): void => {
+        if (n) out.push({ text: say(n), example: example(kinds, n, of) });
     };
-    add(c.sources, L.retSources, ['source']);
-    add(c.scans, L.retScans, ['scan', 'media']);
-    add(c.people, L.retPeople, ['person']);
-    add(c.factsAdded, L.retFacts, ['fact']);
-    add(c.factsChanged, L.retChanged, ['change']);
+    add(c.sources, L.retSources, ['source'], p.counts.sources);
+    add(c.scans, L.retScans, ['scan', 'media'], p.counts.scans);
+    add(c.people, L.retPeople, ['person'], p.counts.people);
+    add(c.factsAdded, L.retFacts, ['fact'], p.counts.factsAdded);
+    add(c.factsChanged, L.retChanged, ['change'], p.counts.factsChanged);
     add(c.found, L.retFound, []);
-    add(c.notFound, L.retNotFound, ['search']);
+    add(c.notFound, L.retNotFound, ['search'], p.counts.notFound);
     add((c.otherNew ?? 0) + (c.otherChanged ?? 0) + (c.removed ?? 0) + (c.notes ?? 0), L.retOther, []);
     return out;
 }

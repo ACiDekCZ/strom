@@ -125,7 +125,7 @@ export const handoverReturnMethods = uiModule({
         box.appendChild(el('p', 'handover-from-next', next === 'archives' ? t.nextArchives : next === 'run' ? t.nextRun(from.archives)
             : next === 'working' ? t.nextWorking : next === 'returned' && back ? (back.finished === false ? t.nextReturnedOpen : t.nextReturned)(back.n, dayText(back.at))
             : said?.done ? said.rest ? t.nextReturnMany(said.done) : t.nextReturnAllMany : t.nextReturn));
-        if (back && next !== 'returned') box.appendChild(el('p', 'handover-quiet', t.returnedBefore(back.n, dayText(back.at), back.finished === false)));
+        if (back && next !== 'returned') box.appendChild(el('p', 'handover-quiet', t.returnedBefore(back.n, dayText(back.at), back.finished === false && !many)));
 
         const acts = el('div', 'research-overview__waiting-actions handover-actions');
         const act = (id: string, primary: boolean): HTMLButtonElement => {

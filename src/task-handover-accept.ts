@@ -294,7 +294,8 @@ export function newWords(plan: Pick<HandoverPlan, 'new' | 'newMore' | 'counts'>,
 /** How what comes back stands: the one task, or how many of several are done and how many not. */
 function acceptState(plan: HandoverPlan, lang: Language): string {
     const L = words(lang);
-    if (plan.tasks.length < 2) return plan.result.done ? L.acceptDone : L.acceptUnfinished;
+    // One task of a file of several is done by itself, whatever the rest.
+    if (plan.tasks.length < 2) return plan.tasks[0]?.done ?? plan.result.done ? L.acceptDone : L.acceptUnfinished;
     const said = planTasksNow(plan).map(t => planTaskDone(plan, t));
     // Not said of each: only that not all of them are done, which is no number.
     return said.includes(null) ? '' : L.acceptDoneMany(said.filter(d => d).length, said.filter(d => !d).length);
@@ -351,10 +352,13 @@ export function tasksListed(ids: readonly string[], lang: Language): string {
 }
 const LISTED = 5;
 
-export function acceptedLead(a: HandoverAccepted, lang: Language, leads = 0): string {
+/** What was written and how the tasks stand; `plan`: those accepted with a result before are no news. */
+export function acceptedLead(a: HandoverAccepted, lang: Language, leads = 0, plan?: Pick<HandoverPlan, 'tasks' | 'before'>): string {
     const L = words(lang);
     const what = writtenWords(a.written, lang, leads);
-    return [what ? L.acceptedWritten(what) : L.acceptedNothing, ...acceptedTasksText(a.tasks, lang)].join(' ');
+    const told = new Set(plan ? plan.tasks.filter(t => !planTasksNow(plan).includes(t)).map(t => t.id) : []);
+    const now = a.tasks.filter(t => !told.has(t.id));
+    return [what ? L.acceptedWritten(what) : L.acceptedNothing, ...acceptedTasksText(now.length ? now : a.tasks, lang)].join(' ');
 }
 
 /** A conflict's two values. */

@@ -162,7 +162,7 @@ describe('the words', () => {
         expect(acceptLead(p, chooseSame(noChoices(), SAME, 'later'), 'cs')).toMatch(/Vše rozhodnuto\.$/);
         const small = plan({ changes: [], same: [], conflicts: [], leads: [], notes: [], new: [raw().new[0]], counts: { new: 1 }, result: { ...raw().result, done: false } });
         expect(nothingToDecide(small)).toBe(true);
-        expect(acceptLead(small, noChoices(), 'cs')).toBe('Nedokončený úkol. Přibude 1 pramen a 1 sken; není co rozhodovat.');
+        expect(acceptLead(small, noChoices(), 'cs')).toBe('Nedokončený úkol. Přibude: 1 pramen a 1 sken; není co rozhodovat.');
         expect(acceptLead(plan({ changes: [], same: [], conflicts: [], leads: [], new: [], counts: {} }), noChoices(), 'cs')).toBe('Hotový úkol. Nenese nic k zapsání.');
     });
     it('numbers of the new only when all of them are here', () => {

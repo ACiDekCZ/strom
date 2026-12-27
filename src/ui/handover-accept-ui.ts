@@ -906,7 +906,7 @@ export const handoverAcceptMethods = uiModule({
         const t = L();
         const plan = o.plan!;
         const a = o.accepted!;
-        say(acceptedLead(a, lang(), plan.leads.length));
+        say(acceptedLead(a, lang(), plan.leads.length, plan));
         const conflicts = a.written.conflicts ?? plan.conflicts.length;
         const people = plan.same.filter(s => (o.choices.same.get(s.key) ?? 'later') === 'later').map(s => s.result.name);
         const waits = [conflicts ? t.waitsConflicts(conflicts) : '', people.length ? t.waitsSame(people.slice(0, 3).join(', ') + (people.length > 3 ? ` + ${people.length - 3}` : '')) : ''].filter(Boolean);

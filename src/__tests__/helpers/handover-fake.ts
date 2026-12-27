@@ -70,7 +70,7 @@ export interface HandoverFake {
 
 /** Several tasks handed over in one file: what went back in which result, and what of it was accepted. */
 export interface HandoverWay {
-    tasks: { id: string; what: string; done: boolean; working?: boolean; left?: string }[];
+    tasks: { id: string; what: string; done: boolean; working?: boolean; /** Worked on and left unfinished: the research says `working` of it too, `from.working` false. */ begun?: boolean; left?: string }[];
     results: { n: number; tasks: { id: string; done: boolean; left?: string }[] }[];
     /** The results accepted, and not undone. */
     accepted: number[];
@@ -92,7 +92,7 @@ export function wayAtRecipient(w: HandoverWay, over: Rec = {}): Rec {
             tasks: w.tasks.map(t => {
                 const back = backIn(w, t.id);
                 return {
-                    id: t.id, what: t.what, state: back ? 'returned' : t.working ? 'working' : t.done ? 'done' : 'open',
+                    id: t.id, what: t.what, state: back ? 'returned' : t.working || t.begun ? 'working' : t.done ? 'done' : 'open',
                     ...(back ? { returnedIn: { n: back.n, at: '2026-12-26T18:04:00Z', finished: back.tasks.find(x => x.id === t.id)!.done } } : {}),
                 };
             }),

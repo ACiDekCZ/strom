@@ -5,8 +5,8 @@ import { handoverFake, answerHandover, wayResult, type HandoverFake, type Handov
 import {
     sanitizeHandoverJob, sanitizeHandoverPlan, sanitizeHandoverPreview, sanitizeHandoverResultState, sanitizeHandoverReturnPreview, sanitizeHandoverUndone, sanitizeHandoverUndoPreview,
 } from '../task-handover.js';
-import { acceptLead, noChoices, planClosed, planTasksNow, undoneTogether } from '../task-handover-accept.js';
-import { handoverLetterMany, handoverRefusedText } from '../task-handover-view.js';
+import { acceptedLead, acceptLead, noChoices, planClosed, planTasksNow, undoneTogether } from '../task-handover-accept.js';
+import { handoverLetterMany, handoverRefusedText, returnLines } from '../task-handover-view.js';
 import { getStringsForLang } from '../strings.js';
 
 /**
@@ -46,6 +46,29 @@ describe('the research\'s own answers about several tasks', () => {
         expect(planTasksNow(p).map(t => t.id)).toEqual(['T0004', 'T0008']);
         expect(planClosed(p)).toEqual([]);
         expect(acceptLead(p, noChoices(), 'cs')).toContain(getStringsForLang('cs').live.handover.acceptDoneMany(2, 0));
+    });
+
+    it('accepted: a task accepted with a result before is no news', () => {
+        const p = sanitizeHandoverPlan(real['plan-second'])!;
+        const a = { result: p.result.id, written: { new: 2 }, left: 0, head: '', undo: true, tasks: ['T0001', 'T0004', 'T0008'].map(id => ({ id, state: 'done' as const })) } as unknown as Parameters<typeof acceptedLead>[0];
+        const L = getStringsForLang('cs').live.handover;
+        expect(acceptedLead(a, 'cs', 0, p)).toContain(`${L.acceptedTaskDone('T0004')} ${L.acceptedTaskDone('T0008')}`);
+        expect(acceptedLead(a, 'cs', 0, p)).not.toContain('T0001');
+    });
+
+    it('one task of three returned: it stands as it was returned, not as the whole file', () => {
+        const p = sanitizeHandoverPlan(real['plan'])!;
+        const one = { ...p, result: { ...p.result, done: false }, tasks: p.tasks.filter(t => t.id === 'T0001') };
+        expect(one.tasks[0]!.done).toBe(true);
+        expect(acceptLead(one, noChoices(), 'cs')).toContain(getStringsForLang('cs').live.handover.acceptDone);
+        expect(acceptLead({ ...one, tasks: [{ ...one.tasks[0]!, done: false }] }, noChoices(), 'cs')).toContain(getStringsForLang('cs').live.handover.acceptUnfinished);
+    });
+
+    it('a later result: no example where the research names one of the whole file', () => {
+        const first = sanitizeHandoverReturnPreview(real['return-preview'])!;
+        expect(returnLines(first, 'cs')[0]!.example).toBe('Matrika Lhota 1850');
+        const p = { ...first, prev: { n: 1, at: '2026-12-27T20:28:26Z' }, sincePrev: { sources: 1 } };
+        expect(returnLines(p, 'cs')[0]).toEqual({ text: getStringsForLang('cs').live.handover.retSources(1), example: '' });
     });
 
     it('an undo: how many go back is said by the tasks, not by the numbers; only some are handed over again', () => {

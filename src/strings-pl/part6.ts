@@ -1902,6 +1902,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
             fromSectionMany: (n: number) => `Zadania z innego badania · ${n}`,
             taskDone: 'gotowe',
             taskWorking: 'agent pracuje',
+            taskBegun: 'rozpoczęte',
             taskOpen: 'w kolejce',
             taskReturned: (n: number, date: string) => `zwrócone w wyniku ${n}${date ? ` (${date})` : ''}`,
             taskReturnedPlain: 'zwrócone',

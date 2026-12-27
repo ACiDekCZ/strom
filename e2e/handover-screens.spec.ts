@@ -4,7 +4,7 @@ import { fakeBridge, openResearch, pairHere, poll, UUID, type FakeBridge } from 
 import { auditScreen } from './handover-audit.js';
 import { seedSetting } from './helpers.js';
 import { fits as fitsPhone, handoverZip, paired, pickResult, startPhoneHandover } from './device-handover.js';
-import { handoverFake, type HandoverFake } from '../src/__tests__/helpers/handover-fake';
+import { handoverFake, wayAtRecipient, type HandoverFake } from '../src/__tests__/helpers/handover-fake';
 
 /**
  * Every screen of the handed-over tasks (spec 201), one after another, each measured at four sizes: nothing runs over, nothing
@@ -194,6 +194,28 @@ for (const lang of LANGS) {
             await page.locator('#handover-return-do').click();
             await expect(page.locator('#handover-return-letter')).toBeVisible({ timeout: 15_000 });
             await at('#handover-return-modal', 'a2-vraceno');
+        });
+
+        test('several tasks at the recipient: one begun and left unfinished goes back with the finished one, then the rest', async ({ page }) => {
+            const way = {
+                tasks: [{ id: 'T0045', what: LONG_TASK, done: true }, { id: 'T0046', what: 'Sčítání lidu Lhotka 1880', done: false, begun: true }, { id: 'T0047', what: 'Úmrtí osoby Marie Ukázková', done: false }],
+                results: [], accepted: [],
+            };
+            const { at } = await scene(page, lang, { fake: h => { h.way = way; h.status = wayAtRecipient(way, { name: LONG }); } });
+            await overview(page);
+            const begun = page.locator('#ov-sec-task-from li').nth(1).locator('.handover-task-state');
+            await expect(begun).toHaveText({ cs: 'rozdělaný', en: 'begun', de: 'angefangen', pl: 'rozpoczęte' }[lang]);
+            await expect(() => page.locator('#ov-sec-task-from').scrollIntoViewIfNeeded({ timeout: 1_000 })).toPass();
+            await at('#research-overview', 'a2-vic-co-dal');
+            await page.locator('#ov-sec-task-from [data-action="handover-return"]').click();
+            await page.locator('#handover-return-T0046').check();
+            await page.locator('#handover-return-T0046-left').fill('Chybí listy 5–9.');
+            await ready(page, '#handover-return-do');
+            await at('#handover-return-modal', 'a2-vic-vratit');
+            await page.locator('#handover-return-do').click();
+            await expect(page.locator('#handover-return-letter')).toBeVisible({ timeout: 15_000 });
+            await expect(page.locator('#handover-return-letter')).toHaveValue(/Sčítání lidu Lhotka 1880/);
+            await at('#handover-return-modal', 'a2-vic-vraceno');
         });
 
         test('a task file opened: what is in it, the new research, a file of something else', async ({ page }) => {

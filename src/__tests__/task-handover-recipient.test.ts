@@ -168,6 +168,18 @@ describe('several tasks of one file (U9)', () => {
         expect(recipientNextMany(plain, recipientTasks(plain)).next).toBe('return');
     });
 
+    it('begun and left unfinished, nobody at it now: it can go back, and says so', () => {
+        const r = raw([{ ...A, state: 'working' }, { ...B, state: 'open' }], { working: false })!;
+        const tasks = recipientTasks(r);
+        expect(tasks.map(t => [t.state, t.can])).toEqual([['begun', true], ['open', true]]);
+        expect(recipientTaskWord(tasks[0]!, 'cs', day)).toBe('rozdělaný');
+        expect(recipientNextMany(r, tasks)).toEqual({ next: 'run', done: 0, rest: 2 });
+        expect(recipientNextMany({ ...r, archives: 0 }, tasks).next).toBe('return');
+        // The agent at it: only once it is done.
+        const busy = raw([{ ...A, state: 'working' }, { ...B, state: 'open' }], { working: true })!;
+        expect(recipientTasks(busy).map(t => t.can)).toEqual([false, true]);
+    });
+
     it('one returned unfinished goes again, one returned done does not', () => {
         const r = raw([{ ...A, state: 'returned', returnedIn: { n: 1, at: '2026-12-26T18:04:00Z' } }, { ...B, state: 'returned', returnedIn: { n: 1, at: '2026-12-26T18:04:00Z', finished: false } }]);
         const tasks = recipientTasks(r);
