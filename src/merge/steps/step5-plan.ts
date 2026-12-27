@@ -1,7 +1,9 @@
 /**
- * Step 5 – What will happen (spec 134 §8, frames 5, 13d, 13e, 14d).
+ * Step 5 – The summary (spec 204 §8; spec 134 §8, frames 5, 13d, 13e, 14d).
  *
- * The left column lists the whole plan group by group (New, Joined, Detail
+ * What the write does in a few sentences (summary.ts), each opening on its
+ * people and leading to the step that changes it. Behind "Detailed list…"
+ * the whole plan: the left column lists the whole plan group by group (New, Joined, Detail
  * changes, Couples and links, Sources, Places, Photos and files, Not added,
  * Not taken over); only what is ticked happens: unticking a new person
  * leaves it out ("unticked (step 5)"; one others link to the tree through
@@ -39,8 +41,10 @@ import { hasPairs } from '../wizard-steps.js';
 import { isCopyOfTarget } from './step2-who.js';
 import { fold, relationText, triState, yearsText } from './step3-model.js';
 import { tickPeople, untickPeople } from './step3-whom.js';
-import { sourceText } from './step4-rules.js';
-import { summaryLines, unknownParentFamilies, unknownParentsText, type SummaryLine } from '../summary.js';
+import { relationRowsOf, sourceText } from './step4-rules.js';
+import { sumListHtml, sumRows } from './summary-view.js';
+import { sourceFrom } from '../wizard-text.js';
+import { summaryLines, unknownParentFamilies, unknownParentsText } from '../summary.js';
 import { VirtualList } from '../virtual-list.js';
 
 /** The groups of the list, in their order. */
@@ -438,6 +442,10 @@ interface View {
     readOnly: boolean;
     /** The groups when they do not come from the plan (a merge's record, §9 9b). */
     groupsOf: (() => PlanListGroup[]) | null;
+    /** The sentences of the summary opened on their people. */
+    sumOpen: Set<string>;
+    /** The detailed list is shown instead of the sentences. */
+    detail: boolean;
 }
 
 const views = new WeakMap<MergeState, View>();
@@ -460,7 +468,7 @@ function viewOf(ctx: StepContext, readOnly = false): View {
 }
 
 function newView(ctx: StepContext | null, readOnly: boolean): View {
-    return { ctx, root: null, toggled: new Set(), all: new Set(), keptShown: false, query: '', focus: null, previewDrawn: '', relations: new Map(), conns: null, groups: [], list: null, readOnly, groupsOf: null };
+    return { ctx, root: null, toggled: new Set(), all: new Set(), keptShown: false, query: '', focus: null, previewDrawn: '', relations: new Map(), conns: null, groups: [], list: null, readOnly, groupsOf: null, sumOpen: new Set(), detail: false };
 }
 
 /** Where a new person links ("son of …"), worked out once per drawing. */
@@ -510,6 +518,61 @@ export function renderStep5(host: HTMLElement, ctx: StepContext): void {
     view.conns = null;
     update(view);
     showWriteStatus(ctx.step5?.status ?? null, ctx);
+}
+
+/** The detailed list is shown: the task line says so (`TaskContext.detail`). */
+export function detailShown(state: MergeState): boolean {
+    return views.get(state)?.detail ?? false;
+}
+
+/** From the sentences to the detailed list (`group` opened) and back; the focus goes along. */
+function showDetail(view: View, on: boolean, group?: PlanGroupKey): void {
+    view.detail = on;
+    if (group && !isOpen(view, group)) {
+        if (view.toggled.has(group)) view.toggled.delete(group); else view.toggled.add(group);
+    }
+    update(view);
+    // The task line says which of the two is shown.
+    view.ctx?.ask?.(null);
+    view.root?.querySelector<HTMLElement>(on ? '.merge-sum-back' : '.merge-sum-detail')?.focus({ preventScroll: true });
+}
+
+/** The sentences of the view's plan, drawn into `host`. */
+function drawSentences(host: HTMLElement, view: View, past: boolean): void {
+    const ctx = view.ctx!;
+    const plan = ctx.plan!;
+    const W = strings.mergeWizard;
+    const lines = summaryLines(plan, ctx.state, past ? 'past' : 'future');
+    const pair = [...unknownParentFamilies(plan, ctx.state).values()].every(f => f.length === 2);
+    // The list is worked out only for an opened sentence.
+    let groups: PlanListGroup[] | null = null;
+    host.innerHTML = sumListHtml(lines, {
+        open: view.sumOpen, past,
+        rows: l => sumRows(l, groups ??= planList(plan, ctx.state, ctx.choices.offLinks, id => relationOf(view, id)), relationRowsOf(ctx, l.relations)),
+        ...(past ? {} : { unknown: { note: W.sumPlaceholderNote(sourceFrom(ctx.choices.source)), keep: W.relKeepUnknown(pair) } }),
+    });
+}
+
+/** A press on a sentence: opened on its people, or closed. True when it was one. */
+function toggleSentence(host: HTMLElement, view: View, el: HTMLElement, past: boolean): boolean {
+    const id = el.dataset.sum;
+    if (!id) return false;
+    if (view.sumOpen.has(id)) view.sumOpen.delete(id); else view.sumOpen.add(id);
+    drawSentences(host, view, past);
+    host.querySelector<HTMLElement>(`[data-sum="${id}"]`)?.focus({ preventScroll: true });
+    return true;
+}
+
+/** What was written, in the summary's sentences (step 6, §9); "and n more" opens the detailed list through `detail`. */
+export function renderSentencesWritten(host: HTMLElement, ctx: StepContext, detail: () => void): void {
+    const view = viewOf(ctx, true);
+    if (!ctx.plan) return;
+    drawSentences(host, view, true);
+    host.onclick = e => {
+        const el = (e.target as HTMLElement).closest<HTMLElement>('button');
+        if (!el || toggleSentence(host, view, el, true)) return;
+        if (el.dataset.sumDetail !== undefined) detail();
+    };
 }
 
 /**
@@ -603,11 +666,15 @@ function statusHtml(st: WriteStatus, ctx: StepContext): string {
     }
 }
 
-/** Close the preview sheet of step 5 (Esc); true when it was open. */
+/** Close the preview sheet of step 5, then its detailed list (Esc); true when one was open. */
 export function closeStep5Overlay(): boolean {
     const root = current?.root;
     if (root?.isConnected && root.classList.contains('is-sheet')) {
         setSheet(root, false);
+        return true;
+    }
+    if (root?.isConnected && current?.detail) {
+        showDetail(current, false);
         return true;
     }
     return false;
@@ -621,10 +688,20 @@ function setSheet(root: HTMLElement, on: boolean): void {
 function build(host: HTMLElement, view: View): void {
     const W = strings.mergeWizard;
     view.previewDrawn = '';
-    host.innerHTML = `<div class="merge-s5">
+    view.detail = false;
+    host.innerHTML = `<div class="merge-s5 is-sum">
+  <div class="merge-s5-status" role="status" aria-live="polite" hidden></div>
+  <div class="merge-sum-view">
+    <div class="merge-sum-list"></div>
+    <p class="merge-step-note merge-sum-backup">${escapeHtml(W.backupShort)}</p>
+    <div class="merge-sum-links">
+      <button type="button" class="link-button merge-sum-pairs" data-open-step="2">${escapeHtml(stepName(2))}</button>
+      <button type="button" class="link-button merge-sum-detail">${escapeHtml(W.sumDetail)}</button>
+    </div>
+  </div>
   <div class="merge-s5-main">
-    <div class="merge-s5-status" role="status" aria-live="polite" hidden></div>
     <div class="merge-s5-head">
+      <button type="button" class="link-button merge-sum-back">${escapeHtml(W.sumBack)}</button>
       <span class="merge-s5-sub">${escapeHtml(W.planOnlyTicked)}</span>
       <input type="search" class="merge-s5-search" placeholder="${escapeHtml(W.planSearch)}" aria-label="${escapeHtml(W.planSearch)}" autocomplete="off" spellcheck="false">
     </div>
@@ -697,8 +774,28 @@ function moreHtml(text: string, button: string): string {
 }
 
 function update(view: View): void {
+    if (!view.readOnly && view.root) {
+        view.root.classList.toggle('is-sum', !view.detail);
+        if (!view.detail) {
+            updateSentences(view);
+            return;
+        }
+    }
     if (!updateList(view) || view.readOnly) return;
     updateSide(view);
+}
+
+/** The sentences, the line about the backup and the ways from here. */
+function updateSentences(view: View): void {
+    const { ctx } = view;
+    const root = view.root!;
+    if (!ctx?.plan) return;
+    drawSentences(root.querySelector<HTMLElement>('.merge-sum-list')!, view, false);
+    const plan = ctx.plan;
+    // Written into the tree itself; a new tree changes nothing that a backup would keep.
+    root.querySelector<HTMLElement>('.merge-sum-backup')!.hidden = plan.mode !== 'add' || (ctx.choices.into ?? 'tree') !== 'tree' || isCopyOfTarget(ctx);
+    // Nobody of the import was recognised, so step 2 is not on the way: a pair can still be made by hand there.
+    root.querySelector<HTMLElement>('.merge-sum-pairs')!.hidden = plan.mode === 'new' || hasPairs(plan);
 }
 
 /** The groups and their lines (false: no plan yet). */
@@ -776,8 +873,7 @@ function updateSide(view: View): void {
     // A new tree has nothing to compare: no rules to choose.
     root.querySelector<HTMLElement>('[data-open-step="4"]')!.hidden = plan.mode === 'new';
     const mode = root.querySelector<HTMLElement>('.merge-s5-mode')!;
-    mode.textContent = isCopyOfTarget(ctx) && ctx.counts ? W.sameAsTarget(ctx.counts.total, ctx.choices.targetName)
-        : adding ? (into === 'new' ? `${W.writeNewDesc(plan.target.name)} ${W.newTreeNamed(newTreeName(plan))}` : '')
+    mode.textContent = adding ? (into === 'new' ? `${W.writeNewDesc(plan.target.name)} ${W.newTreeNamed(newTreeName(plan))}` : '')
         : plan.mode === 'new' ? W.modeNewDesc(newTreeName(plan), ctx.counts?.added ?? 0)
         : W.modeCompareDesc;
     mode.hidden = !mode.textContent;
@@ -890,8 +986,16 @@ function wire(root: HTMLElement, view: View): void {
             } else {
                 view.ctx?.step5?.act(act as WriteAction);
             }
-        } else if (el.dataset.openStep) {
-            view.ctx?.step5?.open(Number(el.dataset.openStep) as 2 | 3 | 4);
+        } else if (toggleSentence(root.querySelector<HTMLElement>('.merge-sum-list')!, view, el, false)) {
+            // Opened or closed.
+        } else if (el.dataset.sumDetail !== undefined) {
+            showDetail(view, true, (el.dataset.sumDetail || undefined) as PlanGroupKey | undefined);
+        } else if (el.matches('.merge-sum-detail')) {
+            showDetail(view, true);
+        } else if (el.matches('.merge-sum-back')) {
+            showDetail(view, false);
+        } else if (el.dataset.openStep || el.dataset.sumStep) {
+            view.ctx?.step5?.open(Number(el.dataset.openStep || el.dataset.sumStep) as 1 | 2 | 3 | 4);
         } else if (el.matches('.merge-s5-save')) {
             view.ctx?.step5?.savePlan();
         } else if (el.matches('.merge-s5-preview-open')) {

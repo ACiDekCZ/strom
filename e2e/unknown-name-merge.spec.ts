@@ -73,7 +73,7 @@ test('a wife of unknown given name pairs through her matched husband, for review
 
     // Everyone joined, nothing new in scope a): a sentence over the list says so, the primary only closes.
     const treesBefore = await page.evaluate(() => window.Strom.TreeManager.getTrees().length);
-    await expect(wizard.locator('.merge-s2-copy-note')).toHaveText(/^All 3 people are already in the tree .+ and bring nothing new\.$/);
+    await expect(wizard.locator('#merge-task')).toContainText(/All 3 people are already in the tree .+\./);
     await expect(wizard.locator('#merge-next')).toHaveText('Close');
     await wizard.locator('#merge-next').click();
     await expect(wizard).toBeHidden();

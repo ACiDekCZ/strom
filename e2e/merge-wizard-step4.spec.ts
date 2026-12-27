@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { openApp, createFirstPerson, mergeCompare, mergeCurrentStep, mergeJoinPending, mergeOpenRules, mergePickValue, mergeSetScope, mergeToStep4, mergeWriteAndSwitch, reloadApp, expectMergeCount, mergeToStep5 } from './helpers.js';
+import { openApp, createFirstPerson, mergeCompare, mergeCurrentStep, mergeJoinPending, mergeOpenRules, mergePickValue, mergeSetScope, mergeToStep4, mergeWriteAndSwitch, reloadApp, expectMergeCount, mergeToStep5, mergeOpenFromSummary } from './helpers.js';
 import { unnamedControls } from './a11y.js';
 
 /**
@@ -349,7 +349,7 @@ test('scope a) without conflicts of relations skips step 4 and says why; the dif
     // Step 4 is not on the way; the summary opens it.
     await mergeToStep5(wizard);
     await expect(wizard.locator('#merge-step-list .merge-step[data-step="4"]')).toHaveCount(0);
-    await wizard.locator('.merge-s5-side-steps [data-open-step="4"]').click();
+    await mergeOpenFromSummary(wizard, 4);
     await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '4');
     const body = wizard.locator('.merge-s4.is-skipped');
     await expect(body.locator('.merge-s4-skip-t')).toHaveText('Nothing to decide here');

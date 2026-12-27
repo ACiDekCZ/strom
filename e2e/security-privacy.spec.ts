@@ -232,7 +232,7 @@ test('XSS: the tree-merge compare preview of a foreign file renders names as tex
     const wizard = await mergeTreeInto(page, aId!, bId!);
     await mergeCompare(wizard);
     // The same file twice is a copy of the tree (13b): the pairs stand behind Show the comparison.
-    await expect(wizard.locator('.merge-s2-copy')).toBeVisible();
+    await expect(wizard.locator('.merge-s2-show-copy')).toBeVisible();
     await mergeShowCopy(wizard);
     await expect(wizard.locator('#merge-match-list .merge-item').first()).toBeVisible();
     await mergePair(wizard, `Ada${IMG}`);

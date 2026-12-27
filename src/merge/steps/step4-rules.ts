@@ -426,6 +426,20 @@ function relNames(state: MergeState, c: RelConflict): string {
     return c.kind === 'loop' ? `${tree(c.mine[0])} ↔ ${tree(c.person)}` : tree(c.person);
 }
 
+/** The decided conflicts of relations `keys` for the summary: whose they are and what applies. */
+export function relationRowsOf(ctx: StepContext, keys: readonly string[]): Array<{ name: string; years: string; text: string; living: boolean }> {
+    if (!keys.length || !ctx.plan) return [];
+    const want = new Set(keys);
+    const W = strings.mergeWizard;
+    return planRelations(ctx.plan, ctx.state).filter(r => want.has(r.c.key)).map(({ c, choice }) => ({
+        name: relNames(ctx.state, c), years: '', living: false,
+        text: c.kind === 'loop' ? relSide(ctx, c, 'mine')
+            : choice === 'both' ? W.relBoth(c.kind === 'partner')
+            : choice === 'mine' ? W.relOption(relSide(ctx, c, 'mine'), W.colTree(ctx.choices.targetName))
+            : W.relOption(relSide(ctx, c, 'theirs'), sourceName(ctx.choices.source)),
+    }));
+}
+
 /** The question of a row: "Who are the parents of …?". */
 function relQuestion(ask: RelAsk, names: string, n: number): string {
     const W = strings.mergeWizard;

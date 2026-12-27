@@ -6,10 +6,10 @@
  */
 
 import type { MergeWizardState } from './types.js';
-import type { MergePlan } from './plan.js';
+import { changesValue, type MergePlan } from './plan.js';
 import { nextStep, type WizardStep } from './wizard-steps.js';
 import { strings } from '../strings.js';
-import { isTreeSource, sourceFrom } from './wizard-text.js';
+import { isTreeSource, sourceBy, sourceFrom } from './wizard-text.js';
 
 /** wait: something here is to be decided; none: nothing is; done: the step's work is over. For the reader and the focus, not for a color. */
 export type TaskKind = 'wait' | 'none' | 'done';
@@ -45,6 +45,8 @@ export interface TaskContext {
     copy?: boolean;
     /** Step 2 shows everyone in one list, not a pair. */
     overview?: boolean;
+    /** The summary shows its detailed list, not the sentences. */
+    detail?: boolean;
 }
 
 function pendingOf(plan: MergePlan | null): { pairs: number; groups: number } {
@@ -75,7 +77,6 @@ function firstStep(ws: MergeWizardState, ctx: TaskContext): TaskLine {
 function pairsStep(ws: MergeWizardState, plan: MergePlan | null, ctx: TaskContext): TaskLine {
     const W = strings.mergeWizard;
     const pairs = ctx.pairs ?? { of: 0, auto: 0, decided: 0 };
-    if (ctx.copy) return { task: W.steps[1], state: pairs.auto ? W.statePairsAutoOnly(pairs.auto) : W.stateEmpty, kind: 'done' };
     const waiting = pendingOf(plan).pairs;
     if (ctx.overview) {
         return { task: W.taskOverview(ws.choices.source.persons, sourceFrom(ws.choices.source)), state: W.stateOverview, kind: waiting > 0 ? 'wait' : 'done' };
@@ -90,6 +91,27 @@ function pairsStep(ws: MergeWizardState, plan: MergePlan | null, ctx: TaskContex
     return { task: W.taskPairsQ, state: next && next < 5 ? W.statePairsDoneStep(W.steps[next - 1]) : W.statePairsDone, kind: 'done' };
 }
 
+/**
+ * Whose choices hold on What applies (§7): the tree's by default, else each
+ * side with its number; so a choice for all is told at once. Unknown
+ * parents are no choice between the two.
+ */
+function rulesState(c: MergeWizardState['choices'], plan: MergePlan | null): string {
+    const W = strings.mergeWizard;
+    const n = { mine: 0, import: 0, both: 0 };
+    for (const i of plan?.items ?? []) {
+        if (i.kind === 'relation' && i.rel !== 'unknown-parents' && i.rel !== 'loop') n[i.choice]++;
+        else if (i.kind === 'field-both') n.both++;
+        else if (i.kind === 'field' && i.before !== '' && i.field !== 'notes' && !i.walk) n[i.on && changesValue(i) ? 'import' : 'mine']++;
+    }
+    if (!n.import && !n.both) return (c.rules?.all ?? 'mine') === 'mine' ? W.stateRulesDefault(c.targetName) : W.stateRulesOther;
+    return W.stateRulesNow([
+        ...(n.mine ? [`${W.relByTree(c.targetName)} (${n.mine.toLocaleString()})`] : []),
+        ...(n.import ? [`${sourceBy(c.source)} (${n.import.toLocaleString()})`] : []),
+        ...(n.both ? [`${W.both.toLocaleLowerCase()} (${n.both.toLocaleString()})`] : []),
+    ].join(', '));
+}
+
 /** The task line of the step the guide stands on: what it asks, and where it is with it (§2). */
 export function taskLine(ws: MergeWizardState, plan: MergePlan | null, ctx: TaskContext): TaskLine {
     const W = strings.mergeWizard;
@@ -102,6 +124,8 @@ export function taskLine(ws: MergeWizardState, plan: MergePlan | null, ctx: Task
         return { task: newTree ? W.doneTitleNew(target) : W.doneTitle(target), state: newTree ? W.doneStateNew : W.doneState, kind: 'done' };
     }
     if (ctx.writing) return { task: W.writingTask(target), state: W.writingSafe, kind: 'none' };
+    // Everyone is in the tree already (13b): said on every step, the button only closes.
+    if (ctx.copy && ws.step >= 2) return { task: W.taskCopy(c.source.persons, c.targetName), state: W.stateCopy, kind: 'done' };
     const left = pendingOf(plan);
     // A pair waits while another step is open (a merge saved before the way): said where it is, whatever the step.
     const pairsWait = ws.step > 2 && left.pairs > 0 ? W.statePairsLeft(left.pairs, ctx.pairs?.of ?? left.pairs) : null;
@@ -116,8 +140,7 @@ export function taskLine(ws: MergeWizardState, plan: MergePlan | null, ctx: Task
             return { task, state: wait ?? W.stateWhom, kind: wait ? 'wait' : 'none' };
         }
         case 4: {
-            const mine = (c.rules?.all ?? 'mine') === 'mine';
-            return { task: W.taskRules, state: wait ?? (mine ? W.stateRulesDefault(c.targetName) : W.stateRulesOther), kind: wait ? 'wait' : 'none' };
+            return { task: W.taskRules, state: wait ?? rulesState(c, plan), kind: wait ? 'wait' : 'none' };
         }
         default: {
             const compare = c.mode === 'compare';
@@ -126,7 +149,7 @@ export function taskLine(ws: MergeWizardState, plan: MergePlan | null, ctx: Task
             // Nobody of the import is in the tree: step 2 was not on the way, so it is said here.
             const all = !!ctx.whom && ctx.whom.n === c.source.persons;
             if (!newTree && all && ctx.pairs?.of === 0) return { task, state: W.stateNoPairs(sourceFrom(c.source), c.targetName, c.source.persons), kind: 'none' };
-            return { task, state: compare ? W.stateCompare : W.stateSummary, kind: 'none' };
+            return { task, state: compare ? W.stateCompare : ctx.detail ? W.stateDetail : W.stateSummary, kind: 'none' };
         }
     }
 }

@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { openApp, mergeCompare, mergeCurrentStep, mergeDecButton, mergeOpenList, mergeRow, mergeSetScope, mergeToStep5, mergeWrite, expectMergeCount, reloadApp } from './helpers.js';
+import { openApp, mergeCompare, mergeCurrentStep, mergeDecButton, mergeOpenList, mergeRow, mergeSetScope, mergeToStep5, mergeWrite, expectMergeCount, reloadApp, mergeDetail } from './helpers.js';
 import type { StromData } from '../src/types';
 
 /**
@@ -71,6 +71,8 @@ for (const scope of ['a', 'b', 'c', 'd'] as const) {
 
         // The summary counts the person as changed, then the write and the undo.
         await mergeToStep5(wizard);
+        await expect(wizard.locator('.merge-sum-item[data-sum-key="changes"]')).toContainText('1 person');
+        await mergeDetail(wizard);
         await expect(wizard.locator('#merge-step-body')).toContainText('2 people, 1 detail changes');
         await mergeWrite(wizard, 'tree');
         await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '6');

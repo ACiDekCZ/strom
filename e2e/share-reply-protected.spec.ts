@@ -1,6 +1,6 @@
 import { test, expect, Page, Browser, TestInfo, Locator } from '@playwright/test';
 import { readFileSync } from 'fs';
-import { openApp, seedTree, waitForPersist, choosePrivacyIn, chooseSendBack, mergeCompare, mergeSetScope, mergeWrite, mergeDone, mergeToStep5, expectMergeCount } from './helpers.js';
+import { openApp, seedTree, waitForPersist, choosePrivacyIn, chooseSendBack, mergeCompare, mergeSetScope, mergeWrite, mergeDone, mergeToStep5, expectMergeCount, mergeDetail } from './helpers.js';
 
 /**
  * "Send to family" there and back with the living protected (Initials, the
@@ -249,6 +249,7 @@ test('C9: the change packet reviewed in detail and written leaves the protected 
 /** Step 5: Not taken over holds Radim with the details the relative changed. */
 async function expectHeldBackInStep5(wizard: Locator) {
     await mergeToStep5(wizard);
+    await mergeDetail(wizard);
     const head = wizard.locator('.merge-s5-gh[data-group="notTaken"]');
     await expect(head.locator('.merge-s5-gsum')).toHaveText('protected living people 1');
     await wizard.locator('[data-toggle="notTaken"]').click();
@@ -391,6 +392,7 @@ test('179: the whole file under Initials carries the added grandson whole, no ho
     expect(html).not.toContain('U Vršků');
     const wizard = await mergeHouseReply(page, whole);
     await mergeToStep5(wizard);
+    await mergeDetail(wizard);
     // Step 5 lists it under Not taken over, by the tree's name for it (paired by its id).
     await expect(wizard.locator('.merge-s5-gh[data-group="notTaken"] .merge-s5-gsum')).toHaveText('protected houses 1');
     await wizard.locator('[data-toggle="notTaken"]').click();
@@ -408,6 +410,7 @@ test('179: the whole file in full names the protected house in step 5, the write
     const { wholeFull } = await relativeAddsAndRenames(browser, shared, testInfo);
     const wizard = await mergeHouseReply(page, wholeFull);
     await mergeToStep5(wizard);
+    await mergeDetail(wizard);
     await expect(wizard.locator('.merge-s5-gh[data-group="notTaken"] .merge-s5-gsum')).toHaveText('protected houses 1');
     await wizard.locator('[data-toggle="notTaken"]').click();
     const row = wizard.locator(`.merge-s5-row[data-key="hh:${HOUSE}"]`);

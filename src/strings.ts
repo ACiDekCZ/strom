@@ -8094,7 +8094,9 @@ const stringsEN = {
         nothingYet: 'Nothing has been written yet.',
         writtenAt: (t: string) => `Written ${t} · the totals match`,
         pendingLeft: (n: number) => `${numEn(n)} ${plural('en', n, 'pair', 'pairs')} left to decide`,
+        pendingGroupsLeft: (g: number) => `${numEn(g)} ${plural('en', g, 'group', 'groups')} with no link to the tree left to decide`,
         closeMsg: (d: number, n: number) => `Nothing was written. ${numEn(d)} of ${numEn(n)} ${plural('en', n, 'pair', 'pairs')} ${d === 1 ? 'is' : 'are'} decided; this can be saved and finished later.`,
+        closeMsgPlain: 'Nothing was written. This can be saved and finished later.',
         stepsNav: 'Steps of the guide',
         stepOf: (i: number, n: number, name: string) => `Step ${i} of ${n} · ${name}`,
         /** The way as a reader says it; a side step opened from the summary ("Summary › Whom to add"). */
@@ -8130,6 +8132,7 @@ const stringsEN = {
         taskRules: 'What applies where the trees differ?',
         stateRulesDefault: (t: string) => `The tree ${t} is preselected; every choice can be changed.`,
         stateRulesOther: 'Every choice can be changed.',
+        stateRulesNow: (parts: string) => `What applies now: ${parts}. Every choice can be changed.`,
         taskSummary: 'What happens once written',
         stateSummary: 'Each sentence opens into a list.',
         /** The sentences of the summary (spec 204 §8): what the write does, and what it did. */
@@ -8408,9 +8411,6 @@ const stringsEN = {
         // Edge states (§13)
         emptySource: 'The file contains no people. Nothing is written.',
         showComparison: 'Show the comparison',
-        sameAsTarget: (n: number, t: string) => n === 1
-            ? `The only person is already in the tree ${t} and brings nothing new.`
-            : `All ${n} people are already in the tree ${t} and bring nothing new.`,
         repeat: (d: string, n: number, m: number) => `This file was already merged (${d}). Only ${nEn(n, 'person is', 'people are')} new; ${m} ${m === 1 ? 'is' : 'are'} joined with that earlier merge and will not be duplicated.`,
         /** A tree merged into this one before (134 N1): `t` its name. */
         repeatTree: (t: string, d: string, n: number, m: number) => `The tree ${t} was already merged into this one (${d}). Only ${nEn(n, 'person is', 'people are')} new; ${m} ${m === 1 ? 'is' : 'are'} joined with that earlier merge and will not be duplicated.`,
@@ -8504,7 +8504,6 @@ const stringsEN = {
         checkTree: 'Check the tree',
         undoMerge: 'Undo the merge…',
         listName: (src: string, d: string) => `From ${src} ${d}`,
-        inHistory: 'The merge is in the tree’s merge history; the list can be opened and the merge undone later too.',
         noNextCard: 'The tree check is here (Check the tree); the What next card does not show after this merge.',
         toastAdded: (n: number, t: string) => `${nEn(n, 'person', 'people')} added to the tree ${t}`,
         whatHappened: 'What happened',
@@ -8563,7 +8562,6 @@ const stringsEN = {
         undone: (a: number, k: number) => `Merge undone: ${nEn(a, 'person', 'people')} removed, ${numEn(k)} kept`,
         redo: 'Redo the merge',
         // §11 – a target with a research
-        resBlock: (t: string) => `Research ${t}`,
         resPending: (n: number, l: number) => `${nEn(n, 'new person', 'new people')} and ${nEn(l, 'link', 'links')} stay only in the app for now. They go to the research as “From a family tree (unverified)”.`,
         sendRes: 'Send to the research…',
         keepLocal: 'Keep in the app for now',
@@ -25575,7 +25573,9 @@ const stringsCZ: StringsType = {
         nothingYet: 'Zatím se nic nezapsalo.',
         writtenAt: (t: string) => `Zapsáno ${t} · součty sedí`,
         pendingLeft: (n: number) => `zbývá rozhodnout ${numCs(n)} ${plural('cs', n, 'dvojici', 'dvojice', 'dvojic')}`,
+        pendingGroupsLeft: (g: number) => `zbývá rozhodnout ${numCs(g)} ${plural('cs', g, 'skupinu', 'skupiny', 'skupin')} bez vazby na strom`,
         closeMsg: (d: number, n: number) => `Nic se nezapsalo. Rozhodnuto ${numCs(d)} ${outOfCs(n)} ${numCs(n)} ${n === 1 ? 'dvojice' : 'dvojic'}; jde to uložit a dokončit později.`,
+        closeMsgPlain: 'Nic se nezapsalo. Jde to uložit a dokončit později.',
         stepsNav: 'Kroky průvodce',
         stepOf: (i: number, n: number, name: string) => `Krok ${i} ${outOfCs(n)} ${n} · ${name}`,
         stepOfAria: (i: number, n: number, name: string) => `Krok ${i} ${outOfCs(n)} ${n}, ${name}`,
@@ -25609,6 +25609,7 @@ const stringsCZ: StringsType = {
         taskRules: 'Co platí, když se stromy liší?',
         stateRulesDefault: (t: string) => `Předvybraný je strom ${t}; každá volba jde změnit.`,
         stateRulesOther: 'Každá volba jde změnit.',
+        stateRulesNow: (parts: string) => `Teď platí: ${parts}. Každá volba jde změnit.`,
         taskSummary: 'Co se stane po zápisu',
         stateSummary: 'Každá věta jde rozbalit na seznam.',
         /** The sentences of the summary (spec 204 §8): what the write does, and what it did. */
@@ -25880,10 +25881,6 @@ const stringsCZ: StringsType = {
         // Edge states (§13)
         emptySource: 'Soubor neobsahuje žádné osoby. Nic se nezapíše.',
         showComparison: 'Ukázat porovnání',
-        sameAsTarget: (n: number, t: string) => n === 1
-            ? `Jediná osoba už ve stromu ${t} je a nic nového nepřinese.`
-            : n >= 2 && n <= 4 ? `Všechny ${n} osoby už ve stromu ${t} jsou a nic nového nepřinesou.`
-            : `Všech ${n} osob už ve stromu ${t} je a nic nového nepřinesou.`,
         repeat: (d: string, n: number, m: number) => `Tento soubor už byl sloučen (${d}). ${n === 1 ? 'Nová je jen 1 osoba' : n >= 2 && n <= 4 ? `Nové jsou jen ${n} osoby` : `Nových je jen ${n} osob`}; ${m} ${m === 1 ? 'je spojena' : m >= 2 && m <= 4 ? 'jsou spojeny' : 'je spojeno'} s tím dřívějším sloučením a nezdvojí se.`,
         repeatTree: (t: string, d: string, n: number, m: number) => `Ze stromu ${t} už se sem slučovalo (${d}). ${n === 1 ? 'Nová je jen 1 osoba' : n >= 2 && n <= 4 ? `Nové jsou jen ${n} osoby` : `Nových je jen ${n} osob`}; ${m} ${m === 1 ? 'je spojena' : m >= 2 && m <= 4 ? 'jsou spojeny' : 'je spojeno'} s tím dřívějším sloučením a nezdvojí se.`,
         encLocked: (t: string) => `Strom ${t} je šifrovaný a zamčený.`,
@@ -25973,7 +25970,6 @@ const stringsCZ: StringsType = {
         checkTree: 'Zkontrolovat strom',
         undoMerge: 'Vrátit sloučení…',
         listName: (src: string, d: string) => `Z ${src} ${d}`,
-        inHistory: 'Sloučení je v Historii sloučení stromu; výčet jde otevřít a sloučení odvolat i později.',
         noNextCard: 'Kontrola stromu je tady (Zkontrolovat strom), karta Co teď se po tomto sloučení už neukáže.',
         toastAdded: (n: number, t: string) => `${plural('cs', n, 'Přidána', 'Přidány', 'Přidáno')} ${nCs(n, 'osoba', 'osoby', 'osob')} do stromu ${t}`,
         whatHappened: 'Co se stalo',
@@ -26032,7 +26028,6 @@ const stringsCZ: StringsType = {
         undone: (a: number, k: number) => `Sloučení odvoláno: ${plural('cs', a, 'odebrána', 'odebrány', 'odebráno')} ${nCs(a, 'osoba', 'osoby', 'osob')}, ${numCs(k)} ${plural('cs', k, 'ponechána', 'ponechány', 'ponecháno')}`,
         redo: 'Vrátit odvolání',
         // §11 – cíl s výzkumem
-        resBlock: (t: string) => `Výzkum ${t}`,
         // A count of zero is left out; the verb agrees with what is left: one subject 1 → singular,
         // 2–4 → plural, 0 and 5+ (genitive) → singular neuter; two subjects → plural.
         resPending: (n: number, l: number) => {
@@ -42675,7 +42670,9 @@ const stringsDE: StringsType = {
         nothingYet: 'Noch ist nichts geschrieben.',
         writtenAt: (t: string) => `Geschrieben ${t} · die Summen stimmen`,
         pendingLeft: (n: number) => `noch ${numDe(n)} ${plural('de', n, 'Paar', 'Paare')} zu entscheiden`,
+        pendingGroupsLeft: (g: number) => `noch ${numDe(g)} ${plural('de', g, 'Gruppe', 'Gruppen')} ohne Verbindung zum Stammbaum zu entscheiden`,
         closeMsg: (d: number, n: number) => `Nichts wurde geschrieben. ${numDe(d)} von ${numDe(n)} ${plural('de', n, 'Paar', 'Paaren')} ${d === 1 ? 'ist' : 'sind'} entschieden; das lässt sich speichern und später abschließen.`,
+        closeMsgPlain: 'Nichts wurde geschrieben. Das lässt sich speichern und später abschließen.',
         stepsNav: 'Schritte des Assistenten',
         stepOf: (i: number, n: number, name: string) => `Schritt ${i} von ${n} · ${name}`,
         stepOfAria: (i: number, n: number, name: string) => `Schritt ${i} von ${n}, ${name}`,
@@ -42709,6 +42706,7 @@ const stringsDE: StringsType = {
         taskRules: 'Was gilt, wo sich die Stammbäume unterscheiden?',
         stateRulesDefault: (t: string) => `Vorausgewählt ist der Stammbaum ${t}; jede Wahl lässt sich ändern.`,
         stateRulesOther: 'Jede Wahl lässt sich ändern.',
+        stateRulesNow: (parts: string) => `Jetzt gilt: ${parts}. Jede Wahl lässt sich ändern.`,
         taskSummary: 'Was beim Schreiben geschieht',
         stateSummary: 'Jeder Satz lässt sich zu einer Liste aufklappen.',
         /** The sentences of the summary (spec 204 §8): what the write does, and what it did. */
@@ -42978,9 +42976,6 @@ const stringsDE: StringsType = {
         // Edge states (§13)
         emptySource: 'Die Datei enthält keine Personen. Nichts wird geschrieben.',
         showComparison: 'Vergleich zeigen',
-        sameAsTarget: (n: number, t: string) => n === 1
-            ? `Die einzige Person ist schon im Stammbaum ${t} und bringt nichts Neues.`
-            : `Alle ${n} Personen sind schon im Stammbaum ${t} und bringen nichts Neues.`,
         repeat: (d: string, n: number, m: number) => `Diese Datei wurde schon zusammengeführt (${d}). Nur ${nDe(n, 'Person ist', 'Personen sind')} neu; ${m === 1 ? '1 ist' : `${m} sind`} mit dieser früheren Zusammenführung verbunden und ${m === 1 ? 'wird' : 'werden'} nicht verdoppelt.`,
         repeatTree: (t: string, d: string, n: number, m: number) => `Der Stammbaum ${t} wurde schon hierher zusammengeführt (${d}). Nur ${nDe(n, 'Person ist', 'Personen sind')} neu; ${m === 1 ? '1 ist' : `${m} sind`} mit dieser früheren Zusammenführung verbunden und ${m === 1 ? 'wird' : 'werden'} nicht verdoppelt.`,
         encLocked: (t: string) => `Der Stammbaum ${t} ist verschlüsselt und gesperrt.`,
@@ -43070,7 +43065,6 @@ const stringsDE: StringsType = {
         checkTree: 'Stammbaum prüfen',
         undoMerge: 'Zusammenführung rückgängig machen…',
         listName: (src: string, d: string) => `Aus ${src} ${d}`,
-        inHistory: 'Die Zusammenführung steht im Verlauf der Zusammenführungen; die Liste lässt sich später öffnen und die Zusammenführung zurücknehmen.',
         noNextCard: 'Die Stammbaum-Prüfung ist hier (Stammbaum prüfen); die Karte Wie weiter erscheint nach dieser Zusammenführung nicht mehr.',
         toastAdded: (n: number, t: string) => `${nDe(n, 'Person', 'Personen')} zum Stammbaum ${t} hinzugefügt`,
         whatHappened: 'Was passiert ist',
@@ -43129,7 +43123,6 @@ const stringsDE: StringsType = {
         undone: (a: number, k: number) => `Zusammenführung zurückgenommen: ${nDe(a, 'Person', 'Personen')} entfernt, ${numDe(k)} behalten`,
         redo: 'Zusammenführung wiederholen',
         // §11 – ein Ziel mit Forschung
-        resBlock: (t: string) => `Forschung ${t}`,
         resPending: (n: number, l: number) => `${nDe(n, 'neue Person', 'neue Personen')} und ${nDe(l, 'Verbindung', 'Verbindungen')} bleiben vorerst nur in der App. In die Forschung gehen sie als „Aus Stammbaum (ungeprüft)“.`,
         sendRes: 'An die Forschung senden…',
         keepLocal: 'Vorerst nur in der App lassen',

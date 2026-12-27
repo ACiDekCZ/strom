@@ -16,7 +16,7 @@ import {
     ConflictResolution
 } from './types.js';
 import { detectPartnershipConflicts } from './executor.js';
-import { planCounts, wizardPlan } from './plan.js';
+import { wizardPlan } from './plan.js';
 import { StorageManager } from '../storage.js';
 
 // ==================== IDB KEYS ====================
@@ -69,11 +69,14 @@ export interface SavedMergeSession {
         resolved: number;
         conflicts: number;
         /**
-         * The guide's "to decide" (planCounts().pending of wizardPlan, the
-         * number of step 2), when the comparison ran (134 S-P2). Absent in
-         * sessions of older versions and before the comparison.
+         * The pairs left to decide (step 2 of the guide), when the comparison
+         * ran (134 S-P2). Absent in sessions of older versions and before the
+         * comparison; without `pendingGroups` it counted the people of
+         * undecided groups too and is worked out again.
          */
         pending?: number;
+        /** The groups with no link to the tree left to decide (step 3). */
+        pendingGroups?: number;
     };
     state: SerializableMergeState;
 }
@@ -152,14 +155,17 @@ function calculateStats(state: MergeState): SavedMergeSession['stats'] {
     }
 
     const pending = pendingOf(state);
-    return { total, reviewed, resolved, conflicts, ...(pending !== undefined ? { pending } : {}) };
+    return { total, reviewed, resolved, conflicts, ...pending };
 }
 
-/** The guide's "to decide" of a merge (step 2), or undefined before its comparison. */
-function pendingOf(state: MergeState): number | undefined {
+/** What is left to decide in a merge (pairs, groups with no link), or undefined before its comparison. */
+function pendingOf(state: MergeState): { pending: number; pendingGroups: number } | undefined {
     try {
         const plan = wizardPlan(state);
-        return plan ? planCounts(plan).pending : undefined;
+        return plan ? {
+            pending: plan.items.filter(i => i.kind === 'person-pending').length,
+            pendingGroups: (plan.groups ?? []).filter(g => g.decision === null).length,
+        } : undefined;
     } catch {
         return undefined;
     }
@@ -334,7 +340,7 @@ export async function listMergeSessionsInfo(): Promise<Array<Omit<SavedMergeSess
         targetTreeId: targetTreeId ?? stateTargetId(state) ?? undefined,
         sourceTreeName,
         // A session saved by an older version: its "to decide" from its guide's state.
-        stats: stats.pending === undefined && state?.wizard ? { ...stats, ...pendingStat(state) } : stats
+        stats: stats.pendingGroups === undefined && state?.wizard ? { ...stats, ...pendingStat(state) } : stats
     }));
 }
 
@@ -343,10 +349,9 @@ function stateTargetId(state: Pick<MergeState, 'target' | 'wizard'> | undefined)
     return state?.target?.treeId ?? state?.wizard?.choices?.targetTreeId ?? null;
 }
 
-function pendingStat(serialized: SerializableMergeState): { pending?: number } {
+function pendingStat(serialized: SerializableMergeState): { pending?: number; pendingGroups?: number } {
     try {
-        const pending = pendingOf(deserializeState(serialized));
-        return pending !== undefined ? { pending } : {};
+        return pendingOf(deserializeState(serialized)) ?? {};
     } catch {
         return {};
     }

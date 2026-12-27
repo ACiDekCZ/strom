@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { openApp, importJsonAsNewTree, mergeCompare, mergeCurrentStep, mergeDone, mergePendingAsNew, mergeToStep5, mergeWrite, reloadApp, expectMergeCount } from './helpers.js';
+import { openApp, importJsonAsNewTree, mergeCompare, mergeCurrentStep, mergeDone, mergePendingAsNew, mergeToStep5, mergeWrite, reloadApp, expectMergeCount, mergeDetail } from './helpers.js';
 
 /**
  * Step 5 of the import guide, What will happen (spec 134 §8): the whole plan
@@ -42,6 +42,7 @@ const group = (wizard: Locator, key: string): Locator => wizard.locator(`.merge-
 test('the list by groups: unticking a person and a couple takes them out of the plan, the counts and the button follow; Save the list… downloads it', async ({ page }) => {
     const wizard = await openGuide(page);
     await mergeToStep5(wizard);
+    await mergeDetail(wizard);
     await expect(wizard.locator('.merge-s5-sub')).toHaveText('only what is ticked');
     // Every group of the plan, Photos and files left out (no photos, 13d); New open, the rest closed.
     expect(await wizard.locator('.merge-s5-gh').evaluateAll(els => els.map(e => (e as HTMLElement).dataset.group)))
@@ -91,6 +92,7 @@ test('Write into Modřínovi: the open tree gets the new people at once, its res
     const wizard = await openGuide(page, true);
     const trees = await page.evaluate(() => window.Strom.TreeManager.getTrees().length);
     await mergeToStep5(wizard);
+    await mergeDetail(wizard);
     await expect(wizard.locator('.merge-s5-into [data-into="tree"]')).toHaveText('Write into Modřínovi');
     await expect(wizard.locator('.merge-s5-backup')).toContainText('Before merge');
     await expect(wizard.locator('.merge-s5-research')).toBeVisible();
@@ -122,6 +124,7 @@ test('Write into a tree whose name is one long word: the choice wraps the word i
         await expect(wizard).toBeVisible();
         await mergeCompare(wizard);
         await mergeToStep5(wizard);
+        await mergeDetail(wizard);
         const into = wizard.locator('.merge-s5-into [data-into="tree"]');
         await expect(into).toHaveText(`Write into ${name}`);
         const fit = await into.evaluate((b: HTMLElement) => ({ sw: b.scrollWidth, cw: b.clientWidth }));
@@ -201,6 +204,7 @@ const savedLeftOut = (page: Page): Promise<number> => page.evaluate(() => new Pr
 test('a reload in step 5 (13g) and Save for later there (13j): the merge comes back on step 5 with a person unticked, the tree unchanged', async ({ page }) => {
     const wizard = await openGuide(page);
     await mergeToStep5(wizard);
+    await mergeDetail(wizard);
     await row(wizard, 'Kasián').locator('input.merge-s5-cb').click();
     await expectMergeCount(wizard, 'skipped', 1);
     await expect.poll(() => savedLeftOut(page), { timeout: 10_000 }).toBe(1);
@@ -220,7 +224,7 @@ test('a reload in step 5 (13g) and Save for later there (13j): the merge comes b
     // Save for later on step 5: the toast says the step, Manage trees brings it back as it was.
     await wizard.locator('#merge-save-later').click();
     await expect(wizard).toBeHidden();
-    await expect(page.locator('.toast')).toHaveText('Saved for later · rodokmen-jilmovi.ged → Modřínovi · Summary · in Manage trees under Unfinished merges');
+    await expect(page.locator('.toast')).toHaveText('Saved for later. It can be continued in Manage trees, by the tree Modřínovi.');
     await page.evaluate(() => window.Strom.UI.showTreeManagerDialog());
     await page.locator('#tree-manager-modal .tree-manager-item-pending .pending-merge-resume').click();
     await expect(wizard).toBeVisible();
@@ -256,6 +260,7 @@ test('3 000 new people (13h): Show all draws at most 100 rows of the list, scrol
     // A pair left to decide (a new child like the tree's own one, so one by one: 134 N2) goes as new.
     await mergePendingAsNew(wizard);
     await mergeToStep5(wizard);
+    await mergeDetail(wizard);
     await expect(group(wizard, 'new').locator('.merge-s5-gcount')).toHaveText('3,000');
     const list = wizard.locator('.merge-s5-list');
     await list.locator('[data-all="new"]').click();

@@ -389,7 +389,7 @@ function update(view: View): void {
         tabGroups.querySelector('.cnt')!.textContent = groups.length.toLocaleString();
         const undecided = (plan?.groups ?? []).filter(g => g.decision === null).length;
         const und = root.querySelector<HTMLElement>('.merge-s3-undecided')!;
-        und.textContent = undecided ? W.groupsUndecided(undecided) : '';
+        und.textContent = undecided ? `· ${W.groupsUndecided(undecided)}` : '';
         und.hidden = !undecided;
         root.querySelector<HTMLElement>('#merge-s3-linked')!.hidden = view.tab !== 'linked';
         const gp = root.querySelector<HTMLElement>('#merge-s3-groups')!;

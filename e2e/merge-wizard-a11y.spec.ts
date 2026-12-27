@@ -205,15 +205,16 @@ test('an import that is a copy of its tree: after the comparison one sentence sa
     const wizard = await mergeTreeInto(page, ids['Modřínovi'], ids['Modřínovi kopie']);
     await mergeCompare(wizard);
 
-    const note = wizard.locator('.merge-s2-copy');
-    await expect(note).toContainText('All 3 people are already in the tree Modřínovi kopie and bring nothing new.');
+    const task = wizard.locator('#merge-task');
+    await expect(task).toContainText('All 3 people are already in the tree Modřínovi kopie.');
+    await expect(task).toContainText('The merge brings nothing; nothing will be written.');
     await expect(wizard.locator('#merge-match-list')).toHaveCount(0);
     await expect(wizard.locator('#merge-next')).toHaveText('Close');
     await expect(wizard.locator('#merge-next')).toBeEnabled();
 
-    await note.getByRole('button', { name: 'Show the comparison' }).click();
+    await wizard.getByRole('button', { name: 'Show the comparison' }).click();
     await expect(wizard.locator('#merge-match-list [role="option"]')).toHaveCount(3);
-    await expect(wizard.locator('.merge-s2-copy-note')).toHaveText('All 3 people are already in the tree Modřínovi kopie and bring nothing new.');
+    await expect(task).toContainText('All 3 people are already in the tree Modřínovi kopie.');
     await expect(wizard.locator('#merge-next')).toHaveText('Close');
 
     await wizard.locator('#merge-next').click();

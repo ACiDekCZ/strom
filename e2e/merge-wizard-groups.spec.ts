@@ -103,7 +103,7 @@ async function writeAndSwitch(page: Page, wizard: Locator): Promise<void> {
 test('an undecided group holds the guide: the primary leads to it and the task says how many are left until each is decided', async ({ page }) => {
     const wizard = await toGroups(page, groupsGed());
     await expect(wizard.locator('#merge-s3-tab-groups .cnt')).toHaveText('2');
-    await expect(wizard.locator('.merge-s3-undecided')).toHaveText('2 undecided');
+    await expect(wizard.locator('.merge-s3-undecided')).toHaveText('· 2 undecided');
     // The question stands in place of the primary button; from the linked people the button leads back to it.
     await expect(wizard.locator('#merge-next')).toBeHidden();
     await wizard.locator('#merge-s3-tab-linked').click();

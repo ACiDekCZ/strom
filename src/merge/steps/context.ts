@@ -50,25 +50,24 @@ export interface Step6Env {
     saveAsList(): void;
     checkTree(): void;
     undoMerge(): void;
-    /** A tree with a research and the merge not sent there yet (§11): the block "Research {t}". */
+    /** The tree's Merge history over the guide; the history's own record has no way to itself. */
+    history?(): void;
+    /** A tree with a research and the merge not sent there yet (§11): what stays in the app and Send…. */
     readonly research?: Step6Research;
     /** A copy without research (spec 139 K5.3): nothing is offered to send, the step says so. */
     readonly noResearch?: boolean;
 }
 
-/** Step 6's block of the research (§11, 11a/11d/11e): what stays in the app, Send… or Keep. */
+/** What step 6 says of the research (§11, 11a/11d/11e; spec 204 §9): what stays in the app until it is sent. */
 export interface Step6Research {
     /** People and links of the merges not sent yet. */
     readonly persons: number;
     readonly links: number;
-    /** Keep in the app for now was chosen: the block is folded to its state. */
-    readonly kept: boolean;
     /** An agent works on this direction now ("G0002"; '' when it does not say which): sending waits (11d). */
     readonly agent: string | null;
     /** The research is older, without sending after a merge: its version (11e). */
     readonly old: string | null;
     send(): void;
-    keepLocal(): void;
 }
 
 /** Step 5 of the guide: Save the list… (K6.4), the plan as .txt and .json; where the write stands (§8). */
@@ -76,8 +75,8 @@ export interface Step5Env {
     savePlan(): void;
     /** Where the write stands (8a–8f), null before a write or after a choice changed. */
     readonly status: WriteStatus | null;
-    /** To another step of the guide (Whom to add, What applies), which leads back to the summary. */
-    open(step: 2 | 3 | 4): void;
+    /** To another step of the guide (Same people, Whom to add, What applies), which leads back to the summary. */
+    open(step: 1 | 2 | 3 | 4): void;
     /** A button of a state: Back to Whom to add, Backups…, Save the tree to a file…, Try again, the rotation's answer. */
     act(action: WriteAction): void;
 }

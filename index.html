@@ -9633,7 +9633,7 @@
             height: 1px !important;
             padding: 0 !important;
             margin: -1px !important;
-            border: 0 !important;
+            border: 0;
             opacity: 0;
             overflow: hidden;
             clip: rect(0 0 0 0);
@@ -21860,7 +21860,7 @@
         .merge-s1-example { font-size: 12.5px; font-style: italic; color: var(--text-light); line-height: 1.45; margin: 0 0 4px; overflow-wrap: anywhere; }
         /* The other ways of the import, one under another (spec 204 §4). */
         .merge-s1-ways { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 8px 0; }
-        .merge-s1-ways > .link-button, .merge-s1-more, .merge-s1-other { font-size: 13px; text-align: left; }
+        .modal :is(.merge-s1-ways > .link-button, .merge-s1-more, .merge-s1-other) { padding: 6px 0; font-size: 13px; text-align: left; }
         .merge-s1-other { display: block; margin: 0 0 4px; }
         .merge-s1-targets, .merge-s1-scopes { display: flex; flex-direction: column; gap: 4px; }
         /* The tiles are <label>s: ".modal label" (display: block, a bottom margin) must not win. */
@@ -22089,7 +22089,6 @@
         }
         .merge-s2.is-one { overflow-y: auto; }
         .merge-s2.is-one > * { flex-shrink: 0; }
-        .merge-s2-copy-note { flex: none; }
         /* The overview: the search and the way back, the list, what can be done with the joins. */
         .merge-s2.is-all { gap: 10px; }
         .merge-s2.is-all > :not(.merge-match-list) { flex-shrink: 0; }
@@ -22322,6 +22321,10 @@
             .merge-step-body[data-step="2"]:has(> .merge-s2.is-all) { overflow-y: auto; }
             .merge-s2.is-all { flex-shrink: 0; }
             .merge-match-list { min-height: 160px; }
+            /* The name and the first difference are seen above the answers. */
+            .merge-s2.is-one { gap: 6px; }
+            .pair .hd, .pair .k, .pair .v { padding-top: 3px; padding-bottom: 3px; }
+            .pair .k { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; }
         }
         @media (pointer: coarse) {
             .merge-cand { min-height: 44px; }
@@ -22725,10 +22728,54 @@
          * sheet), the backup line and Save the list… at the right (360 px).
          */
         .merge-step-body[data-step="5"] { display: flex; flex-direction: column; overflow: hidden; }
-        .merge-s5 { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; }
+        /*
+         * The summary (spec 204 §8) and Done (§9): sentences with a line between them, an opened one with
+         * its people under it, its Change at the right; the detailed list takes their place.
+         */
+        .merge-sum-view { min-width: 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+        .merge-sum-view > * { flex: none; width: 100%; max-width: 1100px; margin: 0; }
+        .merge-sum { list-style: none; margin: 0; padding: 0; }
+        .merge-sum-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; column-gap: 16px; border-top: 1px solid var(--divider); }
+        .merge-sum-item:last-child { border-bottom: 1px solid var(--divider); }
+        .merge-sum-line { margin: 0; padding: 11px 0; font-size: 14px; line-height: 1.45; color: var(--text); }
+        p.merge-sum-line { padding-left: 24px; }
+        .modal button.merge-sum-line { display: flex; align-items: flex-start; width: 100%; min-height: 0; padding: 11px 0; border: 0; border-radius: var(--r-sm); background: transparent; font-weight: 400; text-align: left; cursor: pointer; }
+        .merge-sum-caret { flex: none; width: 24px; padding-left: 4px; box-sizing: border-box; color: var(--text-light); }
+        .merge-sum-item.is-open .merge-sum-caret { transform: rotate(90deg) translate(2px, 2px); transform-origin: 8px 50%; }
+        .merge-sum-text { min-width: 0; overflow-wrap: anywhere; }
+        .modal .merge-sum-item > .merge-sum-change { min-height: 0; padding: 11px 0; font-size: 13px; line-height: 1.55; }
+        .merge-sum-body { grid-column: 1 / -1; padding: 0 0 12px 24px; }
+        .merge-sum-body > .merge-step-note { margin: 8px 0 0; }
+        .modal .merge-sum-body .link-button { min-height: 0; padding: 0; font-size: inherit; }
+        .merge-sum-rows { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+        .merge-sum-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; padding: 3px 0; min-width: 0; }
+        .merge-sum-row > .merge-s5-name { white-space: normal; overflow-wrap: anywhere; }
+        .merge-sum-what { min-width: 0; overflow-wrap: anywhere; color: var(--text-light); font-size: 12.5px; }
+        .merge-sum-links { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+        .modal .merge-sum-links .link-button, .modal .merge-sum-back { min-height: 0; padding: 0; font-size: 13px; }
+        @media (hover: hover) { .modal button.merge-sum-line:hover { background: transparent; color: var(--text); } .merge-sum-line:hover .merge-sum-caret { color: var(--text); } }
+        @media (pointer: coarse) {
+            .merge-sum-body > .merge-step-note > .link-button { display: block; }
+            .modal .merge-sum-links .link-button, .modal .merge-sum-back, .modal .merge-sum-body .link-button, .modal .merge-sum-item > .merge-sum-change { min-height: 44px; }
+        }
+        @media (max-width: 640px) {
+            /* Done on a phone: the order of the page, not of the history's record. */
+            .merge-s6 > .merge-sum-view > * { order: 0; }
+            .merge-sum-item { grid-template-columns: minmax(0, 1fr); }
+            .modal .merge-sum-item > .merge-sum-change { justify-self: start; margin-left: 24px; padding: 0; text-align: left; }
+            .modal .merge-sum-item:has(> .merge-sum-change) > .merge-sum-line { padding-bottom: 0; }
+        }
+        .merge-s5 { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 360px; grid-template-rows: auto minmax(0, 1fr); column-gap: 16px; }
+        .merge-s5 > .merge-s5-status { grid-area: 1 / 1 / 2 / -1; margin-bottom: 12px; }
+        .merge-s5 > .merge-sum-view { grid-area: 2 / 1 / 3 / -1; }
+        .merge-s5 > .merge-s5-main { grid-area: 2 / 1; }
+        .merge-s5 > .merge-s5-side { grid-area: 2 / 2; }
+        .merge-s5.is-sum > .merge-s5-main, .merge-s5.is-sum > .merge-s5-side, .merge-s5:not(.is-sum) > .merge-sum-view,
+        .merge-s6.is-sum > .merge-s6-detail, .merge-s6:not(.is-sum) > .merge-sum-view { display: none; }
         .merge-s5-main { min-height: 0; display: flex; flex-direction: column; gap: 8px; }
         .merge-s5-head { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; }
-        .merge-s5-sub { color: var(--text-light); font-size: 12.5px; white-space: nowrap; }
+        .merge-s5-sub { margin-right: auto; color: var(--text-light); font-size: 12.5px; white-space: nowrap; }
+        .merge-s5-head > .merge-sum-back { order: 2; }
         .modal .merge-s5 input.merge-s5-search, .modal .merge-s5 input.merge-s5-search[type="search"] {
             width: 200px; max-width: 100%; box-sizing: border-box; padding: 5px 10px;
             border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); color: var(--text); font-size: 13px;
@@ -22749,7 +22796,7 @@
         .merge-s5-list > .merge-s5-gh { background: var(--surface-2); }
         .merge-s5-list > .merge-s5-row, .merge-s5-list > .merge-s5-more { padding-left: 40px; }
         .merge-s5-more { color: var(--text-light); font-size: 12.5px; }
-        .modal .merge-s5 .link-button { min-height: 0; padding: 0; font-size: 12.5px; }
+        .modal .merge-s5 > :is(.merge-s5-main, .merge-s5-side) .link-button { min-height: 0; padding: 0; font-size: 12.5px; }
         .modal .merge-s5 input.merge-s5-cb, .modal .merge-s5 input.merge-s5-gcb { flex: none; width: auto; margin: 0; }
         .merge-s5-cb-none { flex: none; width: 13px; }
         .modal .merge-s5 button.merge-s5-caret, .merge-s5 span.merge-s5-caret {
@@ -22832,7 +22879,7 @@
         }
         @media (pointer: coarse) {
             .merge-s5-list { --s5-row: 44px; }
-            .modal .merge-s5 .link-button, .modal .merge-s5 button.merge-s5-caret { min-height: 44px; }
+            .modal .merge-s5 > :is(.merge-s5-main, .merge-s5-side) .link-button, .modal .merge-s5 button.merge-s5-caret { min-height: 44px; }
             .modal .merge-s5 button.merge-s5-caret { width: 32px; }
             .modal .merge-s5-into > .sel-opt { min-height: 44px; }
             .modal .merge-s5 .merge-s5-act { min-height: 44px; }
@@ -22843,6 +22890,7 @@
             .merge-step-body[data-step="5"] { display: block; overflow-y: auto; }
             .merge-s5 { display: flex; flex-direction: column; gap: 12px; }
             .merge-s5-side { display: contents; }
+            .merge-sum-view { overflow: visible; }
             .merge-s5-where { order: -1; }
             .merge-s5-head { flex-wrap: wrap; }
             .modal .merge-s5 input.merge-s5-search, .modal .merge-s5 input.merge-s5-search[type="search"] { width: 100%; }
@@ -22875,6 +22923,11 @@
          */
         .merge-step-body[data-step="6"] { display: flex; flex-direction: column; overflow: hidden; }
         .merge-s6 { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; }
+        /* The guide's own Done: the sentences, or the detailed list in their place (spec 204 §9). */
+        .merge-s6:has(> .merge-sum-view) { display: flex; flex-direction: column; }
+        .merge-s6 > .merge-sum-view, .merge-s6-detail { flex: 1 1 auto; }
+        .merge-s6-detail { min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+        .merge-s6-detail > .merge-sum-back { align-self: flex-end; }
         .merge-s6-main { min-height: 0; display: flex; flex-direction: column; gap: 10px; }
         .merge-s6-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; }
         .merge-s6-head .merge-step-title { margin: 0; min-width: 0; overflow-wrap: anywhere; }
@@ -22882,27 +22935,22 @@
         .merge-s6-at { color: var(--text-light); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
         .merge-s6-totals { margin: 0; color: var(--text-light); font-size: 13px; line-height: 1.45; }
         .merge-s6-acts { display: flex; flex-wrap: wrap; gap: 8px; }
-        .modal .merge-s6 .merge-s6-act { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 30px; padding: 3px 12px; font-size: 13px; }
+        .modal .merge-s6 .merge-s6-act.secondary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 30px; padding: 3px 12px; font-size: 13px; }
+        .modal .merge-s6 .merge-s6-act.link-button { min-height: 0; padding: 0; font-size: 13px; }
         .merge-s6-act > svg { flex: none; }
         .merge-s6-list { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
         .merge-s5.is-read { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
         .merge-s5.is-read .merge-s5-head { justify-content: flex-end; }
         .merge-s5.is-read .merge-s5-list > .merge-s5-row, .merge-s5.is-read .merge-s5-list > .merge-s5-more { padding-left: 32px; }
         .merge-s6-side { min-width: 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
-        .merge-s6-research[hidden] { display: none; }
-        .merge-s6-research .merge-s6-acts, .merge-s6-research .row-f { flex-wrap: wrap; }
-        /* The research's block (spec 134 §11): a quiet box, its text muted, its two buttons wrap. */
-        .merge-s6-research { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-md); }
-        .merge-s6-rhead { margin: 0; font-size: 13px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
-        .merge-s6-rtext { margin: 0; color: var(--text-light); font-size: 12.5px; line-height: 1.45; }
-        .merge-s6-racts { display: flex; flex-wrap: wrap; gap: 8px; }
-        .modal .merge-s6 .merge-s6-ract { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 3px 12px; font-size: 13px; white-space: normal; text-align: left; }
+        .merge-s6-research { font-size: 14px; line-height: 1.45; }
+        .merge-s6-research > p { margin: 0 0 6px; overflow-wrap: anywhere; }
         .merge-s6-note { margin: 0; color: var(--text-light); font-size: 12px; line-height: 1.45; }
         @media (max-width: 1024px) {
             .merge-s6 { grid-template-columns: minmax(0, 1fr) 260px; gap: 16px; }
         }
         @media (pointer: coarse) {
-            .modal .merge-s6 .merge-s6-act, .modal .merge-s6 .merge-s6-ract { min-height: 44px; }
+            .modal .merge-s6 .merge-s6-act.secondary, .modal .merge-s6 .merge-s6-act.link-button { min-height: 44px; }
         }
         @media (max-width: 640px) {
             .merge-step-body[data-step="6"] { display: block; overflow-y: auto; }
@@ -22912,11 +22960,8 @@
             .merge-s6-head { order: 1; }
             .merge-s6-totals { order: 2; }
             .merge-s6-acts { order: 3; display: grid; grid-template-columns: 1fr 1fr; }
-            .modal .merge-s6 .merge-s6-act { min-height: 44px; padding: 4px 8px; white-space: normal; text-align: center; }
-            /* Under the confirmation (its head and totals), before the actions. */
-            .merge-s6-research { order: 2; }
-            .merge-s6-racts { display: grid; grid-template-columns: 1fr; }
-            .modal .merge-s6 .merge-s6-ract { min-height: 44px; justify-content: center; text-align: center; }
+            .modal .merge-s6 .merge-s6-act.secondary { min-height: 44px; padding: 4px 8px; white-space: normal; text-align: center; }
+            .merge-sum-view > .merge-s6-acts { grid-template-columns: 1fr; }
             .merge-s6-list { order: 5; }
             .merge-s6-note { order: 6; }
             .modal .merge-s6 input.merge-s5-search, .modal .merge-s6 input.merge-s5-search[type="search"] { width: 100%; }
@@ -25705,7 +25750,7 @@
             .read-how-toggle, .read-details-toggle { min-height: 44px; }
         }
         .read-cancel {
-            padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important;
+            padding: 0 !important; border: 0; background: none !important; box-shadow: none !important;
             color: #8a3b2a; font-size: 13.5px; font-weight: 600; cursor: pointer;
         }
         [data-theme="dark"] .read-cancel { color: var(--danger); }
@@ -25825,7 +25870,7 @@
         .read-text { min-width: 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 22px; padding: 18px 24px 28px; }
         .read-partial { margin: 0; padding: 10px 12px; border-radius: var(--r-md); background: var(--read-amber-bg); border: 1px solid var(--read-amber-line); color: var(--read-amber-text); font-size: 13.5px; line-height: 1.5; }
         .read-link {
-            display: inline; padding: 0 !important; margin: 0; border: 0 !important; background: none !important; box-shadow: none !important;
+            display: inline; padding: 0 !important; margin: 0; border: 0; background: none !important; box-shadow: none !important;
             color: inherit; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; min-height: 0;
         }
         .read-section-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 8px; }
@@ -25840,7 +25885,7 @@
         /* The readers are .sel-tab (the selection indicator, src/ui/sel-css.ts): only the layout here. */
         .read-reader-btn {
             flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; margin: 0;
-            padding: 5px 10px !important; border: 0 !important; background: var(--surface) !important;
+            padding: 5px 10px !important; border: 0; background: var(--surface) !important;
             font-size: 12.5px; line-height: 1.3; min-height: 0; cursor: pointer;
         }
         .read-reader-btn + .read-reader-btn { border-left: 1px solid var(--border) !important; }
@@ -25989,7 +26034,7 @@
         .read-check-rows li[hidden] { display: none; }
         .modal .read-check-row {
             display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; width: 100%; box-sizing: border-box;
-            margin: 0; padding: 5px 8px !important; border: 0 !important; border-radius: 6px; background: none !important; box-shadow: none !important;
+            margin: 0; padding: 5px 8px !important; border: 0; border-radius: 6px; background: none !important; box-shadow: none !important;
             color: var(--text) !important; font: inherit; font-size: 13px; text-align: left; cursor: pointer; min-height: 0;
         }
         @media (hover: hover) { .modal .read-check-row:hover { background: var(--surface-2) !important; } }
@@ -26048,7 +26093,7 @@
         .read-pop-note { margin: 0; font-size: 12px; color: var(--text-light); }
         .read-pop-note.has-rows { padding-top: 7px; border-top: 1px solid var(--divider); }
         .modal .read-pop-x {
-            position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; margin: 0; padding: 0 !important; border: 0 !important; border-radius: 6px;
+            position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; margin: 0; padding: 0 !important; border: 0; border-radius: 6px;
             background: none !important; box-shadow: none !important; color: var(--text-light); font-size: 17px; line-height: 1; cursor: pointer; min-height: 0;
         }
         .read-foot-line { display: block; }
@@ -26155,7 +26200,7 @@
         }
         .read-translation p { margin: 0 0 4px; font-size: 16px; line-height: 1.6; overflow-wrap: anywhere; }
         .read-gloss-toggle {
-            display: inline-flex; align-items: center; gap: 6px; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important;
+            display: inline-flex; align-items: center; gap: 6px; padding: 0 !important; border: 0; background: none !important; box-shadow: none !important;
             color: inherit; font: inherit; text-transform: inherit; letter-spacing: inherit; cursor: pointer; min-height: 0;
         }
         .read-chev::before { content: '▸'; display: inline-block; transition: transform 0.15s; }
@@ -26435,7 +26480,7 @@
         /* New | Link | Skip: a .sel-seg of .sel-opt cells (src/ui/sel-css.ts); only the layout here. */
         .read-p-seg { display: inline-flex; overflow: hidden; }
         .read-p-seg-btn {
-            padding: 4px 10px !important; border: 0 !important; border-radius: 0 !important;
+            padding: 4px 10px !important; border: 0; border-radius: 0 !important;
             font-size: 12.5px; min-height: 0; white-space: nowrap; cursor: pointer;
         }
         .read-p-seg-btn + .read-p-seg-btn { border-left: 1px solid var(--border) !important; }

@@ -108,7 +108,9 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         nothingYet: 'Jeszcze nic nie zapisano.',
         writtenAt: (t: string) => `Zapisano ${t} · sumy się zgadzają`,
         pendingLeft: (n: number) => `do rozstrzygnięcia ${plPl(n, 'została', 'zostały', 'zostało')} ${numPl(n)} ${plPl(n, 'para', 'pary', 'par')}`,
+        pendingGroupsLeft: (g: number) => `do rozstrzygnięcia ${plPl(g, 'została', 'zostały', 'zostało')} ${numPl(g)} ${plPl(g, 'grupa', 'grupy', 'grup')} bez powiązania z drzewem`,
         closeMsg: (d: number, n: number) => `Nic nie zapisano. Rozstrzygnięto ${numPl(d)} z ${numPl(n)} ${n === 1 ? 'pary' : 'par'}; można to zapisać i dokończyć później.`,
+        closeMsgPlain: 'Nic nie zapisano. Można to zapisać i dokończyć później.',
         stepsNav: 'Kroki kreatora',
         stepOf: (i: number, n: number, name: string) => `Krok ${i} z ${n} · ${name}`,
         stepOfAria: (i: number, n: number, name: string) => `Krok ${i} z ${n}, ${name}`,
@@ -142,6 +144,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         taskRules: 'Co obowiązuje, gdy drzewa się różnią?',
         stateRulesDefault: (t: string) => `Wstępnie wybrane jest drzewo ${t}; każdy wybór można zmienić.`,
         stateRulesOther: 'Każdy wybór można zmienić.',
+        stateRulesNow: (parts: string) => `Teraz obowiązuje: ${parts}. Każdy wybór można zmienić.`,
         taskSummary: 'Co się stanie po zapisie',
         stateSummary: 'Każde zdanie można rozwinąć w listę.',
         /** The sentences of the summary (spec 204 §8): what the write does, and what it did. */
@@ -406,9 +409,6 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         decKeys: ['T', 'N', 'I', 'X'],
         emptySource: 'Plik nie zawiera osób. Nic nie zostanie zapisane.',
         showComparison: 'Pokaż porównanie',
-        sameAsTarget: (n: number, t: string) => n === 1
-            ? `Jedyna osoba jest już w drzewie ${t} i nie wnosi nic nowego.`
-            : `${plPl(n, 'Wszystkie', 'Wszystkie', 'Wszystkich')} ${nPl(n, 'osoba', 'osoby', 'osób')} ${plPl(n, 'jest', 'są', 'jest')} już w drzewie ${t} i nie wnoszą nic nowego.`,
         repeat: (d: string, n: number, m: number) => `Ten plik został już scalony (${d}). ${plPl(n, 'Nowa jest', 'Nowe są', 'Nowych jest')} tylko ${nPl(n, 'osoba', 'osoby', 'osób')}; ${m} połączono z tamtym wcześniejszym scaleniem i nie zostaną zdublowane.`,
         repeatTree: (t: string, d: string, n: number, m: number) => `Drzewo ${t} zostało już tu scalone (${d}). ${plPl(n, 'Nowa jest', 'Nowe są', 'Nowych jest')} tylko ${nPl(n, 'osoba', 'osoby', 'osób')}; ${m} połączono z tamtym wcześniejszym scaleniem i nie zostaną zdublowane.`,
         encLocked: (t: string) => `Drzewo ${t} jest zaszyfrowane i zablokowane.`,
@@ -498,7 +498,6 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         checkTree: 'Sprawdź drzewo',
         undoMerge: 'Cofnij scalenie…',
         listName: (src: string, d: string) => `Z ${src} ${d}`,
-        inHistory: 'Scalenie jest w historii scaleń drzewa; zestawienie można otworzyć, a scalenie cofnąć także później.',
         noNextCard: 'Kontrola drzewa jest tutaj (Sprawdź drzewo); karta Co dalej po tym scaleniu już się nie pokaże.',
         toastAdded: (n: number, t: string) => `Dodano ${nPl(n, 'osobę', 'osoby', 'osób')} do drzewa ${t}`,
         whatHappened: 'Co się stało',
@@ -557,7 +556,6 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         undone: (a: number, k: number) => `Scalenie cofnięte: usunięto ${nPl(a, 'osobę', 'osoby', 'osób')}, zostawiono ${numPl(k)}`,
         redo: 'Ponów scalenie',
         // §11 – cel z badaniami
-        resBlock: (t: string) => `Badania ${t}`,
         // A count of zero is left out; the verb agrees with what is left: one subject 1 → singular,
         // 2–4, 22–24… → plural, 0, 5–21… (genitive) → singular neuter; two subjects → plural.
         resPending: (n: number, l: number) => {

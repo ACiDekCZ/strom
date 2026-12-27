@@ -37,7 +37,7 @@ import { barHtml, setBarShare } from '../ui/prog-bar.js';
 import { busySpinHtml } from '../ui/busy.js';
 import { focusFirstGroup, renderStep3 } from './steps/step3-whom.js';
 import { renderStep4 } from './steps/step4-rules.js';
-import { renderStep5, showWriteStatus } from './steps/step5-plan.js';
+import { detailShown, renderStep5, showWriteStatus } from './steps/step5-plan.js';
 import { renderStep6, writtenWhen } from './steps/step6-done.js';
 
 export type { WizardStep } from './wizard-steps.js';
@@ -637,6 +637,7 @@ export class MergeWizard {
             ...(newTree ? { newTree } : {}),
             copy: this.isCopy(),
             overview: ws.step === 2 && overviewShown(state),
+            detail: ws.step === 5 && detailShown(state),
         });
     }
 

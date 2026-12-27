@@ -720,7 +720,7 @@ export async function mergeCompare(wizard: Locator): Promise<void> {
     if (await mergeCurrentStep(wizard).getAttribute('data-step') === '3') await mergeGroupsLoose(wizard);
     if (await mergeCurrentStep(wizard).getAttribute('data-step') !== '2') {
         await mergeToStep5(wizard);
-        await wizard.locator('.merge-s5-side-steps [data-open-step="2"]').click();
+        await mergeOpenFromSummary(wizard, 2);
     }
     await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '2');
 }
@@ -798,7 +798,8 @@ export async function mergeDecide(wizard: Locator, text: string | RegExp, decisi
  */
 export async function mergeWrite(wizard: Locator, into: 'tree' | 'new' = 'new'): Promise<void> {
     await mergeToStep5(wizard);
-    // Where to write (K6.3), shown when the import goes to a tree.
+    // Where to write (K6.3), in the detailed list when the import goes to a tree.
+    await mergeDetail(wizard);
     const seg = wizard.locator(`.merge-s5-into [data-into="${into}"]`);
     if (await seg.isVisible()) {
         await seg.click();
@@ -839,6 +840,19 @@ export async function mergeToStep5(wizard: Locator): Promise<void> {
     await expect(current).toHaveAttribute('data-step', '5');
 }
 
+/** The summary's detailed list (spec 204 §8), from its sentences; nothing when it is shown already. */
+export async function mergeDetail(wizard: Locator): Promise<void> {
+    const link = wizard.locator('.merge-s5 .merge-sum-detail');
+    if (await link.isVisible()) await link.click();
+    await expect(wizard.locator('.merge-s5-main')).toBeVisible();
+}
+
+/** From the summary to an earlier step, by the links beside its detailed list. */
+export async function mergeOpenFromSummary(wizard: Locator, step: 2 | 3 | 4): Promise<void> {
+    await mergeDetail(wizard);
+    await wizard.locator(`.merge-s5-side-steps [data-open-step="${step}"]`).click();
+}
+
 /**
  * To step 3 (Whom to add): the next step while an unlinked group waits,
  * else from the summary's "Choose only some…" (spec 204 §1).
@@ -850,7 +864,7 @@ export async function mergeToStep3(wizard: Locator): Promise<void> {
     await expect(current).toHaveAttribute('data-step', /^[345]$/);
     if (await current.getAttribute('data-step') === '3') return;
     await mergeToStep5(wizard);
-    await wizard.locator('.merge-s5-side-steps [data-open-step="3"]').click();
+    await mergeOpenFromSummary(wizard, 3);
     await expect(current).toHaveAttribute('data-step', '3');
 }
 
@@ -866,7 +880,7 @@ export async function mergeToStep4(wizard: Locator): Promise<void> {
         if (was === '3') await mergeGroupsLoose(wizard);
         await wizard.locator('#merge-next').click();
         await expect(current).not.toHaveAttribute('data-step', was ?? '');
-        if (await current.getAttribute('data-step') === '5') await wizard.locator('.merge-s5-side-steps [data-open-step="4"]').click();
+        if (await current.getAttribute('data-step') === '5') await mergeOpenFromSummary(wizard, 4);
     }
     await expect(current).toHaveAttribute('data-step', '4');
 }

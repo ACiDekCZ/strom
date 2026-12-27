@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { test, expect, type Download, type Locator, type Page } from '@playwright/test';
-import { openApp, importJsonAsNewTree, mergeCompare, mergeCurrentStep, mergeDecide, mergePair, mergeRow, mergeSetMode, mergeToStep5, mergeWriteAndSwitch, mergeGroupsLoose, expectMergeCount, mergeGoToStep, mergeCounts, mergeOpenList } from './helpers.js';
+import { openApp, importJsonAsNewTree, mergeCompare, mergeCurrentStep, mergeDecide, mergePair, mergeRow, mergeSetMode, mergeToStep5, mergeWriteAndSwitch, mergeGroupsLoose, expectMergeCount, mergeGoToStep, mergeCounts, mergeOpenList, mergeDetail } from './helpers.js';
 
 /**
  * The import guide's frame (spec 134 §1): a GEDCOM file merged into the open
@@ -50,7 +50,7 @@ test('a GEDCOM file opens the guide; Esc after the comparison asks with three bu
     const ask = page.locator('#merge-close-confirm');
     await expect(ask).toBeVisible();
     await expect(ask.locator('button')).toHaveCount(3);
-    await expect(ask.locator('.merge-close-message')).toContainText('1');
+    await expect(ask.locator('.merge-close-message')).toHaveText('Nothing was written. This can be saved and finished later.');
 });
 
 /** The tree Modřínovi, the file of the Jilms merged into it: the guide on step 1. */
@@ -102,6 +102,7 @@ test('Back keeps the decisions; step 5 writes a new tree named after both and th
     await wizard.locator('#merge-next').click();
     await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '5');
     await expect(wizard.locator('#merge-task .merge-step-title')).toHaveText('What happens once written');
+    await mergeDetail(wizard);
     // Into the tree itself by default; into a new tree says the tree stays as it is (K6.3).
     await expect(wizard.locator('.merge-s5-into [data-into="tree"]')).toHaveAttribute('aria-checked', 'true');
     await expect(wizard.locator('#merge-next')).toHaveText('Add 2 people and join 1');
@@ -142,7 +143,7 @@ test('Save for later keeps the decision and the step; the merge goes on from Man
     await wizard.locator('#merge-save-later').click();
     await expect(wizard).toBeHidden();
     // The toast says where it waits (13j).
-    await expect(page.locator('.toast')).toHaveText('Saved for later · rodokmen-jilmovi.ged → Modřínovi · Same people · in Manage trees under Unfinished merges');
+    await expect(page.locator('.toast')).toHaveText('Saved for later. It can be continued in Manage trees, by the tree Modřínovi.');
     await expect.poll(() => page.evaluate(async () =>
         (await window.Strom.MergerUI.getPendingMergeInfo()).saved.length)).toBe(1);
     await page.evaluate(() => window.Strom.UI.showTreeManagerDialog());

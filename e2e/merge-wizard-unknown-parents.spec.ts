@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { openApp, createFirstPerson, expectMergeCount, mergeCompare, mergeCurrentStep, mergeDone, mergeToStep5, mergeWrite, openTreeActions } from './helpers.js';
+import { openApp, createFirstPerson, expectMergeCount, mergeCompare, mergeCurrentStep, mergeDone, mergeToStep5, mergeWrite, openTreeActions, mergeDetail } from './helpers.js';
 
 /**
  * Unknown parents of the tree replaced by the real ones (spec 204 §7): a
@@ -59,6 +59,8 @@ test('"? + ?" of a brother and a sister: nothing asked, the summary names it, bo
     const wizard = await compared(page);
     const before = await stored(page);
     await mergeToStep5(wizard);
+    await expect(wizard.locator('.merge-sum-item[data-sum-key="placeholders"]')).toContainText('Unknown parents “? + ?” will be replaced by real ones: Bohumila Lhotecká.');
+    await mergeDetail(wizard);
     const group = wizard.locator('.merge-s5-gh[data-group="unknownParents"]');
     await expect(group.locator('.merge-s5-gsum')).toHaveText('Unknown parents “? + ?” will be replaced by real ones: Bohumila Lhotecká.');
     await mergeWrite(wizard, 'tree');
@@ -84,14 +86,18 @@ test('"? + ?" of a brother and a sister: nothing asked, the summary names it, bo
 test('Keep "? + ?" chosen from the summary: the tree\'s children keep their unknown parents', async ({ page }) => {
     const wizard = await compared(page);
     await mergeToStep5(wizard);
-    await wizard.locator('.merge-s5-side-steps [data-open-step="4"]').click();
+    // The sentence opens on what it means and on the way to keep them.
+    const sum = wizard.locator('.merge-sum-item[data-sum-key="placeholders"]');
+    await sum.locator('.merge-sum-line').click();
+    await sum.getByRole('button', { name: 'Keep “? + ?”' }).click();
     await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '4');
     const keep = wizard.getByRole('radio', { name: 'Keep “? + ?”' });
     await expect(keep).toHaveAttribute('aria-checked', 'false');
     await keep.click();
     await expect(keep).toHaveAttribute('aria-checked', 'true');
     await wizard.locator('#merge-next').click();
-    await expect(wizard.locator('.merge-s5-gh[data-group="unknownParents"]')).toHaveCount(0);
+    await expect(wizard.locator('.merge-sum')).toBeVisible();
+    await expect(sum).toHaveCount(0);
     await mergeWrite(wizard, 'tree');
     const after = await stored(page);
     for (const child of ['Bohumila', 'Radim']) expect(parentsOf(after, child)).toEqual(['?', '?']);

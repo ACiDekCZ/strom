@@ -66,8 +66,8 @@ test('the file once more with nobody new: the sentence says 0 new, the compariso
     wizard = await pickFile(page);
     await expect(wizard.locator('.merge-s1-note')).toContainText('Only 0 people are new; 4 are joined');
     await mergeCompare(wizard);
-    await expect(wizard.locator('.merge-s2-copy, .merge-s2-show-copy').first()).toBeVisible();
-    await expect(wizard).toContainText('All 4 people are already in the tree Modřínovi and bring nothing new.');
+    await expect(wizard.locator('.merge-s2-show-copy')).toBeVisible();
+    await expect(wizard).toContainText('All 4 people are already in the tree Modřínovi.');
     expect(await openPeople(page)).toEqual(once);
 });
 

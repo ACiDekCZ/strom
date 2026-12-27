@@ -45,16 +45,26 @@ test('written into Modřínovi: step 6 says when, the totals and the backup, off
     await mergeWrite(wizard, 'tree');
     await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '6');
     await expect(wizard.locator('#merge-task .merge-step-title')).toHaveText('Merged into the tree Modřínovi');
-    await expect(wizard.locator('.merge-s6-at')).toHaveText(/^11\/22\/2026 3:41\sPM$/);
+    await expect(wizard.locator('.merge-foot-note, #merge-foot-note, .merge-actions').first()).toContainText(/3:41\sPM/);
+    // What was written in sentences, nothing to change any more; each opens on its people.
+    const added = wizard.locator('.merge-sum-item[data-sum-key="added"]');
+    await expect(added).toHaveText(/3 people/);
+    await expect(wizard.locator('.merge-sum-change')).toHaveCount(0);
+    await added.locator('.merge-sum-line').click();
+    await expect(added.locator('.merge-sum-row')).toHaveText([/Amos Jilm/, /Elvíra Jilmová/, /Kasián Jilm/]);
     await expect(wizard.locator('.merge-s6-totals')).toHaveText(
         'The totals match: 4 people in the import = 1 joined + 3 new + 0 not added. No broken links. The backup “Before merge” is in Backups.');
-    await expect(wizard.locator('.merge-s6-act')).toHaveText(['Show in the tree', 'Save as a list of people', 'Check the tree', 'Undo the merge…']);
-    await expect(wizard.locator('.merge-s6-note').first()).toContainText('merge history');
+    await expect(wizard.locator('.merge-s6-act')).toHaveText(['Show in the tree', 'Undo the merge…', 'Save as a list of people', 'Check the tree', 'Merge history…']);
+    await wizard.locator('.merge-s6 .merge-sum-detail').click();
     // Step 5's list read only: no ticks, its search still finds.
     const list = wizard.locator('.merge-s6-list');
     await expect(list.locator('input.merge-s5-cb')).toHaveCount(0);
     await list.locator('.merge-s5-search').fill('kasian');
     await expect(list.locator('.merge-s5-row[data-key^="p:"]')).toHaveText([/Kasián Jilm/]);
+    // Esc goes back to the sentences, not out of the guide.
+    await page.keyboard.press('Escape');
+    await expect(list).toBeHidden();
+    await expect(wizard.locator('.merge-sum')).toBeVisible();
     // Written: no step before opens any more.
     await expect(wizard.locator('#merge-progress button.merge-step')).toHaveCount(0);
     await expect(wizard.locator('#merge-next')).toHaveText('Done');
@@ -138,7 +148,7 @@ test('a new tree: step 6 without Undo the merge…; Show in the tree opens the n
     await mergeWrite(wizard, 'new');
     await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '6');
     await expect(wizard.locator('#merge-task .merge-step-title')).toHaveText('The new tree Modřínovi + rodokmen-jilmovi was made');
-    await expect(wizard.locator('.merge-s6-act')).toHaveText(['Show in the tree', 'Save as a list of people', 'Check the tree']);
+    await expect(wizard.locator('.merge-s6-act')).toHaveText(['Show in the tree', 'Save as a list of people', 'Check the tree', 'Merge history…']);
     await act(wizard, 'show').click();
     await expect(wizard).toBeHidden();
     const id = await page.evaluate((before) =>
@@ -149,18 +159,18 @@ test('a new tree: step 6 without Undo the merge…; Show in the tree opens the n
 test.describe('a phone held upright', () => {
     test.use({ viewport: PHONE });
 
-    test('step 6: Done stays on the screen, the actions two by two', async ({ page }) => {
+    test('step 6: Done stays on the screen, Show and Undo one under the other over the whole width', async ({ page }) => {
         const wizard = await openGuide(page);
         await mergeWrite(wizard, 'tree');
         await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '6');
         await expect(wizard.locator('#merge-next')).toHaveText('Done');
         await expect(wizard.locator('#merge-next')).toBeInViewport();
-        const boxes = await wizard.locator('.merge-s6-act').evaluateAll(bs => bs.map(b => {
+        const boxes = await wizard.locator('.merge-s6-acts > .merge-s6-act').evaluateAll(bs => bs.map(b => {
             const r = b.getBoundingClientRect();
             return { x: Math.round(r.left), y: Math.round(r.top) };
         }));
         expect(new Set(boxes.map(b => b.y)).size, JSON.stringify(boxes)).toBe(2);
-        expect(new Set(boxes.map(b => b.x)).size, JSON.stringify(boxes)).toBe(2);
+        expect(new Set(boxes.map(b => b.x)).size, JSON.stringify(boxes)).toBe(1);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
         await mergeDone(wizard);
     });

@@ -1143,6 +1143,8 @@ export const treeManagementMethods = uiModule({
             // What is left to decide (spec 204 §9); with nothing left, how far it got.
             (session.stats.pending ?? 0) > 0
                 ? `<span class="pending-merge-left">${esc(strings.mergeWizard.pendingLeft(session.stats.pending ?? 0))}</span>`
+                : (session.stats.pendingGroups ?? 0) > 0
+                ? `<span class="pending-merge-left">${esc(strings.mergeWizard.pendingGroupsLeft(session.stats.pendingGroups ?? 0))}</span>`
                 : esc(strings.merge.reviewedCount(session.stats.reviewed, session.stats.total)),
             ...(session.stats.conflicts > 0 ? [esc(strings.merge.pendingMergeConflicts(session.stats.conflicts))] : []),
             esc(st.savedAt(formatRelativeDateTime(new Date(session.savedAt).getTime(), lang))),

@@ -104,7 +104,7 @@ test('Send to the research… of step 6 closes the guide and sends the merge; it
         const xref = rec ? /^(@[^@]+@) INDI/.exec(rec)?.[1] : undefined;
         return xref ? { ids: { persons: { [xref]: 'P0077' }, sources: {} } } : {};
     };
-    await research(wizard).locator('[data-ract="send"]').click();
+    await research(wizard).locator('[data-act="send"]').click();
     await expect(panel(page)).toBeVisible();
     await panel(page).locator('[data-act="send"]').click();
     await expect.poll(() => bridge.posts.length).toBe(1);
@@ -185,7 +185,7 @@ test('a tree of the app without an import record merged into the research\'s tre
     await mergeJoinPending(wizard);
     await mergeWrite(wizard, 'tree');
     await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '6');
-    await research(wizard).locator('[data-ract="send"]').click();
+    await research(wizard).locator('[data-act="send"]').click();
     await expect(panel(page)).toBeVisible();
     await expect(panel(page)).toContainText('From a family tree (unverified)');
     await panel(page).locator('[data-act="send"]').click();

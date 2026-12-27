@@ -132,9 +132,9 @@ test('a merge into a copy of a research tree says the copy has no research, offe
     await expect(wizard.locator('.merge-s5-research')).toBeHidden();
     await mergeWrite(wizard, 'tree');
     // The last step: no Send to the research…, no "not sent", the sentence instead.
-    await expect(wizard.locator('.merge-s6-research')).toBeHidden();
-    await expect(wizard.locator('[data-ract="send"]')).toHaveCount(0);
-    await expect(wizard.locator('.merge-s6-note').first()).toHaveText('Fíškovi – zkouška has no research: nothing is sent after the merge.');
+    await expect(wizard.locator('.merge-s6-research')).toHaveCount(0);
+    await expect(wizard.locator('.merge-s6 [data-act="send"]')).toHaveCount(0);
+    await expect(wizard.locator('.merge-s6 .merge-step-note', { hasText: 'has no research' })).toHaveText('Fíškovi – zkouška has no research: nothing is sent after the merge.');
     expect(await page.evaluate((id) => window.Strom.TreeManager.getTreeMetadata(id)?.research?.mergeHold, copyId)).toBeUndefined();
     await mergeDone(wizard);
     await poll(page);

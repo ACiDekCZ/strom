@@ -38,7 +38,7 @@ test.describe('step 2 on a wider window', () => {
 
         // The table: the import's column named by the file, relatives on lines, three records and "2 more ▸".
         const pair = wizard.locator('.merge-pair-scroll .pair');
-        await expect(pair.locator('.hd.c2')).toHaveText(`tree ${FILE}`);
+        await expect(pair.locator('.hd.c2')).toHaveText(`file ${FILE}`);
         await expect(pair.locator('.ln', { hasText: 'Kunigunda Brslenová (1873–1947)' })).toHaveCount(1);
         const more = pair.locator('.merge-records-more');
         await expect(more).toHaveText('2 more ▸');

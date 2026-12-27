@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { openApp, importJsonAsNewTree, mergeCompare, mergeCurrentStep, mergeGroupsLoose, mergeOpenList, mergePendingAsNew, mergeToStep3 } from './helpers.js';
+import { openApp, importJsonAsNewTree, mergeCompare, mergeCurrentStep, mergeGroupsLoose, mergeOpenList, mergePendingAsNew, mergeToStep3, mergeDetail } from './helpers.js';
 
 /**
  * The import guide's steps 3 and 5 on a phone (spec 134 §14): held upright
@@ -118,6 +118,7 @@ test.describe('a phone held upright', () => {
         await wizard.locator('#merge-next').click();
         await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '5');
         await expect(wizard.locator('#merge-next')).toBeInViewport();
+        await mergeDetail(wizard);
         const seg = wizard.locator('.merge-s5-into');
         await expect(seg).toHaveClass(/\bsel-seg\b/);
         await expect(seg).toBeInViewport();

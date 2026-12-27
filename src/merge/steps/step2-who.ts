@@ -31,7 +31,7 @@ import { factReliability, reliabilityOptionsOf } from '../../reliability.js';
 import { factReliabilityHtml } from '../../ui/fact-status.js';
 import { SettingsManager } from '../../settings.js';
 import { busyButtonHtml } from '../../ui/busy.js';
-import { isMobile, MQ_MOBILE, MQ_PHONE_BAR } from '../../breakpoints.js';
+import { isMobile, MQ_MOBILE, MQ_PHONE_BAR, MQ_PHONE_LANDSCAPE } from '../../breakpoints.js';
 import { attachScrollHint } from '../../ui/modal-skeleton.js';
 import { getUI } from '../../ui-ref.js';
 import { VirtualList } from '../virtual-list.js';
@@ -315,6 +315,8 @@ interface GridOptions {
     recordsOpen: boolean;
     /** A phone: the values under each other, one of both trees said once (spec 204 §10). */
     stack: boolean;
+    /** The rows that differ right under the name: a phone on its side shows only two or three rows at once. */
+    diffFirst?: boolean;
 }
 
 /** The grid of a pair (`tree` null: a new person, the source's column only). A row empty on both sides is not drawn. */
@@ -362,7 +364,8 @@ function pairGridHtml(state: MergeState, inc: Person, tree: Person | null, o: Gr
     const head = o.stack ? '' : '<div class="hd" role="presentation"></div>'
         + (tree ? `<div class="hd c1" role="columnheader" title="${treeHead}">${treeHead}</div>` : '')
         + `<div class="hd c2" role="columnheader" title="${sourceHead}">${sourceHead}</div>`;
-    const body = rows.map(({ label, a, b, diff }) => {
+    const order = o.diffFirst ? [rows[0], ...rows.slice(1).filter(r => r.diff), ...rows.slice(1).filter(r => !r.diff)] : rows;
+    const body = order.map(({ label, a, b, diff }) => {
         const x = diff ? ' x' : '';
         const once = o.stack && !!a && a.plain !== '' && norm(a.plain) === norm(b.plain);
         const note = diff ? W.differs : once ? W.sameInBoth : '';
@@ -744,7 +747,7 @@ function oneHtml(ctx: StepContext, view: PairView, d: Drawn): string {
     const parts = [`<div class="merge-pair-head"><b class="merge-pair-title" tabindex="-1">${title}</b>${moves}</div>`];
     if (question === 'same' && cands.length > 1) parts.push(candidatesHtml(ctx, cands, chosen));
     parts.push(pairGridHtml(state, inc, tree, {
-        target: W.colTree(ctx.choices.targetName), source: sourceName(ctx.choices.source), recordsOpen: view.recordsOpen === row.id, stack: isMobile(),
+        target: W.colTree(ctx.choices.targetName), source: sourceName(ctx.choices.source), recordsOpen: view.recordsOpen === row.id, stack: isMobile(), diffFirst: window.matchMedia?.(MQ_PHONE_LANDSCAPE).matches ?? false,
     }));
     parts.push(whysHtml(ctx, row, pair));
     if (question === 'sex') parts.push(`<p class="merge-sex-wait">${escapeHtml(W.genderWait)}</p>`);
@@ -953,11 +956,10 @@ export function renderStep2(host: HTMLElement, ctx: StepContext): void {
     const view = viewOf(ctx.state);
     lists.get(host)?.list.destroy();
     lists.delete(host);
-    // A copy of the tree (13b): one sentence, the comparison behind a link.
+    // A copy of the tree (13b): the task line says so, the comparison is behind a link.
     if (!view.showCopy && isCopyOfTarget(ctx)) {
         ctx.ask?.(null);
-        host.innerHTML = `<p class="merge-step-note merge-s2-copy">${escapeHtml(strings.mergeWizard.sameAsTarget(ctx.counts!.total, ctx.choices.targetName))} `
-            + `<button type="button" class="link-button merge-s2-show-copy">${escapeHtml(strings.mergeWizard.showComparison)}</button></p>`;
+        host.innerHTML = `<button type="button" class="link-button merge-s2-show-copy">${escapeHtml(strings.mergeWizard.showComparison)}</button>`;
         host.querySelector<HTMLButtonElement>('.merge-s2-show-copy')?.addEventListener('click', () => {
             view.showCopy = true;
             view.focus = 'row';
@@ -968,13 +970,9 @@ export function renderStep2(host: HTMLElement, ctx: StepContext): void {
     const oldList = host.querySelector<HTMLElement>('#merge-match-list');
     if (oldList) view.scrollTop = oldList.scrollTop;
     const d = drawData(ctx, view);
-    // A copy of the tree with its list shown (Show the comparison, or the last
-    // decision made it one): the sentence says why the primary only closes.
-    const copyNote = isCopyOfTarget(ctx)
-        ? `<p class="merge-step-note merge-s2-copy-note">${escapeHtml(strings.mergeWizard.sameAsTarget(ctx.counts!.total, ctx.choices.targetName))}</p>` : '';
-    host.innerHTML = copyNote + (view.mode === 'all'
+    host.innerHTML = view.mode === 'all'
         ? `<div class="merge-s2 is-all">${allHtml(ctx, view, d)}</div>`
-        : `<div class="merge-s2 is-one" id="merge-pair">${oneHtml(ctx, view, d)}</div>`);
+        : `<div class="merge-s2 is-one" id="merge-pair">${oneHtml(ctx, view, d)}</div>`;
     if (view.mode === 'all') {
         fillList(host, ctx, view, d);
         const list = host.querySelector<HTMLElement>('#merge-match-list');

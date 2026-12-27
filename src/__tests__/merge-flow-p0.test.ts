@@ -400,15 +400,19 @@ describe('134 S-P2 · a saved merge counts "to decide" as step 2 does', () => {
         state.wizard = { step: 2, reached: 2, compared: true, choices: freshChoices(m.wizardSource(), state) };
         // Undecided pairs: what step 2 shows "to decide".
         for (const match of state.matches) state.decisions.delete(match.incomingId);
-        const pending = planCounts(wizardPlan(state)!).pending;
+        const pending = wizardPlan(state)!.items.filter(i => i.kind === 'person-pending').length;
         expect(pending).toBeGreaterThan(0);
         const id = await saveMergeSession(state, 'Family + cousins', 'Family', 'Cousins');
         const info = (await listMergeSessionsInfo()).find(s => s.id === id)!;
         expect(info.stats.pending).toBe(pending);
         // Saved by an older version (no pending in its stats): counted from its guide's state.
-        const sessions = st('merge').get('sessions') as Array<{ stats: { pending?: number } }>;
+        const sessions = st('merge').get('sessions') as Array<{ stats: { pending?: number; pendingGroups?: number } }>;
         for (const s of sessions) delete s.stats.pending;
+        for (const s of sessions) delete s.stats.pendingGroups;
         expect((await listMergeSessionsInfo()).find(s => s.id === id)!.stats.pending).toBe(pending);
+        // Saved by beta.9 (the people of undecided groups counted in): worked out again, the groups apart.
+        for (const s of sessions) s.stats.pending = pending + 8;
+        expect((await listMergeSessionsInfo()).find(s => s.id === id)!.stats).toMatchObject({ pending, pendingGroups: 0 });
         // Before the comparison there is nothing to decide yet.
         state.wizard.compared = false;
         const early = await saveMergeSession(state, 'Family + cousins', 'Family', 'Cousins');

@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { openApp, importJsonAsNewTree, mergeCompare, mergeCurrentStep, mergeDone, mergeSetScope, mergeOpenRules, mergeToStep4, mergeToStep5, mergeWrite } from './helpers.js';
+import { openApp, importJsonAsNewTree, mergeCompare, mergeCurrentStep, mergeDone, mergeDetail, mergeSetScope, mergeOpenRules, mergeToStep4, mergeToStep5, mergeWrite } from './helpers.js';
 
 /**
  * Rules saved for a program (spec 134 K10.4): step 5 remembers the scope and
@@ -38,6 +38,7 @@ test('remembered in step 5 for files from FICTIVE: the next file starts with its
     await wizard.locator('.merge-s4-tile[data-rule="import"]').click();
     await expect(wizard.locator('.merge-s4-tile[data-rule="import"]')).toHaveAttribute('aria-checked', 'true');
     await mergeToStep5(wizard);
+    await mergeDetail(wizard);
     const remember = wizard.locator('.merge-s5-remember');
     await expect(remember).toBeVisible();
     await expect(remember.locator('label')).toHaveText('Remember for files from FICTIVE: Decide detail by detail, The import wins');

@@ -68,7 +68,7 @@ import type { Step1Env, Step2Env, Step6Env, TargetRow, UnionConflictLine, WriteS
 import { closeNotTaken, parkGedcomSummary, treeLine as targetLine } from './steps/step1-what.js';
 import { closeStep3Overlay } from './steps/step3-whom.js';
 import { closeStep5Overlay } from './steps/step5-plan.js';
-import { writtenWhen } from './steps/step6-done.js';
+import { closeStep6Detail, writtenWhen } from './steps/step6-done.js';
 import { allListsOf, newPersonListId, suggestListName } from '../person-lists-data.js';
 import { listDisplayName } from '../person-lists.js';
 import { closeStep2Overlay, noteRecalc } from './steps/step2-who.js';
@@ -127,8 +127,6 @@ interface WrittenMerge {
     fromTreeManager: boolean;
     /** The toast after Done was shown (not again when What happened opens the step once more). */
     toasted?: boolean;
-    /** Keep in the app for now (§11): step 6's research block folded. */
-    keptLocal?: boolean;
 }
 
 class MergerUIClass {
@@ -489,8 +487,10 @@ class MergerUIClass {
         if (closeStep2Overlay()) return;
         // Step 3's dialogs (5a, 5c) and its branch preview sheet.
         if (closeStep3Overlay()) return;
-        // Step 5's preview sheet.
+        // Step 5's preview sheet, its detailed list.
         if (closeStep5Overlay()) return;
+        // The detailed list of the done step.
+        if (closeStep6Detail()) return;
 
         // Check if the manual match dialog is open
         const manualDialog = document.getElementById('merge-manual-dialog');
@@ -528,7 +528,7 @@ class MergerUIClass {
                 const asked = state.matches.filter(m => state.decisions.has(m.incomingId) || m.score < AUTO_CONFIRM_SCORE);
                 const pairs = asked.length;
                 const open = asked.filter(m => !state.decisions.has(m.incomingId)).length;
-                message.textContent = strings.mergeWizard.closeMsg(pairs - open, pairs);
+                message.textContent = pairs ? strings.mergeWizard.closeMsg(pairs - open, pairs) : strings.mergeWizard.closeMsgPlain;
             }
             dialog.classList.add('active');
         }
@@ -1892,6 +1892,7 @@ class MergerUIClass {
                 scope: { kind: 'import', merge: true, personIds: [...w.record.added, ...w.record.joined.map(([id]) => id)] },
             }),
             undoMerge: () => getUI().showUndoMerge(w.treeId, w.record.id, 'merge-modal'),
+            history: () => void getUI().showMergeHistory(w.treeId, 'merge-modal'),
             research: this.step6Research(w),
             // A copy of a research tree (also the new tree a merge made of one): no research, nothing sent (spec 139 K5.3).
             noResearch: this.isResearchCopyTree(w.treeId),
@@ -1920,14 +1921,10 @@ class MergerUIClass {
         const worker = status?.working?.find(x => !x.paused);
         const line = worker ? worker.research || worker.person || worker.branch || '' : '';
         return {
-            persons: hold.persons, links: heldLinks(pending), kept: !!w.keptLocal,
+            persons: hold.persons, links: heldLinks(pending),
             agent: line || null,
             old: status && !status.accepts ? status.version || '?' : null,
             send: () => void this.sendWrittenToResearch(w),
-            keepLocal: () => {
-                w.keptLocal = true;
-                this.wizard.refresh({ body: true });
-            },
         };
     }
 
