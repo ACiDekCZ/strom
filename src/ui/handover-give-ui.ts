@@ -1595,6 +1595,7 @@ export const handoverGiveMethods = uiModule({
             line.appendChild(back);
         }
         if (f.accepted) box.appendChild(el('p', 'handover-quiet', t.groupAccepted(f.accepted)));
+        this.drawHandedLeft(box, s, f.items.map(w => researchTaskRef(w.id) ?? w.id));
     },
 
     /**

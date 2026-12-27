@@ -311,7 +311,7 @@ function autoWrite(f: HandoverFake, r: FakeReview): void {
     let added = 0;
     let changed = 0;
     const decide = (i: Rec, p: Rec | undefined, choice: string): void => {
-        decisions.push({ title: i.title ?? (i.field === 'birth' ? 'Narození' : String(i.field ?? 'Osoba')), ...(i.person ?? i.tree ? { person: i.person ?? i.tree } : {}), choice, agentChoice: choice, by: 'agent', ...(p ? { reason: p.reason, source: p.source } : {}) });
+        decisions.push({ title: i.title ?? (String(i.field).startsWith('birth') ? 'Narození' : String(i.field ?? 'Osoba')), ...(i.person ?? i.tree ? { person: i.person ?? i.tree } : {}), choice, agentChoice: choice, by: 'agent', ...(p ? { reason: p.reason, source: p.source } : {}) });
     };
     const keep = { new: [] as Rec[], changes: [] as Rec[], same: [] as Rec[] };
     const leave = (list: Rec[], i: Rec, why: string): void => { list.push(i); left.push({ key: i.key, why }); };

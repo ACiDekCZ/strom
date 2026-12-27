@@ -936,6 +936,7 @@ export const handoverAcceptMethods = uiModule({
         const a = c.accept!;
         const t = L();
         text.append(el('span', 'live-kind', t.diaryChip), ' ', t.diaryFrom(a.from.name, a.from.kind === 'computer', a.n));
+        if (a.by === 'agent') text.append(' ', el('span', 'live-kind handover-by-agent', strings.research.hypoByAgent));
         if (a.undone) text.append(' ', el('span', 'live-kind', t.diaryUndone));
         const words = writtenWords(a.written, lang(), 0);
         text.appendChild(el('span', 'research-overview__row-src', [a.tasks.length ? undoTasks(a.tasks[0]!, a.tasks.length, a.tasks, lang()) : '', words, a.review ? t.acceptedReview(a.review.agent, a.review.human) : ''].filter(Boolean).join(' · ')));
@@ -950,6 +951,7 @@ export const handoverAcceptMethods = uiModule({
             };
             text.appendChild(u);
         }
+        if (a.by === 'agent') this.drawHandoverDiaryDecided(text, s, a.result);
         return false;
     },
 

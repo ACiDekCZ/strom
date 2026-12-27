@@ -38789,6 +38789,12 @@
         .handover-review > .handover-running { align-items: flex-start; }
         .handover-tag--agent { color: var(--text-light); white-space: normal; }
         .handover-reason { overflow-wrap: anywhere; }
+        /* A link inside a sentence keeps its line; the way to what is left stands beside its words. */
+        .handover-modal .handover-lead > .link-button { display: inline; min-height: 0; margin: 0; padding: 0; font-size: inherit; line-height: inherit; text-align: left; }
+        .handover-left-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; }
+        .handover-diary-look { margin-left: 14px; }
+        .handover-diary-look:first-of-type { margin-left: 0; }
+        .handover-diary-decided { cursor: default; }
         .handover-off { color: var(--warning-text); }
         .handover-match { margin: 0; overflow-wrap: anywhere; }
         .handover-item > .handover-again { flex: none; }

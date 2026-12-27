@@ -14,10 +14,10 @@ import { handoverUnsure } from '../task-handover-view.js';
 import { getCurrentLanguage, strings } from '../strings.js';
 import { inDeviceMode } from './device-mode-ui.js';
 import type { Accept } from './handover-accept-ui.js';
-import { button } from './handover-give-ui.js';
+import { button, whereOf } from './handover-give-ui.js';
 import { ASIDE_MAX, LOST_AFTER, REVIEW_EVERY_MS, dropHeld, isHeld, reviewOffered, reviewWhen } from './handover-review-ui.js';
 import { uiModule } from './module.js';
-import { el, fetchStatus, researchSession } from './research-ui.js';
+import { el, fetchStatus, researchSession, type LiveSession } from './research-ui.js';
 import { showProgressToast, type ProgressToastHandle } from './toast.js';
 
 /** A plan that changed right then is asked once more, so many times. */
@@ -74,6 +74,9 @@ export function decidedList(list: readonly HandoverDecision[]): HTMLElement {
     }
     return ul;
 }
+
+/** What the agent decided in a result, unfolded in the Diary: kept over a redraw; null while it is read, false when it could not be. */
+const diaryShown = new Map<string, readonly HandoverDecision[] | null | false>();
 
 export const handoverAutoMethods = uiModule({
     // ==================== THE START ====================
@@ -345,6 +348,57 @@ export const handoverAutoMethods = uiModule({
         h.id = 'handover-sec-decided';
         s.setAttribute('aria-labelledby', h.id);
         s.appendChild(decidedList(list));
+    },
+
+    // ==================== WHERE ELSE IT IS SAID ====================
+
+    /** An acceptance the agent decided, in the Diary: its decisions with their reasons, read when asked for. */
+    drawHandoverDiaryDecided(text: HTMLElement, s: LiveSession, result: string): void {
+        const b = button('link-button handover-diary-look', L().decidedShow, `handover-diary-look-${result}`, () => {
+            if (diaryShown.has(result)) {
+                diaryShown.delete(result);
+                draw();
+                return;
+            }
+            diaryShown.set(result, null);
+            draw();
+            void readHandoverResult(whereOf(s).base, result).then(r => {
+                if (!diaryShown.has(result)) return;
+                diaryShown.set(result, r.ok ? agentDecisions(r.value.decisions) : false);
+                if (host.isConnected) draw();
+                else this.handoverAsksDrawn(s);
+            });
+        });
+        const click = b.onclick;
+        b.onclick = (e) => {
+            e.stopPropagation();
+            click?.call(b, e);
+        };
+        const host = el('div', 'handover-diary-decided');
+        const draw = (): void => {
+            const said = diaryShown.get(result);
+            b.setAttribute('aria-expanded', String(said !== undefined));
+            host.hidden = said === undefined;
+            if (said === undefined) host.replaceChildren();
+            else host.replaceChildren(said === null ? el('p', 'handover-quiet', L().acceptReading) : said === false ? el('p', 'handover-quiet', L().decidedFailed)
+                : said.length ? decidedList(said) : el('p', 'handover-quiet', L().decidedNone));
+        };
+        host.onclick = (e) => e.stopPropagation();
+        draw();
+        text.append(b, host);
+    },
+
+    /** Under the tasks of a file handed over: a result of it decided by the agent with something left, and the way to it. */
+    drawHandedLeft(box: HTMLElement, s: LiveSession, tasks: readonly string[]): void {
+        for (const w of s.waiting) {
+            const a = w.handoverAsk;
+            if (a?.kind !== 'result-left') continue;
+            // The item names no task and no number of the result: the Diary's entry of the acceptance does.
+            const said = s.changes.find(c => c.accept?.result === a.result && !c.accept.undone)?.accept;
+            if (said?.by !== 'agent' || !said.tasks.some(t => tasks.includes(t))) continue;
+            const p = box.appendChild(el('p', 'handover-quiet handover-left-row', L().autoRow(said.n || 1, a.items)));
+            if (handoverCan(s.features, inDeviceMode()).one && !inDeviceMode()) p.append(' ', button('link-button', L().decide, `handover-left-${a.result}`, () => this.handoverLeftOpen(w.id)));
+        }
     },
 
     /** "waits for a person", "the agent was not sure", "not reviewed": why an item was left; '' none of these. */

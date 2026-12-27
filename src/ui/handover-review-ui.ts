@@ -318,7 +318,7 @@ export const handoverReviewMethods = uiModule({
         const off = o.auto?.state === 'off' && !h.busy && !h.refused && (!r || r.auto) ? o.auto : null;
         if (off) {
             box.dataset.state = 'auto-off';
-            say(off.stopped ? t.autoStopped : t.autoFailed(off.why));
+            say(off.stopped ? t.autoStopped : r?.proposals.length ? t.autoPartly(off.why) : t.autoFailed(off.why));
             if (reviewCount(plan) && off.why !== t.whyNoAgent) again(off.stopped ? 'stopped' : 'failed');
             return;
         }
