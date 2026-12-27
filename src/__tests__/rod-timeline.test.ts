@@ -10,7 +10,8 @@ import { describe, it, expect } from 'vitest';
 import { PageSet, PageSetOptions, buildPageSet } from '../family-pages.js';
 import { buildPageSetHtml, renderPage } from '../family-pages-html.js';
 import { buildRodTimeline, rodTimelineAxis, rodTimelineHistKinds, rodTimelineMainCentury, rodTimelineTicks, RodTimeline } from '../rod-timeline.js';
-import { rodTimelineScript } from '../rod-timeline-wire.js';
+import { denseLineFixture } from './helpers/dense-line-fixture.js';
+import { joinTimelineSymbols, rodTimelineScript, TIMELINE_SYMBOL_GAP } from '../rod-timeline-wire.js';
 import { FAMILY_PAGES_BODY_CSS } from '../family-pages-css.js';
 import { HISTORY_KINDS, HistoryPayload } from '../history.js';
 import { historyKindSvg } from '../history-symbols.js';
@@ -282,7 +283,7 @@ describe('history on the page: symbols and the kinds\' filter (121 §9)', () => 
 
     it('the stylesheet hides each kind left out (rows, bands and symbols) and the row with History off, on screen only', () => {
         for (const k of HISTORY_KINDS) expect(FAMILY_PAGES_BODY_CSS).toContain(`.sp-tl[data-hk-off~="${k}"] [data-hk="${k}"]`);
-        const screen = FAMILY_PAGES_BODY_CSS.slice(FAMILY_PAGES_BODY_CSS.indexOf('@media screen {'));
+        const screen = FAMILY_PAGES_BODY_CSS.slice(FAMILY_PAGES_BODY_CSS.indexOf('@media screen {\n  .sp-tl['));
         const block = screen.slice(0, screen.indexOf('\n}'));
         expect(block).toContain('.sp-tl[data-hk-off~="war"] [data-hk="war"]');
         expect(block).toContain('.sp-tl[data-off~="hist"] .sp-tl-hkrow');
@@ -401,5 +402,36 @@ describe('the page in the set (§5.1)', () => {
 
     it('the controls\' script is valid source text', () => {
         expect(() => new Function(rodTimelineScript())).not.toThrow();
+    });
+});
+
+describe('symbols that would touch are one mark with their count (1228)', () => {
+    it('joins the near ones, never nearer than the gap, each symbol once', () => {
+        expect(joinTimelineSymbols([10, 11, 50], 5)).toEqual([{ at: [0, 1], x: 10.5 }, { at: [2], x: 50 }]);
+        expect(joinTimelineSymbols([], 5)).toEqual([]);
+        // In any order given; the one before stays apart.
+        expect(joinTimelineSymbols([30, 24.5, 34], 5)).toEqual([{ at: [1], x: 24.5 }, { at: [0, 2], x: 32 }]);
+        let seed = 7;
+        const xs = Array.from({ length: 150 }, () => (seed = seed * 16807 % 2147483647) % 10000 / 100);
+        for (const gap of [1, 3.3, 7.8, 40]) {
+            const out = joinTimelineSymbols(xs, gap);
+            expect(out.flatMap(g => g.at).sort((a, b) => a - b)).toEqual(xs.map((_, i) => i));
+            for (let i = 1; i < out.length; i++) expect(out[i].x - out[i - 1].x).toBeGreaterThanOrEqual(gap);
+        }
+    });
+
+    it('in the file as it is written: the joined ones hidden behind the mark, its tip the list of their events with the years', () => {
+        const { data, history, founder } = denseLineFixture();
+        const set = buildPageSet(data, { kind: 'tree' }, { lang: 'cs', privacy: 'full', now: TP_NOW, timelines: true, history: { payload: history } });
+        const page = renderPage(set, set.rodTimelineSlug.get(set.protectedTree.lineages.rodByPerson.get(founder)!)!);
+        const marks = [...page.matchAll(/<span class="sp-tl-(?:bandsym|locsym [\w-]+) sp-tl-symn" style="left:[\d.]+%" title="([^"]*)" aria-hidden="true">(\d+)<\/span>/g)];
+        expect(marks.length).toBeGreaterThan(5);
+        for (const [, title, n] of marks) {
+            expect(title.split('\n')).toHaveLength(Number(n));
+            for (const line of title.split('\n')) expect(line).toMatch(/\d{4}/);
+        }
+        expect(count(page, / is-in"/g)).toBe(marks.reduce((t, m) => t + Number(m[2]), 0));
+        expect(page).toContain('Číslo v kroužku = několik událostí blízko sebe.');
+        expect(rodTimelineScript()).toContain(`,${TIMELINE_SYMBOL_GAP});`);
     });
 });

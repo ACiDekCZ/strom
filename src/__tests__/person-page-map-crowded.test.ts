@@ -79,7 +79,7 @@ describe('a crowded map of places (1102, 1211)', () => {
             expect(b).toMatch(/data-pp-pick-ev="\d+ míst[ao]? · \d{4}(–\d{4})? · \d+ (osob|osoby|osoba)"/);
         }
         // The far village alone: its number on its point, its full name in the tooltip.
-        expect(html).toMatch(new RegExp(`class="pp-map-pt sp-map-sz" style="[^"]*" data-pp-map-place="[^"]*" data-pp-lp="\\d+" title="${FAR_VILLAGE}" aria-label="56 ${FAR_VILLAGE}">56</button>`));
+        expect(html).toMatch(new RegExp(`class="pp-map-pt sp-map-sz" style="[^"]*" data-pp-map-place="[^"]*" data-pp-lp="\\d+" title="${FAR_VILLAGE}" aria-label="56 ${FAR_VILLAGE}"><span class="sp-map-n">56</span></button>`));
         // Every label is drawn, the ones the plan leaves out too, by importance.
         expect((html.match(/class="pp-map-lb/g) ?? []).length).toBeGreaterThanOrEqual(pills.length);
         expect(html).toContain('<div class="pp-map-key">');

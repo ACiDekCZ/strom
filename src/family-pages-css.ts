@@ -497,12 +497,20 @@ html.sp-on main section.sp-page[id] { scroll-margin-top: 100vh; }
   .sp-letter { min-width: 44px; height: 44px; }
   .sp-ix-sub li { padding: 4px 0; }
 }
-/* §3.7: the map of places - a point about the square root of its people, a selected place's row unfolds them. */
-.pp-map-pt.sp-map-sz { width: var(--pt); height: var(--pt); margin: calc(var(--pt) / -2) 0 0 calc(var(--pt) / -2); line-height: calc(var(--pt) - 4px); }
-.pp-map-pt.sp-map-sz.is-sel { width: calc(var(--pt) + 4px); height: calc(var(--pt) + 4px); margin: calc(var(--pt) / -2 - 2px) 0 0 calc(var(--pt) / -2 - 2px); line-height: var(--pt); }
+/* §3.7: the map of places - a point about the square root of its people, a selected place's row unfolds them.
+   The number is the place's order in the list: on paper and without the script the only way from the point to
+   its row, so it stays there (and a number of three digits makes its point wide enough, --pt); on the screen a
+   click leads to the row, the number would read as a count, so it goes and the size says the people alone (--ps). */
+.pp-map-pt.sp-map-sz { --d: var(--pt); box-sizing: border-box; width: var(--d); height: var(--d); margin: calc(var(--d) / -2) 0 0 calc(var(--d) / -2); line-height: calc(var(--d) - 4px); }
+.pp-map-pt.sp-map-sz.is-sel { width: calc(var(--d) + 4px); height: calc(var(--d) + 4px); margin: calc(var(--d) / -2 - 2px) 0 0 calc(var(--d) / -2 - 2px); line-height: var(--d); }
+@media screen {
+  html:not(.no-js) .pp-map-pt.sp-map-sz { --d: var(--ps); }
+  html:not(.no-js) .sp-map-n, html:not(.no-js) .sp-map-onum { display: none; }
+}
 .sp-map-people { display: none; }
 .pp-map-row.is-sel .sp-map-people, html:not(.sp-on) .sp-file .sp-map-people { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 6px; font-size: 14px; line-height: 1.5; }
 .sp-map-note { margin: 10px 0 0; font-size: 13px; color: var(--text-faint); }
+.sp-map-marks { margin: 0 0 12px; }
 @media (pointer: coarse) { .sp-map-who { display: inline-flex; align-items: center; min-height: 44px; } }
 /* §3.6: the light boxes of the file's pages follow the script (opened by pushState, so not by :target); a hint under the image. */
 html.sp-on .pp-lb:target:not(.sp-lb-on) { display: none; }
@@ -540,10 +548,15 @@ html.sp-lb-open { overflow: hidden; }
 .sp-tl-bar { position: absolute; top: 7px; height: 8px; min-width: 3px; border-radius: 4px; }
 .sp-tl-bar--gen { background: var(--rod-bar); }
 .sp-tl-bar--pl { background: var(--accent-text); }
-.sp-tl-band { position: absolute; top: 22px; bottom: 0; min-width: 3px; background: var(--hist, var(--surface-2)); opacity: .85; }
-/* 121 §9: the kind's symbol on top of a band; a place's own history as a symbol on the place's row. */
-.sp-tl-bandsym { position: absolute; top: 4px; display: flex; transform: translateX(-50%); color: var(--hist-text); }
+/* The bands under the years: faint alone, darker where more of them meet, never dark enough to hide the bars. */
+.sp-tl-bands { position: absolute; top: 22px; left: 0; right: 0; bottom: 0; overflow: hidden; opacity: .5; }
+.sp-tl-band { position: absolute; top: 0; bottom: 0; min-width: 3px; background: var(--hist-text); opacity: .28; }
+/* 121 §9: the kind's symbol on top of a band, in a row of its own under the years; a place's own history as a
+   symbol on the place's row. Symbols that would touch are one, a round mark with their count (wireRodTimelines). */
+.sp-tl-bandsym { position: absolute; top: 6px; display: flex; transform: translateX(-50%); color: var(--hist-text); }
 .sp-tl-locsym { position: absolute; top: 2px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; width: 18px; height: 18px; transform: translateX(-50%); border: 1px solid currentColor; border-radius: var(--r-tag); background: var(--surface); color: var(--hist-place-text); }
+.sp-tl-symn { top: 2px; box-sizing: border-box; align-items: center; justify-content: center; width: 18px; height: 18px; border: 1px solid currentColor; border-radius: 50%; background: var(--surface); font-size: 10.5px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.sp-tl .is-in { display: none; }
 .sp-tl-locsym.is-local { color: var(--hist-local-text); }
 .sp-tl-note { margin: 4px 0 0; font-size: 12.5px; color: var(--text-light); }
 .sp-tl-ev { gap: 0; }
@@ -572,6 +585,7 @@ html.sp-lb-open { overflow: hidden; }
   .sp-tl[data-off~="death"] .sp-tl-row[data-k="death"], .sp-tl[data-off~="move"] .sp-tl-row[data-k="move"],
   .sp-tl[data-off~="hist"] .sp-tl-row[data-k="hist"], .sp-tl[data-off~="hist"] .sp-tl-band, .sp-tl[data-off~="hist"] .sp-tl-note,
   .sp-tl[data-off~="hist"] .sp-tl-bandsym, .sp-tl[data-off~="hist"] .sp-tl-locsym, .sp-tl[data-off~="hist"] .sp-tl-hkrow,
+  .sp-tl[data-off~="hist"] .sp-tl-lab--hist, .sp-tl[data-off~="hist"] .sp-tl-r--hist,
   .sp-tl-c.sp-tl-none { display: none; }
   ${HISTORY_KINDS.map(k => `.sp-tl[data-hk-off~="${k}"] [data-hk="${k}"]`).join(', ')} { display: none; }
 }
@@ -588,6 +602,7 @@ html.sp-lb-open { overflow: hidden; }
   .sp-tl-r--pl { height: 32px; }
   .sp-tl-r--pl > .sp-tl-bar { top: 12px; }
   .sp-tl-locsym { top: 8px; width: 16px; height: 16px; }
+  .sp-tl-locsym.sp-tl-symn { top: 7px; width: 18px; height: 18px; }
   .sp-tl-row { grid-template-columns: 44px minmax(0, 1fr); column-gap: 8px; }
   .sp-tl-y { padding-left: 2px; }
 }

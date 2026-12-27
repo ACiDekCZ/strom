@@ -73,6 +73,7 @@ import {
     ROD_TIMELINE_CHIPS, ROD_TIMELINE_SYMBOLS, RodTimelineEvent, RodTimelineHistory, RodTimelineKind, buildRodTimeline, rodTimelineAxis, rodTimelineChip,
     rodTimelineHistKinds, rodTimelineMainCentury, rodTimelineTicks,
 } from './rod-timeline.js';
+import { joinTimelineSymbols, TIMELINE_SYMBOL_GAP } from './rod-timeline-wire.js';
 import { historyKindSvg } from './history-symbols.js';
 
 export interface PageSetHtmlOptions {
@@ -2033,6 +2034,8 @@ function mapPageHtml(r: Render, page: SetPage): string {
         group: {
             title: '', size: key => rodPlacePointSize(m.byKey.get(key)?.personIds.length ?? 1), row,
             weight: key => m.byKey.get(key)?.personIds.length ?? 1,
+            // What the marks say; the order in the list only where the points carry it.
+            note: `<p class="sp-map-note sp-map-marks">${esc(F.mapMarks)}<span class="sp-map-onum"> ${esc(F.mapMarksOrder)}</span></p>`,
         },
     });
     return `<header class="sp-head"><h1 class="sp-h1">${esc(F.map)}</h1></header>${map}<p class="sp-map-note">${esc(F.mapNote)}</p>`;
@@ -2062,6 +2065,22 @@ function tlSymHtml(cls: string, h: RodTimelineHistory, a: number, b: number, tit
 /** Where a history row comes from, for its colour (121 §9): the region, the place's history, a research finding. */
 function tlScopeClass(h: RodTimelineHistory): string {
     return h.scope === 'region' ? 'is-region' : h.scope === 'local' ? 'is-local' : 'is-place';
+}
+
+/**
+ * The symbols of one row (of events by year): those that would touch at the narrowest width are one round mark with
+ * their count, its tip the list of the events; the hidden symbols stay for the script, which joins them anew for the
+ * width, the century and the kinds shown. Without the script and on paper it stays as here.
+ */
+function tlSymsHtml(items: { cls: string; h: RodTimelineHistory; title: string }[], a: number, b: number): string {
+    const xs = items.map(({ h }) => (Math.min(Math.max(h.from, a), b - 1) + 0.5 - a) / (b - a) * 100);
+    return joinTimelineSymbols(xs, TIMELINE_SYMBOL_GAP).map(({ at, x }) => {
+        const syms = at.map(i => tlSymHtml(items[i].cls, items[i].h, a, b, items[i].title, 11));
+        if (at.length < 2) return syms.join('');
+        const cls = items[at[0]].cls;
+        return syms.map(s => s.replace(`class="${cls}"`, `class="${cls} is-in"`)).join('')
+            + `<span class="${cls} sp-tl-symn" style="left:${x.toFixed(2)}%" title="${esc(at.map(i => items[i].title).join('\n'))}" aria-hidden="true">${at.length}</span>`;
+    }).join('');
 }
 
 function tlTicksHtml(a: number, b: number): string {
@@ -2184,21 +2203,22 @@ function rodTimelinePageHtml(r: Render, page: SetPage, ctx: BookCtx): string {
     tl.places.forEach((p, i) => {
         const first = i === 0 ? ' sp-tl-first' : '';
         labels.push(`<span class="sp-tl-lab sp-tl-lab--pl${first}" title="${esc(p.name)}"><span class="sp-tl-pln">${esc(p.name)}</span></span>`);
-        const syms = hist.filter(e => onRow(e.history!) && e.history!.place === p.name)
-            .map(e => tlSymHtml(`sp-tl-locsym ${tlScopeClass(e.history!)}`, e.history!, a, b, `${yearsOf(e.history!)} · ${e.history!.text}`, 11)).join('');
+        const syms = tlSymsHtml(hist.filter(e => onRow(e.history!) && e.history!.place === p.name)
+            .map(e => ({ cls: `sp-tl-locsym ${tlScopeClass(e.history!)}`, h: e.history!, title: `${yearsOf(e.history!)} · ${e.history!.text}` })), a, b);
         rows.push(`<span class="sp-tl-r sp-tl-r--pl${first}">${tlBarHtml('sp-tl-bar sp-tl-bar--pl', p.from, p.to, a, b, `${p.name} · ${yearSpanText(p)}`)}${syms}</span>`);
     });
-    const bands = hist.filter(e => !onRow(e.history!)).map(e => {
-        const h = e.history!;
-        const title = `${h.text} (${yearsOf(h)})`;
-        return tlBarHtml('sp-tl-band', h.from, (h.to ?? h.from) + 1, a, b, title).replace('<span class="sp-tl-band"', `<span class="sp-tl-band" data-hk="${h.kind}"`)
-            + tlSymHtml('sp-tl-bandsym', h, a, b, title, 11);
-    }).join('');
+    const banded = hist.filter(e => !onRow(e.history!)).map(e => ({ cls: 'sp-tl-bandsym', h: e.history!, title: `${e.history!.text} (${yearsOf(e.history!)})` }));
+    const bands = banded.map(({ h, title }) => tlBarHtml('sp-tl-band', h.from, (h.to ?? h.from) + 1, a, b, title).replace('<span class="sp-tl-band"', `<span class="sp-tl-band" data-hk="${h.kind}"`)).join('');
+    // The symbols of the bands in a row of their own: the years above it stay legible.
+    if (banded.length) {
+        labels.splice(1, 0, `<span class="sp-tl-lab sp-tl-lab--hist">${esc(F.tlKinds.hist)}</span>`);
+        rows.unshift(`<span class="sp-tl-r sp-tl-r--hist">${tlSymsHtml(banded, a, b)}</span>`);
+    }
     const more = tl.morePlaces ? `<p class="sp-faint sp-more">${esc(F.morePlaces(tl.morePlaces))}</p>` : '';
     const note = hist.length ? `<p class="sp-tl-note">${esc(F.tlHistNote)}</p>` : '';
     const overview = `<section class="sp-block sp-tl-over"><h2 class="sp-h2">${esc(F.tlOverview)}</h2>`
         + `<div class="sp-tl-chart"><div class="sp-tl-labs">${labels.join('')}</div>`
-        + `<div class="sp-tl-plot">${bands}<span class="sp-tl-ticks" aria-hidden="true">${tlTicksHtml(a, b)}</span>${rows.join('')}</div></div>${more}${note}</section>`;
+        + `<div class="sp-tl-plot">${bands ? `<span class="sp-tl-bands">${bands}</span>` : ''}<span class="sp-tl-ticks" aria-hidden="true">${tlTicksHtml(a, b)}</span>${rows.join('')}</div></div>${more}${note}</section>`;
 
     // The events by century (§5.2): every century open without the script; the script keeps the main one.
     const byC = new Map<number, RodTimelineEvent[]>();

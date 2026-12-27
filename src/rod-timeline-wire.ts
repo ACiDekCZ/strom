@@ -1,4 +1,28 @@
 /**
+ * How near two symbols may stand where the width is not known (without the script, on paper), in % of the overview:
+ * a mark of 18 px with a gap beside the narrowest overview (a phone of 390 px).
+ */
+export const TIMELINE_SYMBOL_GAP = 7.8;
+
+/**
+ * The symbols of one row put together: those nearer than `gap` are one, in the middle of their places; the groups
+ * from the left with the indexes of their symbols. Two groups are never nearer than the gap. Self-contained (the
+ * saved file carries its source text).
+ */
+export function joinTimelineSymbols(xs: readonly number[], gap: number): { at: number[]; x: number }[] {
+    const order = xs.map((_, i) => i).sort((p, q) => xs[p] - xs[q] || p - q);
+    const out: { at: number[]; x: number }[] = [];
+    order.forEach(i => {
+        // From the left: a group only moves to the right as it grows, away from the one before it.
+        const last = out[out.length - 1];
+        if (!last || xs[i] - last.x >= gap) { out.push({ at: [i], x: xs[i] }); return; }
+        last.x = (last.x * last.at.length + xs[i]) / (last.at.length + 1);
+        last.at.push(i);
+    });
+    return out;
+}
+
+/**
  * The controls of a line's timeline page (1102 §5.2), for the saved file
  * (embedded in PAGE_SET_SCRIPT as source text) and for the app's window
  * (called on the rendered page). Self-contained: no imports, no names from
@@ -11,9 +35,11 @@
  * bands, the symbols and the row of the kinds of history. That row (121 §9)
  * filters history by its kind: "All" or the kinds chosen (`data-hk-off` lists
  * the kinds left out; rows, bands and symbols carry `data-hk`). Printing shows
- * the whole period with every century open.
+ * the whole period with every century open. The symbols that would touch are
+ * joined anew (`join`) for the width, the century and the kinds shown; on
+ * paper as in the file (`gap`), every kind.
  */
-export function wireRodTimelines(root: Document | Element): void {
+export function wireRodTimelines(root: Document | Element, join: typeof joinTimelineSymbols, gap: number): void {
     const doc = root.ownerDocument || (root as Document);
     const all = Array.prototype.slice.call(root.querySelectorAll('.sp-tl:not([data-tl-on])')) as HTMLElement[];
     all.forEach(tl => {
@@ -42,6 +68,33 @@ export function wireRodTimelines(root: Document | Element): void {
                 for (let y = Math.ceil(a / step) * step; y <= b; y += step) html += '<span style="left:' + ((y - a) / span * 100).toFixed(2) + '%">' + y + '</span>';
                 ticks.innerHTML = html;
             }
+            symbols();
+        };
+        let printing = false;
+        // The symbols of each row: joined where they would touch, the joined ones hidden behind a mark with their count.
+        const symbols = (): void => {
+            const plot = tl.querySelector('.sp-tl-plot');
+            const width = plot ? plot.getBoundingClientRect().width : 0;
+            const least = printing || !width ? gap : 20 / width * 100;
+            const off = printing ? [] : (tl.getAttribute('data-hk-off') || '').split(' ');
+            Array.prototype.slice.call(tl.querySelectorAll('.sp-tl-r--hist, .sp-tl-r--pl')).forEach((row: HTMLElement) => {
+                Array.prototype.slice.call(row.querySelectorAll('.sp-tl-symn')).forEach((n: HTMLElement) => row.removeChild(n));
+                const syms = (Array.prototype.slice.call(row.querySelectorAll('[data-pt]')) as HTMLElement[]).filter(el => {
+                    el.classList.remove('is-in');
+                    return el.style.display !== 'none' && off.indexOf(el.getAttribute('data-hk') || '-') < 0;
+                });
+                join(syms.map(el => parseFloat(el.style.left)), least).forEach(g => {
+                    if (g.at.length < 2) return;
+                    const n = doc.createElement('span');
+                    n.className = syms[g.at[0]].className + ' sp-tl-symn';
+                    n.style.left = g.x.toFixed(2) + '%';
+                    n.title = g.at.map(i => syms[i].title).join('\n');
+                    n.setAttribute('aria-hidden', 'true');
+                    n.textContent = String(g.at.length);
+                    row.appendChild(n);
+                    g.at.forEach(i => syms[i].classList.add('is-in'));
+                });
+            });
         };
         const openOnly = (c: string): void => { groups.forEach(g => { g.open = g.getAttribute('data-c') === c; }); };
         const century = (c: string): void => {
@@ -65,6 +118,7 @@ export function wireRodTimelines(root: Document | Element): void {
             if (hkOff.length) tl.setAttribute('data-hk-off', hkOff.join(' ')); else tl.removeAttribute('data-hk-off');
             const all = tl.querySelector('[data-tl-hk=""]');
             if (all) all.setAttribute('aria-pressed', String(!chosen.length));
+            symbols();
             groups.forEach(g => {
                 const rows = Array.prototype.slice.call(g.querySelectorAll('.sp-tl-row')) as HTMLElement[];
                 const shown = rows.some(x => off.indexOf(x.getAttribute('data-k') || '') < 0 && hkOff.indexOf(x.getAttribute('data-hk') || '') < 0);
@@ -88,10 +142,22 @@ export function wireRodTimelines(root: Document | Element): void {
         // Printing: the whole period, every century open; then back as it was.
         let was: boolean[] | null = null;
         (tl as unknown as { spTlPrint: (on: boolean) => void }).spTlPrint = (on: boolean): void => {
-            if (on) { was = groups.map(g => g.open); groups.forEach(g => { g.open = true; }); range(A, B); }
-            else if (was) { const w = was; groups.forEach((g, i) => { g.open = w[i]; }); was = null; century(cent); }
+            if (on) { was = groups.map(g => g.open); groups.forEach(g => { g.open = true; }); printing = true; range(A, B); }
+            else if (was) { const w = was; groups.forEach((g, i) => { g.open = w[i]; }); was = null; printing = false; century(cent); }
         };
         openOnly(main);
+        // The width: when the page comes on the screen, and with every change of it.
+        const plot = tl.querySelector('.sp-tl-plot');
+        const RO = (doc.defaultView as (Window & { ResizeObserver?: typeof ResizeObserver }) | null)?.ResizeObserver;
+        if (plot && RO) {
+            let last = -1;
+            new RO(() => {
+                const w = Math.round(plot.getBoundingClientRect().width);
+                if (w === last) return;
+                last = w;
+                symbols();
+            }).observe(plot);
+        }
     });
     const win = doc.defaultView as (Window & { spTlPrintOn?: boolean }) | null;
     if (win && !win.spTlPrintOn) {
@@ -109,5 +175,5 @@ export function wireRodTimelines(root: Document | Element): void {
 
 /** The source text for a saved file: runs the wiring on the document. */
 export function rodTimelineScript(): string {
-    return `(${wireRodTimelines.toString()})(document);`;
+    return `(${wireRodTimelines.toString()})(document,${joinTimelineSymbols.toString()},${TIMELINE_SYMBOL_GAP});`;
 }

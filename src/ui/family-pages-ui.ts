@@ -57,7 +57,7 @@ import { runBusy } from './busy.js';
 import { holdLeave } from './busy-leave.js';
 import { isPicking, whilePicking } from './file-pick.js';
 import { wireRodPicker, wireTreePages } from './rod-picker-ui.js';
-import { wireRodTimelines } from '../rod-timeline-wire.js';
+import { joinTimelineSymbols, TIMELINE_SYMBOL_GAP, wireRodTimelines } from '../rod-timeline-wire.js';
 import { fitMapLabels, wirePlacesMaps } from '../map-label-fit.js';
 import type { HistoryPayload, PersonHistoryEnv } from '../history.js';
 import { imageLoads, IMAGES_ARRIVED_EVENT, IMAGES_STATE_EVENT } from '../image-loads.js';
@@ -915,7 +915,7 @@ export const familyPagesMethods = uiModule({
         wireWindowBar(scroller, set);
         if (page?.kind === 'house' && page.id) this.windowHouseResearch(overlay, ref, set, page.slug, page.id as HouseId);
         const root = scroller.querySelector<HTMLElement>('.sp-appset');
-        if (root) { wireRodPicker(root); wireTreePages(root); wireRodTimelines(root); wirePlacesMaps(root, fitMapLabels); }
+        if (root) { wireRodPicker(root); wireTreePages(root); wireRodTimelines(root, joinTimelineSymbols, TIMELINE_SYMBOL_GAP); wirePlacesMaps(root, fitMapLabels); }
         this.watchPagesAncestorsFan(scroller, ref, set, slug);
         const anchor = ref.anchor;
         if (anchor) {

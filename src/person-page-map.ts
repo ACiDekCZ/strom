@@ -1491,6 +1491,8 @@ export interface PlacesMapCtx {
         row: (placeKey: string) => string;
         /** How many people a place has: the labels' order, a cluster's name and the panel's counts (§2, §3). */
         weight?: (placeKey: string) => number;
+        /** Right under the map drawn: what its marks say, HTML. */
+        note?: string;
     };
     /**
      * A shared event's "with Terezie, Bohumil, Anežka" line (spec 085 §2g),
@@ -1680,7 +1682,7 @@ export function placesMapHtml(points: readonly PlacePoint[], geo: Readonly<Recor
 function placesBodyHtml(plan: MapPlan, S: MapStrings, ctx: PlacesMapCtx, sel: string | null): string {
     const M = S.personPage.map;
     const app = ctx.mode === 'app';
-    const map = plan.state === 'map' ? mapHtml(plan, S, sel, ctx.lang, ctx.group) + pickHtml(S) + clusterKeyHtml(plan, S) : '';
+    const map = plan.state === 'map' ? mapHtml(plan, S, sel, ctx.lang, ctx.group) + (ctx.group?.note ?? '') + pickHtml(S) + clusterKeyHtml(plan, S) : '';
     const list = listHtml(plan, S, ctx, sel);
     const note = plan.state === 'noGeo'
         ? `<p class="pp-map-note">${esc(M.noGeo)}${app ? ` ${esc(M.noGeoHint)}` : ''}</p>` : '';
@@ -1860,8 +1862,8 @@ function mapHtml(plan: MapPlan, S: MapStrings, sel: string | null, lang: Languag
         // differently per box is drawn per box.
         const button = (inCl: string, pos: string): string => (p.rel
             ? `<button type="button" class="pp-map-pt pp-map-pt--rel${inCl}${isSel}" style="${pos}" data-pp-map-place="${esc(p.placeKey)}" data-pp-lp="${rank}" title="${esc(p.full)}" aria-label="${esc(p.full)}"></button>`
-            : `<button type="button" class="pp-map-pt${String(p.num).length >= 3 ? ' pp-map-pt--n3' : ''}${inCl}${isSel}${group ? ' sp-map-sz' : ''}" style="${pos}${group ? `;--pt:${size}px` : ''}"`
-                + ` data-pp-map-place="${esc(p.placeKey)}" data-pp-lp="${rank}" title="${esc(p.full)}" aria-label="${p.num} ${esc(p.full)}">${p.num}</button>`);
+            : `<button type="button" class="pp-map-pt${String(p.num).length >= 3 ? ' pp-map-pt--n3' : ''}${inCl}${isSel}${group ? ' sp-map-sz' : ''}" style="${pos}${group ? `;--ps:${group.size(p.placeKey)}px;--pt:${size}px` : ''}"`
+                + ` data-pp-map-place="${esc(p.placeKey)}" data-pp-lp="${rank}" title="${esc(p.full)}" aria-label="${p.num} ${esc(p.full)}">${group ? `<span class="sp-map-n">${p.num}</span>` : p.num}</button>`);
         const cls = p.rel ? ' pp-map-lb--rel' : '';
         const hw = p.rel ? 11 : size / 2;
         if (lone.d && lone.p) {
