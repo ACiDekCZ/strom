@@ -357,7 +357,7 @@ export interface RecipientTask {
 export function recipientTasks(r: HandoverRecipient, working: HandoverSource['working'] = []): RecipientTask[] {
     const busy = new Set(working.filter(w => !w.paused && !!w.task).map(w => w.task));
     const all = r.tasks.map((t): RecipientTask => {
-        const state = busy.has(t.what) || busy.has(t.id) ? 'working' : t.state === 'working' && !r.working ? 'begun' : t.state ?? (t.returnedIn ? 'returned' : 'open');
+        const state = busy.has(t.what) || busy.has(t.id) ? 'working' : t.state === 'working' && (t.begun || !r.working) ? 'begun' : t.state ?? (t.returnedIn ? 'returned' : 'open');
         return { id: t.id, what: t.what, state, ...(t.returnedIn ? { returnedIn: t.returnedIn } : {}), can: state !== 'working' && (state !== 'returned' || t.returnedIn?.finished === false) };
     });
     return r.changedSince && all.every(t => t.state === 'returned') ? all.map(t => ({ ...t, can: true })) : all;
@@ -464,12 +464,12 @@ export function queueTaskFrom(h: LiveHandover | undefined, task: string, lang: L
     return f?.name && f.tasks.some(t => t.id === task) ? getStringsForLang(lang).live.handover.queueFrom(f.name) : '';
 }
 
-/** What a result brings, a line each: since the one before when that is known, else all of it. */
-export function returnLines(p: Pick<HandoverReturnPreview, 'counts' | 'sincePrev' | 'prev' | 'examples'>, lang: Language): { text: string; example: string }[] {
+/** What a result brings, a line each: since the one before when that is known, else all of it. `examplesNew`: the examples are of what is new. */
+export function returnLines(p: Pick<HandoverReturnPreview, 'counts' | 'sincePrev' | 'prev' | 'examples'>, lang: Language, examplesNew = false): { text: string; example: string }[] {
     const L = getStringsForLang(lang).live.handover;
     const c: HandoverReturnCounts = p.prev && p.sincePrev ? p.sincePrev : p.counts;
-    // The research names examples of the whole file: of what came since the result before only where that is all there is.
-    const example = (kinds: readonly string[], n: number, of: number | undefined): string => (n < (of ?? 0) ? '' : p.examples.find(e => kinds.includes(e.kind))?.title ?? '');
+    // An older research names examples of the whole file: of what came since the result before only where that is all there is.
+    const example = (kinds: readonly string[], n: number, of: number | undefined): string => (!examplesNew && n < (of ?? 0) ? '' : p.examples.find(e => kinds.includes(e.kind))?.title ?? '');
     const out: { text: string; example: string }[] = [];
     const add = (n: number | undefined, say: (n: number) => string, kinds: readonly string[], of?: number): void => {
         if (n) out.push({ text: say(n), example: example(kinds, n, of) });

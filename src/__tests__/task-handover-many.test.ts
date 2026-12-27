@@ -71,6 +71,12 @@ describe('the research\'s own answers about several tasks', () => {
         expect(returnLines(p, 'cs')[0]).toEqual({ text: getStringsForLang('cs').live.handover.retSources(1), example: '' });
     });
 
+    it('a later result of a research that names examples of what is new only: each is shown', () => {
+        const p = sanitizeHandoverReturnPreview(real['return-preview-since'])!;
+        expect(p.counts.sources).toBe(2);
+        expect(returnLines(p, 'cs', true).map(l => l.example)).toEqual(['Matrika Lhota 1851', 'Vojtěch Lhoták (1850–1910): bydliště 1849']);
+    });
+
     it('an undo: how many go back is said by the tasks, not by the numbers; only some are handed over again', () => {
         const p = sanitizeHandoverUndoPreview(real['undo-preview'])!;
         expect(p.counts.tasks).toBe(0);

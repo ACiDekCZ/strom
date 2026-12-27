@@ -10,6 +10,7 @@ import {
 import {
     handoverRefused, sanitizeHandoverFile, sanitizeHandoverJob, sanitizeHandoverRecipient, sanitizeHandoverReturnPreview, sanitizeLiveHandover,
 } from '../task-handover.js';
+import many from './fixtures/task-handover-many.json';
 import type { HandoverFileSaid } from '../task-handover-file.js';
 import type { Language } from '../strings.js';
 
@@ -178,6 +179,16 @@ describe('several tasks of one file (U9)', () => {
         // The agent at it: only once it is done.
         const busy = raw([{ ...A, state: 'working' }, { ...B, state: 'open' }], { working: true })!;
         expect(recipientTasks(busy).map(t => t.can)).toEqual([false, true]);
+    });
+
+    it('begun as the research says it, also while the agent is at another task of the file', () => {
+        const real = sanitizeLiveHandover({ features: samples.features, ...many['status-from-begun'] })!.from!;
+        expect(recipientTasks(real).filter(t => t.state === 'begun').map(t => t.id)).toEqual(['T0004']);
+        const r = raw([{ ...A, state: 'working', begun: true }, { ...B, state: 'working' }, { ...C, state: 'open', begun: 'yes' }], { working: true });
+        expect(r.tasks[2]).not.toHaveProperty('begun');
+        expect(recipientTasks(r).map(t => [t.state, t.can])).toEqual([['begun', true], ['working', false], ['open', true]]);
+        // The agent took it up again: what is worked on now goes before what was said of it.
+        expect(recipientTasks(r, [{ task: A.what }]).map(t => t.state)).toEqual(['working', 'working', 'open']);
     });
 
     it('one returned unfinished goes again, one returned done does not', () => {

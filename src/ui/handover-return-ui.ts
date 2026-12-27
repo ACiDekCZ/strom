@@ -6,7 +6,7 @@
 
 import { focusBack } from './handover-focus.js';
 import { readHandoverReturn, readHandoverJob, cancelHandoverJob, newHandoverAsk, postHandover, type HandoverAnswer } from '../task-handover-bridge.js';
-import { HANDOVER_LEFT_MAX, type HandoverJob, type HandoverRefused, type HandoverReturnPreview } from '../task-handover.js';
+import { HANDOVER_DEVICE_FEATURE, HANDOVER_LEFT_MAX, type HandoverJob, type HandoverRefused, type HandoverReturnPreview } from '../task-handover.js';
 import {
     fillReturnRows, handoverManyOffered, handoverOffered, handoverRefusedText, handoverFolder, handoverSize, handoverUnsure, recipientNext, recipientNextMany, recipientTasks, recipientTaskWord,
     returnBlocked, returnBlockedMany, returnLetterMany, returnLetterText, returnLines, returnRestText, returnRows, returnTotal, type ReturnRow,
@@ -324,7 +324,7 @@ export const handoverReturnMethods = uiModule({
             return;
         }
         if (r.moved) body.insertBefore(el('p', 'handover-lead', t.retMoved), lead).setAttribute('role', 'status');
-        this.drawHandoverReturnBrings(p, body, lead);
+        this.drawHandoverReturnBrings(r, p, body, lead);
 
         const field = body.appendChild(el('div', 'handover-state'));
         const label = field.appendChild(el('span', 'handover-state-label', t.taskIs));
@@ -360,9 +360,10 @@ export const handoverReturnMethods = uiModule({
     },
 
     /** What the file holds, said before it goes: what is new now, what the results before brought, the living, the agent's words. */
-    drawHandoverReturnBrings(p: HandoverReturnPreview, body: HTMLElement, lead: HTMLElement): void {
+    drawHandoverReturnBrings(r: Return, p: HandoverReturnPreview, body: HTMLElement, lead: HTMLElement): void {
         const t = L();
-        const lines = returnLines(p, lang());
+        // A research that knows devices names the examples of what is new only (its V4).
+        const lines = returnLines(p, lang(), !!r.where.features?.includes(HANDOVER_DEVICE_FEATURE));
         lead.textContent = !lines.length ? p.prev ? t.returnOnlyState(p.n, p.prev.n) : t.returnEmpty(p.n)
             : p.prev && p.sincePrev ? t.returnLeadNext(p.n, p.prev.n, dayText(p.prev.at)) : t.returnLead(p.n);
         if (lines.length) {
@@ -505,7 +506,7 @@ export const handoverReturnMethods = uiModule({
             return;
         }
         if (!p.can) return;
-        this.drawHandoverReturnBrings(p, body, body.appendChild(el('p', 'handover-quiet handover-return-brings')));
+        this.drawHandoverReturnBrings(r, p, body, body.appendChild(el('p', 'handover-quiet handover-return-brings')));
         if (on.some(x => !x.done)) body.appendChild(el('p', 'handover-quiet', t.returnUnfinishedNote(n + 1)));
     },
 

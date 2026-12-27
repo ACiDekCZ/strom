@@ -430,7 +430,8 @@ export interface HandoverRecipient {
     /** The sender's name; '' when the file carries none (section 13, question of the sender's name). */
     name: string;
     since: string;
-    tasks: (HandoverTask & { state?: 'open' | 'working' | 'done' | 'returned'; returnedIn?: HandoverReturnedIn })[];
+    /** `begun`: beside `working`, worked on and not finished, nobody at it now. */
+    tasks: (HandoverTask & { state?: 'open' | 'working' | 'done' | 'returned'; begun?: true; returnedIn?: HandoverReturnedIn })[];
     archives: number;
     started: boolean;
     working: boolean;
@@ -456,7 +457,7 @@ export function sanitizeHandoverRecipient(value: unknown): HandoverRecipient | n
         const base = task(t);
         const state = oneOf(t.state, ['open', 'working', 'done', 'returned'] as const);
         const returnedIn = returnedOf(t.returnedIn);
-        return base && { ...base, ...(state ? { state } : {}), ...(returnedIn ? { returnedIn } : {}) };
+        return base && { ...base, ...(state ? { state } : {}), ...(t.begun === true ? { begun: true as const } : {}), ...(returnedIn ? { returnedIn } : {}) };
     }, t => t.id, HANDOVER_TASKS_MAX).items;
     if (tasks.length === 0) return null;
     const returned = returnedOf(r.returned);

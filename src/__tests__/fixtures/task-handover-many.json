@@ -654,5 +654,124 @@
     "changedSince": false
    }
   }
+ },
+ "return-preview-since": {
+  "n": 2,
+  "task": "T0001",
+  "prev": {
+   "n": 1,
+   "at": "2026-12-27T23:17:57.484Z"
+  },
+  "to": "Lhotákovi",
+  "for": "person",
+  "can": true,
+  "nothing": false,
+  "tasks": [
+   {
+    "id": "T0001",
+    "n": 1,
+    "done": true,
+    "left": "-",
+    "summary": "Křest nalezen"
+   },
+   {
+    "id": "T0004",
+    "n": 2,
+    "done": false,
+    "left": "listy 5–9",
+    "summary": "Zatím nic"
+   }
+  ],
+  "waits": [
+   {
+    "id": "T0008",
+    "done": false
+   }
+  ],
+  "bytes": 3000,
+  "state": "d950b8c043bde42660851a34e813d02dcf45b3fe0bb3d369b81680c181d8e404",
+  "counts": {
+   "sources": 2,
+   "scans": 0,
+   "people": 0,
+   "factsAdded": 2,
+   "factsChanged": 0,
+   "found": 0,
+   "notFound": 0,
+   "otherNew": 0,
+   "otherChanged": 0,
+   "removed": 0,
+   "notes": 0
+  },
+  "sincePrev": {
+   "sources": 1,
+   "scans": 0,
+   "people": 0,
+   "factsAdded": 1,
+   "factsChanged": 0,
+   "found": 0,
+   "notFound": 0,
+   "otherNew": 0,
+   "otherChanged": 0,
+   "removed": 0,
+   "notes": 0
+  },
+  "examples": [
+   {
+    "kind": "source",
+    "id": "S900002",
+    "title": "Matrika Lhota 1851"
+   },
+   {
+    "kind": "fact",
+    "id": "E900002",
+    "title": "Vojtěch Lhoták (1850–1910): bydliště 1849"
+   }
+  ],
+  "living": 0,
+  "stays": [],
+  "unused": 0,
+  "summary": "",
+  "done": false,
+  "left": null
+ },
+ "status-from-begun": {
+  "handover": {
+   "from": {
+    "name": "Lhotákovi",
+    "since": "2026-12-27",
+    "task": {
+     "id": "T0001",
+     "what": "Křest Vojtěcha Lhotáka"
+    },
+    "tasks": [
+     {
+      "id": "T0001",
+      "what": "Křest Vojtěcha Lhotáka",
+      "state": "done"
+     },
+     {
+      "id": "T0004",
+      "what": "Přečíst křest",
+      "state": "working",
+      "begun": true
+     },
+     {
+      "id": "T0008",
+      "what": "Křest svědka",
+      "state": "open"
+     }
+    ],
+    "archives": 0,
+    "started": true,
+    "working": false,
+    "found": {
+     "sources": 2,
+     "facts": 2,
+     "searches": 0
+    },
+    "changedSince": false
+   }
+  }
  }
 }
