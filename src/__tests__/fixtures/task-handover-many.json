@@ -1,0 +1,658 @@
+{
+ "preview-none": {
+  "tasks": [
+   {
+    "id": "T0009",
+    "what": "T0009",
+    "can": false,
+    "code": "task.none",
+    "params": {
+     "id": "T0009",
+     "task": "T0009"
+    }
+   },
+   {
+    "id": "T0005",
+    "what": "Něco najít",
+    "can": false,
+    "code": "task.hand-nothing",
+    "params": {
+     "task": "T0005"
+    }
+   }
+  ],
+  "for": "person",
+  "can": false,
+  "code": "task.hand-none",
+  "params": {
+   "n": "2"
+  }
+ },
+ "job-done": {
+  "id": "ho-2bfaf3f3430da56e",
+  "kind": "hand",
+  "tasks": [
+   "T0001",
+   "T0004",
+   "T0008"
+  ],
+  "state": "done",
+  "phase": "written",
+  "done": 3,
+  "total": 3,
+  "file": {
+   "name": "T0001 +2 2026-12-27.zip",
+   "bytes": 4339,
+   "folder": "Plocha",
+   "place": "desktop",
+   "here": true
+  },
+  "handover": "52a9f094-66ca-4e38-9c3d-fba0a0b86151",
+  "whatOut": "Křest Vojtěcha Lhotáka",
+  "whatOuts": [
+   {
+    "id": "T0001",
+    "whatOut": "Křest Vojtěcha Lhotáka"
+   },
+   {
+    "id": "T0004",
+    "whatOut": "Přečíst křest"
+   },
+   {
+    "id": "T0008",
+    "whatOut": "Křest svědka"
+   }
+  ]
+ },
+ "return-preview": {
+  "n": 1,
+  "task": "T0001",
+  "to": "Lhotákovi",
+  "for": "person",
+  "can": true,
+  "nothing": false,
+  "tasks": [
+   {
+    "id": "T0001",
+    "n": 1,
+    "done": true,
+    "left": "-",
+    "summary": "Křest nalezen"
+   },
+   {
+    "id": "T0004",
+    "n": 1,
+    "done": false,
+    "left": "listy 5–9",
+    "summary": "Zatím nic"
+   }
+  ],
+  "waits": [
+   {
+    "id": "T0008",
+    "done": false
+   }
+  ],
+  "bytes": 3134,
+  "state": "c2caf158527d2e4a8ccfd4d3af0eb95d735658f7f04a4a0b30047a27a7f4a16b",
+  "counts": {
+   "sources": 2,
+   "scans": 0,
+   "people": 0,
+   "factsAdded": 2,
+   "factsChanged": 0,
+   "found": 0,
+   "notFound": 0,
+   "otherNew": 0,
+   "otherChanged": 0,
+   "removed": 0,
+   "notes": 0
+  },
+  "examples": [
+   {
+    "kind": "source",
+    "id": "S900001",
+    "title": "Matrika Lhota 1850"
+   },
+   {
+    "kind": "source",
+    "id": "S900002",
+    "title": "Matrika Lhota 1851"
+   },
+   {
+    "kind": "fact",
+    "id": "E900001",
+    "title": "Vojtěch Lhoták (1850–1910): povolání mlynář"
+   },
+   {
+    "kind": "fact",
+    "id": "E900002",
+    "title": "Vojtěch Lhoták (1850–1910): bydliště 1849"
+   }
+  ],
+  "living": 0,
+  "stays": [],
+  "unused": 0,
+  "summary": "",
+  "done": false,
+  "left": null
+ },
+ "return-preview-second": {
+  "n": 2,
+  "task": "T0001",
+  "prev": {
+   "n": 1,
+   "at": "2026-12-27T20:28:26.117Z"
+  },
+  "to": "Lhotákovi",
+  "for": "person",
+  "can": true,
+  "nothing": false,
+  "tasks": [
+   {
+    "id": "T0001",
+    "n": 1,
+    "done": true,
+    "left": "-",
+    "summary": "Křest nalezen"
+   },
+   {
+    "id": "T0004",
+    "n": 2,
+    "done": true,
+    "left": "-",
+    "summary": "Přečteno celé"
+   },
+   {
+    "id": "T0008",
+    "n": 2,
+    "done": true,
+    "left": "-",
+    "summary": "Oddací list"
+   }
+  ],
+  "waits": [],
+  "bytes": 4206,
+  "state": "65c00afc1cfc2a75809c293923a196376a4952b96dcba9170d1db2e27904610b",
+  "counts": {
+   "sources": 4,
+   "scans": 0,
+   "people": 0,
+   "factsAdded": 1,
+   "factsChanged": 0,
+   "found": 0,
+   "notFound": 0,
+   "otherNew": 0,
+   "otherChanged": 0,
+   "removed": 1,
+   "notes": 0
+  },
+  "sincePrev": {
+   "sources": 2,
+   "scans": 0,
+   "people": 0,
+   "factsAdded": 0,
+   "factsChanged": 0,
+   "found": 0,
+   "notFound": 0,
+   "otherNew": 0,
+   "otherChanged": 1,
+   "removed": 1,
+   "notes": 0
+  },
+  "examples": [
+   {
+    "kind": "source",
+    "id": "S900001",
+    "title": "Matrika Lhota 1850"
+   },
+   {
+    "kind": "source",
+    "id": "S900002",
+    "title": "Matrika Lhota 1851"
+   },
+   {
+    "kind": "source",
+    "id": "S900003",
+    "title": "Matrika Lhota 1852"
+   },
+   {
+    "kind": "source",
+    "id": "S900004",
+    "title": "Matrika Lhota 1853"
+   },
+   {
+    "kind": "fact",
+    "id": "E900002",
+    "title": "Vojtěch Lhoták (1850–1910): bydliště 1849"
+   }
+  ],
+  "living": 0,
+  "stays": [],
+  "unused": 0,
+  "summary": "",
+  "done": true,
+  "left": null
+ },
+ "plan": {
+  "base": "60b7c9f9",
+  "result": {
+   "id": "64fc12fa-3de2-4b41-9ccc-27a7a7c0ad25",
+   "n": 1,
+   "done": false,
+   "from": {
+    "name": "Žofie Lhotáková",
+    "kind": "person"
+   },
+   "at": "2026-12-27T20:28:26.117Z"
+  },
+  "tasks": [
+   {
+    "id": "T0001",
+    "what": "Křest Vojtěcha Lhotáka",
+    "state": "handed",
+    "done": true
+   },
+   {
+    "id": "T0004",
+    "what": "Přečíst křest",
+    "state": "handed",
+    "done": false
+   }
+  ],
+  "counts": {
+   "new": 2,
+   "changes": 1,
+   "same": 0,
+   "conflicts": 0,
+   "leads": 2,
+   "notes": 3
+  },
+  "new": [
+   {
+    "key": "fbd3e467310d",
+    "kind": "source",
+    "title": "Matrika Lhota 1850",
+    "tasks": [
+     "T0001"
+    ]
+   },
+   {
+    "key": "e8ce82c4cf1d",
+    "kind": "source",
+    "title": "Matrika Lhota 1851",
+    "tasks": [
+     "T0004"
+    ]
+   }
+  ],
+  "changes": [
+   {
+    "n": 1,
+    "key": "44e98b1b7d40",
+    "sort": "change",
+    "tasks": [
+     "T0001",
+     "T0004"
+    ],
+    "person": {
+     "id": "P0001",
+     "name": "Vojtěch Lhoták"
+    },
+    "field": "sex",
+    "now": "muž",
+    "proposed": "žena"
+   }
+  ],
+  "same": [],
+  "conflicts": [],
+  "leads": [
+   {
+    "key": "f158f022dc0b",
+    "title": "Vojtěch Lhoták (1850–1910), povolání mlynář",
+    "why": "noScan",
+    "tasks": [
+     "T0001"
+    ]
+   },
+   {
+    "key": "2572d92ddc44",
+    "title": "Vojtěch Lhoták (1850–1910), bydliště 1849",
+    "why": "noScan",
+    "tasks": [
+     "T0004"
+    ]
+   }
+  ],
+  "notes": [
+   {
+    "key": "f4818cceb190",
+    "text": "Křest nalezen",
+    "from": "Žofie Lhotáková",
+    "tasks": [
+     "T0001"
+    ]
+   },
+   {
+    "key": "6c1982312c33",
+    "text": "Kniha 2 je poškozená",
+    "from": "Žofie Lhotáková",
+    "tasks": [
+     "T0001"
+    ]
+   },
+   {
+    "key": "5d097f0f4ec7",
+    "text": "continued in N900002: listy 5–9",
+    "from": "Žofie Lhotáková",
+    "tasks": [
+     "T0004"
+    ]
+   }
+  ],
+  "again": null,
+  "before": null,
+  "leftOut": 0
+ },
+ "plan-second": {
+  "base": "0360f189",
+  "result": {
+   "id": "8ec0bbdd-20cf-489a-ac3b-8a01f0669566",
+   "n": 2,
+   "done": true,
+   "from": {
+    "name": "Žofie Lhotáková",
+    "kind": "person"
+   },
+   "at": "2026-12-27T20:28:37.881Z"
+  },
+  "tasks": [
+   {
+    "id": "T0001",
+    "what": "Křest Vojtěcha Lhotáka",
+    "state": "done",
+    "done": true,
+    "told": true
+   },
+   {
+    "id": "T0004",
+    "what": "Přečíst křest",
+    "state": "handed",
+    "done": true
+   },
+   {
+    "id": "T0008",
+    "what": "Křest svědka",
+    "state": "handed",
+    "done": true
+   }
+  ],
+  "counts": {
+   "new": 2,
+   "changes": 1,
+   "same": 0,
+   "conflicts": 0,
+   "leads": 0,
+   "notes": 3
+  },
+  "new": [
+   {
+    "key": "ffc0a3baac52",
+    "kind": "source",
+    "title": "Matrika Lhota 1852",
+    "tasks": [
+     "T0004"
+    ]
+   },
+   {
+    "key": "efbd40120a15",
+    "kind": "source",
+    "title": "Matrika Lhota 1853",
+    "tasks": [
+     "T0008"
+    ]
+   }
+  ],
+  "changes": [
+   {
+    "n": 1,
+    "key": "eeca28b6d003",
+    "sort": "back",
+    "tasks": [
+     "T0001"
+    ],
+    "person": {
+     "id": "P0001",
+     "name": "Vojtěch Lhoták"
+    },
+    "field": "occupation",
+    "now": "mlynář",
+    "reason": "jiný Vojtěch"
+   }
+  ],
+  "same": [],
+  "conflicts": [],
+  "leads": [],
+  "notes": [
+   {
+    "key": "bf94b0bf1a40",
+    "text": "Kniha 3 chybí",
+    "from": "Žofie Lhotáková",
+    "tasks": [
+     "T0001"
+    ]
+   },
+   {
+    "key": "e2fbb705724d",
+    "text": "Přečteno celé",
+    "from": "Žofie Lhotáková",
+    "tasks": [
+     "T0004"
+    ]
+   },
+   {
+    "key": "3a8160bf68de",
+    "text": "Oddací list",
+    "from": "Žofie Lhotáková",
+    "tasks": [
+     "T0008"
+    ]
+   }
+  ],
+  "again": null,
+  "before": {
+   "n": 1,
+   "at": "2026-12-27T20:28:34.072Z",
+   "notTaken": 1
+  },
+  "leftOut": 0
+ },
+ "accept-second": {
+  "result": "8ec0bbdd-20cf-489a-ac3b-8a01f0669566",
+  "written": {
+   "new": 2,
+   "changes": 1,
+   "conflicts": 0,
+   "scans": 0
+  },
+  "left": 0,
+  "tasks": [
+   {
+    "id": "T0001",
+    "state": "done"
+   },
+   {
+    "id": "T0004",
+    "state": "done"
+   },
+   {
+    "id": "T0008",
+    "state": "done"
+   }
+  ],
+  "undo": true,
+  "head": "a4c7e9e7c87c1892ff01a720284b4764956ec1c4"
+ },
+ "undo-preview": {
+  "task": "T0008",
+  "head": "a4c7e9e7c87c1892ff01a720284b4764956ec1c4",
+  "can": true,
+  "counts": {
+   "back": 1,
+   "out": 2,
+   "tasks": 0
+  },
+  "records": [
+   {
+    "id": "S0007",
+    "type": "source",
+    "how": "out"
+   },
+   {
+    "id": "S0008",
+    "type": "source",
+    "how": "out"
+   },
+   {
+    "id": "P0001",
+    "type": "person",
+    "how": "back"
+   }
+  ],
+  "blocked": [],
+  "result": {
+   "id": "8ec0bbdd-20cf-489a-ac3b-8a01f0669566",
+   "seq": 2,
+   "from": "Žofie Lhotáková",
+   "handed": true
+  },
+  "tasks": [
+   "T0001",
+   "T0004",
+   "T0008"
+  ],
+  "notes": {
+   "gone": [],
+   "kept": []
+  }
+ },
+ "undo": {
+  "undone": {
+   "back": 1,
+   "out": 2,
+   "tasks": 0
+  },
+  "tasks": [
+   {
+    "id": "T0001",
+    "state": "done"
+   },
+   {
+    "id": "T0004",
+    "state": "open"
+   },
+   {
+    "id": "T0008",
+    "state": "handed"
+   }
+  ],
+  "backup": {
+   "head": "a4c7e9e7c87c1892ff01a720284b4764956ec1c4",
+   "at": "2026-12-27T20:28:46.064Z"
+  },
+  "head": "a961c4be0be7c636acf718d7491c2f3a097d06fa",
+  "parent": "a4c7e9e7c87c1892ff01a720284b4764956ec1c4"
+ },
+ "result-accepted": {
+  "result": "8ec0bbdd-20cf-489a-ac3b-8a01f0669566",
+  "state": "accepted",
+  "at": "2026-12-27T20:28:42.764Z",
+  "tasks": [
+   {
+    "id": "T0001",
+    "state": "done"
+   },
+   {
+    "id": "T0004",
+    "state": "done"
+   },
+   {
+    "id": "T0008",
+    "state": "done"
+   }
+  ],
+  "written": {
+   "changes": 1,
+   "conflicts": 0,
+   "new": 2,
+   "scans": 0
+  },
+  "left": 0,
+  "undo": true,
+  "decisions": [
+   {
+    "title": "Povolání",
+    "person": {
+     "id": "P0001",
+     "name": "Vojtěch Lhoták"
+    },
+    "choice": "take",
+    "by": "human"
+   }
+  ]
+ },
+ "status-from": {
+  "handover": {
+   "from": {
+    "name": "Lhotákovi",
+    "since": "2026-12-27",
+    "task": {
+     "id": "T0001",
+     "what": "Křest Vojtěcha Lhotáka"
+    },
+    "tasks": [
+     {
+      "id": "T0001",
+      "what": "Křest Vojtěcha Lhotáka",
+      "state": "returned",
+      "returnedIn": {
+       "n": 1,
+       "at": "2026-12-27T20:28:26.117Z",
+       "finished": true
+      }
+     },
+     {
+      "id": "T0004",
+      "what": "Přečíst křest",
+      "state": "returned",
+      "returnedIn": {
+       "n": 1,
+       "at": "2026-12-27T20:28:26.117Z",
+       "finished": false,
+       "left": "Chybí listy 5–9."
+      }
+     },
+     {
+      "id": "T0008",
+      "what": "Křest svědka",
+      "state": "open"
+     }
+    ],
+    "archives": 0,
+    "started": true,
+    "working": false,
+    "found": {
+     "sources": 2,
+     "facts": 2,
+     "searches": 0
+    },
+    "returned": {
+     "n": 1,
+     "at": "2026-12-27T20:28:26.117Z",
+     "finished": false
+    },
+    "changedSince": false
+   }
+  }
+ }
+}

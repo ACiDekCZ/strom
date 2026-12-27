@@ -80,6 +80,8 @@ const lang = (): ReturnType<typeof getCurrentLanguage> => getCurrentLanguage();
 const dayText = (iso: string): string => iso ? momentDayShown(iso, Date.now(), lang()) : '';
 const refusedText = (r: HandoverRefused): string => handoverRefusedText(r, lang(), dayText);
 /** Several tasks in the dialog, or in the work found being made. */
+/** The agent's words: only as text. */
+const quoted = (s: { text: string; cut?: boolean }): string => L().quote(s.cut ? `${s.text}…` : s.text);
 const isMany = (r: Return): boolean => !!r.rows || (!!r.found && r.tasks.length > 1);
 /** Why the result cannot be made with what is chosen ('' it can). */
 const blocked = (r: Return): string => r.rows ? returnBlockedMany(r.preview, r.rows, lang()) : r.preview ? returnBlocked(r.preview, r.done, r.left, lang()) : '';
@@ -378,8 +380,17 @@ export const handoverReturnMethods = uiModule({
         }
         if (p.summary) {
             body.appendChild(el('p', 'handover-quiet', t.retSummary));
-            // The agent's words: only as text.
-            body.appendChild(el('p', 'handover-quote handover-return-summary', t.quote(p.summary.cut ? `${p.summary.text}…` : p.summary.text)));
+            body.appendChild(el('p', 'handover-quote handover-return-summary', quoted(p.summary)));
+        }
+        const said = p.tasks.filter(x => x.summary);
+        if (said.length) {
+            if (!p.summary) body.appendChild(el('p', 'handover-quiet', t.retSummary));
+            const list = body.appendChild(el('ul', 'handover-returns handover-return-summaries'));
+            for (const x of said) {
+                const li = list.appendChild(el('li', '', x.id));
+                li.dataset.task = x.id;
+                li.append(' ', el('span', 'handover-quote', quoted(x.summary!)));
+            }
         }
     },
 

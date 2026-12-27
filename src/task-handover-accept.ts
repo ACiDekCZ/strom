@@ -93,15 +93,19 @@ export function acceptBody(file: string, plan: HandoverPlan, c: AcceptChoices, r
 
 type PlanTask = HandoverPlan['tasks'][number];
 
-/** The tasks this result returns now: a later one also carries those taken over before, which are done here by then. */
+/**
+ * The tasks this result returns now: a later one also carries those accepted with a result before, which the research
+ * marks (`told`). An older research does not: there they are those done here by then.
+ */
 export function planTasksNow(plan: Pick<HandoverPlan, 'tasks' | 'before'>): PlanTask[] {
-    const now = plan.before && plan.tasks.length > 1 ? plan.tasks.filter(t => t.state !== 'done') : plan.tasks;
+    const marked = plan.tasks.some(t => t.told);
+    const now = marked ? plan.tasks.filter(t => !t.told) : plan.before && plan.tasks.length > 1 ? plan.tasks.filter(t => t.state !== 'done') : plan.tasks;
     return now.length ? now : plan.tasks;
 }
 
 /** The tasks done or dropped here meanwhile, asked about first; one taken over by a result before is none of them. */
 export function planClosed(plan: Pick<HandoverPlan, 'tasks' | 'before'>): PlanTask[] {
-    return planTasksNow(plan).filter(t => t.state === 'done' || t.state === 'dropped');
+    return planTasksNow(plan).filter(t => !t.told && (t.state === 'done' || t.state === 'dropped'));
 }
 
 /** Whether a task comes back done: as the result says of it; null: not said of each. */
@@ -195,7 +199,7 @@ export function acceptLanded(plan: Pick<HandoverPlan, 'again'>, r: Pick<Handover
 export function acceptedFrom(plan: HandoverPlan, r: HandoverResultState): HandoverAccepted {
     return {
         result: r.result, written: r.written, left: r.left, head: '', undo: r.undo,
-        tasks: plan.tasks.map(t => ({ id: t.id, state: t.state === 'done' || planTaskDone(plan, t) ? 'done' : 'waiting' })),
+        tasks: r.tasks.length ? r.tasks : plan.tasks.map(t => ({ id: t.id, state: t.state === 'done' || planTaskDone(plan, t) ? 'done' : 'waiting' })),
     };
 }
 
@@ -319,10 +323,19 @@ function acceptedTasksText(tasks: HandoverAccepted['tasks'], lang: Language): st
     return [L.acceptedTasks(tasks.length), ...(back.length <= TASKS_SAID ? say(back) : [L.acceptDoneMany(tasks.length - back.length, back.length)])];
 }
 
-/** The tasks an undone acceptance hands over again: named when it is known which, else the one asked about and how many more. */
-export function undoTasks(task: string, count: number, known: readonly string[], lang: Language): string {
-    const ids = known.length === count ? known : [task];
-    const more = count - Math.min(ids.length, LISTED);
+/** The tasks an undo takes back: as the research names them, else those known from the accepting. */
+export function undoneTogether(p: Pick<HandoverUndoPreview, 'task' | 'tasks'>, known: readonly string[]): string[] {
+    return p.tasks.length ? [...p.tasks] : known.includes(p.task) ? [...known] : [p.task];
+}
+
+/** The tasks after a lost answer that are handed over again; an older research says it of none, then only of one task alone. */
+export function undoneHanded(r: Pick<HandoverResultState, 'tasks'>, undone: readonly string[]): string[] {
+    return r.tasks.length ? r.tasks.filter(t => t.state === 'handed').map(t => t.id) : undone.length === 1 ? [...undone] : [];
+}
+
+/** The tasks by their numbers: five and how many more. */
+export function tasksListed(ids: readonly string[], lang: Language): string {
+    const more = ids.length - Math.min(ids.length, LISTED);
     return ids.slice(0, LISTED).join(', ') + (more > 0 ? ` ${words(lang).andMore(more)}` : '');
 }
 const LISTED = 5;

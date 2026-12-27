@@ -107,9 +107,10 @@ function wayPreview(f: HandoverFake, w: HandoverWay, ids: readonly string[]): Re
     const picked = w.tasks.filter(t => ids.includes(t.id));
     const last = w.results.slice(-1)[0];
     return {
-        ...s, n: w.results.length + 1, prev: last ? { n: last.n, at: '2026-12-26T18:04:00Z' } : null, sincePrev: last ? { sources: picked.length } : undefined, nothing: false,
+        ...s, n: w.results.length + 1, prev: last ? { n: last.n, at: '2026-12-26T18:04:00Z' } : null, sincePrev: last ? { sources: picked.length } : undefined, nothing: false, summary: '',
         state: `state-${w.results.length + 1}-${ids.join('-')}`, counts: { sources: picked.length + (last ? last.tasks.length : 0), scans: 1 },
-        done: picked.every(t => t.done), left: null, tasks: picked.map(t => ({ id: t.id, done: t.done, ...(t.left ? { left: t.left } : {}) })),
+        done: picked.every(t => t.done), left: null, tasks: picked.map(t => ({ id: t.id, n: 1, done: t.done, left: t.left ?? '-', summary: `Shrnutí úkolu ${t.id}` })),
+        waits: w.tasks.filter(t => !ids.includes(t.id) && !backIn(w, t.id)).map(t => ({ id: t.id, done: false })),
         examples: picked.map(t => ({ kind: 'source', id: `S${t.id.slice(1)}`, title: `Zdroj k úkolu ${t.id}` })),
     };
 }
@@ -121,6 +122,8 @@ function wayPlan(f: HandoverFake, w: HandoverWay): Rec {
     const r = w.results.slice(-1)[0]!;
     const again = w.accepted.includes(r.n);
     const before = w.accepted.filter(n => n < r.n).slice(-1)[0];
+    const told = standsAfter(w, r.n - 1);
+    const now = standsAfter(w, r.n);
     const of = (t: { id: string }): string[] => [t.id];
     const items = again ? [] : r.tasks;
     const [change] = s.changes as Rec[];
@@ -136,18 +139,27 @@ function wayPlan(f: HandoverFake, w: HandoverWay): Rec {
     };
     return {
         ...s, ...plan, base: `base-${r.n}-${w.accepted.join('-')}`, result: { ...rec(s.result), id: wayResult(r.n), n: r.n, done: r.tasks.every(t => t.done) },
-        tasks: w.tasks.filter(t => r.tasks.some(x => x.id === t.id) || (before && acceptedBefore(w, r.n).has(t.id))).map(t => {
-            const now = r.tasks.find(x => x.id === t.id);
-            return { id: t.id, what: t.what, state: acceptedBefore(w, r.n + 1).has(t.id) ? 'done' : 'handed', done: now?.done ?? true };
+        // A later result carries also those accepted before; one of them returned once more is not `told`.
+        tasks: w.tasks.filter(t => r.tasks.some(x => x.id === t.id) || told.has(t.id)).map(t => {
+            const back = r.tasks.find(x => x.id === t.id);
+            return {
+                id: t.id, what: t.what, state: now.get(t.id) ?? 'handed', done: back?.done ?? told.get(t.id) === 'done', ...(told.has(t.id) && !back ? { told: true } : {}),
+            };
         }),
         counts: { new: plan.new.length, changes: plan.changes.length, same: plan.same.length, conflicts: 0, leads: 0, notes: plan.notes.length },
         again: again ? { at: '2026-12-27T10:20:00Z' } : null, before: before ? { n: before, at: '2026-12-26T18:04:00Z', notTaken: 0 } : null,
     };
 }
 
-/** The tasks accepted as done with a result before the `n`th. */
-const acceptedBefore = (w: HandoverWay, n: number): Set<string> =>
-    new Set(w.results.filter(r => r.n < n && w.accepted.includes(r.n)).flatMap(r => r.tasks.filter(t => t.done).map(t => t.id)));
+/** How the tasks stand at the sender after the accepted results up to the `n`th; one not there is still handed over. */
+const standsAfter = (w: HandoverWay, n: number): Map<string, 'done' | 'open'> =>
+    new Map(w.results.filter(r => r.n <= n && w.accepted.includes(r.n)).flatMap(r => r.tasks.map(t => [t.id, t.done ? 'done' : 'open'] as const)));
+/** The tasks a result holds: its own and those accepted before it. */
+const heldBy = (w: HandoverWay, n: number): string[] => {
+    const r = w.results.find(x => x.n === n)!;
+    const told = standsAfter(w, n - 1);
+    return w.tasks.map(t => t.id).filter(id => told.has(id) || r.tasks.some(t => t.id === id));
+};
 
 const ACTIONS = ['hand', 'again', 'take-back', 'hand-again', 'snooze', 'reveal', 'open', 'return', 'accept', 'undo'];
 const rec = (v: unknown): Rec => (v && typeof v === 'object' && !Array.isArray(v) ? v as Rec : {});
@@ -168,7 +180,14 @@ function previewOfMany(f: HandoverFake, ids: readonly string[] | null): Rec {
     const all = rec(f.samples.previewMany);
     const tasks = (all.tasks as Rec[]).filter(t => !ids || ids.includes(t.id as string));
     const named = new Set(tasks.flatMap(t => t.about as string[] | undefined ?? []));
-    return { ...all, tasks, about: (all.about as Rec[]).filter(p => named.has(p.id as string)) };
+    const none = !tasks.some(t => t.can === true || t.code === 'task.hand-living');
+    return { ...all, tasks, about: (all.about as Rec[]).filter(p => named.has(p.id as string)), ...(none ? { can: false, code: 'task.hand-none', params: { n: String(tasks.length) } } : {}) };
+}
+
+/** How each of several left in the file: with the living only bare, so never the queue's own name of one about them. */
+function whatOutsOf(preview: Rec, tasks: readonly string[]): Rec {
+    const whatOuts = (preview.tasks as Rec[]).filter(t => tasks.includes(t.id as string)).map(t => ({ id: t.id, whatOut: t.whatOut ?? `${String(t.what)} (as sent)` }));
+    return { whatOut: whatOuts[0]?.whatOut, whatOuts };
 }
 
 function act(f: HandoverFake, action: string, body: Rec): HandoverReply {
@@ -185,7 +204,7 @@ function act(f: HandoverFake, action: string, body: Rec): HandoverReply {
             const tasks = body.tasks as string[];
             const now = previewOfMany(f, tasks);
             if (tasks.length > 1 && (now.tasks as Rec[]).some(t => t.can !== true && t.code !== 'task.hand-living')) return no(409, 'handover.moved', { params: { preview: now } });
-            return job({ ...rec(s.job), tasks, ...(tasks.length > 1 ? { whatOut: undefined, file: { ...rec(rec(s.job).file), name: s.previewMany && rec(s.previewMany).fileName } } : {}) });
+            return job({ ...rec(s.job), tasks, ...(tasks.length > 1 ? { ...whatOutsOf(now, tasks), file: { ...rec(rec(s.job).file), name: s.previewMany && rec(s.previewMany).fileName } } : {}) });
         }
         case 'return':
             // Something else would go than the person saw: nothing is made, what it is now is said.
@@ -224,8 +243,10 @@ function act(f: HandoverFake, action: string, body: Rec): HandoverReply {
             const r = f.way.results.slice(-1)[0]!;
             const written = { new: (plan.new as Rec[]).length - ((body.skip as string[] | undefined)?.length ?? 0) + (plan.same as Rec[]).filter(x => rec(body.same)[x.key as string] !== 'same').length, changes: (body.take as string[]).length };
             f.way.accepted.push(r.n);
-            f.results.set(wayResult(r.n), { result: wayResult(r.n), state: 'accepted', at: '2026-12-27T10:20:00Z', written, left: 0, undo: true, decisions: [] });
-            return ok({ ...rec(s.accepted), result: wayResult(r.n), written, tasks: r.tasks.map(t => ({ id: t.id, state: t.done ? 'done' : 'waiting' })) });
+            const stand = standsAfter(f.way, r.n);
+            const stands = heldBy(f.way, r.n).map(id => ({ id, state: stand.get(id)! }));
+            f.results.set(wayResult(r.n), { result: wayResult(r.n), state: 'accepted', tasks: stands, at: '2026-12-27T10:20:00Z', written, left: 0, undo: true, decisions: [] });
+            return ok({ ...rec(s.accepted), result: wayResult(r.n), written, tasks: stands });
         }
         default: {
             const r = f.results.get(String(body.result));
@@ -237,8 +258,11 @@ function act(f: HandoverFake, action: string, body: Rec): HandoverReply {
             const n = f.way?.accepted.find(x => wayResult(x) === body.result);
             if (f.way && n) {
                 f.way.accepted = f.way.accepted.filter(x => x !== n);
-                const tasks = f.way.results.find(x => x.n === n)!.tasks;
-                return ok({ undone: { back: 1, out: 3, tasks: tasks.length }, tasks: tasks.map(t => ({ id: t.id, state: 'handed' })), head: 'a90b11c2' });
+                const stand = standsAfter(f.way, n);
+                const tasks = heldBy(f.way, n).map(id => ({ id, state: stand.get(id) ?? 'handed' }));
+                if (r) f.results.set(String(body.result), { ...r, state: 'undone', undo: false, tasks });
+                // `tasks` of the numbers: those it had added to the queue, none here.
+                return ok({ undone: { back: 1, out: 3, tasks: 0 }, tasks, head: 'a90b11c2' });
             }
             return ok(s.undone);
         }
@@ -425,7 +449,7 @@ export function answerHandover(f: HandoverFake, r: HandoverRequest): HandoverRep
     if (undo && last) {
         return ok({
             ...rec(s.undoPreview), task: r.path.split('/')[1], can: true, reasonCode: undefined, blocked: [],
-            result: { id: wayResult(last.n), seq: last.n, from: 'Karel Ukázkový', handed: true }, counts: { back: 1, out: 3, tasks: last.tasks.length },
+            result: { id: wayResult(last.n), seq: last.n, from: 'Karel Ukázkový', handed: true }, counts: { back: 1, out: 3, tasks: 0 }, tasks: heldBy(f.way!, last.n),
         });
     }
     if (undo) return ok(s.undoPreview);

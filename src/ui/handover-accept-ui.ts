@@ -9,7 +9,7 @@
 import { focusBack } from './handover-focus.js';
 import {
     changeSays, onlyStatus, acceptBody, acceptButton, acceptedFrom, acceptedLead, acceptLanded, acceptLead, acceptParts, acceptSum, changeTakeable, chooseChanges, chooseSame, conflictWords, keepChoices, newCount, newWords,
-    noChoices, nothingToDecide, planClosed, planItemTitle, planTaskDone, planTasksNow, skippedNew, sourceText, takenChanges, undecided, undoBlockedText, undoTasks, writtenWords, type AcceptChoices, type AcceptPart,
+    noChoices, nothingToDecide, planClosed, planItemTitle, planTaskDone, planTasksNow, skippedNew, sourceText, takenChanges, undecided, undoBlockedText, undoneHanded, undoneTogether, tasksListed, writtenWords, type AcceptChoices, type AcceptPart,
     type SameChoice,
 } from '../task-handover-accept.js';
 import {
@@ -961,7 +961,7 @@ export const handoverAcceptMethods = uiModule({
         if (a.by === 'agent') text.append(' ', el('span', 'live-kind handover-by-agent', strings.research.hypoByAgent));
         if (a.undone) text.append(' ', el('span', 'live-kind', t.diaryUndone));
         const words = writtenWords(a.written, lang(), 0);
-        text.appendChild(el('span', 'research-overview__row-src', [a.tasks.length ? undoTasks(a.tasks[0]!, a.tasks.length, a.tasks, lang()) : '', words, a.review ? t.acceptedReview(a.review.agent, a.review.human) : ''].filter(Boolean).join(' · ')));
+        text.appendChild(el('span', 'research-overview__row-src', [a.tasks.length ? tasksListed(a.tasks, lang()) : '', words, a.review ? t.acceptedReview(a.review.agent, a.review.human) : ''].filter(Boolean).join(' · ')));
         const task = a.tasks[0];
         if (a.undo && task && !s.ended && !DataManager.isViewMode() && handoverOffered(s, inDeviceMode())) {
             const u = el('button', 'link-button handover-diary-undo', t.undoAccept);
@@ -1040,12 +1040,12 @@ export const handoverAcceptMethods = uiModule({
         const t = L();
         const p = u.preview;
         // One acceptance of several tasks goes back whole.
-        const n = p?.counts.tasks ?? 1;
+        const ids = p ? undoneTogether(p, u.tasks) : [u.task];
         const blocked = !!u.refused || (!!p && !p.can);
         modal.setAttribute('role', blocked ? 'alertdialog' : 'dialog');
         const heading = el('div', 'handover-heading');
         heading.appendChild(el('h2', '', blocked ? t.undoBlockedTitle : t.undoTitle)).id = 'handover-undo-title';
-        heading.appendChild(el('p', 'handover-sub', p ? t.acceptSub(n > 1 ? t.tasksN(n) : u.task, p.result.seq, p.result.from) : u.task));
+        heading.appendChild(el('p', 'handover-sub', p ? t.acceptSub(ids.length > 1 ? t.tasksN(ids.length) : u.task, p.result.seq, p.result.from) : u.task));
         const x = button('close-btn', '×', 'handover-undo-x', () => this.closeHandoverUndo());
         x.setAttribute('aria-label', strings.buttons.close);
         head.replaceChildren(heading, x);
@@ -1078,7 +1078,9 @@ export const handoverAcceptMethods = uiModule({
             line(t.undoLead(p.result.seq, p.result.from));
             line(t.undoCounts(p.counts.out ?? 0, p.counts.back ?? 0), 'handover-count');
             line(t.undoAlso, 'handover-quiet');
-            line(n > 1 ? t.undoBackToHandedMany(undoTasks(u.task, n, u.tasks, lang())) : t.undoBackToHanded(u.task), 'handover-quiet');
+            if (ids.length > 1) line(t.undoWholeMany(tasksListed(ids, lang())), 'handover-quiet');
+            // A task accepted with a result before stays as it was after that one: nothing is promised of each.
+            if (p.result.handed !== false) line(ids.length > 1 ? t.undoBackSome : t.undoBackToHanded(u.task), 'handover-quiet');
             const go = foot.appendChild(button('primary', t.undoDo, 'handover-undo-do', () => void this.handoverUndoDo(u)));
             if (u.sending) {
                 go.setAttribute('aria-disabled', 'true');
@@ -1112,7 +1114,7 @@ export const handoverAcceptMethods = uiModule({
             if (s && atResearch(w, s)) this.researchStatusAfterWrite(s);
             w.screen?.done();
             if (undo === u) this.closeHandoverUndo();
-            this.showToast(tasks.length > 1 ? L().undoneSaidMany(undoTasks(tasks[0]!, tasks.length, tasks, lang())) : L().undoneSaid(tasks[0] ?? ''), 6000, { kind: 'handover-accept' });
+            this.showToast(tasks.length > 1 ? L().undoneSaidMany(tasksListed(tasks, lang())) : L().undoneSaid(tasks[0] ?? ''), 6000, { kind: 'handover-accept' });
         };
         if (r.ok) {
             undone(r.value.head ?? '', r.value.tasks.filter(t => t.state === 'handed').map(t => t.id));
@@ -1135,7 +1137,7 @@ export const handoverAcceptMethods = uiModule({
                 u.note = L().moveBack;
                 if (undo === u) this.renderHandoverUndo();
                 else this.showToast(L().moveBack, 8000, { kind: 'handover-accept', alert: true });
-            } else if (said) undone('', (p.counts.tasks ?? 1) > 1 && u.tasks.length === p.counts.tasks ? u.tasks : [p.task]);
+            } else if (said) undone('', undoneHanded(said.said, undoneTogether(p, u.tasks)));
             return;
         }
         if (undo !== u) return;

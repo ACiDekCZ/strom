@@ -133,19 +133,22 @@ export function giveAsked(tasks: readonly string[], split: GiveSplit): string[] 
     return split.go.length ? tasks.filter(t => !split.wait.includes(t)) : [...tasks];
 }
 
-/** The tasks named in a text that leaves: only as they left in the file (`whatOut`), else by their number; five and "and N more". */
+/**
+ * The tasks named in a text that leaves: only as they left in the file (`outs` of the work just done, else `whatOut` of
+ * the status), else by their number; five and "and N more".
+ */
 export const LETTER_TASKS_MAX = 5;
-export function tasksOut(tasks: readonly string[], h: LiveHandover | undefined, lang: Language): string {
-    const said = tasks.slice(0, LETTER_TASKS_MAX).map(t => whatGoesOut({ kind: 'person', task: t, whatOut: handedOf(h, t)?.whatOut }));
+export function tasksOut(tasks: readonly string[], h: LiveHandover | undefined, lang: Language, outs: HandoverJob['whatOuts'] = []): string {
+    const said = tasks.slice(0, LETTER_TASKS_MAX).map(t => whatGoesOut({ kind: 'person', task: t, whatOut: outs.find(o => o.id === t)?.whatOut ?? handedOf(h, t)?.whatOut }));
     const more = tasks.length - said.length;
     return said.join('; ') + (more > 0 ? ` ${getStringsForLang(lang).live.handover.andMore(more)}` : '');
 }
 
 /** The text for the recipient of a file with several tasks. */
-export function handoverLetterMany(o: { kind: HandoverTo; to: string; tasks: readonly string[]; research: string; handover?: LiveHandover }, lang: Language): string {
+export function handoverLetterMany(o: { kind: HandoverTo; to: string; tasks: readonly string[]; research: string; handover?: LiveHandover; outs?: HandoverJob['whatOuts'] }, lang: Language): string {
     const L = getStringsForLang(lang).live.handover;
     return o.kind === 'computer' ? L.letterComputer(o.to)
-        : L.letterMany(o.tasks.length, o.research, tasksOut(o.tasks, o.handover, lang), o.handover?.strom ?? '', o.handover?.installUrl ?? '');
+        : L.letterMany(o.tasks.length, o.research, tasksOut(o.tasks, o.handover, lang, o.outs), o.handover?.strom ?? '', o.handover?.installUrl ?? '');
 }
 
 /** The text reminding of the tasks of one file that did not come back. */
@@ -534,6 +537,7 @@ export function handoverRefusedText(r: HandoverRefused, lang: Language, day: (is
         case 'unsupported': return L.openOlder(HANDOVER_STROM);
         case 'task.hand-on': return L.errOn;
         case 'task.hand-nothing': return L.errNothing;
+        case 'task.hand-none': return L.giveManyNone;
         case 'task.hand-gone': case 'task.none': return L.errGone;
         case 'handover.none': return L.errNone;
         case 'handover.file-gone': return L.revealGone;

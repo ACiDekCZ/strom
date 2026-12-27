@@ -1210,7 +1210,7 @@ export const handoverGiveMethods = uiModule({
     handoverDoneLetter(g: Give): string {
         const s = researchSession();
         const handover = s?.researchId === g.where.researchId ? s.handover : undefined;
-        return g.many ? handoverLetterMany({ kind: g.kind, to: nameOf(g), tasks: g.sent, research: fromNameOf(g), handover }, lang())
+        return g.many ? handoverLetterMany({ kind: g.kind, to: nameOf(g), tasks: g.sent, research: fromNameOf(g), handover, outs: g.job?.whatOuts }, lang())
             : handoverLetter({ kind: g.kind, to: nameOf(g), task: g.task, whatOut: g.job?.whatOut, research: fromNameOf(g), handover: s?.handover }, lang());
     },
 

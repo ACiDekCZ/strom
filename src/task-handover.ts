@@ -252,6 +252,8 @@ export interface HandoverJob {
     result?: string;
     /** The task's name exactly as it left in the file (nobody living in it); absent: the research does not say. */
     whatOut?: string;
+    /** The same of each of several tasks. */
+    whatOuts?: { id: string; whatOut: string }[];
     /** Why it failed. */
     refusal?: HandoverRefused;
 }
@@ -280,6 +282,11 @@ export function sanitizeHandoverJob(value: unknown): HandoverJob | null {
     const handover = token(r.handover);
     const result = token(r.result);
     const whatOut = line(r.whatOut, 600);
+    const whatOuts = list(r.whatOuts, w => {
+        const task = researchTaskRef(w.id);
+        const out = line(w.whatOut, 600);
+        return task && out ? { id: task, whatOut: out } : null;
+    }, w => w.id, HANDOVER_TASKS_MAX).items;
     return {
         id, kind: oneOf(r.kind, ['hand', 'return', 'open', 'accept'] as const) ?? 'other', tasks: taskRefs(r.tasks), state,
         ...(phase ? { phase } : {}),
@@ -290,6 +297,7 @@ export function sanitizeHandoverJob(value: unknown): HandoverJob | null {
         ...(handover ? { handover } : {}),
         ...(result ? { result } : {}),
         ...(whatOut ? { whatOut } : {}),
+        ...(whatOuts.length ? { whatOuts } : {}),
         ...(state === 'failed' ? { refusal: handoverRefused(0, r) } : {}),
     };
 }
@@ -347,6 +355,15 @@ export function sanitizeHandedMore(value: unknown): HandedMore | null {
     };
 }
 
+/**
+ * What is left to do as the research says it. A lone dash is how its agent says "nothing" when a session closes
+ * (`--next -`): never words of what is left, which an unfinished result cannot go without.
+ */
+function leftSaid(raw: unknown): ForeignText | undefined {
+    const left = block(raw, HANDOVER_LEFT_MAX);
+    return left && !/^[-\u2013\u2014]$/u.test(left.text.trim()) ? left : undefined;
+}
+
 /** `queue[].result`: the last result taken over of a task that came back unfinished; `left` in the other person's words. */
 export interface HandoverQueueResult { n: number; from: string; at: string; left?: ForeignText }
 
@@ -354,7 +371,7 @@ export function sanitizeHandoverQueueResult(value: unknown): HandoverQueueResult
     const r = rec(value);
     const n = count(r?.n);
     if (!r || !n) return null;
-    const left = block(r.left, HANDOVER_LEFT_MAX);
+    const left = leftSaid(r.left);
     return { n, from: line(r.from, NAME_MAX), at: moment(r.at), ...(left ? { left } : {}) };
 }
 
@@ -424,7 +441,7 @@ export function sanitizeHandoverRecipient(value: unknown): HandoverRecipient | n
     }, t => t.id, HANDOVER_TASKS_MAX).items;
     if (tasks.length === 0) return null;
     const returned = returnedOf(r.returned);
-    const left = block(r.left, HANDOVER_LEFT_MAX);
+    const left = leftSaid(r.left);
     return {
         name: line(r.name, NAME_MAX), since: day(r.since), tasks, archives: count(r.archives) ?? 0, started: r.started === true, working: r.working === true,
         found: counts(r.found, ['sources', 'facts', 'searches']), ...(returned ? { returned } : {}), changedSince: r.changedSince === true, ...(left ? { left } : {}),
@@ -723,7 +740,7 @@ export interface HandoverReturnPreview {
     done: boolean;
     left?: ForeignText;
     /** Several tasks: the same of each; empty when the research does not tell them apart. */
-    tasks: { id: string; done: boolean; left?: ForeignText }[];
+    tasks: { id: string; done: boolean; left?: ForeignText; /** The agent's summary of this task, in the file too. */ summary?: ForeignText }[];
 }
 
 export function sanitizeHandoverReturnPreview(value: unknown): HandoverReturnPreview | null {
@@ -733,7 +750,7 @@ export function sanitizeHandoverReturnPreview(value: unknown): HandoverReturnPre
     const can = r.can !== false;
     if (can && !n) return null;
     const prev = returnedOf(r.prev);
-    const left = block(r.left, HANDOVER_LEFT_MAX);
+    const left = leftSaid(r.left);
     const living = count(r.living);
     const summary = block(r.summary, SUMMARY_MAX);
     return {
@@ -751,8 +768,9 @@ export function sanitizeHandoverReturnPreview(value: unknown): HandoverReturnPre
         done: r.done === true, ...(left ? { left } : {}),
         tasks: list(r.tasks, t => {
             const id = researchTaskRef(t.id);
-            const rest = block(t.left, HANDOVER_LEFT_MAX);
-            return id && typeof t.done === 'boolean' ? { id, done: t.done, ...(rest ? { left: rest } : {}) } : null;
+            const rest = leftSaid(t.left);
+            const said = block(t.summary, SUMMARY_MAX);
+            return id && typeof t.done === 'boolean' ? { id, done: t.done, ...(rest ? { left: rest } : {}), ...(said ? { summary: said } : {}) } : null;
         }, t => t.id, HANDOVER_TASKS_MAX).items,
     };
 }
@@ -803,8 +821,8 @@ export interface HandoverPlan {
     /** The plan's print: taking over says against which plan it was decided. */
     base: string;
     result: { id: string; n: number; done: boolean; from: HandoverFrom; at: string };
-    /** `done`: how the result returns each of several; absent: not said. */
-    tasks: (HandoverTask & { state: 'handed' | 'open' | 'done' | 'dropped' | 'other'; done?: boolean })[];
+    /** `done`: how the result returns each of several; absent: not said. `told`: accepted with a result before already. */
+    tasks: (HandoverTask & { state: 'handed' | 'open' | 'done' | 'dropped' | 'other'; done?: boolean; told?: true })[];
     counts: Partial<Record<'new' | 'changes' | 'same' | 'conflicts' | 'leads' | 'notes', number>>;
     new: PlanNew[];
     /** How many more new there are (read by `plan/new`). */
@@ -906,7 +924,7 @@ export function sanitizeHandoverPlan(value: unknown): HandoverPlan | null {
         result: { id: resultId, n: count(result.n) ?? 0, done: result.done === true, from: from(result.from), at: moment(result.at) },
         tasks: list(r.tasks, t => {
             const b = task(t);
-            return b && { ...b, state: oneOf(t.state, ['handed', 'open', 'done', 'dropped'] as const) ?? 'other' as const, ...(typeof t.done === 'boolean' ? { done: t.done } : {}) };
+            return b && { ...b, state: oneOf(t.state, ['handed', 'open', 'done', 'dropped'] as const) ?? 'other' as const, ...(typeof t.done === 'boolean' ? { done: t.done } : {}), ...(t.told === true ? { told: true as const } : {}) };
         }, t => t.id, HANDOVER_TASKS_MAX).items,
         counts: counts(r.counts, ['new', 'changes', 'same', 'conflicts', 'leads', 'notes']),
         new: fresh.items, newMore: count(r.newMore) ?? 0, changes: changes.items, same: same.items, conflicts: conflicts.items, leads: leads.items, notes: notes.items,
@@ -961,6 +979,8 @@ export interface HandoverResultState {
     written: HandoverWritten;
     left: number;
     undo: boolean;
+    /** How its tasks stand now; empty: the research does not say. */
+    tasks: { id: string; state: string }[];
     decisions: HandoverDecision[];
 }
 
@@ -970,7 +990,7 @@ export function sanitizeHandoverResultState(value: unknown): HandoverResultState
     const state = oneOf(r?.state, ['none', 'accepted', 'undone'] as const);
     if (!r || !result || !state) return null;
     return {
-        result, state, at: moment(r.at), written: writtenOf(r.written), left: count(r.left) ?? 0, undo: r.undo === true,
+        result, state, at: moment(r.at), written: writtenOf(r.written), left: count(r.left) ?? 0, undo: r.undo === true, tasks: taskStates(r.tasks),
         decisions: list(r.decisions, (d): HandoverDecision | null => {
             const title = line(d.title);
             const { person: p, source: s } = optional(d);
@@ -1032,8 +1052,12 @@ export interface HandoverUndoPreview {
     task: string;
     can: boolean;
     refusal?: HandoverRefused;
-    result: { id: string; seq: number; from: string };
+    /** `handed`: a task of it is handed over again; false: none is. Absent: not said. */
+    result: { id: string; seq: number; from: string; handed?: boolean };
+    /** `tasks`: the tasks it had added to the queue, never how many it takes back (that is `tasks` below). */
     counts: Partial<Record<'back' | 'out' | 'tasks', number>>;
+    /** The tasks of the result, all undone with it; empty: one task, or the research does not say. */
+    tasks: string[];
     blocked: HandoverBlocked[];
 }
 
@@ -1047,7 +1071,8 @@ export function sanitizeHandoverUndoPreview(value: unknown): HandoverUndoPreview
     const can = r.can === true;
     return {
         task: t, can, ...(can ? {} : { refusal: handoverRefused(0, { ...r, code: r.reasonCode ?? r.code }) }),
-        result: { id, seq: count(result!.seq) ?? 0, from: line(result!.from, NAME_MAX) }, counts: counts(r.counts, ['back', 'out', 'tasks']), blocked: blockedOf(r.blocked),
+        result: { id, seq: count(result!.seq) ?? 0, from: line(result!.from, NAME_MAX), ...(typeof result!.handed === 'boolean' ? { handed: result!.handed } : {}) }, counts: counts(r.counts, ['back', 'out', 'tasks']),
+        tasks: taskRefs(r.tasks), blocked: blockedOf(r.blocked),
     };
 }
 
@@ -1126,7 +1151,7 @@ export function sanitizeHandoverReview(value: unknown): HandoverReview | null {
 /** The refusals of the research the app has its own sentence for. */
 export const HANDOVER_CODES = [
     'handover.body', 'handover.broken', 'handover.over', 'handover.person', 'handover.decide-link', 'handover.locked', 'handover.file-gone',
-    'task.none', 'handover.none', 'task.handed', 'task.hand-state', 'task.hand-living', 'task.hand-on', 'task.hand-nothing', 'task.hand-gone',
+    'task.none', 'handover.none', 'task.handed', 'task.hand-state', 'task.hand-living', 'task.hand-on', 'task.hand-nothing', 'task.hand-none', 'task.hand-gone',
     'handover.moved', 'handover.busy', 'handover.too-late', 'handover.newer', 'handover.own', 'handover.other-research', 'handover.not-ours',
     'result.moved', 'task.accept-held', 'task.return-session', 'handover.nothing', 'task.undo.blocked', 'review.running', 'handover.too-big',
     'research.busy', 'disk.full', 'handover.interrupted', 'handover.archive', 'handover.no-key', 'handover.failed', 'task.hand-commit', 'task.return-commit', 'review.failed', 'review.limit', 'review.no-agent',

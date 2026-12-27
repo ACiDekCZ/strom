@@ -90,6 +90,8 @@ test.describe('Several tasks on their way back', () => {
         await expect(giver.locator('#handover-create')).not.toHaveAttribute('aria-disabled', 'true');
         await giver.locator('#handover-create').click();
         await expect(giver.locator('#handover-letter')).toBeVisible({ timeout: 15_000 });
+        // Named as they left, before any status says so.
+        await expect(giver.locator('#handover-letter')).toHaveValue(/Read the census of Lhotka 1880 \(as sent\)/);
         expect(doneOf(g, 'hand')[0].tasks).toEqual(TASKS.map(t => t.id));
         await giver.keyboard.press('Escape');
 
@@ -104,6 +106,8 @@ test.describe('Several tasks on their way back', () => {
         await expect(doer.locator('#handover-return-T0047')).not.toBeChecked();
         await expect(doer.locator('#handover-return-rest')).toContainText('result 2');
         await expect(make(doer)).not.toHaveAttribute('aria-disabled', 'true');
+        // The agent's words of each task go in the file: they are seen before.
+        await expect(back(doer).locator('.handover-return-summaries li')).toHaveText(['T0045 “Shrnutí úkolu T0045”', 'T0046 “Shrnutí úkolu T0046”']);
         await make(doer).click();
         await expect(back(doer).locator('.handover-file-name')).toBeVisible({ timeout: 15_000 });
         const letter = await doer.locator('#handover-return-letter').inputValue();
@@ -148,8 +152,12 @@ test.describe('Several tasks on their way back', () => {
         await expect(giver.locator('#handover-accept-undo')).toBeVisible();
         expect(w.accepted).toEqual([1, 2]);
         await giver.locator('#handover-accept-undo').click();
+        const undo = giver.locator('#handover-undo-modal');
+        await expect(undo).toContainText('T0045, T0046, T0047');
         await giver.locator('#handover-undo-do').click();
-        await expect(giver.locator('#handover-undo-modal')).toHaveCount(0);
+        await expect(undo).toHaveCount(0);
+        // Those accepted with the first result stay done: only the last one is handed over again.
+        await expect(giver.locator('.toast').filter({ hasText: 'Task T0047 is handed over again.' }).first()).toBeAttached();
         expect(doneOf(g, 'undo')).toEqual([expect.objectContaining({ result: wayResult(2) })]);
         expect(w.accepted).toEqual([1]);
         await doer.context().close();
@@ -161,7 +169,9 @@ test.describe('Several tasks on their way back', () => {
         await page.locator('#handover-accept-do').click();
         await page.locator('#handover-accept-undo').click();
         const undo = page.locator('#handover-undo-modal');
-        await expect(undo).toContainText('Tasks T0045, T0046 go back to Handed over.');
+        await expect(undo.locator('.handover-sub')).toContainText('2 tasks');
+        await expect(undo).toContainText('All tasks of the result are undone together: T0045, T0046.');
+        await expect(undo).toContainText('Only the tasks not accepted with an earlier result go back');
         await page.locator('#handover-undo-do').click();
         await expect(page.locator('.toast').filter({ hasText: 'Tasks T0045, T0046 are handed over again.' }).first()).toBeAttached();
         expect(doneOf(b, 'undo')).toHaveLength(1);

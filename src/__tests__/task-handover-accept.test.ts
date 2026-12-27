@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
     changeSays, onlyStatus, acceptBody, acceptButton, acceptedFrom, acceptedLead, acceptLanded, acceptLead, acceptParts, acceptSum, changeTakeable, chooseChanges, chooseSame, keepChoices, newWords, noChoices,
-    nothingToDecide, planFieldWord, planClosed, planItemTitle, planTasksNow, undecided, undoTasks, undoBlockedText, writtenWords,
+    nothingToDecide, planFieldWord, planClosed, planItemTitle, planTasksNow, undecided, undoneHanded, undoneTogether, tasksListed, undoBlockedText, writtenWords,
 } from '../task-handover-accept.js';
 import { handoverBody } from '../task-handover-bridge.js';
 import { sanitizeHandoverAccepted, sanitizeHandoverPlan, sanitizeHandoverResultState, sanitizeHandoverUndoPreview } from '../task-handover.js';
@@ -254,9 +254,28 @@ describe('several tasks in one result (U9)', () => {
     });
 
     it('undone: all its tasks are named, or how many more when they are not known', () => {
-        expect(undoTasks('T0042', 2, ['T0042', 'T0045'], 'cs')).toBe('T0042, T0045');
-        expect(undoTasks('T0042', 3, [], 'en')).toBe(`T0042 ${getStringsForLang('en').live.handover.andMore(2)}`);
+        const p = sanitizeHandoverUndoPreview(samples.undoPreview)!;
+        expect(undoneTogether({ ...p, tasks: ['T0042', 'T0045'] }, [])).toEqual(['T0042', 'T0045']);
+        // An older research does not name them: as known from the accepting, else the one asked about.
+        expect(undoneTogether(p, ['T0042', 'T0046'])).toEqual(['T0042', 'T0046']);
+        expect(undoneTogether(p, ['T0999'])).toEqual(['T0042']);
+        expect(tasksListed(['T0042', 'T0045'], 'cs')).toBe('T0042, T0045');
         const seven = ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
-        expect(undoTasks('T1', 7, seven, 'en')).toBe(`T1, T2, T3, T4, T5 ${getStringsForLang('en').live.handover.andMore(2)}`);
+        expect(tasksListed(seven, 'en')).toBe(`T1, T2, T3, T4, T5 ${getStringsForLang('en').live.handover.andMore(2)}`);
+    });
+
+    it('after a lost answer to an undo: handed over again are only those the research says so of', () => {
+        expect(undoneHanded({ tasks: [{ id: 'T0042', state: 'done' }, { id: 'T0045', state: 'handed' }] }, ['T0042', 'T0045'])).toEqual(['T0045']);
+        expect(undoneHanded({ tasks: [] }, ['T0042', 'T0045'])).toEqual([]);
+        expect(undoneHanded({ tasks: [] }, ['T0042'])).toEqual(['T0042']);
+    });
+
+    it('a later result with only something told before: nothing is asked about again', () => {
+        const told = many({ before: { n: 1, at: '2026-12-26T18:04:00Z', notTaken: 0 }, tasks: TASKS.map((t, i) => ({ ...t, state: ['done', 'open', 'dropped'][i], told: true })) });
+        expect(planClosed(told)).toEqual([]);
+        // One accepted unfinished or dropped here since is not returned now; one done here by hand is asked about.
+        const mixed = many({ before: { n: 1, at: '2026-12-26T18:04:00Z', notTaken: 0 }, tasks: [{ ...TASKS[0], state: 'open', told: true }, { ...TASKS[1], state: 'dropped', told: true }, { ...TASKS[2], state: 'done' }] });
+        expect(planTasksNow(mixed).map(t => t.id)).toEqual(['T0046']);
+        expect(planClosed(mixed).map(t => t.id)).toEqual(['T0046']);
     });
 });

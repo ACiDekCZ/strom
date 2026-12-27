@@ -93,8 +93,8 @@ test.describe('Handing several tasks over in one file', () => {
         await expect(letter).toBeVisible({ timeout: 15_000 });
         const text = await letter.inputValue();
         for (const q of QUEUE) {
-            expect(text).toContain(q.id);
-            expect(text).not.toContain(q.text);
+            // Named as they left in the file, never as the queue names them here.
+            expect(text).toContain(`${q.text} (as sent)`);
         }
         const sent = doneOf(b, 'hand');
         expect(sent).toHaveLength(1);
