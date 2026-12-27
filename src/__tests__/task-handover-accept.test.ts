@@ -37,10 +37,18 @@ describe('what goes to the research', () => {
     });
     it('joined only by a yes; anything else is a new person', () => {
         const p = plan();
-        expect(acceptSum(p, noChoices())).toEqual({ added: 8, changes: 0, leads: 1, join: 0 });
-        expect(acceptSum(p, chooseSame(noChoices(), SAME, 'later'))).toMatchObject({ added: 8, join: 0 });
-        expect(acceptSum(p, chooseSame(noChoices(), SAME, 'other'))).toMatchObject({ added: 8, join: 0 });
-        expect(acceptSum(p, chooseSame(noChoices(), SAME, 'same'))).toMatchObject({ added: 7, join: 1 });
+        expect(acceptSum(p, noChoices())).toEqual({ added: 7, changes: 0, leads: 1, join: 0 });
+        expect(acceptSum(p, chooseSame(noChoices(), SAME, 'later'))).toMatchObject({ added: 7, join: 0 });
+        expect(acceptSum(p, chooseSame(noChoices(), SAME, 'other'))).toMatchObject({ added: 7, join: 0 });
+        expect(acceptSum(p, chooseSame(noChoices(), SAME, 'same'))).toMatchObject({ added: 6, join: 1 });
+    });
+    it('a person who may be the same is among the new ones already; one here since an earlier look is not', () => {
+        const someone = { kind: 'person' as const, key: 'aa0000000001', title: 'Prokop Vzorný (*1853)' };
+        const p = { ...plan(), new: [someone], newMore: 0, counts: { new: 1 }, same: [{ ...plan().same[0]!, result: { name: 'Prokop Vzorný', born: '1853' } }] } as ReturnType<typeof plan>;
+        expect(acceptSum(p, noChoices())).toMatchObject({ added: 1, join: 0 });
+        expect(acceptSum(p, chooseSame(noChoices(), SAME, 'same'))).toMatchObject({ added: 0, join: 1 });
+        const later = { ...p, new: [{ kind: 'source' as const, key: 'aa0000000002', title: 'Matrika' }] } as ReturnType<typeof plan>;
+        expect(acceptSum(later, chooseSame(noChoices(), SAME, 'same'))).toMatchObject({ added: 1, join: 1 });
     });
     it('a key of no change of this plan never goes (a conflict, a lead, an old one)', () => {
         const p = plan();
@@ -141,12 +149,12 @@ describe('how it stands after a lost answer', () => {
 describe('the words', () => {
     it('say what one click writes', () => {
         const p = plan();
-        expect(acceptButton(acceptSum(p, noChoices()), 'cs')).toBe('Zapsat 8 nových a 1 vodítko');
+        expect(acceptButton(acceptSum(p, noChoices()), 'cs')).toBe('Zapsat 7 nových a 1 vodítko');
         const c = chooseSame(chooseChanges(noChoices(), [CHANGE], true), SAME, 'same');
-        expect(acceptButton(acceptSum(p, c), 'cs')).toBe('Zapsat 7 nových, 1 změnu a 1 vodítko, spojit 1 osobu');
+        expect(acceptButton(acceptSum(p, c), 'cs')).toBe('Zapsat 6 nových, 1 změnu a 1 vodítko, spojit 1 osobu');
         expect(acceptButton({ added: 0, changes: 0, leads: 0, join: 0 }, 'cs')).toBe('Uložit rozhodnutí');
         expect(acceptButton({ added: 0, changes: 0, leads: 0, join: 2 }, 'cs')).toBe('Spojit 2 osoby');
-        expect(acceptButton(acceptSum(p, c), 'en')).toBe('Write 7 new, 1 change and 1 lead, join 1 person');
+        expect(acceptButton(acceptSum(p, c), 'en')).toBe('Write 6 new, 1 change and 1 lead, join 1 person');
     });
     it('the first line counts only who is left to decide', () => {
         const p = plan();

@@ -71,10 +71,21 @@ export function newCount(plan: Pick<HandoverPlan, 'new' | 'newMore' | 'counts'>)
 
 export interface AcceptSum { added: number; changes: number; leads: number; join: number }
 
-/** What the button writes: a person not joined comes as a new one. */
+/**
+ * Whether a person who may be the same is among the new items too: the research lists each such new person there; one
+ * an earlier result brought (the file looked at again) is in the tree already. Of a plan sent in part: as the first.
+ */
+const isNewToo = (plan: Pick<HandoverPlan, 'new' | 'newMore' | 'counts' | 'again'>, s: HandoverPlan['same'][number]): boolean =>
+    plan.new.some(i => i.kind === 'person' && (i.title === s.result.name || !!i.title?.startsWith(`${s.result.name} (`)))
+    || (!plan.again && newCount(plan) > plan.new.length);
+
+/** What the button writes: a person not joined comes as a new one (counted among the new items already). */
 export function acceptSum(plan: HandoverPlan, c: AcceptChoices): AcceptSum {
-    const join = plan.same.filter(s => c.same.get(s.key) === 'same').length;
-    return { added: Math.max(0, newCount(plan) - skippedNew(plan, c).length) + plan.same.length - join, changes: takenChanges(plan, c).length, leads: plan.leads.length, join };
+    const joined = plan.same.filter(s => c.same.get(s.key) === 'same');
+    return {
+        added: Math.max(0, newCount(plan) - skippedNew(plan, c).length - joined.filter(s => isNewToo(plan, s)).length),
+        changes: takenChanges(plan, c).length, leads: plan.leads.length, join: joined.length,
+    };
 }
 
 /** Nothing but new items (and leads, notes): nothing to decide, one button. */
