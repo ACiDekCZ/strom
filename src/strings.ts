@@ -38557,7 +38557,7 @@ const stringsDE: StringsType = {
             nope: {
                 ai: (a: string, names: string) => `${a} will nicht, dass automatische Programme seine Website durchsuchen. Programme der künstlichen Intelligenz nennt er ausdrücklich, darunter ${names}.`,
                 slow: 'Das Archiv will nicht, dass automatische Programme oder KI-Werkzeuge seinen Katalog nutzen. Es lehnt sie ausdrücklich auch Bild für Bild und in langsamem Tempo ab, also auch so, wie der Agent im Browser arbeiten würde.',
-                all: 'Das Archiv will keine automatischen Programme auf seiner Website: Ihre Regeln sperren sie für alle.',
+                all: 'Das Archiv will keine automatischen Programme auf seiner Website: Die Regeln der Website sperren alle.',
                 selectedOnly: 'Das Archiv erlaubt, die Bilder nur anzusehen und nur einzelne zu speichern; automatisches Speichern will es nicht.',
                 terms: 'Das Archiv will nicht, dass automatische Programme Bilder herunterladen.',
             },
@@ -38593,7 +38593,7 @@ const stringsDE: StringsType = {
             signedAgentCannot: (a: string) => `Läuft gerade nicht: Der Agent ${a} steuert keinen Browser. Die Bilder kommen nur von Hand; die Unterschrift bleibt.`,
             revokeDown: 'Widerrufen lässt es sich, sobald die Forschung läuft.',
             signChanged: 'Der Stand des Archivs hat sich inzwischen geändert. Die Frage im Forschungsfenster wurde nicht geöffnet.',
-            refusedUntil: (d: string, t: string) => `Die Verweigerung ist vorübergehend: Sie gilt bis ${d}, ${t}.`,
+            refusedUntil: (d: string, t: string) => `Die Verweigerung ist vorübergehend und gilt bis ${d}, ${t}.`,
             raiseCommand: (c: string) => `Der Befehl für das Terminal auf jenem Computer: ${c}`,
             refusedComputer: 'Die Forschung hat die Änderung nicht angenommen: Archive lassen sich nur am Computer mit der Forschung ändern.',
             readComputer: 'Die Archive sind nur am Computer mit der Forschung zu sehen.',

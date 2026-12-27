@@ -216,6 +216,12 @@ describe('the detail', () => {
         const refused = (until: string): string => detail(item('lhotka', { route: 'manual', refused: { at: iso(12, 27, 9, 0), answer: '429', until } }));
         expect(refused(iso(12, 27, 18, 0))).toContain('Odmítnutí je dočasné: platí do 27. 12. 2026 18:00.');
         expect(refused(iso(12, 27, 11, 0))).not.toContain('dočasné');
+
+        // Too many requests (429) stops no signature: only what the bridge calls paused is paused.
+        const slowDown = signed({ refused: { at: iso(12, 27, 9, 0), answer: '429', until: iso(12, 27, 18, 0) } });
+        expect(slowDown.paused).toBeUndefined();
+        expect(archiveWho(slowDown, 'auto', 'cs')).toBe('podepsáno 26. 12. 2026');
+        expect(detail(slowDown)).not.toContain('pozastaven');
     });
 
     it('what has just happened is said only at its archive', () => {
