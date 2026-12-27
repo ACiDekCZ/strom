@@ -1,0 +1,1211 @@
+/**
+ * Handing a task over (spec 201, A1): the dialog "Hand over a task" in two steps (to whom, what leaves), the file being
+ * made, done with the text for the recipient, and why it was not made; then what a task handed over offers — the file
+ * once more, its text, the reminder, back to the queue. Everything through the research's bridge (task-handover-bridge.ts);
+ * what a person decides goes only sealed, so an app not paired yet is paired first and the choices stay.
+ */
+
+import { herePairingFor } from '../research-here.js';
+import type { DecideTarget } from '../research-decide.js';
+import { researchTaskRef, type LiveQueueItem, type LiveWaiting } from '../research-link.js';
+import { waitingDayShown } from '../research-waiting-write.js';
+import { getCurrentLanguage, strings } from '../strings.js';
+import {
+    cancelHandoverJob, markHandoverTextsRead, newHandoverAsk, postHandover, readHandoverJob, readHandoverPreview, readHandoverTexts, type HandoverAnswer,
+} from '../task-handover-bridge.js';
+import { noteHandedTakenBackHere } from '../task-handed.js';
+import type { HandedMore, HandoverJob, HandoverPreview, HandoverRefused, HandoverScan, HandoverText, HandoverTo, LiveHandover } from '../task-handover.js';
+import {
+    dropAllScans, handedDaysOf, handedOf, handoverAbout, handoverLetter, handoverMaking, handoverOffered, handoverRefusedText, handoverSize, handoverState, handoverUnsure,
+    leftOutText, markedParts, namesWith, noPicks, pickScan, picksFor, readNames, scanPicked, scansSplit, textKindWord, type HandoverPicks,
+} from '../task-handover-view.js';
+import type { TreeId } from '../types.js';
+import { spinEl } from './busy.js';
+import { inDeviceMode } from './device-mode-ui.js';
+import { MODAL_BACK_CHEVRON } from './modal-back.js';
+import { uiModule } from './module.js';
+import { normalizeModal } from './modal-skeleton.js';
+import { phoneViewport } from './phone-research-ui.js';
+import { el, liveQueueItem, researchSession, taskCodeEl, type LiveSession } from './research-ui.js';
+import { taskStateOffered } from './research-offline-ui.js';
+import { undoInToast } from './toast.js';
+
+export const HANDOVER_WINDOW_ID = 'handover-modal';
+export const HANDOVER_BACK_ID = 'handover-back-modal';
+const NAMES_KEY = 'strom-handover-names';
+/** A change of the picks is asked of the research after this pause. */
+const PREVIEW_PAUSE_MS = 300;
+const JOB_EVERY_MS = 1000;
+/** Reads of a work without an answer before the dialog says so. */
+const JOB_SILENT_MAX = 6;
+/** A screen reader hears the progress at most this often. */
+const SAID_EVERY_MS = 5000;
+
+type Step = 'who' | 'what' | 'scans' | 'texts' | 'making' | 'done' | 'failed';
+
+/** The research the dialog writes to, as it was when it opened. */
+interface Where { base: string; researchId: string; treeId: TreeId; name: string }
+
+interface Give {
+    where: Where;
+    task: string;
+    what: string;
+    /** The handover whose file is made once more. */
+    again?: string;
+    step: Step;
+    kind: HandoverTo;
+    names: Record<HandoverTo, string>;
+    picks: HandoverPicks;
+    preview: HandoverPreview | null;
+    seq: number;
+    reading: boolean;
+    timer?: ReturnType<typeof setTimeout>;
+    /** Why the preview could not be read, or the pairing did not happen: a line beside the buttons. */
+    note: string;
+    /** The person's yes to a task about somebody who may be living. */
+    livingOk: boolean;
+    /** The research changed meanwhile: the first sentence of step 2 says so. */
+    moved: boolean;
+    texts: HandoverText[] | null;
+    textsBad: number;
+    /** Texts shown whole while the list was open. */
+    seen: Set<string>;
+    /** Scans ticked to be left out over the limit. */
+    omit: Set<string> | null;
+    ask: string;
+    sending: boolean;
+    job: HandoverJob | null;
+    jobId: string;
+    /** Reads of the work left without an answer. */
+    silent: number;
+    cancelling: boolean;
+    saidAt: number;
+    said: string;
+    refused: HandoverRefused | null;
+}
+
+let give: Give | null = null;
+/** The files being made that were started on this page: told when done with the dialog closed. */
+const making = new Map<string, Give>();
+/** The element the dialog was opened from, for the way back. */
+let openedFrom: HTMLElement | null = null;
+
+const L = (): typeof strings.live.handover => strings.live.handover;
+const lang = (): ReturnType<typeof getCurrentLanguage> => getCurrentLanguage();
+const dayText = (iso: string): string => waitingDayShown(iso, Date.now(), lang()) || iso;
+const nameOf = (g: Give): string => g.names[g.kind].replace(/\s+/g, ' ').trim();
+const refusedText = (r: HandoverRefused): string => handoverRefusedText(r, lang(), dayText);
+
+/** Why these picks can never leave (not: nobody confirmed the living, over the limit — both are solved in step 2). */
+function blockedText(p: HandoverPreview | null): string {
+    if (!p || p.can || !p.refusal || p.over) return '';
+    return p.refusal.code === 'task.hand-living' ? '' : refusedText(p.refusal);
+}
+
+function button(cls: string, text: string, id: string, run: () => void): HTMLButtonElement {
+    const b = el('button', cls, text);
+    b.type = 'button';
+    b.id = id;
+    b.onclick = () => { if (b.getAttribute('aria-disabled') !== 'true') run(); };
+    return b;
+}
+
+/** A button that says its reason instead of doing: focusable, described by the note beside it. */
+function holdButton(b: HTMLElement, held: boolean, why = 'handover-note'): void {
+    if (held) {
+        b.setAttribute('aria-disabled', 'true');
+        b.setAttribute('aria-describedby', why);
+    } else {
+        b.removeAttribute('aria-disabled');
+        b.removeAttribute('aria-describedby');
+    }
+}
+
+function storedNames(): string[] {
+    try { return readNames(localStorage.getItem(NAMES_KEY)); } catch { return []; }
+}
+
+function keepName(name: string): void {
+    try { localStorage.setItem(NAMES_KEY, JSON.stringify(namesWith(storedNames(), name))); } catch { /* only an offer */ }
+}
+
+function whereOf(s: LiveSession): Where {
+    return { base: s.bridge.base, researchId: s.researchId, treeId: s.treeId, name: s.name };
+}
+
+/** "1 handed over" after the queue's count; '' when none or the research does not hand over. */
+export function handedQueueSum(s: LiveSession): string {
+    const n = handoverOffered(s, inDeviceMode()) ? handedInQueue(s).length : 0;
+    return n ? L().queueHandedSum(n) : '';
+}
+
+/** Whose result came back unfinished to this task, and what is left; '' for none. */
+export function handoverResultLine(s: LiveSession, task: string): string {
+    const r = s.handover?.results[task];
+    return r ? L().queueResultLine(r.n, r.from, r.at ? dayText(r.at.slice(0, 10)) : '', r.left?.text ?? '') : '';
+}
+
+function handedInQueue(s: LiveSession): LiveWaiting[] {
+    return s.waiting.filter(w => w.kind === 'handed' && !!handedOf(s.handover, w.id));
+}
+
+/** A handover an action goes to: from the followed research, or a device's list. */
+export interface HandedRef { where: Where; handed: HandedMore; what: string; done?: () => void }
+
+export const handoverGiveMethods = uiModule({
+    // ==================== THE DIALOG ====================
+
+    /**
+     * "Hand over a task…" (`again`: the file of a task handed over made once more, step 2 with its recipient). A file of
+     * this task being made on this page: its progress.
+     */
+    showHandover(task: string, opts: { again?: boolean; from?: HTMLElement | null } = {}): void {
+        const s = researchSession();
+        if (!s || !handoverOffered(s, inDeviceMode()) || phoneViewport()) return;
+        const running = [...making.values()].find(g => g.task === task && g.step === 'making');
+        const handed = handedOf(s.handover, task);
+        if (opts.again && !handed?.handover) return;
+        const what = liveQueueItem(s, task)?.text ?? s.waiting.find(w => researchTaskRef(w.id) === task)?.what ?? '';
+        this.closeHandover();
+        openedFrom = opts.from ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+        give = running ?? {
+            where: whereOf(s), task, what, ...(opts.again && handed?.handover ? { again: handed.handover } : {}),
+            step: opts.again ? 'what' : 'who', kind: opts.again ? handed!.kind : 'person',
+            names: { person: handed?.kind === 'person' ? handed.to : '', computer: handed?.kind === 'computer' ? handed.to : '' },
+            picks: noPicks(), preview: null, seq: 0, reading: false, note: '', livingOk: false, moved: false, texts: null, textsBad: 0, seen: new Set(),
+            omit: null, ask: newHandoverAsk(), sending: false, job: null, jobId: '', silent: 0, cancelling: false, saidAt: 0, said: '', refused: null,
+        };
+        const overlay = el('div', 'modal-overlay active');
+        overlay.id = HANDOVER_WINDOW_ID;
+        const modal = overlay.appendChild(el('div', 'modal modal--md handover-modal'));
+        modal.setAttribute('role', 'dialog');
+        modal.dataset.dialogKind = 'action';
+        modal.setAttribute('aria-modal', 'true');
+        modal.setAttribute('aria-labelledby', 'handover-title');
+        const head = modal.appendChild(el('div', 'modal-header'));
+        head.id = 'handover-head';
+        const body = modal.appendChild(el('div', 'handover-body'));
+        body.id = 'handover-body';
+        modal.appendChild(el('div', 'buttons')).id = 'handover-foot';
+        document.body.appendChild(overlay);
+        this.pushDialog(HANDOVER_WINDOW_ID);
+        normalizeModal(modal);
+        this.renderHandover(true);
+        // Known in step 1 already: whether the task is about somebody who may be living, or cannot be handed over at all.
+        if (!running) void this.readHandover();
+    },
+
+    /** The dialog goes; a file being made goes on (its end is said below). */
+    closeHandover(): void {
+        const overlay = document.getElementById(HANDOVER_WINDOW_ID);
+        if (give) {
+            clearTimeout(give.timer);
+            give.seq++;
+            this.handoverTextsSeen(give);
+        }
+        give = null;
+        if (!overlay) return;
+        overlay.remove();
+        this.dialogStack = this.dialogStack.filter(d => d !== HANDOVER_WINDOW_ID);
+        if (openedFrom?.isConnected) openedFrom.focus({ preventScroll: true });
+        openedFrom = null;
+    },
+
+    /** Escape: from a screen inside step 2 back to it, else out. */
+    handoverEscape(): void {
+        if (give?.step === 'scans' || give?.step === 'texts') this.handoverStep('what');
+        else this.closeHandover();
+    },
+
+    handoverStep(step: Step): void {
+        const g = give;
+        if (!g) return;
+        const from = g.step;
+        if (from === 'texts' && step !== 'texts') this.handoverTextsSeen(g);
+        g.step = step;
+        g.note = '';
+        this.renderHandover(true, from === 'scans' ? '#handover-scans' : from === 'texts' ? '#handover-texts' : '');
+        if (step === 'texts') void this.readHandoverTexts();
+    },
+
+    /** Drawn anew; `fresh`: another screen (its first choice gets the focus), else the focus and the scroll stay. */
+    renderHandover(fresh = false, focus = ''): void {
+        const g = give;
+        const modal = document.querySelector<HTMLElement>(`#${HANDOVER_WINDOW_ID} .modal`);
+        const head = document.getElementById('handover-head');
+        const body = document.getElementById('handover-body');
+        const foot = document.getElementById('handover-foot');
+        if (!g || !modal || !head || !body || !foot) return;
+        const t = L();
+        const active = document.activeElement;
+        const had = !fresh && active instanceof HTMLElement && modal.contains(active) ? active.id : '';
+        const scroller = modal.querySelector<HTMLElement>('.modal-content') ?? body;
+        const top = scroller.scrollTop;
+        const inner = !fresh ? body.querySelector<HTMLElement>('.handover-list')?.scrollTop ?? 0 : 0;
+        modal.dataset.step = g.step;
+        modal.setAttribute('role', g.step === 'failed' ? 'alertdialog' : 'dialog');
+        if (g.step === 'failed') modal.setAttribute('aria-describedby', 'handover-lead');
+        else modal.removeAttribute('aria-describedby');
+
+        head.replaceChildren();
+        const inside = g.step === 'scans' || g.step === 'texts';
+        if (inside || (g.step === 'what' && !g.again)) {
+            const back = button('modal-back', '', 'handover-head-back', () => this.handoverStep(inside ? 'what' : 'who'));
+            back.innerHTML = MODAL_BACK_CHEVRON;
+            back.appendChild(el('span', '', inside ? t.stepWhat : t.stepWho));
+            head.appendChild(back);
+        }
+        const heading = head.appendChild(el('div', 'handover-heading'));
+        const h2 = heading.appendChild(el('h2', '', g.step === 'failed' ? t.failedTitle : g.step === 'scans' ? t.scansTitle
+            : g.step === 'texts' ? t.textsTitle(g.texts?.length ?? g.preview?.texts.total ?? 0) : t.title));
+        h2.id = 'handover-title';
+        const step = g.step === 'who' ? t.step(1, t.stepWho) : g.step === 'what' ? g.again ? t.stepWhat : t.step(2, t.stepWhat)
+            : g.step === 'making' ? t.stepMaking : g.step === 'done' ? t.stepDone : '';
+        heading.appendChild(el('p', 'handover-sub', [`${g.task} ${g.what}`.trim(), step].filter(Boolean).join(' · ')));
+        const x = button('close-btn', '×', 'handover-x', () => this.closeHandover());
+        x.setAttribute('aria-label', strings.buttons.close);
+        head.appendChild(x);
+
+        body.replaceChildren();
+        foot.replaceChildren();
+        const note = foot.appendChild(el('span', 'research-send-dialog-note handover-note'));
+        note.id = 'handover-note';
+        switch (g.step) {
+            case 'who': this.drawHandoverWho(g, body, foot, note); break;
+            case 'what': this.drawHandoverWhat(g, body, foot, note); break;
+            case 'scans': this.drawHandoverScans(g, body, foot, note); break;
+            case 'texts': this.drawHandoverTexts(g, body, foot, note); break;
+            case 'making': this.drawHandoverMaking(g, body, foot); break;
+            case 'done': this.drawHandoverDone(g, body, foot); break;
+            case 'failed': this.drawHandoverFailed(g, body, foot); break;
+        }
+        note.hidden = !note.textContent;
+        if (fresh) {
+            scroller.scrollTop = 0;
+            const first = (focus ? modal.querySelector<HTMLElement>(focus) : null)
+                ?? body.querySelector<HTMLElement>('[role="radio"][aria-checked="true"], .handover-list[tabindex], input:not(:disabled), button')
+                ?? foot.querySelector<HTMLElement>('button.primary:not([aria-disabled])') ?? foot.querySelector<HTMLElement>('button');
+            first?.focus({ preventScroll: true });
+        } else {
+            scroller.scrollTop = top;
+            const list = body.querySelector<HTMLElement>('.handover-list');
+            if (list) list.scrollTop = inner;
+            if (had) (document.getElementById(had) ?? foot.querySelector<HTMLElement>('button'))?.focus({ preventScroll: true });
+        }
+    },
+
+    // ==================== STEP 1: TO WHOM ====================
+
+    drawHandoverWho(g: Give, body: HTMLElement, foot: HTMLElement, note: HTMLElement): void {
+        const t = L();
+        const q = body.appendChild(el('p', 'handover-lead', t.whoQ));
+        q.id = 'handover-who-q';
+        const group = body.appendChild(el('div', 'structure-choice handover-who'));
+        group.setAttribute('role', 'radiogroup');
+        group.setAttribute('aria-labelledby', q.id);
+        const about = handoverAbout(g.preview);
+        const kinds: [HandoverTo, string, string][] = [
+            ['person', t.toPerson, about ? t.personSaysExcept(about.name) : t.personSays],
+            ['computer', t.toComputer, t.computerSays],
+        ];
+        const choose = (kind: HandoverTo): void => {
+            if (g.kind !== kind) {
+                g.kind = kind;
+                g.picks = noPicks();
+                g.preview = null;
+                g.livingOk = false;
+                g.note = '';
+                void this.readHandover();
+            }
+            this.renderHandover();
+            document.getElementById(`handover-to-${kind}`)?.focus({ preventScroll: true });
+        };
+        for (const [kind, title, says] of kinds) {
+            const on = g.kind === kind;
+            const b = button('sel-opt', '', `handover-to-${kind}`, () => choose(kind));
+            b.dataset.selForm = 'tile';
+            b.setAttribute('role', 'radio');
+            b.setAttribute('aria-checked', String(on));
+            b.tabIndex = on ? 0 : -1;
+            b.appendChild(el('span', 'structure-dot')).setAttribute('aria-hidden', 'true');
+            const text = b.appendChild(el('span', 'option-text'));
+            text.append(el('span', 'option-title', title), el('span', 'option-desc', says));
+            b.onkeydown = (e) => {
+                if (!['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+                e.preventDefault();
+                choose(kind === 'person' ? 'computer' : 'person');
+            };
+            group.appendChild(b);
+        }
+        const field = body.appendChild(el('label', 'handover-field', g.kind === 'person' ? t.nameLabel : t.computerLabel));
+        const input = field.appendChild(el('input', 'handover-input'));
+        input.type = 'text';
+        input.id = 'handover-name';
+        input.maxLength = 120;
+        input.value = g.names[g.kind];
+        input.autocomplete = 'off';
+        const names = storedNames();
+        if (names.length) {
+            const list = field.appendChild(el('datalist'));
+            list.id = 'handover-names';
+            for (const n of names) list.appendChild(el('option')).value = n;
+            input.setAttribute('list', list.id);
+        }
+        body.appendChild(el('p', 'handover-quiet', t.skipNote));
+
+        const cancel = button('secondary', t.cancel, 'handover-cancel', () => this.closeHandover());
+        cancel.setAttribute('data-dismiss', '');
+        const next = button('primary', t.next, 'handover-next', () => this.handoverStep('what'));
+        foot.append(cancel, next);
+        const say = (): void => {
+            const blocked = blockedText(g.preview);
+            const missing = !nameOf(g);
+            note.textContent = blocked || (missing ? g.kind === 'person' ? t.nameMissing : t.computerMissing : t.nothingYet);
+            holdButton(next, !!blocked || missing);
+        };
+        input.oninput = () => { g.names[g.kind] = input.value; say(); };
+        input.onkeydown = (e) => {
+            if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); next.click(); }
+        };
+        say();
+    },
+
+    // ==================== STEP 2: WHAT LEAVES ====================
+
+    /** The preview asked again (`pause`: after a moment, more changes may come); an older answer is dropped. */
+    async readHandover(pause = false): Promise<void> {
+        const g = give;
+        if (!g) return;
+        clearTimeout(g.timer);
+        const seq = ++g.seq;
+        g.reading = true;
+        if (pause) {
+            await new Promise<void>(done => { g.timer = setTimeout(done, PREVIEW_PAUSE_MS); });
+            if (give !== g || g.seq !== seq) return;
+        }
+        const r = await readHandoverPreview(g.where.base, { tasks: [g.task], to: g.kind, ...picksFor(g.picks, g.kind), seq });
+        if (g.seq !== seq) return;
+        g.reading = false;
+        if (r.ok) this.takeHandoverPreview(g, r.value);
+        else g.note = refusedText(r.refused);
+        if (give === g && (g.step === 'who' || g.step === 'what' || g.step === 'scans')) this.renderHandover();
+    },
+
+    takeHandoverPreview(g: Give, p: HandoverPreview): void {
+        g.preview = p;
+        g.note = '';
+        if (!p.over) {
+            g.omit = null;
+            return;
+        }
+        // The largest scans until it fits, ticked in advance.
+        let left = p.over.is;
+        g.omit = new Set();
+        for (const o of [...p.over.omit].sort((a, b) => b.bytes - a.bytes)) {
+            if (left <= p.over.max) break;
+            if (!('scan' in o)) continue;
+            g.omit.add(o.scan);
+            left -= o.bytes;
+        }
+    },
+
+    drawHandoverWhat(g: Give, body: HTMLElement, foot: HTMLElement, note: HTMLElement): void {
+        const t = L();
+        const p = g.preview;
+        const to = nameOf(g);
+        const about = handoverAbout(p);
+        const blocked = blockedText(p);
+        const lead = body.appendChild(el('p', 'handover-lead'));
+        lead.id = 'handover-lead';
+        const back = button('secondary', g.again ? t.cancel : t.back, 'handover-back', () => g.again ? this.closeHandover() : this.handoverStep('who'));
+        if (g.again) back.setAttribute('data-dismiss', '');
+        const make = button('primary', t.create(to), 'handover-create', () => void this.handoverCreate());
+        foot.append(back, make);
+        if (!p) {
+            if (g.reading) {
+                lead.setAttribute('role', 'status');
+                lead.append(spinEl(14), ` ${t.whatLoading}`);
+            } else {
+                lead.textContent = g.note || t.errUnknown;
+                body.appendChild(button('link-button', t.retry, 'handover-reread', () => { void this.readHandover(); this.renderHandover(); }));
+                g.note = '';
+            }
+            holdButton(make, true, 'handover-lead');
+            return;
+        }
+        if (blocked) {
+            lead.textContent = blocked;
+            holdButton(make, true, 'handover-lead');
+            return;
+        }
+        if (p.over) {
+            this.drawHandoverOver(g, p.over, lead, body);
+            note.textContent = t.limitWhy(handoverSize(p.over.max, lang()));
+            holdButton(make, true);
+            return;
+        }
+        if (g.moved) body.insertBefore(el('p', 'handover-lead', t.whatMoved), lead).setAttribute('role', 'status');
+        lead.textContent = about ? t.livingLead(about.name, about.born) : g.kind === 'computer' ? t.computerLead(to) : t.whatLead(to);
+        const c = p.counts;
+        const stats = body.appendChild(el('div', 'structure-stats gift-stats handover-stats'));
+        /** A number the research did not say is not shown. */
+        const stat = (n: number | undefined, label: (n: number) => string): void => {
+            if (n === undefined) return;
+            const d = stats.appendChild(el('div', 'structure-stat'));
+            d.append(el('b', '', n.toLocaleString(lang())), el('span', '', label(n)));
+        };
+        if (g.kind === 'computer') {
+            stat(c.full === undefined ? undefined : c.full + (c.named ?? 0) + (c.livingBare ?? 0), t.statPersons);
+        } else {
+            stat(c.full, t.statFull);
+            if (c.named) stat(c.named, () => t.statName);
+            if (c.livingBare) stat(c.livingBare, () => t.statLivingBare);
+            if (about) stat(p.about.length, () => t.statLivingNamed);
+        }
+        stat(c.sources, t.statSources);
+        stat(c.searches, t.statSearches);
+        stat(c.scans, t.statScans);
+
+        const rows = body.appendChild(el('div', 'handover-rows'));
+        const row = (text: string | HTMLElement, action?: HTMLElement, cls = ''): HTMLElement => {
+            const d = rows.appendChild(el('div', `handover-row${cls ? ` ${cls}` : ''}`));
+            const said = d.appendChild(el('span', 'handover-row-text'));
+            said.append(text);
+            if (action) d.appendChild(action);
+            return said;
+        };
+        const split = scansSplit(p.scans);
+        if (p.scans.length) {
+            row(g.kind === 'computer' ? t.scansRowAll(split.ahead + split.hand) : split.hand ? t.scansRowHand(split.ahead, split.hand) : t.scansRow(split.ahead),
+                button('link-button', t.scansEdit, 'handover-scans', () => this.handoverStep('scans')));
+        }
+        if (g.kind === 'person') {
+            for (const s of split.living) {
+                const out = button('link-button', t.remove, `handover-out-${s.id}`, () => {
+                    g.picks = pickScan(s, false, g.picks, g.kind);
+                    void this.readHandover(true);
+                    this.renderHandover();
+                });
+                out.setAttribute('aria-label', `${t.remove}: ${s.title}`);
+                row(t.handAdded(s.title, s.living ?? 1), out, 'is-warn');
+            }
+            if (p.texts.total) {
+                const said = row(p.texts.unread ? t.textsRow(p.texts.total) : t.textsAllRead(p.texts.total),
+                    button('link-button', t.textsOpen(p.texts.total), 'handover-texts', () => this.handoverStep('texts')));
+                if (p.texts.unread) said.append(' · ', el('span', 'is-warn', t.textsRowUnread(p.texts.unread)));
+            }
+            const left = leftOutText(p, g.picks.drop.length, lang());
+            if (left) row(left, undefined, 'is-quiet');
+            if (p.texts.total) body.appendChild(el('p', 'handover-quiet', t.textsWhy));
+        } else {
+            body.appendChild(el('p', 'handover-quiet', t.computerNet));
+        }
+        if (about) {
+            const label = body.appendChild(el('label', 'handover-check'));
+            const box = label.appendChild(el('input'));
+            box.type = 'checkbox';
+            box.id = 'handover-living';
+            box.checked = g.livingOk;
+            box.onchange = () => { g.livingOk = box.checked; g.note = ''; this.renderHandover(); };
+            label.appendChild(el('span', '', t.livingConfirm(to)));
+        }
+        const unconfirmed = !!about && !g.livingOk;
+        if (g.sending || g.reading) note.append(spinEl(12), ` ${t.whatLoading}`);
+        else note.textContent = g.note || (unconfirmed ? t.livingWhy : t.size(handoverSize(p.bytes, lang())));
+        note.setAttribute('role', 'status');
+        holdButton(make, unconfirmed || g.reading || g.sending);
+    },
+
+    /** Over the limit: what can be left out, the largest first. */
+    drawHandoverOver(g: Give, over: NonNullable<HandoverPreview['over']>, lead: HTMLElement, body: HTMLElement): void {
+        const t = L();
+        lead.textContent = t.tooBig(handoverSize(over.is, lang()), handoverSize(over.max, lang()));
+        const list = body.appendChild(el('ul', 'handover-list'));
+        const omit = g.omit ?? new Set<string>();
+        const title = new Map(g.preview?.scans.map(s => [s.id, s.title]));
+        for (const o of [...over.omit].sort((a, b) => b.bytes - a.bytes)) {
+            if (!('scan' in o)) continue;
+            const id = o.scan;
+            const label = list.appendChild(el('li')).appendChild(el('label', 'handover-check handover-scan'));
+            const box = label.appendChild(el('input'));
+            box.type = 'checkbox';
+            box.id = `handover-omit-${id}`;
+            box.checked = omit.has(id);
+            box.onchange = () => {
+                if (box.checked) omit.add(id); else omit.delete(id);
+                g.omit = omit;
+                this.renderHandover();
+            };
+            label.append(el('span', 'handover-scan-text', title.get(id) ?? id), el('span', 'handover-size', handoverSize(o.bytes, lang())));
+        }
+        const go = button('secondary', t.omitDo, 'handover-omit', () => {
+            for (const s of g.preview?.scans ?? []) if (omit.has(s.id)) g.picks = pickScan(s, false, g.picks, g.kind);
+            void this.readHandover();
+            this.renderHandover();
+        });
+        holdButton(go, omit.size === 0 || g.reading);
+        body.appendChild(go);
+    },
+
+    // ---- its scans ----
+
+    drawHandoverScans(g: Give, body: HTMLElement, foot: HTMLElement, note: HTMLElement): void {
+        const t = L();
+        const scans = g.preview?.scans ?? [];
+        const on = scans.filter(s => scanPicked(s, g.picks, g.kind));
+        const bytes = on.reduce((n, s) => n + (s.bytes ?? 0), 0);
+        body.appendChild(el('p', 'handover-quiet', g.kind === 'person' ? t.scansLead : t.computerSays));
+        const sum = body.appendChild(el('p', 'handover-count', [t.scansPicked(on.length, scans.length), bytes ? handoverSize(bytes, lang()) : ''].filter(Boolean).join(' · ')));
+        sum.setAttribute('role', 'status');
+        const list = body.appendChild(el('ul', 'handover-list'));
+        for (const s of scans) list.appendChild(this.handoverScanRow(g, s));
+        if (g.kind === 'person' && on.some(s => s.why === 'family' || s.why === 'living' || s.living)) note.textContent = t.scansHandNote;
+        foot.appendChild(button('primary', t.finish, 'handover-finish', () => this.handoverStep('what')));
+    },
+
+    handoverScanRow(g: Give, s: HandoverScan): HTMLElement {
+        const t = L();
+        const li = el('li');
+        const label = li.appendChild(el('label', 'handover-check handover-scan'));
+        const box = label.appendChild(el('input'));
+        const picked = scanPicked(s, g.picks, g.kind);
+        box.type = 'checkbox';
+        box.id = `handover-scan-${s.id}`;
+        box.checked = picked;
+        box.disabled = s.locked;
+        box.onchange = () => {
+            g.picks = pickScan(s, box.checked, g.picks, g.kind);
+            void this.readHandover(true);
+            this.renderHandover();
+        };
+        const text = label.appendChild(el('span', 'handover-scan-text', s.title));
+        const living = s.why === 'living' || (s.living ?? 0) > 0;
+        const why = s.locked ? t.scanLinkOnly : g.kind === 'computer' ? '' : living ? picked ? t.scanLivingAdded : t.scanLiving : s.why === 'family' ? t.scanFamily : '';
+        if (why) text.append(' ', el('span', living && !s.locked ? 'is-warn' : 'is-quiet', `· ${why}`));
+        if (s.bytes) label.appendChild(el('span', 'handover-size', handoverSize(s.bytes, lang())));
+        return li;
+    },
+
+    // ---- its texts ----
+
+    async readHandoverTexts(): Promise<void> {
+        const g = give;
+        if (!g) return;
+        const r = await readHandoverTexts(g.where.base, g.task, g.kind);
+        if (give !== g) return;
+        if (r.ok) {
+            g.texts = r.value.texts;
+            g.textsBad = r.value.bad;
+        } else g.note = refusedText(r.refused);
+        if (g.step === 'texts') this.renderHandover(r.ok);
+    },
+
+    drawHandoverTexts(g: Give, body: HTMLElement, foot: HTMLElement, note: HTMLElement): void {
+        const t = L();
+        foot.appendChild(button('primary', t.finish, 'handover-finish', () => this.handoverStep('what')));
+        if (!g.texts) {
+            const p = body.appendChild(el('p', 'handover-lead'));
+            p.setAttribute('role', 'status');
+            if (g.note) p.textContent = g.note;
+            else p.append(spinEl(14), ` ${t.whatLoading}`);
+            return;
+        }
+        const texts = g.texts;
+        const count = body.appendChild(el('p', 'handover-count'));
+        count.id = 'handover-texts-count';
+        body.appendChild(el('p', 'handover-quiet', t.textsScroll));
+        const list = body.appendChild(el('ul', 'handover-list handover-texts'));
+        list.id = 'handover-texts-list';
+        list.setAttribute('role', 'list');
+        list.tabIndex = 0;
+        list.setAttribute('aria-labelledby', 'handover-title');
+        list.onkeydown = (e) => {
+            // The whole list is one stop: the arrows move it (the browser's own PageDown and Home stay).
+            if (e.target !== list || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return;
+            e.preventDefault();
+            list.scrollBy({ top: e.key === 'ArrowDown' ? 48 : -48 });
+        };
+        const say = (): void => {
+            const read = texts.filter(x => x.read || g.seen.has(x.key)).length;
+            count.textContent = t.textsReadCount(read, texts.length);
+            note.textContent = texts.length > read ? t.textsUnread(texts.length - read) : g.textsBad ? t.textsBad(g.textsBad) : '';
+            note.hidden = !note.textContent;
+        };
+        const watch = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
+            for (const e of entries) {
+                const row = (e.target as HTMLElement).closest<HTMLElement>('li')!;
+                const key = row.dataset.key!;
+                // Shown whole; of one taller than the list its end.
+                const whole = e.target === row ? e.intersectionRatio >= 0.99 : e.isIntersecting && row.offsetHeight > list.clientHeight;
+                if (whole && !g.seen.has(key)) {
+                    g.seen.add(key);
+                    watch!.unobserve(e.target);
+                }
+            }
+            if (give === g && g.step === 'texts' && list.isConnected) say();
+            else watch!.disconnect();
+        }, { root: list, threshold: [0, 0.99, 1] }) : null;
+        for (const x of texts) {
+            const li = list.appendChild(el('li', 'handover-text'));
+            li.dataset.key = x.key;
+            const out = g.picks.drop.includes(x.key);
+            if (out) li.classList.add('is-out');
+            const head = li.appendChild(el('div', 'handover-text-head'));
+            head.appendChild(el('span', '', [textKindWord(x.kind, lang()), x.on, out ? t.textsSkipped : ''].filter(Boolean).join(' · ')));
+            if (x.drop) {
+                const skip = button('link-button', out ? t.textsKeep : t.textsSkip, `handover-skip-${x.key}`, () => {
+                    g.picks = { ...g.picks, drop: out ? g.picks.drop.filter(k => k !== x.key) : [...g.picks.drop, x.key] };
+                    void this.readHandover(true);
+                    this.renderHandover();
+                });
+                skip.setAttribute('aria-label', `${out ? t.textsKeep : t.textsSkip}: ${textKindWord(x.kind, lang())} ${x.on}`.trim());
+                head.appendChild(skip);
+            }
+            const p = li.appendChild(el('p', 'handover-text-body'));
+            for (const part of markedParts(x)) {
+                if (!part.why) { p.append(part.text); continue; }
+                const mark = p.appendChild(el('mark', '', part.text));
+                mark.title = part.why === 'phone' ? t.markPhone : part.why === 'surname' ? t.markSurname : t.markName;
+            }
+            if (x.cut) li.appendChild(el('p', 'handover-quiet', t.textsCut));
+            const end = li.appendChild(el('span', 'handover-text-end'));
+            if (!x.read && !g.seen.has(x.key)) { watch?.observe(li); watch?.observe(end); }
+        }
+        say();
+    },
+
+    /** The texts shown whole told to the research (their keys only); the count of step 2 asked again. */
+    handoverTextsSeen(g: Give): void {
+        const keys = (g.texts ?? []).filter(x => !x.read && g.seen.has(x.key)).map(x => x.key);
+        g.texts = g.texts?.map(x => g.seen.has(x.key) ? { ...x, read: true } : x) ?? null;
+        if (!keys.length) return;
+        void markHandoverTextsRead(g.where.base, g.task, keys).then(() => { if (give === g) void this.readHandover(); });
+    },
+
+    // ==================== THE FILE BEING MADE ====================
+
+    /** Where a person's action goes: a device's gateway, or this page's pairing — asked for first when there is none. */
+    async handoverTarget(w: Where): Promise<DecideTarget | null> {
+        if (inDeviceMode()) return { mode: 'device', base: w.base };
+        if (!herePairingFor(w.researchId) && !await this.researchPairHereDialog({ base: w.base, researchId: w.researchId })) return null;
+        return { mode: 'here', base: w.base, researchId: w.researchId };
+    },
+
+    /** The file made from what step 2 shows (`ask` kept: the same request after no answer). */
+    async handoverCreate(): Promise<void> {
+        const g = give;
+        const p = g?.preview;
+        if (!g || !p || g.sending || g.reading) return;
+        g.sending = true;
+        g.note = '';
+        g.moved = false;
+        this.renderHandover();
+        const target = await this.handoverTarget(g.where);
+        if (!target) {
+            g.sending = false;
+            g.note = L().errPair;
+            if (give === g) this.renderHandover(false);
+            return;
+        }
+        const picks = picksFor(g.picks, g.kind);
+        const about = handoverAbout(p);
+        const body = {
+            tasks: [g.task], to: { kind: g.kind, name: nameOf(g) }, ...picks, ...(about && g.livingOk ? { aboutLiving: [g.task] } : {}),
+            expect: { bytes: p.bytes, texts: p.texts.total },
+        };
+        let r = undefined as HandoverAnswer<{ job: string }> | undefined;
+        await this.researchWindowLock(g.where.treeId, false, async () => {
+            r = g.again ? await postHandover(target, 'again', g.ask, { ...body, handover: g.again }) : await postHandover(target, 'hand', g.ask, body);
+        });
+        g.sending = false;
+        if (!r) return;
+        if (!r.ok) {
+            // No answer: the same request may go once more; any other refusal ends it.
+            if (!handoverUnsure(r.refused)) g.ask = newHandoverAsk();
+            if (r.refused.code === 'handover.moved' && r.refused.params.preview) {
+                this.takeHandoverPreview(g, r.refused.params.preview);
+                g.moved = true;
+                g.step = 'what';
+                if (give === g) this.renderHandover(true);
+                return;
+            }
+            this.handoverFailed(g, r.refused);
+            return;
+        }
+        keepName(nameOf(g));
+        g.jobId = r.value.job;
+        g.job = null;
+        g.silent = 0;
+        g.saidAt = 0;
+        g.cancelling = false;
+        g.step = 'making';
+        making.set(g.jobId, g);
+        if (give === g) this.renderHandover(true);
+        void this.handoverFollow(g);
+    },
+
+    /** The work read every second until it ends. */
+    async handoverFollow(g: Give): Promise<void> {
+        const id = g.jobId;
+        while (making.get(id) === g && g.step === 'making') {
+            const r = await readHandoverJob(g.where.base, id);
+            if (making.get(id) !== g || g.step !== 'making') return;
+            if (r.ok) {
+                g.silent = 0;
+                this.handoverJobSaid(g, r.value);
+                if (g.step !== 'making') return;
+            } else if (handoverUnsure(r.refused)) {
+                if (++g.silent >= JOB_SILENT_MAX) {
+                    this.handoverFailed(g, r.refused);
+                    return;
+                }
+            } else {
+                making.delete(id);
+                this.handoverFailed(g, r.refused);
+                return;
+            }
+            await new Promise<void>(done => setTimeout(done, JOB_EVERY_MS));
+        }
+    },
+
+    /** What the research says of the work: on, done, ended without a file. */
+    handoverJobSaid(g: Give, j: HandoverJob): void {
+        const t = L();
+        g.job = j;
+        if (j.state === 'running') {
+            if (give === g) this.drawHandoverProgress(g);
+            return;
+        }
+        making.delete(g.jobId);
+        this.handoverStatusSoon(g);
+        if (j.state === 'done') {
+            g.step = 'done';
+            if (give === g) {
+                this.renderHandover(true);
+                return;
+            }
+            const handover = j.handover;
+            this.showToast(t.fileReady(nameOf(g)), 10_000, {
+                kind: 'handover-ready',
+                ...(handover && j.file?.here ? { action: { label: t.reveal, run: () => void this.handoverReveal(g.where, handover) } } : {}),
+            });
+            return;
+        }
+        if (j.state === 'cancelled') {
+            if (give === g) this.closeHandover();
+            this.showToast(g.again ? t.nothingMadeAgain : t.cancelled, 5000, { kind: 'handover' });
+            return;
+        }
+        g.ask = newHandoverAsk();
+        this.handoverFailed(g, j.refusal ?? { code: 'unknown', status: 0, bridgeCode: '', params: {} });
+    },
+
+    /** Not made: said in the dialog, or below when it is closed. */
+    handoverFailed(g: Give, r: HandoverRefused): void {
+        g.refused = r;
+        g.step = 'failed';
+        if (give === g) this.renderHandover(true);
+        else {
+            this.showToast(`${refusedText(r)} ${handoverUnsure(r) ? '' : g.again ? L().nothingMadeAgain : L().nothingMade}`.trim(), 8000, { kind: 'handover', alert: true });
+            making.delete(g.jobId);
+        }
+    },
+
+    drawHandoverMaking(g: Give, body: HTMLElement, foot: HTMLElement): void {
+        const t = L();
+        const lead = body.appendChild(el('p', 'handover-lead handover-running'));
+        lead.append(spinEl(14), ' ');
+        lead.appendChild(el('span')).id = 'handover-progress';
+        // What is seen moves every second; what is read aloud at most every five.
+        const said = body.appendChild(el('p', 'sr-only'));
+        said.id = 'handover-said';
+        said.setAttribute('role', 'status');
+        body.appendChild(el('p', 'handover-quiet', t.runningNote));
+        foot.append(button('secondary', t.cancelRun, 'handover-stop', () => void this.handoverStop()),
+            button('primary', t.close, 'handover-close', () => this.closeHandover()));
+        this.drawHandoverProgress(g);
+    },
+
+    drawHandoverProgress(g: Give): void {
+        const at = document.getElementById('handover-progress');
+        const said = document.getElementById('handover-said');
+        if (!at || !said) return;
+        const text = L().running(nameOf(g), g.job?.done ?? 0, g.job?.total ?? 0);
+        at.textContent = text;
+        const now = Date.now();
+        if (now - g.saidAt >= SAID_EVERY_MS) {
+            g.saidAt = now;
+            said.textContent = text;
+        }
+        const stop = document.getElementById('handover-stop');
+        if (stop && (g.job && !g.job.cancel)) stop.hidden = true;
+        else if (stop) holdButton(stop, g.cancelling, 'handover-progress');
+    },
+
+    /** "Cancel": the research stops and nothing is made; too late: said, the file is finished. */
+    async handoverStop(): Promise<void> {
+        const g = give;
+        if (!g || g.step !== 'making' || g.cancelling) return;
+        g.cancelling = true;
+        this.drawHandoverProgress(g);
+        const r = await cancelHandoverJob(g.where.base, g.jobId);
+        g.cancelling = false;
+        if (g.step !== 'making') return;
+        if (r.ok) {
+            this.handoverJobSaid(g, r.value);
+            return;
+        }
+        this.showToast(refusedText(r.refused), 6000, { kind: 'handover', alert: true });
+        if (give === g) this.drawHandoverProgress(g);
+    },
+
+    // ==================== DONE, OR NOT ====================
+
+    drawHandoverDone(g: Give, body: HTMLElement, foot: HTMLElement): void {
+        const t = L();
+        const f = g.job?.file;
+        const lead = body.appendChild(el('p', 'handover-lead', t.doneLead(nameOf(g))));
+        lead.setAttribute('role', 'status');
+        if (f) {
+            const row = body.appendChild(el('div', 'handover-file'));
+            row.append(el('span', 'handover-file-name', f.name),
+                el('span', 'handover-file-where', [f.bytes ? handoverSize(f.bytes, lang()) : '', f.folder].filter(Boolean).join(' · ')));
+        }
+        body.appendChild(el('p', 'handover-quiet', t.manualSend));
+        const h3 = body.appendChild(el('h3', 'structure-h3', t.letterTitle));
+        h3.id = 'handover-letter-title';
+        const letter = body.appendChild(el('textarea', 'handover-letter'));
+        letter.readOnly = true;
+        letter.id = 'handover-letter';
+        letter.setAttribute('aria-labelledby', h3.id);
+        const text = handoverLetter({ kind: g.kind, to: nameOf(g), what: g.what, research: g.where.name, handover: researchSession()?.handover }, lang());
+        letter.value = text;
+        letter.rows = g.kind === 'computer' ? 3 : 9;
+        const close = button('secondary', t.close, 'handover-close', () => this.closeHandover());
+        close.setAttribute('data-dismiss', '');
+        const handover = g.job?.handover;
+        const reveal = !!handover && !!f?.here;
+        const copy = button(reveal ? 'secondary' : 'primary', t.copyLetter, 'handover-copy', () => void this.handoverCopy(text));
+        foot.append(close, copy);
+        if (reveal) foot.appendChild(button('primary', t.reveal, 'handover-reveal', () => void this.handoverReveal(g.where, handover)));
+    },
+
+    drawHandoverFailed(g: Give, body: HTMLElement, foot: HTMLElement): void {
+        const t = L();
+        const r = g.refused!;
+        const unsure = handoverUnsure(r);
+        body.appendChild(el('p', 'handover-lead', unsure ? t.bridgeUnsure : refusedText(r))).id = 'handover-lead';
+        // Nobody knows yet after no answer; else nothing was made for sure.
+        if (!unsure) body.appendChild(el('p', 'handover-quiet', g.again ? t.nothingMadeAgain : t.nothingMade));
+        const close = button('secondary', t.close, 'handover-close', () => this.closeHandover());
+        close.setAttribute('data-dismiss', '');
+        foot.appendChild(close);
+        const scans = g.preview?.scans.filter(s => scanPicked(s, g.picks, g.kind)) ?? [];
+        if (r.code === 'disk.full' && scans.length) {
+            foot.appendChild(button('secondary', t.noScans, 'handover-no-scans', () => void this.handoverWithoutScans()));
+        }
+        if (unsure || ['disk.full', 'research.busy', 'handover.busy', 'handover.interrupted', 'task.hand-commit', 'unpaired', 'handover.person', 'unknown'].includes(r.code)) {
+            foot.appendChild(button('primary', t.retry, 'handover-retry', () => this.handoverRetry()));
+        } else close.className = 'primary';
+    },
+
+    /** Again with the same choices: a work without an answer is asked how it stands, else the file is asked for again. */
+    handoverRetry(): void {
+        const g = give;
+        if (!g || g.step !== 'failed') return;
+        const unsure = !!g.refused && handoverUnsure(g.refused);
+        g.refused = null;
+        if (unsure && g.jobId && making.get(g.jobId) === g) {
+            g.step = 'making';
+            g.silent = JOB_SILENT_MAX - 2;
+            this.renderHandover(true);
+            void this.handoverFollow(g);
+            return;
+        }
+        g.step = 'what';
+        this.renderHandover(true);
+        void this.handoverCreate();
+    },
+
+    async handoverWithoutScans(): Promise<void> {
+        const g = give;
+        if (!g?.preview) return;
+        g.picks = dropAllScans(g.preview.scans, g.picks, g.kind);
+        g.step = 'what';
+        g.refused = null;
+        const read = this.readHandover();
+        this.renderHandover(true);
+        await read;
+        if (give === g && g.preview && g.preview.counts.scans === 0 && !g.note) await this.handoverCreate();
+    },
+
+    // ==================== WHERE IT IS FOUND (§1) ====================
+
+    /** An item of a task's ⋯ menu; `why`: greyed, focusable, its hint says the reason. */
+    handoverMenuItem(menu: HTMLElement, what: string, label: string, hint: string, held: boolean, run: () => void): void {
+        const item = el('div', 'context-menu-item research-direction-menu__item');
+        item.setAttribute('role', 'menuitem');
+        item.tabIndex = -1;
+        item.dataset.action = what;
+        item.appendChild(el('span', 'research-direction-menu__label', label));
+        if (hint) {
+            const h = item.appendChild(el('span', 'research-direction-menu__hint', hint));
+            h.id = `live-task-menu-${what}-hint`;
+            item.setAttribute('aria-describedby', h.id);
+        }
+        if (held) item.setAttribute('aria-disabled', 'true');
+        const go = (): void => {
+            if (held) return;
+            this.closeLiveTaskMenu();
+            run();
+        };
+        item.onclick = go;
+        item.onkeydown = (e) => {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); }
+        };
+        menu.appendChild(item);
+    },
+
+    /** "Hand over the task…" of a task's ⋯ (a research with `task.handover`), with the reason when it cannot be now. */
+    appendHandoverItem(menu: HTMLElement, s: LiveSession, q: LiveQueueItem, anchor: HTMLElement): void {
+        const device = inDeviceMode();
+        if (!handoverOffered(s, device)) return;
+        const t = L();
+        const state = handoverState(s, q, device || phoneViewport());
+        const job = handoverMaking(s.handover, q.id);
+        const here = this.handoverMakingHere(q.id);
+        const hint = state === 'phone' ? t.whyPhone : state === 'offline' ? t.whyOffline : state === 'working' ? t.whyWorking
+            : state === 'making' ? t.handedMaking(job?.done ?? 0, job?.total ?? 0) : s.handover?.results[q.id] ? t.giveAgainHint : t.giveHint;
+        this.handoverMenuItem(menu, 'handover', t.give, hint, state !== 'ok' && !(state === 'making' && here), () => this.showHandover(q.id, { from: anchor }));
+        if (taskStateOffered(s) || this.researchLinkAvailable('task')) menu.appendChild(el('div', 'context-menu-divider')).setAttribute('role', 'separator');
+    },
+
+    /** The ⋯ of a task handed over (its row in the queue): the file once more, back to the queue. */
+    appendHandedItems(menu: HTMLElement, s: LiveSession, task: string, anchor: HTMLElement): void {
+        const m = handedOf(s.handover, task);
+        if (!m) return;
+        const t = L();
+        const phone = inDeviceMode() || phoneViewport();
+        const down = s.ended || (s.lostSince ?? null) !== null;
+        const made = !!handoverMaking(s.handover, task);
+        this.handoverMenuItem(menu, 'handover-again', t.again, phone ? t.phoneAgain : down ? t.whyOffline : t.whyHanded(m.to, m.since ? dayText(m.since) : ''),
+            phone || down || made || !m.handover, () => this.showHandover(task, { again: true, from: anchor }));
+        this.handoverMenuItem(menu, 'handover-take-back', t.takeBack, down ? t.whyOffline : '', down || !m.handover, () => this.showHandoverTakeBack(task, anchor));
+    },
+
+    /** The tasks handed over after the queue's own: no place, to whom and since when, their ⋯. */
+    appendHandedQueueRows(ul: HTMLElement, s: LiveSession): void {
+        if (!handoverOffered(s, inDeviceMode())) return;
+        for (const w of handedInQueue(s)) {
+            const task = researchTaskRef(w.id)!;
+            const m = handedOf(s.handover, task)!;
+            const li = ul.appendChild(el('li', 'live-queue-row live-queue-row--handed'));
+            li.dataset.task = task;
+            const text = li.appendChild(el('span', 'live-queue-text'));
+            text.append(el('span', 'live-kind', strings.live.waitingHandedKind), w.what, ' ',
+                el('small', 'live-queue-handed-to', `· ${L().queueHandedTo(m.to, m.since ? dayText(m.since) : '')}`));
+            const code = taskCodeEl(task);
+            if (code) li.appendChild(code);
+            const more = li.appendChild(el('button', 'live-queue-more', '⋯'));
+            more.type = 'button';
+            more.setAttribute('aria-label', strings.research.taskMenu);
+            more.setAttribute('aria-haspopup', 'menu');
+            more.dataset.task = task;
+            more.onclick = (e) => {
+                e.stopPropagation();
+                this.openLiveTaskMenu(more, task);
+            };
+        }
+    },
+
+    // ==================== A TASK HANDED OVER ====================
+
+    handedRef(task: string): HandedRef | null {
+        const s = researchSession();
+        const handed = handedOf(s?.handover, task);
+        return s && handed ? { where: whereOf(s), handed, what: s.waiting.find(w => researchTaskRef(w.id) === task)?.what ?? '' } : null;
+    },
+
+    /** The recipient's text of a task handed over (its detail). */
+    handoverLetterOf(s: LiveSession, w: LiveWaiting, m: HandedMore): string {
+        return handoverLetter({ kind: m.kind, to: m.to, what: w.what, research: s.name, handover: s.handover }, lang());
+    },
+
+    handoverReminderOf(what: string): string { return L().reminderText(what.replace(/[.\s]+$/u, '')); },
+
+    async handoverCopy(text: string): Promise<void> {
+        let ok = false;
+        try {
+            await navigator.clipboard.writeText(text);
+            ok = true;
+        } catch { /* said below */ }
+        this.showToast(ok ? L().copied : L().copyFailed, 3000, { kind: 'handover' });
+    },
+
+    /** The file in the system's window on this computer. */
+    async handoverReveal(w: Where, handover: string): Promise<void> {
+        const target = await this.handoverTarget(w);
+        if (!target) return;
+        const r = await postHandover(target, 'reveal', newHandoverAsk(), { handover });
+        if (!r.ok) this.showToast(refusedText(r.refused), 6000, { kind: 'handover', alert: true });
+    },
+
+    /** "Take back to the queue…": asked first, what it means for the recipient. */
+    showHandoverTakeBack(task: string, from?: HTMLElement | null, given?: HandedRef): void {
+        const ref = given ?? this.handedRef(task);
+        const m = ref?.handed;
+        if (!ref || !m?.handover) return;
+        const handover = m.handover;
+        const t = L();
+        const where = ref.where;
+        document.getElementById(HANDOVER_BACK_ID)?.remove();
+        openedFrom = from ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+        const overlay = el('div', 'modal-overlay active');
+        overlay.id = HANDOVER_BACK_ID;
+        const modal = overlay.appendChild(el('div', 'modal modal--sm handover-modal'));
+        modal.setAttribute('role', 'dialog');
+        modal.dataset.dialogKind = 'confirm';
+        modal.setAttribute('aria-modal', 'true');
+        modal.setAttribute('aria-labelledby', 'handover-back-title');
+        const head = modal.appendChild(el('div', 'modal-header'));
+        const heading = head.appendChild(el('div', 'handover-heading'));
+        heading.appendChild(el('h2', '', t.takeBackTitle)).id = 'handover-back-title';
+        heading.appendChild(el('p', 'handover-sub', `${task} ${ref.what}`.trim()));
+        const x = button('close-btn', '×', 'handover-back-x', () => this.closeHandoverTakeBack());
+        x.setAttribute('aria-label', strings.buttons.close);
+        head.appendChild(x);
+        const body = modal.appendChild(el('div', 'handover-body'));
+        body.append(el('p', 'handover-lead', t.takeBackLead), el('p', 'handover-quiet', t.takeBackLate(m.to)), el('p', 'handover-quiet', t.takeBackTell));
+        const problem = body.appendChild(el('p', 'handover-problem'));
+        problem.setAttribute('role', 'alert');
+        problem.hidden = true;
+        const foot = modal.appendChild(el('div', 'buttons'));
+        const keep = button('secondary', t.keepHanded, 'handover-keep', () => this.closeHandoverTakeBack());
+        keep.setAttribute('data-dismiss', '');
+        const ask = newHandoverAsk();
+        const go = button('primary', t.takeBackDo, 'handover-take-back', () => {
+            void (async () => {
+                holdButton(go, true, 'handover-back-title');
+                go.setAttribute('aria-busy', 'true');
+                problem.hidden = true;
+                const r = await this.handoverMove(where, 'take-back', handover, ask);
+                go.removeAttribute('aria-busy');
+                holdButton(go, false);
+                if (r === null || !r.ok) {
+                    problem.textContent = r ? `${refusedText(r.refused)}${handoverUnsure(r.refused) ? '' : ` ${t.errWrite}`}` : t.errPair;
+                    problem.hidden = false;
+                    return;
+                }
+                if (overlay.isConnected) this.closeHandoverTakeBack();
+                ref.done?.();
+                this.showToast(t.takenBack(task), 6000, {
+                    kind: 'handover',
+                    ...(r.value.undo ? {
+                        action: {
+                            label: t.undo, work: { label: strings.busy.reverting, sub: task },
+                            run: () => undoInToast(async said => {
+                                const u = await this.handoverMove(where, 'hand-again', handover);
+                                if (u?.ok) { ref.done?.(); return true; }
+                                if (u) said(refusedText(u.refused));
+                                return false;
+                            }),
+                        },
+                    } : {}),
+                });
+            })();
+        });
+        foot.append(keep, go);
+        document.body.appendChild(overlay);
+        this.pushDialog(HANDOVER_BACK_ID);
+        normalizeModal(modal);
+        go.focus({ preventScroll: true });
+    },
+
+    closeHandoverTakeBack(): void {
+        document.getElementById(HANDOVER_BACK_ID)?.remove();
+        this.dialogStack = this.dialogStack.filter(d => d !== HANDOVER_BACK_ID);
+        if (openedFrom?.isConnected) openedFrom.focus({ preventScroll: true });
+        openedFrom = null;
+    },
+
+    /** "Wait on": reminded again in 30 days. */
+    async handoverSnooze(task: string, given?: HandedRef): Promise<void> {
+        const ref = given ?? this.handedRef(task);
+        if (!ref?.handed.handover) return;
+        const r = await this.handoverMove(ref.where, 'snooze', ref.handed.handover);
+        if (!r) return;
+        if (r.ok) ref.done?.();
+        if (r.ok) this.showToast(L().snoozed(r.value.until ? dayText(r.value.until) : ''), 5000, { kind: 'handover' });
+        else this.showToast(refusedText(r.refused), 6000, { kind: 'handover', alert: true });
+    },
+
+    /** One small action of a handover; null: the pairing did not happen. The research's lists are asked for after it. */
+    async handoverMove(w: Where, action: 'take-back' | 'hand-again' | 'snooze', handover: string, ask = newHandoverAsk()) {
+        const target = await this.handoverTarget(w);
+        if (!target) return null;
+        const s = researchSession();
+        const before = s?.researchId === w.researchId ? s.head : '';
+        let r = undefined as Awaited<ReturnType<typeof postHandover<'take-back'>>> | undefined;
+        await this.researchWindowLock(w.treeId, false, async () => { r = await postHandover(target, action, ask, { handover }); });
+        if (!r) return null;
+        if (r.ok && r.value.head) this.researchTakeOwnWriteHead(w.researchId, before, r.value.head);
+        const now = researchSession();
+        if (now?.researchId === w.researchId) this.researchStatusAfterWrite(now);
+        return r;
+    },
+
+    /** The lists of the research the file was made in, asked for at once. */
+    handoverStatusSoon(g: Give): void {
+        const s = researchSession();
+        if (s?.researchId === g.where.researchId) this.researchStatusAfterWrite(s);
+    },
+
+    /** A status came: a work of this page that no read reached any more is told by it. */
+    handoverStatusRead(s: { researchId: string; handover?: LiveHandover }): void {
+        noteHandedTakenBackHere(!!s.handover);
+        for (const j of s.handover?.jobs ?? []) {
+            const g = making.get(j.id);
+            if (g && g.step === 'making' && j.state !== 'running') this.handoverJobSaid(g, j);
+        }
+    },
+
+    /** A file of this task being made on this page (its progress can be shown again). */
+    handoverMakingHere(task: string): boolean {
+        return [...making.values()].some(g => g.task === task && g.step === 'making');
+    },
+
+    /**
+     * What a task handed over offers under its line: whom it waits for (after 30 days the reminder first), its file once
+     * more, back to the queue, the recipient's text. Null: a research that does not hand over.
+     */
+    handoverDetail(s: LiveSession, w: LiveWaiting): HTMLElement | null {
+        const task = researchTaskRef(w.id);
+        const device = inDeviceMode();
+        const m = handedOf(s.handover, w.id);
+        if (!task || !m || !handoverOffered(s, device)) return null;
+        const t = L();
+        const box = el('div', 'handover-detail');
+        box.appendChild(el('p', 'handover-quiet', m.remind ? t.remindLead(handedDaysOf(m, Date.now())) : t.waitsFor(m.to)));
+        // Only a handover the research can name takes an action.
+        if (!m.handover) return box;
+        const row = box.appendChild(el('div', 'research-overview__waiting-actions handover-actions'));
+        const act = (cls: string, text: string, what: string, run: (b: HTMLElement) => void): void => {
+            const b = el('button', cls, text);
+            b.type = 'button';
+            b.dataset.handover = what;
+            b.id = `handover-${what}-${task}`;
+            b.onclick = () => run(b);
+            row.appendChild(b);
+        };
+        if (m.remind) {
+            act('live-waiting-answer', t.copyReminder, 'remind', () => void this.handoverCopy(this.handoverReminderOf(w.what)));
+            act('live-waiting-answer', t.snooze, 'snooze', () => void this.handoverSnooze(task));
+        }
+        const phone = device || phoneViewport();
+        if (!phone && !handoverMaking(s.handover, task)) act('live-waiting-answer', t.again, 'again', b => this.showHandover(task, { again: true, from: b }));
+        act('live-waiting-answer', t.takeBack, 'take-back', b => this.showHandoverTakeBack(task, b));
+        act('link-button', t.copyLetter, 'letter', () => void this.handoverCopy(this.handoverLetterOf(s, w, m)));
+        if (phone) box.appendChild(el('p', 'handover-quiet', t.phoneAgain));
+        return box;
+    },
+});

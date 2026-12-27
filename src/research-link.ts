@@ -7203,8 +7203,10 @@ function waitingGroupFields(r: Record<string, unknown>, kind: LiveWaiting['kind'
         if (sentDay) out.sentDay = sentDay;
     }
     if (kind === 'handed') {
-        // Handed over: with someone else, never to do here.
-        out.phase = 'sent';
+        // Handed over: with someone else, nothing to do here — until 30 days pass without a result (spec 201: `remind`;
+        // the research keeps the phase `sent` for older apps).
+        if (asRecord(r.handed)?.remind === true) delete out.phase;
+        else out.phase = 'sent';
         out.handed = { ...sanitizeTaskHanded(r.handed), results: asCount(asRecord(r.handed)?.results) ?? 0 };
     }
     const order = asCount(r.order);

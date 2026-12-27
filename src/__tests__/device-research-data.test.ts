@@ -123,6 +123,11 @@ describe('device research data: features', () => {
         expect(deviceResearchFeatures({ features: 'glance' }).glance).toBe(false);
     });
 
+    it('a task handed over is taken back from a device only where the research lets devices (spec 201 §10)', () => {
+        expect(deviceResearchFeatures(['task.handover']).handover).toBeUndefined();
+        expect(deviceResearchFeatures(['task.handover', 'task.handover.device']).handover).toBe(true);
+    });
+
     it('a child\'s move with hypothesis.move and waiting.groups, tasks to reconsider with task.review; no agent now by accepts (spec 194 U4)', () => {
         const base = { glance: true, peopleSearch: false, finds: false, findsPerson: false };
         expect(deviceResearchFeatures({ features: ['glance', 'hypothesis.move', 'waiting.groups', 'task.review'] })).toEqual({ ...base, move: true, waitingGroups: true, review: true });

@@ -1432,6 +1432,14 @@ export const miscMethods = uiModule({
                         this.closeResearchTreeSettings();
                         return;
                     }
+                    if (currentDialog === 'handover-modal') {
+                        this.handoverEscape();
+                        return;
+                    }
+                    if (currentDialog === 'handover-back-modal') {
+                        this.closeHandoverTakeBack();
+                        return;
+                    }
                     if (currentDialog === 'research-archives-modal') {
                         this.researchArchivesEscape();
                         return;

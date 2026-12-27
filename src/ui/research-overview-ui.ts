@@ -3094,7 +3094,7 @@ export const researchOverviewMethods = uiModule({
             // Handed over (spec 201): to whom, since when, how many results came back.
             const now = researchNow();
             const lang = getCurrentLanguage();
-            meta.appendChild(el('span', 'research-overview__waiting-sent', waitingHandedLine(w, lang, now)));
+            meta.appendChild(el('span', 'research-overview__waiting-sent', waitingHandedLine(w, lang, now, s.handover)));
             if (w.handed?.since) meta.appendChild(el('span', 'research-overview__waiting-age', waitingDayAgo(w.handed.since, now, lang)));
         } else if (waitingPhase(w) === 'sent') {
             // The day it went out as the research says it (`sentDay`), counted by the calendar (spec 149 K1.4).
@@ -3460,8 +3460,12 @@ export const researchOverviewMethods = uiModule({
             return detail;
         }
 
-        // Handed over: nothing to do with it here.
-        if (w.kind === 'handed') return detail;
+        // Handed over: its file once more, back to the queue, after 30 days a reminder (a research that hands over).
+        if (w.kind === 'handed') {
+            const handed = this.handoverDetail(s, w);
+            if (handed) detail.appendChild(handed);
+            return detail;
+        }
         const actions = el('div', 'research-overview__waiting-actions');
         // The research runs on the computer: a phone gets no (research) into it, only the bridge's writes.
         const hint = this.appendWaitingActions(actions, w, s, mode);

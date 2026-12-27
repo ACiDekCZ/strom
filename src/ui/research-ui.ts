@@ -24,6 +24,8 @@ import { byHandHostsOf, waitingWithoutByHand } from '../research-archives-by-han
 import { holdRedrawWhilePressed } from './press-hold.js';
 import { holdScrollPlace } from './scroll-place.js';
 import { inDeviceMode } from './device-mode-ui.js';
+import { handedOf, handoverOffered } from '../task-handover-view.js';
+import { handedQueueSum, handoverResultLine } from './handover-give-ui.js';
 import { batchHeldChange } from '../batch.js';
 import { allMedia } from '../media.js';
 import { cloneTreeDataAsJson } from '../clone.js';
@@ -109,6 +111,7 @@ import { ownWriteRunning, ownWritesSettled } from '../research-own-writes.js';
 import { agentMirror } from '../windows/agent-mirror.js';
 import { type WaitingScope } from '../research-waiting.js';
 import { waitingHandedLine } from '../task-handed.js';
+import type { LiveHandover } from '../task-handover.js';
 import { isOffLine, waitingItemOpenKeys, waitingLineTodoCount, waitingOffLineCount, waitingOffLineOn } from '../research-waiting.js';
 import { FLAT_GROUP, OTHER_GROUP, listedBook, panelWaiting, panelWaitingGroups, textWithLinks, todoWaiting, waitingSection, waitingTodoCount, type WaitingGroupOpts } from '../research-waiting.js';
 import { bookHeadTitle, bookTitle, urgentBooks } from '../research-books.js';
@@ -404,6 +407,8 @@ export interface LiveSession {
     queueCounts?: LiveQueueCounts;
     /** The items to do by the directions and outside them (its last status's `waitingCounts`, spec 050; absent: not said). */
     waitingCounts?: LiveWaitingCounts;
+    /** Tasks handed over, their results and the files being made (its last status's `handover`, spec 201; absent: not said). */
+    handover?: LiveHandover;
     /**
      * Tasks to look at again (spec 194 U4, `task.review`): `/status.review`, the marked tasks read by its print
      * (`GET /review`; null: not read yet), the print read and whether there are more (research-review-write).
@@ -1011,7 +1016,7 @@ export function queueHoldNote(q: LiveQueueItem, s: LiveSession, cls = 'live-queu
 function queueRowMenu(s: LiveSession, q: LiveQueueItem, canTask: boolean, canOrder: boolean): boolean {
     // The showcase (spec 143 K4.1): no task's ⋯ (its order and its writes), the Queue's greyed actions say why.
     if (inShowcase()) return false;
-    return canTask || canOrder || (queueNextOffered(s) && queueNextFor(s, q)) || (!!q.answered && queueAnswerEditable(s));
+    return canTask || canOrder || (queueNextOffered(s) && queueNextFor(s, q)) || (!!q.answered && queueAnswerEditable(s)) || handoverOffered(s, inDeviceMode());
 }
 
 /**
@@ -1023,6 +1028,9 @@ function appendQueueNote(text: HTMLElement, q: LiveQueueItem, s: LiveSession): v
     // Who holds the task, or who uses its archive (spec 127): before anything else, whatever its place.
     const held = queueHoldNote(q, s);
     if (held) text.appendChild(held);
+    // Come back unfinished (spec 201): whose result, and what is left in the other person's words.
+    const back = handoverResultLine(s, q.id);
+    if (back) text.appendChild(el('span', 'live-queue-note live-queue-result', back));
     // `queue.next`: a task set to come next carries its tag instead of the sentence; an answered one its line (spec 185 §4).
     if (queueNextTagged(q, s) || q.answered) return;
     const why = queueWhyText(q, s);
@@ -4441,6 +4449,8 @@ export const researchUiMethods = uiModule({
         s.queueMore = status.queueMore;
         s.queueCounts = status.queueCounts;
         s.waitingCounts = status.waitingCounts;
+        s.handover = status.handover;
+        this.handoverStatusRead(s);
         // Tasks to look at again (spec 194 U4): the list read again when its print changes.
         syncReview(s, s.bridge.base, status.review, () => this.renderResearchOverview());
         // A task for the agent seen in the queue and gone from it (spec 173 U4 §3 N3), the overview without following too.
@@ -5180,6 +5190,7 @@ export const researchUiMethods = uiModule({
                 queueMore: status.queueMore,
                 ...(status.queueCounts ? { queueCounts: status.queueCounts } : {}),
                 ...(status.waitingCounts ? { waitingCounts: status.waitingCounts } : {}),
+                ...(status.handover ? { handover: status.handover } : {}),
                 ...(status.health ? { health: status.health } : {}),
                 update: status.update,
                 ...(status.busy ? { busy: status.busy } : {}),
@@ -5626,6 +5637,8 @@ export const researchUiMethods = uiModule({
         s.queueMore = status.queueMore;
         s.queueCounts = status.queueCounts;
         s.waitingCounts = status.waitingCounts;
+        s.handover = status.handover;
+        this.handoverStatusRead(s);
         // Tasks to look at again (spec 194 U4): the list read again when its print changes.
         syncReview(s, s.bridge.base, status.review, () => this.reviewListChanged());
         // A task for the agent seen in the queue and gone from it: done, its toast once (spec 173 U4 §3 N3).
@@ -6157,7 +6170,7 @@ export const researchUiMethods = uiModule({
             if (lineText) text.appendChild(el('small', 'live-time live-waiting-line', lineText)).title = lineText;
             // "on" is the agent's free text; "user" only repeats the heading.
             // A compact row: a long instruction is clamped to two lines here, whole in the overview.
-            const handed = w.kind === 'handed' ? waitingHandedLine(w, getCurrentLanguage(), researchNow()) : '';
+            const handed = w.kind === 'handed' ? waitingHandedLine(w, getCurrentLanguage(), researchNow(), researchSession()?.handover) : '';
             if (handed || !waitsOnUser(w.on)) {
                 const on = text.appendChild(el('small', 'live-time live-waiting-on', handed || r.waitingOn(w.on!)));
                 on.title = on.textContent ?? '';
@@ -6929,13 +6942,14 @@ export const researchUiMethods = uiModule({
         // The heading's own action on its right (unfolded only), and the count in the title whenever the field or it is there.
         const action = directions && !fold.collapsed ? this.queueHeadAction(s) : null;
         const counted = searchable || !!action;
+        const handedSum = directions ? handedQueueSum(s) : '';
         const host = liveSection(body, {
-            ...fold, title: counted ? L.queueTitleCount(title, nextCount) : title, headCls: 'live-queue-toggle', help: 'queue',
+            ...fold, title: counted ? [L.queueTitleCount(title, nextCount), handedSum].filter(Boolean).join(' · ') : title, headCls: 'live-queue-toggle', help: 'queue',
             ...(action ? { aside: action } : {}),
             ...(loadShown ? { extra: [queueLoadingStatus()] } : {}),
             ...(counted ? {} : {
                 summary: sel ? strings.otherResearch.lineQueueOf(counts ? lineCount(sel.id) : next.length, nextCount, directionGlyph(sel))
-                    : L.queueCount(nextCount),
+                    : [L.queueCount(nextCount), handedSum].filter(Boolean).join(' · '),
             }),
         });
         if (action) this.fitQueueHead(action);
@@ -7168,6 +7182,8 @@ export const researchUiMethods = uiModule({
             }
             ul.appendChild(li);
         }
+        // Handed over (spec 201): after the parked, without a place; not while a filter, a search or a choice of tasks narrows the list.
+        if (directions && !tagged && !filter && !branch && !search?.applied && !picking) this.appendHandedQueueRows(ul, s);
         // Nothing matches the tags picked: said in the list, with Clear filter (spec 180 §8).
         if (tagged && shownNext.length === 0 && shownParked.length === 0) ul.appendChild(queueFilterEmptyRow(clearTags));
         // The selection's bar under the list (sticky at the overview's bottom).
@@ -8030,6 +8046,9 @@ export const researchUiMethods = uiModule({
                 menu.appendChild(sep);
             }
         }
+        const handed = !!s && !!handedOf(s.handover, task) && handoverOffered(s, inDeviceMode());
+        if (s && handed) this.appendHandedItems(menu, s, task, anchor);
+        else if (s && q) this.appendHandoverItem(menu, s, q, anchor);
         const viaBridge = taskStateOffered(s);
         // A person's task marked to reconsider (spec 194 U4 §4, N7): Keep and "Give up…" (its row in What waits
         // asks) in place of Give up, then Set aside. Through the bridge, no mark.
@@ -8054,7 +8073,7 @@ export const researchUiMethods = uiModule({
                 menu.appendChild(item);
             }
         }
-        for (const [what, label] of (viaBridge || this.researchLinkAvailable('task') ? reviewTask ? [['park', r.park]] as const : [['park', r.park], ['drop', r.drop]] as const : [])) {
+        for (const [what, label] of (handed ? [] : viaBridge || this.researchLinkAvailable('task') ? reviewTask ? [['park', r.park]] as const : [['park', r.park], ['drop', r.drop]] as const : [])) {
             const item = setResearchActionLabel(el('div', 'context-menu-item'), label, viaBridge ? 'none' : researchLinkMark('task', { taskDo: what }));
             item.setAttribute('role', 'menuitem');
             item.tabIndex = -1;

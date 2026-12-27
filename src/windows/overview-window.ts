@@ -417,6 +417,8 @@ export type OverviewAction =
     | { action: 'open-house'; args: { houseId: string; section?: 'unknown' } }
     /** A list's task in the Queue (spec 190 §9): Lists of people in the main window, on the list or its waiting row. */
     | { action: 'open-list'; args: { listId: string } }
+    /** A task's handing over (spec 201): its dialog, once more, back to the queue, waited on. */
+    | { action: 'handover'; args: { do: 'give' | 'again' | 'take-back' | 'snooze'; task: string } }
     /** "Where evidence is missing": the tree overview's Data quality. */
     | { action: 'tree-overview'; args?: Record<string, never> }
     /** A place's questions of "Awaiting action" (the places dialog). */
@@ -597,7 +599,7 @@ export type OverviewActionId = OverviewAction['action'];
 export type OverviewActionArgs<T extends OverviewActionId> = Extract<OverviewAction, { action: T }>['args'];
 
 export const OVERVIEW_ACTION_IDS = [
-    'show-person', 'show-people', 'show-direction', 'direction-found', 'person-research', 'open-house', 'open-list', 'tree-overview', 'waiting-places', 'waiting-group-note',
+    'show-person', 'show-people', 'show-direction', 'direction-found', 'person-research', 'open-house', 'open-list', 'handover', 'tree-overview', 'waiting-places', 'waiting-group-note',
     'waiting-images', 'line-edit', 'line-new', 'verify-bulk', 'offline-settings', 'books-settings', 'runs-settings',
     'hover-person', 'verify-stop', 'run-stop', 'highlight-end', 'follow-live', 'stop-follow', 'follow-tree', 'follow-view', 'follow-run', 'turn-on',
     'line-select', 'line-state', 'line-move', 'line-retry',
@@ -610,7 +612,7 @@ export const OVERVIEW_ACTION_IDS = [
 
 /** Actions whose result shows in the main window: the overview window asks it to the front after them. */
 export const OVERVIEW_ACTIONS_TO_MAIN: ReadonlySet<OverviewActionId> = new Set<OverviewActionId>([
-    'show-person', 'show-people', 'show-direction', 'direction-found', 'person-research', 'open-house', 'open-list', 'tree-overview', 'waiting-places', 'waiting-group-note',
+    'show-person', 'show-people', 'show-direction', 'direction-found', 'person-research', 'open-house', 'open-list', 'handover', 'tree-overview', 'waiting-places', 'waiting-group-note',
     'waiting-images', 'line-edit', 'line-new', 'verify-bulk', 'offline-settings', 'books-settings', 'runs-settings',
     'agent-task', 'agent-task-changes', 'waiting-proposal', 'suggest-edit', 'suggest-all',
 ]);
@@ -726,6 +728,9 @@ export function readOverviewAction(action: unknown, args: unknown): OverviewActi
         case 'open-house':
             if (!str(a.houseId) || (a.section !== undefined && a.section !== 'unknown')) return null;
             return { action, args: { houseId: a.houseId, ...(a.section ? { section: 'unknown' as const } : {}) } };
+        case 'handover':
+            return (a.do === 'give' || a.do === 'again' || a.do === 'take-back' || a.do === 'snooze') && typeof a.task === 'string' && /^T\d{1,9}$/.test(a.task)
+                ? { action, args: { do: a.do, task: a.task } } : null;
         case 'open-list':
             return str(a.listId) ? { action, args: { listId: a.listId } } : null;
         case 'tree-overview':

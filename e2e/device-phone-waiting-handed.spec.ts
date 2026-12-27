@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect, Page } from '@playwright/test';
 import { fakeGlance, startDeviceGateway, FakeGateway } from './device-gateway';
@@ -83,6 +83,46 @@ for (const [locale, scheme, tag, line] of [
         });
     });
 }
+
+/** The bridge's own samples of handing over (spec 201 A0). */
+const SAMPLES = JSON.parse(readFileSync(new URL('../src/__tests__/fixtures/task-handover.json', import.meta.url), 'utf8')) as
+    { status: { waiting: Record<string, unknown>[]; handover: Record<string, unknown> }; takeBack: unknown; snooze: unknown };
+
+test.describe('a research that lets a device act on a task handed over (spec 201 A1)', () => {
+    test.use({ locale: 'de-DE', timezoneId: 'UTC' });
+
+    test('the reminder, waiting on and back to the queue under one another, 44 px; no file is made here', async ({ page }) => {
+        gw.features = ['waiting.groups', 'waiting.sentDay', 'task.handover', 'task.handover.device'];
+        gw.waiting = structuredClone(SAMPLES.status.waiting);
+        gw.handover = { ...structuredClone(SAMPLES.status.handover), jobs: [] };
+        const sent: { p: string; b: unknown }[] = [];
+        gw.onTunnel = r => {
+            if (r.m !== 'POST' || !r.p.startsWith('device/handover/')) return undefined;
+            sent.push({ p: r.p, b: r.b });
+            return { s: 200, body: r.p.endsWith('snooze') ? SAMPLES.snooze : SAMPLES.takeBack };
+        };
+        await paired(page);
+        const r = row(page, 'T0042');
+        await expect(r).toContainText('36 Tage');
+        const acts = r.locator('.phone-wait__acts button');
+        await expect(acts).toHaveCount(4);
+        for (const b of await acts.all()) {
+            const box = (await b.boundingBox())!;
+            expect(box.height).toBeGreaterThanOrEqual(44);
+            expect(box.width).toBeGreaterThan(300);
+        }
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+        await r.scrollIntoViewIfNeeded();
+        await snap(page, 'telefon-pripomenuti-de');
+        await r.locator('button[data-do="snooze"]').click();
+        await expect.poll(() => sent.map(x => x.p)).toEqual(['device/handover/snooze']);
+        await r.locator('button[data-do="take-back"]').click();
+        await expect(page.locator('#handover-back-modal')).toBeVisible();
+        await snap(page, 'telefon-vzit-zpet-de');
+        await page.locator('#handover-take-back').click();
+        await expect.poll(() => sent.map(x => x.p)).toEqual(['device/handover/snooze', 'device/handover/take-back']);
+    });
+});
 
 test.describe('an answer being written (en)', () => {
     test.use({ locale: 'en-US', timezoneId: 'UTC' });

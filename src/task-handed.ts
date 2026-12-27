@@ -1,10 +1,12 @@
 /**
  * A task handed over to another person or computer (spec 201): what a refused write of it says and how its item of
- * Awaiting a reply reads. Handing over and taking back is done only in the research's command line.
+ * Awaiting a reply reads. Taken back in the app where the research can (`task.handover`), else in its command line.
  */
 
 import { researchTaskRef, type LiveWaiting, type TaskHanded } from './research-link.js';
 import { waitingDayShown } from './research-waiting-write.js';
+import { handedDaysOf, handedOf, handoverMaking } from './task-handover-view.js';
+import type { LiveHandover } from './task-handover.js';
 import { getStringsForLang, type Language } from './strings.js';
 
 /** The research's code of a refused write of such a task (409; `params`: task, to, since). */
@@ -13,19 +15,31 @@ export const TASK_HANDED_CODE = 'task.handed';
 /** The key of the research's group of these tasks (its name comes in the research's language; here the app's word). */
 export const HANDED_GROUP = 'handed';
 
+/** Whether the research shown lets the app take a task back (told with each status). */
+let takenBackHere = false;
+export function noteHandedTakenBackHere(on: boolean): void { takenBackHere = on; }
+
 /** Why a write of a task handed over was refused: to whom, since when (each when said) and where it is taken back. */
 export function taskHandedText(h: TaskHanded | undefined, lang: Language, now: number = Date.now()): string {
-    return getStringsForLang(lang).live.taskHanded(h?.to ?? '', h?.since ? waitingDayShown(h.since, now, lang) : '');
+    const L = getStringsForLang(lang).live;
+    return (takenBackHere ? L.handover.handedBlocks : L.taskHanded)(h?.to ?? '', h?.since ? waitingDayShown(h.since, now, lang) : '');
 }
 
-/** An item handed over in one line: "handed over to Karel · 12/25 · 2 results back". */
-export function waitingHandedLine(w: LiveWaiting, lang: Language, now: number = Date.now()): string {
+/**
+ * An item handed over in one line: "handed over to Karel · 12/25 · 2 results back". With what the research says of its
+ * handovers: the file being made, no result yet, after 30 days how long.
+ */
+export function waitingHandedLine(w: LiveWaiting, lang: Language, now: number = Date.now(), handover?: LiveHandover): string {
     const L = getStringsForLang(lang).live;
     const h = w.handed;
+    const task = researchTaskRef(w.id) ?? w.id;
+    const more = handedOf(handover, task);
+    const job = handoverMaking(handover, task);
+    const state = !more ? '' : job ? L.handover.handedMaking(job.done ?? 0, job.total ?? 0) : more.remind ? L.handover.handedDays(handedDaysOf(more, now)) : L.handover.handedNoResult;
     return [
         L.waitingHandedTo(h?.to ?? ''),
         h?.since ? waitingDayShown(h.since, now, lang) : '',
-        h?.results ? L.waitingHandedResults(h.results) : '',
+        h?.results ? L.waitingHandedResults(h.results) : state,
     ].filter(Boolean).join(' · ');
 }
 

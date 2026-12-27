@@ -210,6 +210,8 @@ export interface FakeGateway {
      * items out. Unset: neither (the glance's own `waiting`).
      */
     waiting?: Record<string, unknown>[];
+    /** What `/status` says of its handovers (`handover`, spec 201), beside `waiting` in `GET status/waiting`. */
+    handover?: Record<string, unknown>;
     /** The research's version the review and move writes make (moves on with each). */
     head?: string;
 }
@@ -505,7 +507,7 @@ export async function startDeviceGateway(opts: { appPath?: string } = {}): Promi
                 } : {};
                 reply = { s: 200, body: Object.keys(more).length ? { ...(body as Record<string, unknown>), ...more } : body };
             } else if (r.p === 'status/waiting' && r.m === 'GET' && gw.waiting) {
-                reply = { s: 200, body: { part: 'waiting', rev: `w${gw.waiting.length}-${gw.head ?? '3c7a9e1f05b2'}`, head: gw.head ?? '3c7a9e1f05b2', waiting: gw.waiting } };
+                reply = { s: 200, body: { part: 'waiting', rev: `w${gw.waiting.length}-${gw.head ?? '3c7a9e1f05b2'}`, head: gw.head ?? '3c7a9e1f05b2', waiting: gw.waiting, ...(gw.handover ? { handover: gw.handover } : {}) } };
             } else if (r.p === 'finds' && r.m === 'GET' && gw.finds) {
                 const q = r.q ?? {};
                 reply = { s: 200, body: typeof gw.finds === 'function' ? (gw.finds as (tree: string, q: Record<string, string>) => unknown)(r.tree, q) : gw.finds };

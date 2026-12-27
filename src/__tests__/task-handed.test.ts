@@ -63,6 +63,14 @@ describe('its item', () => {
         expect(waitingHandedLine(items[0], 'en')).toBe('handed over');
     });
 
+    it('after 30 days says for how long without a result, only where the research says so (spec 201 A1)', () => {
+        const [w] = sanitizeWaiting([handed({ handed: { to: 'Karel Ukázkový', since: '2026-11-20', results: 0 } })], true);
+        const now = new Date(2026, 11, 27, 10).getTime();
+        const more = { jobs: [], handed: { T0042: { since: '2026-11-20', remind: true } } } as never;
+        expect(waitingHandedLine(w, 'en', now, more)).toContain('37 days without a result');
+        expect(waitingHandedLine(w, 'en', now)).not.toContain('37 days');
+    });
+
     it('reads in one line, and in the text for an agent without how to answer it', () => {
         const [w] = sanitizeWaiting([handed()], true);
         expect(waitingHandedLine(w, 'cs').replace(/\u00a0/g, ' ')).toBe('předáno: Karel Ukázkový · 24. 12. · 2 výsledky zpět');

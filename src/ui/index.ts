@@ -286,6 +286,7 @@ import { researchFollowMethods } from './research-follow-ui.js';
 import { originalsMethods } from './originals-ui.js';
 import { researchTreeSettingsMethods } from './research-tree-settings-ui.js';
 import { archivesSettingsMethods } from './archives-settings-ui.js';
+import { handoverGiveMethods } from './handover-give-ui.js';
 import { researchLoadMethods } from './research-load-ui.js';
 import { tourMethods, TourStepDef } from './tour.js';
 import { releaseNotesMethods } from './release-notes-ui.js';
@@ -1608,6 +1609,10 @@ Object.assign(UIClass.prototype, researchTreeSettingsMethods);
 type ArchivesSettingsMethods = typeof archivesSettingsMethods;
 export interface UIClass extends ArchivesSettingsMethods {}
 Object.assign(UIClass.prototype, archivesSettingsMethods);
+
+type HandoverGiveMethods = typeof handoverGiveMethods;
+export interface UIClass extends HandoverGiveMethods {}
+Object.assign(UIClass.prototype, handoverGiveMethods);
 
 type ResearchLoadMethods = typeof researchLoadMethods;
 export interface UIClass extends ResearchLoadMethods {}

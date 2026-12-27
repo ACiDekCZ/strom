@@ -353,6 +353,19 @@ describe('the overview\'s controls ask the main window', () => {
         expect(readOverviewAction('open-list', { listId: '' })).toBeNull();
     });
 
+    it('handing a task over (spec 201 A1): its dialogs and writes stand in the main window', () => {
+        const { o, sent } = overrides();
+        o.showHandover('T0045');
+        o.showHandover('T0042', { again: true });
+        o.showHandoverTakeBack('T0042');
+        void o.handoverSnooze('T0042');
+        expect(sent).toEqual((['give', 'again', 'take-back', 'snooze'] as const).map((d, i) => ({ action: 'handover', args: { do: d, task: i ? 'T0042' : 'T0045' } })));
+        for (const s of sent) expect(readOverviewAction('handover', s.args)).toEqual(s);
+        expect(readOverviewAction('handover', { do: 'accept', task: 'T0042' })).toBeNull();
+        expect(readOverviewAction('handover', { do: 'give', task: 'T0042<b>' })).toBeNull();
+        expect(readOverviewAction('handover', { do: 'give' })).toBeNull();
+    });
+
     it('Stop of a run (spec 126 U10 §4) asks the main window and says its answer; no answer is the main window\'s silence', async () => {
         const { o, sent, port } = overrides();
         port.ask.mockResolvedValueOnce({ ok: true });

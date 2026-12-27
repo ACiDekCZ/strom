@@ -326,6 +326,11 @@ export const overviewWindowMethods = uiModule({
                 if (!this.treeHouseOf(a.args.houseId)) return false;
                 this.openHouse(a.args.houseId, undefined, a.args.section ? { section: a.args.section } : {});
                 return true;
+            case 'handover':
+                if (a.args.do === 'take-back') this.showHandoverTakeBack(a.args.task);
+                else if (a.args.do === 'snooze') void this.handoverSnooze(a.args.task);
+                else this.showHandover(a.args.task, { again: a.args.do === 'again' });
+                return true;
             case 'open-list':
                 this.openQueueList(a.args.listId);
                 return true;

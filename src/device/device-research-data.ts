@@ -22,6 +22,7 @@
  * (checked by `device-research-imports.test.ts`).
  */
 
+import { handoverCan, HANDOVER_FEATURE, sanitizeLiveHandover, type LiveHandover } from '../task-handover.js';
 import { deviceFetch } from './gateway-client';
 import { deviceConnection, onDeviceConnection, onDeviceEvent } from './device-connection';
 import { chosenTreeId, deviceTreeIdOk, findsSeenAt, loadResearchState, saveResearchState } from './device-store';
@@ -64,6 +65,8 @@ export interface DeviceResearchFeatures {
     waitingGroups?: boolean;
     /** Tasks to look at again (`task.review`, spec 194 U4 §6). */
     review?: boolean;
+    /** A task handed over can be taken back or waited on from here (`task.handover` for a device, spec 201 §10). */
+    handover?: boolean;
     /** The agent may decide them itself: only those that wait for a person are shown (`task.review.agent`, spec 194 K6.6). */
     reviewAgent?: boolean;
     /** The research has no agent now (its `accepts`: an archive, or waiting for an agent to be chosen). */
@@ -91,6 +94,7 @@ export function deviceResearchFeatures(statusOrFeatures: unknown): DeviceResearc
         ...(has.has(WAITING_GROUPS_FEATURE) ? { waitingGroups: true } : {}),
         ...(has.has(TASK_REVIEW_FEATURE) ? { review: true } : {}),
         ...(has.has(TASK_REVIEW_FEATURE) && has.has(TASK_REVIEW_AGENT_FEATURE) ? { reviewAgent: true } : {}),
+        ...(handoverCan([...has], true).one ? { handover: true } : {}),
         ...(agentless ? { agentless: true } : {}),
     };
 }
@@ -731,7 +735,7 @@ export async function readAnsweredQueue(treeId: string, signal?: AbortSignal | n
  * What the glance does not say of what waits: a child's move with its families, a conflict with its sides (B091), to
  * whom a task is handed over (spec 201); `all`: the items as the status says them.
  */
-export interface WaitingParts { moves: Map<string, ChildMove>; conflicts: Map<string, LiveWaiting>; handed: Map<string, LiveWaiting>; all: LiveWaiting[] }
+export interface WaitingParts { moves: Map<string, ChildMove>; conflicts: Map<string, LiveWaiting>; handed: Map<string, LiveWaiting>; all: LiveWaiting[]; handover?: LiveHandover }
 
 /**
  * The status's waiting part (`GET status/waiting`): its `move` / `moved` items with their families by ID (feature
@@ -743,6 +747,9 @@ export async function readWaitingParts(treeId: string, signal?: AbortSignal | nu
     if (!part || !Array.isArray(part.waiting)) return null;
     const all = sanitizeWaiting(part.waiting, true, false, false, false, false, false, false, true);
     const out: WaitingParts = { moves: new Map(), conflicts: new Map(), handed: new Map(), all };
+    // What the research says of its handovers (their marks, the reminder): asked for by its feature, which the part does not repeat.
+    const handover = sanitizeLiveHandover({ ...part, features: [HANDOVER_FEATURE] });
+    if (handover) out.handover = handover;
     for (const w of all) {
         const m = childMoveOfWaiting(w);
         if (m) out.moves.set(w.id, m);

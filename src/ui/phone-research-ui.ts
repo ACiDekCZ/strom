@@ -55,7 +55,9 @@ import {
     queueAnswerOutcome, rememberOwnAnswer, type QueueAnswerOutcome,
 } from './queue-answered-core.js';
 import { waitingAsk } from '../research-waiting.js';
-import { syncHandedForms, taskHandedText, waitingHandedLine } from '../task-handed.js';
+import { handedDaysOf, handedOf, handoverLetter } from '../task-handover-view.js';
+import type { LiveHandover } from '../task-handover.js';
+import { noteHandedTakenBackHere, syncHandedForms, taskHandedText, waitingHandedLine } from '../task-handed.js';
 import { postDecide, postHypothesisMove, type HypothesisMoveBody } from '../research-decide.js';
 import { conflictSidesSaid, waitingConflictPersonName } from '../conflict-devices.js';
 import { conflictChoices, conflictRemoves, conflictValueSaid } from '../conflict-words.js';
@@ -67,7 +69,7 @@ import { deviceHypothesisBody, type DeviceHypothesisDo } from './device-decide-u
 import { postRunFinish, postRunStop } from '../research-runs-write.js';
 import { formatLiveClock, formatWaitingSince } from '../live-time.js';
 import { deviceDrafts } from '../device/device-photos.js';
-import type { ViewMode } from '../types.js';
+import type { TreeId, ViewMode } from '../types.js';
 import { holdRedrawWhileScrolled } from './press-hold.js';
 import { holdScrollPlace } from './scroll-place.js';
 
@@ -131,7 +133,7 @@ let waitingMoves: { tree: string; moves: Map<string, ChildMove> } | null = null;
 /** The conflicts waiting that are decided by a side, with both values (B091); null: not read. */
 let waitingConflicts: { tree: string; items: Map<string, LiveWaiting> } | null = null;
 /** The tasks handed over (spec 201), to whom and since when (the status's waiting part); null: not read. */
-let waitingHanded: { tree: string; items: Map<string, LiveWaiting> } | null = null;
+let waitingHanded: { tree: string; items: Map<string, LiveWaiting>; handover?: LiveHandover } | null = null;
 /** The answer open on the screen: told when its task is handed over meanwhile. */
 let phoneAnswerOpen: { tree: string; form: WaitingAnswerForm } | null = null;
 /** A move asked under its row (its item's ID): the sentence of what changes, Move and Cancel. */
@@ -1002,13 +1004,16 @@ function phoneWaitingFind(id: string): { item: DeviceGlanceWaiting; here?: Waiti
 /** What a row of Waiting shows. */
 /** A button of an item: an action through the bridge (`waiting-do`), or the agent started on the computer (`waiting-agent`). */
 interface WaitingAct {
-    do: DeviceWaitingDo | PhoneWaitingAgent | PhoneWaitingDay | PhoneWaitingMove | PhoneWaitingConflict;
+    do: DeviceWaitingDo | PhoneWaitingAgent | PhoneWaitingDay | PhoneWaitingMove | PhoneWaitingConflict | PhoneHandedDo;
     label: string;
     cls: string;
     /** The label with its mark (trusted markup), for the agent's buttons. */
     html?: string;
-    act?: 'waiting-agent';
+    act?: 'waiting-agent' | 'handed-do';
 }
+
+/** A task handed over (spec 201 §10): the reminder's text, waiting on, back to the queue, the recipient's text. */
+export type PhoneHandedDo = 'remind' | 'snooze' | 'take-back' | 'letter';
 
 /** A sent request's day changed here (spec 149 K2.1; only with `waiting.sentDay`): the app's own action, not the research's `do`. */
 export type PhoneWaitingDay = 'sent-day';
@@ -1133,17 +1138,24 @@ function phoneMoveRowData(item: DeviceGlanceWaiting, here: WaitingHere | undefin
     };
 }
 
-/** The row of a task handed over (spec 201): to whom, since when and the results back, as in the overview; no action. */
-function phoneHandedRowData(item: DeviceGlanceWaiting, handed: LiveWaiting | undefined, o: { g: DeviceGlance; lang: string; now: number; locked?: boolean }): WaitingRowData {
+/** The row of a task handed over (spec 201): to whom, since when and the results back, as in the overview; back to the queue and the reminder where a device may. */
+function phoneHandedRowData(item: DeviceGlanceWaiting, handed: LiveWaiting | undefined, o: { g: DeviceGlance; lang: string; now: number; locked?: boolean; handover?: LiveHandover }): WaitingRowData {
     const person = item.person && o.g.people[item.person] ? item.person : undefined;
+    const more = handedOf(o.handover, item.id);
+    const t = strings.live.handover;
+    const act = (what: PhoneHandedDo, label: string, cls = ''): WaitingAct => ({ do: what, label, cls, act: 'handed-do' });
+    const acts = !more?.handover ? [] : [
+        ...(more.remind ? [act('remind', t.copyReminder), act('snooze', t.snooze)] : []), act('take-back', t.takeBack), act('letter', t.copyLetter),
+    ];
     return {
         id: item.id,
         tag: strings.live.waitingHandedKind,
         isNew: false,
         text: item.what,
         ...(person ? { person, personName: o.g.people[person].name } : {}),
-        meta: handed ? waitingHandedLine(handed, getCurrentLanguage(), o.now) : '',
-        acts: [],
+        meta: handed ? waitingHandedLine(handed, getCurrentLanguage(), o.now, o.handover) : '',
+        ...(acts.length ? { note: more!.remind ? t.remindLead(handedDaysOf(more!, o.now)) : t.phoneAgain, move: true as const } : {}),
+        acts,
         busy: false,
         locked: !!o.locked,
     };
@@ -1162,6 +1174,8 @@ export function phoneWaitingRowData(item: DeviceGlanceWaiting, here: WaitingHere
     conflict?: LiveWaiting;
     /** A task handed over: its item with to whom and since when (absent: not read). */
     handed?: LiveWaiting;
+    /** What the research says of its handovers, when they can be acted on here (`task.handover` for a device). */
+    handover?: LiveHandover;
 }): WaitingRowData {
     const r = strings.deviceResearch;
     if (item.kind === 'handed') return phoneHandedRowData(item, o.handed, o);
@@ -1805,6 +1819,7 @@ export const phoneResearchMethods = uiModule({
             else if (act === 'find-group' && at?.dataset.group) this.openPhoneFindGroup(at.dataset.group, at.dataset.older === '1');
             else if (act === 'finds-older') void this.phoneFindsOlder();
             else if (act === 'finds-new') this.phoneScrollToFinds();
+            else if (act === 'handed-do' && at?.dataset.id && at.dataset.do) this.phoneHandedDo(at.dataset.id, at.dataset.do as PhoneHandedDo, at);
             else if (act === 'waiting-do' && at?.dataset.id && at.dataset.do) this.phoneWaitingDo(at.dataset.id, at.dataset.do as DeviceWaitingDo | PhoneWaitingDay | PhoneWaitingMove | PhoneWaitingConflict, at);
             else if (act === 'review-do' && at?.dataset.task && at.dataset.do) this.phoneReviewDo(at.dataset.task, at.dataset.do as ReviewDo);
             else if (act === 'review-all' || act === 'review-all-go' || act === 'review-all-cancel') this.phoneReviewAllDo(act);
@@ -2047,6 +2062,7 @@ export const phoneResearchMethods = uiModule({
                     move: { m: moves?.get(item.id) ?? null, asking: moveAsking === item.id, allowed: moveAllowed },
                     ...(sides?.has(item.id) ? { conflict: sides.get(item.id)! } : {}),
                     ...(handed?.has(item.id) ? { handed: handed.get(item.id)! } : {}),
+                    ...(!archive && features?.handover && waitingHanded?.handover && handed ? { handover: waitingHanded.handover } : {}),
                 })),
             });
         }
@@ -2270,6 +2286,25 @@ export const phoneResearchMethods = uiModule({
     },
 
     /** An action of an item of Waiting (its `do`). */
+    /** A task handed over, from a device (spec 201 §10): taken back, waited on, its texts copied; the file is made on the computer. */
+    phoneHandedDo(id: string, what: PhoneHandedDo, anchor: HTMLElement): void {
+        const treeId = phoneResearchTreeId();
+        const w = waitingHanded?.tree === treeId ? waitingHanded.items.get(id) : undefined;
+        const handed = handedOf(waitingHanded?.handover, id);
+        if (!treeId || !w || !handed || away) return;
+        const base = deviceBridgeBase(treeId);
+        const name = shownState?.glance?.tree.name ?? '';
+        if (what === 'remind') { void this.handoverCopy(this.handoverReminderOf(w.what)); return; }
+        if (what === 'letter') {
+            void this.handoverCopy(handoverLetter({ kind: handed.kind, to: handed.to, what: w.what, research: name, handover: waitingHanded?.handover }, getCurrentLanguage()));
+            return;
+        }
+        const ref = { where: { base, researchId: '', treeId: treeId as TreeId, name }, handed, what: w.what, done: () => void this.refreshPhoneResearch() };
+        const task = researchTaskRef(id) ?? id;
+        if (what === 'snooze') void this.handoverSnooze(task, ref);
+        else this.showHandoverTakeBack(task, anchor, ref);
+    },
+
     phoneWaitingDo(id: string, d: DeviceWaitingDo | PhoneWaitingDay | PhoneWaitingMove | PhoneWaitingConflict, anchor?: HTMLElement): void {
         if (d === 'conflict-user' || d === 'conflict-research') {
             void this.phoneConflictDo(id, d === 'conflict-user' ? 'user' : 'research');
@@ -3317,7 +3352,8 @@ export const phoneResearchMethods = uiModule({
             if (parts) {
                 waitingMoves = features.move ? { tree: treeId, moves: parts.moves } : null;
                 waitingConflicts = { tree: treeId, items: parts.conflicts };
-                waitingHanded = { tree: treeId, items: parts.handed };
+                waitingHanded = { tree: treeId, items: parts.handed, ...(parts.handover ? { handover: parts.handover } : {}) };
+                noteHandedTakenBackHere(!!features.handover);
                 if (phoneAnswerOpen?.tree === treeId) syncHandedForms(parts.all, [phoneAnswerOpen.form], getCurrentLanguage());
             } else if (!features.waitingGroups) {
                 waitingMoves = null;
