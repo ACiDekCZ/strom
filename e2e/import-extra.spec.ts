@@ -1,6 +1,6 @@
 import { test, expect, Page, TestInfo } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'fs';
-import { openApp, createFirstPerson, addRelation, card, waitForPersist, mergeCompare, mergeCurrentStep, mergeDecide, mergePair, mergeRow, mergeSetMode, mergeWrite, chooseExportPrivacy, expectMergeCount } from './helpers.js';
+import { openApp, createFirstPerson, addRelation, card, waitForPersist, mergeCompare, mergeCurrentStep, mergeDecide, mergeOpenList, mergeRow, mergeSetMode, mergeWrite, chooseExportPrivacy, expectMergeCount } from './helpers.js';
 
 /**
  * Import paths beyond the plain JSON file: an exported HTML app (plain and
@@ -244,15 +244,16 @@ test('GEDCOM import guide: "Add to a tree" matches the shared person and adds th
     await expect(wizard.locator('.merge-s1-modes [data-mode="add"]')).toHaveAttribute('aria-checked', 'true');
     await mergeCompare(wizard);
     await expectMergeCount(wizard, 'added', 2);
-    await mergePair(wizard, 'Jan', 'maybe');
+    await mergeOpenList(wizard);
 
     // Name + birth year alone (score below 80) is only offered for review:
     // left to decide, the write waits for it (no "undecided" question at the end).
     const janRow = mergeRow(wizard, 'Jan');
     await expect(janRow).toHaveAttribute('data-fate', 'pending');
     await expectMergeCount(wizard, 'pending', 1);
-    await expect(wizard.locator('#merge-next')).toBeDisabled();
+    await expect(wizard.locator('#merge-next')).toContainText('Next to decide (1)');
     await mergeDecide(wizard, 'Jan', 'same', 'maybe');
+    await mergeOpenList(wizard);
     await expect(janRow).toHaveAttribute('data-fate', 'joined');
     await expectMergeCount(wizard, 'joined', 1);
     await expectMergeCount(wizard, 'pending', 0);

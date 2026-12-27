@@ -1,6 +1,6 @@
 import { test, expect, Page, TestInfo } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'fs';
-import { openApp, createFirstPerson, waitForPersist, mergeCompare, mergeDecide, mergeRow, mergeWriteAndSwitch, mergeCreateNewTree, chooseExportPrivacy, expectMergeCount } from './helpers.js';
+import { openApp, createFirstPerson, waitForPersist, mergeCompare, mergeDecide, mergeOpenList, mergeRow, mergeWriteAndSwitch, mergeCreateNewTree, chooseExportPrivacy, expectMergeCount } from './helpers.js';
 import { fakeBridge, openResearch, poll } from './research-bridge.js';
 import { VERIFY_FEATURES, fakeVerify, verifyGed } from './verify-bridge.js';
 
@@ -201,6 +201,7 @@ test('a merge with a GEDCOM: the card in the merged tree, with the new and updat
     await expectMergeCount(wizard, 'pending', 1);
     // A name and a birth year are only offered (below 80): confirmed by hand.
     await mergeDecide(wizard, 'Vendelin', 'same', 'maybe');
+    await mergeOpenList(wizard);
     await expect(mergeRow(wizard, 'Vendelin')).toHaveAttribute('data-fate', 'joined');
     await expectMergeCount(wizard, 'joined', 1);
     // Written into a new tree "{my tree} + {file}"; "Switch to the new tree?" accepted.
