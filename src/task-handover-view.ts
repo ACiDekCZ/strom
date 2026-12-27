@@ -11,7 +11,7 @@ import { getStringsForLang, type Language } from './strings.js';
 import type { HandoverFileSaid } from './task-handover-file.js';
 import {
     handoverCan, type ForeignText, type HandedMore, type HandoverFile, type HandoverJob, type HandoverPerson, type HandoverPreview, type HandoverRecipient, type HandoverRefused, type HandoverReturnCounts,
-    type HandoverReturnPreview, type HandoverScan, type HandoverText, type HandoverTo, type LiveHandover,
+    type HandoverReturnedIn, type HandoverReturnPreview, type HandoverScan, type HandoverText, type HandoverTo, type LiveHandover,
 } from './task-handover.js';
 
 /** What of a session the handover is told from. */
@@ -331,6 +331,119 @@ export function recipientNext(r: Pick<HandoverRecipient, 'archives' | 'started' 
     return r.archives > 0 ? 'run' : 'archives';
 }
 
+// ---- several tasks came in one file (U9) ----
+
+export interface RecipientTask {
+    id: string;
+    /** The name as it came in the file. */
+    what: string;
+    state: 'open' | 'working' | 'done' | 'returned';
+    returnedIn?: HandoverReturnedIn;
+    /** Whether a result can hold it now. */
+    can: boolean;
+}
+
+/** The tasks of the file, how each stands and whether it can be returned now: one returned done goes again only when all are back and more was found. */
+export function recipientTasks(r: HandoverRecipient, working: HandoverSource['working'] = []): RecipientTask[] {
+    const busy = new Set(working.filter(w => !w.paused && !!w.task).map(w => w.task));
+    const all = r.tasks.map((t): RecipientTask => {
+        const state = busy.has(t.what) || busy.has(t.id) ? 'working' : t.state ?? (t.returnedIn ? 'returned' : 'open');
+        return { id: t.id, what: t.what, state, ...(t.returnedIn ? { returnedIn: t.returnedIn } : {}), can: state !== 'working' && (state !== 'returned' || t.returnedIn?.finished === false) };
+    });
+    return r.changedSince && all.every(t => t.state === 'returned') ? all.map(t => ({ ...t, can: true })) : all;
+}
+
+/** What several tasks of one file need next: the finished ones go back as soon as there is one, whatever the agent does. */
+export function recipientNextMany(r: HandoverRecipient, tasks: readonly RecipientTask[], working = false): { next: RecipientNext; done: number; rest: number } {
+    const done = tasks.filter(t => t.state === 'done').length;
+    const open = tasks.filter(t => t.state === 'open');
+    const rest = open.length + tasks.filter(t => t.state === 'working').length;
+    const next = (): RecipientNext => {
+        if (done) return 'return';
+        if (r.working || working || tasks.some(t => t.state === 'working')) return 'working';
+        if (!rest) return r.changedSince ? 'return' : 'returned';
+        // Something found, yet no task told done by a research that says nothing of each: returned as one task is.
+        if (r.tasks.every(t => !t.state)) return recipientNext(r);
+        return r.archives > 0 ? 'run' : 'archives';
+    };
+    return { next: next(), done, rest };
+}
+
+/** How a task of the file stands, in words. */
+export function recipientTaskWord(t: RecipientTask, lang: Language, day: (iso: string) => string): string {
+    const L = getStringsForLang(lang).live.handover;
+    const back = t.returnedIn;
+    const returned = back ? L.taskReturned(back.n, day(back.at)) + (back.finished === false ? ` · ${inWords(L.stateUnfinished, lang)}` : '') : L.taskReturnedPlain;
+    switch (t.state) {
+        case 'returned': return returned;
+        case 'working': return L.taskWorking;
+        case 'done': return L.taskDone;
+        case 'open': return back ? returned : L.taskOpen;
+    }
+}
+
+/** A task in the dialog of returning: whether it goes, and how it stands by the person's word. */
+export interface ReturnRow extends RecipientTask {
+    on: boolean;
+    done: boolean;
+    left: string;
+    /** What was filled in before the person said anything. */
+    was: { done: boolean; left: string };
+    /** The person said how it stands: nothing read later changes it. */
+    said: boolean;
+}
+
+/** Ticked in advance are the finished tasks not returned yet; with one task left to return, that one. */
+export function returnRows(tasks: readonly RecipientTask[]): ReturnRow[] {
+    const can = tasks.filter(t => t.can);
+    return tasks.map(t => {
+        const done = t.state === 'done';
+        return { ...t, on: t.can && (done || can.length === 1), done, left: '', was: { done, left: '' }, said: false };
+    });
+}
+
+/** What the research says of the tasks asked about fills in only where the person said nothing. */
+export function fillReturnRows(rows: readonly ReturnRow[], p: Pick<HandoverReturnPreview, 'tasks' | 'done' | 'left'>): ReturnRow[] {
+    const on = rows.filter(r => r.on);
+    return rows.map(r => {
+        const said = p.tasks.find(t => t.id === r.id) ?? (r.on && on.length === 1 ? p : null);
+        if (!said) return r;
+        const was = { done: said.done, left: said.left?.text ?? '' };
+        return r.said ? { ...r, was } : { ...r, ...was, was };
+    });
+}
+
+/** The first ticked task whose rest is not written yet. */
+export function returnLeftMissing(rows: readonly ReturnRow[]): ReturnRow | null {
+    return rows.find(r => r.on && !r.done && !plain(r.left)) ?? null;
+}
+
+/** Why these tasks cannot be returned now ('' they can). */
+export function returnBlockedMany(p: HandoverReturnPreview | null, rows: readonly ReturnRow[], lang: Language): string {
+    const L = getStringsForLang(lang).live.handover;
+    const on = rows.filter(r => r.on);
+    if (!on.length) return L.returnNone;
+    if (!p) return '';
+    if (!p.can) return p.refusal ? handoverRefusedText(p.refusal, lang) : L.errUnknown;
+    if (returnLeftMissing(rows)) return L.leftNeeded;
+    // A task that goes for the first time is something new by itself.
+    const same = on.every(r => r.returnedIn && r.done === r.was.done && (r.done || plain(r.left) === plain(r.was.left)));
+    return p.nothing && p.prev && same ? L.returnNothing(p.prev.n) : '';
+}
+
+/** What stays for a later result, or that then all is back. */
+export function returnRestText(rows: readonly ReturnRow[], n: number, lang: Language): string {
+    const L = getStringsForLang(lang).live.handover;
+    const stays = rows.filter(r => !r.on && !r.returnedIn && r.state !== 'returned').length;
+    return stays ? L.returnLeftN(stays, n + 1) : L.returnAll(rows.length);
+}
+
+/** The text sent with a result of several tasks: their names as they came in the file and how each stands. */
+export function returnLetterMany(n: number, rows: readonly Pick<ReturnRow, 'id' | 'what' | 'done'>[], lang: Language): string {
+    const L = getStringsForLang(lang).live.handover;
+    return L.returnLetterMany(n, rows.map(r => `– ${(r.what || r.id).replace(/[.\s]+$/u, '')}: ${(r.done ? L.stateDone : L.stateUnfinished).toLocaleLowerCase(lang)}`).join('\n'));
+}
+
 /** The tasks of this research that came from somebody else: the queue says from whom ('' for its own). */
 export function queueTaskFrom(h: LiveHandover | undefined, task: string, lang: Language): string {
     const f = h?.from;
@@ -361,6 +474,9 @@ export function returnLines(p: Pick<HandoverReturnPreview, 'counts' | 'sincePrev
 export function returnTotal(c: HandoverReturnCounts): number {
     return Object.values(c).reduce((n, x) => n + (x ?? 0), 0);
 }
+
+/** A word inside a line, in small letters (these are no nouns in any of the languages). */
+const inWords = (s: string, lang: Language): string => s.toLocaleLowerCase(lang);
 
 const plain = (s: string): string => s.replace(/\s+/g, ' ').trim();
 

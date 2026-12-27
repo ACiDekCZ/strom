@@ -219,7 +219,7 @@ export const handoverRecipientMethods = uiModule({
         // The result of a task is taken over where the task left from: its own words, up to its overview.
         const result = o.kind === 'result';
         const heading = el('div', 'handover-heading');
-        const h2 = heading.appendChild(el('h2', '', o.step === 'said' ? t.fileTitle : o.step === 'failed' ? (result ? t.acceptFailedTitle : t.openFailedTitle) : result ? t.acceptTitle : t.openTitle));
+        const h2 = heading.appendChild(el('h2', '', o.step === 'said' ? t.fileTitle : o.step === 'failed' ? (result ? t.acceptFailedTitle : t.openFailedTitle) : result ? t.acceptTitle : (o.seen?.tasks.length ?? 0) > 1 ? t.openTitleMany : t.openTitle));
         h2.id = 'handover-in-title';
         if (o.file) heading.appendChild(el('p', 'handover-sub', o.file.name));
         const x = button('close-btn', '×', 'handover-in-x', () => this.closeHandoverOpen());
@@ -347,7 +347,8 @@ export const handoverRecipientMethods = uiModule({
     drawHandoverOpenTask(o: Open, body: HTMLElement, foot: HTMLElement): void {
         const t = L();
         const f = o.seen!;
-        body.appendChild(el('p', 'handover-lead', f.tasks.length > 1 ? t.openMany(f.tasks.length) : t.openLead));
+        const many = f.tasks.length > 1;
+        body.appendChild(el('p', 'handover-lead', many ? t.openLeadMany(f.tasks.length) : t.openLead));
         const said = body.appendChild(el('div', 'handover-said'));
         for (const task of f.tasks.slice(0, TASKS_SHOWN)) {
             const w = fileTaskWords(task);

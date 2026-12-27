@@ -6,7 +6,10 @@
 
 import { readHandoverReturn, readHandoverJob, cancelHandoverJob, newHandoverAsk, postHandover, type HandoverAnswer } from '../task-handover-bridge.js';
 import { HANDOVER_LEFT_MAX, type HandoverJob, type HandoverRefused, type HandoverReturnPreview } from '../task-handover.js';
-import { handoverOffered, handoverRefusedText, handoverFolder, handoverSize, handoverUnsure, recipientNext, returnBlocked, returnLetterText, returnLines, returnTotal } from '../task-handover-view.js';
+import {
+    fillReturnRows, handoverManyOffered, handoverOffered, handoverRefusedText, handoverFolder, handoverSize, handoverUnsure, recipientNext, recipientNextMany, recipientTasks, recipientTaskWord,
+    returnBlocked, returnBlockedMany, returnLetterMany, returnLetterText, returnLines, returnRestText, returnRows, returnTotal, type ReturnRow,
+} from '../task-handover-view.js';
 import { researchLinkMark } from '../research-link.js';
 import { momentDayShown } from '../research-waiting-write.js';
 import { getCurrentLanguage, strings } from '../strings.js';
@@ -25,10 +28,17 @@ export const HANDOVER_RETURN_ID = 'handover-return-modal';
 const JOB_EVERY_MS = 1000;
 /** Reads of the work left without an answer before the dialog says so. */
 const JOB_SILENT_MAX = 6;
+/** More tasks than this scroll in a list of their own. */
+const TASKS_FLAT = 8;
 
 interface Return {
     where: Where;
+    /** The tasks that go. */
     tasks: string[];
+    /** Several tasks came in the file: each by itself, those ticked go. Null: one task, or a research that knows no parts. */
+    rows: ReturnRow[] | null;
+    /** The reading of the preview that counts (the ticks changed since an older one). */
+    turn: number;
     /** The tasks' names as they came in the file. */
     what: string;
     from: string;
@@ -68,6 +78,10 @@ const L = (): typeof strings.live.handover => strings.live.handover;
 const lang = (): ReturnType<typeof getCurrentLanguage> => getCurrentLanguage();
 const dayText = (iso: string): string => iso ? momentDayShown(iso, Date.now(), lang()) : '';
 const refusedText = (r: HandoverRefused): string => handoverRefusedText(r, lang(), dayText);
+/** Several tasks in the dialog, or in the work found being made. */
+const isMany = (r: Return): boolean => !!r.rows || (!!r.found && r.tasks.length > 1);
+/** Why the result cannot be made with what is chosen ('' it can). */
+const blocked = (r: Return): string => r.rows ? returnBlockedMany(r.preview, r.rows, lang()) : r.preview ? returnBlocked(r.preview, r.done, r.left, lang()) : '';
 /** The result's number, as the research said it. */
 const numberOf = (r: Return): number => r.preview?.n ?? r.n;
 
@@ -79,22 +93,35 @@ export const handoverReturnMethods = uiModule({
         const from = s.handover?.from;
         if (!from || !handoverOffered(s, inDeviceMode())) return;
         const t = L();
+        const tasks = recipientTasks(from, s.working);
+        const many = tasks.length > 1 && handoverManyOffered(s, inDeviceMode());
         const body = liveSection(host, {
-            id: 'ov-sec-task-from', title: t.fromSection, summary: t.fromSum('', dayText(from.since)), collapsed: folded.has(s.researchId),
+            id: 'ov-sec-task-from', title: many ? t.fromSectionMany(tasks.length) : t.fromSection, summary: t.fromSum('', dayText(from.since)), collapsed: folded.has(s.researchId),
             onToggle: () => {
                 if (!folded.delete(s.researchId)) folded.add(s.researchId);
                 this.renderResearchOverview();
             },
         });
         const box = body.appendChild(el('div', 'handover-from'));
-        for (const task of from.tasks) box.appendChild(el('p', 'handover-from-task', `${task.id} ${task.what}`.trim()));
-        if (from.name) box.appendChild(el('p', 'handover-quiet', t.taskFrom(from.name, '')));
+        if (many) {
+            const list = box.appendChild(el('ul', `handover-tasks${tasks.length > TASKS_FLAT ? ' handover-list' : ''}`));
+            list.setAttribute('role', 'list');
+            if (tasks.length > TASKS_FLAT) list.tabIndex = 0;
+            for (const task of tasks) {
+                const line = list.appendChild(el('li', 'handover-task')).appendChild(el('div', 'handover-task-line'));
+                line.append(el('span', 'handover-task-text', `${task.id} ${task.what}`.trim()), el('span', 'handover-task-state', recipientTaskWord(task, lang(), dayText)));
+            }
+        } else for (const task of from.tasks) box.appendChild(el('p', 'handover-from-task', `${task.id} ${task.what}`.trim()));
+        if (from.name) box.appendChild(el('p', 'handover-quiet', many ? t.fromSum(from.name, '') : t.taskFrom(from.name, '')));
         const down = s.ended || (s.lostSince ?? null) !== null;
         const phone = inDeviceMode() || phoneViewport();
-        const next = recipientNext(from, s.working.length > 0 || researchWorking(s));
+        const working = s.working.length > 0 || researchWorking(s);
+        const said = many ? recipientNextMany(from, tasks, working) : null;
+        const next = said ? said.next : recipientNext(from, working);
         const back = from.returned;
         box.appendChild(el('p', 'handover-from-next', next === 'archives' ? t.nextArchives : next === 'run' ? t.nextRun(from.archives)
-            : next === 'working' ? t.nextWorking : next === 'returned' && back ? (back.finished === false ? t.nextReturnedOpen : t.nextReturned)(back.n, dayText(back.at)) : t.nextReturn));
+            : next === 'working' ? t.nextWorking : next === 'returned' && back ? (back.finished === false ? t.nextReturnedOpen : t.nextReturned)(back.n, dayText(back.at))
+            : said?.done ? said.rest ? t.nextReturnMany(said.done) : t.nextReturnAllMany : t.nextReturn));
         if (back && next !== 'returned') box.appendChild(el('p', 'handover-quiet', t.returnedBefore(back.n, dayText(back.at), back.finished === false)));
 
         const acts = el('div', 'research-overview__waiting-actions handover-actions');
@@ -111,7 +138,7 @@ export const handoverReturnMethods = uiModule({
             const b = setResearchActionLabel(act('handover-archives', true), t.setArchives, researchLinkMark('setup'));
             b.onclick = () => { void this.launchResearchLink(setup, 'terminal', b); };
         }
-        const open = from.tasks.filter(x => x.state !== 'done' && x.state !== 'returned').map(x => x.id);
+        const open = (many ? tasks.filter(x => x.state === 'open') : from.tasks.filter(x => x.state !== 'done' && x.state !== 'returned')).map(x => x.id);
         const run = next === 'run' && !down && open.length > 0 && this.waitingAnswerNowKind(s, open[0]!) === 'now';
         if (run) {
             box.appendChild(el('p', 'handover-quiet', t.runCost));
@@ -120,8 +147,9 @@ export const handoverReturnMethods = uiModule({
         }
         // Before anything is found it may go back too, as unfinished; without archives there is nothing to say yet.
         if (next !== 'archives') {
-            const why = phone ? t.whyReturnPhone : down ? t.whyReturnOffline : next === 'working' ? t.whyReturnWorking : '';
-            const b = act('handover-return', next === 'return' || next === 'working');
+            // Of several the finished ones go also while the agent works on another.
+            const why = phone ? t.whyReturnPhone : down ? t.whyReturnOffline : next === 'working' && !(many && tasks.some(x => x.can)) ? t.whyReturnWorking : '';
+            const b = act('handover-return', next === 'return' || (next === 'working' && !many));
             b.textContent = t.returnResult;
             b.onclick = () => { if (b.getAttribute('aria-disabled') !== 'true') this.showHandoverReturn(b); };
             if (why) {
@@ -145,11 +173,13 @@ export const handoverReturnMethods = uiModule({
         let r = [...making.values()].find(x => x.where.researchId === s.researchId);
         if (!r) {
             const on = s.handover?.jobs.find(j => j.kind === 'return' && j.state === 'running');
+            const tasks = recipientTasks(f, s.working);
+            const rows = tasks.length > 1 && handoverManyOffered(s) ? returnRows(tasks) : null;
             r = {
-                where: whereOf(s), tasks: f.tasks.map(x => x.id), what: f.tasks.map(x => x.what).filter(Boolean).join(', '), from: f.name,
+                where: whereOf(s), tasks: rows ? rows.filter(x => x.on).map(x => x.id) : f.tasks.map(x => x.id), rows, turn: 0, what: f.tasks.map(x => x.what).filter(Boolean).join(', '), from: f.name,
                 step: 'form', reading: false, preview: null, note: '', moved: false, done: true, left: '', ask: newHandoverAsk(), sending: false, jobId: '', job: null,
                 cancelling: false, refused: null, known: new Set(), none: false, n: (f.returned?.n ?? 0) + 1,
-                ...(on ? { step: 'making' as const, jobId: on.id, job: on, found: true as const } : {}),
+                ...(on ? { step: 'making' as const, jobId: on.id, job: on, found: true as const, ...(rows ? { rows: null, tasks: on.tasks } : {}) } : {}),
             };
             if (on) {
                 making.set(on.id, r);
@@ -188,16 +218,26 @@ export const handoverReturnMethods = uiModule({
     },
 
     async readHandoverReturnNow(r: Return): Promise<void> {
-        r.reading = true;
         r.note = '';
+        const turn = ++r.turn;
+        r.reading = r.tasks.length > 0;
+        // Nothing is ticked: there is nothing to ask about.
+        if (!r.reading) return;
         const got = await readHandoverReturn(r.where.base, r.tasks);
+        if (turn !== r.turn) return;
         r.reading = false;
-        if (got.ok) {
+        if (got.ok && r.rows) {
+            r.preview = got.value;
+            r.rows = fillReturnRows(r.rows, got.value);
+        } else if (got.ok) {
             r.preview = got.value;
             r.done = got.value.done;
             r.left = got.value.left?.text ?? '';
-        } else r.note = refusedText(got.refused);
-        if (ret === r && r.step === 'form') this.renderHandoverReturn(true);
+        } else {
+            r.note = refusedText(got.refused);
+            if (r.rows) r.preview = null;
+        }
+        if (ret === r && r.step === 'form') this.renderHandoverReturn(!r.rows);
     },
 
     renderHandoverReturn(fresh = false): void {
@@ -210,6 +250,10 @@ export const handoverReturnMethods = uiModule({
         const t = L();
         const active = document.activeElement;
         const had = !fresh && active instanceof HTMLElement && modal.contains(active) ? active.id : '';
+        // A preview read meanwhile draws the tasks anew: the place in the text and in the lists stays.
+        const caret = had && active instanceof HTMLTextAreaElement ? [active.selectionStart, active.selectionEnd] as const : null;
+        const scroller = body.closest<HTMLElement>('.modal-body') ?? body;
+        const tops = [scroller.scrollTop, document.getElementById('handover-return-tasks')?.scrollTop ?? 0] as const;
         modal.dataset.step = r.step;
         modal.setAttribute('role', r.step === 'failed' ? 'alertdialog' : 'dialog');
         if (r.step === 'failed') modal.setAttribute('aria-describedby', 'handover-return-lead');
@@ -218,7 +262,7 @@ export const handoverReturnMethods = uiModule({
         const heading = el('div', 'handover-heading');
         heading.appendChild(el('h2', '', t.returnTitle)).id = 'handover-return-title';
         const to = r.preview?.to || r.from;
-        heading.appendChild(el('p', 'handover-sub', [`${r.tasks.join(', ')} ${r.what}`.trim(), to ? t.returnTo(to) : ''].filter(Boolean).join(' · ')));
+        heading.appendChild(el('p', 'handover-sub', [isMany(r) ? t.tasksN(r.rows?.length ?? r.tasks.length) : `${r.tasks.join(', ')} ${r.what}`.trim(), to ? t.returnTo(to) : ''].filter(Boolean).join(' · ')));
         const x = button('close-btn', '×', 'handover-return-x', () => this.closeHandoverReturn());
         x.setAttribute('aria-label', strings.buttons.close);
         head.replaceChildren(heading, x);
@@ -229,7 +273,10 @@ export const handoverReturnMethods = uiModule({
         note.setAttribute('role', 'status');
         foot.replaceChildren(note);
         switch (r.step) {
-            case 'form': this.drawHandoverReturnForm(r, body, foot, note); break;
+            case 'form':
+                if (r.rows) this.drawHandoverReturnParts(r, r.rows, body, foot, note);
+                else this.drawHandoverReturnForm(r, body, foot, note);
+                break;
             case 'making': this.drawHandoverReturnMaking(r, body, foot); break;
             case 'done': this.drawHandoverReturnDone(r, body, foot); break;
             case 'failed': this.drawHandoverReturnFailed(r, body, foot); break;
@@ -239,6 +286,10 @@ export const handoverReturnMethods = uiModule({
             ?? body.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')
             ?? foot.querySelector<HTMLElement>('button.primary:not([aria-disabled])') ?? foot.querySelector<HTMLElement>('button');
         if (fresh || had) at?.focus({ preventScroll: true });
+        if (caret && at instanceof HTMLTextAreaElement) at.setSelectionRange(...caret);
+        scroller.scrollTop = fresh ? 0 : tops[0];
+        const list = document.getElementById('handover-return-tasks');
+        if (list && !fresh) list.scrollTop = tops[1];
     },
 
     drawHandoverReturnForm(r: Return, body: HTMLElement, foot: HTMLElement, note: HTMLElement): void {
@@ -271,54 +322,15 @@ export const handoverReturnMethods = uiModule({
             return;
         }
         if (r.moved) body.insertBefore(el('p', 'handover-lead', t.retMoved), lead).setAttribute('role', 'status');
-        const lines = returnLines(p, lang());
-        lead.textContent = !lines.length ? p.prev ? t.returnOnlyState(p.n, p.prev.n) : t.returnEmpty(p.n)
-            : p.prev && p.sincePrev ? t.returnLeadNext(p.n, p.prev.n, dayText(p.prev.at)) : t.returnLead(p.n);
-        if (lines.length) {
-            const rows = body.appendChild(el('ul', 'handover-returns'));
-            for (const line of lines) {
-                const li = rows.appendChild(el('li', '', line.text));
-                if (line.example) li.appendChild(el('span', 'handover-return-example', line.example));
-            }
-        }
-        // Everything in the file is said before it goes: what the results before brought, the living, the agent's words.
-        if (p.prev && p.sincePrev && returnTotal(p.counts)) body.appendChild(el('p', 'handover-quiet', t.retWhole(returnTotal(p.counts), p.prev.n)));
-        if (p.stays.length) body.appendChild(el('p', 'handover-quiet', t.retStays(p.stays.length)));
-        if (p.living !== undefined) {
-            const living = body.appendChild(el('p', p.living ? 'handover-lead is-warn' : 'handover-quiet', p.living ? t.retLiving(p.living) : t.retNoLiving));
-            living.id = 'handover-return-living';
-        }
-        if (p.summary) {
-            body.appendChild(el('p', 'handover-quiet', t.retSummary));
-            // The agent's words: only as text.
-            body.appendChild(el('p', 'handover-quote handover-return-summary', t.quote(p.summary.cut ? `${p.summary.text}…` : p.summary.text)));
-        }
+        this.drawHandoverReturnBrings(p, body, lead);
 
         const field = body.appendChild(el('div', 'handover-state'));
         const label = field.appendChild(el('span', 'handover-state-label', t.taskIs));
         label.id = 'handover-return-is';
-        const seg = field.appendChild(el('div', 'sel-seg'));
-        seg.setAttribute('role', 'radiogroup');
-        seg.setAttribute('aria-labelledby', label.id);
-        const pick = (done: boolean): void => {
-            if (r.sending || r.done === done) return;
+        field.appendChild(this.handoverStateSeg({ id: 'handover-return', done: r.done, still: r.sending, labelledby: label.id }, done => {
             r.done = done;
             this.renderHandoverReturn();
-            document.getElementById(done ? 'handover-return-done' : 'handover-return-unfinished')?.focus();
-        };
-        for (const done of [true, false]) {
-            const o = button('sel-opt', done ? t.stateDone : t.stateUnfinished, done ? 'handover-return-done' : 'handover-return-unfinished', () => pick(done));
-            o.dataset.selForm = 'seg';
-            o.setAttribute('role', 'radio');
-            o.setAttribute('aria-checked', String(r.done === done));
-            o.tabIndex = r.done === done ? 0 : -1;
-            seg.appendChild(o);
-        }
-        seg.addEventListener('keydown', (e) => {
-            if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
-            e.preventDefault();
-            pick(!r.done);
-        });
+        }));
 
         /** The button and the line beside it, by what is chosen and written now. */
         const settle = (): void => {
@@ -345,10 +357,151 @@ export const handoverReturnMethods = uiModule({
         settle();
     },
 
+    /** What the file holds, said before it goes: what is new now, what the results before brought, the living, the agent's words. */
+    drawHandoverReturnBrings(p: HandoverReturnPreview, body: HTMLElement, lead: HTMLElement): void {
+        const t = L();
+        const lines = returnLines(p, lang());
+        lead.textContent = !lines.length ? p.prev ? t.returnOnlyState(p.n, p.prev.n) : t.returnEmpty(p.n)
+            : p.prev && p.sincePrev ? t.returnLeadNext(p.n, p.prev.n, dayText(p.prev.at)) : t.returnLead(p.n);
+        if (lines.length) {
+            const rows = body.appendChild(el('ul', 'handover-returns'));
+            for (const line of lines) {
+                const li = rows.appendChild(el('li', '', line.text));
+                if (line.example) li.appendChild(el('span', 'handover-return-example', line.example));
+            }
+        }
+        if (p.prev && p.sincePrev && returnTotal(p.counts)) body.appendChild(el('p', 'handover-quiet', t.retWhole(returnTotal(p.counts), p.prev.n)));
+        if (p.stays.length) body.appendChild(el('p', 'handover-quiet', t.retStays(p.stays.length)));
+        if (p.living !== undefined) {
+            const living = body.appendChild(el('p', p.living ? 'handover-lead is-warn' : 'handover-quiet', p.living ? t.retLiving(p.living) : t.retNoLiving));
+            living.id = 'handover-return-living';
+        }
+        if (p.summary) {
+            body.appendChild(el('p', 'handover-quiet', t.retSummary));
+            // The agent's words: only as text.
+            body.appendChild(el('p', 'handover-quote handover-return-summary', t.quote(p.summary.cut ? `${p.summary.text}…` : p.summary.text)));
+        }
+    },
+
+    /** "Done" or "Unfinished" of one task. */
+    handoverStateSeg(o: { id: string; done: boolean; still: boolean; labelledby: string }, pick: (done: boolean) => void): HTMLElement {
+        const t = L();
+        const seg = el('div', 'sel-seg');
+        seg.setAttribute('role', 'radiogroup');
+        seg.setAttribute('aria-labelledby', o.labelledby);
+        const say = (done: boolean): void => {
+            if (o.still || o.done === done) return;
+            pick(done);
+            document.getElementById(`${o.id}-${done ? 'done' : 'unfinished'}`)?.focus();
+        };
+        for (const done of [true, false]) {
+            const b = button('sel-opt', done ? t.stateDone : t.stateUnfinished, `${o.id}-${done ? 'done' : 'unfinished'}`, () => say(done));
+            b.dataset.selForm = 'seg';
+            b.setAttribute('role', 'radio');
+            b.setAttribute('aria-checked', String(o.done === done));
+            b.tabIndex = o.done === done ? 0 : -1;
+            seg.appendChild(b);
+        }
+        seg.addEventListener('keydown', (e) => {
+            if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+            e.preventDefault();
+            say(!o.done);
+        });
+        return seg;
+    },
+
+    /** Several tasks: which of them go now, how each stands, what the file then holds and what stays for later. */
+    drawHandoverReturnParts(r: Return, rows: ReturnRow[], body: HTMLElement, foot: HTMLElement, note: HTMLElement): void {
+        const t = L();
+        const p = r.preview;
+        const n = numberOf(r);
+        const on = rows.filter(x => x.on);
+        if (r.moved) body.appendChild(el('p', 'handover-lead', t.retMoved)).setAttribute('role', 'status');
+        body.appendChild(el('p', 'handover-lead', t.returnLeadMany(n))).id = 'handover-return-lead';
+        const cancel = button('secondary', t.cancel, 'handover-return-cancel', () => this.closeHandoverReturn());
+        cancel.setAttribute('data-dismiss', '');
+        const make = button('primary', on.length > 1 ? t.returnCreateMany(n, on.length) : t.returnCreate(n), 'handover-return-do', () => void this.handoverReturnDo(r));
+        foot.append(cancel, make);
+        const settle = (): void => {
+            const why = blocked(r);
+            note.textContent = r.note || why || (r.reading ? '' : p ? handoverSize(p.bytes, lang()) : '');
+            note.hidden = !note.textContent;
+            holdButton(make, !!why || r.sending || r.reading || !p, note.textContent ? note.id : 'handover-return-lead');
+        };
+
+        const list = body.appendChild(el('ul', `handover-tasks${rows.length > TASKS_FLAT ? ' handover-list' : ''}`));
+        list.id = 'handover-return-tasks';
+        list.setAttribute('role', 'list');
+        list.setAttribute('aria-label', t.returnWhich);
+        if (rows.length > TASKS_FLAT) list.tabIndex = 0;
+        const change = (row: ReturnRow, to: Partial<ReturnRow>): void => {
+            Object.assign(row, to);
+            r.note = '';
+            r.moved = false;
+        };
+        for (const row of rows) {
+            const id = `handover-return-${row.id}`;
+            const li = list.appendChild(el('li', `handover-task${row.can ? '' : ' is-out'}`));
+            li.dataset.task = row.id;
+            const line = li.appendChild(el(row.can ? 'label' : 'div', 'handover-task-line'));
+            if (row.can) {
+                const box = line.appendChild(el('input'));
+                box.type = 'checkbox';
+                box.id = id;
+                box.checked = row.on;
+                box.disabled = r.sending;
+                box.setAttribute('aria-label', `${t.returnTickLabel(row.id)}: ${row.what}`);
+                box.onchange = () => {
+                    change(row, { on: box.checked });
+                    r.tasks = rows.filter(x => x.on).map(x => x.id);
+                    void this.readHandoverReturnNow(r);
+                    this.renderHandoverReturn();
+                };
+            }
+            const text = line.appendChild(el('span', 'handover-task-text', `${row.id} ${row.what}`.trim()));
+            text.id = `${id}-what`;
+            line.appendChild(el('span', 'handover-task-state', row.state === 'working' ? t.cantReturnWorking : recipientTaskWord(row, lang(), dayText)));
+            if (!row.on) continue;
+            const says = li.appendChild(el('div', 'handover-task-says'));
+            says.appendChild(this.handoverStateSeg({ id, done: row.done, still: r.sending, labelledby: text.id }, done => {
+                change(row, { done, said: true });
+                this.renderHandoverReturn();
+            }));
+            if (row.done) continue;
+            const l = says.appendChild(el('label', 'handover-field', t.leftLabel));
+            const area = l.appendChild(el('textarea', 'handover-input handover-left'));
+            area.id = `${id}-left`;
+            area.maxLength = HANDOVER_LEFT_MAX;
+            area.rows = 2;
+            area.value = row.left;
+            area.readOnly = r.sending;
+            area.oninput = () => {
+                change(row, { left: area.value, said: true });
+                settle();
+            };
+        }
+        if (on.length) body.appendChild(el('p', 'handover-quiet', returnRestText(rows, n, lang()))).id = 'handover-return-rest';
+        settle();
+        if (!on.length) return;
+        if (r.reading || !p) {
+            const say = body.appendChild(el('p', 'handover-quiet'));
+            say.setAttribute('role', 'status');
+            if (r.reading) say.append(spinEl(14), ` ${t.returnReading}`);
+            else body.appendChild(button('link-button', t.retry, 'handover-return-reread', () => {
+                void this.readHandoverReturnNow(r);
+                this.renderHandoverReturn();
+            }));
+            return;
+        }
+        if (!p.can) return;
+        this.drawHandoverReturnBrings(p, body, body.appendChild(el('p', 'handover-quiet handover-return-brings')));
+        if (on.some(x => !x.done)) body.appendChild(el('p', 'handover-quiet', t.returnUnfinishedNote(n + 1)));
+    },
+
     // ==================== THE RESULT'S FILE ====================
 
     async handoverReturnDo(r: Return): Promise<void> {
-        if (r.sending || !r.preview || returnBlocked(r.preview, r.done, r.left, lang())) return;
+        if (r.sending || r.reading || !r.preview || blocked(r)) return;
         r.sending = true;
         r.note = '';
         r.moved = false;
@@ -361,13 +514,13 @@ export const handoverReturnMethods = uiModule({
             if (ret === r) this.renderHandoverReturn();
             return;
         }
-        const left = r.left.trim();
+        const said = r.rows ? r.rows.filter(x => x.on) : r.tasks.map(id => ({ id, done: r.done, left: r.left }));
         r.known = new Set([...making.keys(), ...jobsKnown(r.where)]);
         r.none = false;
         let got = undefined as HandoverAnswer<{ job: string }> | undefined;
         await this.researchWindowLock(r.where.treeId, false, async () => {
             got = await postHandover(target, 'return', r.ask, {
-                tasks: r.tasks.map(id => ({ id, done: r.done, ...(r.done ? {} : { left }) })), ...(r.preview?.state ? { state: r.preview.state } : {}),
+                tasks: said.map(x => ({ id: x.id, done: x.done, ...(x.done ? {} : { left: x.left.trim() }) })), ...(r.preview?.state ? { state: r.preview.state } : {}),
             });
         });
         r.sending = false;
@@ -536,6 +689,7 @@ export const handoverReturnMethods = uiModule({
             else close.className = 'primary';
             return;
         }
+        if (r.rows) body.appendChild(el('p', 'handover-quiet', returnRestText(r.rows, numberOf(r), lang()))).id = 'handover-return-rest';
         const h3 = body.appendChild(el('h3', 'structure-h3', t.returnLetterTitle));
         h3.id = 'handover-return-letter-title';
         const letter = body.appendChild(el('textarea', 'handover-letter'));
@@ -543,9 +697,9 @@ export const handoverReturnMethods = uiModule({
         letter.id = 'handover-return-letter';
         letter.setAttribute('aria-labelledby', h3.id);
         // Only the name that came in the file: nothing found since is said outside it.
-        const text = returnLetterText(numberOf(r), r.what || r.tasks.join(', '), r.done, lang());
+        const text = r.rows ? returnLetterMany(numberOf(r), r.rows.filter(x => x.on), lang()) : returnLetterText(numberOf(r), r.what || r.tasks.join(', '), r.done, lang());
         letter.value = text;
-        letter.rows = 5;
+        letter.rows = r.rows ? Math.min(10, 4 + r.tasks.length) : 5;
         foot.append(button(reveal ? 'secondary' : 'primary', t.copyLetter, 'handover-return-copy', () => void this.handoverCopy(text)));
         if (show) foot.append(show);
     },

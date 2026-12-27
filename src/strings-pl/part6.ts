@@ -2078,7 +2078,6 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
             errWrite: 'Nic się nie zmieniło.',
             openTitle: 'Otwórz zadanie',
             openLead: 'Plik to zadanie z innego badania. Powstanie z niego nowe małe badanie; inne badania się nie zmienią.',
-            openMany: (n: number) => `Zadań w pliku: ${n}. Powstanie z nich jedno nowe małe badanie.`,
             openMore: (n: number) => `i kolejne: ${n}`,
             openReading: 'Odczytywanie pliku…',
             openChecking: 'Badanie sprawdza plik…',

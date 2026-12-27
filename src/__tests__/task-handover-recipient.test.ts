@@ -1,5 +1,8 @@
 /** What the recipient of a task sees, told from the bridge's data (spec 201 A2). Invented data only. */
 import { readFileSync } from 'node:fs';
+import {
+    fillReturnRows, recipientNextMany, recipientTasks, recipientTaskWord, returnBlockedMany, returnLetterMany, returnRestText, returnRows,
+} from '../task-handover-view';
 import { describe, expect, it } from 'vitest';
 import {
     fileTaskWords, handoverFileText, handoverRefusedText, HANDOVER_STROM, queueTaskFrom, recipientNext, returnBlocked, returnLetterText, returnLines, returnStateChanged, returnTotal,
@@ -130,5 +133,78 @@ describe('a result given back', () => {
     it('a finished work names its result for showing the file', () => {
         expect(sanitizeHandoverJob({ id: 'ho-1', kind: 'return', tasks: ['T0042'], state: 'done', result: '51aa7c3e-08d2-4f6b-9b17-e4c0a2d85f63' })!.result).toBe('51aa7c3e-08d2-4f6b-9b17-e4c0a2d85f63');
         expect(sanitizeHandoverJob({ id: 'ho-1', kind: 'return', tasks: ['T0042'], state: 'done', result: '../x' })!.result).toBeUndefined();
+    });
+});
+
+describe('several tasks of one file (U9)', () => {
+    const raw = (tasks: Record<string, unknown>[], more: Record<string, unknown> = {}) => sanitizeHandoverRecipient({ name: 'Vzorní', since: '2026-12-24', archives: 2, started: true, found: { sources: 1 }, tasks, ...more })!;
+    const A = { id: 'T0042', what: 'Najít křest osoby Josef Vzorný.' };
+    const B = { id: 'T0045', what: 'Najít oddací zápis' };
+    const C = { id: 'T0046', what: 'Přečíst sčítání 1880' };
+    const day = (iso: string): string => iso.slice(0, 10);
+    const preview = (over: Record<string, unknown> = {}) => sanitizeHandoverReturnPreview({ n: 1, to: 'Vzorní', bytes: 10, counts: { sources: 1 }, done: true, ...over })!;
+
+    it('finished ones go back while the agent works on another; one it works on cannot', () => {
+        const r = raw([{ ...A, state: 'done' }, { ...B, state: 'working' }, { ...C, state: 'open' }], { working: true });
+        const tasks = recipientTasks(r);
+        expect(tasks.map(t => t.can)).toEqual([true, false, true]);
+        expect(recipientNextMany(r, tasks, true)).toEqual({ next: 'return', done: 1, rest: 2 });
+        expect(returnRows(tasks).map(t => t.on)).toEqual([true, false, false]);
+        expect(recipientTasks(raw([{ ...A, state: 'open' }, { ...B, state: 'open' }]), [{ task: B.what }]).map(t => t.state)).toEqual(['open', 'working']);
+    });
+
+    it('what is next: the rest is still to be run, all back is said, more found goes once more', () => {
+        const back = { returnedIn: { n: 1, at: '2026-12-26T18:04:00Z', finished: true }, state: 'returned' };
+        const some = raw([{ ...A, ...back }, { ...B, state: 'open' }], { returned: { n: 1, at: '2026-12-26T18:04:00Z' } });
+        expect(recipientNextMany(some, recipientTasks(some)).next).toBe('run');
+        const all = raw([{ ...A, ...back }, { ...B, ...back }], { returned: { n: 1, at: '2026-12-26T18:04:00Z' } });
+        expect(recipientNextMany(all, recipientTasks(all)).next).toBe('returned');
+        expect(recipientTasks(all).some(t => t.can)).toBe(false);
+        const more = { ...all, changedSince: true };
+        expect(recipientNextMany(more, recipientTasks(more)).next).toBe('return');
+        expect(recipientTasks(more).every(t => t.can)).toBe(true);
+        // A research that says nothing of each task: as one task is.
+        const plain = raw([A, B]);
+        expect(recipientNextMany(plain, recipientTasks(plain)).next).toBe('return');
+    });
+
+    it('one returned unfinished goes again, one returned done does not', () => {
+        const r = raw([{ ...A, state: 'returned', returnedIn: { n: 1, at: '2026-12-26T18:04:00Z' } }, { ...B, state: 'returned', returnedIn: { n: 1, at: '2026-12-26T18:04:00Z', finished: false } }]);
+        const tasks = recipientTasks(r);
+        expect(tasks.map(t => t.can)).toEqual([false, true]);
+        expect(tasks.map(t => recipientTaskWord(t, 'cs', day))).toEqual(['vráceno ve výsledku 1 (2026-12-26)', 'vráceno ve výsledku 1 (2026-12-26) · nedokončený']);
+        const rows = returnRows(tasks);
+        expect(rows.map(x => x.on)).toEqual([false, true]);
+        expect(returnRestText(rows, 2, 'cs')).toBe('Pak bude vráceno vše: 2 ze 2.');
+    });
+
+    it('how each stands: filled in by the research, never over the word of the person', () => {
+        const rows = returnRows(recipientTasks(raw([{ ...A, state: 'done' }, { ...B, state: 'done' }, { ...C, state: 'open' }])));
+        const said = rows.map(r => (r.id === B.id ? { ...r, done: false, left: 'mé slovo', said: true } : r));
+        const got = fillReturnRows(said, preview({ tasks: [{ id: 'T0042', done: false, left: 'Kniha 1843' }, { id: 'T0045', done: true }] }));
+        expect(got.map(r => [r.done, r.left])).toEqual([[false, 'Kniha 1843'], [false, 'mé slovo'], [false, '']]);
+        // One answer for all of several says nothing of each.
+        expect(fillReturnRows(rows, preview({ done: false, left: 'zbytek' }))).toEqual(rows);
+        expect(fillReturnRows(rows.map(r => ({ ...r, on: r.id === A.id })), preview({ done: false, left: 'zbytek' }))[0]).toMatchObject({ done: false, left: 'zbytek' });
+    });
+
+    it('why it cannot be made', () => {
+        const rows = returnRows(recipientTasks(raw([{ ...A, state: 'done' }, { ...B, state: 'open' }])));
+        const none = rows.map(r => ({ ...r, on: false }));
+        expect(returnBlockedMany(preview(), none, 'cs')).toBe('Žádný úkol není zaškrtnutý.');
+        expect(returnBlockedMany(preview(), rows, 'cs')).toBe('');
+        expect(returnRestText(rows, 1, 'en')).toContain('result 2');
+        const both = rows.map(r => ({ ...r, on: true }));
+        expect(returnBlockedMany(preview(), both, 'en')).toBe('What is left is missing.');
+        const nothing = preview({ n: 2, nothing: true, prev: { n: 1, at: '2026-12-26T18:04:00Z' } });
+        // A task that goes for the first time is new by itself; one that only repeats the last result is not.
+        expect(returnBlockedMany(nothing, rows, 'en')).toBe('');
+        const again = rows.map(r => ({ ...r, returnedIn: { n: 1, at: '' }, on: r.id === A.id }));
+        expect(returnBlockedMany(nothing, again, 'en')).toBe('Nothing was added since result 1.');
+        expect(returnBlockedMany(nothing, again.map(r => ({ ...r, done: false, left: 'x' })), 'en')).toBe('');
+    });
+
+    it('the text sent with it: the names from the file, each with how it stands', () => {
+        expect(returnLetterMany(1, [{ ...A, done: true }, { ...B, done: false }], 'cs')).toContain('– Najít křest osoby Josef Vzorný: hotový\n– Najít oddací zápis: nedokončený\n');
     });
 });

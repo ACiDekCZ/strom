@@ -394,7 +394,7 @@ export interface HandoverRecipient {
     /** The sender's name; '' when the file carries none (section 13, question of the sender's name). */
     name: string;
     since: string;
-    tasks: (HandoverTask & { state?: 'open' | 'working' | 'done' | 'returned'; returnedIn?: { n: number; at: string } })[];
+    tasks: (HandoverTask & { state?: 'open' | 'working' | 'done' | 'returned'; returnedIn?: HandoverReturnedIn })[];
     archives: number;
     started: boolean;
     working: boolean;
@@ -722,6 +722,8 @@ export interface HandoverReturnPreview {
     /** Filled in from the agent's end of the work; the person decides. */
     done: boolean;
     left?: ForeignText;
+    /** Several tasks: the same of each; empty when the research does not tell them apart. */
+    tasks: { id: string; done: boolean; left?: ForeignText }[];
 }
 
 export function sanitizeHandoverReturnPreview(value: unknown): HandoverReturnPreview | null {
@@ -747,6 +749,11 @@ export function sanitizeHandoverReturnPreview(value: unknown): HandoverReturnPre
             return id ? { id, why: s.why === 'archive' ? 'archive' as const : 'other' as const, ...(at ? { host: at } : {}) } : null;
         }, s => s.id).items,
         done: r.done === true, ...(left ? { left } : {}),
+        tasks: list(r.tasks, t => {
+            const id = researchTaskRef(t.id);
+            const rest = block(t.left, HANDOVER_LEFT_MAX);
+            return id && typeof t.done === 'boolean' ? { id, done: t.done, ...(rest ? { left: rest } : {}) } : null;
+        }, t => t.id, HANDOVER_TASKS_MAX).items,
     };
 }
 
