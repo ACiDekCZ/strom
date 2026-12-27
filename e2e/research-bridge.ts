@@ -145,6 +145,12 @@ export interface FakeBridge {
          */
         posts?: { route: string; body: Record<string, unknown> }[];
         writeReply?: { status: number; body: unknown }; writeGate?: Promise<void>; drop?: boolean; requeued?: number;
+        /**
+         * A signature (spec 206 §4–§6): `/archives/sign` makes the question `status.sign` (`waiting`) or calls it off,
+         * `/archives/revoke` puts the archive back by hand; `answerArchiveSign()` is the person's answer in the
+         * research's window. `signReq`: the id of the next question; `cancelState`: how a cancelled one stands.
+         */
+        signReq?: string; cancelState?: string;
     };
     /**
      * The books of the tasks (spec 105, `books` in `features`): `/status.books` (`books`; the part `books` of the light
@@ -4068,7 +4074,7 @@ export async function fakeBridge(page: Page, init: Partial<FakeBridge> = {}): Pr
             return json(200, b.archives.list);
         }
         const archivesWrite = b.archives && method === 'POST' && b.features?.includes('archives.app')
-            ? /^\/[^/]+\/archives\/(route|common)$/.exec(url.pathname)?.[1] : undefined;
+            ? /^\/[^/]+\/archives\/(route|common|sign|revoke)$/.exec(url.pathname)?.[1] : undefined;
         if (b.archives && archivesWrite) {
             const a = b.archives;
             const body = JSON.parse(route.request().postData() ?? '{}') as Record<string, unknown>;
@@ -4078,7 +4084,31 @@ export async function fakeBridge(page: Page, init: Partial<FakeBridge> = {}): Pr
             const items = a.list.items as Record<string, unknown>[];
             const rev = `w${a.posts.length}`;
             let answer: Record<string, unknown>;
-            if (archivesWrite === 'route') {
+            let sign: Record<string, unknown> | undefined;
+            if (archivesWrite === 'sign' || archivesWrite === 'revoke') {
+                const was = items.find(i => i.key === body.key);
+                if (!was) return json(404, { error: 'Unknown archive.', code: 'archives.unknown' });
+                const now = a.status.sign as Record<string, unknown> | undefined;
+                if (archivesWrite === 'revoke') {
+                    const { signed: _signed, ...rest } = was;
+                    const item = { ...rest, route: 'manual', by: 'strom', signable: true };
+                    a.list = { ...a.list, rev, items: items.map(i => (i === was ? item : i)) };
+                    answer = { item, requeued: 0, rev };
+                } else if (body.do === 'start') {
+                    if (!was.signable) return json(409, { error: 'Nothing to sign.', code: 'archives.sign.none', item: was });
+                    sign = { req: a.signReq ?? `e2e-sign-${a.posts.length}`, key: body.key, state: 'waiting', at: new Date().toISOString() };
+                    answer = { req: sign.req, host: (was.hosts as string[])[0] };
+                } else {
+                    sign = now?.req === body.req && now?.state === 'waiting' ? { ...now, state: a.cancelState ?? 'cancelled' } : now;
+                    answer = { state: sign?.state ?? 'cancelled' };
+                }
+                // The question itself does not change the list.
+                if (archivesWrite === 'sign') {
+                    a.status = { ...a.status, sign };
+                    if (a.drop) return route.abort('connectionreset');
+                    return json(body.do === 'start' ? 202 : 200, answer);
+                }
+            } else if (archivesWrite === 'route') {
                 const was = items.find(i => i.key === body.key);
                 if (!was) return json(404, { error: 'Unknown archive.', code: 'archives.unknown' });
                 const own = body.route !== 'default';
@@ -4558,6 +4588,22 @@ export async function pollUntilStuck(page: Page, after?: (i: number) => Promise<
         await asked;
         if (after) await after(i);
     }
+}
+/** The person's answer in the research's own window (or how its question ended); `signed` puts the signature into the list. */
+export function answerArchiveSign(b: FakeBridge, state: 'signed' | 'declined' | 'cancelled' | 'timeout' | 'not-opened', at = new Date().toISOString()): void {
+    const a = b.archives!;
+    const sign = a.status.sign as { key: string };
+    if (state === 'signed') {
+        const items = a.list.items as Record<string, unknown>[];
+        a.list = { ...a.list, rev: `signed-${at}`, items: items.map(i => {
+            if (i.key !== sign.key) return i;
+            const { signable: _signable, ...rest } = i;
+            const reason = i.reason as { quote?: string; source?: string; checked?: string };
+            return { ...rest, route: 'signed', by: 'person', signed: { at, quoteAtSign: reason.quote, sourceAtSign: reason.source, checkedAtSign: reason.checked } };
+        }) };
+        a.status = { ...a.status, rev: `signed-${at}` };
+    }
+    a.status = { ...a.status, sign: { ...sign, state, at } };
 }
 export const links = (page: Page) => page.evaluate(() => (window.Strom.UI as unknown as { __links: string[] }).__links);
 
