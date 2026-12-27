@@ -374,6 +374,7 @@ test.describe('Undoing an acceptance', () => {
         await page.locator('#handover-accept-undo').click();
         await expect(undoDialog(page).locator('h2')).toHaveText('The acceptance cannot be undone');
         await expect(undoDialog(page)).toContainText('Josef Vzorný: changed after the acceptance (Narození změněno: 13. 3. 1843; ');
+        await expect(undoDialog(page)).not.toContainText('2026-12-27T');
         await expect(page.locator('#handover-undo-do')).toHaveCount(0);
         await page.locator('#handover-undo-keep').click();
         await expect(undoDialog(page)).toHaveCount(0);

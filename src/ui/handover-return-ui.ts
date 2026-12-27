@@ -8,7 +8,7 @@ import { readHandoverReturn, readHandoverJob, cancelHandoverJob, newHandoverAsk,
 import { HANDOVER_LEFT_MAX, type HandoverJob, type HandoverRefused, type HandoverReturnPreview } from '../task-handover.js';
 import { handoverOffered, handoverRefusedText, handoverFolder, handoverSize, handoverUnsure, recipientNext, returnBlocked, returnLetterText, returnLines } from '../task-handover-view.js';
 import { researchLinkMark } from '../research-link.js';
-import { waitingDayShown } from '../research-waiting-write.js';
+import { momentDayShown } from '../research-waiting-write.js';
 import { getCurrentLanguage, strings } from '../strings.js';
 import { spinEl } from './busy.js';
 import { inDeviceMode } from './device-mode-ui.js';
@@ -59,7 +59,7 @@ const folded = new Set<string>();
 
 const L = (): typeof strings.live.handover => strings.live.handover;
 const lang = (): ReturnType<typeof getCurrentLanguage> => getCurrentLanguage();
-const dayText = (iso: string): string => iso ? waitingDayShown(iso.slice(0, 10), Date.now(), lang()) || iso.slice(0, 10) : '';
+const dayText = (iso: string): string => iso ? momentDayShown(iso, Date.now(), lang()) : '';
 const refusedText = (r: HandoverRefused): string => handoverRefusedText(r, lang(), dayText);
 /** The result's number, as the research said it. */
 const numberOf = (r: Return): number => r.preview?.n ?? r.n;

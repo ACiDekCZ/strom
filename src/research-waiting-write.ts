@@ -1408,3 +1408,9 @@ export function sentDayAllowed(day: string, now: number): boolean {
 export function waitingDayShown(day: string, now: number, lang: string): string {
     return day.slice(0, 4) === localDayOf(now).slice(0, 4) ? waitingDayShort(day, lang) : waitingDayLong(day, lang);
 }
+
+/** The same of a day or a moment ("2026-12-27T09:12:00Z": its day on this device); what is neither stays as it came. */
+export function momentDayShown(at: string, now: number, lang: string): string {
+    const ms = at.includes('T') ? Date.parse(at) : NaN;
+    return waitingDayShown(Number.isNaN(ms) ? at : localDayOf(ms), now, lang) || at;
+}

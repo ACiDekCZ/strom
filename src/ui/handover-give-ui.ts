@@ -8,7 +8,7 @@
 import { herePairingFor } from '../research-here.js';
 import type { DecideTarget } from '../research-decide.js';
 import { researchTaskRef, type LiveQueueItem, type LiveWaiting } from '../research-link.js';
-import { waitingDayShown } from '../research-waiting-write.js';
+import { momentDayShown } from '../research-waiting-write.js';
 import { getCurrentLanguage, strings } from '../strings.js';
 import {
     cancelHandoverJob, markHandoverTextsRead, newHandoverAsk, postHandover, readHandoverJob, readHandoverPreview, readHandoverTexts, type HandoverAnswer,
@@ -94,7 +94,7 @@ let openedFrom: HTMLElement | null = null;
 
 const L = (): typeof strings.live.handover => strings.live.handover;
 const lang = (): ReturnType<typeof getCurrentLanguage> => getCurrentLanguage();
-const dayText = (iso: string): string => waitingDayShown(iso, Date.now(), lang()) || iso;
+const dayText = (iso: string): string => momentDayShown(iso, Date.now(), lang());
 const nameOf = (g: Give): string => g.names[g.kind].replace(/\s+/g, ' ').trim();
 const fromNameOf = (g: Give): string => g.fromName.replace(/\s+/g, ' ').trim();
 /** Another person would get a file that does not say from which research. */

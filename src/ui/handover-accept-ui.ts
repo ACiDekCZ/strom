@@ -16,7 +16,7 @@ import {
 } from '../task-handover-bridge.js';
 import type { HandoverAccepted, HandoverPerson, HandoverPlan, HandoverRefused, HandoverUndoPreview, HandoverUndone, PlanChange, PlanSame } from '../task-handover.js';
 import { handoverOffered, handoverRefusedText, handoverUnsure } from '../task-handover-view.js';
-import { waitingDayShown } from '../research-waiting-write.js';
+import { momentDayShown } from '../research-waiting-write.js';
 import { DataManager } from '../data.js';
 import { getCurrentLanguage, strings } from '../strings.js';
 import type { PersonId } from '../types.js';
@@ -102,7 +102,7 @@ let thumbs = new Map<string, HTMLElement>();
 
 const L = (): typeof strings.live.handover => strings.live.handover;
 const lang = (): ReturnType<typeof getCurrentLanguage> => getCurrentLanguage();
-const dayText = (iso: string): string => waitingDayShown(iso, Date.now(), lang()) || iso;
+const dayText = (iso: string): string => momentDayShown(iso, Date.now(), lang());
 const later = (ms: number): Promise<void> => new Promise(done => { setTimeout(done, ms); });
 
 function refusedText(r: HandoverRefused): string {
@@ -885,7 +885,7 @@ export const handoverAcceptMethods = uiModule({
             line(first ? undoBlockedText(p, lang(), dayText) : p.refusal?.bridgeCode === 'task.undo.none' ? t.undoLastOnly : t.undoCannot);
             if (first) line(t.undoBlockedWhat, 'handover-quiet');
             if (first?.head) {
-                foot.appendChild(button('secondary', t.showChange, 'handover-undo-show', () => {
+                keep.before(button('secondary', t.showChange, 'handover-undo-show', () => {
                     this.closeHandoverUndo();
                     this.showHandoverDiary(first.head!, first.at);
                 }));

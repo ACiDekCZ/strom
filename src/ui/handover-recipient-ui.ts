@@ -10,7 +10,7 @@ import type { HandoverFile, HandoverJob, HandoverRefused } from '../task-handove
 import { fileTaskWords, HANDOVER_STROM, handoverFileText, handoverOffered, handoverRefusedText, handoverUnsure } from '../task-handover-view.js';
 import { parseLiveBridge, researchLinkMark, researchSchemeUrl } from '../research-link.js';
 import { announcedResearchLinks, announcedResearchScheme, isBridgelessWindow, researchLinksEnabled, storedResearchBridge } from '../research-device.js';
-import { waitingDayShown } from '../research-waiting-write.js';
+import { momentDayShown } from '../research-waiting-write.js';
 import { sha256OfBlob } from '../sha256.js';
 import { getCurrentLanguage, strings } from '../strings.js';
 import { DataManager } from '../data.js';
@@ -73,7 +73,7 @@ let openedFrom: HTMLElement | null = null;
 
 const L = (): typeof strings.live.handover => strings.live.handover;
 const lang = (): ReturnType<typeof getCurrentLanguage> => getCurrentLanguage();
-const dayText = (iso: string): string => waitingDayShown(iso, Date.now(), lang()) || iso;
+const dayText = (iso: string): string => momentDayShown(iso, Date.now(), lang());
 
 /** A refusal of opening: the file gone from the research's side has its own sentence here. */
 function refusedText(r: HandoverRefused): string {
