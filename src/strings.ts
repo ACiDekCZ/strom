@@ -46577,7 +46577,7 @@ const stringsDE: StringsType = {
             autoDoneConflicts: (n: number) => n === 1 ? 'Der Widerspruch wartet unter Wartet auf Bearbeitung mit dem Vorschlag des Agenten.' : `${n} Widersprüche warten unter Wartet auf Bearbeitung mit den Vorschlägen des Agenten.`,
             autoLeftWhat: (same: number, changes: number, mismatch: number, fresh: number) => [same ? (same === 1 ? 'vielleicht dieselbe Person' : `vielleicht dieselben Personen (${same})`) : '', changes ? nDe(changes, 'Änderung', 'Änderungen') : '', mismatch ? (mismatch === 1 ? 'eine neue Angabe, die nicht zum Scan passt' : `${mismatch} neue Angaben, die nicht zum Scan passen`) : '', fresh ? nDe(fresh, 'neue Angabe', 'neue Angaben') : ''].filter(Boolean).join(', '),
             autoLeftNote: 'Der Rest wird erst nach Bestätigung geschrieben.',
-            autoGoneNote: 'Die übrigen Punkte lassen sich gerade nicht anzeigen. Sie warten unter Wartet auf Bearbeitung.',
+            autoGoneNote: 'Die übrigen Punkte lassen sich gerade nicht anzeigen und warten unter Wartet auf Bearbeitung.',
             saveDecisions: 'Entscheidungen speichern',
             autoFailed: (why: string) => `Der Agent hat das Ergebnis nicht geprüft: ${why}. Von den Entscheidungen wurde nichts geschrieben. Entschieden wird von Hand wie bisher.`,
             autoPartly: (why: string) => `Der Agent hat die Prüfung nicht beendet: ${why}. Von den Entscheidungen wurde nichts geschrieben. Entschieden wird von Hand wie bisher.`,
