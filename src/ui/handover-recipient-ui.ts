@@ -23,7 +23,7 @@ import { button, whereOf, type Where } from './handover-give-ui.js';
 import { INSTALL_URL } from './help-ui.js';
 import { uiModule } from './module.js';
 import { normalizeModal } from './modal-skeleton.js';
-import { researchMarkOptions, setResearchOpenLabel } from './research-open-mark.js';
+import { setResearchActionLabel } from './research-open-mark.js';
 import { researchStatusNow } from './research-sync-ui.js';
 import { el, researchHere, researchSession } from './research-ui.js';
 
@@ -260,7 +260,7 @@ export const handoverRecipientMethods = uiModule({
                 const url = this.handoverRunUrl();
                 if (url) {
                     const run = foot.appendChild(button('primary', '', 'handover-in-run', () => void this.launchResearchLink(url, 'terminal', run)));
-                    setResearchOpenLabel(run, t.openRun, researchMarkOptions(researchLinkMark('open')) ?? {});
+                    setResearchActionLabel(run, t.openRun, researchLinkMark('open'));
                 }
                 again(readAgain, !url);
                 break;
@@ -276,9 +276,8 @@ export const handoverRecipientMethods = uiModule({
                 const go = this.handoverCanGo(r.id);
                 close(t.close, !go);
                 if (go) {
-                    const mark = go === 'link' ? researchMarkOptions(researchLinkMark('live')) : null;
                     const b = foot.appendChild(button('primary', t.openGo, 'handover-in-go', () => void this.handoverGo(r.id)));
-                    if (mark) setResearchOpenLabel(b, t.openGo, mark);
+                    if (go === 'link') setResearchActionLabel(b, t.openGo, researchLinkMark('live'));
                 }
                 break;
             }
