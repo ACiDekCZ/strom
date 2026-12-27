@@ -4598,8 +4598,8 @@ export function answerArchiveSign(b: FakeBridge, state: 'signed' | 'declined' | 
         a.list = { ...a.list, rev: `signed-${at}`, items: items.map(i => {
             if (i.key !== sign.key) return i;
             const { signable: _signable, ...rest } = i;
-            const reason = i.reason as { quote?: string; source?: string; checked?: string };
-            return { ...rest, route: 'signed', by: 'person', signed: { at, quoteAtSign: reason.quote, sourceAtSign: reason.source, checkedAtSign: reason.checked } };
+            const reason = i.reason as { kind?: string; quote?: string; url?: string; checked?: string };
+            return { ...rest, route: 'signed', by: 'person', signed: { at, quoteAtSign: reason.quote, sourceAtSign: reason.kind === 'robots' ? 'robots.txt' : reason.kind === 'terms' ? reason.url : '', checkedAtSign: reason.checked } };
         }) };
         a.status = { ...a.status, rev: `signed-${at}` };
     }

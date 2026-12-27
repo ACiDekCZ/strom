@@ -13,7 +13,7 @@ import { strings, type Language } from '../strings.js';
 import { timeOfDay } from '../format.js';
 import {
     ARCHIVES_COMMON_ORDER, archiveByCommon, archiveChosen, archiveRefusal, archiveRoutesShown, archiveSignRowShown, archiveTime, archivesMatch, archivesOrder,
-    type ArchiveItem, type ArchiveRoute, type ArchiveRouteNow, type ArchiveSaid, type ArchivesCommon, type ArchivesList,
+    type ArchiveItem, type ArchiveRoute, type ArchiveRouteNow, type ArchiveSaid, type ArchiveSigned, type ArchivesCommon, type ArchivesList,
 } from '../research-archives.js';
 import { MODAL_BACK_CHEVRON } from './modal-back.js';
 import { anyPend, isPend, pendAttrs, pendRefusalHtml, pendStatusHtml } from './switch-pend.js';
@@ -358,12 +358,16 @@ function signNoteHtml(item: ArchiveItem, v: ArchivesView): string {
         + `<span>${esc(t.revoked(day, time))}</span></p>`;
 }
 
-/** What the archive said on the day of the signature: word for word, its source. */
-function atSignHtml(at: { quoteAtSign?: string; sourceAtSign?: string; checkedAtSign?: string }, item: ArchiveItem, v: ArchivesView): string {
-    if (!at.quoteAtSign && !at.sourceAtSign) return '';
+/** What the archive said on the day of the signature: word for word, its source, the page of its terms as a link. */
+function atSignHtml(at: Omit<ArchiveSigned, 'at'>, item: ArchiveItem, v: ArchivesView): string {
+    if (!at.quoteAtSign && !at.sourceAtSign && !at.urlAtSign) return '';
+    // The reason of today may be of another kind than the one signed for: the source says which it was.
+    const now = item.reason.kind;
+    const kind = at.urlAtSign ? 'terms' : at.sourceAtSign === 'robots.txt' ? 'robots' : now === 'letter' && !at.sourceAtSign ? 'letter' : 'terms';
     return archiveSectionHtml('atsign', T().atSign, archiveSaidHtml({
-        kind: item.reason.kind === 'unknown' ? 'terms' : item.reason.kind,
+        kind,
         ...(at.quoteAtSign ? { quote: at.quoteAtSign } : {}), ...(at.sourceAtSign ? { source: at.sourceAtSign } : {}),
+        ...(at.urlAtSign ? { url: at.urlAtSign } : {}),
         ...(at.checkedAtSign ? { checked: at.checkedAtSign } : {}),
     }, v.lang));
 }

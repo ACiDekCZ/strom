@@ -89,7 +89,10 @@ export interface ArchiveRefused {
 export interface ArchiveSigned {
     at: string;
     quoteAtSign?: string;
+    /** Where it was said, by its name (`robots.txt`)… */
     sourceAtSign?: string;
+    /** …or the address of the page of terms, which the bridge sends in the same field. */
+    urlAtSign?: string;
     checkedAtSign?: string;
 }
 
@@ -105,7 +108,10 @@ export interface ArchiveLapsed {
     at: string;
     signedAt?: string;
     quoteAtSign?: string;
+    /** Where it was said, by its name (`robots.txt`)… */
     sourceAtSign?: string;
+    /** …or the address of the page of terms, which the bridge sends in the same field. */
+    urlAtSign?: string;
 }
 
 export interface ArchiveItem {
@@ -266,10 +272,12 @@ function refusedOf(value: unknown): ArchiveRefused | null {
 }
 
 /** The archive's words of the day of the signature: whole or not at all. */
-function atSignOf(r: Record<string, unknown>): Pick<ArchiveSigned, 'quoteAtSign' | 'sourceAtSign'> {
+function atSignOf(r: Record<string, unknown>): Pick<ArchiveSigned, 'quoteAtSign' | 'sourceAtSign' | 'urlAtSign'> {
     const quote = typeof r.quoteAtSign === 'string' && r.quoteAtSign.trim() && r.quoteAtSign.length <= MAX_QUOTE ? r.quoteAtSign : '';
-    const source = line(r.sourceAtSign, 200);
-    return { ...(quote ? { quoteAtSign: quote } : {}), ...(source ? { sourceAtSign: source } : {}) };
+    const url = webUrl(r.sourceAtSign);
+    // An address that cannot be a link is not a name either: left out, never cut.
+    const source = url || /^\s*[a-z][a-z0-9+.-]*:\/\//i.test(String(r.sourceAtSign ?? '')) ? '' : line(r.sourceAtSign, 200);
+    return { ...(quote ? { quoteAtSign: quote } : {}), ...(source ? { sourceAtSign: source } : {}), ...(url ? { urlAtSign: url } : {}) };
 }
 
 function signedOf(value: unknown): ArchiveSigned | null {

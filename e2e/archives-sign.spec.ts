@@ -292,13 +292,15 @@ test.describe('Archives: a signature', () => {
         await expect(win(page).locator('[data-archive="dfg-viewer"]')).toContainText('signature paused on');
 
         b.archives!.list = { ...b.archives!.list, rev: 'l1', items: (b.archives!.list.items as Record<string, unknown>[]).map(i => (i.key === 'dfg-viewer'
-            ? { ...i, paused: undefined, signable: true, lapsed: { at: '2026-12-26T09:05:00Z', signedAt: '2026-12-20T08:00:00Z', quoteAtSign: 'The old wording.', sourceAtSign: 'Terms' } } : i)) };
+            ? { ...i, paused: undefined, signable: true, lapsed: { at: '2026-12-26T09:05:00Z', signedAt: '2026-12-20T08:00:00Z', quoteAtSign: 'The old wording.', sourceAtSign: 'https://example.org/old-terms' } } : i)) };
         b.archives!.status = { ...b.archives!.status, rev: 'l1' };
         await poll(page);
         await expect(win(page).locator('[data-archive="dfg-viewer"]')).not.toContainText(/signature/);
         await win(page).locator('[data-archive="dfg-viewer"]').click();
         await expect(win(page)).toContainText(/The signature of .* stopped applying on .*: the archive changed its terms/);
         await expect(win(page)).toContainText('The old wording.');
+        await expect(win(page).locator('a[href="https://example.org/old-terms"]')).toHaveText(/Archive's terms/);
+        await expect(win(page)).not.toContainText('https://example.org');
         await expect(row(page)).toBeVisible();
     });
 

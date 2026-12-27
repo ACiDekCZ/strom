@@ -162,6 +162,42 @@ describe('the detail', () => {
         expect(archiveDetailHtml(signed(), view({ device: true }))).not.toContain('archives-revoke');
     });
 
+    // The bodies are the bridge's own answers (research 1.47.0, samples 06): the terms' source of that day is the page's address.
+    it('the wording of the day of the signature: the page of terms is a link, robots.txt and a letter are not', () => {
+        setLanguage('cs');
+        const t = strings.treeSettings.archives;
+        const at = (html: string): string => html.slice(html.indexOf(t.atSign)).split('</section>')[0];
+        const terms = { kind: 'terms', quote: 'Snímky jsou jen k prohlížení.', checked: '2026-12-20', url: 'https://podepsana.example/podminky', refuses: { selectedOnly: true } };
+        const said = (sourceAtSign: string, reason: unknown = terms): string => at(archiveDetailHtml(signed({
+            reason, signed: { at: '2026-11-18T11:00:03.287Z', quoteAtSign: 'Snímky jsou jen k prohlížení.', sourceAtSign, checkedAtSign: '2026-12-20' } }), view()));
+
+        const page = said('https://podepsana.example/podminky');
+        expect(page).toContain(`<a href="https://podepsana.example/podminky" target="_blank" rel="noopener noreferrer">${t.termsLink}</a>`);
+        expect(text(page)).toContain(`${t.src('20. 12. 2026')} · ${t.termsLink}`);
+        expect(text(page)).not.toContain('https://');
+
+        // Longer than a name may be: whole in the link, never cut.
+        const long = `https://podepsana.example/${'p'.repeat(300)}`;
+        expect(said(long)).toContain(`href="${long}"`);
+        // Not an address to open: neither a link nor a name.
+        for (const bad of ['javascript://alert(1)', 'https://u:p@podepsana.example/', `https://podepsana.example/${'p'.repeat(2100)}`]) {
+            expect(said(bad)).not.toMatch(/<a |podepsana|javascript/);
+        }
+
+        const robots = said('robots.txt', { ...terms, kind: 'robots' });
+        expect(text(robots)).toContain(t.srcRobots('20. 12. 2026'));
+        expect(robots).not.toContain('<a ');
+        const letter = said('', { ...terms, kind: 'letter' });
+        expect(text(letter)).toContain(t.srcLetter('20. 12. 2026'));
+        expect(letter).not.toContain('<a ');
+
+        // Lapsed: the old page by its own link, though the archive says today's no in robots.txt.
+        const lapsed = at(archiveDetailHtml(item('dfg-viewer', { reason: { ...terms, kind: 'robots' }, lapsed: {
+            at: '2026-11-12T09:10:00.000Z', signedAt: '2026-11-10T10:22:00.000Z', quoteAtSign: 'Staré znění.', sourceAtSign: 'https://propadla.example/podminky' } }), view()));
+        expect(lapsed).toContain(`<a href="https://propadla.example/podminky" target="_blank" rel="noopener noreferrer">${t.termsLink}</a>`);
+        expect(text(lapsed)).not.toContain('robots.txt');
+    });
+
     it('paused, lapsed, refused for a while', () => {
         setLanguage('cs');
         const paused = item('dfg-viewer', { paused: { at: iso(12, 26, 9, 5), answer: '403', signedAt: iso(12, 20, 8, 0) } });
