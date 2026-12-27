@@ -257,11 +257,14 @@ test.describe('The agent decides a result', () => {
         await page.locator('#handover-accept-undo').click();
         await page.locator('#handover-undo-do').click();
         await expect(page.locator('#handover-undo-modal')).toHaveCount(0);
-        // No file is taken while the tree loads after the undo.
-        await expect(toast(page, 'The acceptance is undone.')).toBeAttached();
+        // The write itself, not its notice: of the notices waiting for their turn only the newest shows (toast-slot.ts).
+        expect(asked(b, 'POST device/handover/undo')).toHaveLength(1);
         await expect(toast(page, 'In sync with the research')).toBeVisible({ timeout: 15_000 });
-        await dropResult(page);
-        await expect(write(page)).toBeVisible();
+        // No file is taken while the tree loads after the undo.
+        await expect(async () => {
+            if (!await write(page).isVisible()) await dropResult(page);
+            await expect(write(page)).toBeVisible({ timeout: 2_000 });
+        }).toPass({ timeout: 15_000 });
         await expect(page.locator(`#handover-take-${CHANGE}`)).toBeEnabled();
         expect(starts(b)).toBe(1);
     });
