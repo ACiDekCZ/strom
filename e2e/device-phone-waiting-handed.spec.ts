@@ -122,6 +122,39 @@ test.describe('a research that lets a device act on a task handed over (spec 201
         await page.locator('#handover-take-back').click();
         await expect.poll(() => sent.map(x => x.p)).toEqual(['device/handover/snooze', 'device/handover/take-back']);
     });
+
+    test('three tasks in one file: one row; one of them or all taken back', async ({ page }) => {
+        gw.features = ['waiting.groups', 'waiting.sentDay', 'task.handover', 'task.handover.device', 'task.handover.many'];
+        gw.waiting = ['T0051', 'T0052', 'T0053'].map((id, i) => {
+            const w = handed(id, `Křest Josefa Vzorného ${i + 1}`);
+            return { ...w, handed: { ...w.handed, results: 0, kind: 'person', handover: 'h-20261124-9f8e7d6c', remind: false, whatOut: `Křest ${i + 1}`, group: { tasks: 4, returned: 1 } } };
+        });
+        gw.handover = { ...structuredClone(SAMPLES.status.handover), jobs: [] };
+        const sent: { p: string; b: unknown }[] = [];
+        gw.onTunnel = r => {
+            if (r.m !== 'POST' || !r.p.startsWith('device/handover/')) return undefined;
+            sent.push({ p: r.p, b: r.b });
+            return { s: 200, body: { tasks: [{ id: 'T0052', state: 'open' }], head: 'c1', undo: false } };
+        };
+        await paired(page);
+        const rows = page.locator('#phone-research .phone-wait').filter({ hasText: TO });
+        await expect(rows).toHaveCount(1);
+        await expect(rows).toContainText('4 Aufgaben');
+        await expect(rows.locator('.phone-wait__code')).toBeHidden();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+        await rows.scrollIntoViewIfNeeded();
+        await snap(page, 'telefon-soubor-de');
+        await rows.locator('button[data-do="take-back"]').click();
+        const back = page.locator('#handover-back-modal');
+        await expect(back.getByRole('radio')).toHaveCount(4);
+        await expect(page.locator('#handover-back-all')).toBeChecked();
+        await page.locator('#handover-back-one-T0052').check();
+        await snap(page, 'telefon-soubor-vzit-zpet-de');
+        await page.locator('#handover-take-back').click();
+        await expect.poll(() => sent.length).toBe(1);
+        expect(sent[0].p).toBe('device/handover/take-back');
+        expect(JSON.parse(String(sent[0].b))).toMatchObject({ handover: 'h-20261124-9f8e7d6c', tasks: ['T0052'] });
+    });
 });
 
 test.describe('an answer being written (en)', () => {

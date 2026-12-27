@@ -19,7 +19,7 @@ const QUEUE = [
 const FILE = '3c1f7a90-88d2-4c55-9a0e-6b1d2e4f7a11';
 const LINE = { id: 'G0001', name: 'Vzorní of Lhotka, the oldest line', direction: 'ancestors', focus: 'P0012', state: 'active', tasks: 3, waiting: 0, order: 1 };
 
-interface Setup { many?: boolean; tasks?: (t: Rec[]) => void; handed?: boolean; remind?: boolean; queue?: Rec[]; queueMore?: number }
+interface Setup { many?: boolean; tasks?: (t: Rec[]) => void; handed?: boolean; to?: string; remind?: boolean; queue?: Rec[]; queueMore?: number }
 
 async function setup(page: Page, o: Setup = {}): Promise<FakeBridge> {
     await page.clock.install({ time: new Date('2026-12-27T10:00:00') });
@@ -34,7 +34,7 @@ async function setup(page: Page, o: Setup = {}): Promise<FakeBridge> {
     const waiting = !o.handed ? [] : ['T0051', 'T0052', 'T0053'].map((id, i) => ({
         id, what: `Find the baptism of Josef Vzorný ${i + 1}`, kind: 'handed', section: 'other', group: { key: 'handed', name: 'Handed over', kind: 'other' }, phase: 'sent', actions: [],
         handed: {
-            to: 'Karel Ukázkový', kind: 'person', since: o.remind ? '2026-11-20' : '2026-12-24', results: 0, remind: !!o.remind, handover: FILE,
+            to: o.to ?? 'Karel Ukázkový', kind: 'person', since: o.remind ? '2026-11-20' : '2026-12-24', results: 0, remind: !!o.remind, handover: FILE,
             whatOut: `Find the baptism ${i + 1}`, fromName: 'Vzorní', group: { tasks: 4, returned: 1 },
         },
     }));
@@ -252,4 +252,47 @@ test.describe('Handing several tasks over in one file', () => {
         await expect.poll(() => letterCopied(page)).toContain('Find the baptism 2');
         expect(await letterCopied(page)).not.toContain('Josef Vzorný');
     });
+
+    for (const theme of ['light', 'dark'] as const) {
+        for (const width of [1440, 1024, 390]) {
+            test(`German, ${width} px, ${theme}: nothing runs over`, async ({ page }) => {
+                const TO = 'Maxmilián Vymyšlený-Pomněnkový';
+                await setup(page, { handed: true, remind: true, to: TO });
+                await page.setViewportSize({ width, height: 900 });
+                await page.evaluate(t => {
+                    window.Strom.SettingsManager.setTheme(t);
+                    window.Strom.UI.setLanguage('de' as never);
+                }, theme);
+                const dir = process.env.HANDOVER_SNAPS;
+                const fits = async (sel: string, name: string): Promise<void> => {
+                    await expect(page.locator(sel).first()).toBeVisible();
+                    expect(await page.evaluate(q => {
+                        const root = document.querySelector(q)!;
+                        return [root, ...root.querySelectorAll('.handover-detail, .handover-list, .handover-body, .research-overview__waiting-item, .live-queue-row, .modal, .queue-pick-bar')]
+                            .filter(e => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline').map(e => e.className);
+                    }, sel), name).toEqual([]);
+                    if (dir) await page.screenshot({ path: `${dir}/${name}-de-${width}-${theme}.png` });
+                };
+                const file = page.locator('#research-overview .research-overview__waiting-item').filter({ hasText: TO });
+                await expect(file).toHaveCount(1);
+                await file.locator('.research-overview__waiting-row').click();
+                await file.locator('.handover-detail').scrollIntoViewIfNeeded();
+                await fits('#research-overview', 'soubor');
+                await file.locator('[data-handover="take-back"]').click();
+                await fits('#handover-back-modal', 'vzit-zpet');
+                await page.keyboard.press('Escape');
+                await expect(page.locator('#handover-back-modal')).toHaveCount(0);
+                if (width < 641) return; // A phone does not make a file.
+                await pick(page, ['T0045', 'T0046', 'T0047']);
+                await give(page).scrollIntoViewIfNeeded();
+                await fits('#research-overview', 'fronta');
+                await give(page).click();
+                await page.locator('#handover-name').fill(TO);
+                await page.locator('#handover-next').click();
+                await expect(page.locator('#handover-tasks')).toBeVisible();
+                await ready(page);
+                await fits('#handover-modal', 'dialog');
+            });
+        }
+    }
 });

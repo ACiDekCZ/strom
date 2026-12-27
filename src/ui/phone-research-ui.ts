@@ -1050,6 +1050,8 @@ function waitingAgentAct(what: PhoneWaitingAgent): WaitingAct {
 
 interface WaitingRowData {
     id: string;
+    /** Stands for several tasks of one file: no number of one. */
+    several?: true;
     tag: string;
     isNew: boolean;
     text: string;
@@ -1154,6 +1156,7 @@ function phoneHandedRowData(item: DeviceGlanceWaiting, handed: LiveWaiting | und
     ];
     return {
         id: item.id,
+        ...(file ? { several: true as const } : {}),
         tag: strings.live.waitingHandedKind,
         isNew: false,
         text: file ? handedFileTitle(file, getCurrentLanguage()) : item.what,
@@ -1281,7 +1284,7 @@ function fillWaitingRow(row: HTMLElement, d: WaitingRowData): void {
     if (d.person) person.dataset.person = d.person;
     else delete person.dataset.person;
     setText(row.querySelector('.phone-wait__meta-text'), d.person && d.meta ? `· ${d.meta}` : d.meta);
-    fillTaskCode(row, d.id);
+    fillTaskCode(row, d.several ? '' : d.id);
     const note = row.querySelector<HTMLElement>('.phone-wait__note')!;
     setText(note, d.note ?? '');
     note.hidden = !d.note;
