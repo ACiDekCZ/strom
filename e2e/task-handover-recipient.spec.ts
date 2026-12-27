@@ -288,7 +288,7 @@ test.describe('What is next, and returning the result', () => {
         expect(letter).not.toContain('Matrika');
         expect(asked(b, 'POST device/handover/return')[0]!.tasks).toEqual([{ id: 'T0042', done: true }]);
         await page.locator('#handover-return-reveal').click();
-        await expect.poll(() => asked(b, 'POST device/handover/reveal').map(x => x.result)).toEqual(['5a7e11c2']);
+        await expect.poll(() => asked(b, 'POST device/handover/reveal').map(x => x.result)).toEqual(['5a7e11c2-63b9-4d0e-a5f8-17c4e29b6d30']);
         await page.keyboard.press('Escape');
         await expect(back(page)).toHaveCount(0);
     });

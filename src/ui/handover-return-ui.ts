@@ -6,7 +6,7 @@
 
 import { readHandoverReturn, readHandoverJob, cancelHandoverJob, newHandoverAsk, postHandover, type HandoverAnswer } from '../task-handover-bridge.js';
 import { HANDOVER_LEFT_MAX, type HandoverJob, type HandoverRefused, type HandoverReturnPreview } from '../task-handover.js';
-import { handoverOffered, handoverRefusedText, handoverSize, handoverUnsure, recipientNext, returnBlocked, returnLetterText, returnLines } from '../task-handover-view.js';
+import { handoverOffered, handoverRefusedText, handoverFolder, handoverSize, handoverUnsure, recipientNext, returnBlocked, returnLetterText, returnLines } from '../task-handover-view.js';
 import { researchLinkMark } from '../research-link.js';
 import { waitingDayShown } from '../research-waiting-write.js';
 import { getCurrentLanguage, strings } from '../strings.js';
@@ -465,7 +465,7 @@ export const handoverReturnMethods = uiModule({
         if (f) {
             const row = body.appendChild(el('div', 'handover-file'));
             row.append(el('span', 'handover-file-name', f.name),
-                el('span', 'handover-file-where', [f.bytes ? handoverSize(f.bytes, lang()) : '', f.folder].filter(Boolean).join(' · ')));
+                el('span', 'handover-file-where', [f.bytes ? handoverSize(f.bytes, lang()) : '', handoverFolder(f, lang())].filter(Boolean).join(' · ')));
         }
         const close = button('secondary', t.close, 'handover-return-close', () => this.closeHandoverReturn());
         close.setAttribute('data-dismiss', '');

@@ -140,6 +140,12 @@ export function textKindWord(kind: string, lang: Language): string {
     return L.kindText;
 }
 
+/** Where a file made is, in the app's language where the research says which folder it is, else in its own word. */
+export function handoverFolder(f: { folder: string; place?: 'desktop' | 'home' }, lang: Language): string {
+    const t = getStringsForLang(lang).live.handover;
+    return f.place === 'desktop' ? t.placeDesktop : f.place === 'home' ? t.placeHome : f.folder;
+}
+
 /** "13.4 MB", "640 kB", "1.2 GB" with the language's decimal mark; nothing under 10 is rounded to whole. */
 export function handoverSize(bytes: number, lang: string): string {
     const num = (v: number): string => v.toLocaleString(lang, { maximumFractionDigits: v < 10 ? 2 : 1 });

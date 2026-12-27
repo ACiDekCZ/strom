@@ -88,7 +88,7 @@ describe('a result given back', () => {
         expect(returnLetterText(1, 'x', true, 'pl')).toContain(': gotowe.');
     });
     it('a finished work names its result for showing the file', () => {
-        expect(sanitizeHandoverJob({ id: 'ho-1', kind: 'return', tasks: ['T0042'], state: 'done', result: 'r-51aa' })!.result).toBe('r-51aa');
+        expect(sanitizeHandoverJob({ id: 'ho-1', kind: 'return', tasks: ['T0042'], state: 'done', result: '51aa7c3e-08d2-4f6b-9b17-e4c0a2d85f63' })!.result).toBe('51aa7c3e-08d2-4f6b-9b17-e4c0a2d85f63');
         expect(sanitizeHandoverJob({ id: 'ho-1', kind: 'return', tasks: ['T0042'], state: 'done', result: '../x' })!.result).toBeUndefined();
     });
 });

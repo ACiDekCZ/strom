@@ -243,7 +243,7 @@ export interface HandoverJob {
     /** It can still be cancelled (it runs and is not being saved yet). */
     cancel: boolean;
     /** The file made; `folder` only as a name; `here`: it is still there. */
-    file?: { name: string; bytes?: number; folder: string; here: boolean };
+    file?: { name: string; bytes?: number; folder: string; place?: 'desktop' | 'home'; here: boolean };
     /** The research made of a task (kind `open`). */
     research?: { id: string; name: string; already: boolean };
     handover?: string;
@@ -260,8 +260,9 @@ function fileOf(value: unknown): HandoverJob['file'] | null {
     const name = line(r?.name, 255);
     if (!r || !name) return null;
     const bytes = count(r.bytes);
+    const place = oneOf(r.place, ['desktop', 'home'] as const);
     // A path never comes (§0.7); were it to, only its last part is kept.
-    return { name: name.split(/[\\/]/).pop()!, ...(bytes !== null ? { bytes } : {}), folder: line(r.folder, 120).split(/[\\/]/).pop()!, here: r.here === true };
+    return { name: name.split(/[\\/]/).pop()!, ...(bytes !== null ? { bytes } : {}), folder: line(r.folder, 120).split(/[\\/]/).pop()!, ...(place ? { place } : {}), here: r.here === true };
 }
 
 export function sanitizeHandoverJob(value: unknown): HandoverJob | null {

@@ -59,7 +59,7 @@ test.describe('A task handed over: the bridge without a screen', () => {
         await client(page);
         const run = (fn: string): Promise<unknown> => page.evaluate(code => (0, eval)(`(async () => { const H = globalThis.Handover; return ${code}; })()`), fn);
         const here = JSON.stringify({ mode: 'here', base: BRIDGE, researchId: UUID });
-        const accept = `await H.postHandover(${here}, 'accept', '0e2f8c1a-1111-4222-8333-444455556666', { file: ${JSON.stringify((samples().file as { file: string }).file)}, base: 'c81f02d9', take: ['c-01'] })`;
+        const accept = `await H.postHandover(${here}, 'accept', '0e2f8c1a-1111-4222-8333-444455556666', { file: ${JSON.stringify((samples().file as { file: string }).file)}, base: 'c81f02d9', take: ['c3e18a5f7d02'] })`;
 
         expect(await run(`await H.readHandoverPreview('${BRIDGE}', { tasks: ['T0042'], to: 'person', seq: 3 })`)).toMatchObject({ ok: true, value: { seq: 3, can: true, bytes: 11534336 } });
         // Not paired: nothing leaves.
@@ -67,8 +67,8 @@ test.describe('A task handed over: the bridge without a screen', () => {
         expect(b.handover!.asked.map(a => a.route)).toEqual(['GET handover/preview']);
 
         await pairHere(page);
-        expect(await run(accept)).toMatchObject({ ok: true, value: { result: 'r-51aa', undo: true } });
-        expect(await run(accept)).toMatchObject({ ok: true, value: { result: 'r-51aa' } });
+        expect(await run(accept)).toMatchObject({ ok: true, value: { result: '51aa7c3e-08d2-4f6b-9b17-e4c0a2d85f63', undo: true } });
+        expect(await run(accept)).toMatchObject({ ok: true, value: { result: '51aa7c3e-08d2-4f6b-9b17-e4c0a2d85f63' } });
         expect(b.handover!.done.map(d => d.action)).toEqual(['accept']);
         expect(b.handover!.asked.filter(a => a.route.startsWith('POST')).every(a => a.sealed)).toBe(true);
     });

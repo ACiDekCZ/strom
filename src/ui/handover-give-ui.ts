@@ -16,7 +16,7 @@ import {
 import { noteHandedTakenBackHere } from '../task-handed.js';
 import type { HandedMore, HandoverJob, HandoverPreview, HandoverRefused, HandoverScan, HandoverText, HandoverTo, LiveHandover } from '../task-handover.js';
 import {
-    dropAllScans, handedDaysOf, handedOf, handoverAbout, handoverLetter, handoverMaking, handoverOffered, handoverRefusedText, handoverReminder, handoverSize, handoverState, handoverUnsure,
+    dropAllScans, handedDaysOf, handedOf, handoverAbout, handoverLetter, handoverMaking, handoverOffered, handoverRefusedText, handoverReminder, handoverFolder, handoverSize, handoverState, handoverUnsure,
     leftOutText, markedParts, namesWith, noPicks, pickScan, picksFor, readNames, scanPicked, scansSplit, textKindWord, type HandoverPicks,
 } from '../task-handover-view.js';
 import type { TreeId } from '../types.js';
@@ -410,7 +410,7 @@ export const handoverGiveMethods = uiModule({
             await new Promise<void>(done => { g.timer = setTimeout(done, PREVIEW_PAUSE_MS); });
             if (give !== g || g.seq !== seq) return;
         }
-        const r = await readHandoverPreview(g.where.base, { tasks: [g.task], to: g.kind, ...picksFor(g.picks, g.kind), seq });
+        const r = await readHandoverPreview(g.where.base, { tasks: [g.task], to: g.kind, ...picksFor(g.picks, g.kind), ...(g.again ? { again: g.again } : {}), seq });
         if (g.seq !== seq) return;
         g.reading = false;
         if (r.ok) this.takeHandoverPreview(g, r.value);
@@ -901,7 +901,7 @@ export const handoverGiveMethods = uiModule({
         if (f) {
             const row = body.appendChild(el('div', 'handover-file'));
             row.append(el('span', 'handover-file-name', f.name),
-                el('span', 'handover-file-where', [f.bytes ? handoverSize(f.bytes, lang()) : '', f.folder].filter(Boolean).join(' · ')));
+                el('span', 'handover-file-where', [f.bytes ? handoverSize(f.bytes, lang()) : '', handoverFolder(f, lang())].filter(Boolean).join(' · ')));
         }
         body.appendChild(el('p', 'handover-quiet', t.manualSend));
         const h3 = body.appendChild(el('h3', 'structure-h3', t.letterTitle));

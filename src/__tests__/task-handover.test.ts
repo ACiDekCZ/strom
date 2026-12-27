@@ -19,7 +19,7 @@ const ANSWERS: [string, (v: unknown) => unknown, unknown, string[]][] = [
     ['preview of several', H.sanitizeHandoverPreview, fx.previewMany, ['tasks', 'bytes', 'for']],
     ['texts', H.sanitizeHandoverTexts, fx.texts, ['texts']],
     ['texts read', H.sanitizeHandoverUnread, { unread: 3 }, ['unread']],
-    ['started', H.sanitizeHandoverStarted, { job: 'ho-7f3c9a10' }, ['job']],
+    ['started', H.sanitizeHandoverStarted, { job: 'ho-7f3c9a105be2d841' }, ['job']],
     ['job', H.sanitizeHandoverJob, fx.job, ['id', 'state']],
     ['job of opening', H.sanitizeHandoverJob, fx.jobOpen, ['id', 'state']],
     ['take-back', H.sanitizeHandoverMoved, fx.takeBack, ['task']],
@@ -91,7 +91,7 @@ describe('what was read', () => {
         expect(p.can).toBe(false);
         expect(H.sanitizeHandoverDecides({ own: 'AGENT', other: true })).toEqual({ own: 'human', other: 'human' });
         expect(H.sanitizeHandoverPlan({ ...fx.plan, result: { ...fx.plan.result, from: { name: 'x', kind: 'mine' } } })!.result.from.kind).toBe('person');
-        expect(H.sanitizeHandoverReview({ ...fx.review, proposals: [{ key: 'c-01', choice: 'take', valid: true }, { key: 'c-02', choice: 'grab', reason: 'x' }, { key: 'c-03', choice: 'take', reason: 'x' }] })!.proposals)
+        expect(H.sanitizeHandoverReview({ ...fx.review, proposals: [{ key: 'c3e18a5f7d02', choice: 'take', valid: true }, { key: 'c-02', choice: 'grab', reason: 'x' }, { key: 'c-03', choice: 'take', reason: 'x' }] })!.proposals)
             .toEqual([{ key: 'c-03', choice: 'take', reason: { text: 'x' }, valid: false }]);
     });
 
@@ -115,7 +115,7 @@ describe('what was read', () => {
     });
 
     it('a work: how far it is, whether it can be cancelled, what came of it', () => {
-        expect(H.sanitizeHandoverJob(fx.job)).toMatchObject({ kind: 'hand', state: 'done', cancel: false, file: { folder: 'Plocha', here: true }, handover: '9d1c02aa' });
+        expect(H.sanitizeHandoverJob(fx.job)).toMatchObject({ kind: 'hand', state: 'done', cancel: false, file: { folder: 'Plocha', here: true }, handover: '9d1c02aa-5e47-4b1c-8f0a-2c6d7e913b54' });
         expect(H.sanitizeHandoverJob(fx.jobOpen)).toMatchObject({ kind: 'open', research: { name: 'T0042 Josef Vzorný', already: false } });
         const run = { id: 'ho-1', kind: 'hand', tasks: ['T0042'], state: 'running' };
         expect(H.sanitizeHandoverJob({ ...run, phase: 'scans', done: 9, total: 5 })).toMatchObject({ cancel: true, done: 5, total: 5 });
@@ -130,11 +130,11 @@ describe('what was read', () => {
     it('the plan: each section, an item that cannot be read is counted', () => {
         const p = H.sanitizeHandoverPlan(fx.plan)!;
         expect([p.new.length, p.changes.length, p.same.length, p.conflicts.length, p.leads.length, p.notes.length, p.bad]).toEqual([2, 1, 1, 1, 1, 1, 0]);
-        expect(p.changes[0]).toMatchObject({ key: 'c-01', sort: 'change', field: 'birth.date', now: { text: 'asi 1843' }, proposed: { text: '12. 3. 1843' }, source: { page: '88' }, scan: 'M-1' });
+        expect(p.changes[0]).toMatchObject({ key: 'c3e18a5f7d02', sort: 'change', field: 'birth.date', now: { text: 'asi 1843' }, proposed: { text: '12. 3. 1843' }, source: { page: '88' }, scan: 'M-1' });
         expect(p.same[0]).toMatchObject({ tree: { id: 'P0030' }, result: { id: null, name: 'Marie Ukázková' }, brings: { facts: 2, sources: 1 } });
         expect(p.again).toBeUndefined();
         const odd = H.sanitizeHandoverPlan({ ...fx.plan, changes: [...fx.plan.changes, fx.plan.changes[0], { sort: 'gone' }, { key: 'c-9', sort: 'swap' }] })!;
-        expect(odd.changes.map(c => [c.key, c.sort])).toEqual([['c-01', 'change'], ['c-9', 'other']]);
+        expect(odd.changes.map(c => [c.key, c.sort])).toEqual([['c3e18a5f7d02', 'change'], ['c-9', 'other']]);
         expect(odd.bad).toBe(2);
         // The research says a text is not whole.
         expect(H.sanitizeHandoverPlan({ ...fx.plan, notes: [{ ...fx.plan.notes[0], cut: true }] })!.notes[0]!.text.cut).toBe(true);
@@ -226,8 +226,8 @@ describe('/status', () => {
     it('says the handovers, the results and what waits', () => {
         const s = sanitizeLiveStatus(status())!;
         expect(s.handover).toMatchObject({
-            strom: '1.47.0', installUrl: 'https://stromapp.info/research/', decides: { own: 'human', other: 'human' }, jobs: [{ id: 'ho-7f3c9a10', state: 'running', done: 3, cancel: true }],
-            handed: { T0042: { to: 'Karel Ukázkový', kind: 'person', remind: true, results: 0, handover: '9d1c02aa' } },
+            strom: '1.47.0', installUrl: 'https://stromapp.info/research/', decides: { own: 'human', other: 'human' }, jobs: [{ id: 'ho-7f3c9a105be2d841', state: 'running', done: 3, cancel: true }],
+            handed: { T0042: { to: 'Karel Ukázkový', kind: 'person', remind: true, results: 0, handover: '9d1c02aa-5e47-4b1c-8f0a-2c6d7e913b54' } },
             results: { T0045: { n: 1, left: { text: 'Chybí matrika oddaných 1861–1870.' } } },
         });
         expect(sanitizeLiveStatus(status({ waiting: fx.asks }))!.handover!.asks.map(a => a.kind)).toEqual(['same', 'result-left']);

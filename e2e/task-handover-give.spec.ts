@@ -29,6 +29,7 @@ async function setup(page: Page, o: Setup = {}): Promise<FakeBridge> {
     const h = handoverFake(s);
     h.status = { ...h.status, jobs: [] };
     const waiting = structuredClone((s.status as Rec).waiting) as Rec[];
+    if (o.handed) h.handed = { T0042: (waiting[0].handed as Rec).handover as string };
     if (o.remind === false) Object.assign(waiting[0].handed as Rec, { since: '2026-12-24', remind: false });
     if (o.what) {
         waiting[0].what = o.what;
@@ -104,7 +105,7 @@ test.describe('Handing a task over', () => {
         await page.locator('#handover-copy').click();
         expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await page.locator('#handover-letter').inputValue());
         await page.locator('#handover-reveal').click();
-        await expect.poll(() => asked(b, 'POST device/handover/reveal')).toMatchObject([{ handover: '9d1c02aa' }]);
+        await expect.poll(() => asked(b, 'POST device/handover/reveal')).toMatchObject([{ handover: '9d1c02aa-5e47-4b1c-8f0a-2c6d7e913b54' }]);
         await page.keyboard.press('Escape');
         await expect(dialog(page)).toHaveCount(0);
         // The name is offered the next time.
@@ -153,6 +154,10 @@ test.describe('Handing a task over', () => {
         await page.locator('#handover-create').click();
         await expect(page.locator('#handover-letter')).toHaveValue(/Lhotka again/, { timeout: 15_000 });
         expect(asked(b, 'POST device/handover/again')[0]).toMatchObject({ fromName: 'Lhotka again' });
+        // What goes was asked for as the file of that handover made once more; without it the research refuses.
+        const previews = b.handover!.asked.filter(a => a.route === 'GET handover/preview' && a.query.includes('T0042'));
+        expect(previews.length).toBeGreaterThan(0);
+        for (const p of previews) expect(new URLSearchParams(p.query).get('again')).toBe(b.handover!.handed.T0042);
     });
 
     test('to an own computer: everything goes, no reading of texts', async ({ page }) => {
@@ -338,7 +343,7 @@ test.describe('Handing a task over', () => {
         await (await menuOf(page, 'T0042')).locator('[data-action="handover-take-back"]').click();
         await page.locator('#handover-take-back').click();
         await expect(page.getByText('Task T0042 is back in the queue.')).toBeVisible();
-        expect(asked(b, 'POST device/handover/take-back')).toMatchObject([{ handover: '9d1c02aa' }]);
+        expect(asked(b, 'POST device/handover/take-back')).toMatchObject([{ handover: '9d1c02aa-5e47-4b1c-8f0a-2c6d7e913b54' }]);
         await page.getByRole('button', { name: 'Undo' }).last().click();
         await expect.poll(() => asked(b, 'POST device/handover/hand-again').length).toBe(1);
     });
@@ -352,7 +357,7 @@ test.describe('Handing a task over', () => {
         await page.locator('[data-handover="remind"]').click();
         expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('Najít křest osoby Josef Vzorný');
         await page.locator('[data-handover="snooze"]').click();
-        await expect.poll(() => asked(b, 'POST device/handover/snooze')).toMatchObject([{ handover: '9d1c02aa' }]);
+        await expect.poll(() => asked(b, 'POST device/handover/snooze')).toMatchObject([{ handover: '9d1c02aa-5e47-4b1c-8f0a-2c6d7e913b54' }]);
     });
 
     test('a research that does not hand over: nothing of it is shown', async ({ page }) => {

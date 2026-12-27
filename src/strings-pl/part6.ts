@@ -1948,6 +1948,8 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
             copyFailed: 'Nie udało się skopiować tekstu.',
             reveal: 'Pokaż w folderze',
             revealGone: 'Pliku nie ma już tam, gdzie powstał. Można go utworzyć ponownie.',
+            placeDesktop: 'Pulpit',
+            placeHome: 'Katalog domowy',
             letter: (research: string, what: string, version: string, url: string) => `Dzień dobry,\nprzesyłam zadanie z ${research ? `badania rodu ${research}` : 'badania rodzinnego'}: ${what}.\nPotrzebna jest aplikacja Strom i Strom Research${version ? ` ${version} lub nowszy` : ''} z własnym agentem AI${url ? `: ${url}` : ''}.\nPlik otwiera się przez przeciągnięcie do okna Stroma. Powstaje z niego osobne małe badanie, inne się nie zmieniają.\nWynik wraca przyciskiem „Zwróć wynik” przy zadaniu. Powstaje jeden plik, który wystarczy odesłać. Można zwrócić także niedokończone zadanie.`,
             letterComputer: (name: string) => `Plik otwiera się na komputerze ${name} przez przeciągnięcie do okna Stroma. Wynik zostanie stamtąd zapisany od razu.`,
             waitsFor: (to: string) => `Następnie: plik z wynikiem od: ${to}.`,

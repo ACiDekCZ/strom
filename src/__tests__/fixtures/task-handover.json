@@ -17,7 +17,7 @@
    },
    "jobs": [
     {
-     "id": "ho-7f3c9a10",
+     "id": "ho-7f3c9a105be2d841",
      "kind": "hand",
      "tasks": [
       "T0042"
@@ -42,7 +42,7 @@
      "since": "2026-11-20",
      "results": 0,
      "remind": true,
-     "handover": "9d1c02aa",
+     "handover": "9d1c02aa-5e47-4b1c-8f0a-2c6d7e913b54",
      "whatOut": "Najít křest osoby Josef Vzorný",
      "fromName": "Vzorní"
     }
@@ -109,9 +109,9 @@
    }
   },
   {
-   "id": "W-R-r-51aa",
+   "id": "W-R-51aa7c3e-08d2-4f6b-9b17-e4c0a2d85f63",
    "kind": "result-left",
-   "result": "r-51aa",
+   "result": "51aa7c3e-08d2-4f6b-9b17-e4c0a2d85f63",
    "from": {
     "name": "Karel Ukázkový",
     "kind": "person"
@@ -188,7 +188,9 @@
     "born": "1938"
    }
   ],
-  "fileName": "T0042 Josef Vzorný 2026-12-27.zip"
+  "fileName": "T0042 Josef Vzorný 2026-12-27.zip",
+  "whatOut": "Najít křest osoby Josef Vzorný",
+  "fromName": "Vzorní"
  },
  "previewMany": {
   "seq": 7,
@@ -287,7 +289,7 @@
  "texts": {
   "texts": [
    {
-    "key": "b41f22c0",
+    "key": "b41f22c09e7d3a15",
     "id": "S0014",
     "kind": "source.note",
     "on": "Matrika narozených Lhotka 1841–1850",
@@ -295,7 +297,7 @@
     "read": true
    },
    {
-    "key": "0c9e41aa",
+    "key": "0c9e41aa7f526bd8",
     "id": "P0007",
     "kind": "person.note",
     "on": "Josef Vzorný",
@@ -326,7 +328,7 @@
   ],
   "without": [],
   "drop": [
-   "0c9e41aa"
+   "0c9e41aa7f526bd8"
   ],
   "aboutLiving": [
    "T0042"
@@ -337,7 +339,7 @@
   }
  },
  "job": {
-  "id": "ho-7f3c9a10",
+  "id": "ho-7f3c9a105be2d841",
   "kind": "hand",
   "tasks": [
    "T0042"
@@ -350,13 +352,14 @@
    "name": "T0042 Josef Vzorný 2026-12-27.zip",
    "bytes": 13338636,
    "folder": "Plocha",
+   "place": "desktop",
    "here": true
   },
-  "handover": "9d1c02aa",
+  "handover": "9d1c02aa-5e47-4b1c-8f0a-2c6d7e913b54",
   "whatOut": "Najít křest osoby Josef Vzorný"
  },
  "jobOpen": {
-  "id": "ho-20b1c4d8",
+  "id": "ho-20b1c4d85f7a0e93",
   "kind": "open",
   "tasks": [
    "T0042"
@@ -474,7 +477,7 @@
  "plan": {
   "base": "c81f02d9",
   "result": {
-   "id": "r-51aa",
+   "id": "51aa7c3e-08d2-4f6b-9b17-e4c0a2d85f63",
    "n": 1,
    "done": true,
    "from": {
@@ -500,13 +503,13 @@
   },
   "new": [
    {
-    "key": "n-01",
+    "key": "4f0a91c27b3e",
     "kind": "source",
     "title": "Matrika narozených Lhotka 1841–1850, s. 88",
     "scan": "M-1"
    },
    {
-    "key": "n-02",
+    "key": "92d7e5b013ac",
     "kind": "fact",
     "person": {
      "id": "P0007",
@@ -524,7 +527,7 @@
   "changes": [
    {
     "n": 1,
-    "key": "c-01",
+    "key": "c3e18a5f7d02",
     "sort": "change",
     "person": {
      "id": "P0007",
@@ -543,7 +546,7 @@
   "same": [
    {
     "n": 3,
-    "key": "s-01",
+    "key": "5d94b0e6a1c7",
     "tree": {
      "id": "P0030",
      "name": "Marie Ukázková",
@@ -563,7 +566,7 @@
   "conflicts": [
    {
     "n": 4,
-    "key": "x-01",
+    "key": "e7712fd09b48",
     "why": "person",
     "person": {
      "id": "P0007",
@@ -576,14 +579,14 @@
   ],
   "leads": [
    {
-    "key": "l-01",
+    "key": "1a6bc8d4f350",
     "title": "Pohřben možná v Horní Lhotce",
     "why": "noScan"
    }
   ],
   "notes": [
    {
-    "key": "q-01",
+    "key": "08f5d93e6ab1",
     "text": "Jméno matky je v zápisu hůř čitelné.",
     "from": "Karel Ukázkový"
    }
@@ -595,7 +598,7 @@
  "planMore": {
   "new": [
    {
-    "key": "n-03",
+    "key": "b60c4f8821de",
     "kind": "fact",
     "person": {
      "id": "P0007",
@@ -612,14 +615,14 @@
   "file": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
   "base": "c81f02d9",
   "take": [
-   "c-01"
+   "c3e18a5f7d02"
   ],
   "same": {
-   "s-01": "same"
+   "5d94b0e6a1c7": "same"
   }
  },
  "accepted": {
-  "result": "r-51aa",
+  "result": "51aa7c3e-08d2-4f6b-9b17-e4c0a2d85f63",
   "written": {
    "new": 7,
    "changes": 1,
@@ -637,7 +640,7 @@
   "undo": true
  },
  "resultState": {
-  "result": "r-51aa",
+  "result": "51aa7c3e-08d2-4f6b-9b17-e4c0a2d85f63",
   "state": "accepted",
   "decisions": [
    {
@@ -662,7 +665,7 @@
   "can": false,
   "reasonCode": "task.undo.blocked",
   "result": {
-   "id": "r-51aa",
+   "id": "51aa7c3e-08d2-4f6b-9b17-e4c0a2d85f63",
    "seq": 1,
    "from": "Karel Ukázkový",
    "handed": true
@@ -709,7 +712,7 @@
   "agent": "Claude",
   "proposals": [
    {
-    "key": "c-01",
+    "key": "c3e18a5f7d02",
     "choice": "take",
     "reason": "Datum v zápisu je čitelné a souhlasí s křtem.",
     "source": {
@@ -719,13 +722,13 @@
     "valid": true
    },
    {
-    "key": "s-01",
+    "key": "5d94b0e6a1c7",
     "choice": "later",
     "reason": "Rok sedí, rodiče v zápisu chybí.",
     "valid": true
    },
    {
-    "key": "n-02",
+    "key": "92d7e5b013ac",
     "choice": "skip",
     "reason": "Na skenu je jiný den.",
     "scanValue": "11. 3. 1843",
@@ -742,7 +745,7 @@
    "Přijat výsledek 1 k T0042 od: Karel Ukázkový"
   ],
   "accept": {
-   "result": "r-51aa",
+   "result": "51aa7c3e-08d2-4f6b-9b17-e4c0a2d85f63",
    "n": 1,
    "from": {
     "name": "Karel Ukázkový",

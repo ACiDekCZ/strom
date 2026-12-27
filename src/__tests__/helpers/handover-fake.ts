@@ -33,7 +33,10 @@ export interface HandoverFake {
     files: Record<string, unknown>;
     /** What a file put aside is: a result by default (A3), a task for its recipient (A2). */
     fileAs?: 'task' | 'result';
-    answers: Map<string, HandoverReply>;
+    /** Tasks handed over and their handover: a preview of one is refused without `again`. */
+    handed: Record<string, string>;
+    /** The done `ask`s with what was asked; a refusal is not remembered. */
+    answers: Map<string, { body: string; reply: HandoverReply }>;
     jobs: Map<string, { step: number; end: Rec }>;
     samples: Rec;
 }
@@ -45,7 +48,7 @@ const rec = (v: unknown): Rec => (v && typeof v === 'object' && !Array.isArray(v
 export function handoverFake(samples: unknown, over: Partial<HandoverFake> = {}): HandoverFake {
     const s = structuredClone(samples) as Rec;
     return {
-        features: [...s.features as string[]], status: rec(rec(s.status).handover), replies: {}, asked: [], done: [], files: {}, answers: new Map(), jobs: new Map(), samples: s, ...over,
+        features: [...s.features as string[]], status: rec(rec(s.status).handover), replies: {}, asked: [], done: [], files: {}, handed: {}, answers: new Map(), jobs: new Map(), samples: s, ...over,
     };
 }
 
@@ -55,14 +58,14 @@ const no = (status: number, code: string, more: Rec = {}): HandoverReply => ({ s
 function act(f: HandoverFake, action: string, body: Rec): HandoverReply {
     const s = f.samples;
     const job = (end: Rec): HandoverReply => {
-        const id = `ho-${String(f.jobs.size + 1).padStart(8, '0')}`;
+        const id = `ho-${String(f.jobs.size + 1).padStart(16, '0')}`;
         f.jobs.set(id, { step: 0, end: { ...end, id } });
         return ok({ job: id }, 202);
     };
     switch (action) {
         case 'hand':
         case 'again': return job({ ...rec(s.job), tasks: body.tasks });
-        case 'return': return job({ ...rec(s.job), kind: 'return', handover: undefined, whatOut: undefined, result: '5a7e11c2', tasks: (body.tasks as Rec[]).map(t => t.id) });
+        case 'return': return job({ ...rec(s.job), kind: 'return', handover: undefined, whatOut: undefined, result: '5a7e11c2-63b9-4d0e-a5f8-17c4e29b6d30', tasks: (body.tasks as Rec[]).map(t => t.id) });
         case 'open': return job(rec(s.jobOpen));
         case 'reveal': return ok({ shown: true });
         case 'snooze': return ok(s.snooze);
@@ -82,7 +85,7 @@ function fileOf(f: HandoverFake, id: string): Rec {
 
 function jobNow(j: { step: number; end: Rec }): Rec {
     const { file: _file, research: _research, handover: _handover, ...head } = j.end;
-    if (j.step === 0) return { ...head, state: 'running', phase: 'reading', done: 0, total: 5 };
+    if (j.step === 0) return { ...head, state: 'running', phase: 'reading' };
     if (j.step === 1) return { ...head, state: 'running', phase: 'scans', done: 3, total: 5 };
     return j.end;
 }
@@ -104,10 +107,12 @@ export function answerHandover(f: HandoverFake, r: HandoverRequest): HandoverRep
         if (said) return said;
         if (r.method !== 'POST' || !ACTIONS.includes(p[0]!) || typeof body.ask !== 'string') return no(400, 'handover.body');
         const before = f.answers.get(body.ask);
-        if (before) return before;
+        if (before) return before.body === JSON.stringify(body) ? before.reply : no(400, 'handover.body');
         const reply = act(f, p[0]!, body);
-        f.answers.set(body.ask, reply);
-        if (reply.status < 300) f.done.push({ action: p[0]!, body });
+        if (reply.status < 300) {
+            f.answers.set(body.ask, { body: JSON.stringify(body), reply });
+            f.done.push({ action: p[0]!, body });
+        }
         return reply;
     }
     const said = f.replies[route];
@@ -118,7 +123,12 @@ export function answerHandover(f: HandoverFake, r: HandoverRequest): HandoverRep
     switch (at) {
         case 'GET preview': {
             const many = r.query?.has('tasks') || r.query?.has('line');
-            return ok({ ...rec(many ? s.previewMany : s.preview), for: r.query?.get('to'), ...(r.query?.has('seq') ? { seq: Number(r.query.get('seq')) } : {}) });
+            const task = r.query?.get('task') ?? '';
+            const seq = r.query?.has('seq') ? { seq: Number(r.query.get('seq')) } : {};
+            if (f.handed[task] && r.query?.get('again') !== f.handed[task]) {
+                return ok({ ...seq, task: { id: task, what: '' }, for: r.query?.get('to'), can: false, code: 'task.handed', params: { task } });
+            }
+            return ok({ ...rec(many ? s.previewMany : s.preview), for: r.query?.get('to'), ...seq });
         }
         case 'GET texts': return ok(s.texts);
         case 'POST texts-read': return ok({ unread: Math.max(0, 1 - (body.keys as unknown[]).length) });

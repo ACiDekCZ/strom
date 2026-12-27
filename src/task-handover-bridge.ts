@@ -93,6 +93,8 @@ export interface HandoverPreviewAsk {
     with?: readonly string[];
     without?: readonly string[];
     drop?: readonly string[];
+    /** The handover whose file is made once more; without it a task handed over answers `task.handed`. */
+    again?: string;
     /** A rising number: an answer older than the last question is not used. */
     seq?: number;
 }
@@ -106,8 +108,9 @@ function previewQuery(a: HandoverPreviewAsk): string | null {
         if (!a.tasks || !goodTasks(a.tasks)) return null;
         q.set(a.tasks.length === 1 ? 'task' : 'tasks', a.tasks.join(','));
     }
-    if (!allRefs(a.with) || !allRefs(a.without) || !allRefs(a.drop)) return null;
+    if (!allRefs(a.with) || !allRefs(a.without) || !allRefs(a.drop) || (a.again !== undefined && !isRef(a.again))) return null;
     q.set('to', a.to);
+    if (a.again !== undefined) q.set('again', a.again);
     for (const k of ['with', 'without', 'drop'] as const) if (a[k]?.length) q.set(k, a[k]!.join(','));
     if (a.seq !== undefined) q.set('seq', String(a.seq));
     return q.toString();

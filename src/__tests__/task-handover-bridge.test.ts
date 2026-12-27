@@ -22,11 +22,11 @@ let fake: HandoverFake;
 let plain: { method: string; path: string; headers: Record<string, string> }[];
 
 const BODIES: { [A in HandoverAction]: B.HandoverBodies[A] } = {
-    hand: { tasks: ['T0042'], to: { kind: 'person', name: 'Karel Ukázkový' }, with: ['M0031'], without: [], drop: ['0c9e41aa'], aboutLiving: ['T0042'], expect: { bytes: 13338636, texts: 14 } },
-    again: { handover: '9d1c02aa', tasks: ['T0042'], to: { kind: 'computer', name: '' }, expect: { bytes: 1, texts: 0 } },
-    'take-back': { handover: '9d1c02aa' }, 'hand-again': { handover: '9d1c02aa' }, snooze: { handover: '9d1c02aa' }, reveal: { handover: '9d1c02aa' },
+    hand: { tasks: ['T0042'], to: { kind: 'person', name: 'Karel Ukázkový' }, with: ['M0031'], without: [], drop: ['0c9e41aa7f526bd8'], aboutLiving: ['T0042'], expect: { bytes: 13338636, texts: 14 } },
+    again: { handover: '9d1c02aa-5e47-4b1c-8f0a-2c6d7e913b54', tasks: ['T0042'], to: { kind: 'computer', name: '' }, expect: { bytes: 1, texts: 0 } },
+    'take-back': { handover: '9d1c02aa-5e47-4b1c-8f0a-2c6d7e913b54' }, 'hand-again': { handover: '9d1c02aa-5e47-4b1c-8f0a-2c6d7e913b54' }, snooze: { handover: '9d1c02aa-5e47-4b1c-8f0a-2c6d7e913b54' }, reveal: { handover: '9d1c02aa-5e47-4b1c-8f0a-2c6d7e913b54' },
     open: { file: SHA }, return: { tasks: [{ id: 'T0042', done: false, left: ' Chybí matrika oddaných 1861–1870. ' }] },
-    accept: { file: SHA, base: fx.plan.base, take: ['c-01'], same: { 's-01': 'same' } }, undo: { result: 'r-51aa' },
+    accept: { file: SHA, base: fx.plan.base, take: ['c3e18a5f7d02'], same: { '5d94b0e6a1c7': 'same' } }, undo: { result: '51aa7c3e-08d2-4f6b-9b17-e4c0a2d85f63' },
 };
 
 beforeEach(() => {
@@ -56,22 +56,33 @@ const READS: [string, () => Promise<B.HandoverAnswer<unknown>>][] = [
     ['return', () => B.readHandoverReturn(BASE, ['T0042'])],
     ['plan', () => B.readHandoverPlan(BASE, SHA)],
     ['plan more', () => B.readHandoverPlanMore(BASE, SHA, 'c81f02d9', 200)],
-    ['result', () => B.readHandoverResult(BASE, 'r-51aa')],
+    ['result', () => B.readHandoverResult(BASE, '51aa7c3e-08d2-4f6b-9b17-e4c0a2d85f63')],
     ['undo', () => B.readHandoverUndo(BASE, 'T0042')],
     ['review', () => B.readHandoverReview(BASE, SHA)],
 ];
 
 describe('reading', () => {
     it('the preview asks exactly what was chosen; an answer to an older question is not used', async () => {
-        const r = await B.readHandoverPreview(BASE, { tasks: ['T0042'], to: 'person', with: ['M0012', 'I0003'], without: ['M0007'], drop: ['0c9e41aa'], seq: 8 });
+        const r = await B.readHandoverPreview(BASE, { tasks: ['T0042'], to: 'person', with: ['M0012', 'I0003'], without: ['M0007'], drop: ['0c9e41aa7f526bd8'], seq: 8 });
         expect(r.ok && r.value.seq).toBe(8);
-        expect(Object.fromEntries(new URLSearchParams(fake.asked[0]!.query))).toMatchObject({ task: 'T0042', to: 'person', with: 'M0012,I0003', without: 'M0007', drop: '0c9e41aa', seq: '8' });
+        expect(Object.fromEntries(new URLSearchParams(fake.asked[0]!.query))).toMatchObject({ task: 'T0042', to: 'person', with: 'M0012,I0003', without: 'M0007', drop: '0c9e41aa7f526bd8', seq: '8' });
         fake.replies['GET handover/preview'] = { status: 200, body: { ...fx.preview, seq: 7 } };
         expect(await B.readHandoverPreview(BASE, { tasks: ['T0042'], to: 'person', seq: 9 })).toMatchObject({ ok: false, refused: { code: 'unreadable' } });
         delete fake.replies['GET handover/preview'];
         const many = await B.readHandoverPreview(BASE, { tasks: ['T0042', 'T0045'], to: 'computer' });
         expect(many.ok && many.value.tasks.length).toBe(3);
         expect((await B.readHandoverPreview(BASE, { line: 'G0003', to: 'person' })).ok).toBe(true);
+    });
+
+    it('a task handed over: refused without its handover, its preview with it', async () => {
+        const handover = '9d1c02aa-5e47-4b1c-8f0a-2c6d7e913b54';
+        fake.handed = { T0042: handover };
+        expect(await B.readHandoverPreview(BASE, { tasks: ['T0042'], to: 'person', seq: 1 })).toMatchObject({ ok: true, value: { can: false, refusal: { code: 'task.handed' } } });
+        expect(await B.readHandoverPreview(BASE, { tasks: ['T0042'], to: 'person', again: handover, seq: 2 })).toMatchObject({ ok: true, value: { can: true, bytes: fx.preview.bytes } });
+        expect(new URLSearchParams(fake.asked[1]!.query).get('again')).toBe(handover);
+        const asked = fake.asked.length;
+        expect((await B.readHandoverPreview(BASE, { tasks: ['T0042'], to: 'person', again: 'a b' })).ok).toBe(false);
+        expect(fake.asked.length).toBe(asked);
     });
 
     it('a file put aside, what is in it, its plan and more of it', async () => {
@@ -81,13 +92,13 @@ describe('reading', () => {
         expect((await B.putHandoverFile(BASE, new Blob(['x']), SHA, `${'a'.repeat(199)}😀\ud800`)).ok).toBe(true);
         expect(await B.readHandoverFile(BASE, SHA)).toMatchObject({ ok: true, value: { kind: 'result', research: { here: true } } });
         expect(await B.readHandoverPlan(BASE, SHA)).toMatchObject({ ok: true, value: { base: 'c81f02d9' } });
-        expect(await B.readHandoverPlanMore(BASE, SHA, 'c81f02d9', 200)).toMatchObject({ ok: true, value: { new: [{ key: 'n-03' }], next: null } });
+        expect(await B.readHandoverPlanMore(BASE, SHA, 'c81f02d9', 200)).toMatchObject({ ok: true, value: { new: [{ key: 'b60c4f8821de' }], next: null } });
         fake.replies[`GET handover/files/${SHA}/plan/new`] = { status: 200, body: { new: [], next: 200 } };
         expect(await B.readHandoverPlanMore(BASE, SHA, 'c81f02d9', 200)).toMatchObject({ value: { next: null } });
         expect(B.handoverScanUrl(BASE, SHA, 'M-1')).toBe(`${BASE}/handover/files/${SHA}/scan/M-1`);
         expect(B.handoverScanUrl(BASE, SHA, '../x')).toBe('');
         expect(await B.readHandoverReview(BASE, SHA)).toMatchObject({ value: { state: 'done', proposals: [{}, {}, { match: false }] } });
-        expect(await B.startHandoverReview(BASE, SHA, 'c81f02d9', ['c-01'])).toEqual({ ok: true, value: true });
+        expect(await B.startHandoverReview(BASE, SHA, 'c81f02d9', ['c3e18a5f7d02'])).toEqual({ ok: true, value: true });
         expect(await B.stopHandoverReview(BASE, SHA)).toEqual({ ok: true, value: true });
     });
 
@@ -139,8 +150,8 @@ describe('a person\'s actions', () => {
         const { ask: _ask2, ...accept } = fx.accept;
         expect(body('accept')).toEqual(accept);
         expect(body('return')).toEqual({ tasks: [{ id: 'T0042', done: false, left: 'Chybí matrika oddaných 1861–1870.' }] });
-        expect(body('snooze')).toEqual({ handover: '9d1c02aa' });
-        expect(body('again')).toEqual({ handover: '9d1c02aa', tasks: ['T0042'], to: { kind: 'computer' }, expect: { bytes: 1, texts: 0 } });
+        expect(body('snooze')).toEqual({ handover: '9d1c02aa-5e47-4b1c-8f0a-2c6d7e913b54' });
+        expect(body('again')).toEqual({ handover: '9d1c02aa-5e47-4b1c-8f0a-2c6d7e913b54', tasks: ['T0042'], to: { kind: 'computer' }, expect: { bytes: 1, texts: 0 } });
     });
 
     it('without a pairing nothing is sent, never plainly instead', async () => {
@@ -171,7 +182,7 @@ describe('a person\'s actions', () => {
         expect(await B.postHandover(HERE, 'accept', ASK, BODIES.accept)).toMatchObject({ ok: false, refused: { code: 'network' } });
         expect(fake.asked).toHaveLength(1);
         tunnel.answer = answer;
-        expect(await B.postHandover(HERE, 'accept', ASK, BODIES.accept)).toMatchObject({ ok: true, value: { result: 'r-51aa', written: { new: 7 }, undo: true } });
+        expect(await B.postHandover(HERE, 'accept', ASK, BODIES.accept)).toMatchObject({ ok: true, value: { result: '51aa7c3e-08d2-4f6b-9b17-e4c0a2d85f63', written: { new: 7 }, undo: true } });
         expect(fake.done).toHaveLength(1);
     });
 
@@ -210,7 +221,7 @@ describe('a work and who decides', () => {
         expect(await B.cancelHandoverJob(BASE, job)).toMatchObject({ ok: false, refused: { code: 'handover.too-late' } });
         const second = await B.postHandover(HERE, 'hand', B.newHandoverAsk(), BODIES.hand);
         expect(await B.cancelHandoverJob(BASE, second.ok ? second.value.job : '')).toMatchObject({ ok: true, value: { state: 'cancelled' } });
-        expect(await B.markHandoverTextsRead(BASE, 'T0042', ['0c9e41aa'])).toEqual({ ok: true, value: 0 });
+        expect(await B.markHandoverTextsRead(BASE, 'T0042', ['0c9e41aa7f526bd8'])).toEqual({ ok: true, value: 0 });
     });
 
     it('back to the person at once, to the agent only by the link', async () => {
