@@ -16,7 +16,7 @@ import {
 import { noteHandedTakenBackHere } from '../task-handed.js';
 import type { HandedMore, HandoverJob, HandoverPreview, HandoverRefused, HandoverScan, HandoverText, HandoverTo, LiveHandover } from '../task-handover.js';
 import {
-    dropAllScans, handedDaysOf, handedOf, handoverAbout, handoverLetter, handoverMaking, handoverOffered, handoverRefusedText, handoverSize, handoverState, handoverUnsure,
+    dropAllScans, handedDaysOf, handedOf, handoverAbout, handoverLetter, handoverMaking, handoverOffered, handoverRefusedText, handoverReminder, handoverSize, handoverState, handoverUnsure,
     leftOutText, markedParts, namesWith, noPicks, pickScan, picksFor, readNames, scanPicked, scansSplit, textKindWord, type HandoverPicks,
 } from '../task-handover-view.js';
 import type { TreeId } from '../types.js';
@@ -878,7 +878,7 @@ export const handoverGiveMethods = uiModule({
         letter.readOnly = true;
         letter.id = 'handover-letter';
         letter.setAttribute('aria-labelledby', h3.id);
-        const text = handoverLetter({ kind: g.kind, to: nameOf(g), what: g.what, research: g.where.name, handover: researchSession()?.handover }, lang());
+        const text = handoverLetter({ kind: g.kind, to: nameOf(g), task: g.task, whatOut: g.job?.whatOut, research: g.where.name, handover: researchSession()?.handover }, lang());
         letter.value = text;
         letter.rows = g.kind === 'computer' ? 3 : 9;
         const close = button('secondary', t.close, 'handover-close', () => this.closeHandover());
@@ -1028,10 +1028,11 @@ export const handoverGiveMethods = uiModule({
 
     /** The recipient's text of a task handed over (its detail). */
     handoverLetterOf(s: LiveSession, w: LiveWaiting, m: HandedMore): string {
-        return handoverLetter({ kind: m.kind, to: m.to, what: w.what, research: s.name, handover: s.handover }, lang());
+        return handoverLetter({ kind: m.kind, to: m.to, task: researchTaskRef(w.id) ?? w.id, whatOut: m.whatOut, research: s.name, handover: s.handover }, lang());
     },
 
-    handoverReminderOf(what: string): string { return L().reminderText(what.replace(/[.\s]+$/u, '')); },
+    /** The reminder for the recipient of a task handed over. */
+    handoverReminderOf(w: LiveWaiting, m: HandedMore): string { return handoverReminder(m, researchTaskRef(w.id) ?? w.id, w.what, lang()); },
 
     async handoverCopy(text: string): Promise<void> {
         let ok = false;
@@ -1198,7 +1199,7 @@ export const handoverGiveMethods = uiModule({
             row.appendChild(b);
         };
         if (m.remind) {
-            act('live-waiting-answer', t.copyReminder, 'remind', () => void this.handoverCopy(this.handoverReminderOf(w.what)));
+            act('live-waiting-answer', t.copyReminder, 'remind', () => void this.handoverCopy(this.handoverReminderOf(w, m)));
             act('live-waiting-answer', t.snooze, 'snooze', () => void this.handoverSnooze(task));
         }
         const phone = device || phoneViewport();

@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-    dropAllScans, handedDaysOf, handedOf, handoverAbout, handoverLetter, handoverMaking, handoverOffered, handoverRefusedText, handoverSize, handoverState,
+    dropAllScans, handedDaysOf, handedOf, handoverAbout, handoverLetter, handoverMaking, handoverOffered, handoverRefusedText, handoverReminder, handoverSize, handoverState,
     leftOutText, markedParts, namesWith, noPicks, picksFor, pickScan, readNames, scanPicked, scansSplit, type HandoverSource,
 } from '../task-handover-view.js';
 import { HANDOVER_CODES, handoverRefused, sanitizeHandoverPreview, sanitizeLiveHandover, type HandoverScan } from '../task-handover.js';
@@ -103,9 +103,22 @@ describe('handed over', () => {
     });
     it('the letter says the version and the address, never a living person\'s name of its own', () => {
         for (const l of LANGS) {
-            const t = handoverLetter({ kind: 'person', to: 'Karel Ukázkový', what: 'Find the marriage.', research: 'Vzorní', handover: live() }, l);
+            const t = handoverLetter({ kind: 'person', to: 'Karel Ukázkový', task: 'T0045', whatOut: 'Find the marriage.', research: 'Vzorní', handover: live() }, l);
             expect(t).toContain(live().strom!); expect(t).toContain(live().installUrl!); expect(t).toContain('Find the marriage'); expect(t).not.toContain('..');
             expect(t).not.toMatch(/undefined|null/);
+        }
+    });
+    it('to another person only the name as it left in the file goes, without it the number; an own computer keeps the queue\'s', () => {
+        const own = 'Find the baptism of Alena Vzorná, born 1938.';
+        for (const l of LANGS) {
+            for (const whatOut of [undefined, 'Find the baptism of a living person.']) {
+                for (const t of [handoverLetter({ kind: 'person', to: 'Karel', task: 'T0045', whatOut, research: 'Vzorní', handover: live() }, l),
+                    handoverReminder({ kind: 'person', whatOut }, 'T0045', own, l)]) {
+                    expect(t).toContain(whatOut?.slice(0, -1) ?? 'T0045');
+                    expect(t).not.toMatch(/Alena|Vzorná|1938|\.\.|undefined/);
+                }
+            }
+            expect(handoverReminder({ kind: 'computer' }, 'T0045', own, l)).toContain('Alena Vzorná');
         }
     });
     it('names typed last, the newest first, one once', () => {

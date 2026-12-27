@@ -17,7 +17,7 @@ const QUEUE = [
 ];
 const ONE = ['task.handover', 'task.handover.device'];
 
-interface Setup { can?: boolean; handed?: boolean; paired?: boolean; preview?: (p: Rec) => void; remind?: boolean }
+interface Setup { can?: boolean; handed?: boolean; paired?: boolean; preview?: (p: Rec) => void; remind?: boolean; what?: string; whatOut?: string }
 
 async function setup(page: Page, o: Setup = {}): Promise<FakeBridge> {
     await page.clock.install({ time: new Date('2026-12-27T10:00:00') });
@@ -30,10 +30,16 @@ async function setup(page: Page, o: Setup = {}): Promise<FakeBridge> {
     h.status = { ...h.status, jobs: [] };
     const waiting = structuredClone((s.status as Rec).waiting) as Rec[];
     if (o.remind === false) Object.assign(waiting[0].handed as Rec, { since: '2026-12-24', remind: false });
+    if (o.what) {
+        waiting[0].what = o.what;
+        for (const at of [waiting[0].handed as Rec, h.samples.job as Rec]) {
+            if (o.whatOut) at.whatOut = o.whatOut; else delete at.whatOut;
+        }
+    }
     const b = await fakeBridge(page, {
         features: ['status.parts', 'decide.here', 'queue.state', 'waiting.groups', 'waiting.kind', ...(o.can === false ? [] : ONE)],
         links: ['send', 'open', 'live', 'app', 'setup', 'book', 'task'],
-        statusExtra: { queue: QUEUE, queueMore: 0 }, waiting: (o.handed ? waiting : []) as never, handover: h,
+        statusExtra: { queue: QUEUE.map((q, i) => (i === 0 && o.what ? { ...q, text: o.what } : q)), queueMore: 0 }, waiting: (o.handed ? waiting : []) as never, handover: h,
     });
     await page.addInitScript(() => localStorage.setItem('strom-live-section-prefs', JSON.stringify({ v: 2, s: { waiting: 'expanded', queue: 'expanded' } })));
     await openResearch(page);
@@ -146,6 +152,47 @@ test.describe('Handing a task over', () => {
         await expect(page.locator('#handover-letter')).toBeVisible({ timeout: 15_000 });
         expect(asked(b, 'POST device/handover/hand')[0]).toMatchObject({ aboutLiving: ['T0045'] });
     });
+
+    for (const whatOut of ['Find the baptism of a living person', undefined]) {
+        test(`about somebody who may be living: their name is in no text that leaves, also after a reload (${whatOut ? 'the name as it left' : 'only the number'})`, async ({ page, context }) => {
+            await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+            const own = 'Find the baptism of Alena Vzorná, 1938';
+            const b = await setup(page, { handed: true, what: own, whatOut, preview: p => { p.about = [{ id: 'P0021', name: 'Alena Vzorná', born: '1938' }]; } });
+            const clean = async (): Promise<void> => {
+                const text = await page.evaluate(() => navigator.clipboard.readText());
+                expect(text).toContain(whatOut ?? 'T004');
+                expect(text).not.toMatch(/Alena|Vzorná|1938/);
+                await page.evaluate(() => navigator.clipboard.writeText(''));
+            };
+            await start(page);
+            await page.locator('#handover-name').fill('Karel Ukázkový');
+            await page.locator('#handover-next').click();
+            await page.locator('#handover-living').check();
+            await page.locator('#handover-create').click();
+            await page.locator('#handover-copy').click({ timeout: 15_000 });
+            expect(await page.locator('#handover-letter').inputValue()).not.toMatch(/Alena|Vzorná|1938/);
+            await clean();
+            expect(b.handover!.asked.filter(a => a.route === 'POST device/handover/hand')).toHaveLength(1);
+            await page.keyboard.press('Escape');
+            for (const again of [false, true]) {
+                if (again) {
+                    await page.reload();
+                    await expect(page.locator('.person-card').first()).toBeVisible();
+                    await expect.poll(async () => {
+                        await poll(page);
+                        await page.evaluate(() => window.Strom.UI.openResearchOverview());
+                        return page.locator('#research-overview .research-overview__waiting-item').count();
+                    }, { timeout: 15_000 }).toBeGreaterThan(0);
+                }
+                await page.locator('#research-overview .research-overview__waiting-item', { hasText: 'Alena Vzorná' }).first().locator('button').first().click();
+                for (const what of ['remind', 'letter']) {
+                    await page.locator(`[data-handover="${what}"]`).click();
+                    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).not.toBe('');
+                    await clean();
+                }
+            }
+        });
+    }
 
     test('cancelled while the file is made: nothing made; closed instead: the end is said below', async ({ page }) => {
         const b = await setup(page);

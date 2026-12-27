@@ -42,7 +42,8 @@
      "since": "2026-11-20",
      "results": 0,
      "remind": true,
-     "handover": "9d1c02aa"
+     "handover": "9d1c02aa",
+     "whatOut": "Najít křest osoby Josef Vzorný"
     }
    }
   ],
@@ -350,7 +351,8 @@
    "folder": "Plocha",
    "here": true
   },
-  "handover": "9d1c02aa"
+  "handover": "9d1c02aa",
+  "whatOut": "Najít křest osoby Josef Vzorný"
  },
  "jobOpen": {
   "id": "ho-20b1c4d8",

@@ -162,11 +162,24 @@ export function handedDaysOf(m: HandedMore, now: number): number {
     return Number.isFinite(days) ? Math.max(0, days) : 0;
 }
 
+/**
+ * The task's name in a text that leaves: as it left in the file. The queue's own name may carry somebody living, so to
+ * another person it never goes; a research that does not say `whatOut`: the task's number alone. An own computer has it all.
+ */
+function whatGoesOut(o: { kind: HandoverTo; task: string; whatOut?: string; own?: string }): string {
+    return ((o.kind === 'computer' ? o.own : o.whatOut) || o.whatOut || o.task).replace(/[.\s]+$/u, '');
+}
+
+/** The text reminding the recipient of a task. */
+export function handoverReminder(m: Pick<HandedMore, 'kind' | 'whatOut'>, task: string, own: string, lang: Language): string {
+    return getStringsForLang(lang).live.handover.reminderText(whatGoesOut({ kind: m.kind, task, whatOut: m.whatOut, own }));
+}
+
 /** The text for the recipient: another person's letter, or how the file opens on one's own computer. */
-export function handoverLetter(o: { kind: HandoverTo; to: string; what: string; research: string; handover?: Pick<LiveHandover, 'strom' | 'installUrl'> }, lang: Language): string {
+export function handoverLetter(o: { kind: HandoverTo; to: string; task: string; whatOut?: string; research: string; handover?: Pick<LiveHandover, 'strom' | 'installUrl'> }, lang: Language): string {
     const L = getStringsForLang(lang).live.handover;
     return o.kind === 'computer' ? L.letterComputer(o.to)
-        : L.letter(o.research, o.what.replace(/[.\s]+$/u, ''), o.handover?.strom ?? '', o.handover?.installUrl ?? '');
+        : L.letter(o.research, whatGoesOut(o), o.handover?.strom ?? '', o.handover?.installUrl ?? '');
 }
 
 /** The names typed last are offered again (at most 8, the newest first, one name once). */

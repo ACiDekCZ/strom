@@ -247,6 +247,8 @@ export interface HandoverJob {
     /** The research made of a task (kind `open`). */
     research?: { id: string; name: string; already: boolean };
     handover?: string;
+    /** The task's name exactly as it left in the file (nobody living in it); absent: the research does not say. */
+    whatOut?: string;
     /** Why it failed. */
     refusal?: HandoverRefused;
 }
@@ -272,6 +274,7 @@ export function sanitizeHandoverJob(value: unknown): HandoverJob | null {
     const research = rec(r.research);
     const researchId = token(research?.id);
     const handover = token(r.handover);
+    const whatOut = line(r.whatOut, 600);
     return {
         id, kind: oneOf(r.kind, ['hand', 'return', 'open', 'accept'] as const) ?? 'other', tasks: taskRefs(r.tasks), state,
         ...(phase ? { phase } : {}),
@@ -280,6 +283,7 @@ export function sanitizeHandoverJob(value: unknown): HandoverJob | null {
         ...(file ? { file } : {}),
         ...(researchId ? { research: { id: researchId, name: line(research!.name, NAME_MAX), already: research!.already === true } } : {}),
         ...(handover ? { handover } : {}),
+        ...(whatOut ? { whatOut } : {}),
         ...(state === 'failed' ? { refusal: handoverRefused(0, r) } : {}),
     };
 }
@@ -312,6 +316,8 @@ export interface HandedMore {
     remind: boolean;
     /** The tasks of one file share it. */
     handover?: string;
+    /** The task's name exactly as it left in the file (HandoverJob.whatOut). */
+    whatOut?: string;
     group?: { tasks: number; returned: number; lastResultAt?: string };
 }
 
@@ -322,9 +328,11 @@ export function sanitizeHandedMore(value: unknown): HandedMore | null {
     const g = rec(r.group);
     const tasks = count(g?.tasks);
     const last = moment(g?.lastResultAt);
+    const whatOut = line(r.whatOut, 600);
     return {
         to: line(r.to, NAME_MAX), kind: oneOf(r.kind, TO) ?? 'person', since: day(r.since), results: count(r.results) ?? 0, remind: r.remind === true,
         ...(handover ? { handover } : {}),
+        ...(whatOut ? { whatOut } : {}),
         ...(tasks ? { group: { tasks, returned: Math.min(count(g!.returned) ?? 0, tasks), ...(last ? { lastResultAt: last } : {}) } } : {}),
     };
 }
