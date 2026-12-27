@@ -684,7 +684,7 @@
         .toolbar h1, .modal h1, .modal h2, .modal-header h2, .modal-title, .about-stats-total { font-family: var(--font-serif); }
 
         /* Tabular figures for all number/date/year displays (cards handled later). */
-        .stat-value, .merge-stat-value, .about-stats, .about-stats-total, .focus-count, .tl-tick, .tl-yr {
+        .stat-value, .about-stats, .about-stats-total, .focus-count, .tl-tick, .tl-yr {
             font-variant-numeric: tabular-nums;
         }
 
@@ -21817,7 +21817,7 @@
             text-overflow: ellipsis;
             white-space: nowrap;
         }
-        /* One window, no scroll of its own: the step's body scrolls under the steps and the counts. */
+        /* One window, no scroll of its own: the step's body scrolls under the way and the task. */
         .merge-modal .modal-content {
             display: flex;
             flex-direction: column;
@@ -21939,68 +21939,28 @@
             .merge-s1-sumline:hover { background: var(--surface-2); }
         }
 
-        /* The steps: .sel-tab (src/ui/sel-css.ts), the current one carries the line; a finished one is a button
-           with its ✓, a skipped or a later one plain text. Each has its second line (.merge-step-sub). */
-        .merge-progress {
-            flex-shrink: 0;
-            border-bottom: 1px solid var(--divider);
-        }
-        .merge-step-list {
+        /* The way (spec 204 §1): "Step 2 of 3 · Same people" and a bar per step; pressed, the steps open as a list under it. */
+        .merge-topbar { position: relative; flex-shrink: 0; min-width: 0; }
+        .merge-progress > button.merge-progress-short {
             display: flex;
-        }
-        .merge-step {
-            flex: 1 1 0;
-            min-width: 0;
-            display: flex;
-            flex-direction: column;
-            align-items: flex-start;
-            gap: 1px;
-            padding: 9px 10px 8px;
+            flex-direction: row;
+            align-items: center;
+            gap: 12px;
+            width: 100%;
+            min-height: 32px;
+            padding: 4px 0;
             border: 0;
             background: transparent;
             font: inherit;
+            font-size: 13px;
             text-align: left;
-            cursor: default;
+            color: var(--text-light);
+            cursor: pointer;
         }
-        .merge-step-name {
-            display: inline-flex;
-            align-items: center;
-            gap: 4px;
-            font-size: 12.5px;
-            white-space: nowrap;
-        }
-        .merge-step-sub {
-            font-size: 11px;
-            color: var(--text-faint);
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            max-width: 100%;
-        }
-        .merge-step-name { max-width: 100%; }
-        .merge-step-name > .sel-l { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-        .merge-step-sub.is-warn { color: var(--warning-text); }
-        /* Under 1100 px only the current step keeps its second line (§13, 14j); the whole text stays in the step's title. */
-        @media (max-width: 1099px) {
-            .merge-step:not(.active) > .merge-step-sub { display: none; }
-        }
-        .merge-step.is-done, button.merge-step.is-skipped { cursor: pointer; }
-        .merge-step.is-done .merge-step-ok { display: inline-flex; color: var(--primary); }
-        .merge-step.is-skipped .merge-step-name,
-        .merge-step.is-future .merge-step-name { color: var(--text-faint); }
-        @media (hover: hover) {
-            .merge-progress .merge-step.sel-tab:not(.is-done):not(.active):hover { box-shadow: none; }
-            .merge-progress .merge-step.is-done:hover .merge-step-name,
-            .merge-progress button.merge-step.is-skipped:hover .merge-step-name { color: var(--text); }
-        }
-        /* The phone's short form ("Step 2 of 6 · Who is who" and six bars): shown only up to 640 px. */
-        .merge-progress-short {
-            display: none;
-        }
-        .merge-bars {
-            display: flex;
-            gap: 4px;
-        }
+        .merge-progress-short-text { min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+        .merge-progress-chev { flex: none; }
+        .merge-progress.is-open .merge-progress-chev { transform: rotate(180deg); }
+        .merge-bars { display: flex; flex: 0 0 220px; gap: 4px; }
         .merge-bar {
             flex: 1 1 0;
             height: 3px;
@@ -22009,148 +21969,97 @@
         }
         .merge-bar.is-done { background: var(--line-color); }
         .merge-bar.is-current { background: var(--text); }
-
-        /* The counts: four chips from the plan and their sum; numbers keep their width. */
-        .merge-stats {
-            display: flex;
-            align-items: stretch;
-            gap: 8px;
-            flex-shrink: 0;
-        }
-        .merge-stats.is-pre {
-            flex-wrap: wrap;
-            align-items: baseline;
-            gap: 4px 12px;
-            font-size: 13px;
-            color: var(--text-light);
-        }
-        .merge-stats-note {
-            font-size: 12px;
-            color: var(--text-light);
-        }
-        .merge-stat {
-            flex: 1 1 0;
-            min-width: 0;
-            display: flex;
-            flex-direction: column;
-            gap: 2px;
+        .merge-step-list { display: none; }
+        .merge-progress.is-open .merge-step-list {
+            display: block;
+            position: absolute;
+            z-index: 6;
+            top: 100%;
+            left: 0;
+            width: max-content;
+            min-width: 220px;
+            max-width: min(320px, 100%);
+            margin: 0;
+            padding: 6px;
+            list-style: none;
             background: var(--surface);
             border: 1px solid var(--border);
-            border-radius: var(--r-md);
-            padding: 6px 10px;
+            border-radius: var(--r-lg);
+            box-shadow: var(--shadow-lg);
         }
-        .merge-stat-label {
+        .merge-step {
             display: flex;
             align-items: center;
-            gap: 4px;
-            font-size: 11px;
-            color: var(--text-light);
-            white-space: nowrap;
+            gap: 8px;
+            width: 100%;
+            min-height: 34px;
+            padding: 6px 10px;
+            border: 0;
+            border-radius: var(--r-md);
+            background: transparent;
+            font: inherit;
+            font-size: 13px;
+            text-align: left;
+            color: var(--text);
         }
-        .merge-stat-glyph { display: inline-flex; align-items: center; }
-        .merge-stat.highlight .merge-stat-glyph,
-        .merge-stat.new .merge-stat-glyph { color: var(--primary); }
-        .merge-stat.warning .merge-stat-glyph { color: var(--warning-text); }
-        .merge-stat.skipped .merge-stat-glyph,
-        .merge-stat.is-zero .merge-stat-glyph { color: var(--text-faint); }
-        .merge-stat-value {
-            font-size: 18px;
-            font-weight: 600;
-            font-variant-numeric: tabular-nums;
-        }
-        .merge-stat.warning .merge-stat-value { color: var(--warning-text); }
-        .merge-stat-sum {
-            flex: 1.4 1 0;
-            min-width: 0;
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-            gap: 2px;
-            font-size: 12px;
-            color: var(--text-light);
-        }
-        .merge-stat-total { color: var(--text); font-variant-numeric: tabular-nums; }
-        /* The phone's one line of counts (shown only up to 640 px). */
-        .merge-stats--line {
-            display: none;
-        }
-        /* "To decide N" goes to the first pair still to decide (K10.5): the chip, the phone's line and step 2's
-           second line are buttons that look as before; underlined under a mouse, the focus ring shown. */
-        button.merge-pending-go {
-            font-family: inherit; font-weight: inherit; line-height: inherit; letter-spacing: inherit;
-            color: inherit; margin: 0; text-align: left; cursor: pointer;
-        }
-        button.merge-pending-go:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-        button.merge-stats-go { position: relative; font-size: inherit; font-variant-numeric: inherit; padding: 0; border: 0; background: none; }
-        button.merge-step-sub.merge-pending-go { padding: 0; border: 0; background: none; }
-        @media (pointer: coarse) {
-            /* The line's words are small to tap: the button reaches above and below them. */
-            button.merge-stats-go::after { content: ''; position: absolute; inset: -12px -4px; }
-        }
+        button.merge-step { cursor: pointer; }
+        .merge-step-ok { flex: none; display: inline-flex; width: 12px; color: var(--primary); }
+        .merge-step-nm { min-width: 0; overflow-wrap: anywhere; }
+        .merge-step[aria-current="step"] { font-weight: 600; }
+        .merge-step.is-future { color: var(--text-faint); }
         @media (hover: hover) {
-            button.merge-pending-go:hover .merge-stat-label,
-            button.merge-pending-go:hover .merge-stat-value,
-            button.merge-stats-go:hover,
-            button.merge-step-sub.merge-pending-go:hover { text-decoration: underline; }
+            button.merge-step:hover { background: var(--hover-bg); }
+            .merge-progress-short:hover { color: var(--text); }
         }
-        /* The steps and the counts: one bar on a wider window (below); on a phone they stand as before. */
-        .merge-topbar { display: contents; }
-        .merge-foot-note { display: none; }
-        /*
-         * A wider window, not a phone either way up (dotaz 10, 4f/4j): the header one thin row, the steps and
-         * the counts one bar of one line (the current step with its state after its name, the counts as words
-         * "Joined 33 · New 142 · … = 187"), "Nothing has been written yet." left in the footer. Step 2's heading
-         * is the bar's: kept for a reader and the focus, not shown.
-         */
+        @media (pointer: coarse) {
+            .merge-progress > button.merge-progress-short, .merge-step { min-height: 44px; }
+        }
+        /* What the step asks and where it is with it (spec 204 §2). */
+        .merge-task { flex-shrink: 0; min-width: 0; }
+        .merge-task .merge-step-title { margin: 0 0 4px; font-size: 17px; overflow-wrap: anywhere; }
+        .merge-task .merge-task-state { margin: 0; overflow-wrap: anywhere; }
+        .merge-task .merge-task-state:empty { display: none; }
+        /* The question that waits and its answers, over the footer and never scrolled away (spec 204 §3). */
+        .merge-answer {
+            flex-shrink: 0;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px;
+            /* From edge to edge of the window, right over the footer. */
+            margin: 0 -24px -16px;
+            padding: 12px 24px;
+            background: var(--surface-2);
+            border-top: 1px solid var(--divider);
+        }
+        .merge-answer[hidden] { display: none; }
+        .merge-answer-q { font-size: 15px; font-weight: 600; margin-right: 6px; }
+        .merge-answer .merge-dec {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            align-items: center;
+            column-gap: 12px;
+            min-width: 180px;
+            min-height: 52px;
+            padding: 6px 14px;
+            border-radius: var(--r-lg);
+            text-align: left;
+        }
+        .merge-dec-t { font-size: 15px; font-weight: 600; }
+        .merge-dec-sub { grid-column: 1; font-size: 12px; font-weight: 400; color: var(--text-light); }
+        .merge-answer .kbd { grid-column: 2; grid-row: 1 / span 2; }
+        /* The other two ways of a pair that waits. */
+        .merge-other-ways { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; }
+        .merge-other-ways .link-button { padding: 0; font-size: 13px; }
+        .merge-s5-side-steps { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+        .merge-foot-note { font-size: 12px; color: var(--text-light); }
+        #merge-next .busy-spin { margin-right: 4px; }
+        /* A wider window, not a phone either way up (dotaz 10, 4f): the header one thin row. */
         @media (min-width: 1025px), (min-width: 641px) and (min-height: 501px) {
             #merge-modal .modal-header { padding: 10px 16px 8px 20px; }
             #merge-modal .merge-head { flex-direction: row; align-items: baseline; gap: 12px; }
             #merge-modal .merge-head h2 { flex: none; font-size: 17px; }
             #merge-modal .merge-src { flex: 0 1 auto; min-width: 0; }
-            .merge-topbar {
-                display: flex;
-                align-items: center;
-                gap: 12px;
-                min-width: 0;
-                flex-shrink: 0;
-                padding: 0 16px 0 10px;
-                border-bottom: 1px solid var(--border);
-            }
-            .merge-topbar .merge-progress { flex: 0 1 auto; min-width: 0; border-bottom: 0; }
-            .merge-topbar .merge-step-list { min-width: 0; }
-            .merge-topbar .merge-step { flex: 0 1 auto; flex-direction: row; align-items: center; gap: 5px; height: 38px; padding: 0 8px; }
-            .merge-topbar .merge-step.active { flex-shrink: 0; }
-            .merge-topbar .merge-step-sub { display: none; }
-            .merge-topbar .merge-step.active > .merge-step-sub:not(.is-empty) {
-                display: inline; max-width: none; overflow: visible; font-size: 11.5px; font-weight: 500; color: var(--text-light);
-            }
-            .merge-topbar .merge-step.active > .merge-step-sub:not(.is-empty)::before { content: "· "; }
-            .merge-topbar .merge-step.active > .merge-step-sub.is-warn { color: var(--warning-text); }
-            .merge-topbar .merge-stats {
-                margin-left: auto; flex: none; flex-wrap: nowrap; align-items: baseline; gap: 4px 12px;
-                font-size: 12.5px; color: var(--text-light); white-space: nowrap;
-            }
-            .merge-topbar .merge-stat {
-                flex: none; flex-direction: row; align-items: baseline; gap: 4px;
-                padding: 0; border: 0; border-radius: 0; background: none;
-            }
-            .merge-topbar .merge-stat-glyph { display: none; }
-            .merge-topbar .merge-stat-label, .merge-topbar .merge-stat.skipped .merge-stat-label { font-size: 12.5px; color: var(--text-light); }
-            .merge-topbar .merge-stat-value, .merge-topbar .merge-stat.skipped .merge-stat-value { font-size: 12.5px; font-weight: 600; color: var(--text); }
-            .merge-topbar .merge-stat.warning .merge-stat-label, .merge-topbar .merge-stat.warning .merge-stat-value { color: var(--warning-text); }
-            .merge-topbar .merge-stat-sum { flex: none; display: block; font-size: 12.5px; color: var(--text-light); }
-            .merge-topbar .merge-stat-total b { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
-            .merge-topbar .merge-stats-pre, .merge-topbar .merge-stats-note { display: none; }
-            .merge-foot-note { display: inline; font-size: 12px; color: var(--text-light); white-space: nowrap; }
-            #merge-step-body .merge-step-title[data-step-title="2"] {
-                position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
-                overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
-            }
-        }
-        /* Below 1100 px the other steps say only their number (4j); the whole name stays in their title. */
-        @media (min-width: 1025px) and (max-width: 1099px), (min-width: 641px) and (max-width: 1099px) and (min-height: 501px) {
-            .merge-topbar .merge-step:not(.active) .merge-step-nm { display: none; }
-            .merge-topbar .merge-step:not(.active) .sel-l::after { content: none; }
         }
 
         /* Step 2 – Who is who (spec 134 §4): the list left (its own scroll), the pair right. */
@@ -22491,7 +22400,7 @@
             background: var(--surface); color: var(--text); font: inherit; font-size: 12.5px;
         }
         .modal .merge-s3 .merge-s3-fpanel input[type="number"] { width: 84px; font-variant-numeric: tabular-nums; }
-        .merge-s3-tabs { flex: none; display: flex; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
+        .merge-s3-tabs { flex: none; display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
         .merge-s3-tabs .merge-tab { flex: 0 0 auto; padding: 8px 12px; border: 0; background: transparent; font-size: 13px; cursor: pointer; }
         .merge-s3-tabs .cnt { color: var(--text-light); font-variant-numeric: tabular-nums; }
         .merge-s3-undecided { color: var(--warning-text); font-size: 12px; }
@@ -23133,8 +23042,6 @@
             .merge-hist-row:hover { background: var(--hover-bg); }
             .merge-undo-grp > summary:hover { background: var(--hover-bg); }
         }
-        .merge-stat.skipped .merge-stat-label { color: var(--text-faint); }
-        .merge-stat.skipped .merge-stat-value { color: var(--text-faint); }
         .merge-empty {
             padding: 40px;
             text-align: center;
@@ -36070,8 +35977,8 @@
                 max-height: 50vh;
             }
 
-            /* The import guide on a phone (spec 134 §14): full screen, the short step list (a tap opens
-               the whole list), the counts in one line, the footer stacked with the primary on top. */
+            /* The import guide on a phone (spec 134 §14): full screen, the way in two lines (its name,
+               its bars), the footer stacked with the primary on top. */
             .modal.modal--lg.merge-modal {
                 width: 100vw;
                 max-width: 100vw;
@@ -36080,37 +35987,11 @@
                 border-radius: 0;
             }
             .merge-modal .modal-content { padding: 10px 16px; gap: 10px; }
-            .merge-progress { border-bottom: 0; }
-            .merge-progress-short {
-                display: flex;
-                flex-direction: column;
-                gap: 6px;
-                width: 100%;
-                padding: 4px 0;
-                border: 0;
-                background: transparent;
-                font: inherit;
-                font-size: 13px;
-                text-align: left;
-                color: var(--text);
-                cursor: pointer;
-            }
-            .merge-step-list { display: none; }
-            .merge-progress.is-open .merge-step-list {
-                display: flex;
-                flex-direction: column;
-                margin-top: 6px;
-                border-top: 1px solid var(--divider);
-            }
-            .merge-progress.is-open .merge-step { padding: 8px 0; }
-            .merge-stat, .merge-stat-sum { display: none; }
-            .merge-stats--line {
-                display: flex;
-                flex-direction: column;
-                gap: 2px;
-                font-size: 13px;
-                font-variant-numeric: tabular-nums;
-            }
+            .merge-progress > button.merge-progress-short { flex-wrap: wrap; gap: 6px 8px; }
+            .merge-progress-short-text { flex: 1 1 0; }
+            .merge-bars { order: 3; flex: 1 0 100%; }
+            .merge-answer { flex-direction: column; align-items: stretch; gap: 8px; margin: 0 -16px -10px; padding: 10px 16px; }
+            .merge-answer .merge-dec { width: 100%; }
             .merge-modal .buttons.merge-actions {
                 flex-direction: column-reverse;
                 align-items: stretch;
@@ -36120,7 +36001,13 @@
             .merge-actions #merge-save-later,
             .merge-actions #merge-cancel { margin-right: 0; }
             .merge-actions button { width: 100%; }
+            #merge-modal .merge-actions .link-button { text-align: center; }
+            .merge-actions .merge-foot-note { order: 9; text-align: center; }
             .merge-next-why { text-align: center; }
+            /* The answers are the main action: Back and Save for later share one row under them. */
+            #merge-modal.is-asking .buttons.merge-actions { flex-flow: row wrap; }
+            #merge-modal.is-asking .merge-actions .merge-foot-note { flex: 1 0 100%; order: -3; }
+            #merge-modal.is-asking .merge-actions button { flex: 1 1 0; width: auto; min-height: 44px; order: 0; }
             .merge-close-buttons {
                 flex-direction: column;
                 gap: 6px;
@@ -36131,8 +36018,7 @@
             }
         }
 
-        /* A phone held sideways (§14f): only the current step in the step list, of the counts only "To decide",
-           the footer in one row. */
+        /* A phone held sideways (§14f): the task in less room, the footer in one row. */
         @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
             .modal.modal--lg.merge-modal {
                 width: 100vw;
@@ -36143,12 +36029,9 @@
             }
             .merge-modal .modal-header { padding: 6px 16px; }
             .merge-modal .modal-content { padding: 6px 16px; gap: 6px; }
-            .merge-step:not(.active) { display: none; }
-            .merge-step { flex: 0 0 auto; flex-direction: row; align-items: baseline; gap: 8px; padding: 4px 0; }
-            .merge-stat:not([data-count="pending"]), .merge-stat-sum { display: none; }
-            .merge-stats.is-pre .merge-stat { display: none; }
-            .merge-stat { flex: 0 0 auto; padding: 3px 8px; flex-direction: row; align-items: baseline; gap: 6px; }
-            .merge-stat-value { font-size: 14px; }
+            .merge-task .merge-step-title { font-size: 15px; margin-bottom: 2px; }
+            .merge-answer { flex-wrap: nowrap; margin: 0 -16px -6px; padding: 6px 16px; }
+            .merge-answer .merge-dec { min-height: 44px; padding: 2px 12px; }
             .merge-modal .buttons.merge-actions {
                 padding: 6px 16px calc(6px + env(safe-area-inset-bottom));
             }
@@ -46900,10 +46783,11 @@
             </div>
             <div class="merge-topbar">
                 <nav id="merge-progress" class="merge-progress" aria-label="Steps of the import" data-i18n-aria-label="mergeWizard.stepsNav"></nav>
-                <div id="merge-counts" class="merge-stats" role="status" aria-live="polite"></div>
             </div>
+            <div id="merge-task" class="merge-task" role="status" aria-live="polite"><h3 class="merge-step-title" tabindex="-1"></h3><p class="merge-step-note merge-task-state"></p></div>
             <div id="merge-validation-banner" class="merge-validation-banner"></div>
             <div id="merge-step-body" class="merge-step-body"></div>
+            <div id="merge-answer" class="merge-answer" role="group" aria-labelledby="merge-answer-q" hidden></div>
             <div class="buttons merge-actions">
                 <span id="merge-foot-note" class="merge-foot-note"></span>
                 <button type="button" class="link-button" id="merge-save-later" onclick="window.Strom.MergerUI.saveForLater()" data-i18n="merge.closeSave">Save for later</button>

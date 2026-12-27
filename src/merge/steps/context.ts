@@ -23,6 +23,8 @@ export interface StepContext {
     readonly compared: boolean;
     /** The choices changed (merged in), or only the merge state: the guide saves and redraws. */
     update(change?: Partial<WizardChoices>): void;
+    /** The question of the step that waits and its answers, shown above the footer in place of the primary button; null when none does. */
+    ask?(question: string | null, options?: readonly AnswerOption[]): void;
     /** What step 2 does beyond the choices (§4). */
     step2?: Step2Env;
     /** What step 1 reads and does beyond the choices (§3). */
@@ -74,6 +76,8 @@ export interface Step5Env {
     savePlan(): void;
     /** Where the write stands (8a–8f), null before a write or after a choice changed. */
     readonly status: WriteStatus | null;
+    /** To another step of the guide (Whom to add, What applies), which leads back to the summary. */
+    open(step: 3 | 4): void;
     /** A button of a state: Back to Whom to add, Backups…, Save the tree to a file…, Try again, the rotation's answer. */
     act(action: WriteAction): void;
 }
@@ -96,6 +100,16 @@ export type WriteStatus =
     | { kind: 'failed'; message: string }
     /** 8e: the rotation would delete the backup of the merge of `date`. */
     | { kind: 'retention'; date: string };
+
+/** An answer to the question of the step (`StepContext.ask`): its words, what it means, its key. */
+export interface AnswerOption {
+    /** What it decides ('same', 'new'), on the button as `data-dec`. */
+    key: string;
+    label: string;
+    sub: string;
+    kbd?: string;
+    act(): void;
+}
 
 export type WriteAction = 'whom' | 'backups' | 'save-tree' | 'retry' | 'keep-both' | 'drop-oldest';
 
@@ -215,7 +229,7 @@ export function escapeHtml(text: string): string {
         ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c);
 }
 
-/** The step's heading: focused after a change of step (§1, §13). */
+/** A heading of the merge's record (Merge history); the guide's steps are headed by their task line (spec 204 §2). */
 export function stepHeading(step: WizardStep, text = stepName(step)): string {
     return `<h3 class="merge-step-title" tabindex="-1" data-step-title="${step}">${escapeHtml(text)}</h3>`;
 }

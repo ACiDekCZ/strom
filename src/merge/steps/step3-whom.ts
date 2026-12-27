@@ -27,7 +27,7 @@ import {
 } from '../plan-select.js';
 import { existingTargetOf } from '../executor.js';
 import type { StepContext } from './context.js';
-import { escapeHtml, stepHeading } from './context.js';
+import { escapeHtml } from './context.js';
 import { VirtualList } from '../virtual-list.js';
 import {
     NO_FILTERS, fold, groupPeople, hasFilters, linkingPeople, listRows, matchesFilters, relationText, rodsOf, selectionCounts,
@@ -213,6 +213,19 @@ export function renderStep3(host: HTMLElement, ctx: StepContext): void {
     update(view);
 }
 
+/** The first unlinked group still to decide (the primary button, spec 204 §3): its tab open, the group in view and focused. */
+export function focusFirstGroup(): void {
+    const view = current;
+    if (!view?.root?.isConnected) return;
+    if (view.tab !== 'groups') {
+        view.tab = 'groups';
+        update(view);
+    }
+    const row = view.root.querySelector<HTMLElement>('.merge-s3-glist li[data-gkey]:not(.is-decided)');
+    row?.scrollIntoView?.({ block: 'nearest' });
+    row?.querySelector<HTMLElement>('[data-decide]')?.focus({ preventScroll: true });
+}
+
 /** Close what step 3 opened above the guide (a dialog, the preview sheet); true when something was open. */
 export function closeStep3Overlay(): boolean {
     const open = document.querySelector<HTMLElement>('.merge-s3-dialog.active');
@@ -258,8 +271,7 @@ function build(host: HTMLElement, view: View): void {
     const steps = v?.kind === 'linked' ? v.steps : 2;
     const stepOpts = [1, 2, 3, 4, 5].map(n => `<option value="${n}"${n === steps ? ' selected' : ''}>${n}</option>`).join('');
     const tabs = view.base.tabs;
-    host.innerHTML = `${stepHeading(3)}
-<div class="merge-s3" data-tab="${view.tab}">
+    host.innerHTML = `<div class="merge-s3" data-tab="${view.tab}">
   <div class="merge-s3-variants" role="group" aria-label="${escapeHtml(W.variants)}">
     ${chip('data-v="all"', W.vAll)}
     <span class="merge-s3-linked">${chip('data-v="linked"', W.vLinked(steps))}<select class="merge-s3-steps" aria-label="${escapeHtml(W.linkedSteps)}">${stepOpts}</select></span>

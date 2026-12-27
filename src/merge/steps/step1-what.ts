@@ -15,7 +15,7 @@ import { rulesForScope, type PlanScope, type WizardChoices } from '../plan.js';
 import { shareKindsText } from '../../share-diff.js';
 import { notTakenLine } from '../wizard-text.js';
 import type { Step1Env, StepContext, TargetRow } from './context.js';
-import { escapeHtml, stepHeading } from './context.js';
+import { escapeHtml } from './context.js';
 import type { TreeId } from '../../types.js';
 import { protectedImportLineHtml } from '../../ui/privacy-block.js';
 
@@ -199,7 +199,7 @@ function whatHtml(ctx: StepContext, env: Step1Env | undefined, json: boolean): s
     const W = strings.mergeWizard;
     const c = ctx.choices;
     if (c.source.persons === 0) {
-        return `<section class="merge-s1-what">${stepHeading(1, W.whatToDo)}<p class="merge-s1-empty">${escapeHtml(W.emptySource)}</p></section>`;
+        return `<section class="merge-s1-what"><p class="merge-s1-empty">${escapeHtml(W.emptySource)}</p></section>`;
     }
     const mode = modeOf(c);
     const modes: Array<[StepMode, string]> = [['new', W.modeNew], ['add', W.modeAdd], ['compare', W.modeCompare]];
@@ -214,7 +214,6 @@ function whatHtml(ctx: StepContext, env: Step1Env | undefined, json: boolean): s
     const into = mode === 'add' || mode === 'compare';
     const repeat = into ? env?.repeat() ?? '' : '';
     return `<section class="merge-s1-what">
-            ${stepHeading(1, W.whatToDo)}
             ${env && into ? fromToHtml(ctx, env) : ''}
             <div class="sel-seg merge-s1-modes" role="radiogroup" aria-label="${escapeHtml(W.whatToDo)}">${seg}</div>
             <p class="merge-s1-desc">${escapeHtml(desc)}</p>

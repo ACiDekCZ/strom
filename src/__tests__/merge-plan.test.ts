@@ -539,7 +539,7 @@ describe('scopeExample', () => {
             [s.person('t3', 'R.', 'M.'), s.person('t4', 'B.', 'M.', { gender: 'female' })]);
         const ex = scopeExample(s.data, t.data);
         expect(ex!.a).toBe('Velemír Modřín stays as is; B. M. is added.');
-        expect(ex!.d).toBe('Velemír Modřín is enriched as set in step 4; B. M. is not added.');
+        expect(ex!.d).toBe('Velemír Modřín is enriched as set in What applies; B. M. is not added.');
         // Czech and Polish end the sentence with the name: one dot after the initials.
         setLanguage('cs');
         try {

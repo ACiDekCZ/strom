@@ -241,15 +241,13 @@ describe('filled-in details (134 S-N1)', () => {
         expect(planCounts(plan).fieldFills).toBe(0);
     });
 
-    it('step 5 lists them (person – detail) and the write button says them', () => {
+    it('step 5 lists them (person – detail)', () => {
         const { t, s } = fills();
         const state = stateOf(t, s, { s1: 't1' });
         const plan = buildPlan(state, choices({ scope: 'b' }));
         const group = planList(plan, state, []).find(g => g.key === 'fills');
         expect(group?.count).toBe(4);
         expect(group?.lines.map(l => `${l.name}|${l.text}`)).toContain(`Velemír Modřín|${strings.mergeWizard.fieldNames.emails}`);
-        expect(strings.mergeWizard.btnWrite(0, 0, 4)).toContain('4');
-        expect(strings.mergeWizard.btnWrite(1, 2)).toBe(strings.mergeWizard.btnWrite(1, 2, 0));
     });
 
     it('the record keeps the count through a stored copy, an older record reads 0', async () => {

@@ -215,6 +215,8 @@ export interface MergeWizardState {
     reached: 1 | 2 | 3 | 4 | 5 | 6;
     /** The comparison of step 1 ran: the plan exists from here on. */
     compared: boolean;
+    /** The steps of this merge's way so far (spec 204 §1): it does not get shorter while the merge goes on. Absent in a merge saved before the way: worked out from the plan. */
+    path?: Array<1 | 2 | 3 | 4 | 5 | 6>;
     choices: import('./plan.js').WizardChoices;
 }
 

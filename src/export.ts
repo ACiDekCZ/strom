@@ -109,7 +109,7 @@ export const EXPORT_DYNAMIC_CONTAINER_IDS: readonly string[] = [
     'audit-log-list', 'export-modal-tree-name', 'existing-export-tree-name',
     // Wizards, merge and share dialogs
     'family-wizard-anchor', 'wiz-parents', 'wiz-partner', 'wiz-siblings', 'wiz-children',
-    'merge-route', 'merge-progress', 'merge-counts', 'merge-step-body', 'merge-next-why',
+    'merge-route', 'merge-progress', 'merge-task', 'merge-step-body', 'merge-answer', 'merge-next-why',
     'merge-validation-banner', 'merge-manual-incoming',
     'merge-manual-picker', 'person-merge-keep', 'person-merge-picker', 'person-merge-other',
     'person-merge-delete-info', 'person-merge-field-conflicts', 'person-merge-partnership-list',

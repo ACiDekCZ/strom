@@ -161,7 +161,7 @@ export const mergeUiMethods = uiModule({
         const W = strings.mergeWizard;
         const meta: string[] = [];
         const step = state?.wizard?.step;
-        if (step) meta.push(W.stepShort(step, W.steps[step - 1] ?? ''));
+        if (step) meta.push(W.steps[step - 1] ?? '');
         meta.push(strings.merge.reviewedCount(stats.reviewed, stats.total));
         const target = state?.target;
         if (!state || !target) return { meta, changed: '' };

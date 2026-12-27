@@ -25,7 +25,7 @@ describe('unfinished merges: one name per language', () => {
     it('en and de: Save for later points to the section by its name', () => {
         for (const lang of ['en', 'de'] as const) {
             const s = getStringsForLang(lang);
-            expect(s.mergeWizard.savedLater('x', 2)).toContain(s.treeManager.pendingSection);
+            expect(s.mergeWizard.savedLater('x', s.mergeWizard.steps[1])).toContain(s.treeManager.pendingSection);
         }
     });
 });

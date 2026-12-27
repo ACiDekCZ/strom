@@ -15,7 +15,7 @@ import { strings, getCurrentLanguage } from '../../strings.js';
 import { formatDateTime } from '../../format.js';
 import type { MergeRecord } from '../../types.js';
 import type { Step6Env, Step6Research, StepContext } from './context.js';
-import { escapeHtml, glyph } from './context.js';
+import { escapeHtml, glyph, stepHeading } from './context.js';
 import { renderPlanListReadOnly } from './step5-plan.js';
 import { researchLinkMark } from '../../research-link.js';
 import { researchActionLabel } from '../../ui/research-open-mark.js';
@@ -39,7 +39,6 @@ export function renderStep6(host: HTMLElement, ctx: StepContext): void {
     }
     const W = strings.mergeWizard;
     renderDone(host, env, list => renderPlanListReadOnly(list, ctx), {
-        title: W.doneTitle(env.treeName),
         notes: [
             ...(env.noResearch ? [strings.structure.mergeNoResearch(env.treeName)] : []),
             W.inHistory, ...(env.noNextCard ? [W.noNextCard] : []),
@@ -49,7 +48,8 @@ export function renderStep6(host: HTMLElement, ctx: StepContext): void {
 
 /** What the done view says around the record: its title, a state tag (the history's record), the side notes. */
 export interface DoneHead {
-    title: string;
+    /** The Merge history's; in the guide the task line says it (spec 204 §2). */
+    title?: string;
     /** The record's state as the Merge history tags it (9b); none in the guide. */
     tag?: { text: string; state: MergeRecord['state'] };
     notes: readonly string[];
@@ -73,7 +73,7 @@ export function renderDone(host: HTMLElement, env: Step6Env, fillList: (list: HT
   <div class="merge-s6-main">
     <div class="merge-s6-head">
       <span class="merge-s6-ok" aria-hidden="true">${glyph('joined', 16)}</span>
-      <h3 class="merge-step-title" tabindex="-1" data-step-title="6">${escapeHtml(head.title)}</h3>
+      ${head.title ? stepHeading(6, head.title) : ''}
       ${when ? `<span class="merge-s6-at">${escapeHtml(when)}</span>` : ''}${tag}
     </div>
     <p class="merge-s6-totals">${escapeHtml(W.doneTotals(c.total, c.joined, c.added, c.skipped))}${r.backupId ? ` ${escapeHtml(W.doneBackup)}` : ''}</p>

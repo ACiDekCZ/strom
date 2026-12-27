@@ -4,6 +4,8 @@
  * plan has a conflict of relations (then step 4 shows only those, §7 7e);
  * scopes c) and d) always go through it; an undecided pair locks the steps
  * after step 2. A new tree goes past step 3 unless people are picked.
+ * And which steps are on the merge's way (spec 204 §1, `wizardPath`): only
+ * those with something to do, a step on the way stays on it.
  */
 
 import { describe, it, expect } from 'vitest';
@@ -28,7 +30,7 @@ function plan(o: { pending?: boolean; relation?: boolean; differences?: number; 
 }
 
 describe('stepAvailability', () => {
-    const { stepAvailability, stepInfo, nextStep, previousStep } = steps;
+    const { stepAvailability, stepInfo } = steps;
 
     it('keeps the rules every way shares', () => {
         const add: Choices = { mode: 'add', scope: 'c' };
@@ -46,9 +48,6 @@ describe('stepAvailability', () => {
         expect(info[4]).toEqual({ state: 'skip', reason: 'newTree' });
         expect(info[3]).toEqual({ state: 'skip', reason: 'allNew' });
         expect(info[5].state).toBe('ok');
-        const newWay = stepAvailability({ mode: 'new', scope: 'a' }, plan({ mode: 'new' }));
-        expect(nextStep(1, newWay)).toBe(5);
-        expect(previousStep(5, newWay)).toBe(1);
 
         // An undecided pair: step 2 open, steps 3–5 locked.
         const open = stepAvailability(add, plan({ pending: true, scope: 'c' }));
@@ -58,9 +57,6 @@ describe('stepAvailability', () => {
         // Step 6 only after the write; never in Only compare.
         expect(stepAvailability({ ...add, writtenAt: '2026-05-04T10:05:00.000Z' }, plan({ scope: 'c' }))[6]).toBe('ok');
         expect(stepInfo({ mode: 'compare', scope: 'c' }, plan({ scope: 'c', mode: 'compare' }))[6]).toEqual({ state: 'skip', reason: 'compare' });
-        const compare = stepAvailability({ mode: 'compare', scope: 'c' }, plan({ scope: 'c', mode: 'compare' }));
-        expect(nextStep(5, compare)).toBeNull();
-        expect(previousStep(1, compare)).toBeNull();
     });
 
     it('scopes a) and b) skip step 4 by the scope; a conflict of relations brings it back', () => {
@@ -69,9 +65,6 @@ describe('stepAvailability', () => {
             expect(stepInfo({ mode: 'add', scope }, plan({ scope }))[4]).toEqual({ state: 'skip', reason: 'scope' });
             expect(stepInfo({ mode: 'add', scope }, plan({ scope, differences: 4 }))[4]).toEqual({ state: 'skip', reason: 'scope' });
             expect(stepAvailability({ mode: 'add', scope }, plan({ scope, relation: true }))[4]).toBe('ok');
-            expect(nextStep(3, stepAvailability({ mode: 'add', scope }, plan({ scope })))).toBe(5);
-            expect(previousStep(5, stepAvailability({ mode: 'add', scope }, plan({ scope })))).toBe(3);
-            expect(nextStep(3, stepAvailability({ mode: 'add', scope }, plan({ scope, relation: true })))).toBe(4);
         }
         // Scopes c) and d) always go through step 4, Only compare too.
         for (const scope of ['c', 'd'] as const) expect(stepAvailability({ mode: 'add', scope }, plan({ scope }))[4]).toBe('ok');
@@ -84,14 +77,54 @@ describe('stepAvailability', () => {
         const way = stepAvailability({ mode: 'add', scope: 'a' }, plan({ groupPending: true }));
         expect(way[3]).toBe('ok');
         expect(way[5]).toBe('locked');
-        expect(nextStep(3, way)).toBe(5);
     });
 
     it('a new tree goes past step 3 unless people are picked (step 5\'s "Choose people…")', () => {
         expect(stepInfo({ mode: 'new', scope: 'a' }, plan({ mode: 'new' }))[3]).toEqual({ state: 'skip', reason: 'allNew' });
         const picked = stepAvailability({ mode: 'new', scope: 'a', pickPeople: true }, plan({ mode: 'new' }));
         expect(picked[3]).toBe('ok');
-        expect(nextStep(1, picked)).toBe(3);
-        expect(nextStep(3, picked)).toBe(5);
+    });
+});
+
+describe('wizardPath', () => {
+    const { wizardPath, nextStep, previousStep } = steps;
+    const add: Choices = { mode: 'add', scope: 'a' };
+    const none = plan();
+    none.items = [{ kind: 'person-add', id: 'i1' as PersonId, on: true } as PlanItem];
+
+    it('most merges have three steps; before the comparison the same three are promised', () => {
+        expect(wizardPath(add, null)).toEqual([1, 2, 5]);
+        expect(wizardPath(add, plan({ pending: true }))).toEqual([1, 2, 5]);
+        expect(wizardPath({ mode: 'compare', scope: 'c' }, plan({ mode: 'compare', scope: 'c', differences: 3 }))).toEqual([1, 2, 5]);
+    });
+
+    it('nobody to pair: no step 2; a new tree: from where to where and the summary', () => {
+        expect(wizardPath(add, none)).toEqual([1, 5]);
+        expect(wizardPath({ mode: 'new', scope: 'a' }, plan({ mode: 'new' }))).toEqual([1, 5]);
+        expect(wizardPath({ mode: 'new', scope: 'a', pickPeople: true }, plan({ mode: 'new' }))).toEqual([1, 3, 5]);
+    });
+
+    it('step 3 for an unlinked group, once no pair waits; step 4 only with something to decide', () => {
+        expect(wizardPath(add, plan({ groupPending: true }))).toEqual([1, 2, 3, 5]);
+        expect(wizardPath(add, plan({ groupPending: true, pending: true }))).toEqual([1, 2, 5]);
+        expect(wizardPath(add, plan({ relation: true }))).toEqual([1, 2, 4, 5]);
+        expect(wizardPath({ mode: 'add', scope: 'c' }, plan({ scope: 'c' }))).toEqual([1, 2, 5]);
+        expect(wizardPath({ mode: 'add', scope: 'c' }, plan({ scope: 'c', differences: 2 }))).toEqual([1, 2, 4, 5]);
+        expect(wizardPath({ mode: 'add', scope: 'd' }, plan({ scope: 'd', differences: 2 }))).toEqual([1, 2, 5]);
+    });
+
+    it('a step on the way stays on it when a decision empties it', () => {
+        expect(wizardPath(add, none, [1, 2, 5])).toEqual([1, 2, 5]);
+        expect(wizardPath(add, plan(), [1, 2, 3, 5])).toEqual([1, 2, 3, 5]);
+        expect(wizardPath({ mode: 'new', scope: 'a' }, plan({ mode: 'new' }), [1, 2, 4, 5])).toEqual([1, 5]);
+    });
+
+    it('goes along the way in both directions, also from a step beside it', () => {
+        expect(nextStep(1, [1, 5])).toBe(5);
+        expect(previousStep(5, [1, 5])).toBe(1);
+        expect(nextStep(2, [1, 2, 4, 5])).toBe(4);
+        expect(nextStep(3, [1, 2, 5])).toBe(5);
+        expect(nextStep(5, [1, 2, 5])).toBeNull();
+        expect(previousStep(1, [1, 2, 5])).toBeNull();
     });
 });

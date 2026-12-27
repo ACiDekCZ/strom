@@ -2,9 +2,9 @@
  * Which steps of the import and merge guide (spec 134 §1) can be entered:
  * worked out from the choices and the plan only, no DOM.
  *
- * Short ways: a new tree goes 1 → (3) → 5 → 6 (steps 2 and 4 skipped);
- * scopes a) and b), where no differing detail of a joined person changes,
- * go without step 4 unless relations conflict (then step 4 shows only them).
+ * Two questions apart: whether a step can be entered at all (`stepInfo`), and
+ * which steps are on this merge's way (`wizardPath`, spec 204 §1): "Step 2 of
+ * 3". A step off the way still opens from the summary.
  */
 
 import type { MergePlan, WizardChoices } from './plan.js';
@@ -74,17 +74,51 @@ export function stepAvailability(choices: Pick<WizardChoices, 'mode' | 'scope' |
     return out;
 }
 
-/** The step after `from` on this way (skipped ones passed over; a locked one is still the next); null after the last. */
-export function nextStep(from: WizardStep, availability: Record<WizardStep, StepState>): WizardStep | null {
-    for (const s of WIZARD_STEPS) if (s > from && availability[s] !== 'skip') return s;
-    return null;
+/** The pairs the comparison found, joined in advance or by a decision, or still to decide. */
+function hasPairs(plan: MergePlan): boolean {
+    return plan.items.some(i => i.kind === 'person-join' || i.kind === 'person-pending');
 }
 
-/** The step before `from` on this way (skipped ones passed over); null before the first. */
-export function previousStep(from: WizardStep, availability: Record<WizardStep, StepState>): WizardStep | null {
-    for (let i = WIZARD_STEPS.length - 1; i >= 0; i--) {
-        const s = WIZARD_STEPS[i];
-        if (s < from && availability[s] !== 'skip') return s;
+/** Whether step 4 holds something to decide on the way: a conflict of relations, or details decided one by one. */
+function rulesToDecide(choices: Pick<WizardChoices, 'mode' | 'scope'>, plan: MergePlan): boolean {
+    if (choices.mode !== 'add' || step4Need(plan) === 'skip') return false;
+    if (plan.items.some(i => i.kind === 'relation')) return true;
+    if (choices.scope === 'c') return plan.conflicts.differences > 0;
+    // A reply to a share: only what contradicts waits to be decided, the rest has its rule.
+    return choices.scope === 's' && plan.items.some(i => i.kind === 'field' && !!i.walk);
+}
+
+/**
+ * The steps of this merge's way (spec 204 §1), in order: only those with
+ * something to do. Steps 3 and 4 with nothing to decide are left out (they
+ * open from the summary); step 6 comes after the write and is not counted.
+ * `opened`: the steps already on the way, which stay on it, so that "Step 2
+ * of 3" never turns into "of 2" by a decision; a decision can add a step.
+ *
+ * An unlinked group is asked about once no pair waits: until then a group
+ * may still get its link from a pair, and its step could not go away again.
+ */
+export function wizardPath(choices: Pick<WizardChoices, 'mode' | 'scope' | 'pickPeople'>, plan: MergePlan | null, opened: readonly WizardStep[] = []): WizardStep[] {
+    const on = new Set<WizardStep>([1, 5, ...opened.filter(s => s < 5)]);
+    if (choices.mode === 'new') {
+        on.delete(2);
+        on.delete(4);
+    } else if (!plan || hasPairs(plan)) on.add(2);
+    if (choices.pickPeople) on.add(3);
+    if (plan) {
+        const pairs = plan.items.some(i => i.kind === 'person-pending');
+        if (!pairs && plan.items.some(i => i.kind === 'group-pending')) on.add(3);
+        if (rulesToDecide(choices, plan)) on.add(4);
     }
-    return null;
+    return WIZARD_STEPS.filter(s => on.has(s));
+}
+
+/** The step after `from` on the way; null after the last. */
+export function nextStep(from: WizardStep, path: readonly WizardStep[]): WizardStep | null {
+    return path.find(s => s > from) ?? null;
+}
+
+/** The step before `from` on the way; null before the first. */
+export function previousStep(from: WizardStep, path: readonly WizardStep[]): WizardStep | null {
+    return [...path].reverse().find(s => s < from) ?? null;
 }

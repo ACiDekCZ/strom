@@ -23,7 +23,7 @@ import { AUTO_CONFIRM_SCORE, existingTargetOf } from '../executor.js';
 import { candidatesFor, timeConflict, type MatchCandidateInfo } from '../matching.js';
 import { bringsNothingNew, planFates, type MergePlan, type PersonFate } from '../plan.js';
 import type { StepContext, Step2Env, PairDecision } from './context.js';
-import { escapeHtml, glyph, stepHeading } from './context.js';
+import { escapeHtml, glyph } from './context.js';
 import { shownName } from '../../person-name.js';
 import { formatFlexDate, yearOf } from '../../dates.js';
 import { personSourceRows } from '../../person-sources.js';
@@ -55,7 +55,7 @@ interface PairView {
     advanceFrom: PersonId | null;
     /** The decision came from the step: its row takes the focus again. */
     focusRow: boolean;
-    /** "To decide N" chosen (K10.5): with the list hidden, the pair takes the focus instead of its row. */
+    /** A pair to decide came up (after a decision, or by the primary button): its title takes the focus instead of its row. */
     focusPair: boolean;
     scrollTop: number;
     /** The undecided pairs whose offer the last decision changed (K3.3). */
@@ -449,10 +449,16 @@ function drawData(ctx: StepContext, view: PairView): Drawn {
     if (view.advanceFrom) {
         const from = inGroup.findIndex(r => r.id === view.advanceFrom);
         view.advanceFrom = null;
-        if ((view.group === 'maybe' || only) && from >= 0) {
-            const order = [...shown.slice(shown.findIndex(r => r.id === inGroup[from].id) + 1), ...shown];
-            const next = order.find(r => fates.get(r.id) === 'pending');
-            if (next) view.selected = next.id;
+        const order = from >= 0 ? [...shown.slice(shown.findIndex(r => r.id === inGroup[from].id) + 1), ...shown] : shown;
+        const next = order.find(r => fates.get(r.id) === 'pending');
+        if (next) view.selected = next.id;
+        else {
+            // None in the rows shown (another group, a search, only the changed ones): the first one waiting anywhere.
+            const other = rows.find(r => fates.get(r.id) === 'pending');
+            if (other) {
+                showRow(state, view, other);
+                return drawData(ctx, view);
+            }
         }
     }
     let row = shown.find(r => r.id === view.selected) ?? null;
@@ -580,6 +586,17 @@ function whysHtml(state: MergeState, env: Step2Env | undefined, row: PairRow, pa
 }
 
 /** The decisions with their keys (S N A X). */
+/** The pair waits for its answer: Yes and No are asked above the footer, the other two ways stay as links at the pair (spec 204 §3). */
+function isWaiting(d: Drawn, state: MergeState): boolean {
+    return !!d.row && d.fates.get(d.row.id) === 'pending' && decisionKind(state, d.row) === null;
+}
+
+function otherWaysHtml(): string {
+    return `<div class="merge-other-ways">${(['other', 'skip'] as const).map(k =>
+        `<span><button type="button" class="link-button merge-dec" data-dec="${k}" aria-keyshortcuts="${escapeHtml(decKey(k))}">${escapeHtml(decLabel(k))}</button>`
+        + ` <span class="kbd" aria-hidden="true">${escapeHtml(decKey(k))}</span></span>`).join('')}</div>`;
+}
+
 function decideHtml(state: MergeState, row: PairRow, label: string): string {
     const on = decisionKind(state, row);
     const opts = decisionsOf(row).map(k => {
@@ -611,14 +628,14 @@ function paneHtml(ctx: StepContext, env: Step2Env | undefined, view: PairView, d
             + `<button type="button" class="sel-opt" data-sel-form="seg" role="radio" data-side="tree" aria-checked="${view.side === 'tree'}" title="${escapeHtml(ctx.choices.targetName)}">${escapeHtml(ctx.choices.targetName)}</button>`
             + `<button type="button" class="sel-opt" data-sel-form="seg" role="radio" data-side="import" aria-checked="${view.side === 'import'}">${escapeHtml(W.colImport)}</button></div>`
         : '';
-    parts.push(`<div class="merge-pair-head"><span class="merge-pair-title">${escapeHtml(W.pairOf(index, d.shown.length))}</span>`
+    parts.push(`<div class="merge-pair-head"><span class="merge-pair-title" tabindex="-1">${escapeHtml(W.pairOf(index, d.shown.length))}</span>`
         + `<button type="button" class="merge-pair-open" aria-expanded="${view.listOpen}" aria-controls="merge-s2-side">${escapeHtml(W.pairOf(index, d.shown.length))} ▾</button>`
         + `<span class="merge-mut merge-pair-sub"><span class="merge-pair-dot" aria-hidden="true">· </span>${escapeHtml(sub)}</span><span class="merge-cand-sp"></span>${compare}${seg}`
         + `<span class="merge-keys">${keysHintHtml()}</span></div>`);
     if (cands.length > 1) parts.push(candidatesHtml(state, inc, cands, chosen));
     parts.push(pairGridHtml(state, ctx.choices.targetName, inc, tree, view.side));
     parts.push(whysHtml(state, env, row, pair));
-    parts.push(decideHtml(state, row, W.pairOf(index, d.shown.length)));
+    parts.push(isWaiting(d, state) ? otherWaysHtml() : decideHtml(state, row, W.pairOf(index, d.shown.length)));
     parts.push(recalcHtml(state, view));
     parts.push(restHtml(state, d));
     return parts.join('');
@@ -669,7 +686,7 @@ function widePaneHtml(ctx: StepContext, env: Step2Env | undefined, view: PairVie
         const off = !row || (dir < 0 ? index <= 1 : index >= d.shown.length);
         return `<button type="button" class="merge-icon-btn merge-pair-move" data-move="${dir}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}"${off ? ' disabled' : ''}>${glyphText}</button>`;
     };
-    const head = `${toggle}<span class="merge-pair-title">${escapeHtml(W.pairOf(index, d.shown.length))}</span>`
+    const head = `${toggle}<span class="merge-pair-title" tabindex="-1">${escapeHtml(W.pairOf(index, d.shown.length))}</span>`
         + `<span class="merge-mut merge-pair-sub"><span class="merge-pair-dot" aria-hidden="true">· </span>${escapeHtml(groupName)}</span>`
         + move(-1, W.prevPair, '↑') + move(1, W.nextPair, '↓') + '<span class="merge-cand-sp"></span>';
     const note = view.group === 'same' ? `<p class="merge-s2-note">${escapeHtml(W.sameNote)}</p>` : '';
@@ -678,13 +695,14 @@ function widePaneHtml(ctx: StepContext, env: Step2Env | undefined, view: PairVie
     if (!pair) return `<div class="merge-pair-ctl">${head}</div>`;
     const { inc, cands, chosen, tree } = pair;
     const parts: string[] = [];
-    parts.push(`<div class="merge-pair-ctl">${head}${compareHtml(env, tree)}${decideHtml(state, row, W.pairOf(index, d.shown.length))}</div>`);
+    parts.push(`<div class="merge-pair-ctl">${head}${compareHtml(env, tree)}${isWaiting(d, state) ? '' : decideHtml(state, row, W.pairOf(index, d.shown.length))}</div>`);
     if (note) parts.push(note);
     if (cands.length > 1) parts.push(wideCandidatesHtml(ctx, view, cands, chosen));
     else parts.push(recalcHtml(state, view));
     parts.push(pairGridHtml(state, ctx.choices.targetName, inc, tree, view.side,
         { source: ctx.choices.source.label, recordsOpen: view.recordsOpen === row.id }));
     parts.push(whysHtml(state, env, row, pair));
+    if (isWaiting(d, state)) parts.push(otherWaysHtml());
     return parts.join('');
 }
 
@@ -793,6 +811,17 @@ export function isCopyOfTarget(ctx: Pick<StepContext, 'counts' | 'choices'>): bo
     return !((ctx.choices.scope === 'c' || ctx.choices.scope === 'd' || ctx.choices.scope === 's') && ctx.counts.differencesKept > 0);
 }
 
+/** The pairs in numbers for the task line (spec 204 §2): found, joined by themselves, decided by hand. */
+export function pairTally(state: MergeState): { of: number; auto: number; decided: number } {
+    const rows = pairRows(state).filter(r => r.group !== 'new');
+    const own = (r: PairRow): boolean => state.decisions.has(r.id);
+    return {
+        of: rows.length,
+        auto: rows.filter(r => r.group === 'same' && !own(r)).length,
+        decided: rows.filter(r => r.group === 'maybe' && own(r)).length,
+    };
+}
+
 /** The view stands on `row`: its group, the row chosen, a search that hides it cleared. */
 function showRow(state: MergeState, view: PairView, row: PairRow): void {
     if (view.group !== row.group || view.onlyRecalc) view.scrollTop = 0;
@@ -845,8 +874,8 @@ export function renderStep2(host: HTMLElement, ctx: StepContext): void {
     const view = viewOf(ctx.state);
     // A copy of the tree (13b): one sentence, the comparison behind a link.
     if (!view.showCopy && isCopyOfTarget(ctx)) {
-        host.innerHTML = stepHeading(2)
-            + `<p class="merge-step-note merge-s2-copy">${escapeHtml(strings.mergeWizard.sameAsTarget(ctx.counts!.total, ctx.choices.targetName))} `
+        ctx.ask?.(null);
+        host.innerHTML = `<p class="merge-step-note merge-s2-copy">${escapeHtml(strings.mergeWizard.sameAsTarget(ctx.counts!.total, ctx.choices.targetName))} `
             + `<button type="button" class="link-button merge-s2-show-copy">${escapeHtml(strings.mergeWizard.showComparison)}</button></p>`;
         host.querySelector<HTMLButtonElement>('.merge-s2-show-copy')?.addEventListener('click', () => {
             view.showCopy = true;
@@ -873,8 +902,7 @@ export function renderStep2(host: HTMLElement, ctx: StepContext): void {
         ? `<div class="merge-s2-rail"><button type="button" class="merge-icon-btn merge-pairs-toggle" aria-label="${escapeHtml(W.pairsShow)}" title="${escapeHtml(W.pairsShow)}" aria-expanded="false" aria-controls="merge-s2-side">${ICON_LIST}</button>`
             + `<span class="merge-s2-rail-n" aria-hidden="true">${index}/${d.shown.length}</span></div>`
         : '';
-    host.innerHTML = stepHeading(2).replace('class="merge-step-title"', 'class="merge-step-title merge-s2-title"')
-        + copyNote
+    host.innerHTML = copyNote
         + `<div class="merge-s2${view.listOpen ? ' is-list' : ''}${wide ? ' is-wide' : ''}${hidden ? ' is-folded' : ''}">`
         + rail
         + `<div class="merge-s2-side" id="merge-s2-side"${hidden ? ' hidden' : ''}>`
@@ -895,15 +923,22 @@ export function renderStep2(host: HTMLElement, ctx: StepContext): void {
         list.scrollTop = view.scrollTop;
     }
     wire(host, ctx, view);
+    // The pair that waits is asked above the footer, before the focus moves there (its primary button gives way, or comes back).
+    ctx.ask?.(isWaiting(d, ctx.state) ? W.taskPairsQ : null, [
+        { key: 'same', label: W.decSame, sub: W.decSameSub, kbd: decKey('same'), act: () => decide(ctx, 'same') },
+        { key: 'new', label: W.decNew, sub: W.decNewSub, kbd: decKey('new'), act: () => decide(ctx, 'new') },
+    ]);
     const sel = list?.querySelector<HTMLElement>('.merge-item[aria-selected="true"]');
     sel?.scrollIntoView?.({ block: 'nearest' });
     if (view.focusRow) {
         view.focusRow = false;
-        // "To decide N" with the list hidden (a phone's closed sheet, a list folded to a rail): the pair's head or its decisions.
         const shown = (el: HTMLElement | null | undefined): el is HTMLElement => !!el && el.getClientRects().length > 0;
-        const target = view.focusPair && !shown(sel)
-            ? [host.querySelector<HTMLElement>('#merge-pair .merge-pair-open'), host.querySelector<HTMLElement>('#merge-pair .merge-decide button')].find(shown)
-            : sel;
+        const pane = '#merge-pair';
+        // A pair to decide: its title (on a phone the button that opens the list); after the last one, the way on.
+        const next = view.focusPair && !isWaiting(d, ctx.state) ? document.getElementById('merge-next') : null;
+        const target = view.focusPair
+            ? [next, host.querySelector<HTMLElement>(`${pane} .merge-pair-title`), host.querySelector<HTMLElement>(`${pane} .merge-pair-open`)].find(shown)
+            : shown(sel) ? sel : host.querySelector<HTMLElement>(`${pane} .merge-decide [aria-checked="true"]`);
         view.focusPair = false;
         target?.focus({ preventScroll: true });
     }
@@ -960,7 +995,11 @@ function decide(ctx: StepContext, kind: DecKind): void {
         const chosen = view.cand.get(row.id);
         decision = chosen && row.match && chosen !== row.match.existingId ? { type: 'manual_match', targetId: chosen } : 'confirm';
     }
-    view.advanceFrom = row.id;
+    // A decision that waited goes on to the next one that waits; a changed one keeps its row.
+    if (pendingPairs(ctx.plan).has(row.id)) {
+        view.advanceFrom = row.id;
+        view.focusPair = true;
+    }
     view.focusRow = true;
     view.checked.delete(row.id);
     env.decide(row.id, decision);

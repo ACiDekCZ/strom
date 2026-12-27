@@ -11,7 +11,7 @@
 
 import { strings } from '../../strings.js';
 import type { StepContext } from './context.js';
-import { escapeHtml, stepHeading } from './context.js';
+import { escapeHtml } from './context.js';
 import type { MatchDecision, MergeState } from '../types.js';
 import type { FieldKind, MergePlan, PlanRules, RuleChoice, RuleSource } from '../plan.js';
 import {
@@ -176,7 +176,7 @@ function isException(d: FieldDifference, rules: PlanRules): boolean {
 export function renderStep4(host: HTMLElement, ctx: StepContext): void {
     const plan = ctx.plan;
     if (!plan) {
-        host.innerHTML = stepHeading(4);
+        host.innerHTML = '';
         return;
     }
     const v = viewOf(ctx.state);
@@ -189,8 +189,7 @@ export function renderStep4(host: HTMLElement, ctx: StepContext): void {
     else if (need === 'relations-only') {
         const W = strings.mergeWizard;
         const n = mergeDifferences(ctx.state, ctx.choices.scope).length;
-        html = stepHeading(4)
-            + `<div class="merge-s4 is-rels-only"><p class="merge-s4-note">${escapeHtml(W.step4Skipped(scopeLabel(plan), n))} ${escapeHtml(W.relOnly)}</p>`
+        html = `<div class="merge-s4 is-rels-only"><p class="merge-s4-note">${escapeHtml(W.step4Skipped(scopeLabel(plan), n))} ${escapeHtml(W.relOnly)}</p>`
             + `${relationsHtml(ctx, rels)}${joinedSameHtml(ctx)}</div>`;
     } else html = fullHtml(ctx, v, rels);
     host.innerHTML = html;
@@ -214,8 +213,7 @@ function skippedHtml(ctx: StepContext, v: View): string {
         + `<span class="tnum">${escapeHtml(valueText(d.field, d.before))} → ${escapeHtml(valueText(d.field, afterText(d.field, d.before, d.after)))}</span></li>`).join('')}</ul>` : '';
     // "Same person" here resolved the conflicts of relations: said so, not "skipped" and "there are none".
     const joined = joinedSameHtml(ctx);
-    return stepHeading(4)
-        + `<div class="merge-s4 is-skipped"><h4 class="merge-s4-skip-t">${escapeHtml(joined ? W.s4ResolvedTitle : W.s4SkippedTitle)}</h4>`
+    return `<div class="merge-s4 is-skipped"><h4 class="merge-s4-skip-t">${escapeHtml(joined ? W.s4ResolvedTitle : W.s4SkippedTitle)}</h4>`
         + `<p class="merge-s4-note">${escapeHtml(W.step4Skipped(scopeLabel(ctx.plan!), diffs.length))}`
         + (diffs.length && !v.diffsOpen ? ` <button type="button" class="link-button merge-s4-showdiffs" data-fk="showdiffs">${escapeHtml(W.showDiffs)}</button>` : '')
         + `</p>${list}${joined ? '' : `<p class="merge-s4-note">${escapeHtml(W.noRelConf)}</p>`}${joined}</div>`;
@@ -250,8 +248,7 @@ function fullHtml(ctx: StepContext, v: View, rels: Array<{ c: RelConflict; choic
     if (v.tab === 'kinds') panel = kindsHtml(counts.byKind, rules);
     else if (v.tab === 'persons') panel = personsHtml(ctx, v, diffs, persons, rules);
     else panel = relationsHtml(ctx, rels) + joinedSameHtml(ctx);
-    return stepHeading(4)
-        + `<div class="merge-s4">`
+    return `<div class="merge-s4">`
         + `<div class="merge-s4-head"><span class="merge-s4-h" id="merge-s4-all-l">${escapeHtml(W.ruleAll)}</span><span class="merge-s4-order">${escapeHtml(W.ruleOrder)}</span></div>`
         + `<div class="merge-s4-tiles" role="radiogroup" aria-labelledby="merge-s4-all-l">${RULES.map(tile).join('')}</div>`
         + prot

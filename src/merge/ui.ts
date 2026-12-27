@@ -52,7 +52,7 @@ import {
 import { shownNameOrEmpty } from '../person-name.js';
 import { iconSvg } from '../icons.js';
 import { initialMergeTarget } from '../tree-drop.js';
-import { MergeWizard, targetBlock, targetBlockText, wizardRoute, type CompareRun, type WizardSource } from './wizard-ui.js';
+import { closeStepList, MergeWizard, targetBlock, targetBlockText, wizardRoute, type CompareRun, type WizardSource } from './wizard-ui.js';
 import type { WizardStep } from './wizard-steps.js';
 import { protectedPersonIds, type PrivacyMark } from '../privacy.js';
 import { importedBefore, isRepeatOf, planCounts, repeatCounts, planTakesAll, scopeExample, type MergePlan, type MergeRecord, type PlanMode, type PlanSource, type ScopeExample } from './plan.js';
@@ -460,6 +460,8 @@ class MergerUIClass {
      * Handle escape key press
      */
     private handleEscapePress(): void {
+        // The open list of steps over the guide's way.
+        if (closeStepList()) return;
         // Step 1's list of what is not taken over sits above the guide.
         if (closeNotTaken()) return;
         // Step 2's sheet of pairs (a phone).
@@ -581,7 +583,7 @@ class MergerUIClass {
             stored = pooled.then(() => saveMergeSession(state, displayName, targetTreeName, sourceTreeName));
         }
         const ws = state.wizard;
-        getUI().showToast(ws ? strings.mergeWizard.savedLater(wizardRoute(ws.choices), ws.step) : strings.merge.closeSave, 6000);
+        getUI().showToast(ws ? strings.mergeWizard.savedLater(wizardRoute(ws.choices), strings.mergeWizard.steps[ws.step - 1] ?? '') : strings.merge.closeSave, 6000);
         return stored.then(() => undefined, () => undefined);
     }
 

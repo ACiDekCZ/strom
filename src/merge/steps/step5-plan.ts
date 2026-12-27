@@ -33,7 +33,7 @@ import type { StepContext, WriteAction, WriteStatus } from './context.js';
 import { canRemember, rememberLabel } from '../saved-rules.js';
 import { barHtml } from '../../ui/prog-bar.js';
 import { busySpinHtml } from '../../ui/busy.js';
-import { escapeHtml, glyph, stepHeading } from './context.js';
+import { escapeHtml, glyph, stepName } from './context.js';
 import { isCopyOfTarget } from './step2-who.js';
 import { fold, relationText, triState, yearsText } from './step3-model.js';
 import { tickPeople, untickPeople } from './step3-whom.js';
@@ -556,16 +556,14 @@ function statusHtml(st: WriteStatus, ctx: StepContext): string {
     const acts = (...b: string[]): string => `<div class="merge-s5-acts">${b.join('')}</div>`;
     const spin = (text: string): string =>
         `<p class="merge-s5-st-line">${busySpinHtml(14)}<span>${escapeHtml(text)}</span></p>`;
-    const safe = `<p class="merge-s5-note">${escapeHtml(W.writingSafe)}</p>`;
     switch (st.kind) {
         case 'checking':
             return spin(W.checking(st.p, st.l, st.s));
         case 'backup':
-            return spin(W.backingUp(st.t)) + barHtml(null, { cls: 'merge-s5-bar' }) + safe;
+            return spin(W.backingUp(st.t)) + barHtml(null, { cls: 'merge-s5-bar' });
         case 'writing':
             return spin(W.writing(st.t, st.a, st.n))
-                + barHtml(st.n ? st.a / st.n : 0, { cls: 'merge-s5-bar', attrs: `role="progressbar" aria-valuemin="0" aria-valuemax="${st.n}" aria-valuenow="${st.a}"` })
-                + safe;
+                + barHtml(st.n ? st.a / st.n : 0, { cls: 'merge-s5-bar', attrs: `role="progressbar" aria-valuemin="0" aria-valuemax="${st.n}" aria-valuenow="${st.a}"` });
         case 'bad':
             return `<p class="merge-s5-st-err"><b>${escapeHtml(W.badTotals)}</b> ${escapeHtml(st.message)}</p>`
                 + acts(`<button type="button" class="secondary merge-s5-act" data-act="show-error" aria-expanded="false">${escapeHtml(W.showError)}</button>`,
@@ -602,8 +600,7 @@ function setSheet(root: HTMLElement, on: boolean): void {
 function build(host: HTMLElement, view: View): void {
     const W = strings.mergeWizard;
     view.previewDrawn = '';
-    host.innerHTML = `${stepHeading(5, W.planTitle)}
-<div class="merge-s5">
+    host.innerHTML = `<div class="merge-s5">
   <div class="merge-s5-main">
     <div class="merge-s5-status" role="status" aria-live="polite" hidden></div>
     <div class="merge-s5-head">
@@ -630,6 +627,10 @@ function build(host: HTMLElement, view: View): void {
     </aside>
     <p class="merge-s5-note merge-s5-backup" hidden>${escapeHtml(W.backupLine)}</p>
     <p class="merge-s5-note merge-s5-research" hidden></p>
+    <div class="merge-s5-side-steps">
+      <button type="button" class="link-button" data-open-step="3">${escapeHtml(W.pickSome)}</button>
+      <button type="button" class="link-button" data-open-step="4">${escapeHtml(stepName(4))}</button>
+    </div>
     <button type="button" class="link-button merge-s5-save">${escapeHtml(W.savePlan)}</button>
     <div class="merge-s5-remember" hidden>
       <label class="merge-s5-remember-row"><input type="checkbox" class="merge-s5-remember-cb"><span class="merge-s5-remember-text"></span></label>
@@ -748,6 +749,8 @@ function updateSide(view: View): void {
             b.tabIndex = on ? 0 : -1;
         });
     }
+    // A new tree has nothing to compare: no rules to choose.
+    root.querySelector<HTMLElement>('[data-open-step="4"]')!.hidden = plan.mode === 'new';
     const mode = root.querySelector<HTMLElement>('.merge-s5-mode')!;
     mode.textContent = isCopyOfTarget(ctx) && ctx.counts ? W.sameAsTarget(ctx.counts.total, ctx.choices.targetName)
         : adding ? (into === 'new' ? `${W.writeNewDesc(plan.target.name)} ${W.newTreeNamed(newTreeName(plan))}` : '')
@@ -863,6 +866,8 @@ function wire(root: HTMLElement, view: View): void {
             } else {
                 view.ctx?.step5?.act(act as WriteAction);
             }
+        } else if (el.dataset.openStep) {
+            view.ctx?.step5?.open(el.dataset.openStep === '4' ? 4 : 3);
         } else if (el.matches('.merge-s5-save')) {
             view.ctx?.step5?.savePlan();
         } else if (el.matches('.merge-s5-preview-open')) {
