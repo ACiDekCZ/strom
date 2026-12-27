@@ -361,6 +361,7 @@ describe('the overview\'s controls ask the main window', () => {
         void o.handoverSnooze('T0042');
         expect(sent).toEqual((['give', 'again', 'take-back', 'snooze'] as const).map((d, i) => ({ action: 'handover', args: { do: d, task: i ? 'T0042' : 'T0045' } })));
         for (const s of sent) expect(readOverviewAction('handover', s.args)).toEqual(s);
+        expect(readOverviewAction('handover', { do: 'return', task: 'T0042' })).toEqual({ action: 'handover', args: { do: 'return', task: 'T0042' } });
         expect(readOverviewAction('handover', { do: 'accept', task: 'T0042' })).toBeNull();
         expect(readOverviewAction('handover', { do: 'give', task: 'T0042<b>' })).toBeNull();
         expect(readOverviewAction('handover', { do: 'give' })).toBeNull();

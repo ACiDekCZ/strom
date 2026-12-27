@@ -1440,6 +1440,10 @@ export const miscMethods = uiModule({
                         this.closeHandoverOpen();
                         return;
                     }
+                    if (currentDialog === 'handover-return-modal') {
+                        this.closeHandoverReturn();
+                        return;
+                    }
                     if (currentDialog === 'handover-back-modal') {
                         this.closeHandoverTakeBack();
                         return;

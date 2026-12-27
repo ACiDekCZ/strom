@@ -418,7 +418,7 @@ export type OverviewAction =
     /** A list's task in the Queue (spec 190 §9): Lists of people in the main window, on the list or its waiting row. */
     | { action: 'open-list'; args: { listId: string } }
     /** A task's handing over (spec 201): its dialog, once more, back to the queue, waited on. */
-    | { action: 'handover'; args: { do: 'give' | 'again' | 'take-back' | 'snooze'; task: string } }
+    | { action: 'handover'; args: { do: 'give' | 'again' | 'take-back' | 'snooze' | 'return'; task: string } }
     /** "Where evidence is missing": the tree overview's Data quality. */
     | { action: 'tree-overview'; args?: Record<string, never> }
     /** A place's questions of "Awaiting action" (the places dialog). */
@@ -729,7 +729,7 @@ export function readOverviewAction(action: unknown, args: unknown): OverviewActi
             if (!str(a.houseId) || (a.section !== undefined && a.section !== 'unknown')) return null;
             return { action, args: { houseId: a.houseId, ...(a.section ? { section: 'unknown' as const } : {}) } };
         case 'handover':
-            return (a.do === 'give' || a.do === 'again' || a.do === 'take-back' || a.do === 'snooze') && typeof a.task === 'string' && /^T\d{1,9}$/.test(a.task)
+            return (a.do === 'give' || a.do === 'again' || a.do === 'take-back' || a.do === 'snooze' || a.do === 'return') && typeof a.task === 'string' && /^T\d{1,9}$/.test(a.task)
                 ? { action, args: { do: a.do, task: a.task } } : null;
         case 'open-list':
             return str(a.listId) ? { action, args: { listId: a.listId } } : null;

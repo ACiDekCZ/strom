@@ -62,7 +62,7 @@ function act(f: HandoverFake, action: string, body: Rec): HandoverReply {
     switch (action) {
         case 'hand':
         case 'again': return job({ ...rec(s.job), tasks: body.tasks });
-        case 'return': return job({ ...rec(s.job), kind: 'return', tasks: (body.tasks as Rec[]).map(t => t.id) });
+        case 'return': return job({ ...rec(s.job), kind: 'return', handover: undefined, whatOut: undefined, result: '5a7e11c2', tasks: (body.tasks as Rec[]).map(t => t.id) });
         case 'open': return job(rec(s.jobOpen));
         case 'reveal': return ok({ shown: true });
         case 'snooze': return ok(s.snooze);

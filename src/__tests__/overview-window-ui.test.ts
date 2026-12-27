@@ -137,9 +137,10 @@ describe('the state sent to the overview window', () => {
     });
 
     it('201 A1: handing a task over from the overview window opens here', () => {
-        const ui = fakeUi({ showHandover: vi.fn(), showHandoverTakeBack: vi.fn(), handoverSnooze: vi.fn(async () => undefined) });
-        const run = (d: 'give' | 'again' | 'take-back' | 'snooze') => overviewWindowMethods.runOverviewWindowAction.call(ui as never, { action: 'handover', args: { do: d, task: 'T0042' } });
-        expect((['give', 'again', 'take-back', 'snooze'] as const).map(run)).toEqual([true, true, true, true]);
+        const ui = fakeUi({ showHandover: vi.fn(), showHandoverTakeBack: vi.fn(), handoverSnooze: vi.fn(async () => undefined), showHandoverReturn: vi.fn() });
+        const run = (d: 'give' | 'again' | 'take-back' | 'snooze' | 'return') => overviewWindowMethods.runOverviewWindowAction.call(ui as never, { action: 'handover', args: { do: d, task: 'T0042' } });
+        expect((['give', 'again', 'take-back', 'snooze', 'return'] as const).map(run)).toEqual([true, true, true, true, true]);
+        expect(ui.showHandoverReturn).toHaveBeenCalledTimes(1);
         expect((ui.showHandover as ReturnType<typeof vi.fn>).mock.calls).toEqual([['T0042', { again: false }], ['T0042', { again: true }]]);
         expect(ui.showHandoverTakeBack).toHaveBeenCalledWith('T0042');
         expect(ui.handoverSnooze).toHaveBeenCalledWith('T0042');
