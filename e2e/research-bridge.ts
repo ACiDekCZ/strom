@@ -1,4 +1,5 @@
 import { expect, Page, Route } from '@playwright/test';
+import { answerHandover, type HandoverFake } from '../src/__tests__/helpers/handover-fake';
 import { createHash } from 'node:crypto';
 import { deflateSync } from 'node:zlib';
 import { openApp, card } from './helpers.js';
@@ -128,6 +129,8 @@ export interface FakeBridge {
      * Research 1.35): a test puts a handed-over link's id here (`handedOff(page)`) to confirm it.
      */
     handoffs?: string[];
+    /** A task handed over (spec 201, src/__tests__/helpers/handover-fake.ts): its `/status.handover`, its reads, and a person's actions through `device/x`. */
+    handover?: HandoverFake;
     /**
      * The archives (spec 206, `archives.app` in `features`): `/status.archives` (`status`; the part `archives` of the
      * light status) and `GET /archives` (`list`), its reads counted; `reply` answers instead, `gate` holds the answer.
@@ -3654,7 +3657,8 @@ async function serveHere(b: FakeBridge, method: string, url: URL, postData: stri
     h.tunnelled.push(ask);
     // A child's move (spec 194 U4): answered by the fake's moves when it has them, before the test's handler.
     const move = answerMove(b.moves, b.features ?? [], ask.m, ask.p, ask.b ?? null, () => commitWithParent(b), b);
-    const inner: HereInnerReply = move ?? (await h.onTunnel?.(ask)) ?? { status: 404, body: { error: 'Not found.', code: 'route.unknown' } };
+    const handed = b.handover && b.features?.includes('task.handover') ? answerHandover(b.handover, { method: ask.m, path: ask.p, body: ask.b, sealed: true }) : null;
+    const inner: HereInnerReply = move ?? handed ?? (await h.onTunnel?.(ask)) ?? { status: 404, body: { error: 'Not found.', code: 'route.unknown' } };
     if (inner.abort) return { abort: true };
     const bytes = new TextEncoder().encode(JSON.stringify(inner.body ?? {}));
     return { status: 200, body: sealResponse(h.key, h.deviceId, env.n, { s: inner.status, h: { 'Content-Type': 'application/json; charset=utf-8' }, b: b64url(bytes) }) };
@@ -3684,9 +3688,10 @@ function statusBody(b: FakeBridge, light: boolean): Record<string, unknown> {
         ...(b.batches ? { batches: b.batches } : {}),
         ...(b.strom ? { strom: b.strom } : {}),
         ...(b.waiting && !light ? { waiting: b.waiting } : {}),
-        ...(light ? { parts: { waiting: partRev(b.waiting), ...(b.books && b.features?.includes('books') ? { books: partRev(b.books.books) } : {}), ...(b.archives && b.features?.includes('archives.app') ? { archives: partRev(b.archives.status) } : {}) } } : {}),
+        ...(light ? { parts: { waiting: partRev(b.waiting), ...(b.books && b.features?.includes('books') ? { books: partRev(b.books.books) } : {}), ...(b.archives && b.features?.includes('archives.app') ? { archives: partRev(b.archives.status) } : {}), ...(b.handover && b.features?.includes('task.handover') ? { handover: partRev(b.handover.status) } : {}) } } : {}),
         ...(b.books && !light && b.features?.includes('books') ? { books: b.books.books } : {}),
         ...(b.archives && !light && b.features?.includes('archives.app') ? { archives: b.archives.status } : {}),
+        ...(b.handover && !light && b.features?.includes('task.handover') ? { handover: b.handover.status } : {}),
         ...(b.mainPerson !== undefined ? { mainPerson: b.mainPerson } : {}),
         ...(b.features ? { features: b.features } : {}),
         ...(b.accepts ? { sends: b.sends } : {}),
@@ -4046,6 +4051,15 @@ export async function fakeBridge(page: Page, init: Partial<FakeBridge> = {}): Pr
             }
             return json(400, { error: 'Not a body /live takes.', code: 'live.body' });
         }
+        // A task handed over (spec 201): its reads and the writes that decide nothing; a person's action unsealed is refused.
+        if (b.handover && b.features?.includes('task.handover')) {
+            const path = url.pathname.split('/').slice(2).join('/');
+            let body: unknown = null;
+            // A file put aside comes as bytes: only its route counts here.
+            if (method === 'POST') try { body = JSON.parse(route.request().postData() ?? '{}'); } catch { /* kept empty */ }
+            const handed = answerHandover(b.handover, { method, path, query: url.searchParams, body, sealed: false });
+            if (handed) return json(handed.status, handed.body);
+        }
         // The archives of the research (spec 206): the list with every archive's way, reason and choices.
         if (b.archives && method === 'GET' && /^\/[^/]+\/archives$/.test(url.pathname) && b.features?.includes('archives.app')) {
             b.archives.reads++;
@@ -4238,6 +4252,9 @@ export async function fakeBridge(page: Page, init: Partial<FakeBridge> = {}): Pr
             }
             if (partPath[1] === 'archives' && b.archives && b.features.includes('archives.app')) {
                 return json(200, { part: 'archives', rev: partRev(b.archives.status), head: b.head, archives: b.archives.status });
+            }
+            if (partPath[1] === 'handover' && b.handover && b.features.includes('task.handover')) {
+                return json(200, { part: 'handover', rev: partRev(b.handover.status), head: b.head, handover: b.handover.status });
             }
             if (partPath[1] !== 'waiting') return json(404, { error: 'no such part', code: 'status.part' });
             return json(200, { part: 'waiting', rev: partRev(b.waiting), head: b.head, ...(b.waiting ? { waiting: b.waiting } : {}) });

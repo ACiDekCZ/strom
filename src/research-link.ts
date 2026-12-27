@@ -43,6 +43,7 @@ import { clipText, graphemes } from './text-clip.js';
 import type { DeviceClient } from './device-client.js';
 import { tidyNameFormKinds } from './name-forms.js';
 import { ARCHIVES_FEATURE, sanitizeArchivesStatus, type LiveArchives } from './research-archives.js';
+import { sanitizeLiveHandover, type LiveHandover } from './task-handover.js';
 import { DIRECTIONS_SUGGEST_FEATURE, sanitizeSuggest, type LiveSuggest } from './research-suggest.js';
 
 /** `1 SOUR` value that marks a file written by Strom Research. */
@@ -4957,6 +4958,8 @@ export interface LiveStatus {
     books?: LiveBooks;
     /** `archives` (with `archives.app` in `features`, spec 206): the archives in short; absent: not said (an older research). */
     archives?: LiveArchives;
+    /** `handover` (with `task.handover` in `features`, spec 201): tasks handed over and their results; absent: not said (an older research). */
+    handover?: LiveHandover;
     /** `queueCounts` (with `queue.page` in `features`): the queue's counts for the filters; absent: not said. */
     queueCounts?: LiveQueueCounts;
     /** `review` (with `task.review` in `features`, spec 194 U4): tasks to look at again after a change of the tree; absent: not said. */
@@ -8139,6 +8142,7 @@ export function sanitizeLiveStatus(value: unknown): LiveStatus | null {
         ...(features?.includes(DIRECTIONS_SUGGEST_FEATURE) && sanitizeSuggest(r.suggest) ? { suggest: sanitizeSuggest(r.suggest)! } : {}),
         ...(statusBooks(r.books, features) ? { books: statusBooks(r.books, features)! } : {}),
         ...(features?.includes(ARCHIVES_FEATURE) && sanitizeArchivesStatus(r.archives) ? { archives: sanitizeArchivesStatus(r.archives)! } : {}),
+        ...(sanitizeLiveHandover(r) ? { handover: sanitizeLiveHandover(r)! } : {}),
         ...(features?.includes(CENSUS_FEATURE) ? { census: sanitizeCensus(r.census) } : {}),
         ...(features?.includes('house') ? { houses: sanitizeLiveHouses(r.houses) } : {}),
         ...(features?.includes(INTAKE_AUTO_FEATURE) && sanitizeIntakeSetting(r.intake) ? { intake: sanitizeIntakeSetting(r.intake)! } : {}),

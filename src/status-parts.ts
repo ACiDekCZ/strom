@@ -20,10 +20,11 @@ export const STATUS_PARTS: Readonly<Record<string, readonly string[]>> = {
     books: ['books'],
     researches: ['researches'],
     archives: ['archives'],
+    handover: ['handover'],
 };
 
 /** Parts the status does without: one that cannot be read is left out, the rest of the status stays. */
-const SPARE_PARTS: ReadonlySet<string> = new Set(['archives']);
+const SPARE_PARTS: ReadonlySet<string> = new Set(['archives', 'handover']);
 
 /** A rev is only compared (research: 16 hex); anything plain and short is taken. */
 const REV = /^[\w.:-]{1,128}$/;

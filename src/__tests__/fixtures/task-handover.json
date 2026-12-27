@@ -1,0 +1,775 @@
+{
+ "note": "The samples of docs/ZADANI_VYZKUM_predani-ukolu-aplikace.md (spec 201), one place for the unit tests and the fake bridge. Every name is invented.",
+ "features": [
+  "task.handover",
+  "task.handover.many",
+  "task.handover.review",
+  "task.handover.decide",
+  "task.handover.device"
+ ],
+ "status": {
+  "handover": {
+   "strom": "1.48.0",
+   "installUrl": "https://stromapp.info/research/",
+   "decide": {
+    "own": "human",
+    "other": "human"
+   },
+   "jobs": [
+    {
+     "id": "ho-7f3c9a10",
+     "kind": "hand",
+     "tasks": [
+      "T0042"
+     ],
+     "state": "running",
+     "phase": "scans",
+     "done": 3,
+     "total": 5
+    }
+   ]
+  },
+  "waiting": [
+   {
+    "id": "T0042",
+    "what": "Najít křest osoby Josef Vzorný",
+    "kind": "handed",
+    "phase": "sent",
+    "actions": [],
+    "handed": {
+     "to": "Karel Ukázkový",
+     "kind": "person",
+     "since": "2026-11-20",
+     "results": 0,
+     "remind": true,
+     "handover": "9d1c02aa"
+    }
+   }
+  ],
+  "queue": [
+   {
+    "id": "T0045",
+    "what": "Najít oddací zápis osob Josef Vzorný a Marie Ukázková",
+    "result": {
+     "n": 1,
+     "from": "Karel Ukázkový",
+     "at": "2026-12-26T18:04:00Z",
+     "left": "Chybí matrika oddaných 1861–1870."
+    }
+   }
+  ]
+ },
+ "recipient": {
+  "handover": {
+   "from": {
+    "name": "Vzorní",
+    "since": "2026-12-24",
+    "task": {
+     "id": "T0042",
+     "what": "Najít křest osoby Josef Vzorný"
+    },
+    "archives": 0,
+    "started": false,
+    "working": false,
+    "found": {
+     "sources": 0,
+     "facts": 0,
+     "searches": 0
+    },
+    "returned": {
+     "n": 1,
+     "at": "2026-12-26T18:04:00Z"
+    },
+    "changedSince": true,
+    "left": "Chybí matrika oddaných 1861–1870."
+   }
+  }
+ },
+ "asks": [
+  {
+   "id": "W-H-H0012",
+   "kind": "same",
+   "hypothesis": "H0012",
+   "from": {
+    "name": "Notebook",
+    "kind": "computer"
+   },
+   "task": "T0042",
+   "person": {
+    "id": "P0051",
+    "name": "Marie Ukázková",
+    "born": "1846"
+   },
+   "other": {
+    "id": "P0030",
+    "name": "Marie Ukázková",
+    "born": "1846"
+   }
+  },
+  {
+   "id": "W-R-r-51aa",
+   "kind": "result-left",
+   "result": "r-51aa",
+   "from": {
+    "name": "Karel Ukázkový",
+    "kind": "person"
+   },
+   "items": 2,
+   "file": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  }
+ ],
+ "preview": {
+  "seq": 7,
+  "task": {
+   "id": "T0042",
+   "what": "Najít křest osoby Josef Vzorný"
+  },
+  "for": "person",
+  "can": true,
+  "counts": {
+   "full": 6,
+   "named": 9,
+   "livingBare": 3,
+   "sources": 8,
+   "searches": 4,
+   "books": 2,
+   "scans": 5
+  },
+  "bytes": 11534336,
+  "limitBytes": 1073741824,
+  "scans": [
+   {
+    "id": "M0012",
+    "title": "Matrika narozených Lhotka 1841–1850, s. 88",
+    "bytes": 2411724,
+    "in": true
+   },
+   {
+    "id": "M0031",
+    "title": "Svatební fotografie 1924",
+    "bytes": 1804300,
+    "in": false,
+    "why": "family"
+   },
+   {
+    "id": "M0033",
+    "title": "Rodinná fotografie, zahrada",
+    "bytes": 902110,
+    "in": false,
+    "why": "living",
+    "living": 1
+   },
+   {
+    "id": "M0040",
+    "title": "Sčítání lidu Lhotka 1880",
+    "bytes": 3110400,
+    "in": false,
+    "why": "archive",
+    "host": "www.lhotka.example",
+    "locked": true
+   }
+  ],
+  "missing": 0,
+  "texts": {
+   "total": 14,
+   "unread": 8
+  },
+  "marks": {
+   "names": 1,
+   "surnames": 2,
+   "phones": 0
+  },
+  "about": [
+   {
+    "id": "P0021",
+    "name": "Alena Vzorná",
+    "born": "1938"
+   }
+  ],
+  "fileName": "T0042 Josef Vzorný 2026-12-27.zip"
+ },
+ "previewMany": {
+  "seq": 7,
+  "for": "person",
+  "can": true,
+  "counts": {
+   "full": 6,
+   "named": 9,
+   "livingBare": 3,
+   "sources": 8,
+   "searches": 4,
+   "books": 2,
+   "scans": 5
+  },
+  "bytes": 17825792,
+  "limitBytes": 1073741824,
+  "scans": [
+   {
+    "id": "M0012",
+    "title": "Matrika narozených Lhotka 1841–1850, s. 88",
+    "bytes": 2411724,
+    "in": true
+   },
+   {
+    "id": "M0031",
+    "title": "Svatební fotografie 1924",
+    "bytes": 1804300,
+    "in": false,
+    "why": "family"
+   },
+   {
+    "id": "M0033",
+    "title": "Rodinná fotografie, zahrada",
+    "bytes": 902110,
+    "in": false,
+    "why": "living",
+    "living": 1
+   },
+   {
+    "id": "M0040",
+    "title": "Sčítání lidu Lhotka 1880",
+    "bytes": 3110400,
+    "in": false,
+    "why": "archive",
+    "host": "www.lhotka.example",
+    "locked": true
+   }
+  ],
+  "missing": 0,
+  "texts": {
+   "total": 14,
+   "unread": 8
+  },
+  "marks": {
+   "names": 1,
+   "surnames": 2,
+   "phones": 0
+  },
+  "about": [
+   {
+    "id": "P0021",
+    "name": "Alena Vzorná",
+    "born": "1938"
+   }
+  ],
+  "fileName": "T0042 a další 2 2026-12-27.zip",
+  "tasks": [
+   {
+    "id": "T0042",
+    "what": "Najít křest osoby Josef Vzorný",
+    "bytes": 11534336,
+    "can": true
+   },
+   {
+    "id": "T0045",
+    "what": "Najít oddací zápis osob Josef Vzorný a Marie Ukázková",
+    "bytes": 6291456,
+    "can": true,
+    "about": [
+     "P0021"
+    ]
+   },
+   {
+    "id": "T0047",
+    "what": "Najít úmrtí osoby Marie Ukázková",
+    "can": false,
+    "code": "task.hand-state.doing"
+   }
+  ],
+  "shared": {
+   "people": 4,
+   "sources": 2,
+   "scans": 1
+  }
+ },
+ "texts": {
+  "texts": [
+   {
+    "key": "b41f22c0",
+    "id": "S0014",
+    "kind": "source.note",
+    "on": "Matrika narozených Lhotka 1841–1850",
+    "text": "Kmotr: soused z č. 12.",
+    "read": true
+   },
+   {
+    "key": "0c9e41aa",
+    "id": "P0007",
+    "kind": "person.note",
+    "on": "Josef Vzorný",
+    "text": "Podle vyprávění [žijící osoba] sloužil v Horní Lhotce.",
+    "read": false,
+    "drop": true,
+    "marks": [
+     {
+      "from": 16,
+      "to": 30,
+      "why": "name"
+     }
+    ]
+   }
+  ]
+ },
+ "hand": {
+  "ask": "5b0e4c1e-2f1a-4b0a-9a55-0d7c1f6f2a10",
+  "tasks": [
+   "T0042"
+  ],
+  "to": {
+   "kind": "person",
+   "name": "Karel Ukázkový"
+  },
+  "with": [
+   "M0031"
+  ],
+  "without": [],
+  "drop": [
+   "0c9e41aa"
+  ],
+  "aboutLiving": [
+   "T0042"
+  ],
+  "expect": {
+   "bytes": 13338636,
+   "texts": 14
+  }
+ },
+ "job": {
+  "id": "ho-7f3c9a10",
+  "kind": "hand",
+  "tasks": [
+   "T0042"
+  ],
+  "state": "done",
+  "phase": "written",
+  "done": 5,
+  "total": 5,
+  "file": {
+   "name": "T0042 Josef Vzorný 2026-12-27.zip",
+   "bytes": 13338636,
+   "folder": "Plocha",
+   "here": true
+  },
+  "handover": "9d1c02aa"
+ },
+ "jobOpen": {
+  "id": "ho-20b1c4d8",
+  "kind": "open",
+  "tasks": [
+   "T0042"
+  ],
+  "state": "done",
+  "research": {
+   "id": "b7c2d9e0-4f11-4a7e-8c55-2f9d1e6a7b30",
+   "name": "T0042 Josef Vzorný",
+   "already": false
+  }
+ },
+ "takeBack": {
+  "task": {
+   "id": "T0042",
+   "state": "open"
+  },
+  "head": "77d0a1be",
+  "undo": true
+ },
+ "snooze": {
+  "task": {
+   "id": "T0042",
+   "state": "waiting"
+  },
+  "until": "2027-01-26",
+  "head": "77d0a1be"
+ },
+ "file": {
+  "file": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "kind": "task",
+  "name": "T0042 Josef Vzorný 2026-12-27.zip",
+  "bytes": 13338636,
+  "from": "Vzorní",
+  "since": "2026-12-24",
+  "tasks": [
+   {
+    "id": "T0042",
+    "what": "Najít křest osoby Josef Vzorný",
+    "words": "Křest má být ve Lhotce kolem roku 1843."
+   }
+  ],
+  "counts": {
+   "full": 6,
+   "named": 9,
+   "sources": 8,
+   "scans": 5
+  },
+  "leftOut": 0,
+  "opened": {
+   "id": "b7c2d9e0-4f11-4a7e-8c55-2f9d1e6a7b30",
+   "name": "T0042 Josef Vzorný"
+  }
+ },
+ "fileResult": {
+  "file": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "kind": "result",
+  "name": "T0042 výsledek 1 2026-12-26.zip",
+  "bytes": 4823449,
+  "from": "Karel Ukázkový",
+  "since": "2026-12-26",
+  "tasks": [
+   {
+    "id": "T0042",
+    "what": "Najít křest osoby Josef Vzorný"
+   }
+  ],
+  "leftOut": 0,
+  "research": {
+   "id": "5d0e8a52-6c1b-4a0e-9a3c-7b1f2e4d6c80",
+   "name": "Vzorní",
+   "here": true
+  }
+ },
+ "returnPreview": {
+  "n": 2,
+  "prev": {
+   "n": 1,
+   "at": "2026-12-26T18:04:00Z"
+  },
+  "to": "Vzorní",
+  "nothing": false,
+  "bytes": 4823449,
+  "counts": {
+   "sources": 1,
+   "scans": 1,
+   "people": 0,
+   "factsAdded": 1,
+   "factsChanged": 0,
+   "found": 1,
+   "notFound": 2
+  },
+  "sincePrev": {
+   "sources": 1,
+   "scans": 1,
+   "factsAdded": 1,
+   "notFound": 0
+  },
+  "examples": [
+   {
+    "kind": "source",
+    "id": "S0019",
+    "title": "Matrika narozených Lhotka 1841–1850, s. 88"
+   }
+  ],
+  "stays": [
+   {
+    "id": "M0022",
+    "why": "archive",
+    "host": "www.lhotka.example"
+   }
+  ],
+  "done": true,
+  "left": null
+ },
+ "plan": {
+  "base": "c81f02d9",
+  "result": {
+   "id": "r-51aa",
+   "n": 1,
+   "done": true,
+   "from": {
+    "name": "Karel Ukázkový",
+    "kind": "person"
+   },
+   "at": "2026-12-26T18:04:00Z"
+  },
+  "tasks": [
+   {
+    "id": "T0042",
+    "what": "Najít křest osoby Josef Vzorný",
+    "state": "handed"
+   }
+  ],
+  "counts": {
+   "new": 7,
+   "changes": 2,
+   "same": 1,
+   "conflicts": 1,
+   "leads": 1,
+   "notes": 1
+  },
+  "new": [
+   {
+    "key": "n-01",
+    "kind": "source",
+    "title": "Matrika narozených Lhotka 1841–1850, s. 88",
+    "scan": "M-1"
+   },
+   {
+    "key": "n-02",
+    "kind": "fact",
+    "person": {
+     "id": "P0007",
+     "name": "Josef Vzorný"
+    },
+    "field": "baptism.date",
+    "value": "14. 3. 1843",
+    "source": {
+     "title": "Matrika narozených Lhotka 1841–1850",
+     "page": "88"
+    },
+    "scan": "M-1"
+   }
+  ],
+  "changes": [
+   {
+    "n": 1,
+    "key": "c-01",
+    "sort": "change",
+    "person": {
+     "id": "P0007",
+     "name": "Josef Vzorný"
+    },
+    "field": "birth.date",
+    "now": "asi 1843",
+    "proposed": "12. 3. 1843",
+    "source": {
+     "title": "Matrika narozených Lhotka 1841–1850",
+     "page": "88"
+    },
+    "scan": "M-1"
+   }
+  ],
+  "same": [
+   {
+    "n": 3,
+    "key": "s-01",
+    "tree": {
+     "id": "P0030",
+     "name": "Marie Ukázková",
+     "born": "1846",
+     "died": "1910"
+    },
+    "result": {
+     "name": "Marie Ukázková",
+     "born": "1846"
+    },
+    "brings": {
+     "facts": 2,
+     "sources": 1
+    }
+   }
+  ],
+  "conflicts": [
+   {
+    "n": 4,
+    "key": "x-01",
+    "why": "person",
+    "person": {
+     "id": "P0007",
+     "name": "Josef Vzorný"
+    },
+    "field": "marriage.date",
+    "now": "1868",
+    "proposed": "1869"
+   }
+  ],
+  "leads": [
+   {
+    "key": "l-01",
+    "title": "Pohřben možná v Horní Lhotce",
+    "why": "noScan"
+   }
+  ],
+  "notes": [
+   {
+    "key": "q-01",
+    "text": "Jméno matky je v zápisu hůř čitelné.",
+    "from": "Karel Ukázkový"
+   }
+  ],
+  "again": null,
+  "before": null,
+  "leftOut": 0
+ },
+ "planMore": {
+  "new": [
+   {
+    "key": "n-03",
+    "kind": "fact",
+    "person": {
+     "id": "P0007",
+     "name": "Josef Vzorný"
+    },
+    "field": "birth.place",
+    "value": "Lhotka"
+   }
+  ],
+  "next": null
+ },
+ "accept": {
+  "ask": "0f7d1c2e-88aa-4c11-9b1f-6a5f0d3c2b17",
+  "file": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "base": "c81f02d9",
+  "take": [
+   "c-01"
+  ],
+  "same": {
+   "s-01": "same"
+  }
+ },
+ "accepted": {
+  "result": "r-51aa",
+  "written": {
+   "new": 7,
+   "changes": 1,
+   "conflicts": 1,
+   "scans": 1
+  },
+  "left": 0,
+  "tasks": [
+   {
+    "id": "T0042",
+    "state": "done"
+   }
+  ],
+  "head": "4be1c0d7",
+  "undo": true
+ },
+ "resultState": {
+  "result": "r-51aa",
+  "state": "accepted",
+  "decisions": [
+   {
+    "title": "Narození",
+    "person": {
+     "id": "P0007",
+     "name": "Josef Vzorný"
+    },
+    "choice": "take",
+    "agentChoice": "take",
+    "by": "human",
+    "reason": "Datum v zápisu je čitelné a souhlasí s křtem.",
+    "source": {
+     "title": "Matrika narozených Lhotka 1841–1850",
+     "page": "88"
+    }
+   }
+  ]
+ },
+ "undoPreview": {
+  "task": "T0042",
+  "can": false,
+  "reasonCode": "task.undo.blocked",
+  "result": {
+   "id": "r-51aa",
+   "seq": 1,
+   "from": "Karel Ukázkový",
+   "handed": true
+  },
+  "counts": {
+   "back": 2,
+   "out": 7,
+   "tasks": 1
+  },
+  "blocked": [
+   {
+    "id": "P0007",
+    "name": "Josef Vzorný",
+    "what": "Narození změněno: 13. 3. 1843",
+    "at": "2026-12-27T09:12:00Z",
+    "by": {
+     "user": true,
+     "via": "app"
+    },
+    "head": "91ac77e0"
+   }
+  ]
+ },
+ "undone": {
+  "undone": {
+   "back": 2,
+   "out": 7,
+   "tasks": 1
+  },
+  "tasks": [
+   {
+    "id": "T0042",
+    "state": "waiting"
+   }
+  ],
+  "head": "a90b11c2"
+ },
+ "review": {
+  "state": "done",
+  "auto": false,
+  "done": 7,
+  "total": 7,
+  "base": "c81f02d9",
+  "agent": "Claude",
+  "proposals": [
+   {
+    "key": "c-01",
+    "choice": "take",
+    "reason": "Datum v zápisu je čitelné a souhlasí s křtem.",
+    "source": {
+     "title": "Matrika narozených Lhotka 1841–1850",
+     "page": "88"
+    },
+    "valid": true
+   },
+   {
+    "key": "s-01",
+    "choice": "later",
+    "reason": "Rok sedí, rodiče v zápisu chybí.",
+    "valid": true
+   },
+   {
+    "key": "n-02",
+    "choice": "skip",
+    "reason": "Na skenu je jiný den.",
+    "scanValue": "11. 3. 1843",
+    "match": false,
+    "valid": true
+   }
+  ],
+  "skipped": []
+ },
+ "log": {
+  "head": "4be1c0d7",
+  "at": "2026-12-27T10:20:00Z",
+  "text": [
+   "Přijat výsledek 1 k T0042 od: Karel Ukázkový"
+  ],
+  "accept": {
+   "result": "r-51aa",
+   "n": 1,
+   "from": {
+    "name": "Karel Ukázkový",
+    "kind": "person"
+   },
+   "tasks": [
+    "T0042"
+   ],
+   "by": "human",
+   "written": {
+    "new": 6,
+    "changes": 2
+   },
+   "left": 0,
+   "undo": true,
+   "review": {
+    "agent": 6,
+    "human": 1
+   }
+  }
+ },
+ "decide": {
+  "decide": {
+   "own": "human",
+   "other": "human"
+  }
+ },
+ "decideLink": {
+  "error": "Confirmed in the terminal.",
+  "code": "handover.decide-link",
+  "link": "strom-research://handover?tree=5d0e8a52-6c1b-4a0e-9a3c-7b1f2e4d6c80&decide=agent&source=own"
+ }
+}

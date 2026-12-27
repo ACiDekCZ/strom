@@ -1,5 +1,6 @@
 {
  "source": {"repo": "strom-research", "commit": "b0e7fdb0", "from": "test/fixtures/app-routes.json + test/unit/app-routes.test.ts (DEVICE, COMPUTER, GATEWAY, TO_COME)"},
+ "note": "The handover rows (spec 201) are proposed by the app from docs/ZADANI_VYZKUM_predani-ukolu-aplikace.md §5; the research has not decided them in its list yet.",
  "routes": [
   {"method": "GET", "route": "status", "device": "device"},
   {"method": "GET", "route": "status/<part>", "device": "device"},
@@ -266,6 +267,33 @@
   {"method": "GET", "route": "device/here", "device": "computer"},
   {"method": "POST", "route": "device/here", "body": {}, "device": "computer"},
   {"method": "POST", "route": "device/here/pair", "body": {}, "device": "computer"},
-  {"method": "DELETE", "route": "device/here/<device>", "device": "computer"}
+  {"method": "DELETE", "route": "device/here/<device>", "device": "computer"},
+  {"method": "GET", "route": "handover/preview", "device": "computer"},
+  {"method": "GET", "route": "handover/texts", "device": "computer"},
+  {"method": "GET", "route": "handover/return/preview", "device": "computer"},
+  {"method": "GET", "route": "handover/jobs/<job>", "device": "device"},
+  {"method": "GET", "route": "handover/files/<sha>", "device": "device"},
+  {"method": "GET", "route": "handover/files/<sha>/plan", "device": "device"},
+  {"method": "GET", "route": "handover/files/<sha>/plan/new", "device": "device"},
+  {"method": "GET", "route": "handover/files/<sha>/scan/<media>", "device": "device"},
+  {"method": "GET", "route": "handover/files/<sha>/review", "device": "device"},
+  {"method": "GET", "route": "handover/results/<result>", "device": "device"},
+  {"method": "PUT", "route": "handover/files/<sha>", "body": {}, "device": "computer"},
+  {"method": "POST", "route": "handover/texts-read", "body": {}, "device": "computer"},
+  {"method": "POST", "route": "handover/jobs/<job>/cancel", "body": {}, "device": "device"},
+  {"method": "POST", "route": "handover/files/<sha>/review", "body": {}, "device": "device"},
+  {"method": "POST", "route": "handover/files/<sha>/review/stop", "body": {}, "device": "device"},
+  {"method": "POST", "route": "handover/decide", "body": {"decide": "human"}, "device": "device"},
+  {"method": "POST", "route": "handover/decide", "body": {"decide": "agent"}, "device": "computer"},
+  {"method": "POST", "route": "device/handover/hand", "body": {}, "device": "gateway"},
+  {"method": "POST", "route": "device/handover/again", "body": {}, "device": "gateway"},
+  {"method": "POST", "route": "device/handover/return", "body": {}, "device": "gateway"},
+  {"method": "POST", "route": "device/handover/open", "body": {}, "device": "gateway"},
+  {"method": "POST", "route": "device/handover/reveal", "body": {}, "device": "gateway"},
+  {"method": "POST", "route": "device/handover/accept", "body": {}, "device": "gateway"},
+  {"method": "POST", "route": "device/handover/undo", "body": {}, "device": "gateway"},
+  {"method": "POST", "route": "device/handover/take-back", "body": {}, "device": "gateway"},
+  {"method": "POST", "route": "device/handover/hand-again", "body": {}, "device": "gateway"},
+  {"method": "POST", "route": "device/handover/snooze", "body": {}, "device": "gateway"}
  ]
 }

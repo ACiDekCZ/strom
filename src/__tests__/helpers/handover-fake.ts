@@ -1,0 +1,150 @@
+/**
+ * A fake of the research's bridge for a task handed over (spec 201), answering
+ * with the samples of `fixtures/task-handover.json`; used by the unit tests and
+ * by the fake bridge of the e2e tests (e2e/research-bridge.ts, `handover`). It
+ * keeps to the agreement in what a screen must be able to rely on: a person's
+ * action only sealed, the same `ask` answered the same and done once, a work
+ * moved on by every read of it.
+ */
+
+type Rec = Record<string, unknown>;
+export interface HandoverReply { status: number; body: unknown }
+export interface HandoverRequest {
+    method: string;
+    /** After the token, without a query ("handover/preview"). */
+    path: string;
+    query?: URLSearchParams;
+    body?: unknown;
+    /** It came inside `POST device/x`. */
+    sealed: boolean;
+}
+
+export interface HandoverFake {
+    features: string[];
+    /** `/status.handover` (the part `handover` of the light status). */
+    status: Rec;
+    /** What a route answers instead (`GET handover/preview`, `POST device/handover/hand`), until it is taken away. */
+    replies: Record<string, HandoverReply>;
+    /** The requests as they came. */
+    asked: { route: string; query: string; body: unknown; sealed: boolean }[];
+    /** The actions done, each `ask` once. */
+    done: { action: string; body: Rec }[];
+    /** The files put aside: what `GET handover/files/<sha>` says of each. */
+    files: Record<string, unknown>;
+    answers: Map<string, HandoverReply>;
+    jobs: Map<string, { step: number; end: Rec }>;
+    samples: Rec;
+}
+
+const ACTIONS = ['hand', 'again', 'take-back', 'hand-again', 'snooze', 'reveal', 'open', 'return', 'accept', 'undo'];
+const rec = (v: unknown): Rec => (v && typeof v === 'object' && !Array.isArray(v) ? v as Rec : {});
+
+/** `samples`: the content of `fixtures/task-handover.json`. */
+export function handoverFake(samples: unknown, over: Partial<HandoverFake> = {}): HandoverFake {
+    const s = structuredClone(samples) as Rec;
+    return {
+        features: [...s.features as string[]], status: rec(rec(s.status).handover), replies: {}, asked: [], done: [], files: {}, answers: new Map(), jobs: new Map(), samples: s, ...over,
+    };
+}
+
+const ok = (body: unknown, status = 200): HandoverReply => ({ status, body });
+const no = (status: number, code: string, more: Rec = {}): HandoverReply => ({ status, body: { error: code, code, ...more } });
+
+function act(f: HandoverFake, action: string, body: Rec): HandoverReply {
+    const s = f.samples;
+    const job = (end: Rec): HandoverReply => {
+        const id = `ho-${String(f.jobs.size + 1).padStart(8, '0')}`;
+        f.jobs.set(id, { step: 0, end: { ...end, id } });
+        return ok({ job: id }, 202);
+    };
+    switch (action) {
+        case 'hand':
+        case 'again': return job({ ...rec(s.job), tasks: body.tasks });
+        case 'return': return job({ ...rec(s.job), kind: 'return', tasks: (body.tasks as Rec[]).map(t => t.id) });
+        case 'open': return job(rec(s.jobOpen));
+        case 'reveal': return ok({ shown: true });
+        case 'snooze': return ok(s.snooze);
+        case 'take-back': return ok(s.takeBack);
+        case 'hand-again': return ok({ task: { id: 'T0042', state: 'waiting' }, head: '88e1b2cf' });
+        case 'accept': return body.base === rec(s.plan).base ? ok(s.accepted) : no(409, 'result.moved', { plan: s.plan });
+        default: return ok(s.undone);
+    }
+}
+
+function jobNow(j: { step: number; end: Rec }): Rec {
+    const { file: _file, research: _research, handover: _handover, ...head } = j.end;
+    if (j.step === 0) return { ...head, state: 'running', phase: 'reading', done: 0, total: 5 };
+    if (j.step === 1) return { ...head, state: 'running', phase: 'scans', done: 3, total: 5 };
+    return j.end;
+}
+
+/** The answer to one request, or null: not of the handover (or this research does not have it). */
+export function answerHandover(f: HandoverFake, r: HandoverRequest): HandoverReply | null {
+    const undo = /^tasks\/T\d+\/undo$/.test(r.path) && r.method === 'GET';
+    if (!undo && !/^(device\/)?handover(\/|$)/.test(r.path)) return null;
+    if (!f.features.includes('task.handover')) return null;
+    const route = `${r.method} ${r.path}`;
+    f.asked.push({ route, query: r.query?.toString() ?? '', body: r.body, sealed: r.sealed });
+    const s = f.samples;
+    const body = rec(r.body);
+    const p = r.path.replace(/^device\//, '').split('/').slice(1);
+    // A person's action: only sealed, whatever else is wrong with it.
+    if (r.path.startsWith('device/') || (r.method === 'POST' && p.length === 1 && ACTIONS.includes(p[0]!))) {
+        if (!r.sealed || !r.path.startsWith('device/')) return no(403, 'handover.person', { pair: 'device/here' });
+        const said = f.replies[route];
+        if (said) return said;
+        if (r.method !== 'POST' || !ACTIONS.includes(p[0]!) || typeof body.ask !== 'string') return no(400, 'handover.body');
+        const before = f.answers.get(body.ask);
+        if (before) return before;
+        const reply = act(f, p[0]!, body);
+        f.answers.set(body.ask, reply);
+        if (reply.status < 300) f.done.push({ action: p[0]!, body });
+        return reply;
+    }
+    const said = f.replies[route];
+    if (said) return said;
+    if (undo) return ok(s.undoPreview);
+    const at = `${r.method} ${p.map((x, i) => (i === 1 && ['jobs', 'files', 'results'].includes(p[0]!) ? '*' : x)).join('/')}`;
+    const id = p[1] ?? '';
+    switch (at) {
+        case 'GET preview': {
+            const many = r.query?.has('tasks') || r.query?.has('line');
+            return ok({ ...rec(many ? s.previewMany : s.preview), for: r.query?.get('to'), ...(r.query?.has('seq') ? { seq: Number(r.query.get('seq')) } : {}) });
+        }
+        case 'GET texts': return ok(s.texts);
+        case 'POST texts-read': return ok({ unread: Math.max(0, 1 - (body.keys as unknown[]).length) });
+        case 'GET jobs/*': {
+            const j = f.jobs.get(id);
+            if (!j) return no(404, 'handover.none');
+            const now = jobNow(j);
+            j.step++;
+            return ok(now);
+        }
+        case 'POST jobs/*/cancel': {
+            const j = f.jobs.get(id);
+            if (!j) return no(404, 'handover.none');
+            if (j.step > 2) return no(409, 'handover.too-late');
+            j.end = { id, kind: j.end.kind, tasks: j.end.tasks, state: 'cancelled' };
+            j.step = 3;
+            return ok(j.end);
+        }
+        case 'PUT files/*': {
+            const again = id in f.files;
+            f.files[id] ??= { ...rec(s.fileResult), file: id };
+            return ok({ file: id, bytes: rec(f.files[id]).bytes }, again ? 200 : 201);
+        }
+        case 'GET return/preview': return ok(s.returnPreview);
+        case 'GET results/*': return ok({ ...rec(s.resultState), result: id });
+        case 'POST decide': return body.decide === 'human' ? ok(s.decide) : { status: 403, body: s.decideLink };
+    }
+    if (p[0] === 'files' && !(id in f.files)) return no(404, 'handover.file-gone');
+    switch (at) {
+        case 'GET files/*': return ok(f.files[id]);
+        case 'GET files/*/plan': return ok(s.plan);
+        case 'GET files/*/plan/new': return ok(s.planMore);
+        case 'GET files/*/review': return ok(s.review);
+        case 'POST files/*/review': return ok({ state: 'queued', auto: false, done: 0, total: 7 }, 202);
+        case 'POST files/*/review/stop': return ok({ state: 'stopped', done: 3, total: 7 });
+    }
+    return no(404, 'route.unknown');
+}
