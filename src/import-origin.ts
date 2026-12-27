@@ -22,6 +22,7 @@
  * Links: Person.importedParents (parent id -> import id), Partnership.importId.
  */
 
+import { cleanHandedFrom } from './handed-from.js';
 import { personMedia } from './media.js';
 import { eventValueIsOnTag } from './events.js';
 import {
@@ -1029,7 +1030,9 @@ export function sanitizeResearchOrigin(value: unknown, sources: StromData['sourc
     }
     const sourceIds = cleanSourceIds(o.sourceIds, sources);
     if (sourceIds) out.sourceIds = sourceIds;
-    return out.kind || out.was ? out : null;
+    const handed = cleanHandedFrom(o.handedFrom);
+    if (handed) out.handedFrom = handed;
+    return out.kind || out.was || handed ? out : null;
 }
 
 function cleanHolder(holder: FactHolder, known: Set<string>, sources: StromData['sources']): void {

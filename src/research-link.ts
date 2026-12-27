@@ -30,6 +30,7 @@ import { SECOND_READER_FEATURE, sanitizeSecondReader, type SecondReader } from '
 import { verifyStatusSaid, type LiveVerifyStatus } from './research-verify.js';
 import { parseHealthStatus, type HealthStatus } from './research-health-ai.js';
 import { researchPersonRef, researchFamilyRef, personResearchRef, familyResearchRef, confirmationEdits, withVerifyAsLoaded } from './verify.js';
+import { withoutHandedFrom } from './handed-from.js';
 import { withOriginsAsLoaded } from './import-origin.js';
 import { TASKS_AUDIT_FEATURE, sanitizeWaitingAudit, type WaitingAudit } from './research-audit.js';
 import { HISTORY_KINDS, isHistoryKind, parseHistoryKindList, parseHistoryTaskLink, type HistoryKind, type HistoryTaskLink } from './history.js';
@@ -2090,7 +2091,8 @@ function fingerprintParts(raw: StromData, settings = false): unknown[] {
     // a tree in step with the research before the conversion stays in step after it.
     // The origins as the next load leaves them (1223): the marks of an event deleted here are gone after it,
     // so a tree sent and opened again would read as changed. A tree as loaded keeps the fingerprint it had.
-    const data = withOriginsAsLoaded(withoutConvertedStandIns(raw));
+    // Whom a value came from (spec 201 U9) is only shown: the fingerprint does not know it.
+    const data = withOriginsAsLoaded(withoutHandedFrom(withoutConvertedStandIns(raw)));
     return [
         withoutAppLocal(data.persons ?? {}, settings),
         couplesWithoutAppLocal(data.partnerships ?? {}, settings),

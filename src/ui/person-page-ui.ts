@@ -7,6 +7,7 @@
  * "Save as HTML" dialog with sharing on phones and tablets.
  */
 
+import { handedNamesOf } from '../handed-from.js';
 import { personMedia } from '../media.js';
 import { DataManager } from '../data.js';
 import { selectionPersonIds } from '../view-selection.js';
@@ -751,6 +752,12 @@ export const personPageMethods = uiModule({
                 const mode = this.researchClaimsDecideMode();
                 return !!c && c.status === 'open' && (mode === 'here' || mode === 'pair' || mode === 'device') && this.researchClaimsDecidable(c, person);
             },
+            // Whom a source came from (spec 201 U9): the page's own data never has it.
+            handedNames: (row) => {
+                const data = DataManager.getData();
+                const source = data.sources?.[row.source.id];
+                return source ? handedNamesOf(data, source, row.cites) : [];
+            },
             // Settled in the research since (decided, or what was deleted came back): no longer open here either.
             conflictSettled: (conflictId: string) => {
                 const treeId = DataManager.getCurrentTreeId();
@@ -767,6 +774,7 @@ export const personPageMethods = uiModule({
         };
         if (opts.mode !== 'app') {
             delete opts.claimsDecidable;
+            delete opts.handedNames;
             delete opts.conflictSettled;
             delete opts.fixOffer;
         }

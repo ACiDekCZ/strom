@@ -127,6 +127,7 @@ import {
     JOINED_TAG, joinedEventKey, type JoinedMarks, ORIGINAL_ID_TAGS, parseImportMark as readImportMark, sanitizeImports, validExtraBlock,
     factValueSignature,
 } from './import-origin';
+import { HANDED_FROM_TAG, handedFromOf, readHandedLine, type RawHandedFrom } from './handed-from';
 import { FACT_MARK, parsePendingPosition, parseCheckedResult, parseReaders, parseVerifyPending, researchFactRefOf, researchFamilyRef, sanitizeResearchVerify } from './verify';
 
 /** The name parser lives with the rules it shares with the research (gedcom-names.ts). */
@@ -275,7 +276,7 @@ interface RawResearch {
         /** 3 _STROM_WHY (4 CONC/CONT), 3 _BY, 3 _AT, 3 _STROM_DEVICE (spec 177), 3 _STROM_VALUE (spec 196) under 2 DECI, as written. */
         decided?: { why?: string; by?: string; at?: string; device?: string; value?: string } }[];
     hypotheses: RawResearchHypothesis[];
-    searched: { title: string; date: string; resn: string; at: string }[];
+    searched: { title: string; date: string; resn: string; at: string; handed?: RawHandedFrom }[];
     /** The _STROM_EDGE / _STROM_ISLAND block: its value and the lines under it (level, tag, value). */
     edge?: RawResearchBlock;
     island?: RawResearchBlock;
@@ -422,7 +423,9 @@ function toResearchOrigin(raw: RawFactOrigin, mapRefs: (refs?: string[]) => stri
     }
     const sourceIds = [...new Set(mapRefs(raw.sourceRefs))];
     if (sourceIds.length > 0) out.sourceIds = sourceIds;
-    return out.kind || out.was ? out : null;
+    const handed = handedFromOf(raw.handed);
+    if (handed) out.handedFrom = handed;
+    return out.kind || out.was || handed ? out : null;
 }
 
 /**
@@ -605,11 +608,13 @@ function toPersonResearch(raw: RawResearch | undefined, mapRefs: (refs: string[]
     const searched = raw.searched.filter(x => x.title.trim()).map(x => {
         const resn = x.resn.trim().toLowerCase();
         const at = researchIsoDate(x.at);
+        const handed = handedFromOf(x.handed);
         return {
             title: x.title.trim(),
             ...researchYears(x.date),
             ...(resn === 'found' || resn === 'none' ? { result: resn as 'found' | 'none' } : {}),
             ...(at ? { at } : {}),
+            ...(handed ? { handedFrom: handed } : {}),
         };
     });
     if (searched.length > 0) out.searched = searched;
@@ -1394,6 +1399,8 @@ interface RawFactOrigin {
     origin?: string;
     was: { value: string; importId?: string; parts: string[]; ref?: string }[];
     sourceRefs: string[];
+    /** `2 _STROM_FROM` with its `3 _RESULT` and `3 _TASK`: whom the value came from (spec 201 U9). */
+    handed?: RawHandedFrom;
     /** The research's re-verification of the fact (spec 065), as written. */
     verify?: RawFactVerify;
 }
@@ -1566,6 +1573,8 @@ interface RawSource {
     readMark?: string;
     /** _STROM_ORIG Y: the research has the source's original and can read it again. */
     original?: boolean;
+    /** 1 _STROM_FROM (+ 2 _RESULT, 2 _TASK): whom the source came from (a Strom Research file). */
+    handed?: RawHandedFrom;
     /** _STROM_READING (+ 2 _STROM_ENTRY): the research's reading the entry was written from. */
     reading?: string;
     readingEntry?: string;
@@ -2837,7 +2846,7 @@ export const GEDCOM_READ_UNDERSCORE_TAGS: ReadonlySet<string> = new Set([
     '_GROUP', '_HELD', '_HOUSE', '_HYPO', '_INTREE', '_ISLAND', '_JOIN', '_KEY', '_LAST', '_LEFT', '_LEVEL', '_LINK', '_MARNM', '_MILI', '_MIRROR',
     '_MILT', '_MODE', '_MREL', '_NEAREST', '_NEXT', '_NORECORDS', '_ON', '_PAR', '_PART', '_PARTIAL', '_PEOPLE', '_PERS',
     '_PERSONALPHOTO', '_PICK', '_POS', '_PREV', '_PRIM', '_PRIMARY', '_PRIO', '_PROJECT_GUID', '_PROP', '_QUESTION', '_READERS',
-    '_RECORDS', '_REF', '_RELATIONSHIP_STATUS', '_REOPEN', '_RESEARCH', '_ROLE', '_SCOPE', '_SEARCHES', '_SENT', '_SESSIONS',
+    '_RECORDS', '_REF', '_RELATIONSHIP_STATUS', '_REOPEN', '_RESEARCH', '_RESULT', '_ROLE', '_SCOPE', '_SEARCHES', '_SENT', '_SESSIONS',
     '_SHAN', '_SHAR', '_SOUR', '_STAT', '_STAYS', '_STORY', '_SUBJ', '_TASK',
     '_TEST', '_TRIED', '_TURN', '_TXT', '_UID', '_UNTIL', '_UPD', '_URL', '_VAR', '_VIA', '_WHY', '_WITN', '_XREF',
 ]);
@@ -3594,6 +3603,8 @@ export function* parseGedcomSteps(content: string): Generator<GedcomStep, Parsed
     /** The _STROM_CONFLICT / _HYPO / _SEARCHED block being read. */
     let currentResearch: OpenResearch | null = null;
     /** The research's `_STROM_WAS` being read (its `3 _STROM_IMPORT`, `_PART`, `_REF` follow). */
+    /** The `2 _STROM_FROM` of a fact being read (its `3 _RESULT`, `3 _TASK` follow). */
+    let openHanded: RawHandedFrom | null = null;
     let openWas: { level: number; was: RawFactOrigin['was'][number] } | null = null;
     /** The research's `_STROM_CHECKED` being read (its `3 DATE`, `_WHY`, `_READERS` follow; `field`: the last of them, for CONC/CONT). */
     let openChecked: { level: number; checked: NonNullable<RawFactVerify['checked']>; field?: string } | null = null;
@@ -4079,6 +4090,11 @@ export function* parseGedcomSteps(content: string): Generator<GedcomStep, Parsed
         // wrote (the research's, or the app's own export carrying it back; the
         // header comes first), apart from the fact's own lines. Another
         // program's file reads these lines as before (an unknown tag).
+        if (openHanded && level <= 2) openHanded = null;
+        if (openHanded) {
+            if (level === 3) readHandedLine(openHanded, tag, value);
+            continue;
+        }
         if (openWas && level <= openWas.level) openWas = null;
         if (openWas) {
             if (level === openWas.level + 1) {
@@ -4190,10 +4206,16 @@ export function* parseGedcomSteps(content: string): Generator<GedcomStep, Parsed
             continue;
         }
         if ((stromResearch || stromApp) && level === 2 && currentRecord && !currentResearch && (currentType === 'INDI' || currentType === 'FAM')
-            && (tag === '_STROM_ORIGIN' || tag === '_STROM_WAS' || (tag === 'SOUR' && GED_POINTER.test(value)))) {
+            && (tag === '_STROM_ORIGIN' || tag === '_STROM_WAS' || tag === HANDED_FROM_TAG || (tag === 'SOUR' && GED_POINTER.test(value)))) {
             const o = factOriginTarget();
             if (tag === '_STROM_ORIGIN') {
                 if (o) o.origin = value;
+                continue;
+            }
+            if (tag === HANDED_FROM_TAG) {
+                // Only the research says it; no file of the app carries it.
+                openHanded = { from: value };
+                if (o && stromResearch) o.handed = openHanded;
                 continue;
             }
             if (tag === '_STROM_WAS') {
@@ -4485,6 +4507,7 @@ export function* parseGedcomSteps(content: string): Generator<GedcomStep, Parsed
                     if (who === 'user' || who === 'research' || who === 'both') src.readBy = who;
                 }
                 else if (tag === '_STROM_ORIG') { if (value.trim().toUpperCase() === 'Y') src.original = true; }
+                else if (tag === HANDED_FROM_TAG) { if (stromResearch) src.handed = { from: value }; }
                 else if (tag === '_STROM_READING') { if (/^D\d{14}-[0-9a-f]{4}$/.test(value.trim())) src.reading = value.trim(); }
                 else if (tag === '_STROM_SHA') src.readingSha = normalizeSha256(value) ?? undefined;
                 else if (tag === IMPORT_TAG) { const mark = readImportMark(value); if (mark) src.importMark = mark.id; }
@@ -4557,6 +4580,8 @@ export function* parseGedcomSteps(content: string): Generator<GedcomStep, Parsed
                 } else if (currentSubTag === '_STROM_READ' && tag === '_TXT') {
                     const mark = value.trim();
                     if (src.readBy && isTranscriptMark(mark)) src.readMark = mark;
+                } else if (currentSubTag === HANDED_FROM_TAG) {
+                    if (src.handed) readHandedLine(src.handed, tag, value);
                 } else if (currentSubTag === '_STROM_READING' && tag === '_STROM_ENTRY') {
                     if (src.reading && /^[A-Za-z][A-Za-z0-9_-]{0,20}$/.test(value.trim())) src.readingEntry = value.trim();
                 } else if (currentSubTag === 'REPO' && tag === 'CALN' && value) {
@@ -5078,6 +5103,9 @@ export function* parseGedcomSteps(content: string): Generator<GedcomStep, Parsed
                         else if (tag === 'DATE') x.date = value;
                         else if (tag === 'RESN') x.resn = value;
                         else if (tag === '_AT') x.at = value;
+                        else if (tag === HANDED_FROM_TAG) x.handed = { from: value };
+                    } else if (level === 3 && open.sub === HANDED_FROM_TAG && x.handed) {
+                        readHandedLine(x.handed, tag, value);
                     } else if (level === 3 && open.sub === 'TITL' && (tag === 'CONC' || tag === 'CONT')) {
                         x.title += tag === 'CONT' ? ' ' + value : value;
                     }
@@ -6126,6 +6154,8 @@ export function* convertToStromSteps(gedcom: ParsedGedcom, options: GedcomConver
         }
         if (raw.readingSha) src.readingSha = raw.readingSha;
         if (raw.original) src.originalInResearch = true;
+        const handed = handedFromOf(raw.handed);
+        if (handed) src.handedFrom = handed;
         if (raw.imageHeld) {
             src.imageHeld = raw.imageHeld;
             if (raw.heldClips?.length) src.heldClips = raw.heldClips;
@@ -7672,6 +7702,10 @@ export function* convertToStromSteps(gedcom: ParsedGedcom, options: GedcomConver
         const put = (holder: Person | Partnership, fact: string, raw: RawFactOrigin | undefined): void => {
             const o = raw ? toResearchOrigin(raw, mapRefs) : null;
             if (!o) return;
+            if (o.handedFrom) {
+                const now = factValueSignature(holder, fact);
+                if (now) o.handedFrom.value = now;
+            }
             (holder.researchOrigins ??= {})[fact] = o;
             any = true;
         };

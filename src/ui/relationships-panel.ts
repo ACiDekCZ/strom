@@ -53,6 +53,8 @@ import { onAllDialogsClosed } from './dialog-focus.js';
 import { iconSvg, chainLinkSvg } from '../icons.js';
 import { extraParticipantRole } from '../godparents.js';
 import { chipCitations, sourceChipOpenHtml } from './sources.js';
+import { handedFromHtml } from './handed-from-ui.js';
+import { factHandedFrom } from '../handed-from.js';
 import { offeredDetails, refreshDetailGroup, resetDetailGroup, renderAgeCheck, ageBirthDate } from './event-details-ui.js';
 import { shownName, shownNameOrEmpty, nameHtml } from '../person-name.js';
 import { canEditUnionPhoto, photoKb, unionPhotoKey } from './union-photo-ui.js';
@@ -419,7 +421,7 @@ export const relationshipsPanelMethods = uiModule({
             if (!src) return '';
             const isMain = sid === main;
             return `<span class="source-chip ${src.excerpts?.length ? 'has-thumb' : 'has-icon'}${isMain ? ' is-main' : ''}">${sourceChipOpenHtml(src, isMain)}<button type="button" class="source-chip-remove partnership-uncite" title="${esc(strings.sources.remove)}" aria-label="${esc(strings.sources.remove)}" data-partnership-id="${esc(partnership.id)}" data-source-id="${esc(sid)}">&times;</button></span>`;
-        }).join('');
+        }).join('') + handedFromHtml(factHandedFrom(partnership, 'marriage'));
     },
 
     /**

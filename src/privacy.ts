@@ -16,6 +16,7 @@ import { latestYearOf, yearOf } from './dates.js';
 import { collectHouses, dropHouseLinks } from './houses.js';
 import { houseKey } from './places.js';
 import { forgetHiddenImports } from './import-origin.js';
+import { withoutHandedFrom } from './handed-from.js';
 import { tidyShares } from './shared-events.js';
 import { stripPhotos, dropDanglingPortraitSources } from './photo.js';
 import { allMedia, dropMediaPlaces, mediaSourceIds, placePartnershipId, placePersonId, pruneMedia } from './media.js';
@@ -306,7 +307,8 @@ export function resolveContentOptions(content: boolean | ContentOptions): Conten
  */
 export function applyContentOptions(data: StromData, content: boolean | ContentOptions): StromData {
     const opts = resolveContentOptions(content);
-    let out = stripResearchWork(structuredClone(data));
+    // Whom a value came from stays in the app (spec 201 U9).
+    let out = stripResearchWork(structuredClone(withoutHandedFrom(data)));
     if (!opts.photos) out = stripPhotos(out);
     if (opts.sourceImages !== undefined) {
         // Attachments and source images are chosen apart.

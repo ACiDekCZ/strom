@@ -59,6 +59,9 @@
  * them on a source it adds but not when it folds a duplicate into the tree's
  * own entry, and its GEDCOM export does not write them: the research then takes
  * that entry as a source of the app's, not as the reading's entry (harmless).
+ * handedFrom of a fact's origin, a source and a search (3.42, spec 201 U9) came without a bump too: optional,
+ * from the research's own file with every version; an older app keeps it or drops it, and the next load brings it.
+ * An older app that keeps it has no knowledge of it: its outputs protect as they did (src/handed-from.ts here).
  * v12 (2026-10): Gender 'unknown' (GEDCOM SEX U, or no SEX): a sex the records
  *   do not give, no longer guessed from the family role (or female). Older
  *   data keeps its male/female; a missing or invalid gender reads as unknown

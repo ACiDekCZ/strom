@@ -20,6 +20,7 @@
  * The pure logic lives in src/research-link.ts.
  */
 
+import { handedFromDiffers } from '../handed-from.js';
 import { handoverAskKind, handoverAskLine, handoverAskTitle } from './handover-ask-ui.js';
 import { byHandHostsOf, waitingWithoutByHand } from '../research-archives-by-hand.js';
 import { holdRedrawWhilePressed } from './press-hold.js';
@@ -3416,6 +3417,8 @@ export const researchUiMethods = uiModule({
         if (contentFingerprint(stable) !== contentFingerprint(ordered ? { ...previous, persons: ordered } : previous)) return false;
         // Lists or saved views of its own (an agent's list, spec 190 §4): a version to load.
         if (appItemsChanged(stable, previous)) return false;
+        // Whom something came from said otherwise (spec 201 U9; a result accepted or taken back): the fingerprint does not know it.
+        if (handedFromDiffers(stable, previous)) return false;
         // A file added or taken off there (or a house named) with nothing else changed: a version to load too.
         if (source.appMedia && includeImages && researchFilesChanged(stabilizeIds(data, previous), previous, researchMediaBaseOf(treeId, source), researchAutoState(treeId).filesTold)) return false;
         // One taken off here that the research still holds, told as not taken: its version brings it back (1223).

@@ -5,6 +5,8 @@
  * info dialogs built per open; editing stays in the person dialog.
  */
 
+import { handedFromHtml } from './handed-from-ui.js';
+import { handedNamesOf } from '../handed-from.js';
 import { researchActionLabel } from './research-open-mark.js';
 import { researchLinkMark } from '../research-link.js';
 import { DataManager } from '../data.js';
@@ -220,6 +222,7 @@ export const personSourcesMethods = uiModule({
         // An archive has no reading results to give: no link to one.
         const readings = !this.activeResearchAgentless();
         const mainShown = citationMainShown();
+        const data = DataManager.getData();
         list.innerHTML = rows.map((r, i) => {
             // One reliability for the row, or each citation its own where they differ (spec 077).
             const whole = rowQuality(r);
@@ -237,6 +240,7 @@ export const personSourcesMethods = uiModule({
                 // A fact and its own reliability wrap as one, never apart on a narrow screen.
                 return own ? `<span class="person-source-cite">${label}${own}</span>` : label;
             }).join(' · ');
+            const from = handedNamesOf(data, r.source, r.cites).map(name => handedFromHtml({ from: name })).join('');
             const focus = this.personSourcesFocus?.has(r.source.id) ?? false;
             const cls = `person-source-row${before !== null && !before.has(key(r)) ? ' is-new' : ''}${focus ? ' is-focus' : ''}`;
             const row = `
@@ -244,7 +248,7 @@ export const personSourcesMethods = uiModule({
                     ${sourceThumbHtml(r.source, 'picker')}
                     <span class="person-source-text">
                         <span class="person-source-title">${esc(r.source.title)}</span>
-                        <span class="person-source-meta">${labels}${q ? ` <span class="source-quality-tag">${esc(q)}</span>` : ''}</span>
+                        <span class="person-source-meta">${labels}${q ? ` <span class="source-quality-tag">${esc(q)}</span>` : ''}${from}</span>
                     </span>
                 </button>`;
             // A source written from a reading: its whole result beside the row (a button cannot hold another).

@@ -8,6 +8,7 @@
  * 0. a list of people whose rule leads to a list of houses or files goes out
  *    fixed, without its rule, wherever those lists do not go (withListsPinned,
  *    spec 202 K3.3);
+ *    whom a value came from is in no output, under full data either (withoutHandedFrom, spec 201 U9);
  * 1. the living as the mode shows them (applyLivingPrivacy): the deceased keep
  *    their sources and attachments (spec 151 K1.4), a share never carries a
  *    house's location hidden by hand (spec 145 T10);
@@ -38,6 +39,7 @@ import {
 import { livingNames, protectResearchRefs, type CutOutside } from './gift-research-trace.js';
 import { protectTexts } from './living-texts.js';
 import { dropItemLists } from './list-kinds.js';
+import { withoutHandedFrom } from './handed-from.js';
 import { withListsPinned } from './lists-out.js';
 import { withoutAgentWork } from './person-lists-data.js';
 
@@ -237,9 +239,10 @@ export function protectForOutput(data: StromData, mode: PrivacyMode, kind: Outpu
     // worked out on the whole data; from then on it is a list as any other.
     const itemLists = ITEM_LISTS_OUT.has(kind) && mode === 'full' && !opts.withoutItemLists;
     const source = itemLists ? data : withListsPinned(data);
+    // Whom a value came from (spec 201 U9) goes out in no mode: first of all, so nothing worked out below has it.
     // 1. The living as the mode shows them; the deceased whole with their sources.
     // "Living person" in the output's language (`lang`), not the app's: a book, a gift's package (spec 166 C32).
-    let out = applyLivingPrivacy(source, applied, year, {
+    let out = applyLivingPrivacy(withoutHandedFrom(source), applied, year, {
         keepDeceasedSources: true, livingLabel: S.privacy.livingPerson,
         ...(steps.shared ? { shared: true } : {}),
         ...(steps.omit === 'blank' && mode === 'omit' ? { omitAsBlank: true } : {}),

@@ -3,6 +3,7 @@
  * see src/ui/module.ts for the composition pattern.
  */
 
+import { withoutHandedFrom } from '../handed-from.js';
 import { runTreeSwitch } from './tree-switch-busy.js';
 import { activatedElement, busyLocal, busyStep, busyToast, clearBusyMessage, isBusy, runBusy, runHeavy, showBusyMessage } from './busy.js';
 import { runInParts } from './in-parts.js';
@@ -1314,7 +1315,7 @@ export const importExportMethods = uiModule({
         if (!this.gedcomResult) return;
 
         // The file carries any pooled image whole (image-expand.ts).
-        const dataStr = JSON.stringify(await expandedData(this.gedcomDataForImport()), null, 2);
+        const dataStr = JSON.stringify(await expandedData(withoutHandedFrom(this.gedcomDataForImport())), null, 2);
         const blob = new Blob([dataStr], { type: 'application/json' });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);

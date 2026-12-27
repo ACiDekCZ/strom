@@ -407,6 +407,7 @@ span.pp-gal-thumb { cursor: default; }
 .pp-src-lines { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .pp-src-title { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
 .pp-src-sup { font-size: 13.5px; color: var(--text-light); overflow-wrap: anywhere; }
+.pp-src-from { font-size: 12px; color: var(--text-light); overflow-wrap: anywhere; }
 .pp-src-ref { font-size: 12.5px; color: var(--text-faint); overflow-wrap: anywhere; }
 /* The person's sources (spec 166 B-N5): a fact's main citation ★, the reliability as a tag, "Mark as main" after "Open source". */
 .pp-src-main { color: var(--accent-text); }

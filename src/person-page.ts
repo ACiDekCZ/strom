@@ -197,6 +197,8 @@ export interface PersonPageOptions {
      * (no mark), opening the dialog What the research knows at its card. None, or false: "Open in research" (terminal).
      */
     claimsDecidable?: (conflictId: string) => boolean;
+    /** The window only: whom a source and the facts it supports came from (spec 201 U9). No file and no print has it. */
+    handedNames?: (row: PersonSourceRow) => string[];
     /** The window: an open conflict settled in the research since this version was loaded (not shown as open). */
     conflictSettled?: (conflictId: string) => boolean;
     /**
@@ -4147,9 +4149,11 @@ function sourcesHtml(c: Ctx, rows: PersonSourceRow[]): string {
             }
             body.push(acts.length > 1 ? `<div class="pp-src-acts">${acts.join('')}</div>` : acts[0]);
         }
+        const from = c.app ? c.opts.handedNames?.(row) ?? [] : [];
         const head = `<span class="pp-src-lines"><span class="pp-src-title">${esc(title)}</span>`
             + (sup ? `<span class="pp-src-sup">${sup}</span>` : '')
-            + (ref ? `<span class="pp-src-ref">${esc(ref)}</span>` : '') + `</span>`
+            + (ref ? `<span class="pp-src-ref">${esc(ref)}</span>` : '')
+            + (from.length ? `<span class="pp-src-from">${esc(from.map(c.S.live.handover.originFrom).join(' '))}</span>` : '') + `</span>`
             + foldState('▸', '▾');
         return `<li class="pp-src">${fold(c, { key: `s:${s.id}`, id: `pp-src-${asciiSlug(s.id) || 'x'}`, cls: 'pp-src-card', head, body: `<div class="pp-src-body">${body.join('')}</div>` })}</li>`;
     }).join('');

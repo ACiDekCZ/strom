@@ -7,6 +7,7 @@
  * computer whose research announced them.
  */
 
+import { handedFromHtml } from './handed-from-ui.js';
 import { growDecideReasons, updateDecideReasonCount } from './decide-reason.js';
 import { nextPaint } from './busy.js';
 import { canvasBusy } from './canvas-busy.js';
@@ -416,7 +417,7 @@ export const personResearchMethods = uiModule({
                         <table class="person-research-searched">
                             <thead><tr><th scope="col">${esc(r.searchedBook)}</th><th scope="col">${esc(r.searchedYears)}</th><th scope="col">${esc(r.searchedResult)}</th></tr></thead>
                             <tbody>${searched.map(x => `<tr>
-                                <td>${esc(x.title)}</td>
+                                <td>${esc(x.title)}${handedFromHtml(x.handedFrom)}</td>
                                 <td class="person-research-years">${esc(years(x.from, x.to))}</td>
                                 <td>${x.result ? `<span class="person-research-result person-research-result--${x.result}">${esc(x.result === 'found' ? r.found : r.none)}</span>` : ''}</td>
                             </tr>`).join('')}</tbody>

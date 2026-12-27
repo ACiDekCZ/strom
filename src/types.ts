@@ -434,6 +434,8 @@ export interface Source {
      * research only, written back as it came.
      */
     originalInResearch?: boolean;
+    /** Whom the source came from (GEDCOM `1 _STROM_FROM`), from the research only and never written back. */
+    handedFrom?: HandedFrom;
     /**
      * The SHA-256 of the page the entry is on, when no excerpt carries it
      * (`excerpts[].originalSha`). GEDCOM `1 _STROM_SHA` on the record.
@@ -1005,6 +1007,22 @@ export interface ResearchFactWas {
     partValues?: Partial<Record<FactPart, string>>;
 }
 
+/**
+ * Whom a fact, a source or a search came from: another person's result of a
+ * task, accepted in the research (GEDCOM `_STROM_FROM`, spec 201 U9). Research
+ * trees only, shown in the app and in no output (src/handed-from.ts).
+ */
+export interface HandedFrom {
+    /** The person's name, as the research has it. */
+    from: string;
+    /** `_RESULT`: which result of the task. */
+    result?: number;
+    /** `_TASK`: the task (`T0042`). */
+    task?: string;
+    /** A fact's value then (factValueSignature): changed since, the mark is not shown. */
+    value?: string;
+}
+
 /** The research's origin of one fact (Person/Partnership.researchOrigins). */
 export interface ResearchFactOrigin {
     /** `_STROM_ORIGIN`; absent when the research sent only `_STROM_WAS`. */
@@ -1016,6 +1034,8 @@ export interface ResearchFactOrigin {
     was?: ResearchFactWas;
     /** Sources cited under the fact (the record a change was made by). */
     sourceIds?: string[];
+    /** `_STROM_FROM`: whom the value came from. */
+    handedFrom?: HandedFrom;
 }
 
 /** A fact confirmed by hand from a scan of the record (spec 065). */
@@ -1495,6 +1515,8 @@ export interface ResearchSearch {
     result?: 'found' | 'none';
     /** When it was searched (ISO date). */
     at?: string;
+    /** Whom the search came from. */
+    handedFrom?: HandedFrom;
 }
 
 /**

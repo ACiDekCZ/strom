@@ -15,6 +15,8 @@
  * segment (here). The data come from src/origin-was.ts.
  */
 
+import { handedFromHtml } from './handed-from-ui.js';
+import { factHandedFrom } from '../handed-from.js';
 import { DataManager } from '../data.js';
 import { strings } from '../strings.js';
 import { formatFlexDate } from '../dates.js';
@@ -235,7 +237,8 @@ export const factOriginMethods = uiModule({
         const proposals = person ? this.originProposalsOf(person) : new Map<string, ResearchConflict>();
         const slot = (name: string, place: () => Element | null | undefined, after: boolean): void => {
             let el = document.querySelector<HTMLElement>(`#person-modal .fact-origin-slot[data-slot="${name}"]`);
-            const html = person ? this.factOriginHtml(person, name, bridge, proposals) : '';
+            const from = person ? handedFromHtml(factHandedFrom(person, name)) : '';
+            const html = person ? (from ? `<div class="fact-handed">${from.trim()}</div>` : '') + this.factOriginHtml(person, name, bridge, proposals) : '';
             if (!html) {
                 el?.remove();
                 return;

@@ -7,6 +7,8 @@
  * See src/ui/module.ts for the composition pattern.
  */
 
+import { handedFromHtml } from './handed-from-ui.js';
+import { factHandedFrom } from '../handed-from.js';
 import { DataManager } from '../data.js';
 import {
     LifeEvent, LifeEventType, EventParticipant, ParticipantRole, Person, PersonId, PartnershipId,
@@ -112,6 +114,9 @@ export const personEventsMethods = uiModule({
         const proposals = this.originProposalsOf(person);
         const origin = (fact: string): string => this.factOriginHtml(person, fact, originBridge, proposals);
 
+        // Whom the fact came from (spec 201 U9).
+        const from = (fact: string): string => handedFromHtml(factHandedFrom(person, fact));
+
         // Birth and death rows are read-only (never editable as events); all
         // rows stand in the order of the life (T31: a burial after the death).
         const hasBirth = !!(person.birthDate || person.birthPlace);
@@ -139,17 +144,17 @@ export const personEventsMethods = uiModule({
             if (entry.kind === 'birth') {
                 rows.push(this.eventRowHtml(strings.events.types.birth,
                     eventMeta(person.birthDate, person.birthPlace), null, '',
-                    eventDetailLine({ address: person.birthAddress }), this.personFactMarkHtml(marks, 'birth'), origin('birth')));
+                    eventDetailLine({ address: person.birthAddress }), this.personFactMarkHtml(marks, 'birth') + from('birth'), origin('birth')));
             } else if (entry.kind === 'death') {
                 rows.push(this.eventRowHtml(strings.events.types.death,
                     eventMeta(person.deathDate, person.deathPlace), null, '',
-                    eventDetailLine({ cause: person.deathCause, age: person.deathAge, address: person.deathAddress }), this.personFactMarkHtml(marks, 'death'), origin('death')));
+                    eventDetailLine({ cause: person.deathCause, age: person.deathAge, address: person.deathAddress }), this.personFactMarkHtml(marks, 'death') + from('death'), origin('death')));
             } else {
                 const event = entry.event;
                 rows.push(this.eventRowHtml(eventTypeLabel(event),
                     eventMeta(event.date, event.place, eventOwnSubject(event)),
                     locked ? null : event.id,
-                    this.participantsSummary(event), eventDetailLine(event), this.personFactMarkHtml(marks, `event:${event.id}`), origin(`event:${event.id}`),
+                    this.participantsSummary(event), eventDetailLine(event), this.personFactMarkHtml(marks, `event:${event.id}`) + from(`event:${event.id}`), origin(`event:${event.id}`),
                     this.sharedLineHtml(this.currentId, event, !locked) + this.refLineHtml(event)));
             }
         }

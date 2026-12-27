@@ -10,6 +10,7 @@
  * See src/ui/module.ts for the composition pattern.
  */
 
+import { handedFromAt, handedFromHtml } from './handed-from-ui.js';
 import { imgSrcAttr, setImageSource } from '../image-src.js';
 import { researchActionLabel } from './research-open-mark.js';
 import { researchLinkMark, researchSourceRef } from '../research-link.js';
@@ -735,7 +736,9 @@ export const sourcesMethods = uiModule({
         const openPage = pageUrl
             ? `<a class="viewer-open-page" href="${esc(pageUrl)}" target="_blank" rel="noopener noreferrer">${esc(s.viewerOpenPage)} ↗</a>` : '';
         // Where the entry stands (Book, Entry or Location), the link to its page under it; without a link a sentence says how it is found.
+        const from = handedFromHtml(src.handedFrom);
         const place = sourceViewerPlaceHtml(src);
+        if (from) chunks.push(`<p class="viewer-handed">${from.trim()}</p>`);
         if (place) {
             chunks.push(`<div class="viewer-place-block">${place}${openPage || `<p class="viewer-no-url">${esc(s.viewerNoUrl)}</p>`}</div>`);
         } else if (openPage) {
@@ -1900,7 +1903,7 @@ export const sourcesMethods = uiModule({
                 ${sourceChipOpenHtml(sources[id], id === main)}
                 <button type="button" class="source-chip-remove" title="${esc(strings.sources.remove)}" aria-label="${esc(strings.sources.remove)}"
                     data-source-id="${esc(id)}">&times;</button>
-            </span>`).join('');
+            </span>`).join('') + handedFromHtml(handedFromAt(data, ctx));
         // Source ids come from data files: no inline JS (see renderSourcesList).
         const handler = (this as unknown as Record<string, unknown>)[removeHandler];
         container.querySelectorAll<HTMLElement>('.source-chip-remove[data-source-id]').forEach(btn => {
