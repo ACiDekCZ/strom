@@ -13,7 +13,7 @@ import {
 } from '../task-handover-accept.js';
 import {
     handoverScanUrl, newHandoverAsk, postHandover, putHandoverFile, readHandoverJob, readHandoverPlan, readHandoverPlanMore, readHandoverResult, readHandoverUndo,
-    type AcceptBody, type HandoverAnswer,
+    type AcceptBody, type HandoverAnswer, type HandoverReplies,
 } from '../task-handover-bridge.js';
 import type { HandoverAccepted, HandoverPerson, HandoverPlan, HandoverRefused, HandoverUndoPreview, HandoverUndone, PlanChange, PlanSame } from '../task-handover.js';
 import { handoverOffered, handoverRefusedText, handoverUnsure } from '../task-handover-view.js';
@@ -24,6 +24,8 @@ import type { PersonId } from '../types.js';
 import { spinEl } from './busy.js';
 import { inDeviceMode } from './device-mode-ui.js';
 import { button, whereOf, type Where } from './handover-give-ui.js';
+import type { AutoHold } from './handover-auto-ui.js';
+import { autoDoneText, restChosen } from '../task-handover-decide.js';
 import { newReviewHold, takeHeldAccept, type ReviewHold } from './handover-review-ui.js';
 import { planProposals, reviewLead, reviewTally, reviewUsed, scanFindings } from '../task-handover-review.js';
 import { LOST_ASIDE_MAX, LOST_EVERY_MS, LOST_NONE, lostOutcome } from '../handover-lost.js';
@@ -85,6 +87,8 @@ export interface Accept {
     refused: HandoverRefused | null;
     /** The agent's look at it. */
     rev: ReviewHold;
+    /** The agent decides it, has, or did not come to it (§2.11); null: a person decides. */
+    auto: AutoHold | null;
     /** How many decisions written followed the agent, how many a person made otherwise. */
     tally: { agent: number; human: number };
 }
@@ -152,16 +156,16 @@ export const handoverAcceptMethods = uiModule({
     // ==================== THE OVERVIEW ====================
 
     /** A result recognized by the research (its file put aside there): the overview, or straight to writing. */
-    showHandoverAccept(o: { where: Where; sha: string; name: string; file?: File | null; from?: HTMLElement | null }): void {
+    showHandoverAccept(o: { where: Where; sha: string; name: string; file?: File | null; from?: HTMLElement | null; rest?: boolean }): void {
         this.closeHandoverAccept();
         openedFrom = o.from ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
         thumbs = new Map();
         // Closed while the agent looked at it: on with the choices made then, over the plan of now.
         const kept = takeHeldAccept(o.where, o.sha);
         const a: Accept = kept ? Object.assign(kept, { where: o.where, file: o.file ?? kept.file, note: '', sending: false }) : {
-            where: o.where, file: o.file ?? null, sha: o.sha, name: o.name, plan: null, choices: noChoices(), step: 'reading', asked: false, openNew: new Set(), total: 0, moreFrom: null, moreBusy: false,
+            where: o.where, file: o.file ?? null, sha: o.sha, name: o.name, plan: null, choices: noChoices(), step: 'reading', asked: !!o.rest, openNew: new Set(), total: 0, moreFrom: null, moreBusy: false,
             moreFailed: false, at: new Map(), was: new Map(), moved: [], changed: false, ask: newHandoverAsk(), body: null, sending: false, note: '', accepted: null, refused: null,
-            rev: newReviewHold(), tally: { agent: 0, human: 0 },
+            rev: newReviewHold(), auto: null, tally: { agent: 0, human: 0 },
         };
         open = a;
         const overlay = el('div', 'modal-overlay active');
@@ -202,7 +206,7 @@ export const handoverAcceptMethods = uiModule({
     handoverAcceptStep(o: Accept, step: Step): void {
         o.step = step;
         if (open === o) this.renderHandoverAccept(true);
-        if (step === 'plan') void this.handoverReviewWatch(o);
+        if (step === 'plan' && !o.auto) void this.handoverReviewWatch(o);
     },
 
     /** The plan read (again: the file is put aside once more, the research may have let it go). */
@@ -228,7 +232,7 @@ export const handoverAcceptMethods = uiModule({
         if (!o.asked && plan.again) this.handoverAcceptStep(o, 'again');
         else if (plan.result.from.kind === 'computer' && !plan.again) void this.handoverAcceptOwn(o);
         else if (!o.asked && closed) this.handoverAcceptStep(o, 'early');
-        else this.handoverAcceptStep(o, 'plan');
+        else void this.handoverAcceptPlan(o);
     },
 
     /** A plan came: the choices made in the one before hold only where it says the same. */
@@ -293,7 +297,7 @@ export const handoverAcceptMethods = uiModule({
         const top = scroller.scrollTop;
         const inner = [...body.querySelectorAll<HTMLElement>('.handover-changes')].map(l => l.scrollTop);
         modal.dataset.step = o.step;
-        const wide = o.step === 'plan' && !!plan && (!nothingToDecide(plan) || !!o.rev.review);
+        const wide = o.step === 'plan' && !!plan && (!nothingToDecide(plan) || !!o.rev.review || !!o.auto);
         modal.classList.toggle('modal--lg', wide);
         modal.classList.toggle('modal--md', !wide);
 
@@ -341,7 +345,7 @@ export const handoverAcceptMethods = uiModule({
                 const empty = isEmpty(plan!);
                 say(empty ? t.alreadyTaken(plan!.result.n || 1, when) : t.alreadyTakenLeft(plan!.result.n || 1, when, leftWords(plan!)));
                 close(empty ? t.close : t.notNow, empty);
-                if (!empty) act(t.decide, 'handover-accept-decide', () => { o.asked = true; this.handoverAcceptStep(o, 'plan'); });
+                if (!empty) act(t.decide, 'handover-accept-decide', () => { o.asked = true; void this.handoverAcceptPlan(o); });
                 break;
             }
             case 'early': {
@@ -349,10 +353,23 @@ export const handoverAcceptMethods = uiModule({
                 const ids = (state: string): string => closed.filter(x => x.state === state).map(x => x.id).join(', ');
                 say([ids('done') ? t.taskIsDone(ids('done')) : '', ids('dropped') ? t.taskIsDropped(ids('dropped')) : ''].filter(Boolean).join(' '));
                 close(t.notNow);
-                act(t.goOn, 'handover-accept-on', () => { o.asked = true; this.handoverAcceptStep(o, 'plan'); });
+                act(t.goOn, 'handover-accept-on', () => { o.asked = true; void this.handoverAcceptPlan(o); });
                 break;
             }
             case 'plan': {
+                if (o.auto?.state === 'run') {
+                    this.drawHandoverAutoLead(o.where, lead);
+                    quiet(t.autoLocked);
+                    this.drawHandoverPlan(o, plan!, body);
+                    this.lockHandoverPlan(body);
+                    note.textContent = t.autoFoot;
+                    close(t.close);
+                    break;
+                }
+                if (o.auto?.state === 'done') {
+                    this.drawHandoverAutoEnd(o, plan!, say, body, foot);
+                    break;
+                }
                 // Said by the agent's part of the line when a proposal fell with it.
                 const fell = reviewed && [...planProposals(plan!, o.rev.review).values()].some(p => !p.valid && !o.rev.hand.has(p.key));
                 say([o.changed && !fell ? t.movedLead : '', reviewed ? reviewLead(plan!, o.rev.review!, o.choices, o.rev.hand, lang()) : acceptLead(plan!, o.choices, lang())].filter(Boolean).join(' '));
@@ -400,6 +417,38 @@ export const handoverAcceptMethods = uiModule({
             scroller.scrollTop = top;
             body.querySelectorAll<HTMLElement>('.handover-changes').forEach((l, i) => { l.scrollTop = inner[i] ?? 0; });
             if (had) (document.getElementById(had) ?? foot.querySelector<HTMLElement>('button'))?.focus({ preventScroll: true });
+        }
+    },
+
+    /** Written by the agent: what it wrote, what is left with its choices, what it decided; the rest saved by a person. */
+    drawHandoverAutoEnd(o: Accept, plan: HandoverPlan, say: (text: string) => void, body: HTMLElement, foot: HTMLElement): void {
+        const t = L();
+        const a = o.auto!;
+        say(autoDoneText(a.written, a.decisions, a.sum, lang()));
+        this.drawHandoverAutoDone(o, body);
+        const rest = newCount(plan) + plan.changes.length + plan.same.length;
+        if (!isEmpty(plan)) this.drawHandoverPlan(o, plan, body);
+        this.drawHandoverDecided(o, body);
+        const note = foot.querySelector<HTMLElement>('#handover-accept-note')!;
+        note.textContent = o.note || (rest ? t.autoLeftNote : '');
+        const task = a.tasks[0];
+        if (a.undo && task) {
+            const u = button('link-button handover-undo-link', t.undoAccept, 'handover-accept-undo', () => {
+                const from = openedFrom;
+                this.closeHandoverAccept();
+                this.showHandoverUndo(o.where, task, from, a.tasks);
+            });
+            u.setAttribute('aria-haspopup', 'dialog');
+            foot.prepend(u);
+        }
+        const close = foot.appendChild(button(rest ? 'secondary' : 'primary', rest ? t.notNow : t.finish, 'handover-accept-close', () => this.closeHandoverAccept()));
+        close.setAttribute('data-dismiss', '');
+        if (!rest) return;
+        const go = foot.appendChild(button('primary', t.saveDecisions, 'handover-accept-do', () => void this.handoverAcceptDo(o)));
+        go.disabled = o.moreFrom !== null || !restChosen(plan, o.choices, o.rev.hand);
+        if (o.sending) {
+            go.setAttribute('aria-disabled', 'true');
+            go.prepend(spinEl(14), ' ');
         }
     },
 
@@ -464,7 +513,9 @@ export const handoverAcceptMethods = uiModule({
             const bad = scanFindings(part.new, planProposals(plan, o.rev.review)).bad;
             if (bad.length) line.insertBefore(el('span', 'handover-new-words handover-off', t.newScanSum(bad.length)), b);
             this.drawHandoverScanSays(o, plan, part.new, s);
-            if (open) {
+            // What the agent left of the new is all above, each with its tick.
+            if (o.auto?.state === 'done') line.remove();
+            if (open && o.auto?.state !== 'done') {
                 const ul = s.appendChild(el('ul', 'handover-items'));
                 ul.id = `handover-new-list${suffix}`;
                 b.setAttribute('aria-controls', ul.id);
@@ -682,6 +733,7 @@ export const handoverAcceptMethods = uiModule({
 
     /** One's own computer: everything the research writes by itself, no overview. */
     async handoverAcceptOwn(o: Accept): Promise<void> {
+        if (await this.handoverAutoOpen(o)) return;
         await this.handoverAcceptDo(o, { file: o.sha, base: o.plan!.base, own: true });
     },
 
@@ -704,7 +756,7 @@ export const handoverAcceptMethods = uiModule({
             return;
         }
         for (let i = 1; ; i++) {
-            let r = undefined as HandoverAnswer<HandoverAccepted | { job: string }> | undefined;
+            let r = undefined as HandoverAnswer<HandoverReplies['accept']> | undefined;
             await this.researchWindowLock(w.treeId, false, async () => { r = await postHandover(target, 'accept', o.ask, o.body!); });
             if (!r) {
                 o.sending = false;
@@ -713,6 +765,7 @@ export const handoverAcceptMethods = uiModule({
             }
             if (r.ok) {
                 o.sending = false;
+                if ('auto' in r.value) return;
                 if ('job' in r.value) await this.handoverAcceptFollow(o, r.value.job);
                 else this.handoverAcceptEnded(o, r.value);
                 return;
@@ -725,6 +778,13 @@ export const handoverAcceptMethods = uiModule({
             }
             // Refused for sure: the next request is another one.
             o.ask = newHandoverAsk();
+            // The agent began to decide it meanwhile, from elsewhere: nothing was written, it is followed.
+            if (r.refused.code === 'review.running' && !own) {
+                o.sending = false;
+                this.handoverAutoRuns(o, false);
+                await this.handoverAutoFollow(o);
+                return;
+            }
             const now = r.refused.code === 'result.moved' ? r.refused.params.plan : undefined;
             if (now) {
                 this.takeHandoverPlan(o, now);
@@ -790,6 +850,7 @@ export const handoverAcceptMethods = uiModule({
         o.accepted = a;
         o.tally = reviewTally(o.plan!, o.rev.review, o.choices, o.rev.hand);
         this.handoverReviewOver(o);
+        const failed = o.auto?.state === 'off' && o.auto.own ? o.auto.why : '';
         void this.handoverTreeLoad(o.where, a.head ?? '');
         const s = researchSession();
         if (s?.researchId === o.where.researchId) this.researchStatusAfterWrite(s);
@@ -800,7 +861,7 @@ export const handoverAcceptMethods = uiModule({
         }
         if (open === o) this.closeHandoverAccept();
         const waits = (a.written.conflicts ?? 0) + o.plan!.same.length;
-        this.showToast(own ? L().computerWritten(o.plan!.result.from.name, writtenWords({ ...a.written, conflicts: 0 }, lang(), o.plan!.leads.length), waits) : acceptedLead(a, lang(), o.plan!.leads.length),
+        this.showToast(failed ? L().computerNotReviewed(o.plan!.result.from.name, failed) : own ? L().computerWritten(o.plan!.result.from.name, writtenWords({ ...a.written, conflicts: 0 }, lang(), o.plan!.leads.length), waits) : acceptedLead(a, lang(), o.plan!.leads.length),
             8000, { kind: 'handover-accept', action: { label: L().show, run: () => this.openResearchOverview(waits ? { showWaiting: true } : {}) } });
     },
 

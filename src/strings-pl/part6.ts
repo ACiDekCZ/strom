@@ -2208,6 +2208,8 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
             secConflicts: (n: number) => `Sprzeczności (${n})`,
             secLeads: (n: number) => `Tylko jako wskazówka (${n})`,
             secNotes: (n: number) => `Uwagi (${n})`,
+            secDecided: (n: number) => `Rozstrzygnął agent (${n})`,
+            autoLost: 'Nie wiadomo, czy ocena trwa: badanie nie odpowiada.',
             look: 'Obejrzyj',
             lookHide: 'Ukryj',
             newMore: (n: number) => `Pokaż więcej (zostało ${n})`,

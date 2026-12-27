@@ -684,6 +684,11 @@ export const researchTreeSettingsMethods = uiModule({
         if (opts.group === 'books') {
             this.flashResearchSettingsGroup('research-books-group', '#research-books-min', () => { books.open = true; });
         }
+        if (opts.group === 'handover') {
+            const field = overlay.querySelector<HTMLElement>('#research-handover-decide');
+            field?.scrollIntoView?.({ block: 'nearest' });
+            field?.querySelector<HTMLElement>('input:checked')?.focus({ preventScroll: true });
+        }
         if (opts.focus === 'runs-max') {
             const field = overlay.querySelector<HTMLElement>('#research-runs-max, [data-focus="runs-max"]');
             if (field) {

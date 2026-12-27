@@ -101,7 +101,7 @@ export const handoverAskMethods = uiModule({
         const s = researchSession();
         const a = s?.waiting.find(w => w.id === id)?.handoverAsk;
         if (!s || s.ended || a?.kind !== 'result-left') return;
-        if (a.file) this.showHandoverAccept({ where: whereOf(s), sha: a.file, name: '' });
+        if (a.file) this.showHandoverAccept({ where: whereOf(s), sha: a.file, name: '', rest: true });
         else this.showHandoverPick(L().leftNeedFile);
     },
 

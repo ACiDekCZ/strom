@@ -57,6 +57,12 @@ export interface HandoverFake {
     reviewFails?: Rec;
     /** The items that changed in the research since: their proposals do not hold. */
     fallen: string[];
+    /** No agent on that computer. */
+    noAgent?: boolean;
+    /** After the agent's write: the plan with only what is left, the whole one (an undo gives it back), the item that waits. */
+    rest?: Rec;
+    whole?: unknown;
+    restAsk?: Rec;
     /** The research's tree, in the link that confirms the agent. */
     tree?: string;
     samples: Rec;
@@ -110,6 +116,7 @@ function wayPreview(f: HandoverFake, w: HandoverWay, ids: readonly string[]): Re
 
 /** The plan of the last result: what each task brings and what they share; only what was not accepted before. */
 function wayPlan(f: HandoverFake, w: HandoverWay): Rec {
+    if (f.rest) return f.rest;
     const s = rec(f.samples.plan);
     const r = w.results.slice(-1)[0]!;
     const again = w.accepted.includes(r.n);
@@ -204,6 +211,13 @@ function act(f: HandoverFake, action: string, body: Rec): HandoverReply {
         }
         case 'hand-again': return ok({ task: { id: 'T0042', state: 'waiting' }, head: '88e1b2cf' });
         case 'accept': {
+            if (f.review?.auto && ['queued', 'running'].includes(f.review.state)) return no(409, 'review.running');
+            if (body.auto === true) {
+                if (f.noAgent) return no(409, 'review.no-agent');
+                const said = reviewAsked(f, { base: body.base });
+                if (said.status === 202) f.review!.auto = body.own ? 'own' : 'other';
+                return said.status === 202 ? ok({ ...rec(said.body), auto: true }, 202) : said;
+            }
             if (!f.way) return body.base === rec(s.plan).base ? taken(f, body) : no(409, 'result.moved', { plan: s.plan });
             const plan = wayPlan(f, f.way);
             if (body.base !== plan.base) return no(409, 'result.moved', { plan });
@@ -215,6 +229,10 @@ function act(f: HandoverFake, action: string, body: Rec): HandoverReply {
         }
         default: {
             const r = f.results.get(String(body.result));
+            if (f.whole) {
+                f.samples.plan = f.whole;
+                f.whole = f.rest = f.restAsk = undefined;
+            }
             if (r) f.results.set(String(body.result), { ...r, state: 'undone', undo: false });
             const n = f.way?.accepted.find(x => wayResult(x) === body.result);
             if (f.way && n) {
@@ -237,6 +255,10 @@ export interface FakeReview {
     items: string[] | null;
     /** The proposals there were before it. */
     before: Rec[];
+    /** The research decides by it (§2.11): it writes once it is done. */
+    auto?: 'own' | 'other';
+    written?: Rec;
+    left?: Rec[];
 }
 
 const reviewOf = (f: HandoverFake): Rec[] => (rec(f.samples.review).proposals as Rec[]);
@@ -265,10 +287,67 @@ function reviewNow(f: HandoverFake): Rec {
     else if (step && r.done < r.total) r.done++;
     if (step && f.reviewFails && r.done >= 1) r.state = 'failed';
     else if (step && r.done >= r.total) r.state = 'done';
+    if (step && r.auto && r.state === 'done') autoWrite(f, r);
+    else if (step && r.auto === 'own' && r.state === 'failed') plainWrite(f);
     return {
-        state: r.state, auto: false, done: r.done, total: r.total, base: r.base, agent: 'claude', proposals: reviewShown(f, r), skipped: [],
-        ...(r.state === 'failed' ? f.reviewFails : {}),
+        state: r.state, auto: !!r.auto, done: r.done, total: r.total, base: r.base, agent: 'claude', proposals: reviewShown(f, r), skipped: [],
+        ...(r.state === 'failed' ? f.reviewFails : {}), ...(r.written ? { written: r.written, left: r.left } : {}),
     };
+}
+
+/** One's own computer without the agent: what the research writes by itself. */
+function plainWrite(f: HandoverFake): void {
+    if (f.way) act(f, 'accept', { base: wayPlan(f, f.way).base, own: true, take: [] });
+    else taken(f, { own: true, take: [] });
+}
+
+/** The research writes what the agent is sure of; the plan then holds only what is left to a person, with why. */
+function autoWrite(f: HandoverFake, r: FakeReview): void {
+    const s = f.samples;
+    const plan = f.way ? wayPlan(f, f.way) : rec(s.plan);
+    const said = new Map(reviewShown(f, r).map(p => [p.key as string, p]));
+    const left: Rec[] = [];
+    const decisions: Rec[] = [];
+    let added = 0;
+    let changed = 0;
+    const decide = (i: Rec, p: Rec | undefined, choice: string): void => {
+        decisions.push({ title: i.title ?? (i.field === 'birth' ? 'Narození' : String(i.field ?? 'Osoba')), ...(i.person ?? i.tree ? { person: i.person ?? i.tree } : {}), choice, agentChoice: choice, by: 'agent', ...(p ? { reason: p.reason, source: p.source } : {}) });
+    };
+    const keep = { new: [] as Rec[], changes: [] as Rec[], same: [] as Rec[] };
+    const leave = (list: Rec[], i: Rec, why: string): void => { list.push(i); left.push({ key: i.key, why }); };
+    for (const i of plan.new as Rec[]) {
+        const p = said.get(i.key as string);
+        if (p && (p.choice === 'skip' || p.match === false)) leave(keep.new, i, 'mismatch');
+        else added++;
+    }
+    added += Math.max(0, ((plan.counts as Record<string, number>).new ?? 0) - (plan.new as Rec[]).length);
+    for (const i of plan.changes as Rec[]) {
+        const p = said.get(i.key as string);
+        if (!p) leave(keep.changes, i, 'unreviewed');
+        else if (p.valid !== true) leave(keep.changes, i, 'moved');
+        else if (p.choice === 'later') leave(keep.changes, i, 'later');
+        else { decide(i, p, p.choice as string); if (p.choice === 'take') changed++; }
+    }
+    for (const i of plan.same as Rec[]) {
+        const p = said.get(i.key as string);
+        if (!p) leave(keep.same, i, 'unreviewed');
+        else if (p.choice === 'later') leave(keep.same, i, 'later');
+        // Joining with another person's record is always a person's.
+        else if (r.auto === 'other') leave(keep.same, i, 'person');
+        else decide(i, p, p.choice as string);
+    }
+    const id = String(rec(plan.result).id);
+    const written = { new: added, changes: changed, conflicts: (plan.conflicts as Rec[]).length };
+    f.results.set(id, { result: id, state: 'accepted', at: '2026-12-27T10:20:00Z', written, left: left.length, undo: true, decisions });
+    if (f.way) f.way.accepted.push(f.way.results.slice(-1)[0]!.n);
+    f.rest = {
+        ...plan, ...keep, base: `${String(plan.base)}a`, again: { at: '2026-12-27T10:20:00Z' }, conflicts: [], leads: [], notes: [],
+        counts: { new: keep.new.length, changes: keep.changes.length, same: keep.same.length, conflicts: 0, leads: 0, notes: 0 },
+    };
+    f.whole = structuredClone(s.plan);
+    s.plan = f.rest;
+    if (left.length) f.restAsk = { id: `W-R-${id}`, kind: 'result-left', result: id, from: rec(plan.result).from, items: left.length };
+    Object.assign(r, { state: 'written', written: { new: added, changes: changed, head: 'c51d0e77' }, left });
 }
 
 /** What was taken is written and counted; the plan read after it holds only what is left. */
@@ -407,7 +486,10 @@ export function answerHandover(f: HandoverFake, r: HandoverRequest): HandoverRep
         case 'GET files/*/review': return ok(reviewNow(f));
         case 'POST files/*/review': return reviewAsked(f, body);
         case 'POST files/*/review/stop':
-            if (f.review) f.review.state = 'stopped';
+            if (f.review && ['queued', 'running'].includes(f.review.state)) {
+                f.review.state = 'stopped';
+                if (f.review.auto === 'own') plainWrite(f);
+            }
             return ok({ state: 'stopped', done: f.review?.done ?? 0, total: f.review?.total ?? 0 });
     }
     return no(404, 'route.unknown');

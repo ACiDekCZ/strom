@@ -3,7 +3,8 @@
  * proposals filled in with the reason and the source beside each. It only proposes: what is written are the choices of
  * the overview, by its one button. It goes on with the window closed; the overview opened again goes on from it.
  *
- * It costs the subscription of the computer: it never starts by itself and nothing here tries it again.
+ * It costs the subscription of the computer: from here it never starts by itself and nothing tries it again. A result the
+ * agent decides ("Research at the tree") is started and followed by handover-auto-ui.ts.
  */
 
 import { chooseSkip, planItemTitle, type AcceptChoices } from '../task-handover-accept.js';
@@ -24,10 +25,10 @@ import { uiModule } from './module.js';
 import { researchBridgeActionLabel } from './research-open-mark.js';
 import { el, type LiveSession } from './research-ui.js';
 
-const EVERY_MS = 2000;
+export const REVIEW_EVERY_MS = 2000;
 /** So many asked in vain: said that it is not known. With the window closed it stops asking after more of them. */
-const LOST_AFTER = 3;
-const ASIDE_MAX = 30;
+export const LOST_AFTER = 3;
+export const ASIDE_MAX = 30;
 /** Details said to match the scan, one by one; the rest as a number. */
 const MATCHES_SHOWN = 5;
 
@@ -55,6 +56,9 @@ export const newReviewHold = (): ReviewHold => ({ review: null, hand: new Set(),
 const held = new Map<string, Accept>();
 const keyOf = (o: { where: { researchId: string }; sha: string }): string => `${o.where.researchId} ${o.sha}`;
 
+export const isHeld = (o: Accept): boolean => held.get(keyOf(o)) === o;
+export const dropHeld = (o: Accept): boolean => isHeld(o) && held.delete(keyOf(o));
+
 export function takeHeldAccept(where: { researchId: string }, sha: string): Accept | null {
     const k = keyOf({ where, sha });
     const o = held.get(k) ?? null;
@@ -68,12 +72,12 @@ const later = (ms: number): Promise<void> => new Promise(done => { setTimeout(do
 const quiet = (text: string, cls = ''): HTMLElement => el('p', `handover-quiet${cls}`, text);
 
 /** Whether the overview of this research can have the agent look at it. */
-function offered(o: Accept): boolean {
+export function reviewOffered(o: Accept): boolean {
     return handoverReviewOffered({ features: o.where.features ?? null }, inDeviceMode()) && researchDeviceAllows('handover-review');
 }
 
 /** "14:30", another day with its day. */
-function whenText(iso: string): string {
+export function reviewWhen(iso: string): string {
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return '';
     const time = d.toLocaleTimeString(lang(), { hour: 'numeric', minute: '2-digit' });
@@ -82,7 +86,7 @@ function whenText(iso: string): string {
 
 function whyNot(r: HandoverRefused | undefined): string {
     const t = L();
-    if (r?.code === 'review.limit') return t.reviewLimit(r.params.at ? whenText(r.params.at) : '');
+    if (r?.code === 'review.limit') return t.reviewLimit(r.params.at ? reviewWhen(r.params.at) : '');
     if (r?.code === 'review.no-agent') return t.reviewNoAgent;
     if (r && handoverUnsure(r)) return handoverRefusedText(r, lang());
     return t.reviewFailed;
@@ -125,13 +129,13 @@ export const handoverReviewMethods = uiModule({
         const r: HandoverAnswer<true> = await stopHandoverReview(o.where.base, o.sha);
         h.busy = '';
         h.lost = !r.ok && handoverUnsure(r.refused);
-        await this.handoverReviewWatch(o);
+        await (o.auto?.state === 'run' ? this.handoverAutoFollow(o) : this.handoverReviewWatch(o));
     },
 
     /** Followed until it ends. `before`: the look known before a start without an answer. */
     async handoverReviewWatch(o: Accept, before = ''): Promise<void> {
         const h = o.rev;
-        if (!offered(o)) return;
+        if (!reviewOffered(o)) return;
         const mine = ++h.watch;
         for (let silent = 0; ;) {
             const epoch = h.epoch;
@@ -165,7 +169,7 @@ export const handoverReviewMethods = uiModule({
                 }
                 if (silent >= ASIDE_MAX && !this.handoverAcceptShown(o)) return;
             }
-            await later(EVERY_MS);
+            await later(REVIEW_EVERY_MS);
         }
     },
 
@@ -193,7 +197,8 @@ export const handoverReviewMethods = uiModule({
         if (!o.plan || !review) return;
         o.choices = fillReview(o.plan, review, o.choices, hand);
         const known = new Set([...o.plan.new, ...o.plan.changes, ...o.plan.same, ...o.plan.conflicts].map(x => x.key));
-        if (o.moreFrom !== null && !o.moreFailed && review.proposals.some(p => !known.has(p.key))) void this.moreHandoverNew(o);
+        if (o.auto?.state === 'done') this.handoverAutoFill(o);
+        else if (o.moreFrom !== null && !o.moreFailed && review.proposals.some(p => !known.has(p.key))) void this.moreHandoverNew(o);
     },
 
     /** The plan of now, quietly under the overview; true: it is another one. */
@@ -239,7 +244,8 @@ export const handoverReviewMethods = uiModule({
     /** The window closed over a look that runs or has proposals: it stays with its choices. */
     handoverReviewHold(o: Accept): void {
         if (o.sending || (o.step !== 'plan' && o.step !== 'reading')) return;
-        if (!o.plan || !(o.rev.busy || reviewRuns(o.rev.review) || (o.rev.review && planProposals(o.plan, o.rev.review).size))) return;
+        if (o.auto?.own || o.auto?.state === 'done') return;
+        if (!o.plan || !(o.auto || o.rev.busy || reviewRuns(o.rev.review) || (o.rev.review && planProposals(o.plan, o.rev.review).size))) return;
         held.set(keyOf(o), o);
         this.renderResearchOverview();
     },
@@ -270,7 +276,7 @@ export const handoverReviewMethods = uiModule({
         const h = o.rev;
         const kept = document.getElementById('handover-review');
         const r = h.review;
-        if (o.step !== 'plan' || !offered(o) || !reviewCount(plan)) {
+        if (o.step !== 'plan' || o.auto?.state === 'done' || !reviewOffered(o) || (!o.auto && !reviewCount(plan))) {
             kept?.remove();
             return;
         }
@@ -300,6 +306,22 @@ export const handoverReviewMethods = uiModule({
             if (none && state !== 'done') act(t.retry, 'handover-review-again', () => void this.handoverReviewStart(o), true);
             else if (keys.length) act(keys.length === invalid.length ? t.reviewAgainMany(keys.length) : t.reviewRest(keys.length), 'handover-review-again', () => void this.handoverReviewStart(o, keys), true);
         };
+        if (o.auto?.state === 'run') {
+            box.dataset.state = 'auto';
+            say(h.lost ? t.autoLost : this.handoverAutoSays(o), !h.lost);
+            const b = act(h.busy === 'stop' ? t.reviewStopping : t.reviewStop, 'handover-review-stop', () => void this.handoverReviewStop(o));
+            b.setAttribute('aria-label', h.busy === 'stop' ? t.reviewStopping : t.reviewStopAria);
+            if (h.busy === 'stop') b.setAttribute('aria-disabled', 'true');
+            return;
+        }
+        // Why the agent did not decide, until a person asks it to look again.
+        const off = o.auto?.state === 'off' && !h.busy && !h.refused && (!r || r.auto) ? o.auto : null;
+        if (off) {
+            box.dataset.state = 'auto-off';
+            say(off.stopped ? t.autoStopped : t.autoFailed(off.why));
+            if (reviewCount(plan) && off.why !== t.whyNoAgent) again(off.stopped ? 'stopped' : 'failed');
+            return;
+        }
         const state = h.busy === 'start' ? 'starting' : h.refused ? 'refused' : r?.state ?? 'offer';
         box.dataset.state = state;
         if (state === 'starting') say(t.reviewStarting, true);
@@ -334,7 +356,8 @@ export const handoverReviewMethods = uiModule({
         const h = o.rev;
         const t = L();
         const x = itemReview(plan, h.review, o.choices, h.hand, key, h.items);
-        if (x.state === 'none') return false;
+        const left = this.handoverLeftTag(o, key);
+        if (x.state === 'none' && !left) return false;
         const inline = text.tagName === 'SPAN';
         const line = (words: string, cls: string): HTMLElement => text.appendChild(el(inline ? 'span' : 'p', cls, words));
         const tag = (words: string): void => {
@@ -342,6 +365,8 @@ export const handoverReviewMethods = uiModule({
             if (title) title.append(' ', s);
             else text.appendChild(s);
         };
+        if (left && !h.hand.has(key)) tag(left);
+        if (x.state === 'none') return true;
         if (x.state === 'waiting') {
             tag(t.reviewQueued);
             return true;
@@ -353,7 +378,7 @@ export const handoverReviewMethods = uiModule({
         else {
             if (!(p.choice === 'later' && x.state === 'agent')) tag(x.state === 'agent' ? t.tagAgent : t.tagChanged);
             if (conflict) says(reviewConflictText(conflict, p, lang()));
-            else if (p.choice === 'later' && x.state === 'agent') says(t.reviewUnsure);
+            else if (p.choice === 'later' && x.state === 'agent' && !left) says(t.reviewUnsure);
             says(x.state === 'changed' ? agentChoiceText(p, lang()) : reviewReasonText(p, lang()));
         }
         control?.setAttribute('aria-describedby', of.join(' '));
@@ -373,12 +398,13 @@ export const handoverReviewMethods = uiModule({
     drawHandoverScanSays(o: Accept, plan: HandoverPlan, items: readonly PlanNew[], at: HTMLElement): void {
         const t = L();
         const of = planProposals(plan, o.rev.review);
-        const { bad, good } = scanFindings(items, of);
+        // What the agent left of the new waits for a tick, whatever the scan says.
+        const { bad, good } = o.auto?.state === 'done' ? { bad: items.filter(n => of.get(n.key)?.valid !== false), good: [] } : scanFindings(items, of);
         const fallen = items.filter(n => of.get(n.key)?.valid === false);
         if (bad.length || fallen.length) {
             const ul = at.appendChild(el('ul', 'handover-items handover-scans'));
             for (const n of bad) {
-                const p = of.get(n.key)!;
+                const p = of.get(n.key);
                 const li = ul.appendChild(el('li', 'handover-item'));
                 const label = li.appendChild(el('label', 'handover-check'));
                 const input = label.appendChild(el('input'));
@@ -389,7 +415,7 @@ export const handoverReviewMethods = uiModule({
                 const text = label.appendChild(el('span', 'handover-item-text'));
                 const what = planItemTitle(n, lang());
                 const written = n.value ? (n.value.cut ? `${n.value.text}…` : n.value.text) : '';
-                const title = text.appendChild(el('span', 'handover-item-title', p.match === false && written ? t.newMismatch(what, written, p.scanValue ?? '') : t.newOff(what, written)));
+                const title = text.appendChild(el('span', 'handover-item-title', p?.match === false && written ? t.newMismatch(what, written, p.scanValue ?? '') : t.newOff(what, written)));
                 this.drawHandoverItemReview(o, plan, n.key, title, text, input);
                 text.appendChild(el('span', 'handover-quiet', t.newMismatchHow));
                 this.appendHandoverThumb(o, li, `new:${n.key}`, n.scan, what);
@@ -417,11 +443,11 @@ export const handoverReviewMethods = uiModule({
     drawHandoverReviewRow(box: HTMLElement, s: LiveSession, task: string): void {
         const o = [...held.values()].find(x => x.where.researchId === s.researchId && x.plan?.tasks.some(y => y.id === task));
         const r = o?.rev.review;
-        if (!o || (!r && !o.rev.busy)) return;
+        if (!o || (!r && !o.rev.busy && !o.auto)) return;
         const t = L();
         const n = o.plan!.result.n || 1;
-        const runs = !r || reviewRuns(r);
-        box.appendChild(el('p', 'handover-from-next', runs ? (o.rev.lost ? t.reviewLost : t.reviewRunningRow(n, r?.done ?? 0, r?.total || reviewCount(o.plan!))) : r.state === 'failed' ? t.reviewFailedRow(n) : r.state === 'done' ? t.reviewDoneRow(n) : t.reviewStopped(r.done, r.total)));
+        const runs = o.auto ? o.auto.state === 'run' : !r || reviewRuns(r);
+        box.appendChild(el('p', 'handover-from-next', runs ? (o.rev.lost ? (o.auto ? t.autoLost : t.reviewLost) : t.reviewRunningRow(n, r?.done ?? 0, r?.total || reviewCount(o.plan!))) : !r || r.state === 'failed' ? t.reviewFailedRow(n) : r.state === 'done' ? t.reviewDoneRow(n) : t.reviewStopped(r.done, r.total)));
         const row = box.appendChild(el('div', 'research-overview__waiting-actions handover-actions'));
         const act = (text: string, what: string, run: (b: HTMLElement) => void): void => {
             const b: HTMLButtonElement = row.appendChild(button('live-waiting-answer', text, `handover-${what}-${task}`, () => run(b)));

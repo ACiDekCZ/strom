@@ -252,7 +252,7 @@ export interface HandBody {
 /** What is taken over (§2.9): either the choices by their keys, or everything from one's own computer (`own`). */
 export type AcceptBody = { file: string; base: string } & (
     | { take: readonly string[]; same?: Readonly<Record<string, 'same' | 'other' | 'later'>>; skip?: readonly string[]; auto?: true; review?: true }
-    | { own: true });
+    | { own: true; auto?: true });
 
 /** What each action says besides its `ask`. */
 export interface HandoverBodies {
@@ -280,8 +280,8 @@ export interface HandoverReplies {
     reveal: true;
     open: { job: string };
     return: { job: string };
-    /** Written, or (a large one) being written. */
-    accept: HandoverAccepted | { job: string };
+    /** Written, or (a large one) being written; with `auto` the agent's look that goes before the write (§2.11). */
+    accept: HandoverAccepted | { job: string } | { auto: true };
     undo: HandoverUndone;
 }
 
@@ -334,7 +334,7 @@ export function handoverBody<A extends HandoverAction>(action: A, body: Handover
         case 'accept': {
             const b = the<'accept'>();
             if (normalizeSha256(b.file) !== b.file || !isRef(b.base)) return null;
-            if ('own' in b) return { file: b.file, base: b.base, own: true };
+            if ('own' in b) return { file: b.file, base: b.base, own: true, ...(b.auto ? { auto: true } : {}) };
             const same = Object.entries(b.same ?? {});
             if (!allRefs(b.take) || !allRefs(b.skip) || same.some(([k, v]) => !isRef(k) || !['same', 'other', 'later'].includes(v))) return null;
             return {
@@ -351,7 +351,7 @@ const READ: { [A in HandoverAction]: (body: unknown) => HandoverReplies[A] | nul
     hand: sanitizeHandoverStarted, again: sanitizeHandoverStarted, open: sanitizeHandoverStarted, return: sanitizeHandoverStarted,
     'take-back': sanitizeHandoverMoved, 'hand-again': sanitizeHandoverMoved, snooze: sanitizeHandoverMoved,
     reveal: b => (handoverRec(b)?.shown === true ? true : null),
-    accept: b => sanitizeHandoverAccepted(b) ?? sanitizeHandoverStarted(b),
+    accept: b => sanitizeHandoverAccepted(b) ?? sanitizeHandoverStarted(b) ?? (sanitizeHandoverReview(b)?.auto ? { auto: true as const } : null),
     undo: sanitizeHandoverUndone,
 };
 
