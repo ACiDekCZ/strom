@@ -7,11 +7,12 @@
  * JSON, no cookies) like the other writes; replies typed; never throws.
  */
 
+import { BRIDGE_WRITE_MAX_MS, bridgeWrite } from './bridge-write.js';
 import { cleanText, isResearchHead, withAppVersion } from './research-link.js';
 import { clipWithEllipsis } from './text-clip.js';
 import { SPLIT_UNRECOGNIZED_EXAMPLES, type SplitPlace, type SplitPreview, type SplitRow, type SplitUndoInfo } from './source-split.js';
 
-/** How long a reading or a write may take (the research commits the split). */
+/** How long the preview may take to be read (a write waits for a busy research, bridge-write.ts). */
 export const SPLIT_BRIDGE_TIMEOUT_MS = 15_000;
 /** The preview's mark (`plan`), given back with the split. */
 export const SPLIT_PLAN_RE = /^[0-9a-f]{16}$/;
@@ -168,10 +169,10 @@ export function bridgeSplitUndoReply(status: number, body: unknown): BridgeSplit
     return refusalOf(status, body);
 }
 
-async function request(url: string, init: RequestInit): Promise<{ status: number; body: unknown } | null> {
+async function request(url: string, init: RequestInit, limitMs: number): Promise<{ status: number; body: unknown } | null> {
     if (typeof fetch !== 'function') return null;
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
-    const timer = ctl ? setTimeout(() => ctl.abort(), SPLIT_BRIDGE_TIMEOUT_MS) : null;
+    const timer = ctl ? setTimeout(() => ctl.abort(), limitMs) : null;
     try {
         const res = await fetch(withAppVersion(url), { mode: 'cors', credentials: 'omit', cache: 'no-store', ...init, signal: ctl?.signal });
         const text = await res.text();
@@ -188,13 +189,17 @@ async function request(url: string, init: RequestInit): Promise<{ status: number
 
 const NETWORK: BridgeSplitRefusal = { ok: false, code: 'network', status: 0 };
 
-const post = (base: string, path: string, body: unknown) => request(`${base}${path}`, {
-    method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: JSON.stringify(body),
-});
+function post(base: string, path: string, body: unknown): ReturnType<typeof request> {
+    const url = `${base}${path}`;
+    const text = JSON.stringify(body);
+    return bridgeWrite(url, text, () => request(url, {
+        method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: text,
+    }, BRIDGE_WRITE_MAX_MS));
+}
 
 /** What splitting the older locations would do (`base`: the bridge's address with its token; `all`: every row). */
 export async function getBridgeSplit(base: string, all = false): Promise<BridgeSplitReadResult> {
-    const res = await request(`${base}/sources/split${all ? '?all=1' : ''}`, { method: 'GET' });
+    const res = await request(`${base}/sources/split${all ? '?all=1' : ''}`, { method: 'GET' }, SPLIT_BRIDGE_TIMEOUT_MS);
     return res ? bridgeSplitReadReply(res.status, res.body, all) : NETWORK;
 }
 

@@ -13,6 +13,8 @@ import { postPlacesIdentify, PLACES_WRITE_TIMEOUT_MS } from '../places-bridge.js
 import { HOUSE_WRITE_TIMEOUT_MS, requestHouse } from '../house-bridge.js';
 import { HISTORY_WRITE_TIMEOUT_MS, postBridgeMap } from '../history-bridge.js';
 import { QUALITY_WRITE_TIMEOUT_MS, postQualityDismiss } from '../quality-bridge.js';
+import { postSourceConfirm } from '../source-confirm.js';
+import { postBridgeSplit, postBridgeSplitUndo } from '../source-split-bridge.js';
 
 const BASE = 'http://127.0.0.1:5997/0123456789abcdef0123456789abcdef';
 const FEATURES = ['places.identify'];
@@ -181,5 +183,28 @@ describe('POST /houses/request', () => {
         expect(end).toBeNull();
         await vi.advanceTimersByTimeAsync(1000);
         expect(end).toMatchObject({ ok: true });
+    });
+});
+
+describe('confirming a source and splitting locations wait for a busy research', () => {
+    it.each([
+        ['confirm', () => postSourceConfirm(BASE, { source: 'S0042', txt: 'a1b2', confirm: true }, ['sources.confirm'])],
+        ['split', () => postBridgeSplit(BASE, '0123456789abcdef')],
+        ['undo', () => postBridgeSplitUndo(BASE, '20261111101500-a1b2c3')],
+    ] as const)('%s: an answer after 40 s is the answer, asked twice sent once, the limit still ends it', async (_name, send) => {
+        bridge(40_000, {}, 503);
+        const ends: { ok: boolean; code?: string }[] = [];
+        void send().then(r => ends.push(r));
+        void send().then(r => ends.push(r));
+        await vi.advanceTimersByTimeAsync(39_000);
+        expect(ends).toEqual([]);
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(ends.map(r => r.code)).toEqual(['busy', 'busy']);
+        expect(sent).toHaveLength(1);
+
+        bridge(Infinity, {});
+        void send().then(r => ends.push(r));
+        await vi.advanceTimersByTimeAsync(BRIDGE_WRITE_MAX_MS);
+        expect(ends[2]).toMatchObject({ ok: false, code: 'network' });
     });
 });

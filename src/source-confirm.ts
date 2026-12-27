@@ -12,15 +12,13 @@
  * sourceConfirmReply). Nothing here changes the tree.
  */
 
+import { BRIDGE_WRITE_MAX_MS, bridgeWrite } from './bridge-write.js';
 import { cleanText, isResearchHead, withAppVersion } from './research-link.js';
 import { writeHeldOfRefusal } from './research-write-held.js';
 import type { ResearchWriteHeld, Source, SourceReadBy } from './types.js';
 
 /** The bridge's /status feature: it takes POST <token>/sources/confirm and writes _CONF / _TXT. */
 export const SOURCES_CONFIRM_FEATURE = 'sources.confirm';
-
-/** How long the research has to write a confirmation (it commits). */
-export const SOURCE_CONFIRM_TIMEOUT_MS = 15_000;
 
 /** The research's mark of a wording, as it may be given back (`[A-Za-z0-9_-]`, at most 64). */
 export function isTranscriptMark(v: unknown): v is string {
@@ -206,7 +204,8 @@ const inFlight = new Map<string, Promise<SourceConfirmResult>>();
  * POST a confirmation (or taking it back) to the research's bridge (`base`:
  * its address with the token, as for /sync) and type its answer. A simple
  * request (text/plain JSON, no cookies), as the other writes. Never throws:
- * no answer is `network`.
+ * no answer is `network`. A research busy with something else is waited for
+ * (bridge-write.ts).
  */
 export function postSourceConfirm(base: string, body: SourceConfirmBody, features: readonly string[] | null | undefined,
     opts: { timeoutMs?: number } = {}): Promise<SourceConfirmResult> {
@@ -216,17 +215,19 @@ export function postSourceConfirm(base: string, body: SourceConfirmBody, feature
     const key = `${base}|${payload.source}`;
     const running = inFlight.get(key);
     if (running) return running;
-    const job = (async (): Promise<SourceConfirmResult> => {
+    const url = `${base}/sources/confirm`;
+    const text = JSON.stringify(payload);
+    const job = bridgeWrite(url, text, async (): Promise<SourceConfirmResult> => {
         const ctl = typeof AbortController === 'function' ? new AbortController() : null;
-        const timer = ctl ? setTimeout(() => ctl.abort(), opts.timeoutMs ?? SOURCE_CONFIRM_TIMEOUT_MS) : null;
+        const timer = ctl ? setTimeout(() => ctl.abort(), opts.timeoutMs ?? BRIDGE_WRITE_MAX_MS) : null;
         try {
-            const res = await fetch(withAppVersion(`${base}/sources/confirm`), {
+            const res = await fetch(withAppVersion(url), {
                 method: 'POST',
                 mode: 'cors',
                 credentials: 'omit',
                 cache: 'no-store',
                 headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-                body: JSON.stringify(payload),
+                body: text,
                 signal: ctl?.signal,
             });
             let json: unknown = null;
@@ -237,7 +238,7 @@ export function postSourceConfirm(base: string, body: SourceConfirmBody, feature
         } finally {
             if (timer) clearTimeout(timer);
         }
-    })();
+    });
     inFlight.set(key, job);
     void job.finally(() => inFlight.delete(key));
     return job;
