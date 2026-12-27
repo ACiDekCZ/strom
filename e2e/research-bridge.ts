@@ -129,6 +129,14 @@ export interface FakeBridge {
      */
     handoffs?: string[];
     /**
+     * The archives (spec 206, `archives.app` in `features`): `/status.archives` (`status`; the part `archives` of the
+     * light status) and `GET /archives` (`list`), its reads counted; `reply` answers instead, `gate` holds the answer.
+     */
+    archives?: {
+        status: Record<string, unknown>; list: Record<string, unknown>; reads: number;
+        reply?: { status: number; body: unknown }; gate?: Promise<void>;
+    };
+    /**
      * The books of the tasks (spec 105, `books` in `features`): `/status.books` (`books`; the part `books` of the light
      * status), every `POST /books` body (`posts`), written into `books.settings` and said back; `reply` answers instead.
      */
@@ -3669,8 +3677,9 @@ function statusBody(b: FakeBridge, light: boolean): Record<string, unknown> {
         ...(b.batches ? { batches: b.batches } : {}),
         ...(b.strom ? { strom: b.strom } : {}),
         ...(b.waiting && !light ? { waiting: b.waiting } : {}),
-        ...(light ? { parts: { waiting: partRev(b.waiting), ...(b.books && b.features?.includes('books') ? { books: partRev(b.books.books) } : {}) } } : {}),
+        ...(light ? { parts: { waiting: partRev(b.waiting), ...(b.books && b.features?.includes('books') ? { books: partRev(b.books.books) } : {}), ...(b.archives && b.features?.includes('archives.app') ? { archives: partRev(b.archives.status) } : {}) } } : {}),
         ...(b.books && !light && b.features?.includes('books') ? { books: b.books.books } : {}),
+        ...(b.archives && !light && b.features?.includes('archives.app') ? { archives: b.archives.status } : {}),
         ...(b.mainPerson !== undefined ? { mainPerson: b.mainPerson } : {}),
         ...(b.features ? { features: b.features } : {}),
         ...(b.accepts ? { sends: b.sends } : {}),
@@ -4030,6 +4039,13 @@ export async function fakeBridge(page: Page, init: Partial<FakeBridge> = {}): Pr
             }
             return json(400, { error: 'Not a body /live takes.', code: 'live.body' });
         }
+        // The archives of the research (spec 206): the list with every archive's way, reason and choices.
+        if (b.archives && method === 'GET' && /^\/[^/]+\/archives$/.test(url.pathname) && b.features?.includes('archives.app')) {
+            b.archives.reads++;
+            await b.archives.gate;
+            if (b.archives.reply) return json(b.archives.reply.status, b.archives.reply.body);
+            return json(200, b.archives.list);
+        }
         // The books' settings (spec 105 §4): a number of tasks or the downloaded book first, or back to the default.
         if (b.books && method === 'POST' && /\/books$/.test(url.pathname) && b.features?.includes('books')) {
             let body: Record<string, unknown> = {};
@@ -4185,6 +4201,9 @@ export async function fakeBridge(page: Page, init: Partial<FakeBridge> = {}): Pr
             (b.partReads ??= []).push(partPath[1]);
             if (partPath[1] === 'books' && b.books && b.features.includes('books')) {
                 return json(200, { part: 'books', rev: partRev(b.books.books), head: b.head, books: b.books.books });
+            }
+            if (partPath[1] === 'archives' && b.archives && b.features.includes('archives.app')) {
+                return json(200, { part: 'archives', rev: partRev(b.archives.status), head: b.head, archives: b.archives.status });
             }
             if (partPath[1] !== 'waiting') return json(404, { error: 'no such part', code: 'status.part' });
             return json(200, { part: 'waiting', rev: partRev(b.waiting), head: b.head, ...(b.waiting ? { waiting: b.waiting } : {}) });

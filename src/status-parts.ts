@@ -19,7 +19,11 @@ export const STATUS_PARTS: Readonly<Record<string, readonly string[]>> = {
     offLine: ['offLine'],
     books: ['books'],
     researches: ['researches'],
+    archives: ['archives'],
 };
+
+/** Parts the status does without: one that cannot be read is left out, the rest of the status stays. */
+const SPARE_PARTS: ReadonlySet<string> = new Set(['archives']);
 
 /** A rev is only compared (research: 16 hex); anything plain and short is taken. */
 const REV = /^[\w.:-]{1,128}$/;
@@ -96,7 +100,10 @@ export async function completeStatus(statusUrl: string, raw: unknown,
                 mine.set(name, read);
                 part = read;
             } catch (err) {
-                if (!part) throw err;
+                if (!part) {
+                    if (SPARE_PARTS.has(name)) return;
+                    throw err;
+                }
             }
         }
         Object.assign(out, part.fields);

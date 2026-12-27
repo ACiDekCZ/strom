@@ -479,6 +479,7 @@ export const researchTreeSettingsMethods = uiModule({
                 ${archive || agentAway ? '' : `<div class="research-hypos-host" id="research-hypos-host"></div>`}
                 ${archive || agentAway ? '' : `<div class="research-readtask-host" id="research-readtask-host"></div>`}
                 ${archive || agentAway ? '' : `<div class="research-books-host" id="research-books-host"></div>`}
+                ${archive || agentAway ? '' : `<div class="research-archives-host" id="research-archives-host"></div>`}
                 ${this.offLineSettingsOffered(treeId) ? `<div class="research-offline-host" id="research-offline-host" data-research="${esc(link.id)}"></div>` : ''}
                 <button type="button" class="link-button research-read-history" id="research-read-history" hidden></button>
                 ${modeWhereHtml}
@@ -653,11 +654,13 @@ export const researchTreeSettingsMethods = uiModule({
         delete books.invalid; delete books.gone; delete books.stale; delete books.focusId;
         resetWhole(link.id);
         this.renderResearchBooksRow();
+        this.renderResearchArchivesRow(link.id);
         // Work outside the directions (§9.5): the same condition as the transcripts, with the research's branches.
         this.startOffLineSettings(link.id);
         if (!storiesListening) {
             storiesListening = true;
             onBridgeStatus((rid) => {
+                this.noteArchivesStatus(rid);
                 if (rid !== stories.rid) return;
                 this.renderResearchStoriesRow();
                 this.renderResearchCensusRow();

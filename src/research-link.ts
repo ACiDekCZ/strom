@@ -42,6 +42,7 @@ import { toldKind, type FilesTold } from './files-told.js';
 import { clipText, graphemes } from './text-clip.js';
 import type { DeviceClient } from './device-client.js';
 import { tidyNameFormKinds } from './name-forms.js';
+import { ARCHIVES_FEATURE, sanitizeArchivesStatus, type LiveArchives } from './research-archives.js';
 import { DIRECTIONS_SUGGEST_FEATURE, sanitizeSuggest, type LiveSuggest } from './research-suggest.js';
 
 /** `1 SOUR` value that marks a file written by Strom Research. */
@@ -4952,6 +4953,8 @@ export interface LiveStatus {
     suggest?: LiveSuggest;
     /** `books` (with `books` in `features`, spec 105): the books of the tasks; absent: not said (an archive, a research waiting for its agent, an older one). */
     books?: LiveBooks;
+    /** `archives` (with `archives.app` in `features`, spec 206): the archives in short; absent: not said (an older research). */
+    archives?: LiveArchives;
     /** `queueCounts` (with `queue.page` in `features`): the queue's counts for the filters; absent: not said. */
     queueCounts?: LiveQueueCounts;
     /** `review` (with `task.review` in `features`, spec 194 U4): tasks to look at again after a change of the tree; absent: not said. */
@@ -8133,6 +8136,7 @@ export function sanitizeLiveStatus(value: unknown): LiveStatus | null {
         ...(features?.includes(OFF_LINE_BRANCHES_FEATURE) && sanitizeOffLine(r.offLine) ? { offLine: sanitizeOffLine(r.offLine)! } : {}),
         ...(features?.includes(DIRECTIONS_SUGGEST_FEATURE) && sanitizeSuggest(r.suggest) ? { suggest: sanitizeSuggest(r.suggest)! } : {}),
         ...(statusBooks(r.books, features) ? { books: statusBooks(r.books, features)! } : {}),
+        ...(features?.includes(ARCHIVES_FEATURE) && sanitizeArchivesStatus(r.archives) ? { archives: sanitizeArchivesStatus(r.archives)! } : {}),
         ...(features?.includes(CENSUS_FEATURE) ? { census: sanitizeCensus(r.census) } : {}),
         ...(features?.includes('house') ? { houses: sanitizeLiveHouses(r.houses) } : {}),
         ...(features?.includes(INTAKE_AUTO_FEATURE) && sanitizeIntakeSetting(r.intake) ? { intake: sanitizeIntakeSetting(r.intake)! } : {}),

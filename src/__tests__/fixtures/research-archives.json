@@ -1,0 +1,363 @@
+{
+ "about": "GET /archives as the research answers it (spec 206): items are the archives of the design, extra the rarer ones. Tasks and the archives named example are invented.",
+ "status": {
+  "total": 8,
+  "used": 5,
+  "common": "auto",
+  "commonAffected": 1,
+  "rev": "a41c09e2",
+  "sign": true
+ },
+ "list": {
+  "rev": "a41c09e2",
+  "common": "auto",
+  "commonAffected": 1,
+  "items": [
+   {
+    "key": "vzorov",
+    "name": "Ukázkový archiv Vzorov",
+    "hosts": [
+     "www.vzorov.example"
+    ],
+    "route": "direct",
+    "by": "strom",
+    "allowed": [
+     "direct",
+     "slow",
+     "browser",
+     "manual"
+    ],
+    "archiveAllows": [
+     "direct",
+     "slow",
+     "browser",
+     "manual"
+    ],
+    "defaultRoute": "direct",
+    "browser": "ok",
+    "agent": "Claude",
+    "reason": {
+     "kind": "terms",
+     "quote": "Snímky je dovoleno stahovat i programem.",
+     "source": "Podmínky užití",
+     "checked": "2026-12-20",
+     "url": "https://www.vzorov.example/podminky"
+    },
+    "used": true,
+    "waiting": {
+     "n": 0
+    }
+   },
+   {
+    "key": "familysearch",
+    "name": "FamilySearch",
+    "hosts": [
+     "familysearch.org"
+    ],
+    "route": "none",
+    "by": "strom",
+    "allowed": [],
+    "archiveAllows": [],
+    "defaultRoute": "none",
+    "browser": "ok",
+    "agent": "Claude",
+    "reason": {
+     "kind": "terms",
+     "quote": "…you will not use any software, technology, or device to perform a bulk download, to scrape content…",
+     "source": "FamilySearch Terms of Use",
+     "checked": "2026-12-20",
+     "url": "https://www.familysearch.org/en/legal/terms"
+    },
+    "used": false,
+    "waiting": {
+     "n": 0
+    }
+   },
+   {
+    "key": "lhotka",
+    "name": "Ukázkový archiv Lhotka",
+    "hosts": [
+     "www.lhotka.example",
+     "snimky.lhotka.example"
+    ],
+    "route": "slow",
+    "by": "strom",
+    "allowed": [
+     "slow",
+     "browser",
+     "manual"
+    ],
+    "archiveAllows": [
+     "slow",
+     "browser",
+     "manual"
+    ],
+    "defaultRoute": "slow",
+    "browser": "ok",
+    "agent": "Claude",
+    "reason": {
+     "kind": "terms",
+     "quote": "Snímky slouží ke studiu.",
+     "source": "Podmínky užití",
+     "checked": "2026-12-20",
+     "url": "https://www.lhotka.example/podminky"
+    },
+    "used": true,
+    "waiting": {
+     "n": 1,
+     "first": {
+      "id": "T0042",
+      "title": "Najít křest osoby Josef Vzorný"
+     }
+    }
+   },
+   {
+    "key": "horni-lhotka",
+    "name": "Ukázkový archiv Horní Lhotka",
+    "hosts": [
+     "horni.example"
+    ],
+    "route": "manual",
+    "by": "person",
+    "allowed": [
+     "slow",
+     "browser",
+     "manual"
+    ],
+    "archiveAllows": [
+     "slow",
+     "browser",
+     "manual"
+    ],
+    "defaultRoute": "slow",
+    "browser": "ok",
+    "agent": "Claude",
+    "reason": {
+     "kind": "terms",
+     "quote": "Hromadné stahování není dovoleno.",
+     "source": "Badatelský řád",
+     "checked": "2026-12-20"
+    },
+    "used": false,
+    "waiting": {
+     "n": 0
+    },
+    "decided": {
+     "at": "2026-12-03T17:05:00Z",
+     "where": "app"
+    }
+   },
+   {
+    "key": "dfg-viewer",
+    "name": "DFG Viewer",
+    "hosts": [
+     "dfg-viewer.de"
+    ],
+    "route": "manual",
+    "by": "strom",
+    "allowed": [
+     "manual"
+    ],
+    "archiveAllows": [
+     "manual"
+    ],
+    "defaultRoute": "manual",
+    "browser": "ok",
+    "agent": "Claude",
+    "reason": {
+     "kind": "robots",
+     "quote": "User-agent: ClaudeBot Disallow: / … User-agent: GPTBot Disallow: / …",
+     "source": "robots.txt",
+     "checked": "2026-12-20",
+     "url": "https://dfg-viewer.de/robots.txt",
+     "refuses": {
+      "ai": [
+       "ClaudeBot",
+       "GPTBot"
+      ]
+     }
+    },
+    "used": true,
+    "waiting": {
+     "n": 2,
+     "first": {
+      "id": "T0051",
+      "title": "Najít oddací zápis osob Bohumil Vzorný a Marie Ukázková"
+     }
+    },
+    "signable": true
+   },
+   {
+    "key": "ahmp",
+    "name": "Archiv hlavního města Prahy",
+    "hosts": [
+     "digi.ahmp.cz",
+     "katalog.ahmp.cz"
+    ],
+    "route": "manual",
+    "by": "strom",
+    "allowed": [
+     "manual"
+    ],
+    "archiveAllows": [
+     "manual"
+    ],
+    "defaultRoute": "manual",
+    "browser": "ok",
+    "agent": "Claude",
+    "reason": {
+     "kind": "letter",
+     "quote": "Archivní katalog není určen k automatizovanému získávání obsahu pomocí aplikací, skriptů, crawlerů, botů ani AI nástrojů, a to ani v případě, že by jednotlivé požadavky byly prováděny postupně a v pomalém tempu.",
+     "checked": "2026-12-07",
+     "refuses": {
+      "slow": true,
+      "ai": []
+     }
+    },
+    "used": true,
+    "waiting": {
+     "n": 0
+    },
+    "signable": true
+   },
+   {
+    "key": "trebon",
+    "name": "Státní oblastní archiv v Třeboni",
+    "hosts": [
+     "digi.ceskearchivy.cz"
+    ],
+    "route": "manual",
+    "by": "strom",
+    "allowed": [
+     "manual"
+    ],
+    "archiveAllows": [
+     "manual"
+    ],
+    "defaultRoute": "manual",
+    "browser": "ok",
+    "agent": "Claude",
+    "reason": {
+     "kind": "terms",
+     "quote": "Snímky jsou poskytnuty pouze za účelem on-line prohlížení v DigiArchivu SOA v Třeboni, jejich kopírování, distribuování, prodávání, využití v jiných projektech a na jiných stránkách je zakázáno.",
+     "source": "Podmínky užití",
+     "checked": "2026-12-20",
+     "url": "https://digi.ceskearchivy.cz/",
+     "refuses": {
+      "selectedOnly": true
+     }
+    },
+    "used": true,
+    "waiting": {
+     "n": 0
+    },
+    "signable": true
+   },
+   {
+    "key": "litomerice",
+    "name": "Státní oblastní archiv v Litoměřicích",
+    "hosts": [
+     "digi.soalitomerice.cz"
+    ],
+    "route": "manual",
+    "by": "strom",
+    "allowed": [
+     "manual"
+    ],
+    "archiveAllows": [
+     "manual"
+    ],
+    "defaultRoute": "manual",
+    "browser": "ok",
+    "agent": "Claude",
+    "reason": {
+     "kind": "robots",
+     "quote": "User-agent: * / Disallow: /",
+     "source": "robots.txt",
+     "checked": "2026-12-20",
+     "url": "https://digi.soalitomerice.cz/robots.txt",
+     "refuses": {
+      "all": true,
+      "humanCheck": true
+     }
+    },
+    "used": false,
+    "waiting": {
+     "n": 0
+    },
+    "signable": true
+   }
+  ]
+ },
+ "extra": [
+  {
+   "key": "podlesi",
+   "name": "Ukázkový archiv Podlesí",
+   "hosts": [
+    "podlesi.example"
+   ],
+   "route": "manual",
+   "by": "strom",
+   "allowed": [
+    "manual"
+   ],
+   "archiveAllows": [
+    "manual"
+   ],
+   "defaultRoute": "manual",
+   "browser": "ok",
+   "agent": "Claude",
+   "reason": {
+    "kind": "unknown"
+   },
+   "used": false,
+   "waiting": {
+    "n": 0
+   }
+  },
+  {
+   "key": "dve-vety",
+   "name": "Ukázkový archiv Dvě věty",
+   "hosts": [
+    "dve-vety.example"
+   ],
+   "route": "manual",
+   "by": "strom",
+   "allowed": [
+    "manual"
+   ],
+   "archiveAllows": [
+    "manual"
+   ],
+   "defaultRoute": "manual",
+   "browser": "ok",
+   "agent": "Claude",
+   "reason": {
+    "kind": "robots",
+    "quote": "User-agent: GPTBot Disallow: /",
+    "source": "robots.txt",
+    "checked": "2026-12-20",
+    "url": "https://dve-vety.example/robots.txt",
+    "refuses": {
+     "ai": [
+      "GPTBot"
+     ]
+    },
+    "more": [
+     {
+      "kind": "terms",
+      "quote": "Snímky slouží jen k vlastnímu studiu.",
+      "source": "Badatelský řád",
+      "checked": "2026-12-18",
+      "url": "https://dve-vety.example/rad"
+     }
+    ]
+   },
+   "used": false,
+   "waiting": {
+    "n": 0
+   },
+   "signable": true
+  }
+ ]
+}

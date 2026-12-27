@@ -1432,6 +1432,10 @@ export const miscMethods = uiModule({
                         this.closeResearchTreeSettings();
                         return;
                     }
+                    if (currentDialog === 'research-archives-modal') {
+                        this.researchArchivesEscape();
+                        return;
+                    }
                     if (currentDialog === 'research-load-modal') {
                         this.cancelResearchLoad();
                         return;

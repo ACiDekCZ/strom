@@ -16,7 +16,7 @@ function startOfDay(ts: number): number {
 }
 
 /** "14:36" / "2:36 PM" — hours and minutes, no seconds. */
-function timeOfDay(ts: number, lang: Language): string {
+export function timeOfDay(ts: number, lang: Language): string {
     return new Intl.DateTimeFormat(lang, { hour: 'numeric', minute: '2-digit' }).format(ts);
 }
 

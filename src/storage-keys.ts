@@ -71,3 +71,5 @@ export const TREE_UI_STORAGE_KEYS = {
 export const RESEARCH_COPY_FP_KEY = 'strom-research-base-fp:';
 /** localStorage: the fingerprint of the kept copy before the last written send. */
 export const RESEARCH_PREV_COPY_FP_KEY = 'strom-research-base-prev-fp:';
+/** localStorage: a research's archives as they were last read (shown while the research does not run). */
+export const RESEARCH_ARCHIVES_KEY = 'strom-research-archives:';
