@@ -26,7 +26,7 @@ export const noChoices = (): AcceptChoices => ({ take: new Set(), same: new Map(
 /** Whether a change can be ticked: only one this version can show and name for what it is. */
 export function changeTakeable(c: PlanChange): boolean {
     if (c.sort === 'other') return false;
-    return c.sort === 'gone' || c.sort === 'back' || !!c.proposed;
+    return c.sort === 'gone' || c.sort === 'back' || !!c.proposed || !!c.status;
 }
 
 export function chooseChanges(c: AcceptChoices, keys: readonly string[], on: boolean): AcceptChoices {
@@ -141,7 +141,7 @@ export interface AcceptMoved {
 
 const personPrint = (p: HandoverPerson): string => [p.id ?? '', p.name, p.born ?? '', p.died ?? ''].join('\n');
 const samePrint = (s: PlanSame): string => [personPrint(s.tree), personPrint(s.result)].join('\n\n');
-const changePrint = (c: PlanChange): string => JSON.stringify([c.sort, c.field, c.person?.id ?? '', c.now?.text ?? null, c.proposed?.text ?? null]);
+const changePrint = (c: PlanChange): string => JSON.stringify([c.sort, c.field, c.person?.id ?? '', c.now?.text ?? null, c.proposed?.text ?? null, c.status ?? null, c.into?.id ?? c.into?.name ?? '', c.title ?? '']);
 
 /** The choices that hold in the new plan: only at an item that says the very same as when it was chosen. */
 export function keepChoices(before: HandoverPlan, now: HandoverPlan, c: AcceptChoices): AcceptMoved {
@@ -207,7 +207,23 @@ export function planFieldWord(field: string, lang: Language): string {
 export function planItemTitle(i: { person?: HandoverPerson; field?: string; title?: string }, lang: Language): string {
     const what = i.field ? planFieldWord(i.field, lang) : '';
     if (i.person) return [i.person.name, what || i.title].filter(Boolean).join(', ');
-    return i.title || (what ? what.charAt(0).toLocaleUpperCase(lang) + what.slice(1) : '');
+    // A record or a task by its name, and what of it when that has a word.
+    if (i.title) return what && what !== words(lang).fieldOther ? `${i.title}, ${what}` : i.title;
+    return what ? what.charAt(0).toLocaleUpperCase(lang) + what.slice(1) : '';
+}
+
+/** Whether only the certainty changes: the value is the same, or was not said again. */
+export function onlyStatus(c: PlanChange): boolean {
+    return !!c.status && (!c.proposed || (c.proposed.text === c.now?.text && !c.proposed.cut && !c.now?.cut));
+}
+
+/** What else a change means: how certain it is, whom the record was joined into there, why it was made. */
+export function changeSays(c: PlanChange, lang: Language): string[] {
+    const L = words(lang);
+    return [
+        c.status ? L.changeStatus(c.status.now ?? '', c.status.proposed) : '', c.into ? L.changeInto(c.into.name || L.fieldOther) : '',
+        c.reason ? L.changeReason(c.reason.cut ? `${c.reason.text}…` : c.reason.text) : '',
+    ].filter(Boolean);
 }
 
 export function sourceText(s: PlanNew['source']): string {

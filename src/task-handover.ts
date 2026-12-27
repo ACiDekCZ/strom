@@ -780,14 +780,22 @@ export interface PlanChange extends PlanItem {
     /** `back`, `gone` only add a note, nothing is removed. */
     sort: 'change' | 'gone' | 'back' | 'task' | 'other';
     person?: HandoverPerson;
+    /** What it is about when it is no person: a record or a task. */
+    title?: string;
     field: string;
+    /** Why the other person made it, in their words. */
+    reason?: ForeignText;
+    /** How certain it is changes too, or only that; the research's words. */
+    status?: { now?: string; proposed: string };
+    /** The other person joined the record into this one; here it only adds a note. */
+    into?: HandoverPerson;
     now?: ForeignText;
     proposed?: ForeignText;
     source?: HandoverSource;
     scan?: string;
 }
 export interface PlanSame extends PlanItem { n?: number; tree: HandoverPerson; result: HandoverPerson; brings: Partial<Record<'facts' | 'sources', number>> }
-export interface PlanConflict extends PlanItem { n?: number; why: 'both' | 'person' | 'other'; person?: HandoverPerson; field: string; now?: ForeignText; proposed?: ForeignText }
+export interface PlanConflict extends PlanItem { n?: number; why: 'both' | 'person' | 'other'; person?: HandoverPerson; title?: string; field: string; now?: ForeignText; proposed?: ForeignText }
 export interface PlanLead extends PlanItem { title: string; why: string }
 export interface PlanNote extends PlanItem { text: ForeignText; from: string }
 
@@ -853,9 +861,16 @@ export function sanitizeHandoverPlan(value: unknown): HandoverPlan | null {
     const changes = list(r.changes, (c): PlanChange | null => {
         const item = planItem(c);
         const { person: p, source: s, scan, n } = optional(c);
+        const title = line(c.title);
+        const reason = block(c.reason, FOREIGN_MAX);
+        const status = rec(c.status);
+        const proposed = line(status?.proposed, NAME_MAX);
+        const was = line(status?.now, NAME_MAX);
+        const into = person(c.into);
         return item && {
-            ...item, ...(n ? { n } : {}), sort: oneOf(c.sort, ['change', 'gone', 'back', 'task'] as const) ?? 'other', ...(p ? { person: p } : {}),
-            field: handoverCodeText(c.field), ...valueOf(c, 'now'), ...valueOf(c, 'proposed'), ...(s ? { source: s } : {}), ...(scan ? { scan } : {}),
+            ...item, ...(n ? { n } : {}), sort: oneOf(c.sort, ['change', 'gone', 'back', 'task'] as const) ?? 'other', ...(p ? { person: p } : {}), ...(title ? { title } : {}),
+            field: handoverCodeText(c.field), ...(reason ? { reason } : {}), ...(proposed ? { status: { ...(was ? { now: was } : {}), proposed } } : {}), ...(into ? { into } : {}),
+            ...valueOf(c, 'now'), ...valueOf(c, 'proposed'), ...(s ? { source: s } : {}), ...(scan ? { scan } : {}),
         };
     }, key);
     const same = list(r.same, (s): PlanSame | null => {
@@ -868,8 +883,9 @@ export function sanitizeHandoverPlan(value: unknown): HandoverPlan | null {
     const conflicts = list(r.conflicts, (c): PlanConflict | null => {
         const item = planItem(c);
         const { person: p, n } = optional(c);
+        const title = line(c.title);
         return item && {
-            ...item, ...(n ? { n } : {}), why: oneOf(c.why, ['both', 'person'] as const) ?? 'other', ...(p ? { person: p } : {}),
+            ...item, ...(n ? { n } : {}), why: oneOf(c.why, ['both', 'person'] as const) ?? 'other', ...(p ? { person: p } : {}), ...(title ? { title } : {}),
             field: handoverCodeText(c.field), ...valueOf(c, 'now'), ...valueOf(c, 'proposed'),
         };
     }, key);
@@ -978,6 +994,8 @@ export interface HandoverLogAccept {
     written: HandoverWritten;
     left: number;
     undo: boolean;
+    /** This taking-over was undone since. */
+    undone?: true;
     review?: { agent: number; human: number };
 }
 
@@ -988,7 +1006,7 @@ export function sanitizeHandoverLogAccept(value: unknown): HandoverLogAccept | n
     const review = rec(r.review);
     return {
         result, n: count(r.n) ?? 0, from: from(r.from), tasks: taskRefs(r.tasks), by: r.by === 'agent' ? 'agent' : 'human', written: writtenOf(r.written),
-        left: count(r.left) ?? 0, undo: r.undo === true, ...(review ? { review: { agent: count(review.agent) ?? 0, human: count(review.human) ?? 0 } } : {}),
+        left: count(r.left) ?? 0, undo: r.undo === true && r.undone !== true, ...(r.undone === true ? { undone: true as const } : {}), ...(review ? { review: { agent: count(review.agent) ?? 0, human: count(review.human) ?? 0 } } : {}),
     };
 }
 

@@ -7,7 +7,7 @@
  */
 
 import {
-    acceptBody, acceptButton, acceptedFrom, acceptedLead, acceptLanded, acceptLead, acceptParts, changeTakeable, chooseChanges, chooseSame, conflictWords, keepChoices, newCount, newWords,
+    changeSays, onlyStatus, acceptBody, acceptButton, acceptedFrom, acceptedLead, acceptLanded, acceptLead, acceptParts, changeTakeable, chooseChanges, chooseSame, conflictWords, keepChoices, newCount, newWords,
     noChoices, nothingToDecide, planClosed, planItemTitle, planTaskDone, planTasksNow, sourceText, takenChanges, undecided, undoBlockedText, undoTasks, writtenWords, type AcceptChoices, type AcceptPart,
     type SameChoice,
 } from '../task-handover-accept.js';
@@ -523,6 +523,7 @@ export const handoverAcceptMethods = uiModule({
                 head.append(' ', el('span', 'handover-tag', t.changedMeanwhile));
             }
             text.appendChild(this.handoverChangeValue(c, was));
+            for (const says of changeSays(c, lang())) text.appendChild(el('span', 'handover-item-value handover-says', says));
             if (c.source) text.appendChild(el('span', 'handover-quiet', sourceText(c.source)));
             this.appendHandoverThumb(o, li, `change:${c.key}`, c.scan, c.source ? sourceText(c.source) : title);
         }
@@ -535,7 +536,9 @@ export const handoverAcceptMethods = uiModule({
         const v = el('span', 'handover-item-value');
         const now = c.now ? (c.now.cut ? `${c.now.text}…` : c.now.text) : '';
         if (!changeTakeable(c)) v.textContent = t.changeOdd;
+        else if (c.into && !c.proposed) v.textContent = t.changeSame(now);
         else if ((c.sort === 'gone' || c.sort === 'back') && !c.proposed) v.textContent = t.changeGone(now);
+        else if (onlyStatus(c)) v.textContent = t.changeSame(now);
         else v.append(was !== undefined && was !== now ? t.nowWas(now, was) : t.nowProposed(now), el('b', '', c.proposed!.cut ? `${c.proposed!.text}…` : c.proposed!.text));
         return v;
     },
@@ -827,6 +830,7 @@ export const handoverAcceptMethods = uiModule({
         const a = c.accept!;
         const t = L();
         text.append(el('span', 'live-kind', t.diaryChip), ' ', t.diaryFrom(a.from.name, a.from.kind === 'computer', a.n));
+        if (a.undone) text.append(' ', el('span', 'live-kind', t.diaryUndone));
         const words = writtenWords(a.written, lang(), 0);
         text.appendChild(el('span', 'research-overview__row-src', [a.tasks.length ? undoTasks(a.tasks[0]!, a.tasks.length, a.tasks, lang()) : '', words].filter(Boolean).join(' · ')));
         const task = a.tasks[0];

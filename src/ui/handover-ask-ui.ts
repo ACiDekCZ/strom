@@ -65,7 +65,7 @@ export const handoverAskMethods = uiModule({
         };
         if (a.kind === 'result-left') {
             if (!a.file) box.appendChild(el('p', 'handover-quiet', t.leftNeedFile));
-            if (here) act(t.decide, 'left', () => this.handoverLeftOpen(w.id));
+            if (here) act(a.file ? t.decide : t.leftPickFile, 'left', () => this.handoverLeftOpen(w.id));
         } else {
             const pair = box.appendChild(el('ul', 'handover-ask-pair'));
             for (const [p, said] of [[a.other, t.sameTree], [a.person, t.sameNew]] as const) {

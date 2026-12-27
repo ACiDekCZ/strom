@@ -109,6 +109,28 @@ test.describe('Accepting a result', () => {
         await expect(dialog(page)).toHaveCount(0);
     });
 
+    test('why a change was made, how certain it is and whom a record was joined into; foreign markup stays text', async ({ page }) => {
+        await setup(page, { fake: (_h, plan) => only(plan, {
+            changes: [
+                change(1, { now: '1820', proposed: '1820', status: { now: 'možné', proposed: 'doložené' }, reason: '<img src=x onerror="window.__bad=1"><a href="https://example.org">here</a>' }),
+                { n: 2, key: 'aa0000000002', sort: 'gone', person: { id: 'P0102', name: 'Dorota Ukázková' }, field: 'person', now: 'Dorota Ukázková', into: { id: 'P0109', name: 'Dorota Vzorná' } },
+                { n: 3, key: 'aa0000000003', sort: 'task', title: 'Svatba Prokopa', field: 'task', proposed: 'Dohledat svatbu Prokopa' },
+            ],
+            conflicts: [{ n: 4, key: 'cc0000000004', why: 'both', title: 'Matrika Lhoty', field: 'source.title', now: 'A', proposed: 'B' }],
+            counts: { new: 0, changes: 3, same: 0, conflicts: 1, leads: 0, notes: 0 },
+        }) });
+        await dropResult(page);
+        await expect(dialog(page)).toContainText('the value stays: 1820');
+        await expect(dialog(page)).toContainText('certainty: možné → doložené');
+        await expect(dialog(page)).toContainText('Reason in the result: <img src=x');
+        await expect(dialog(page)).toContainText('joined into: Dorota Vzorná');
+        await expect(dialog(page)).toContainText('Svatba Prokopa');
+        await expect(dialog(page)).toContainText('Matrika Lhoty');
+        await expect(dialog(page).locator('a[href*="example"], img[src="x"]')).toHaveCount(0);
+        expect(await page.evaluate(() => (window as unknown as { __bad?: number }).__bad)).toBeUndefined();
+        await expect(page.locator('#handover-take-aa0000000001')).toBeEnabled();
+    });
+
     test('nothing ticked, nobody decided: no change goes and the person is new with a question', async ({ page }) => {
         const b = await setup(page);
         await dropResult(page);
@@ -396,6 +418,16 @@ test.describe('Undoing an acceptance', () => {
         expect(asked(b, 'POST device/handover/undo')).toHaveLength(0);
     });
 
+    test('undone since: the Diary says it and offers it no more', async ({ page }) => {
+        const l = samples().log as Rec;
+        await setup(page, { bridge: { log: [{ ...l, at: '2026-12-27T09:00:00Z', accept: { ...l.accept as Rec, undone: true } }] } });
+        await page.evaluate(() => (window.Strom.UI as unknown as { showOverviewDiary(): void }).showOverviewDiary());
+        await page.locator('#research-overview').getByText('Other changes', { exact: true }).click();
+        const row = page.locator('#research-overview li[data-head]').filter({ hasText: 'Accepted from: Karel Ukázkový' }).first();
+        await expect(row).toContainText('undone');
+        await expect(row.locator('.handover-diary-undo')).toHaveCount(0);
+    });
+
     test('from the Diary; the change in the way is shown there', async ({ page }) => {
         const log = { ...samples().log as Rec, at: '2026-12-27T09:00:00Z' };
         const blocking = { head: '91ac77e0', at: '2026-12-27T09:12:00Z', what: ['P0007 13. 3. 1843'], text: ['Narození změněno: 13. 3. 1843'] };
@@ -536,6 +568,20 @@ test.describe('What a result left to decide', () => {
             await expect(rest(page)).toHaveCount(1);
         });
     }
+
+    test('the rest of a result whose file is gone: the file is asked for, no plan offered', async ({ page }) => {
+        const { b } = await open(page, false);
+        const { file: _gone, ...left } = (samples().asks as Rec[])[1]!;
+        b.waiting = [left] as unknown as FakeBridge['waiting'];
+        await poll(page);
+        await expect(items(page)).toHaveCount(1);
+        await rest(page).locator('button').first().click();
+        const go = page.locator('[data-handover="left"]');
+        await expect(go).toHaveText('Open the result file…');
+        await go.click();
+        await expect(page.locator('#handover-accept-modal')).toHaveCount(0);
+        expect(b.handover!.asked.filter(a => a.route.includes('/plan'))).toEqual([]);
+    });
 
     test('the question decided meanwhile elsewhere: said, it goes, nothing more is written', async ({ page }) => {
         const { b, decide } = await open(page, true);

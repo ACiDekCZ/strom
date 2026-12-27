@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-    acceptBody, acceptButton, acceptedFrom, acceptedLead, acceptLanded, acceptLead, acceptParts, acceptSum, changeTakeable, chooseChanges, chooseSame, keepChoices, newWords, noChoices,
+    changeSays, onlyStatus, acceptBody, acceptButton, acceptedFrom, acceptedLead, acceptLanded, acceptLead, acceptParts, acceptSum, changeTakeable, chooseChanges, chooseSame, keepChoices, newWords, noChoices,
     nothingToDecide, planFieldWord, planClosed, planItemTitle, planTasksNow, undecided, undoTasks, undoBlockedText, writtenWords,
 } from '../task-handover-accept.js';
 import { handoverBody } from '../task-handover-bridge.js';
@@ -54,6 +54,45 @@ describe('what goes to the research', () => {
             expect(acceptBody(FILE, p, chooseChanges(noChoices(), [CHANGE], true))).toMatchObject({ take: [] });
         }
         expect(changeTakeable(plan({ changes: [{ ...raw().changes[0], sort: 'gone', proposed: undefined }] }).changes[0]!)).toBe(true);
+    });
+});
+
+describe('what the other person says to a change', () => {
+    const { proposed: _p, ...bare } = raw().changes[0]!;
+    const one = (over: Rec) => plan({ changes: [{ ...bare, ...over }] }).changes[0]!;
+    it('the reason and how certain it is', () => {
+        const c = one({ now: '1820', proposed: '12. 3. 1821', status: { now: 'možné', proposed: 'doložené' }, reason: 'jiná Dorota' });
+        expect(changeSays(c, 'cs')).toEqual(['jistota: možné → doložené', 'Důvod ve výsledku: jiná Dorota']);
+        expect(onlyStatus(c)).toBe(false);
+    });
+    it('only the certainty changes: it shows and can be taken', () => {
+        for (const over of [{ now: '1820', proposed: '1820' }, { now: '1820' }]) {
+            const c = one({ ...over, status: { proposed: 'doložené' } });
+            expect(onlyStatus(c)).toBe(true);
+            expect(changeTakeable(c)).toBe(true);
+            expect(changeSays(c, 'en')).toEqual(['certainty: not stated → doložené']);
+        }
+    });
+    it('whom the record was joined into', () => {
+        const c = one({ sort: 'gone', field: 'person', into: { id: 'P0009', name: 'Dorota Ukázková' } });
+        for (const lang of LANGS) expect(changeSays(c, lang).join()).toContain('Dorota Ukázková');
+        expect(c.into).toEqual({ id: 'P0009', name: 'Dorota Ukázková' });
+    });
+    it('a change and a conflict of no person are named by their title', () => {
+        const p = plan({ changes: [{ ...bare, person: undefined, title: 'Dohledat svatbu', sort: 'task', field: 'task', proposed: 'Dohledat svatbu Prokopa' }],
+            conflicts: [{ n: 1, key: 'e7712fd09b48', why: 'both', title: 'Matrika Lhoty', field: 'source.title', now: 'A', proposed: 'B' }] });
+        expect(planItemTitle(p.changes[0]!, 'cs')).toContain('Dohledat svatbu');
+        expect(planItemTitle(p.conflicts[0]!, 'cs')).toContain('Matrika Lhoty');
+    });
+    it('malformed ones are left out, the change stays', () => {
+        const c = one({ now: '1', proposed: '2', status: { now: 'x' }, reason: 7, into: 'P0009', title: {} });
+        expect(changeSays(c, 'en')).toEqual([]);
+        expect(c).not.toHaveProperty('title');
+    });
+    it('the certainty changed meanwhile: the tick is taken back', () => {
+        const with_ = (s: string) => plan({ changes: [{ ...bare, now: '1', proposed: '2', status: { proposed: s } }] });
+        const kept = keepChoices(with_('a'), with_('b'), chooseChanges(noChoices(), [CHANGE], true));
+        expect([...kept.choices.take]).toEqual([]);
     });
 });
 

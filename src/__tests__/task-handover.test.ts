@@ -75,6 +75,11 @@ describe('every answer', () => {
 });
 
 describe('what was read', () => {
+    it('an acceptance undone since is said so and is not undone again', () => {
+        expect(H.sanitizeHandoverLogAccept({ ...fx.log.accept, undo: true, undone: true })).toMatchObject({ undone: true, undo: false });
+        expect(H.sanitizeHandoverLogAccept(fx.log.accept)).not.toHaveProperty('undone');
+        expect(H.sanitizeHandoverLogAccept({ ...fx.log.accept, undone: 'yes' })).not.toHaveProperty('undone');
+    });
     it('the preview: scans, why they stay, whom it is about', () => {
         const p = H.sanitizeHandoverPreview(fx.preview)!;
         expect(p).toMatchObject({ seq: 7, for: 'person', can: true, bytes: 11534336, limitBytes: H.HANDOVER_FILE_MAX, tasks: [{ id: 'T0042', can: true }],
