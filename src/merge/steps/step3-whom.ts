@@ -22,7 +22,7 @@ import type { MergeState } from '../types.js';
 import type { PersonId, StromData } from '../../types.js';
 import type { SelectVariant, WizardChoices } from '../plan.js';
 import {
-    connectRefusal, connectedNew, connectionTerm, dependentsVia, displayName, familyName, leftOutFor, livingNew, newPersons, selectionOf, unlinkedGroups,
+    connectRefusal, connectedNew, connectionTerm, dependentsVia, displayName, familyName, groupSurnames, leftOutFor, livingNew, newPersons, selectionOf, unlinkedGroups,
     variantSelection, type GroupDecision, type Generations, type NewConnection, type NewRel, type Selection, type UnlinkedGroup,
 } from '../plan-select.js';
 import { existingTargetOf } from '../executor.js';
@@ -74,8 +74,10 @@ interface View {
     terms: Map<PersonId, string>;
     /** Unlinked groups ticked for a decision at once (§6). */
     gTicked: Set<string>;
-    /** Decided groups whose choice is shown again (Change). */
-    gChanging: Set<string>;
+    /** The decided group asked about again (Change); its decision holds until another. */
+    gChanging: string | null;
+    /** The variants and the filters behind "Choose only some…" shown (§6). */
+    pick: boolean;
     /** Individuals unticked in their list here, shown unticked so they can be ticked again (6e). */
     singlesOff: PersonId[];
 }
@@ -90,7 +92,7 @@ function viewOf(ctx: StepContext): View {
         v = {
             root: null, ctx, base: null, tab: 'linked', filters: { ...NO_FILTERS }, panel: null, tools: false, groupBy: 'rod', toggled: new Set(),
             list: null, rows: [], shown: [], groups: [], sel: { ticked: new Set(), standIns: new Set() },
-            preview: null, previewDrawn: '', terms: new Map(), gTicked: new Set(), gChanging: new Set(), singlesOff: [],
+            preview: null, previewDrawn: '', terms: new Map(), gTicked: new Set(), gChanging: null, pick: false, singlesOff: [],
         };
         views.set(ctx.state, v);
     }
@@ -202,13 +204,21 @@ export function renderStep3(host: HTMLElement, ctx: StepContext): void {
 export function focusFirstGroup(): void {
     const view = current;
     if (!view?.root?.isConnected) return;
-    if (view.tab !== 'groups') {
-        view.tab = 'groups';
-        update(view);
+    view.gChanging = null;
+    view.tab = 'groups';
+    update(view);
+    focusAsked(view);
+}
+
+/** The focus after a decision: the next group asked about, the way on when none is; no answer is ever focused by itself. */
+function focusAsked(view: View): void {
+    const row = view.root?.querySelector<HTMLElement>('.merge-s3-grow[aria-current="true"]');
+    if (!row) {
+        document.getElementById('merge-next')?.focus({ preventScroll: true });
+        return;
     }
-    const row = view.root.querySelector<HTMLElement>('.merge-s3-glist li[data-gkey]:not(.is-decided)');
-    row?.scrollIntoView?.({ block: 'nearest' });
-    row?.querySelector<HTMLElement>('[data-decide]')?.focus({ preventScroll: true });
+    row.scrollIntoView?.({ block: 'nearest' });
+    row.focus({ preventScroll: true });
 }
 
 /** Close what step 3 opened above the guide (a dialog, the preview sheet); true when something was open. */
@@ -218,6 +228,14 @@ export function closeStep3Overlay(): boolean {
     const root = current?.root;
     if (root?.isConnected && root.classList.contains('is-sheet')) {
         setSheet(root, false);
+        return true;
+    }
+    // A decided group asked about again: its decision stays.
+    if (root?.isConnected && current?.gChanging) {
+        const key = current.gChanging;
+        current.gChanging = null;
+        update(current);
+        root.querySelector<HTMLElement>(`[data-gchange="${CSS.escape(key)}"]`)?.focus();
         return true;
     }
     return false;
@@ -248,8 +266,9 @@ function build(host: HTMLElement, view: View): void {
     view.list?.destroy();
     view.list = null;
     view.base = computeBase(view.ctx);
-    // Nothing linked (6f): the unlinked groups' tab first.
-    if (view.base.tabs && !view.base.people.length) view.tab = 'groups';
+    // A group still to decide, or nothing linked (6f): the unlinked groups' tab first.
+    const waits = (view.ctx.plan?.groups ?? []).some(g => g.decision === null);
+    if (view.base.tabs && (waits || !view.base.people.length)) view.tab = 'groups';
     view.previewDrawn = '';
     view.terms.clear();
     const v = view.ctx.choices.variant;
@@ -257,7 +276,8 @@ function build(host: HTMLElement, view: View): void {
     const stepOpts = [1, 2, 3, 4, 5].map(n => `<option value="${n}"${n === steps ? ' selected' : ''}>${n}</option>`).join('');
     const tabs = view.base.tabs;
     host.innerHTML = `<div class="merge-s3" data-tab="${view.tab}">
-  <div class="merge-s3-variants" role="group" aria-label="${escapeHtml(W.variants)}">
+  <button type="button" class="link-button merge-s3-pick" aria-expanded="false" aria-controls="merge-s3-variants">${escapeHtml(W.pickSome)}</button>
+  <div class="merge-s3-variants" id="merge-s3-variants" role="group" aria-label="${escapeHtml(W.variants)}">
     ${chip('data-v="all"', W.vAll)}
     <span class="merge-s3-linked">${chip('data-v="linked"', W.vLinked(steps))}<select class="merge-s3-steps" aria-label="${escapeHtml(W.linkedSteps)}">${stepOpts}</select></span>
     ${chip('data-v="ancestors" aria-haspopup="dialog"', W.vAnc)}
@@ -347,6 +367,12 @@ function update(view: View): void {
     const kind = choices.variant?.kind ?? 'all';
     root.querySelectorAll<HTMLButtonElement>('.merge-s3-variants [data-v]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === kind)));
 
+    // Everyone new is added unless some are chosen: the variants and the filters behind a link, open once one is in use.
+    const picking = view.pick || kind !== 'all' || hasFilters({ ...view.filters, query: '' });
+    root.classList.toggle('is-pick', picking);
+    const pickLink = root.querySelector<HTMLButtonElement>('.merge-s3-pick')!;
+    pickLink.setAttribute('aria-expanded', String(picking));
+
     // Tabs, the unlinked groups (§6): the tab only when there are some (6c).
     if (base.tabs) {
         const groups = unlinkedGroups(state, choices, view.sel);
@@ -370,7 +396,10 @@ function update(view: View): void {
         gp.hidden = view.tab !== 'groups';
         const keys = new Set(groups.map(g => g.key));
         for (const k of [...view.gTicked]) if (!keys.has(k)) view.gTicked.delete(k);
-        gp.innerHTML = groupsHtml(view, groups);
+        if (view.gChanging && !keys.has(view.gChanging)) view.gChanging = null;
+        const asked = view.tab === 'groups' ? askedGroup(view, groups) : null;
+        gp.innerHTML = groupsHtml(view, groups, asked);
+        askGroup(view, asked);
         root.querySelectorAll<HTMLButtonElement>('.merge-s3-groupby [data-by]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.by === view.groupBy)));
     }
 
@@ -416,7 +445,9 @@ function update(view: View): void {
 // ==================== UNLINKED GROUPS (§6) ====================
 
 type GroupKind = GroupDecision['kind'];
-const DECISIONS: readonly GroupKind[] = ['connect', 'loose', 'own-tree', 'skip'];
+const DECISIONS: readonly GroupKind[] = ['loose', 'connect', 'own-tree', 'skip'];
+/** The individuals are added as they are or not at all (6e). */
+const SINGLES_DECISIONS: readonly GroupKind[] = ['loose', 'skip'];
 
 function decisionLabel(k: GroupKind): string {
     const W = strings.mergeWizard;
@@ -446,10 +477,57 @@ function rodCount(source: StromData, persons: readonly PersonId[]): number {
     return names.size;
 }
 
-/** The segment of a group's decisions (or of the ticked groups: `bulk`); the individuals have Add unlinked and Do not add only (6e). */
-function decideSeg(label: string, kinds: readonly GroupKind[], checked: GroupKind | null, attrs: (k: GroupKind) => string): string {
-    return `<div class="sel-seg merge-s3-gdecide" role="radiogroup" aria-label="${escapeHtml(label)}">${kinds.map(k =>
-        `<button type="button" class="sel-opt" data-sel-form="seg" role="radio" aria-checked="${k === checked}" ${attrs(k)}>${escapeHtml(decisionLabel(k))}</button>`).join('')}</div>`;
+/** What a decision means for a group of `n` people, under its answer. */
+function decisionSub(k: GroupKind, n: number): string {
+    const W = strings.mergeWizard;
+    return k === 'connect' ? W.gConnectSub : k === 'loose' ? W.gLooseSub : k === 'own-tree' ? W.gOwnSub : W.gSkipSub(n);
+}
+
+/** Who a group is: "5 people with the surname Lhotecký", the individuals by what they lack. */
+function groupLabel(source: StromData, g: UnlinkedGroup): string {
+    const W = strings.mergeWizard;
+    const n = g.persons.length;
+    if (g.kind === 'singles') return W.groupLabelSingles(n);
+    const names = groupSurnames(source, g.persons);
+    const named = names.filter(Boolean);
+    return named.length ? W.groupLabel(n, named[0], names.length > 1) : W.groupLabelNoName(n);
+}
+
+/** The group the question is about: the one asked about again, else the first still to decide. */
+function askedGroup(view: View, groups: readonly UnlinkedGroup[]): UnlinkedGroup | null {
+    const planned = new Map((view.ctx.plan?.groups ?? []).map(g => [g.key, g.decision] as const));
+    return groups.find(g => g.key === view.gChanging) ?? groups.find(g => !planned.get(g.key)) ?? null;
+}
+
+/** The question about a group and its answers, above the footer (§3); none when every group is decided. */
+function askGroup(view: View, g: UnlinkedGroup | null): void {
+    const { ctx } = view;
+    if (!g) {
+        ctx.ask?.(null);
+        return;
+    }
+    const W = strings.mergeWizard;
+    const n = g.persons.length;
+    const again = view.gChanging === g.key ? ctx.choices.groups?.[g.key]?.kind ?? null : null;
+    ctx.ask?.(W.groupAsk(groupLabel(ctx.state.incomingData, g), n), (g.kind === 'singles' ? SINGLES_DECISIONS : DECISIONS).map(k => ({
+        key: k,
+        label: decisionLabel(k),
+        sub: decisionSub(k, n),
+        act: () => {
+            if (k === 'connect') openConnect(view, g, document.querySelector<HTMLElement>('#merge-answer [data-dec="connect"]') ?? view.root!);
+            else decideGroups(view, [g.key], { kind: k });
+        },
+        ...(again ? { pressed: k === again } : {}),
+    })));
+}
+
+/** The decisions for the ticked groups at once. */
+function bulkHtml(ticked: number): string {
+    const label = strings.mergeWizard.groupsTicked(ticked);
+    return `<div class="merge-s3-gbulk"><span class="merge-s3-gbulk-l">${escapeHtml(label)}</span>`
+        + `<div class="sel-seg merge-s3-gdecide" role="group" aria-label="${escapeHtml(label)}">${DECISIONS.map(k =>
+            `<button type="button" class="sel-opt" data-sel-form="seg" data-bulk="${k}"${!ticked || (k === 'connect' && ticked !== 1) ? ' disabled' : ''}`
+            + `${k === 'connect' ? ' aria-haspopup="dialog"' : ''}>${escapeHtml(decisionLabel(k))}</button>`).join('')}</div></div>`;
 }
 
 /** What a decided group becomes, in words. */
@@ -468,8 +546,12 @@ function decisionText(view: View, g: UnlinkedGroup, d: GroupDecision, ownTreeNam
     }
 }
 
-/** The unlinked groups' tab: the lead (or 6f's explanation), the decision for the ticked, a row per group. */
-function groupsHtml(view: View, groups: readonly UnlinkedGroup[]): string {
+/**
+ * The unlinked groups' tab: 6f's explanation when nothing is linked, the
+ * decision for the ticked, a row per group: who it is in a sentence, then
+ * what was decided. The question itself is above the footer (`askGroup`).
+ */
+function groupsHtml(view: View, groups: readonly UnlinkedGroup[], asked: UnlinkedGroup | null): string {
     const W = strings.mergeWizard;
     const { state, choices, plan } = view.ctx;
     if (!groups.length) return '';
@@ -479,15 +561,9 @@ function groupsHtml(view: View, groups: readonly UnlinkedGroup[]): string {
     const head = nothingLinked
         ? `<div class="merge-s3-nolink"><h4 class="merge-s3-nolink-t">${escapeHtml(W.nothingLinkedTitle(choices.targetName))}</h4>
 <p class="merge-s3-glead">${escapeHtml(W.nothingLinked(total))}</p>
-<div class="merge-s3-nolink-btns"><button type="button" class="secondary" data-nl="connect" aria-haspopup="dialog">${escapeHtml(W.gConnect)}</button>`
-            + `<button type="button" class="secondary" data-nl="new">${escapeHtml(W.modeNew)}</button>`
-            + `<button type="button" class="secondary" data-nl="loose">${escapeHtml(W.gLoose)}</button></div></div>`
-        : `<p class="merge-s3-glead">${escapeHtml(W.groupsLead(choices.targetName))}</p>`;
-    const ticked = view.gTicked.size;
-    const bulk = groups.length > 1
-        ? `<div class="merge-s3-gbulk"><span class="merge-s3-gbulk-l">${escapeHtml(W.groupsTicked(ticked))}</span>${decideSeg(W.groupsTicked(ticked), DECISIONS, null,
-            k => `data-bulk="${k}"${!ticked || (k === 'connect' && ticked !== 1) ? ' disabled' : ''}${k === 'connect' ? ' aria-haspopup="dialog"' : ''}`)}</div>`
+<p class="merge-s3-nolink-new"><button type="button" class="link-button" data-nl="new">${escapeHtml(W.optNewTree)}</button></p></div>`
         : '';
+    const bulk = groups.length > 1 ? bulkHtml(view.gTicked.size) : '';
     const source = state.incomingData;
     const rows = groups.map(g => {
         const key = escapeHtml(g.key);
@@ -497,13 +573,16 @@ function groupsHtml(view: View, groups: readonly UnlinkedGroup[]): string {
         const blocked = !!given && !decision;
         const singles = g.kind === 'singles';
         const meta = [g.years ? (g.years.from === g.years.to ? `${g.years.from}` : `${g.years.from}–${g.years.to}`) : '', g.places.join(', ')].filter(Boolean).join(' · ');
+        const current = asked?.key === g.key;
+        const line = W.groupLine(groupLabel(source, g), g.persons.length, choices.targetName);
+        // One group has nothing to tick for a decision at once.
         const headRow = `<div class="merge-s3-ghead">`
-            + `<label class="merge-s3-gcheck"><input type="checkbox" data-gtick="${key}"${view.gTicked.has(g.key) ? ' checked' : ''}>`
-            + `<span class="merge-s3-gname" title="${escapeHtml(g.title)}">${escapeHtml(g.title)}</span></label>`
-            + `<span class="merge-s3-gcount">${g.persons.length.toLocaleString()}</span>`
-            + (decision ? '' : `<span class="merge-s3-gtag">${escapeHtml(W.undecided)}</span>`)
-            + (meta ? `<span class="merge-s3-gmeta" title="${escapeHtml(meta)}">${escapeHtml(meta)}</span>` : '')
-            + `</div>`;
+            + (groups.length > 1
+                ? `<label class="merge-s3-gcheck"><input type="checkbox" data-gtick="${key}"${view.gTicked.has(g.key) ? ' checked' : ''}><span class="merge-s3-gname">${escapeHtml(line)}</span></label>`
+                : `<span class="merge-s3-gname">${escapeHtml(line)}</span>`)
+            + `</div>`
+            + (decision && !current ? '' : `<p class="merge-s3-gstate"><span class="merge-s3-gtag">${escapeHtml(current ? W.groupWaiting : W.undecided)}</span></p>`);
+        const metaHtml = meta ? ` · <span class="merge-s3-gmeta">${escapeHtml(meta)}</span>` : '';
         let who: string;
         if (singles) {
             const off = view.singlesOff.filter(id => !view.sel.ticked.has(id) && !g.persons.includes(id));
@@ -515,36 +594,34 @@ function groupsHtml(view: View, groups: readonly UnlinkedGroup[]): string {
                     + `<span class="merge-s3-name">${escapeHtml(displayName(p) || '?')}</span></label>`
                     + `${years ? `<span class="merge-s3-years">${escapeHtml(years)}</span>` : ''}<span class="merge-s3-gplace">${escapeHtml(place)}</span></li>`;
             };
-            who = `<p class="merge-s3-gwho">${escapeHtml(W.singles(g.persons.length))}</p>`
-                + `<ul class="merge-s3-gsingles" aria-label="${escapeHtml(g.title)}">${g.persons.map(id => li(id, true)).join('')}${off.map(id => li(id, false)).join('')}</ul>`;
+            who = `<ul class="merge-s3-gsingles" aria-label="${escapeHtml(g.title)}">${g.persons.map(id => li(id, true)).join('')}${off.map(id => li(id, false)).join('')}</ul>`;
         } else {
             const names = g.persons.slice(0, 3).map(id => displayName(source.persons[id]) || '?').join(', ');
             const more = g.persons.length > 3 ? ` ${W.groupAndMore(g.persons.length - 3)}` : '';
             const rods = rodCount(source, g.persons);
             const split = (g.kind === 'family' || g.kind === 'all') && rods >= 2 && g.persons.length >= 10;
-            who = `<p class="merge-s3-gwho"><span class="merge-s3-gnames">${escapeHtml(names + more)}</span>`
+            who = `<p class="merge-s3-gwho"><span class="merge-s3-gnames">${escapeHtml(names + more)}</span>${metaHtml}`
                 + `${split ? ` · <span class="merge-s3-grods">${escapeHtml(W.groupRods(rods))}</span>` : ''}`
                 + ` · <button type="button" class="link-button merge-s3-gprev" data-gprev="${key}" aria-haspopup="dialog">${escapeHtml(W.previewBtn)}</button>`
                 + `${split ? ` · <button type="button" class="link-button" data-gsplit="${key}">${escapeHtml(W.splitByRod)}</button>` : ''}</p>`;
         }
-        const kinds: readonly GroupKind[] = singles ? ['loose', 'skip'] : DECISIONS;
-        const doRow = decision && !view.gChanging.has(g.key)
-            ? `<p class="merge-s3-gresult"><span>${escapeHtml(decisionText(view, g, decision, pg?.ownTreeName ?? ''))}</span> · `
-                + `<button type="button" class="link-button" data-gchange="${key}">${escapeHtml(W.gChange)}</button></p>`
-            : decideSeg(W.gDecision(g.title), kinds, given?.kind ?? null,
-                k => `data-gkey="${key}" data-decide="${k}"${k === 'connect' ? ' aria-haspopup="dialog"' : ''}`)
-                + (blocked ? `<p class="merge-s3-gblocked">${escapeHtml(W.gBlocked)}</p>` : '');
-        return `<li class="merge-s3-grow${decision ? ' is-decided' : ''}" data-gkey="${key}">${headRow}${who}<div class="merge-s3-gdo">${doRow}</div></li>`;
+        const doRow = decision
+            ? `<p class="merge-s3-gresult"><span>${escapeHtml(decisionText(view, g, decision, pg?.ownTreeName ?? ''))}</span>`
+                + `${current ? '' : ` · <button type="button" class="link-button" data-gchange="${key}">${escapeHtml(W.gChange)}</button>`}</p>`
+            : blocked ? `<p class="merge-s3-gblocked">${escapeHtml(W.gBlocked)}</p>` : '';
+        return `<li class="merge-s3-grow sel-opt${decision ? ' is-decided' : ''}" data-sel-form="row" data-gkey="${key}"${current ? ' aria-current="true"' : ''} tabindex="-1">`
+            + `${headRow}${who}${doRow ? `<div class="merge-s3-gdo">${doRow}</div>` : ''}</li>`;
     }).join('');
     return `${head}${bulk}<ul class="merge-s3-glist">${rows}</ul>`;
 }
 
-/** Set groups' decisions; the focus back on what was pressed once the tab is drawn again. */
-function decideGroups(view: View, keys: readonly string[], d: GroupDecision, focus: string | null): void {
+/** Set groups' decisions; then the next group still to decide, or the way on. */
+function decideGroups(view: View, keys: readonly string[], d: GroupDecision): void {
     const groups = { ...(view.ctx.choices.groups ?? {}) };
-    for (const k of keys) { groups[k] = d; view.gChanging.delete(k); }
+    for (const k of keys) groups[k] = d;
+    view.gChanging = null;
     view.ctx.update({ groups });
-    if (focus) view.root?.querySelector<HTMLElement>(focus)?.focus();
+    focusAsked(view);
 }
 
 function groupsClick(view: View, e: Event): void {
@@ -552,16 +629,6 @@ function groupsClick(view: View, e: Event): void {
     const { state, choices } = view.ctx;
     const groups = unlinkedGroups(state, choices, view.sel);
     const byKey = (k: string | undefined): UnlinkedGroup | undefined => groups.find(g => g.key === k);
-    const q = (k: string): string => CSS.escape(k);
-    const decide = t.closest<HTMLButtonElement>('[data-decide]');
-    if (decide) {
-        const g = byKey(decide.dataset.gkey);
-        if (!g) return;
-        const kind = decide.dataset.decide as GroupKind;
-        if (kind === 'connect') { openConnect(view, g, decide); return; }
-        decideGroups(view, [g.key], { kind } as GroupDecision, `[data-gchange="${q(g.key)}"]`);
-        return;
-    }
     const bulk = t.closest<HTMLButtonElement>('[data-bulk]');
     if (bulk) {
         const keys = groups.filter(g => view.gTicked.has(g.key)).map(g => g.key);
@@ -573,15 +640,14 @@ function groupsClick(view: View, e: Event): void {
             return;
         }
         view.gTicked.clear();
-        decideGroups(view, keys, { kind } as GroupDecision, '.merge-s3-glead');
+        decideGroups(view, keys, { kind } as GroupDecision);
         return;
     }
     const change = t.closest<HTMLButtonElement>('[data-gchange]');
     if (change) {
-        const k = change.dataset.gchange!;
-        view.gChanging.add(k);
+        view.gChanging = change.dataset.gchange!;
         update(view);
-        view.root?.querySelector<HTMLElement>(`[data-gkey="${q(k)}"][data-decide][aria-checked="true"], [data-gkey="${q(k)}"][data-decide]`)?.focus();
+        document.getElementById('merge-answer')?.focus({ preventScroll: true });
         return;
     }
     const prev = t.closest<HTMLButtonElement>('[data-gprev]');
@@ -593,16 +659,11 @@ function groupsClick(view: View, e: Event): void {
     const split = t.closest<HTMLButtonElement>('[data-gsplit]');
     if (split) {
         view.ctx.update({ splitGroups: [...new Set([...(choices.splitGroups ?? []), split.dataset.gsplit!])] });
-        view.root?.querySelector<HTMLElement>('.merge-s3-glist [data-gtick]')?.focus();
+        focusAsked(view);
         return;
     }
-    const nl = t.closest<HTMLButtonElement>('[data-nl]');
-    if (nl) {
-        if (nl.dataset.nl === 'connect' && groups[0]) openConnect(view, groups[0], nl);
-        else if (nl.dataset.nl === 'loose') decideGroups(view, groups.map(g => g.key), { kind: 'loose' }, '.merge-s3-glead');
-        // 6f "New tree": the import goes into a new tree with the people ticked here (the tree stays as it is).
-        else if (nl.dataset.nl === 'new') view.ctx.update({ mode: 'new', json: false, pickPeople: true });
-    }
+    // 6f: the import goes into a new tree with the people ticked here (the tree stays as it is).
+    if (t.closest('[data-nl="new"]')) view.ctx.update({ mode: 'new', json: false, pickPeople: true });
 }
 
 function groupsChange(view: View, e: Event): void {
@@ -771,7 +832,7 @@ function openConnect(view: View, g: UnlinkedGroup, opener: HTMLElement): void {
         if (!d || go.disabled) return;
         returnFocus = null;
         closeDialog(overlay);
-        decideGroups(view, [g.key], d, `[data-gchange="${CSS.escape(g.key)}"]`);
+        decideGroups(view, [g.key], d);
     });
     drawList();
     drawResult();
@@ -889,6 +950,10 @@ function wire(root: HTMLElement, view: View): void {
             case 'linked': applyVariant(view.ctx, { kind: 'linked', steps: linkedSteps() }); break;
             case 'ancestors': case 'descendants': case 'rod': openPick(view, b.dataset.v, b); break;
         }
+    });
+    root.querySelector('.merge-s3-pick')!.addEventListener('click', () => {
+        view.pick = !root.classList.contains('is-pick');
+        update(view);
     });
     stepsSel.addEventListener('change', () => {
         root.querySelector<HTMLElement>('[data-v="linked"] .merge-s3-chip-l')!.textContent = W.vLinked(linkedSteps());

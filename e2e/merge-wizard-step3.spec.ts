@@ -80,6 +80,8 @@ async function toStep3(page: Page, file: string): Promise<Locator> {
     // A pair left to decide (a new child like the tree's own one, so one by one: 134 N2) goes as new.
     await mergePendingAsNew(wizard);
     await mergeToStep3(wizard);
+    // A group with no link waits first; these tests are about the linked new people.
+    await wizard.locator('#merge-s3-tab-linked').click();
     return wizard;
 }
 
@@ -183,6 +185,7 @@ test('Leave out living (1) takes the living one out; Ancestors of… selects the
     await living.locator('input').uncheck();
     await expect(count(wizard)).toHaveText('9 of 9 new selected');
 
+    await wizard.locator('.merge-s3-pick').click();
     await wizard.locator('.merge-s3-variants [data-v="ancestors"]').click();
     const pick = page.locator('#merge-s3-pick');
     await expect(pick.locator('h2')).toHaveText('Ancestors of a person');
@@ -220,7 +223,7 @@ test('a group sent to the unlinked groups can be added unlinked, so the guide go
     const groups = wizard.locator('#merge-s3-groups .merge-s3-grow');
     const n = await groups.count();
     expect(n).toBeGreaterThan(0);
-    for (let i = 0; i < n; i++) await groups.nth(i).locator('[data-decide="loose"]').click();
+    for (let i = 0; i < n; i++) await wizard.locator('#merge-answer [data-dec="loose"]').click();
     await expect(wizard.locator('.merge-s3-undecided')).toBeHidden();
     await expect(wizard.locator('#merge-next')).toHaveText(/summary/);
     await expect(count(wizard)).toHaveText('8 of 9 new selected');

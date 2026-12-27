@@ -64,10 +64,10 @@ async function walk(wizard: Locator): Promise<number[]> {
         if (step === 6) return seen;
         const was = await screen(wizard);
         const answer = wizard.locator('#merge-answer .merge-dec[data-dec="same"]');
-        const group = wizard.locator('#merge-s3-groups:visible [data-decide="skip"]:visible').first();
+        const group = wizard.locator('#merge-answer .merge-dec[data-dec="skip"]');
         const primary = wizard.locator('#merge-next');
         if (await answer.isVisible()) await answer.click();
-        else if (/^Next to decide/.test(await primary.innerText()) && await group.isVisible()) await group.click();
+        else if (await group.isVisible()) await group.click();
         else await primary.click();
         await expect.poll(() => screen(wizard), { message: `nothing followed in step ${step}` }).not.toBe(was);
     }
@@ -153,8 +153,7 @@ for (const step of [1, 2, 3, 4, 5]) {
             await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '3');
         }
         if (step >= 4) {
-            await wizard.locator('#merge-next').click();
-            await wizard.locator('#merge-s3-groups [data-decide="skip"]').first().click();
+            await wizard.locator('#merge-answer [data-dec="skip"]').click();
             await wizard.locator('#merge-next').click();
             await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '5');
         }

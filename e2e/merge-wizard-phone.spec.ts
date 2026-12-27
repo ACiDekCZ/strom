@@ -69,10 +69,13 @@ test.describe('a phone held upright', () => {
         await mergePendingAsNew(wizard);
         await mergeToStep3(wizard);
         await expect(wizard.locator('#merge-task .merge-step-title')).toBeInViewport();
+        await wizard.locator('#merge-s3-tab-linked').click();
         const next = wizard.locator('#merge-next');
         await expect(next).toBeInViewport();
 
-        // Filters folded away: the list's first row on the first screen.
+        // Which ones only is behind "Choose only some…"; opened, the filters are folded away and the list's first row is on the first screen.
+        await expect(wizard.locator('.merge-s3-more')).toBeHidden();
+        await wizard.locator('.merge-s3-pick').click();
         const more = wizard.locator('.merge-s3-more');
         await expect(more).toBeVisible();
         await expect(more).toHaveAttribute('aria-expanded', 'false');
@@ -134,9 +137,11 @@ test.describe('a phone held sideways', () => {
         const next = wizard.locator('#merge-next');
         await next.click();
         await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '3');
-        await expect(next).toBeInViewport();
+        // A group waits: its answers are there in place of the primary button.
+        await expect(wizard.locator('#merge-answer .merge-dec').last()).toBeInViewport();
         expect(await noSideways(page)).toBe(true);
         await mergeGroupsLoose(wizard);
+        await expect(next).toBeInViewport();
         await next.click();
         await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '5');
         await expect(next).toBeInViewport();

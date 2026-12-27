@@ -617,6 +617,7 @@ test('import guide step 3: the untick question (5a) and the person picker (5c) f
 
     await wizard.locator('.merge-s3-row').filter({ has: page.locator('.merge-s3-name', { hasText: 'Budivoj' }) }).locator('input[type="checkbox"]').click();
     for (const [id, close] of [['merge-s3-unlink', '[data-dismiss]'], ['merge-s3-pick', '.buttons [data-dismiss]']] as const) {
+        if (id === 'merge-s3-pick') await wizard.locator('.merge-s3-pick').click();
         if (id === 'merge-s3-pick') await wizard.locator('.merge-s3-variants [data-v="ancestors"]').click();
         const dialog = page.locator(`#${id}`);
         await expect(dialog, id).toBeVisible();
@@ -651,8 +652,7 @@ test('import guide: the dialog Link to a person… (6b) follows its kind', async
     await mergeCompare(wizard);
     await wizard.locator('#merge-next').click();
     await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '3');
-    await wizard.locator('#merge-s3-tab-groups').click();
-    await wizard.locator('#merge-s3-groups [data-decide="connect"]').first().click();
+    await wizard.locator('#merge-answer [data-dec="connect"]').click();
     const dialog = page.locator('#merge-connect-modal');
     await expect(dialog).toBeVisible();
     await expect(dialog.locator(':scope > .modal')).toHaveClass(/\bmodal--md\b/);

@@ -22340,6 +22340,10 @@
         .merge-s3-panel { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
         .merge-s3-panel[hidden] { display: none; }
         .merge-s3-variants, .merge-s3-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+        /* Everyone new is added: which ones only is behind "Choose only some…" (spec 204 §6). */
+        .modal .merge-s3 .merge-s3-pick { align-self: flex-start; padding: 0; font-size: 13px; }
+        .modal .merge-s3:not(.is-pick) :is(.merge-s3-variants, .merge-s3-filters, .merge-s3-fpanel, button.merge-s3-more) { display: none; }
+        .merge-s3[data-tab="groups"]:not(.is-pick) > .merge-s3-pick { display: none; }
         .modal .merge-s3 button.merge-s3-chip {
             display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 3px 10px;
             border: 1px solid var(--border); border-radius: var(--r-sm); font-size: 12.5px; white-space: nowrap;
@@ -22427,20 +22431,27 @@
         .merge-s3-glist { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--r-md); }
         .merge-s3-glist > li { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--divider); font-size: 13px; }
         .merge-s3-glist > li:last-child { border-bottom: 0; }
-        /* The unlinked groups (§6): the lead, the decision for the ticked, a group per row (head, who, its decision or result). */
+        /* The unlinked groups (§6): the decision for the ticked, a group per row (who it is, its people, what was decided); the one asked about is the current row. */
         .merge-s3-glead { margin: 0 0 8px; font-size: 13px; line-height: 1.45; color: var(--text-light); }
         .merge-s3-gbulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; }
         .merge-s3-gbulk-l { font-size: 12.5px; color: var(--text-light); font-variant-numeric: tabular-nums; white-space: nowrap; }
         .merge-s3-gdecide { flex-wrap: wrap; max-width: 100%; }
         .merge-s3-gdecide > .sel-opt { padding: 4px 10px; font-size: 12.5px; white-space: nowrap; }
-        .merge-s3-glist > li.merge-s3-grow { flex-direction: column; align-items: stretch; gap: 6px; padding: 10px 12px; }
+        .merge-s3-glist > li.merge-s3-grow { flex-direction: column; align-items: stretch; gap: 4px; padding: 10px 12px; color: var(--text); cursor: default; }
+        .merge-s3-glist > li.merge-s3-grow:focus { outline: none; }
+        .merge-s3-grow .merge-s3-gname { white-space: normal; overflow-wrap: anywhere; font-size: 14px; }
+        .merge-s3-gstate { margin: 0; padding-left: 24px; }
+        .merge-s3-gstate > .merge-s3-gtag { white-space: normal; }
+        /* One group alone has no box to tick: its lines start with its name. */
+        .merge-s3-glist > li.merge-s3-grow:only-child > :is(.merge-s3-gstate, .merge-s3-gwho, .merge-s3-gdo) { padding-left: 0; }
+        .merge-s3-glist > li.merge-s3-grow:only-child > .merge-s3-gsingles { margin-left: 0; }
         .merge-s3-ghead { display: flex; align-items: center; gap: 8px; min-width: 0; }
         .modal .merge-s3 label.merge-s3-gcheck { display: inline-flex; align-items: center; gap: 8px; min-width: 0; margin: 0; cursor: pointer; }
         .merge-s3-gtag {
             flex: none; padding: 0 6px; border-radius: var(--r-tag); background: var(--warning-soft); color: var(--warning-text);
             font-size: 11px; line-height: 1.5; white-space: nowrap;
         }
-        .merge-s3-gmeta { min-width: 0; color: var(--text-light); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .merge-s3-gmeta { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
         .merge-s3-gwho, .merge-s3-gresult { margin: 0; padding-left: 24px; font-size: 12px; color: var(--text-light); line-height: 1.5; }
         .merge-s3-gnames { font-family: var(--font-serif); font-size: 13px; color: var(--text); }
         .merge-s3-gresult > span { color: var(--text); }
@@ -22454,7 +22465,7 @@
         .merge-s3-gplace { margin-left: auto; min-width: 0; color: var(--text-light); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .merge-s3-nolink { margin: 0 0 12px; }
         .merge-s3-nolink-t { margin: 0 0 4px; font-size: 15px; }
-        .merge-s3-nolink-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+        .merge-s3-nolink-new { margin: 0; }
         /* 6b Link to a person… (560 px) and a group's preview. */
         #merge-connect-modal .modal.modal--md { width: 560px; max-width: min(560px, 94vw); }
         #merge-s3-gpreview .modal.modal--md { width: 640px; max-width: min(640px, 94vw); }
@@ -22521,6 +22532,7 @@
             .modal .merge-s3 input.merge-s3-search[type="search"] { max-width: none; flex: 1 1 auto; min-width: 0; min-height: 44px; }
             /* The tools fold under Filters ▾ (B4b): on 390 they took the screen and the list started below the fold. */
             .modal .merge-s3 button.merge-s3-more { display: inline-flex; min-height: 44px; }
+            .modal .merge-s3 .merge-s3-pick { min-height: 44px; }
             .merge-s3:not(.is-tools) :is(.merge-s3-filters, .merge-s3-fpanel, .merge-s3-groupby, .merge-s3-living, .merge-s3-all) { display: none; }
             .merge-s3-list { --s3-row: 52px; }
             .merge-s3-list > .merge-s3-row { flex-wrap: wrap; align-content: center; row-gap: 0; padding-left: 12px; }
@@ -22531,12 +22543,11 @@
             .modal .merge-s3 .merge-s3-preview-open { min-height: 44px; }
             /* §6 on a phone: the groups one under another, the decisions two by two, Link to a person… over the whole screen. */
             .merge-s3-ghead { flex-wrap: wrap; row-gap: 2px; }
-            .merge-s3-gmeta { flex-basis: 100%; white-space: normal; }
             .sel-seg.merge-s3-gdecide { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
             .merge-s3-gdecide > .sel-opt { white-space: normal; text-align: center; }
             .sel-seg.merge-s3-gdecide > .sel-opt:first-child, .sel-seg.merge-s3-gdecide > .sel-opt:last-child { border-radius: 0; }
             .merge-s3-gbulk-l { flex-basis: 100%; }
-            .merge-s3-gwho, .merge-s3-gdo { padding-left: 0; }
+            .merge-s3-gwho, .merge-s3-gdo, .merge-s3-gstate { padding-left: 0; }
             .merge-s3-gsingles { margin-left: 0; }
             .merge-s3-glist > li.merge-s3-grow { padding: 10px; }
             #merge-connect-modal .modal.modal--md, #merge-s3-gpreview .modal.modal--md {

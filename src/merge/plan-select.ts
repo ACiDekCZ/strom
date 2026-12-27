@@ -455,6 +455,11 @@ function bySurname(source: StromData, persons: readonly PersonId[]): Array<[stri
     return [...out.values()].sort((a, b) => b.ids.length - a.ids.length).map(e => [e.name, e.ids]);
 }
 
+/** The surnames of people (their masculine form where the rules give one), most people first; '' for those without one. */
+export function groupSurnames(source: StromData, persons: readonly PersonId[]): string[] {
+    return bySurname(source, persons).map(([name]) => name);
+}
+
 /** A person's surname as a family's name (its masculine form where the rules give one); '' for none or "?". */
 export function familyName(source: StromData, p: Person | undefined): string {
     const last = p?.lastName?.trim() ?? '';

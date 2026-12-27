@@ -810,7 +810,7 @@ export async function mergeWrite(wizard: Locator, into: 'tree' | 'new' = 'new'):
 
 /**
  * Step 3's unlinked groups still to decide are added unlinked (§6), one by
- * one in their tab; nothing when there are none.
+ * one by the question above the footer; nothing when there are none.
  */
 export async function mergeGroupsLoose(wizard: Locator): Promise<void> {
     const tab = wizard.locator('#merge-s3-tab-groups');
@@ -818,7 +818,7 @@ export async function mergeGroupsLoose(wizard: Locator): Promise<void> {
     await tab.click();
     const open = wizard.locator('#merge-s3-groups .merge-s3-grow:not(.is-decided)');
     for (let n = await open.count(); n > 0; n--) {
-        await open.first().locator('[data-decide="loose"]').click();
+        await wizard.locator('#merge-answer [data-dec="loose"]').click();
         await expect(open).toHaveCount(n - 1);
     }
     await expect(wizard.locator('.merge-s3-undecided')).toBeHidden();

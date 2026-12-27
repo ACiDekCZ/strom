@@ -185,8 +185,10 @@ test.describe('a phone', () => {
         await expect(next).toBeInViewport();
         await next.click();
         await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '3');
-        await expect(next).toBeInViewport();
+        // A group waits: its answers are there in place of the primary button.
+        await expect(wizard.locator('#merge-answer .merge-dec').last()).toBeInViewport();
         await mergeGroupsLoose(wizard);
+        await expect(next).toBeInViewport();
         await next.click();
         await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '5');
         await expect(next).toBeInViewport();

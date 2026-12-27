@@ -76,6 +76,10 @@ async function toGroups(page: Page, file: string): Promise<Locator> {
     return wizard;
 }
 
+/** The answers to the question about a group, above the footer. */
+const answer = (wizard: Locator): Locator => wizard.locator('#merge-answer .merge-dec');
+const decide = (wizard: Locator, kind: 'loose' | 'connect' | 'own-tree' | 'skip'): Promise<void> => wizard.locator(`#merge-answer [data-dec="${kind}"]`).click();
+
 const groupRow = (wizard: Locator, title: RegExp | string): Locator =>
     wizard.locator('#merge-s3-groups .merge-s3-grow').filter({ has: wizard.page().locator('.merge-s3-gname', { hasText: title }) });
 
@@ -100,33 +104,52 @@ test('an undecided group holds the guide: the primary leads to it and the task s
     const wizard = await toGroups(page, groupsGed());
     await expect(wizard.locator('#merge-s3-tab-groups .cnt')).toHaveText('2');
     await expect(wizard.locator('.merge-s3-undecided')).toHaveText('2 undecided');
+    // The question stands in place of the primary button; from the linked people the button leads back to it.
+    await expect(wizard.locator('#merge-next')).toBeHidden();
+    await wizard.locator('#merge-s3-tab-linked').click();
+    await expect(wizard.locator('#merge-answer')).toBeHidden();
     await expect(wizard.locator('#merge-next')).toHaveText('Next to decide (2)');
+    await wizard.locator('#merge-next').click();
+    await expect(wizard.locator('#merge-s3-tab-groups')).toHaveAttribute('aria-selected', 'true');
     await expect(wizard.locator('#merge-task .merge-task-state')).toHaveText('2 groups with no link to the tree left to decide.');
     await expectMergeCount(wizard, 'pending', 4);
     await sumIsWhole(wizard, 5);
 
-    const family = groupRow(wizard, /^Jilm/);
-    await expect(family.locator('.merge-s3-gtag')).toHaveText('undecided');
+    // The first undecided group is asked about above the footer; its row is the current one.
+    const family = groupRow(wizard, /surname Jilm/);
+    await expect(family.locator('.merge-s3-gname')).toHaveText(/^3 people with the surname Jilm( and others)? have no link to the people of the tree Modřínovi\.$/);
+    await expect(family.locator('.merge-s3-gtag')).toHaveText('waiting for a decision · the question is below');
+    await expect(family).toHaveAttribute('aria-current', 'true');
     await expect(family.locator('.merge-s3-gwho')).toContainText('Radhost Jilm, Milohlava Jilmová, Božetěch Jilm');
-    await expect(family.locator('[data-decide]')).toHaveCount(4);
-    const singles = groupRow(wizard, 'Individuals');
-    // The individuals: a list to untick and one decision of two (6e).
-    await expect(singles.locator('[data-decide]')).toHaveCount(2);
+    await expect(answer(wizard)).toHaveText([/^Add anyway/, /^Link to a person…/, /^Separate tree/, /^Do not add/]);
+    await expect(wizard.locator('#merge-answer')).toContainText(/^3 people with the surname Jilm.*: what should happen to them\?/);
+    const singles = groupRow(wizard, 'without relatives');
+    await expect(singles.locator('.merge-s3-gtag')).toHaveText('undecided');
     await expect(singles.locator('.merge-s3-gsingles input[data-single]')).toHaveCount(1);
 
-    await family.locator('[data-decide="loose"]').click();
+    await decide(wizard, 'loose');
     await expect(family.locator('.merge-s3-gresult')).toContainText('Added unlinked: 3 people');
     await expect(wizard.locator('#merge-task .merge-task-state')).toHaveText('1 group with no link to the tree left to decide.');
-    await singles.locator('[data-decide="skip"]').click();
+    // The next one is asked about: the individuals, two answers (6e).
+    await expect(singles).toHaveAttribute('aria-current', 'true');
+    await expect(answer(wizard)).toHaveCount(2);
+    await decide(wizard, 'skip');
     await expect(wizard.locator('.merge-s3-undecided')).toBeHidden();
+    await expect(wizard.locator('#merge-answer')).toBeHidden();
     await expect(wizard.locator('#merge-next')).toHaveText('Continue to the summary');
     await expectMergeCount(wizard, 'added', 3);
     await expectMergeCount(wizard, 'skipped', 1);
     await sumIsWhole(wizard, 5);
 
-    // Change shows the choices again; the ticked groups are decided at once.
+    // Change asks again with the answer given; Esc leaves it as it was, the guide open.
     await family.locator('[data-gchange]').click();
-    await expect(family.locator('[data-decide="loose"]')).toHaveAttribute('aria-checked', 'true');
+    await expect(wizard.locator('#merge-answer [data-dec="loose"]')).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('Escape');
+    await expect(wizard.locator('#merge-answer')).toBeHidden();
+    await expect(wizard).toBeVisible();
+    await expect(family.locator('.merge-s3-gresult')).toContainText('Added unlinked: 3 people');
+    await expectMergeCount(wizard, 'added', 3);
+    // The ticked groups are decided at once.
     await family.locator('[data-gtick]').check();
     await singles.locator('[data-gtick]').check();
     await expect(wizard.locator('.merge-s3-gbulk-l')).toHaveText('Ticked (2):');
@@ -137,8 +160,8 @@ test('an undecided group holds the guide: the primary leads to it and the task s
 
 test('Link to a person…: the group\'s person as a parent of the tree\'s person, 3 people linked, the sum whole and the link written', async ({ page }) => {
     const wizard = await toGroups(page, groupsGed());
-    const family = groupRow(wizard, /^Jilm/);
-    await family.locator('[data-decide="connect"]').click();
+    const family = groupRow(wizard, /surname Jilm/);
+    await decide(wizard, 'connect');
     const dialog = page.locator('#merge-connect-modal');
     await expect(dialog.locator('h2')).toHaveText(/^Link the group Jilm/);
     await dialog.locator('.merge-connect-from').selectOption({ label: 'Radhost Jilm (1860–1930)' });
@@ -152,7 +175,7 @@ test('Link to a person…: the group\'s person as a parent of the tree\'s person
     await expect(dialog).toHaveCount(0);
 
     await expect(family.locator('.merge-s3-gresult')).toContainText('Radhost Jilm (1860–1930) – parent of Florentýna Modřínová');
-    await groupRow(wizard, 'Individuals').locator('[data-decide="skip"]').click();
+    await decide(wizard, 'skip');
     await expect(wizard.locator('#merge-next')).toBeEnabled();
     await expectMergeCount(wizard, 'joined', 1);
     await expectMergeCount(wizard, 'added', 3);
@@ -173,11 +196,11 @@ test('Link to a person…: the group\'s person as a parent of the tree\'s person
 
 test('Separate tree: after the write a new tree "{target} – {group}" holds the group\'s people, no question about separate families follows', async ({ page }) => {
     const wizard = await toGroups(page, groupsGed());
-    const family = groupRow(wizard, /^Jilm/);
-    const title = (await family.locator('.merge-s3-gname').textContent())!;
-    await family.locator('[data-decide="own-tree"]').click();
-    await expect(family.locator('.merge-s3-gresult')).toContainText(`After writing, a tree of its own: Modřínovi – ${title}`);
-    await groupRow(wizard, 'Individuals').locator('[data-decide="loose"]').click();
+    const family = groupRow(wizard, /surname Jilm/);
+    await decide(wizard, 'own-tree');
+    await expect(family.locator('.merge-s3-gresult')).toContainText('After writing, a tree of its own: Modřínovi – Jilm');
+    const title = /Modřínovi – (.+?) · Change/.exec(await family.locator('.merge-s3-gresult').innerText())![1];
+    await decide(wizard, 'loose');
     await expect(wizard.locator('#merge-next')).toBeEnabled();
     await sumIsWhole(wizard, 5);
 
@@ -202,9 +225,10 @@ test('nothing in the import is linked (6f): the explanation and its three ways, 
     await expect(panel).toBeVisible();
     await expect(panel.locator('.merge-s3-nolink-t')).toHaveText('Nothing in the import is linked to the tree Modřínovi');
     await expect(panel.locator('.merge-s3-nolink .merge-s3-glead')).toContainText('so 4 people have no path');
-    await expect(panel.locator('[data-nl]')).toHaveText(['Link to a person…', 'New tree', 'Add unlinked']);
-    await expect(wizard.locator('#merge-next')).toHaveText('Next to decide (1)');
-    await panel.locator('[data-nl="loose"]').click();
+    await expect(panel.locator('[data-nl]')).toHaveText(['Make a new tree from it']);
+    await expect(answer(wizard)).toHaveText([/^Add anyway/, /^Link to a person…/, /^Separate tree/, /^Do not add/]);
+    await expect(wizard.locator('#merge-next')).toBeHidden();
+    await decide(wizard, 'loose');
     await expect(wizard.locator('#merge-next')).toHaveText('Continue to the summary');
     await expectMergeCount(wizard, 'added', 4);
     await sumIsWhole(wizard, 4);
