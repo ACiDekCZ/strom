@@ -290,6 +290,7 @@ import { archivesSignMethods } from './archives-sign-ui.js';
 import { handoverAcceptMethods } from './handover-accept-ui.js';
 import { handoverAskMethods } from './handover-ask-ui.js';
 import { handoverReviewMethods } from './handover-review-ui.js';
+import { handoverDecideMethods } from './handover-decide-setting-ui.js';
 import { handoverGiveMethods } from './handover-give-ui.js';
 import { handoverRecipientMethods } from './handover-recipient-ui.js';
 import { handoverReturnMethods } from './handover-return-ui.js';
@@ -1638,6 +1639,10 @@ Object.assign(UIClass.prototype, handoverAskMethods);
 type HandoverReviewMethods = typeof handoverReviewMethods;
 export interface UIClass extends HandoverReviewMethods {}
 Object.assign(UIClass.prototype, handoverReviewMethods);
+
+type HandoverDecideMethods = typeof handoverDecideMethods;
+export interface UIClass extends HandoverDecideMethods {}
+Object.assign(UIClass.prototype, handoverDecideMethods);
 
 type HandoverReturnMethods = typeof handoverReturnMethods;
 export interface UIClass extends HandoverReturnMethods {}

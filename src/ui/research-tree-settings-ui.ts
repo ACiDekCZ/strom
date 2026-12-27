@@ -373,7 +373,7 @@ export const researchTreeSettingsMethods = uiModule({
      * `group: 'books'` opens it at "Books", open and highlighted for a moment (Faster by downloading › Settings…).
      * `focus: 'runs-max'`: at "Most agents at once" (spec 126 U10), its field focused once the dialog has it.
      */
-    async showResearchTreeSettings(treeId: TreeId, opts: { group?: 'books'; focus?: 'runs-max' } = {}): Promise<void> {
+    async showResearchTreeSettings(treeId: TreeId, opts: { group?: 'books' | 'handover'; focus?: 'runs-max' } = {}): Promise<void> {
         const meta = TreeManager.getTreeMetadata(treeId);
         const link = meta?.research;
         if (!meta || !link) return;
@@ -477,6 +477,7 @@ export const researchTreeSettingsMethods = uiModule({
                 <div class="research-stories-host" id="research-stories-host"></div>
                 ${archive || agentAway ? '' : `<div class="research-census-host" id="research-census-host"></div>`}
                 ${archive || agentAway ? '' : `<div class="research-hypos-host" id="research-hypos-host"></div>`}
+                ${archive || agentAway ? '' : `<div class="research-hypos-host" id="research-handover-decide-host"></div>`}
                 ${archive || agentAway ? '' : `<div class="research-readtask-host" id="research-readtask-host"></div>`}
                 ${archive || agentAway ? '' : `<div class="research-books-host" id="research-books-host"></div>`}
                 ${archive || agentAway ? '' : `<div class="research-archives-host" id="research-archives-host"></div>`}
@@ -646,6 +647,7 @@ export const researchTreeSettingsMethods = uiModule({
         hypos.rid = link.id;
         delete hypos.note; delete hypos.want; delete hypos.busy;
         this.renderResearchHypothesesRow();
+        this.startHandoverDecideSetting(link.id);
         readTask.rid = link.id;
         delete readTask.note; delete readTask.want; delete readTask.busy; delete readTask.open;
         this.renderResearchReadTaskRow();
@@ -666,6 +668,7 @@ export const researchTreeSettingsMethods = uiModule({
                 this.renderResearchCensusRow();
                 this.renderResearchIntakeRow();
                 this.renderResearchHypothesesRow();
+                this.renderHandoverDecideRow();
                 this.renderResearchReadTaskRow();
                 this.renderResearchBooksRow();
                 this.renderResearchAgentRows();

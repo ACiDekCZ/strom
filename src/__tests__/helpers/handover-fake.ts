@@ -57,6 +57,8 @@ export interface HandoverFake {
     reviewFails?: Rec;
     /** The items that changed in the research since: their proposals do not hold. */
     fallen: string[];
+    /** The research's tree, in the link that confirms the agent. */
+    tree?: string;
     samples: Rec;
 }
 
@@ -389,7 +391,13 @@ export function answerHandover(f: HandoverFake, r: HandoverRequest): HandoverRep
         }
         case 'GET return/preview': return ok(f.way ? wayPreview(f, f.way, r.query?.get('tasks')?.split(',') ?? f.way.tasks.map(t => t.id)) : s.returnPreview);
         case 'GET results/*': return ok(f.results.get(id) ?? { result: id, state: 'none', decisions: [] });
-        case 'POST decide': return body.decide === 'human' ? ok(s.decide) : { status: 403, body: s.decideLink };
+        case 'POST decide': {
+            // The agent is confirmed in the terminal only; the person at once.
+            if (body.decide !== 'human') return { status: 403, body: { ...rec(s.decideLink), link: String(rec(s.decideLink).link).replace(/tree=[^&]*/, f.tree ? `tree=${f.tree}` : '$&').replace(/source=\w+/, `source=${String(body.source)}`) } };
+            const decide = { own: 'human', other: 'human', ...rec(f.status.decide), [String(body.source)]: 'human' };
+            f.status = { ...f.status, decide };
+            return ok({ decide });
+        }
     }
     if (p[0] === 'files' && !(id in f.files)) return no(404, 'handover.file-gone');
     switch (at) {

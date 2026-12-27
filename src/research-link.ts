@@ -1411,6 +1411,11 @@ export function researchHandoverUrl(scheme: string = DEFAULT_RESEARCH_SCHEME): s
     return `${researchLinkScheme(scheme)}://handover?do=open`;
 }
 
+/** "The agent decides" about results of handed-over tasks (spec 201 §2.11): confirmed by a person in the research's terminal. */
+export function researchHandoverDecideUrl(tree: string, source: 'own' | 'other', scheme: string = DEFAULT_RESEARCH_SCHEME): string | null {
+    return UUID_RE.test(tree) ? `${researchLinkScheme(scheme)}://handover?tree=${tree}&decide=agent&source=${source}` : null;
+}
+
 /** "Start research with this tree": a link without a tree (the research makes one). */
 export function researchNewUrl(token: string, browser?: string, file?: string, scheme: string = DEFAULT_RESEARCH_SCHEME, name?: string): string | null {
     const app = researchAdoptToken(token);
