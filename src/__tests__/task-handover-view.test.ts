@@ -121,6 +121,15 @@ describe('handed over', () => {
             expect(handoverReminder({ kind: 'computer' }, 'T0045', own, l)).toContain('Alena Vzorná');
         }
     });
+    it('the research\'s name in the letter is the one that left; unknown, the sentence goes without it', () => {
+        for (const l of LANGS) {
+            const letter = (research: string): string => handoverLetter({ kind: 'person', to: 'Karel', task: 'T0045', whatOut: 'Find it', research, handover: live() }, l);
+            expect(letter('Vzorní ze Lhotky')).toContain('Vzorní ze Lhotky: Find it');
+            expect(letter('')).toContain(': Find it');
+            expect(letter('')).not.toMatch(/  |undefined|\s:/);
+        }
+        expect(handedOf(live(), 'T0042')!.fromName).toBe('Vzorní');
+    });
     it('names typed last, the newest first, one once', () => {
         expect(namesWith(['Laptop', 'karel ukázkový'], ' Karel Ukázkový ')).toEqual(['Karel Ukázkový', 'Laptop']);
         expect(namesWith(['a'], ' ')).toEqual(['a']);

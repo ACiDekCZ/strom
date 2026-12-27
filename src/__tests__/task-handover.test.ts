@@ -226,7 +226,7 @@ describe('/status', () => {
     it('says the handovers, the results and what waits', () => {
         const s = sanitizeLiveStatus(status())!;
         expect(s.handover).toMatchObject({
-            strom: '1.48.0', installUrl: 'https://stromapp.info/research/', decides: { own: 'human', other: 'human' }, jobs: [{ id: 'ho-7f3c9a10', state: 'running', done: 3, cancel: true }],
+            strom: '1.47.0', installUrl: 'https://stromapp.info/research/', decides: { own: 'human', other: 'human' }, jobs: [{ id: 'ho-7f3c9a10', state: 'running', done: 3, cancel: true }],
             handed: { T0042: { to: 'Karel Ukázkový', kind: 'person', remind: true, results: 0, handover: '9d1c02aa' } },
             results: { T0045: { n: 1, left: { text: 'Chybí matrika oddaných 1861–1870.' } } },
         });
@@ -265,7 +265,7 @@ describe('/status', () => {
         forgetStatusParts();
         expect(sanitizeLiveStatus(await completeStatus(URL_, light({}), read))!.handover!.strom).toBe('');
         expect(asked).toEqual([]);
-        expect(sanitizeLiveStatus(await completeStatus(URL_, light({ handover: 'r1' }), read))!.handover!.strom).toBe('1.48.0');
+        expect(sanitizeLiveStatus(await completeStatus(URL_, light({ handover: 'r1' }), read))!.handover!.strom).toBe('1.47.0');
         expect(asked).toEqual(['http://127.0.0.1:5/tok/status/handover']);
         forgetStatusParts();
         const s = await completeStatus(URL_, light({ handover: 'r2' }), async () => { throw new Error('gone'); });

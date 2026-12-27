@@ -322,6 +322,8 @@ export interface HandedMore {
     handover?: string;
     /** The task's name exactly as it left in the file (HandoverJob.whatOut). */
     whatOut?: string;
+    /** The research's name as it left in the file; absent: the research does not say (today's name never stands in for it). */
+    fromName?: string;
     group?: { tasks: number; returned: number; lastResultAt?: string };
 }
 
@@ -333,10 +335,12 @@ export function sanitizeHandedMore(value: unknown): HandedMore | null {
     const tasks = count(g?.tasks);
     const last = moment(g?.lastResultAt);
     const whatOut = line(r.whatOut, 600);
+    const fromName = line(r.fromName, NAME_MAX);
     return {
         to: line(r.to, NAME_MAX), kind: oneOf(r.kind, TO) ?? 'person', since: day(r.since), results: count(r.results) ?? 0, remind: r.remind === true,
         ...(handover ? { handover } : {}),
         ...(whatOut ? { whatOut } : {}),
+        ...(fromName ? { fromName } : {}),
         ...(tasks ? { group: { tasks, returned: Math.min(count(g!.returned) ?? 0, tasks), ...(last ? { lastResultAt: last } : {}) } } : {}),
     };
 }

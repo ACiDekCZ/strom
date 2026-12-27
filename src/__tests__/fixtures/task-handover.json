@@ -9,7 +9,7 @@
  ],
  "status": {
   "handover": {
-   "strom": "1.48.0",
+   "strom": "1.47.0",
    "installUrl": "https://stromapp.info/research/",
    "decide": {
     "own": "human",
@@ -43,7 +43,8 @@
      "results": 0,
      "remind": true,
      "handover": "9d1c02aa",
-     "whatOut": "Najít křest osoby Josef Vzorný"
+     "whatOut": "Najít křest osoby Josef Vzorný",
+     "fromName": "Vzorní"
     }
    }
   ],

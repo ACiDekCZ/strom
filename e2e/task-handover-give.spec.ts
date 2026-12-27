@@ -67,6 +67,16 @@ const toStep2 = async (page: Page, name = 'Karel Ukázkový'): Promise<void> => 
     await expect(page.locator('#handover-create')).toBeEnabled();
     await expect(page.locator('#handover-create')).not.toHaveAttribute('aria-disabled', 'true');
 };
+/** The page loaded anew, with the research's Waiting drawn. */
+const reopen = async (page: Page): Promise<void> => {
+    await page.reload();
+    await expect(page.locator('.person-card').first()).toBeVisible();
+    await expect.poll(async () => {
+        await poll(page);
+        await page.evaluate(() => window.Strom.UI.openResearchOverview());
+        return page.locator('#research-overview .research-overview__waiting-item').count();
+    }, { timeout: 15_000 }).toBeGreaterThan(0);
+};
 const asked = (b: FakeBridge, route: string): Rec[] => b.handover!.asked.filter(a => a.route === route).map(a => a.body as Rec);
 
 test.describe('Handing a task over', () => {
@@ -102,6 +112,49 @@ test.describe('Handing a task over', () => {
         await expect(page.locator('#handover-names option')).toHaveAttribute('value', 'Karel Ukázkový');
     });
 
+    test('the research\'s name in the file: seen and changed, never empty; the name of today is in nothing that leaves, also after a reload', async ({ page, context }) => {
+        await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+        const b = await setup(page, { handed: true });
+        await start(page);
+        const name = page.locator('#handover-from-name');
+        const own = await name.inputValue();
+        expect(own).not.toBe('');
+        await page.locator('#handover-name').fill('Karel Ukázkový');
+        await name.fill('  ');
+        await expect(note(page)).toHaveText('The research name is missing.');
+        await expect(page.locator('#handover-next')).toHaveAttribute('aria-disabled', 'true');
+        await name.fill('Lhotka  families');
+        await page.locator('#handover-next').click();
+        await page.locator('#handover-create').click();
+        await expect(page.locator('#handover-letter')).toHaveValue(/Lhotka families: /, { timeout: 15_000 });
+        expect(await page.locator('#handover-letter').inputValue()).not.toContain(own);
+        const hand = asked(b, 'POST device/handover/hand')[0];
+        expect(hand.fromName).toBe('Lhotka families');
+        expect(JSON.stringify(hand)).not.toContain(own);
+        await page.keyboard.press('Escape');
+
+        // What was handed over: the name the research says left, else none; never today's.
+        const waiting = b.waiting as unknown as { handed: Rec }[];
+        for (const left of ['Lhotka families', undefined]) {
+            if (left) waiting[0].handed.fromName = left; else delete waiting[0].handed.fromName;
+            await page.evaluate(() => navigator.clipboard.writeText(''));
+            await reopen(page);
+            await page.locator('#research-overview .research-overview__waiting-item').first().locator('button').first().click();
+            await page.locator('[data-handover="letter"]').click();
+            await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).not.toBe('');
+            const text = await page.evaluate(() => navigator.clipboard.readText());
+            expect(text).toContain(left ?? 'a family research: ');
+            expect(text).not.toContain(own);
+        }
+        // Made once more: there is no step 1, the name stands with what leaves.
+        await (await menuOf(page, 'T0042')).locator('[data-action="handover-again"]').click();
+        await name.fill('Lhotka again');
+        await expect(page.locator('#handover-create')).not.toHaveAttribute('aria-disabled', 'true');
+        await page.locator('#handover-create').click();
+        await expect(page.locator('#handover-letter')).toHaveValue(/Lhotka again/, { timeout: 15_000 });
+        expect(asked(b, 'POST device/handover/again')[0]).toMatchObject({ fromName: 'Lhotka again' });
+    });
+
     test('to an own computer: everything goes, no reading of texts', async ({ page }) => {
         const b = await setup(page);
         await start(page);
@@ -112,6 +165,7 @@ test.describe('Handing a task over', () => {
         await page.locator('#handover-create').click();
         await expect(page.locator('#handover-letter')).toBeVisible({ timeout: 15_000 });
         expect(asked(b, 'POST device/handover/hand')[0]).toMatchObject({ to: { kind: 'computer', name: 'Laptop' } });
+        expect(asked(b, 'POST device/handover/hand')[0]).not.toHaveProperty('fromName');
         expect(b.handover!.asked.filter(a => a.route === 'GET handover/preview').at(-1)!.query).toContain('to=computer');
     });
 
@@ -175,15 +229,7 @@ test.describe('Handing a task over', () => {
             expect(b.handover!.asked.filter(a => a.route === 'POST device/handover/hand')).toHaveLength(1);
             await page.keyboard.press('Escape');
             for (const again of [false, true]) {
-                if (again) {
-                    await page.reload();
-                    await expect(page.locator('.person-card').first()).toBeVisible();
-                    await expect.poll(async () => {
-                        await poll(page);
-                        await page.evaluate(() => window.Strom.UI.openResearchOverview());
-                        return page.locator('#research-overview .research-overview__waiting-item').count();
-                    }, { timeout: 15_000 }).toBeGreaterThan(0);
-                }
+                if (again) await reopen(page);
                 await page.locator('#research-overview .research-overview__waiting-item', { hasText: 'Alena Vzorná' }).first().locator('button').first().click();
                 for (const what of ['remind', 'letter']) {
                     await page.locator(`[data-handover="${what}"]`).click();

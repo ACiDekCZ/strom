@@ -177,7 +177,7 @@ export function handoverReminder(m: Pick<HandedMore, 'kind' | 'whatOut'>, task: 
     return getStringsForLang(lang).live.handover.reminderText(whatGoesOut({ kind: m.kind, task, whatOut: m.whatOut, own }));
 }
 
-/** The text for the recipient: another person's letter, or how the file opens on one's own computer. */
+/** The text for the recipient: another person's letter (`research`: its name as it left in the file, '' not known), or how the file opens on one's own computer. */
 export function handoverLetter(o: { kind: HandoverTo; to: string; task: string; whatOut?: string; research: string; handover?: Pick<LiveHandover, 'strom' | 'installUrl'> }, lang: Language): string {
     const L = getStringsForLang(lang).live.handover;
     return o.kind === 'computer' ? L.letterComputer(o.to)
@@ -201,7 +201,7 @@ export function readNames(raw: string | null): string[] {
 // ==================== AT THE RECIPIENT (A2) ====================
 
 /** The first Strom Research that hands tasks over (what is said where no research here does). */
-export const HANDOVER_STROM = '1.48.0';
+export const HANDOVER_STROM = '1.47.0';
 
 /** A file dropped here that is no task: its sentence; null: a task, or no zip at all. */
 export function handoverFileText(f: HandoverFileSaid, lang: Language): string | null {

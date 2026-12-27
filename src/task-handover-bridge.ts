@@ -236,6 +236,8 @@ export function newHandoverAsk(): string {
 export interface HandBody {
     tasks: readonly string[];
     to: { kind: HandoverTo; name: string };
+    /** To another person: the research's name in the file. */
+    fromName?: string;
     with?: readonly string[];
     without?: readonly string[];
     drop?: readonly string[];
@@ -288,10 +290,11 @@ const some = (key: string, v: readonly string[] | undefined): Fields => (v?.leng
 
 function handFields(b: HandBody): Fields | null {
     const name = b.to.name.replace(/\s+/g, ' ').trim();
-    if (!goodTasks(b.tasks) || (b.to.kind === 'person' && !name) || !allRefs(b.with) || !allRefs(b.without) || !allRefs(b.drop)
+    const from = b.to.kind === 'person' ? b.fromName?.replace(/\s+/g, ' ').trim() : undefined;
+    if (!goodTasks(b.tasks) || (b.to.kind === 'person' && !name) || from === '' || !allRefs(b.with) || !allRefs(b.without) || !allRefs(b.drop)
         || (b.aboutLiving ?? []).some(t => !b.tasks.includes(t))) return null;
     return {
-        tasks: [...b.tasks], to: { kind: b.to.kind, ...(name ? { name } : {}) }, ...some('with', b.with), ...some('without', b.without), ...some('drop', b.drop),
+        tasks: [...b.tasks], to: { kind: b.to.kind, ...(name ? { name } : {}) }, ...(from ? { fromName: from } : {}), ...some('with', b.with), ...some('without', b.without), ...some('drop', b.drop),
         ...some('aboutLiving', b.aboutLiving), expect: { bytes: b.expect.bytes, texts: b.expect.texts },
     };
 }

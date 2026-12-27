@@ -55,6 +55,8 @@ interface Give {
     step: Step;
     kind: HandoverTo;
     names: Record<HandoverTo, string>;
+    /** The research's name another person gets in the file and in the text: today's until changed. */
+    fromName: string;
     picks: HandoverPicks;
     preview: HandoverPreview | null;
     seq: number;
@@ -94,6 +96,9 @@ const L = (): typeof strings.live.handover => strings.live.handover;
 const lang = (): ReturnType<typeof getCurrentLanguage> => getCurrentLanguage();
 const dayText = (iso: string): string => waitingDayShown(iso, Date.now(), lang()) || iso;
 const nameOf = (g: Give): string => g.names[g.kind].replace(/\s+/g, ' ').trim();
+const fromNameOf = (g: Give): string => g.fromName.replace(/\s+/g, ' ').trim();
+/** Another person would get a file that does not say from which research. */
+const fromNameMissing = (g: Give): boolean => g.kind === 'person' && !fromNameOf(g);
 const refusedText = (r: HandoverRefused): string => handoverRefusedText(r, lang(), dayText);
 
 /** Why these picks can never leave (not: nobody confirmed the living, over the limit — both are solved in step 2). */
@@ -172,7 +177,7 @@ export const handoverGiveMethods = uiModule({
             where: whereOf(s), task, what, ...(opts.again && handed?.handover ? { again: handed.handover } : {}),
             step: opts.again ? 'what' : 'who', kind: opts.again ? handed!.kind : 'person',
             names: { person: handed?.kind === 'person' ? handed.to : '', computer: handed?.kind === 'computer' ? handed.to : '' },
-            picks: noPicks(), preview: null, seq: 0, reading: false, note: '', livingOk: false, moved: false, texts: null, textsBad: 0, seen: new Set(),
+            fromName: handed?.fromName ?? s.name, picks: noPicks(), preview: null, seq: 0, reading: false, note: '', livingOk: false, moved: false, texts: null, textsBad: 0, seen: new Set(),
             omit: null, ask: newHandoverAsk(), sending: false, job: null, jobId: '', silent: 0, cancelling: false, saidAt: 0, said: '', refused: null,
         };
         const overlay = el('div', 'modal-overlay active');
@@ -239,6 +244,8 @@ export const handoverGiveMethods = uiModule({
         const t = L();
         const active = document.activeElement;
         const had = !fresh && active instanceof HTMLElement && modal.contains(active) ? active.id : '';
+        // Drawn anew under somebody typing: the caret stays where it was.
+        const caret = had && active instanceof HTMLInputElement && active.type === 'text' ? [active.selectionStart, active.selectionEnd] : null;
         const scroller = modal.querySelector<HTMLElement>('.modal-content') ?? body;
         const top = scroller.scrollTop;
         const inner = !fresh ? body.querySelector<HTMLElement>('.handover-list')?.scrollTop ?? 0 : 0;
@@ -290,7 +297,11 @@ export const handoverGiveMethods = uiModule({
             scroller.scrollTop = top;
             const list = body.querySelector<HTMLElement>('.handover-list');
             if (list) list.scrollTop = inner;
-            if (had) (document.getElementById(had) ?? foot.querySelector<HTMLElement>('button'))?.focus({ preventScroll: true });
+            if (had) {
+                const now = document.getElementById(had) ?? foot.querySelector<HTMLElement>('button');
+                now?.focus({ preventScroll: true });
+                if (caret && now instanceof HTMLInputElement) now.setSelectionRange(caret[0], caret[1]);
+            }
         }
     },
 
@@ -351,6 +362,7 @@ export const handoverGiveMethods = uiModule({
             for (const n of names) list.appendChild(el('option')).value = n;
             input.setAttribute('list', list.id);
         }
+        if (g.kind === 'person') this.appendHandoverFromName(g, body, () => say(), () => next.click());
         body.appendChild(el('p', 'handover-quiet', t.skipNote));
 
         const cancel = button('secondary', t.cancel, 'handover-cancel', () => this.closeHandover());
@@ -360,14 +372,29 @@ export const handoverGiveMethods = uiModule({
         const say = (): void => {
             const blocked = blockedText(g.preview);
             const missing = !nameOf(g);
-            note.textContent = blocked || (missing ? g.kind === 'person' ? t.nameMissing : t.computerMissing : t.nothingYet);
-            holdButton(next, !!blocked || missing);
+            note.textContent = blocked || (missing ? g.kind === 'person' ? t.nameMissing : t.computerMissing : fromNameMissing(g) ? t.fromNameMissing : t.nothingYet);
+            holdButton(next, !!blocked || missing || fromNameMissing(g));
         };
         input.oninput = () => { g.names[g.kind] = input.value; say(); };
         input.onkeydown = (e) => {
             if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); next.click(); }
         };
         say();
+    },
+
+    /** The research's name in the file, seen and changed before anything leaves. */
+    appendHandoverFromName(g: Give, body: HTMLElement, changed: () => void, enter: () => void): void {
+        const field = body.appendChild(el('label', 'handover-field', L().fromNameLabel));
+        const input = field.appendChild(el('input', 'handover-input'));
+        input.type = 'text';
+        input.id = 'handover-from-name';
+        input.maxLength = 120;
+        input.value = g.fromName;
+        input.autocomplete = 'off';
+        input.oninput = () => { g.fromName = input.value; changed(); };
+        input.onkeydown = (e) => {
+            if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); enter(); }
+        };
     },
 
     // ==================== STEP 2: WHAT LEAVES ====================
@@ -510,10 +537,15 @@ export const handoverGiveMethods = uiModule({
             label.appendChild(el('span', '', t.livingConfirm(to)));
         }
         const unconfirmed = !!about && !g.livingOk;
-        if (g.sending || g.reading) note.append(spinEl(12), ` ${t.whatLoading}`);
-        else note.textContent = g.note || (unconfirmed ? t.livingWhy : t.size(handoverSize(p.bytes, lang())));
+        const say = (): void => {
+            if (g.sending || g.reading) note.replaceChildren(spinEl(12), ` ${t.whatLoading}`);
+            else note.textContent = g.note || (fromNameMissing(g) ? t.fromNameMissing : unconfirmed ? t.livingWhy : t.size(handoverSize(p.bytes, lang())));
+            holdButton(make, fromNameMissing(g) || unconfirmed || g.reading || g.sending);
+        };
+        // The file made once more has no step 1: the name is seen and changed here.
+        if (g.again && g.kind === 'person') this.appendHandoverFromName(g, body, say, () => make.click());
         note.setAttribute('role', 'status');
-        holdButton(make, unconfirmed || g.reading || g.sending);
+        say();
     },
 
     /** Over the limit: what can be left out, the largest first. */
@@ -710,7 +742,7 @@ export const handoverGiveMethods = uiModule({
         const picks = picksFor(g.picks, g.kind);
         const about = handoverAbout(p);
         const body = {
-            tasks: [g.task], to: { kind: g.kind, name: nameOf(g) }, ...picks, ...(about && g.livingOk ? { aboutLiving: [g.task] } : {}),
+            tasks: [g.task], to: { kind: g.kind, name: nameOf(g) }, ...(g.kind === 'person' ? { fromName: fromNameOf(g) } : {}), ...picks, ...(about && g.livingOk ? { aboutLiving: [g.task] } : {}),
             expect: { bytes: p.bytes, texts: p.texts.total },
         };
         let r = undefined as HandoverAnswer<{ job: string }> | undefined;
@@ -878,7 +910,7 @@ export const handoverGiveMethods = uiModule({
         letter.readOnly = true;
         letter.id = 'handover-letter';
         letter.setAttribute('aria-labelledby', h3.id);
-        const text = handoverLetter({ kind: g.kind, to: nameOf(g), task: g.task, whatOut: g.job?.whatOut, research: g.where.name, handover: researchSession()?.handover }, lang());
+        const text = handoverLetter({ kind: g.kind, to: nameOf(g), task: g.task, whatOut: g.job?.whatOut, research: fromNameOf(g), handover: researchSession()?.handover }, lang());
         letter.value = text;
         letter.rows = g.kind === 'computer' ? 3 : 9;
         const close = button('secondary', t.close, 'handover-close', () => this.closeHandover());
@@ -1028,7 +1060,7 @@ export const handoverGiveMethods = uiModule({
 
     /** The recipient's text of a task handed over (its detail). */
     handoverLetterOf(s: LiveSession, w: LiveWaiting, m: HandedMore): string {
-        return handoverLetter({ kind: m.kind, to: m.to, task: researchTaskRef(w.id) ?? w.id, whatOut: m.whatOut, research: s.name, handover: s.handover }, lang());
+        return handoverLetter({ kind: m.kind, to: m.to, task: researchTaskRef(w.id) ?? w.id, whatOut: m.whatOut, research: m.fromName ?? '', handover: s.handover }, lang());
     },
 
     /** The reminder for the recipient of a task handed over. */

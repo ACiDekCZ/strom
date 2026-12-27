@@ -2293,13 +2293,12 @@ export const phoneResearchMethods = uiModule({
         const handed = handedOf(waitingHanded?.handover, id);
         if (!treeId || !w || !handed || away) return;
         const base = deviceBridgeBase(treeId);
-        const name = shownState?.glance?.tree.name ?? '';
         if (what === 'remind') { void this.handoverCopy(this.handoverReminderOf(w, handed)); return; }
         if (what === 'letter') {
-            void this.handoverCopy(handoverLetter({ kind: handed.kind, to: handed.to, task: researchTaskRef(w.id) ?? w.id, whatOut: handed.whatOut, research: name, handover: waitingHanded?.handover }, getCurrentLanguage()));
+            void this.handoverCopy(handoverLetter({ kind: handed.kind, to: handed.to, task: researchTaskRef(w.id) ?? w.id, whatOut: handed.whatOut, research: handed.fromName ?? '', handover: waitingHanded?.handover }, getCurrentLanguage()));
             return;
         }
-        const ref = { where: { base, researchId: '', treeId: treeId as TreeId, name }, handed, what: w.what, done: () => void this.refreshPhoneResearch() };
+        const ref = { where: { base, researchId: '', treeId: treeId as TreeId, name: shownState?.glance?.tree.name ?? '' }, handed, what: w.what, done: () => void this.refreshPhoneResearch() };
         const task = researchTaskRef(id) ?? id;
         if (what === 'snooze') void this.handoverSnooze(task, ref);
         else this.showHandoverTakeBack(task, anchor, ref);

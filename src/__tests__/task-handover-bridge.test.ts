@@ -188,7 +188,7 @@ describe('a person\'s actions', () => {
     it('a wrong body is not sent', async () => {
         const hand = BODIES.hand;
         const bad: [HandoverAction, unknown][] = [
-            ['hand', { ...hand, tasks: [] }], ['hand', { ...hand, tasks: ['X1'] }], ['hand', { ...hand, to: { kind: 'person', name: '  ' } }], ['hand', { ...hand, aboutLiving: ['T0099'] }], ['hand', { ...hand, with: ['a b'] }],
+            ['hand', { ...hand, tasks: [] }], ['hand', { ...hand, tasks: ['X1'] }], ['hand', { ...hand, fromName: ' ' }], ['hand', { ...hand, to: { kind: 'person', name: '  ' } }], ['hand', { ...hand, aboutLiving: ['T0099'] }], ['hand', { ...hand, with: ['a b'] }],
             ['again', hand], ['open', { file: 'x' }], ['undo', { result: '' }], ['reveal', { result: 'a/b' }],
             ['return', { tasks: [{ id: 'T0042', done: false }] }], ['return', { tasks: [{ id: 'T0042', done: false, left: 'x'.repeat(2001) }] }],
             ['accept', { file: SHA, base: 'b', take: ['c 1'] }], ['accept', { file: SHA, base: 'b', take: [], same: { s: 'maybe' } }],
