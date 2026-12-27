@@ -65,3 +65,10 @@ export function mergeNoteText(existing: string | undefined, incoming: string | u
     if (!changed) return existing;
     return parts.map(p => p.replace(/^\n+|\n+$/g, '')).join(NOTE_PART_SEPARATOR);
 }
+
+/** A line of a note once: added after the note's text, never twice. */
+export function addNoteLine(note: string | undefined, line: string): string {
+    const text = note?.trim() ?? '';
+    if (text.split('\n').some(l => l.trim() === line)) return note ?? '';
+    return text ? `${text}\n\n${line}` : line;
+}

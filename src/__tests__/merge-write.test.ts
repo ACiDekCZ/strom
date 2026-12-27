@@ -563,6 +563,85 @@ describe('exportPlan (K6.4, 13e)', () => {
         for (const secret of ['1991', 'Klenovec Dolní']) { expect(txt).not.toContain(secret); expect(json).not.toContain(secret); }
     });
 
+    /** Everything the plan can say in someone's own words, each naming living people of the tree (Lubor) or the import (Jitka). */
+    const textual = (): { source: StromData; target: StromData; plan: MergePlan } => {
+        const target = tree([['e1', 'Berta', '1853'], ['e2', 'Lubor', '1988']]);
+        const source = tree([['i1', 'Berta', '1853'], ['i2', 'Jitka', '1991']]);
+        for (const p of [target.persons['e1' as PersonId], source.persons['i1' as PersonId]]) p.deathDate = '1920';
+        Object.assign(target.persons['e2' as PersonId], { lastName: 'Jilemnický' });
+        Object.assign(source.persons['i2' as PersonId], { lastName: 'Lhotáková', gender: 'female' });
+        target.persons['e1' as PersonId].notes = 'Vyprávěl vnuk Lubor Jilemnický.';
+        Object.assign(source.persons['i1' as PersonId], { notes: 'Dopis od Jitky Lhotákové, čte Lubor Jilemnický.', birthPlace: 'Dům Lubora Jilemnického' });
+        const state = createMergeState(target, source);
+        updateMatchDecision(state, 'i1' as PersonId, 'confirm');
+        const plan = buildPlan(state, {
+            mode: 'add', targetTreeId: T1, scope: 'c', swapped: false, source: { kind: 'ged', label: 'Jitka Lhotáková.ged', persons: 2 },
+            targetName: 'Strom Lubora Jilemnického', targetFingerprint: 'fp', planId: 'mp-texts', createdAt: '2026-05-04T10:00:00.000Z', rules: { all: 'import' },
+        });
+        source.sources = { s1: { id: 's1', title: 'Paměti Jitky Lhotákové' } } as never;
+        source.media = { m1: { id: 'm1', name: 'Lubor_Jilemnický_1999.jpg' } } as never;
+        plan.items.push(
+            { kind: 'field-both', person: 'e1' as PersonId, field: 'deathCause', value: 'podle Jitky Lhotákové', rule: { level: 'all', choice: 'both' }, on: true },
+            { kind: 'source', id: 's1', on: true }, { kind: 'media', id: 'm1', on: true }, { kind: 'place', id: 'Chata Jitky Lhotákové', on: true },
+        );
+        plan.groups = [{ key: 'g1', kind: 'other', title: 'Rodina Lubora Jilemnického', persons: ['i1' as PersonId], decision: null, ownTreeName: 'Strom – Lubor Jilemnický' } as never];
+        return { source, target, plan };
+    };
+    const SECRETS = /Jilemnick|Lhotákov/;
+
+    it('no text of a dead person, a record, a file or a place names a living person of either tree, joined or not (1227, finding 2)', () => {
+        const { source, target, plan } = textual();
+        const before = JSON.stringify(plan);
+        const { txt, json } = exportPlan(plan, { source, target, year: 2026 });
+        expect(txt).not.toMatch(SECRETS);
+        expect(json).not.toMatch(SECRETS);
+        // The words stay, the person is named as the list names them.
+        expect(txt).toContain('Vyprávěl vnuk L. J.');
+        expect(json).toContain('Vyprávěl vnuk L. J.');
+        expect(txt).toContain('Paměti [J. L.]');
+        expect(txt).toContain('Berta Fictus (1853–1920)');
+        expect(JSON.stringify(plan), 'the plan itself is untouched').toBe(before);
+        const full = exportPlan(plan, { source, target, year: 2026, privacy: 'full' });
+        expect(full.txt).toContain('Vyprávěl vnuk Lubor Jilemnický.');
+        expect(JSON.parse(full.json)).toEqual(JSON.parse(before));
+        const anonymous = exportPlan(plan, { source, target, year: 2026, privacy: 'anonymous' });
+        expect(anonymous.txt + anonymous.json).not.toMatch(SECRETS);
+    });
+
+    it('the first value of a line not taken over names no living person of the tree, also with the surname in slashes', () => {
+        const { source, target, plan } = textual();
+        source.persons['i2' as PersonId].deathDate = '2001';
+        plan.notTaken = [
+            { tag: '_TEL', count: 1, example: 'Berta Fictus: volat Lubora Jilemnického' }, { tag: '_NAM', count: 1, example: 'Lubor /Jilemnický/' }, { tag: '_X', count: 1, example: 'Hrbolce' },
+        ] as never;
+        const { txt, json } = exportPlan(plan, { source, target, year: 2026 });
+        expect(txt).not.toContain('Jilemnick');
+        expect(json).not.toContain('Jilemnick');
+        expect(txt).toContain('Hrbolce');
+        // Jitka died: her name stays.
+        expect(txt).toContain('Paměti Jitky Lhotákové');
+    });
+
+    it.each([[['i1', 'i2']], [['i2', 'i1']]])('more people of the import joined with one of the tree: any of them living protects them all (%s)', order => {
+        // The tree says 1893 and one of the two too: only the other one (1991) is living by the rule.
+        const target = tree([['e1', 'Alma', '1893']]);
+        const source = tree([['i1', 'Alma', '1991'], ['i2', 'Almuška', '1893']]);
+        target.persons['e1' as PersonId].birthPlace = 'Mokrovousy';
+        source.persons['i1' as PersonId].birthPlace = 'Klenovec Dolní';
+        const rule = { level: 'all', choice: 'mine' } as const;
+        const plan = {
+            id: 'mp', mode: 'add', scope: 'c', source: { kind: 'ged', label: 'x.ged', persons: 2 },
+            target: { treeId: T1, name: 'Fictus', persons: 1, fingerprint: 'fp', research: false },
+            items: [
+                ...order.map(id => ({ kind: 'person-join', id, target: 'e1', on: true })),
+                { kind: 'field', person: 'e1', field: 'birthPlace', before: 'Mokrovousy', after: 'Klenovec Dolní', rule, on: true, protected: false },
+            ],
+            notTaken: [], rules: { all: 'mine' }, createdAt: '2026-05-04T10:00:00.000Z', conflicts: { differences: 1, unions: 0 },
+        } as unknown as MergePlan;
+        const { txt, json } = exportPlan(plan, { source, target, year: 2026 });
+        for (const secret of ['Klenovec Dolní', 'Mokrovousy', 'Alm']) { expect(txt).not.toContain(secret); expect(json).not.toContain(secret); }
+    });
+
     it('in full when the protection is off; "Living person" when anonymous', async () => {
         const { plan } = await planFor(T1, SOURCE);
         expect(exportPlan(plan, { source: SOURCE, target: TARGET, year: 2026, privacy: 'full' }).txt).toContain('+ Cecilie Fictus (1990–)');

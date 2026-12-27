@@ -8,6 +8,8 @@
 import type { MergeEdit, MergeRecord, Partnership, PartnershipId, Person, PersonId, StromData } from '../types.js';
 import { PARTNERSHIP_CITATION_FIELDS } from '../model-values.js';
 import { mergePartnershipData } from './executor.js';
+import { strings } from '../strings.js';
+import { addNoteLine } from './notes.js';
 import type { PlanItem } from './plan.js';
 import { valueKey } from './record.js';
 import type { MergeState } from './types.js';
@@ -31,6 +33,13 @@ function citedAs(u: Partnership, ends: ReadonlyMap<string, string>): Partnership
     return out;
 }
 
+/** "Keep both" at a couple: the import's marriage as the line "The import says: …" of the couple's note, once (plan.ts keepAlongside). */
+export function noteMarriage(into: Partnership, src: Partnership): void {
+    const said = (['startDate', 'startPlace', 'endDate'] as const).map(f => src[f]).filter((v): v is string => !!v && v !== '');
+    if (src.status && src.status !== into.status) said.unshift(src.status);
+    if (said.length) into.note = addNoteLine(into.note, strings.mergeWizard.importSays(said.join(', ')));
+}
+
 /**
  * The details each couple of the tree gets from the import's couple of the
  * same two people: the write's own join of the two (mergePartnershipData) run
@@ -51,7 +60,6 @@ export function coupleFills(
         if (!known.has(key)) known.set(key, u);
     }
     const dropped = new Set<string>(items.flatMap(i => i.kind === 'partnership-drop' ? [i.id] : []));
-    const both = new Set(items.flatMap(i => i.kind === 'relation' && i.rel === 'marriage' && i.choice === 'both' ? [i.key] : []));
     let ids: Map<PersonId, PersonId> | null = null;
     const idMap = (): Map<PersonId, PersonId> => {
         if (ids) return ids;
@@ -76,12 +84,24 @@ export function coupleFills(
         const before = COUPLE_FILL_KEYS.map(k => valueKey(couple[k]));
         mergePartnershipData(couple, citedAs(incoming, sourceEnds), idMap(), source.persons as Record<PersonId, Person>);
         COUPLE_FILL_KEYS.forEach((k, i) => {
-            // "Keep both" writes the import's marriage into the note.
-            const said = k === 'note' && both.has(`marriage|${incoming.id}`);
-            if ((valueKey(couple[k]) === before[i] && !said) || seen.has(`${was.id}|${k}`)) return;
+            if (valueKey(couple[k]) === before[i] || seen.has(`${was.id}|${k}`)) return;
             seen.add(`${was.id}|${k}`);
             out.push({ kind: 'couple-fill', couple: was.id, field: k });
         });
+    }
+    // "Keep both" writes the import's marriage into the note after the join; a note that says it already stays.
+    for (const i of items) {
+        if (i.kind !== 'relation' || i.rel !== 'marriage' || i.choice !== 'both' || !i.union || dropped.has(i.union)) continue;
+        const incoming = source.partnerships[i.key.slice('marriage|'.length) as PartnershipId];
+        const was = tree.partnerships[i.union];
+        if (!incoming || !was) continue;
+        const couple = now.get(was.id) ?? structuredClone(was);
+        now.set(was.id, couple);
+        const before = valueKey(couple.note);
+        noteMarriage(couple, incoming);
+        if (valueKey(couple.note) === before || seen.has(`${was.id}|note`)) continue;
+        seen.add(`${was.id}|note`);
+        out.push({ kind: 'couple-fill', couple: was.id, field: 'note' });
     }
     return out;
 }

@@ -14,7 +14,7 @@ import { strings } from '../strings.js';
 import { normalizeName, quickMatch, detectConflicts } from './matching.js';
 import { AUTO_CONFIRM_SCORE, executeMerge, existingTargetOf, sourceJoins, detectPartnershipConflicts, mergePersonData, standInsOfKnownFamilies, standsInNewFamilyRecord } from './executor.js';
 import { generateAttachmentId, generateLifeEventId } from '../ids.js';
-import { mergeNoteText } from './notes.js';
+import { addNoteLine, mergeNoteText } from './notes.js';
 import { checkMergeResult, MergeCheckProblem } from './merge-check.js';
 import { FieldConflict, MergeRelations, MergeState, MergeTrace, PartnershipConflictField, PersonMatch } from './types.js';
 import { addPersonMedia, allMedia, findMedia } from '../media.js';
@@ -24,7 +24,7 @@ import { dataUrlByteSize, isShrunkCopy } from '../photo.js';
 import { contentFingerprint } from '../research-link.js';
 import { withoutResearchMarks } from './research-marks.js';
 import { withMergedTreeImport } from './merged-import.js';
-import { coupleFills, type CoupleFillKey } from './couple-fills.js';
+import { coupleFills, noteMarriage, type CoupleFillKey } from './couple-fills.js';
 import { mergeEdits, personPrint, valueKey } from './record.js';
 import { PERSON_CITATION_FIELDS, sexDiffers } from '../model-values.js';
 import type { GedcomDroppedTag } from '../ged-parser.js';
@@ -1150,13 +1150,6 @@ function keepUnchangedSinceShare(plan: MergePlan, data: StromData, target: Strom
     }
 }
 
-/** A line of a note once: added after the note's text, never twice. */
-function addNoteLine(note: string | undefined, line: string): string {
-    const text = note?.trim() ?? '';
-    if (text.split('\n').some(l => l.trim() === line)) return note ?? '';
-    return text ? `${text}\n\n${line}` : line;
-}
-
 /**
  * "Keep both" (K5.3) at the result: nothing of the tree's is overwritten
  * and the import's value is kept beside it — another spelling of a name
@@ -1175,10 +1168,7 @@ function keepAlongside(plan: MergePlan, data: StromData, source: StromData): voi
         if (item.kind === 'relation' && item.rel === 'marriage' && item.choice === 'both') {
             const src = source.partnerships[item.key.slice('marriage|'.length) as PartnershipId];
             const into = item.union ? data.partnerships[item.union] : undefined;
-            if (!src || !into) continue;
-            const said = (['startDate', 'startPlace', 'endDate'] as const).map(f => src[f]).filter((v): v is string => !!v && v !== '');
-            if (src.status && src.status !== into.status) said.unshift(src.status);
-            if (said.length) into.note = addNoteLine(into.note, t.importSays(said.join(', ')));
+            if (src && into) noteMarriage(into, src);
             continue;
         }
         if (item.kind !== 'field-both' || !item.on) continue;

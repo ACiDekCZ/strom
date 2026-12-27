@@ -55,8 +55,9 @@ const CITATION_FIELDS: (keyof Person)[] = ['sourceIds', 'birthSourceIds', 'death
 const IGNORED_FIELDS = new Set<string>(['research', 'birthStatus', 'deathStatus', 'nameStatus', 'marriedNameStatus', 'photoOriginalName', 'photoDate', 'photoOriginal', 'photoCropHeld', 'partnerships', 'childIds', 'isLocked',
     'dismissedMarriedSuggestion', 'importId', 'importedValues', 'importedParents', 'researchOrigins', 'originalIds', 'gedcomExtra', 'alsoChildOf',
     'confirmed', 'researchVerify',
-    // The time of the person's last change in this app (spec 136 D4): local bookkeeping, not a change of its own.
-    'changedAt']);
+    // When the person came into the tree and was last changed in this app (specs 084 §8, 136 D4): local
+    // bookkeeping, never in the GEDCOM; a person joined in a merge may get the file's day, which is no change of theirs.
+    'addedAt', 'changedAt']);
 const MARRIAGE_FIELDS: (keyof Partnership)[] = ['status', 'startDate', 'startPlace', 'endDate', 'endPlace', 'address', 'ages', 'note'];
 
 /** JSON with sorted keys and images reduced to their length (two copies of one tree compare equal). */

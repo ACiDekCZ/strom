@@ -175,6 +175,31 @@ describe('the sentences say what the write does', () => {
         expect(seen.has('joined') && seen.has('kept')).toBe(true);
         expect(seen.has('couples')).toBe(scope !== 'a');
     });
+
+    it.each(['c', 'd', 's'] as const)('random trees with both kept, scope %s: the couples filled in are those the write fills, also the second time', async scope => {
+        let noted = 0;
+        for (let seed = 1; seed <= 40; seed++) {
+            const rnd = mulberry32(seed * 7919);
+            const start = targetTree(rnd);
+            const source = sourceTree(start, rnd);
+            decorateCouples(start, rnd, 'stromu');
+            decorateCouples(source, rnd, 'importu');
+            let target = start;
+            for (const round of [1, 2]) {
+                const state = createMergeState(target, structuredClone(source));
+                if (round === 1) randomDecisions(state, rnd);
+                const plan = buildPlan(state, choices(scope, source, { rules: { all: 'both' } }));
+                const after = await written(plan, state);
+                const told = plan.items.flatMap(i => i.kind === 'couple-fill' ? [`${i.couple}|${i.field}`] : []).sort();
+                // A witness left out of the merge stays as a name and the write adds them again the second time: not the plan's to say.
+                const known = (keys: string[]): string[] => round === 1 ? keys : keys.filter(k => !k.endsWith('|participants'));
+                expect(known(told), `seed ${seed}, merge ${round}`).toEqual(known(couplesFilled(state.existingData, after.data)));
+                noted += plan.items.filter(i => i.kind === 'relation' && i.rel === 'marriage' && i.choice === 'both').length;
+                target = after.data;
+            }
+        }
+        expect(noted).toBeGreaterThan(10);
+    });
 });
 
 /** Otakar with "? + ?" in the tree, his real parents in the import; Marie recorded as a man; a note; one new, one left out. */
@@ -314,5 +339,51 @@ describe('the details of a couple the tree already has (a marriage of 1878, the 
         expect(txt).toContain(`${strings.mergeWizard.gCoupleFills} (2)`);
         expect(txt).toContain(strings.mergeWizard.coupleFieldNames.startPlace);
         expect(txt).not.toContain('Svatba v kapli');
+    });
+});
+
+describe('the same file merged a second time brings nothing (1227, finding 1)', () => {
+    const PHOTO = (c: string): string => `data:image/jpeg;base64,/9j/${c.repeat(400)}`;
+    const trees = (): { target: StromData; source: StromData } => {
+        const people = (birthPlace: string, photo: string): Person[] => [
+            person('m', 'Vavřinec', 'Klenovec', { birthDate: '1850', deathDate: '1920', birthPlace, photo }),
+            person('w', 'Apolena', 'Hrbolcová', { gender: 'female', birthDate: '1855', deathDate: '1930' }),
+        ];
+        const target = tree(people('Hrbolce', PHOTO('A')), [['u1', 'm', 'w', []]]);
+        const source = tree(people('Klenovec Dolní', PHOTO('B')), [['u9', 'm', 'w', []]]);
+        Object.values(target.partnerships)[0].startDate = '1878';
+        Object.assign(Object.values(source.partnerships)[0], { startDate: '1880', startPlace: 'Křemenná' });
+        return { target, source };
+    };
+    const planned = (target: StromData, source: StromData, scope: PlanScope, all: 'mine' | 'import' | 'both'): { state: MergeState; plan: MergePlan } => {
+        const state = createMergeState(structuredClone(target), structuredClone(source));
+        for (const m of state.matches) updateMatchDecision(state, m.incomingId, 'confirm');
+        return { state, plan: buildPlan(state, choices(scope, source, { rules: { all } })) };
+    };
+    const content = (d: StromData): string => JSON.stringify([
+        Object.values(d.persons).map(p => [p.birthPlace, p.photo, p.notes, p.events, p.nameVariants]), Object.values(d.partnerships).map(u => [u.startDate, u.startPlace, u.note]),
+        Object.values(d.media ?? {}).length,
+    ]);
+
+    it.each([['mine', 'b'], ['mine', 'c'], ['import', 'c'], ['both', 'c'], ['both', 'd']] as const)('who is right: %s, scope %s', async (all, scope) => {
+        const { target, source } = trees();
+        const one = planned(target, source, scope, all);
+        expect(one.plan.items.some(i => i.kind === 'couple-fill'), 'the first merge fills the couple in').toBe(true);
+        const first = await applyPlan(one.plan, one.state.existingData, one.state.incomingData);
+        expect(first.ok).toBe(true);
+        const u = Object.values(first.data!.partnerships)[0];
+        if (all === 'both') {
+            expect(u.note).toContain(strings.mergeWizard.importSays('1880, Křemenná'));
+            expect(first.data!.persons['m' as PersonId].events).toHaveLength(1);
+        }
+
+        const two = planned(first.data!, source, scope, all);
+        expect(two.plan.items.filter(i => i.kind === 'couple-fill'), 'nothing more to fill in').toEqual([]);
+        const ctx = { plan: two.plan, counts: planCounts(two.plan), choices: choices(scope, source) };
+        // Kept differences of scope c are still the import's to bring (step 4): that is no copy, as before.
+        expect(isCopyOfTarget(ctx)).toBe(!(all === 'mine' && scope === 'c'));
+        if (all === 'both') return;
+        const second = await applyPlan(two.plan, two.state.existingData, two.state.incomingData);
+        expect(content(second.data!)).toBe(content(first.data!));
     });
 });

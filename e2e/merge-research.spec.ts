@@ -118,6 +118,29 @@ test('a merge without a new person: the summary names the couple it fills in, th
     await expect(hold(page)).toHaveText('not sent to the research');
 });
 
+test('a detail of one person joined: step 6 and What will be sent count the same people, those joined only are not among them', async ({ page }) => {
+    await page.clock.install({ time: WRITTEN });
+    await openResearch(page, { auto: true });
+    await fakeBridge(page);
+    const file = FISKOVI_GED.replace(/0 @I4@ INDI[\s\S]*?(?=\n0 @F1@)/, '').replace('\n\n', '\n').replace('\n1 CHIL @I4@', '')
+        .replace('1 NAME Jan /Fíšek/\n1 SEX M', '1 NAME Jan /Fíšek/\n1 SEX M\n1 OCCU kolář\n2 DATE 1925');
+    await page.locator('#gedcom-input').setInputFiles({ name: 'fiskovi-kolar.ged', mimeType: 'text/plain', buffer: Buffer.from(file) });
+    const wizard = page.locator('#merge-modal');
+    await expect(wizard).toBeVisible();
+    await mergeSetScope(page, 'b');
+    await mergeCompare(wizard);
+    await mergeJoinPending(wizard);
+    await mergeWrite(wizard, 'tree');
+    await expect(research(wizard)).toContainText('1 changed person stays only in the app for now');
+    await mergeDone(wizard);
+    await page.evaluate(() => window.Strom.UI.showTreeManagerDialog());
+    await page.locator('.tree-manager-item-hold .tree-manager-hold-send').click();
+    await expect(panel(page)).toBeVisible();
+    await expect(panel(page).locator('.research-changes-row[data-kind="person"]')).toHaveCount(1);
+    await expect(panel(page).locator('.research-changes-row[data-kind="person"]')).toContainText('Jan');
+    await expect(panel(page)).toContainText('1 changed person');
+});
+
 test('Send to the research… of step 6 closes the guide and sends the merge; its undo then says the research\'s command with the send\'s input and removes the person the send numbered (V-N3)', async ({ page }) => {
     const { wizard, bridge } = await writtenIntoResearchTree(page);
     // The research writes the send at once and numbers the person it added (its answer's ids, by the file's xref).

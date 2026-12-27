@@ -32,6 +32,8 @@ describe('changes per person since the research\'s version', () => {
         const cur = tree();
         cur.persons['p1' as PersonId].birthStatus = 'lead';
         cur.persons['p1' as PersonId].research = { conflicts: [] } as never;
+        // Joined in a merge: the file's day and number of the person (1227), nothing the GEDCOM carries.
+        Object.assign(cur.persons['p2' as PersonId], { addedAt: '2026-11-22', changedAt: '2026-11-22T14:41:00.000Z', originalIds: [{ from: 'I1', xref: 'I2' }] });
         expect(diffByPerson(base, cur)).toEqual([]);
     });
 
