@@ -64,7 +64,7 @@ test('a protected GEDCOM: the line in step 1, New tree first as a protected copy
     await expect(wizard.locator('#gedcom-protected')).toHaveText('The file is protected (Initials + birth year): the details of 2 living people are missing from it.');
     await expect(wizard.locator('#gedcom-protected b')).toHaveText('Initials + birth year');
     // New tree first (an open tree would otherwise make Add the start), named a protected copy of the file.
-    await expect(wizard.locator('.merge-s1-modes [data-mode="new"]')).toHaveAttribute('aria-checked', 'true');
+    await expect(wizard.locator('.merge-step1')).toHaveAttribute('data-way', 'new');
     await expect(wizard.locator('.merge-s1-desc')).toContainText('“quenby (protected copy)”');
     await expect(wizard.locator('#merge-s1-protected-merge')).toHaveCount(0);
     await mergeSetMode(wizard, 'add');
@@ -90,7 +90,7 @@ test('the research\'s own protected file (dropped): the import guide, never its 
     const wizard = page.locator('#merge-modal');
     await expect(wizard).toBeVisible();
     await expect(wizard.locator('#gedcom-protected')).toHaveText('The file is protected (Hide names): the details of 2 living people are missing from it.');
-    await expect(wizard.locator('.merge-s1-modes [data-mode="new"]')).toHaveAttribute('aria-checked', 'true');
+    await expect(wizard.locator('.merge-step1')).toHaveAttribute('data-way', 'new');
     // Nothing of the research: no tree of it made or updated, no line of following it.
     await expect(wizard.locator('[id^="merge-s1-res-"]')).toHaveCount(0);
     expect(await page.evaluate((id) => window.Strom.TreeManager.findTreeByResearchId(id), RESEARCH_ID)).toBeFalsy();
@@ -151,7 +151,7 @@ test('a protected JSON into the open tree (the import guide): the line, New tree
     const wizard = page.locator('#merge-modal');
     await expect(wizard).toBeVisible();
     await expect(wizard.locator('#merge-s1-protected')).toHaveText('The file is protected (Initials + birth year): the details of 1 living person are missing from it.');
-    await expect(wizard.locator('.merge-s1-modes [data-mode="new"]')).toHaveAttribute('aria-checked', 'true');
+    await expect(wizard.locator('.merge-step1')).toHaveAttribute('data-way', 'new');
     await mergeSetMode(wizard, 'add');
     await expect(wizard.locator('#merge-s1-protected-merge')).toHaveText('The living are added as protected (without details).');
 });

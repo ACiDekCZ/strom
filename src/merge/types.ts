@@ -221,6 +221,8 @@ export interface MergeWizardState {
     /** The steps of this merge's way so far (spec 204 §1): it does not get shorter while the merge goes on. Absent in a merge saved before the way: worked out from the plan. */
     path?: Array<1 | 2 | 3 | 4 | 5 | 6>;
     choices: import('./plan.js').WizardChoices;
+    /** What was decided in the other directions of two trees before Swap (spec 204 §4, direction.ts). */
+    parked?: import('./direction.js').ParkedDirection[];
 }
 
 /** The target of a merge: its tree and the fingerprint of the data the matching ran over. */

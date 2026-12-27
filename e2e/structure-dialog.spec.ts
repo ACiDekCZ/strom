@@ -35,9 +35,9 @@ test.describe('desktop', () => {
         expect(await dialog.locator('.menu-option').evaluateAll(els => els.map(el => (el as HTMLElement).dataset.action))).toEqual(OPTION_KEYS);
         await expect(dialog.locator('.menu-option .option-title')).toHaveText([
             'From a selection…', 'Copy of the whole tree', 'Into families…', 'Separate disconnected parts…',
-            'A selection or the whole tree into another tree…', 'From another tree into this tree…', 'Add from a file to this tree…',
+            'Add people from this tree to another…', 'Add people from another tree here…', 'Add from a file to this tree…',
         ]);
-        await expect(dialog.locator('.menu-option svg.structure-dir')).toHaveCount(7);
+        await expect(dialog.locator('.menu-option svg.structure-dir')).toHaveCount(4);
         // No back button on the first screen; Close only (the tree is open).
         await expect(dialog.locator('#structure-back')).toBeHidden();
         await expect(dialog.locator('#structure-footer button')).toHaveText(['Close']);
@@ -110,7 +110,7 @@ test.describe('desktop', () => {
         const wizard = page.locator('#merge-modal');
         await expect(wizard).toBeVisible();
         await expect(dialog).toBeHidden();
-        await expect(wizard.locator('.merge-s1-targets')).toContainText('Rodina Kalinovských');
+        await expect(wizard.locator('.merge-s1-route .is-to b')).toHaveText('Rodina Kalinovských');
     });
 
     test('a tree that is not open, from Manage trees: what needs it open says so, Open the tree… brings the options alive; Escape back to the manager', async ({ page }) => {

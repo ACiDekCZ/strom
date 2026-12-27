@@ -1,12 +1,12 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { openApp, importJsonAsNewTree, mergeCompare, mergeCurrentStep, mergePair, mergeSetMode, runStructure, expectMergeCount, mergeGoToStep, mergeCounts } from './helpers.js';
+import { openApp, importJsonAsNewTree, mergeCompare, mergeCurrentStep, mergePair, mergePickTarget, openStructureDialog, mergeSetMode, runStructure, expectMergeCount, mergeGoToStep, mergeCounts } from './helpers.js';
 
 /**
  * Step 1 of the import guide, What to do (spec 134 §3, §13): the target
  * tiles (a blocked tree shown with its reason, the keyboard), New tree from a
  * GEDCOM file, an encrypted locked target, Swap of two trees, Save as JSON,
  * an empty file, the line of what the tree does not take over, and the scope
- * a)–d) said on one person, on a phone c) and d) behind More options.
+ * said on one person, its other values behind More options (spec 204 §4).
  * The families Modřín (the tree) and Jilm (the file) are invented.
  */
 
@@ -87,15 +87,20 @@ const treeNames = (page: Page): Promise<string[]> =>
 const target = (wizard: Locator, name: string): Locator =>
     wizard.locator('.merge-s1-target').filter({ has: wizard.page().locator('.merge-s1-tname', { hasText: new RegExp(`^${name}$`) }) });
 
-test('target tiles: the open tree chosen, a locked tree said why and not choosable, arrow keys and Enter choose', async ({ page }) => {
+test('target tiles: the open tree chosen, the others behind Another tree…, a locked tree said why and not choosable, arrow keys and Enter choose', async ({ page }) => {
     await openModrinovi(page);
     await seedTrees(page, [{ name: 'Jilmovi', data: JILMOVI }, { name: 'Archiv Křemenná', data: JILMOVI, locked: true }]);
     const wizard = await readGed(page, 'e2e/fixtures/rodokmen-jilmovi.ged');
 
     // Add to a tree is preset (the open tree can take it), the open tree first and chosen.
-    await expect(wizard.locator('.merge-s1-modes [data-mode="add"]')).toHaveAttribute('aria-checked', 'true');
-    await expect(wizard.locator('.merge-s1-modes [data-mode="new"]')).toHaveAttribute('aria-checked', 'false');
+    await expect(wizard.locator('.merge-step1')).toHaveAttribute('data-way', 'add');
+    await expect(wizard.locator('.merge-s1-route .is-to')).toHaveText('Modřínovi3 people · people are added here');
+    await expect(wizard.locator('.merge-s1-route .is-from')).toHaveText('rodokmen-jilmovi.ged4 people · the file is not changed');
+    // A file has no other direction.
+    await expect(wizard.locator('.merge-s1-swap')).toHaveCount(0);
     const tiles = wizard.locator('.merge-s1-target');
+    await expect(tiles).toHaveCount(0);
+    await wizard.locator('.merge-s1-other').click();
     await expect(tiles).toHaveCount(3);
     await expect(tiles.first().locator('.merge-s1-tname')).toHaveText('Modřínovi');
     await expect(target(wizard, 'Modřínovi').locator('input')).toBeChecked();
@@ -132,20 +137,20 @@ test('target tiles: the open tree chosen, a locked tree said why and not choosab
     await expect(target(wizard, 'Modřínovi').locator('input')).toBeChecked();
     await expect(locked.locator('input')).not.toBeChecked();
 
-    // The mode by keyboard: Enter on New tree, Space on Add to a tree; the focus stays on the mode.
-    const modeNew = wizard.locator('.merge-s1-modes [data-mode="new"]');
-    await modeNew.focus();
+    // The way by keyboard: Enter on New tree, Space back on Add to a tree; the focus stays on the ways.
+    const step = wizard.locator('.merge-step1');
+    await wizard.locator('.merge-s1-more').focus();
     await page.keyboard.press('Enter');
-    await expect(modeNew).toHaveAttribute('aria-checked', 'true');
-    await expect(modeNew).toBeFocused();
+    await expect(wizard.locator('.merge-s1-more')).toBeFocused();
+    await wizard.locator('.merge-s1-ways [data-mode="new"]').focus();
+    await page.keyboard.press('Enter');
+    await expect(step).toHaveAttribute('data-way', 'new');
+    await expect(wizard.locator('.merge-s1-ways [data-mode]').first()).toBeFocused();
     await expect(tiles).toHaveCount(0);
     await expect(wizard.locator('.merge-s1-desc')).toContainText('A new tree “rodokmen-jilmovi” with 4 people is created.');
-    await page.keyboard.press('Tab');
-    const modeAdd = wizard.locator('.merge-s1-modes [data-mode="add"]');
-    await expect(modeAdd).toBeFocused();
+    await wizard.locator('.merge-s1-ways [data-mode="add"]').focus();
     await page.keyboard.press('Space');
-    await expect(modeAdd).toHaveAttribute('aria-checked', 'true');
-    await expect(modeAdd).toBeFocused();
+    await expect(step).toHaveAttribute('data-way', 'add');
     await expect(tiles).toHaveCount(3);
     await expect(target(wizard, 'Modřínovi').locator('input')).toBeChecked();
 });
@@ -212,9 +217,7 @@ test('an encrypted locked target: the row says so, Compare waits, Unlock asks th
 
     const wizard = await readGed(page, 'e2e/fixtures/rodokmen-jilmovi.ged');
     await mergeSetMode(wizard, 'add');
-    const chosen = wizard.locator('.merge-s1-target input:checked');
-    await expect(chosen).toHaveCount(1);
-    const name = await chosen.locator('xpath=..').locator('.merge-s1-tname').textContent();
+    const name = await wizard.locator('.merge-s1-route .is-to b').textContent();
     const row = wizard.locator('#merge-s1-enc');
     await expect(row).toContainText(`The tree ${name} is encrypted and locked.`);
     await expect(wizard.locator('#merge-next')).toHaveText(`Unlock the tree ${name}…`);
@@ -244,9 +247,7 @@ async function mergeTrees(page: Page, sourceName: string, targetName: string): P
     await expect(wizard).toBeVisible();
     await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '1');
     await mergeSetMode(wizard, 'add');
-    const tile = wizard.locator('.merge-s1-target', { has: page.locator('.merge-s1-tname', { hasText: new RegExp(`^${targetName}$`) }) });
-    await tile.click();
-    await expect(tile.locator('input')).toBeChecked();
+    await mergePickTarget(wizard, await page.evaluate((n) => window.Strom.TreeManager.getTrees().find((t: { name: string }) => t.name === n)!.id, targetName));
     return wizard;
 }
 
@@ -262,13 +263,13 @@ test('a file with a nameless "?" ancestor: the people tile and the sentence abov
     await expect(wizard.locator('#merge-next')).toHaveText('Compare 2 people with the tree Modřínovi');
 });
 
-test('Swap of two trees: the source and the target change places and the counts follow', async ({ page }) => {
+test('Swap direction of two trees: the source and the target change places, what was decided stays with its own direction', async ({ page }) => {
     await openModrinovi(page);
     await seedTrees(page, [{ name: 'Jilmovi', data: JILMOVI }]);
     const wizard = await mergeTrees(page, 'Jilmovi', 'Modřínovi');
 
-    const from = wizard.locator('.merge-s1-fromto .is-from');
-    const to = wizard.locator('.merge-s1-fromto .is-to');
+    const from = wizard.locator('.merge-s1-route .is-from');
+    const to = wizard.locator('.merge-s1-route .is-to');
     await expect(from).toContainText('Jilmovi');
     await expect(from).toContainText('2 people');
     await expect(to).toContainText('Modřínovi');
@@ -279,6 +280,10 @@ test('Swap of two trees: the source and the target change places and the counts 
     await mergeCompare(wizard);
     await expectMergeCount(wizard, 'joined', 1);
     await expectMergeCount(wizard, 'added', 1);
+    // Decided here: Kvido is not the same person.
+    const decided = () => page.evaluate(() => [...window.Strom.MergerUI.wizard.host.state()!.decisions.entries()]
+        .map(([id, d]: [string, { type: string }]) => `${id}:${d.type}`));
+    await page.evaluate(() => window.Strom.MergerUI.wizard.host.state()!.decisions.set('j_kvido', { type: 'reject' }));
 
     // Back on step 1, Swap: Modřínovi → Jilmovi, compared again.
     await mergeGoToStep(wizard, 1);
@@ -288,13 +293,22 @@ test('Swap of two trees: the source and the target change places and the counts 
     await expect(to).toContainText('Jilmovi');
     await expect(to).toContainText('2 people');
     await expect(wizard.locator('#merge-route')).toHaveText('Modřínovi → Jilmovi');
-    await expect(target(wizard, 'Jilmovi').locator('input')).toBeChecked();
-    await expect(target(wizard, 'Modřínovi')).toHaveCount(0);
+    await expect(wizard.locator('.merge-s1-swap')).toBeFocused();
+    await expect(wizard.locator('.merge-s1-targets, .merge-s1-other')).toHaveCount(0);
+    // Nothing decided the other way round is read here.
+    expect(await decided()).toEqual([]);
     await expect(wizard.locator('#merge-next')).toHaveText('Compare 3 people with the tree Jilmovi');
     await mergeCompare(wizard);
     await expectMergeCount(wizard, 'joined', 1);
     await expectMergeCount(wizard, 'added', 2);
     await mergePair(wizard, 'Teofil');
+    // Back to the first direction: the decision made there is there again.
+    await mergeGoToStep(wizard, 1);
+    await wizard.locator('.merge-s1-swap').click();
+    await expect(wizard.locator('#merge-route')).toHaveText('Jilmovi → Modřínovi');
+    await mergeCompare(wizard);
+    expect(await decided()).toEqual(['j_kvido:reject']);
+    await expectMergeCount(wizard, 'joined', 0);
     // Nothing written by comparing.
     expect(await peopleOf(page, 'Jilmovi')).toEqual(['Amos', 'Kvido']);
     expect(await peopleOf(page, 'Modřínovi')).toEqual(['Florentýna', 'Kvido', 'Teofil']);
@@ -330,7 +344,7 @@ test('a file with nobody in it: the step says so and offers only Close', async (
     const wizard = await readGed(page, gedFile('prazdny.ged', []));
 
     await expect(wizard.locator('.merge-s1-empty')).toHaveText('The file contains no people. Nothing is written.');
-    await expect(wizard.locator('.merge-s1-modes')).toHaveCount(0);
+    await expect(wizard.locator('.merge-s1-ways, .merge-s1-route')).toHaveCount(0);
     await expect(wizard.locator('.merge-s1-target')).toHaveCount(0);
     await expect(wizard.locator('#merge-next')).toHaveText('Close');
     await expect(wizard.locator('#merge-next')).toBeEnabled();
@@ -379,21 +393,24 @@ test('"The tree will not take over": the line, Show all lists every kind, Save l
     await expect(wizard.locator('[data-s1="not-taken-all"]')).toBeFocused();
 });
 
-test('scope a)–d) said on a person of the tree; the chosen scope stays', async ({ page }) => {
+test('what happens to people already there: the recommended choice in a sentence, the others behind More options said on a person of the tree; the chosen one stays', async ({ page }) => {
     await openModrinovi(page);
     const wizard = await readGed(page, KVIDO_FILE);
 
     const scope = (s: string) => wizard.locator(`.merge-s1-scope[data-scope="${s}"]`);
+    const more = wizard.locator('.merge-s1-more');
+    await expect(wizard.locator('.merge-s1-scope')).toHaveCount(0);
+    await expect(wizard.locator('#merge-s1-said')).toHaveText('People missing from the tree Modřínovi are added and linked to their relatives. Details of people already there are not overwritten unless that is chosen explicitly.');
+    await expect(wizard.locator('.merge-s1-example')).toHaveText('E.g. Kvido Modřín stays as is; Hostivít Modřín is added.');
+    await expect(more).toHaveAttribute('aria-expanded', 'false');
+    await more.click();
+    await expect(more).toHaveText('Fewer options');
     await expect(wizard.locator('.merge-s1-scope')).toHaveCount(4);
     await expect(scope('a').locator('input')).toBeChecked();
-    for (const s of ['a', 'b', 'c', 'd']) await expect(scope(s)).toBeVisible();
-    await expect(wizard.locator('.merge-s1-more')).toBeHidden();
-    await expect(scope('a').locator('.merge-s1-scope-desc')).toHaveText('Kvido Modřín stays as is; Hostivít Modřín is added.');
+    await expect(scope('a').locator('.merge-s1-scope-title')).toHaveText('Only missing people (recommended)');
     await expect(scope('a').locator('.merge-s1-scope-desc')).toHaveClass(/is-example/);
     await expect(scope('b').locator('.merge-s1-scope-desc')).toContainText('Kvido Modřín gets Died 1990');
     await expect(scope('d').locator('.merge-s1-scope-desc')).toHaveText('Kvido Modřín is enriched as set in What applies; Hostivít Modřín is not added.');
-    // The tile's title holds the option's description and its example.
-    await expect(scope('a')).toHaveAttribute('title', 'Existing people stay unchanged. Kvido Modřín stays as is; Hostivít Modřín is added.');
     // The radio beside the option's words, not above them.
     const radio = (await scope('a').locator('input').boundingBox())!;
     const words = (await scope('a').locator('.merge-s1-scope-text').boundingBox())!;
@@ -409,24 +426,19 @@ test('scope a)–d) said on a person of the tree; the chosen scope stays', async
 test.describe('on a phone (390 px)', () => {
     test.use({ viewport: { width: 390, height: 844 } });
 
-    test('scope c) and d) wait behind More options; every tile fits the screen', async ({ page }) => {
+    test('the options wait behind More options; everything fits the screen', async ({ page }) => {
         await openModrinovi(page);
         const wizard = await readGed(page, KVIDO_FILE);
 
         const scope = (s: string) => wizard.locator(`.merge-s1-scope[data-scope="${s}"]`);
         const more = wizard.locator('.merge-s1-more');
-        await expect(scope('a')).toBeVisible();
-        await expect(scope('b')).toBeVisible();
-        await expect(scope('c')).toBeHidden();
-        await expect(scope('d')).toBeHidden();
-        await expect(more).toBeVisible();
+        await expect(wizard.locator('.merge-s1-scope')).toHaveCount(0);
         await expect(more).toHaveAttribute('aria-expanded', 'false');
         await more.click();
         await expect(more).toHaveAttribute('aria-expanded', 'true');
 
-        // (More options steps aside once c) and d) are shown.)
-        const all = [...['a', 'b', 'c', 'd'].map(scope), wizard.locator('.merge-s1-sumline'), ...await wizard.locator('.merge-s1-target').all(),
-            ...await wizard.locator('.merge-s1-modes [data-mode]').all(), wizard.locator('#merge-next')];
+        const all = [...['a', 'b', 'c', 'd'].map(scope), wizard.locator('.merge-s1-sumline'), wizard.locator('.merge-s1-route'), more,
+            ...await wizard.locator('.merge-s1-ways [data-mode]').all(), wizard.locator('#merge-next')];
         for (const el of all) {
             await el.scrollIntoViewIfNeeded();
             await expect(el).toBeInViewport();
@@ -441,4 +453,66 @@ test.describe('on a phone (390 px)', () => {
         await expect(scope('d')).toBeVisible();
         await expect(scope('c')).toBeVisible();
     });
+});
+
+/** The option of Change structure… opened from the row of `name` in Manage trees. */
+async function structureOf(page: Page, name: string, option: string): Promise<Locator> {
+    await page.evaluate(() => window.Strom.UI.showTreeManagerDialog());
+    const row = page.locator('#tree-manager-modal .tree-manager-item:not(.pending-merge)', {
+        has: page.locator('.tree-manager-item-name', { hasText: new RegExp(`^${name}$`) }),
+    });
+    // A phone has it in the row's ⋯ menu.
+    const actions = row.locator('.tree-manager-item-actions');
+    if (!await actions.locator('.tree-row-action[data-action="structure"]').isVisible()) await actions.locator('.tree-row-menu-btn').click();
+    const dialog = await openStructureDialog(page, actions);
+    await dialog.locator(`.menu-option[data-action="${option}"]`).click();
+    return dialog;
+}
+
+for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    test(`from Manage trees (${size.width}): before comparing it is seen which tree changes and which stays, one press turns it round (K1.4)`, async ({ page }) => {
+        await openModrinovi(page);
+        await seedTrees(page, [{ name: 'Jilmovi', data: JILMOVI }]);
+        await page.setViewportSize(size);
+        const dialog = await structureOf(page, 'Modřínovi', 'from');
+        const said = dialog.locator('.structure-direction');
+        await expect(dialog.locator('.is-from')).toHaveText('Jilmovi2 people · stays unchanged');
+        await expect(dialog.locator('.is-to')).toHaveText('Modřínovi3 people · people are added here');
+        await expect(said).toHaveText('People from the tree Jilmovi will be added to the tree Modřínovi. The tree Jilmovi stays unchanged.');
+        const go = dialog.locator('[data-action="continue"]');
+        await expect(go).toHaveText('Compare 2 people');
+
+        // One press: the other way round, said by the picture, the sentence and the button.
+        await dialog.locator('.merge-s1-swap').click();
+        await expect(dialog.locator('.is-from')).toHaveText('Modřínovi3 people · stays unchanged');
+        await expect(dialog.locator('.is-to')).toHaveText('Jilmovi2 people · people are added here');
+        await expect(said).toHaveText('People from the tree Modřínovi will be added to the tree Jilmovi. The tree Modřínovi stays unchanged.');
+        await expect(go).toHaveText('Compare 3 people');
+        await expect(dialog.locator('.merge-s1-swap')).toBeFocused();
+        await dialog.locator('.merge-s1-swap').click();
+        await expect(go).toHaveText('Compare 2 people');
+        expect(await dialog.locator('.modal-content').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+
+        // Compared at once, in the direction shown; step 1 is there to go back to, with the same route.
+        await go.click();
+        const wizard = page.locator('#merge-modal');
+        await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '2');
+        await expect(wizard.locator('#merge-route')).toHaveText('Jilmovi → Modřínovi');
+        await mergeGoToStep(wizard, 1);
+        await expect(wizard.locator('.merge-s1-route .is-from')).toHaveText('Jilmovi2 people · stays unchanged');
+        await expect(wizard.locator('.merge-s1-route .is-to')).toHaveText('Modřínovi3 people · people are added here');
+        expect(await peopleOf(page, 'Modřínovi')).toEqual(['Florentýna', 'Kvido', 'Teofil']);
+        expect(await peopleOf(page, 'Jilmovi')).toEqual(['Amos', 'Kvido']);
+    });
+}
+
+test('a locked tree is no target: Swap direction stays off and says why', async ({ page }) => {
+    await openModrinovi(page);
+    await seedTrees(page, [{ name: 'Archiv Křemenná', data: JILMOVI, locked: true }]);
+    const dialog = await structureOf(page, 'Modřínovi', 'from');
+    const swap = dialog.locator('.merge-s1-swap');
+    await expect(swap).toHaveAttribute('aria-disabled', 'true');
+    await expect(swap).toHaveAttribute('title', /The tree Archiv Křemenná is locked/);
+    await swap.click({ force: true });
+    await expect(dialog.locator('.is-to b')).toHaveText('Modřínovi');
 });

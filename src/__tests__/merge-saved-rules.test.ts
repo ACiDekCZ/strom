@@ -128,11 +128,11 @@ describe('the guide and a saved rule', () => {
     });
 
     it('says what is remembered in the step and in Settings', () => {
-        expect(rememberLabel(choices())).toBe('Remember for files from Family Tree Builder: scope a), My tree wins');
+        expect(rememberLabel(choices())).toBe('Remember for files from Family Tree Builder: Only missing people, My tree wins');
         expect(rememberLabel(choices({ scope: 'b', rules: { all: 'import', kind: { places: 'mine' } } })))
-            .toBe('Remember for files from Family Tree Builder: scope b), The import wins, with exceptions by kind of detail');
-        expect(savedRuleDetail({ ...RULE, rules: { all: 'mine' } })).toBe('scope b) Missing people and empty details · My tree wins');
+            .toBe('Remember for files from Family Tree Builder: Missing people and empty details, The import wins, with exceptions by kind of detail');
+        expect(savedRuleDetail({ ...RULE, rules: { all: 'mine' } })).toBe('Missing people and empty details · My tree wins');
         setLanguage('cs');
-        expect(rememberLabel(choices())).toBe('Zapamatovat pro soubory z Family Tree Builder: rozsah a), Platí můj strom');
+        expect(rememberLabel(choices())).toBe('Zapamatovat pro soubory z Family Tree Builder: Jen chybějící osoby, Platí můj strom');
     });
 });

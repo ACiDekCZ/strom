@@ -26,8 +26,8 @@ const scopeInput = (wizard: Locator, s: string): Locator => wizard.locator(`.mer
 test('remembered in step 5 for files from FICTIVE: the next file starts with its scope and rule, Settings removes it', async ({ page }) => {
     await openApp(page);
     let wizard = await openGuide(page, 'Modřínovi');
-    // Nothing saved yet: scope a), no note.
-    await expect(scopeInput(wizard, 'a')).toBeChecked();
+    // Nothing saved yet: the recommended choice said in a sentence, no note.
+    await expect(wizard.locator('#merge-s1-said')).toBeVisible();
     await expect(wizard.locator('.merge-s1-prefilled')).toHaveCount(0);
 
     // Scope c), the import wins, remembered in step 5 and written.
@@ -39,7 +39,7 @@ test('remembered in step 5 for files from FICTIVE: the next file starts with its
     await mergeToStep5(wizard);
     const remember = wizard.locator('.merge-s5-remember');
     await expect(remember).toBeVisible();
-    await expect(remember.locator('label')).toHaveText('Remember for files from FICTIVE: scope c), The import wins');
+    await expect(remember.locator('label')).toHaveText('Remember for files from FICTIVE: Decide detail by detail, The import wins');
     await expect(remember.locator('.merge-s5-note')).toHaveText('Next time the first step is filled in with it (can be changed). Saved rules are in Settings → Data and privacy.');
     await remember.locator('input').check();
     // Not saved before the guide writes.
@@ -69,7 +69,7 @@ test('remembered in step 5 for files from FICTIVE: the next file starts with its
     const item = row.locator('.merge-rules-item');
     await expect(item).toHaveCount(1);
     await expect(item.locator('.merge-rules-program')).toHaveText('FICTIVE');
-    await expect(item.locator('.merge-rules-detail')).toHaveText('scope c) Decide detail by detail · The import wins');
+    await expect(item.locator('.merge-rules-detail')).toHaveText('Decide detail by detail · The import wins');
     await item.getByRole('button', { name: 'Remove the rule for files from FICTIVE' }).click();
     await expect(row).toBeHidden();
     expect(await page.evaluate(() => window.Strom.SettingsManager.getMergeRules().length)).toBe(0);
@@ -77,6 +77,6 @@ test('remembered in step 5 for files from FICTIVE: the next file starts with its
 
     // Afterwards nothing is filled in.
     wizard = await openGuide(page, 'Modřínovi C');
-    await expect(scopeInput(wizard, 'a')).toBeChecked();
+    await expect(wizard.locator('#merge-s1-said')).toBeVisible();
     await expect(wizard.locator('.merge-s1-prefilled')).toHaveCount(0);
 });

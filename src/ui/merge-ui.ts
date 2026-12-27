@@ -887,8 +887,9 @@ export const mergeUiMethods = uiModule({
      * row is the open tree), Swap in its step 1 (spec 134 §2, 2c). The target
      * is read for the comparison only; nothing is switched to before the write.
      * `target`: the tree the row was dropped on (K10.3), the guide's target.
+     * `compare`: the way was seen and chosen before (spec 204 §4), the comparison starts at once.
      */
-    async showMergeTreesDialog(sourceTreeId: string, parentDialogId?: string, target?: TreeId): Promise<void> {
+    async showMergeTreesDialog(sourceTreeId: string, parentDialogId?: string, target?: TreeId, compare = false): Promise<void> {
         const sourceId = sourceTreeId as TreeId;
         if (!TreeManager.getTreeMetadata(sourceId)) return;
         if (!await this.mergeTargetReady(sourceId)) return;
@@ -901,7 +902,7 @@ export const mergeUiMethods = uiModule({
         // From Manage trees, closing the guide goes back there.
         const fromManager = parentDialogId === 'tree-manager-modal';
         if (fromManager) this.closeTreeManagerDialog();
-        MergerUI.startMerge(data, sourceId, fromManager, undefined, { kind: 'tree' }, target ? { target } : {});
+        MergerUI.startMerge(data, sourceId, fromManager, undefined, { kind: 'tree' }, target ? { target, compare } : {});
     },
 
     /**

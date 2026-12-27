@@ -57,6 +57,8 @@ import { initialMergeTarget } from '../tree-drop.js';
 import { closeStepList, MergeWizard, targetBlock, targetBlockText, wizardRoute, type CompareRun, type WizardSource } from './wizard-ui.js';
 import type { WizardStep } from './wizard-steps.js';
 import { protectedPersonIds, type PrivacyMark } from '../privacy.js';
+import { parkDirection, restoreDirection, withoutDirection } from './direction.js';
+import { sourceName } from './wizard-text.js';
 import { importedBefore, isRepeatOf, planCounts, repeatCounts, planTakesAll, scopeExample, type MergePlan, type MergeRecord, type PlanMode, type PlanSource, type ScopeExample } from './plan.js';
 import { newTreeName, writePlan, type TargetChange, type WritePhase } from './write.js';
 import { heldLinks, unsentMerges } from './research-hold.js';
@@ -205,6 +207,7 @@ class MergerUIClass {
     /** Step 1: the scope's example, for the target and comparison it was found over. */
     private exampleCache: { key: string; value: ScopeExample | null } | null = null;
     /** K9.5: the import's people keys and, per tree linked to a research, whether it has them (null: being read). */
+    private givenTarget: TreeId | null = null;
     private samePeopleCache: { key: string; keys: Set<string>; trees: Map<TreeId, boolean | null> } | null = null;
 
     // ==================== INITIALIZATION ====================
@@ -223,6 +226,8 @@ class MergerUIClass {
         opts: { mode?: PlanMode; gedcomLive?: boolean; exclude?: TreeId;
             /** The target asked for (a drop on its row in Manage trees, K10.3): chosen when it can take the import. */
             target?: TreeId;
+            /** The way was chosen before the guide (Change structure… › From another tree): compared right away. */
+            compare?: boolean;
             /**
              * A protected file (spec 151 §13, B6): New tree first unless a target
              * was asked for, its living never write their details over the tree's.
@@ -288,6 +293,7 @@ class MergerUIClass {
         if (targetOpen) this.mergeState.target = { treeId: targetId, fingerprint: contentFingerprint(existingData) };
         this.targetLoaded = targetOpen ? targetId : null;
         this.initialTarget = targetId && !targetOpen ? targetId : null;
+        this.givenTarget = opts.target && opts.target === targetId ? targetId : null;
         // Into an empty tree there is nothing to compare with: New tree first (the tree stays a choice).
         const emptyOpen = targetOpen && Object.values(existingData.persons).every(p => p.isPlaceholder);
         // A tree asked for: Add to it (a blocked one says why on its tile, no other is chosen for it).
@@ -325,7 +331,9 @@ class MergerUIClass {
         this.showMergeModal();
         // A target that is not the open tree: read for the comparison, the step drawn again with it.
         const later = this.initialTarget;
-        if (later) void this.loadTarget(later).then(ok => { if (ok) this.wizard.refresh({ body: true }); });
+        const compare = (): void => { if (opts.compare) this.wizard.compareAtOnce(); };
+        if (later) void this.loadTarget(later).then(ok => { if (ok) { this.wizard.refresh({ body: true }); compare(); } });
+        else compare();
     }
 
     /**
@@ -819,6 +827,10 @@ class MergerUIClass {
                 return block && id ? targetBlockText(block, id) : block ? strings.mergeWizard.blockReadOnly : '';
             },
             swap: () => { void this.swap(); },
+            targetGiven: () => {
+                const id = this.mergeState?.wizard?.choices.targetTreeId;
+                return !!id && (id === this.givenTarget || !DataManager.isViewMode() && id === DataManager.getCurrentTreeId());
+            },
             endFollow: () => this.endFollow(),
             endFollowAsk: id => { void this.blockDialog(id).then(ok => { if (ok) this.endFollow(); }); },
             encLocked: () => this.encLocked(),
@@ -1070,10 +1082,11 @@ class MergerUIClass {
         const next = createMergeState(target, incoming, { match: false });
         next.phase = 'reviewing';
         next.target = { treeId: sourceId, fingerprint };
-        const { targetResearch: _r, targetFingerprint: _f, ...rest } = ws.choices;
+        const { targetResearch: _r, targetFingerprint: _f, ...rest } = withoutDirection(ws.choices);
         const { research: _sr, protectedIds: _pi, ...oldSource } = ws.choices.source;
+        // What was decided stays with its direction (spec 204 §4): put aside, what this one had comes back.
         next.wizard = {
-            ...ws, step: 1, reached: 1, compared: false,
+            step: 1, reached: 1, compared: false, parked: parkDirection(state, sourceId, targetId),
             choices: {
                 ...rest,
                 swapped: !ws.choices.swapped,
@@ -1088,7 +1101,9 @@ class MergerUIClass {
                 ...(TreeManager.canSendToResearch(sourceId) ? { targetResearch: true } : {}),
             },
         };
+        restoreDirection(next, targetId, sourceId);
         this.mergeState = next;
+        this.givenTarget = sourceId;
         this.sourceInfo = { ...this.sourceInfo, treeId: targetId };
         this.sourceTreeName = sourceName;
         this.incomingFileName = sourceName;
@@ -1140,7 +1155,8 @@ class MergerUIClass {
         if (!state || !ws || !this.targetLoaded) return null;
         const key = `${this.targetLoaded}|${ws.compared}`;
         if (this.exampleCache?.key !== key) {
-            this.exampleCache = { key, value: scopeExample(state.incomingData, state.existingData, ws.compared ? state : undefined,
+            this.exampleCache = { key, value: scopeExample(state.incomingData, state.existingData,
+                { target: strings.mergeWizard.colTree(ws.choices.targetName), source: sourceName(ws.choices.source) }, ws.compared ? state : undefined,
                 this.protectedImport ? protectedPersonIds(state.incomingData) : this.replyProtected ?? undefined) };
         }
         return this.exampleCache.value;

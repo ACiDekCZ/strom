@@ -192,7 +192,7 @@ const CHEVRON = '<svg class="merge-progress-chev" viewBox="0 0 24 24" width="12"
 function focusTargets(): void {
     const body = document.getElementById('merge-step-body');
     const at = body?.querySelector<HTMLElement>('.merge-s1-target:not(.is-blocked) input')
-        ?? body?.querySelector<HTMLElement>('.merge-s1-modes [data-mode="new"]');
+        ?? body?.querySelector<HTMLElement>('[data-mode="new"]');
     at?.scrollIntoView?.({ block: 'nearest' });
     at?.focus();
 }
@@ -397,6 +397,11 @@ export class MergeWizard {
             case 'write': await this.writeNow(); break;
             case 'busy': break;
         }
+    }
+
+    /** Opened with everything step 1 asks already chosen: compared right away; anything in the way (a locked tree) leaves step 1. */
+    compareAtOnce(): void {
+        if (this.step === 1 && this.primary()?.action === 'compare') void this.next();
     }
 
     /** Step 1's Compare (K3.5), then the first step of the way after it. */

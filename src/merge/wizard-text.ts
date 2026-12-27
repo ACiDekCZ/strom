@@ -5,6 +5,32 @@
 
 import { strings } from '../strings.js';
 import type { GedcomDroppedTag } from '../ged-parser.js';
+import type { PlanSource } from './plan.js';
+
+type Named = Pick<PlanSource, 'kind' | 'label'>;
+
+/** The import comes from a tree of the app (a whole one or a selection of it), not from a file. */
+export function isTreeSource(source: Pick<PlanSource, 'kind'>): boolean {
+    return source.kind === 'tree' || source.kind === 'view';
+}
+
+/** The import by its kind: "tree Lhotečtí", "file rod.ged" (spec 204 §7). */
+export function sourceName(source: Named): string {
+    const W = strings.mergeWizard;
+    return isTreeSource(source) ? W.colTree(source.label) : W.colFile(source.label);
+}
+
+/** "from the tree Lhotečtí", "from the file rod.ged". */
+export function sourceFrom(source: Named): string {
+    const W = strings.mergeWizard;
+    return isTreeSource(source) ? W.fromTree(source.label) : W.fromFile(source.label);
+}
+
+/** "in the tree Lhotečtí", "in the file rod.ged". */
+export function sourceWhere(source: Named): string {
+    const W = strings.mergeWizard;
+    return isTreeSource(source) ? W.whereTree(source.label) : W.whereFile(source.label);
+}
 
 /** How many kinds of not taken over lines step 1 names in its line; the rest is behind "Show all". */
 export const NOT_TAKEN_SHOWN = 3;

@@ -1,5 +1,5 @@
 import { test, expect, Page, Locator } from '@playwright/test';
-import { openApp, createFirstPerson, cardAction, focusViaSearch, runStructure, mergeCompare, mergePair, mergeRow, mergeSetMode, mergeSetScope, mergeToStep4, mergeJoinPending, mergePickValue, mergeWrite, mergeCurrentStep, expectMergeCount, mergeDecButton, mergeOpenList } from './helpers.js';
+import { openApp, createFirstPerson, cardAction, focusViaSearch, runStructure, mergeCompare, mergePair, mergeRow, mergePickTarget, mergeSetMode, mergeSetScope, mergeToStep4, mergeJoinPending, mergePickValue, mergeWrite, mergeCurrentStep, expectMergeCount, mergeDecButton, mergeOpenList } from './helpers.js';
 
 /**
  * The tree merge driven end to end through the real UI: tree manager row menu
@@ -62,9 +62,7 @@ async function startMergeFromManager(page: Page, sourceName: string, targetName:
     await expect(wizard).toBeVisible();
     await expect(manager).toBeHidden();
     await mergeSetMode(wizard, 'add');
-    const tile = wizard.locator('.merge-s1-target', { has: page.locator('.merge-s1-tname', { hasText: new RegExp(`^${targetName}$`) }) });
-    await tile.click();
-    await expect(tile.locator('input')).toBeChecked();
+    await mergePickTarget(wizard, await page.evaluate((n) => window.Strom.TreeManager.getTrees().find((t: { name: string }) => t.name === n)!.id, targetName));
     if (opts.compare !== false) await mergeCompare(wizard);
     return wizard;
 }

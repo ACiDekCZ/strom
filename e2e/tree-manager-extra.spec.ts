@@ -300,8 +300,8 @@ test('⋯ → Tree: Duplicate / Rename / Tree overview / Merge into / Hide act o
     await treeSubmenu(page, 'Merge into another tree');
     const mergeDialog = page.locator('#merge-modal');
     await expect(mergeDialog).toBeVisible();
-    await expect(mergeDialog.locator('.merge-s1-targets')).toContainText('Second (copy)');
-    await expect(mergeDialog.locator('.merge-s1-targets')).not.toContainText('Dvorak');
+    await expect(mergeDialog.locator('.merge-s1-route .is-from b')).toHaveText('Dvorak');
+    await expect(mergeDialog.locator('.merge-s1-route .is-to b')).toHaveText('My Family Tree');
     await page.keyboard.press('Escape');
     await expect(mergeDialog).toBeHidden();
 

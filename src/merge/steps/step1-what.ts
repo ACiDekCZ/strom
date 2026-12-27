@@ -2,18 +2,20 @@
  * Step 1 – What to do (spec 134 §3). Left: what the import holds (for a
  * GEDCOM file today's summary of the conversion, moved here with its ids and
  * its logic: tiles, encoding, images, external media), and the line of what
- * the tree does not take over. Right: the mode (New tree · Add to a tree ·
- * Only compare · Save as JSON), the target tree, the scope a)–d) said on one
- * person, and for two trees From → to with Swap.
+ * the tree does not take over. Right (spec 204 §4): which tree changes and
+ * which stays, with Swap for two trees; what happens to people already there
+ * in one sentence, said on one person; behind "More options" the scopes and
+ * the other ways (only compare, a new tree, Save as JSON).
  *
- * The step keeps no state: every choice goes to the guide (`update`) or to
- * the facade (`step1`), which draws the step again.
+ * Every choice goes to the guide (`update`) or to the facade (`step1`), which
+ * draws the step again; the step itself remembers only what was opened.
  */
 
 import { strings } from '../../strings.js';
 import { rulesForScope, type PlanScope, type WizardChoices } from '../plan.js';
 import { shareKindsText } from '../../share-diff.js';
-import { notTakenLine } from '../wizard-text.js';
+import { isTreeSource, notTakenLine } from '../wizard-text.js';
+import { routeHtml } from '../route-view.js';
 import type { Step1Env, StepContext, TargetRow } from './context.js';
 import { escapeHtml } from './context.js';
 import type { TreeId } from '../../types.js';
@@ -79,6 +81,29 @@ function notTakenHtml(env: Step1Env | undefined): string {
         + `<button type="button" class="link-button" data-s1="not-taken-save">${escapeHtml(W.saveList)}</button></div></div>`;
 }
 
+/**
+ * What was opened or closed by hand in step 1 (the list of trees, the
+ * options), per merge: the step is drawn again on every choice. Absent: as
+ * the choices ask for it.
+ */
+const opened = new Map<string, { trees?: boolean; options?: boolean }>();
+
+function openedOf(ctx: StepContext): { trees?: boolean; options?: boolean } {
+    const id = ctx.choices.planId ?? '';
+    let o = opened.get(id);
+    if (!o) {
+        opened.clear();
+        opened.set(id, o = {});
+    }
+    return o;
+}
+
+/** The list of trees is shown: none is chosen yet, or it is worth choosing among more of them. */
+function treesShown(ctx: StepContext, env: Step1Env, rows: TargetRow[]): boolean {
+    if (!rows.some(r => r.treeId === ctx.choices.targetTreeId && !r.block)) return true;
+    return openedOf(ctx).trees ?? (!env.targetGiven() && rows.filter(r => !r.block).length > 1);
+}
+
 function targetsHtml(ctx: StepContext, env: Step1Env): string {
     const W = strings.mergeWizard;
     const rows = env.targets();
@@ -99,8 +124,11 @@ function targetsHtml(ctx: StepContext, env: Step1Env): string {
     const liveRow = rows.find(r => r.block === 'live');
     const live = liveRow
         ? `<p class="merge-s1-warn" id="merge-s1-live"><strong>${escapeHtml(W.blockLiveTitle(liveRow.name))}</strong> <span>${escapeHtml(W.blockLive)}</span> <button type="button" class="link-button" data-s1="end-follow">${escapeHtml(W.blockLiveAction)}</button></p>` : '';
-    return `<h4 class="merge-s1-h" id="merge-s1-targets-h">${escapeHtml(W.whichTree)}</h4>
-        <div class="merge-s1-targets" role="radiogroup" aria-labelledby="merge-s1-targets-h">${items}</div>${live}${research}${locked}`;
+    const list = treesShown(ctx, env, rows)
+        ? `<h4 class="merge-s1-h" id="merge-s1-targets-h">${escapeHtml(W.whichTree)}</h4>
+        <div class="merge-s1-targets" role="radiogroup" aria-labelledby="merge-s1-targets-h">${items}</div>`
+        : rows.length > 1 ? `<button type="button" class="link-button merge-s1-other" data-s1="trees">${escapeHtml(W.otherTree)}</button>` : '';
+    return `${list}${live}${research}${locked}`;
 }
 
 const SWAP_ICON = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7h12l-3-3"/><path d="M17 17H5l3 3"/></svg>';
@@ -137,61 +165,80 @@ export function researchHtml(env: Step1Env, target: TargetRow | null): string {
     return html;
 }
 
-function scopeHtml(ctx: StepContext, env: Step1Env | undefined): string {
+/** The scope a merge starts with: a reply's own, else only the missing people. */
+function defaultScope(share: boolean): PlanScope {
+    return share ? 's' : 'a';
+}
+
+/**
+ * What happens to people already in the tree (§4): the choice said in one
+ * sentence with an example on one person; "More options" opens the scopes and
+ * the other ways of the import (`ways`). Open from the start when something
+ * else than the default is chosen.
+ */
+function scopeHtml(ctx: StepContext, env: Step1Env | undefined, ways: string): string {
     const W = strings.mergeWizard;
+    const c = ctx.choices;
     const ex = env?.example() ?? null;
-    const scope = ctx.choices.scope;
-    const tile = (s: PlanScope, title: string, desc: string): string => {
+    const scope = c.scope;
+    const share = c.source.kind === 'share' ? env?.shareInfo() ?? null : null;
+    const recommended = defaultScope(!!share);
+    const all: Array<[PlanScope, string, string]> = [
+        ...(share ? [['s', W.scopeS, W.scopeSDesc] as [PlanScope, string, string]] : []),
+        ['a', W.scopeA, W.scopeADesc], ['b', W.scopeB, W.scopeBDesc], ['c', W.scopeC, W.scopeCDesc], ['d', W.scopeD, W.scopeDDesc],
+    ];
+    const exampleOf = (s: PlanScope): string => ex && s !== 's' ? ex[s] : '';
+    const tile = ([s, name, desc]: [PlanScope, string, string]): string => {
+        const example = exampleOf(s);
+        const title = s === recommended ? W.recommended(name) : name;
         // One line of description: the option said on one person of the tree when there is one (§3).
-        const example = ex && s !== 's' ? ex[s] : '';
-        const line = example || desc;
         return `<label class="sel-opt merge-s1-scope" data-sel-form="tile" data-scope="${s}" title="${escapeHtml(example ? `${desc} ${example}` : desc)}">`
             + `<input type="radio" name="merge-scope" value="${s}"${scope === s ? ' checked' : ''}>`
             + `<span class="merge-s1-scope-text"><span class="merge-s1-scope-title">${escapeHtml(title)}</span>`
-            + `<span class="merge-s1-scope-desc${example ? ' is-example' : ''}">${escapeHtml(line)}</span></span></label>`;
+            + `<span class="merge-s1-scope-desc${example ? ' is-example' : ''}">${escapeHtml(example || desc)}</span></span></label>`;
     };
-    // A reply to a share with its baseline (spec 179 §5): its own tile above a)–d), with what it brings against the share.
-    const share = ctx.choices.source.kind === 'share' ? env?.shareInfo() ?? null : null;
-    // On a phone c) and d) wait behind "More options" unless one of them is chosen (14a); for a reply all four do.
-    const more = share ? scope !== 's' : scope === 'c' || scope === 'd';
-    // A reply to a share of unknown protection (spec 179 K5.3): how its protected-looking people merge (under the s) tile in place of the counts).
-    const unknown = ctx.choices.source.kind === 'share' && !!env?.replyUnknownPrivacy()
+    const open = openedOf(ctx).options ?? scope !== recommended;
+    let said = '';
+    if (!open) {
+        const [, name, desc] = all.find(([s]) => s === scope) ?? all[0];
+        const text = scope === 'a' && !share ? W.recA(c.targetName) : `${name}. ${desc}`;
+        const example = exampleOf(scope);
+        said = `<p class="merge-s1-desc" id="merge-s1-said">${escapeHtml(text)}</p>${example ? `<p class="merge-s1-example">${escapeHtml(example)}</p>` : ''}`;
+    }
+    // A reply to a share of unknown protection (spec 179 K5.3): how its protected-looking people merge, in place of the counts.
+    const unknown = c.source.kind === 'share' && !!env?.replyUnknownPrivacy()
         ? `<p class="merge-s1-note" id="merge-s1-share-privacy">${escapeHtml(env!.replyHasBaseline() ? strings.share.replyUnknownPrivacy : strings.share.replyNoBaseline)}</p>` : '';
-    const moreBtn = `<button type="button" class="link-button merge-s1-more" data-s1="more" aria-expanded="${more}">${escapeHtml(W.moreOptions)}</button>`;
-    const prefilled = ctx.choices.prefilledFrom ? `<p class="merge-s1-note merge-s1-prefilled">${escapeHtml(W.prefilledFrom(ctx.choices.prefilledFrom))}</p>` : '';
+    let counts = unknown;
+    let loses = '';
     if (share) {
+        // What the reply brings against the share (spec 179 §5).
         const s = share.summary;
-        const counts = unknown || `<p class="merge-s1-note" id="merge-s1-share">${escapeHtml(W.shareCounts(share.date, s.newPersons, s.changedPersons,
+        counts ||= `<p class="merge-s1-note" id="merge-s1-share">${escapeHtml(W.shareCounts(share.date, s.newPersons, s.changedPersons,
             shareKindsText(s.fieldKinds), s.toDecide, s.heldBack + s.heldHouses, W.shareHeldWhat(s.heldBack, s.heldHouses)))}</p>`;
         // a), b) and d) leave the reply's fixes of people already in the tree: said where one of them is chosen.
-        const loses = s.changedFields > 0 && (scope === 'a' || scope === 'b' || scope === 'd')
-            ? `<p class="merge-s1-warn" id="merge-s1-share-warn">${escapeHtml(scope === 'b' ? W.scopeBFills(s.changedFields) : W.scopeLoses(s.changedFields, scope))}</p>` : '';
-        return `<h4 class="merge-s1-h" id="merge-s1-scope-h">${escapeHtml(W.existingWhat)}</h4>
-        <div class="merge-s1-scopes has-share${more ? ' is-more' : ''}" role="radiogroup" aria-labelledby="merge-s1-scope-h">
-            ${tile('s', W.scopeS, W.scopeSDesc)}${counts}${moreBtn}
-            ${tile('a', W.scopeA, W.scopeADesc)}${tile('b', W.scopeB, W.scopeBDesc)}${tile('c', W.scopeC, W.scopeCDesc)}${tile('d', W.scopeD, W.scopeDDesc)}
-        </div>${loses}${prefilled}`;
+        if (s.changedFields > 0 && (scope === 'a' || scope === 'b' || scope === 'd')) {
+            const text = scope === 'b' ? W.scopeBFills(s.changedFields, W.scopeB) : W.scopeLoses(s.changedFields, scope === 'a' ? W.scopeA : W.scopeD);
+            loses = `<p class="merge-s1-warn" id="merge-s1-share-warn">${escapeHtml(text)}</p>`;
+        }
     }
-    return `<h4 class="merge-s1-h" id="merge-s1-scope-h">${escapeHtml(W.existingWhat)}</h4>${unknown}
-        <div class="merge-s1-scopes${more ? ' is-more' : ''}" role="radiogroup" aria-labelledby="merge-s1-scope-h">
-            ${tile('a', W.scopeA, W.scopeADesc)}${tile('b', W.scopeB, W.scopeBDesc)}
-            ${moreBtn}
-            ${tile('c', W.scopeC, W.scopeCDesc)}${tile('d', W.scopeD, W.scopeDDesc)}
-        </div>${prefilled}`;
+    const heading = c.targetTreeId ? W.existingIn(c.targetName) : W.existingWhat;
+    const more = `<button type="button" class="link-button merge-s1-more" data-s1="more" aria-expanded="${open}">${escapeHtml(open ? W.lessOptions : W.moreOptions)}</button>`;
+    const tiles = open ? `<div class="merge-s1-scopes" role="radiogroup" aria-labelledby="merge-s1-scope-h">${all.map(tile).join('')}</div>` : '';
+    const prefilled = c.prefilledFrom ? `<p class="merge-s1-note merge-s1-prefilled">${escapeHtml(W.prefilledFrom(c.prefilledFrom))}</p>` : '';
+    return `<h4 class="merge-s1-h" id="merge-s1-scope-h">${escapeHtml(heading)}</h4>${said}${tiles}${counts}${loses}${prefilled}${open ? ways : ''}${more}`;
 }
 
-function fromToHtml(ctx: StepContext, env: Step1Env): string {
-    const source = env.sourceTree();
-    if (!source) return '';
-    const W = strings.mergeWizard;
-    const target = env.targets().find(r => r.treeId === ctx.choices.targetTreeId);
-    const blocked = env.swapBlocked();
-    const end = (name: string, n: number | null, cls: string): string =>
-        `<span class="merge-s1-end ${cls}"><b title="${escapeHtml(name)}">${escapeHtml(name)}</b>${n === null ? '' : `<span class="merge-s1-meta">${escapeHtml(W.treeLine(n, false, false, null))}</span>`}</span>`;
-    return `<div class="merge-s1-fromto"><span class="merge-s1-h">${escapeHtml(W.fromTo)}</span>
-        <div class="merge-s1-route">${end(source.name, source.persons, 'is-from')}<span class="merge-s1-arrow" aria-hidden="true">→</span>`
-        + `${target ? end(target.name, target.persons, 'is-to') : end(W.modeNew, null, 'is-to')}`
-        + `<button type="button" class="secondary merge-s1-swap" data-s1="swap"${blocked ? ` aria-disabled="true" title="${escapeHtml(blocked)}"` : ''}><span aria-hidden="true">⇄</span> ${escapeHtml(W.swap)}</button></div></div>`;
+/** Which tree changes and which stays, with Swap for two trees (§4). */
+function routeOf(ctx: StepContext, env: Step1Env): string {
+    const c = ctx.choices;
+    const target = env.targets().find(r => r.treeId === c.targetTreeId && !r.block);
+    if (!target) return '';
+    return routeHtml({
+        from: { name: c.source.label, persons: c.source.persons, file: !isTreeSource(c.source) },
+        to: { name: target.name, persons: target.persons },
+        does: c.mode === 'compare' ? 'compares' : c.scope === 'd' ? 'fills' : 'adds',
+        ...(env.sourceTree() ? { swap: { blocked: env.swapBlocked() } } : {}),
+    });
 }
 
 /** The right column: what to do with the import. */
@@ -202,26 +249,25 @@ function whatHtml(ctx: StepContext, env: Step1Env | undefined, json: boolean): s
         return `<section class="merge-s1-what"><p class="merge-s1-empty">${escapeHtml(W.emptySource)}</p></section>`;
     }
     const mode = modeOf(c);
-    const modes: Array<[StepMode, string]> = [['new', W.modeNew], ['add', W.modeAdd], ['compare', W.modeCompare]];
-    if (json) modes.push(['json', W.modeJson]);
-    const seg = modes.map(([m, label]) =>
-        `<button type="button" class="sel-opt" data-sel-form="seg" role="radio" aria-checked="${m === mode}" data-mode="${m}">${escapeHtml(label)}</button>`).join('');
+    const all: Array<[StepMode, string]> = [['add', W.modeAdd], ['compare', W.optCompare], ['new', W.optNewTree]];
+    if (json) all.push(['json', W.modeJson]);
+    const ways = `<div class="merge-s1-ways">${all.filter(([m]) => m !== mode).map(([m, label]) =>
+        `<button type="button" class="link-button" data-mode="${m}">${escapeHtml(label)}</button>`).join('')}</div>`;
     const mark = env?.protectedImport() ?? null;
     const stem = c.source.label.replace(/\.(ged|gedcom|json)$/i, '');
     const desc = mode === 'new' ? W.modeNewDesc(mark ? strings.privacy.protectedCopyName(stem) : stem, c.source.persons)
-        : mode === 'json' ? W.modeJsonDesc
-            : mode === 'compare' ? W.modeCompareDesc : W.modeAddDesc;
-    const into = mode === 'add' || mode === 'compare';
-    const repeat = into ? env?.repeat() ?? '' : '';
+        : mode === 'json' ? W.modeJsonDesc : mode === 'compare' ? W.modeCompareDesc : '';
+    const said = desc ? `<p class="merge-s1-desc">${escapeHtml(desc)}</p>${ways}` : '';
+    if (mode === 'new' || mode === 'json') {
+        return `<section class="merge-s1-what">${said}${env && mode === 'new' ? researchHtml(env, null) : ''}</section>`;
+    }
+    const repeat = env?.repeat() ?? '';
     return `<section class="merge-s1-what">
-            ${env && into ? fromToHtml(ctx, env) : ''}
-            <div class="sel-seg merge-s1-modes" role="radiogroup" aria-label="${escapeHtml(W.whatToDo)}">${seg}</div>
-            <p class="merge-s1-desc">${escapeHtml(desc)}</p>
-            ${into && mark ? protectedImportLineHtml(mark, { merge: true, id: 'merge-s1-protected-merge' }) : ''}
-            ${env && into ? targetsHtml(ctx, env) : ''}
-            ${env && mode === 'new' ? researchHtml(env, null) : ''}
+            ${env ? routeOf(ctx, env) : ''}${said}
+            ${mark ? protectedImportLineHtml(mark, { merge: true, id: 'merge-s1-protected-merge' }) : ''}
+            ${env ? targetsHtml(ctx, env) : ''}
             ${repeat ? `<p class="merge-s1-note">${escapeHtml(repeat)}</p>` : ''}
-            ${into ? scopeHtml(ctx, env) : ''}
+            ${scopeHtml(ctx, env, mode === 'add' ? ways : '')}
         </section>`;
 }
 
@@ -266,7 +312,7 @@ function focusedKey(host: HTMLElement): string | null {
     if (!el || !host.contains(el)) return null;
     const quote = (v: string): string => `"${v.replace(/["\\]/g, '\\$&')}"`;
     if (el instanceof HTMLInputElement && el.name) return `input[name=${quote(el.name)}][value=${quote(el.value)}]`;
-    if (el.dataset.mode) return `.merge-s1-modes [data-mode=${quote(el.dataset.mode)}]`;
+    if (el.dataset.mode) return '.merge-s1-ways [data-mode]';
     if (el.dataset.s1) return `[data-s1=${quote(el.dataset.s1)}]`;
     if (el.classList.contains('merge-s1-sumline')) return '.merge-s1-sumline';
     return null;
@@ -276,7 +322,7 @@ export function renderStep1(host: HTMLElement, ctx: StepContext): void {
     const env = ctx.step1;
     const summary = env?.gedcomSummary() ?? null;
     const focused = focusedKey(host);
-    host.innerHTML = `<div class="merge-step1">${sourceHtml(ctx, env, !!summary)}${whatHtml(ctx, env, ctx.choices.source.kind === 'ged' && !!summary)}</div>`;
+    host.innerHTML = `<div class="merge-step1" data-way="${modeOf(ctx.choices)}">${sourceHtml(ctx, env, !!summary)}${whatHtml(ctx, env, ctx.choices.source.kind === 'ged' && !!summary)}</div>`;
 
     const lines = notTakenHtml(env);
     const slot = host.querySelector('.merge-s1-summary');
@@ -300,7 +346,7 @@ export function renderStep1(host: HTMLElement, ctx: StepContext): void {
         const open = b.closest('.merge-s1-src')?.classList.toggle('is-open') ?? false;
         b.setAttribute('aria-expanded', String(open));
     });
-    host.querySelectorAll<HTMLButtonElement>('.merge-s1-modes [data-mode]').forEach(b => b.addEventListener('click', () => {
+    host.querySelectorAll<HTMLButtonElement>('.merge-s1-ways [data-mode]').forEach(b => b.addEventListener('click', () => {
         const mode = b.dataset.mode as StepMode;
         if (mode === modeOf(ctx.choices)) return;
         if (env) env.setMode(mode);
@@ -328,12 +374,15 @@ export function renderStep1(host: HTMLElement, ctx: StepContext): void {
             case 'swap': env?.swap(); break;
             case 'unlock': env?.unlock(); break;
             case 'end-follow': env?.endFollow(); break;
-            case 'more': {
-                const box = b.closest('.merge-s1-scopes');
-                const open = box?.classList.toggle('is-more') ?? false;
-                b.setAttribute('aria-expanded', String(open));
+            case 'more':
+                openedOf(ctx).options = b.getAttribute('aria-expanded') !== 'true';
+                renderStep1(host, ctx);
                 break;
-            }
+            case 'trees':
+                openedOf(ctx).trees = true;
+                renderStep1(host, ctx);
+                (host.querySelector<HTMLElement>('input[name="merge-target"]:checked') ?? host.querySelector<HTMLElement>('input[name="merge-target"]:enabled'))?.focus({ preventScroll: true });
+                break;
         }
     });
     if (focused) host.querySelector<HTMLElement>(focused)?.focus({ preventScroll: true });

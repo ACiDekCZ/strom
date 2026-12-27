@@ -15,6 +15,7 @@
  * kept per merge state.
  */
 
+import { sourceFrom, sourceName, sourceWhere } from '../wizard-text.js';
 import { getCurrentLanguage, strings } from '../../strings.js';
 import type { MergeState, PersonMatch, MatchDecision, MatchReason } from '../types.js';
 import type { Partnership, Person, PersonId, StromData } from '../../types.js';
@@ -356,8 +357,8 @@ function pairGridHtml(state: MergeState, inc: Person, tree: Person | null, o: Gr
         cellOf(relativeLinesHtml(inc.childIds, F, tree ? incJoined(tree.childIds) : none)));
     add(rRecords, tree && cellOf(recordLinesHtml(T, tree, o.recordsOpen)), cellOf(recordLinesHtml(F, inc, o.recordsOpen)));
 
-    const treeHead = escapeHtml(W.colTree(o.target));
-    const sourceHead = escapeHtml(W.colTree(o.source));
+    const treeHead = escapeHtml(o.target);
+    const sourceHead = escapeHtml(o.source);
     const head = o.stack ? '' : '<div class="hd" role="presentation"></div>'
         + (tree ? `<div class="hd c1" role="columnheader" title="${treeHead}">${treeHead}</div>` : '')
         + `<div class="hd c2" role="columnheader" title="${sourceHead}">${sourceHead}</div>`;
@@ -536,7 +537,7 @@ function allHtml(ctx: StepContext, view: PairView, d: Drawn): string {
     return '<div class="merge-s2-tools">'
         + `<input type="search" class="merge-s2-q" value="${escapeHtml(view.query)}" placeholder="${escapeHtml(W.searchName)}" aria-label="${escapeHtml(W.searchName)}">`
         + `${recalcHtml(ctx.state, view)}<span class="merge-cand-sp"></span>${back}</div>`
-        + `<div class="merge-match-list" id="merge-match-list"><ul class="merge-s2-rows" role="listbox" aria-label="${escapeHtml(W.taskOverview(d.rows.length, ctx.choices.source.label))}"></ul>`
+        + `<div class="merge-match-list" id="merge-match-list"><ul class="merge-s2-rows" role="listbox" aria-label="${escapeHtml(W.taskOverview(d.rows.length, sourceFrom(ctx.choices.source)))}"></ul>`
         + `<div class="merge-empty" hidden>${escapeHtml(strings.merge.noItems)}</div></div>`
         + `<div class="merge-s2-foot"><button type="button" class="secondary merge-unjoin"${view.checked.size === 0 ? ' disabled' : ''}>${escapeHtml(W.unjoinSel)}</button>`
         + `<button type="button" class="link-button merge-reanalyze" data-busy="idle">${busyButtonHtml(escapeHtml(strings.merge.reanalyze), strings.busy.analyzing, undefined, { own: true })}</button></div>`;
@@ -656,7 +657,7 @@ function whysHtml(ctx: StepContext, row: PairRow, pair: PairShown): string {
         const unionLines = unions.map(u => `<span class="merge-why-union" data-union="${escapeHtml(u.id)}">${escapeHtml(u.text)}</span>`).join('');
         why.push(`<p class="merge-why-no"><b>${escapeHtml(W.whyDiff)}</b> ${against.length ? `${escapeHtml(against.join(', '))}.` : ''}${unionLines}</p>`);
     }
-    if (sexDiffers(tree, inc)) why.push(`<p class="merge-sex-differs">${escapeHtml(W.genderDiffers(ctx.choices.targetName, sexWord(tree), ctx.choices.source.label, sexWord(inc)))}</p>`);
+    if (sexDiffers(tree, inc)) why.push(`<p class="merge-sex-differs">${escapeHtml(W.genderDiffers(W.whereTree(ctx.choices.targetName), sexWord(tree), sourceWhere(ctx.choices.source), sexWord(inc)))}</p>`);
     return why.length ? `<div class="merge-whys">${why.join('')}</div>` : '';
 }
 
@@ -705,7 +706,7 @@ function decidedHtml(ctx: StepContext, d: Drawn, pair: PairShown): string {
     const asked = joined && pair.tree && sexDiffers(pair.tree, pair.inc);
     const sex = asked ? chosenSexOf(ctx, pair.tree!) : null;
     if (asked) {
-        text += ` · ${W.decidedSex(sex === 'import' ? W.genderOpt(sexWord(pair.inc), ctx.choices.source.label) : W.genderOpt(sexWord(pair.tree!), ctx.choices.targetName))}`;
+        text += ` · ${W.decidedSex(sex === 'import' ? W.genderOpt(sexWord(pair.inc), sourceName(ctx.choices.source)) : W.genderOpt(sexWord(pair.tree!), W.colTree(ctx.choices.targetName)))}`;
     }
     const line = escapeHtml(own ? W.decidedLine(text) : text).replace(/^[^:<]+:/, m => own ? `<b>${m}</b>` : m);
     // A new person left to itself has nothing to take back, a person left out by a setting of step 3 is changed there.
@@ -743,7 +744,7 @@ function oneHtml(ctx: StepContext, view: PairView, d: Drawn): string {
     const parts = [`<div class="merge-pair-head"><b class="merge-pair-title" tabindex="-1">${title}</b>${moves}</div>`];
     if (question === 'same' && cands.length > 1) parts.push(candidatesHtml(ctx, cands, chosen));
     parts.push(pairGridHtml(state, inc, tree, {
-        target: ctx.choices.targetName, source: ctx.choices.source.label, recordsOpen: view.recordsOpen === row.id, stack: isMobile(),
+        target: W.colTree(ctx.choices.targetName), source: sourceName(ctx.choices.source), recordsOpen: view.recordsOpen === row.id, stack: isMobile(),
     }));
     parts.push(whysHtml(ctx, row, pair));
     if (question === 'sex') parts.push(`<p class="merge-sex-wait">${escapeHtml(W.genderWait)}</p>`);
@@ -1002,7 +1003,7 @@ function ask(ctx: StepContext, view: PairView, d: Drawn): void {
     if (question === 'sex') {
         ctx.ask?.(W.genderAsk, [
             { key: 'mine', label: sexWord(pair.tree!), sub: W.colTree(ctx.choices.targetName), kbd: '1', act: () => decide(ctx, 'same', 'mine') },
-            { key: 'import', label: sexWord(pair.inc), sub: W.colTree(ctx.choices.source.label), kbd: '2', act: () => decide(ctx, 'same', 'import') },
+            { key: 'import', label: sexWord(pair.inc), sub: sourceName(ctx.choices.source), kbd: '2', act: () => decide(ctx, 'same', 'import') },
         ], { label: W.genderUndo, act: () => { closeStep2Overlay(); } });
         return;
     }

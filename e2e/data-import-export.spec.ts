@@ -335,7 +335,7 @@ test('plain GEDCOM import clears stale manager intent: the guide offers the open
     await expect(page.locator('.toast')).toContainText('1');
 
     // The guide made it a new tree, not into the open tree (that intent was cleared).
-    await expect(dialog.locator('.merge-s1-modes [data-mode="add"]')).toHaveAttribute('aria-checked', 'true');
+    await expect(dialog.locator('.merge-step1')).toHaveAttribute('data-way', 'add');
     await mergeCreateNewTree(page, dialog);
 });
 

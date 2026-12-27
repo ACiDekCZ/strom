@@ -896,8 +896,9 @@ export async function mergeSetScope(page: Page, scope: 'a' | 'b' | 'c' | 'd' | '
         await mergeGoToStep(wizard, 1);
     }
     const more = wizard.locator('.merge-s1-more');
-    // On a phone the options behind "More options": c) and d), for a reply to a share all of a)-d).
-    if (await more.isVisible() && !await wizard.locator(`.merge-s1-scope[data-scope="${scope}"]`).isVisible()) await more.click();
+    // The options wait behind "More options" while the recommended one is chosen (spec 204 §4).
+    await expect(more).toBeVisible();
+    if (await more.getAttribute('aria-expanded') === 'false') await more.click();
     await wizard.locator(`.merge-s1-scope[data-scope="${scope}"]`).click();
     await expect(wizard.locator(`.merge-s1-scope[data-scope="${scope}"] input`)).toBeChecked();
     if (was && was !== '1') {
@@ -910,11 +911,28 @@ export async function mergeSetScope(page: Page, scope: 'a' | 'b' | 'c' | 'd' | '
     }
 }
 
-/** Choose the guide's mode in step 1: New tree, Add to a tree, Only compare or Save as JSON (§3). */
+/** Choose the guide's way in step 1: a new tree, into a tree, only compare or Save as JSON (spec 204 §4: links, some behind "More options"). */
 export async function mergeSetMode(wizard: Locator, mode: 'new' | 'add' | 'compare' | 'json'): Promise<void> {
-    const option = wizard.locator(`.merge-s1-modes [data-mode="${mode}"]`);
-    await option.click();
-    await expect(option).toHaveAttribute('aria-checked', 'true');
+    const step = wizard.locator('.merge-step1');
+    await expect(step).toBeVisible();
+    if (await step.getAttribute('data-way') !== mode) {
+        const option = step.locator(`.merge-s1-ways [data-mode="${mode}"]`);
+        if (!await option.isVisible()) await step.locator('.merge-s1-more[aria-expanded="false"]').click();
+        await option.click();
+    }
+    await expect(step).toHaveAttribute('data-way', mode);
+}
+
+/** Choose the target tree in step 1, opening the list of trees when it is closed. */
+export async function mergePickTarget(wizard: Locator, treeId: string): Promise<void> {
+    const other = wizard.locator('.merge-s1-other');
+    const tile = wizard.locator(`.merge-s1-target[data-tree="${treeId}"]`);
+    await expect(other.or(wizard.locator('.merge-s1-targets')).or(wizard.locator('.merge-s1-route')).first()).toBeVisible();
+    if (await other.isVisible()) await other.click();
+    // The only tree there is: it is the target already, the route names it.
+    if (!await tile.count()) return;
+    await tile.click();
+    await expect(tile.locator('input')).toBeChecked();
 }
 
 /**
@@ -928,9 +946,7 @@ export async function mergeTreeInto(page: Page, sourceId: string, targetId: stri
     await expect(wizard).toBeVisible();
     await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '1');
     await mergeSetMode(wizard, 'add');
-    const tile = wizard.locator(`.merge-s1-target[data-tree="${targetId}"]`);
-    await tile.click();
-    await expect(tile.locator('input')).toBeChecked();
+    await mergePickTarget(wizard, targetId);
     return wizard;
 }
 

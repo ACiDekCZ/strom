@@ -228,8 +228,8 @@ test('the tree followed live: "◎ Followed live" with End following in its row;
     // Only that tree: the other row says nothing of following.
     await expect(manager(page).locator('.tree-manager-item-followed')).toHaveCount(1);
 
-    // Change structure… in its row; in the dialog only what writes into this tree ("From another tree into this
-    // tree…", "Add from a file to this tree…") is greyed, with End following.
+    // Change structure… in its row; in the dialog only what writes into this tree ("Add people from another tree
+    // here…", "Add from a file to this tree…") is greyed, with End following.
     await item.locator('[data-row-action="structure"]').click();
     const dialog = page.locator('#structure-modal');
     await expect(dialog).toBeVisible();

@@ -21,7 +21,7 @@ describe('structureOptions', () => {
         expect(options.map(o => `${o.group}/${o.key}/${o.dir}`)).toEqual([
             'newTree/select/new', 'newTree/copy/new',
             'split/families/split', 'split/parts/split',
-            'join/into/into', 'join/from/from', 'join/file/file',
+            'join/into/null', 'join/from/null', 'join/file/null',
         ]);
         expect(options.every(o => o.enabled && !o.reason)).toBe(true);
     });
@@ -64,7 +64,7 @@ describe('structureOptions', () => {
 
     it('from another tree (K3.2): the only tree has none to take and says so before it says to open it', () => {
         expect(byKey({ otherTrees: false, isActive: false }).from).toMatchObject({ enabled: false, reason: 'noOther' });
-        expect(byKey({}).from).toMatchObject({ enabled: true, group: 'join', dir: 'from' });
+        expect(byKey({}).from).toMatchObject({ enabled: true, group: 'join', dir: null });
     });
 
     it('a read-only tree has no dialog', () => {

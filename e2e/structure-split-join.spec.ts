@@ -140,8 +140,8 @@ test.describe('Join (§6)', () => {
         const wizard = page.locator('#merge-modal');
         await expect(wizard).toBeVisible();
         await expect(dialog).toBeHidden();
-        await expect(wizard.locator('.merge-s1-target', { hasText: 'Rodina Kalinovských' })).toHaveCount(1);
-        await expect(wizard.locator('.merge-s1-target', { hasText: 'Jesenští' })).toHaveCount(0);
+        await expect(wizard.locator('.merge-s1-route .is-from b')).toHaveText('Jesenští');
+        await expect(wizard.locator('.merge-s1-route .is-to b')).toHaveText('Rodina Kalinovských');
     });
 
     test('A selection › Rod: who to take, then the guide with the source "{tree} — {the line}"', async ({ page }) => {
@@ -170,8 +170,7 @@ test.describe('Join (§6)', () => {
         await expect(dialog).toBeHidden();
         await expect(wizard.locator('.merge-s1-tiles .stat-item .number').first()).toHaveText('9');
         await expect(wizard.locator('.merge-s1-name')).toHaveText(/^Jesenští — .*Jesensk.* line$/);
-        await expect(wizard.locator('.merge-s1-target', { hasText: 'Jesenští' })).toHaveCount(0);
-        await expect(wizard.locator('.merge-s1-target', { hasText: 'Rodina Kalinovských' })).toHaveCount(1);
+        await expect(wizard.locator('.merge-s1-route .is-to b')).toHaveText('Rodina Kalinovských');
     });
 
     test('Add from a file › Strom file: the guide (no new tree); written, the people are in this tree and Undo takes them back', async ({ page }) => {
@@ -230,13 +229,13 @@ test.describe('Join (§6)', () => {
 
         const dialog = await openStructureDialog(page, await openTreeActions(page));
         const from = option(dialog, 'from');
-        await expect(from.locator('.option-title')).toHaveText('From another tree into this tree…');
-        await expect(from.locator('.option-desc')).toHaveText('Through the merge guide. This tree changes; this can be undone.');
-        // Its own row right under "A selection or the whole tree into another tree…".
+        await expect(from.locator('.option-title')).toHaveText('Add people from another tree here…');
+        await expect(from.locator('.option-desc')).toHaveText('The tree Jesenští changes; the other tree stays unchanged. Can be undone.');
+        // Its own row right under "Add people from this tree to another…".
         expect(await dialog.locator('.menu-option').evaluateAll(els => els.map(el => (el as HTMLElement).dataset.action).slice(-3))).toEqual(['into', 'from', 'file']);
         await from.click();
         await expect(dialog).toHaveAttribute('data-step', 'from');
-        await expect(dialog.locator('#structure-title')).toHaveText('Add from another tree');
+        await expect(dialog.locator('#structure-title')).toHaveText('Add people from another tree here');
         await expect(dialog.locator('#structure-sub')).toHaveText('Jesenští · from which tree');
         const rows = dialog.locator('.structure-choice [role="radio"]');
         // Every other tree (not the open one), alphabetically as in Manage trees; the first one chosen.
@@ -245,7 +244,7 @@ test.describe('Join (§6)', () => {
         await expect(rows.nth(0).locator('.option-desc')).toHaveText('0 people · no research · Hidden');
         await expect(rows.nth(1).locator('.option-desc')).toHaveText('10 people · copy of the tree “Jesenští” · no research');
         await expect(rows.nth(2).locator('.option-desc')).toHaveText('1 person · no research');
-        await expect(dialog.locator('#structure-footer button')).toHaveText(['Back', 'Cancel', 'Continue to the guide']);
+        await expect(dialog.locator('#structure-footer button')).toHaveText(['Back', 'Cancel', 'Compare 0 people']);
         // ↓ chooses as a radio group does.
         await rows.nth(0).focus();
         await page.keyboard.press('ArrowDown');
@@ -254,16 +253,19 @@ test.describe('Join (§6)', () => {
         await dialog.locator(`[data-tree="${ids.source}"]`).click();
         await expect(rows.nth(2)).toHaveAttribute('aria-checked', 'true');
         await expect(rows.nth(1)).toHaveAttribute('aria-checked', 'false');
+        // Which tree changes and which stays, before anything is compared (spec 204 §4).
+        await expect(dialog.locator('.is-from')).toHaveText('Rodina Kalinovských1 person · stays unchanged');
+        await expect(dialog.locator('.is-to')).toContainText('people are added here');
+        await expect(dialog.locator('.is-to b')).toHaveText('Jesenští');
         await dialog.locator('[data-action="continue"]').click();
 
-        // The guide: the chosen tree is the import, the open tree the target (the source is no target).
+        // The guide compares at once: the chosen tree is the import, the open tree the target.
         const wizard = page.locator('#merge-modal');
         await expect(wizard).toBeVisible();
         await expect(dialog).toBeHidden();
-        await expect(wizard.locator('.merge-s1-name')).toHaveText('Rodina Kalinovských');
-        await expect(wizard.locator('.merge-s1-target', { hasText: 'Rodina Kalinovských' })).toHaveCount(0);
-        await expect(wizard.locator(`.merge-s1-target[data-tree="${ids.open}"] input`)).toBeChecked();
-        await mergeCompare(wizard);
+        // Nobody of it is in this tree: straight to whom to add.
+        await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '3');
+        await expect(wizard.locator('#merge-route')).toHaveText('Rodina Kalinovských → Jesenští');
         await mergeWrite(wizard, 'tree');
         await mergeDone(wizard);
         await expect.poll(() => realPeople(page)).toBe(before + 1);

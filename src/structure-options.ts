@@ -52,8 +52,8 @@ export interface StructureContext {
 export interface StructureOption {
     key: StructureOptionKey;
     group: StructureGroupKey;
-    /** The direction drawn before its text (§2.3). */
-    dir: StructureDirKind;
+    /** The direction drawn before its text (§2.3); null = none, the title and the next screen say it (spec 204 §4). */
+    dir: StructureDirKind | null;
     enabled: boolean;
     reason?: StructureReason;
     reasonAction?: StructureReasonAction;
@@ -64,9 +64,9 @@ const OPTIONS: ReadonlyArray<Pick<StructureOption, 'key' | 'group' | 'dir'>> = [
     { key: 'copy', group: 'newTree', dir: 'new' },
     { key: 'families', group: 'split', dir: 'split' },
     { key: 'parts', group: 'split', dir: 'split' },
-    { key: 'into', group: 'join', dir: 'into' },
-    { key: 'from', group: 'join', dir: 'from' },
-    { key: 'file', group: 'join', dir: 'file' },
+    { key: 'into', group: 'join', dir: null },
+    { key: 'from', group: 'join', dir: null },
+    { key: 'file', group: 'join', dir: null },
 ];
 
 /** The groups in the dialog's order. */

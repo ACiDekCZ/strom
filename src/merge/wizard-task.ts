@@ -9,6 +9,7 @@ import type { MergeWizardState } from './types.js';
 import type { MergePlan } from './plan.js';
 import { nextStep, type WizardStep } from './wizard-steps.js';
 import { strings } from '../strings.js';
+import { isTreeSource, sourceFrom } from './wizard-text.js';
 
 /** wait: something here is to be decided; none: nothing is; done: the step's work is over. For the reader and the focus, not for a color. */
 export type TaskKind = 'wait' | 'none' | 'done';
@@ -62,12 +63,12 @@ function firstStep(ws: MergeWizardState, ctx: TaskContext): TaskLine {
     if (c.mode === 'new') return line(W.taskNewTree(ctx.newTree ?? c.targetName, c.source.persons), W.stateNewTree);
     // No tree can take the import: another one, or a new tree.
     if (!c.targetTreeId) return line(W.whatToDo, W.nothingYet);
-    const tree = c.source.kind === 'tree' || c.source.kind === 'view';
+    const tree = isTreeSource(c.source);
     const again = ws.compared ? W.changeRecompare : null;
-    if (c.mode === 'compare') return line(W.taskCompare(c.source.label, c.targetName), again ?? W.stateCompare);
+    if (c.mode === 'compare') return line(W.taskCompare(sourceFrom(c.source), c.targetName), again ?? W.stateCompare);
     if (ctx.share) return line(W.taskShare(ctx.share.date, c.targetName), ctx.share.counts);
     const state = again ?? (tree ? W.stateRoute(c.source.label) : W.stateRouteFile);
-    if (c.scope === 'd') return line(W.taskFill(c.source.label, c.targetName), state);
+    if (c.scope === 'd') return line(W.taskFill(sourceFrom(c.source), c.targetName), state);
     return line(tree ? W.taskRoute(c.source.label, c.targetName) : W.taskRouteFile(c.source.label, c.targetName), state);
 }
 
@@ -77,13 +78,13 @@ function pairsStep(ws: MergeWizardState, plan: MergePlan | null, ctx: TaskContex
     if (ctx.copy) return { task: W.steps[1], state: pairs.auto ? W.statePairsAutoOnly(pairs.auto) : W.stateEmpty, kind: 'done' };
     const waiting = pendingOf(plan).pairs;
     if (ctx.overview) {
-        return { task: W.taskOverview(ws.choices.source.persons, ws.choices.source.label), state: W.stateOverview, kind: waiting > 0 ? 'wait' : 'done' };
+        return { task: W.taskOverview(ws.choices.source.persons, sourceFrom(ws.choices.source)), state: W.stateOverview, kind: waiting > 0 ? 'wait' : 'done' };
     }
     if (waiting > 0) {
         const auto = pairs.auto ? ` ${W.statePairsAuto(pairs.auto)}` : '';
         return { task: W.taskPairsQ, state: W.statePairsLeft(waiting, pairs.of) + auto, kind: 'wait' };
     }
-    if (pairs.of === 0) return { task: W.taskPairsQ, state: W.stateNoPairs(ws.choices.source.label, ws.choices.targetName, ws.choices.source.persons), kind: 'done' };
+    if (pairs.of === 0) return { task: W.taskPairsQ, state: W.stateNoPairs(sourceFrom(ws.choices.source), ws.choices.targetName, ws.choices.source.persons), kind: 'done' };
     if (pairs.decided === 0 && pairs.auto > 0) return { task: W.taskPairsQ, state: W.statePairsAutoOnly(pairs.auto), kind: 'done' };
     const next = nextStep(2, ctx.path);
     return { task: W.taskPairsQ, state: next && next < 5 ? W.statePairsDoneStep(W.steps[next - 1]) : W.statePairsDone, kind: 'done' };
@@ -124,7 +125,7 @@ export function taskLine(ws: MergeWizardState, plan: MergePlan | null, ctx: Task
             if (wait) return { task, state: wait, kind: 'wait' };
             // Nobody of the import is in the tree: step 2 was not on the way, so it is said here.
             const all = !!ctx.whom && ctx.whom.n === c.source.persons;
-            if (!newTree && all && ctx.pairs?.of === 0) return { task, state: W.stateNoPairs(c.source.label, c.targetName, c.source.persons), kind: 'none' };
+            if (!newTree && all && ctx.pairs?.of === 0) return { task, state: W.stateNoPairs(sourceFrom(c.source), c.targetName, c.source.persons), kind: 'none' };
             return { task, state: compare ? W.stateCompare : W.stateSummary, kind: 'none' };
         }
     }

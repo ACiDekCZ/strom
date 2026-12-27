@@ -529,6 +529,8 @@ function tree(): { data: StromData; person: (id: string, first: string, last: st
 }
 
 describe('scopeExample', () => {
+    const NAMES = { target: 'tree Modřínovi', source: 'file rod.ged' };
+
     it('says the scopes on a person both trees know with a documented birth', () => {
         const t = tree();
         const tHer = t.person('t2', 'Dobroslava', 'Modřínová', { gender: 'female', birthDate: '1852' });
@@ -537,7 +539,7 @@ describe('scopeExample', () => {
         const sHim = s.person('s1', 'Velemír', 'Modřín', { birthDate: '1850-03-12', birthPlace: 'Lipová', deathDate: '1911' });
         s.couple(sHim, s.person('s2', 'Dobroslava', 'Modřínová', { gender: 'female', birthDate: '1852' }),
             [s.person('s3', 'Kojata', 'Modřín', { birthDate: '1878' })]);
-        const ex = scopeExample(s.data, t.data);
+        const ex = scopeExample(s.data, t.data, NAMES);
         expect(ex).not.toBeNull();
         expect(ex!.person).toBe('Velemír Modřín');
         expect(ex!.a).toContain('Kojata Modřín');
@@ -557,17 +559,17 @@ describe('scopeExample', () => {
         const sHim = s.person('t1', 'Velemír', 'Modřín', { birthDate: '1850-03-12', birthPlace: 'Lipová' });
         s.couple(sHim, s.person('t2', 'Dobroslava', 'Modřínová', { gender: 'female', birthDate: '1852' }),
             [s.person('t3', 'R.', 'M.'), s.person('t4', 'B.', 'M.', { gender: 'female' })]);
-        const ex = scopeExample(s.data, t.data);
-        expect(ex!.a).toBe('Velemír Modřín stays as is; B. M. is added.');
+        const ex = scopeExample(s.data, t.data, NAMES);
+        expect(ex!.a).toBe('E.g. Velemír Modřín stays as is; B. M. is added.');
         expect(ex!.d).toBe('Velemír Modřín is enriched as set in What applies; B. M. is not added.');
         // Czech and Polish end the sentence with the name: one dot after the initials.
         setLanguage('cs');
         try {
-            expect(scopeExample(s.data, t.data)!.a).toBe('Velemír Modřín zůstane, jak je; přibude B. M.');
+            expect(scopeExample(s.data, t.data, NAMES)!.a).toBe('Např. Velemír Modřín zůstane, jak je; přibude B. M.');
         } finally { setLanguage('en'); }
         // Only Radim, who is in the tree already: no one comes, the general sentence.
         delete s.data.persons['t4' as PersonId];
-        expect(scopeExample(s.data, t.data)!.a).not.toContain('R. M.');
+        expect(scopeExample(s.data, t.data, NAMES)!.a).not.toContain('R. M.');
     });
 
     it("a protected person of a reply under initials: no difference of its details is said, nor a gap it would fill (1210 179 N1)", () => {
@@ -577,9 +579,10 @@ describe('scopeExample', () => {
         const s = tree();
         s.person('t1', 'V.', 'M.', { birthDate: '1850-03-12', birthPlace: 'Lipová', deathDate: '1911' });
         const state = { matches: [{ existingId: 't1', incomingId: 't1', score: 100 }] } as unknown as MergeState;
-        const open = scopeExample(s.data, t.data, state)!;
-        expect(open.c).toContain('V.');
-        const ex = scopeExample(s.data, t.data, state, ['t1'])!;
+        const open = scopeExample(s.data, t.data, NAMES, state)!;
+        // Whose value is which: each under the name of where it is (spec 204 §4).
+        expect(open.c).toMatch(/\(tree Modřínovi\).*V\..*\(file rod\.ged\)/);
+        const ex = scopeExample(s.data, t.data, NAMES, state, ['t1'])!;
         expect(ex.c).toBe(strings.mergeWizard.scopeCDesc);
         expect(ex.b).toBe(strings.mergeWizard.scopeBDesc);
         expect(ex.c).not.toContain('V.');
@@ -590,11 +593,11 @@ describe('scopeExample', () => {
         t.person('t1', 'Velemír', 'Modřín');
         const s = tree();
         s.person('s1', 'Velemír', 'Modřín');
-        expect(scopeExample(s.data, t.data)).toBeNull();
+        expect(scopeExample(s.data, t.data, NAMES)).toBeNull();
         const other = tree();
         other.person('s1', 'Hostivít', 'Jilm', { birthDate: '1850' });
-        expect(scopeExample(other.data, t.data)).toBeNull();
-        expect(scopeExample({ persons: {}, partnerships: {} }, t.data)).toBeNull();
+        expect(scopeExample(other.data, t.data, NAMES)).toBeNull();
+        expect(scopeExample({ persons: {}, partnerships: {} }, t.data, NAMES)).toBeNull();
     });
 });
 

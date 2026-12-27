@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { HEAD, editJan, fakeBridge, openResearch, poll, researchGed, links, openResearchMenu, block, type FakeBridge } from './research-bridge.js';
-import { mergeCompare, mergeDone, mergeToStep5, mergeWrite } from './helpers.js';
+import { mergeCompare, mergeDone, mergeToStep5, mergeWrite, mergeSetMode } from './helpers.js';
 
 /**
  * One research, one tree (spec 139 K5.1, K5.2): a copy of a research tree
@@ -120,8 +120,9 @@ test('a merge into a copy of a research tree says the copy has no research, offe
     await page.locator('#gedcom-input').setInputFiles('e2e/fixtures/rodokmen-jilmovi.ged');
     const wizard = page.locator('#merge-modal');
     await expect(wizard).toBeVisible();
-    await wizard.locator('.merge-s1-modes [data-mode="add"]').click();
+    await mergeSetMode(wizard, 'add');
     const target = wizard.locator('.merge-s1-target').filter({ has: page.locator('.merge-s1-tname', { hasText: /^Fíškovi – zkouška$/ }) });
+    if (await wizard.locator('.merge-s1-other').isVisible()) await wizard.locator('.merge-s1-other').click();
     await expect(target).toContainText('copy of the tree “Fíškovi” · no research');
     await expect(target.locator('input')).toBeChecked();
     await expect(wizard.locator('.merge-s1-res-kept')).toHaveCount(0);

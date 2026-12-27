@@ -159,10 +159,8 @@ test('actions menu "Merge view into…" (Tree: → From the current view) opens 
     // The import guide opens on step 1 with the view as the import; the active tree is not offered, the other is the target.
     const wizard = page.locator('#merge-modal');
     await expect(wizard).toBeVisible();
-    const targets = wizard.locator('.merge-s1-targets');
-    await expect(targets).toContainText('Other Tree');
-    await expect(targets.locator('.merge-s1-target')).toHaveCount(1);
-    await expect(targets.locator('input:checked')).toHaveCount(1);
+    await expect(wizard.locator('.merge-s1-route .is-to b')).toHaveText('Other Tree');
+    await expect(wizard.locator('.merge-s1-targets, .merge-s1-other')).toHaveCount(0);
 });
 
 test('merge wizard warns up-front when an input tree has validation errors', async ({ page }) => {

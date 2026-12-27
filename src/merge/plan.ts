@@ -1347,6 +1347,7 @@ function related(data: StromData, a: PersonId, rel: NewRel, b: PersonId): boolea
 export interface ScopeExample {
     /** The tree's person (as named in the tree). */
     person: string;
+    /** Empty when the pair has no relative to add. */
     a: string;
     b: string;
     c: string;
@@ -1365,9 +1366,11 @@ const personName = (p: Person): string => [p.firstName, p.lastName].filter(n => 
  * from the comparison when `state` is given, else by a quick look at the
  * first 200 persons of the source (the same name, quickMatch with the birth).
  * A relative the source adds stands for "what comes"; a detail the tree
- * lacks for b), a difference for c). Null without a sure pair.
+ * lacks for b), a difference for c), its two values under the names of where
+ * they are (`names`). Null without a sure pair.
  */
-export function scopeExample(source: StromData, target: StromData, state?: MergeState, protectedIds?: Iterable<string>): ScopeExample | null {
+export function scopeExample(source: StromData, target: StromData, names: { target: string; source: string },
+    state?: MergeState, protectedIds?: Iterable<string>): ScopeExample | null {
     // A protected file's living person (spec 151 §13) takes nothing from the file: no difference of its to say.
     const isProtected = new Set<string>(protectedIds ?? []);
     const pairs: Array<[Person, Person]> = [];
@@ -1423,9 +1426,9 @@ export function scopeExample(source: StromData, target: StromData, state?: Merge
     const end = (text: string): string => text.replace(/\.\.$/, '.');
     return {
         person: who,
-        a: end(rel ? t.exA(who, rel) : t.scopeADesc),
+        a: rel ? end(t.exA(who, rel)) : '',
         b: end(fills && keeps ? t.exB(who, shown(fills, i), shown(keeps, e)) : t.scopeBDesc),
-        c: end(differs ? t.exC(who, fieldText(e, differs), fieldText(i, differs), '') : t.scopeCDesc),
+        c: end(differs ? t.exC(who, fieldText(e, differs), fieldText(i, differs), names.target, names.source) : t.scopeCDesc),
         d: end(rel ? t.exD(who, rel) : t.scopeDDesc),
     };
 }

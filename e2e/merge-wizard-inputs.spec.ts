@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { openApp, importJsonAsNewTree, mergeCompare, mergeCurrentStep, mergeWriteAndSwitch, openTreeActions, runStructure, reloadApp } from './helpers.js';
+import { openApp, importJsonAsNewTree, mergeCompare, mergeCurrentStep, mergeWriteAndSwitch, openTreeActions, runStructure, reloadApp, mergeSetMode } from './helpers.js';
 
 /**
  * The ways into the import guide and its first moment (spec 134 §2): a
@@ -115,8 +115,8 @@ test('Merge into another tree from Manage trees: the open tree is the target, Sw
     await expect(wizard).toBeVisible();
     await expect(manager).toBeHidden();
     await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '1');
-    await expect(target(wizard, 'Modřínovi').locator('input')).toBeChecked();
-    await expect(wizard.locator('.merge-s1-targets')).not.toContainText('Jilmovi');
+    await expect(wizard.locator('.merge-s1-route .is-to b')).toHaveText('Modřínovi');
+    await expect(wizard.locator('.merge-s1-targets, .merge-s1-other')).toHaveCount(0);
     await expect(wizard.locator('#merge-route')).toHaveText('Jilmovi → Modřínovi');
 
     await wizard.locator('.merge-s1-swap').click();
@@ -131,8 +131,8 @@ test('Merge this view into: the open tree is not offered, the other one is the t
     await runStructure(page, 'mergeView', await openTreeActions(page));
     const wizard = page.locator('#merge-modal');
     await expect(wizard).toBeVisible();
-    await expect(wizard.locator('.merge-s1-target')).toHaveCount(1);
-    await expect(target(wizard, 'Jilmovi').locator('input')).toBeChecked();
+    await expect(wizard.locator('.merge-s1-targets, .merge-s1-other')).toHaveCount(0);
+    await expect(wizard.locator('.merge-s1-route .is-to b')).toHaveText('Jilmovi');
     expect(await stored(page)).toBe(before);
 });
 
@@ -159,8 +159,8 @@ test('a locked tree: step 1 says why, Add to a tree offers Manage trees', async 
     const wizard = page.locator('#merge-modal');
     await expect(wizard).toBeVisible();
     // The only tree cannot take it: New tree is preset, the tree said why.
-    await expect(wizard.locator('.merge-s1-modes [data-mode="new"]')).toHaveAttribute('aria-checked', 'true');
-    await wizard.locator('.merge-s1-modes [data-mode="add"]').click();
+    await expect(wizard.locator('.merge-step1')).toHaveAttribute('data-way', 'new');
+    await mergeSetMode(wizard, 'add');
     const tile = target(wizard, 'Modřínovi');
     await expect(tile).toHaveAttribute('data-block', 'locked');
     await expect(tile.locator('.merge-s1-tline')).toContainText('The tree Modřínovi is locked: it cannot be written to.');
@@ -193,7 +193,7 @@ test('a tree followed live: step 1 says so, End following frees it', async ({ pa
     await page.locator('#gedcom-input').setInputFiles(GED);
     const wizard = page.locator('#merge-modal');
     await expect(wizard).toBeVisible();
-    await wizard.locator('.merge-s1-modes [data-mode="add"]').click();
+    await mergeSetMode(wizard, 'add');
     // The dialog for every tree blocked: End following.
     const dialog = page.locator('#confirmation-modal');
     await expect(dialog).toHaveClass(/active/);
@@ -213,7 +213,7 @@ test('a tree followed live: step 1 says so, End following frees it', async ({ pa
     await expect(line.locator('[data-s1="end-follow"]')).toHaveText('Turn off following and merge here');
     await line.locator('[data-s1="end-follow"]').click();
     await expect(line).toHaveCount(0);
-    await expect(target(wizard, 'Modřínovi').locator('input')).toBeChecked();
+    await expect(wizard.locator('.merge-s1-route .is-to b')).toHaveText('Modřínovi');
     await expect(wizard.locator('#merge-route')).toHaveText('rodokmen-jilmovi.ged → Modřínovi');
 });
 
@@ -230,10 +230,10 @@ test('a copy of a research tree with ◎ on: the import merges into it, it is no
     await page.locator('#gedcom-input').setInputFiles(GED);
     const wizard = page.locator('#merge-modal');
     await expect(wizard).toBeVisible();
-    await wizard.locator('.merge-s1-modes [data-mode="add"]').click();
+    await mergeSetMode(wizard, 'add');
     await expect(page.locator('#confirmation-modal')).not.toHaveClass(/active/);
     await expect(wizard.locator('#merge-s1-live')).toHaveCount(0);
-    await expect(target(wizard, 'Modřínovi').locator('input')).toBeChecked();
+    await expect(wizard.locator('.merge-s1-route .is-to b')).toHaveText('Modřínovi');
     await expect(wizard.locator('#merge-route')).toHaveText('rodokmen-jilmovi.ged → Modřínovi');
 });
 
@@ -247,10 +247,10 @@ test('a research-linked tree with ◎ stored on but no live session: the import 
     await page.locator('#gedcom-input').setInputFiles(GED);
     const wizard = page.locator('#merge-modal');
     await expect(wizard).toBeVisible();
-    await wizard.locator('.merge-s1-modes [data-mode="add"]').click();
+    await mergeSetMode(wizard, 'add');
     await expect(page.locator('#confirmation-modal')).not.toHaveClass(/active/);
     await expect(wizard.locator('#merge-s1-live')).toHaveCount(0);
-    await expect(target(wizard, 'Modřínovi').locator('input')).toBeChecked();
+    await expect(wizard.locator('.merge-s1-route .is-to b')).toHaveText('Modřínovi');
 });
 
 test('a dropped file that is no GEDCOM says so and changes nothing', async ({ page }) => {
@@ -282,9 +282,9 @@ test('a dropped Strom tree (.json): the guide as for a GEDCOM file, step 1 with 
     await expect(wizard).toBeVisible();
     await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '1');
     await expect(wizard.locator('#merge-route')).toHaveText('strom-merge.json → Modřínovi');
-    // New tree · Add to a tree · Only compare, as for a GEDCOM file (no Save as JSON for a JSON).
-    await expect(wizard.locator('.merge-s1-modes [data-mode]')).toHaveCount(3);
-    for (const m of ['new', 'add', 'compare']) await expect(wizard.locator(`.merge-s1-modes [data-mode="${m}"]`)).toBeVisible();
+    // Add to a tree, and behind More options Only compare and New tree, as for a GEDCOM file (no Save as JSON for a JSON).
+    await wizard.locator('.merge-s1-more').click();
+    expect(await wizard.locator('.merge-s1-ways [data-mode]').evaluateAll(els => els.map(el => (el as HTMLElement).dataset.mode))).toEqual(['compare', 'new']);
     await mergeCompare(wizard);
     await expect(wizard.locator('#merge-task .merge-task-state')).toHaveText(/\S/);
     expect(await stored(page)).toBe(before);
@@ -387,8 +387,8 @@ test('a GEDCOM file or a Strom tree dropped on a tree\'s row in Manage trees: st
     await expect(wizard).toBeVisible();
     await expect(manager).toBeHidden();
     await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '1');
-    await expect(wizard.locator('.merge-s1-modes [data-mode="add"]')).toHaveAttribute('aria-checked', 'true');
-    await expect(target(wizard, 'Jilmovi').locator('input')).toBeChecked();
+    await expect(wizard.locator('.merge-step1')).toHaveAttribute('data-way', 'add');
+    await expect(wizard.locator('.merge-s1-route .is-to b')).toHaveText('Jilmovi');
     await expect(wizard.locator('#merge-route')).toHaveText('rodokmen-jilmovi.ged → Jilmovi');
     // The open tree stays open: Jilmovi is read for the comparison only.
     expect(await stored(page)).toBe(before);
@@ -401,7 +401,7 @@ test('a GEDCOM file or a Strom tree dropped on a tree\'s row in Manage trees: st
     const row = manager.locator('.tree-manager-item').filter({ has: page.locator('.tree-manager-item-name', { hasText: /^Jilmovi$/ }) });
     await dropFileOnRow(row, 'strom-merge.json', await jsonText(), undefined, 'application/json');
     await expect(wizard).toBeVisible();
-    await expect(target(wizard, 'Jilmovi').locator('input')).toBeChecked();
+    await expect(wizard.locator('.merge-s1-route .is-to b')).toHaveText('Jilmovi');
     await expect(wizard.locator('#merge-route')).toHaveText('strom-merge.json → Jilmovi');
     // The window's own drop left it: no toast about a dialog to finish.
     await expect(page.locator('.toast', { hasText: 'needs finishing first' })).toHaveCount(0);
@@ -426,7 +426,7 @@ test('a tree\'s row dragged onto another row: step 1 with the dragged tree as th
     await expect(wizard).toBeVisible();
     await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '1');
     await expect(wizard.locator('#merge-route')).toHaveText('Modřínovi → Jilmovi');
-    await expect(target(wizard, 'Jilmovi').locator('input')).toBeChecked();
+    await expect(wizard.locator('.merge-s1-route .is-to b')).toHaveText('Jilmovi');
     expect(await stored(page)).toBe(before);
 });
 

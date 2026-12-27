@@ -459,19 +459,19 @@ test('179: a reply\'s fixes of people already in the tree are merged under scope
 
     const wizard = page.locator('#merge-modal');
     await expect(wizard).toBeVisible();
-    await expect(wizard.locator('.merge-s1-scope[data-scope="s"] input')).toBeChecked();
+    // The reply's own option is the recommended one: said in a sentence, a)-d) behind More options (spec 204 §4).
+    await expect(wizard.locator('.merge-s1-scope')).toHaveCount(0);
+    await expect(wizard.locator('#merge-s1-said')).toBeVisible();
     await expect(wizard.locator('#merge-s1-share')).toHaveText(/^Against the share of .+ the file brings: fixes to people already in the tree 2 \(date, note\)\.$/);
-    await expect(wizard.locator('.merge-s1-more')).toBeHidden();
-    await expect(wizard.locator('.merge-s1-scope[data-scope="c"]')).toBeVisible();
 
-    // On a phone: the reply's option alone, a)–d) behind More options.
+    // On a phone the same.
     const size = page.viewportSize()!;
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(wizard.locator('.merge-s1-scope[data-scope="s"]')).toBeVisible();
-    for (const s of ['a', 'b', 'c', 'd']) await expect(wizard.locator(`.merge-s1-scope[data-scope="${s}"]`), s).toBeHidden();
-    await expect(wizard.locator('.merge-s1-more')).toBeVisible();
+    await wizard.locator('.merge-s1-more').click();
+    await expect(wizard.locator('.merge-s1-scope[data-scope="s"] input')).toBeChecked();
+    await expect(wizard.locator('.merge-s1-scope')).toHaveCount(5);
     await mergeSetScope(page, 'a');
-    await expect(wizard.locator('#merge-s1-share-warn')).toHaveText('The file changes 2 details of people already in the tree; option a) does not take them over.');
+    await expect(wizard.locator('#merge-s1-share-warn')).toHaveText('The file changes 2 details of people already in the tree; the option “Only missing people” does not take them over.');
     await mergeSetScope(page, 's');
     await expect(wizard.locator('#merge-s1-share-warn')).toHaveCount(0);
     await page.setViewportSize(size);

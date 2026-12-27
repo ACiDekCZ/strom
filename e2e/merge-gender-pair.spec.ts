@@ -54,7 +54,7 @@ for (const scope of ['a', 'b', 'c', 'd'] as const) {
         await mergeCompare(wizard);
         await expectMergeCount(wizard, 'joined', 1);
         await expectMergeCount(wizard, 'pending', 1);
-        await expect(wizard.locator('#merge-pair .merge-sex-differs')).toContainText('The sex differs between the trees: male in the tree Modřínovi, female');
+        await expect(wizard.locator('#merge-pair .merge-sex-differs')).toContainText('The sex differs: male in the tree Modřínovi, female in the file');
 
         // Yes decides nothing yet: the second question, Esc takes it back.
         await page.keyboard.press('s');

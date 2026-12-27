@@ -34,6 +34,8 @@ import { attachScrollHint } from './modal-skeleton.js';
 import { componentsKey, componentsOf } from './components-cache.js';
 import type { TreeActionSource } from './tree-actions.js';
 import { treeOriginText } from './tree-origin.js';
+import { routeHtml } from '../merge/route-view.js';
+import { targetBlock, targetBlockText } from '../merge/wizard-ui.js';
 
 export const STRUCTURE_MODAL_ID = 'structure-modal';
 const MODAL_ID = STRUCTURE_MODAL_ID;
@@ -115,15 +117,16 @@ const REASON_TEXT: Record<StructureReason, () => string> = {
     followed: () => strings.structure.whyFollowed,
 };
 
-function optionText(key: StructureOptionKey): { title: string; desc: string } {
+/** `name`: the tree the dialog is for, said where the option names which of two trees changes. */
+function optionText(key: StructureOptionKey, name: string): { title: string; desc: string } {
     const t = strings.structure;
     switch (key) {
         case 'select': return { title: t.optSelect, desc: t.optSelectDesc };
         case 'copy': return { title: t.optCopy, desc: t.optCopyDesc };
         case 'families': return { title: t.optFamilies, desc: t.optFamiliesDesc };
         case 'parts': return { title: strings.split.menu, desc: t.optPartsDesc };
-        case 'into': return { title: t.optInto, desc: t.optIntoDesc };
-        case 'from': return { title: t.optFrom, desc: t.optFromDesc };
+        case 'into': return { title: t.optInto, desc: t.optIntoDesc(name) };
+        case 'from': return { title: t.optFrom, desc: t.optFromDesc(name) };
         case 'file': return { title: t.optFile, desc: t.optFileDesc };
     }
 }
@@ -158,12 +161,12 @@ export function structureCancelButton(close: () => void): HTMLButtonElement {
  * the same way (the file step).
  */
 export function structureOptionButton(opts: {
-    action: string; dir: Parameters<typeof structureDirSvg>[0]; title: string; desc: string; next?: boolean; disabled?: boolean;
+    action: string; dir: Parameters<typeof structureDirSvg>[0] | null; title: string; desc: string; next?: boolean; disabled?: boolean;
 }): HTMLButtonElement {
     const btn = el('button', 'menu-option');
     btn.type = 'button';
     btn.dataset.action = opts.action;
-    btn.insertAdjacentHTML('afterbegin', structureDirSvg(opts.dir));
+    btn.insertAdjacentHTML('afterbegin', opts.dir ? structureDirSvg(opts.dir) : '<span class="structure-dir" aria-hidden="true"></span>');
     const text = el('span', 'option-text');
     text.append(el('span', 'option-title', opts.title), el('span', 'option-desc', opts.desc));
     btn.appendChild(text);
@@ -210,11 +213,12 @@ interface StructureRadioItem {
  * choose, greyed rows are skipped. `key` names the data attribute carrying
  * the value (`data-join`, `data-tree`). The first live row starts chosen.
  */
-function structureRadioGroup(label: string, key: string, items: StructureRadioItem[]): { group: HTMLElement; chosen: () => string; focus: () => void } {
+function structureRadioGroup(label: string, key: string, items: StructureRadioItem[],
+    opts: { chosen?: string; onChange?: () => void } = {}): { group: HTMLElement; chosen: () => string; focus: () => void } {
     const group = el('div', 'structure-choice');
     group.setAttribute('role', 'radiogroup');
     group.setAttribute('aria-label', label);
-    let chosen = items.find(i => !i.why)?.value ?? '';
+    let chosen = (items.find(i => !i.why && i.value === opts.chosen) ?? items.find(i => !i.why))?.value ?? '';
     const choices: HTMLButtonElement[] = [];
     const sync = (): void => {
         for (const btn of choices) {
@@ -238,6 +242,7 @@ function structureRadioGroup(label: string, key: string, items: StructureRadioIt
             if (btn.getAttribute('aria-disabled') === 'true') return;
             chosen = item.value;
             sync();
+            opts.onChange?.();
         });
         choices.push(btn);
         group.appendChild(btn);
@@ -252,6 +257,7 @@ function structureRadioGroup(label: string, key: string, items: StructureRadioIt
         e.preventDefault();
         chosen = to.dataset[key] ?? chosen;
         sync();
+        opts.onChange?.();
         to.focus();
     });
     sync();
@@ -454,7 +460,7 @@ export const structureMethods = uiModule({
 
     /** One option: its row, and under it why it is greyed out (with the way out). */
     structureOptionRow(option: StructureOption): HTMLElement {
-        const text = optionText(option.key);
+        const text = optionText(option.key, TreeManager.getTreeMetadata(state!.treeId)?.name ?? '');
         const btn = structureOptionButton({ action: option.key, dir: option.dir, title: text.title, desc: text.desc, disabled: !option.enabled });
         if (option.enabled) {
             btn.addEventListener('click', () => void this.structureRunOption(option.key));
@@ -604,14 +610,20 @@ export const structureMethods = uiModule({
 
     // ---- Join › from another tree into this tree (K3.2, K3.3) ----
 
-    structureFromStep(): StructureStep {
+    /**
+     * The step in one of its two directions (spec 204 §4): people of another
+     * tree here ('from'), or, after Swap direction, of this tree into the
+     * other one ('into'). `other`: the tree chosen.
+     */
+    structureFromStep(way: 'from' | 'into' = 'from', other?: TreeId): StructureStep {
         const treeId = state!.treeId;
         const name = TreeManager.getTreeMetadata(treeId)?.name ?? '';
+        const t = strings.structure;
         return {
             key: 'from',
-            title: strings.structure.fromTitle,
-            sub: `${name} · ${strings.structure.fromStep}`,
-            render: (view) => this.renderStructureFrom(view),
+            title: way === 'from' ? t.fromTitle : t.intoTitle,
+            sub: `${name} · ${way === 'from' ? t.fromStep : t.intoStep}`,
+            render: (view) => this.renderStructureFrom(view, way, other),
         };
     },
 
@@ -619,40 +631,71 @@ export const structureMethods = uiModule({
      * Which tree to take in: every other tree of the app (hidden ones, copies
      * and trees of another research too), alphabetically as in Manage trees,
      * each with its people and its origin line from there (a copy, its
-     * research). The whole tree is chosen; the guide's step 1 narrows it.
+     * research). Under them the route: which tree changes and which stays,
+     * turned round by one press; a tree that cannot be written to is no target.
      */
-    renderStructureFrom(view: StructureView): void {
+    renderStructureFrom(view: StructureView, way: 'from' | 'into', other?: TreeId): void {
         const { treeId, body, footer } = view;
         const t = strings.structure;
         const tm = strings.treeManager;
+        const here = TreeManager.getTreeMetadata(treeId);
         const trees = TreeManager.getTrees().filter(tr => tr.id !== treeId).sort((a, b) => a.name.localeCompare(b.name));
-        body.appendChild(el('p', 'structure-intro', t.fromIntro));
-        const radios = structureRadioGroup(t.fromIntro, 'tree', trees.map(tr => ({
+        const intro = (way === 'from' ? t.fromIntro : t.intoIntro)(here?.name ?? '');
+        body.appendChild(el('p', 'structure-intro', intro));
+        const why = (id: TreeId): string => {
+            const block = targetBlock(id);
+            return block ? targetBlockText(block, id) : '';
+        };
+        const route = el('div', 'structure-route');
+        const go = footerButton('', 'primary', () => void this.structureJoinFrom(radios.chosen() as TreeId, way));
+        go.dataset.action = 'continue';
+        const draw = (): void => {
+            const there = TreeManager.getTreeMetadata(radios.chosen() as TreeId);
+            go.disabled = !there;
+            const [src, dst] = way === 'from' ? [there, here] : [here, there];
+            go.textContent = t.btnCompare(src?.personCount ?? 0);
+            route.replaceChildren();
+            if (!src || !dst) return;
+            route.innerHTML = routeHtml({
+                from: { name: src.name, persons: src.personCount, file: false },
+                to: { name: dst.name, persons: dst.personCount },
+                does: 'adds',
+                swap: { blocked: why(src.id) },
+            });
+            const said = el('p', 'structure-direction', t.fromDirection(src.name, dst.name));
+            said.setAttribute('role', 'status');
+            route.appendChild(said);
+            route.querySelector<HTMLElement>('[data-s1="swap"]')?.addEventListener('click', (e) => {
+                if (!state || (e.currentTarget as HTMLElement).getAttribute('aria-disabled') === 'true') return;
+                state.steps[state.steps.length - 1] = this.structureFromStep(way === 'from' ? 'into' : 'from', there!.id);
+                this.structureRender();
+                document.querySelector<HTMLElement>(`#${MODAL_ID} [data-s1="swap"]`)?.focus({ preventScroll: true });
+            });
+        };
+        const radios = structureRadioGroup(intro, 'tree', trees.map(tr => ({
             value: tr.id,
             title: tr.name,
             desc: [tm.persons(tr.personCount), treeOriginText(tr), tr.isHidden ? tm.hiddenBadge : ''].filter(Boolean).join(' · '),
-        })));
-        body.appendChild(radios.group);
-        body.appendChild(el('p', 'structure-note', t.fromNote));
-        footer.append(footerButton(t.back, 'secondary', () => this.structureBack()), structureCancelButton(() => this.closeStructureDialog()));
-        const go = footerButton(t.continueGuide, 'primary', () => void this.structureJoinFrom(radios.chosen() as TreeId));
-        go.dataset.action = 'continue';
-        if (trees.length === 0) go.disabled = true;
-        footer.appendChild(go);
+            ...(way === 'into' && why(tr.id) ? { why: why(tr.id) } : {}),
+        })), { chosen: other, onChange: draw });
+        body.append(radios.group, route, el('p', 'structure-note', t.fromNote));
+        footer.append(footerButton(t.back, 'secondary', () => this.structureBack()), structureCancelButton(() => this.closeStructureDialog()), go);
+        draw();
         radios.focus();
     },
 
     /**
-     * The chosen tree into the open one through the merge guide: the tree is
-     * its import (read, never written), the open tree its target (spec 134
-     * §2, 2c, as Manage trees' "Merge into another tree…" of that tree). The
-     * dialog stays when the guide does not open (the tree unreadable).
+     * The merge guide in the direction shown: the one tree is its import
+     * (read, never written), the other its target (spec 134 §2, 2c); both are
+     * chosen, so the comparison starts at once. The dialog stays when the
+     * guide does not open (the tree unreadable).
      */
-    async structureJoinFrom(sourceId: TreeId): Promise<void> {
-        if (!state || !TreeManager.getTreeMetadata(sourceId)) return;
-        const { parent } = state;
+    async structureJoinFrom(otherId: TreeId, way: 'from' | 'into' = 'from'): Promise<void> {
+        if (!state || !TreeManager.getTreeMetadata(otherId)) return;
+        const { parent, treeId } = state;
         const mine = state;
-        await this.showMergeTreesDialog(sourceId, parent);
+        const [source, target] = way === 'from' ? [otherId, treeId] : [treeId, otherId];
+        await this.showMergeTreesDialog(source, parent, target, true);
         if (state !== mine) return;
         if (document.getElementById('merge-modal')?.classList.contains('active')) this.closeStructureDialog(false);
     },

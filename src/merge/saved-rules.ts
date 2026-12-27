@@ -63,14 +63,18 @@ export function ruleText(rules: Pick<SavedMergeRule['rules'], 'all' | 'kind'>): 
     return rules.kind && Object.keys(rules.kind).length ? `${all}, ${strings.mergeWizard.rememberKinds}` : all;
 }
 
-/** Step 5's checkbox: "Remember for files from {program}: scope a), My tree wins". */
-export function rememberLabel(c: WizardChoices): string {
-    return strings.mergeWizard.rememberRules(sourceProgram(c), c.scope, ruleText(c.rules ?? { all: 'mine' }));
+/** A scope by its name ("Only missing people"). */
+function scopeName(s: WizardChoices['scope']): string {
+    const W = strings.mergeWizard;
+    return { a: W.scopeA, b: W.scopeB, c: W.scopeC, d: W.scopeD, s: W.scopeS }[s];
 }
 
-/** A row of Settings' list: "scope a) Only missing people · My tree wins". */
+/** Step 5's checkbox: "Remember for files from {program}: Only missing people, My tree wins". */
+export function rememberLabel(c: WizardChoices): string {
+    return strings.mergeWizard.rememberRules(sourceProgram(c), scopeName(c.scope), ruleText(c.rules ?? { all: 'mine' }));
+}
+
+/** A row of Settings' list: "Only missing people · My tree wins". */
 export function savedRuleDetail(rule: SavedMergeRule): string {
-    const W = strings.mergeWizard;
-    const scope = { a: W.scopeA, b: W.scopeB, c: W.scopeC, d: W.scopeD }[rule.scope];
-    return W.rulesRowDetail(scope, ruleText(rule.rules));
+    return strings.mergeWizard.rulesRowDetail(scopeName(rule.scope), ruleText(rule.rules));
 }

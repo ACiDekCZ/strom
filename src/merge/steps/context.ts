@@ -197,6 +197,8 @@ export interface Step1Env {
     /** Source and target swapped (two trees): the reason it cannot be, '' when it can. */
     swapBlocked(): string;
     swap(): void;
+    /** The target is the open tree or the one asked for: the other trees wait behind "Another tree…". */
+    targetGiven(): boolean;
     /** "End following" of a target followed live from the research (2f): the open tree takes the import again. */
     endFollow(): void;
     /** The followed tree's own tile pressed: a dialog offers to turn following off and merge there. */

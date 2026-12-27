@@ -241,7 +241,7 @@ test('GEDCOM import guide: "Add to a tree" matches the shared person and adds th
     // The import guide's comparison pairs the file's Jan with mine and offers Eva + Karel as new.
     const wizard = page.locator('#merge-modal');
     await expect(wizard).toBeVisible();
-    await expect(wizard.locator('.merge-s1-modes [data-mode="add"]')).toHaveAttribute('aria-checked', 'true');
+    await expect(wizard.locator('.merge-step1')).toHaveAttribute('data-way', 'add');
     await mergeCompare(wizard);
     await expectMergeCount(wizard, 'added', 2);
     await mergeOpenList(wizard);
