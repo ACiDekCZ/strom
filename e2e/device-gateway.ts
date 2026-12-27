@@ -210,7 +210,7 @@ export interface FakeGateway {
      * items out. Unset: neither (the glance's own `waiting`).
      */
     waiting?: Record<string, unknown>[];
-    /** What `/status` says of its handovers (`handover`, spec 201), beside `waiting` in `GET status/waiting`. */
+    /** What `/status` says of its handovers (`handover`, spec 201), whole and beside `waiting` in `GET status/waiting`. */
     handover?: Record<string, unknown>;
     /** The research's version the review and move writes make (moves on with each). */
     head?: string;
@@ -496,7 +496,8 @@ export async function startDeviceGateway(opts: { appPath?: string } = {}): Promi
                 const actions = ['device.rename', 'device.unpair', ...(gw.agent?.start ? ['agent.start'] : []), ...(gw.agent?.bridge ? ['agent.bridge'] : []),
                     ...(gw.moves ? ['hypothesis.decide'] : [])];
                 reply = { s: 200, body: { ...STATUS, features, tree: { id: r.tree, name: tree?.name ?? 'Pýchavkovi z Mlýnků' },
-                    device: { id: device.id, name: device.name, kind: device.kind, actions, others: gw.others } } };
+                    device: { id: device.id, name: device.name, kind: device.kind, actions, others: gw.others },
+                    ...(gw.handover ? { handover: gw.handover } : {}) } };
             }
             else if (r.p === 'glance' && r.m === 'GET' && gw.glance) {
                 const body = typeof gw.glance === 'function' ? (gw.glance as (tree: string) => unknown)(r.tree) : gw.glance;

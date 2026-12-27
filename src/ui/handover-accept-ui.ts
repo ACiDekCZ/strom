@@ -6,6 +6,7 @@
  * Nothing is ticked and nobody joined in advance; what goes to the research is told by task-handover-accept.ts.
  */
 
+import { focusBack } from './handover-focus.js';
 import {
     changeSays, onlyStatus, acceptBody, acceptButton, acceptedFrom, acceptedLead, acceptLanded, acceptLead, acceptParts, acceptSum, changeTakeable, chooseChanges, chooseSame, conflictWords, keepChoices, newCount, newWords,
     noChoices, nothingToDecide, planClosed, planItemTitle, planTaskDone, planTasksNow, skippedNew, sourceText, takenChanges, undecided, undoBlockedText, undoTasks, writtenWords, type AcceptChoices, type AcceptPart,
@@ -17,6 +18,7 @@ import {
 } from '../task-handover-bridge.js';
 import type { HandoverAccepted, HandoverPerson, HandoverPlan, HandoverRefused, HandoverUndoPreview, HandoverUndone, PlanChange, PlanSame } from '../task-handover.js';
 import { handoverOffered, handoverRefusedText, handoverUnsure } from '../task-handover-view.js';
+import { parseDeviceBridge } from '../research-link.js';
 import { momentDayShown } from '../research-waiting-write.js';
 import { DataManager } from '../data.js';
 import { getCurrentLanguage, strings } from '../strings.js';
@@ -196,7 +198,7 @@ export const handoverAcceptMethods = uiModule({
         overlay.remove();
         this.dialogStack = this.dialogStack.filter(d => d !== HANDOVER_ACCEPT_ID);
         if (was) this.handoverReviewHold(was);
-        if (openedFrom?.isConnected) openedFrom.focus({ preventScroll: true });
+        focusBack(openedFrom);
         openedFrom = null;
     },
 
@@ -413,17 +415,25 @@ export const handoverAcceptMethods = uiModule({
                 break;
         }
         note.hidden = !note.textContent;
+        const safe = [...foot.querySelectorAll<HTMLElement>('.primary'), ...foot.querySelectorAll<HTMLElement>('[data-dismiss]'), x];
+        /** The first of them that takes the focus: one may be gone or locked, and the focus stays in the dialog. */
+        const hold = (at: (HTMLElement | null)[], preventScroll = true): void => {
+            for (const e of at) {
+                e?.focus({ preventScroll });
+                if (e && e === document.activeElement) return;
+            }
+        };
         if (fresh) {
             scroller.scrollTop = 0;
             const first = o.step === 'plan'
                 ? body.querySelector<HTMLElement>('.is-moved input:not(:disabled)')
                     ?? (plan && undecided(plan, o.choices).length && !plan.changes.length ? body.querySelector<HTMLElement>('[role="radio"][tabindex="0"]') : null)
                 : null;
-            (first ?? foot.querySelector<HTMLElement>('.primary') ?? foot.querySelector<HTMLElement>('button'))?.focus({ preventScroll: first === null });
+            hold(first ? [first] : [...safe], first === null);
         } else {
             scroller.scrollTop = top;
             body.querySelectorAll<HTMLElement>('.handover-changes').forEach((l, i) => { l.scrollTop = inner[i] ?? 0; });
-            if (had) (document.getElementById(had) ?? foot.querySelector<HTMLElement>('button'))?.focus({ preventScroll: true });
+            if (had) hold([document.getElementById(had), ...safe]);
         }
     },
 
@@ -726,7 +736,9 @@ export const handoverAcceptMethods = uiModule({
         img.loading = 'lazy';
         img.decoding = 'async';
         img.src = url;
-        img.onerror = () => {
+        img.onerror = (e) => {
+            // On a paired device the browser asks the address itself in vain; its bytes come through the tunnel, or its own word that they do not.
+            if (typeof e !== 'string' && e.isTrusted && parseDeviceBridge(img.getAttribute('src'))) return;
             const gone = el('span', 'handover-quiet handover-thumb-gone', L().scanFailed);
             thumbs.set(key, gone);
             b.replaceWith(gone);

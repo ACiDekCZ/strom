@@ -271,7 +271,7 @@ export const handoverAutoMethods = uiModule({
         }
         const t = L();
         const waits = a.sum.n + (own ? a.conflicts : 0);
-        const show = (): void => (own ? this.openResearchOverview(waits ? { showWaiting: true } : {}) : this.showHandoverAccept({ where: o.where, sha: o.sha, name: o.name, file: o.file, rest: true }));
+        const show = (): void => (own ? o.where.screen ? o.where.screen.waiting() : this.openResearchOverview(waits ? { showWaiting: true } : {}) : this.showHandoverAccept({ where: o.where, sha: o.sha, name: o.name, file: o.file, rest: true }));
         this.showToast(own ? t.computerDecided(before.result.from.name, writtenWords({ new: a.written.new, changes: a.written.changes }, lang()), waits) : autoDoneText(a.written, a.decisions, a.sum, lang()), TOAST_MS, {
             kind: 'handover-accept', action: { label: t.show, run: show },
             ...(a.undo && tasks[0] ? { more: { label: t.undoAccept, run: () => this.showHandoverUndo(o.where, tasks[0]!, null, tasks) } } : {}),

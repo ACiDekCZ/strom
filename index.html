@@ -38816,6 +38816,8 @@
         .handover-ask-pair > li > :first-child { flex-basis: 100%; }
         .live-task-menu .context-menu-item[aria-disabled="true"] { cursor: default; color: var(--text-faint); }
         @media (max-width: 640px) {
+            .modal.modal--lg.handover-accept { width: 100vw; max-width: 100vw; height: 100vh; height: 100dvh; max-height: none; border-radius: 0; }
+            .handover-from .handover-actions > button { justify-content: center; text-align: center; }
             .handover-modal .buttons { align-items: stretch; }
             .handover-modal .buttons .handover-note { order: 1; margin: 0; flex: none; }
             .handover-row { flex-wrap: wrap; }
@@ -38832,6 +38834,12 @@
         @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
             .handover-list { max-height: none; }
             .handover-modal .handover-letter { height: 96px; }
+            .modal.handover-modal { max-height: calc(100vh - 12px); max-height: calc(100dvh - 12px); }
+            .modal.modal--lg.handover-accept { width: 100vw; max-width: 100vw; height: 100vh; height: 100dvh; max-height: none; border-radius: 0; }
+            .handover-modal .modal-header, .handover-modal .buttons { padding-block: 8px; }
+            .handover-modal .buttons { gap: 6px 8px; }
+            .handover-modal .buttons .handover-note { flex-basis: 120px; min-width: 0; }
+            .handover-modal .handover-body { padding-block: 10px; }
         }
         @media (pointer: coarse) {
             .handover-modal .handover-scan, .handover-modal label.handover-check { min-height: 44px; align-items: center; }

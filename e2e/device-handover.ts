@@ -135,6 +135,10 @@ export async function acceptOnPhone(page: Page, { gw, h }: PhoneHandover): Promi
     expect(Object.fromEntries(Object.entries(gw.media[0]!.meta).map(([k, v]) => [k.toLowerCase(), v]))['x-strom-for']).toBe('handover');
     await fits(page);
 
+    // The scans of the file come through the tunnel, also opened whole.
+    const scan = page.locator(`#handover-scan-change-${CHANGE}`);
+    await expect.poll(() => scan.locator('img').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+
     // The agent only after a yes: it runs on the computer and its subscription pays.
     await expect(page.locator('#handover-review-say')).toContainText('the computer with the research');
     await page.locator('#handover-review-go').click();

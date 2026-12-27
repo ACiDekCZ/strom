@@ -5,6 +5,7 @@
  * what a person decides goes only sealed, so an app not paired yet is paired first and the choices stay.
  */
 
+import { focusBack } from './handover-focus.js';
 import { herePairingFor } from '../research-here.js';
 import type { DecideTarget } from '../research-decide.js';
 import { researchTaskRef, type LiveQueueItem, type LiveWaiting } from '../research-link.js';
@@ -300,7 +301,7 @@ export const handoverGiveMethods = uiModule({
         if (!overlay) return;
         overlay.remove();
         this.dialogStack = this.dialogStack.filter(d => d !== HANDOVER_WINDOW_ID);
-        if (openedFrom?.isConnected) openedFrom.focus({ preventScroll: true });
+        focusBack(openedFrom);
         openedFrom = null;
     },
 
@@ -1525,7 +1526,7 @@ export const handoverGiveMethods = uiModule({
     closeHandoverTakeBack(): void {
         document.getElementById(HANDOVER_BACK_ID)?.remove();
         this.dialogStack = this.dialogStack.filter(d => d !== HANDOVER_BACK_ID);
-        if (openedFrom?.isConnected) openedFrom.focus({ preventScroll: true });
+        focusBack(openedFrom);
         openedFrom = null;
     },
 

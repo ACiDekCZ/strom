@@ -103,6 +103,24 @@ test('what is left of a result opens from its row', async ({ page }) => {
     expect(gw.mediaRequests).toHaveLength(0);
 });
 
+test('of one’s own second computer, decided by the agent: said on the phone, shown in its own list', async ({ page }) => {
+    run = await startPhoneHandover(page, { features: [...FEATURES, 'task.handover.decide'], fake: h => { h.status = { ...h.status, decide: { own: 'agent', other: 'human' } } as typeof h.status; } });
+    const { gw, h } = run;
+    ((h.samples.plan as Rec).result as Rec).from = { name: 'Notebook', kind: 'computer' };
+    await paired(page, gw);
+    await pickResult(page, handoverZip('strom-task-result', 1));
+    const said = page.locator('.toast').filter({ hasText: 'From the computer Notebook the agent wrote' }).first();
+    await expect(said).toBeVisible({ timeout: 20000 });
+    await expect(dialog(page)).toHaveCount(0);
+    await fits(page);
+    await snap(page, 'telefon-vlastni-pocitac-en');
+    await said.getByRole('button', { name: 'Show', exact: true }).click();
+    await expect(page.locator('#phone-research')).toBeVisible();
+    await expect(page.locator('#phone-research').getByRole('heading', { name: /^Waiting/ })).toBeInViewport();
+    // Never the computer's overview.
+    await expect(page.locator('#research-overview')).not.toBeVisible();
+});
+
 test('an older research: nothing of it', async ({ page }) => {
     run = await startPhoneHandover(page, { features: FEATURES.filter(f => f !== 'task.handover.device') });
     await paired(page, run.gw);

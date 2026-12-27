@@ -4,6 +4,7 @@
  * done or what is left, its file and the text sent with it.
  */
 
+import { focusBack } from './handover-focus.js';
 import { readHandoverReturn, readHandoverJob, cancelHandoverJob, newHandoverAsk, postHandover, type HandoverAnswer } from '../task-handover-bridge.js';
 import { HANDOVER_LEFT_MAX, type HandoverJob, type HandoverRefused, type HandoverReturnPreview } from '../task-handover.js';
 import {
@@ -212,9 +213,8 @@ export const handoverReturnMethods = uiModule({
         if (!overlay) return;
         overlay.remove();
         this.dialogStack = this.dialogStack.filter(d => d !== HANDOVER_RETURN_ID);
-        const to = openedFrom?.isConnected ? openedFrom : document.querySelector<HTMLElement>('[data-action="handover-return"]');
+        focusBack(openedFrom, '[data-action="handover-return"]');
         openedFrom = null;
-        to?.focus({ preventScroll: true });
     },
 
     async readHandoverReturnNow(r: Return): Promise<void> {

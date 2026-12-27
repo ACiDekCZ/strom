@@ -4,6 +4,7 @@
  * and the way to it. A file that is no task is said with one sentence and nothing is written.
  */
 
+import { focusBack } from './handover-focus.js';
 import { recognizeHandoverFile, type HandoverFileSaid } from '../task-handover-file.js';
 import { newHandoverAsk, postHandover, putHandoverFile, readHandoverFile, readHandoverJob, type HandoverAnswer } from '../task-handover-bridge.js';
 import type { HandoverFile, HandoverJob, HandoverRefused } from '../task-handover.js';
@@ -207,7 +208,7 @@ export const handoverRecipientMethods = uiModule({
         if (!overlay) return;
         overlay.remove();
         this.dialogStack = this.dialogStack.filter(d => d !== HANDOVER_IN_ID);
-        if (openedFrom?.isConnected) openedFrom.focus({ preventScroll: true });
+        focusBack(openedFrom);
         openedFrom = null;
     },
 
