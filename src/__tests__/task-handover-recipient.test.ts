@@ -39,13 +39,14 @@ describe('what a task from another research needs next', () => {
 });
 
 describe('a file that is no task', () => {
-    const kinds: HandoverFileSaid[] = [{ kind: 'result' }, { kind: 'newer' }, { kind: 'gift' }, { kind: 'broken' }, { kind: 'foreign' }, { kind: 'too-big', is: 2_147_483_648, max: 1_073_741_824 }];
+    const kinds: HandoverFileSaid[] = [{ kind: 'newer' }, { kind: 'gift' }, { kind: 'broken' }, { kind: 'foreign' }, { kind: 'too-big', is: 2_147_483_648, max: 1_073_741_824 }];
     it.each(LANGS)('has its own sentence, never the same one twice (%s)', (l) => {
         const said = kinds.map(k => handoverFileText(k, l));
         expect(said.every(Boolean)).toBe(true);
         expect(new Set(said).size).toBe(kinds.length);
         expect(handoverFileText({ kind: 'task' }, l)).toBeNull();
-        expect(said[5]).toMatch(/2 GB.*1 GB/);
+        expect(handoverFileText({ kind: 'result' }, l)).toBeNull();
+        expect(said[4]).toMatch(/2 GB.*1 GB/);
     });
     it('refusals of the recipient have sentences of their own', () => {
         for (const l of LANGS) {

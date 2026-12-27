@@ -209,12 +209,11 @@ export function readNames(raw: string | null): string[] {
 /** The first Strom Research that hands tasks over (what is said where no research here does). */
 export const HANDOVER_STROM = '1.47.0';
 
-/** A file dropped here that is no task: its sentence; null: a task, or no zip at all. */
+/** A file dropped here that is neither a task nor a result: its sentence; null: one of those, it goes on. */
 export function handoverFileText(f: HandoverFileSaid, lang: Language): string | null {
     const L = getStringsForLang(lang).live.handover;
     switch (f.kind) {
-        case 'task': return null;
-        case 'result': return L.fileResult;
+        case 'task': case 'result': return null;
         case 'newer': return L.fileNewer;
         case 'gift': return L.fileGift;
         case 'too-big': return L.fileTooBig(handoverSize(f.is, lang), handoverSize(f.max, lang));
@@ -316,6 +315,13 @@ export function handoverRefusedText(r: HandoverRefused, lang: Language, day: (is
         case 'handover.too-late': return L.cancelLate;
         case 'handover.moved': return L.whatMoved;
         case 'handover.interrupted': return L.errInterrupted;
+        case 'handover.archive': return L.errArchive;
+        case 'handover.no-key': return L.errNoKey;
+        case 'handover.failed': return L.errFailed;
+        case 'handover.not-ours': return L.errNotOurs;
+        case 'task.accept-held': return L.errHeld;
+        case 'result.moved': return L.movedLead;
+        case 'task.undo.blocked': case 'task.undo': return L.undoCannot;
         case 'task.hand-commit': return L.errCommit;
         case 'handover.person': case 'unpaired': return L.errPair;
         case 'device.computer-only': return L.errComputer;

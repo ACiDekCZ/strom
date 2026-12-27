@@ -1082,7 +1082,7 @@ export const HANDOVER_CODES = [
     'task.none', 'handover.none', 'task.handed', 'task.hand-state', 'task.hand-living', 'task.hand-on', 'task.hand-nothing', 'task.hand-gone',
     'handover.moved', 'handover.busy', 'handover.too-late', 'handover.newer', 'handover.own', 'handover.other-research', 'handover.not-ours',
     'result.moved', 'task.accept-held', 'task.return-session', 'handover.nothing', 'task.undo.blocked', 'review.running', 'handover.too-big',
-    'research.busy', 'disk.full', 'handover.interrupted', 'task.hand-commit', 'task.return-commit', 'review.failed', 'review.limit', 'review.no-agent',
+    'research.busy', 'disk.full', 'handover.interrupted', 'handover.archive', 'handover.no-key', 'handover.failed', 'task.hand-commit', 'task.return-commit', 'review.failed', 'review.limit', 'review.no-agent',
     'device.computer-only',
 ] as const;
 

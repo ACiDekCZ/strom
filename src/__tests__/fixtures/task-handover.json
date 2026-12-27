@@ -698,7 +698,7 @@
   "tasks": [
    {
     "id": "T0042",
-    "state": "waiting"
+    "state": "handed"
    }
   ],
   "head": "a90b11c2"

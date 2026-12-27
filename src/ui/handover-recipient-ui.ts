@@ -387,7 +387,7 @@ export const handoverRecipientMethods = uiModule({
         const f = r.value;
         o.seen = f;
         if (f.kind !== 'task' || !f.tasks.length) {
-            o.text = f.kind === 'result' ? L().fileResult : f.kind === 'task' ? L().fileBroken : L().fileNewer;
+            o.text = f.kind === 'task' ? L().fileBroken : L().fileNewer;
             this.handoverOpenStep(o, 'said');
         } else if (f.opened) {
             o.research = { ...f.opened, already: true };
