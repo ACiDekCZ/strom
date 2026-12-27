@@ -639,8 +639,6 @@ export class MergeWizard {
         if (!this.ws || !box) return;
         const { task, state, kind } = this.task();
         box.dataset.kind = kind;
-        // An exported app starts with the box empty (src/export.ts).
-        if (!box.firstElementChild) box.innerHTML = '<h3 class="merge-step-title" tabindex="-1"></h3><p class="merge-step-note merge-task-state"></p>';
         const title = box.querySelector<HTMLElement>('.merge-step-title');
         const line = box.querySelector<HTMLElement>('.merge-task-state');
         // Written only when it differs: the box is a live region, a redraw says nothing again.
