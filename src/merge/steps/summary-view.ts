@@ -20,8 +20,8 @@ export interface SumRow {
 /** So many people under a sentence; the rest is in the detailed list. */
 export const SUM_ROWS = 8;
 
-/** Sentences whose lines are a detail each: several of one person become one row. */
-const BY_PERSON: ReadonlySet<SummaryKey> = new Set(['fills', 'changes', 'decided']);
+/** Sentences whose lines are a detail each: several of one person (or couple) become one row. */
+const BY_PERSON: ReadonlySet<SummaryKey> = new Set(['fills', 'couples', 'changes', 'decided']);
 
 /** The rows of a sentence, from the lines of the detailed list it names and the decided conflicts of relations. */
 export function sumRows(line: SummaryLine, groups: readonly PlanListGroup[], relations: readonly SumRow[]): SumRow[] {

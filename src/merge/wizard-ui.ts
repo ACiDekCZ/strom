@@ -507,7 +507,7 @@ export class MergeWizard {
 
     private isCopy(): boolean {
         const ws = this.ws;
-        return !!ws && !!this.plan && ws.compared && isCopyOfTarget({ choices: ws.choices, counts: planCounts(this.plan) });
+        return !!ws && !!this.plan && ws.compared && isCopyOfTarget({ choices: ws.choices, plan: this.plan, counts: planCounts(this.plan) });
     }
 
     back(): void {

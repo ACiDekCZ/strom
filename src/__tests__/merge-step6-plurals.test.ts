@@ -35,6 +35,33 @@ describe('merge step 6 counts (cs)', () => {
     });
 });
 
+describe('a merge that added nobody', () => {
+    const w = (l: 'cs' | 'en' | 'de' | 'pl') => getStringsForLang(l).mergeWizard;
+    it('what stays in the app counts the people whose details changed', () => {
+        expect(cs.resPending(0, 0, 1)).toMatch(/^1 změněná osoba zatím zůstává jen v aplikaci\. Do výzkumu půjde /);
+        expect(cs.resPending(0, 0, 2)).toMatch(/^2 změněné osoby zatím zůstávají jen v aplikaci\. Do výzkumu půjdou /);
+        expect(cs.resPending(0, 0, 5)).toMatch(/^5 změněných osob zatím zůstává /);
+        expect(cs.resPending(3, 1, 2)).toMatch(/^3 nové osoby, 2 změněné osoby a 1 vazba zatím zůstávají /);
+        expect(w('en').resPending(0, 0, 1)).toMatch(/^1 changed person stays only in the app for now\. They go /);
+        expect(w('en').resPending(0, 0, 2)).toMatch(/^2 changed people stay only in the app for now\. They go /);
+        expect(w('de').resPending(0, 0, 2)).toMatch(/^2 geänderte Personen bleiben vorerst nur in der App\. In die Forschung gehen sie /);
+        expect(w('pl').resPending(0, 0, 2)).toMatch(/^2 zmienione osoby na razie zostają /);
+    });
+    it('the toast and what goes to the research leave the zero out', () => {
+        expect(cs.toastChanged(2, 'X')).toBe('Upraveny údaje u 2 osob ve stromu X');
+        expect(cs.toastChanged(1, 'X')).toBe('Upraveny údaje u 1 osoby ve stromu X');
+        expect(cs.toastChanged(0, 'X')).toBe('Sloučení zapsáno do stromu X');
+        for (const l of ['cs', 'en', 'de', 'pl'] as const) {
+            for (const text of [w(l).toastChanged(2, 'X'), w(l).resPending(0, 0, 2), w(l).resSendLead('X', 0, 1, 1, 2), w(l).resSendLeadList('X', 0, 2, 0, 0), w(l).notSent(0)]) {
+                expect(text, l).not.toMatch(/(^|\s)0\s/);
+            }
+        }
+        expect(cs.resSendLead('X', 0, 1, 1, 2)).toMatch(/^Do výzkumu X: 2 změněné osoby, 1 vazba, 1 pramen/);
+        expect(cs.resSendLeadList('X', 0, 2, 0, 0)).toContain('2 změněné osoby');
+        expect(cs.resSendLeadList('X', 1, 2, 0, 0)).toContain('další změněné osoby');
+    });
+});
+
 describe('merge step 6 counts (pl)', () => {
     it('the totals put each count in its own form', () => {
         expect(pl.doneTotals(4, 3, 1, 0)).toContain('= 3 połączone + 1 nowa + 0 niedodanych.');

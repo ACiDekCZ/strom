@@ -854,8 +854,8 @@ function restHtml(state: MergeState, d: Drawn): string {
  * nothing (13b). In scopes c) and d) a differing detail the rules keep is
  * still the import's to bring: step 4 decides it, so that is no copy.
  */
-export function isCopyOfTarget(ctx: Pick<StepContext, 'counts' | 'choices'>): boolean {
-    if (ctx.choices.mode === 'new' || !ctx.counts || !bringsNothingNew(ctx.counts)) return false;
+export function isCopyOfTarget(ctx: Pick<StepContext, 'counts' | 'choices'> & { plan?: MergePlan | null }): boolean {
+    if (ctx.choices.mode === 'new' || !ctx.counts || !bringsNothingNew(ctx.counts, ctx.plan?.items)) return false;
     return !((ctx.choices.scope === 'c' || ctx.choices.scope === 'd' || ctx.choices.scope === 's') && ctx.counts.differencesKept > 0);
 }
 

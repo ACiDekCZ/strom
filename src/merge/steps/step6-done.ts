@@ -109,7 +109,7 @@ function researchHtml(env: Step6Env): string {
     const W = strings.mergeWizard;
     const note = res.old !== null ? W.resOld(res.old) : res.agent !== null ? W.resAgent(res.agent, '') : '';
     const label = res.old !== null ? researchActionLabel(W.sendRes, researchLinkMark('send')) : escapeHtml(W.sendRes);
-    return `<div class="merge-s6-research"><p>${escapeHtml(W.resPending(res.persons, res.links))}</p>`
+    return `<div class="merge-s6-research"><p>${escapeHtml(W.resPending(res.persons, res.links, res.changed))}</p>`
         + (note ? `<p class="merge-step-note">${escapeHtml(note)}</p>` : '')
         + `<button type="button" class="link-button merge-s6-act" data-act="send">${label}</button></div>`;
 }

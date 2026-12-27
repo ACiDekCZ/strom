@@ -8147,6 +8147,8 @@ const stringsEN = {
         sumJoinedPast: (n: number) => `${numEn(n)} ${n === 1 ? 'person was joined with a person' : 'people were joined with people'} already there.`,
         sumFilled: (n: number) => `Empty details of ${numEn(n)} ${plural('en', n, 'person', 'people')} will be filled in.`,
         sumFilledPast: (n: number) => `Empty details of ${numEn(n)} ${plural('en', n, 'person', 'people')} were filled in.`,
+        sumCouples: (n: number, who: string) => `Details of ${numEn(n)} ${plural('en', n, 'couple', 'couples')} already there will be filled in${who ? `: ${who}` : ''}.`,
+        sumCouplesPast: (n: number, who: string) => `Details of ${numEn(n)} ${plural('en', n, 'couple', 'couples')} already there were filled in${who ? `: ${who}` : ''}.`,
         sumChanged: (n: number, who: string) => `Details of ${numEn(n)} ${plural('en', n, 'person', 'people')} will change${who ? `: ${who}` : ''}.`,
         sumChangedPast: (n: number, who: string) => `Details of ${numEn(n)} ${plural('en', n, 'person', 'people')} changed${who ? `: ${who}` : ''}.`,
         sumChosenSex: (p: string, sex: string) => `${p}, sex ${sex} (chosen at the pair)`,
@@ -8270,6 +8272,12 @@ const stringsEN = {
         exC: (p: string, a: string, b: string, ta: string, tb: string) => `${p}: ${a} (${ta}) or ${b} (${tb}).`,
         exD: (p: string, rel: string) => `${p} is enriched as set in What applies; ${rel} is not added.`,
         /** Names of a person's details in the examples and in step 4. */
+        /** The details of a couple a merge fills in (`COUPLE_FILL_KEYS`). */
+        coupleFieldNames: {
+            startDate: 'Wedding / start date', startPlace: 'Wedding place', endDate: 'Divorce / end date', endPlace: 'Divorce / end place', address: 'Wedding house / address',
+            photo: 'Photo', ages: 'Ages at the wedding', note: 'Note', sourceIds: 'Sources', divorceSourceIds: 'Sources of the divorce',
+            participants: 'Witnesses and participants', events: 'Events', story: 'Story',
+        },
         fieldNames: {
             firstName: 'First name', lastName: 'Last name', marriedSurname: 'Married surname',
             titleBefore: 'Title before name', titleAfter: 'Title after name', gender: 'Gender',
@@ -8436,6 +8444,7 @@ const stringsEN = {
         gFields: 'Detail changes',
         /** Other empty details of the tree's joined people the write fills (e-mails, events, sources…). */
         gFills: 'Filled-in details',
+        gCoupleFills: 'Filled-in details of couples',
         /** Sources of the import the write joins with a source the tree already has (134 S-N3). */
         gSourcesJoined: 'Joined sources',
         sourcesJoinedSum: (n: number) => `${numEn(n)} ${plural('en', n, 'source joined with an existing one', 'sources joined with existing ones')}`,
@@ -8510,6 +8519,8 @@ const stringsEN = {
         listName: (src: string, d: string) => `From ${src} ${d}`,
         noNextCard: 'The tree check is here (Check the tree); the What next card does not show after this merge.',
         toastAdded: (n: number, t: string) => `${nEn(n, 'person', 'people')} added to the tree ${t}`,
+        /** A merge that added nobody: whose details it changed; none either: only that it was written. */
+        toastChanged: (n: number, t: string) => n ? `Details of ${nEn(n, 'person', 'people')} updated in the tree ${t}` : `The merge was written into the tree ${t}`,
         whatHappened: 'What happened',
         // Merge history (§9 9a–9c)
         menuHistory: 'Merge history…',
@@ -8568,15 +8579,20 @@ const stringsEN = {
         undone: (a: number, k: number) => `Merge undone: ${nEn(a, 'person', 'people')} removed, ${numEn(k)} kept`,
         redo: 'Redo the merge',
         // §11 – a target with a research
-        resPending: (n: number, l: number) => `${nEn(n, 'new person', 'new people')} and ${nEn(l, 'link', 'links')} stay only in the app for now. They go to the research as “From a family tree (unverified)”.`,
+        resPending: (n: number, l: number, c = 0) => {
+            const parts = [n > 0 || c + l === 0 ? nEn(n, 'new person', 'new people') : '', c > 0 ? nEn(c, 'changed person', 'changed people') : '', l > 0 ? nEn(l, 'link', 'links') : ''].filter(Boolean);
+            const one = parts.length === 1 && n + c + l === 1;
+            const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0];
+            return `${list} ${one ? 'stays' : 'stay'} only in the app for now. ${one && l ? 'It goes' : 'They go'} to the research as “From a family tree (unverified)”.`;
+        },
         sendRes: 'Send to the research…',
         keepLocal: 'Keep in the app for now',
-        notSent: (n: number) => `not sent to the research · ${nEn(n, 'person', 'people')}`,
+        notSent: (n: number) => `not sent to the research${n ? ` · ${nEn(n, 'person', 'people')}` : ''}`,
         notSentMerge: (d: string) => `not sent: merge of ${d}`,
         sendShort: 'Send…',
         resStep5: (t: string) => `${t} has a research: nothing is sent by itself after writing; sending is chosen in the last step.`,
-        resSendLead: (t: string, n: number, l: number, s: number) => `To the research ${t}: ${nEn(n, 'new person', 'new people')}, ${nEn(l, 'link', 'links')}, ${nEn(s, 'source', 'sources')}. The details go as “From a family tree (unverified)”, never proven.`,
-        resSendLeadList: (t: string, a: number, c: number, k: number, s: number) => `To the research ${t}: ${[nEn(a, 'new person', 'new people'), c ? nEn(c, 'other person changed', 'other people changed') : '', k ? nEn(k, 'couple', 'couples') : '', s ? nEn(s, 'source', 'sources') : ''].filter(Boolean).join(', ')}. The details go as “From a family tree (unverified)”, never proven.`,
+        resSendLead: (t: string, n: number, l: number, s: number, c = 0) => `To the research ${t}: ${n || !c ? nEn(n, 'new person', 'new people') : nEn(c, 'changed person', 'changed people')}, ${nEn(l, 'link', 'links')}, ${nEn(s, 'source', 'sources')}. The details go as “From a family tree (unverified)”, never proven.`,
+        resSendLeadList: (t: string, a: number, c: number, k: number, s: number) => `To the research ${t}: ${[a || !(c + k + s) ? nEn(a, 'new person', 'new people') : '', c ? a ? nEn(c, 'other person changed', 'other people changed') : nEn(c, 'changed person', 'changed people') : '', k ? nEn(k, 'couple', 'couples') : '', s ? nEn(s, 'source', 'sources') : ''].filter(Boolean).join(', ')}. The details go as “From a family tree (unverified)”, never proven.`,
         resSendNote: 'The research’s people keep their numbers, the state of their details and their citations. The research gets the changes through the bridge; no agent is started.',
         resSendGo: 'Send to the research',
         resSent: (d: string) => `The merge was sent to the research on ${d}, so the research has its people. An undo in the app does not remove them there.`,
@@ -25629,6 +25645,8 @@ const stringsCZ: StringsType = {
         sumJoinedPast: (n: number) => `${numCs(n)} ${plural('cs', n, 'osoba se spojila s osobou, která tam už byla', 'osoby se spojily s osobami, které tam už byly', 'osob se spojilo s osobami, které tam už byly')}.`,
         sumFilled: (n: number) => `U ${numCs(n)} ${n === 1 ? 'osoby' : 'osob'} se doplní prázdné údaje.`,
         sumFilledPast: (n: number) => `U ${numCs(n)} ${n === 1 ? 'osoby' : 'osob'} se doplnily prázdné údaje.`,
+        sumCouples: (n: number, who: string) => `U ${numCs(n)} ${n === 1 ? 'páru, který tam už je,' : 'párů, které tam už jsou,'} se doplní údaje${who ? `: ${who}` : ''}.`,
+        sumCouplesPast: (n: number, who: string) => `U ${numCs(n)} ${n === 1 ? 'páru, který tam už byl,' : 'párů, které tam už byly,'} se doplnily údaje${who ? `: ${who}` : ''}.`,
         sumChanged: (n: number, who: string) => `U ${numCs(n)} ${n === 1 ? 'osoby' : 'osob'} se změní údaje${who ? `: ${who}` : ''}.`,
         sumChangedPast: (n: number, who: string) => `U ${numCs(n)} ${n === 1 ? 'osoby' : 'osob'} se změnily údaje${who ? `: ${who}` : ''}.`,
         sumChosenSex: (p: string, sex: string) => `${p}, pohlaví ${sex} (zvoleno u dvojice)`,
@@ -25750,6 +25768,11 @@ const stringsCZ: StringsType = {
         exB: (p: string, what: string, keep: string) => `${p}: přibude ${what}; ${keep} zůstane.`,
         exC: (p: string, a: string, b: string, ta: string, tb: string) => `${p}: ${a} (${ta}), nebo ${b} (${tb}).`,
         exD: (p: string, rel: string) => `${p}: údaje se doplní podle kroku Co platí; ${rel} se nepřidá.`,
+        coupleFieldNames: {
+            startDate: 'Datum sňatku / začátku', startPlace: 'Místo sňatku', endDate: 'Datum rozvodu / konce', endPlace: 'Místo rozvodu / konce', address: 'Dům / adresa sňatku',
+            photo: 'Fotka', ages: 'Věk při sňatku', note: 'Poznámka', sourceIds: 'Prameny', divorceSourceIds: 'Prameny rozvodu',
+            participants: 'Svědci a účastníci', events: 'Události', story: 'Vyprávění',
+        },
         fieldNames: {
             firstName: 'Jméno', lastName: 'Příjmení', marriedSurname: 'Příjmení po sňatku',
             titleBefore: 'Titul před jménem', titleAfter: 'Titul za jménem', gender: 'Pohlaví',
@@ -25908,6 +25931,7 @@ const stringsCZ: StringsType = {
         gJoined: 'Spojení',
         gFields: 'Změny údajů',
         gFills: 'Doplněné údaje',
+        gCoupleFills: 'Doplněné údaje párů',
         gSourcesJoined: 'Spojené prameny',
         sourcesJoinedSum: (n: number) => `${numCs(n)} ${plural('cs', n, 'pramen spojen se stávajícím', 'prameny spojeny se stávajícími', 'pramenů spojeno se stávajícími')}`,
         gLinks: 'Páry a vazby',
@@ -25981,6 +26005,7 @@ const stringsCZ: StringsType = {
         listName: (src: string, d: string) => `Z ${src} ${d}`,
         noNextCard: 'Kontrola stromu je tady (Zkontrolovat strom), karta Co teď se po tomto sloučení už neukáže.',
         toastAdded: (n: number, t: string) => `${plural('cs', n, 'Přidána', 'Přidány', 'Přidáno')} ${nCs(n, 'osoba', 'osoby', 'osob')} do stromu ${t}`,
+        toastChanged: (n: number, t: string) => n ? `Upraveny údaje u ${numCs(n)} ${n === 1 ? 'osoby' : 'osob'} ve stromu ${t}` : `Sloučení zapsáno do stromu ${t}`,
         whatHappened: 'Co se stalo',
         // Historie sloučení (§9 9a–9c)
         menuHistory: 'Historie sloučení…',
@@ -26040,21 +26065,23 @@ const stringsCZ: StringsType = {
         // §11 – cíl s výzkumem
         // A count of zero is left out; the verb agrees with what is left: one subject 1 → singular,
         // 2–4 → plural, 0 and 5+ (genitive) → singular neuter; two subjects → plural.
-        resPending: (n: number, l: number) => {
-            const parts = [n > 0 || l === 0 ? nCs(n, 'nová osoba', 'nové osoby', 'nových osob') : '', l > 0 ? nCs(l, 'vazba', 'vazby', 'vazeb') : ''].filter(Boolean);
-            const one = parts.length === 1 ? (n > 0 || l === 0 ? n : l) : -1;
+        resPending: (n: number, l: number, c = 0) => {
+            const parts = [n > 0 || c + l === 0 ? nCs(n, 'nová osoba', 'nové osoby', 'nových osob') : '',
+                c > 0 ? nCs(c, 'změněná osoba', 'změněné osoby', 'změněných osob') : '', l > 0 ? nCs(l, 'vazba', 'vazby', 'vazeb') : ''].filter(Boolean);
+            const one = parts.length === 1 ? n + c + l : -1;
             const stay = one < 0 || pluralCategory('cs', one) === 'few' ? 'zůstávají' : 'zůstává';
             const go = one >= 0 && pluralCategory('cs', one) === 'one' ? 'půjde' : 'půjdou';
-            return `${parts.join(' a ')} zatím ${stay} jen v aplikaci. Do výzkumu ${go} jako „Z rodokmenu (neověřeno)“.`;
+            const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} a ${parts[parts.length - 1]}` : parts[0];
+            return `${list} zatím ${stay} jen v aplikaci. Do výzkumu ${go} jako „Z rodokmenu (neověřeno)“.`;
         },
         sendRes: 'Poslat do výzkumu…',
         keepLocal: 'Zatím nechat jen v aplikaci',
-        notSent: (n: number) => `neodesláno do výzkumu · ${nCs(n, 'osoba', 'osoby', 'osob')}`,
+        notSent: (n: number) => `neodesláno do výzkumu${n ? ` · ${nCs(n, 'osoba', 'osoby', 'osob')}` : ''}`,
         notSentMerge: (d: string) => `neodesláno: sloučení ${d}`,
         sendShort: 'Poslat…',
         resStep5: (t: string) => `${t} mají výzkum: po zápisu se nic neodešle samo, posílání se vybere v posledním kroku.`,
-        resSendLead: (t: string, n: number, l: number, s: number) => `Do výzkumu ${t}: ${nCs(n, 'nová osoba', 'nové osoby', 'nových osob')}, ${nCs(l, 'vazba', 'vazby', 'vazeb')}, ${nCs(s, 'pramen', 'prameny', 'pramenů')}. Údaje půjdou jako „Z rodokmenu (neověřeno)“, nikdy doložené.`,
-        resSendLeadList: (t: string, a: number, c: number, k: number, s: number) => `Do výzkumu ${t}: ${[nCs(a, 'nová osoba', 'nové osoby', 'nových osob'), c ? nCs(c, 'další změněná osoba', 'další změněné osoby', 'dalších změněných osob') : '', k ? nCs(k, 'pár', 'páry', 'párů') : '', s ? nCs(s, 'pramen', 'prameny', 'pramenů') : ''].filter(Boolean).join(', ')}. Údaje půjdou jako „Z rodokmenu (neověřeno)“, nikdy doložené.`,
+        resSendLead: (t: string, n: number, l: number, s: number, c = 0) => `Do výzkumu ${t}: ${n || !c ? nCs(n, 'nová osoba', 'nové osoby', 'nových osob') : nCs(c, 'změněná osoba', 'změněné osoby', 'změněných osob')}, ${nCs(l, 'vazba', 'vazby', 'vazeb')}, ${nCs(s, 'pramen', 'prameny', 'pramenů')}. Údaje půjdou jako „Z rodokmenu (neověřeno)“, nikdy doložené.`,
+        resSendLeadList: (t: string, a: number, c: number, k: number, s: number) => `Do výzkumu ${t}: ${[a || !(c + k + s) ? nCs(a, 'nová osoba', 'nové osoby', 'nových osob') : '', c ? a ? nCs(c, 'další změněná osoba', 'další změněné osoby', 'dalších změněných osob') : nCs(c, 'změněná osoba', 'změněné osoby', 'změněných osob') : '', k ? nCs(k, 'pár', 'páry', 'párů') : '', s ? nCs(s, 'pramen', 'prameny', 'pramenů') : ''].filter(Boolean).join(', ')}. Údaje půjdou jako „Z rodokmenu (neověřeno)“, nikdy doložené.`,
         resSendNote: 'Osoby výzkumu si nechají čísla, stav údajů i citace. Výzkum dostane změny přes most; agent se nespouští.',
         resSendGo: 'Poslat do výzkumu',
         resSent: (d: string) => `Sloučení bylo ${d} odesláno do výzkumu, takže výzkum jeho osoby už má. Vrácení v aplikaci je odtamtud neodebere.`,
@@ -42730,6 +42757,8 @@ const stringsDE: StringsType = {
         sumJoinedPast: (n: number) => `${numDe(n)} ${plural('de', n, 'Person wurde mit einer vorhandenen', 'Personen wurden mit vorhandenen')} verbunden.`,
         sumFilled: (n: number) => `Bei ${numDe(n)} ${plural('de', n, 'Person', 'Personen')} werden leere Angaben ergänzt.`,
         sumFilledPast: (n: number) => `Bei ${numDe(n)} ${plural('de', n, 'Person', 'Personen')} wurden leere Angaben ergänzt.`,
+        sumCouples: (n: number, who: string) => `Bei ${numDe(n)} schon vorhandenen ${plural('de', n, 'Paar', 'Paaren')} werden Angaben ergänzt${who ? `: ${who}` : ''}.`,
+        sumCouplesPast: (n: number, who: string) => `Bei ${numDe(n)} schon vorhandenen ${plural('de', n, 'Paar', 'Paaren')} wurden Angaben ergänzt${who ? `: ${who}` : ''}.`,
         sumChanged: (n: number, who: string) => `Bei ${numDe(n)} ${plural('de', n, 'Person', 'Personen')} ändern sich Angaben${who ? `: ${who}` : ''}.`,
         sumChangedPast: (n: number, who: string) => `Bei ${numDe(n)} ${plural('de', n, 'Person', 'Personen')} haben sich Angaben geändert${who ? `: ${who}` : ''}.`,
         sumChosenSex: (p: string, sex: string) => `${p}, Geschlecht ${sex} (beim Paar gewählt)`,
@@ -42850,6 +42879,11 @@ const stringsDE: StringsType = {
         exB: (p: string, what: string, keep: string) => `Bei ${p} wird ${what} ergänzt; ${keep} bleibt.`,
         exC: (p: string, a: string, b: string, ta: string, tb: string) => `${p}: ${a} (${ta}) oder ${b} (${tb}).`,
         exD: (p: string, rel: string) => `${p} wird nach „Was gilt“ ergänzt; ${rel} wird nicht hinzugefügt.`,
+        coupleFieldNames: {
+            startDate: 'Hochzeits- / Beginndatum', startPlace: 'Ort der Hochzeit', endDate: 'Scheidungs- / Enddatum', endPlace: 'Ort der Scheidung / des Endes', address: 'Haus / Adresse der Hochzeit',
+            photo: 'Foto', ages: 'Alter bei der Hochzeit', note: 'Notiz', sourceIds: 'Quellen', divorceSourceIds: 'Quellen der Scheidung',
+            participants: 'Trauzeugen und Beteiligte', events: 'Ereignisse', story: 'Erzählung',
+        },
         fieldNames: {
             firstName: 'Vorname', lastName: 'Nachname', marriedSurname: 'Ehename',
             titleBefore: 'Titel vor dem Namen', titleAfter: 'Titel nach dem Namen', gender: 'Geschlecht',
@@ -43007,6 +43041,7 @@ const stringsDE: StringsType = {
         gJoined: 'Verbunden',
         gFields: 'Geänderte Angaben',
         gFills: 'Ergänzte Angaben',
+        gCoupleFills: 'Ergänzte Angaben der Paare',
         gSourcesJoined: 'Verbundene Quellen',
         sourcesJoinedSum: (n: number) => `${numDe(n)} ${plural('de', n, 'Quelle mit einer vorhandenen verbunden', 'Quellen mit vorhandenen verbunden')}`,
         gLinks: 'Paare und Verbindungen',
@@ -43080,6 +43115,7 @@ const stringsDE: StringsType = {
         listName: (src: string, d: string) => `Aus ${src} ${d}`,
         noNextCard: 'Die Stammbaum-Prüfung ist hier (Stammbaum prüfen); die Karte Wie weiter erscheint nach dieser Zusammenführung nicht mehr.',
         toastAdded: (n: number, t: string) => `${nDe(n, 'Person', 'Personen')} zum Stammbaum ${t} hinzugefügt`,
+        toastChanged: (n: number, t: string) => n ? `Angaben von ${nDe(n, 'Person', 'Personen')} im Stammbaum ${t} geändert` : `Zusammenführung in den Stammbaum ${t} geschrieben`,
         whatHappened: 'Was passiert ist',
         // Verlauf der Zusammenführungen (§9 9a–9c)
         menuHistory: 'Verlauf der Zusammenführungen…',
@@ -43137,15 +43173,20 @@ const stringsDE: StringsType = {
         undone: (a: number, k: number) => `Zusammenführung zurückgenommen: ${nDe(a, 'Person', 'Personen')} entfernt, ${numDe(k)} behalten`,
         redo: 'Zusammenführung wiederholen',
         // §11 – ein Ziel mit Forschung
-        resPending: (n: number, l: number) => `${nDe(n, 'neue Person', 'neue Personen')} und ${nDe(l, 'Verbindung', 'Verbindungen')} bleiben vorerst nur in der App. In die Forschung gehen sie als „Aus Stammbaum (ungeprüft)“.`,
+        resPending: (n: number, l: number, c = 0) => {
+            const parts = [n > 0 || c + l === 0 ? nDe(n, 'neue Person', 'neue Personen') : '', c > 0 ? nDe(c, 'geänderte Person', 'geänderte Personen') : '', l > 0 ? nDe(l, 'Verbindung', 'Verbindungen') : ''].filter(Boolean);
+            const one = parts.length === 1 && n + c + l === 1;
+            const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} und ${parts[parts.length - 1]}` : parts[0];
+            return `${list} ${one ? 'bleibt' : 'bleiben'} vorerst nur in der App. In die Forschung ${one ? 'geht' : 'gehen'} sie als „Aus Stammbaum (ungeprüft)“.`;
+        },
         sendRes: 'An die Forschung senden…',
         keepLocal: 'Vorerst nur in der App lassen',
-        notSent: (n: number) => `nicht an die Forschung gesendet · ${nDe(n, 'Person', 'Personen')}`,
+        notSent: (n: number) => `nicht an die Forschung gesendet${n ? ` · ${nDe(n, 'Person', 'Personen')}` : ''}`,
         notSentMerge: (d: string) => `nicht gesendet: Zusammenführung vom ${d}`,
         sendShort: 'Senden…',
         resStep5: (t: string) => `${t} hat eine Forschung: nach dem Schreiben wird nichts von selbst gesendet; das Senden wird im letzten Schritt gewählt.`,
-        resSendLead: (t: string, n: number, l: number, s: number) => `An die Forschung ${t}: ${nDe(n, 'neue Person', 'neue Personen')}, ${nDe(l, 'Verbindung', 'Verbindungen')}, ${nDe(s, 'Quelle', 'Quellen')}. Die Angaben gehen als „Aus Stammbaum (ungeprüft)“, nie als belegt.`,
-        resSendLeadList: (t: string, a: number, c: number, k: number, s: number) => `An die Forschung ${t}: ${[nDe(a, 'neue Person', 'neue Personen'), c ? nDe(c, 'weitere geänderte Person', 'weitere geänderte Personen') : '', k ? nDe(k, 'Paar', 'Paare') : '', s ? nDe(s, 'Quelle', 'Quellen') : ''].filter(Boolean).join(', ')}. Die Angaben gehen als „Aus Stammbaum (ungeprüft)“, nie als belegt.`,
+        resSendLead: (t: string, n: number, l: number, s: number, c = 0) => `An die Forschung ${t}: ${n || !c ? nDe(n, 'neue Person', 'neue Personen') : nDe(c, 'geänderte Person', 'geänderte Personen')}, ${nDe(l, 'Verbindung', 'Verbindungen')}, ${nDe(s, 'Quelle', 'Quellen')}. Die Angaben gehen als „Aus Stammbaum (ungeprüft)“, nie als belegt.`,
+        resSendLeadList: (t: string, a: number, c: number, k: number, s: number) => `An die Forschung ${t}: ${[a || !(c + k + s) ? nDe(a, 'neue Person', 'neue Personen') : '', c ? a ? nDe(c, 'weitere geänderte Person', 'weitere geänderte Personen') : nDe(c, 'geänderte Person', 'geänderte Personen') : '', k ? nDe(k, 'Paar', 'Paare') : '', s ? nDe(s, 'Quelle', 'Quellen') : ''].filter(Boolean).join(', ')}. Die Angaben gehen als „Aus Stammbaum (ungeprüft)“, nie als belegt.`,
         resSendNote: 'Die Personen der Forschung behalten ihre Nummern, den Stand ihrer Angaben und ihre Zitate. Die Forschung bekommt die Änderungen über die Brücke; kein Agent wird gestartet.',
         resSendGo: 'An die Forschung senden',
         resSent: (d: string) => `Die Zusammenführung wurde am ${d} an die Forschung gesendet, die Forschung hat ihre Personen also schon. Das Zurücknehmen in der App entfernt sie dort nicht.`,
@@ -43263,7 +43304,7 @@ const stringsDE: StringsType = {
         gSkipDone: (n: number) => `Nicht übernommen: ${numDe(n)} ${plural('de', n, 'Person', 'Personen')}`,
         gBlocked: 'Die Verbindung lässt sich nicht schreiben; die Gruppe bleibt unentschieden.',
         nothingLinkedTitle: (t: string, from?: string) => from ? `Niemand aus dem Stammbaum ${from} ist mit dem Stammbaum ${t} verbunden` : `Nichts aus dem Import ist mit dem Stammbaum ${t} verbunden`,
-        nothingLinked: (n: number) => `Der Vergleich hat keine gleiche Person gefunden, daher ${plural('de', n, 'hat', 'haben')} ${numDe(n)} ${plural('de', n, 'Person', 'Personen')} keinen Weg zu den Personen des Stammbaums. ${n === 1 ? 'Sie lässt sich mit einer davon verbinden' : 'Diese lassen sich über eine Person verbinden'} oder in einen neuen Stammbaum legen.`,
+        nothingLinked: (n: number) => `Der Vergleich hat keine gleiche Person gefunden, daher ${plural('de', n, 'hat', 'haben')} ${numDe(n)} ${plural('de', n, 'Person', 'Personen')} keinen Weg zu den Personen des Stammbaums. ${n === 1 ? 'Diese lässt sich mit einer davon verbinden' : 'Diese lassen sich über eine Person verbinden'} oder in einen neuen Stammbaum legen.`,
         connectTitle: (g: string) => `Gruppe ${g} verbinden`,
         connectFrom: 'Person aus der Gruppe',
         connectIs: 'ist',

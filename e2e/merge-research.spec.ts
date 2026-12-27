@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { card, openApp, importAsNewTree, importJsonAsNewTree, mergeCompare, mergeCurrentStep, mergeDone, mergeJoinPending, mergeToStep5, mergeTreeInto, mergeWrite } from './helpers.js';
+import { card, openApp, importAsNewTree, importJsonAsNewTree, mergeCompare, mergeCurrentStep, mergeDone, mergeJoinPending, mergeSetScope, mergeToStep5, mergeTreeInto, mergeWrite } from './helpers.js';
 import { type FakeBridge, fakeBridge, links, openResearch, poll } from './research-bridge.js';
 
 /**
@@ -92,6 +92,30 @@ test('a merge into a tree with a research is not sent by itself; the tree says "
     expect(josef).toContain('1 REFN P0001');
     expect(josef).not.toContain('_STROM_IMPORT');
     await expect(hold(page)).toBeHidden();
+});
+
+test('a merge without a new person: the summary names the couple it fills in, the research and the toast count the people changed, not 0 new', async ({ page }) => {
+    await page.clock.install({ time: WRITTEN });
+    await openResearch(page, { auto: true });
+    await fakeBridge(page);
+    const file = FISKOVI_GED.replace(/0 @I4@ INDI[\s\S]*?(?=\n0 @F1@)/, '').replace('\n\n', '\n').replace('\n1 CHIL @I4@', '\n1 MARR\n2 PLAC Hrbolce\n1 NOTE Svatba v kapli.');
+    await page.locator('#gedcom-input').setInputFiles({ name: 'fiskovi-svatba.ged', mimeType: 'text/plain', buffer: Buffer.from(file) });
+    const wizard = page.locator('#merge-modal');
+    await expect(wizard).toBeVisible();
+    await mergeSetScope(page, 'c');
+    await mergeCompare(wizard);
+    await mergeJoinPending(wizard);
+    await mergeToStep5(wizard);
+    const line = wizard.locator('.merge-sum-line', { hasText: 'Details of 1 couple already there will be filled in' });
+    await expect(line).toContainText('Josef Fíšek & Anna Svobodová');
+    await mergeWrite(wizard, 'tree');
+    await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '6');
+    await expect(wizard).toContainText('Details of 1 couple already there were filled in');
+    await expect(research(wizard)).toContainText('2 changed people stay only in the app for now');
+    await expect(research(wizard)).not.toContainText('0 new');
+    await mergeDone(wizard);
+    await expect(page.locator('.toast, #evidence-pill, .undo-toast').filter({ hasText: 'Details of 2 people updated in the tree' }).first()).toBeVisible();
+    await expect(hold(page)).toHaveText('not sent to the research');
 });
 
 test('Send to the research… of step 6 closes the guide and sends the merge; its undo then says the research\'s command with the send\'s input and removes the person the send numbered (V-N3)', async ({ page }) => {

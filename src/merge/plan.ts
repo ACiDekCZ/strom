@@ -24,6 +24,7 @@ import { dataUrlByteSize, isShrunkCopy } from '../photo.js';
 import { contentFingerprint } from '../research-link.js';
 import { withoutResearchMarks } from './research-marks.js';
 import { withMergedTreeImport } from './merged-import.js';
+import { coupleFills, type CoupleFillKey } from './couple-fills.js';
 import { mergeEdits, personPrint, valueKey } from './record.js';
 import { PERSON_CITATION_FIELDS, sexDiffers } from '../model-values.js';
 import type { GedcomDroppedTag } from '../ged-parser.js';
@@ -99,6 +100,8 @@ export type PlanItem =
     | { kind: 'field-both'; person: PersonId; field: string; value: string; rule: RuleSource; on: boolean }
     /** An empty detail of a joined person of the tree beside the listed ones the write fills from the import (134 S-N1; always written). */
     | { kind: 'fill'; person: PersonId; field: FillKey }
+    /** A detail of a couple the tree already has the write fills in from the import (the tree's id; says what is written, decides nothing). */
+    | { kind: 'couple-fill'; couple: PartnershipId; field: CoupleFillKey }
     /**
      * A couple (the import's id) or a parent link (`${child}<${parent}`, the
      * import's ids) the write brings; `on: false`: a conflict of relations
@@ -444,7 +447,7 @@ export function buildPlan(state: MergeState, w: WizardChoices): MergePlan {
         items.push(same ? { kind: 'media', id: m.id, joinedWith: same, on: true } : { kind: 'media', id: m.id, on: true });
     }
     // The other empty details of joined persons the write fills (134 S-N1): scope a) takes none.
-    if (!newTree && w.scope !== 'a') items.push(...fillItems(state, w, items, sourceEnds));
+    if (!newTree && w.scope !== 'a') items.push(...fillItems(state, w, items, sourceEnds), ...coupleFills(state, items, endOf, sourceEnds));
 
     return {
         id: w.planId ?? newPlanId(),
@@ -849,10 +852,10 @@ export function planCounts(plan: MergePlan): PlanCounts {
 
 /**
  * The import is a copy of the tree (13b): everyone joined and the write
- * would change nothing (no one new, no detail, no couple, no link).
+ * would change nothing (no one new, no detail, no couple or its detail, no link).
  */
-export function bringsNothingNew(c: PlanCounts): boolean {
-    return c.total > 0 && c.joined === c.total && c.added === 0 && c.pending === 0 && c.skipped === 0
+export function bringsNothingNew(c: PlanCounts, items: readonly PlanItem[] = []): boolean {
+    return !items.some(i => i.kind === 'couple-fill') && c.total > 0 && c.joined === c.total && c.added === 0 && c.pending === 0 && c.skipped === 0
         && c.fieldChanges === 0 && c.fieldFills === 0 && c.partnerships === 0 && c.links === 0;
 }
 

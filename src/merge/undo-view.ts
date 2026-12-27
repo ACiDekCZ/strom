@@ -6,13 +6,14 @@
  * Pure: no DOM (the dialogs: src/ui/merge-history-ui.ts).
  */
 
-import type { MergeRecord, Partnership, Person, PersonId, StromData } from '../types.js';
+import type { MergeRecord, Person, PersonId, StromData } from '../types.js';
 import { strings, getCurrentLanguage, type Language } from '../strings.js';
 import { yearOf } from '../dates.js';
 import { inferBirthUpperBounds, isLivingPerson } from '../privacy.js';
-import { displayName, familyName } from './plan-select.js';
+import { coupleName, displayName, familyName } from './plan-select.js';
 import { fold, yearsText } from './steps/step3-model.js';
-import { fillLine, fillSummary, type PlanLine, type PlanListGroup } from './steps/step5-plan.js';
+import { recordCoupleFills } from './couple-fills.js';
+import { coupleFillLine, fillLine, fillSummary, type PlanLine, type PlanListGroup } from './steps/step5-plan.js';
 import { FILL_KEYS } from './plan.js';
 import { afterText } from './plan-rules.js';
 import { relativesOf, undoneItems, undoOutcome, undoPreview, undoResearchStep, type ChangedSince, type ChangedWhat, type UndoPreview } from './undo-plan.js';
@@ -59,12 +60,6 @@ export function canUndoRecord(r: MergeRecord): boolean {
 
 function personYears(p: Person | undefined): string {
     return p ? yearsText({ born: yearOf(p.birthDate), died: yearOf(p.deathDate) }) : '';
-}
-
-function coupleName(data: StromData, u: Partnership | undefined, fallback: string): string {
-    if (!u) return fallback;
-    const n = (id: PersonId): string => displayName(data.persons[id]) || '?';
-    return `${n(u.person1Id)} & ${n(u.person2Id)}`;
 }
 
 /**
@@ -133,6 +128,10 @@ export function recordGroups(record: MergeRecord, data: StromData): PlanListGrou
         const lines = filled.map(e => fillLine(data, e.id as PersonId, e.key, living(e.id as PersonId)));
         add('fills', W.gFills, c.fieldFills, fillSummary(lines), lines);
     }
+
+    // The details filled in at couples the tree had (spec 204 §8).
+    const coupleFills = recordCoupleFills(record).filter(f => data.partnerships[f.couple]).map(f => coupleFillLine(data, f.couple, f.field, living));
+    if (coupleFills.length) add('coupleFills', W.gCoupleFills, coupleFills.length, fillSummary(coupleFills), coupleFills);
 
     // Sources joined with the tree's (134 S-N3): only their number is kept; a record of an older version has none.
     if (c.sourcesJoined) add('sourcesJoined', W.gSourcesJoined, c.sourcesJoined, W.sourcesJoinedSum(c.sourcesJoined), []);

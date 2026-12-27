@@ -63,6 +63,8 @@ export interface Step6Research {
     /** People and links of the merges not sent yet. */
     readonly persons: number;
     readonly links: number;
+    /** People the tree already had whose details (or their couple's) the waiting merges changed. */
+    readonly changed: number;
     /** An agent works on this direction now ("G0002"; '' when it does not say which): sending waits (11d). */
     readonly agent: string | null;
     /** The research is older, without sending after a merge: its version (11e). */

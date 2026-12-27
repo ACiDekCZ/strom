@@ -158,6 +158,8 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         sumJoinedPast: (n: number) => `Połączono ${numPl(n)} ${plPl(n, 'osobę z osobą, która już tam była', 'osoby z osobami, które już tam były', 'osób z osobami, które już tam były')}.`,
         sumFilled: (n: number) => `U ${numPl(n)} ${n === 1 ? 'osoby' : 'osób'} zostaną uzupełnione puste dane.`,
         sumFilledPast: (n: number) => `U ${numPl(n)} ${n === 1 ? 'osoby' : 'osób'} uzupełniono puste dane.`,
+        sumCouples: (n: number, who: string) => `U ${numPl(n)} ${n === 1 ? 'pary, która już tam jest,' : 'par, które już tam są,'} zostaną uzupełnione dane${who ? `: ${who}` : ''}.`,
+        sumCouplesPast: (n: number, who: string) => `U ${numPl(n)} ${n === 1 ? 'pary, która już tam była,' : 'par, które już tam były,'} uzupełniono dane${who ? `: ${who}` : ''}.`,
         sumChanged: (n: number, who: string) => `U ${numPl(n)} ${n === 1 ? 'osoby' : 'osób'} zmienią się dane${who ? `: ${who}` : ''}.`,
         sumChangedPast: (n: number, who: string) => `U ${numPl(n)} ${n === 1 ? 'osoby' : 'osób'} zmieniły się dane${who ? `: ${who}` : ''}.`,
         sumChosenSex: (p: string, sex: string) => `${p}, płeć ${sex} (wybrano przy parze)`,
@@ -276,6 +278,11 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         exB: (p: string, what: string, keep: string) => `${p}: uzupełnione zostanie ${what}; ${keep} zostaje.`,
         exC: (p: string, a: string, b: string, ta: string, tb: string) => `${p}: ${a} (${ta}) lub ${b} (${tb}).`,
         exD: (p: string, rel: string) => `${p}: dane zostaną uzupełnione według kroku Co obowiązuje; osoba ${rel} nie zostanie dodana.`,
+        coupleFieldNames: {
+            startDate: 'Data ślubu / początku', startPlace: 'Miejsce ślubu', endDate: 'Data rozwodu / końca', endPlace: 'Miejsce rozwodu / końca', address: 'Dom / adres ślubu',
+            photo: 'Zdjęcie', ages: 'Wiek w chwili ślubu', note: 'Notatka', sourceIds: 'Źródła', divorceSourceIds: 'Źródła rozwodu',
+            participants: 'Świadkowie i uczestnicy', events: 'Wydarzenia', story: 'Opowieść',
+        },
         fieldNames: {
             firstName: 'Imię', lastName: 'Nazwisko', marriedSurname: 'Nazwisko po ślubie',
             titleBefore: 'Tytuł przed imieniem', titleAfter: 'Tytuł po nazwisku', gender: 'Płeć',
@@ -430,6 +437,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         gJoined: 'Połączeni',
         gFields: 'Zmiany danych',
         gFills: 'Uzupełnione dane',
+        gCoupleFills: 'Uzupełnione dane par',
         gSourcesJoined: 'Połączone źródła',
         sourcesJoinedSum: (n: number) => `${numPl(n)} ${plPl(n, 'źródło połączone z istniejącym', 'źródła połączone z istniejącymi', 'źródeł połączonych z istniejącymi')}`,
         gLinks: 'Pary i powiązania',
@@ -503,6 +511,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         listName: (src: string, d: string) => `Z ${src} ${d}`,
         noNextCard: 'Kontrola drzewa jest tutaj (Sprawdź drzewo); karta Co dalej po tym scaleniu już się nie pokaże.',
         toastAdded: (n: number, t: string) => `Dodano ${nPl(n, 'osobę', 'osoby', 'osób')} do drzewa ${t}`,
+        toastChanged: (n: number, t: string) => n ? `Zmieniono dane ${numPl(n)} ${n === 1 ? 'osoby' : 'osób'} w drzewie ${t}` : `Scalenie zapisano w drzewie ${t}`,
         whatHappened: 'Co się stało',
         // Historia scaleń (§9 9a–9c)
         menuHistory: 'Historia scaleń…',
@@ -562,21 +571,23 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         // §11 – cel z badaniami
         // A count of zero is left out; the verb agrees with what is left: one subject 1 → singular,
         // 2–4, 22–24… → plural, 0, 5–21… (genitive) → singular neuter; two subjects → plural.
-        resPending: (n: number, l: number) => {
-            const parts = [n > 0 || l === 0 ? nPl(n, 'nowa osoba', 'nowe osoby', 'nowych osób') : '', l > 0 ? nPl(l, 'powiązanie', 'powiązania', 'powiązań') : ''].filter(Boolean);
-            const one = parts.length === 1 ? (n > 0 || l === 0 ? n : l) : -1;
+        resPending: (n: number, l: number, c = 0) => {
+            const parts = [n > 0 || c + l === 0 ? nPl(n, 'nowa osoba', 'nowe osoby', 'nowych osób') : '',
+                c > 0 ? nPl(c, 'zmieniona osoba', 'zmienione osoby', 'zmienionych osób') : '', l > 0 ? nPl(l, 'powiązanie', 'powiązania', 'powiązań') : ''].filter(Boolean);
+            const one = parts.length === 1 ? n + c + l : -1;
             const stay = one < 0 || plPl(one, '', 'few', '') === 'few' ? 'zostają' : 'zostaje';
             const go = one === 1 ? 'trafi' : 'trafią';
-            return `${parts.join(' i ')} na razie ${stay} tylko w aplikacji. Do badań ${go} jako „Z drzewa (niezweryfikowane)”.`;
+            const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} i ${parts[parts.length - 1]}` : parts[0];
+            return `${list} na razie ${stay} tylko w aplikacji. Do badań ${go} jako „Z drzewa (niezweryfikowane)”.`;
         },
         sendRes: 'Wyślij do badań…',
         keepLocal: 'Na razie zostaw w aplikacji',
-        notSent: (n: number) => `niewysłane do badań · ${nPl(n, 'osoba', 'osoby', 'osób')}`,
+        notSent: (n: number) => `niewysłane do badań${n ? ` · ${nPl(n, 'osoba', 'osoby', 'osób')}` : ''}`,
         notSentMerge: (d: string) => `niewysłane: scalenie z ${d}`,
         sendShort: 'Wyślij…',
         resStep5: (t: string) => `${t} ma badania: po zapisie nic nie zostanie wysłane samo; wysłanie wybiera się w ostatnim kroku.`,
-        resSendLead: (t: string, n: number, l: number, s: number) => `Do badań ${t}: ${nPl(n, 'nowa osoba', 'nowe osoby', 'nowych osób')}, ${nPl(l, 'powiązanie', 'powiązania', 'powiązań')}, ${nPl(s, 'źródło', 'źródła', 'źródeł')}. Dane trafią jako „Z drzewa (niezweryfikowane)”, nigdy jako udokumentowane.`,
-        resSendLeadList: (t: string, a: number, c: number, k: number, s: number) => `Do badań ${t}: ${[nPl(a, 'nowa osoba', 'nowe osoby', 'nowych osób'), c ? nPl(c, 'inna zmieniona osoba', 'inne zmienione osoby', 'innych zmienionych osób') : '', k ? nPl(k, 'para', 'pary', 'par') : '', s ? nPl(s, 'źródło', 'źródła', 'źródeł') : ''].filter(Boolean).join(', ')}. Dane trafią jako „Z drzewa (niezweryfikowane)”, nigdy jako udokumentowane.`,
+        resSendLead: (t: string, n: number, l: number, s: number, c = 0) => `Do badań ${t}: ${n || !c ? nPl(n, 'nowa osoba', 'nowe osoby', 'nowych osób') : nPl(c, 'zmieniona osoba', 'zmienione osoby', 'zmienionych osób')}, ${nPl(l, 'powiązanie', 'powiązania', 'powiązań')}, ${nPl(s, 'źródło', 'źródła', 'źródeł')}. Dane trafią jako „Z drzewa (niezweryfikowane)”, nigdy jako udokumentowane.`,
+        resSendLeadList: (t: string, a: number, c: number, k: number, s: number) => `Do badań ${t}: ${[a || !(c + k + s) ? nPl(a, 'nowa osoba', 'nowe osoby', 'nowych osób') : '', c ? !a ? nPl(c, 'zmieniona osoba', 'zmienione osoby', 'zmienionych osób') : nPl(c, 'inna zmieniona osoba', 'inne zmienione osoby', 'innych zmienionych osób') : '', k ? nPl(k, 'para', 'pary', 'par') : '', s ? nPl(s, 'źródło', 'źródła', 'źródeł') : ''].filter(Boolean).join(', ')}. Dane trafią jako „Z drzewa (niezweryfikowane)”, nigdy jako udokumentowane.`,
         resSendNote: 'Osoby badań zachowają numery, stan danych i cytaty. Badania dostaną zmiany przez most; agent nie jest uruchamiany.',
         resSendGo: 'Wyślij do badań',
         resSent: (d: string) => `Scalenie wysłano do badań ${d}, więc badania mają już jego osoby. Cofnięcie w aplikacji nie usunie ich stamtąd.`,

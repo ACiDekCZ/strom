@@ -59,8 +59,9 @@ import type { WizardStep } from './wizard-steps.js';
 import { protectedPersonIds, type PrivacyMark } from '../privacy.js';
 import { parkDirection, restoreDirection, withoutDirection } from './direction.js';
 import { closeText, sourceName } from './wizard-text.js';
-import { importedBefore, isRepeatOf, planCounts, repeatCounts, planTakesAll, scopeExample, wizardPlan, type MergePlan, type MergeRecord, type PlanMode, type PlanSource, type ScopeExample } from './plan.js';
+import { FILL_KEYS, importedBefore, isRepeatOf, planCounts, repeatCounts, planTakesAll, scopeExample, wizardPlan, type MergePlan, type MergeRecord, type PlanMode, type PlanSource, type ScopeExample } from './plan.js';
 import { newTreeName, writePlan, type TargetChange, type WritePhase } from './write.js';
+import { changedPeople } from './couple-fills.js';
 import { heldLinks, unsentMerges } from './research-hold.js';
 import { peopleKeys, sharesPeople, SAME_PEOPLE_MIN } from './same-people.js';
 import { exportPlan } from './plan-export.js';
@@ -1922,7 +1923,7 @@ class MergerUIClass {
         const worker = status?.working?.find(x => !x.paused);
         const line = worker ? worker.research || worker.person || worker.branch || '' : '';
         return {
-            persons: hold.persons, links: heldLinks(pending),
+            persons: hold.persons, links: heldLinks(pending), changed: changedPeople(pending, data, FILL_KEYS),
             agent: line || null,
             old: status && !status.accepts ? status.version || '?' : null,
             send: () => void this.sendWrittenToResearch(w),
@@ -2007,10 +2008,13 @@ class MergerUIClass {
         getUI().evidenceNext();
     }
 
-    /** "{n} added to the tree {t}" · Undo (while the write is Undo's last step) · What happened. */
+    /** "{n} added to the tree {t}" (nobody added: whose details changed) · Undo (while the write is Undo's last step) · What happened. */
     private toastWritten(w: WrittenMerge): void {
         const W = strings.mergeWizard;
-        const toast = getUI().showToast(W.toastAdded(w.record.counts.added, w.name), 10000, {
+        const added = w.record.counts.added;
+        const text = added ? W.toastAdded(added, w.name)
+            : W.toastChanged(changedPeople([w.record], DataManager.getDataFor(w.treeId), FILL_KEYS), w.name);
+        const toast = getUI().showToast(text, 10000, {
             closable: true,
             ...(this.undoableWrite(w) ? { action: { label: strings.undo.undo, run: () => this.undoWritten(w) } } : {}),
             more: { label: W.whatHappened, run: () => this.reopenWritten(w) },

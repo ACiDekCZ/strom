@@ -22,6 +22,8 @@ import { targetBlock } from '../merge/wizard-ui.js';
 import { renderDone, writtenWhen } from '../merge/steps/step6-done.js';
 import { renderGroupsReadOnly } from '../merge/steps/step5-plan.js';
 import type { Step6Env } from '../merge/steps/context.js';
+import { changedPeople } from '../merge/couple-fills.js';
+import { FILL_KEYS } from '../merge/plan.js';
 import { MERGE_HOLD_EVENT, noteResearchSends, resolveSentInput, settleMergeHold, treeHold, unsentMerges } from '../merge/research-hold.js';
 import { lastBridgeStatus, onBridgeStatus } from './research-sync-ui.js';
 import { HELP_LINKS } from '../help/topics.js';
@@ -535,7 +537,7 @@ export const mergeHistoryMethods = uiModule({
                     // The list's numbers (134 V-N5); without an exact list, what the merges brought.
                     lead: (c: SendCounts | null) => c
                         ? W.resSendLeadList(treeName(treeId), c.added, c.changed, c.couples, c.sources)
-                        : W.resSendLead(treeName(treeId), sum(r => r.counts.added), sum(r => r.counts.links), sum(r => r.sources.length)),
+                        : W.resSendLead(treeName(treeId), sum(r => r.counts.added), sum(r => r.counts.links), sum(r => r.sources.length), changedPeople(pending, DataManager.getData(), FILL_KEYS)),
                     note: W.resSendNote, keep: W.keepLocal, go: W.resSendGo,
                 },
             } : {}),

@@ -22,7 +22,7 @@
 
 import { strings } from '../../strings.js';
 import type { MergeState } from '../types.js';
-import type { HeldBackEntry, PersonId, StromData } from '../../types.js';
+import type { HeldBackEntry, PartnershipId, PersonId, StromData } from '../../types.js';
 import { collectHouses, houseNamedTitle, houseOfId } from '../../houses.js';
 import { yearOf } from '../../dates.js';
 import { isGender } from '../../model-values.js';
@@ -30,7 +30,8 @@ import { inferBirthUpperBounds, isLivingPerson } from '../../privacy.js';
 import { renderTreeThumbnail } from '../../tree-preview.js';
 import { changesValue, planCounts, type MergePlan, type PlanItem, type PlanRules, type RuleChoice, type SkipReason } from '../plan.js';
 import { afterText, fieldKind, ruleFor } from '../plan-rules.js';
-import { connectedNew, connectionTerm, displayName, familyName, type NewConnection } from '../plan-select.js';
+import type { CoupleFillKey } from '../couple-fills.js';
+import { connectedNew, connectionTerm, coupleName, displayName, familyName, type NewConnection } from '../plan-select.js';
 import { newTreeName } from '../write.js';
 import type { StepContext, WriteAction, WriteStatus } from './context.js';
 import { canRemember, rememberLabel } from '../saved-rules.js';
@@ -48,14 +49,14 @@ import { summaryLines, unknownParentFamilies, unknownParentsText } from '../summ
 import { VirtualList } from '../virtual-list.js';
 
 /** The groups of the list, in their order. */
-export type PlanGroupKey = 'new' | 'joined' | 'fields' | 'shareFixes' | 'decided4' | 'fills' | 'sourcesJoined' | 'unknownParents' | 'links' | 'sources' | 'places' | 'media' | 'skipped' | 'notTaken';
+export type PlanGroupKey = 'new' | 'joined' | 'fields' | 'shareFixes' | 'decided4' | 'fills' | 'coupleFills' | 'sourcesJoined' | 'unknownParents' | 'links' | 'sources' | 'places' | 'media' | 'skipped' | 'notTaken';
 
 /** One line of the list. */
 export interface PlanLine {
     /**
      * Unique within the list: `p:<id>` a new person, `j:<id>` a joined one,
      * `s:<id>` one not added, `f:<treePerson>|<field>` a detail, `l:<id>` a
-     * couple or a link the import adds, `u:<child>` unknown parents replaced, `c:`/`d:` one a group connects or the
+     * couple or a link the import adds, `m:<couple>|<field>` a detail filled in at the tree's couple, `u:<child>` unknown parents replaced, `c:`/`d:` one a group connects or the
      * tree loses, `r:<kind>:<id>` a record, `x:<tag>` what is not taken over,
      * `h:<id>` a protected living person's changes not taken over (1210 C8).
      */
@@ -203,6 +204,9 @@ export function planList(plan: MergePlan, state: MergeState, offLinks: readonly 
     // The other empty details of joined people the write fills (134 S-N1): shown only when there are some.
     const fills = byKind('fill').map(i => fillLine(tree, i.person, i.field, treeLiving(i.person)));
     if (fills.length) add('fills', W.gFills, c.fieldFills, fillSummary(fills), fills);
+    // The details filled in at couples the tree already has (spec 204 §8).
+    const coupleFills = byKind('couple-fill').map(i => coupleFillLine(tree, i.couple, i.field, treeLiving));
+    if (coupleFills.length) add('coupleFills', W.gCoupleFills, coupleFills.length, fillSummary(coupleFills), coupleFills);
 
     // Sources of the import joined with the tree's same source (134 S-N3): written once; shown only when there are some.
     const sourceTitle = (data: StromData, id: string): string => data.sources?.[id]?.title || id;
@@ -493,6 +497,14 @@ export function fillLine(tree: StromData, person: PersonId, field: string, livin
     return { key: `i:${person}|${field}`, on: true, can: false, name, years: personYears(tree.persons[person]), text, living, find: fold(`${name} ${text}`) };
 }
 
+/** A line of the details filled in at a couple of the tree (`m:` couple|detail). */
+export function coupleFillLine(tree: StromData, couple: PartnershipId, field: CoupleFillKey, living: (id: PersonId) => boolean): PlanLine {
+    const name = coupleName(tree, tree.partnerships[couple], '?');
+    const text = strings.mergeWizard.coupleFieldNames[field];
+    const u = tree.partnerships[couple];
+    return { key: `m:${couple}|${field}`, on: true, can: false, name, years: '', text, living: !!u && (living(u.person1Id) || living(u.person2Id)), find: fold(`${name} ${text}`) };
+}
+
 /** The most filled details with their counts (the summary of the filled-in details). */
 export function fillSummary(lines: readonly PlanLine[]): string {
     const by = new Map<string, number>();
@@ -758,7 +770,7 @@ function lineHtml(line: PlanLine, group: PlanGroupKey, readOnly = false): string
         ? `<input type="checkbox" class="merge-s5-cb" data-line="${escapeHtml(line.key)}" data-vkey="cb:${escapeHtml(line.key)}"${line.on ? ' checked' : ''} aria-label="${escapeHtml(line.name)}">`
         : `<input type="checkbox" class="merge-s5-cb" disabled${line.on ? ' checked' : ''} aria-label="${escapeHtml(line.name)}">`;
     const mark = group === 'new' ? `<span class="merge-s5-glyph">${glyph('added', 11, 3)}</span>` : '';
-    const serif = line.person || group === 'fields' || group === 'shareFixes' || group === 'decided4' || group === 'fills' || line.key.startsWith('h:') ? ' is-person' : '';
+    const serif = line.person || group === 'fields' || group === 'shareFixes' || group === 'decided4' || group === 'fills' || group === 'coupleFills' || line.key.startsWith('h:') ? ' is-person' : '';
     const years = line.years ? `<span class="merge-s5-years">${escapeHtml(line.years)}</span>` : '';
     const living = line.living ? `<span class="merge-s5-tag">${escapeHtml(W.livingTag)}</span>` : '';
     const text = `<span class="merge-s5-text"${line.text ? ` title="${escapeHtml(line.text)}"` : ''}>${escapeHtml(line.text)}</span>`;

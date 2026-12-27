@@ -515,6 +515,54 @@ describe('exportPlan (K6.4, 13e)', () => {
         expect(JSON.parse(json)).toEqual(JSON.parse(JSON.stringify(plan)));
     });
 
+    it('no value of a living person in either file: a difference, a note, a line not taken over', async () => {
+        const target = tree([['e1', 'Alma', '1991'], ['e2', 'Berta', '1853']]);
+        const source = tree([['i1', 'Alma', '1991'], ['i2', 'Berta', '1853']]);
+        const [alma, berta] = ['i1', 'i2'].map(id => source.persons[id as PersonId]);
+        Object.assign(alma, { birthPlace: 'Klenovec Dolní', occupation: 'letecká mechanička', notes: 'Volat jen večer, 555 0142.' });
+        Object.assign(berta, { birthPlace: 'Hrbolce', deathDate: '1920' });
+        Object.assign(target.persons['e1' as PersonId], { birthPlace: 'Mokrovousy', notes: 'Má ráda šachy.' });
+        Object.assign(target.persons['e2' as PersonId], { birthPlace: 'Klenovec', deathDate: '1920' });
+        const state = createMergeState(target, source);
+        for (const m of state.matches) updateMatchDecision(state, m.incomingId, 'confirm');
+        const plan = buildPlan(state, {
+            mode: 'add', targetTreeId: T1, scope: 'c', swapped: false, source: { kind: 'ged', label: 'rodokmen-jilmovi.ged', persons: 2 },
+            targetName: 'Fictus', targetFingerprint: 'fp', planId: 'mp-living', createdAt: '2026-05-04T10:00:00.000Z', rules: { all: 'both' },
+        });
+        plan.notTaken.push({ tag: '_TEL', count: 1, example: 'Alma Fictus: 555 0142' } as never);
+        expect(plan.items.filter(i => (i.kind === 'field' || i.kind === 'field-both') && i.person === 'e1').length).toBeGreaterThan(1);
+
+        const { txt, json } = exportPlan(plan, { source, target, year: 2026 });
+        for (const secret of ['Alma', '1991', 'Klenovec Dolní', 'Mokrovousy', 'mechanička', '555 0142', 'šachy']) {
+            expect(txt, `txt: ${secret}`).not.toContain(secret);
+            expect(json, `json: ${secret}`).not.toContain(secret);
+        }
+        // The dead keep their values, and what is done with the living stays told.
+        expect(json).toContain('Hrbolce');
+        expect(txt).toContain('Hrbolce');
+        const items = (JSON.parse(json) as { items: Array<{ kind: string; person?: string }> }).items;
+        expect(items).toHaveLength(plan.items.length);
+        // With the protection off both say everything; the plan itself is untouched.
+        expect(exportPlan(plan, { source, target, year: 2026, privacy: 'full' }).json).toContain('Klenovec Dolní');
+        expect(JSON.stringify(plan)).toContain('Klenovec Dolní');
+    });
+
+    it('a living person of the import joined with one of the tree without dates is protected too', async () => {
+        const target = tree([['e1', 'Alma', '']]);
+        const source = tree([['i1', 'Alma', '1991']]);
+        source.persons['i1' as PersonId].birthPlace = 'Klenovec Dolní';
+        target.persons['e1' as PersonId].birthPlace = 'Mokrovousy';
+        const state = createMergeState(target, source);
+        state.decisions.set('i1' as PersonId, { type: 'manual_match', targetId: 'e1' as PersonId } as never);
+        const plan = buildPlan(state, {
+            mode: 'add', targetTreeId: T1, scope: 'c', swapped: false, source: { kind: 'ged', label: 'x.ged', persons: 1 },
+            targetName: 'Fictus', targetFingerprint: 'fp', planId: 'mp-living', createdAt: '2026-05-04T10:00:00.000Z',
+        });
+        expect(plan.items.some(i => i.kind === 'person-join' && i.on)).toBe(true);
+        const { txt, json } = exportPlan(plan, { source, target, year: 2026 });
+        for (const secret of ['1991', 'Klenovec Dolní']) { expect(txt).not.toContain(secret); expect(json).not.toContain(secret); }
+    });
+
     it('in full when the protection is off; "Living person" when anonymous', async () => {
         const { plan } = await planFor(T1, SOURCE);
         expect(exportPlan(plan, { source: SOURCE, target: TARGET, year: 2026, privacy: 'full' }).txt).toContain('+ Cecilie Fictus (1990–)');

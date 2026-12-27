@@ -12,7 +12,7 @@
  * import that is not joined is a way between people, never a person.
  */
 
-import { Person, PersonId, StromData } from '../types.js';
+import { Partnership, Person, PersonId, StromData } from '../types.js';
 import { strings } from '../strings.js';
 import { existingTargetOf, AUTO_CONFIRM_SCORE } from './executor.js';
 import { MergeState } from './types.js';
@@ -470,6 +470,13 @@ export function familyName(source: StromData, p: Person | undefined): string {
 /** First name and surname as the import writes them, without "?". */
 export function displayName(p: Person | undefined): string {
     return p ? [p.firstName, p.lastName].filter(n => n && n !== '?').join(' ').trim() : '';
+}
+
+/** A couple by both names; `fallback` when it is not there. */
+export function coupleName(data: StromData, u: Partnership | undefined, fallback: string): string {
+    if (!u) return fallback;
+    const n = (id: PersonId): string => displayName(data.persons[id]) || '?';
+    return `${n(u.person1Id)} & ${n(u.person2Id)}`;
 }
 
 /**

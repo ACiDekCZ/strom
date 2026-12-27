@@ -7,15 +7,19 @@
 
 import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
 import { createMergeState, updateMatchDecision } from '../merge/matching.js';
-import { applyPlan, buildPlan, type MergePlan, type PlanRules, type PlanScope, type WizardChoices } from '../merge/plan.js';
+import { changedPeople } from '../merge/couple-fills.js';
+import { exportPlan } from '../merge/plan-export.js';
+import { isCopyOfTarget } from '../merge/steps/step2-who.js';
+import { applyPlan, buildPlan, FILL_KEYS, planCounts, type MergePlan, type PlanRules, type PlanScope, type WizardChoices } from '../merge/plan.js';
 import { summaryLines, type SummaryKey, type SummaryLine } from '../merge/summary.js';
 import { planList } from '../merge/steps/step5-plan.js';
 import type { MergeState, MergeWizardState } from '../merge/types.js';
+import { recordGroups } from '../merge/undo-view.js';
 import { taskLine } from '../merge/wizard-task.js';
 import { StorageManager } from '../storage.js';
 import { getCurrentLanguage, setLanguage, strings, type Language } from '../strings.js';
-import type { Person, PersonId, PlanSource, StromData, TreeId } from '../types.js';
-import { mulberry32, randomDecisions, sourceTree, targetTree } from './helpers/merge-trees.js';
+import type { MergeRecord, Person, PersonId, PlanSource, StromData, TreeId } from '../types.js';
+import { decorateCouples, mulberry32, randomDecisions, sourceTree, targetTree } from './helpers/merge-trees.js';
 
 const AT = '2026-06-15T12:00:00.000Z';
 const SCOPES: readonly PlanScope[] = ['a', 'b', 'c', 'd', 's'];
@@ -70,10 +74,28 @@ function reality(before: StromData, after: StromData): { filled: Set<string>; ch
     return { filled, changed };
 }
 
-async function written(plan: MergePlan, state: MergeState): Promise<{ data: StromData; joined: number; added: string[] }> {
+/** The couples the tree had that gained a detail: one that was empty, or something more beside what was there. */
+function couplesFilled(before: StromData, after: StromData): string[] {
+    const keys = ['startDate', 'startPlace', 'endDate', 'endPlace', 'address', 'photo', 'ages', 'note', 'sourceIds', 'divorceSourceIds', 'participants', 'events', 'story'] as const;
+    const out: string[] = [];
+    for (const u of Object.values(before.partnerships)) {
+        const v = after.partnerships[u.id];
+        if (!v) continue;
+        for (const k of keys) {
+            if (JSON.stringify(u[k]) === JSON.stringify(v[k])) continue;
+            const single = k !== 'ages' && k !== 'note' && !Array.isArray(v[k]);
+            // Both trees said it and the import's holds: a decided difference, not a gap.
+            if (single && u[k]) continue;
+            out.push(`${u.id}|${k}`);
+        }
+    }
+    return out.sort();
+}
+
+async function written(plan: MergePlan, state: MergeState): Promise<{ data: StromData; record: MergeRecord; joined: number; added: string[] }> {
     const res = await applyPlan(plan, structuredClone(state.existingData), structuredClone(state.incomingData));
     expect(res.issues).toEqual([]);
-    return { data: res.data!, joined: res.record!.joined.length, added: Object.keys(res.data!.persons).filter(id => !state.existingData.persons[id as PersonId]) };
+    return { data: res.data!, record: res.record!, joined: res.record!.joined.length, added: Object.keys(res.data!.persons).filter(id => !state.existingData.persons[id as PersonId]) };
 }
 
 /** Every number of the sentences against the write, and every opened line in the detailed list. */
@@ -89,6 +111,11 @@ async function check(plan: MergePlan, state: MergeState): Promise<SummaryLine[]>
     expect(said(lines, 'changes'), 'changes').toBe(people('changes').length);
     expect(people('fills'), 'filled in the tree').toEqual([...real.filled].sort());
     expect(people('changes'), 'changed in the tree').toEqual([...real.changed].sort());
+    // The couples: the sentence, the detailed list and the record's own list say the same as the write.
+    const couples = couplesFilled(state.existingData, after.data);
+    expect([...(line(lines, 'couples')?.keys ?? [])].map(k => k.slice(2)).sort(), 'filled at couples').toEqual(couples);
+    expect(said(lines, 'couples'), 'couples').toBe(new Set(couples.map(k => k.split('|')[0])).size);
+    expect(recordGroups(after.record, after.data).find(g => g.key === 'coupleFills')?.lines.map(l => l.key.slice(2)).sort() ?? [], 'the record').toEqual(couples);
     const total = said(lines, 'added') + said(lines, 'joined') + said(lines, 'skipped');
     expect(total + plan.items.filter(i => i.kind === 'person-pending').length, 'everyone of the import').toBe(plan.source.persons);
     // What applies tells the same differences as the summary, one number for both (204 K3).
@@ -111,10 +138,10 @@ async function check(plan: MergePlan, state: MergeState): Promise<SummaryLine[]>
 
 const ALLOWED: Record<PlanScope, SummaryKey[]> = {
     a: ['added', 'joined', 'links', 'changes', 'placeholders', 'decided', 'skipped', 'kept'],
-    b: ['added', 'joined', 'links', 'fills', 'changes', 'placeholders', 'decided', 'skipped', 'kept'],
-    c: ['added', 'joined', 'links', 'fills', 'changes', 'placeholders', 'decided', 'skipped', 'kept'],
-    d: ['joined', 'links', 'fills', 'changes', 'placeholders', 'decided', 'skipped', 'kept'],
-    s: ['added', 'joined', 'links', 'fills', 'changes', 'placeholders', 'decided', 'skipped', 'kept'],
+    b: ['added', 'joined', 'links', 'fills', 'couples', 'changes', 'placeholders', 'decided', 'skipped', 'kept'],
+    c: ['added', 'joined', 'links', 'fills', 'couples', 'changes', 'placeholders', 'decided', 'skipped', 'kept'],
+    d: ['joined', 'links', 'fills', 'couples', 'changes', 'placeholders', 'decided', 'skipped', 'kept'],
+    s: ['added', 'joined', 'links', 'fills', 'couples', 'changes', 'placeholders', 'decided', 'skipped', 'kept'],
 };
 
 beforeAll(() => {
@@ -134,6 +161,8 @@ describe('the sentences say what the write does', () => {
             const rnd = mulberry32(seed * 7919);
             const target = targetTree(rnd);
             const source = sourceTree(target, rnd);
+            decorateCouples(target, rnd, 'stromu');
+            decorateCouples(source, rnd, 'importu');
             const state = createMergeState(target, source);
             randomDecisions(state, rnd);
             const rules: PlanRules = { all: rnd() < 0.5 ? 'mine' : 'import' };
@@ -144,6 +173,7 @@ describe('the sentences say what the write does', () => {
         }
         expect([...seen].filter(k => !ALLOWED[scope].includes(k))).toEqual([]);
         expect(seen.has('joined') && seen.has('kept')).toBe(true);
+        expect(seen.has('couples')).toBe(scope !== 'a');
     });
 });
 
@@ -235,5 +265,54 @@ describe('"? + ?", the sex chosen at a pair, a note, one left out', () => {
         expect(line(lines, 'research')!.text).toBe(strings.mergeWizard.resStep5('Klenovcovi'));
         expect(line(lines, 'kept')!.text).toBe('Strom Hrbolci se nezmění.');
         expect(summaryLines(plan, state, 'past').some(l => l.key === 'research')).toBe(false);
+    });
+});
+
+describe('the details of a couple the tree already has (a marriage of 1878, the import knows its place and a note)', () => {
+    const couple = (): { target: StromData; source: StromData } => {
+        const people = (): Person[] => [person('m', 'Vavřinec', 'Klenovec', { birthDate: '1850', deathDate: '1920' }), person('w', 'Apolena', 'Hrbolcová', { gender: 'female', birthDate: '1855', deathDate: '1930' })];
+        const target = tree(people(), [['u1', 'm', 'w', []]]);
+        const source = tree(people(), [['u9', 'm', 'w', []]]);
+        Object.values(target.partnerships)[0].startDate = '1878';
+        Object.assign(Object.values(source.partnerships)[0], { startDate: '1878', startPlace: 'Hrbolce', note: 'Svatba v kapli.' });
+        return { target, source };
+    };
+    const planned = (scope: PlanScope): { state: MergeState; plan: MergePlan; lines: SummaryLine[] } => {
+        const { target, source } = couple();
+        const state = createMergeState(target, source);
+        for (const m of state.matches) updateMatchDecision(state, m.incomingId, 'confirm');
+        const plan = buildPlan(state, choices(scope, source));
+        return { state, plan, lines: summaryLines(plan, state, 'future') };
+    };
+
+    it('the summary names the couple, the list its details; whatever the write fills', async () => {
+        for (const scope of ['b', 'c', 'd', 's'] as const) {
+            const { state, plan, lines } = planned(scope);
+            const said = lines.find(l => l.key === 'couples');
+            expect(said?.text, scope).toContain('Vavřinec Klenovec & Apolena Hrbolcová');
+            expect([...said!.keys].sort()).toEqual(['m:u1|note', 'm:u1|startPlace']);
+            const res = await applyPlan(plan, state.existingData, state.incomingData);
+            expect(Object.values(res.data!.partnerships)[0]).toMatchObject({ startDate: '1878', startPlace: 'Hrbolce', note: 'Svatba v kapli.' });
+            expect(recordGroups(res.record!, res.data!).find(g => g.key === 'coupleFills')?.lines.map(l => l.text).sort())
+                .toEqual([strings.mergeWizard.coupleFieldNames.note, strings.mergeWizard.coupleFieldNames.startPlace].sort());
+            expect(changedPeople([res.record!], res.data, FILL_KEYS), 'both partners changed').toBe(2);
+            expect(isCopyOfTarget({ plan, counts: planCounts(plan), choices: choices(scope, state.incomingData) }), 'not a copy').toBe(false);
+        }
+    });
+
+    it('scope a joins the people only: nothing is said and nothing filled', async () => {
+        const { state, plan, lines } = planned('a');
+        expect(lines.find(l => l.key === 'couples')).toBeUndefined();
+        const res = await applyPlan(plan, state.existingData, state.incomingData);
+        expect(Object.values(res.data!.partnerships)[0].startPlace).toBeUndefined();
+        expect(changedPeople([res.record!], res.data, FILL_KEYS)).toBe(0);
+    });
+
+    it('the saved list names the couple and the detail, no value', () => {
+        const { state, plan } = planned('b');
+        const { txt } = exportPlan(plan, { source: state.incomingData, target: state.existingData, year: 2026 });
+        expect(txt).toContain(`${strings.mergeWizard.gCoupleFills} (2)`);
+        expect(txt).toContain(strings.mergeWizard.coupleFieldNames.startPlace);
+        expect(txt).not.toContain('Svatba v kapli');
     });
 });

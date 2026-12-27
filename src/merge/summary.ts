@@ -12,7 +12,7 @@ import { strings } from '../strings.js';
 import type { PersonId } from '../types.js';
 import { isGender } from '../model-values.js';
 import { changesValue, planCounts, planOwnTrees, type MergePlan, type PlanItem } from './plan.js';
-import { displayName } from './plan-select.js';
+import { coupleName, displayName } from './plan-select.js';
 import type { PlanGroupKey } from './steps/step5-plan.js';
 import type { MergeState } from './types.js';
 import type { WizardStep } from './wizard-steps.js';
@@ -21,7 +21,7 @@ import { newTreeName } from './write.js';
 
 type Item<K extends PlanItem['kind']> = Extract<PlanItem, { kind: K }>;
 
-export type SummaryKey = 'added' | 'joined' | 'links' | 'fills' | 'changes' | 'placeholders' | 'decided' | 'skipped' | 'research' | 'kept';
+export type SummaryKey = 'added' | 'joined' | 'links' | 'fills' | 'couples' | 'changes' | 'placeholders' | 'decided' | 'skipped' | 'research' | 'kept';
 
 export interface SummaryLine {
     key: SummaryKey;
@@ -158,6 +158,12 @@ export function summaryLines(plan: MergePlan, state: MergeState, tense: 'future'
     if (filled.size) {
         say('fills', (past ? W.sumFilledPast : W.sumFilled)(filled.size), rules ? 4 : 1, [...details, 'fills'],
             [...gaps.map(i => `f:${i.person}|${i.field}`), ...fills.map(i => `i:${i.person}|${i.field}`)]);
+    }
+    const coupleFills = plan.items.filter((i): i is Item<'couple-fill'> => i.kind === 'couple-fill');
+    const couples = [...new Set(coupleFills.map(i => i.couple))];
+    if (couples.length) {
+        const who = couples.length > NAMED ? '' : couples.map(id => coupleName(state.existingData, state.existingData.partnerships[id], '?')).join(', ');
+        say('couples', (past ? W.sumCouplesPast : W.sumCouples)(couples.length, who), rules ? 4 : 1, ['coupleFills'], coupleFills.map(i => `m:${i.couple}|${i.field}`));
     }
     const changed = new Set(others.map(i => i.person));
     if (changed.size) {

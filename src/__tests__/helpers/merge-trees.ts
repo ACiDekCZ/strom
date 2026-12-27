@@ -181,6 +181,28 @@ export function sourceTree(target: StromData, rnd: () => number): StromData {
     return b.data;
 }
 
+/** Details at some couples of a tree (a marriage, a note, sources, witnesses, banns, a divorce): `side` tells the two trees' own apart. */
+export function decorateCouples(data: StromData, rnd: () => number, side: string): void {
+    const people = Object.keys(data.persons) as PersonId[];
+    const sources = Object.keys(data.sources ?? {});
+    const chance = (p: number): boolean => rnd() < p;
+    const pick = <T>(list: readonly T[]): T => list[Math.floor(rnd() * list.length)];
+    for (const u of Object.values(data.partnerships)) {
+        if (chance(0.4)) u.startDate = pick(['1878', '1878-05-12']);
+        if (chance(0.3)) u.startPlace = pick(['Klenovec', 'Hrbolce']);
+        if (chance(0.15)) u.endDate = pick(['1890', '1891']);
+        if (chance(0.15)) u.endPlace = 'Klenovec';
+        if (chance(0.15)) u.address = 'čp. 12';
+        if (chance(0.15)) u.ages = { [u.person1Id]: '24' };
+        if (chance(0.3)) u.note = pick([`Poznámka ${side}.`, 'Společná poznámka.']);
+        if (chance(0.3) && sources.length) u.sourceIds = [pick(sources)];
+        if (chance(0.1) && sources.length) u.divorceSourceIds = [pick(sources)];
+        if (chance(0.3)) u.participants = [chance(0.5) ? { id: `pt-${side}-${u.id}`, role: 'witness', name: `Svědek ${side}` } : { id: `pt-${side}-${u.id}`, role: 'witness', personId: pick(people) }];
+        if (chance(0.3)) u.events = [{ id: `ev-${side}-${u.id}`, type: 'banns', date: pick(['1878-04-01', '1878-04-08']), ...(chance(0.3) && sources.length ? { sourceIds: [pick(sources)] } : {}) }];
+        if (chance(0.1)) u.status = 'divorced';
+    }
+}
+
 export function randomDecisions(state: MergeState, rnd: () => number): void {
     const existingIds = Object.keys(state.existingData.persons) as PersonId[];
     const pick = (): PersonId => existingIds[Math.floor(rnd() * existingIds.length)];
