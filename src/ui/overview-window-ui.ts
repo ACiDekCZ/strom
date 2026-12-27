@@ -329,6 +329,8 @@ export const overviewWindowMethods = uiModule({
             case 'handover':
                 if (a.args.do === 'take-back') this.showHandoverTakeBack(a.args.task);
                 else if (a.args.do === 'return') this.showHandoverReturn();
+                else if (a.args.do === 'accept') this.showHandoverPick();
+                else if (a.args.do === 'undo') this.handoverUndoHere(a.args.task);
                 else if (a.args.do === 'snooze') void this.handoverSnooze(a.args.task);
                 else this.showHandover(a.args.task, { again: a.args.do === 'again' });
                 return true;

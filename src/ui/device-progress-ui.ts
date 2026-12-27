@@ -235,7 +235,8 @@ export const deviceProgressMethods = uiModule({
             if (r.change) {
                 const c = r.change;
                 // Its source stands under it (not "from …" after the line).
-                if (appendChangeText(text, { ...c, via: undefined }, (id) => this.overviewShowPerson(id, mode), sources)) this.appendSourceInNewer(text, s, c, true);
+                if (c.accept) this.fillAcceptChange(text, c, s);
+                else if (appendChangeText(text, { ...c, via: undefined }, (id) => this.overviewShowPerson(id, mode), sources)) this.appendSourceInNewer(text, s, c, true);
                 from = deviceSourceWords(c.via, !!c.task);
                 const target = c.personIds.find(id => DataManager.getPerson(id));
                 if (target) {

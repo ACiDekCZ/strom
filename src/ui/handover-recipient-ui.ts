@@ -42,11 +42,18 @@ type Step =
     /** The file is read, then the research looks at it. */
     | 'reading' | 'checking'
     | 'task' | 'making' | 'done' | 'failed'
+    /** A result of a task of another research. */
+    | 'elsewhere'
     /** The file is no task, or no research here can open it: a sentence. */
-    | 'said' | 'none' | 'older' | 'down';
+    | 'said' | 'none' | 'older' | 'down'
+    /** No file yet: a sentence and the choice of one. */
+    | 'pick';
 
 interface Open {
-    file: File;
+    /** None only at `pick`. */
+    file: File | null;
+    /** What the file said it is, before a research looked at it. */
+    kind: HandoverFileSaid['kind'];
     step: Step;
     /** The sentence of `said`. */
     text: string;
@@ -115,14 +122,14 @@ export const handoverRecipientMethods = uiModule({
     },
 
     /**
-     * What a single dropped zip is, when it is this dialog's to say; null: it goes on as any other file. A task always;
+     * What a single dropped zip is, when it is this dialog's to say; null: it goes on as any other file. A task and a result always;
      * the other kinds only where the research takes tasks, and an ordinary zip stays material where materials are taken.
      */
     async handoverFileFor(file: File): Promise<HandoverFileSaid | null> {
         if (!isZipFileName(file.name) || inDeviceMode() || isBridgelessWindow() || DataManager.isViewMode()) return null;
         let said: HandoverFileSaid;
         try { said = await recognizeHandoverFile(file); } catch { return null; }
-        if (said.kind === 'task') return said;
+        if (said.kind === 'task' || said.kind === 'result') return said;
         if (!this.handoverHere()) return null;
         return (said.kind === 'foreign' || said.kind === 'none') && this.batchAvailable() ? null : said;
     },
@@ -148,14 +155,22 @@ export const handoverRecipientMethods = uiModule({
         input.click();
     },
 
+    /** "Accept the result…" at a task handed over: its file is asked for. */
+    handoverAcceptOpen(_task: string): void { this.researchActionOpenFile(); },
+
+    /** A result asked for where no file can be chosen right away (the overview's own window, a rest without its file). */
+    showHandoverPick(text = L().acceptOpenHint): void {
+        this.showHandoverOpen(null, { kind: 'result' }, null, text);
+    },
+
     // ==================== THE DIALOG ====================
 
-    showHandoverOpen(file: File, said: HandoverFileSaid, from?: HTMLElement | null): void {
+    showHandoverOpen(file: File | null, said: HandoverFileSaid, from?: HTMLElement | null, pick = ''): void {
         this.closeHandoverOpen();
         openedFrom = from ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
-        const text = handoverFileText(said, lang());
+        const text = file ? handoverFileText(said, lang()) : pick;
         const o: Open = {
-            file, step: text === null ? 'reading' : 'said', text: text ?? '', where: null, sha: '', seen: null, ask: newHandoverAsk(), sending: false,
+            file, kind: said.kind, step: !file ? 'pick' : text === null ? 'reading' : 'said', text: text ?? '', where: null, sha: '', seen: null, ask: newHandoverAsk(), sending: false,
             jobId: '', note: '', refused: null, research: null,
         };
         open = o;
@@ -201,10 +216,12 @@ export const handoverRecipientMethods = uiModule({
         if (!o || !modal || !head || !body || !foot) return;
         const t = L();
         modal.dataset.step = o.step;
+        // The result of a task is taken over where the task left from: its own words, up to its overview.
+        const result = o.kind === 'result';
         const heading = el('div', 'handover-heading');
-        const h2 = heading.appendChild(el('h2', '', o.step === 'said' ? t.fileTitle : o.step === 'failed' ? t.openFailedTitle : t.openTitle));
+        const h2 = heading.appendChild(el('h2', '', o.step === 'said' ? t.fileTitle : o.step === 'failed' ? (result ? t.acceptFailedTitle : t.openFailedTitle) : result ? t.acceptTitle : t.openTitle));
         h2.id = 'handover-in-title';
-        heading.appendChild(el('p', 'handover-sub', o.file.name));
+        if (o.file) heading.appendChild(el('p', 'handover-sub', o.file.name));
         const x = button('close-btn', '×', 'handover-in-x', () => this.closeHandoverOpen());
         x.setAttribute('aria-label', strings.buttons.close);
         head.replaceChildren(heading, x);
@@ -234,9 +251,14 @@ export const handoverRecipientMethods = uiModule({
         switch (o.step) {
             case 'reading': wait(t.openReading); close(t.cancel); break;
             case 'checking': wait(t.openChecking); close(t.cancel); break;
+            case 'pick':
+                lead(o.text);
+                close();
+                foot.appendChild(button('primary', t.menuOpen, 'handover-in-pick', () => this.researchActionOpenFile()));
+                break;
             case 'said': lead(o.text); close(t.close, true); break;
             case 'none': {
-                lead(t.openNoResearch);
+                lead(result ? t.acceptNone : t.openNoResearch);
                 body.appendChild(el('p', 'handover-quiet', t.openNeed(HANDOVER_STROM)));
                 close();
                 const a = foot.appendChild(el('a', 'btn primary handover-in-guide', `${t.installGuide} ↗`));
@@ -255,7 +277,7 @@ export const handoverRecipientMethods = uiModule({
                 again(readAgain);
                 break;
             case 'down': {
-                lead(t.openDown);
+                lead(result ? t.acceptDown : t.openDown);
                 close();
                 const url = this.handoverRunUrl();
                 if (url) {
@@ -266,6 +288,7 @@ export const handoverRecipientMethods = uiModule({
                 break;
             }
             case 'task': this.drawHandoverOpenTask(o, body, foot); break;
+            case 'elsewhere': this.drawHandoverElsewhere(o, lead, body, foot, close); break;
             case 'making':
                 wait(t.openMaking);
                 close(t.close, true);
@@ -284,9 +307,9 @@ export const handoverRecipientMethods = uiModule({
             case 'failed': {
                 const r = o.refused!;
                 const unsure = handoverUnsure(r);
-                lead(unsure ? t.openUnsure : refusedText(r));
-                if (!unsure) body.appendChild(el('p', 'handover-quiet', t.openNothing));
-                const more = unsure || ['disk.full', 'research.busy', 'handover.busy', 'handover.interrupted', 'handover.person', 'unpaired', 'handover.file-gone', 'unknown'].includes(r.code);
+                lead(unsure ? (result ? t.acceptDown : t.openUnsure) : refusedText(r));
+                if (!unsure) body.appendChild(el('p', 'handover-quiet', result ? t.nothingWritten : t.openNothing));
+                const more = unsure || ['disk.full', 'research.busy', 'handover.busy', 'handover.interrupted', 'handover.failed', 'handover.person', 'unpaired', 'handover.file-gone', 'unknown'].includes(r.code);
                 close(t.close, !more);
                 if (more) again(() => this.handoverOpenRetry());
                 break;
@@ -330,6 +353,35 @@ export const handoverRecipientMethods = uiModule({
         }
     },
 
+    /** A result of a task of another research: nothing written, the way to that one when it is here. */
+    drawHandoverElsewhere(o: Open, lead: (text: string) => HTMLElement, body: HTMLElement, foot: HTMLElement, close: (label?: string, primary?: boolean) => HTMLButtonElement): void {
+        const t = L();
+        const r = o.seen?.research;
+        lead(t.acceptOther(r?.name ?? ''));
+        const go = r?.id ? this.handoverCanGo(r.id) : null;
+        close(t.close, !go);
+        if (!go || !r) return;
+        const label = t.acceptOtherGo(r.name || TreeManager.getVisibleTrees().find(x => x.research?.id === r.id)?.name || '');
+        const b = foot.appendChild(button('primary', label, 'handover-in-go', () => void this.handoverElsewhereGo(o, r.id)));
+        if (go === 'link') {
+            setResearchActionLabel(b, label, researchLinkMark('live'));
+            body.appendChild(el('p', 'handover-quiet', t.acceptOtherHint));
+        }
+    },
+
+    /** To the research the result belongs to; its tree here: the same file is offered to it right away. */
+    async handoverElsewhereGo(o: Open, id: string): Promise<void> {
+        const tree = TreeManager.getVisibleTrees().find(x => x.research?.id === id);
+        if (!tree) {
+            await this.handoverGo(id);
+            return;
+        }
+        this.closeHandoverOpen();
+        if (DataManager.getCurrentTreeId() !== tree.id) await this.switchToTree(tree.id, { follow: false, el: null });
+        await this.startFollowLive('menu', id);
+        this.showHandoverOpen(o.file, { kind: 'result' }, null);
+    },
+
     // ==================== WHICH RESEARCH OPENS IT ====================
 
     /** A research here that takes tasks: the followed one, else the first known one that runs; else why none can. */
@@ -366,8 +418,10 @@ export const handoverRecipientMethods = uiModule({
             return;
         }
         o.where = where;
+        const { file } = o;
+        if (!file) return;
         try {
-            o.sha ||= await sha256OfBlob(o.file);
+            o.sha ||= await sha256OfBlob(file);
         } catch {
             // Moved or changed on the disk since it was dropped.
             o.text = L().fileBroken;
@@ -376,7 +430,7 @@ export const handoverRecipientMethods = uiModule({
         }
         if (open !== o) return;
         this.handoverOpenStep(o, 'checking');
-        const put = await putHandoverFile(where.base, o.file, o.sha, o.file.name);
+        const put = await putHandoverFile(where.base, file, o.sha, file.name);
         if (open !== o) return;
         const r: HandoverAnswer<HandoverFile> = put.ok ? await readHandoverFile(where.base, o.sha) : put;
         if (open !== o) return;
@@ -386,6 +440,16 @@ export const handoverRecipientMethods = uiModule({
         }
         const f = r.value;
         o.seen = f;
+        if (f.kind === 'result') {
+            if (f.research?.here === false) {
+                this.handoverOpenStep(o, 'elsewhere');
+                return;
+            }
+            const from = openedFrom;
+            this.closeHandoverOpen();
+            this.showHandoverAccept({ where, sha: o.sha, name: file.name, file, from });
+            return;
+        }
         if (f.kind !== 'task' || !f.tasks.length) {
             o.text = f.kind === 'task' ? L().fileBroken : L().fileNewer;
             this.handoverOpenStep(o, 'said');

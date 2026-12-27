@@ -2020,7 +2020,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
             fileTooBig: (is: string, max: string) => `Plik ma ${is}; otworzyć można najwyżej ${max}. Nic nie zapisano.`,
             otherDialog: (d: string) => `Najpierw trzeba zakończyć otwarte okno ${d}; potem plik się otworzy.`,
             menuOpen: 'Otwórz plik…',
-            menuOpenSub: 'Zadanie od innej osoby lub z innego komputera',
+            menuOpenSub: 'Zadanie lub jego wynik od innej osoby lub z innego komputera',
             fromSection: 'Zadanie z innego badania',
             fromSum: (name: string, date: string) => [name ? `od: ${name}` : '', date].filter(Boolean).join(' · '),
             taskFrom: (name: string, task: string) => [name ? `Zadanie od: ${name}` : '', task].filter(Boolean).join(' · '),

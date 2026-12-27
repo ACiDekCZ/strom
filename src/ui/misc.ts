@@ -1440,6 +1440,14 @@ export const miscMethods = uiModule({
                         this.closeHandoverOpen();
                         return;
                     }
+                    if (currentDialog === 'handover-accept-modal') {
+                        this.closeHandoverAccept();
+                        return;
+                    }
+                    if (currentDialog === 'handover-undo-modal') {
+                        this.closeHandoverUndo();
+                        return;
+                    }
                     if (currentDialog === 'handover-return-modal') {
                         this.closeHandoverReturn();
                         return;

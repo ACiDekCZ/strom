@@ -1020,6 +1020,7 @@ export const handoverGiveMethods = uiModule({
         const phone = inDeviceMode() || phoneViewport();
         const down = s.ended || (s.lostSince ?? null) !== null;
         const made = !!handoverMaking(s.handover, task);
+        if (!phone) this.handoverMenuItem(menu, 'handover-accept', t.acceptOpen, down ? t.whyOffline : t.acceptOpenHint, down, () => this.handoverAcceptOpen(task));
         this.handoverMenuItem(menu, 'handover-again', t.again, phone ? t.phoneAgain : down ? t.whyOffline : t.whyHanded(m.to, m.since ? dayText(m.since) : ''),
             phone || down || made || !m.handover, () => this.showHandover(task, { again: true, from: anchor }));
         this.handoverMenuItem(menu, 'handover-take-back', t.takeBack, down ? t.whyOffline : '', down || !m.handover, () => this.showHandoverTakeBack(task, anchor));
@@ -1236,6 +1237,7 @@ export const handoverGiveMethods = uiModule({
         }
         const phone = device || phoneViewport();
         if (!phone && !handoverMaking(s.handover, task)) act('live-waiting-answer', t.again, 'again', b => this.showHandover(task, { again: true, from: b }));
+        if (!phone) act('live-waiting-answer', t.acceptOpen, 'accept', () => this.handoverAcceptOpen(task));
         act('live-waiting-answer', t.takeBack, 'take-back', b => this.showHandoverTakeBack(task, b));
         act('link-button', t.copyLetter, 'letter', () => void this.handoverCopy(this.handoverLetterOf(s, w, m)));
         if (phone) box.appendChild(el('p', 'handover-quiet', t.phoneAgain));

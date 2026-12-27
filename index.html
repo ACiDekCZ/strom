@@ -38735,6 +38735,36 @@
         .handover-from-task { font-size: 14px; font-weight: 500; line-height: 1.45; color: var(--text); }
         .handover-from-next { font-size: 13px; line-height: 1.5; color: var(--text); }
         .live-queue-from { font-size: 12px; color: var(--text-light); overflow-wrap: anywhere; }
+        /* Taking over a result (spec 201 §6): sections one under another, each item with its source and scan. */
+        .modal.modal--lg.handover-accept { width: 760px; max-width: min(760px, 94vw); }
+        .handover-sec { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding-top: 12px; border-top: 1px solid var(--divider); }
+        .handover-sec-head { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.4; color: var(--text); overflow-wrap: anywhere; }
+        .handover-new-line { display: flex; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; font-size: 13.5px; line-height: 1.45; color: var(--text); }
+        .handover-new-words { min-width: 0; overflow-wrap: anywhere; }
+        .handover-items { list-style: none; margin: 0; padding: 0; min-width: 0; }
+        .handover-item { display: flex; align-items: flex-start; gap: 12px; padding: 7px 0; min-width: 0; }
+        .handover-item + .handover-item { border-top: 1px solid var(--divider); }
+        .handover-item-text { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
+        .handover-item-title { font-size: 13.5px; font-weight: 600; line-height: 1.45; color: var(--text); overflow-wrap: anywhere; }
+        .handover-item-value { font-size: 13.5px; font-weight: 400; line-height: 1.45; color: var(--text); overflow-wrap: anywhere; }
+        .handover-modal .handover-item > label.handover-check { flex: 1; min-width: 0; }
+        .handover-changes.is-long { max-height: 260px; overflow-y: auto; overscroll-behavior: contain; padding-right: 8px; border-block: 1px solid var(--divider); }
+        .handover-changes.is-long:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+        .handover-tag { font-size: 12px; font-weight: 500; color: var(--warning-text); white-space: nowrap; }
+        .handover-modal .handover-thumb { flex: none; width: 56px; height: 44px; padding: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-2, var(--bg)); cursor: zoom-in; }
+        .handover-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+        .handover-thumb:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+        .handover-thumb-gone { flex: none; max-width: 120px; }
+        .handover-same-nav { display: flex; align-items: center; gap: 12px; }
+        .handover-same-nav .link-button:disabled { color: var(--text-faint); cursor: default; }
+        .handover-pcols { display: grid; grid-template-columns: 1fr 1fr; border-block: 1px solid var(--divider); }
+        .handover-pcol { display: flex; flex-direction: column; gap: 2px; padding: 10px 0; min-width: 0; }
+        .handover-pcol + .handover-pcol { padding-left: 16px; border-left: 1px solid var(--divider); }
+        .handover-pname { font-family: var(--font-serif); font-size: 16px; line-height: 1.35; color: var(--text); overflow-wrap: anywhere; }
+        .handover-plife { font-size: 13px; color: var(--text); font-variant-numeric: tabular-nums; }
+        .handover-note-item + .handover-note-item { padding-top: 8px; border-top: 1px solid var(--divider); }
+        .handover-people { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; }
+        .handover-modal .buttons .handover-undo-link { margin-right: auto; }
         .handover-detail { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
         .handover-detail p { margin: 0; }
         .live-task-menu .context-menu-item[aria-disabled="true"] { cursor: default; color: var(--text-faint); }
@@ -38742,6 +38772,9 @@
             .handover-modal .buttons { align-items: stretch; }
             .handover-modal .buttons .handover-note { order: 1; margin: 0; flex: none; }
             .handover-row { flex-wrap: wrap; }
+            .handover-pcols { grid-template-columns: 1fr; }
+            .handover-pcol + .handover-pcol { padding-left: 0; border-left: 0; border-top: 1px solid var(--divider); }
+            .handover-changes.is-long { max-height: none; overflow: visible; padding-right: 0; }
             .handover-row > .link-button { max-width: none; text-align: left; }
             .handover-actions > button { width: 100%; }
         }
@@ -38756,6 +38789,7 @@
             .handover-row > .link-button, .handover-text-head .link-button { min-height: 44px; }
             .handover-modal .handover-input { min-height: 44px; font-size: 16px; }
             .handover-actions > button { min-height: 44px; }
+            .handover-new-line .link-button, .handover-same-nav .link-button, .handover-people .link-button, .handover-sec > .link-button, .handover-modal .buttons .handover-undo-link { min-height: 44px; }
         }
 
         /* "Reading documents" (spec 059 §4): a group folded by default, its value beside the title. */

@@ -43,7 +43,7 @@ import { clipText, graphemes } from './text-clip.js';
 import type { DeviceClient } from './device-client.js';
 import { tidyNameFormKinds } from './name-forms.js';
 import { ARCHIVES_FEATURE, sanitizeArchivesStatus, type LiveArchives } from './research-archives.js';
-import { sanitizeLiveHandover, type LiveHandover } from './task-handover.js';
+import { sanitizeHandoverLogAccept, sanitizeLiveHandover, type HandoverLogAccept, type LiveHandover } from './task-handover.js';
 import { DIRECTIONS_SUGGEST_FEATURE, sanitizeSuggest, type LiveSuggest } from './research-suggest.js';
 
 /** `1 SOUR` value that marks a file written by Strom Research. */
@@ -8367,6 +8367,8 @@ export interface LiveLogEntry {
     sources?: string[][];
     /** The browser whose send wrote it (`via`, spec 094 K2.4); absent = not a send, or a send without one. */
     via?: DeviceClient;
+    /** The result of a task handed over this change took over (spec 201). */
+    accept?: HandoverLogAccept;
 }
 
 /** Most sources one history line names. */
@@ -8390,8 +8392,12 @@ export function sanitizeLiveLog(value: unknown): LiveLogEntry[] | null {
         const e = asRecord(item);
         if (!e) continue;
         const at = cleanText(e.at, 40);
-        const what = Array.isArray(e.what) ? e.what.slice(0, MAX_CHANGE_LINES).map(w => cleanText(w)).filter(Boolean) : [];
-        if (!Number.isFinite(Date.parse(at)) || what.length === 0) continue;
+        const accept = sanitizeHandoverLogAccept(e.accept);
+        const said = (v: unknown): string[] => Array.isArray(v) ? v.slice(0, MAX_CHANGE_LINES).map(w => cleanText(w)).filter(Boolean) : [];
+        // A result taken over (spec 201) is a change by itself, with no lines of the tree too.
+        const what = said(e.what).length || !accept ? said(e.what) : said(e.text).slice(0, 1);
+        if (!Number.isFinite(Date.parse(at)) || (what.length === 0 && !accept)) continue;
+        if (what.length === 0) what.push(accept!.tasks.join(', ') || accept!.result);
         // `kinds` pairs with `text` line by line: only a list of the same
         // length and known values counts, and an empty line goes with its kind.
         const rawText = Array.isArray(e.text) ? e.text.slice(0, MAX_CHANGE_LINES) : null;
@@ -8414,6 +8420,7 @@ export function sanitizeLiveLog(value: unknown): LiveLogEntry[] | null {
             ...(run ? { run } : {}),
             ...(lines && lines.some(l => l.s.length > 0) ? { sources: lines.map(l => l.s) } : {}),
             ...(via ? { via } : {}),
+            ...(accept ? { accept } : {}),
         });
     }
     return out;

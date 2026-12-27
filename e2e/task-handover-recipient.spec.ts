@@ -94,11 +94,10 @@ test.describe('Opening a task from another research', () => {
         expect(await page.evaluate(() => localStorage.getItem('strom-handover-go'))).toBeNull();
     });
 
-    test('a damaged file, a result, a gift, another zip: one sentence, nothing sent', async ({ page }) => {
+    test('a damaged file, a gift, another zip: one sentence, nothing sent', async ({ page }) => {
         const b = await setup(page);
         const cases: [number[], string][] = [
             [TASK.slice(0, TASK.length - 12), 'The file is damaged or did not arrive whole.'],
-            [pack('strom-task-result'), 'The file is a result of a task handed over. Accepting a result is not available here yet.'],
             [pack('strom-task-letter'), 'The file is from a newer version of Strom Research.'],
             [zipOf({ 'Začít zde.html': '<html>', 'rodokmen.json': '{}' }), 'The file is a family tree as a gift.'],
             [zipOf({ 'fotky/a.jpg': 'x' }), 'The file is not a task from Strom Research.'],
@@ -116,7 +115,7 @@ test.describe('Opening a task from another research', () => {
     test('"Open a file…" of the Research menu answers any file', async ({ page }) => {
         await setup(page);
         await openResearchMenu(page, { expandMore: true });
-        await expect(page.locator('#research-item-open-file')).toContainText('A task from another person or computer');
+        await expect(page.locator('#research-item-open-file')).toContainText('A task or its result from another person or computer');
         const pick = page.waitForEvent('filechooser');
         await page.locator('#research-item-open-file').click();
         await (await pick).setFiles({ name: 'x.zip', mimeType: 'application/zip', buffer: Buffer.from('not a zip') });

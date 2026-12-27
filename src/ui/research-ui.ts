@@ -112,7 +112,7 @@ import { ownWriteRunning, ownWritesSettled } from '../research-own-writes.js';
 import { agentMirror } from '../windows/agent-mirror.js';
 import { type WaitingScope } from '../research-waiting.js';
 import { waitingHandedLine } from '../task-handed.js';
-import type { LiveHandover } from '../task-handover.js';
+import type { HandoverLogAccept, LiveHandover } from '../task-handover.js';
 import { isOffLine, waitingItemOpenKeys, waitingLineTodoCount, waitingOffLineCount, waitingOffLineOn } from '../research-waiting.js';
 import { FLAT_GROUP, OTHER_GROUP, listedBook, panelWaiting, panelWaitingGroups, textWithLinks, todoWaiting, waitingSection, waitingTodoCount, type WaitingGroupOpts } from '../research-waiting.js';
 import { bookHeadTitle, bookTitle, urgentBooks } from '../research-books.js';
@@ -347,6 +347,8 @@ export interface LiveChangeItem {
     inApp?: boolean;
     /** The browser whose send wrote it (`via`, spec 094 K2.4); absent: not a send, or one without a device. */
     via?: DeviceClient;
+    /** The first line of a change that took a result over (spec 201 §7): what the diary says of it. */
+    accept?: HandoverLogAccept;
 }
 
 /** The research has the gateway of the home network's devices (spec 094 §9): `pc` the computer's name ('' on it). */
@@ -1107,9 +1109,10 @@ function entryItems(e: LiveLogEntry, data: StromData | null, nameOf: (ref: strin
             ...base, text: textWithoutRefs(line), personIds: ids(textPersonRefs(line)), kind: e.kinds?.[i] ?? textKind(line, e.what),
             ...(e.sources?.[i]?.length ? { sourceRefs: e.sources[i] } : {}),
             ...(inApp.has(/^(H\d+)\b/.exec(line.trim())?.[1] ?? '') ? { inApp: true } : {}),
+            ...(i === 0 && e.accept ? { accept: e.accept } : {}),
         })).reverse();
     }
-    return [...e.what].reverse().map(line => {
+    return [...e.what].reverse().map((line, i, all) => {
         const hypo = researchHypothesisLogLine(line);
         return {
             ...base,
@@ -1117,6 +1120,7 @@ function entryItems(e: LiveLogEntry, data: StromData | null, nameOf: (ref: strin
             personIds: ids(extractChangedRefs([line])),
             kind: changeKind(line),
             ...(hypo ? { inApp: true } : {}),
+            ...(i === all.length - 1 && e.accept ? { accept: e.accept } : {}),
         };
     });
 }
@@ -6518,7 +6522,7 @@ export const researchUiMethods = uiModule({
             const li = el('li');
             const row = el('div', 'live-change');
             const text = el('span', 'live-change-text');
-            const missing = appendChangeText(text, c, (id) => this.showLivePerson(id), sources, s ? this.changeSourceGateway(s.researchId) : undefined);
+            const missing = c.accept && s ? this.fillAcceptChange(text, c, s) : appendChangeText(text, c, (id) => this.showLivePerson(id), sources, s ? this.changeSourceGateway(s.researchId) : undefined);
             if (missing && s) this.appendSourceInNewer(text, s, c, false);
             row.appendChild(text);
             const at = timeEl(c.at, 'ago');

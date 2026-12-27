@@ -8,6 +8,7 @@
  */
 
 type Rec = Record<string, unknown>;
+/** `status` 0: no answer at all (the connection was lost). */
 export interface HandoverReply { status: number; body: unknown }
 export interface HandoverRequest {
     method: string;
@@ -38,6 +39,10 @@ export interface HandoverFake {
     /** The done `ask`s with what was asked; a refusal is not remembered. */
     answers: Map<string, { body: string; reply: HandoverReply }>;
     jobs: Map<string, { step: number; end: Rec }>;
+    /** Results taken over: how `GET handover/results/<r>` stands and what is written (none of them: `none`). */
+    results: Map<string, Rec>;
+    /** Requests that get no answer (their route), each once: the work is done all the same with `done`. */
+    lost: { route: string; done: boolean }[];
     samples: Rec;
 }
 
@@ -48,7 +53,7 @@ const rec = (v: unknown): Rec => (v && typeof v === 'object' && !Array.isArray(v
 export function handoverFake(samples: unknown, over: Partial<HandoverFake> = {}): HandoverFake {
     const s = structuredClone(samples) as Rec;
     return {
-        features: [...s.features as string[]], status: rec(rec(s.status).handover), replies: {}, asked: [], done: [], files: {}, handed: {}, answers: new Map(), jobs: new Map(), samples: s, ...over,
+        features: [...s.features as string[]], status: rec(rec(s.status).handover), replies: {}, asked: [], done: [], files: {}, handed: {}, answers: new Map(), jobs: new Map(), results: new Map(), lost: [], samples: s, ...over,
     };
 }
 
@@ -71,9 +76,32 @@ function act(f: HandoverFake, action: string, body: Rec): HandoverReply {
         case 'snooze': return ok(s.snooze);
         case 'take-back': return ok(s.takeBack);
         case 'hand-again': return ok({ task: { id: 'T0042', state: 'waiting' }, head: '88e1b2cf' });
-        case 'accept': return body.base === rec(s.plan).base ? ok(s.accepted) : no(409, 'result.moved', { plan: s.plan });
-        default: return ok(s.undone);
+        case 'accept': return body.base === rec(s.plan).base ? taken(f, body) : no(409, 'result.moved', { plan: s.plan });
+        default: {
+            const r = f.results.get(String(body.result));
+            if (r) f.results.set(String(body.result), { ...r, state: 'undone', undo: false });
+            return ok(s.undone);
+        }
     }
+}
+
+/** What was taken is written and counted; the plan read after it holds only what is left. */
+function taken(f: HandoverFake, body: Rec): HandoverReply {
+    const s = f.samples;
+    const plan = rec(s.plan);
+    const counts = rec(plan.counts) as Record<string, number>;
+    const same = rec(body.same);
+    const take = (body.take as string[] | undefined) ?? (plan.changes as Rec[]).map(c => c.key as string);
+    const joined = Object.values(same).filter(v => v === 'same').length;
+    const written = { new: (counts.new ?? 0) + (counts.same ?? 0) - joined, changes: take.length, conflicts: counts.conflicts ?? 0, scans: 1 };
+    const id = String(rec(plan.result).id);
+    const accepted = { ...rec(s.accepted), result: id, written };
+    f.results.set(id, { result: id, state: 'accepted', at: '2026-12-27T10:20:00Z', written, left: 0, undo: true, decisions: [] });
+    s.plan = {
+        ...plan, base: `${String(plan.base)}2`, again: { at: '2026-12-27T10:20:00Z' }, new: [], changes: [], same: [], conflicts: [], leads: [], notes: [],
+        counts: { new: 0, changes: 0, same: 0, conflicts: 0, leads: 0, notes: 0 },
+    };
+    return ok(accepted);
 }
 
 /** A file put aside: the sample of its kind; a task not opened here yet. */
@@ -108,12 +136,15 @@ export function answerHandover(f: HandoverFake, r: HandoverRequest): HandoverRep
         if (r.method !== 'POST' || !ACTIONS.includes(p[0]!) || typeof body.ask !== 'string') return no(400, 'handover.body');
         const before = f.answers.get(body.ask);
         if (before) return before.body === JSON.stringify(body) ? before.reply : no(400, 'handover.body');
+        const at = f.lost.findIndex(l => l.route === route);
+        const lost = at < 0 ? null : f.lost.splice(at, 1)[0]!;
+        if (lost && !lost.done) return { status: 0, body: null };
         const reply = act(f, p[0]!, body);
         if (reply.status < 300) {
             f.answers.set(body.ask, { body: JSON.stringify(body), reply });
             f.done.push({ action: p[0]!, body });
         }
-        return reply;
+        return lost ? { status: 0, body: null } : reply;
     }
     const said = f.replies[route];
     if (said) return said;
@@ -153,7 +184,7 @@ export function answerHandover(f: HandoverFake, r: HandoverRequest): HandoverRep
             return ok({ file: id, bytes: rec(f.files[id]).bytes }, again ? 200 : 201);
         }
         case 'GET return/preview': return ok(s.returnPreview);
-        case 'GET results/*': return ok({ ...rec(s.resultState), result: id });
+        case 'GET results/*': return ok(f.results.get(id) ?? { result: id, state: 'none', decisions: [] });
         case 'POST decide': return body.decide === 'human' ? ok(s.decide) : { status: 403, body: s.decideLink };
     }
     if (p[0] === 'files' && !(id in f.files)) return no(404, 'handover.file-gone');

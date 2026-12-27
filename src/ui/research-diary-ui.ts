@@ -55,7 +55,7 @@ import { focusFirstSectionRow, overviewSearches, type SectionSearch } from './se
 import { bindSheetSearch, searchSummaryEl } from './section-search-view.js';
 import { lastFollowed } from '../live-last-followed.js';
 import { uiModule } from './module.js';
-import { LiveChangeItem, LiveFold, LiveSession, appendChangeText, changesHeldSince, el, liveSection, instructionTag, periodChangeItems } from './research-ui.js';
+import { LiveChangeItem, LiveFold, LiveSession, appendChangeText, changesHeldSince, el, liveSection, instructionTag, periodChangeItems, researchSession } from './research-ui.js';
 import { type SectionMenuExtra, bindSectionMenu, sectionClickSwallowed, setSectionMenuExtras } from './live-section-edit-ui.js';
 import { type DiaryMenuEntry, diaryMenuOpen, openDiaryMenu } from './research-diary-menu.js';
 import { openDiaryRange } from './research-diary-range.js';
@@ -63,6 +63,7 @@ import { segmentArrowTarget } from './live-section-edit.js';
 import { setResearchActionLabel } from './research-open-mark.js';
 import { topPrefs } from './live-section-prefs.js';
 import { noteOverviewSectionRows } from './overview-columns-ui.js';
+import { showChangeHead } from './research-overview-ui.js';
 
 type Mode = 'docked' | 'overlay' | 'sheet' | 'window';
 
@@ -1608,6 +1609,30 @@ export const researchDiaryMethods = uiModule({
             go.type = 'button';
             if (live) go.onclick = () => this.diaryShowView('sessions', mode);
         }
+    },
+
+    /**
+     * "Show the change in the diary" (spec 201 §7): the diary at the day of a change, its view Changes, the group
+     * open and the focus on the change; a change the diary cannot reach leaves it at that day.
+     */
+    showHandoverDiary(head: string, at: string): void {
+        this.showOverviewDiary();
+        const s = researchSession();
+        if (!s || !this.isResearchOverviewOpen()) return;
+        const time = Date.parse(s.changes.find(c => c.head === head)?.at ?? at);
+        clearDiaryFilters();
+        overviewSearches.drop('diary');
+        defaultFor = s.treeId;
+        if (Number.isFinite(time)) presetDiary({ kind: 'day', end: localDay(time) }, null);
+        shownView = 'changes';
+        showChangeHead(head);
+        this.renderResearchOverview();
+        const row = [...document.querySelectorAll<HTMLElement>('#research-overview .research-overview__row[data-head]')].find(li => li.dataset.head === head);
+        if (!row) return;
+        row.tabIndex = -1;
+        row.classList.add('is-new');
+        row.scrollIntoView({ block: 'center' });
+        row.focus({ preventScroll: true });
     },
 
     /** Another view shown (the link "Sessions ›" of an empty What happened), the focus on its place in the switch. */

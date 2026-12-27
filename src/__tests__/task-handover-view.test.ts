@@ -5,7 +5,7 @@ import {
     dropAllScans, handedDaysOf, handedOf, handoverAbout, handoverLetter, handoverMaking, handoverOffered, handoverRefusedText, handoverReminder, handoverSize, handoverState,
     leftOutText, markedParts, namesWith, noPicks, picksFor, pickScan, readNames, scanPicked, scansSplit, type HandoverSource,
 } from '../task-handover-view.js';
-import { HANDOVER_CODES, handoverRefused, sanitizeHandoverPreview, sanitizeLiveHandover, type HandoverScan } from '../task-handover.js';
+import { HANDOVER_CODES, handoverRefused, sanitizeHandoverJob, sanitizeHandoverPreview, sanitizeLiveHandover, type HandoverScan } from '../task-handover.js';
 import type { Language } from '../strings.js';
 
 type Rec = Record<string, unknown>;
@@ -152,5 +152,19 @@ describe('a refusal in the app\'s own words', () => {
         const r = handoverRefused(409, { code: 'task.handed', params: { to: 'Karel', since: '2026-11-20' } });
         expect(handoverRefusedText(r, 'de', () => '20.11.')).toBe('Die Aufgabe ist bereits übergeben: Karel, seit 20.11.');
         expect(handoverSize(11_534_336, 'cs')).toBe('11 MB');
+    });
+
+    it('an archive, no signing key and a failure of the research have sentences of their own, a job that failed too', () => {
+        for (const lang of LANGS) {
+            const other = handoverRefusedText(handoverRefused(409, { code: 'something.new' }), lang);
+            const said = [['handover.archive', 409], ['handover.no-key', 409], ['handover.failed', 500]].map(([code, status]) =>
+                handoverRefusedText(handoverRefused(status as number, { error: 'the bridge says', text: 'the bridge says', code }), lang));
+            expect(new Set([...said, other]).size, lang).toBe(4);
+            for (const t of said) expect(t).not.toContain('the bridge says');
+            // An archive: nothing of an agent.
+            expect(said[0]).not.toMatch(/agent|\bAI\b|KI\b/i);
+        }
+        const job = sanitizeHandoverJob({ id: 'ho-1', kind: 'accept', tasks: ['T0042'], state: 'failed', code: 'handover.failed' })!;
+        expect(job.refusal?.code).toBe('handover.failed');
     });
 });

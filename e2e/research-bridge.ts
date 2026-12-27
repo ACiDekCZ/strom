@@ -381,6 +381,8 @@ function serveAgentTasks(b: FakeBridge, method: string, url: URL, postData: stri
     if (!m) return null;
     const t = b.agentTasks;
     const features = b.features ?? [];
+    // Undoing a result taken over: the fake of a task handed over answers it.
+    if (!t && m[2] === '/undo' && b.handover) return null;
     if (!t || !features.includes('task.instruction')) return { status: 404, body: { error: 'unknown', code: 'unknown' } };
     const fail = (status: number, code: string, params?: Record<string, unknown>) => ({ status, body: { error: code, code, text: code, ...(params ? { params, ...params } : {}) } });
     const heads = () => ({ head: b.head, parent: b.head });
@@ -3664,6 +3666,8 @@ async function serveHere(b: FakeBridge, method: string, url: URL, postData: stri
     // A child's move (spec 194 U4): answered by the fake's moves when it has them, before the test's handler.
     const move = answerMove(b.moves, b.features ?? [], ask.m, ask.p, ask.b ?? null, () => commitWithParent(b), b);
     const handed = b.handover && b.features?.includes('task.handover') ? answerHandover(b.handover, { method: ask.m, path: ask.p, body: ask.b, sealed: true }) : null;
+    // Its connection lost: no answer at all.
+    if (handed?.status === 0) return { abort: true };
     const inner: HereInnerReply = move ?? handed ?? (await h.onTunnel?.(ask)) ?? { status: 404, body: { error: 'Not found.', code: 'route.unknown' } };
     if (inner.abort) return { abort: true };
     const bytes = new TextEncoder().encode(JSON.stringify(inner.body ?? {}));
@@ -4064,6 +4068,12 @@ export async function fakeBridge(page: Page, init: Partial<FakeBridge> = {}): Pr
             // A file put aside comes as bytes: only its route counts here.
             if (method === 'POST') try { body = JSON.parse(route.request().postData() ?? '{}'); } catch { /* kept empty */ }
             const handed = answerHandover(b.handover, { method, path, query: url.searchParams, body, sealed: false });
+            if (handed?.status === 0) return route.abort('connectionreset');
+            // A scan of a file put aside comes as a picture.
+            const scan = /^handover\/files\/([^/]+)\/scan\//.exec(path);
+            if (scan && b.handover.files[scan[1]!] && !b.handover.replies[`GET ${path}`]) {
+                return route.fulfill({ status: 200, contentType: 'image/png', headers: { 'Access-Control-Allow-Origin': '*' }, body: materialPng(path, 320, 240) });
+            }
             if (handed) return json(handed.status, handed.body);
         }
         // The archives of the research (spec 206): the list with every archive's way, reason and choices.

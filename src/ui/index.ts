@@ -287,6 +287,7 @@ import { originalsMethods } from './originals-ui.js';
 import { researchTreeSettingsMethods } from './research-tree-settings-ui.js';
 import { archivesSettingsMethods } from './archives-settings-ui.js';
 import { archivesSignMethods } from './archives-sign-ui.js';
+import { handoverAcceptMethods } from './handover-accept-ui.js';
 import { handoverGiveMethods } from './handover-give-ui.js';
 import { handoverRecipientMethods } from './handover-recipient-ui.js';
 import { handoverReturnMethods } from './handover-return-ui.js';
@@ -1623,6 +1624,10 @@ Object.assign(UIClass.prototype, handoverGiveMethods);
 type HandoverRecipientMethods = typeof handoverRecipientMethods;
 export interface UIClass extends HandoverRecipientMethods {}
 Object.assign(UIClass.prototype, handoverRecipientMethods);
+
+type HandoverAcceptMethods = typeof handoverAcceptMethods;
+export interface UIClass extends HandoverAcceptMethods {}
+Object.assign(UIClass.prototype, handoverAcceptMethods);
 
 type HandoverReturnMethods = typeof handoverReturnMethods;
 export interface UIClass extends HandoverReturnMethods {}

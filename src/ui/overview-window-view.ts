@@ -300,6 +300,8 @@ export function overviewWindowOverrides(port: OverviewWindowPort, read: () => Ov
         showHandover(task: string, opts: { again?: boolean } = {}): void { run('handover', { do: opts.again ? 'again' : 'give', task }); },
         showHandoverReturn(): void { run('handover', { do: 'return', task: session()?.handover?.from?.tasks[0]?.id ?? '' }); },
         showHandoverTakeBack(task: string): void { run('handover', { do: 'take-back', task }); },
+        handoverAcceptOpen(task: string): void { run('handover', { do: 'accept', task }); },
+        showHandoverUndo(_where: unknown, task: string): void { run('handover', { do: 'undo', task }); },
         async handoverSnooze(task: string): Promise<void> { run('handover', { do: 'snooze', task }); },
         /**
          * Stop written by the main window (its bridge): the button here says the work until its outcome (§11.2);

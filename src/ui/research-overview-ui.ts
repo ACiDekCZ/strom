@@ -199,6 +199,10 @@ const knowsGroupsOpen = new Map<string, boolean>();
 let openedAt = 0;
 /** Older change groups the user unfolded (by group key). */
 const toggledGroups = new Set<string>();
+/** The change the diary was opened at ("Show the change in the diary"): its group is open. */
+let shownHead = '';
+/** The diary's view Changes opens the group of this change ('' none). */
+export function showChangeHead(head: string): void { shownHead = head; }
 /** Awaiting action's search index (spec 083 §1): built anew when its items change, not at each key. */
 let waitingIndex: SearchIndex<LiveWaiting> | null = null;
 /** What the research knows' search index (spec 083 §2): built anew when its rows say something else. */
@@ -1058,6 +1062,7 @@ export const researchOverviewMethods = uiModule({
         // The diary opens on the research's today again (spec 142 §7).
         resetDiary();
         resetDiaryView();
+        shownHead = '';
         if (s !== liveSession()) this.closeOverviewViewing();
         closeAnswerForm();
         clearImagesSeen();
@@ -4836,7 +4841,10 @@ export const researchOverviewMethods = uiModule({
                 // Stable while the group grows at its newest end.
                 const key = `${g.run}:${Number.isFinite(oldest) ? oldest : i}`;
                 const now = running.has(g.title);
-                const open = (now || opened) !== toggledGroups.has(key);
+                const byItself = now || opened;
+                // The change shown from elsewhere: its group is open whatever was clicked before.
+                const forced = !!shownHead && g.items.some(c => c.head === shownHead);
+                const open = forced || byItself !== toggledGroups.has(key);
                 const to = i === 0 && now ? L.groupNow : Number.isFinite(newest) ? hhmm(newest) : '';
                 const span = [Number.isFinite(oldest) ? hhmm(oldest) : '', to].filter(Boolean).join(' – ');
                 const gh = el('button', 'research-overview__group-head');
@@ -4849,7 +4857,8 @@ export const researchOverviewMethods = uiModule({
                 if (dir) title.appendChild(el('span', 'research-overview__dir', ` · ${dir}`));
                 gh.append(chevron, title, el('span', 'research-overview__group-span', `${span} · ${g.items.length}`));
                 gh.onclick = () => {
-                    if (toggledGroups.has(key)) toggledGroups.delete(key);
+                    if (forced) shownHead = '';
+                    if (open ? !byItself : byItself) toggledGroups.delete(key);
                     else toggledGroups.add(key);
                     this.renderResearchOverview();
                 };
@@ -4861,10 +4870,12 @@ export const researchOverviewMethods = uiModule({
                 for (const c of g.items.slice(0, GROUP_ROWS)) {
                     const li = el('li', 'research-overview__row');
                     const ts = Date.parse(c.at);
+                    if (c.head) li.dataset.head = c.head;
                     if (Number.isFinite(ts) && ts >= openedAt && Date.now() - ts < 4000) li.classList.add('is-new');
                     li.appendChild(el('span', 'research-overview__row-time', Number.isFinite(ts) ? hhmm(ts) : ''));
                     const text = el('span', 'research-overview__row-text');
-                    if (appendChangeText(text, c, (id) => this.overviewShowPerson(id, mode), sources, gateway)) this.appendSourceInNewer(text, s, c, true);
+                    if (c.accept) this.fillAcceptChange(text, c, s);
+                    else if (appendChangeText(text, c, (id) => this.overviewShowPerson(id, mode), sources, gateway)) this.appendSourceInNewer(text, s, c, true);
                     li.appendChild(text);
                     const target = c.personIds.find(id => DataManager.getPerson(id));
                     if (target) {
