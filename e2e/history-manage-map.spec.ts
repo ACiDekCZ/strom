@@ -114,7 +114,7 @@ test.describe('History of places: a place\'s region by hand', () => {
         await expect(chosen(page, 'at-empire')).toHaveCount(0);
         await expect(option(page, 'at-empire').locator('input')).not.toBeChecked();
         await assignBtn(page).click();
-        expect(history.writes.map).toEqual([{ place: 'Čapkov', regions: [{ id: 'cz-bohemia' }] }]);
+        await expect.poll(() => history.writes.map).toEqual([{ place: 'Čapkov', regions: [{ id: 'cz-bohemia' }] }]);
         await expect(toast(page, 'Čapkov belongs to Bohemia.')).toBeVisible();
 
         const back = place(page, 'Čapkov').locator('[data-hm="mapAuto"]');
@@ -241,7 +241,7 @@ test.describe('History of places: a place\'s region by hand', () => {
         expect(overflow).toBeLessThanOrEqual(0);
         await expect(assignBtn(page)).toBeInViewport();
         await assignBtn(page).click();
-        expect(history.writes.map).toEqual([{ place: 'Lhotka', regions: [{ id: 'cz-bohemia' }] }]);
+        await expect.poll(() => history.writes.map).toEqual([{ place: 'Lhotka', regions: [{ id: 'cz-bohemia' }] }]);
     });
 
     test('the research\'s data changes while the picker is open: the regions follow, the choice and its years stay', async ({ page }) => {
@@ -286,7 +286,7 @@ test.describe('History of places: a place\'s region by hand', () => {
         await expect(picker(page)).toBeVisible();
         await option(page, 'cz-moravia').locator('input').check();
         await assignBtn(page).click();
-        expect(history.writes.map).toEqual([{ place: 'Lhotka', regions: [{ id: 'cz-moravia' }] }]);
+        await expect.poll(() => history.writes.map).toEqual([{ place: 'Lhotka', regions: [{ id: 'cz-moravia' }] }]);
         // The line follows the research's answer.
         await expect(lhotka.locator('.place-history-link')).toHaveText('Manage ›');
         await expect(lhotka.locator('.place-history-text')).toContainText('Moravia');
