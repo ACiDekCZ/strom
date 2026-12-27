@@ -195,6 +195,7 @@ lassen sich aus dem Archiv wieder laden, Familienfotos und Originale nicht.
   Familienfotos und Originalen, die kein anderer Stammbaum verwendet; bei den Familienfotos ist die Standardantwort
   nein. Das Entfernen bestätigt der eingetippte Name des Stammbaums. Die Dateien gehen als ein Ordner „<Name> –
   Dateien“ in den Papierkorb.
+- Eine einzelne Aufgabe statt der ganzen Forschung übergibt `strom task hand` ([R2.5](R2-lines-and-queue.md#R2.5)).
 - **Grenzen:**
   - ein Paket über 4 GB oder über 65 535 Dateien lehnt die Forschung ab, bevor sie etwas schreibt: die Forschung
     überträgt dann der kopierte ganze Ordner (auf ein USB-Laufwerk, in einen Cloud-Ordner). `strom trees remove` sagt

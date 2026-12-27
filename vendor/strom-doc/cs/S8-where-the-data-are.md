@@ -170,6 +170,7 @@ z archivu stáhnout znovu, rodinné fotky a originály ne.
   ji `strom unpack`), pak se zeptá zvlášť na skeny a zvlášť na rodinné fotky a originály, které žádný jiný rodokmen
   nepoužívá; u rodinných fotek je výchozí odpověď ne. Odebrání potvrdí napsaný název rodokmenu. Soubory jdou do koše
   jako jedna složka „<název> – soubory“.
+- Jeden úkol místo celého výzkumu předá `strom task hand` ([R2.5](R2-lines-and-queue.md#R2.5)).
 - **Hranice:**
   - balík nad 4 GB nebo nad 65 535 souborů výzkum odmítne, než cokoli zapíše: výzkum přenese zkopírovaná celá
     složka (na disk USB, do složky v cloudu). `strom trees remove` to u zálohy řekne a pokračuje bez ní;

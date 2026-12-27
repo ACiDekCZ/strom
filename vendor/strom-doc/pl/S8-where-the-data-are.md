@@ -181,6 +181,7 @@ można z archiwum pobrać ponownie, rodzinnych zdjęć i oryginałów nie.
   i oryginałami (przywraca ją `strom unpack`), potem pyta osobno o skany i osobno o rodzinne zdjęcia i oryginały,
   których nie używa żadne inne drzewo genealogiczne; przy rodzinnych zdjęciach domyślna odpowiedź to nie. Usunięcie
   potwierdza wpisana nazwa drzewa. Pliki idą do kosza jako jeden folder „<nazwa> – pliki”.
+- Jedno zadanie zamiast całego badania przekazuje `strom task hand` ([R2.5](R2-lines-and-queue.md#R2.5)).
 - **Granice:**
   - paczkę powyżej 4 GB lub powyżej 65 535 plików badanie odrzuci, zanim cokolwiek zapisze: badanie przeniesie wtedy
     skopiowany cały folder (na dysk USB, do folderu w chmurze). `strom trees remove` powie to przy kopii zapasowej

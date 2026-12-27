@@ -186,6 +186,7 @@ downloaded from the archive again, the family's photos and originals cannot.
   originals (`strom unpack` brings it back), then asks separately about the scans and separately about the family's
   photos and originals that no other family tree uses; for the family's photos the default answer is no. The removal
   is confirmed by typing the family tree's name. The files go to the bin as one folder "<name> – files".
+- One task instead of the whole research is handed over by `strom task hand` ([R2.5](R2-lines-and-queue.md#R2.5)).
 - **Limits:**
   - a pack over 4 GB or over 65,535 files is refused by the research before anything is written: the research is
     carried by copying the whole folder (to a USB disk, to a cloud folder). `strom trees remove` says so at the backup
