@@ -6,7 +6,7 @@
 import { parseFlexDate, yearOf } from '../dates.js';
 import { PersonId, Person, Partnership, PrimaryName, StromData } from '../types.js';
 import { sameImageSync } from '../image-equal.js';
-import { bothSurnames, gendersCompatible } from '../model-values.js';
+import { bothSurnames, gendersCompatible, sexDiffers } from '../model-values.js';
 import { sameSurname, withSurnameRules } from '../surnames.js';
 import { detectPartnershipConflicts, AUTO_CONFIRM_SCORE, incomingAddedAsNew, existingTargetOf } from './executor.js';
 import { fileRecordKeys, idEvidence, sameFileRecord, strongIdIndex, StrongIdIndex } from './id-match.js';
@@ -789,6 +789,9 @@ function* findMatchesSteps(
         existingData, incomingData, usedExisting, usedIncoming, progress
     );
     matches.push(...remainingMatches);
+
+    // Last, of the people nobody was found for: the same name and dates with another sex.
+    matches.push(...findSexDiffering(existingData, incomingData, usedExisting, usedIncoming, !!opts.sameIds));
 
     // Sort by confidence and score
     matches.sort((a, b) => {
@@ -1717,6 +1720,75 @@ function* findRemainingMatches(
     }
 
     return matches;
+}
+
+/** The score of a pair whose name and dates agree and the sex does not: offered, below the bar that joins by itself. */
+export const GENDER_DIFF_SCORE = 60;
+
+/**
+ * The same person of two records but for the sex (spec 204 §5): a man and a
+ * woman of the exact same given name and surname (the one after marriage and
+ * the surname's variants count), born on the same full date, or in the same
+ * year and died on the same full date.
+ */
+function sameButSex(existing: Person, incoming: Person, existingData: StromData, incomingData: StromData): boolean {
+    if (!sexDiffers(existing, incoming)) return false;
+    const born = datesMatch(existing.birthDate, incoming.birthDate) && !!parseFlexDate(existing.birthDate!)?.day;
+    const died = (): boolean => yearsMatch(existing.birthDate, incoming.birthDate)
+        && datesMatch(existing.deathDate, incoming.deathDate) && !!parseFlexDate(existing.deathDate!)?.day;
+    if (!born && !died()) return false;
+    return firstNamesMatch(existing.firstName, incoming.firstName).exact
+        && bestLastNameMatch(existing, incoming, existingData, incomingData).exact;
+}
+
+/**
+ * The pairs of sameButSex among the people no other phase paired: without
+ * this they were added a second time and nobody said so (zádrhel 6). It runs
+ * last and takes only free people, so no other pair changes by it. In a reply
+ * to a share (`sameIds`) the person of the tree's id is asked about as well,
+ * whatever its details say.
+ */
+function findSexDiffering(existingData: StromData, incomingData: StromData, usedExisting: Set<PersonId>, usedIncoming: Set<PersonId>, sameIds: boolean): PersonMatch[] {
+    const out: PersonMatch[] = [];
+    const free = Object.values(incomingData.persons).filter(p => !p.isPlaceholder && !usedIncoming.has(p.id));
+    if (free.length === 0) return out;
+    const pair = (existing: Person, incoming: Person): void => {
+        out.push({
+            existingId: existing.id,
+            incomingId: incoming.id,
+            confidence: scoreToConfidence(GENDER_DIFF_SCORE),
+            reasons: ['gender_differs'],
+            score: GENDER_DIFF_SCORE,
+            existingPerson: existing,
+            incomingPerson: incoming,
+            conflicts: detectConflicts(existing, incoming),
+        });
+        usedExisting.add(existing.id);
+        usedIncoming.add(incoming.id);
+    };
+    if (sameIds) {
+        for (const incoming of free) {
+            const existing = existingData.persons[incoming.id];
+            if (existing && !existing.isPlaceholder && !usedExisting.has(existing.id) && sexDiffers(existing, incoming)) pair(existing, incoming);
+        }
+    }
+    // Only a birth in the same year can agree: the tree's free people by it.
+    const byYear = new Map<number, Person[]>();
+    for (const p of Object.values(existingData.persons)) {
+        if (p.isPlaceholder || usedExisting.has(p.id)) continue;
+        const year = extractYear(p.birthDate);
+        if (year === null) continue;
+        const list = byYear.get(year);
+        if (list) list.push(p); else byYear.set(year, [p]);
+    }
+    for (const incoming of free) {
+        if (usedIncoming.has(incoming.id)) continue;
+        const year = extractYear(incoming.birthDate);
+        const existing = year === null ? undefined
+            : byYear.get(year)?.find(p => !usedExisting.has(p.id) && sameButSex(p, incoming, existingData, incomingData));
+        if (existing) pair(existing, incoming);
+    }
+    return out;
 }
 
 /**
@@ -2886,7 +2958,9 @@ export function candidatesFor(incomingId: PersonId, state: MergeState, max = 3):
         for (const existing of Object.values(tree.persons)) {
             if (existing.isPlaceholder !== incoming.isPlaceholder && (existing.isPlaceholder || incoming.isPlaceholder)) continue;
             if (taken.has(existing.id)) continue;
-            const result = calculateMatchScore(existing, incoming, tree, file);
+            const scored = calculateMatchScore(existing, incoming, tree, file);
+            const result: { score: number; reasons: MatchReason[] } = scored.score < 35 && sameButSex(existing, incoming, tree, file)
+                ? { score: GENDER_DIFF_SCORE, reasons: ['gender_differs'] } : scored;
             const current = state.matches.find(m => m.incomingId === incomingId && m.existingId === existing.id);
             if (result.score < 35 && !current) continue;
             const relativesJoined = existing.parentIds.filter(id => parentsIn.has(id)).length

@@ -41,6 +41,7 @@ export type MatchReason =
     | 'id'                            // The same id in the loaded files (_UID, _FSFTID…; xref/RIN of one program)
     | 'merged_before'                 // Brought or joined by an earlier merge of the same source (spec 134 K1.5)
     | 'shared_tree'                   // The same id in a reply to a share of the tree: the tree's own person (1210 C5)
+    | 'gender_differs'                // The same name and dates, the sex differs: only offered, never joined by itself (spec 204 §5)
     | 'manual';                       // Manual assignment
 
 /** Person match between existing and incoming data */

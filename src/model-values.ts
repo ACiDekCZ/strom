@@ -28,6 +28,11 @@ export function gendersCompatible(a: Gender | undefined, b: Gender | undefined):
     return a === b || a === 'unknown' || b === 'unknown' || a === undefined || b === undefined;
 }
 
+/** One of the two is a man and the other a woman: the same person only by a person's own answer (spec 204 §5). */
+export function sexDiffers(a: { gender?: Gender } | null | undefined, b: { gender?: Gender } | null | undefined): boolean {
+    return !!a && !!b && !gendersCompatible(a.gender, b.gender);
+}
+
 /**
  * The two sides of a couple, left (the father's / husband's side) and right:
  * a man on the left, a woman on the right, a person of unknown sex on the

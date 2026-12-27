@@ -46,7 +46,8 @@ import {
     FieldConflict,
     PartnershipConflict,
     PartnershipConflictField,
-    MergeTrace
+    MergeTrace,
+    MatchReason
 } from './types.js';
 import { StorageManager } from '../storage.js';
 import { mergeNoteText } from './notes.js';
@@ -101,9 +102,11 @@ export async function deleteBackup(key: string): Promise<void> {
  */
 export const AUTO_CONFIRM_SCORE = 80;
 
-export function isEffectivelyConfirmed(state: MergeState, match: { incomingId: PersonId; score: number }): boolean {
+export function isEffectivelyConfirmed(state: MergeState, match: { incomingId: PersonId; score: number; reasons?: readonly MatchReason[] }): boolean {
     const decision = state.decisions.get(match.incomingId);
     if (decision) return decision.type === 'confirm';
+    // Of a man and a woman only a person's own answer makes one person (spec 204 §5), whatever the score.
+    if (match.reasons?.includes('gender_differs')) return false;
     return match.score >= AUTO_CONFIRM_SCORE;
 }
 

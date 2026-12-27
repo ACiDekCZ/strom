@@ -25,7 +25,7 @@ import { contentFingerprint } from '../research-link.js';
 import { withoutResearchMarks } from './research-marks.js';
 import { withMergedTreeImport } from './merged-import.js';
 import { mergeEdits, personPrint, valueKey } from './record.js';
-import { PERSON_CITATION_FIELDS } from '../model-values.js';
+import { PERSON_CITATION_FIELDS, sexDiffers } from '../model-values.js';
 import type { GedcomDroppedTag } from '../ged-parser.js';
 import {
     GroupDecision, NewRel, SelectVariant, UnlinkedGroup, baseFates, connectRefusal, linkPersons, livingNew, selectionOf, sourceWithStandIns, unlinkedGroups,
@@ -680,6 +680,27 @@ function groupDecisions(
 type FieldItem = Extract<PlanItem, { kind: 'field' | 'field-both' }>;
 
 function fieldItems(existing: Person, incoming: Person, scope: PlanScope, rules: PlanRules, base?: Person): FieldItem[] {
+    const items = scopeFieldItems(existing, incoming, scope, rules, base);
+    const sex = chosenSex(existing, incoming, rules);
+    return sex && !items.some(i => i.field === 'gender') ? [...items, sex] : items;
+}
+
+/**
+ * The sex chosen for a pair of a man and a woman (step 2's "Which sex
+ * applies?", spec 204 §5): the answer to a question of its own, so it holds
+ * in every scope, also where joined persons' details otherwise stay.
+ */
+function chosenSex(existing: Person, incoming: Person, rules: PlanRules): FieldItem | null {
+    if (!sexDiffers(existing, incoming)) return null;
+    const rule = ruleFor(rules, existing.id, 'gender');
+    if (rule.level !== 'value' || (rule.choice !== 'import' && rule.choice !== 'mine')) return null;
+    return {
+        kind: 'field', person: existing.id, field: 'gender', before: fieldText(existing, 'gender'), after: fieldText(incoming, 'gender'),
+        rule, on: rule.choice === 'import', protected: false,
+    };
+}
+
+function scopeFieldItems(existing: Person, incoming: Person, scope: PlanScope, rules: PlanRules, base?: Person): FieldItem[] {
     if (scope === 'a') return [];
     if (scope === 's') return shareFieldItems(existing, incoming, rules, base);
     const out: FieldItem[] = [];
@@ -1012,6 +1033,8 @@ export async function applyPlan(plan: MergePlan, target: StromData, source: Stro
         keepTreeValues(plan, data, target);
         // A reply to a share: what the sender did not change stays as the tree has it now (spec 179 §5).
         if (plan.scope === 's') keepUnchangedSinceShare(plan, data, target);
+        // The sex chosen for a pair in step 2, also in the scopes that write no other detail.
+        writeChosenSex(plan, data);
         // "Keep both" (K5.3): the import's values alongside the tree's.
         keepAlongside(plan, data, source);
         // The groups linked to a person (§6): each link the plan names.
@@ -1037,6 +1060,15 @@ export async function applyPlan(plan: MergePlan, target: StromData, source: Stro
     }
     if (issues.length) return { ok: false, data: target, record: emptyRecord(plan), trace, issues, ownTrees: [], ...extra };
     return { ok: true, data, record: recordOf(plan, before, data, trace), trace, issues, ownTrees, ...extra };
+}
+
+/** The import's sex of a joined person, chosen for the pair (chosenSex). */
+function writeChosenSex(plan: MergePlan, data: StromData): void {
+    for (const item of plan.items) {
+        if (item.kind !== 'field' || item.field !== 'gender' || !item.on || item.rule.level !== 'value') continue;
+        const person = data.persons[item.person];
+        if (person && (item.after === 'male' || item.after === 'female')) person.gender = item.after;
+    }
 }
 
 /**

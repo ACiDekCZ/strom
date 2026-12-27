@@ -160,6 +160,8 @@ export function isRefinement(field: string, before: string, after: string): bool
 export function resolveField(diff: Pick<FieldDifference, 'person' | 'field' | 'before' | 'after' | 'protection' | 'share'>, rules: PlanRules, also?: PersonId): { result: FieldResult; source: RuleSource; held?: true } {
     const source = ruleFor(rules, diff.person, diff.field, also);
     const bulk = source.level !== 'value';
+    // A person's sex changes only by a choice made for the sex: of the value itself or of the kind (spec 204 §5).
+    if (diff.field === 'gender' && source.choice === 'import' && source.level !== 'value' && source.level !== 'kind') return { result: 'mine', source };
     const writes = (): { result: FieldResult; source: RuleSource; held?: true } =>
         bulk && diff.protection ? { result: 'mine', source, held: true } : { result: 'import', source };
     // A reply to a share: the whole merge's "More precise" takes what does not make the tree's detail worse (spec 179 §5).
