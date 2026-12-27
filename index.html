@@ -38928,12 +38928,13 @@
             display: block; margin: 18px 0 0; padding: 4px 0; background: none; font-size: 13px; line-height: 1.45;
             color: var(--text-light); text-align: left; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere;
         }
-        .archives-sign-check { display: flex; align-items: flex-start; gap: 10px; margin: 18px 0 4px; padding: 6px 0; font-size: 14px; line-height: 1.45; cursor: pointer; }
-        .archives-sign-check input { flex: none; width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--primary); }
+        .modal label.archives-sign-check { display: flex; align-items: flex-start; gap: 10px; margin: 18px 0 4px; padding: 6px 0; font-size: 14px; font-weight: 400; line-height: 1.45; color: var(--text); cursor: pointer; }
+        .modal .archives-sign-check input[type="checkbox"] { flex: none; width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--primary); }
         .archives-sign-check span { min-width: 0; overflow-wrap: anywhere; }
         .archives-sign-foot { flex: 1 1 auto; min-width: 0; font-size: 12.5px; line-height: 1.45; color: var(--text-light); }
         .modal .buttons > button.secondary:disabled, .modal .archives-revoke button.secondary:disabled { opacity: 0.5; cursor: not-allowed; }
         @media (pointer: coarse) { .modal button.archives-own-risk, .archives-sign-check, .modal #archives-revoke { min-height: 44px; } }
+        @media (min-width: 641px) { .archives-window .buttons > button { flex: none; white-space: nowrap; } }
         @media (max-width: 640px) { .archives-window .archives-sign-foot { order: 1; } .modal #archives-revoke { width: 100%; } }
         @media (min-width: 641px) and (max-width: 1024px) { .modal.modal--lg.archives-window { width: 94vw; } }
         @media (max-width: 640px) {

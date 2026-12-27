@@ -12,7 +12,6 @@ import { joinAnd, strings, type Language } from '../strings.js';
 import type { ArchiveItem } from '../research-archives.js';
 import { researchLinkMark } from '../research-link.js';
 import { archiveSaidHtml, archiveSectionHtml } from './archives-settings-view.js';
-import { busySlotHtml } from './busy.js';
 import { MODAL_BACK_CHEVRON } from './modal-back.js';
 import { researchActionLabel } from './research-open-mark.js';
 import { isPend, pendAttrs, pendRefusalHtml, pendStatusHtml } from './switch-pend.js';
@@ -111,5 +110,5 @@ export function archiveSignFootHtml(item: ArchiveItem, s: ArchiveSignPage): stri
     if (s.page === 'wait') return cancel;
     return `<span class="archives-sign-foot">${esc(t.sFootNote)}</span>${cancel}`
         + `<button type="button" class="secondary" id="archives-sign-go"${s.checked && !isPend(pend) ? '' : ' disabled'}>`
-        + `${researchActionLabel(t.sButton, researchLinkMark('archive'), { size: 14 })}${busySlotHtml()}</button>`;
+        + `${researchActionLabel(t.sButton, researchLinkMark('archive'), { size: 14 })}</button>`;
 }

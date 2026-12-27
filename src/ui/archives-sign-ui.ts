@@ -318,9 +318,9 @@ export const archivesSignMethods = uiModule({
         await endPend(pend, refusal);
         if (this.archivesWindowResearch() !== rid) return;
         if (!refusal && keptArchives(rid)?.list.items.find(i => i.key === key)?.route !== 'signed') note = { key, kind: 'revoked', at: Date.now() };
-        this.renderResearchArchives();
-        document.querySelector<HTMLElement>(`#${ARCHIVES_WINDOW_ID} #research-archives-title`)?.focus({ preventScroll: true });
-        document.querySelector(`#${ARCHIVES_WINDOW_ID} .archives-sign-note`)?.scrollIntoView({ block: 'nearest' });
+        // Taken back: what applies now is at the top, whatever part was in view. Refused: the reason stands at the button.
+        if (refusal) this.renderResearchArchives();
+        else this.showArchiveSignPage();
         void this.readResearchArchives();
     },
 });

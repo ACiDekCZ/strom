@@ -106,6 +106,7 @@ test.describe('Archives: a signature', () => {
 
         await page.locator('#archives-revoke').click();
         await expect(note(page)).toContainText(/Revoked on .* Images are by hand only again\./);
+        await expect(win(page).locator('.archives-now')).toBeInViewport();
         expect(posts(b).slice(1)).toEqual([{ route: 'revoke', body: { key: 'dfg-viewer' } }]);
         await expect(page.locator('#archives-revoke')).toHaveCount(0);
         await expect(row(page)).toBeVisible();
