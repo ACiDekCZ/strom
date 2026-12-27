@@ -74,7 +74,7 @@ export interface Accept {
     at: Map<string, number>;
     /** What the tree said before, at the changes whose choice was taken back. */
     was: Map<string, string>;
-    moved: string[];
+    moved: ((c: AcceptChoices) => string)[];
     /** The research said another plan than the one decided over. */
     changed: boolean;
     ask: string;
@@ -241,7 +241,12 @@ export const handoverAcceptMethods = uiModule({
             o.was = m.was;
             this.handoverReviewMoved(o, [...m.was.keys(), ...m.again]);
             o.moved = [
-                ...plan.changes.filter(c => m.was.has(c.key) && ticked.has(c.key)).map(c => L().movedWhat(planItemTitle(c, lang()))), ...(m.again.length ? [L().movedSame(m.again.length)] : []),
+                ...plan.changes.filter(c => m.was.has(c.key) && ticked.has(c.key)).map(c =>
+                    (now: AcceptChoices) => (now.take.has(c.key) ? '' : L().movedWhat(planItemTitle(c, lang())))),
+                (now: AcceptChoices) => {
+                    const left = m.again.filter(k => !now.same.has(k)).length;
+                    return left ? L().movedSame(left) : '';
+                },
             ];
         }
         o.plan = plan;
@@ -401,7 +406,11 @@ export const handoverAcceptMethods = uiModule({
     drawHandoverPlan(o: Accept, plan: HandoverPlan, body: HTMLElement): void {
         const t = L();
         const quiet = (at: HTMLElement, text: string): HTMLElement => at.appendChild(el('p', 'handover-quiet', text));
-        for (const m of o.moved) quiet(body, m);
+        // Said until it is decided again, by a person or by the agent.
+        for (const m of o.moved) {
+            const text = m(o.choices);
+            if (text) quiet(body, text);
+        }
         if (plan.tasks.length < 2) this.drawHandoverPart(o, plan, { ...plan, key: '' }, body);
         else {
             // The new ones not all sent yet: whose they all are is not known, they stay together.

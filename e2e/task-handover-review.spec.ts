@@ -241,4 +241,119 @@ test.describe('The agent looks at a result', () => {
         expect(accepts(b)[0]).toMatchObject({ take: [keys[0], keys[2]], same: { [SAME]: 'same' }, review: true });
         await expect(dialog(page)).toContainText('Decided as the agent proposed: 4.');
     });
+
+    /** The task as it waits in the research, so its row can say how the look stands. */
+    const waits = (h: HandoverFake, plan: Rec): Rec[] => {
+        h.status = { ...(h.samples.status as { handover: Rec }).handover, jobs: [] };
+        const waiting = structuredClone((h.samples.status as Rec).waiting) as Rec[];
+        (plan.result as Rec).n = 1;
+        return waiting;
+    };
+    const handedRow = (page: Page): Locator => page.locator('#research-overview .research-overview__waiting-item').filter({ hasText: 'Karel Ukázkový' }).first();
+    /** The row unfolded; the overview may be redrawn meanwhile. */
+    const openRow = async (page: Page): Promise<Locator> => {
+        await page.evaluate(() => window.Strom.UI.openResearchOverview());
+        const detail = handedRow(page).locator('.handover-detail');
+        await expect(async () => {
+            if (!await detail.count()) await handedRow(page).locator('.research-overview__waiting-row').click({ timeout: 1_000 });
+            await expect(detail).toBeVisible({ timeout: 1_000 });
+        }).toPass({ timeout: 10_000 });
+        return detail;
+    };
+
+    test('closed while it runs: the row of the task says so, goes on to it and stops it', async ({ page }) => {
+        const s = samples();
+        const waiting = waits(handoverFake(s), s.plan as Rec);
+        const b = await setup(page, (h, plan) => { waits(h, plan); h.reviewHold = true; }, undefined, { waiting: waiting as never });
+        await dropResult(page);
+        await go(page).click();
+        await expect(row(page)).toHaveAttribute('data-state', /queued|running/);
+        await page.locator('#handover-accept-close').click();
+        const detail = await openRow(page);
+        await expect(detail).toContainText('The agent is reviewing result 1');
+        await detail.locator('[data-handover="review-stop"]').click();
+        await expect(detail).toContainText('The review was stopped at');
+        expect(b.handover!.review!.state).toBe('stopped');
+        await detail.locator('[data-handover="continue"]').click();
+        await expect(row(page)).toHaveAttribute('data-state', 'stopped');
+        await write(page).click();
+        await expect(dialog(page).locator('h2')).toHaveText('Result accepted');
+        await page.locator('#handover-accept-close').click();
+        await expect(page.locator('[data-handover="continue"]')).toHaveCount(0);
+    });
+
+    const dir = process.env.HANDOVER_SNAPS;
+    for (const lang of dir ? ['de', 'cs'] as const : ['de'] as const) {
+        for (const theme of ['light', 'dark'] as const) {
+            for (const width of [1440, 1024, 390]) {
+                test(`${lang}, ${width} px, ${theme}: nothing runs over`, async ({ page }) => {
+                    const NAME = 'Maxmilián Vymyšlený-Pomněnkový';
+                    const s = samples();
+                    const waiting = waits(handoverFake(s), s.plan as Rec);
+                    const b = await setup(page, (h, plan) => {
+                        waits(h, plan);
+                        h.reviewHold = true;
+                        for (const x of [...plan.changes as Rec[], ...plan.new as Rec[], ...plan.conflicts as Rec[]]) if (x.person) (x.person as Rec).name = NAME;
+                        for (const x of plan.same as Rec[]) { (x.tree as Rec).name = NAME; (x.result as Rec).name = NAME; }
+                        const more = { key: 'e7712fd09b48', choice: 'proposed', reason: 'Zápis v matrice je z téhož roku a jména rodičů souhlasí.', valid: true };
+                        ((h.samples.review as Rec).proposals as Rec[]).push(more);
+                    }, undefined, { waiting: waiting as never });
+                    await page.setViewportSize({ width, height: 900 });
+                    await page.evaluate(([t, l]) => {
+                        window.Strom.SettingsManager.setTheme(t as never);
+                        window.Strom.UI.setLanguage(l as never);
+                    }, [theme, lang]);
+                    const fits = async (sel: string, name: string): Promise<void> => {
+                        await expect(page.locator(sel).first()).toBeVisible();
+                        expect(await page.evaluate(q => {
+                            const root = document.querySelector(q)!;
+                            return [root, ...root.querySelectorAll('.modal, .modal-body, .handover-body, .handover-review, .handover-item, .handover-item-text, .handover-sec, .buttons, .handover-detail, .research-overview__waiting-item')]
+                                .filter(e => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline').map(e => e.className);
+                        }, sel), name).toEqual([]);
+                    // Nothing lies over it: the overview fills a phone.
+                    expect(await page.evaluate(q => {
+                        const r = document.querySelector(q)!.getBoundingClientRect();
+                        return !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest(q);
+                    }, sel), `${name} on top`).toBe(true);
+                        if (!dir) return;
+                        await page.screenshot({ path: `${dir}/${name}-${lang}-${width}-${theme}.png` });
+                    };
+                    await dropResult(page);
+                    await expect(go(page)).toBeVisible();
+                    await fits('#handover-accept-modal', '1-nabidka');
+                    await go(page).click();
+                    await expect(row(page)).toHaveAttribute('data-state', /queued|running/);
+                    await fits('#handover-accept-modal', '2-bezi');
+                    await page.locator('#handover-accept-close').click();
+                    const detail = await openRow(page);
+                    await expect(() => detail.scrollIntoViewIfNeeded({ timeout: 1_000 })).toPass({ timeout: 10_000 });
+                    await fits('#research-overview', '3-detail');
+                    await expect(async () => { await detail.locator('[data-handover="continue"]').click({ timeout: 1_000 }); }).toPass({ timeout: 10_000 });
+                    b.handover!.reviewHold = false;
+                    await expect(row(page)).toHaveAttribute('data-state', 'done', { timeout: 20_000 });
+                    await fits('#handover-accept-modal', '4-posouzeno');
+                    await page.locator('#handover-same-other').click();
+                    await page.locator('#handover-same-other').scrollIntoViewIfNeeded();
+                    await fits('#handover-accept-modal', '5-zmeneno');
+                    const plan = b.handover!.samples.plan as Rec;
+                    plan.base = 'd92f13ea';
+                    (plan.changes as Rec[])[0]!.now = 'asi 1845';
+                    b.handover!.fallen = [CHANGE, NEW];
+                    await write(page).click();
+                    await expect(page.locator(`#handover-again-${CHANGE}`)).toBeVisible();
+                    await fits('#handover-accept-modal', '6-neplati');
+                    b.handover!.reviewFails = { code: 'review.limit', params: { at: new Date('2026-12-27T14:30:00').toISOString() } };
+                    await page.locator('#handover-review-again').click();
+                    await expect(row(page)).toHaveAttribute('data-state', 'failed', { timeout: 20_000 });
+                    // Ticked again by the agent: nothing says it still has to be.
+                    await expect(page.locator(`#handover-take-${CHANGE}`)).toBeChecked();
+                    await expect(dialog(page)).not.toContainText(lang === 'de' ? 'wenn erneut angehakt' : 'znovu zaškrtne');
+                    await fits('#handover-accept-modal', '7-limit');
+                    await write(page).click();
+                    await expect(page.locator('#handover-accept-do')).toHaveCount(0);
+                    await fits('#handover-accept-modal', '8-prijato');
+                });
+            }
+        }
+    }
 });

@@ -42455,6 +42455,7 @@
         #queue-work-modal { z-index: 190; align-items: flex-start; padding: clamp(12px, 10vh, 96px) 12px 12px; }
         /* Opened from the overview over the whole narrow window (1000): above it. */
         body:has(> .research-overview--sheet) #queue-work-modal { z-index: 1040; }
+        body:has(> .research-overview--sheet) .modal-overlay:has(> .handover-modal) { z-index: 1040; }
         #queue-work-modal .modal.queue-work {
             width: 460px; max-width: calc(100vw - 24px); min-width: 0; border-radius: var(--r-lg);
             max-height: calc(100vh - clamp(12px, 10vh, 96px) - 12px);

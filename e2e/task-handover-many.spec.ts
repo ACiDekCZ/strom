@@ -271,6 +271,11 @@ test.describe('Handing several tasks over in one file', () => {
                         return [root, ...root.querySelectorAll('.handover-detail, .handover-list, .handover-body, .research-overview__waiting-item, .live-queue-row, .modal, .queue-pick-bar')]
                             .filter(e => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline').map(e => e.className);
                     }, sel), name).toEqual([]);
+                    // Nothing lies over it: the overview fills a phone.
+                    expect(await page.evaluate(q => {
+                        const r = document.querySelector(q)!.getBoundingClientRect();
+                        return !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest(q);
+                    }, sel), `${name} on top`).toBe(true);
                     if (dir) await page.screenshot({ path: `${dir}/${name}-de-${width}-${theme}.png` });
                 };
                 const file = page.locator('#research-overview .research-overview__waiting-item').filter({ hasText: TO });
