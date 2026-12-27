@@ -12,7 +12,7 @@
 import { strings, type Language } from '../strings.js';
 import { timeOfDay } from '../format.js';
 import {
-    ARCHIVES_COMMON_ORDER, archiveByCommon, archiveChosen, archiveRefusal, archiveRoutesShown, archiveSignRowShown, archiveTime, archivesMatch, archivesOrder,
+    archiveByCommon, archiveChosen, archiveRefusal, archiveRoutesShown, archiveSignRowShown, archiveTime, archivesCommonShown, archivesMatch, archivesOrder,
     type ArchiveItem, type ArchiveRoute, type ArchiveRouteNow, type ArchiveSaid, type ArchiveSigned, type ArchivesCommon, type ArchivesList,
 } from '../research-archives.js';
 import { MODAL_BACK_CHEVRON } from './modal-back.js';
@@ -43,8 +43,11 @@ export interface ArchivesView {
     ask?: ArchivesChoice | null;
     /** The last choice the research confirmed, said as long as it holds. */
     ok?: (ArchivesChoice & { text: string }) | null;
-    /** This is a device of the home network, not the computer with the research. */
+    /** This is a device of the home network, not the computer with the research; `pc` its computer's name ('' not known). */
     device?: boolean;
+    pc?: string;
+    /** A signature can be taken back here (else its button is not drawn). */
+    revoke?: boolean;
     /** The archives the running research has just said can be signed (their keys); never of the last known state. */
     signable?: ReadonlySet<string>;
     /** What has just happened to the signature of an archive (`key`), said in its detail. */
@@ -113,9 +116,21 @@ function optLabel(route: ArchiveRouteNow): string {
     }
 }
 
-function optDesc(route: ArchiveRoute): string {
+/** On a device: which computer "this computer" is ("on the computer Attic"); null on that computer itself. */
+function elsewhere(v: Pick<ArchivesView, 'device' | 'pc'>): string | null {
     const t = T();
-    return { direct: t.dDirect, slow: t.dSlow, browser: t.dBrowser, manual: t.dManual }[route];
+    return !v.device ? null : v.pc ? t.where(v.pc) : t.whereResearch;
+}
+
+function optDesc(route: ArchiveRoute, v: ArchivesView): string {
+    const t = T();
+    const w = elsewhere(v);
+    return { direct: t.dDirect, slow: t.dSlow, browser: w === null ? t.dBrowser : t.dBrowserDevice(w), manual: t.dManual }[route];
+}
+
+/** On a device: a milder way exists, on the computer with the research ('' where nothing milder can be chosen anywhere). */
+function milderHtml(more: boolean): string {
+    return more ? `<p class="archives-note archives-milder">${esc(T().deviceMilder)}</p>` : '';
 }
 
 /** How the images come now, in a sentence's words. */
@@ -197,10 +212,15 @@ export function archivesCommonHtml(v: ArchivesView): string {
     const asked = v.ask?.key === '' ? v.ask.value : null;
     const now = asked ?? v.list!.common;
     const off = !v.up || !v.write ? ' disabled' : '';
-    const seg = ARCHIVES_COMMON_ORDER.map((c, i) => `<button type="button" class="sel-opt" data-sel-form="seg" role="radio" data-common="${c}" aria-checked="${c === now}"`
+    const real = v.list!.common;
+    const shown = archivesCommonShown(real, v.device);
+    const seg = shown.map((c, i) => `<button type="button" class="sel-opt" data-sel-form="seg" role="radio" data-common="${c}" aria-checked="${c === now}"`
         + ` tabindex="${c === now || (!now && i === 0) ? 0 : -1}"${off}${choiceAttrs('', c === asked, v)}>${esc(commonLabel(c))}</button>`).join('');
     return `<section class="archives-common-box"><h3 class="settings-sub" id="archives-common-title">${esc(t.commonTitle)}</h3>`
-        + `<div class="sel-seg archives-common" role="radiogroup" aria-labelledby="archives-common-title">${seg}</div>`
+        // Nothing stricter to choose (a device, by hand already): the value alone.
+        + (shown.length > 1 ? `<div class="sel-seg archives-common" role="radiogroup" aria-labelledby="archives-common-title">${seg}</div>`
+            : `<p class="archives-p archives-common-now">${esc(commonLabel(real))}</p>`)
+        + milderHtml(real !== null && shown.length < archivesCommonShown(real).length)
         + writeNoteHtml('', v.list!.common, v)
         + `<p class="archives-note">${esc(t.commonDesc)} ${esc(t.commonCount(v.list!.commonAffected))}</p></section>`;
 }
@@ -273,6 +293,14 @@ function clock(at: string, lang: Language): string {
     return ms === null ? '' : timeOfDay(ms, lang);
 }
 
+/** When it was signed, and on which computer. */
+function signedLine(at: string, v: ArchivesView): string {
+    const t = T();
+    const w = elsewhere(v);
+    const [day, time] = [archiveDay(at, v.lang), clock(at, v.lang)];
+    return w === null ? t.signedSub(day, time) : t.signedSubDevice(day, time, w);
+}
+
 /** Who decided and since when; without the research running also when the state was last known. */
 function nowLine(item: ArchiveItem, v: ArchivesView): string {
     const t = T();
@@ -280,7 +308,7 @@ function nowLine(item: ArchiveItem, v: ArchivesView): string {
     const decided = item.by === 'person' && item.decided ? t.nowDecided(archiveDay(item.decided.at, v.lang), item.decided.where) : '';
     const known = !v.up && v.at !== null ? t.lastKnown(archiveDay(v.at, v.lang), timeOfDay(v.at, v.lang)) : '';
     let line: string;
-    if (item.route === 'signed') line = item.signed ? t.signedSub(archiveDay(item.signed.at, v.lang), clock(item.signed.at, v.lang)) : '';
+    if (item.route === 'signed') line = item.signed ? signedLine(item.signed.at, v) : '';
     else if (item.paused) line = item.paused.signedAt ? t.pausedSub(archiveDay(item.paused.signedAt, v.lang)) : '';
     else if (item.route === 'other' || archiveRefusal(item) || (item.by === 'person' && item.route !== 'none')) line = decided;
     else if (item.route === 'none') line = t.nowNone;
@@ -294,7 +322,7 @@ function nowLine(item: ArchiveItem, v: ArchivesView): string {
 /** The tiles of the ways to choose from (none: ''), each with what it means in practice. */
 export function archiveRouteTilesHtml(item: ArchiveItem, v: ArchivesView): string {
     const t = T();
-    const shown = archiveRoutesShown(item);
+    const shown = archiveRoutesShown(item, v.device);
     if (shown.length === 0) return '';
     const asked = v.ask?.key === item.key ? v.ask.value : null;
     const chosen = asked ?? archiveChosen(item);
@@ -302,7 +330,7 @@ export function archiveRouteTilesHtml(item: ArchiveItem, v: ArchivesView): strin
     const known = item.defaultRoute !== 'other';
     const tiles = shown.map(r => {
         const title = r === 'default' ? t.optDefault : optLabel(r);
-        const desc = r !== 'default' ? optDesc(r)
+        const desc = r !== 'default' ? optDesc(r, v)
             : !known ? ''
                 : item.by === 'person' && item.decided ? t.defaultForget(archiveDay(item.decided.at, v.lang), strom) : t.defaultNow(strom);
         const extra = r === 'browser' && item.browser === 'not-connected' ? `<span class="archives-tile-desc">${esc(t.browserNotConnected)}</span>` : '';
@@ -315,8 +343,12 @@ export function archiveRouteTilesHtml(item: ArchiveItem, v: ArchivesView): strin
     const cannot = item.browser === 'agent-cannot' && item.agent && item.archiveAllows.includes('browser') && !item.allowed.includes('browser')
         ? `<p class="archives-note">${esc(t.browserAgentCannot(item.agent))}</p>` : '';
     // Images through a browser not connected yet wait for it: no promise that the tasks return.
-    const effect = !v.up || !v.write ? '' : item.browser === 'not-connected' ? t.effectNow : `${t.effectTasks} ${t.effectNow}`;
+    const w = elsewhere(v);
+    const effectNow = w === null ? t.effectNow : t.effectNowDevice(w);
+    // On a device with nothing stricter left nothing changes here.
+    const effect = !v.up || !v.write || shown.length < 2 ? '' : item.browser === 'not-connected' ? effectNow : `${t.effectTasks} ${effectNow}`;
     return `<div class="archives-tiles" role="radiogroup" aria-labelledby="archives-h-route">${tiles}</div>${writeNoteHtml(item.key, archiveChosen(item), v)}${cannot}`
+        + milderHtml(shown.length < archiveRoutesShown(item).length)
         + (effect ? `<p class="archives-note">${esc(effect)}</p>` : '');
 }
 
@@ -375,13 +407,14 @@ function atSignHtml(at: Omit<ArchiveSigned, 'at'>, item: ArchiveItem, v: Archive
 /** A signed archive: what applies, whether it runs now, what is allowed, the wording then, and the way to take it back. */
 function signedDetailHtml(item: ArchiveItem, v: ArchivesView): string {
     const t = T();
+    const w = elsewhere(v);
     const line = nowLine(item, v);
     const idle = item.browser === 'not-connected' ? t.signedNoBrowser
         : item.browser === 'agent-cannot' && item.agent ? t.signedAgentCannot(item.agent) : '';
     const pend = archiveRevokePendKey(item.key);
     const busy = isPend(pend) ? `<div class="archives-write">${pendStatusHtml(pend)}</div>` : pendRefusalHtml(pend);
-    // Taken back only on the research's computer for now; a research that does not run cannot take it.
-    const revoke = v.device || (v.up && !v.write) ? ''
+    // A research that does not run cannot take it back; one that would not take it at all has no button.
+    const revoke = v.revoke === false || (v.up && !v.write) ? ''
         : `<section class="archives-sec archives-revoke"><button type="button" class="secondary" id="archives-revoke"${v.up ? pendAttrs(pend) : ' disabled'}>${esc(t.revoke)}</button>`
             + `<p class="archives-note">${esc(v.up ? t.revokeNote : t.revokeDown)}</p>${busy}</section>`;
     return (v.up ? stateHtml(v) : '')
@@ -389,7 +422,7 @@ function signedDetailHtml(item: ArchiveItem, v: ArchivesView): string {
             + (line ? `<p class="archives-note">${esc(line)}</p>` : '') + signNoteHtml(item, v)
             + (idle ? `<p class="archives-p">${esc(idle)}</p>` : '')
             + (item.browser === 'agent-cannot' ? '' : `<p class="archives-p">${esc(t.multiFiles)}</p>`))
-        + archiveSectionHtml('allowed', t.allowedHead, `<p class="archives-p">${esc(t.sAllowed)}</p>`)
+        + archiveSectionHtml('allowed', t.allowedHead, `<p class="archives-p">${esc(w === null ? t.sAllowed : t.sAllowedDevice(w))}</p>`)
         + (item.signed ? atSignHtml(item.signed, item, v) : '') + revoke;
 }
 
@@ -416,10 +449,11 @@ export function archiveDetailHtml(item: ArchiveItem, v: ArchivesView): string {
 }
 
 /** The window's header: the list's title and its line, or the way back, the archive's name and its websites. */
-export function archivesHeadHtml(item: ArchiveItem | null): string {
+export function archivesHeadHtml(item: ArchiveItem | null, v: Pick<ArchivesView, 'device' | 'pc'> = {}): string {
     const t = T();
+    const w = elsewhere(v);
     if (!item) {
-        return `<h2 id="research-archives-title">${esc(t.winTitle)}</h2><div class="audit-log-subtitle">${esc(t.winSub)}</div>`;
+        return `<h2 id="research-archives-title">${esc(t.winTitle)}</h2><div class="audit-log-subtitle">${esc(w === null ? t.winSub : t.winSubDevice(w))}</div>`;
     }
     return `<button type="button" class="modal-back archives-back" id="archives-back">${MODAL_BACK_CHEVRON}<span>${esc(t.back)}</span></button>`
         + `<h2 id="research-archives-title" tabindex="-1">${esc(item.name)}</h2>`

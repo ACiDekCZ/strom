@@ -111,7 +111,7 @@ test.describe('en', () => {
         await expect.poll(() => asked.glances, { timeout: 10000 }).toBeGreaterThan(0);
         const titles = screen(page).locator('.phone-sec:not([hidden]) .phone-sec__title');
         await expect(titles).toHaveText(['Now', 'Waiting · 1', 'Finds', 'Directions · in the order of work']);
-        await expect(screen(page).locator('.phone-research__more')).toHaveText('Diary and queue');
+        await expect(screen(page).locator('.phone-research__more[data-act="overview"]')).toHaveText('Diary and queue');
         await expect(screen(page).locator('.phone-dock__note')).toHaveText('3 people · downloaded when opened');
         // The header names the research's tree, its Connection in the magnifier's place.
         await expect(page.locator('#current-tree-name')).toHaveText(NAME);
@@ -1406,7 +1406,7 @@ test.describe('States (en)', () => {
         await expect(screen(page).locator('.phone-sec:not([hidden])')).toHaveCount(1);
         await expect(screen(page).locator('.phone-sec[data-sec="now"] .phone-sec__quiet')).toHaveText('The research’s state is not on this device yet.');
         await expect(screen(page).locator('.phone-sec[data-sec="now"] .phone-sec__head')).toBeHidden();
-        await expect(screen(page).locator('.phone-research__more')).toBeHidden();
+        await expect(screen(page).locator('.phone-research__more[data-act="overview"]')).toBeHidden();
         await expect(dock(page).locator('.phone-dock__btn')).toHaveCount(3);
         await expectScreenFits(page, 'no state 390');
         await shot(page, 'stav-bez-stavu-en-390');

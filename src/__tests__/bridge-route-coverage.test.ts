@@ -156,9 +156,9 @@ describe('DEVICE_ALLOWS keeps the gateway\'s decisions (spec 157 K2.2, K2.3)', (
 
     /** Everything a gateway may announce: then only what the app itself keeps on the computer is false. */
     const ACTIONS = [DEVICE_AGENT_START, DEVICE_AGENT_BRIDGE, 'conflict.decide', 'hypothesis.decide', 'sync.undo'];
-    const FEATURES = ['device.houses'];
+    const FEATURES = ['device.houses', 'archives.device'];
     /** The writes whose refusal the app turned into a general error, or into hiding a whole part (K2.3). */
-    const ONE_ACTION = /^(?:houses|offline|books\/aside|history\/place|history\/plan|history\/kinds|experiments|waiting\/|queue\/|runs\/stop|media\/)/;
+    const ONE_ACTION = /^(?:archives\/|houses|offline|books\/aside|history\/place|history\/plan|history\/kinds|experiments|waiting\/|queue\/|runs\/stop|media\/)/;
     const example = (route: string): string => route.replace(/<[^>]*>/g, 'X1');
 
     it('a write the gateway refuses names one action, never drawn on a device; one it carries is drawn', () => {

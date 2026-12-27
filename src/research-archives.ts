@@ -17,6 +17,8 @@ import { RESEARCH_ARCHIVES_KEY } from './storage-keys.js';
 
 /** `/status.features`: the archives in the app (`/status.archives`, `GET /archives`). */
 export const ARCHIVES_FEATURE = 'archives.app';
+/** The gateway carries them for a device of the home network (always beside `archives.app`; an older gateway has only that). */
+export const ARCHIVES_DEVICE_FEATURE = 'archives.device';
 
 /** The ways a person can choose, from the mildest to the strictest. */
 export const ARCHIVE_ROUTES = ['direct', 'slow', 'browser', 'manual'] as const;
@@ -393,6 +395,12 @@ export function archivesOn(s: { features?: readonly string[] | null; archives?: 
     return !!s?.features?.includes(ARCHIVES_FEATURE) && !!s.archives;
 }
 
+/** On a device of the home network: it reads and changes them, it is told they are the computer's, or nothing (a research without them). */
+export function archivesOnDevice(features: readonly string[] | null | undefined): 'here' | 'computer' | null {
+    if (!features?.includes(ARCHIVES_FEATURE)) return null;
+    return features.includes(ARCHIVES_DEVICE_FEATURE) ? 'here' : 'computer';
+}
+
 // ==================== ORDER AND SEARCH ====================
 
 /** Those the research uses first, then the others, each by name in the app's language. */
@@ -418,14 +426,30 @@ export function archiveRefusal(item: Pick<ArchiveItem, 'refused' | 'paused'>): A
     return item.refused ?? item.paused ?? null;
 }
 
+/** The ways from the mildest: a device may only move down this list (a way not in it is of no known strictness). */
+const STRICTNESS: readonly ArchiveRouteNow[] = ['direct', 'slow', 'browser', 'ask', 'manual'];
+
 /**
  * The choices of an archive's way, `default` first: none where the archive leaves nothing but by hand,
  * under a full ban, once signed, after it refused access and with a way this version does not know.
+ * On a device what applies now and the stricter ways only (a milder one is the computer's: 403 `archives.raise`).
  */
-export function archiveRoutesShown(item: ArchiveItem): ('default' | ArchiveRoute)[] {
+export function archiveRoutesShown(item: ArchiveItem, device = false): ('default' | ArchiveRoute)[] {
     if (item.route === 'none' || item.route === 'signed' || item.route === 'other' || archiveRefusal(item)) return [];
     if (!item.archiveAllows.some(r => r !== 'manual')) return [];
-    return ['default', ...item.allowed];
+    const all: ('default' | ArchiveRoute)[] = ['default', ...item.allowed];
+    if (!device) return all;
+    const now = STRICTNESS.indexOf(item.route);
+    const chosen = archiveChosen(item);
+    return all.filter(r => r === chosen || STRICTNESS.indexOf(r === 'default' ? item.defaultRoute : r) >= now);
+}
+
+/** The choices for the archives without a decision; on a device the one that applies and the stricter ones. */
+export function archivesCommonShown(common: ArchivesCommon | null, device = false): ArchivesCommon[] {
+    const all = [...ARCHIVES_COMMON_ORDER];
+    if (!device) return all;
+    // Not known what applies: nothing here can be told to be stricter.
+    return common ? all.slice(all.indexOf(common)) : [];
 }
 
 /** What is chosen at an archive: the person's decision, else `default` (as Strom chooses). */

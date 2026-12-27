@@ -2811,6 +2811,17 @@ const stringsEN = {
         // The archives (spec 206): the group, the window and the detail of one.
         archives: {
             group: 'Archives',
+            // On a device of the home network: `w` = where(the computer's name) or whereResearch.
+            phoneEntry: 'Archives',
+            menuItem: 'Archives…',
+            where: (pc: string) => `on the computer ${pc}`,
+            whereResearch: 'on the computer with the research',
+            winSubDevice: (w: string) => `Where and how images come from archives' websites · applies to every research ${w}`,
+            deviceMilder: 'The way can be changed otherwise on the computer with the research.',
+            signedSubDevice: (d: string, t: string, w: string) => `Signed on ${d} at ${t} ${w}`,
+            dBrowserDevice: (w: string) => `The agent opens images in Chrome ${w}: one every 5 s at most, 120 an hour at most, a pause after 20 images. A person signs in.`,
+            effectNowDevice: (w: string) => `It applies at once, in the research and in the app, for every research ${w}.`,
+            sAllowedDevice: (w: string) => `Only Chrome ${w} and only images a task needs: one every 5 s at most, 120 an hour at most, a pause after 20 images. Nothing ahead, no whole books, never directly through Strom.`,
             groupDesc: "Where and how the agent gets images from archives' websites. Applies to every research on this computer.",
             groupLine: (n: number, c: string) => `This research uses ${nEn(n, 'archive', 'archives')} · Archives without a decision: ${c}`,
             groupSum: (n: number, c: string) => `${n} used by this research · without a decision: ${c}`,
@@ -20892,6 +20903,16 @@ const stringsCZ: StringsType = {
     treeSettings: {
         archives: {
             group: 'Archivy',
+            phoneEntry: 'Archivy',
+            menuItem: 'Archivy…',
+            where: (pc: string) => `na počítači ${pc}`,
+            whereResearch: 'na počítači s výzkumem',
+            winSubDevice: (w: string) => `Odkud a jak se berou snímky z webů archivů · platí pro všechny výzkumy ${w}`,
+            deviceMilder: 'Změnit cestu jinak jde na počítači s výzkumem.',
+            signedSubDevice: (d: string, t: string, w: string) => `Podepsáno ${d} v ${t} ${w}`,
+            dBrowserDevice: (w: string) => `Agent otevírá snímky v Chromu ${w}: jeden nejvýš za 5 s, nejvýš 120 za hodinu, po 20 snímcích pauza. Přihlášení dělá člověk.`,
+            effectNowDevice: (w: string) => `Platí hned, ve výzkumu i v aplikaci, pro všechny výzkumy ${w}.`,
+            sAllowedDevice: (w: string) => `Jen prohlížeč Chrome ${w} a jen snímky, které potřebuje úkol: jeden nejvýš za 5 s, nejvýš 120 za hodinu, po 20 snímcích pauza. Nic dopředu, žádné celé knihy, nikdy přímo přes strom.`,
             groupDesc: 'Odkud a jak agent bere snímky z webů archivů. Platí pro všechny výzkumy na tomto počítači.',
             groupLine: (n: number, c: string) => `Tento výzkum používá ${nCs(n, 'archiv', 'archivy', 'archivů')} · Archivy bez rozhodnutí: ${c}`,
             groupSum: (n: number, c: string) => `${n} používá tento výzkum · bez rozhodnutí: ${c}`,
@@ -38450,6 +38471,16 @@ const stringsDE: StringsType = {
     treeSettings: {
         archives: {
             group: 'Archive',
+            phoneEntry: 'Archive',
+            menuItem: 'Archive…',
+            where: (pc: string) => `auf dem Computer ${pc}`,
+            whereResearch: 'auf dem Computer mit der Forschung',
+            winSubDevice: (w: string) => `Woher und wie die Bilder von den Websites der Archive kommen · gilt für alle Forschungen ${w}`,
+            deviceMilder: 'Anders ändern lässt sich der Weg am Computer mit der Forschung.',
+            signedSubDevice: (d: string, t: string, w: string) => `Unterschrieben am ${d} um ${t} ${w}`,
+            dBrowserDevice: (w: string) => `Der Agent öffnet die Bilder in Chrome ${w}: höchstens eines in 5 s, höchstens 120 pro Stunde, nach 20 Bildern eine Pause. Die Anmeldung macht ein Mensch.`,
+            effectNowDevice: (w: string) => `Gilt sofort, in der Forschung und in der App, für alle Forschungen ${w}.`,
+            sAllowedDevice: (w: string) => `Nur Chrome ${w} und nur Bilder, die eine Aufgabe braucht: höchstens eines in 5 s, höchstens 120 pro Stunde, nach 20 Bildern eine Pause. Nichts im Voraus, keine ganzen Bücher, nie direkt über Strom.`,
             groupDesc: 'Woher und wie der Agent Bilder von den Websites der Archive holt. Gilt für alle Forschungen auf diesem Computer.',
             groupLine: (n: number, c: string) => `Diese Forschung nutzt ${nDe(n, 'Archiv', 'Archive')} · Archive ohne Entscheidung: ${c}`,
             groupSum: (n: number, c: string) => `${n} von dieser Forschung genutzt · ohne Entscheidung: ${c}`,

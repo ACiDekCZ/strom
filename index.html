@@ -27013,6 +27013,8 @@
         @media (hover: hover) { .phone-research__more:hover { background: var(--hover-bg); } }
         .phone-research__chev { flex: none; color: var(--text-faint); }
         .phone-research__more[hidden] { display: none; }
+        .phone-research__only { margin: 0; padding: 12px 16px; border-bottom: 1px solid var(--divider); font-size: 13px; line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere; }
+        .phone-research__only[hidden] { display: none; }
         /* Waiting (§5): a row of tags, what waits, whom and since when, its actions (44 px) only as the research offers them. */
         .phone-sec.is-none .phone-sec__head { display: none; }
         .phone-sec.is-none .phone-sec__quiet { padding-top: 12px; }
@@ -38887,6 +38889,7 @@
         .archives-window .settings-sub { margin: 0; padding: 0; border: 0; font-size: 13px; }
         .archives-p + .archives-common-box { margin-top: 14px; }
         .archives-common { margin-top: 8px; max-width: 100%; }
+        .archives-window .archives-milder { margin-top: 8px; }
         .archives-common > .sel-opt { padding: 6px 14px; font-size: 13px; min-width: 0; overflow-wrap: anywhere; }
         .archives-write { margin-top: 6px; }
         .archives-window .research-readtask-note { margin-bottom: 0; }
@@ -38939,6 +38942,9 @@
         @media (min-width: 641px) and (max-width: 1024px) { .modal.modal--lg.archives-window { width: 94vw; } }
         @media (max-width: 640px) {
             .modal.modal--lg.archives-window { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; }
+            /* A phone of the home network: a sheet from the bottom, the screen it came from seen above it. */
+            body.device-phone .modal-overlay:has(> .archives-window) { align-items: flex-end; padding: 0; }
+            body.device-phone .modal.modal--lg.archives-window { height: 94vh; height: 94dvh; max-height: 94vh; max-height: 94dvh; margin: 0; border-radius: var(--r-lg) var(--r-lg) 0 0; }
             .archives-common.sel-seg { display: flex; flex-direction: column; }
             .archives-common > .sel-opt { min-height: 44px; text-align: left; }
             .archives-common.sel-seg > .sel-opt + .sel-opt { border-left: 0; border-top: 1px solid var(--border); }

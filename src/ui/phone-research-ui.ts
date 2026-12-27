@@ -75,6 +75,8 @@ import { holdScrollPlace } from './scroll-place.js';
 
 export const PHONE_RESEARCH_ID = 'phone-research';
 export const PHONE_DOCK_ID = 'phone-dock';
+/** The row "Archives ›" (spec 206 §7). */
+const PHONE_ARCHIVES_ID = 'phone-research-archives';
 /** The body's class while the screen is what is seen. */
 export const PHONE_RESEARCH_ON = 'phone-research-on';
 /** The body's class while the screen is offered (the bar's Research tab, Descendants under More). */
@@ -115,6 +117,8 @@ export interface PhoneTreeTarget {
     person?: string;
     /** The overview over the screen; 'waiting': with its Waiting open ("n more" of Waiting). */
     overview?: boolean | 'waiting';
+    /** The window "Archives" over the screen. */
+    archives?: boolean;
 }
 
 /** What opening the tree came to (`deviceOpenPhoneTree`). */
@@ -1803,6 +1807,8 @@ export const phoneResearchMethods = uiModule({
                 <div class="phone-research__col phone-research__col--a" data-scroll="a">${col('a')}</div>
                 <div class="phone-research__col phone-research__col--b" data-scroll="b">${col('b')}
                     <button type="button" class="phone-research__more" data-act="overview"><span class="phone-research__more-text"></span>${CHEVRON}</button>
+                    <button type="button" class="phone-research__more" id="${PHONE_ARCHIVES_ID}" data-act="archives" aria-haspopup="dialog" hidden><span></span>${CHEVRON}</button>
+                    <p class="phone-research__only" hidden></p>
                 </div>
             </div>
             <div class="phone-dock" id="${PHONE_DOCK_ID}"></div>`;
@@ -1814,6 +1820,7 @@ export const phoneResearchMethods = uiModule({
             // A grey row (without the computer) asks nothing.
             if (at?.getAttribute('aria-disabled') === 'true') return;
             if (act === 'overview') void this.phoneOpenOverview();
+            else if (act === 'archives') void this.phoneOpenTree({ archives: true });
             else if (act === 'now-menu' && at) this.openPhoneNowMenu(Number(at.dataset.index));
             else if (act === 'line-menu' && at?.dataset.line) this.openPhoneLineMenu(at.dataset.line);
             else if (act === 'find-group' && at?.dataset.group) this.openPhoneFindGroup(at.dataset.group, at.dataset.older === '1');
@@ -1873,6 +1880,18 @@ export const phoneResearchMethods = uiModule({
         // Nothing known of the research: nothing of it to open either (8.2).
         const moreBtn = screen.querySelector<HTMLElement>('.phone-research__more');
         if (moreBtn) moreBtn.hidden = !state;
+        // Its archives (spec 206 §7): their window, or that they are seen on the computer; a research without them says nothing.
+        const archives = state && state.glance?.tree.state !== 'archive' ? features?.archives : undefined;
+        const archivesBtn = screen.querySelector<HTMLElement>(`#${PHONE_ARCHIVES_ID}`);
+        if (archivesBtn) {
+            archivesBtn.hidden = archives !== 'here';
+            archivesBtn.querySelector('span')!.textContent = strings.treeSettings.archives.phoneEntry;
+        }
+        const only = screen.querySelector<HTMLElement>('.phone-research__only');
+        if (only) {
+            only.hidden = archives !== 'computer';
+            only.textContent = strings.treeSettings.archives.readComputer;
+        }
         // What was under the finger stays there, whatever comes above it.
         const putScrollBack = holdScrollPlace(screen, PHONE_SCROLLERS);
         away = this.deviceDownKind() !== null;
@@ -3436,6 +3455,11 @@ export const phoneResearchMethods = uiModule({
             if (target.overview) {
                 this.renderPhoneDock();
                 this.openResearchOverview(target.overview === 'waiting' ? { showWaiting: true } : {});
+                return true;
+            }
+            if (target.archives) {
+                this.renderPhoneDock();
+                this.showResearchArchives(treeId, `#${PHONE_ARCHIVES_ID}`);
                 return true;
             }
             if (phoneResearchShown()) {

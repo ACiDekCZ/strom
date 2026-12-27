@@ -15,7 +15,7 @@ import { getCurrentLanguage, strings } from '../strings.js';
 import { uiModule } from './module.js';
 import { fetchArchives, keptArchives, type ArchiveItem, type ArchivesList, type LiveArchiveSign } from '../research-archives.js';
 import { postArchiveRevoke, postArchiveSign, postArchiveSignCancel } from '../research-archives-write.js';
-import { researchSchemeUrl, type LiveStatus } from '../research-link.js';
+import { researchDeviceAllows, researchSchemeUrl, type LiveStatus } from '../research-link.js';
 import { announcedResearchScheme } from '../research-device.js';
 import { BRIDGE_ANSWER_MS } from '../bridge-ask.js';
 import { archiveSignBodyHtml, archiveSignFootHtml, archiveSignHeadHtml, archiveSignPendKey, type ArchiveSignPage } from './archives-sign-view.js';
@@ -121,7 +121,8 @@ export const archivesSignMethods = uiModule({
     },
 
     openArchiveSignStep(key: string): void {
-        if (anyPend(ARCHIVES_PEND)) return;
+        // Signing is a person's at the computer with the research, never on a device.
+        if (!researchDeviceAllows('archives-sign') || anyPend(ARCHIVES_PEND)) return;
         clearPendRefusals(ARCHIVES_PEND);
         note = null;
         giving = { rid: this.archivesWindowResearch(), key, shown: { page: 'step', checked: false }, since: 0, gone: 0 };
@@ -151,7 +152,7 @@ export const archivesSignMethods = uiModule({
      */
     async startArchiveSign(key: string): Promise<void> {
         const g = giving;
-        if (!g || g.key !== key || g.shown.page !== 'step' || !g.shown.checked || anyPend(ARCHIVES_PEND)) return;
+        if (!researchDeviceAllows('archives-sign') || !g || g.key !== key || g.shown.page !== 'step' || !g.shown.checked || anyPend(ARCHIVES_PEND)) return;
         const rid = g.rid;
         const pend = archiveSignPendKey(key);
         const base = this.researchBridgeUp(rid) ? bridgeBase(rid) : null;
@@ -297,7 +298,7 @@ export const archivesSignMethods = uiModule({
         const rid = this.archivesWindowResearch();
         const base = this.researchBridgeUp(rid) ? bridgeBase(rid) : null;
         const pend = archiveRevokePendKey(key);
-        if (!base || anyPend(ARCHIVES_PEND)) return;
+        if (!base || !researchDeviceAllows('archives-revoke') || anyPend(ARCHIVES_PEND)) return;
         const again = (): void => { void this.revokeArchiveSign(key); };
         clearPendRefusals(ARCHIVES_PEND);
         note = null;

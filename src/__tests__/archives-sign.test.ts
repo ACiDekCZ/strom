@@ -154,12 +154,13 @@ describe('the detail', () => {
         expect(cannot).not.toContain(strings.treeSettings.archives.multiFiles);
     });
 
-    it('Revoke: at rest without the research with why, not at all on a device', () => {
+    it('Revoke: at rest without the research with why; on a device as here, not at all where it may not take it back', () => {
         setLanguage('cs');
         const down = archiveDetailHtml(signed(), view({ up: false }));
         expect(down).toMatch(/id="archives-revoke" disabled/);
         expect(text(down)).toContain(strings.treeSettings.archives.revokeDown);
-        expect(archiveDetailHtml(signed(), view({ device: true }))).not.toContain('archives-revoke');
+        expect(archiveDetailHtml(signed(), view({ device: true }))).toContain('id="archives-revoke"');
+        expect(archiveDetailHtml(signed(), view({ device: true, revoke: false }))).not.toContain('archives-revoke');
     });
 
     // The bodies are the bridge's own answers (research 1.47.0, samples 06): the terms' source of that day is the page's address.

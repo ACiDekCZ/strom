@@ -20,6 +20,7 @@ import {
     researchBridgeMark, researchDeviceAllows, researchDeviceState, type ResearchDeviceAction,
     inShowcase, showcaseActionMark, showcaseOff, type ResearchShowcaseAction,
 } from '../research-link.js';
+import { archivesOnDevice } from '../research-archives.js';
 import { showcaseOffAttrs } from './sample-why.js';
 import { uiModule } from './module.js';
 import { updateBusyText, researchHere, researchReachable, researchDevice, liveSession } from './research-ui.js';
@@ -188,6 +189,7 @@ const MENU_ITEM_ACTIONS: Readonly<Record<string, ResearchDeviceAction>> = {
     'research-item-update': 'update', 'research-item-phone': 'devices', 'research-item-fixes': 'fixes',
     'research-item-verify': 'verify-bulk', 'research-item-tools': 'research-tools', 'research-item-undo': 'sync-undo',
     'research-item-tree-settings': 'tree-settings', 'research-item-setup': 'setup', 'research-item-undo-this': 'sync-undo-this',
+    'research-item-archives': 'archives-read',
 };
 
 /**
@@ -482,7 +484,12 @@ export const researchActionsMethods = uiModule({
             // Undo this device's newest send (4.2, 6.1), when the gateway allows it and there is one.
             const undoThis: SubmenuItem[] = this.activeResearchId() && deviceUndoableSend(this.researchStatusOf(this.activeResearchId()!)?.sends, thisDeviceId())
                 ? [{ id: 'research-item-undo-this', label: strings.sync.undoThisMenu, method: 'researchActionUndoThisSend' }] : [];
-            more = [...changesRow, ...materialsFirst, ...undoThis, ...viewLinks];
+            // Its archives (spec 206 §7; on the computer with the research they are in the tree's settings).
+            const words = strings.treeSettings.archives;
+            const where = researchId && !archive && !agentAway ? archivesOnDevice(this.archivesStatus(researchId)?.features) : null;
+            const archives: SubmenuItem[] = where === 'here' ? [{ id: 'research-item-archives', label: words.menuItem, method: 'researchActionArchives' }]
+                : where === 'computer' ? [{ id: 'research-item-archives-computer', label: words.menuItem, method: 'researchActionArchives', disabled: true, sub: words.readComputer }] : [];
+            more = [...changesRow, ...materialsFirst, ...archives, ...undoThis, ...viewLinks];
             moreQuiet = [];
         } else if (!this.researchAnyAnnounced()) {
             // No strom-research:// links here (an older research, none announced, or
@@ -1088,6 +1095,13 @@ export const researchActionsMethods = uiModule({
     researchActionStop(): void {
         this.closeActionsMenu();
         this.stopLiveFollow();
+    },
+
+    /** "Archives…" of a device: their window; focus comes back to the Research button. */
+    researchActionArchives(): void {
+        this.closeActionsMenu();
+        const rid = this.activeResearchId();
+        if (rid && researchDeviceAllows('archives-read')) this.showResearchArchives(rid, '#research-menu-btn');
     },
 
     researchActionOverview(): void {

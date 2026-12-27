@@ -394,7 +394,10 @@ export type ResearchDeviceExtra = 'sync-undo-this' | 'waiting-answer' | 'read-do
     // `waiting.answer.whole` in `device.actions`, 1219).
     | 'waiting-answer-whole'
     // spec 145 T15 §3: the research's setting "for private use: also pictures without a free licence".
-    | 'settings-pictures';
+    | 'settings-pictures'
+    // spec 206 §7: the archives read, an archive's way and the common choice made stricter, a signature taken back;
+    // asking for a signature is a person's at the computer, never a device's.
+    | 'archives-read' | 'archives-route' | 'archives-common' | 'archives-revoke' | 'archives-sign';
 
 export type ResearchDeviceAction = ResearchLinkAction | ResearchBridgeAction | ResearchDeviceExtra;
 
@@ -490,6 +493,10 @@ const DEVICE_ALLOWS: Readonly<Record<ResearchDeviceAction, DeviceRule>> = {
     // the queue's states; the agent's run over them only on the computer (403 review.run, review.stop); a child moved
     // after a hypothesis decided through the gateway's own path, as the decision.
     'review-decide': true, 'review-run': false, 'hypothesis-move': 'hypothesis.decide',
+    // spec 206 §7: the archives through the gateway when the research says so (`archives.device`), only stricter (the
+    // milder ways are not drawn: `archiveRoutesShown`).
+    'archives-read': 'archives.device', 'archives-route': 'archives.device', 'archives-common': 'archives.device',
+    'archives-revoke': 'archives.device', 'archives-sign': false,
     devices: false, 'research-tools': false, 'tree-settings': false, 'load-version': false, 'direction-new': false,
 };
 
@@ -630,6 +637,10 @@ export function deviceActionOfBridgeWrite(method: string, path: string, task = f
     if (p === 'houses/extend') return 'house-extend';
     if (p === 'houses/resident') return 'house-resident-link';
     if (p === 'settings/pictures') return 'settings-pictures';
+    if (p === 'archives/route') return 'archives-route';
+    if (p === 'archives/common') return 'archives-common';
+    if (p === 'archives/revoke') return 'archives-revoke';
+    if (p === 'archives/sign') return 'archives-sign';
     if (p === 'books/aside') return 'book-aside';
     if (p === 'offline') return 'offline-tree';
     if (p.startsWith('offline/')) return 'branch-mode';
@@ -722,6 +733,7 @@ const SHOWCASE_ALLOWS: Readonly<Record<ResearchShowcaseAction, ShowcaseShown>> =
     'houses-read': 'show', 'house-request': 'hide', 'house-confirm': 'hide', 'house-material': 'hide', 'houses-auto': 'hide',
     'book-aside': 'hide', 'branch-mode': 'hide', 'offline-tree': 'hide', 'history-place': 'hide', 'media-send': 'hide',
     'history-plan': 'hide', 'history-mode': 'hide', 'history-places-self': 'hide',
+    'archives-read': 'hide', 'archives-route': 'hide', 'archives-common': 'hide', 'archives-revoke': 'hide', 'archives-sign': 'hide',
 };
 
 /** How `action` is drawn in the showcase (an unknown name: hidden). */

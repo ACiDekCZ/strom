@@ -33,6 +33,7 @@ import {
 } from '../research-link.js';
 import { childMoveOfWaiting, type ChildMove } from '../child-move.js';
 import { WAITING_SENT_DAY_FEATURE } from '../research-waiting-write.js';
+import { archivesOnDevice } from '../research-archives.js';
 
 // ——— features ———
 
@@ -69,6 +70,8 @@ export interface DeviceResearchFeatures {
     handover?: boolean;
     /** The agent may decide them itself: only those that wait for a person are shown (`task.review.agent`, spec 194 K6.6). */
     reviewAgent?: boolean;
+    /** Its archives (spec 206 §7): read and made stricter from here, or seen only on its computer (`computer`). */
+    archives?: 'here' | 'computer';
     /** The research has no agent now (its `accepts`: an archive, or waiting for an agent to be chosen). */
     agentless?: boolean;
 }
@@ -80,12 +83,14 @@ export function deviceResearchFeatures(statusOrFeatures: unknown): DeviceResearc
     const finds = has.has(FINDS_FEATURE);
     const accepts = Array.isArray(statusOrFeatures) ? null : sanitizeAccepts(asRecord(statusOrFeatures)?.accepts);
     const agentless = accepts?.mode === 'archive' || accepts?.agentHere === false;
+    const archives = archivesOnDevice([...has]);
     return {
         glance: has.has(GLANCE_FEATURE),
         peopleSearch: has.has(PEOPLE_SEARCH_FEATURE),
         finds,
         findsPerson: finds && has.has(FINDS_PERSON_FEATURE),
         ...(has.has(WAITING_SENT_DAY_FEATURE) ? { sentDay: true } : {}),
+        ...(archives ? { archives } : {}),
         ...(has.has('run.finish') ? { runFinish: true } : {}),
         ...(has.has(TASK_TAKE_BACK_FEATURE) ? { takeBack: true } : {}),
         ...(has.has(WAITING_ANSWER_EDIT_FEATURE) ? { answerEdit: true } : {}),
