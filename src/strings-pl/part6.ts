@@ -181,6 +181,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         /** A copy of the tree (13b): the task and its state. */
         taskCopy: (n: number, t: string) => n === 1 ? `Jedyna osoba już jest w drzewie ${t}.` : plPl(n, '', `Wszystkie ${numPl(n)} osoby już są w drzewie ${t}.`, `Wszystkie ${numPl(n)} osób już jest w drzewie ${t}.`),
         stateCopy: 'Scalenie nic nie wniesie; nic nie zostanie zapisane.',
+        stateCopyCouples: (s: string) => `Dalsze dane par, które już są w drzewie, uzupełni opcja „${s}”.`,
         taskSummaryCompare: 'Co zrobiłoby scalenie',
         writingTask: (t: string) => `Zapisywanie do drzewa ${t}…`,
         doneTitleNew: (t: string) => `Powstało nowe drzewo ${t}`,
@@ -408,7 +409,6 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         etaShort: (s: number) => s < 60 ? `${s} s` : `${Math.round(s / 60)} min`,
         recalcShow: 'Pokaż',
         joinThis: 'Połącz z tą osobą',
-        colImport: 'Import',
         searchName: 'Szukaj imienia',
         candidates: (n: number) => nPl(n, 'kandydat', 'kandydaci', 'kandydatów'),
         prevPair: 'Poprzednia para',
@@ -494,7 +494,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         recordsSum: (n: number, j: number) => j > 0 ? `${numPl(n)} ${plPl(n, 'nowe', 'nowe', 'nowych')} · ${numPl(j)} połączono z drzewem` : `${numPl(n)} ${plPl(n, 'nowe', 'nowe', 'nowych')}`,
         skipWhy: {
             step2: 'Nie dodawaj (Te same osoby)', step3: 'pominięto (Kogo dodać)', step5: 'odznaczono (Podsumowanie)', group: 'grupy nie dodano (Kogo dodać)',
-            living: 'żyjący (Kogo dodać)', branch: 'z gałęzią (Kogo dodać)', scope: 'zakres d) (Skąd i dokąd)',
+            living: 'żyjący (Kogo dodać)', branch: 'z gałęzią (Kogo dodać)', scope: 'Tylko uzupełnij istniejące (Skąd i dokąd)',
         } as Record<string, string>,
         gapFill: 'w drzewie puste',
         relDrop: 'z drzewa odpada (Co obowiązuje)',
@@ -725,6 +725,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         ruleOrder: 'Węższa reguła ma pierwszeństwo: całość → rodzaj danej → osoba → wartość',
         rMine: 'Obowiązuje moje drzewo',
         rImport: 'Obowiązuje import',
+        rImportNamed: (tree: boolean, s: string) => tree ? `Obowiązuje drzewo ${s}` : `Obowiązuje plik ${s}`,
         rBoth: 'Zachowaj oba',
         rPrecise: 'Dokładniejsze, jeśli nie przeczy',
         rEach: 'Decyduj pojedynczo',
@@ -752,7 +753,8 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         fromValue: 'wybrane dla tej wartości',
         resultFrom: 'Wynik · skąd',
         resStays: (v: string) => `zostaje ${v}`,
-        resBothPhoto: 'oba: import jako kolejne zdjęcie',
+        resBothPhoto: (from: string) => `oba: to ${from} jako kolejne zdjęcie`,
+        resBoth: (mine: string, theirs: string, s: string) => `${mine} + ${theirs} (${s})`,
         resWalk: 'do przejrzenia',
         heldBy: (why: string) => `chronione – ${why}`,
         personsWithDiffs: (n: number) => `· ${numPl(n)} ${plPl(n, 'osoba', 'osoby', 'osób')} z różnicami`,
@@ -764,7 +766,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         s4NoDiffs: 'Połączone osoby nie mają różniących się danych.',
         s4NoHit: 'Nikogo nie znaleziono',
         protTitle: 'Nadpisać udokumentowaną daną?',
-        protText: (p: string, f: string, v: string, src: string, w: string) => `${f} osoby ${p} ${v} jest udokumentowane: ${src}. Import podaje ${w} bez źródła.`,
+        protText: (p: string, f: string, v: string, src: string, w: string, tree: boolean, s: string) => `${f} osoby ${p} ${v} jest udokumentowane: ${src}. ${tree ? 'Drzewo' : 'Plik'} ${s} podaje ${w} bez źródła.`,
         protAfter: 'Po zapisie dana będzie „Z drzewa”; dokument zostanie przy osobie jako źródło.',
         keepV: (v: string) => `Zostaw ${v}`,
         useV: (w: string) => `Użyj ${w}`,
@@ -976,7 +978,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         joinWholeDesc: (people: string) => `${people}. Do drzewa docelowego zostanie dodane, czego w nim brakuje – jak, rozstrzyga się w kreatorze.`,
         joinSelection: 'Wybór…',
         joinSelectionDesc: 'Ród, lista, linia, bieżący widok albo ręcznie – jak przy nowym drzewie.',
-        joinNote: 'Dalej kreator scalania: dokąd, kto jest kim, co się zmieni. To drzewo się nie zmienia; docelowe zmieni się dopiero po potwierdzeniu w kreatorze i można to cofnąć.',
+        joinNote: 'Dalej kreator scalania: dokąd, te same osoby, co się zmieni. To drzewo się nie zmienia; docelowe zmieni się dopiero po potwierdzeniu w kreatorze i można to cofnąć.',
         continueGuide: 'Przejdź do kreatora',
         // ---- Join › from another tree into this tree (K3.2): which tree ----
         fromTitle: 'Dodaj tu osoby z innego drzewa',
@@ -1322,7 +1324,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         replyTitle: (sender: string) => `${sender} odsyła udostępnione drzewo`,
         replyIntro: (tree: string) => `Ten plik jest odpowiedzią na udostępnione drzewo „${tree}”. Scalić uzupełnione dane?`,
         replyNoBaseline: 'Stan pierwotnego prezentu lub udostępnienia nie jest zapisany w tej przeglądarce, dlatego porównanie z nim nie jest dostępne; imiona z inicjałów i skrócone daty nie nadpiszą danych drzewa.',
-        replyUnknownPrivacy: 'Ochrona pierwotnego udostępnienia nie jest znana (starsza wersja); imiona z inicjałów i skrócone daty nie nadpiszą danych drzewa.',
+        replyUnknownPrivacy: 'Ochrona żyjących w pierwotnym prezencie lub udostępnieniu nie jest znana; imiona z inicjałów i skrócone daty nie nadpiszą danych drzewa.',
         replyCounts: (tree: string, name: string, d: string, n: number, m: number, kinds: string, k: number) => {
             const brings = [n ? nPl(n, 'nową osobę', 'nowe osoby', 'nowych osób') : '', m ? `zmiany u ${nPl(m, 'osoby', 'osób', 'osób')}${kinds ? ` (${kinds})` : ''}` : ''].filter(Boolean).join(' i ');
             return `Plik odpowiada na udostępnienie „${tree}” (${[name, d].filter(Boolean).join(', ')}) i wnosi ${brings}${k ? `; ${nPl(k, 'informacja czeka', 'informacje czekają', 'informacji czeka')} na rozstrzygnięcie` : ''}.`;

@@ -16,13 +16,13 @@ import type { StepContext } from './context.js';
 import { escapeHtml } from './context.js';
 import type { MatchDecision, MergeState } from '../types.js';
 import { endsOfPlan } from '../plan.js';
-import type { FieldKind, MergePlan, PlanRules, RuleChoice, RuleSource } from '../plan.js';
+import type { FieldKind, MergePlan, PlanRules, PlanSource, RuleChoice, RuleSource } from '../plan.js';
 import {
     FIELD_KINDS, afterText, mergeDifferences, relationConflicts, relationRows, resolveField, ruleCounts, samePersonOf,
     type FieldDifference, type Protection, type RelChoice, type RelConflict, type RuleExample,
 } from '../plan-rules.js';
 import { step4Need } from '../wizard-steps.js';
-import { sourceBy, sourceName } from '../wizard-text.js';
+import { isTreeSource, sourceBy, sourceFrom, sourceName } from '../wizard-text.js';
 import type { PartnershipStatus, Person, PersonId } from '../../types.js';
 import { shownName } from '../../person-name.js';
 import { formatFlexDate, yearOf } from '../../dates.js';
@@ -74,9 +74,10 @@ function viewOf(ctx: StepContext): View {
 
 // ==================== TEXTS ====================
 
-export function ruleName(c: RuleChoice): string {
+/** A rule by its name; the import's side by the name of its tree or file. */
+export function ruleName(c: RuleChoice, source: PlanSource): string {
     const W = strings.mergeWizard;
-    return { mine: W.rMine, import: W.rImport, both: W.rBoth, precise: W.rPrecise, each: W.rEach }[c];
+    return { mine: W.rMine, import: W.rImportNamed(isTreeSource(source), source.label), both: W.rBoth, precise: W.rPrecise, each: W.rEach }[c];
 }
 
 function kindName(k: FieldKind): string {
@@ -102,13 +103,13 @@ function valueText(field: string, v: string): string {
 }
 
 /** Where a result comes from ("whole merge: My tree wins", "Places: The import wins", …). */
-export function sourceText(s: RuleSource, kind: FieldKind): string {
+export function sourceText(s: RuleSource, kind: FieldKind, source: PlanSource): string {
     const W = strings.mergeWizard;
     switch (s.level) {
         case 'value': return W.fromValue;
-        case 'person': return W.fromPerson(ruleName(s.choice));
-        case 'kind': return W.fromKind(kindName(kind), ruleName(s.choice));
-        default: return W.fromAll(ruleName(s.choice));
+        case 'person': return W.fromPerson(ruleName(s.choice, source));
+        case 'kind': return W.fromKind(kindName(kind), ruleName(s.choice, source));
+        default: return W.fromAll(ruleName(s.choice, source));
     }
 }
 
@@ -232,7 +233,7 @@ function fullHtml(ctx: StepContext, v: View, rels: Array<{ c: RelConflict; choic
             : c === 'both' ? W.rSide(t.side) : W.rWalk(t.walk);
         const ex = exampleText(state, t.example);
         return `<button type="button" class="sel-opt merge-s4-tile" data-sel-form="tile" role="radio" aria-checked="${rules.all === c}" data-rule="${c}" data-fk="rule-${c}">`
-            + `<span class="merge-s4-tile-t">${escapeHtml(ruleName(c))}</span><span class="merge-s4-tile-n">${escapeHtml(n)}</span>`
+            + `<span class="merge-s4-tile-t">${escapeHtml(ruleName(c, ctx.choices.source))}</span><span class="merge-s4-tile-n">${escapeHtml(n)}</span>`
             + (ex ? `<span class="merge-s4-tile-ex">${escapeHtml(ex)}</span>` : '') + '</button>';
     };
     const marks = [...new Set(all.flatMap(d => d.protection ? [d.protection] : []))];
@@ -242,7 +243,7 @@ function fullHtml(ctx: StepContext, v: View, rels: Array<{ c: RelConflict; choic
     const tab = (t: Tab, label: string, n?: number): string =>
         `<button type="button" class="merge-tab sel-tab" role="tab" data-sel-dir="down" data-tab="${t}" id="merge-s4-tab-${t}" aria-controls="merge-s4-${t}" aria-selected="${v.tab === t}" tabindex="${v.tab === t ? 0 : -1}" data-fk="tab-${t}">`
         + `<span class="merge-tab-label">${escapeHtml(label)}</span>${n !== undefined ? ` <span class="cnt">${n.toLocaleString()}</span>` : ''}</button>`;
-    const panel = v.tab === 'kinds' ? kindsHtml(counts.byKind, rules) : personsHtml(ctx, v, diffs, persons, rules);
+    const panel = v.tab === 'kinds' ? kindsHtml(counts.byKind, rules, ctx.choices.source) : personsHtml(ctx, v, diffs, persons, rules);
     const rulesHtml = v.rulesOpen
         ? `<div class="merge-s4-rules" id="merge-s4-rules">`
             + `<div class="merge-s4-head"><span class="merge-s4-h" id="merge-s4-all-l">${escapeHtml(W.ruleAll)}</span><span class="merge-s4-order">${escapeHtml(W.ruleOrder)}</span></div>`
@@ -265,7 +266,7 @@ function defaultLine(ctx: StepContext, diffs: readonly FieldDifference[], rules:
     if (!diffs.length) return W.s4NoDiffs;
     const ex = exampleText(ctx.state, ruleCounts(ctx.state, rules, ctx.choices.scope).tiles[rules.all].example);
     if (rules.all === 'mine') return W.ruleDefaultLine(ctx.choices.targetName, ex);
-    return W.ruleOtherLine(ruleName(rules.all), ex);
+    return W.ruleOtherLine(ruleName(rules.all, ctx.choices.source), ex);
 }
 
 type PersonRow = { person: PersonId; source: PersonId; diffs: FieldDifference[] };
@@ -281,22 +282,22 @@ function personsOf(diffs: readonly FieldDifference[]): PersonRow[] {
     return [...out.values()];
 }
 
-function ruleSelect(attrs: string, current: RuleChoice | undefined, inherit: string, label: string): string {
+function ruleSelect(attrs: string, current: RuleChoice | undefined, inherit: string, label: string, source: PlanSource): string {
     return `<select class="merge-s4-select" ${attrs} aria-label="${escapeHtml(label)}">`
         + `<option value=""${current ? '' : ' selected'}>${escapeHtml(inherit)}</option>`
-        + RULES.map(c => `<option value="${c}"${current === c ? ' selected' : ''}>${escapeHtml(ruleName(c))}</option>`).join('')
+        + RULES.map(c => `<option value="${c}"${current === c ? ' selected' : ''}>${escapeHtml(ruleName(c, source))}</option>`).join('')
         + '</select>';
 }
 
 /** By kind of detail: nine rows with the count, where the rule comes from, and the rule. */
-function kindsHtml(byKind: ReturnType<typeof ruleCounts>['byKind'], rules: PlanRules): string {
+function kindsHtml(byKind: ReturnType<typeof ruleCounts>['byKind'], rules: PlanRules, source: PlanSource): string {
     const W = strings.mergeWizard;
     return `<div class="merge-s4-kinds">${FIELD_KINDS.map(k => {
         const own = rules.kind?.[k];
-        const from = own ? `<span class="merge-s4-from is-own">${escapeHtml(W.ownRule)}</span>` : `<span class="merge-s4-from">${escapeHtml(W.fromAll(ruleName(rules.all)))}</span>`;
+        const from = own ? `<span class="merge-s4-from is-own">${escapeHtml(W.ownRule)}</span>` : `<span class="merge-s4-from">${escapeHtml(W.fromAll(ruleName(rules.all, source)))}</span>`;
         return `<div class="merge-s4-krow" data-kind="${k}"><span class="merge-s4-kname">${escapeHtml(kindName(k))}</span>`
             + `<span class="merge-s4-kcount">${byKind[k].differences.toLocaleString()}</span>${from}`
-            + ruleSelect(`data-kind="${k}" data-fk="kind-${k}"`, own, W.fromAll(ruleName(rules.all)), kindName(k)) + '</div>';
+            + ruleSelect(`data-kind="${k}" data-fk="kind-${k}"`, own, W.fromAll(ruleName(rules.all, source)), kindName(k), source) + '</div>';
     }).join('')}</div>`;
 }
 
@@ -324,6 +325,7 @@ function personHtml(ctx: StepContext, p: PersonRow, rules: PlanRules): string {
     const W = strings.mergeWizard;
     const { state } = ctx;
     const target = ctx.choices.targetName;
+    const { source } = ctx.choices;
     const tree = state.existingData.persons[p.person];
     const inc = state.incomingData.persons[p.source];
     const name = nameOf(tree);
@@ -341,24 +343,24 @@ function personHtml(ctx: StepContext, p: PersonRow, rules: PlanRules): string {
         const before = valueText(d.field, d.before);
         const after = valueText(d.field, d.after);
         let result: string;
-        if (r.result === 'import') result = photo ? W.colImport : after;
-        else if (r.result === 'both') result = photo ? W.resBothPhoto : `${before} + ${W.importSays(after)}`;
+        if (r.result === 'import') result = photo ? source.label : after;
+        else if (r.result === 'both') result = photo ? W.resBothPhoto(sourceFrom(source)) : W.resBoth(before, after, source.label);
         else if (r.result === 'walk') result = '—';
         else result = photo ? target : W.resStays(before);
-        const from = r.held ? W.heldBy(W.protKinds[d.protection!]) : r.result === 'walk' ? W.resWalk : sourceText(r.source, d.kind);
+        const from = r.held ? W.heldBy(W.protKinds[d.protection!]) : r.result === 'walk' ? W.resWalk : sourceText(r.source, d.kind, source);
         return `<div class="merge-s4-row" data-person="${escapeHtml(d.person)}" data-field="${escapeHtml(d.field)}">`
             + `<span class="merge-s4-k">${escapeHtml(fieldLabel(d.field))}</span>`
             + `<button type="button" class="merge-s4-v" data-pick="mine" data-col="${escapeHtml(target)}" aria-pressed="${value === 'mine'}" data-fk="v-${escapeHtml(key)}-mine">${mineHtml}</button>`
-            + `<button type="button" class="merge-s4-v" data-pick="import" data-col="${escapeHtml(W.colImport)}" aria-pressed="${value === 'import'}" data-fk="v-${escapeHtml(key)}-import">${theirsHtml}</button>`
+            + `<button type="button" class="merge-s4-v" data-pick="import" data-col="${escapeHtml(source.label)}" aria-pressed="${value === 'import'}" data-fk="v-${escapeHtml(key)}-import">${theirsHtml}</button>`
             + `<span class="merge-s4-res"><span class="merge-s4-res-v">${escapeHtml(result)}</span>`
             + `<span class="merge-s4-res-from${r.result === 'walk' ? ' is-walk' : ''}">${escapeHtml(from)}</span></span></div>`;
     }).join('');
     const own = rules.person?.[p.person];
-    const seg = ([['', W.byRules], ['mine', W.rMine], ['import', W.rImport], ['both', W.rBoth]] as const).map(([c, label]) =>
+    const seg = ([['', W.byRules], ['mine', W.rMine], ['import', ruleName('import', source)], ['both', W.rBoth]] as const).map(([c, label]) =>
         `<button type="button" class="sel-opt" data-sel-form="seg" role="radio" aria-checked="${(own ?? '') === c}" data-prule="${c}" data-fk="pr-${escapeHtml(p.person)}-${c || 'rules'}">${escapeHtml(label)}</button>`).join('');
     return `<section class="merge-s4-person" data-person="${escapeHtml(p.person)}" aria-label="${escapeHtml(name)}">`
         + `<div class="merge-s4-grid"><div class="merge-s4-row merge-s4-hrow" aria-hidden="true"><span class="merge-s4-pname" title="${escapeHtml(name)}">${escapeHtml(name)}</span>`
-        + `<span title="${escapeHtml(target)}">${escapeHtml(target)}</span><span>${escapeHtml(W.colImport)}</span><span>${escapeHtml(W.resultFrom)}</span></div>`
+        + `<span title="${escapeHtml(target)}">${escapeHtml(target)}</span><span title="${escapeHtml(source.label)}">${escapeHtml(source.label)}</span><span>${escapeHtml(W.resultFrom)}</span></div>`
         + `<h4 class="merge-s4-pname merge-s4-ptitle">${escapeHtml(name)}</h4>${rows}</div>`
         + `<div class="merge-s4-pwhole"><span class="merge-s4-pwhole-l">${escapeHtml(W.personWhole(name))}</span>`
         + `<div class="sel-seg" role="radiogroup" aria-label="${escapeHtml(W.personWhole(name))}">${seg}</div></div></section>`;
@@ -687,7 +689,7 @@ function openProtected(ctx: StepContext, d: FieldDifference, use: () => void, ke
     const w = valueText(d.field, afterText(d.field, d.before, d.after));
     const src = (tree?.sourceIds ?? []).map(id => state.existingData.sources?.[id]?.title).find(Boolean) ?? W.protMarked(W.protKinds[d.protection!]);
     const html = `<div class="modal-header"><h2 id="merge-s4-prot-t">${escapeHtml(W.protTitle)}</h2></div>`
-        + `<p class="merge-s4-prot-text">${escapeHtml(W.protText(nameOf(tree), fieldLabel(d.field), v, src, w))} ${protectionMark(d.protection!)}</p>`
+        + `<p class="merge-s4-prot-text">${escapeHtml(W.protText(nameOf(tree), fieldLabel(d.field), v, src, w, isTreeSource(ctx.choices.source), ctx.choices.source.label))} ${protectionMark(d.protection!)}</p>`
         + `<p class="merge-s4-note">${escapeHtml(W.protAfter)}</p>`
         + `<div class="buttons"><button type="button" class="secondary" data-act="keep">${escapeHtml(W.keepV(v))}</button>`
         + `<button type="button" class="primary" data-act="use">${escapeHtml(W.useV(w))}</button></div>`;

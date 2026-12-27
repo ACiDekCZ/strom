@@ -138,7 +138,7 @@ describe('Recommended with lists of every kind (spec 203)', () => {
     });
 
     it.each([
-        ['en', '2 people, 2 houses, 1 item in 3 lists, in the giver\'s order.', 'Slideshow'],
+        ['en', '2 people, 2 houses, 1 material in 3 lists, in the giver\'s order.', 'Slideshow'],
         ['cs', '2 osoby, 2 domy, 1 materiál ve 3 seznamech, v pořadí, jak je vybral dárce.', 'Promítnout'],
         ['de', '2 Personen, 2 Häuser, 1 Material in 3 Listen, in der Reihenfolge des Schenkenden.', 'Diashow'],
         ['pl', '2 osoby, 2 domy, 1 materiał na 3 listach, w kolejności wybranej przez darczyńcę.', 'Pokaz slajdów'],

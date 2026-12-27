@@ -148,12 +148,12 @@ test('step 4: the rule tiles, a kind\'s rule, By person with where each result c
     await expect(birth).toHaveCSS('min-height', '30px');
     await birth.locator('select').selectOption('precise');
     await expect(wizard.locator('.merge-s4-krow[data-kind="birth"] .merge-s4-from')).toHaveText('own rule');
-    await expect(wizard.locator('.merge-s4-krow[data-kind="places"] .merge-s4-from')).toHaveText('← whole merge: The import wins');
+    await expect(wizard.locator('.merge-s4-krow[data-kind="places"] .merge-s4-from')).toHaveText('← whole merge: The file rodokmen-jilmovi.ged wins');
 
     // By person: where each result comes from.
     await wizard.locator('#merge-s4-tab-persons').click();
     await expect(row(wizard, 'koj', 'birthDate').locator('.merge-s4-res-from')).toHaveText('← Birth: More precise, if not contradicting');
-    await expect(row(wizard, 'koj', 'birthPlace').locator('.merge-s4-res-from')).toHaveText('← whole merge: The import wins');
+    await expect(row(wizard, 'koj', 'birthPlace').locator('.merge-s4-res-from')).toHaveText('← whole merge: The file rodokmen-jilmovi.ged wins');
     await expect(row(wizard, 'koj', 'birthPlace').locator('.merge-s4-res-v')).toHaveText('Mechová');
     await expect(row(wizard, 'vel', 'birthPlace').locator('.merge-s4-res-from')).toHaveText('protected – proven');
 

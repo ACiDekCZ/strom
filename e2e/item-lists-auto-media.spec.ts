@@ -104,13 +104,13 @@ test.describe('a computer', () => {
         await open(page);
         await newList(page);
         await expect(form(page).locator('.pln-opt')).toHaveCount(4);
-        await expect(tile(page, 'iRod')).toContainText('Items of a family line');
+        await expect(tile(page, 'iRod')).toContainText('Materials of a family line');
         // The line chosen in the tile gives the count.
         await tile(page, 'iRod').locator('.pln-opt-label').click();
         await tile(page, 'iRod').locator('select').selectOption({ label: 'Želvíř (3)' });
-        await expect(tile(page, 'iRod').locator('.pln-count')).toHaveText('3 items');
-        await expect(tile(page, 'iList')).toContainText('Items of people in a list');
-        await expect(tile(page, 'iList')).toContainText('3 items');
+        await expect(tile(page, 'iRod').locator('.pln-count')).toHaveText('3 materials');
+        await expect(tile(page, 'iList')).toContainText('Materials of people in a list');
+        await expect(tile(page, 'iList')).toContainText('3 materials');
         await tile(page, 'iList').locator('.pln-opt-label').click();
         await expect(form(page).locator('[data-key="keep"]')).not.toBeChecked();
         await finish(page, 'Chosen now');
@@ -167,8 +167,8 @@ test.describe('a computer', () => {
         await pick(/photo, document/);
         await menu.locator('.pl-menu-item', { hasText: 'Photo' }).click();
         await page.keyboard.press('Escape');
-        await expect(total(page)).toHaveText('Matching: 2 items');
-        await expect(form(page).locator('.plr-row .plr-k').last()).toHaveText('2 items');
+        await expect(total(page)).toHaveText('Matching: 2 materials');
+        await expect(form(page).locator('.plr-row .plr-k').last()).toHaveText('2 materials');
         await form(page).locator('[data-key="keep"]').click();
         await finish(page, 'Photos of the kin');
         expect(await live(page, 'Photos of the kin')).toEqual({ auto: true, now: ['portrait', 'wedding'], stored: ['portrait', 'wedding'] });
@@ -179,7 +179,7 @@ test.describe('a computer', () => {
         await menu.locator('.pl-menu-item', { hasText: 'Photo' }).click();
         await menu.locator('.pl-menu-item', { hasText: 'Document' }).click();
         await page.keyboard.press('Escape');
-        await expect(total(page)).toContainText('Matching: 1 item');
+        await expect(total(page)).toContainText('Matching: 1 material');
         await form(page).locator('.pln-foot .primary, .pln-foot [data-act="create"], .pln-foot [data-act="save"]').first().click();
         await expect(form(page)).toHaveCount(0);
         expect(await live(page, 'Photos of the kin')).toMatchObject({ auto: true, now: ['deed'] });
@@ -190,10 +190,10 @@ test.describe('a computer', () => {
         const id = await autoOf(page, 'Photos', ['photo']);
         const none = await autoOf(page, 'Others', ['other']);
         await openLists(page, id);
-        await expect(row(page, 'Photos').locator('.pl-row-meta')).toHaveText('Items · 2 · automatic');
-        await expect(row(page, 'Photos')).toHaveAttribute('aria-label', 'Photos, Items, 2, automatic');
-        await expect(detail(page)).toContainText('Automatic list of items');
-        await expect(detail(page)).toContainText('Items in the list · 2');
+        await expect(row(page, 'Photos').locator('.pl-row-meta')).toHaveText('Materials · 2 · automatic');
+        await expect(row(page, 'Photos')).toHaveAttribute('aria-label', 'Photos, Materials, 2, automatic');
+        await expect(detail(page)).toContainText('Automatic list of materials');
+        await expect(detail(page)).toContainText('Materials in the list · 2');
         await expect(detail(page).locator('.pl-item')).toHaveCount(2);
         await expect(detail(page).locator('.pl-x, .pl-handle, .pl-person-dots')).toHaveCount(0);
         await expect(detail(page).locator('[data-act="sort"]')).toContainText(/date/i);
@@ -204,13 +204,13 @@ test.describe('a computer', () => {
 
         // Nothing matches: said, with the way to the rule.
         await openLists(page, none);
-        await expect(detail(page)).toContainText('No item matches the rule now.');
+        await expect(detail(page)).toContainText('No material matches the rule now.');
         await expect(detail(page).locator('[data-act="edit-rule"]').first()).toBeVisible();
 
         // Frozen, it is ordered and changed by hand; kept by the rule again it has back what was taken off (nothing by hand would go: no question).
         await openLists(page, id);
         await detail(page).locator('[data-act="menu-detail"]').click();
-        await expect(run(page, 'freeze')).toContainText('items it has now');
+        await expect(run(page, 'freeze')).toContainText('materials it has now');
         await run(page, 'freeze').click();
         await expect(detail(page).locator('.pl-x')).toHaveCount(2);
         await detail(page).locator('.pl-x').first().click();
@@ -234,7 +234,7 @@ test.describe('a computer', () => {
         await expect(pop.locator('.mw-check-row', { hasText: 'Photos' })).toContainText('2');
         await pop.locator('.mw-check-row', { hasText: 'Photos' }).click();
         await expect(tiles(page)).toHaveCount(2);
-        await expect(materials(page).locator('.mw-summary')).toContainText('2 items in the list Photos');
+        await expect(materials(page).locator('.mw-summary')).toContainText('2 materials in the list Photos');
 
         // The order is the rule's: the keys that move a file in a list filled by hand do nothing.
         await expect(materials(page)).toBeVisible();
@@ -246,7 +246,7 @@ test.describe('a computer', () => {
 
         await addPhoto(page, 'harvest');
         await expect(tiles(page)).toHaveCount(3);
-        await expect(materials(page).locator('.mw-summary')).toContainText('3 items in the list Photos');
+        await expect(materials(page).locator('.mw-summary')).toContainText('3 materials in the list Photos');
 
         await tiles(page).first().focus();
         await page.keyboard.press('ControlOrMeta+a');
@@ -272,9 +272,9 @@ test.describe('a computer', () => {
         const id = await autoOf(page, 'Photos and trees', ['photo', 'tree']);
         await openMaterials(page, { list: id });
         await expect(tiles(page)).toHaveCount(3);
-        await expect(materials(page).locator('.mw-summary')).toContainText('3 items in the list Photos and trees');
+        await expect(materials(page).locator('.mw-summary')).toContainText('3 materials in the list Photos and trees');
         await openLists(page, id);
-        await expect(detail(page)).toContainText('Items in the list · 3');
+        await expect(detail(page)).toContainText('Materials in the list · 3');
         await expect(detail(page).locator('.pl-item', { hasText: 'talvanen' })).toHaveCount(1);
         await detail(page).locator('[data-act="menu-detail"]').click();
         await run(page, 'freeze').click();
@@ -292,12 +292,12 @@ test.describe('a computer', () => {
         await poll(page);
         const id = await autoOf(page, 'Photos', ['photo']);
         await openLists(page, id);
-        await expect(row(page, 'Photos').locator('.pl-row-meta')).toHaveText('Items · – · automatic');
-        await expect(detail(page)).not.toContainText('No item matches');
+        await expect(row(page, 'Photos').locator('.pl-row-meta')).toHaveText('Materials · – · automatic');
+        await expect(detail(page)).not.toContainText('No material matches');
         // The list of files is read as the Materials window reads it, under the window Lists.
         await openMaterials(page, {});
         letGo();
-        await expect(row(page, 'Photos').locator('.pl-row-meta')).toHaveText('Items · 2 · automatic');
+        await expect(row(page, 'Photos').locator('.pl-row-meta')).toHaveText('Materials · 2 · automatic');
         await expect(detail(page).locator('.pl-item')).toHaveCount(2);
     });
 
@@ -340,7 +340,7 @@ test.describe('a computer', () => {
         await page.evaluate(() => (window.Strom.UI as unknown as { openMaterials(o: unknown): void }).openMaterials({}));
         letGo();
         await expect(page.locator('#materials-modal .mw-canvas .mw-tile')).toHaveCount(3);
-        await expect(tile(page, 'iList')).toContainText('2 items');
+        await expect(tile(page, 'iList')).toContainText('2 materials');
         expect(await stored()).toBe(before);
         expect(sent).toEqual([]);
     });
@@ -384,7 +384,7 @@ test.describe('a phone', () => {
         // A tap beside the sheet closes it.
         await page.touchscreen.tap(195, 20);
         await expect(sheet).toHaveCount(0);
-        await expect(total(page)).toHaveText('Matching: 2 items');
+        await expect(total(page)).toHaveText('Matching: 2 materials');
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
         await form(page).locator('[data-key="keep"]').click();
         await finish(page, 'Photos of the whole family');

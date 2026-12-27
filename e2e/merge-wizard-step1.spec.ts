@@ -382,8 +382,10 @@ test('"The tree will not take over": the line, Show all lists every kind, Save l
     expect(download.suggestedFilename()).toBe('kvido-modrin-not-taken.txt');
     const text = await (await import('node:fs/promises')).readFile(await download.path(), 'utf-8');
     expect(text.split('\n')[0]).toBe('Not taken over: kvido-modrin.ged');
-    expect(text).toContain('FOOX (2×, e.g. “Kvido Modřín: Pila v Mechové”)');
-    expect(text).toContain('QUUX (1×');
+    // Hostivít of the file may be living: the saved list holds the kinds and their numbers, no value (the window shows it).
+    expect(text).toContain('FOOX (2×)');
+    expect(text).toContain('QUUX (1×)');
+    expect(text).not.toMatch(/Kvido Modřín|Pila|kovář/);
 
     // Escape closes only the list; the guide stays on step 1, the focus back on Show all.
     await page.keyboard.press('Escape');

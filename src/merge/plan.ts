@@ -17,7 +17,8 @@ import { generateAttachmentId, generateLifeEventId } from '../ids.js';
 import { addNoteLine, mergeNoteText } from './notes.js';
 import { checkMergeResult, MergeCheckProblem } from './merge-check.js';
 import { FieldConflict, MergeRelations, MergeState, MergeTrace, PartnershipConflictField, PersonMatch } from './types.js';
-import { addPersonMedia, allMedia, findMedia } from '../media.js';
+import { addPersonMedia, allMedia, findMedia, personMedia } from '../media.js';
+import { altRecordOf } from '../validation.js';
 import { imageFinder, sameImageSync } from '../image-equal.js';
 import { imageMetaOf, headMime } from '../image-meta.js';
 import { dataUrlByteSize, isShrunkCopy } from '../photo.js';
@@ -166,6 +167,8 @@ export interface MergePlan {
     createdAt: string;
     /** What step 4 would have to decide, whatever the scope: details that differ at joined persons, couples both trees know that differ. */
     conflicts: { differences: number; unions: number };
+    /** Scope a): the import knows more about couples the tree has, which another scope would fill in. */
+    couplesHaveMore?: boolean;
     /** The unlinked groups (§6) when the guide asks about them (WizardChoices.groups set). */
     groups?: PlanGroup[];
 }
@@ -320,7 +323,7 @@ export function buildPlan(state: MergeState, w: WizardChoices): MergePlan {
                 if (w.source.protectedIds?.includes(p.id)) break;
                 differences += detectConflicts(tree.persons[at], p).length;
                 // Two of the import joined with one person of the tree: the first one's detail is written (as the write does).
-                for (const f of fieldItems(tree.persons[at], p, w.scope, rules, state.base?.persons[p.id])) {
+                for (const f of withKeptAlongside(fieldItems(tree.persons[at], p, w.scope, rules, state.base?.persons[p.id]), tree.persons[at], p, tree)) {
                     if (seenFields.has(`${f.person}|${f.field}`)) continue;
                     seenFields.add(`${f.person}|${f.field}`);
                     items.push(f);
@@ -466,6 +469,7 @@ export function buildPlan(state: MergeState, w: WizardChoices): MergePlan {
         rules,
         createdAt: w.createdAt ?? new Date().toISOString(),
         conflicts: { differences, unions: newTree ? 0 : detectPartnershipConflicts(state).length },
+        ...(!newTree && w.scope === 'a' && coupleFills(state, items, endOf, sourceEnds).length ? { couplesHaveMore: true } : {}),
         ...(planGroups ? { groups: planGroups } : {}),
     };
 }
@@ -714,6 +718,13 @@ function fieldItems(existing: Person, incoming: Person, scope: PlanScope, rules:
     const items = scopeFieldItems(existing, incoming, scope, rules, base);
     const sex = chosenSex(existing, incoming, rules);
     return sex && !items.some(i => i.field === 'gender') ? [...items, sex] : items;
+}
+
+/** The items with those the tree keeps alongside already off: decided "Keep both", nothing more to write. */
+function withKeptAlongside(items: FieldItem[], existing: Person, incoming: Person, tree: StromData): FieldItem[] {
+    if (!items.some(i => i.kind === 'field-both')) return items;
+    const kept = keptAlongside(existing, incoming, items, tree);
+    return kept.size ? items.map(i => i.kind === 'field-both' && kept.has(i.field) ? { ...i, on: false } : i) : items;
 }
 
 /**
@@ -1159,49 +1170,94 @@ function keepUnchangedSinceShare(plan: MergePlan, data: StromData, target: Strom
  * details likewise as a line of its note.
  */
 function keepAlongside(plan: MergePlan, data: StromData, source: StromData): void {
-    const t = strings.mergeWizard;
-    const label = (field: string): string => (t.fieldNames as Record<string, string>)[field] ?? field;
     const sourceOf = new Map<PersonId, PersonId>();
     for (const i of plan.items) if (i.kind === 'person-join' && !i.standIn) sourceOf.set(i.target, i.id);
-    const events = new Map<string, import('../types.js').LifeEvent>();
+    const byPerson = new Map<PersonId, FieldItem[]>();
     for (const item of plan.items) {
         if (item.kind === 'relation' && item.rel === 'marriage' && item.choice === 'both') {
             const src = source.partnerships[item.key.slice('marriage|'.length) as PartnershipId];
             const into = item.union ? data.partnerships[item.union] : undefined;
             if (src && into) noteMarriage(into, src);
-            continue;
-        }
-        if (item.kind !== 'field-both' || !item.on) continue;
-        const person = data.persons[item.person];
-        const incoming = source.persons[sourceOf.get(item.person) ?? ('' as PersonId)];
-        if (!person || !incoming) continue;
-        const field = item.field;
-        if (field === 'firstName' || field === 'lastName' || field === 'marriedSurname') {
-            const key = item.value.trim().toLowerCase();
-            const have = [person.firstName, person.lastName, person.marriedSurname ?? '', ...(person.nameVariants ?? [])].map(v => v.trim().toLowerCase());
-            if (key && !have.includes(key)) (person.nameVariants ??= []).push(item.value.trim());
-        } else if (field === 'birthDate' || field === 'birthPlace' || field === 'deathDate' || field === 'deathPlace') {
-            const fact = field.startsWith('birth') ? 'birth' : 'death';
-            const k = `${person.id}|${fact}`;
-            let ev = events.get(k);
-            if (!ev) {
-                ev = { id: generateLifeEventId(), type: 'custom', customLabel: fact === 'birth' ? strings.gedcomNotes.altBirth : strings.gedcomNotes.altDeath };
-                (person.events ??= []).push(ev);
-                events.set(k, ev);
-            }
-            if (field.endsWith('Date')) ev.date = item.value; else ev.place = item.value;
-        } else if (field === 'photo' && incoming.photo) {
-            const head = imageMetaOf(incoming.photo)?.head ?? incoming.photo;
-            const mime = headMime(head.slice(0, 100)) || 'image/jpeg';
-            addPersonMedia(data, person.id, {
-                id: generateAttachmentId(), name: incoming.photoOriginalName ?? 'photo', mimeType: mime, dataUrl: incoming.photo,
-                sizeBytes: dataUrlByteSize(incoming.photo), kind: 'photo', ...(incoming.photoDate ? { date: incoming.photoDate } : {}),
-            });
-        } else {
-            const value = field === 'gender' && (item.value === 'male' || item.value === 'female') ? strings.gender[item.value] : item.value;
-            person.notes = addNoteLine(person.notes, t.importSays(`${label(field)} ${value}`));
+        } else if (item.kind === 'field-both' && item.on) {
+            const list = byPerson.get(item.person);
+            if (list) list.push(item); else byPerson.set(item.person, [item]);
         }
     }
+    for (const [id, items] of byPerson) {
+        const person = data.persons[id];
+        const incoming = source.persons[sourceOf.get(id) ?? ('' as PersonId)];
+        if (!person || !incoming) continue;
+        // What the tree says already (the same import merged again) is not written a second time.
+        const kept = keptAlongside(person, incoming, items, data);
+        const events = new Map<string, import('../types.js').LifeEvent>();
+        for (const item of items) {
+            if (item.kind !== 'field-both' || kept.has(item.field)) continue;
+            const field = item.field;
+            const fact = altFact(field);
+            if (NAME_FIELDS.has(field)) {
+                if (!hasName(person, item.value)) (person.nameVariants ??= []).push(item.value.trim());
+            } else if (fact) {
+                let ev = events.get(fact);
+                if (!ev) {
+                    ev = { id: generateLifeEventId(), type: 'custom', customLabel: fact === 'birth' ? strings.gedcomNotes.altBirth : strings.gedcomNotes.altDeath };
+                    (person.events ??= []).push(ev);
+                    events.set(fact, ev);
+                }
+                if (field.endsWith('Date')) ev.date = item.value; else ev.place = item.value;
+            } else if (field === 'photo' && incoming.photo) {
+                const head = imageMetaOf(incoming.photo)?.head ?? incoming.photo;
+                const mime = headMime(head.slice(0, 100)) || 'image/jpeg';
+                addPersonMedia(data, person.id, {
+                    id: generateAttachmentId(), name: incoming.photoOriginalName ?? 'photo', mimeType: mime, dataUrl: incoming.photo,
+                    sizeBytes: dataUrlByteSize(incoming.photo), kind: 'photo', ...(incoming.photoDate ? { date: incoming.photoDate } : {}),
+                });
+            } else {
+                person.notes = addNoteLine(person.notes, alongsideLine(field, item.value));
+            }
+        }
+    }
+}
+
+const NAME_FIELDS: ReadonlySet<string> = new Set(['firstName', 'lastName', 'marriedSurname']);
+
+/** The fact an alternative record keeps a detail of; null for the other details. */
+function altFact(field: string): 'birth' | 'death' | null {
+    return field === 'birthDate' || field === 'birthPlace' ? 'birth' : field === 'deathDate' || field === 'deathPlace' ? 'death' : null;
+}
+
+/** Whether a name is written at the person already: as a name of theirs or a variant (an empty one: nothing to write). */
+function hasName(person: Person, value: string): boolean {
+    const key = value.trim().toLowerCase();
+    return !key || [person.firstName, person.lastName, person.marriedSurname ?? '', ...(person.nameVariants ?? [])].some(v => v.trim().toLowerCase() === key);
+}
+
+/** The line of the note a detail is kept alongside as. */
+function alongsideLine(field: string, value: string): string {
+    const label = (strings.mergeWizard.fieldNames as Record<string, string>)[field] ?? field;
+    return strings.mergeWizard.importSays(`${label} ${field === 'gender' && (value === 'male' || value === 'female') ? strings.gender[value] : value}`);
+}
+
+/**
+ * The details of `items` the tree keeps alongside already, exactly as "Keep
+ * both" would write them: the name among the variants, an alternative record
+ * of the same date and place, the same picture among the person's files, the
+ * same line of the note.
+ */
+function keptAlongside(person: Person, incoming: Person, items: readonly FieldItem[], data: StromData): Set<string> {
+    const both = items.filter(i => i.kind === 'field-both');
+    const valueOf = (field: string): string => both.flatMap(i => i.kind === 'field-both' && i.field === field ? [i.value.trim()] : [])[0] ?? '';
+    const said = (fact: 'birth' | 'death'): boolean => (person.events ?? []).some(ev => altRecordOf(ev) === fact
+        && (ev.date ?? '').trim() === valueOf(`${fact}Date`) && (ev.place ?? '').trim() === valueOf(`${fact}Place`));
+    const out = new Set<string>();
+    for (const i of both) {
+        if (i.kind !== 'field-both') continue;
+        const fact = altFact(i.field);
+        if (NAME_FIELDS.has(i.field) ? hasName(person, i.value)
+            : fact ? said(fact)
+            : i.field === 'photo' ? personMedia(data, person.id).some(a => !a.originalOnly && sameImageSync(a.dataUrl, incoming.photo))
+            : addNoteLine(person.notes, alongsideLine(i.field, i.value)) === (person.notes ?? '')) out.add(i.field);
+    }
+    return out;
 }
 
 /** An own-tree group written as a new tree: the group's persons alone, as a new tree from the import takes them. */

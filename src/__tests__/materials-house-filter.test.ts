@@ -126,7 +126,7 @@ describe('the list of houses', () => {
         expect(found).toContain('aria-selected="true" data-pop="house" data-house="any"');
         expect(found).not.toContain('Bělokamen čp. 16');
         setLanguage('en');
-        expect(houseListHtml({ any: 1, rows: [] }, '', null)).toContain('Any house</span><span class="ds-hrow-n">1 item</span>');
+        expect(houseListHtml({ any: 1, rows: [] }, '', null)).toContain('Any house</span><span class="ds-hrow-n">1 material</span>');
     });
 
     it('the tree\'s houses with the research\'s keys of each (its numbers, its row\'s key)', () => {

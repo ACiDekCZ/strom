@@ -316,4 +316,38 @@ test.describe('Materials on a tablet and sideways', () => {
         expect((await bar(page).boundingBox())!.height).toBeLessThanOrEqual(49);
         expect((await bar(page).locator('.mw-selmore').boundingBox())!.width).toBeGreaterThanOrEqual(44);
     });
+
+    // The smallest phones held sideways: German, the system's font and Verdana (CI's Linux is as wide), one and all the buttons of the header.
+    for (const [w, h] of [[568, 320], [667, 375]]) for (const font of ['', 'Verdana']) test(`sideways ${w} px in German${font ? ` (${font})` : ''}: the header's and the selection bar's buttons stay inside the window`, async ({ page }) => {
+        await page.setViewportSize({ width: w, height: h });
+        await tree(page);
+        await page.evaluate(() => window.Strom.UI.setLanguage('de' as never));
+        if (font) await page.addStyleTag({ content: `* { font-family: "${font}" !important; }` });
+        await openWindow(page);
+        const outside = () => win(page).evaluate(el => {
+            const box = el.querySelector('.modal')?.getBoundingClientRect() ?? el.getBoundingClientRect();
+            const right = Math.min(box.right, window.innerWidth) + 0.5;
+            return [...el.querySelectorAll('button, input, .mw-summary')].map(b => ({ b, r: b.getBoundingClientRect() }))
+                .filter(({ b, r }) => r.width && !b.closest('.mw-canvas') && (r.right > right || r.left < box.left - 0.5))
+                .map(({ b, r }) => `${b.textContent || b.className} ${Math.round(r.right - right)}`);
+        });
+        expect(await outside()).toEqual([]);
+        await win(page).locator('[data-mw="select"]').click();
+        await tiles(page).first().click();
+        await expect(bar(page)).toBeVisible();
+        expect(await outside()).toEqual([]);
+        await expect(bar(page).locator('.mw-selclear')).toBeVisible();
+        const cut = await bar(page).locator('.mw-selacts > button, .mw-selclear').evaluateAll(els => els
+            .filter(b => b.getBoundingClientRect().width && (b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1)).map(b => b.textContent));
+        expect(cut).toEqual([]);
+        // Nothing of the header and of the bar over another control.
+        const over = await win(page).evaluate(el => {
+            const all = [...el.querySelectorAll<HTMLElement>('button, input')].filter(b => !b.closest('.mw-canvas') && b.getBoundingClientRect().width)
+                .map(b => ({ n: b.textContent || b.className, b, r: b.getBoundingClientRect() }));
+            return all.flatMap((x, i) => all.slice(i + 1).filter(y => !x.b.contains(y.b) && !y.b.contains(x.b)
+                && Math.min(x.r.right, y.r.right) - Math.max(x.r.left, y.r.left) > 1 && Math.min(x.r.bottom, y.r.bottom) - Math.max(x.r.top, y.r.top) > 1)
+                .map(y => `${x.n} × ${y.n}`));
+        });
+        expect(over).toEqual([]);
+    });
 });

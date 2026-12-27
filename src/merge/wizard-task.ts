@@ -128,7 +128,7 @@ export function taskLine(ws: MergeWizardState, plan: MergePlan | null, ctx: Task
     }
     if (ctx.writing) return { task: W.writingTask(target), state: W.writingSafe, kind: 'none' };
     // Everyone is in the tree already (13b): said on every step, the button only closes.
-    if (ctx.copy && ws.step >= 2) return { task: W.taskCopy(c.source.persons, c.targetName), state: W.stateCopy, kind: 'done' };
+    if (ctx.copy && ws.step >= 2) return { task: W.taskCopy(c.source.persons, c.targetName), state: plan?.couplesHaveMore ? `${W.stateCopy} ${W.stateCopyCouples(W.scopeB)}` : W.stateCopy, kind: 'done' };
     const left = pendingOf(plan);
     // A pair waits while another step is open (a merge saved before the way): said where it is, whatever the step.
     const pairsWait = ws.step > 2 && left.pairs > 0 ? W.statePairsLeft(left.pairs, ctx.pairs?.of ?? left.pairs) : null;

@@ -182,7 +182,7 @@ export function planList(plan: MergePlan, state: MergeState, offLinks: readonly 
         const name = nameIn(tree, i.person);
         const hide = treeLiving(i.person);
         const gap = i.kind === 'field' && i.before === '' && i.field !== 'notes';
-        const from = gap && i.rule.level !== 'value' ? W.gapFill : sourceText(i.rule, fieldKind(i.field));
+        const from = gap && i.rule.level !== 'value' ? W.gapFill : sourceText(i.rule, fieldKind(i.field), plan.source);
         const value = i.kind === 'field' ? `${shownValue(i.field, i.before)} → ${shownValue(i.field, afterText(i.field, i.before, i.after))}` : `+ ${i.value}`;
         const text = hide ? `${fieldName(i.field)} · ${from}` : `${fieldName(i.field)}: ${value} · ${from}`;
         // A protected value is changed in step 4 only.

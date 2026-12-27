@@ -64,7 +64,7 @@ import { newTreeName, writePlan, type TargetChange, type WritePhase } from './wr
 import { changedPeople } from './couple-fills.js';
 import { heldLinks, unsentMerges } from './research-hold.js';
 import { peopleKeys, sharesPeople, SAME_PEOPLE_MIN } from './same-people.js';
-import { exportPlan } from './plan-export.js';
+import { exportNotTaken, exportPlan } from './plan-export.js';
 import type { Step1Env, Step2Env, Step6Env, TargetRow, UnionConflictLine, WriteStatus } from './steps/context.js';
 import { closeNotTaken, parkGedcomSummary, treeLine as targetLine } from './steps/step1-what.js';
 import { closeStep3Overlay } from './steps/step3-whom.js';
@@ -73,7 +73,6 @@ import { closeStep6Detail, writtenWhen } from './steps/step6-done.js';
 import { allListsOf, newPersonListId, suggestListName } from '../person-lists-data.js';
 import { listDisplayName } from '../person-lists.js';
 import { closeStep2Overlay, noteRecalc } from './steps/step2-who.js';
-import { notTakenText } from './wizard-text.js';
 import { listSnapshots } from '../snapshots.js';
 import { formatRelativeDateTime } from '../format.js';
 import { getCurrentLanguage } from '../strings.js';
@@ -1248,12 +1247,14 @@ class MergerUIClass {
         save(json, 'json', 'application/json');
     }
 
-    /** "Save list…": every kind of line not taken over, as a .txt file. */
+    /** "Save list…": every kind of line not taken over, as a .txt file, living people protected. */
     saveNotTaken(): void {
+        const state = this.mergeState;
         const dropped = this.notTaken();
-        const label = this.mergeState?.wizard?.choices.source.label ?? '';
-        if (dropped.length === 0) return;
-        const blob = new Blob([notTakenText(label, dropped)], { type: 'text/plain;charset=utf-8' });
+        if (!state || dropped.length === 0) return;
+        const label = state.wizard?.choices.source.label ?? '';
+        const text = exportNotTaken(label, dropped, { source: state.incomingData, target: state.existingData });
+        const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
         a.download = `${label.replace(/\.(ged|gedcom)$/i, '') || 'import'}-not-taken.txt`;

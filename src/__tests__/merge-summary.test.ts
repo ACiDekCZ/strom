@@ -191,9 +191,7 @@ describe('the sentences say what the write does', () => {
                 const plan = buildPlan(state, choices(scope, source, { rules: { all: 'both' } }));
                 const after = await written(plan, state);
                 const told = plan.items.flatMap(i => i.kind === 'couple-fill' ? [`${i.couple}|${i.field}`] : []).sort();
-                // A witness left out of the merge stays as a name and the write adds them again the second time: not the plan's to say.
-                const known = (keys: string[]): string[] => round === 1 ? keys : keys.filter(k => !k.endsWith('|participants'));
-                expect(known(told), `seed ${seed}, merge ${round}`).toEqual(known(couplesFilled(state.existingData, after.data)));
+                expect(told, `seed ${seed}, merge ${round}`).toEqual(couplesFilled(state.existingData, after.data));
                 noted += plan.items.filter(i => i.kind === 'relation' && i.rel === 'marriage' && i.choice === 'both').length;
                 target = after.data;
             }
@@ -385,5 +383,29 @@ describe('the same file merged a second time brings nothing (1227, finding 1)', 
         if (all === 'both') return;
         const second = await applyPlan(two.plan, two.state.existingData, two.state.incomingData);
         expect(content(second.data!)).toBe(content(first.data!));
+    });
+
+    it('only missing people: the sentence names the option that fills the couple in, with its name on the screen, and only when there is something', () => {
+        const { target, source } = trees();
+        const line = (t: StromData, src: StromData, scope: PlanScope): string => {
+            const { state, plan } = planned(t, src, scope, 'mine');
+            const ws = { step: 2, compared: true, state, choices: choices(scope, src) } as unknown as MergeWizardState;
+            const copy = isCopyOfTarget({ plan, counts: planCounts(plan), choices: ws.choices });
+            expect(copy).toBe(true);
+            return taskLine(ws, plan, { copy, path: [1, 2, 5] } as never).state;
+        };
+        const lang = getCurrentLanguage();
+        try {
+            for (const l of ['en', 'cs', 'de', 'pl'] as Language[]) {
+                setLanguage(l);
+                const W = strings.mergeWizard;
+                expect(line(target, source, 'a')).toBe(`${W.stateCopy} ${W.stateCopyCouples(W.scopeB)}`);
+                expect(W.stateCopyCouples(W.scopeB)).toContain(W.scopeB);
+                // The couple the same on both sides: nothing any option would fill in.
+                expect(line(target, structuredClone(target), 'a')).toBe(W.stateCopy);
+            }
+        } finally {
+            setLanguage(lang);
+        }
     });
 });

@@ -757,7 +757,7 @@ export async function executeMerge(givenState: MergeState): Promise<MergeResult>
                 keepSaidCouple(existingPartnership, partnership);
                 // Merge partnership data (none of it when the tree's details stay
                 // as they are, the couple's children from the import all the same)
-                if (takeDetails) mergePartnershipData(existingPartnership, partnership, mapping.persons, state.incomingData.persons);
+                if (takeDetails) mergePartnershipData(existingPartnership, partnership, mapping.persons, state.incomingData.persons, id => !!mergedData.persons[id]);
                 else joinUnionChildren(existingPartnership, partnership, mapping.persons);
                 const wins = takeDetails ? partnershipWins.get(pshipId) : undefined;
                 if (wins && wins.existingId === existingPartnership.id) {
@@ -1076,6 +1076,18 @@ function resolveIncomingRoleAt(
             else delete at.eventId;
         }
     }
+}
+
+/**
+ * One witness written once as a person and once by name only: an earlier
+ * merge left the person out and kept the name, or this one does. Never two
+ * linked people, one the user said the name is not, nor two different notes.
+ */
+function sameByName(kept: EventParticipant, incoming: EventParticipant): boolean {
+    if (kept.role !== incoming.role || !!kept.personId === !!incoming.personId) return false;
+    if (!contentKey(kept.name) || contentKey(kept.name) !== contentKey(incoming.name)) return false;
+    if (incoming.personId && kept.linkRejected?.includes(incoming.personId)) return false;
+    return !kept.note || !incoming.note || contentKey(kept.note) === contentKey(incoming.note);
 }
 
 /** Same as remapEventParticipants, for one list (event or wedding witnesses). */
@@ -2008,6 +2020,8 @@ export function mergePartnershipData(
     incoming: Partnership,
     personIdMap?: Map<PersonId, PersonId>,
     incomingPersons?: Record<PersonId, Person>,
+    /** Whether someone of the merged tree is really in it: a witness left out stays by name. All of them when not given. */
+    isThere?: (id: PersonId) => boolean,
 ): void {
     // Fill in missing values
     if (!existing.startDate && incoming.startDate) {
@@ -2057,11 +2071,24 @@ export function mergePartnershipData(
     if (incoming.participants && incoming.participants.length > 0) {
         const incomingParts = structuredClone(incoming.participants);
         if (personIdMap) remapParticipants(incomingParts, personIdMap, incomingPersons ?? {});
+        if (isThere) for (const p of incomingParts) if (p.personId && !isThere(p.personId)) delete p.personId;
         const list = (existing.participants ??= []);
         const who = (p: EventParticipant): string => `${p.role}\u0001${p.personId ?? ''}\u0001${p.personId ? '' : contentKey(p.name)}`;
         const have = new Set(list.map(who));
+        const same = new Set(incomingParts.map(who));
+        // The tree's entries this import does not name the same way: one of them may be the same witness (each once).
+        const others = list.filter(p => !same.has(who(p)));
         for (const part of incomingParts) {
             if (have.has(who(part))) continue;
+            const at = others.findIndex(p => sameByName(p, part));
+            if (at >= 0) {
+                const [twin] = others.splice(at, 1);
+                if (part.personId && !twin.personId) twin.personId = part.personId;
+                if (part.note && !twin.note) twin.note = part.note;
+                have.add(who(twin));
+                have.add(who(part));
+                continue;
+            }
             list.push(part);
             have.add(who(part));
         }

@@ -1771,7 +1771,7 @@ function altRecordLabels(): { birth: Set<string>; death: Set<string> } {
 }
 
 /** Whether an event is an alternative record of the birth or the death (altRecordLabels), else null. */
-function altRecordOf(ev: { type: string; customLabel?: string }): 'birth' | 'death' | null {
+export function altRecordOf(ev: { type: string; customLabel?: string }): 'birth' | 'death' | null {
     if (ev.type !== 'custom' || !ev.customLabel) return null;
     const labels = altRecordLabels();
     const key = labelKey(ev.customLabel);

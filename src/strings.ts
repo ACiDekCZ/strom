@@ -3588,11 +3588,11 @@ const stringsEN = {
         agentDone: 'processed',
         agentWaiting: 'waiting to be processed',
         agentUnsorted: 'not sorted',
-        summary: (f: number, b: number, p: number) => `${numEn(f)} ${plural('en', f, 'item', 'items')}${b ? ` · ${nEn(b, 'batch', 'batches')}` : ''} · ${numEn(p)} without a person`,
+        summary: (f: number, b: number, p: number) => `${numEn(f)} ${plural('en', f, 'material', 'materials')}${b ? ` · ${nEn(b, 'batch', 'batches')}` : ''} · ${numEn(p)} without a person`,
         /** The tree's own files (no archive): files and how many have no person. */
-        summaryApp: (f: number, p: number) => `${numEn(f)} ${plural('en', f, 'item', 'items')} · ${numEn(p)} without a person`,
+        summaryApp: (f: number, p: number) => `${numEn(f)} ${plural('en', f, 'material', 'materials')} · ${numEn(p)} without a person`,
         summaryHidden: (n: number) => `· ${n} hidden`,
-        summaryNoPerson: (n: number, t: number) => `${numEn(n)} ${plural('en', n, 'item', 'items')} without a person, of ${numEn(t)}`,
+        summaryNoPerson: (n: number, t: number) => `${numEn(n)} ${plural('en', n, 'material', 'materials')} without a person, of ${numEn(t)}`,
         search: 'Search title, name and note',
         fPerson: 'Person',
         fKind: 'Type',
@@ -3602,7 +3602,7 @@ const stringsEN = {
         allFiles: 'All files',
         sortList: 'List order',
         listOwnOrder: 'The list has its own order',
-        summaryList: (n: number, list: string, k: number) => `${numEn(n)} ${plural('en', n, 'item', 'items')} in the list ${list} · ${numEn(k)} without a person`,
+        summaryList: (n: number, list: string, k: number) => `${numEn(n)} ${plural('en', n, 'material', 'materials')} in the list ${list} · ${numEn(k)} without a person`,
         fFiles: 'Files',
         // The House filter (spec 145 T9 §8): files of houses (`material.houses`).
         fHouse: 'House',
@@ -3610,10 +3610,10 @@ const stringsEN = {
         /** The active chip's value for any house ("House: any"). */
         anyHouseChip: 'any',
         houseSearch: 'Search house or town…',
-        houseFiles: (n: number) => `${numEn(n)} ${plural('en', n, 'item', 'items')}`,
+        houseFiles: (n: number) => `${numEn(n)} ${plural('en', n, 'material', 'materials')}`,
         /** The header with the House filter on: the files it leaves (a house; any house). */
-        summaryHouse: (n: number, house: string) => `${numEn(n)} ${plural('en', n, 'item', 'items')} of the house ${house}`,
-        summaryAnyHouse: (n: number) => `${numEn(n)} ${plural('en', n, 'item', 'items')} of houses`,
+        summaryHouse: (n: number, house: string) => `${numEn(n)} ${plural('en', n, 'material', 'materials')} of the house ${house}`,
+        summaryAnyHouse: (n: number) => `${numEn(n)} ${plural('en', n, 'material', 'materials')} of houses`,
         noPerson: 'No person',
         showHidden: 'Show hidden',
         groupBatch: 'Batches',
@@ -8274,6 +8274,8 @@ const stringsEN = {
         /** A copy of the tree (13b): the task and its state. */
         taskCopy: (n: number, t: string) => n === 1 ? `The only person is already in the tree ${t}.` : `All ${numEn(n)} people are already in the tree ${t}.`,
         stateCopy: 'The merge brings nothing; nothing will be written.',
+        /** Beside stateCopy in the scope "Only missing people": the option that would take the details. */
+        stateCopyCouples: (s: string) => `Further details of couples already in the tree are filled in by the option “${s}”.`,
         taskSummaryCompare: 'What merging would do',
         writingTask: (t: string) => `Writing into the tree ${t}…`,
         doneTitleNew: (t: string) => `The new tree ${t} was made`,
@@ -8513,7 +8515,6 @@ const stringsEN = {
         etaShort: (s: number) => s < 60 ? `${s} s` : `${Math.round(s / 60)} min`,
         recalcShow: 'Show',
         joinThis: 'Join with this person',
-        colImport: 'Import',
         searchName: 'Search a name',
         candidates: (n: number) => nEn(n, 'candidate', 'candidates'),
         // Step 2 on a wider window (dotaz 10, 4f–4h)
@@ -8606,7 +8607,7 @@ const stringsEN = {
         recordsSum: (n: number, j: number) => j > 0 ? `${numEn(n)} new · ${numEn(j)} joined with the tree’s` : `${numEn(n)} new`,
         skipWhy: {
             step2: 'Do not add (Same people)', step3: 'left out (Whom to add)', step5: 'unticked (Summary)', group: 'group not added (Whom to add)',
-            living: 'living (Whom to add)', branch: 'with a branch (Whom to add)', scope: 'scope d) (From where to where)',
+            living: 'living (Whom to add)', branch: 'with a branch (Whom to add)', scope: 'Only complete existing people (From where to where)',
         } as Record<string, string>,
         gapFill: 'empty in the tree',
         relDrop: 'of the tree goes (What applies)',
@@ -8834,6 +8835,8 @@ const stringsEN = {
         ruleOrder: 'A narrower rule wins: whole → kind of detail → person → value',
         rMine: 'My tree wins',
         rImport: 'The import wins',
+        /** The same rule in the guide, by the source's name. */
+        rImportNamed: (tree: boolean, s: string) => tree ? `The tree ${s} wins` : `The file ${s} wins`,
         rBoth: 'Keep both',
         rPrecise: 'More precise, if not contradicting',
         rEach: 'Decide one by one',
@@ -8861,7 +8864,8 @@ const stringsEN = {
         fromValue: 'chosen for this value',
         resultFrom: 'Result · from where',
         resStays: (v: string) => `stays ${v}`,
-        resBothPhoto: 'both: the import as another photo',
+        resBothPhoto: (from: string) => `both: the one ${from} as another photo`,
+        resBoth: (mine: string, theirs: string, s: string) => `${mine} + ${theirs} (${s})`,
         resWalk: 'to go through',
         heldBy: (why: string) => `protected – ${why}`,
         personsWithDiffs: (n: number) => `· ${numEn(n)} ${plural('en', n, 'person', 'people')} with differences`,
@@ -8873,7 +8877,7 @@ const stringsEN = {
         s4NoDiffs: 'The joined people have no differing details.',
         s4NoHit: 'No one found',
         protTitle: 'Overwrite a proven detail?',
-        protText: (p: string, f: string, v: string, src: string, w: string) => `${f} of ${p} ${v} is proven: ${src}. The import says ${w} without a source.`,
+        protText: (p: string, f: string, v: string, src: string, w: string, tree: boolean, s: string) => `${f} of ${p} ${v} is proven: ${src}. The ${tree ? 'tree' : 'file'} ${s} says ${w} without a source.`,
         protAfter: 'After writing, the detail will be “From a family tree”; the record stays with the person as a source.',
         keepV: (v: string) => `Keep ${v}`,
         useV: (w: string) => `Use ${w}`,
@@ -9095,7 +9099,7 @@ const stringsEN = {
         joinWholeDesc: (people: string) => `${people}. What the target tree lacks is added – how, is decided in the guide.`,
         joinSelection: 'A selection…',
         joinSelectionDesc: 'A family line, a list, a line, the current view or by hand – as for a new tree.',
-        joinNote: 'Next comes the merge guide: where to, who is who, what changes. This tree stays as it is; the target changes only once confirmed in the guide, and it can be undone.',
+        joinNote: 'Next comes the merge guide: where to, the same people, what changes. This tree stays as it is; the target changes only once confirmed in the guide, and it can be undone.',
         continueGuide: 'Continue to the guide',
         // ---- Join › from another tree into this tree (K3.2): which tree ----
         fromTitle: 'Add people from another tree here',
@@ -9453,7 +9457,7 @@ const stringsEN = {
         replyTitle: (sender: string) => `${sender} returned the tree`,
         replyIntro: (tree: string) => `This file replies to the shared tree “${tree}”. Merge their additions into it?`,
         replyNoBaseline: 'The state of the original gift or share is not kept in this browser, so the reply cannot be compared with it; names from initials and shortened dates will not overwrite the tree’s details.',
-        replyUnknownPrivacy: 'The original share’s protection is not known (older version); names from initials and shortened dates will not overwrite the tree’s details.',
+        replyUnknownPrivacy: 'How the original gift or share protected the living is not known; names from initials and shortened dates will not overwrite the tree’s details.',
         // The reply's counts against the share (spec 179 §5); `name`: whom it was shared with ('' when not known), `d`: its date.
         replyCounts: (tree: string, name: string, d: string, n: number, m: number, kinds: string, k: number) => {
             const brings = [n ? nEn(n, 'new person', 'new people') : '', m ? `changes to ${nEn(m, 'person', 'people')}${kinds ? ` (${kinds})` : ''}` : ''].filter(Boolean).join(' and ');
@@ -14833,11 +14837,11 @@ const stringsEN = {
             kindsAria: 'Kind of lists',
             kindLabel: 'Kind',
             newTitle: { houses: 'New list of houses', media: 'New list of materials' },
-            badge: { houses: 'List of houses', media: 'List of items' },
-            rowMeta: { houses: (n: number) => `Houses · ${n}`, media: (n: number) => `Items · ${n}` },
+            badge: { houses: 'List of houses', media: 'List of materials' },
+            rowMeta: { houses: (n: number) => `Houses · ${n}`, media: (n: number) => `Materials · ${n}` },
             missing: (n: number) => `${n} missing`,
-            sum: { houses: (n: number) => nEn(n, 'house', 'houses'), media: (n: number) => nEn(n, 'item', 'items') },
-            itemsIn: { houses: (n: number | '–') => `Houses in the list · ${n}`, media: (n: number | '–') => `Items in the list · ${n}` },
+            sum: { houses: (n: number) => nEn(n, 'house', 'houses'), media: (n: number) => nEn(n, 'material', 'materials') },
+            itemsIn: { houses: (n: number | '–') => `Houses in the list · ${n}`, media: (n: number | '–') => `Materials in the list · ${n}` },
             sort: { manual: 'Manual', place: 'By place and number', date: 'By date', name: 'Alphabetically' },
             gone: 'No longer in the tree',
             removeShort: 'Remove',
@@ -14861,32 +14865,32 @@ const stringsEN = {
             note: { houses: 'Note on the house', media: 'Note on the material' },
             /** Automatic lists of houses and materials (spec 202). */
             tile: {
-                emptySub: { houses: 'houses are added by hand', media: 'items are added by hand' },
-                rod: { houses: 'Houses of a family line', media: 'Items of a family line' },
-                list: { houses: 'Houses of people in a list', media: 'Items of people in a list' },
+                emptySub: { houses: 'houses are added by hand', media: 'materials are added by hand' },
+                rod: { houses: 'Houses of a family line', media: 'Materials of a family line' },
+                list: { houses: 'Houses of people in a list', media: 'Materials of people in a list' },
                 pic: 'With a picture',
             },
             autoName: {
-                rod: { houses: (r: string) => `Houses – ${r}`, media: (r: string) => `Items – ${r}` },
-                list: { houses: (l: string) => `Houses of ${l}`, media: (l: string) => `Items of ${l}` },
+                rod: { houses: (r: string) => `Houses – ${r}`, media: (r: string) => `Materials – ${r}` },
+                list: { houses: (l: string) => `Houses of ${l}`, media: (l: string) => `Materials of ${l}` },
                 pic: 'Houses with a picture',
             },
-            keepOn: { houses: 'Automatic list: the houses are worked out from the rule each time.', media: 'Automatic list: the items are worked out from the rule each time.' },
-            keepOff: { houses: 'Fixed list: the houses are chosen now and change only by hand afterwards. The rule is kept for “Add from the rule”.', media: 'Fixed list: the items are chosen now and change only by hand afterwards. The rule is kept for “Add from the rule”.' },
-            rowMetaAuto: { houses: (n: number | '–') => `Houses · ${n} · automatic`, media: (n: number | '–') => `Items · ${n} · automatic` },
-            badgeAuto: { houses: 'Automatic list of houses', media: 'Automatic list of items' },
-            emptyAuto: { houses: 'No house matches the rule now.', media: 'No item matches the rule now.' },
+            keepOn: { houses: 'Automatic list: the houses are worked out from the rule each time.', media: 'Automatic list: the materials are worked out from the rule each time.' },
+            keepOff: { houses: 'Fixed list: the houses are chosen now and change only by hand afterwards. The rule is kept for “Add from the rule”.', media: 'Fixed list: the materials are chosen now and change only by hand afterwards. The rule is kept for “Add from the rule”.' },
+            rowMetaAuto: { houses: (n: number | '–') => `Houses · ${n} · automatic`, media: (n: number | '–') => `Materials · ${n} · automatic` },
+            badgeAuto: { houses: 'Automatic list of houses', media: 'Automatic list of materials' },
+            emptyAuto: { houses: 'No house matches the rule now.', media: 'No material matches the rule now.' },
             /** A rule only a newer app reads: the list is shown with its last content, nothing changes it by hand. */
             newerRule: 'The rule comes from a newer version of the app; the last known content is shown.',
             newerRuleNone: 'The rule comes from a newer version of the app; what belongs in the list is not known yet.',
             /** "Keep by the rule" of a list of items: what done by hand goes. */
             keepConfirm: {
                 houses: (added: number, notes: boolean, manual: boolean) => `The list will be worked out from the rule. Dropped: ${[added ? `houses added by hand (${added})` : '', notes ? 'the notes on houses' : '', manual ? 'the manual order' : ''].filter(Boolean).join(', ')}.`,
-                media: (added: number, notes: boolean, manual: boolean) => `The list will be worked out from the rule. Dropped: ${[added ? `items added by hand (${added})` : '', notes ? 'the notes on items' : '', manual ? 'the manual order' : ''].filter(Boolean).join(', ')}.`,
+                media: (added: number, notes: boolean, manual: boolean) => `The list will be worked out from the rule. Dropped: ${[added ? `materials added by hand (${added})` : '', notes ? 'the notes on materials' : '', manual ? 'the manual order' : ''].filter(Boolean).join(', ')}.`,
             },
             usedBy: (names: string, more: number) => `Used by: ${names}${more ? ` and ${more} more` : ''}. The condition with this list shows as “missing” there.`,
-            freezeSub: { houses: 'Becomes fixed with the houses it has now', media: 'Becomes fixed with the items it has now' },
-            filled: { houses: (n: number) => `Added: ${nEn(n, 'house', 'houses')}`, media: (n: number) => `Added: ${nEn(n, 'item', 'items')}` },
+            freezeSub: { houses: 'Becomes fixed with the houses it has now', media: 'Becomes fixed with the materials it has now' },
+            filled: { houses: (n: number) => `Added: ${nEn(n, 'house', 'houses')}`, media: (n: number) => `Added: ${nEn(n, 'material', 'materials')}` },
             offline: 'Part of the rule is known only from the research; the last known content is shown.',
             offlineNone: 'Part of the rule is known only from the research; what belongs in the list is not known yet.',
             /** "Save filter as a list…" of the Materials and Houses windows (spec 202 §7); `cannot`, `differs`: the parts it cannot be saved for. */
@@ -14895,7 +14899,7 @@ const stringsEN = {
             fromFilter: (w: string, parts: string) => `Conditions from the filter of ${w}: ${parts}.`,
             filterNo: {
                 cannot: (parts: string) => `Not possible as a condition: ${parts}.`,
-                differs: { houses: (parts: string) => `A condition would give other houses now: ${parts}.`, media: (parts: string) => `A condition would give other items now: ${parts}.` },
+                differs: { houses: (parts: string) => `A condition would give other houses now: ${parts}.`, media: (parts: string) => `A condition would give other materials now: ${parts}.` },
                 unknown: 'Not all materials are read from the research yet, so the filter cannot be saved now.',
                 search: 'Search',
                 files: (max: number) => `Files (more than ${max})`,
@@ -14966,11 +14970,11 @@ const stringsEN = {
             missingRef: { person: 'The rule refers to a missing person', place: 'The rule refers to a missing place', list: 'The rule refers to a missing list', rod: 'The rule refers to a missing family line', line: 'The rule refers to a missing research line', house: 'The rule refers to a missing house', batch: 'The rule refers to a missing batch', file: 'The rule refers to a missing file' },
             missingNote: (ref: string, n: string) => `${ref}: ${n} – the condition counts as empty.`,
             /** Rules of lists of houses (spec 202). */
-            matchN: { houses: (n: number) => `Matching: ${nEn(n, 'house', 'houses')}`, media: (n: number) => `Matching: ${nEn(n, 'item', 'items')}` },
+            matchN: { houses: (n: number) => `Matching: ${nEn(n, 'house', 'houses')}`, media: (n: number) => `Matching: ${nEn(n, 'material', 'materials')}` },
             unknownNow: 'The count is not known yet',
             unknownHint: 'this comes from the research and has not been read from it yet',
-            nobodyN: { houses: 'No house matches', media: 'No item matches' },
-            previousN: { houses: (n: number) => `so far ${nEn(n, 'house', 'houses')}`, media: (n: number) => `so far ${nEn(n, 'item', 'items')}` },
+            nobodyN: { houses: 'No house matches', media: 'No material matches' },
+            previousN: { houses: (n: number) => `so far ${nEn(n, 'house', 'houses')}`, media: (n: number) => `so far ${nEn(n, 'material', 'materials')}` },
             peopleMore: 'Number of people and period ›',
             peopleLess: 'Hide number and period ▴',
             h: {
@@ -16860,7 +16864,7 @@ const stringsEN = {
             /** Lists of houses and files (spec 203): the list's items that are in the package. */
             countItems: {
                 houses: (a: number, b: number) => `${a} of ${nEn(b, 'house', 'houses')} in the family tree`,
-                media: (a: number, b: number) => `${a} of ${nEn(b, 'item', 'items')} in the family tree`,
+                media: (a: number, b: number) => `${a} of ${nEn(b, 'material', 'materials')} in the family tree`,
             },
             omitted: (k: number) => `${k} protected living left out`,
             autoSaved: 'saved as it is when made',
@@ -25876,6 +25880,7 @@ const stringsCZ: StringsType = {
         /** A copy of the tree (13b): the task and its state. */
         taskCopy: (n: number, t: string) => n === 1 ? `Jediná osoba už ve stromu ${t} je.` : plural('cs', n, '', `Všechny ${numCs(n)} osoby už ve stromu ${t} jsou.`, `Všech ${numCs(n)} osob už ve stromu ${t} je.`),
         stateCopy: 'Sloučení nic nepřinese; nic se nezapíše.',
+        stateCopyCouples: (s: string) => `Další údaje párů, které už ve stromu jsou, doplní volba „${s}“.`,
         taskSummaryCompare: 'Co by sloučení udělalo',
         writingTask: (t: string) => `Zapisuje se do stromu ${t}…`,
         doneTitleNew: (t: string) => `Vznikl nový strom ${t}`,
@@ -26108,7 +26113,6 @@ const stringsCZ: StringsType = {
         etaShort: (s: number) => s < 60 ? `${s} s` : `${Math.round(s / 60)} min`,
         recalcShow: 'Ukázat',
         joinThis: 'Spojit s touto osobou',
-        colImport: 'Import',
         searchName: 'Hledat jméno',
         candidates: (n: number) => nCs(n, 'kandidát', 'kandidáti', 'kandidátů'),
         // Krok 2 na širším okně (dotaz 10, 4f–4h)
@@ -26196,7 +26200,7 @@ const stringsCZ: StringsType = {
         recordsSum: (n: number, j: number) => j > 0 ? `${numCs(n)} ${plural('cs', n, 'nový', 'nové', 'nových')} · ${numCs(j)} spojeno se stromem` : `${numCs(n)} ${plural('cs', n, 'nový', 'nové', 'nových')}`,
         skipWhy: {
             step2: 'Nepřidávat (Stejné osoby)', step3: 'vynecháno (Koho přidat)', step5: 'odškrtnuto (Shrnutí)', group: 'skupina nepřidána (Koho přidat)',
-            living: 'žijící (Koho přidat)', branch: 's větví (Koho přidat)', scope: 'rozsah d) (Odkud a kam)',
+            living: 'žijící (Koho přidat)', branch: 's větví (Koho přidat)', scope: 'Jen doplnit stávající osoby (Odkud a kam)',
         } as Record<string, string>,
         gapFill: 've stromu prázdné',
         relDrop: 'ze stromu odpadne (Co platí)',
@@ -26427,6 +26431,7 @@ const stringsCZ: StringsType = {
         ruleOrder: 'Užší pravidlo má přednost: celé → druh údaje → osoba → hodnota',
         rMine: 'Platí můj strom',
         rImport: 'Platí import',
+        rImportNamed: (tree: boolean, s: string) => tree ? `Platí strom ${s}` : `Platí soubor ${s}`,
         rBoth: 'Nechat obojí',
         rPrecise: 'Přesnější, když neodporuje',
         rEach: 'Rozhodnout jednotlivě',
@@ -26454,7 +26459,8 @@ const stringsCZ: StringsType = {
         fromValue: 'zvoleno u této hodnoty',
         resultFrom: 'Výsledek · odkud',
         resStays: (v: string) => `zůstane ${v}`,
-        resBothPhoto: 'obě: import jako další fotka',
+        resBothPhoto: (from: string) => `obě: ta ${from} jako další fotka`,
+        resBoth: (mine: string, theirs: string, s: string) => `${mine} + ${theirs} (${s})`,
         resWalk: 'k projití',
         heldBy: (why: string) => `chráněno – ${why}`,
         personsWithDiffs: (n: number) => `· ${numCs(n)} ${plural('cs', n, 'osoba', 'osoby', 'osob')} s rozdíly`,
@@ -26466,7 +26472,7 @@ const stringsCZ: StringsType = {
         s4NoDiffs: 'Spojené osoby nemají žádné rozdílné údaje.',
         s4NoHit: 'Nikdo nenalezen',
         protTitle: 'Přepsat doložený údaj?',
-        protText: (p: string, f: string, v: string, src: string, w: string) => `${f} osoby ${p} ${v} je doložené: ${src}. Import uvádí ${w} bez pramene.`,
+        protText: (p: string, f: string, v: string, src: string, w: string, tree: boolean, s: string) => `${f} osoby ${p} ${v} je doložené: ${src}. ${tree ? 'Strom' : 'Soubor'} ${s} uvádí ${w} bez pramene.`,
         protAfter: 'Po zápisu bude údaj „Z rodokmenu“; doklad zůstane u osoby jako pramen.',
         keepV: (v: string) => `Nechat ${v}`,
         useV: (w: string) => `Použít ${w}`,
@@ -26679,7 +26685,7 @@ const stringsCZ: StringsType = {
         joinWholeDesc: (people: string) => `${people}. Do cílového stromu se přidá, co v něm chybí – jak, se rozhodne v průvodci.`,
         joinSelection: 'Výběr…',
         joinSelectionDesc: 'Rod, seznam osob, linie, aktuální pohled nebo ručně – jako u nového stromu.',
-        joinNote: 'Dál pokračuje průvodce sloučením: kam, kdo je kdo, co se změní. Tento strom se nemění; cílový strom se změní až po potvrzení v průvodci a jde vrátit.',
+        joinNote: 'Dál pokračuje průvodce sloučením: kam, stejné osoby, co se změní. Tento strom se nemění; cílový strom se změní až po potvrzení v průvodci a jde vrátit.',
         continueGuide: 'Pokračovat k průvodci',
         // ---- Join › from another tree into this tree (K3.2): which tree ----
         fromTitle: 'Přidat osoby z jiného stromu sem',
@@ -27027,7 +27033,7 @@ const stringsCZ: StringsType = {
         replyTitle: (sender: string) => `${sender} vrací sdílený strom`,
         replyIntro: (tree: string) => `Tento soubor odpovídá na sdílený strom „${tree}“. Sloučit doplněné údaje?`,
         replyNoBaseline: 'Stav původního dárku nebo sdílení v tomto prohlížeči není uložený, porovnání s ním proto není k dispozici; jména z iniciál a zkrácená data nepřepíšou údaje stromu.',
-        replyUnknownPrivacy: 'Ochrana původního sdílení není známá (starší verze); jména z iniciál a zkrácená data nepřepíšou údaje stromu.',
+        replyUnknownPrivacy: 'Ochrana žijících v původním dárku nebo sdílení není známá; jména z iniciál a zkrácená data nepřepíšou údaje stromu.',
         replyCounts: (tree: string, name: string, d: string, n: number, m: number, kinds: string, k: number) => {
             const brings = [n ? nCs(n, 'novou osobu', 'nové osoby', 'nových osob') : '', m ? `změny u ${nCs(m, 'osoby', 'osob', 'osob')}${kinds ? ` (${kinds})` : ''}` : ''].filter(Boolean).join(' a ');
             return `Soubor odpovídá na sdílení „${tree}“ (${[name, d].filter(Boolean).join(', ')}) a přináší ${brings}${k ? `; ${nCs(k, 'údaj je', 'údaje jsou', 'údajů je')} k rozhodnutí` : ''}.`;
@@ -43092,6 +43098,7 @@ const stringsDE: StringsType = {
         /** A copy of the tree (13b): the task and its state. */
         taskCopy: (n: number, t: string) => n === 1 ? `Die einzige Person ist bereits im Stammbaum ${t}.` : `Alle ${numDe(n)} Personen sind bereits im Stammbaum ${t}.`,
         stateCopy: 'Die Zusammenführung bringt nichts Neues; nichts wird geschrieben.',
+        stateCopyCouples: (s: string) => `Weitere Angaben zu Paaren, die schon im Stammbaum sind, ergänzt die Option „${s}“.`,
         taskSummaryCompare: 'Was die Zusammenführung bewirken würde',
         writingTask: (t: string) => `Wird in den Stammbaum ${t} geschrieben…`,
         doneTitleNew: (t: string) => `Der neue Stammbaum ${t} ist entstanden`,
@@ -43323,7 +43330,6 @@ const stringsDE: StringsType = {
         etaShort: (s: number) => s < 60 ? `${s} s` : `${Math.round(s / 60)} min`,
         recalcShow: 'Zeigen',
         joinThis: 'Mit dieser Person verbinden',
-        colImport: 'Import',
         searchName: 'Namen suchen',
         candidates: (n: number) => nDe(n, 'Kandidat', 'Kandidaten'),
         prevPair: 'Vorheriges Paar',
@@ -43410,7 +43416,7 @@ const stringsDE: StringsType = {
         recordsSum: (n: number, j: number) => j > 0 ? `${numDe(n)} neu · ${numDe(j)} mit dem Stammbaum verbunden` : `${numDe(n)} neu`,
         skipWhy: {
             step2: 'Nicht hinzufügen (Dieselben Personen)', step3: 'weggelassen (Wen hinzufügen)', step5: 'abgehakt (Zusammenfassung)', group: 'Gruppe nicht hinzugefügt (Wen hinzufügen)',
-            living: 'lebend (Wen hinzufügen)', branch: 'mit einem Zweig (Wen hinzufügen)', scope: 'Umfang d) (Woher und wohin)',
+            living: 'lebend (Wen hinzufügen)', branch: 'mit einem Zweig (Wen hinzufügen)', scope: 'Nur vorhandene ergänzen (Woher und wohin)',
         } as Record<string, string>,
         gapFill: 'im Stammbaum leer',
         relDrop: 'aus dem Stammbaum entfällt (Was gilt)',
@@ -43636,6 +43642,7 @@ const stringsDE: StringsType = {
         ruleOrder: 'Die engere Regel gilt: alles → Art der Angabe → Person → Wert',
         rMine: 'Mein Stammbaum gilt',
         rImport: 'Der Import gilt',
+        rImportNamed: (tree: boolean, s: string) => tree ? `Der Stammbaum ${s} gilt` : `Die Datei ${s} gilt`,
         rBoth: 'Beides behalten',
         rPrecise: 'Genauer, wenn nicht widersprüchlich',
         rEach: 'Einzeln entscheiden',
@@ -43663,7 +43670,8 @@ const stringsDE: StringsType = {
         fromValue: 'für diesen Wert gewählt',
         resultFrom: 'Ergebnis · woher',
         resStays: (v: string) => `bleibt ${v}`,
-        resBothPhoto: 'beide: der Import als weiteres Foto',
+        resBothPhoto: (from: string) => `beide: das ${from} als weiteres Foto`,
+        resBoth: (mine: string, theirs: string, s: string) => `${mine} + ${theirs} (${s})`,
         resWalk: 'durchzugehen',
         heldBy: (why: string) => `geschützt – ${why}`,
         personsWithDiffs: (n: number) => `· ${numDe(n)} ${plural('de', n, 'Person', 'Personen')} mit Unterschieden`,
@@ -43675,7 +43683,7 @@ const stringsDE: StringsType = {
         s4NoDiffs: 'Die verbundenen Personen haben keine abweichenden Angaben.',
         s4NoHit: 'Niemand gefunden',
         protTitle: 'Belegte Angabe überschreiben?',
-        protText: (p: string, f: string, v: string, src: string, w: string) => `${f} von ${p} ${v} ist belegt: ${src}. Der Import nennt ${w} ohne Quelle.`,
+        protText: (p: string, f: string, v: string, src: string, w: string, tree: boolean, s: string) => `${f} von ${p} ${v} ist belegt: ${src}. ${tree ? 'Der Stammbaum' : 'Die Datei'} ${s} nennt ${w} ohne Quelle.`,
         protAfter: 'Nach dem Schreiben ist die Angabe „Aus Stammbaum“; der Beleg bleibt als Quelle bei der Person.',
         keepV: (v: string) => `${v} behalten`,
         useV: (w: string) => `${w} verwenden`,
@@ -43887,7 +43895,7 @@ const stringsDE: StringsType = {
         joinWholeDesc: (people: string) => `${people}. Was dem Zielstammbaum fehlt, wird ergänzt – wie, entscheidet sich im Assistenten.`,
         joinSelection: 'Eine Auswahl…',
         joinSelectionDesc: 'Geschlecht, Liste, Linie, aktuelle Ansicht oder von Hand – wie beim neuen Stammbaum.',
-        joinNote: 'Danach folgt der Zusammenführungs-Assistent: wohin, wer ist wer, was sich ändert. Dieser Stammbaum bleibt unverändert; das Ziel ändert sich erst nach Bestätigung im Assistenten und ist rückgängig machbar.',
+        joinNote: 'Danach folgt der Zusammenführungs-Assistent: wohin, dieselben Personen, was sich ändert. Dieser Stammbaum bleibt unverändert; das Ziel ändert sich erst nach Bestätigung im Assistenten und ist rückgängig machbar.',
         continueGuide: 'Weiter zum Assistenten',
         // ---- Join › from another tree into this tree (K3.2): which tree ----
         fromTitle: 'Personen aus einem anderen Stammbaum hierher übernehmen',
@@ -44228,7 +44236,7 @@ const stringsDE: StringsType = {
         replyTitle: (sender: string) => `${sender} hat den Stammbaum zurückgeschickt`,
         replyIntro: (tree: string) => `Diese Datei antwortet auf den geteilten Stammbaum „${tree}“. Die Ergänzungen einfügen?`,
         replyNoBaseline: 'Der Stand des ursprünglichen Geschenks oder der Freigabe ist in diesem Browser nicht gespeichert, ein Vergleich damit ist daher nicht möglich; Namen aus Initialen und gekürzte Daten überschreiben die Angaben des Stammbaums nicht.',
-        replyUnknownPrivacy: 'Der Schutz der ursprünglichen Freigabe ist nicht bekannt (ältere Version); Namen aus Initialen und gekürzte Daten überschreiben die Angaben des Stammbaums nicht.',
+        replyUnknownPrivacy: 'Der Schutz der Lebenden im ursprünglichen Geschenk oder in der Freigabe ist nicht bekannt; Namen aus Initialen und gekürzte Daten überschreiben die Angaben des Stammbaums nicht.',
         replyCounts: (tree: string, name: string, d: string, n: number, m: number, kinds: string, k: number) => {
             const brings = [n ? nDe(n, 'neue Person', 'neue Personen') : '', m ? `Änderungen an ${nDe(m, 'Person', 'Personen')}${kinds ? ` (${kinds})` : ''}` : ''].filter(Boolean).join(' und ');
             return `Die Datei antwortet auf die Freigabe „${tree}“${name ? ` an ${name}` : ''} (${d}) und bringt ${brings}${k ? `; ${nDe(k, 'Angabe ist', 'Angaben sind')} zu entscheiden` : ''}.`;

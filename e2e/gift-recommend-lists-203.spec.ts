@@ -84,7 +84,7 @@ test('the start: each list plays at once; after it the start is there with the f
     const { app, errors } = await openGift(browser, file, { start: true });
     await expect(start(app)).toHaveClass(/active/);
     await expect(start(app).locator('.ua-rec-ov-name:visible')).toHaveText([HOUSES, PEOPLE, FILES]);
-    await expect(start(app).locator('.sw-rec .sw-lead')).toHaveText('2 people, 2 houses, 1 item in 3 lists, in the giver\'s order.');
+    await expect(start(app).locator('.sw-rec .sw-lead')).toHaveText('2 people, 2 houses, 1 material in 3 lists, in the giver\'s order.');
     await expect(start(app).locator('.sw-rec [data-rec="tour"]')).toHaveText('Tour of 2 people ▶');
     for (const [id, kind] of [['l-houses', 'houses'], ['l-people', ''], ['l-files', 'photos']]) {
         const btn = start(app).locator(`.sw-rec ${play(id)}`);
@@ -106,7 +106,7 @@ test('the panel: plays and comes back; houses open with the list only and back t
     await giftApp(page, file, ['houses', 'files']);
     const { app, errors } = await openGift(browser, file);
     const btn = app.locator('#ua-rec-btn');
-    await expect(btn).toHaveAttribute('aria-label', 'Recommended to look at, 2 houses, 1 item');
+    await expect(btn).toHaveAttribute('aria-label', 'Recommended to look at, 2 houses, 1 material');
     await btn.click();
     await expect(panel(app).locator('[data-rec="tour"]')).toHaveCount(0);
     const show = panel(app).locator(`.ua-rec-ov ${play('l-files')}`);

@@ -180,14 +180,14 @@ describe('the editors of the conditions of materials', () => {
         const c = cond('mKind', { kinds: ['record'] });
         const { rows, updates, close } = pick(c, 'kinds', ['document', 'photo', 'record']);
         // The hidden record is counted nowhere; it is offered only because it was chosen.
-        expect(rows.map(r => [r.id, r.value, r.checked])).toEqual([['photo', '2 items', false], ['document', '1 item', false], ['record', '0 items', true], ['none', '1 item', false]]);
+        expect(rows.map(r => [r.id, r.value, r.checked])).toEqual([['photo', '2 materials', false], ['document', '1 material', false], ['record', '0 materials', true], ['none', '1 material', false]]);
         close();
         expect(updates[updates.length - 1]!.p).toEqual({ kinds: ['photo', 'document'] });
     });
 
     it('batches: the newest first', () => {
         const { rows, updates } = pick(cond('mBatch', { batch: '', batchName: '' }), 'batch', ['B1']);
-        expect(rows.map(r => [r.label, r.value])).toEqual([['Album', '0 items'], ['Skeny z půdy', '2 items']]);
+        expect(rows.map(r => [r.label, r.value])).toEqual([['Album', '0 materials'], ['Skeny z půdy', '2 materials']]);
         expect(updates[0]!.p).toEqual({ batch: 'B1', batchName: 'Skeny z půdy' });
     });
 
@@ -222,7 +222,7 @@ describe('counts and words of materials', () => {
 
     it('are of items; what is missing is said by its kind', () => {
         const { html, st } = drawn(all(cond('mNoPerson', {}), cond('mKind', { kinds: [] }), cond('mBatch', { batch: '', batchName: '' }), cond('mItem', { name: '' })));
-        expect(html).toMatch(/plr-k">2 items</);
+        expect(html).toMatch(/plr-k">2 materials</);
         for (const need of ['kind', 'batch', 'file'] as const) expect(html).toContain(rules().fill[need]);
         expect(html).not.toMatch(/\d (person|people|house|houses)</);
         expect(ruleBuilderBlock(st)).toBe(rules().incomplete(2));
@@ -239,7 +239,7 @@ describe('counts and words of materials', () => {
         expect(ruleBuilderKnown(st)).toBe(false);
         expect(html).toContain('plr-k">–<');
         expect(html).toContain(rules().unknownHint);
-        expect(html).not.toContain('0 items');
+        expect(html).not.toContain('0 materials');
         files({});
         expect(ruleBuilderCountsNow(st).total).toBe(2);
         expect(ruleBuilderKnown(st)).toBe(true);
@@ -272,7 +272,7 @@ describe('New list of materials', () => {
         const html = page.modal.innerHTML;
         for (const word of [items().tile.emptySub.media, items().tile.rod.media, items().tile.list.media, items().keepOff.media]) expect(html).toContain(word);
         expect(tile(html, 'empty')).toContain('checked');
-        expect(tile(html, 'iList')).toMatch(/class="pln-count"[^>]*>1 item</);
+        expect(tile(html, 'iList')).toMatch(/class="pln-count"[^>]*>1 material</);
         expect(tile(html, 'custom')).not.toBe('');
         expect(html).not.toContain('data-opt="iPic"');
         expect(html).not.toContain('data-act="templates"');
@@ -322,7 +322,7 @@ describe('New list of materials', () => {
         const page = opened({ custom: root, name: 'Nobody' });
         expect(page.modal.innerHTML).toContain(items().keepOn.media);
         expect(page.modal.innerHTML).not.toContain('data-act="show-tree"');
-        expect(page.total()).toBe('Matching: 2 items');
+        expect(page.total()).toBe('Matching: 2 materials');
         page.ui.saveNewPersonList();
         // The two files of the same content are one item.
         expect(stored()).toMatchObject({ name: 'Nobody', custom: { auto: true, root } });

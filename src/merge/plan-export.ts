@@ -14,7 +14,8 @@ import { strings } from '../strings.js';
 import { livingTextScrub } from '../living-texts.js';
 import { inferBirthUpperBounds, isLivingPerson, namedAsLiving, type PrivacyMode } from '../privacy.js';
 import type { Partnership, Person, PersonId, StromData } from '../types.js';
-import { isTreeSource } from './wizard-text.js';
+import type { GedcomDroppedTag } from '../ged-parser.js';
+import { isTreeSource, notTakenText } from './wizard-text.js';
 import { changesValue, planCounts, type MergePlan, type PlanItem } from './plan.js';
 import { afterText } from './plan-rules.js';
 
@@ -130,6 +131,24 @@ function protectedPlan(plan: MergePlan, hidden: Hidden, sourceName: (id: string)
         notTaken: plan.notTaken.map(d => ({ ...d, ...(d.label ? { label: texts.free(d.label) } : {}), example: examples ? texts.free(d.example) : '' })),
         ...(groups ? { groups } : {}),
     };
+}
+
+/**
+ * "Save list…" of step 1: the lines of the file the tree does not take over,
+ * protected as the saved plan protects them (`target`: the open tree, whose
+ * living may be named in them too). Each line's first value belongs to
+ * somebody of the file: with anyone living in it none is written.
+ */
+export function exportNotTaken(sourceLabel: string, dropped: readonly GedcomDroppedTag[], ctx: PlanExportContext): string {
+    const mode = ctx.privacy ?? 'initials';
+    if (mode === 'full') return notTakenText(sourceLabel, dropped);
+    const year = ctx.year ?? new Date().getFullYear();
+    const hidden: Hidden = { tree: namer(ctx.target, mode, year).living, source: namer(ctx.source, mode, year).living };
+    const texts = planTexts(ctx, hidden, mode);
+    const examples = !(Object.keys(ctx.source.persons) as PersonId[]).some(id => hidden.source(id));
+    return notTakenText(texts.free(sourceLabel), dropped.map(d => ({
+        ...d, ...(d.label ? { label: texts.free(d.label) } : {}), example: examples ? texts.free(d.example) : '',
+    })));
 }
 
 /** The plan as text (group by group) and as JSON. */
