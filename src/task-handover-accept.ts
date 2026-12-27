@@ -8,7 +8,7 @@
 import { getStringsForLang, type Language } from './strings.js';
 import type { AcceptBody } from './task-handover-bridge.js';
 import type {
-    HandoverAccepted, HandoverPerson, HandoverPlan, HandoverResultState, HandoverUndoPreview, HandoverWritten, PlanChange, PlanConflict, PlanNew, PlanSame,
+    HandoverAccepted, HandoverPerson, HandoverPlan, HandoverResultState, HandoverUndoPreview, HandoverWritten, PlanChange, PlanConflict, PlanLead, PlanNew, PlanNote, PlanSame,
 } from './task-handover.js';
 
 export type SameChoice = 'same' | 'other' | 'later';
@@ -73,6 +73,62 @@ export function acceptBody(file: string, plan: HandoverPlan, c: AcceptChoices): 
     return { file, base: plan.base, take: takenChanges(plan, c).map(x => x.key), ...(Object.keys(same).length ? { same } : {}) };
 }
 
+// ==================== SEVERAL TASKS IN ONE RESULT (U9) ====================
+
+type PlanTask = HandoverPlan['tasks'][number];
+
+/** The tasks this result returns now: a later one also carries those taken over before, which are done here by then. */
+export function planTasksNow(plan: Pick<HandoverPlan, 'tasks' | 'before'>): PlanTask[] {
+    const now = plan.before && plan.tasks.length > 1 ? plan.tasks.filter(t => t.state !== 'done') : plan.tasks;
+    return now.length ? now : plan.tasks;
+}
+
+/** The tasks done or dropped here meanwhile, asked about first; one taken over by a result before is none of them. */
+export function planClosed(plan: Pick<HandoverPlan, 'tasks' | 'before'>): PlanTask[] {
+    return planTasksNow(plan).filter(t => t.state === 'done' || t.state === 'dropped');
+}
+
+/** Whether a task comes back done: as the result says of it; null: not said of each. */
+export function planTaskDone(plan: Pick<HandoverPlan, 'tasks' | 'result'>, t: PlanTask): boolean | null {
+    return t.done ?? (plan.tasks.length === 1 || plan.result.done ? plan.result.done : null);
+}
+
+/** Items of the overview shown together: of one task, shared by several (`shared`: by how many), or those the research names no task of. */
+export interface AcceptPart {
+    /** Tells its elements apart; '' the whole plan. */
+    key: string;
+    task?: PlanTask;
+    shared?: number;
+    new: PlanNew[];
+    changes: PlanChange[];
+    same: PlanSame[];
+    conflicts: PlanConflict[];
+    leads: PlanLead[];
+    notes: PlanNote[];
+}
+
+/**
+ * The plan by its tasks, what several share once at the end. A person who may be the same and came with several tasks
+ * is one question, at the first of them. `fresh` false: the new items stay out (the research has not sent them all).
+ */
+export function acceptParts(plan: HandoverPlan, fresh = true): AcceptPart[] {
+    const now = planTasksNow(plan);
+    const known = new Set(plan.tasks.map(t => t.id));
+    const of = (i: { tasks: string[] }, first = false): string => {
+        const own = i.tasks.filter(t => known.has(t));
+        return own.length === 1 || (first && own.length) ? own[0]! : own.length ? '+' : '';
+    };
+    const part = (key: string): AcceptPart => ({
+        key, new: fresh ? plan.new.filter(i => of(i) === key) : [], changes: plan.changes.filter(i => of(i) === key), same: plan.same.filter(i => of(i, true) === key),
+        conflicts: plan.conflicts.filter(i => of(i) === key), leads: plan.leads.filter(i => of(i) === key), notes: plan.notes.filter(i => of(i) === key),
+    });
+    const some = (p: AcceptPart): boolean => [p.new, p.changes, p.same, p.conflicts, p.leads, p.notes].some(l => l.length > 0);
+    return [
+        ...plan.tasks.map(task => ({ ...part(task.id), task })).filter(p => some(p) || now.includes(p.task)),
+        { ...part('+'), key: 'shared', shared: plan.tasks.length }, { ...part(''), key: 'rest' },
+    ].filter(p => !!p.task || some(p));
+}
+
 // ==================== THE RESEARCH CHANGED MEANWHILE ====================
 
 export interface AcceptMoved {
@@ -119,7 +175,7 @@ export function acceptLanded(plan: Pick<HandoverPlan, 'again'>, r: Pick<Handover
 export function acceptedFrom(plan: HandoverPlan, r: HandoverResultState): HandoverAccepted {
     return {
         result: r.result, written: r.written, left: r.left, head: '', undo: r.undo,
-        tasks: plan.tasks.map(t => ({ id: t.id, state: t.state === 'done' || plan.result.done ? 'done' : 'waiting' })),
+        tasks: plan.tasks.map(t => ({ id: t.id, state: t.state === 'done' || planTaskDone(plan, t) ? 'done' : 'waiting' })),
     };
 }
 
@@ -184,19 +240,28 @@ export function newWords(plan: Pick<HandoverPlan, 'new' | 'newMore' | 'counts'>,
     ], lang);
 }
 
+/** How what comes back stands: the one task, or how many of several are done and how many not. */
+function acceptState(plan: HandoverPlan, lang: Language): string {
+    const L = words(lang);
+    if (plan.tasks.length < 2) return plan.result.done ? L.acceptDone : L.acceptUnfinished;
+    const said = planTasksNow(plan).map(t => planTaskDone(plan, t));
+    // Not said of each: only that not all of them are done, which is no number.
+    return said.includes(null) ? '' : L.acceptDoneMany(said.filter(d => d).length, said.filter(d => !d).length);
+}
+
 /** The first line of the overview: how the task stands and what is left to decide, said again after each choice. */
 export function acceptLead(plan: HandoverPlan, c: AcceptChoices, lang: Language): string {
     const L = words(lang);
-    const out = [plan.result.done ? L.acceptDone : L.acceptUnfinished];
+    const out = [acceptState(plan, lang)];
     if (nothingToDecide(plan)) {
         const what = newWords(plan, lang) || (newCount(plan) ? L.sumNew(newCount(plan)) : '');
         out.push(what ? L.acceptOnlyNew(what) : L.acceptNothing);
-        return out.join(' ');
+        return out.filter(Boolean).join(' ');
     }
     out.push(plan.changes.length ? L.acceptHow : L.acceptHowNew);
     const left = undecided(plan, c).length;
     if (plan.same.length) out.push(left ? L.acceptLeft(left) : L.allDecided);
-    return out.join(' ');
+    return out.filter(Boolean).join(' ');
 }
 
 /** What was written, from the research's numbers. */
@@ -208,10 +273,28 @@ export function writtenWords(w: HandoverWritten, lang: Language, leads = 0): str
     ], lang);
 }
 
+/** How the tasks stand after it: up to three by name, of more only those that went back. */
+const TASKS_SAID = 3;
+function acceptedTasksText(tasks: HandoverAccepted['tasks'], lang: Language): string[] {
+    const L = words(lang);
+    const say = (list: HandoverAccepted['tasks']): string[] => list.map(t => (t.state === 'done' ? L.acceptedTaskDone(t.id) : L.acceptedTaskBack(t.id)));
+    if (tasks.length <= TASKS_SAID) return say(tasks);
+    const back = tasks.filter(t => t.state !== 'done');
+    return [L.acceptedTasks(tasks.length), ...(back.length <= TASKS_SAID ? say(back) : [L.acceptDoneMany(tasks.length - back.length, back.length)])];
+}
+
+/** The tasks an undone acceptance hands over again: named when it is known which, else the one asked about and how many more. */
+export function undoTasks(task: string, count: number, known: readonly string[], lang: Language): string {
+    const ids = known.length === count ? known : [task];
+    const more = count - Math.min(ids.length, LISTED);
+    return ids.slice(0, LISTED).join(', ') + (more > 0 ? ` ${words(lang).andMore(more)}` : '');
+}
+const LISTED = 5;
+
 export function acceptedLead(a: HandoverAccepted, lang: Language, leads = 0): string {
     const L = words(lang);
     const what = writtenWords(a.written, lang, leads);
-    return [what ? L.acceptedWritten(what) : L.acceptedNothing, ...a.tasks.slice(0, 3).map(t => (t.state === 'done' ? L.acceptedTaskDone(t.id) : L.acceptedTaskBack(t.id)))].join(' ');
+    return [what ? L.acceptedWritten(what) : L.acceptedNothing, ...acceptedTasksText(a.tasks, lang)].join(' ');
 }
 
 /** A conflict's two values. */

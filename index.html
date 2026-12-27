@@ -38756,6 +38756,10 @@
         .live-queue-from { font-size: 12px; color: var(--text-light); overflow-wrap: anywhere; }
         /* Taking over a result (spec 201 §6): sections one under another, each item with its source and scan. */
         .modal.modal--lg.handover-accept { width: 760px; max-width: min(760px, 94vw); }
+        .handover-part { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding-top: 14px; border-top: 1px solid var(--border); }
+        .handover-part-head { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.4; color: var(--text); overflow-wrap: anywhere; }
+        .handover-part > .handover-sec { padding-top: 8px; border-top: 0; }
+        .handover-part > .handover-sec > .handover-sec-head { font-size: 13.5px; }
         .handover-sec { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding-top: 12px; border-top: 1px solid var(--divider); }
         .handover-sec-head { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.4; color: var(--text); overflow-wrap: anywhere; }
         .handover-new-line { display: flex; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; font-size: 13.5px; line-height: 1.45; color: var(--text); }

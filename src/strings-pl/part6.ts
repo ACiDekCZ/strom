@@ -2292,6 +2292,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
             undoKeep: 'Zostaw przyjęcie',
             undoDo: 'Cofnij przyjęcie',
             undoneSaid: (task: string) => `Przyjęcie zostało cofnięte. ${task ? `Zadanie ${task} jest znowu przekazane.` : ''}`.trim(),
+            undoneSaidMany: (tasks: string) => `Przyjęcie zostało cofnięte. Zadania ${tasks} są znowu przekazane.`,
             undoUnsure: 'Badanie przestało odpowiadać. Na razie nie wiadomo, czy przyjęcie zostało cofnięte; pokaże to dziennik, gdy badanie odpowie.',
             undoBlockedTitle: 'Przyjęcia nie można cofnąć',
             undoBlocked: (name: string, what: string, when: string, more: number) => `${name}: po przyjęciu nastąpiła zmiana (${[what, when].filter(Boolean).join('; ')})${more ? ` i inne: ${more}` : ''}. Badanie cofa przyjęcie tylko w całości, dlatego nic nie cofnięto.`,

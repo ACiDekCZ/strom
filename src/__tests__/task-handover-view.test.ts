@@ -232,3 +232,12 @@ describe('several tasks in one file', () => {
         expect(handoverLetterMany({ kind: 'computer', to: 'Laptop', tasks: ids, research: '', handover: h }, 'en')).toContain('Laptop');
     });
 });
+
+describe('the scans that go', () => {
+    it.each(['preview', 'previewMany'])('the summary and the row under it say the same number (%s)', name => {
+        const all = JSON.parse(readFileSync(new URL('./fixtures/task-handover.json', import.meta.url), 'utf8')) as Record<string, unknown>;
+        const p = sanitizeHandoverPreview(all[name])!;
+        const split = scansSplit(p.scans);
+        expect(split.ahead + split.hand).toBe(p.counts.scans);
+    });
+});

@@ -795,7 +795,8 @@ export interface HandoverPlan {
     /** The plan's print: taking over says against which plan it was decided. */
     base: string;
     result: { id: string; n: number; done: boolean; from: HandoverFrom; at: string };
-    tasks: (HandoverTask & { state: 'handed' | 'open' | 'done' | 'dropped' | 'other' })[];
+    /** `done`: how the result returns each of several; absent: not said. */
+    tasks: (HandoverTask & { state: 'handed' | 'open' | 'done' | 'dropped' | 'other'; done?: boolean })[];
     counts: Partial<Record<'new' | 'changes' | 'same' | 'conflicts' | 'leads' | 'notes', number>>;
     new: PlanNew[];
     /** How many more new there are (read by `plan/new`). */
@@ -889,7 +890,7 @@ export function sanitizeHandoverPlan(value: unknown): HandoverPlan | null {
         result: { id: resultId, n: count(result.n) ?? 0, done: result.done === true, from: from(result.from), at: moment(result.at) },
         tasks: list(r.tasks, t => {
             const b = task(t);
-            return b && { ...b, state: oneOf(t.state, ['handed', 'open', 'done', 'dropped'] as const) ?? 'other' as const };
+            return b && { ...b, state: oneOf(t.state, ['handed', 'open', 'done', 'dropped'] as const) ?? 'other' as const, ...(typeof t.done === 'boolean' ? { done: t.done } : {}) };
         }, t => t.id, HANDOVER_TASKS_MAX).items,
         counts: counts(r.counts, ['new', 'changes', 'same', 'conflicts', 'leads', 'notes']),
         new: fresh.items, newMore: count(r.newMore) ?? 0, changes: changes.items, same: same.items, conflicts: conflicts.items, leads: leads.items, notes: notes.items,

@@ -276,7 +276,8 @@ test.describe('Handing several tasks over in one file', () => {
                 const file = page.locator('#research-overview .research-overview__waiting-item').filter({ hasText: TO });
                 await expect(file).toHaveCount(1);
                 await file.locator('.research-overview__waiting-row').click();
-                await file.locator('.handover-detail').scrollIntoViewIfNeeded();
+                // The overview may be redrawn meanwhile.
+                await expect(() => file.locator('.handover-detail').scrollIntoViewIfNeeded({ timeout: 1_000 })).toPass({ timeout: 10_000 });
                 await fits('#research-overview', 'soubor');
                 await file.locator('[data-handover="take-back"]').click();
                 await fits('#handover-back-modal', 'vzit-zpet');
@@ -284,7 +285,8 @@ test.describe('Handing several tasks over in one file', () => {
                 await expect(page.locator('#handover-back-modal')).toHaveCount(0);
                 if (width < 641) return; // A phone does not make a file.
                 await pick(page, ['T0045', 'T0046', 'T0047']);
-                await give(page).scrollIntoViewIfNeeded();
+                // The overview may be redrawn meanwhile.
+                await expect(() => give(page).scrollIntoViewIfNeeded({ timeout: 1_000 })).toPass({ timeout: 10_000 });
                 await fits('#research-overview', 'fronta');
                 await give(page).click();
                 await page.locator('#handover-name').fill(TO);

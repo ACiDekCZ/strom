@@ -2,8 +2,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-    acceptBody, acceptButton, acceptedFrom, acceptedLead, acceptLanded, acceptLead, acceptSum, changeTakeable, chooseChanges, chooseSame, keepChoices, newWords, noChoices,
-    nothingToDecide, planFieldWord, planItemTitle, undecided, undoBlockedText, writtenWords,
+    acceptBody, acceptButton, acceptedFrom, acceptedLead, acceptLanded, acceptLead, acceptParts, acceptSum, changeTakeable, chooseChanges, chooseSame, keepChoices, newWords, noChoices,
+    nothingToDecide, planFieldWord, planClosed, planItemTitle, planTasksNow, undecided, undoTasks, undoBlockedText, writtenWords,
 } from '../task-handover-accept.js';
 import { handoverBody } from '../task-handover-bridge.js';
 import { sanitizeHandoverAccepted, sanitizeHandoverPlan, sanitizeHandoverResultState, sanitizeHandoverUndoPreview } from '../task-handover.js';
@@ -149,5 +149,75 @@ describe('the words', () => {
         const p = sanitizeHandoverUndoPreview(samples.undoPreview)!;
         expect(undoBlockedText(p, 'cs', () => '27. 12.')).toBe('Josef Vzorný: po přijetí přišla změna (Narození změněno: 13. 3. 1843; 27. 12., v aplikaci). Výzkum vrací přijetí jen celé, proto se nevrátilo nic.');
         expect(undoBlockedText({ blocked: [] }, 'cs', String)).toBe(getStringsForLang('cs').live.handover.undoCannot);
+    });
+});
+
+describe('several tasks in one result (U9)', () => {
+    const TASKS = [
+        { id: 'T0042', what: 'Najít křest osoby Josef Vzorný', state: 'handed', done: true },
+        { id: 'T0045', what: 'Najít oddací zápis', state: 'handed', done: false },
+        { id: 'T0046', what: 'Přečíst sčítání 1880', state: 'handed', done: true },
+    ];
+    const src = (key: string, tasks: string[]): Rec => ({ key, kind: 'source', title: `Zdroj ${key}`, tasks });
+    const many = (over: Rec = {}) => plan({
+        tasks: TASKS, result: { ...raw().result, done: false }, new: [src('aa01', ['T0042']), src('aa02', ['T0045', 'T0046']), src('aa03', [])],
+        changes: [{ ...raw().changes[0], tasks: ['T0045'] }], same: [{ ...raw().same[0], tasks: ['T0042', 'T0046'] }], conflicts: [], leads: [], notes: [],
+        counts: { new: 3, changes: 1, same: 1, conflicts: 0, leads: 0, notes: 0 }, ...over,
+    });
+
+    it('each item once: at its task, the shared ones at the end, a possible same person at the first task', () => {
+        const parts = acceptParts(many());
+        expect(parts.map(p => [p.key, p.new.map(n => n.key), p.changes.length, p.same.length])).toEqual([
+            ['T0042', ['aa01'], 0, 1], ['T0045', [], 1, 0], ['T0046', [], 0, 0], ['shared', ['aa02'], 0, 0], ['rest', ['aa03'], 0, 0],
+        ]);
+        expect(parts.find(p => p.key === 'shared')!.shared).toBe(3);
+        // Every item of the plan is somewhere, also one of a task nobody knows here.
+        const odd = many({ new: [src('aa09', ['T0999'])], counts: { new: 1 } });
+        expect(acceptParts(odd).flatMap(p => p.new)).toHaveLength(1);
+        expect(acceptParts(many(), false).flatMap(p => p.new)).toEqual([]);
+    });
+
+    it('one agreement for all of it: one body with what was chosen in every part', () => {
+        const p = many();
+        expect(acceptBody(FILE, p, chooseSame(chooseChanges(noChoices(), [CHANGE], true), SAME, 'same'))).toEqual({ file: FILE, base: p.base, take: [CHANGE], same: { [SAME]: 'same' } });
+        expect(undecided(p, noChoices())).toHaveLength(1);
+    });
+
+    it.each(LANGS)('how many are done and how many are not (%s)', l => {
+        const L = getStringsForLang(l).live.handover;
+        expect(acceptLead(many(), noChoices(), l).startsWith(L.acceptDoneMany(2, 1))).toBe(true);
+        // Not said of each: no number is made up.
+        const unsaid = many({ tasks: TASKS.map(({ done: _d, ...t }) => t) });
+        expect(acceptLead(unsaid, noChoices(), l)).not.toContain(L.acceptDoneMany(0, 3));
+        expect(acceptLead(unsaid, noChoices(), l)).not.toMatch(/undefined|null/);
+    });
+
+    it('a later result: those accepted before are neither counted nor asked about', () => {
+        const before = { n: 1, at: '2026-12-26T18:04:00Z', notTaken: 0 };
+        const later = many({ before, tasks: TASKS.map(t => (t.id === 'T0045' ? t : { ...t, state: 'done' })), new: [src('aa05', ['T0045'])], same: [], counts: { new: 1, changes: 1 } });
+        expect(planTasksNow(later).map(t => t.id)).toEqual(['T0045']);
+        expect(planClosed(later)).toEqual([]);
+        expect(acceptParts(later).map(p => p.key)).toEqual(['T0045']);
+        expect(acceptLead(later, noChoices(), 'cs')).toContain('Nedokončené úkoly: 1.');
+        // Without a result before, a task done here meanwhile is asked about.
+        expect(planClosed(many({ tasks: TASKS.map(t => (t.id === 'T0042' ? { ...t, state: 'done' } : t)) })).map(t => t.id)).toEqual(['T0042']);
+    });
+
+    it('after it: each task as the result returned it, many of them shortly', () => {
+        const state = sanitizeHandoverResultState({ result: raw().result.id, state: 'accepted', written: { new: 3 }, left: 0, undo: true, decisions: [] })!;
+        const a = acceptedFrom(many(), state)!;
+        expect(a.tasks).toEqual([{ id: 'T0042', state: 'done' }, { id: 'T0045', state: 'waiting' }, { id: 'T0046', state: 'done' }]);
+        const five = { ...a, tasks: [1, 2, 3, 4, 5].map(i => ({ id: `T000${i}`, state: i === 2 ? 'waiting' : 'done' })) } as typeof a;
+        const said = acceptedLead(five, 'cs');
+        expect(said).toContain('Přijaté úkoly: 5.');
+        expect(said).toContain('T0002');
+        expect(said).not.toContain('T0003');
+    });
+
+    it('undone: all its tasks are named, or how many more when they are not known', () => {
+        expect(undoTasks('T0042', 2, ['T0042', 'T0045'], 'cs')).toBe('T0042, T0045');
+        expect(undoTasks('T0042', 3, [], 'en')).toBe(`T0042 ${getStringsForLang('en').live.handover.andMore(2)}`);
+        const seven = ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+        expect(undoTasks('T1', 7, seven, 'en')).toBe(`T1, T2, T3, T4, T5 ${getStringsForLang('en').live.handover.andMore(2)}`);
     });
 });
