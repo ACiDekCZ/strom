@@ -223,7 +223,8 @@ export function planList(plan: MergePlan, state: MergeState, offLinks: readonly 
         });
         const names = [...families.values()].map(f => nameIn(tree, f[0].children[0]));
         const shown = names.length > 3 ? `${names.slice(0, 3).join(', ')} +${(names.length - 3).toLocaleString()}` : names.join(', ');
-        add('unknownParents', W.relKinds['unknown-parents'], families.size, W.sumPlaceholders([...families.values()].every(f => f.length === 2), shown), lines);
+        const kind = W.relKinds['unknown-parents'];
+        add('unknownParents', kind.charAt(0).toLocaleUpperCase() + kind.slice(1), families.size, W.sumPlaceholders([...families.values()].every(f => f.length === 2), shown), lines);
     }
 
     // Couples and links: what the import adds (one left out by a choice of step 4 stays out here), what the tree loses.
