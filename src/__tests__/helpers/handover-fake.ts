@@ -43,6 +43,10 @@ export interface HandoverFake {
     results: Map<string, Rec>;
     /** Requests that get no answer (their route), each once: the work is done all the same with `done`. */
     lost: { route: string; done: boolean }[];
+    /** The tasks of each file of several handed over here (`group`): a part of them can be taken back. */
+    groups: Record<string, string[]>;
+    /** One task asked about alone is answered from `previewMany` too, as itself. */
+    byTask?: boolean;
     samples: Rec;
 }
 
@@ -53,12 +57,20 @@ const rec = (v: unknown): Rec => (v && typeof v === 'object' && !Array.isArray(v
 export function handoverFake(samples: unknown, over: Partial<HandoverFake> = {}): HandoverFake {
     const s = structuredClone(samples) as Rec;
     return {
-        features: [...s.features as string[]], status: rec(rec(s.status).handover), replies: {}, asked: [], done: [], files: {}, handed: {}, answers: new Map(), jobs: new Map(), results: new Map(), lost: [], samples: s, ...over,
+        features: [...s.features as string[]], status: rec(rec(s.status).handover), replies: {}, asked: [], done: [], files: {}, handed: {}, answers: new Map(), jobs: new Map(), results: new Map(), lost: [], groups: {}, samples: s, ...over,
     };
 }
 
 const ok = (body: unknown, status = 200): HandoverReply => ({ status, body });
 const no = (status: number, code: string, more: Rec = {}): HandoverReply => ({ status, body: { error: code, code, ...more } });
+
+/** What would leave of several tasks: those asked for, by the sample's own list (`previewMany.tasks`), with the people they name. */
+function previewOfMany(f: HandoverFake, ids: readonly string[] | null): Rec {
+    const all = rec(f.samples.previewMany);
+    const tasks = (all.tasks as Rec[]).filter(t => !ids || ids.includes(t.id as string));
+    const named = new Set(tasks.flatMap(t => t.about as string[] | undefined ?? []));
+    return { ...all, tasks, about: (all.about as Rec[]).filter(p => named.has(p.id as string)) };
+}
 
 function act(f: HandoverFake, action: string, body: Rec): HandoverReply {
     const s = f.samples;
@@ -69,7 +81,13 @@ function act(f: HandoverFake, action: string, body: Rec): HandoverReply {
     };
     switch (action) {
         case 'hand':
-        case 'again': return job({ ...rec(s.job), tasks: body.tasks });
+        case 'again': {
+            // One of them is not to be handed over any more: nothing is made, what it is now is said.
+            const tasks = body.tasks as string[];
+            const now = previewOfMany(f, tasks);
+            if (tasks.length > 1 && (now.tasks as Rec[]).some(t => t.can !== true && t.code !== 'task.hand-living')) return no(409, 'handover.moved', { params: { preview: now } });
+            return job({ ...rec(s.job), tasks, ...(tasks.length > 1 ? { whatOut: undefined, file: { ...rec(rec(s.job).file), name: s.previewMany && rec(s.previewMany).fileName } } : {}) });
+        }
         case 'return':
             // Something else would go than the person saw: nothing is made, what it is now is said.
             if (body.state && body.state !== rec(s.returnPreview).state) return no(409, 'handover.moved', { params: { preview: s.returnPreview } });
@@ -77,7 +95,13 @@ function act(f: HandoverFake, action: string, body: Rec): HandoverReply {
         case 'open': return job(rec(s.jobOpen));
         case 'reveal': return ok({ shown: true });
         case 'snooze': return ok(s.snooze);
-        case 'take-back': return ok(s.takeBack);
+        case 'take-back': {
+            const all = f.groups[String(body.handover)];
+            if (!all) return ok(s.takeBack);
+            const back = (body.tasks as string[] | undefined) ?? all;
+            f.groups[String(body.handover)] = all.filter(t => !back.includes(t));
+            return ok({ tasks: back.map(id => ({ id, state: 'open' })), head: '77d0a1be', undo: false });
+        }
         case 'hand-again': return ok({ task: { id: 'T0042', state: 'waiting' }, head: '88e1b2cf' });
         case 'accept': return body.base === rec(s.plan).base ? taken(f, body) : no(409, 'result.moved', { plan: s.plan });
         default: {
@@ -166,7 +190,12 @@ export function answerHandover(f: HandoverFake, r: HandoverRequest): HandoverRep
             if (f.handed[task] && r.query?.get('again') !== f.handed[task]) {
                 return ok({ ...seq, task: { id: task, what: '' }, for: r.query?.get('to'), can: false, code: 'task.handed', params: { task } });
             }
-            return ok({ ...rec(many ? s.previewMany : s.preview), for: r.query?.get('to'), ...seq });
+            if (f.byTask && !many) {
+                const all = previewOfMany(f, [task]);
+                const one = rec((all.tasks as Rec[])[0]);
+                return ok({ ...all, tasks: undefined, shared: undefined, task: { id: task, what: one.what }, can: one.can, code: one.code, for: r.query?.get('to'), ...seq });
+            }
+            return ok({ ...(many ? previewOfMany(f, r.query?.get('tasks')?.split(',') ?? null) : rec(s.preview)), for: r.query?.get('to'), ...seq });
         }
         case 'GET texts': return ok(s.texts);
         case 'POST texts-read': return ok({ unread: Math.max(0, 1 - (body.keys as unknown[]).length) });

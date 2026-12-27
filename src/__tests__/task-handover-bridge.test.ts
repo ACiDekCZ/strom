@@ -69,7 +69,7 @@ describe('reading', () => {
         fake.replies['GET handover/preview'] = { status: 200, body: { ...fx.preview, seq: 7 } };
         expect(await B.readHandoverPreview(BASE, { tasks: ['T0042'], to: 'person', seq: 9 })).toMatchObject({ ok: false, refused: { code: 'unreadable' } });
         delete fake.replies['GET handover/preview'];
-        const many = await B.readHandoverPreview(BASE, { tasks: ['T0042', 'T0045'], to: 'computer' });
+        const many = await B.readHandoverPreview(BASE, { tasks: ['T0042', 'T0045', 'T0047'], to: 'computer' });
         expect(many.ok && many.value.tasks.length).toBe(3);
         expect((await B.readHandoverPreview(BASE, { line: 'G0003', to: 'person' })).ok).toBe(true);
     });
