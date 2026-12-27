@@ -27,6 +27,17 @@ export function conflictChoices(w: Pick<LiveWaiting, 'conflict'>): Array<{ take:
     return [{ take: 'user', label: k.decideKeep }, { take: 'research', label: k.decideTake }];
 }
 
+/** "The agent proposes: 12 March 1911. Reason: …" of a conflict that came with a result (spec 201 §2.10); '' none. */
+export function conflictProposalText(w: Pick<LiveWaiting, 'conflict'>): string {
+    const p = w.conflict?.proposal;
+    if (!p) return '';
+    const t = strings.live.handover;
+    const reason = t.reviewReason(p.reason, '');
+    if (p.take === 'later') return `${t.reviewUnsure} ${reason}`;
+    const value = w.conflict?.values?.[p.take] || conflictChoices(w).find(x => x.take === p.take)?.label || '';
+    return `${t.conflictProposed(value)} ${reason}`;
+}
+
 /** The side that deletes the person (null: no such conflict). */
 export function conflictRemoves(w: Pick<LiveWaiting, 'conflict'>): ResearchConflictTake | null {
     const c = w.conflict;

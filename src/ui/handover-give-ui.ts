@@ -1625,7 +1625,7 @@ export const handoverGiveMethods = uiModule({
         const file = handedFileOf(s.waiting, s.handover, w);
         const box = el('div', 'handover-detail');
         if (file) this.drawHandedFile(box, s, file);
-        this.drawHandoverReviewRow(box, s, task);
+        this.drawHandoverReviewRow(box, s, task, m.review ?? file?.items.map(x => handedOf(s.handover, x.id)?.review).find(Boolean));
         // All came back and wait to be accepted: nothing is next.
         if (!file || file.left.length) box.appendChild(el('p', 'handover-quiet', m.remind ? (file ? t.remindLeadMany : t.remindLead)(handedDaysOf(m, Date.now())) : file ? t.nextMany(m.to, file.left.length) : t.waitsFor(m.to)));
         // Only a handover the research can name takes an action.

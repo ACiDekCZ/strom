@@ -8,7 +8,7 @@ import { planTasksNow, writtenWords, noChoices, chooseSkip } from '../task-hando
 import { agentDecisions, autoDoneText, autoLeft, autoWorth, decidedWord, handoverSource, leftTag, leftUnticked, type AutoLeft } from '../task-handover-decide.js';
 import { newHandoverAsk, postHandover, readHandoverPlan, readHandoverResult, readHandoverReview, type AcceptBody, type HandoverAnswer, type HandoverReplies } from '../task-handover-bridge.js';
 import { handoverCan, type HandoverDecision, type HandoverPlan, type HandoverRefused, type HandoverReview, type HandoverWritten } from '../task-handover.js';
-import { reviewCount, reviewRuns } from '../task-handover-review.js';
+import { reviewCount, reviewRuns, reviewMoved } from '../task-handover-review.js';
 import { sourceText } from '../task-handover-accept.js';
 import { handoverUnsure } from '../task-handover-view.js';
 import { getCurrentLanguage, strings } from '../strings.js';
@@ -16,7 +16,7 @@ import { inDeviceMode } from './device-mode-ui.js';
 import type { Accept } from './handover-accept-ui.js';
 import { atResearch, button, whereOf } from './handover-give-ui.js';
 import { dropHeld, isHeld } from './handover-held.js';
-import { ASIDE_MAX, LOST_AFTER, REVIEW_EVERY_MS, reviewOffered, reviewWhen } from './handover-review-ui.js';
+import { ASIDE_MAX, LOST_AFTER, REVIEW_EVERY_MS, reviewOffered, reviewsOther, reviewWhen } from './handover-review-ui.js';
 import { uiModule } from './module.js';
 import { el, fetchStatus, researchSession, type LiveSession } from './research-ui.js';
 import { showProgressToast, type ProgressToastHandle } from './toast.js';
@@ -36,6 +36,8 @@ export interface AutoHold {
     stopped: boolean;
     /** Why it did not come to writing. */
     why: string;
+    /** The whole sentence of it, where no reason fits: a person decides, nothing failed. */
+    say?: string;
     written: HandoverWritten;
     decisions: HandoverDecision[];
     left: HandoverReview['left'];
@@ -56,6 +58,9 @@ const later = (ms: number): Promise<void> => new Promise(done => { setTimeout(do
 
 function whyText(r: HandoverRefused | undefined): string {
     const t = L();
+    if (r?.code === 'review.running') return t.whyOther;
+    if (r?.code === 'result.moved') return t.whyMoved;
+    if (r?.code === 'handover.decide-human') return t.whyOff;
     if (r?.code === 'review.limit') return t.whyLimit(r.params.at ? reviewWhen(r.params.at) : '');
     return r?.code === 'review.no-agent' ? (inDeviceMode() ? t.whyNoAgentDevice : t.whyNoAgent) : t.whyFailed;
 }
@@ -140,7 +145,7 @@ export const handoverAutoMethods = uiModule({
                 } else await this.handoverAutoFollow(o);
                 return;
             }
-            if (r && (handoverUnsure(r.refused) || r.refused.code === 'review.running')) {
+            if (r && (handoverUnsure(r.refused) || (r.refused.code === 'review.running' && !reviewsOther(o, r.refused)))) {
                 await this.handoverAutoFollow(o);
                 return;
             }
@@ -152,7 +157,11 @@ export const handoverAutoMethods = uiModule({
             }
             // Refused before it began: nothing was written, one's own result goes as when a person decides.
             if (own) {
-                this.handoverAutoWhy(o, whyText(r?.refused));
+                if (r?.refused.code === 'handover.decide-human') {
+                    // A person decides one's own results after all: nothing failed.
+                    this.handoverAutoGone(o);
+                    o.auto = null;
+                } else this.handoverAutoWhy(o, whyText(r?.refused));
                 await this.handoverAcceptDo(o, { file: o.sha, base: o.plan!.base, own: true });
             } else this.handoverAutoOff(o, r?.refused ?? null);
             return;
@@ -233,17 +242,22 @@ export const handoverAutoMethods = uiModule({
         const own = handoverSource(o.plan!) === 'own';
         const shown = this.handoverAcceptShown(o);
         const kept = isHeld(o);
-        const stopped = v?.state === 'stopped';
+        const code = (v ? v.refusal : r as HandoverRefused | null)?.code;
+        // Turned back to a person while the agent looked at it: nobody stopped it.
+        const human = code === 'handover.decide-human';
+        const stopped = v?.state === 'stopped' && !human;
         this.handoverAutoWhy(o, stopped ? L().whyStopped : whyText(v ? v.refusal : r as HandoverRefused | undefined ?? undefined), stopped);
         o.auto!.own = own;
+        if (human) o.auto!.say = v ? L().autoTurnedOff : L().autoHuman;
         // The research wrote what it writes without the agent: how, it says itself.
         if (own) return this.handoverAcceptFind(o);
         o.rev.review = v;
-        this.handoverReviewFill(o);
-        if (shown) this.handoverAcceptStep(o, 'plan');
-        else if (kept) {
+        // It changed under the look: the proposals go over the plan of now.
+        if (!reviewMoved(v) || !await this.handoverReviewReplan(o)) this.handoverReviewFill(o);
+        if (shown && this.handoverAcceptShown(o)) this.handoverAcceptStep(o, 'plan');
+        else if (kept || shown) {
             this.handoverReviewHold(o);
-            this.showToast(stopped ? L().autoStopped : L().autoFailed(o.auto!.why), TOAST_MS, { kind: 'handover-accept', action: { label: L().continueAccept, run: () => this.handoverReviewContinue(o) } });
+            this.showToast(o.auto!.say || (stopped ? L().autoStopped : L().autoFailed(o.auto!.why)), TOAST_MS, { kind: 'handover-accept', action: { label: L().continueAccept, run: () => this.handoverReviewContinue(o) } });
         }
     },
 
@@ -395,10 +409,11 @@ export const handoverAutoMethods = uiModule({
         for (const w of s.waiting) {
             const a = w.handoverAsk;
             if (a?.kind !== 'result-left') continue;
-            // The item names no task and no number of the result: the Diary's entry of the acceptance does.
+            // Who decided it and the number of the result are only in the Diary, which may not be read yet; an older research names the tasks only there too.
             const said = s.changes.find(c => c.accept?.result === a.result && !c.accept.undone)?.accept;
-            if (said?.by !== 'agent' || !said.tasks.some(t => tasks.includes(t))) continue;
-            const p = box.appendChild(el('p', 'handover-quiet handover-left-row', L().autoRow(said.n || 1, a.items)));
+            const of = a.tasks.length ? a.tasks : said?.by === 'agent' ? said.tasks : [];
+            if (!of.some(t => tasks.includes(t))) continue;
+            const p = box.appendChild(el('p', 'handover-quiet handover-left-row', said?.by === 'agent' ? L().autoRow(said.n || 1, a.items) : L().leftRow(said?.n ?? 0, a.items)));
             if (handoverCan(s.features, inDeviceMode()).one) p.append(' ', button('link-button', L().decide, `handover-left-${a.result}`, () => this.handoverLeftOpen(w.id)));
         }
     },

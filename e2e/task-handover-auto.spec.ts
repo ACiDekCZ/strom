@@ -153,6 +153,57 @@ test.describe('The agent decides a result', () => {
         });
     }
 
+    test('a person decides this result after all: said as that, not as a failure', async ({ page }) => {
+        const b = await setup(page, h => { h.decideHuman = true; });
+        await dropResult(page);
+        await expect(row(page)).toContainText('This result is decided by a person.');
+        await expect(row(page)).not.toContainText('did not');
+        await write(page).click();
+        await expect(dialog(page).locator('h2')).toHaveText('Result accepted');
+        expect(starts(b)).toBe(1);
+    });
+
+    test('one\'s own computer, a person decides after all: written as always, no failure said', async ({ page }) => {
+        const b = await setup(page, (h, plan) => { h.decideHuman = true; fromComputer(plan); });
+        await dropResult(page);
+        await expect.poll(() => byHand(b).length).toBe(1);
+        await expect(toast(page, 'Notebook')).toBeVisible();
+        await expect(toast(page, 'The agent did not review')).toHaveCount(0);
+    });
+
+    test('turned back to a person while it looks: said, what it managed stays filled in', async ({ page }) => {
+        await setup(page, h => { h.decideOff = true; });
+        await dropResult(page);
+        await expect(row(page)).toContainText('Deciding by the agent is off, nothing was written.', { timeout: 20_000 });
+        await expect(row(page)).not.toContainText('Review stopped');
+        await expect(page.locator(`#handover-take-${CHANGE}`)).toBeChecked();
+        await expect(page.locator(`#handover-take-${CHANGE}`)).toBeEnabled();
+    });
+
+    test('the research changed while it looked: the plan of now, the proposals over it', async ({ page }) => {
+        const b = await setup(page, h => { h.reviewHold = true; h.reviewFails = { code: 'result.moved' }; });
+        await dropResult(page);
+        await expect(row(page)).toHaveAttribute('data-state', 'auto');
+        const plan = b.handover!.samples.plan as Rec;
+        plan.base = 'd92f13ea';
+        (plan.same as Rec[])[0]!.note = 'changed';
+        b.handover!.reviewHold = false;
+        await expect(row(page)).toContainText('the research changed meanwhile', { timeout: 20_000 });
+        await expect(page.locator(`#handover-take-${CHANGE}`)).toBeChecked();
+        await write(page).click();
+        await expect(dialog(page).locator('h2')).toHaveText('Result accepted');
+        expect(byHand(b).slice(-1)[0]).toMatchObject({ base: 'd92f13ea', take: [CHANGE] });
+    });
+
+    test('the agent reviews another result just now: said, this one by hand', async ({ page }) => {
+        const b = await setup(page, h => { h.reviewOther = 'c'.repeat(64); });
+        await dropResult(page);
+        await expect(row(page)).toContainText('it is reviewing another result just now');
+        await page.waitForTimeout(2500);
+        await expect(row(page)).toHaveAttribute('data-state', 'auto-off');
+        expect(starts(b)).toBe(1);
+    });
+
     test('one\'s own computer: no overview, how far it is, what was written; undone from there', async ({ page }) => {
         const b = await setup(page, (h, plan) => { h.reviewHold = true; sure(h); undoable(h); fromComputer(plan); });
         await dropResult(page);
@@ -299,6 +350,13 @@ test.describe('The agent decides a result', () => {
         await page.evaluate(() => window.Strom.UI.openResearchOverview());
         const detail = await openWaiting(page, '3 tasks for');
         await expect(detail.locator('.handover-left-row')).toContainText('result 2: decided by the agent, 2 left to decide');
+        await expect(detail.locator('.handover-left-row button')).toBeVisible();
+    });
+
+    test('the file handed over says what is left by the tasks of the item, without the Diary', async ({ page }) => {
+        await setup(page, undefined, FEATURES, { waiting: [...handedRows(), leftItem({ task: 'T0043', tasks: ['T0043', 'T0044'] })] as never });
+        const detail = await openWaiting(page, '3 tasks for');
+        await expect(detail.locator('.handover-left-row')).toContainText('result: 2 left to decide');
         await expect(detail.locator('.handover-left-row button')).toBeVisible();
     });
 

@@ -560,6 +560,8 @@ export function handoverRefusedText(r: HandoverRefused, lang: Language, day: (is
         case 'result.moved': return L.movedLead;
         case 'task.undo.blocked': case 'task.undo': return L.undoCannot;
         case 'task.hand-commit': return L.errCommit;
+        case 'review.running': return L.reviewOther;
+        case 'handover.decide-human': return L.autoHuman;
         case 'handover.person': case 'unpaired': return L.errPair;
         case 'device.computer-only': return L.errComputer;
         case 'network': case 'replay': case 'unreadable': return L.bridgeLost;

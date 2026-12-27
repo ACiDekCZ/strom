@@ -29,7 +29,7 @@ import { atResearch, button, whereOf, type Where } from './handover-give-ui.js';
 import type { AutoHold } from './handover-auto-ui.js';
 import { autoDoneText, restChosen } from '../task-handover-decide.js';
 import { takeHeldAccept } from './handover-held.js';
-import { newReviewHold, type ReviewHold } from './handover-review-ui.js';
+import { newReviewHold, type ReviewHold, reviewsOther } from './handover-review-ui.js';
 import { planProposals, reviewLead, reviewTally, reviewUsed, scanFindings } from '../task-handover-review.js';
 import { LOST_ASIDE_MAX, LOST_EVERY_MS, LOST_NONE, lostOutcome } from '../handover-lost.js';
 import { openImageViewer } from './image-viewer.js';
@@ -798,7 +798,7 @@ export const handoverAcceptMethods = uiModule({
             // Refused for sure: the next request is another one.
             o.ask = newHandoverAsk();
             // The agent began to decide it meanwhile, from elsewhere: nothing was written, it is followed.
-            if (r.refused.code === 'review.running' && !own) {
+            if (r.refused.code === 'review.running' && !own && !reviewsOther(o, r.refused)) {
                 o.sending = false;
                 this.handoverAutoRuns(o, false);
                 await this.handoverAutoFollow(o);

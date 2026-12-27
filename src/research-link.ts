@@ -4366,6 +4366,8 @@ export interface WaitingConflict {
     sent?: string;
     /** The sides as short texts in the research's language (the value; FAMC the parents' names; PERSON "deleted …" / "edited …"). */
     values?: { user: string; research: string };
+    /** What the agent proposed of it when it looked at the result it came from (spec 201 §2.10): `user` the app's side, `research` the result's, `later` it was not sure. */
+    proposal?: { take: 'user' | 'research' | 'later'; reason: string };
 }
 
 /** `/status.features`: a waiting task can go back to the agent from the app (`retry` of its item, `{do: "retry"}`; spec 089). */
@@ -7676,7 +7678,15 @@ export function waitingConflictFields(r: Record<string, unknown>): Partial<LiveW
     const v = asRecord(r.values);
     const vu = cleanText(v?.user, 200);
     const vr = cleanText(v?.research, 200);
-    return { conflict: { take: true, fact: r.fact, ...(gone ? { gone } : {}), ...(r.older === true ? { older: true as const } : {}), ...(sides ? { sides } : {}), ...person, ...((gone || r.older === true ? vu || vr : vu && vr) ? { values: { user: vu, research: vr } } : {}) } };
+    return { conflict: { take: true, fact: r.fact, ...(gone ? { gone } : {}), ...(r.older === true ? { older: true as const } : {}), ...(sides ? { sides } : {}), ...person, ...((gone || r.older === true ? vu || vr : vu && vr) ? { values: { user: vu, research: vr } } : {}), ...conflictProposal(r.proposal) } };
+}
+
+/** The agent's proposal at a conflict that came with a result; without a reason it is none. */
+function conflictProposal(value: unknown): Pick<WaitingConflict, 'proposal'> {
+    const p = asRecord(value);
+    const take = p?.choice === 'now' ? 'user' : p?.choice === 'proposed' ? 'research' : p?.choice === 'later' ? 'later' : null;
+    const reason = cleanText(p?.reason, 600);
+    return take && reason ? { proposal: { take, reason } } : {};
 }
 
 /** A PERSON conflict's person as the research says them (spec 175): name, year born, the deleting send. */

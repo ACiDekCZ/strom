@@ -19,7 +19,7 @@ import type { DecideResult } from '../research-decide.js';
 import type { PersonId, ResearchConflict } from '../types.js';
 import { conflictSidesSaid, waitingConflictPersonName } from '../conflict-devices.js';
 import { conflictShield, shieldedName } from './conflict-decide-ui.js';
-import { conflictChoices, conflictRemoves, conflictValueSaid as said } from '../conflict-words.js';
+import { conflictChoices, conflictProposalText, conflictRemoves, conflictValueSaid as said } from '../conflict-words.js';
 import { personByRefn } from './research-offline-ui.js';
 import { busyStatusEl } from './busy.js';
 import { setResearchActionLabel } from './research-open-mark.js';
@@ -98,6 +98,8 @@ export const waitingDecideMethods = {
         box.dataset.conflict = w.id;
         if (state?.busy) box.setAttribute('aria-busy', 'true');
         if (opts.sides && w.conflict?.values) box.appendChild(el('span', 'waiting-choice__sides', conflictSidesSaid(w.conflict, w.conflict.values)));
+        const proposed = conflictProposalText(w);
+        if (proposed) box.appendChild(el('span', 'waiting-choice__sides waiting-choice__proposed', proposed));
         const acts = box.appendChild(el('div', 'waiting-choice__acts'));
         const button = (label: string, take: ResearchConflictTake, cls: string, focus: string): HTMLButtonElement => {
             const btn = el('button', cls, label);

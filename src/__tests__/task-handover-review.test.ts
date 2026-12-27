@@ -1,11 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { acceptBody, acceptSum, chooseChanges, chooseSame, chooseSkip, keepChoices, noChoices, type AcceptChoices } from '../task-handover-accept.js';
-import { sanitizeHandoverPlan, sanitizeHandoverReview, type HandoverPlan, type HandoverReview } from '../task-handover.js';
+import { handoverRefused, sanitizeHandedMore, sanitizeHandoverPlan, sanitizeHandoverReview, type HandoverPlan, type HandoverReview } from '../task-handover.js';
 import {
-    agentChoiceText, fillReview, itemReview, planProposals, reviewAgainKeys, reviewConflictText, reviewCount, reviewInvalidText, reviewLead, reviewLeft, reviewReasonText, reviewTally, reviewUsed,
+    agentChoiceText, fillReview, itemReview, planProposals, reviewAgainKeys, reviewConflictText, reviewCount, reviewEmpty, reviewInvalidText, reviewLead, reviewLeft, reviewMoved, reviewReasonText, reviewTally,
+    reviewUnseen, reviewUsed,
     scanFindings,
 } from '../task-handover-review.js';
+import { handoverRefusedText } from '../task-handover-view.js';
+import { conflictProposalText } from '../conflict-words.js';
+import { waitingConflictFields } from '../research-link.js';
 
 const samples = JSON.parse(readFileSync(new URL('./fixtures/task-handover.json', import.meta.url), 'utf8')) as Record<string, unknown>;
 type Rec = Record<string, unknown>;
@@ -134,5 +138,61 @@ describe('the agent\'s look at a result', () => {
             expect(reviewInvalidText(planOf(), { ...p, valid: false, why: 'research' }, l)).toContain('asi 1843');
             expect(reviewInvalidText(planOf(), { ...p, valid: false, why: 'file' }, l)).not.toContain('asi 1843');
         }
+    });
+});
+
+/** The shapes the research really sends (Strom Research 1.47: U18b, U19), over the fixture's plan. */
+describe('what the research says of a look that did not come to proposals', () => {
+    const KEYS = [CHANGE, SAME, NEW, CONFLICT];
+    const silent = (why: string, more: Rec = {}): HandoverReview => reviewOf([], { state: 'done', done: 0, total: 4, skipped: KEYS, why: Object.fromEntries(KEYS.map(k => [k, why])), ...more });
+
+    it('done without an answer is no review done: every item says so and all are asked again', () => {
+        const r = silent('noAnswer');
+        expect(r.why[CHANGE]).toBe('noAnswer');
+        expect(reviewEmpty(r)).toBe(true);
+        expect(reviewEmpty(reviewOf(undefined, { state: 'done', done: 4, total: 4 }))).toBe(false);
+        expect(reviewUnseen(planOf(), r)).toHaveLength(4);
+        expect(itemReview(planOf(), r, noChoices(), nobody, CHANGE)).toEqual({ state: 'unreviewed' });
+        expect(itemReview(planOf(), r, noChoices(), new Set([CHANGE]), CHANGE)).toEqual({ state: 'none' });
+        expect(new Set(reviewAgainKeys(planOf(), r, nobody))).toEqual(new Set(KEYS));
+        expect(reviewAgainKeys(planOf(), silent('limit'), nobody)).toEqual([]);
+    });
+
+    it('a reason it does not know, or none, is still an item not reviewed; while it runs nothing is', () => {
+        const r = silent('later-reason', { why: { [CHANGE]: 'constructor' } });
+        expect(r.why).toEqual(Object.fromEntries(KEYS.map(k => [k, 'other'])));
+        expect(reviewUnseen(planOf(), { ...r, state: 'running' })).toEqual([]);
+    });
+
+    it('the research changed under it, before it began or before it wrote', () => {
+        expect(reviewMoved(silent('failed', { state: 'failed', code: 'review.failed', params: { reason: 'result.moved' } }))).toBe(true);
+        expect(reviewMoved(silent('failed', { state: 'failed', auto: true, code: 'result.moved' }))).toBe(true);
+        expect(reviewMoved(silent('failed', { state: 'failed', code: 'review.failed', params: { reason: 'crash' } }))).toBe(false);
+    });
+
+    it('a refusal names the result being reviewed; a person decides is a code of its own', () => {
+        const file = 'c'.repeat(64);
+        expect(handoverRefused(409, { code: 'review.running', params: { file } })).toMatchObject({ code: 'review.running', params: { file } });
+        expect(handoverRefused(409, { code: 'review.running', params: { file: '../x' } }).params.file).toBeUndefined();
+        const human = handoverRefused(409, { code: 'handover.decide-human' });
+        expect(human.code).toBe('handover.decide-human');
+        for (const l of ['cs', 'en', 'de', 'pl'] as const) expect(handoverRefusedText(human, l)).not.toBe(handoverRefusedText(handoverRefused(409, { code: 'x.y' }), l));
+    });
+
+    it('the look at a result put aside, on the task handed over', () => {
+        const review = { file: 'ab'.repeat(32), result: 'fda62b36-f7af-477d-a0fe-da1729d8cb89', state: 'running', auto: false, done: 1, total: 4 };
+        const handed = { to: 'Karel Ukázkový', kind: 'person', since: '2026-12-27', results: 0, remind: false };
+        expect(sanitizeHandedMore({ ...handed, review })!.review).toEqual({ file: review.file, state: 'running', auto: false, done: 1, total: 4 });
+        for (const bad of [{ ...review, state: 'written' }, { ...review, state: 'idle' }, { ...review, file: 'x' }, null]) expect('review' in sanitizeHandedMore({ ...handed, review: bad })!).toBe(false);
+    });
+
+    it('its proposal at the conflict in the queue: the value of its side with the reason; an unsure one names no side', () => {
+        const row = (proposal: unknown): Rec => ({ take: true, fact: 'value', values: { user: 'podkovář, 1845', research: 'mlynář, 1845' }, proposal });
+        const say = (proposal: unknown): string => conflictProposalText(waitingConflictFields(row(proposal)) as never);
+        const reason = '<b>V křestním zápisu</b> je mlynář.';
+        expect(say({ choice: 'proposed', reason, by: 'X' })).toBe(`The agent proposes: mlynář, 1845. Reason: ${reason}`);
+        expect(say({ choice: 'now', reason })).toContain('podkovář, 1845');
+        expect(say({ choice: 'later', reason })).toBe(`The agent was not sure. Reason: ${reason}`);
+        for (const none of [undefined, { choice: 'take', reason }, { choice: 'now', reason: '' }]) expect(say(none)).toBe('');
     });
 });

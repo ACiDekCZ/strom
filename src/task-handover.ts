@@ -335,6 +335,20 @@ export interface HandedMore {
     /** The research's name as it left in the file; absent: the research does not say (today's name never stands in for it). */
     fromName?: string;
     group?: { tasks: number; returned: number; lastResultAt?: string };
+    /** Its result put aside, looked at by the agent (`file`: the way to its overview). */
+    review?: HandedReview;
+}
+
+/** `waiting[].handed.review`: the agent's look at a result that was not accepted yet, as the research says it. */
+export interface HandedReview { file: string; state: 'queued' | 'running' | 'done' | 'failed' | 'stopped'; auto: boolean; done: number; total: number }
+
+function handedReview(value: unknown): HandedReview | null {
+    const r = rec(value);
+    const file = normalizeSha256(r?.file);
+    const state = oneOf(r?.state, ['queued', 'running', 'done', 'failed', 'stopped'] as const);
+    if (!r || !file || !state) return null;
+    const total = count(r.total) ?? 0;
+    return { file, state, auto: r.auto === true, done: Math.min(count(r.done) ?? 0, total), total };
 }
 
 export function sanitizeHandedMore(value: unknown): HandedMore | null {
@@ -346,12 +360,14 @@ export function sanitizeHandedMore(value: unknown): HandedMore | null {
     const last = moment(g?.lastResultAt);
     const whatOut = line(r.whatOut, 600);
     const fromName = line(r.fromName, NAME_MAX);
+    const review = handedReview(r.review);
     return {
         to: line(r.to, NAME_MAX), kind: oneOf(r.kind, TO) ?? 'person', since: day(r.since), results: count(r.results) ?? 0, remind: r.remind === true,
         ...(handover ? { handover } : {}),
         ...(whatOut ? { whatOut } : {}),
         ...(fromName ? { fromName } : {}),
         ...(tasks ? { group: { tasks, returned: Math.min(count(g!.returned) ?? 0, tasks), ...(last ? { lastResultAt: last } : {}) } } : {}),
+        ...(review ? { review } : {}),
     };
 }
 
@@ -378,7 +394,8 @@ export function sanitizeHandoverQueueResult(value: unknown): HandoverQueueResult
 /** What waits for a person: a possible same person (decided as its hypothesis; section 13, question 2: "other" is not asked again), a result not decided whole. */
 export type HandoverAsk =
     | { id: string; kind: 'same'; hypothesis: string; from: HandoverFrom; task?: string; person: HandoverPerson; other: HandoverPerson }
-    | { id: string; kind: 'result-left'; result: string; from: HandoverFrom; items: number; file?: string };
+    | { id: string; kind: 'result-left'; result: string; from: HandoverFrom; items: number; file?: string;
+        /** The tasks of the result; empty: an older research names none. */ tasks: string[] };
 
 export function sanitizeHandoverAsk(value: unknown): HandoverAsk | null {
     const r = rec(value);
@@ -395,7 +412,9 @@ export function sanitizeHandoverAsk(value: unknown): HandoverAsk | null {
         const result = token(r.result);
         const items = count(r.items);
         const file = normalizeSha256(r.file);
-        return result && items ? { id, kind: 'result-left', result, from: from(r.from), items, ...(file ? { file } : {}) } : null;
+        const one = researchTaskRef(r.task);
+        const tasks = taskRefs(r.tasks);
+        return result && items ? { id, kind: 'result-left', result, from: from(r.from), items, ...(file ? { file } : {}), tasks: tasks.length ? tasks : one ? [one] : [] } : null;
     }
     return null;
 }
@@ -1100,6 +1119,9 @@ export interface HandoverProposal {
     why?: 'research' | 'file';
 }
 
+/** Why the agent said nothing of an item; `other`: a reason unknown here. */
+export type ReviewUnseen = 'noAnswer' | 'failed' | 'stopped' | 'limit' | 'other';
+
 export interface HandoverReview {
     state: 'idle' | 'queued' | 'running' | 'done' | 'failed' | 'stopped' | 'written';
     auto: boolean;
@@ -1108,7 +1130,9 @@ export interface HandoverReview {
     base: string;
     agent: string;
     proposals: HandoverProposal[];
+    /** The items it was asked about and said nothing of; `why` of each. */
     skipped: string[];
+    why: Record<string, ReviewUnseen>;
     refusal?: HandoverRefused;
     written?: HandoverWritten & { head: string };
     left: { key: string; why: 'later' | 'unreviewed' | 'mismatch' | 'moved' | 'person' | 'other' }[];
@@ -1120,6 +1144,8 @@ export function sanitizeHandoverReview(value: unknown): HandoverReview | null {
     if (!r || !state) return null;
     const total = count(r.total) ?? 0;
     const written = rec(r.written);
+    const skipped = (Array.isArray(r.skipped) ? r.skipped : []).slice(0, LIST_MAX).map(token).filter(Boolean);
+    const whys = rec(r.why);
     return {
         state, auto: r.auto === true, done: Math.min(count(r.done) ?? 0, total), total, base: token(r.base), agent: line(r.agent, 80),
         proposals: list(r.proposals, (p): HandoverProposal | null => {
@@ -1136,7 +1162,8 @@ export function sanitizeHandoverReview(value: unknown): HandoverReview | null {
                 ...(typeof p.match === 'boolean' ? { match: p.match } : {}), valid: p.valid === true, ...(why ? { why } : {}),
             };
         }, p => p.key).items,
-        skipped: (Array.isArray(r.skipped) ? r.skipped : []).slice(0, LIST_MAX).map(token).filter(Boolean),
+        skipped,
+        why: Object.fromEntries(skipped.map(k => [k, oneOf(whys && Object.prototype.hasOwnProperty.call(whys, k) ? whys[k] : null, ['noAnswer', 'failed', 'stopped', 'limit'] as const) ?? 'other' as const])),
         ...(state === 'failed' || handoverCodeText(r.code) ? { refusal: handoverRefused(0, r) } : {}),
         ...(written ? { written: { ...writtenOf(written), head: token(written.head) } } : {}),
         left: list(r.left, l => {
@@ -1150,7 +1177,7 @@ export function sanitizeHandoverReview(value: unknown): HandoverReview | null {
 
 /** The refusals of the research the app has its own sentence for. */
 export const HANDOVER_CODES = [
-    'handover.body', 'handover.broken', 'handover.over', 'handover.person', 'handover.decide-link', 'handover.locked', 'handover.file-gone',
+    'handover.body', 'handover.broken', 'handover.over', 'handover.person', 'handover.decide-link', 'handover.decide-human', 'handover.locked', 'handover.file-gone',
     'task.none', 'handover.none', 'task.handed', 'task.hand-state', 'task.hand-living', 'task.hand-on', 'task.hand-nothing', 'task.hand-none', 'task.hand-gone',
     'handover.moved', 'handover.busy', 'handover.too-late', 'handover.newer', 'handover.own', 'handover.other-research', 'handover.not-ours',
     'result.moved', 'task.accept-held', 'task.return-session', 'handover.nothing', 'task.undo.blocked', 'review.running', 'handover.too-big',
@@ -1188,6 +1215,10 @@ export interface HandoverParams {
     /** Bytes (`disk.full`). */
     needBytes?: number;
     freeBytes?: number;
+    /** The result the agent looks at just now (`review.running`): not always the one asked about. */
+    file?: string;
+    /** The look did not begin for a plan that changed (`review.failed`, reason `result.moved`). */
+    moved?: true;
     /** From when the agent can go on (`review.limit`). */
     at?: string;
     blocked?: HandoverBlocked[];
@@ -1243,6 +1274,8 @@ function paramsOf(body: Rec): HandoverParams {
     put('needBytes', count(p.need));
     put('freeBytes', count(p.free));
     put('at', moment(p.at));
+    put('file', normalizeSha256(p.file));
+    if (p.reason === 'result.moved') out.moved = true;
     const blocked = blockedOf(p.blocked);
     if (blocked.length) out.blocked = blocked;
     put('link', handoverDecideLink(p.link));

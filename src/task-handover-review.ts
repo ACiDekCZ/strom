@@ -21,7 +21,7 @@ const CHOICES_OF: Readonly<Record<Kind, readonly HandoverChoice[]>> = {
 const NOT_REVIEWED: ReadonlySet<string> = new Set(['source', 'person', 'search']);
 
 /** Whether the agent is at it (or waits for its turn). */
-export const reviewRuns = (r: HandoverReview | null | undefined): boolean => r?.state === 'queued' || r?.state === 'running';
+export const reviewRuns = (r: { state: string } | null | undefined): boolean => r?.state === 'queued' || r?.state === 'running';
 
 /** The items it looks at: each change, person and conflict, and a new detail that has a scan. A source or a person is none. */
 export function reviewItems(plan: HandoverPlan): { key: string; kind: Kind }[] {
@@ -88,6 +88,8 @@ export type ItemReview =
     | { state: 'none' }
     /** Its turn is still to come. */
     | { state: 'waiting' }
+    /** The agent was asked about it and said nothing. */
+    | { state: 'unreviewed' }
     /** As the agent proposed; `later`: it was not sure. */
     | { state: 'agent'; proposal: HandoverProposal }
     /** A person chose otherwise. */
@@ -101,7 +103,7 @@ export function itemReview(plan: HandoverPlan, r: HandoverReview | null, c: Acce
     if (!item || !r) return { state: 'none' };
     const proposal = planProposals(plan, r).get(key);
     const waits = reviewRuns(r) && (!asked || asked.has(key));
-    if (!proposal || (!proposal.valid && waits && asked)) return waits && !hand.has(key) ? { state: 'waiting' } : { state: 'none' };
+    if (!proposal || (!proposal.valid && waits && asked)) return hand.has(key) ? { state: 'none' } : { state: waits ? 'waiting' : !proposal && r.skipped.includes(key) && !reviewRuns(r) ? 'unreviewed' : 'none' };
     if (!proposal.valid) return { state: 'invalid', proposal };
     const now = chosen(item.kind, key, c);
     const same = now === null || now === proposal.choice || (proposal.choice === 'later' && item.kind === 'change' && !hand.has(key));
@@ -118,11 +120,23 @@ export function reviewLeft(plan: HandoverPlan, r: HandoverReview | null, c: Acce
     return { changes: plan.changes.filter(x => open(x.key)), same: plan.same.filter(x => !c.same.has(x.key) || open(x.key)) };
 }
 
-/** The items to be looked at once more: those whose proposal no longer holds, and (`rest`) those not reached. */
+/** The items to be looked at once more: those whose proposal no longer holds or that got no answer, and (`rest`) those not reached. */
 export function reviewAgainKeys(plan: HandoverPlan, r: HandoverReview | null, hand: ReviewByHand, rest = false): string[] {
     const of = planProposals(plan, r);
-    return reviewItems(plan).filter(i => !hand.has(i.key) && (of.has(i.key) ? !of.get(i.key)!.valid : rest)).map(i => i.key);
+    return reviewItems(plan).filter(i => !hand.has(i.key) && (of.has(i.key) ? !of.get(i.key)!.valid : rest || r?.why[i.key] === 'noAnswer')).map(i => i.key);
 }
+
+/** The items of this plan the agent said nothing of, once it is over. */
+export function reviewUnseen(plan: HandoverPlan, r: HandoverReview | null): string[] {
+    const of = planProposals(plan, r);
+    return !r || reviewRuns(r) ? [] : reviewItems(plan).filter(i => r.skipped.includes(i.key) && !of.has(i.key)).map(i => i.key);
+}
+
+/** The look ended and the agent answered nothing: not a review done. */
+export const reviewEmpty = (r: { state: string; done: number; total: number }): boolean => r.state === 'done' && r.total > 0 && r.done === 0;
+
+/** The look ended because the research changed under it: the plan is read again. */
+export const reviewMoved = (r: HandoverReview | null): boolean => r?.state === 'failed' && (r.refusal?.code === 'result.moved' || !!r.refusal?.params.moved);
 
 /** The new details by what the agent read on their scans. */
 export function scanFindings(items: readonly PlanNew[], proposals: ReadonlyMap<string, HandoverProposal>): { bad: PlanNew[]; good: PlanNew[] } {
@@ -192,7 +206,7 @@ export function reviewLead(plan: HandoverPlan, r: HandoverReview, c: AcceptChoic
     const n = left.changes.length + left.same.length;
     const bad = of.filter(p => !p.valid && !hand.has(p.key)).length;
     return [
-        L.reviewedLead(of.length), bad ? L.reviewInvalidLead(bad) : '',
+        of.length ? L.reviewedLead(of.length) : L.reviewedNone, bad ? L.reviewInvalidLead(bad) : '',
         n ? L.reviewLeft(left.same.length, left.changes.length) : L.allDecided,
     ].filter(Boolean).join(' ');
 }

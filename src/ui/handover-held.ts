@@ -3,8 +3,9 @@
  * research overview and on the phone's Research screen. On its own: that screen opens before the tree, so it loads no module
  * that reaches it.
  */
-import { reviewCount, reviewRuns } from '../task-handover-review.js';
+import { reviewCount, reviewEmpty, reviewRuns } from '../task-handover-review.js';
 import { strings } from '../strings.js';
+import type { HandedReview } from '../task-handover.js';
 import type { Accept } from './handover-accept-ui.js';
 
 /** The overviews closed while the agent looks at them (or when it has), with what was chosen in them. */
@@ -31,8 +32,14 @@ export function heldReviewOf(of: (o: Accept) => boolean, tasks: readonly string[
     const t = strings.live.handover;
     const n = o.plan!.result.n || 1;
     const runs = o.auto ? o.auto.state === 'run' : !r || reviewRuns(r);
-    const text = runs ? (o.rev.lost ? (o.auto ? t.autoLost : t.reviewLost) : t.reviewRunningRow(n, r?.done ?? 0, r?.total || reviewCount(o.plan!))) : !r || r.state === 'failed' ? t.reviewFailedRow(n) : r.state === 'done' ? t.reviewDoneRow(n) : t.reviewStopped(r.done, r.total);
+    const text = runs ? (o.rev.lost ? (o.auto ? t.autoLost : t.reviewLost) : t.reviewRunningRow(n, r?.done ?? 0, r?.total || reviewCount(o.plan!))) : !r || r.state === 'failed' || reviewEmpty(r) ? t.reviewFailedRow(n) : r.state === 'done' ? t.reviewDoneRow(n) : t.reviewStopped(r.done, r.total);
     return { o, text, runs, stopping: o.rev.busy === 'stop' };
+}
+/** The same as the research says it, for a window that does not hold the overview (loaded again, another one). */
+export function handedReviewText(r: HandedReview): string {
+    const t = strings.live.handover;
+    return reviewRuns(r) ? t.reviewRunningRow(0, r.done, r.total) : r.state === 'stopped' ? t.reviewStopped(r.done, r.total)
+        : r.state === 'failed' || reviewEmpty(r) ? t.reviewFailedRow(0) : t.reviewDoneRow(0);
 }
 export const heldReviewHere = (treeId: string, tasks: readonly string[]): HeldReview | null => heldReviewOf(o => o.where.treeId === treeId, tasks);
 

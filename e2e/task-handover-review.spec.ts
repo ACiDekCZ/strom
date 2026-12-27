@@ -195,6 +195,51 @@ test.describe('The agent looks at a result', () => {
         expect(starts(b)).toBe(1);
     });
 
+    test('the agent reviews another result just now: said, nothing followed as its own, asked again later', async ({ page }) => {
+        const b = await setup(page, h => { h.reviewOther = 'c'.repeat(64); });
+        await dropResult(page);
+        await go(page).click();
+        await expect(row(page)).toContainText('The agent is reviewing another result just now.');
+        await expect(row(page)).toHaveAttribute('data-state', 'refused');
+        await page.waitForTimeout(2500);
+        await expect(row(page)).toHaveAttribute('data-state', 'refused');
+        expect(starts(b)).toBe(1);
+        b.handover!.reviewOther = undefined;
+        await page.locator('#handover-review-again').click();
+        await expect(row(page)).toHaveAttribute('data-state', 'done', { timeout: 20_000 });
+        expect(starts(b)).toBe(2);
+    });
+
+    test('done without an answer is not a review done: every item says so and is asked again', async ({ page }) => {
+        const b = await setup(page, h => { h.reviewSilent = true; });
+        await dropResult(page);
+        await go(page).click();
+        await expect(row(page)).toContainText('The agent gave no answer on 3 items', { timeout: 20_000 });
+        await expect(row(page)).not.toContainText('proposed by the agent');
+        await expect(dialog(page).locator('.handover-changes li')).toContainText('not reviewed');
+        await expect(lead(page)).not.toContainText('The agent reviewed');
+        b.handover!.reviewSilent = false;
+        await page.locator('#handover-review-again').click();
+        await expect(page.locator(`#handover-take-${CHANGE}`)).toBeChecked({ timeout: 20_000 });
+        await expect(dialog(page).locator('.handover-changes li')).not.toContainText('not reviewed');
+    });
+
+    test('the research changed before the look began: the plan of now is read, with what still holds', async ({ page }) => {
+        const b = await setup(page, h => { h.reviewFails = { code: 'review.failed', params: { reason: 'result.moved' } }; h.reviewHold = true; });
+        await dropResult(page);
+        await go(page).click();
+        await expect(row(page)).toHaveAttribute('data-state', /queued|running/);
+        const plan = b.handover!.samples.plan as Rec;
+        plan.base = 'd92f13ea';
+        (plan.changes as Rec[])[0]!.now = 'asi 1845';
+        b.handover!.reviewHold = false;
+        await expect(row(page)).toContainText('The research changed before the review ended.', { timeout: 20_000 });
+        await expect(dialog(page).locator('.handover-changes li')).toContainText('asi 1845');
+        await write(page).click();
+        await expect(dialog(page).locator('h2')).toHaveText('Result accepted');
+        expect(accepts(b).slice(-1)[0]).toMatchObject({ base: 'd92f13ea' });
+    });
+
     test('without it all is as before, and an older research does not offer it', async ({ page }) => {
         const b = await setup(page, undefined, FEATURES);
         await dropResult(page);
@@ -280,6 +325,48 @@ test.describe('The agent looks at a result', () => {
         await expect(dialog(page).locator('h2')).toHaveText('Result accepted');
         await page.locator('#handover-accept-close').click();
         await expect(page.locator('[data-handover="continue"]')).toHaveCount(0);
+    });
+
+    test('a page loaded again: the research says the look of a result put aside, the row leads to it and stops it', async ({ page }) => {
+        const s = samples();
+        const waiting = waits(handoverFake(s), s.plan as Rec);
+        const review: Rec = { file: 'ab'.repeat(32), result: 'fda62b36-f7af-477d-a0fe-da1729d8cb89', state: 'running', auto: false, done: 1, total: 3 };
+        (waiting.find(w => w.kind === 'handed')!.handed as Rec).review = review;
+        const b = await setup(page, (h, plan) => {
+            waits(h, plan);
+            h.reviewHold = true;
+            h.files[review.file as string] = { ...(h.samples.fileResult as Rec), file: review.file };
+            h.review = { state: 'running', done: 1, total: 3, base: String(plan.base), items: null, before: [] };
+        }, undefined, { waiting: waiting as never });
+        const detail = await openRow(page);
+        await expect(detail).toContainText('The agent is reviewing the result · 1 of 3 items. Nothing has been written.');
+        // Told with every status: the row follows it.
+        review.done = 2;
+        await poll(page);
+        await expect(detail).toContainText('2 of 3 items');
+        await detail.locator('[data-handover="review-stop"]').click();
+        await expect.poll(() => b.handover!.review!.state).toBe('stopped');
+        review.state = 'stopped';
+        await poll(page);
+        await expect(detail).toContainText('The review was stopped at 2 of 3 items.');
+        await expect(detail.locator('[data-handover="review-stop"]')).toHaveCount(0);
+        await detail.locator('[data-handover="continue"]').click();
+        await expect(row(page)).toHaveAttribute('data-state', 'stopped');
+        await expect(page.locator(`#handover-take-${CHANGE}`)).toBeChecked();
+        expect(starts(b)).toBe(0);
+    });
+
+    test('a conflict that came with a result: the agent\'s proposal stands at it in Awaiting action', async ({ page }) => {
+        const reason = '<b>V křestním zápisu</b> je mlynář.';
+        await setup(page, undefined, undefined, {
+            waiting: [{
+                id: 'X0002', what: 'Matěj Lhoták: Povolání – podkovář, 1845 × mlynář, 1845', kind: 'conflict', section: 'decide', phase: 'todo', actions: [], at: '2026-12-27T09:00:00Z',
+                group: { key: 'conflicts', name: 'Conflicts', kind: 'other' }, take: true, fact: 'value', person: 'P0002', values: { user: 'podkovář, 1845', research: 'mlynář, 1845' },
+                proposal: { at: '2026-12-27T09:00:00Z', by: 'Agent', choice: 'proposed', reason },
+            }] as never,
+        });
+        await page.evaluate(() => window.Strom.UI.openResearchOverview());
+        await expect(page.locator('#research-overview .waiting-choice__proposed')).toHaveText(`The agent proposes: mlynář, 1845. Reason: ${reason}`);
     });
 
     const dir = process.env.HANDOVER_SNAPS;

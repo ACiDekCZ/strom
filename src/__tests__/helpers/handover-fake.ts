@@ -55,6 +55,14 @@ export interface HandoverFake {
     reviewHold?: boolean;
     /** How it fails after the first item (`{ code, params }`). */
     reviewFails?: Rec;
+    /** The agent looks at another result just now (its file): nothing begins here (`review-other-running-409`). */
+    reviewOther?: string;
+    /** The agent answers nothing of any item (`review-no-answer`). */
+    reviewSilent?: boolean;
+    /** A person decides this result after all, though the setting says the agent (`decide-not-chosen-409`, `decide-undone-409`). */
+    decideHuman?: boolean;
+    /** The setting goes back to a person after the first item (`decide-off`). */
+    decideOff?: boolean;
     /** The items that changed in the research since: their proposals do not hold. */
     fallen: string[];
     /** No agent on that computer. */
@@ -233,6 +241,7 @@ function act(f: HandoverFake, action: string, body: Rec): HandoverReply {
             if (f.review?.auto && ['queued', 'running'].includes(f.review.state)) return no(409, 'review.running');
             if (body.auto === true) {
                 if (f.noAgent) return no(409, 'review.no-agent');
+                if (f.decideHuman) return no(409, 'handover.decide-human');
                 const said = reviewAsked(f, { base: body.base });
                 if (said.status === 202) f.review!.auto = body.own ? 'own' : 'other';
                 return said.status === 202 ? ok({ ...rec(said.body), auto: true }, 202) : said;
@@ -290,6 +299,7 @@ const reviewOf = (f: HandoverFake): Rec[] => (rec(f.samples.review).proposals as
 function reviewAsked(f: HandoverFake, body: Rec): HandoverReply {
     const plan = f.way ? wayPlan(f, f.way) : rec(f.samples.plan);
     if (body.base !== plan.base) return no(409, 'result.moved', { plan });
+    if (f.reviewOther) return no(409, 'review.running', { file: f.reviewOther });
     if (f.review && ['queued', 'running'].includes(f.review.state)) return no(409, 'review.running');
     const items = (body.items as string[] | undefined) ?? null;
     const before = f.review ? (reviewShown(f, f.review).filter(p => !items?.includes(p.key as string))) : [];
@@ -308,14 +318,19 @@ function reviewNow(f: HandoverFake): Rec {
     if (!r) return { state: 'idle', auto: false, done: 0, total: 0, proposals: [], skipped: [] };
     const step = !f.reviewHold && (r.state === 'queued' || r.state === 'running');
     if (step && r.state === 'queued') r.state = 'running';
-    else if (step && r.done < r.total) r.done++;
+    else if (step && r.done < r.total && !f.reviewSilent) r.done++;
     if (step && f.reviewFails && r.done >= 1) r.state = 'failed';
-    else if (step && r.done >= r.total) r.state = 'done';
+    else if (step && f.decideOff && r.auto && r.done >= 1) r.state = 'stopped';
+    else if (step && (r.done >= r.total || f.reviewSilent)) r.state = 'done';
     if (step && r.auto && r.state === 'done') autoWrite(f, r);
     else if (step && r.auto === 'own' && r.state === 'failed') plainWrite(f);
+    const over = !['queued', 'running'].includes(r.state);
+    const shown = reviewShown(f, r);
+    const silent = over ? reviewOf(f).map(p => p.key as string).filter(k => !shown.some(p => p.key === k) && (!r.items || r.items.includes(k))) : [];
+    const why = r.state === 'done' ? 'noAnswer' : r.state === 'stopped' ? 'stopped' : f.reviewFails?.code === 'review.limit' ? 'limit' : 'failed';
     return {
-        state: r.state, auto: !!r.auto, done: r.done, total: r.total, base: r.base, agent: 'claude', proposals: reviewShown(f, r), skipped: [],
-        ...(r.state === 'failed' ? f.reviewFails : {}), ...(r.written ? { written: r.written, left: r.left } : {}),
+        state: r.state, auto: !!r.auto, done: r.done, total: r.total, base: r.base, agent: 'claude', proposals: shown, skipped: silent, why: Object.fromEntries(silent.map(k => [k, why])),
+        ...(r.state === 'failed' ? f.reviewFails : {}), ...(r.state === 'stopped' && f.decideOff ? { code: 'handover.decide-human' } : {}), ...(r.written ? { written: r.written, left: r.left } : {}),
     };
 }
 

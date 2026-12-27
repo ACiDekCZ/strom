@@ -9,22 +9,23 @@
 
 import { chooseSkip, planItemTitle, type AcceptChoices } from '../task-handover-accept.js';
 import { readHandoverPlan, readHandoverReview, startHandoverReview, stopHandoverReview, type HandoverAnswer } from '../task-handover-bridge.js';
-import type { HandoverPlan, HandoverRefused, HandoverReview, PlanConflict, PlanNew } from '../task-handover.js';
+import type { HandedReview, HandoverPlan, HandoverRefused, HandoverReview, PlanConflict, PlanNew } from '../task-handover.js';
 import {
-    agentChoiceText, fillReview, itemReview, planProposals, reviewAgainKeys, reviewConflictText, reviewCount, reviewInvalidText, reviewLeft, reviewReasonText, reviewRuns, scanFindings,
+    agentChoiceText, fillReview, itemReview, planProposals, reviewAgainKeys, reviewConflictText, reviewCount, reviewEmpty, reviewInvalidText, reviewLeft, reviewMoved, reviewReasonText, reviewRuns, reviewUnseen,
+    scanFindings,
 } from '../task-handover-review.js';
-import { handoverRefusedText, handoverReviewOffered, handoverUnsure } from '../task-handover-view.js';
+import { handedOf, handoverRefusedText, handoverReviewOffered, handoverUnsure } from '../task-handover-view.js';
 import { researchDeviceAllows } from '../research-link.js';
 import { momentDayShown } from '../research-waiting-write.js';
 import { getCurrentLanguage, strings } from '../strings.js';
 import { spinEl } from './busy.js';
 import { inDeviceMode } from './device-mode-ui.js';
 import type { Accept } from './handover-accept-ui.js';
-import { atResearch, button } from './handover-give-ui.js';
-import { held, heldReviewOf, keyOf } from './handover-held.js';
+import { atResearch, button, whereOf } from './handover-give-ui.js';
+import { handedReviewText, held, heldReviewOf, keyOf } from './handover-held.js';
 import { uiModule } from './module.js';
 import { researchBridgeActionLabel } from './research-open-mark.js';
-import { el, type LiveSession } from './research-ui.js';
+import { el, researchSession, type LiveSession } from './research-ui.js';
 
 export const REVIEW_EVERY_MS = 2000;
 /** So many asked in vain: said that it is not known. With the window closed it stops asking after more of them. */
@@ -50,6 +51,12 @@ export interface ReviewHold {
     /** The plan the answers are for: one asked before another plan came says nothing. */
     epoch: number;
 }
+
+/** The agent looks at another result just now: this one's look did not begin. */
+export const reviewsOther = (o: { sha: string }, r: HandoverRefused): boolean => r.code === 'review.running' && !!r.params.file && r.params.file !== o.sha.toLowerCase();
+
+/** Looks being stopped from the row of a task, by their file. */
+const halting = new Set<string>();
 
 export const newReviewHold = (): ReviewHold => ({ review: null, hand: new Set(), items: null, busy: '', lost: false, refused: null, watch: 0, epoch: 0 });
 
@@ -77,9 +84,11 @@ function whyNot(r: HandoverRefused | undefined): string {
     const t = L();
     if (r?.code === 'review.limit') return t.reviewLimit(r.params.at ? reviewWhen(r.params.at) : '');
     if (r?.code === 'review.no-agent') return onDevice(t.reviewNoAgent, t.reviewNoAgentDevice);
-    if (r && handoverUnsure(r)) return handoverRefusedText(r, lang());
+    if (r && (handoverUnsure(r) || r.code === 'review.running')) return handoverRefusedText(r, lang());
     return t.reviewFailed;
 }
+
+const handedReviewAt = (s: LiveSession, task: string): HandedReview | undefined => handedOf(s.handover, task)?.review;
 
 export const handoverReviewMethods = uiModule({
     // ==================== THE RUN ====================
@@ -111,7 +120,7 @@ export const handoverReviewMethods = uiModule({
         this.handoverReviewDraw(o);
         const r = await startHandoverReview(o.where.base, o.sha, o.plan.base, keys ?? undefined);
         h.busy = '';
-        if (r.ok || r.refused.code === 'review.running') h.items = r.ok && keys ? new Set(keys) : null;
+        if (r.ok || (r.refused.code === 'review.running' && !reviewsOther(o, r.refused))) h.items = r.ok && keys ? new Set(keys) : null;
         else {
             h.refused = r.refused;
             if (r.refused.code === 'result.moved') {
@@ -191,7 +200,8 @@ export const handoverReviewMethods = uiModule({
         h.lost = false;
         h.review = next;
         const fell = !!was && !!next && next.proposals.some(p => !p.valid && was.proposals.some(x => x.key === p.key && x.valid));
-        if (fell && await this.handoverReviewReplan(o)) return true;
+        // The research changed under the look: its proposals are filled in over the plan of now.
+        if ((fell || reviewMoved(next)) && await this.handoverReviewReplan(o)) return true;
         this.handoverReviewFill(o);
         this.handoverReviewDraw(o);
         return false;
@@ -235,7 +245,7 @@ export const handoverReviewMethods = uiModule({
         }
         if (!held.has(keyOf(o)) || !r || (r.state !== 'done' && r.state !== 'failed')) return;
         const n = o.plan?.result.n || 1;
-        this.showToast(r.state === 'done' ? L().reviewDoneRow(n) : L().reviewFailedRow(n), 10_000, {
+        this.showToast(r.state === 'done' && !reviewEmpty(r) ? L().reviewDoneRow(n) : L().reviewFailedRow(n), 10_000, {
             kind: 'handover-accept', action: { label: L().continueAccept, run: () => this.handoverReviewContinue(o) },
         });
     },
@@ -330,7 +340,7 @@ export const handoverReviewMethods = uiModule({
         const off = o.auto?.state === 'off' && !h.busy && !h.refused && (!r || r.auto) ? o.auto : null;
         if (off) {
             box.dataset.state = 'auto-off';
-            say(off.stopped ? t.autoStopped : r?.proposals.length ? t.autoPartly(off.why) : t.autoFailed(off.why));
+            say(off.say || (off.stopped ? t.autoStopped : r?.proposals.length ? t.autoPartly(off.why) : t.autoFailed(off.why)));
             if (reviewCount(plan) && off.why !== onDevice(t.whyNoAgent, t.whyNoAgentDevice)) again(off.stopped ? 'stopped' : 'failed');
             return;
         }
@@ -346,13 +356,14 @@ export const handoverReviewMethods = uiModule({
             say(whyNot(h.refused!));
             if (h.refused!.code !== 'review.no-agent') again('failed');
         } else if (state === 'failed') {
-            say(whyNot(r!.refusal));
+            say(reviewMoved(r) ? t.reviewMoved : whyNot(r!.refusal));
             if (r!.refusal?.code !== 'review.no-agent') again(state);
         } else if (state === 'stopped') {
             say(t.reviewStopped(r!.done, r!.total));
             again(state);
         } else if (state === 'done') {
-            say(t.reviewedNote);
+            const unseen = reviewUnseen(plan, r).length;
+            say([planProposals(plan, r).size ? t.reviewedNote : '', unseen ? t.reviewUnseen(unseen) : ''].filter(Boolean).join(' ') || t.reviewedNote);
             again(state);
         } else {
             say(plan.changes.length || plan.same.length || plan.conflicts.length ? onDevice(t.reviewOffer, t.reviewOfferDevice) : onDevice(t.reviewOfferNew, t.reviewOfferNewDevice));
@@ -381,6 +392,10 @@ export const handoverReviewMethods = uiModule({
         if (x.state === 'none') return true;
         if (x.state === 'waiting') {
             tag(t.reviewQueued);
+            return true;
+        }
+        if (x.state === 'unreviewed') {
+            if (!left) tag(t.tagUnreviewed);
             return true;
         }
         const p = x.proposal;
@@ -452,20 +467,49 @@ export const handoverReviewMethods = uiModule({
     // ==================== WITH THE WINDOW CLOSED ====================
 
     /** On the row of a task handed over: the agent looks at its result, or has; on to the overview, or stopped. */
-    drawHandoverReviewRow(box: HTMLElement, s: LiveSession, task: string): void {
+    drawHandoverReviewRow(box: HTMLElement, s: LiveSession, task: string, said?: HandedReview): void {
         const at = heldReviewOf(x => atResearch(x.where, s), [task]);
-        if (!at) return;
-        const { o, runs } = at;
+        if (!at && !said) return;
+        const runs = at ? at.runs : reviewRuns(said!);
+        const stopping = at ? at.stopping : halting.has(said!.file);
         const t = L();
-        box.appendChild(el('p', 'handover-from-next', at.text));
+        const line = box.appendChild(el('p', 'handover-from-next', at ? at.text : handedReviewText(said!)));
+        line.dataset.review = at ? 'held' : said!.state;
         const row = box.appendChild(el('div', 'research-overview__waiting-actions handover-actions'));
         const act = (text: string, what: string, run: (b: HTMLElement) => void): void => {
             const b: HTMLButtonElement = row.appendChild(button('live-waiting-answer', text, `handover-${what}-${task}`, () => run(b)));
             b.dataset.handover = what;
-            if (o.rev.busy === 'stop' && what === 'review-stop') b.setAttribute('aria-disabled', 'true');
+            if (stopping && what === 'review-stop') b.setAttribute('aria-disabled', 'true');
         };
-        act(t.continueAccept, 'continue', b => this.handoverReviewContinue(o, b));
-        if (runs) act(o.rev.busy === 'stop' ? t.reviewStopping : t.stopReview, 'review-stop', () => void this.handoverReviewStop(o));
+        act(t.continueAccept, 'continue', b => this.handoverReviewGo(task, b));
+        const can = at || (handoverReviewOffered(s, inDeviceMode()) && researchDeviceAllows('handover-review'));
+        if (runs && can) act(stopping ? t.reviewStopping : t.stopReview, 'review-stop', () => void this.handoverReviewHalt(task));
+    },
+
+    /** From the row: on in the overview kept here, else in one opened over the result the research put aside. */
+    handoverReviewGo(task: string, from?: HTMLElement): void {
+        const s = researchSession();
+        if (!s) return;
+        const at = heldReviewOf(x => atResearch(x.where, s), [task]);
+        const file = handedReviewAt(s, task)?.file;
+        if (at) this.handoverReviewContinue(at.o, from);
+        else if (file) this.showHandoverAccept({ where: whereOf(s), sha: file, name: '', from });
+    },
+
+    async handoverReviewHalt(task: string): Promise<void> {
+        const s = researchSession();
+        if (!s) return;
+        const at = heldReviewOf(x => atResearch(x.where, s), [task]);
+        const file = handedReviewAt(s, task)?.file;
+        if (at) return this.handoverReviewStop(at.o);
+        if (!file || halting.has(file)) return;
+        halting.add(file);
+        this.renderResearchOverview();
+        const r = await stopHandoverReview(whereOf(s).base, file);
+        halting.delete(file);
+        if (!r.ok && handoverUnsure(r.refused)) this.showToast(handoverRefusedText(r.refused, lang()), 8000, { kind: 'handover-accept', alert: true });
+        this.researchStatusAfterWrite(s);
+        this.renderResearchOverview();
     },
 
     /** How many people and changes the overview still leaves to a person. */
