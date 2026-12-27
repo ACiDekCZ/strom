@@ -13,7 +13,7 @@ import {
     archiveChosen, archiveRoutesShown, archivesOn, fetchArchives, keepArchives, keptArchives,
     type ArchiveItem, type ArchiveRoute, type ArchivesCommon, type ArchivesList,
 } from '../research-archives.js';
-import { browserWithoutByHand, byHandHosts, byHandHostsOf, byHandMatters } from '../research-archives-by-hand.js';
+import { browserWithoutByHand, byHandHosts, byHandMatters, notOfferedHostsOf } from '../research-archives-by-hand.js';
 import { postArchiveRoute, postArchivesCommon, type ArchivesWriteRefusal } from '../research-archives-write.js';
 import type { BrowserInfo, LiveStatus } from '../research-link.js';
 import { BRIDGE_ANSWER_MS } from '../bridge-ask.js';
@@ -21,6 +21,7 @@ import {
     ARCHIVES_PEND, archiveDetailHtml, archivesGroupHtml, archivesHeadHtml, archivesListHtml, archivesPendKey, archivesRowsHtml,
     type ArchivesChoice, type ArchivesView,
 } from './archives-settings-view.js';
+import { ARCHIVES_WINDOW_ID } from './archives-window-id.js';
 import { inDeviceMode } from './device-mode-ui.js';
 import { bridgeBase } from './history-ui.js';
 import { normalizeModal } from './modal-skeleton.js';
@@ -28,7 +29,6 @@ import { lastBridgeStatus } from './research-sync-ui.js';
 import { liveSession, researchSession } from './research-ui.js';
 import { anyPend, clearPendRefusals, endPend, setPendRefusal, startPend, type PendRefusal } from './switch-pend.js';
 
-export const ARCHIVES_WINDOW_ID = 'research-archives-modal';
 const SETTINGS_ID = 'research-tree-settings-modal';
 
 const view: {
@@ -42,7 +42,7 @@ const view: {
     reading: number;
     /** The research's `archives.rev` the last read was made for. */
     readFor?: string;
-    failed?: 'busy' | 'failed';
+    failed?: 'busy' | 'failed' | 'computer';
     /** The state shown now, to redraw only when it changed. */
     drawn?: string;
     /** The choice on its way, the last confirmed one, and one sent without an answer (the next read says how it ended). */
@@ -112,6 +112,8 @@ export const archivesSettingsMethods = uiModule({
         this.dialogStack = this.dialogStack.filter(d => d !== ARCHIVES_WINDOW_ID);
         Object.assign(view, { rid, query: '', key: '', scroll: 0, reading: 0, readFor: undefined, failed: undefined, drawn: undefined, ok: undefined, unsure: undefined, readOnly: undefined, focus: undefined });
         clearPendRefusals(ARCHIVES_PEND);
+        this.leaveArchiveSign();
+        this.forgetArchivesSignable();
         const overlay = document.createElement('div');
         overlay.className = 'modal-overlay active';
         overlay.id = ARCHIVES_WINDOW_ID;
@@ -140,13 +142,20 @@ export const archivesSettingsMethods = uiModule({
         const overlay = document.getElementById(ARCHIVES_WINDOW_ID);
         if (!overlay) return;
         overlay.remove();
+        this.leaveArchiveSign();
         view.reading = 0;
         this.dialogStack = this.dialogStack.filter(d => d !== ARCHIVES_WINDOW_ID);
         document.querySelector<HTMLElement>(`#${SETTINGS_ID} #research-archives-open`)?.focus({ preventScroll: true });
     },
 
-    /** Escape: from an archive back to the list, from the list out. */
+    /** The research whose archives the window shows. */
+    archivesWindowResearch(): string {
+        return view.rid;
+    },
+
+    /** Escape: from a page of a signature back to its archive, from an archive back to the list, from the list out. */
     researchArchivesEscape(): void {
+        if (this.archiveSignEscape()) return;
         if (view.key) this.openArchiveDetail('');
         else this.closeResearchArchives();
     },
@@ -160,7 +169,7 @@ export const archivesSettingsMethods = uiModule({
             list: kept?.list ?? null, at: kept?.at ?? null, up,
             failed: busy ? 'busy' : view.failed ?? null, lang: getCurrentLanguage(),
             write: up && !view.readOnly && !inDeviceMode() && !!bridgeBase(view.rid),
-            ask: view.ask ?? null, ok: view.ok ?? null,
+            ask: view.ask ?? null, ok: view.ok ?? null, device: inDeviceMode(), ...this.archivesSignView(view.rid),
         };
     },
 
@@ -179,15 +188,16 @@ export const archivesSettingsMethods = uiModule({
             this.takeArchivesList(rid, r.list);
             delete view.failed;
         } else {
-            view.failed = r.code === 'busy' ? 'busy' : 'failed';
+            view.failed = r.code === 'busy' || r.code === 'computer' ? r.code : 'failed';
         }
         this.renderResearchArchives();
     },
 
     /** A list just read: kept, what is by hand only follows it, and a write that got no answer is told as it ended. */
     takeArchivesList(rid: string, list: ArchivesList): void {
-        const before = [...byHandHosts(keptArchives(rid)?.list)].sort().join();
+        const before = [...byHandHosts(keptArchives(rid)?.list), '|', ...byHandHosts(keptArchives(rid)?.list, true)].join();
         keepArchives(rid, list);
+        this.noteArchivesSignable(rid, list);
         const sent = rid === view.rid ? view.unsure : undefined;
         if (sent) {
             delete view.unsure;
@@ -196,7 +206,16 @@ export const archivesSettingsMethods = uiModule({
                 view.ok = { ...sent, text: strings.treeSettings.archives.ok };
             }
         }
-        if ([...byHandHosts(list)].sort().join() !== before) this.archivesByHandChanged(rid);
+        if ([...byHandHosts(list), '|', ...byHandHosts(list, true)].join() !== before) this.archivesByHandChanged(rid);
+    },
+
+    /** One archive as the research has just said it, in its place in the list known here. */
+    takeArchiveItem(rid: string, item: ArchiveItem): void {
+        const known = keptArchives(rid)?.list;
+        if (!known) return;
+        // The list known here never says what can be signed: what was fresh of the others stays.
+        const { signable } = this.archivesSignView(rid);
+        this.takeArchivesList(rid, { ...known, items: known.items.map(i => (i.key === item.key ? item : signable?.has(i.key) ? { ...i, signable: true as const } : i)) });
     },
 
     /**
@@ -235,13 +254,13 @@ export const archivesSettingsMethods = uiModule({
         const known = keptArchives(rid)?.list ?? list;
         if (res.ok) {
             if ('item' in res) {
-                if (res.item) this.takeArchivesList(rid, { ...known, items: known.items.map(i => (i.key === key ? res.item! : i)) });
+                if (res.item) this.takeArchiveItem(rid, res.item);
             } else {
                 this.takeArchivesList(rid, { ...known, common: res.common, commonAffected: res.affected ?? known.commonAffected });
                 if (res.requeued > 0) ok = `${t.ok} ${t.tasksReturned}`;
             }
         } else {
-            if (res.item?.key === key) this.takeArchivesList(rid, { ...known, items: known.items.map(i => (i.key === key ? res.item! : i)) });
+            if (res.item?.key === key) this.takeArchiveItem(rid, res.item);
             const read = res.code === 'network' ? await fetchArchives(base) : null;
             if (read?.ok) this.takeArchivesList(rid, read.list);
             if (!read?.ok || chosenIn(read.list, key) !== value) {
@@ -268,7 +287,8 @@ export const archivesSettingsMethods = uiModule({
         const t = strings.treeSettings.archives;
         const W = strings.live.waitingWrite;
         switch (res.code) {
-            case 'raise': return t.refusedRaise;
+            case 'raise': return res.command ? `${t.refusedRaise} ${t.raiseCommand(res.command)}` : t.refusedRaise;
+            case 'computer': return t.refusedComputer;
             case 'not-allowed': return t.refusedNotAllowed;
             case 'unknown-archive': return t.refusedUnknown;
             case 'unsupported': return t.refusedVersion;
@@ -282,7 +302,7 @@ export const archivesSettingsMethods = uiModule({
 
     /** "Try again" only where the same choice can still go through. */
     archivesRetryMakesSense(res: ArchivesWriteRefusal, rid: string, key: string, value: string): boolean {
-        if (['unsupported', 'unknown-archive', 'archive', 'invalid'].includes(res.code)) return false;
+        if (['unsupported', 'computer', 'unknown-archive', 'archive', 'invalid'].includes(res.code)) return false;
         const item = keptArchives(rid)?.list.items.find(i => i.key === key);
         return !key || (!!item && archiveRoutesShown(item).some(r => r === value));
     },
@@ -290,7 +310,7 @@ export const archivesSettingsMethods = uiModule({
     /** The browser of the research as it is offered: without the archives by hand only (their list read when it matters). */
     offeredBrowser(rid: string, status: LiveStatus): BrowserInfo | undefined {
         void this.readArchivesByHand(rid, status);
-        return browserWithoutByHand(status.browser, byHandHostsOf(rid, status.features ?? []));
+        return browserWithoutByHand(status.browser, notOfferedHostsOf(rid, status.features ?? []));
     },
 
     /** The list read beside the status, once for each change of it, only where an archive could be offered the browser or a retry. */
@@ -313,7 +333,7 @@ export const archivesSettingsMethods = uiModule({
         const status = lastBridgeStatus(rid);
         for (const s of new Set([liveSession(), researchSession()])) {
             if (!s || s.researchId !== rid) continue;
-            s.browser = browserWithoutByHand(status?.browser ?? s.browser, byHandHostsOf(rid, s.features));
+            s.browser = browserWithoutByHand(status?.browser ?? s.browser, notOfferedHostsOf(rid, s.features));
             this.reshowLiveWaiting(s);
         }
         this.renderResearchOverview();
@@ -335,10 +355,13 @@ export const archivesSettingsMethods = uiModule({
             view.readFor = undefined;
             view.reading = 0;
             delete view.failed;
+            this.forgetArchivesSignable();
         } else if (said && said.rev !== view.readFor) {
             delete view.failed;
             void this.readResearchArchives();
         }
+        const status = this.archivesStatus(rid);
+        if (status && this.researchBridgeUp(rid)) this.takeArchiveSign(status);
         this.renderResearchArchives();
     },
 
@@ -351,13 +374,14 @@ export const archivesSettingsMethods = uiModule({
         const v = this.archivesView();
         const item: ArchiveItem | null = v.list?.items.find(i => i.key === view.key) ?? null;
         if (!item) view.key = '';
-        const headHtml = archivesHeadHtml(item);
-        const html = item ? archiveDetailHtml(item, v) : archivesListHtml(v, view.query);
-        const drawn = picture(headHtml + html);
+        const sign = this.archiveSignPage(item);
+        const headHtml = sign?.head ?? archivesHeadHtml(item);
+        const html = sign ? sign.body : item ? archiveDetailHtml(item, v) : archivesListHtml(v, view.query);
+        const drawn = picture(headHtml + html + (sign?.foot ?? ''));
         if (view.drawn === drawn) return;
         const active = overlay!.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
         const row = active?.dataset.archive;
-        const focus = active && (head.contains(active) || body.contains(active)) ? (row ? `[data-archive="${CSS.escape(row)}"]`
+        const focus = active && overlay!.querySelector('.modal')?.contains(active) ? (row ? `[data-archive="${CSS.escape(row)}"]`
             : active.id ? `#${active.id}`
                 : active.dataset.common ? `[data-common="${active.dataset.common}"]`
                     : active.dataset.pendRetry !== undefined ? '[data-pend-retry]'
@@ -368,6 +392,13 @@ export const archivesSettingsMethods = uiModule({
         view.drawn = drawn;
         head.innerHTML = headHtml;
         body.innerHTML = html;
+        const foot = overlay!.querySelector<HTMLElement>('.modal > .buttons');
+        if (foot) {
+            foot.querySelector<HTMLElement>('#research-archives-done')!.hidden = !!sign;
+            for (const el of [...foot.children]) if (el.id !== 'research-archives-done') el.remove();
+            if (sign) foot.insertAdjacentHTML('beforeend', sign.foot);
+        }
+        this.bindArchiveSign(overlay!, view.key);
         head.querySelector('#archives-back')?.addEventListener('click', () => this.openArchiveDetail(''));
         body.querySelector('#archives-retry')?.addEventListener('click', () => {
             delete view.failed;
@@ -425,6 +456,7 @@ export const archivesSettingsMethods = uiModule({
         if (!overlay) return;
         const box = overlay.querySelector<HTMLElement>('.modal-content') ?? overlay.querySelector<HTMLElement>('#research-archives-body');
         const from = view.key;
+        this.leaveArchiveSign();
         if (key && !from) view.scroll = box?.scrollTop ?? 0;
         view.key = key;
         // What was said of a choice belongs to the page left.

@@ -34,6 +34,22 @@ export interface LiveArchives {
     common: ArchivesCommon | null;
     commonAffected: number;
     rev: string;
+    /** The last question of a signature asked from an app (kept an hour after it ended); absent: none. */
+    sign?: LiveArchiveSign;
+}
+
+/** The states a signature's question ends in; `waiting`: not answered yet. */
+export const ARCHIVE_SIGN_STATES = ['waiting', 'signed', 'declined', 'cancelled', 'timeout', 'not-opened'] as const;
+export type ArchiveSignState = typeof ARCHIVE_SIGN_STATES[number];
+
+/** `/status.archives.sign`: a question of a signature in the research's window; `at` is its last change. */
+export interface LiveArchiveSign {
+    req: string;
+    key: string;
+    state: ArchiveSignState;
+    at: string;
+    /** The research's window has shown the question. */
+    opened?: true;
 }
 
 export type ArchiveReasonKind = 'terms' | 'robots' | 'letter' | 'unknown';
@@ -62,10 +78,34 @@ export interface ArchiveReason extends ArchiveSaid {
     more?: ArchiveSaid[];
 }
 
-/** The archive refused access: when, what its website answered. */
+/** The archive refused access: when, what its website answered; `until`: it only asked for a pause. */
 export interface ArchiveRefused {
     at: string;
     answer: string;
+    until?: string;
+}
+
+/** A signature that applies: when, and what the archive said then. */
+export interface ArchiveSigned {
+    at: string;
+    quoteAtSign?: string;
+    sourceAtSign?: string;
+    checkedAtSign?: string;
+}
+
+/** A signature stopped by the archive's refusal: when it refused, its answer, when it was signed. */
+export interface ArchivePaused {
+    at: string;
+    answer: string;
+    signedAt?: string;
+}
+
+/** A signature that ended because the archive changed its terms: since when, and what they said when it was signed. */
+export interface ArchiveLapsed {
+    at: string;
+    signedAt?: string;
+    quoteAtSign?: string;
+    sourceAtSign?: string;
 }
 
 export interface ArchiveItem {
@@ -87,7 +127,10 @@ export interface ArchiveItem {
     waiting: { n: number; first?: { id: string; title: string } };
     /** Only from the bridge itself; never kept with the last known state. */
     signable?: true;
-    paused?: ArchiveRefused;
+    /** At most one of the four: a signature that applies, one stopped, one ended, a refusal without a signature. */
+    signed?: ArchiveSigned;
+    paused?: ArchivePaused;
+    lapsed?: ArchiveLapsed;
     refused?: ArchiveRefused;
 }
 
@@ -217,13 +260,66 @@ function reasonOf(value: unknown): ArchiveReason {
 function refusedOf(value: unknown): ArchiveRefused | null {
     const r = rec(value);
     const at = moment(r?.at);
-    return r && at ? { at, answer: line(r.answer, 200) } : null;
+    if (!r || !at) return null;
+    const until = moment(r.until);
+    return { at, answer: line(r.answer, 200), ...(until ? { until } : {}) };
+}
+
+/** The archive's words of the day of the signature: whole or not at all. */
+function atSignOf(r: Record<string, unknown>): Pick<ArchiveSigned, 'quoteAtSign' | 'sourceAtSign'> {
+    const quote = typeof r.quoteAtSign === 'string' && r.quoteAtSign.trim() && r.quoteAtSign.length <= MAX_QUOTE ? r.quoteAtSign : '';
+    const source = line(r.sourceAtSign, 200);
+    return { ...(quote ? { quoteAtSign: quote } : {}), ...(source ? { sourceAtSign: source } : {}) };
+}
+
+function signedOf(value: unknown): ArchiveSigned | null {
+    const r = rec(value);
+    const at = moment(r?.at);
+    if (!r || !at) return null;
+    const checked = moment(r.checkedAtSign);
+    return { at, ...atSignOf(r), ...(checked ? { checkedAtSign: checked } : {}) };
+}
+
+function pausedOf(value: unknown): ArchivePaused | null {
+    const r = rec(value);
+    const at = moment(r?.at);
+    if (!r || !at) return null;
+    const signedAt = moment(r.signedAt);
+    return { at, answer: line(r.answer, 200), ...(signedAt ? { signedAt } : {}) };
+}
+
+function lapsedOf(value: unknown): ArchiveLapsed | null {
+    const r = rec(value);
+    const at = moment(r?.at);
+    if (!r || !at) return null;
+    const signedAt = moment(r.signedAt);
+    return { at, ...(signedAt ? { signedAt } : {}), ...atSignOf(r) };
+}
+
+/** The key of an archive as the research names it, else ''. */
+function keyOf(value: unknown): string {
+    return typeof value === 'string' && /^[A-Za-z0-9][\w.:-]{0,252}$/.test(value) ? value : '';
+}
+
+/** The id of a signature's question, as it goes into the link too; else ''. */
+export function archiveSignReq(value: unknown): string {
+    return typeof value === 'string' && /^[A-Za-z0-9-]{8,40}$/.test(value) ? value : '';
+}
+
+/** `/status.archives.sign`; null: not one, or a state this version does not know (never read as a signature). */
+export function sanitizeArchiveSign(value: unknown): LiveArchiveSign | null {
+    const r = rec(value);
+    const req = archiveSignReq(r?.req);
+    const key = keyOf(r?.key);
+    const state = ARCHIVE_SIGN_STATES.find(s => s === r?.state);
+    if (!r || !req || !key || !state) return null;
+    return { req, key, state, at: moment(r.at), ...(r.opened === true ? { opened: true as const } : {}) };
 }
 
 /** One archive of the list, or null when it has no key or no name. */
 export function sanitizeArchiveItem(value: unknown): ArchiveItem | null {
     const r = rec(value);
-    const key = typeof r?.key === 'string' && /^[A-Za-z0-9][\w.:-]{0,252}$/.test(r.key) ? r.key : '';
+    const key = keyOf(r?.key);
     if (!r || !key) return null;
     const hosts = hostsOf(r.hosts);
     const name = line(r.name, MAX_NAME) || hosts[0] || '';
@@ -241,7 +337,9 @@ export function sanitizeArchiveItem(value: unknown): ArchiveItem | null {
     const first = rec(waiting?.first);
     const firstId = typeof first?.id === 'string' && /^[A-Za-z0-9-]{1,40}$/.test(first.id) ? first.id : '';
     const refused = refusedOf(r.refused);
-    const paused = refusedOf(r.paused);
+    const paused = pausedOf(r.paused);
+    const lapsed = lapsedOf(r.lapsed);
+    const signed = route === 'signed' ? signedOf(r.signed) : null;
     return {
         key, name, hosts, route, by,
         ...(by === 'person' && decidedAt ? { decided: { at: decidedAt, where: decided!.where === 'app' ? 'app' as const : 'terminal' as const } } : {}),
@@ -251,8 +349,8 @@ export function sanitizeArchiveItem(value: unknown): ArchiveItem | null {
         reason: reasonOf(r.reason),
         used: r.used === true,
         waiting: { n: count(waiting?.n), ...(firstId ? { first: { id: firstId, title: line(first!.title, MAX_TITLE) } } : {}) },
-        ...(r.signable === true && !closed ? { signable: true as const } : {}),
-        ...(refused ? { refused } : paused ? { paused } : {}),
+        ...(r.signable === true && !closed && route !== 'signed' ? { signable: true as const } : {}),
+        ...(route === 'signed' ? (signed ? { signed } : {}) : refused ? { refused } : paused ? { paused } : lapsed ? { lapsed } : {}),
     };
 }
 
@@ -275,7 +373,11 @@ export function sanitizeArchivesStatus(value: unknown): LiveArchives | null {
     const r = rec(value);
     if (!r || typeof r.total !== 'number') return null;
     const total = count(r.total);
-    return { total, used: Math.min(count(r.used), total), common: commonOf(r.common), commonAffected: count(r.commonAffected), rev: revOf(r.rev) };
+    const sign = sanitizeArchiveSign(r.sign);
+    return {
+        total, used: Math.min(count(r.used), total), common: commonOf(r.common), commonAffected: count(r.commonAffected), rev: revOf(r.rev),
+        ...(sign ? { sign } : {}),
+    };
 }
 
 /** The archives are shown: a research that announces them and said its part (else everything stays as before). */
@@ -329,9 +431,20 @@ export function archiveByCommon(item: ArchiveItem, common: ArchivesCommon | null
     return item.route === 'ask' || (item.route === 'manual' && common === 'manual' && item.archiveAllows.includes('slow'));
 }
 
+/**
+ * The row of the way at one's own risk, the last of an archive's detail: only where the running research has just
+ * said the archive can be signed (`signable` of a fresh read, never of the last known state), on its own computer.
+ * Offered nowhere else in the app.
+ */
+export function archiveSignRowShown(item: ArchiveItem, ctx: { signable: boolean; up: boolean; device: boolean }): boolean {
+    return ctx.signable && ctx.up && !ctx.device && item.route !== 'signed' && item.route !== 'none' && item.route !== 'other'
+        && item.reason.kind !== 'unknown';
+}
+
 // ==================== READING ====================
 
-export type ArchivesResult = { ok: true; list: ArchivesList } | { ok: false; code: 'busy' | 'archive' | 'failed' };
+/** `computer`: this is a device and the research lists the archives only on its own computer (not an error). */
+export type ArchivesResult = { ok: true; list: ArchivesList } | { ok: false; code: 'busy' | 'archive' | 'computer' | 'failed' };
 
 /** One read of the list (`GET <token>/archives`). Never throws. */
 export async function fetchArchives(base: string): Promise<ArchivesResult> {
@@ -344,6 +457,10 @@ export async function fetchArchives(base: string): Promise<ArchivesResult> {
         });
         if (res.status === 503) return { ok: false, code: 'busy' };
         if (res.status === 409) return { ok: false, code: 'archive' };
+        if (res.status === 403) {
+            const body = rec(await res.json().catch(() => null));
+            return { ok: false, code: body?.code === 'device.computer-only' ? 'computer' : 'failed' };
+        }
         if (res.status < 200 || res.status >= 300) return { ok: false, code: 'failed' };
         const list = sanitizeArchivesList(await res.json());
         return list ? { ok: true, list } : { ok: false, code: 'failed' };

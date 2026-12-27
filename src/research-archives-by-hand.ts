@@ -18,11 +18,11 @@ function hostOf(url: string | undefined): string {
 }
 
 /** The websites the archive itself leaves by hand only: nothing else allowed, a full ban, or it refused access. */
-export function byHandHosts(list: ArchivesList | null | undefined): Set<string> {
+export function byHandHosts(list: ArchivesList | null | undefined, signed = false): Set<string> {
     const out = new Set<string>();
     for (const i of list?.items ?? []) {
-        if (i.route === 'signed' || i.route === 'other') continue;
-        if (archiveRefusal(i) || !i.archiveAllows.some(r => r !== 'manual')) for (const h of i.hosts) out.add(bare(h));
+        if (i.route === 'other' || (i.route === 'signed' && !signed)) continue;
+        if (i.route === 'signed' || archiveRefusal(i) || !i.archiveAllows.some(r => r !== 'manual')) for (const h of i.hosts) out.add(bare(h));
     }
     return out;
 }
@@ -30,6 +30,11 @@ export function byHandHosts(list: ArchivesList | null | undefined): Set<string> 
 /** The same of a research by its last list known here; one that says its features without the archives: none. */
 export function byHandHostsOf(researchId: string, features?: readonly string[] | null): Set<string> {
     return features && !features.includes(ARCHIVES_FEATURE) ? new Set() : byHandHosts(keptArchives(researchId)?.list);
+}
+
+/** The websites the browser is not offered for: those by hand only, and a signed one (its permission is the signature). */
+export function notOfferedHostsOf(researchId: string, features?: readonly string[] | null): Set<string> {
+    return features && !features.includes(ARCHIVES_FEATURE) ? new Set() : byHandHosts(keptArchives(researchId)?.list, true);
 }
 
 /** The browser's state without those archives. */

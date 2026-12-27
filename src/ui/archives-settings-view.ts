@@ -3,15 +3,16 @@
  * this tree", the list of the window "Archives" and the detail of one archive.
  * Plain data in, HTML out; `archives-settings-ui.ts` reads and shows it.
  *
- * An archive by hand only looks like any other: nothing in the list nor in the
- * detail says that it could be otherwise. What this version does not know is
+ * An archive by hand only looks like any other: nothing in the list says that it
+ * could be otherwise, and its detail only by the last row, where the running
+ * research says so (`archiveSignRowShown`). What this version does not know is
  * said to be unknown, never shown as a permission.
  */
 
 import { strings, type Language } from '../strings.js';
 import { timeOfDay } from '../format.js';
 import {
-    ARCHIVES_COMMON_ORDER, archiveByCommon, archiveChosen, archiveRefusal, archiveRoutesShown, archiveTime, archivesMatch, archivesOrder,
+    ARCHIVES_COMMON_ORDER, archiveByCommon, archiveChosen, archiveRefusal, archiveRoutesShown, archiveSignRowShown, archiveTime, archivesMatch, archivesOrder,
     type ArchiveItem, type ArchiveRoute, type ArchiveRouteNow, type ArchiveSaid, type ArchivesCommon, type ArchivesList,
 } from '../research-archives.js';
 import { MODAL_BACK_CHEVRON } from './modal-back.js';
@@ -34,7 +35,7 @@ export interface ArchivesView {
     /** The research's bridge answers. */
     up: boolean;
     /** The last read did not succeed although the research runs. */
-    failed?: 'busy' | 'failed' | null;
+    failed?: 'busy' | 'failed' | 'computer' | null;
     lang: Language;
     /** The choices can be changed here (else they are only shown). */
     write: boolean;
@@ -42,6 +43,12 @@ export interface ArchivesView {
     ask?: ArchivesChoice | null;
     /** The last choice the research confirmed, said as long as it holds. */
     ok?: (ArchivesChoice & { text: string }) | null;
+    /** This is a device of the home network, not the computer with the research. */
+    device?: boolean;
+    /** The archives the running research has just said can be signed (their keys); never of the last known state. */
+    signable?: ReadonlySet<string>;
+    /** What has just happened to the signature of an archive (`key`), said in its detail. */
+    note?: { key: string; kind: 'declined' | 'revoked' | 'changed'; at: number } | null;
 }
 
 /** A choice: of an archive's way (`key` the archive), or for the archives without a decision (`key` ''). */
@@ -52,6 +59,11 @@ export interface ArchivesChoice {
 
 /** Every write of the window (switch-pend.ts); while one is on its way the other choices are locked. */
 export const ARCHIVES_PEND = 'archives:';
+
+/** A signature being taken back. */
+export function archiveRevokePendKey(key: string): string {
+    return `${ARCHIVES_PEND}revoke:${key}`;
+}
 
 export function archivesPendKey(key: string): string {
     return key ? `${ARCHIVES_PEND}route:${key}` : `${ARCHIVES_PEND}common`;
@@ -116,6 +128,9 @@ export function archiveRouteText(item: ArchiveItem): string {
 export function archiveWho(item: ArchiveItem, common: ArchivesCommon | null, lang: Language): string {
     const t = T();
     if (item.route === 'other') return '';
+    if (item.signed) return t.whoSigned(archiveDay(item.signed.at, lang));
+    if (item.route === 'signed') return '';
+    if (item.paused) return t.whoPaused(archiveDay(item.paused.at, lang));
     if (archiveRefusal(item)) return t.whoRefused;
     if (item.route === 'none') return t.whoTerms;
     if (item.by === 'person') return item.decided ? t.whoDecided(archiveDay(item.decided.at, lang)) : '';
@@ -198,6 +213,7 @@ function stateHtml(v: ArchivesView): string {
         return `<p class="archives-state" role="status">${esc(text)}</p>`;
     }
     if (!v.failed) return '';
+    if (v.failed === 'computer') return `<p class="archives-state" role="status">${esc(t.readComputer)}</p>`;
     return `<p class="archives-state" role="status">${esc(v.failed === 'busy' ? t.readBusy : t.readFailed)}`
         + ` <button type="button" class="link-button" id="archives-retry">${esc(strings.treeSettings.booksRetry)}</button></p>`;
 }
@@ -237,7 +253,7 @@ export function archiveWhyText(item: ArchiveItem): string {
 }
 
 /** The archive's own words, their source, the day they were checked and the link. */
-function saidHtml(said: ArchiveSaid, lang: Language): string {
+export function archiveSaidHtml(said: ArchiveSaid, lang: Language): string {
     const t = T();
     const day = archiveDay(said.checked, lang);
     const source = said.kind === 'unknown' ? ''
@@ -251,6 +267,12 @@ function saidHtml(said: ArchiveSaid, lang: Language): string {
         + (source || link ? `<p class="archives-src">${[esc(source), link].filter(Boolean).join(' · ')}</p>` : '');
 }
 
+/** The time of a moment as the app writes it. */
+function clock(at: string, lang: Language): string {
+    const ms = archiveTime(at);
+    return ms === null ? '' : timeOfDay(ms, lang);
+}
+
 /** Who decided and since when; without the research running also when the state was last known. */
 function nowLine(item: ArchiveItem, v: ArchivesView): string {
     const t = T();
@@ -258,7 +280,9 @@ function nowLine(item: ArchiveItem, v: ArchivesView): string {
     const decided = item.by === 'person' && item.decided ? t.nowDecided(archiveDay(item.decided.at, v.lang), item.decided.where) : '';
     const known = !v.up && v.at !== null ? t.lastKnown(archiveDay(v.at, v.lang), timeOfDay(v.at, v.lang)) : '';
     let line: string;
-    if (item.route === 'other' || archiveRefusal(item) || (item.by === 'person' && item.route !== 'none')) line = decided;
+    if (item.route === 'signed') line = item.signed ? t.signedSub(archiveDay(item.signed.at, v.lang), clock(item.signed.at, v.lang)) : '';
+    else if (item.paused) line = item.paused.signedAt ? t.pausedSub(archiveDay(item.paused.signedAt, v.lang)) : '';
+    else if (item.route === 'other' || archiveRefusal(item) || (item.by === 'person' && item.route !== 'none')) line = decided;
     else if (item.route === 'none') line = t.nowNone;
     else if (archiveByCommon(item, v.list?.common ?? null)) line = t.nowCommon;
     else if (item.reason.kind === 'unknown') line = known ? t.nowPlain : `${t.nowPlain} · ${t.whoUnknown}`;
@@ -296,38 +320,95 @@ export function archiveRouteTilesHtml(item: ArchiveItem, v: ArchivesView): strin
         + (effect ? `<p class="archives-note">${esc(effect)}</p>` : '');
 }
 
-function section(id: string, title: string, body: string): string {
+export function archiveSectionHtml(id: string, title: string, body: string): string {
     return `<section class="archives-sec"><h3 class="settings-sub" id="archives-h-${id}">${esc(title)}</h3>${body}</section>`;
 }
 
 /** How the images of an archive without a choice are saved ('' where there is nothing to say). */
 function howHtml(item: ArchiveItem): string {
     const t = T();
-    if (item.route === 'none') return section('how', t.hHow, `<p class="archives-p">${esc(t.howNone)}</p>`);
+    if (item.route === 'none') return archiveSectionHtml('how', t.hHow, `<p class="archives-p">${esc(t.howNone)}</p>`);
     if (item.route !== 'manual') return '';
     const first = item.waiting.first;
     const waiting = item.waiting.n > 0 && first ? `<p class="archives-p">${esc(t.waitingFirst(item.waiting.n, first.id, first.title))}</p>` : '';
-    return section('how', t.hHow, `<p class="archives-p">${esc(item.reason.kind === 'unknown' ? t.dManual : t.howManual)}</p>${waiting}`);
+    return archiveSectionHtml('how', t.hHow, `<p class="archives-p">${esc(item.reason.kind === 'unknown' ? t.dManual : t.howManual)}</p>${waiting}`);
+}
+
+/** The archive's refusal in a sentence; one that only asks for a pause also says until when. */
+function refusedText(item: ArchiveItem, lang: Language): string {
+    const t = T();
+    const refusal = archiveRefusal(item);
+    if (!refusal) return '';
+    const [day, time] = [archiveDay(refusal.at, lang), clock(refusal.at, lang)];
+    const until = item.refused?.until;
+    const ends = until ? archiveTime(until) : null;
+    return (refusal.answer ? t.paused(day, time, refusal.answer) : t.pausedNoAnswer(day, time))
+        + (ends !== null && ends > Date.now() ? ` ${t.refusedUntil(archiveDay(ends, lang), timeOfDay(ends, lang))}` : '');
+}
+
+/** What has just happened to the signature: not given in the research's window, taken back, or not asked for at all. */
+function signNoteHtml(item: ArchiveItem, v: ArchivesView): string {
+    const t = T();
+    if (v.note?.key !== item.key) return '';
+    const [day, time] = [archiveDay(v.note.at, v.lang), timeOfDay(v.note.at, v.lang)];
+    if (v.note.kind !== 'revoked') {
+        return `<p class="archives-p archives-sign-note" role="status">${esc(v.note.kind === 'declined' ? t.declined(day, time) : t.signChanged)}</p>`;
+    }
+    return `<p class="research-stories-note research-readtask-note is-ok archives-sign-note" role="status"><span class="research-readtask-ok" aria-hidden="true">✓</span>`
+        + `<span>${esc(t.revoked(day, time))}</span></p>`;
+}
+
+/** What the archive said on the day of the signature: word for word, its source. */
+function atSignHtml(at: { quoteAtSign?: string; sourceAtSign?: string; checkedAtSign?: string }, item: ArchiveItem, v: ArchivesView): string {
+    if (!at.quoteAtSign && !at.sourceAtSign) return '';
+    return archiveSectionHtml('atsign', T().atSign, archiveSaidHtml({
+        kind: item.reason.kind === 'unknown' ? 'terms' : item.reason.kind,
+        ...(at.quoteAtSign ? { quote: at.quoteAtSign } : {}), ...(at.sourceAtSign ? { source: at.sourceAtSign } : {}),
+        ...(at.checkedAtSign ? { checked: at.checkedAtSign } : {}),
+    }, v.lang));
+}
+
+/** A signed archive: what applies, whether it runs now, what is allowed, the wording then, and the way to take it back. */
+function signedDetailHtml(item: ArchiveItem, v: ArchivesView): string {
+    const t = T();
+    const line = nowLine(item, v);
+    const idle = item.browser === 'not-connected' ? t.signedNoBrowser
+        : item.browser === 'agent-cannot' && item.agent ? t.signedAgentCannot(item.agent) : '';
+    const pend = archiveRevokePendKey(item.key);
+    const busy = isPend(pend) ? `<div class="archives-write">${pendStatusHtml(pend)}</div>` : pendRefusalHtml(pend);
+    // Taken back only on the research's computer for now; a research that does not run cannot take it.
+    const revoke = v.device || (v.up && !v.write) ? ''
+        : `<section class="archives-sec archives-revoke"><button type="button" class="secondary" id="archives-revoke"${v.up ? pendAttrs(pend) : ' disabled'}>${esc(t.revoke)}</button>`
+            + `<p class="archives-note">${esc(v.up ? t.revokeNote : t.revokeDown)}</p>${busy}</section>`;
+    return (v.up ? stateHtml(v) : '')
+        + archiveSectionHtml('now', t.hNow, `<p class="archives-now">${esc(archiveRouteText(item))}</p>`
+            + (line ? `<p class="archives-note">${esc(line)}</p>` : '') + signNoteHtml(item, v)
+            + (idle ? `<p class="archives-p">${esc(idle)}</p>` : '')
+            + (item.browser === 'agent-cannot' ? '' : `<p class="archives-p">${esc(t.multiFiles)}</p>`))
+        + archiveSectionHtml('allowed', t.allowedHead, `<p class="archives-p">${esc(t.sAllowed)}</p>`)
+        + (item.signed ? atSignHtml(item.signed, item, v) : '') + revoke;
 }
 
 /** The body of the window showing one archive. */
 export function archiveDetailHtml(item: ArchiveItem, v: ArchivesView): string {
     const t = T();
+    if (item.route === 'signed') return signedDetailHtml(item, v);
     const line = nowLine(item, v);
-    const refusal = archiveRefusal(item);
-    const at = refusal ? archiveTime(refusal.at) : null;
-    const refused = at === null ? '' : refusal!.answer
-        ? t.paused(archiveDay(at, v.lang), timeOfDay(at, v.lang), refusal!.answer)
-        : t.pausedNoAnswer(archiveDay(at, v.lang), timeOfDay(at, v.lang));
+    const refused = refusedText(item, v.lang);
+    const lapsed = item.lapsed?.signedAt ? t.lapsed(archiveDay(item.lapsed.signedAt, v.lang), archiveDay(item.lapsed.at, v.lang)) : '';
     const why = item.route === 'other' ? '' : `<p class="archives-p">${esc(archiveWhyText(item))}</p>`;
-    const said = [item.reason, ...item.reason.more ?? []].map(s => saidHtml(s, v.lang)).join('');
+    const said = [item.reason, ...item.reason.more ?? []].map(s => archiveSaidHtml(s, v.lang)).join('');
     const tiles = archiveRouteTilesHtml(item, v);
+    const own = archiveSignRowShown(item, { signable: !v.failed && !!v.signable?.has(item.key), up: v.up, device: !!v.device });
     return (v.up ? stateHtml(v) : '')
-        + section('now', t.hNow, `<p class="archives-now">${esc(archiveRouteText(item))}</p>`
-            + (line ? `<p class="archives-note">${esc(line)}</p>` : '')
-            + (refused ? `<p class="archives-p">${esc(refused)}</p>` : ''))
-        + (why || said ? section('why', t.hWhy, why + said) : '')
-        + (tiles ? section('route', t.hRoute, (v.up ? '' : `<p class="archives-note">${esc(t.downDetail)}</p>`) + tiles) : writeNoteHtml(item.key, archiveChosen(item), v) + howHtml(item));
+        + archiveSectionHtml('now', t.hNow, `<p class="archives-now">${esc(archiveRouteText(item))}</p>`
+            + (line ? `<p class="archives-note">${esc(line)}</p>` : '') + signNoteHtml(item, v)
+            + (refused || lapsed ? `<p class="archives-p">${esc(refused || lapsed)}</p>` : ''))
+        // The archive changed its terms: the new words by themselves, beside those of the day of the signature.
+        + (item.lapsed ? archiveSectionHtml('why', t.hWhy, why) + (said ? archiveSectionHtml('new', t.lapsedNew, said) : '') + atSignHtml(item.lapsed, item, v)
+            : why || said ? archiveSectionHtml('why', t.hWhy, why + said) : '')
+        + (tiles ? archiveSectionHtml('route', t.hRoute, (v.up ? '' : `<p class="archives-note">${esc(t.downDetail)}</p>`) + tiles) : writeNoteHtml(item.key, archiveChosen(item), v) + howHtml(item))
+        + (own ? `<button type="button" class="link-button archives-own-risk" id="archives-own-risk">${esc(t.ownRisk)}</button>` : '');
 }
 
 /** The window's header: the list's title and its line, or the way back, the archive's name and its websites. */

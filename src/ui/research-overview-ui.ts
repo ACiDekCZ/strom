@@ -3549,7 +3549,7 @@ export const researchOverviewMethods = uiModule({
         const w = s.waitingView.detail ? s.waiting.find(x => x.id === s.waitingView.detail) : undefined;
         if (!w?.retry) return 0;
         const now = waitingRetryReason(w, getCurrentLanguage()) ? 1 : 0;
-        return now + ((!w.retry.can && w.retry.why !== 'archive-refused') || this.waitingRetryOffered(s, w, mode) ? 1 : 0);
+        return now + (waitingRetryLimitText(w.retry, getCurrentLanguage()) !== null || this.waitingRetryOffered(s, w, mode) ? 1 : 0);
     },
 
     /**

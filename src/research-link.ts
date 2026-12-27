@@ -1107,6 +1107,9 @@ export interface ResearchLinkParams {
     partner?: string;
     /** An archive by its host name (`archive`: the research's question about downloading from it). */
     host?: string;
+    /** `archive`: the question of a signature asked by the app (`signReq` its id from the bridge), always both. */
+    archiveDo?: 'sign';
+    signReq?: string;
     /** An experiment (`experiment`): its name and whether to switch it on or off for the tree. */
     experiment?: ResearchExperiment;
     experimentDo?: ResearchExperimentDo;
@@ -1472,7 +1475,11 @@ export function researchSchemeUrl(action: ResearchLinkAction, p: ResearchLinkPar
         }
         case 'archive': {
             const host = researchArchiveHost(p.host);
-            return host ? `${base}&host=${host}` : null;
+            if (!host) return null;
+            if (p.archiveDo === undefined && p.signReq === undefined) return `${base}&host=${host}`;
+            // spec 206: the question of a signature made just now (`POST archives/sign`): both or none, no free text.
+            return p.archiveDo === 'sign' && typeof p.signReq === 'string' && /^[A-Za-z0-9-]{8,40}$/.test(p.signReq)
+                ? `${base}&host=${host}&do=sign&req=${p.signReq}` : null;
         }
         case 'experiment': {
             // Fixed values only: the research asks before spending its agent's time.
@@ -1685,7 +1692,7 @@ const LINK_QUERY_PARAMS: Partial<Record<ResearchLinkAction, Readonly<Record<stri
     chat: { research: 'research', person: 'person' },
     direction: { id: 'research', do: 'directionDo' },
     finish: { run: 'run', session: 'session' },
-    archive: { host: 'host' },
+    archive: { host: 'host', do: 'archiveDo', req: 'signReq' },
     experiment: { name: 'experiment', do: 'experimentDo' },
     history: { place: 'place', do: 'historyDo' },
     house: { house: 'house', do: 'houseDo', with: 'houseWith', town: 'houseTown' },
