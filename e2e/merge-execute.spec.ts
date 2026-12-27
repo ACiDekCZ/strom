@@ -1,5 +1,5 @@
 import { test, expect, Page, Locator } from '@playwright/test';
-import { openApp, createFirstPerson, cardAction, focusViaSearch, runStructure, mergeCompare, mergePair, mergeRow, mergePickTarget, mergeSetMode, mergeSetScope, mergeToStep4, mergeJoinPending, mergePickValue, mergeWrite, mergeCurrentStep, expectMergeCount, mergeDecButton, mergeOpenList } from './helpers.js';
+import { openApp, createFirstPerson, cardAction, focusViaSearch, runStructure, mergeCompare, mergePair, mergeRow, mergePickTarget, mergeSetMode, mergeSetScope, mergeToStep4, mergeJoinPending, mergeOpenRules, mergePickValue, mergeWrite, mergeCurrentStep, expectMergeCount, mergeDecButton, mergeOpenList } from './helpers.js';
 
 /**
  * The tree merge driven end to end through the real UI: tree manager row menu
@@ -294,7 +294,6 @@ test('tree merge conflicts: the value chosen in step 4 wins for a person field a
     const death = wizard.locator('.merge-s4-row[data-person="t_petr"][data-field="deathPlace"]');
     await expect(death.locator('.merge-s4-res-v')).toContainText('Brno');
     // The wedding date: a conflict of the couple, decided on its own.
-    await wizard.locator('#merge-s4-tab-rels').click();
     const wedding = wizard.locator('.merge-s4-rel[data-rel-kind="marriage"]');
     await expect(wedding).toHaveCount(1);
     await wedding.locator('.sel-opt[data-choice="import"]').click();
@@ -334,6 +333,7 @@ test('tree merge conflicts carry no emoji: what speaks against the pair and the 
     await mergeJoinPending(wizard);
     await mergeSetScope(page, 'c');
     await mergeToStep4(wizard);
+    await mergeOpenRules(wizard);
     await wizard.locator('#merge-s4-tab-persons').click();
     const rowOf = wizard.locator('.merge-s4-row[data-field="deathPlace"]');
     await expect(rowOf.locator('.merge-s4-v[data-pick="import"]')).toHaveText('Brno, Morava');

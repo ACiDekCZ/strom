@@ -871,11 +871,19 @@ export async function mergeToStep4(wizard: Locator): Promise<void> {
     await expect(current).toHaveAttribute('data-step', '4');
 }
 
+/** Step 4: the rules by kind of detail and by person opened (they wait behind one link, spec 204 §7). */
+export async function mergeOpenRules(wizard: Locator): Promise<void> {
+    const more = wizard.locator('.merge-s4-rulesmore');
+    if (await more.getAttribute('aria-expanded') !== 'true') await more.click();
+    await expect(more).toHaveAttribute('aria-expanded', 'true');
+}
+
 /**
- * Step 4 (Who is right), By person: one detail of one person (the tree's
+ * Step 4 (What applies), By person: one detail of one person (the tree's
  * id) taken from the import or kept from the tree by a click on its value.
  */
 export async function mergePickValue(wizard: Locator, person: string, field: string, pick: 'mine' | 'import'): Promise<void> {
+    await mergeOpenRules(wizard);
     const tab = wizard.locator('#merge-s4-tab-persons');
     if (await tab.getAttribute('aria-selected') !== 'true') await tab.click();
     const value = wizard.locator(`.merge-s4-row[data-person="${person}"][data-field="${field}"] .merge-s4-v[data-pick="${pick}"]`);

@@ -1,10 +1,12 @@
 /**
- * Step 4 – Who is right (spec 134 §7, frames 7a–7e). The rule for the whole
- * merge as five tiles (each with its count and an example on one person),
- * the details a bulk rule never overwrites, the rules by kind of detail, by
- * person (with where each result comes from; a value chosen by a click) and
- * the conflicts of relations, each decided on its own. Scopes a) and b) only
- * show the conflicts of relations, or say why the step is skipped (7e).
+ * Step 4 – What applies (spec 134 §7, spec 204 §7). The conflicts of
+ * relations as questions with the names of both trees, several of one kind
+ * answered at once with exceptions; then one sentence on the other details
+ * (which tree applies, an example) and the details a bulk rule never
+ * overwrites. The rules themselves wait behind one link: for the whole merge
+ * as five tiles, by kind of detail and by person (with where each result
+ * comes from; a value chosen by a click). Scopes a) and b) have no rules:
+ * the questions and the sentence, or why there is nothing to decide (7e).
  * The rules and choices live in WizardChoices (rules, relations); the plan
  * (plan-rules.ts) works out what they do.
  */
@@ -20,6 +22,7 @@ import {
     type FieldDifference, type Protection, type RelChoice, type RelConflict, type RuleExample,
 } from '../plan-rules.js';
 import { step4Need } from '../wizard-steps.js';
+import { sourceBy, sourceName } from '../wizard-text.js';
 import type { PartnershipStatus, Person, PersonId } from '../../types.js';
 import { shownName } from '../../person-name.js';
 import { formatFlexDate, yearOf } from '../../dates.js';
@@ -38,7 +41,7 @@ const RULES: readonly RuleChoice[] = ['mine', 'import', 'both', 'precise', 'each
 /** How many persons "By person" draws before "Show n more". */
 const PAGE = 40;
 
-type Tab = 'kinds' | 'persons' | 'rels';
+type Tab = 'kinds' | 'persons';
 
 interface View {
     tab: Tab;
@@ -46,16 +49,26 @@ interface View {
     query: string;
     shown: number;
     diffsOpen: boolean;
+    /** The rules by kind of detail and by person are open. */
+    rulesOpen: boolean;
+    /** The kinds of questions whose every row is shown (the rest shows the first and the exceptions). */
+    relOpen: Set<string>;
+    relQuery: string;
 }
 
 /** The view of one comparison (the plan is built anew at every change). */
 const views = new WeakMap<MergeState, View>();
-let view: View | null = null;
 
-function viewOf(state: MergeState): View {
-    let v = views.get(state);
-    if (!v) { v = { tab: 'kinds', exceptions: false, query: '', shown: PAGE, diffsOpen: false }; views.set(state, v); }
-    view = v;
+function viewOf(ctx: StepContext): View {
+    let v = views.get(ctx.state);
+    if (!v) {
+        // Rules set before (a merge left open, a saved rule) are seen at once.
+        const rules = rulesOf(ctx);
+        const plain = rules.all === (ctx.choices.scope === 's' ? 'precise' : 'mine')
+            && ![rules.kind, rules.person, rules.value].some(x => x && Object.keys(x).length);
+        v = { tab: 'kinds', exceptions: false, query: '', shown: PAGE, diffsOpen: false, rulesOpen: !plain, relOpen: new Set(), relQuery: '' };
+        views.set(ctx.state, v);
+    }
     return v;
 }
 
@@ -164,7 +177,7 @@ export function renderStep4(host: HTMLElement, ctx: StepContext): void {
         host.innerHTML = '';
         return;
     }
-    const v = viewOf(ctx.state);
+    const v = viewOf(ctx);
     const focusKey = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-fk]')?.dataset.fk;
     const scroll = host.querySelector<HTMLElement>('.merge-s4-panel')?.scrollTop ?? 0;
     const need = step4Need(plan);
@@ -173,10 +186,9 @@ export function renderStep4(host: HTMLElement, ctx: StepContext): void {
     // Unknown parents replaced by real ones ask nothing, but opened from the summary they can be kept.
     if (need === 'skip' && !rels.length) html = skippedHtml(ctx, v);
     else if (need !== 'full') {
-        const W = strings.mergeWizard;
-        const n = mergeDifferences(ctx.state, ctx.choices.scope).length;
-        html = `<div class="merge-s4 is-rels-only"><p class="merge-s4-note">${escapeHtml(W.step4Skipped(scopeLabel(plan), n))} ${escapeHtml(W.relOnly)}</p>`
-            + `${relationsHtml(ctx, rels)}${joinedSameHtml(ctx)}</div>`;
+        const diffs = mergeDifferences(ctx.state, ctx.choices.scope).filter(d => d.field !== 'marriage');
+        html = `<div class="merge-s4 is-rels-only">${relationsHtml(ctx, v, rels)}${joinedSameHtml(ctx)}`
+            + `${diffs.length ? `<div class="merge-s4-default"><p class="merge-s4-line">${escapeHtml(defaultLine(ctx, diffs, { all: 'mine' }))}</p></div>` : ''}</div>`;
     } else html = fullHtml(ctx, v, rels);
     host.innerHTML = html;
     wire(host, ctx, v);
@@ -230,20 +242,30 @@ function fullHtml(ctx: StepContext, v: View, rels: Array<{ c: RelConflict; choic
     const tab = (t: Tab, label: string, n?: number): string =>
         `<button type="button" class="merge-tab sel-tab" role="tab" data-sel-dir="down" data-tab="${t}" id="merge-s4-tab-${t}" aria-controls="merge-s4-${t}" aria-selected="${v.tab === t}" tabindex="${v.tab === t ? 0 : -1}" data-fk="tab-${t}">`
         + `<span class="merge-tab-label">${escapeHtml(label)}</span>${n !== undefined ? ` <span class="cnt">${n.toLocaleString()}</span>` : ''}</button>`;
-    let panel: string;
-    if (v.tab === 'kinds') panel = kindsHtml(counts.byKind, rules);
-    else if (v.tab === 'persons') panel = personsHtml(ctx, v, diffs, persons, rules);
-    else panel = relationsHtml(ctx, rels) + joinedSameHtml(ctx);
-    return `<div class="merge-s4">`
-        + `<div class="merge-s4-head"><span class="merge-s4-h" id="merge-s4-all-l">${escapeHtml(W.ruleAll)}</span><span class="merge-s4-order">${escapeHtml(W.ruleOrder)}</span></div>`
-        + `<div class="merge-s4-tiles" role="radiogroup" aria-labelledby="merge-s4-all-l">${RULES.map(tile).join('')}</div>`
+    const panel = v.tab === 'kinds' ? kindsHtml(counts.byKind, rules) : personsHtml(ctx, v, diffs, persons, rules);
+    const rulesHtml = v.rulesOpen
+        ? `<div class="merge-s4-rules" id="merge-s4-rules">`
+            + `<div class="merge-s4-head"><span class="merge-s4-h" id="merge-s4-all-l">${escapeHtml(W.ruleAll)}</span><span class="merge-s4-order">${escapeHtml(W.ruleOrder)}</span></div>`
+            + `<div class="merge-s4-tiles" role="radiogroup" aria-labelledby="merge-s4-all-l">${RULES.map(tile).join('')}</div>`
+            + `<div class="merge-s4-bar"><div class="merge-s4-tabs" role="tablist">${tab('kinds', W.byKind)}${tab('persons', W.byPerson, persons.length)}</div>`
+            + `<input type="search" class="merge-s4-search" placeholder="${escapeHtml(W.s4Search)}" aria-label="${escapeHtml(W.s4Search)}" value="${escapeHtml(v.query)}" data-fk="search"></div>`
+            + `<div class="merge-s4-panel" role="tabpanel" id="merge-s4-${v.tab}" aria-labelledby="merge-s4-tab-${v.tab}">${panel}</div></div>` : '';
+    return `<div class="merge-s4">${relationsHtml(ctx, v, rels)}${joinedSameHtml(ctx)}`
+        + `<div class="merge-s4-default"><p class="merge-s4-line">${escapeHtml(defaultLine(ctx, diffs, rules))}</p>`
         + prot
         // A reply to a share (spec 179 §5): what its default does, and that a detail the tree has a reason for waits here.
         + (ctx.choices.scope === 's' ? `<p class="merge-s4-note" id="merge-s4-share-note">${escapeHtml(W.shareRuleNote)}</p>` : '')
-        + `<div class="merge-s4-bar"><div class="merge-s4-tabs" role="tablist">${tab('kinds', W.byKind)}${tab('persons', W.byPerson, persons.length)}${tab('rels', W.relConf, relationRows(rels).length)}</div>`
-        + `<input type="search" class="merge-s4-search" placeholder="${escapeHtml(W.s4Search)}" aria-label="${escapeHtml(W.s4Search)}" value="${escapeHtml(v.query)}" data-fk="search"></div>`
-        + `<div class="merge-s4-panel" role="tabpanel" id="merge-s4-${v.tab}" aria-labelledby="merge-s4-tab-${v.tab}">${panel}</div>`
-        + `</div>`;
+        + `<button type="button" class="link-button merge-s4-rulesmore" aria-expanded="${v.rulesOpen}"${v.rulesOpen ? ' aria-controls="merge-s4-rules"' : ''} data-fk="rulesmore">${escapeHtml(W.rulesMore)}</button></div>`
+        + `${rulesHtml}</div>`;
+}
+
+/** What happens with the details that differ, in one sentence with an example (nothing differing: that). */
+function defaultLine(ctx: StepContext, diffs: readonly FieldDifference[], rules: PlanRules): string {
+    const W = strings.mergeWizard;
+    if (!diffs.length) return W.s4NoDiffs;
+    const ex = exampleText(ctx.state, ruleCounts(ctx.state, rules, ctx.choices.scope).tiles[rules.all].example);
+    if (rules.all === 'mine') return W.ruleDefaultLine(ctx.choices.targetName, ex);
+    return W.ruleOtherLine(ruleName(rules.all), ex);
 }
 
 type PersonRow = { person: PersonId; source: PersonId; diffs: FieldDifference[] };
@@ -369,53 +391,122 @@ function relSide(ctx: StepContext, c: RelConflict, side: 'mine' | 'theirs'): str
     const names = side === 'mine'
         ? c.mine.map(id => withYears(state.existingData.persons[id], false))
         : c.theirs.map((id, i) => withYears(state.incomingData.persons[id], c.theirsAt[i] === null));
-    return names.join(c.kind === 'partner' ? ', ' : ' + ') || '—';
+    return W.relJoin(names) || '—';
 }
 
-/** How many children's names a row of one couple's children shows before "+n" (K10.8). */
+/** How many children's names a question about one couple's children says before "+n" (K10.8). */
 const ROW_NAMES = 3;
+/** So many questions of one kind are all shown; of more, the first and the exceptions. */
+const REL_SHOWN = 3;
+/** So many shown questions of one kind get a search. */
+const REL_SEARCH = 10;
+
+type RelItem = { c: RelConflict; choice: RelChoice };
+/** What a question asks: who the parents are (other or third ones alike), unknown parents, the partner, the marriage, a loop. */
+type RelAsk = 'parents' | 'unknown' | 'partner' | 'marriage' | 'loop';
+
+function askOf(c: RelConflict): RelAsk {
+    return c.kind === 'third-parent' ? 'parents' : c.kind === 'unknown-parents' ? 'unknown' : c.kind;
+}
+
+/** The one choice of a row (the children of one couple), null when they differ. */
+function rowChoice(row: readonly RelItem[]): RelChoice | null {
+    return row.every(r => r.choice === row[0].choice) ? row[0].choice : null;
+}
+
+/** What most of the rows chose, the tree's own by a tie: what "The same for all" shows; the others are exceptions. */
+function commonChoice(rows: readonly RelItem[][]): RelChoice {
+    const n = { mine: 0, import: 0, both: 0 };
+    for (const r of rows) { const c = rowChoice(r); if (c) n[c]++; }
+    return n.import > n.mine && n.import >= n.both ? 'import' : n.both > n.mine ? 'both' : 'mine';
+}
+
+function relNames(state: MergeState, c: RelConflict): string {
+    const tree = (id: PersonId): string => nameOf(state.existingData.persons[id]);
+    return c.kind === 'loop' ? `${tree(c.mine[0])} ↔ ${tree(c.person)}` : tree(c.person);
+}
+
+/** The question of a row: "Who are the parents of …?". */
+function relQuestion(ask: RelAsk, names: string, n: number): string {
+    const W = strings.mergeWizard;
+    return ask === 'partner' ? W.relQPartner(names) : ask === 'marriage' ? W.relQMarriage(names) : ask === 'loop' ? names : W.relQParents(names, n);
+}
+
+function keepUnknown(c: RelConflict): string {
+    return strings.mergeWizard.relKeepUnknown(c.mine.length === (c.fill?.fills.length ?? 0));
+}
 
 /**
- * 7d: the conflicts of relations, each with Keep mine · From the import ·
- * Both; a loop only Keep mine. The children of one couple whose parents
- * conflict the same way share one row with their count, decided once
- * (K10.8). A third parent or a second partner new to the tree, with one
- * person of the tree on the other side, also offers Same person: the two
- * are joined as a decision of step 2 (K10.7).
+ * One question (§7): the choices in full words, each with its tree. The
+ * children of one couple whose parents conflict the same way share it,
+ * decided once (K10.8). A third parent or a second partner new to the tree,
+ * with one person of the tree on the other side, also offers Same person:
+ * the two are joined as a decision of step 2 (K10.7). A loop asks nothing.
  */
-function relationsHtml(ctx: StepContext, rels: Array<{ c: RelConflict; choice: RelChoice }>): string {
+function relRowHtml(ctx: StepContext, row: readonly RelItem[], common: RelChoice | null): string {
     const W = strings.mergeWizard;
     const { state } = ctx;
+    const { c } = row[0];
+    const ask = askOf(c);
+    const all = row.map(r => relNames(state, r.c));
+    const names = all.length > ROW_NAMES ? `${all.slice(0, ROW_NAMES).join(', ')} +${all.length - ROW_NAMES}` : all.join(', ');
+    const question = relQuestion(ask, names, all.length);
+    const fk = escapeHtml(c.key);
+    const head = `<h4 class="merge-s4-q"${all.length > ROW_NAMES ? ` title="${escapeHtml(all.join(', '))}"` : ''}>${escapeHtml(question)}</h4>`;
+    const open = `<div class="merge-s4-rel" data-rel-kind="${c.kind}" data-key="${fk}"${row.length > 1 ? ` data-count="${row.length}"` : ''}>${head}`;
+    if (ask === 'loop') {
+        return `${open}<p class="merge-s4-note">${escapeHtml(relSide(ctx, c, 'mine'))}. <span class="merge-s4-loop">${escapeHtml(W.loopNever)}</span></p></div>`;
+    }
+    const choice = rowChoice(row);
+    const target = W.colTree(ctx.choices.targetName);
+    const text: Record<RelChoice, string> = {
+        mine: ask === 'unknown' ? keepUnknown(c) : W.relOption(relSide(ctx, c, 'mine'), target),
+        import: W.relOption(relSide(ctx, c, 'theirs'), sourceName(ctx.choices.source)),
+        both: W.relBoth(ask === 'partner'),
+    };
     const ends = ctx.plan ? endsOfPlan(ctx.plan, state) : null;
-    const q = (view?.query ?? '').trim().toLocaleLowerCase();
-    const names = (c: RelConflict): string => c.kind === 'loop'
-        ? `${nameOf(state.existingData.persons[c.mine[0]])} ↔ ${nameOf(state.existingData.persons[c.person])}`
-        : nameOf(state.existingData.persons[c.person]);
-    const rows = relationRows(rels);
-    const shown = q ? rows.filter(r => r.some(x => names(x.c).toLocaleLowerCase().includes(q))) : rows;
-    const label: Record<RelChoice, string> = { mine: W.keepMine, import: W.fromImport, both: W.both };
-    const html = shown.map(row => {
-        const { c } = row[0];
-        const keys = row.map(r => r.c.key);
-        const choice = row.every(r => r.choice === row[0].choice) ? row[0].choice : null;
-        const all = row.map(r => names(r.c));
-        const title = all.length > ROW_NAMES ? `${all.slice(0, ROW_NAMES).join(', ')} +${all.length - ROW_NAMES}` : all.join(', ');
-        const tag = row.length > 1 ? `${W.relKinds[c.kind]} · ${W.relChildren(row.length)}` : W.relKinds[c.kind];
-        const same = ends ? samePersonOf(state, c, ends) : null;
-        const fk = escapeHtml(c.key);
-        const optionLabel = (o: RelChoice): string => c.kind === 'unknown-parents' && o === 'mine' ? W.relKeepUnknown(c.mine.length === (c.fill?.fills.length ?? 0)) : label[o];
-        const seg = c.options.map(o => `<button type="button" class="sel-opt" data-sel-form="seg" role="radio" aria-checked="${choice === o}" data-rel="${escapeHtml(keys.join(' '))}" data-choice="${o}" data-fk="rel-${fk}-${o}">${escapeHtml(optionLabel(o))}</button>`).join('')
-            + (same ? `<button type="button" class="sel-opt merge-s4-same" data-sel-form="seg" role="radio" aria-checked="false" data-same="${escapeHtml(same.source)}" data-same-to="${escapeHtml(same.tree)}"`
-                + ` title="${escapeHtml(W.samePersonTitle(nameOf(state.incomingData.persons[same.source]), nameOf(state.existingData.persons[same.tree])))}" data-fk="same-${escapeHtml(same.source)}">${escapeHtml(W.samePerson)}</button>` : '');
-        return `<div class="merge-s4-rel" data-rel-kind="${c.kind}" data-key="${fk}"${row.length > 1 ? ` data-count="${row.length}"` : ''}>`
-            + `<div class="merge-s4-rel-h"><span class="merge-s4-pname"${all.length > ROW_NAMES ? ` title="${escapeHtml(all.join(', '))}"` : ''}>${escapeHtml(title)}</span><span class="merge-s4-tag">${escapeHtml(tag)}</span>`
-            + (c.kind === 'loop' ? `<span class="merge-s4-loop">${escapeHtml(W.loopNever)}</span>` : '') + '</div>'
-            + `<div class="merge-s4-rel-sides"><span><span class="merge-s4-side">${escapeHtml(ctx.choices.targetName)}:</span> ${escapeHtml(relSide(ctx, c, 'mine'))}</span>`
-            + `<span><span class="merge-s4-side">${escapeHtml(W.colImport)}:</span> ${escapeHtml(relSide(ctx, c, 'theirs'))}</span></div>`
-            + `<div class="sel-seg" role="radiogroup" aria-label="${escapeHtml(`${title} · ${tag}`)}">${seg}</div></div>`;
+    const same = ends ? samePersonOf(state, c, ends) : null;
+    const opt = (checked: boolean, attrs: string, label: string): string =>
+        `<button type="button" class="sel-opt merge-s4-opt" data-sel-form="tile" role="radio" aria-checked="${checked}" ${attrs}><span class="merge-s4-dot" aria-hidden="true"></span><span>${escapeHtml(label)}</span></button>`;
+    const keys = escapeHtml(row.map(r => r.c.key).join(' '));
+    const options = c.options.map(o => opt(choice === o, `data-rel="${keys}" data-choice="${o}" data-fk="rel-${fk}-${o}"`, text[o])).join('')
+        + (same ? opt(false, `data-same="${escapeHtml(same.source)}" data-same-to="${escapeHtml(same.tree)}" data-fk="same-${escapeHtml(same.source)}"`,
+            W.relSame(nameOf(state.incomingData.persons[same.source]), nameOf(state.existingData.persons[same.tree]))) : '');
+    const exception = common && choice && choice !== common
+        ? `<p class="merge-s4-exc">${escapeHtml(W.relException(choice === 'both' ? W.both : ask === 'unknown' && choice === 'mine' ? keepUnknown(c) : choice === 'mine' ? W.relByTree(ctx.choices.targetName) : sourceBy(ctx.choices.source)))}</p>` : '';
+    return `${open}<div class="merge-s4-opts" role="radiogroup" aria-label="${escapeHtml(question)}">${options}</div>${exception}</div>`;
+}
+
+/** The questions about relations, by what they ask; two and more of one kind get one answer for all, the rows below are its exceptions. */
+function relationsHtml(ctx: StepContext, v: View, rels: readonly RelItem[]): string {
+    const W = strings.mergeWizard;
+    const groups = new Map<RelAsk, RelItem[][]>();
+    for (const row of relationRows(rels)) {
+        const ask = askOf(row[0].c);
+        groups.set(ask, [...(groups.get(ask) ?? []), [...row]]);
+    }
+    if (!groups.size) return '';
+    const html = [...groups].map(([ask, rows]) => {
+        if (ask === 'loop' || rows.length < 2) return rows.map(r => relRowHtml(ctx, r, null)).join('');
+        const common = commonChoice(rows);
+        const label = `${W.relAsk[ask]} ${W.relAllSame(rows.length)}`;
+        const bulk = (['import', 'mine'] as const).map(o => `<button type="button" class="sel-opt" data-sel-form="seg" role="radio" aria-checked="${common === o}" data-rel-all="${ask}" data-choice="${o}" data-fk="all-${ask}-${o}">`
+            + `${escapeHtml(o === 'import' ? sourceBy(ctx.choices.source) : ask === 'unknown' ? keepUnknown(rows[0][0].c) : W.relByTree(ctx.choices.targetName))}</button>`).join('');
+        const open = rows.length <= REL_SHOWN || v.relOpen.has(ask);
+        const q = v.relQuery.trim().toLocaleLowerCase();
+        const search = open && rows.length > REL_SEARCH;
+        const exceptions = rows.filter(r => rowChoice(r) !== common);
+        const shown = !open ? (exceptions.length ? exceptions : rows.slice(0, 1))
+            : search && q ? rows.filter(r => r.some(x => relNames(ctx.state, x.c).toLocaleLowerCase().includes(q))) : rows;
+        const rest = open ? 0 : rows.length - shown.length;
+        return `<div class="merge-s4-relgroup" data-ask="${ask}"><div class="merge-s4-all"><span class="merge-s4-q">${escapeHtml(label)}</span>`
+            + `<div class="sel-seg" role="radiogroup" aria-label="${escapeHtml(label)}">${bulk}</div></div>`
+            + `<p class="merge-s4-note">${escapeHtml(W.relExceptions)}</p>`
+            + (search ? `<input type="search" class="merge-s4-search merge-s4-relsearch" placeholder="${escapeHtml(W.s4Search)}" aria-label="${escapeHtml(W.s4Search)}" value="${escapeHtml(v.relQuery)}" data-fk="relsearch">` : '')
+            + (shown.length ? shown.map(r => relRowHtml(ctx, r, common)).join('') : `<p class="merge-s4-note">${escapeHtml(W.s4NoHit)}</p>`)
+            + (rest ? `<button type="button" class="link-button merge-s4-relmore" data-relmore="${ask}" data-fk="relmore-${ask}">${escapeHtml(W.relMoreSame(rest))}</button>` : '') + '</div>';
     }).join('');
-    return `<div class="merge-s4-rels"><p class="merge-s4-rels-h"><span class="merge-s4-h">${escapeHtml(W.relConf)}</span> <span class="merge-s4-note">${escapeHtml(W.relAlways)}</span></p>`
-        + (rows.length ? (shown.length ? html : `<p class="merge-s4-note">${escapeHtml(W.s4NoHit)}</p>`) : `<p class="merge-s4-note">${escapeHtml(W.relNone)}</p>`) + '</div>';
+    return `<div class="merge-s4-rels">${html}</div>`;
 }
 
 /** The import's persons joined by Same person in this step (K10.7), each with Undo. */
@@ -470,7 +561,7 @@ function wire(host: HTMLElement, ctx: StepContext, v: View): void {
         if (b.classList.contains('merge-s4-showdiffs')) { v.diffsOpen = true; renderStep4(host, ctx); return; }
         if (b.dataset.rule) { const c = b.dataset.rule as RuleChoice; setRules(ctx, r => { r.all = c; }); return; }
         if (b.dataset.tab) { v.tab = b.dataset.tab as Tab; renderStep4(host, ctx); return; }
-        if (b.classList.contains('merge-s4-protshow')) { v.tab = 'persons'; v.exceptions = true; v.shown = PAGE; renderStep4(host, ctx); return; }
+        if (b.classList.contains('merge-s4-protshow')) { v.rulesOpen = true; v.tab = 'persons'; v.exceptions = true; v.shown = PAGE; renderStep4(host, ctx); return; }
         if (b.dataset.filter) { v.exceptions = b.dataset.filter === 'exceptions'; v.shown = PAGE; renderStep4(host, ctx); return; }
         if (b.classList.contains('merge-s4-more')) { v.shown += PAGE; renderStep4(host, ctx); return; }
         if (b.dataset.prule !== undefined) {
@@ -484,6 +575,20 @@ function wire(host: HTMLElement, ctx: StepContext, v: View): void {
             return;
         }
         if (b.dataset.pick) { pickValue(ctx, b); return; }
+        if (b.classList.contains('merge-s4-rulesmore')) { v.rulesOpen = !v.rulesOpen; renderStep4(host, ctx); return; }
+        if (b.dataset.relmore) {
+            v.relOpen.add(b.dataset.relmore);
+            renderStep4(host, ctx);
+            host.querySelector<HTMLElement>(`[data-ask="${b.dataset.relmore}"] .merge-s4-opt`)?.focus({ preventScroll: true });
+            return;
+        }
+        if (b.dataset.relAll) {
+            // Every question of the kind the same way; a single one changed later is an exception.
+            const next = { ...ctx.choices.relations };
+            for (const { c } of planRelations(ctx.plan!, ctx.state)) if (askOf(c) === b.dataset.relAll) next[c.key] = b.dataset.choice as RelChoice;
+            ctx.update({ relations: next });
+            return;
+        }
         if (b.dataset.same && b.dataset.sameTo) { joinSame(ctx, b.dataset.same as PersonId, b.dataset.sameTo as PersonId); return; }
         if (b.dataset.unsame) { undoSame(ctx, b.dataset.unsame as PersonId); return; }
         if (b.dataset.rel) {
@@ -506,19 +611,26 @@ function wire(host: HTMLElement, ctx: StepContext, v: View): void {
     root.querySelector<HTMLElement>('.merge-s4-tabs')?.addEventListener('keydown', e => {
         if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
         e.preventDefault();
-        const order: Tab[] = ['kinds', 'persons', 'rels'];
+        const order: Tab[] = ['kinds', 'persons'];
         const i = order.indexOf(v.tab);
         v.tab = order[(i + (e.key === 'ArrowRight' ? 1 : order.length - 1)) % order.length];
         renderStep4(host, ctx);
         host.querySelector<HTMLElement>(`#merge-s4-tab-${v.tab}`)?.focus();
     });
-    const search = root.querySelector<HTMLInputElement>('.merge-s4-search');
+    const relSearch = root.querySelector<HTMLInputElement>('.merge-s4-relsearch');
+    relSearch?.addEventListener('input', () => {
+        v.relQuery = relSearch.value;
+        renderStep4(host, ctx);
+        const again = host.querySelector<HTMLInputElement>('.merge-s4-relsearch');
+        if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); }
+    });
+    const search = root.querySelector<HTMLInputElement>('.merge-s4-bar .merge-s4-search');
     search?.addEventListener('input', () => {
         v.query = search.value;
         v.shown = PAGE;
         if (v.tab === 'kinds') v.tab = 'persons';
         renderStep4(host, ctx);
-        const again = host.querySelector<HTMLInputElement>('.merge-s4-search');
+        const again = host.querySelector<HTMLInputElement>('.merge-s4-bar .merge-s4-search');
         if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); }
     });
 }

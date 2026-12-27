@@ -1,9 +1,10 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { openApp, createFirstPerson, mergeCompare, mergeCurrentStep, mergeJoinPending, mergePickValue, mergeSetScope, mergeToStep4, mergeWriteAndSwitch, reloadApp, expectMergeCount, mergeToStep5 } from './helpers.js';
+import { openApp, createFirstPerson, mergeCompare, mergeCurrentStep, mergeJoinPending, mergeOpenRules, mergePickValue, mergeSetScope, mergeToStep4, mergeWriteAndSwitch, reloadApp, expectMergeCount, mergeToStep5 } from './helpers.js';
 import { unnamedControls } from './a11y.js';
 
 /**
- * Step 4 of the import guide, Who is right (spec 134 §7, 7a–7e): the rule
+ * Step 4 of the import guide, What applies (spec 134 §7, 7a–7e; spec 204 §7):
+ * the conflicts of relations as questions, the rules behind a link: the rule
  * for the whole merge as tiles with their counts, a rule by kind of detail,
  * By person with where each result comes from, a protected value changed
  * one by one through its dialog (7c), the conflicts of relations decided on
@@ -129,6 +130,11 @@ test('step 4: the rule tiles, a kind\'s rule, By person with where each result c
     await mergeSetScope(page, 'c');
     await mergeToStep4(wizard);
 
+    // The rules wait behind one link; one sentence says which tree applies.
+    await expect(wizard.locator('.merge-s4-tile')).toHaveCount(0);
+    await expect(wizard.locator('.merge-s4-line')).toHaveText(/^The tree .+ applies: differing details of joined people stay – e\.g\. .+\.$/);
+    await mergeOpenRules(wizard);
+
     // 7a: My tree wins by default; The import wins says what changes and that two protected details do not.
     await expect(tile(wizard, 'mine')).toHaveAttribute('aria-checked', 'true');
     await expect(tile(wizard, 'import').locator('.merge-s4-tile-n')).toHaveText(/^\d+ changes?, 2 protected not$/);
@@ -164,24 +170,19 @@ test('step 4: the rule tiles, a kind\'s rule, By person with where each result c
     await expect(row(wizard, 'vel', 'birthDate').locator('.merge-s4-res-from')).toHaveText('protected – proven');
 
     // 7d: Ctiboh's other parents from the import; the loop can only be kept.
-    await wizard.locator('#merge-s4-tab-rels').click();
     const parents = wizard.locator('.merge-s4-rel[data-rel-kind="parents"]').filter({ hasText: 'Ctiboh' });
     // Each side with the years, the import's persons new to the tree marked so (N1 of part B's check):
     // parents of the same names stay told apart.
-    await expect(parents).toContainText('Budivoj Modřín (* 1880) + Libuna Modřínová (* 1885)');
-    await expect(parents).toContainText('Radhost Jilm (* 1870, new) + Mstislava Jilmová (* 1872, new)');
-    // The choice keeps its own width (7d), not the row's (N2).
-    const widths = await parents.evaluate(el => ({
-        row: el.getBoundingClientRect().width,
-        seg: el.querySelector('.sel-seg')!.getBoundingClientRect().width,
-    }));
-    expect(widths.seg).toBeLessThan(widths.row * 0.75);
-    await parents.getByRole('radio', { name: 'From the import' }).click();
-    await expect(wizard.locator('.merge-s4-rel[data-rel-kind="parents"]').filter({ hasText: 'Ctiboh' }).getByRole('radio', { name: 'From the import' })).toHaveAttribute('aria-checked', 'true');
+    await expect(parents).toContainText('Budivoj Modřín (* 1880) and Libuna Modřínová (* 1885) (tree ');
+    await expect(parents).toContainText('Radhost Jilm (* 1870, new) and Mstislava Jilmová (* 1872, new) (file rodokmen-jilmovi.ged)');
+    await expect(parents.locator('.merge-s4-q')).toHaveText('Who are the parents of Ctiboh Modřín?');
+    // The tree's own are chosen until another answer.
+    await expect(parents.locator('[data-choice="mine"]')).toHaveAttribute('aria-checked', 'true');
+    await parents.getByRole('radio', { name: /^Radhost Jilm/ }).click();
+    await expect(wizard.locator('.merge-s4-rel[data-rel-kind="parents"]').filter({ hasText: 'Ctiboh' }).getByRole('radio', { name: /^Radhost Jilm/ })).toHaveAttribute('aria-checked', 'true');
     const loop = wizard.locator('.merge-s4-rel[data-rel-kind="loop"]');
     await expect(loop).toHaveCount(1);
-    await expect(loop.getByRole('radio')).toHaveCount(1);
-    await expect(loop.getByRole('radio')).toHaveText('Keep mine');
+    await expect(loop.getByRole('radio')).toHaveCount(0);
     await expect(loop.locator('.merge-s4-loop')).toHaveText('A loop is never written.');
 
     await mergeWriteAndSwitch(page, wizard);
@@ -195,6 +196,60 @@ test('step 4: the rule tiles, a kind\'s rule, By person with where each result c
     expect(ctiboh.parentIds.map(id => d.persons[id].firstName).sort()).toEqual(['Mstislava', 'Radhost']);
     // The loop is not written: Hostivít is not Velemír's parent (the "?" is the tree's own stand-in beside Bonifác).
     expect(byName(d, 'Velemír').parentIds.map(id => d.persons[id].firstName).sort()).toEqual(['?', 'Bonifác']);
+});
+
+/** The tree's three families with other parents in the file for the child of each. */
+function otherParents() {
+    const n = [['Kojata', 'Budivoj', 'Libuna'], ['Zbyhněv', 'Hostivít', 'Dobroslava'], ['Ctiboh', 'Velemír', 'Eulálie'], ['Bohdal', 'Bonifác', 'Květava']];
+    const persons: Record<string, unknown> = {}, partnerships: Record<string, unknown> = {};
+    const indis: Indi[] = [], fams: Fam[] = [];
+    n.forEach(([kid, dad, mum], i) => {
+        const base = { isPlaceholder: false, lastName: 'Modřín', birthPlace: 'Křemenná' };
+        persons[`k${i}`] = { ...base, id: `k${i}`, firstName: kid, gender: 'male', birthDate: `190${i}-05-0${i + 1}`, partnerships: [], parentIds: [`d${i}`, `m${i}`], childIds: [] };
+        persons[`d${i}`] = { ...base, id: `d${i}`, firstName: dad, gender: 'male', birthDate: `187${i}`, partnerships: [`u${i}`], parentIds: [], childIds: [`k${i}`] };
+        persons[`m${i}`] = { ...base, id: `m${i}`, firstName: mum, lastName: 'Modřínová', gender: 'female', birthDate: `188${i}`, partnerships: [`u${i}`], parentIds: [], childIds: [`k${i}`] };
+        partnerships[`u${i}`] = { id: `u${i}`, person1Id: `d${i}`, person2Id: `m${i}`, status: 'married', childIds: [`k${i}`] };
+        indis.push({ id: `K${i}`, name: `${kid} /Modřín/`, sex: 'M', born: `${i + 1} MAY 190${i}`, place: 'Křemenná' },
+            { id: `D${i}`, name: `Radhost${i} /Jilm/`, sex: 'M', born: `185${i}` }, { id: `M${i}`, name: `Mstislava${i} /Jilmová/`, sex: 'F', born: `186${i}` });
+        fams.push({ id: `F${i}`, husb: `D${i}`, wife: `M${i}`, kids: [`K${i}`] });
+    });
+    return { tree: { persons, partnerships }, file: ged(indis, fams) };
+}
+
+test('step 4 with four of the same question (spec 204 §7): one answer for all, one person as an exception, written so', async ({ page }) => {
+    const { tree, file } = otherParents();
+    const wizard = await compared(page, tree, file);
+    await mergeJoinPending(wizard);
+    await expectMergeCount(wizard, 'joined', 4);
+    await mergeToStep4(wizard);
+
+    const group = wizard.locator('.merge-s4-relgroup[data-ask="parents"]');
+    const rows = group.locator('.merge-s4-rel');
+    await expect(group.locator('.merge-s4-all')).toContainText('Who are the parents? The same for all 4:');
+    // One question stands for them, the others wait behind a link.
+    await expect(rows).toHaveCount(1);
+    await expect(group.locator('.merge-s4-relmore')).toHaveText('and 3 more with the same question');
+    const all = group.locator('.merge-s4-all');
+    await all.getByRole('radio', { name: 'as in the file rodokmen-jilmovi.ged' }).click();
+    await expect(all.getByRole('radio', { name: 'as in the file rodokmen-jilmovi.ged' })).toHaveAttribute('aria-checked', 'true');
+    await expect(group.locator('.merge-s4-exc')).toHaveCount(0);
+
+    await group.locator('.merge-s4-relmore').click();
+    await expect(rows).toHaveCount(4);
+    await expect(rows.locator('[data-choice="import"][aria-checked="true"]')).toHaveCount(4);
+    const zby = rows.filter({ hasText: 'Who are the parents of Zbyhněv' });
+    await zby.locator('[data-choice="mine"]').click();
+    await expect(zby.locator('.merge-s4-exc')).toHaveText(/^exception: as in the tree /);
+    await expect(group.locator('.merge-s4-exc')).toHaveCount(1);
+    await expect(all.getByRole('radio', { name: 'as in the file rodokmen-jilmovi.ged' })).toHaveAttribute('aria-checked', 'true');
+
+    await mergeWriteAndSwitch(page, wizard);
+    const d = await activeData(page);
+    const parents = (first: string) => byName(d, first).parentIds.map(id => d.persons[id].firstName).sort();
+    expect(parents('Zbyhněv')).toEqual(['Dobroslava', 'Hostivít']);
+    expect(parents('Kojata')).toEqual(['Mstislava0', 'Radhost0']);
+    expect(parents('Ctiboh')).toEqual(['Mstislava2', 'Radhost2']);
+    expect(parents('Bohdal')).toEqual(['Mstislava3', 'Radhost3']);
 });
 
 test('step 4 by a click on a value: the chosen value wins over the rule, a second click gives it back', async ({ page }) => {
@@ -243,6 +298,7 @@ test('step 4\'s choices survive a reload (13g) and Save for later (13j): the rul
     await mergeJoinPending(wizard);
     await mergeSetScope(page, 'c');
     await mergeToStep4(wizard);
+    await mergeOpenRules(wizard);
     await tile(wizard, 'import').click();
     await wizard.locator('.merge-s4-krow[data-kind="birth"] select').selectOption('precise');
     await mergePickValue(wizard, 'zby', 'birthPlace', 'mine');
@@ -321,15 +377,12 @@ test('step 4 on a phone: every control named for a page reader, the primary butt
     };
     await expect(next).toBeInViewport();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await unnamed('questions');
+    await mergeOpenRules(wizard);
     await unnamed('by kind');
     await wizard.locator('#merge-s4-tab-persons').click();
     await expect(next).toBeInViewport();
     await unnamed('by person');
-    await wizard.locator('#merge-s4-tab-rels').click();
-    await expect(next).toBeInViewport();
-    await unnamed('relations');
-
-    await wizard.locator('#merge-s4-tab-persons').click();
     await row(wizard, 'vel', 'birthPlace').locator('.merge-s4-v[data-pick="import"]').click();
     const dialog = page.locator('#merge-s4-prot');
     await expect(dialog).toBeVisible();

@@ -22568,7 +22568,7 @@
             .merge-s3-list > .merge-s3-row:hover, .merge-s3-pick-list > li:hover, .modal label.merge-s3-tile:hover, .merge-s3-gsingles > li:hover { background: var(--hover-bg); }
         }
         /* ==================== Step 4 – Who is right (§7, 7a–7e) ==================== */
-        .merge-s4 { display: flex; flex-direction: column; gap: 10px; }
+        .merge-s4 { display: flex; flex-direction: column; gap: 14px; }
         .merge-s4-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
         .merge-s4-h { font-size: 13px; font-weight: 600; }
         .merge-s4-order, .merge-s4-note { margin: 0; color: var(--text-light); font-size: 12.5px; }
@@ -22599,7 +22599,7 @@
         .merge-s4-krow { display: flex; align-items: center; gap: 10px; min-height: 30px; padding: 2px 12px; border-bottom: 1px solid var(--divider); font-size: 13px; }
         .merge-s4-krow:last-child { border-bottom: 0; }
         .merge-s4-kname { flex: 0 0 110px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .merge-s4-kcount, .merge-s4-tag {
+        .merge-s4-kcount {
             flex: none; padding: 0 6px; border: 1px solid var(--border); border-radius: var(--r-tag);
             color: var(--text-light); font-size: 11px; line-height: 1.5; font-variant-numeric: tabular-nums; white-space: nowrap;
         }
@@ -22635,20 +22635,29 @@
         .merge-s4-pwhole-l { color: var(--text-light); }
         .merge-s4 .conflict-photo { max-width: 48px; max-height: 48px; }
         .merge-s4 .conflict-photo.img-slot-pic { width: 48px; height: 48px; }
-        .merge-s4-rels { display: flex; flex-direction: column; gap: 0; }
-        .merge-s4-rels-h { margin: 0 0 4px; }
-        .merge-s4-rel { display: flex; flex-direction: column; gap: 4px; padding: 8px 0 10px; border-bottom: 1px solid var(--divider); }
-        .merge-s4-rel:last-child { border-bottom: 0; }
-        .merge-s4-rel-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
-        .merge-s4-loop { color: var(--error-text); font-size: 12px; }
-        .merge-s4-rel-h > .merge-s4-pname { min-width: 0; overflow-wrap: anywhere; }
-        /* "Same person" (K10.7): the joins made here, each with Undo. */
-        .merge-s4-joinedlist { margin: 8px 0 0; padding: 0; list-style: none; font-size: 12.5px; color: var(--text-light); }
+        .merge-s4-rels { display: flex; flex-direction: column; gap: 14px; max-width: 720px; }
+        .merge-s4-relgroup { display: flex; flex-direction: column; gap: 10px; }
+        .merge-s4-all { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+        .merge-s4-rel { display: flex; flex-direction: column; gap: 6px; }
+        .merge-s4-q { margin: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+        .merge-s4-opts { display: flex; flex-direction: column; gap: 6px; }
+        .modal .merge-s4 button.merge-s4-opt {
+            display: flex; align-items: flex-start; gap: 9px; width: 100%; min-height: 36px; padding: 8px 12px;
+            color: var(--text); font-size: 13.5px; font-weight: 400; line-height: 1.4; text-align: left; white-space: normal;
+        }
+        .merge-s4-opt > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+        .merge-s4-dot { flex: 0 0 auto; width: 14px; height: 14px; margin-top: 2px; border: 1px solid var(--text-faint); border-radius: 50%; }
+        .merge-s4-opt[aria-checked="true"] > .merge-s4-dot { border: 4px solid var(--text); }
+        .merge-s4-exc { margin: 0; color: var(--warning-text); font-size: 12.5px; overflow-wrap: anywhere; }
+        .merge-s4-relmore { align-self: flex-start; }
+        .merge-s4-loop { color: var(--error-text); }
+        .merge-s4-joinedlist { margin: 0; padding: 0; list-style: none; font-size: 12.5px; color: var(--text-light); }
         .merge-s4-joined { padding: 2px 0; overflow-wrap: anywhere; }
-        .merge-s4-rel-sides { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2px 14px; font-size: 13px; }
-        /* The choice keeps its own width (7d); a phone stretches it (below). */
-        .merge-s4-rel > .sel-seg { align-self: flex-start; max-width: 100%; }
-        .merge-s4-side { color: var(--text-light); }
+        /* The other details: one sentence, the rules behind a link. */
+        .merge-s4-default { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+        .merge-s4 > :not(:first-child).merge-s4-default { padding-top: 12px; border-top: 1px solid var(--divider); }
+        .merge-s4-line { margin: 0; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+        .merge-s4-rules { display: flex; flex-direction: column; gap: 10px; }
         .merge-s4-skip-t { margin: 0; font-size: 14px; font-weight: 600; }
         .merge-s4-diffs { margin: 0; padding-left: 18px; font-size: 12.5px; max-height: 50vh; overflow-y: auto; }
         .merge-s4-diffs .tnum { font-variant-numeric: tabular-nums; }
@@ -22685,7 +22694,6 @@
             .merge-s4-row > .merge-s4-k { grid-column: 1 / -1; padding: 0; font-size: 12px; }
             .merge-s4-row > .merge-s4-res { grid-column: 1 / -1; }
             .modal .merge-s4 button.merge-s4-v::before { content: attr(data-col); display: block; color: var(--text-faint); font-size: 11px; }
-            .merge-s4-rel-sides { grid-template-columns: minmax(0, 1fr); }
             .merge-s4 .sel-seg { width: 100%; }
             .merge-s4 .sel-seg > .sel-opt { flex: 1 1 auto; }
         }

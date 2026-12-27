@@ -33,23 +33,21 @@ test('Same person on a third parent joins the wife once for all six children', a
     await expectMergeCount(wizard, 'pending', 0);
 
     await mergeToStep4(wizard);
-    const relTab = wizard.locator('#merge-s4-tab-rels');
-    if (await relTab.isVisible()) await relTab.click();
     const third = wizard.locator('.merge-s4-rel[data-rel-kind="third-parent"]');
     const partner = wizard.locator('.merge-s4-rel[data-rel-kind="partner"]');
     // One row for the couple's six children (K10.8), decided once.
     await expect(third).toHaveCount(1);
     await expect(third).toHaveAttribute('data-count', '6');
-    await expect(third.locator('.merge-s4-tag')).toHaveText('third parent · 6 children');
+    await expect(third.locator('.merge-s4-q')).toHaveText(/^Who are the parents of .+ \+3\?$/);
     await expect(third).toContainText('Marie Šeříková');
     await expect(partner).toHaveCount(1);
-    await third.getByRole('radio', { name: 'From the import' }).click();
-    await expect(third.getByRole('radio', { name: 'From the import' })).toHaveAttribute('aria-checked', 'true');
-    await third.getByRole('radio', { name: 'Keep mine' }).click();
-    await expect(third.getByRole('radio', { name: 'Keep mine' })).toHaveAttribute('aria-checked', 'true');
+    await third.locator('[data-choice="import"]').click();
+    await expect(third.locator('[data-choice="import"]')).toHaveAttribute('aria-checked', 'true');
+    await third.locator('[data-choice="mine"]').click();
+    await expect(third.locator('[data-choice="mine"]')).toHaveAttribute('aria-checked', 'true');
 
     // Same person: the conflicts go, the wife is joined (K10.7).
-    await third.locator('.merge-s4-same').click();
+    await third.locator('[data-same]').click();
     await expect(third).toHaveCount(0);
     await expect(partner).toHaveCount(0);
     await expectMergeCount(wizard, 'joined', 8);
@@ -66,7 +64,7 @@ test('Same person on a third parent joins the wife once for all six children', a
     await expect(partner).toHaveCount(1);
     await expectMergeCount(wizard, 'joined', 7);
     await expectMergeCount(wizard, 'added', 4);
-    await partner.locator('.merge-s4-same').click();
+    await partner.locator('[data-same]').click();
     await expect(third).toHaveCount(0);
     await expectMergeCount(wizard, 'joined', 8);
 

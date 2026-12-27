@@ -32,6 +32,12 @@ export function sourceWhere(source: Named): string {
     return isTreeSource(source) ? W.whereTree(source.label) : W.whereFile(source.label);
 }
 
+/** "as in the tree Lhotečtí", "as in the file rod.ged": whose relations apply (spec 204 §7). */
+export function sourceBy(source: Named): string {
+    const W = strings.mergeWizard;
+    return isTreeSource(source) ? W.relByTree(source.label) : W.relByFile(source.label);
+}
+
 /** How many kinds of not taken over lines step 1 names in its line; the rest is behind "Show all". */
 export const NOT_TAKEN_SHOWN = 3;
 
