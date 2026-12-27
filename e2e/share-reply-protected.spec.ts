@@ -1,6 +1,6 @@
 import { test, expect, Page, Browser, TestInfo, Locator } from '@playwright/test';
 import { readFileSync } from 'fs';
-import { openApp, seedTree, waitForPersist, choosePrivacyIn, chooseSendBack, mergeCompare, mergeCount, mergeSetScope, mergeWrite, mergeDone, mergeToStep5 } from './helpers.js';
+import { openApp, seedTree, waitForPersist, choosePrivacyIn, chooseSendBack, mergeCompare, mergeSetScope, mergeWrite, mergeDone, mergeToStep5, expectMergeCount } from './helpers.js';
 
 /**
  * "Send to family" there and back with the living protected (Initials, the
@@ -167,9 +167,9 @@ test('C5: the returned whole file joins the protected living by id, nothing doub
     const first = await ownerSharesTwice(page, testInfo);
     const { whole } = await relativeAnswers(browser, first, testInfo);
     const wizard = await mergeReply(page, whole);
-    await expect(mergeCount(wizard, 'pending')).toHaveText('0');
-    await expect(mergeCount(wizard, 'added')).toHaveText('1');
-    await expect(mergeCount(wizard, 'joined')).toHaveText(String(Object.keys(FAMILY).length));
+    await expectMergeCount(wizard, 'pending', 0);
+    await expectMergeCount(wizard, 'added', 1);
+    await expectMergeCount(wizard, 'joined', Object.keys(FAMILY).length);
 });
 
 test('a reply whose kept state was deleted: said so, and it merges all the same (B093)', async ({ page, browser }, testInfo) => {
@@ -195,8 +195,8 @@ test('a reply whose kept state was deleted: said so, and it merges all the same 
     const wizard = page.locator('#merge-modal');
     await expect(wizard).toContainText('is not kept in this browser');
     await mergeCompare(wizard);
-    await expect(mergeCount(wizard, 'added')).toHaveText('1');
-    await expect(mergeCount(wizard, 'joined')).toHaveText(String(Object.keys(FAMILY).length));
+    await expectMergeCount(wizard, 'added', 1);
+    await expectMergeCount(wizard, 'joined', Object.keys(FAMILY).length);
 });
 
 /** The tree's protected living after the write: names, other spellings and birth dates. */
@@ -239,7 +239,7 @@ test('C9: the change packet reviewed in detail and written leaves the protected 
     const wizard = page.locator('#merge-modal');
     await expect(wizard).toBeVisible();
     await mergeCompare(wizard);
-    await expect(mergeCount(wizard, 'pending')).toHaveText('0');
+    await expectMergeCount(wizard, 'pending', 0);
     await mergeSetScope(page, 'b');
     await mergeWrite(wizard, 'tree');
     await mergeDone(wizard);
@@ -379,7 +379,7 @@ async function mergeHouseReply(page: Page, path: string): Promise<Locator> {
     const wizard = page.locator('#merge-modal');
     await expect(wizard).toBeVisible();
     await mergeCompare(wizard);
-    await expect(mergeCount(wizard, 'added')).toHaveText('1');
+    await expectMergeCount(wizard, 'added', 1);
     return wizard;
 }
 

@@ -282,7 +282,7 @@ test.describe('Add materials', () => {
         await drop('strom-jilmovi.json', tree);
         const wizard = page.locator('#merge-modal');
         await expect(wizard).toBeVisible();
-        await expect(wizard.locator('#merge-progress [aria-current="step"]')).toHaveAttribute('data-step', '1');
+        await expect(wizard.locator('#merge-progress')).toHaveAttribute('data-step', '1');
         await expect(wizard.locator('#merge-route')).toContainText('strom-jilmovi.json →');
         await expect(page.locator('#batch-modal')).toHaveCount(0);
         await page.keyboard.press('Escape');

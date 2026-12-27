@@ -1,6 +1,6 @@
 import { test, expect, Page, TestInfo } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'fs';
-import { openApp, createFirstPerson, waitForPersist, mergeCompare, mergeCount, mergeDecide, mergeRow, mergeWriteAndSwitch, mergeCreateNewTree, chooseExportPrivacy } from './helpers.js';
+import { openApp, createFirstPerson, waitForPersist, mergeCompare, mergeDecide, mergeRow, mergeWriteAndSwitch, mergeCreateNewTree, chooseExportPrivacy, expectMergeCount } from './helpers.js';
 import { fakeBridge, openResearch, poll } from './research-bridge.js';
 import { VERIFY_FEATURES, fakeVerify, verifyGed } from './verify-bridge.js';
 
@@ -198,11 +198,11 @@ test('a merge with a GEDCOM: the card in the merged tree, with the new and updat
     const wizard = page.locator('#merge-modal');
     await expect(wizard).toBeVisible();
     await mergeCompare(wizard);
-    await expect(mergeCount(wizard, 'pending')).toHaveText('1');
+    await expectMergeCount(wizard, 'pending', 1);
     // A name and a birth year are only offered (below 80): confirmed by hand.
     await mergeDecide(wizard, 'Vendelin', 'same', 'maybe');
     await expect(mergeRow(wizard, 'Vendelin')).toHaveAttribute('data-fate', 'joined');
-    await expect(mergeCount(wizard, 'joined')).toHaveText('1');
+    await expectMergeCount(wizard, 'joined', 1);
     // Written into a new tree "{my tree} + {file}"; "Switch to the new tree?" accepted.
     const merged = await mergeWriteAndSwitch(page, wizard);
     expect(merged.name).toMatch(/ \+ /);

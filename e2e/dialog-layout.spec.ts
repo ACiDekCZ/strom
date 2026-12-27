@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { openApp, createFirstPerson, addRelation, card, importJsonAsNewTree, mergeCompare, mergeCurrentStep } from './helpers.js';
+import { openApp, createFirstPerson, addRelation, card, importJsonAsNewTree, mergeCompare, mergeCurrentStep, mergeToStep3 } from './helpers.js';
 
 /**
  * Dialogs whose header is a bare <h2> — the confirm box, the event editor,
@@ -613,8 +613,7 @@ test('import guide step 3: the untick question (5a) and the person picker (5c) f
     await page.locator('#gedcom-input').setInputFiles({ name: 'rodokmen.ged', mimeType: 'text/plain', buffer: Buffer.from(file, 'utf-8') });
     const wizard = page.locator('#merge-modal');
     await mergeCompare(wizard);
-    await wizard.locator('#merge-next').click();
-    await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '3');
+    await mergeToStep3(wizard);
 
     await wizard.locator('.merge-s3-row').filter({ has: page.locator('.merge-s3-name', { hasText: 'Budivoj' }) }).locator('input[type="checkbox"]').click();
     for (const [id, close] of [['merge-s3-unlink', '[data-dismiss]'], ['merge-s3-pick', '.buttons [data-dismiss]']] as const) {

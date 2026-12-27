@@ -34,6 +34,7 @@ import { canRemember, rememberLabel } from '../saved-rules.js';
 import { barHtml } from '../../ui/prog-bar.js';
 import { busySpinHtml } from '../../ui/busy.js';
 import { escapeHtml, glyph, stepName } from './context.js';
+import { hasPairs } from '../wizard-steps.js';
 import { isCopyOfTarget } from './step2-who.js';
 import { fold, relationText, triState, yearsText } from './step3-model.js';
 import { tickPeople, untickPeople } from './step3-whom.js';
@@ -628,6 +629,7 @@ function build(host: HTMLElement, view: View): void {
     <p class="merge-s5-note merge-s5-backup" hidden>${escapeHtml(W.backupLine)}</p>
     <p class="merge-s5-note merge-s5-research" hidden></p>
     <div class="merge-s5-side-steps">
+      <button type="button" class="link-button" data-open-step="2">${escapeHtml(stepName(2))}</button>
       <button type="button" class="link-button" data-open-step="3">${escapeHtml(W.pickSome)}</button>
       <button type="button" class="link-button" data-open-step="4">${escapeHtml(stepName(4))}</button>
     </div>
@@ -749,6 +751,8 @@ function updateSide(view: View): void {
             b.tabIndex = on ? 0 : -1;
         });
     }
+    // Nobody of the import was recognised, so step 2 is not on the way: a pair can still be made by hand there.
+    root.querySelector<HTMLElement>('[data-open-step="2"]')!.hidden = plan.mode === 'new' || hasPairs(plan);
     // A new tree has nothing to compare: no rules to choose.
     root.querySelector<HTMLElement>('[data-open-step="4"]')!.hidden = plan.mode === 'new';
     const mode = root.querySelector<HTMLElement>('.merge-s5-mode')!;
@@ -867,7 +871,7 @@ function wire(root: HTMLElement, view: View): void {
                 view.ctx?.step5?.act(act as WriteAction);
             }
         } else if (el.dataset.openStep) {
-            view.ctx?.step5?.open(el.dataset.openStep === '4' ? 4 : 3);
+            view.ctx?.step5?.open(Number(el.dataset.openStep) as 2 | 3 | 4);
         } else if (el.matches('.merge-s5-save')) {
             view.ctx?.step5?.savePlan();
         } else if (el.matches('.merge-s5-preview-open')) {

@@ -75,7 +75,7 @@ export function stepAvailability(choices: Pick<WizardChoices, 'mode' | 'scope' |
 }
 
 /** The pairs the comparison found, joined in advance or by a decision, or still to decide. */
-function hasPairs(plan: MergePlan): boolean {
+export function hasPairs(plan: MergePlan): boolean {
     return plan.items.some(i => i.kind === 'person-join' || i.kind === 'person-pending');
 }
 

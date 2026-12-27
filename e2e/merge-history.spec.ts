@@ -142,7 +142,7 @@ test('Open the list: step 6 read from the record after a reload, and in a copy e
     await expect(rec).toHaveClass(/active/);
     await expect(h).not.toHaveClass(/active/);
     await expect(rec.locator('#merge-record-title')).toHaveText('Merge of 11/22/2026');
-    await expect(rec.locator('[data-step-title="6"]')).toHaveText('Written into the tree Modřínovi');
+    await expect(rec.locator('[data-step-title="6"]')).toHaveText('Merged into the tree Modřínovi');
     await expect(rec.locator('.merge-s6-head .merge-state-tag')).toHaveText('stands');
     await expect(rec.locator('.merge-s6-totals')).toContainText('4 people in the import = 1 joined + 3 new + 0 not added');
     await expect(rec.locator('.merge-s6-act')).toHaveText(['Show in the tree', 'Save as a list of people', 'Check the tree', 'Undo the merge…']);

@@ -1,13 +1,12 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { openApp, mergeCompare, mergeCurrentStep, mergePair } from './helpers.js';
+import { openApp, mergeCompare, mergePair } from './helpers.js';
 import { brslenoviTree, brslenoviFile } from './merge-pair-fixture.js';
 
 /**
  * Step 2 of the import guide on a wider window (spec 134, dotaz 10, frames
- * 4f–4k): the steps and the counts in one bar, the guide's window larger,
+ * 4f–4k; spec 204 §1): the way in one thin row, the guide's window larger,
  * the pair's controls one row that never scrolls, only the table scrolls
- * (its head stays), the records by three, the list folding to a rail, and
- * the other steps by their numbers only below 1100 px. The fixture's family
+ * (its head stays), the records by three and the list folding to a rail. The fixture's family
  * Brslen and its places are invented (e2e/merge-pair-fixture.ts).
  */
 
@@ -36,14 +35,10 @@ async function tableScroll(wizard: Locator): Promise<[number, number]> {
 test.describe('step 2 on a wider window (dotaz 10)', () => {
     test('1440×900: one bar, the pair fills the window, the table fits with the records folded', async ({ page }) => {
         const wizard = await openStep2(page, 1440, 900);
-        // The steps and the counts in one bar of at most 44 px; the step's heading only for a reader.
+        // The way in one thin row, the task under it in two lines.
         const bar = await wizard.locator('.merge-topbar').boundingBox();
         expect(bar!.height).toBeLessThanOrEqual(44);
-        const progress = await wizard.locator('#merge-progress').boundingBox();
-        const counts = await wizard.locator('#merge-counts').boundingBox();
-        expect(Math.abs(progress!.y - counts!.y)).toBeLessThan(12);
-        await expect(wizard.locator('#merge-step-body .merge-step-title')).toHaveCount(1);
-        expect(await wizard.locator('#merge-step-body .merge-step-title').evaluate(el => el.getBoundingClientRect().width)).toBeLessThanOrEqual(1);
+        expect((await wizard.locator('#merge-task').boundingBox())!.height).toBeLessThanOrEqual(56);
         // The window is larger than the old 960 px.
         expect((await wizard.locator('.modal').boundingBox())!.width).toBeGreaterThan(1200);
 
@@ -117,12 +112,9 @@ test.describe('step 2 on a wider window (dotaz 10)', () => {
         await expect(wizard.locator('#merge-match-list .merge-item[aria-selected="true"]')).toContainText('Hostivít');
     });
 
-    test('1024×768: the other steps by their numbers only, the bar one row with no overflow', async ({ page }) => {
+    test('1024×768: the way in one row with no overflow', async ({ page }) => {
         const wizard = await openStep2(page, 1024, 768);
-        await expect(mergeCurrentStep(wizard).locator('.merge-step-nm')).toBeVisible();
-        const others = wizard.locator('#merge-progress .merge-step:not(.active) .merge-step-nm');
-        expect(await others.count()).toBeGreaterThan(0);
-        for (const nm of await others.all()) await expect(nm).toBeHidden();
+        expect((await wizard.locator('.merge-topbar').boundingBox())!.height).toBeLessThanOrEqual(44);
         const over = await wizard.locator('.merge-topbar').evaluate(el => el.scrollWidth - el.clientWidth);
         expect(over).toBeLessThanOrEqual(1);
         expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);

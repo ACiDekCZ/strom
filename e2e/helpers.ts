@@ -657,20 +657,71 @@ export async function setFollowMode(page: Page, mode: 'switch' | 'mark' | 'off')
 // ---------------------------------------------------------------------------
 // The import guide (spec 134): steps, counts and the write of part A.
 
-/** The step the import guide stands on (its `aria-current` item in the step list). */
+/** The way of the import guide (spec 204 §1); its `data-step` is the step the guide stands on. */
 export function mergeCurrentStep(wizard: Locator): Locator {
-    return wizard.locator('#merge-progress [aria-current="step"]');
+    return wizard.locator('#merge-progress');
 }
 
-/** One of the guide's four counts (joined, added = new, skipped = not added, pending = to decide). */
-export function mergeCount(wizard: Locator, kind: 'joined' | 'added' | 'skipped' | 'pending'): Locator {
-    return wizard.locator(`#merge-counts [data-count="${kind}"] .merge-stat-value`);
+export type MergeCountKind = 'joined' | 'added' | 'skipped' | 'pending';
+
+/**
+ * How many people of the import are joined, added (new), skipped (not added)
+ * and pending (to decide), and all of them: worked out from the guide's plan
+ * (the screen says only what is left to decide, spec 204 §2). Someone of an
+ * unlinked group is new in steps 1 and 2 and waits to be decided from step 3 on.
+ */
+export function mergeCounts(wizard: Locator): Promise<Record<MergeCountKind | 'total', number>> {
+    return wizard.page().evaluate(() => {
+        const c = { joined: 0, added: 0, skipped: 0, pending: 0, total: 0 };
+        const plan = window.Strom.MergerUI.wizard.currentPlan;
+        const early = Number(document.getElementById('merge-progress')?.dataset.step ?? 1) < 3;
+        for (const item of plan?.items ?? []) {
+            if (item.kind === 'person-join' && !item.standIn) c[item.on ? 'joined' : 'skipped']++;
+            else if (item.kind === 'person-add') c[item.on ? 'added' : 'skipped']++;
+            else if (item.kind === 'skip') c.skipped++;
+            else if (item.kind === 'person-pending') c.pending++;
+            else if (item.kind === 'group-pending') c[early ? 'added' : 'pending']++;
+        }
+        c.total = plan?.source.persons ?? 0;
+        return c;
+    });
 }
 
-/** Step 1 → the primary button compares: the guide stands on step 2 with the list of pairs. */
+/** One of the guide's counts is `n`. */
+export async function expectMergeCount(wizard: Locator, kind: MergeCountKind, n: number): Promise<void> {
+    await expect.poll(async () => (await mergeCounts(wizard))[kind], { message: `people of the import: ${kind}` }).toBe(n);
+}
+
+/** The guide goes to an earlier step through the list of steps ("Step 2 of 3" pressed). */
+export async function mergeGoToStep(wizard: Locator, step: number): Promise<void> {
+    const short = wizard.locator('.merge-progress-short');
+    if (await short.getAttribute('aria-expanded') !== 'true') await short.click();
+    await wizard.locator(`#merge-step-list button.merge-step[data-step="${step}"]`).click();
+    await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', String(step));
+}
+
+/** The button of a decision on the shown pair: an answer above the footer while the pair waits, else in the pair's row. */
+export function mergeDecButton(wizard: Locator, decision: 'same' | 'new' | 'other' | 'skip'): Locator {
+    return wizard.locator(`#merge-answer .merge-dec[data-dec="${decision}"], #merge-step-body [data-dec="${decision}"]`);
+}
+
+/**
+ * Step 1 → the primary button compares: the guide stands on step 2 with the
+ * list of pairs. With nobody recognised step 2 is not on the way: it opens
+ * from the summary.
+ */
 export async function mergeCompare(wizard: Locator): Promise<void> {
     await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '1');
     await wizard.locator('#merge-next').click();
+    await expect.poll(() => wizard.page().evaluate(() => {
+        const g = window.Strom.MergerUI.wizard;
+        return !!g.currentPlan && document.getElementById('merge-progress')?.dataset.step !== '1' && document.getElementById('merge-next')?.querySelector('.busy-spin') === null;
+    }), { timeout: 60_000 }).toBe(true);
+    if (await mergeCurrentStep(wizard).getAttribute('data-step') === '3') await mergeGroupsLoose(wizard);
+    if (await mergeCurrentStep(wizard).getAttribute('data-step') !== '2') {
+        await mergeToStep5(wizard);
+        await wizard.locator('.merge-s5-side-steps [data-open-step="2"]').click();
+    }
     await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '2');
 }
 
@@ -749,11 +800,11 @@ export async function mergeJoinPending(wizard: Locator): Promise<void> {
         const open = wizard.locator('#merge-match-list .merge-item[data-fate="pending"]').filter({ has: wizard.page().locator('.merge-item-other') });
         for (let n = await open.count(); n > 0; n--) {
             await open.first().click();
-            await wizard.locator('#merge-pair .merge-dec[data-dec="same"]').click();
+            await mergeDecButton(wizard, 'same').click();
             await expect(open).toHaveCount(n - 1);
         }
     }
-    await expect(mergeCount(wizard, 'pending')).toHaveText('0');
+    await expectMergeCount(wizard, 'pending', 0);
 }
 
 /**
@@ -765,8 +816,7 @@ export async function mergeJoinPending(wizard: Locator): Promise<void> {
 export async function mergePendingAsNew(wizard: Locator): Promise<void> {
     const rest = wizard.getByRole('button', { name: /^Add as new \(\d+\)$/ });
     if (await rest.count()) await rest.first().click();
-    const pending = mergeCount(wizard, 'pending');
-    for (let n = Number(await pending.textContent()); n > 0; n--) {
+    for (let n = (await mergeCounts(wizard)).pending; n > 0; n--) {
         let row: Locator | null = null;
         for (const g of ['maybe', 'same'] as MergeGroup[]) {
             await mergeGroup(wizard, g);
@@ -775,15 +825,15 @@ export async function mergePendingAsNew(wizard: Locator): Promise<void> {
         }
         if (!row) throw new Error('A pair left to decide is in no group of step 2');
         await row.click();
-        await wizard.locator('#merge-pair .merge-dec[data-dec="new"]').click();
-        await expect(pending).toHaveText(String(n - 1));
+        await mergeDecButton(wizard, 'new').click();
+        await expectMergeCount(wizard, 'pending', n - 1);
     }
 }
 
 /** A decision on the pair whose row says `text`: same, new, another person (its dialog opens) or not added. */
 export async function mergeDecide(wizard: Locator, text: string | RegExp, decision: 'same' | 'new' | 'other' | 'skip', group?: MergeGroup): Promise<void> {
     await mergePair(wizard, text, group);
-    await wizard.locator(`#merge-pair .merge-dec[data-dec="${decision}"]`).click();
+    await mergeDecButton(wizard, decision).click();
 }
 
 /**
@@ -835,8 +885,24 @@ export async function mergeToStep5(wizard: Locator): Promise<void> {
 }
 
 /**
- * From step 2 or 3 of the guide to step 4 (Who is right), the unlinked
- * groups of step 3 added unlinked on the way.
+ * To step 3 (Whom to add): the next step while an unlinked group waits,
+ * else from the summary's "Choose only some…" (spec 204 §1).
+ */
+export async function mergeToStep3(wizard: Locator): Promise<void> {
+    const current = mergeCurrentStep(wizard);
+    if (await current.getAttribute('data-step') === '3') return;
+    await wizard.locator('#merge-next').click();
+    await expect(current).toHaveAttribute('data-step', /^[345]$/);
+    if (await current.getAttribute('data-step') === '3') return;
+    await mergeToStep5(wizard);
+    await wizard.locator('.merge-s5-side-steps [data-open-step="3"]').click();
+    await expect(current).toHaveAttribute('data-step', '3');
+}
+
+/**
+ * From step 2 or 3 of the guide to step 4 (What applies), the unlinked
+ * groups of step 3 added unlinked on the way; with nothing to decide there it
+ * opens from the summary.
  */
 export async function mergeToStep4(wizard: Locator): Promise<void> {
     const current = mergeCurrentStep(wizard);
@@ -845,6 +911,7 @@ export async function mergeToStep4(wizard: Locator): Promise<void> {
         if (was === '3') await mergeGroupsLoose(wizard);
         await wizard.locator('#merge-next').click();
         await expect(current).not.toHaveAttribute('data-step', was ?? '');
+        if (await current.getAttribute('data-step') === '5') await wizard.locator('.merge-s5-side-steps [data-open-step="4"]').click();
     }
     await expect(current).toHaveAttribute('data-step', '4');
 }
@@ -871,8 +938,7 @@ export async function mergeSetScope(page: Page, scope: 'a' | 'b' | 'c' | 'd' | '
     const current = mergeCurrentStep(wizard);
     const was = await current.getAttribute('data-step');
     if (was !== '1') {
-        await wizard.locator('#merge-progress button.merge-step[data-step="1"]').click();
-        await expect(current).toHaveAttribute('data-step', '1');
+        await mergeGoToStep(wizard, 1);
     }
     const more = wizard.locator('.merge-s1-more');
     // On a phone the options behind "More options": c) and d), for a reply to a share all of a)-d).
@@ -880,7 +946,11 @@ export async function mergeSetScope(page: Page, scope: 'a' | 'b' | 'c' | 'd' | '
     await wizard.locator(`.merge-s1-scope[data-scope="${scope}"]`).click();
     await expect(wizard.locator(`.merge-s1-scope[data-scope="${scope}"] input`)).toBeChecked();
     if (was && was !== '1') {
-        await wizard.locator(`#merge-progress button.merge-step[data-step="${was}"]`).click();
+        for (let i = 0; i < 4 && await current.getAttribute('data-step') !== was; i++) {
+            const at = await current.getAttribute('data-step');
+            await wizard.locator('#merge-next').click();
+            await expect(current).not.toHaveAttribute('data-step', at ?? '');
+        }
         await expect(current).toHaveAttribute('data-step', was);
     }
 }

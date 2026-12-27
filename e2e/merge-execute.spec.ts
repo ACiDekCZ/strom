@@ -1,5 +1,5 @@
 import { test, expect, Page, Locator } from '@playwright/test';
-import { openApp, createFirstPerson, cardAction, focusViaSearch, runStructure, mergeCompare, mergeCount, mergeGroup, mergePair, mergeRow, mergeSetMode, mergeSetScope, mergeToStep4, mergeJoinPending, mergePickValue, mergeWrite, mergeCurrentStep } from './helpers.js';
+import { openApp, createFirstPerson, cardAction, focusViaSearch, runStructure, mergeCompare, mergeGroup, mergePair, mergeRow, mergeSetMode, mergeSetScope, mergeToStep4, mergeJoinPending, mergePickValue, mergeWrite, mergeCurrentStep, expectMergeCount, mergeDecButton } from './helpers.js';
 
 /**
  * The tree merge driven end to end through the real UI: tree manager row menu
@@ -76,7 +76,7 @@ function row(wizard: Locator, text: string): Promise<Locator> {
 
 /** A decision on the chosen pair (its button on the right). */
 function decide(wizard: Locator, decision: 'same' | 'new' | 'other' | 'skip'): Promise<void> {
-    return wizard.locator(`#merge-pair .merge-dec[data-dec="${decision}"]`).click();
+    return mergeDecButton(wizard, decision).click();
 }
 
 const confirmModal = (page: Page) => page.locator('#confirmation-modal.active');
@@ -159,14 +159,13 @@ test('tree merge runs to completion: filters, confirm, execute — the new tree 
     const treeCountBefore = await page.evaluate(() => window.Strom.TreeManager.getTrees().length);
 
     const wizard = await startMergeFromManager(page, 'Novak Source', 'Novak Target', { compare: false });
-    // Before the comparison: the import's and the tree's people only.
-    await expect(wizard.locator('#merge-counts')).toContainText('3 people in the import');
-    await expect(wizard.locator('#merge-counts')).toContainText('Novak Target: 2 people');
+    // Before the comparison: how many people are compared and with which tree.
+    await expect(wizard.locator('#merge-next')).toHaveText('Compare 3 people with the tree Novak Target');
     await mergeCompare(wizard);
-    await expect(mergeCount(wizard, 'joined')).toHaveText('1');
-    await expect(mergeCount(wizard, 'added')).toHaveText('2');
-    await expect(mergeCount(wizard, 'skipped')).toHaveText('0');
-    await expect(mergeCount(wizard, 'pending')).toHaveText('0');
+    await expectMergeCount(wizard, 'joined', 1);
+    await expectMergeCount(wizard, 'added', 2);
+    await expectMergeCount(wizard, 'skipped', 0);
+    await expectMergeCount(wizard, 'pending', 0);
 
     // Nothing is only offered: the guide opens on The same.
     await expect(wizard.locator('.merge-tab[data-group="same"]')).toHaveAttribute('aria-selected', 'true');
@@ -192,7 +191,7 @@ test('tree merge runs to completion: filters, confirm, execute — the new tree 
     // Confirm the match explicitly.
     await row(wizard, 'Jan Novak');
     await decide(wizard, 'same');
-    await expect(wizard.locator('#merge-pair .merge-dec[data-dec="same"]')).toHaveAttribute('aria-checked', 'true');
+    await expect(mergeDecButton(wizard, 'same')).toHaveAttribute('aria-checked', 'true');
     await expect(janRow).toHaveAttribute('data-fate', 'joined');
 
     // Scope b): the import also fills what the tree lacks (Jan's death date).
@@ -261,8 +260,8 @@ async function startDvorakMerge(page: Page): Promise<Locator> {
         });
 
     const wizard = await startMergeFromManager(page, 'Dvorak Source', 'Dvorak Target');
-    await expect(mergeCount(wizard, 'joined')).toHaveText('3');
-    await expect(mergeCount(wizard, 'added')).toHaveText('1');
+    await expectMergeCount(wizard, 'joined', 3);
+    await expectMergeCount(wizard, 'added', 1);
     // Petr's pair: his details and his couple speak against it.
     await row(wizard, 'Petr Dvorak');
     const against = wizard.locator('#merge-pair .merge-why-no');
@@ -364,8 +363,8 @@ test('tree merge manual match: an unmatched person is paired by hand and lands o
         });
 
     const wizard = await startMergeFromManager(page, 'Kovar Source', 'Schmidt Target');
-    await expect(mergeCount(wizard, 'joined')).toHaveText('0');
-    await expect(mergeCount(wizard, 'added')).toHaveText('2');
+    await expectMergeCount(wizard, 'joined', 0);
+    await expectMergeCount(wizard, 'added', 2);
 
     // Cancel path first: open the dialog for Ota and close it unchanged.
     await row(wizard, 'Ota Kovar');
@@ -378,7 +377,7 @@ test('tree merge manual match: an unmatched person is paired by hand and lands o
     await expect(manual.locator('#merge-manual-picker .person-picker-dropdown')).not.toHaveClass(/active/);
     await manual.locator('.buttons').getByRole('button', { name: 'Cancel' }).click();
     await expect(manual).not.toHaveClass(/active/);
-    await expect(mergeCount(wizard, 'added')).toHaveText('2');
+    await expectMergeCount(wizard, 'added', 2);
 
     await row(wizard, 'Vaclav Kovar');
     await decide(wizard, 'other');
@@ -403,8 +402,8 @@ test('tree merge manual match: an unmatched person is paired by hand and lands o
     const matchRow = await row(wizard, 'Wenzel Schmidt');
     await expect(matchRow).toContainText('↔ Vaclav Kovar');
     await expect(matchRow.locator('.merge-item-score')).toContainText('100 %');
-    await expect(mergeCount(wizard, 'joined')).toHaveText('1');
-    await expect(mergeCount(wizard, 'added')).toHaveText('1');
+    await expectMergeCount(wizard, 'joined', 1);
+    await expectMergeCount(wizard, 'added', 1);
 
     // Scope b): Wenzel's missing death date comes from Vaclav.
     await mergeSetScope(page, 'b');
@@ -442,8 +441,8 @@ test('tree merge save for later → resume from the tree manager keeps the decis
     // Decide something worth saving: Bob is skipped.
     await row(wizard, 'Bob Novy');
     await decide(wizard, 'skip');
-    await expect(mergeCount(wizard, 'skipped')).toHaveText('1');
-    await expect(mergeCount(wizard, 'added')).toHaveText('1');
+    await expectMergeCount(wizard, 'skipped', 1);
+    await expectMergeCount(wizard, 'added', 1);
 
     // Save for later: the wizard closes and the tree manager lists the session.
     await wizard.getByRole('button', { name: 'Save for later' }).click();
@@ -470,10 +469,10 @@ test('tree merge save for later → resume from the tree manager keeps the decis
     await expect(wizard).toBeVisible();
     await expect(manager).toBeHidden();
     // It opens where it was left: step 2.
-    await expect(wizard.locator('#merge-progress [aria-current="step"]')).toHaveAttribute('data-step', '2');
-    await expect(mergeCount(wizard, 'skipped')).toHaveText('1');
+    await expect(wizard.locator('#merge-progress')).toHaveAttribute('data-step', '2');
+    await expectMergeCount(wizard, 'skipped', 1);
     await expect(await row(wizard, 'Bob Novy')).toHaveAttribute('data-fate', 'skipped');
-    await expect(mergeCount(wizard, 'added')).toHaveText('1');
+    await expectMergeCount(wizard, 'added', 1);
     // The saved session stays while the merge is open (spec 134 K0.6) and
     // goes once the merged tree is written.
     expect((await page.evaluate(async () => (await window.Strom.MergerUI.getPendingMergeInfo()).saved.length))).toBe(1);

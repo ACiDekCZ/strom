@@ -1,5 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
-import { openApp, createFirstPerson, seedTree, card, cardAction, addRelation, openTreeActions, runStructure, mergeCompare, mergeCount, mergePair, mergeSetScope, mergeTreeInto } from './helpers.js';
+import { openApp, createFirstPerson, seedTree, card, cardAction, addRelation, openTreeActions, runStructure, mergeCompare, mergePair, mergeSetScope, mergeTreeInto, expectMergeCount, mergeDecButton, mergeCounts } from './helpers.js';
 import { syntheticTree } from '../src/__tests__/helpers/synthetic-tree';
 
 function personCount(page: Page): Promise<number> {
@@ -78,25 +78,14 @@ test('tree merge wizard matches a shared person and merges without duplicates', 
     const wizard = await mergeTreeInto(page, treeAId!, treeBId!);
     await mergeCompare(wizard);
     // Jan is a pair: joined at once or left to decide.
-    const count = async (kind: 'joined' | 'pending') => Number(await mergeCount(wizard, kind).textContent());
-    await expect.poll(async () => await count('joined') + await count('pending')).toBeGreaterThan(0);
+    await expect.poll(async () => { const c = await mergeCounts(wizard); return c.joined + c.pending; }).toBeGreaterThan(0);
     await expect(wizard.locator('#merge-match-list .merge-item').first()).toBeVisible();
     await mergePair(wizard, 'Jan');
 
-    // Round 11: the count chips' meaning rides on an inline SVG glyph, not an
-    // emoji. All four chips (joined, new, not added, to decide) carry an <svg>
-    // glyph (a wider window's one bar shows the counts as words, dotaz 10, so
-    // the glyph is the phone's), and no label leaks a ✓/⚠/⊘/＋ character.
-    await expect(wizard.locator('.merge-stat.highlight .merge-stat-glyph svg')).toBeAttached();
-    await expect(wizard.locator('.merge-stat.new .merge-stat-glyph svg')).toBeAttached();
-    await expect(wizard.locator('.merge-stat.skipped .merge-stat-glyph svg')).toBeAttached();
-    await expect(wizard.locator('.merge-stat[data-count="pending"] .merge-stat-glyph svg')).toBeAttached();
-    const statLabels = (await wizard.locator('.merge-stat-label').allInnerTexts()).join('');
-    expect(statLabels).not.toMatch(/[\u2713\u26A0\u2298\uFF0B\uFE0E\uFE0F]/);
-
-    // Exactly ONE step of the guide reads as current: step 2.
-    await expect(wizard.locator('.merge-step.active')).toHaveCount(1);
-    await expect(wizard.locator('.merge-step.active')).toHaveText(/Who is who/);
+    // One way of three steps, step 2 of them, and what it asks.
+    await expect(wizard.locator('.merge-progress-short')).toHaveText('Step 2 of 3 · Same people');
+    await expect(wizard.locator('.merge-bar.is-current')).toHaveCount(1);
+    await expect(wizard.locator('#merge-task .merge-step-title')).toHaveText('Is it the same person?');
 });
 
 test('merge wizard: scope d) (only update existing people) drops "New" to 0, and a match row can be skipped', async ({ page }) => {
@@ -128,21 +117,21 @@ test('merge wizard: scope d) (only update existing people) drops "New" to 0, and
     await mergeCompare(wizard);
 
     // Bob is the only unmatched new person → "New" = 1.
-    await expect(mergeCount(wizard, 'added')).toHaveText('1');
+    await expectMergeCount(wizard, 'added', 1);
 
     // Scope d) "only update existing people" → nothing new will be added
     // (count truthfully 0, Bob not added); scope a) again → 1.
     await mergeSetScope(page, 'd');
-    await expect(mergeCount(wizard, 'added')).toHaveText('0');
-    await expect(mergeCount(wizard, 'skipped')).toHaveText('1');
+    await expectMergeCount(wizard, 'added', 0);
+    await expectMergeCount(wizard, 'skipped', 1);
     await mergeSetScope(page, 'a');
-    await expect(mergeCount(wizard, 'added')).toHaveText('1');
+    await expectMergeCount(wizard, 'added', 1);
 
     // The Anna match row can be skipped (neither merged nor added).
     const matchRow = await mergePair(wizard, 'Anna');
-    await wizard.locator('#merge-pair .merge-dec[data-dec="skip"]').click();
+    await mergeDecButton(wizard, 'skip').click();
     await expect(matchRow).toHaveAttribute('data-fate', 'skipped');
-    await expect(mergeCount(wizard, 'skipped')).toHaveText('1');
+    await expectMergeCount(wizard, 'skipped', 1);
 });
 
 test('actions menu "Merge view into…" (Tree: → From the current view) opens the target picker', async ({ page }) => {

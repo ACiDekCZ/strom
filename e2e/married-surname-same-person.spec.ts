@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { openApp, createFirstPerson, mergeCompare, mergeCount, mergeCurrentStep, mergeDecide, mergePair, mergeToStep4, mergeWriteAndSwitch } from './helpers.js';
+import { openApp, createFirstPerson, mergeCompare, mergeDecide, mergePair, mergeToStep4, mergeWriteAndSwitch, expectMergeCount, mergeGoToStep } from './helpers.js';
 
 /**
  * The wife written in the tree under the surname after marriage and in the
@@ -28,9 +28,9 @@ test('Same person on a third parent joins the wife once for all six children', a
     await mergeCompare(wizard);
 
     await mergeDecide(wizard, 'Šeříková', 'new', 'maybe');
-    await expect(mergeCount(wizard, 'joined')).toHaveText('7');
-    await expect(mergeCount(wizard, 'added')).toHaveText('4');
-    await expect(mergeCount(wizard, 'pending')).toHaveText('0');
+    await expectMergeCount(wizard, 'joined', 7);
+    await expectMergeCount(wizard, 'added', 4);
+    await expectMergeCount(wizard, 'pending', 0);
 
     await mergeToStep4(wizard);
     const relTab = wizard.locator('#merge-s4-tab-rels');
@@ -43,8 +43,6 @@ test('Same person on a third parent joins the wife once for all six children', a
     await expect(third.locator('.merge-s4-tag')).toHaveText('third parent · 6 children');
     await expect(third).toContainText('Marie Šeříková');
     await expect(partner).toHaveCount(1);
-    // The step's line counts rows, not children: two conflicts.
-    await expect(mergeCurrentStep(wizard)).toContainText('2 relationship conflicts');
     await third.getByRole('radio', { name: 'From the import' }).click();
     await expect(third.getByRole('radio', { name: 'From the import' })).toHaveAttribute('aria-checked', 'true');
     await third.getByRole('radio', { name: 'Keep mine' }).click();
@@ -54,8 +52,8 @@ test('Same person on a third parent joins the wife once for all six children', a
     await third.locator('.merge-s4-same').click();
     await expect(third).toHaveCount(0);
     await expect(partner).toHaveCount(0);
-    await expect(mergeCount(wizard, 'joined')).toHaveText('8');
-    await expect(mergeCount(wizard, 'added')).toHaveText('3');
+    await expectMergeCount(wizard, 'joined', 8);
+    await expectMergeCount(wizard, 'added', 3);
     const joined = wizard.locator('.merge-s4-joined');
     await expect(joined).toContainText('Marie Šeříková = Marie Anna Modřínová');
     // The step now says the conflicts are resolved, not "Step 4 is skipped" with "There are no relationship conflicts".
@@ -66,18 +64,17 @@ test('Same person on a third parent joins the wife once for all six children', a
     await joined.locator('.merge-s4-unsame').click();
     await expect(third).toHaveCount(1);
     await expect(partner).toHaveCount(1);
-    await expect(mergeCount(wizard, 'joined')).toHaveText('7');
-    await expect(mergeCount(wizard, 'added')).toHaveText('4');
+    await expectMergeCount(wizard, 'joined', 7);
+    await expectMergeCount(wizard, 'added', 4);
     await partner.locator('.merge-s4-same').click();
     await expect(third).toHaveCount(0);
-    await expect(mergeCount(wizard, 'joined')).toHaveText('8');
+    await expectMergeCount(wizard, 'joined', 8);
 
     // Step 2 shows her joined, with the reason from step 4.
-    await wizard.locator('#merge-progress [data-step="2"]').click();
-    await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '2');
+    await mergeGoToStep(wizard, 2);
     const wife = await mergePair(wizard, 'Šeříková');
     await expect(wife).toHaveAttribute('data-fate', 'joined');
-    await expect(wizard.locator('#merge-pair .merge-why')).toContainText('same person, chosen in step 4');
+    await expect(wizard.locator('#merge-pair .merge-why')).toContainText('same person, chosen in What applies');
 
     await mergeWriteAndSwitch(page, wizard);
     const data = await page.evaluate(() => window.Strom.DataManager.getData()) as {

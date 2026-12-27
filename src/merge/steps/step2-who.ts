@@ -440,6 +440,8 @@ function drawData(ctx: StepContext, view: PairView): Drawn {
     const state = ctx.state;
     const rows = pairRows(state);
     const fates = ctx.plan ? planFates(ctx.plan) : new Map<PersonId, PersonFate>();
+    // Someone of an unlinked group is new here; whether the group is added is asked in step 3, not about a pair.
+    for (const i of ctx.plan?.items ?? []) if (i.kind === 'group-pending') fates.set(i.id, 'added');
     if (!view.group) view.group = defaultGroup(rows);
     if (view.onlyRecalc && view.recalc.length === 0) view.onlyRecalc = false;
     const only = view.onlyRecalc ? new Set(view.recalc) : null;

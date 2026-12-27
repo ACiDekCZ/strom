@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { openApp, createFirstPerson, mergeCompare, mergeCount, mergePair, mergePickValue, mergeSetScope, mergeToStep4, mergeWriteAndSwitch } from './helpers.js';
+import { openApp, createFirstPerson, mergeCompare, mergePair, mergePickValue, mergeSetScope, mergeToStep4, mergeWriteAndSwitch, expectMergeCount } from './helpers.js';
 
 /**
  * The surname after marriage brought into an existing tree by merging a
@@ -50,8 +50,8 @@ async function mergeWithEva(page: Page): Promise<Locator> {
     const wizard = page.locator('#merge-modal');
     await expect(wizard).toBeVisible();
     await mergeCompare(wizard);
-    await expect(mergeCount(wizard, 'joined')).toHaveText('5');
-    await expect(mergeCount(wizard, 'added')).toHaveText('0');
+    await expectMergeCount(wizard, 'joined', 5);
+    await expectMergeCount(wizard, 'added', 0);
 
     // Eva's pair (joined, score 80+): what speaks against it.
     await mergePair(wizard, 'Eva', 'same');

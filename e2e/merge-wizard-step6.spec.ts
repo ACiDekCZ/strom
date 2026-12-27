@@ -44,7 +44,7 @@ test('written into Modřínovi: step 6 says when, the totals and the backup, off
     const wizard = await openGuide(page);
     await mergeWrite(wizard, 'tree');
     await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '6');
-    await expect(wizard.locator('[data-step-title="6"]')).toHaveText('Written into the tree Modřínovi');
+    await expect(wizard.locator('#merge-task .merge-step-title')).toHaveText('Merged into the tree Modřínovi');
     await expect(wizard.locator('.merge-s6-at')).toHaveText(/^11\/22\/2026 3:41\sPM$/);
     await expect(wizard.locator('.merge-s6-totals')).toHaveText(
         'The totals match: 4 people in the import = 1 joined + 3 new + 0 not added. No broken links. The backup “Before merge” is in Backups.');
@@ -109,7 +109,7 @@ test('the toast\'s What happened opens step 6 again; Show in the tree closes the
     await toast(page).locator('.toast-action', { hasText: 'What happened' }).click();
     await expect(wizard).toBeVisible();
     await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '6');
-    await expect(wizard.locator('[data-step-title="6"]')).toHaveText('Written into the tree Modřínovi');
+    await expect(wizard.locator('#merge-task .merge-step-title')).toHaveText('Merged into the tree Modřínovi');
 
     await act(wizard, 'show').click();
     await expect(wizard).toBeHidden();
@@ -137,7 +137,7 @@ test('a new tree: step 6 without Undo the merge…; Show in the tree opens the n
     const before: string[] = await page.evaluate(() => window.Strom.TreeManager.getTrees().map((t: { id: string }) => t.id));
     await mergeWrite(wizard, 'new');
     await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '6');
-    await expect(wizard.locator('[data-step-title="6"]')).toHaveText('Written into the tree Modřínovi + rodokmen-jilmovi');
+    await expect(wizard.locator('#merge-task .merge-step-title')).toHaveText('The new tree Modřínovi + rodokmen-jilmovi was made');
     await expect(wizard.locator('.merge-s6-act')).toHaveText(['Show in the tree', 'Save as a list of people', 'Check the tree']);
     await act(wizard, 'show').click();
     await expect(wizard).toBeHidden();

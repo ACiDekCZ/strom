@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { openApp, createFirstPerson, mergeCompare, mergeCount, mergePair, mergeRow } from './helpers.js';
+import { openApp, createFirstPerson, mergeCompare, mergePair, mergeRow, expectMergeCount, mergeDecButton } from './helpers.js';
 
 /**
  * A person of unknown given name in a merge (spec 010, K1.2): MyHeritage
@@ -46,12 +46,12 @@ test('a wife of unknown given name pairs through her matched husband, for review
     const wizard = page.locator('#merge-modal');
     await expect(wizard).toBeVisible();
     await mergeCompare(wizard);
-    await expect(mergeCount(wizard, 'joined')).toHaveText('2');
+    await expectMergeCount(wizard, 'joined', 2);
     // The offered wife is left to decide: nobody is added, and the write waits for her.
-    await expect(mergeCount(wizard, 'pending')).toHaveText('1');
-    await expect(mergeCount(wizard, 'added')).toHaveText('0');
+    await expectMergeCount(wizard, 'pending', 1);
+    await expectMergeCount(wizard, 'added', 0);
     await expect(wizard.locator('#merge-next')).toBeDisabled();
-    await expect(wizard.locator('#merge-next-why')).toHaveText('1 pair left to decide');
+    await expect(wizard.locator('#merge-task .merge-task-state')).toHaveText(/^1 of \d+ pairs? left to decide\./);
 
     // Her pair stands among Maybe the same (score below 80), "? Nováková" with no given name.
     const wifeRow = await mergePair(wizard, 'Nováková', 'maybe');
@@ -62,11 +62,11 @@ test('a wife of unknown given name pairs through her matched husband, for review
     await expect(wizard.locator('#merge-pair .merge-why')).toContainText('Unknown given name – matched through a relative');
     await expect(wizard.locator('#merge-pair .pair')).toContainText('no name');
 
-    await wizard.locator('#merge-pair .merge-dec[data-dec="same"]').click();
+    await mergeDecButton(wizard, 'same').click();
     await expect(wifeRow).toHaveAttribute('data-fate', 'joined');
-    await expect(mergeCount(wizard, 'joined')).toHaveText('3');
-    await expect(mergeCount(wizard, 'pending')).toHaveText('0');
-    await expect(mergeCount(wizard, 'added')).toHaveText('0');
+    await expectMergeCount(wizard, 'joined', 3);
+    await expectMergeCount(wizard, 'pending', 0);
+    await expectMergeCount(wizard, 'added', 0);
 
     // Her join decided the last pair: the list stays where it was worked in.
     await expect(mergeRow(wizard, 'Nováková')).toHaveCount(1);

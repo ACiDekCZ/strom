@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { openApp, importJsonAsNewTree, mergeCompare, mergeCurrentStep, mergePendingAsNew, reloadApp } from './helpers.js';
+import { openApp, importJsonAsNewTree, mergeCompare, mergeCurrentStep, mergePendingAsNew, reloadApp, expectMergeCount, mergeCounts, mergeToStep3 } from './helpers.js';
 
 /**
  * Step 3 of the import guide, Whom to add (spec 134 §5, K4.1–K4.5): the
@@ -76,11 +76,10 @@ async function toStep3(page: Page, file: string): Promise<Locator> {
     const wizard = page.locator('#merge-modal');
     await expect(wizard).toBeVisible();
     await mergeCompare(wizard);
-    await expect(wizard.locator('#merge-counts [data-count="joined"] .merge-stat-value')).toHaveText('1');
+    await expectMergeCount(wizard, 'joined', 1);
     // A pair left to decide (a new child like the tree's own one, so one by one: 134 N2) goes as new.
     await mergePendingAsNew(wizard);
-    await wizard.locator('#merge-next').click();
-    await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '3');
+    await mergeToStep3(wizard);
     return wizard;
 }
 
@@ -90,14 +89,13 @@ const row = (wizard: Locator, name: string): Locator => wizard.locator('.merge-s
 
 /** The plan's four counts add up to the file's people. */
 async function sumIsWhole(wizard: Locator, total: number): Promise<void> {
-    const counts = await wizard.locator('#merge-counts .merge-stat .merge-stat-value').allTextContents();
-    expect(counts.map(c => Number(c.replace(/\D/g, ''))).reduce((a, b) => a + b, 0)).toBe(total);
+    const c = await mergeCounts(wizard);
+    expect(c.joined + c.added + c.skipped + c.pending).toBe(total);
 }
 
 test('unticking a person others link through asks first: their names, Leave out 5 people, the sum stays whole, Undo brings them back', async ({ page }) => {
     const wizard = await toStep3(page, familyGed());
     await expect(count(wizard)).toHaveText('9 of 9 new selected');
-    await expect(wizard.locator('#merge-progress .merge-step[data-step="3"] .merge-step-sub')).toHaveText('all new');
     // The linked new in their tab, the one with no way to the tree in the groups' tab.
     await expect(wizard.locator('#merge-s3-tab-linked .cnt')).toHaveText('8');
     await expect(wizard.locator('#merge-s3-tab-groups .cnt')).toHaveText('1');
@@ -120,7 +118,7 @@ test('unticking a person others link through asks first: their names, Leave out 
     await expect(count(wizard)).toHaveText('4 of 9 new selected');
     await expect(row(wizard, 'Zbyhněv').locator('input')).not.toBeChecked();
     await expect(row(wizard, 'Libuna').locator('input')).not.toBeChecked();
-    await expect(wizard.locator('#merge-counts [data-count="skipped"] .merge-stat-value')).toHaveText('5');
+    await expectMergeCount(wizard, 'skipped', 5);
     await sumIsWhole(wizard, 10);
     const toast = page.locator('.toast').filter({ hasText: '5 people left out (Zbyhněv Modřín and the branch)' });
     await expect(toast).toBeVisible();
@@ -164,7 +162,7 @@ test('a reload in step 3 (13g): the merge is offered again, the tree unchanged, 
     const pending = page.locator('#pending-merge-modal');
     await expect(pending).toHaveClass(/active/);
     await expect(pending.locator('.pending-merge-message')).toHaveText('Last time the merge did not finish. The tree Modřínovi and the file are unchanged.');
-    await expect(pending.locator('.pending-merge-meta')).toContainText('Step 3 of 6');
+    await expect(pending.locator('.pending-merge-meta')).toContainText('Whom to add');
     expect(await tree()).toBe(before);
     await pending.locator('.btn-resume').click();
     await expect(wizard).toBeVisible();
@@ -196,7 +194,6 @@ test('Leave out living (1) takes the living one out; Ancestors of… selects the
     await expect(pick).toHaveCount(0);
     await expect(count(wizard)).toHaveText('3 of 9 new selected');
     await expect(wizard.locator('.merge-s3-variants [data-v="ancestors"]')).toHaveAttribute('aria-pressed', 'true');
-    await expect(wizard.locator('#merge-progress .merge-step[data-step="3"] .merge-step-sub')).toHaveText('ancestors of Kvido Modřín');
     await expect(row(wizard, 'Bonifác').locator('input')).toBeChecked();
     await expect(row(wizard, 'Zbyhněv').locator('input')).not.toBeChecked();
     await sumIsWhole(wizard, 10);
@@ -217,15 +214,15 @@ test('a group sent to the unlinked groups can be added unlinked, so the guide go
     await expect(dialog.locator('.merge-s3-unlink-go')).toHaveText('Leave out 1 person');
     await dialog.locator('.merge-s3-unlink-go').click();
     await expect(wizard.locator('.merge-s3-undecided')).toBeVisible();
-    await expect(wizard.locator('#merge-next')).toBeDisabled();
-
-    await wizard.locator('#merge-s3-tab-groups').click();
+    // The primary leads to the groups.
+    await wizard.locator('#merge-next').click();
+    await expect(wizard.locator('#merge-s3-tab-groups')).toHaveAttribute('aria-selected', 'true');
     const groups = wizard.locator('#merge-s3-groups .merge-s3-grow');
     const n = await groups.count();
     expect(n).toBeGreaterThan(0);
     for (let i = 0; i < n; i++) await groups.nth(i).locator('[data-decide="loose"]').click();
     await expect(wizard.locator('.merge-s3-undecided')).toBeHidden();
-    await expect(wizard.locator('#merge-next')).toBeEnabled();
+    await expect(wizard.locator('#merge-next')).toHaveText(/summary/);
     await expect(count(wizard)).toHaveText('8 of 9 new selected');
     await sumIsWhole(wizard, 10);
 });

@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { openApp, mergeCompare, mergeCount, mergeCurrentStep, mergeDecide, mergeGroup, mergeOpenList, mergePair, mergeRow } from './helpers.js';
+import { openApp, mergeCompare, mergeCurrentStep, mergeDecide, mergeGroup, mergeOpenList, mergePair, mergeRow, expectMergeCount, mergeGoToStep, mergeDecButton, mergeCounts } from './helpers.js';
 import { syntheticTree } from '../src/__tests__/helpers/synthetic-tree';
 import { calibrationWorkload, machineFactor, normalizedMs } from '../src/__tests__/helpers/perf-budget';
 import type { StromData } from '../src/types';
@@ -145,8 +145,8 @@ test.describe('the comparison of a large tree (K3.5)', () => {
         // "i of n people of the tree Křemenná": n is the tree's named people, near 10 000.
         await expect(comparing.locator('.merge-comparing-of')).toHaveText(/^\d+ of (9 ?9\d\d|10 ?000) people of the tree Křemenná/);
 
-        // The window answers meanwhile: a click on the step list's step 1 is taken (it has the focus).
-        const stepOne = wizard.locator('#merge-progress button.merge-step[data-step="1"]');
+        // The window answers meanwhile: the way's button is taken (it has the focus).
+        const stepOne = wizard.locator('.merge-progress-short');
         await stepOne.focus();
         await expect(stepOne).toBeFocused();
         await expect.poll(async () => Number(await bar.getAttribute('aria-valuenow')), { timeout: 60_000 }).toBeGreaterThan(first);
@@ -178,7 +178,7 @@ test.describe('step 2: decisions (K3.3, K3.4)', () => {
         await openApp(page);
         const wizard = await openGuide(page, modrinovi(false), modrinoviFile(false));
         await mergeCompare(wizard);
-        await expect(mergeCount(wizard, 'pending')).toHaveText('2');
+        await expectMergeCount(wizard, 'pending', 2);
         await wizard.locator('#merge-save-later').click();
         await expect(wizard).toBeHidden();
         await page.evaluate(() => window.Strom.UI.showTreeManagerDialog());
@@ -206,8 +206,8 @@ test.describe('step 2: decisions (K3.3, K3.4)', () => {
         await expect(rest).toContainText('Remaining 1 undecided');
         await expect(rest.locator('[data-rest="reject"]')).toHaveText('Add as new (1)');
         await rest.locator('[data-rest="skip"]').click();
-        await expect(mergeCount(wizard, 'skipped')).toHaveText('1');
-        await expect(mergeCount(wizard, 'pending')).toHaveText('2');
+        await expectMergeCount(wizard, 'skipped', 1);
+        await expectMergeCount(wizard, 'pending', 2);
         await expect(pane.locator('#merge-rest [data-rest]')).toHaveCount(0);
         // Unfolded, the rest is back at the list's foot.
         await wizard.locator('.merge-s2-rail .merge-pairs-toggle').click();
@@ -225,10 +225,11 @@ test.describe('step 2: decisions (K3.3, K3.4)', () => {
         const wizard = await openGuide(page, tree, file);
         await mergeCompare(wizard);
         // Florentýna, Teofil and Vojmír without dates are only offered: three pairs to decide.
-        await expect(mergeCount(wizard, 'pending')).toHaveText('3');
-        await expect(wizard.locator('#merge-next')).toBeDisabled();
-        await expect(wizard.locator('#merge-next')).toContainText('Whom to add');
-        await expect(wizard.locator('#merge-next-why')).toHaveText('3 pairs left to decide');
+        await expectMergeCount(wizard, 'pending', 3);
+        // The first of them is asked about: its answers in place of the primary button.
+        await expect(wizard.locator('#merge-answer')).toBeVisible();
+        await expect(wizard.locator('#merge-next')).toBeHidden();
+        await expect(wizard.locator('#merge-task .merge-task-state')).toHaveText(/^3 of \d+ pairs left to decide\./);
 
         // At the list's foot (a wider window, dotaz 10): the rest without Florentýna (her partner is the tree's)
         // and Teofil (his parents are the tree's): "Remaining 1 undecided: Add as new (1) · Do not add (1)".
@@ -238,25 +239,23 @@ test.describe('step 2: decisions (K3.3, K3.4)', () => {
         await expect(rest.locator('[data-rest="reject"]')).toHaveText('Add as new (1)');
         await expect(rest.locator('.merge-rest-one')).toHaveText('2 pairs with the same parents, child or partner need deciding one by one.');
         await rest.locator('[data-rest="skip"]').click();
-        await expect(mergeCount(wizard, 'pending')).toHaveText('2');
-        await expect(mergeCount(wizard, 'skipped')).toHaveText('1');
+        await expectMergeCount(wizard, 'pending', 2);
+        await expectMergeCount(wizard, 'skipped', 1);
         await expect(mergeRow(wizard, 'Vojmír')).toHaveAttribute('data-fate', 'skipped');
         // Only the sentence is left; Continue waits for the two pairs.
         await expect(rest.locator('[data-rest]')).toHaveCount(0);
         await expect(rest.locator('.merge-rest-one')).toHaveText('2 pairs with the same parents, child or partner need deciding one by one.');
-        await expect(wizard.locator('#merge-next')).toBeDisabled();
-        await expect(wizard.locator('#merge-next-why')).toHaveText('2 pairs left to decide');
+        await expect(wizard.locator('#merge-task .merge-task-state')).toHaveText(/^2 of \d+ pairs left to decide\./);
 
         await mergeDecide(wizard, /Teofil/, 'skip', 'maybe');
         await mergeDecide(wizard, /Florentýna/, 'same', 'maybe');
-        await expect(mergeCount(wizard, 'pending')).toHaveText('0');
-        await expect(mergeCount(wizard, 'joined')).toHaveText('2');
-        await expect(mergeCount(wizard, 'skipped')).toHaveText('2');
-        const counts = (await wizard.locator('#merge-counts .merge-stat .merge-stat-value').allTextContents()).map(Number);
-        expect(counts.reduce((a, b) => a + b, 0)).toBe(4);
+        await expectMergeCount(wizard, 'pending', 0);
+        await expectMergeCount(wizard, 'joined', 2);
+        await expectMergeCount(wizard, 'skipped', 2);
+        const c = await mergeCounts(wizard);
+        expect(c.joined + c.added + c.skipped + c.pending).toBe(4);
         await expect(wizard.locator('#merge-rest')).toHaveCount(0);
         await expect(wizard.locator('#merge-next')).toBeEnabled();
-        await expect(wizard.locator('#merge-next-why')).toHaveText('');
         await expect(mergeRow(wizard, 'Teofil')).toHaveAttribute('data-fate', 'skipped');
     });
 
@@ -277,7 +276,7 @@ test.describe('step 2: decisions (K3.3, K3.4)', () => {
         // So the file's Teofil of 1953 has no pair any more: the sentence says so, decided pairs stay.
         const recalc = wizard.locator('.merge-recalc');
         await expect(recalc).toContainText('The decision recalculated 1 suggestion for relatives (Teofil Modřín). Decided pairs do not change.');
-        await expect(mergeCount(wizard, 'joined')).toHaveText('2');
+        await expectMergeCount(wizard, 'joined', 2);
         const show = recalc.locator('.merge-recalc-show');
         await expect(show).toHaveText('Show');
         await show.click();
@@ -312,15 +311,15 @@ test.describe('step 2: decisions (K3.3, K3.4)', () => {
         await expect(cands.nth(1).locator('input')).toBeChecked();
         await expect(pane.locator('.pair')).toContainText('1953');
         await expect(pane.locator('.pair')).not.toContainText('1950');
-        await pane.locator('.merge-dec[data-dec="same"]').click();
+        await mergeDecButton(wizard, 'same').click();
         const decision = await page.evaluate(() => {
             const s = (window.Strom.MergerUI as unknown as { mergeState: { decisions: Map<string, { type: string; targetId?: string }>; matches: { incomingId: string; existingId: string }[] } }).mergeState;
             return { d: s.decisions.get('i_teofil'), pair: s.matches.find(m => m.incomingId === 'i_teofil')?.existingId };
         });
         expect(decision.pair).toBe('m_teofil2');
         expect(['manual_match', 'confirm']).toContain(decision.d?.type);
-        await expect(mergeCount(wizard, 'joined')).toHaveText('2');
-        await expect(mergeCount(wizard, 'pending')).toHaveText('1');
+        await expectMergeCount(wizard, 'joined', 2);
+        await expectMergeCount(wizard, 'pending', 1);
     });
 
     test('Undo the joins of the selected: the chosen rows of The same become new people', async ({ page }) => {
@@ -330,11 +329,11 @@ test.describe('step 2: decisions (K3.3, K3.4)', () => {
         await mergeGroup(wizard, 'same');
         const unjoin = wizard.locator('.merge-unjoin');
         await expect(unjoin).toBeDisabled();
-        await expect(mergeCount(wizard, 'joined')).toHaveText('2');
+        await expectMergeCount(wizard, 'joined', 2);
         await mergeRow(wizard, 'Kvido').locator('.merge-item-check').check();
         await expect(unjoin).toBeEnabled();
         await unjoin.click();
-        await expect(mergeCount(wizard, 'joined')).toHaveText('1');
+        await expectMergeCount(wizard, 'joined', 1);
         await expect(mergeRow(wizard, 'Kvido')).toHaveAttribute('data-fate', 'added');
         await expect(wizard.locator('.merge-unjoin')).toBeDisabled();
     });
@@ -358,9 +357,9 @@ for (const vp of [{ width: 390, height: 844, name: 'a phone (14b)' }, { width: 8
         await expect(open).toBeVisible();
         await expect(open).toHaveAttribute('aria-expanded', 'false');
         await expect(wizard.locator('#merge-match-list')).toBeHidden();
-        await expect(wizard.locator('#merge-next')).toBeInViewport();
-        for (const dec of await wizard.locator('#merge-pair .merge-dec').all()) {
-            await dec.scrollIntoViewIfNeeded();
+        const answers = wizard.locator('#merge-answer .merge-dec');
+        await expect(answers.first()).toBeVisible();
+        for (const dec of await answers.all()) {
             await expect(dec).toBeInViewport({ ratio: 1 });
             expect((await dec.boundingBox())!.height).toBeGreaterThanOrEqual(44);
         }
@@ -402,18 +401,18 @@ for (const vp of [{ width: 390, height: 844, name: 'a phone (14b)' }, { width: 8
         await wizard.locator('.merge-s2-sheet-close').click();
         await expect(wizard.locator('#merge-match-list')).toBeHidden();
         // A decision by a finger: Do not add.
-        await wizard.locator('#merge-pair .merge-dec[data-dec="skip"]').click();
-        await expect(mergeCount(wizard, 'skipped')).toHaveText('1');
+        await mergeDecButton(wizard, 'skip').click();
+        await expectMergeCount(wizard, 'skipped', 1);
     });
 }
 
 /**
  * K10.5: step 2 opens on Maybe the same at the first pair still to decide
- * whenever one waits there; "To decide N" in the counts and under step 2 goes
+ * whenever one waits there; the primary button "Next to decide (N)" goes
  * to that pair. The tree and the file with Vojmír Modřín too: Florentýna,
  * Teofil and Vojmír are only offered (three pairs to decide), Kvido is The same.
  */
-test.describe('step 2 opens where a pair waits; "To decide N" goes to it (K10.5)', () => {
+test.describe('step 2 opens where a pair waits; "Next to decide (N)" goes to it (K10.5)', () => {
     function withVojmir(): { tree: StromData; file: StromData } {
         const tree = modrinovi(false);
         tree.persons['m_vojmir' as never] = person('m_vojmir', 'Vojmír', 'Modřín', 'male', { birthDate: '1930' } as Partial<P>);
@@ -430,20 +429,21 @@ test.describe('step 2 opens where a pair waits; "To decide N" goes to it (K10.5)
         await expect(row).toHaveAttribute('aria-selected', 'true');
         return row;
     }
-    const pendingChip = (wizard: Locator): Locator => wizard.locator('#merge-counts button.merge-pending-go[data-count="pending"]');
+    /** The primary button while the pair on the screen is not one that waits. */
+    const goPending = (wizard: Locator): Locator => wizard.locator('#merge-next');
 
     test('opened again from step 1 or resumed: Maybe the same at its first undecided pair; nothing waiting there: the group shown last', async ({ page }) => {
         await openApp(page);
         const { tree, file } = withVojmir();
         const wizard = await openGuide(page, tree, file);
         await mergeCompare(wizard);
-        await expect(mergeCount(wizard, 'pending')).toHaveText('3');
+        await expectMergeCount(wizard, 'pending', 3);
         await atFirstPending(wizard);
         // A group switched by hand inside the step stays.
         await mergeGroup(wizard, 'same');
         await expect(tab(wizard, 'same')).toHaveAttribute('aria-selected', 'true');
         // Back on step 1 and on again: the step opens on the pairs that wait.
-        await wizard.locator('#merge-progress button.merge-step[data-step="1"]').click();
+        await mergeGoToStep(wizard, 1);
         await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '1');
         await wizard.locator('#merge-next').click();
         await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '2');
@@ -463,68 +463,48 @@ test.describe('step 2 opens where a pair waits; "To decide N" goes to it (K10.5)
         await mergeDecide(wizard, /Vojmír/, 'skip', 'maybe');
         await mergeDecide(wizard, /Teofil/, 'skip', 'maybe');
         await mergeDecide(wizard, /Florentýna/, 'same', 'maybe');
-        await expect(mergeCount(wizard, 'pending')).toHaveText('0');
-        await expect(wizard.locator('#merge-counts .merge-pending-go')).toHaveCount(0);
-        await expect(wizard.locator('#merge-progress .merge-pending-go')).toHaveCount(0);
+        await expectMergeCount(wizard, 'pending', 0);
+        await expect(goPending(wizard)).not.toContainText('Next to decide');
         await mergeGroup(wizard, 'same');
         await wizard.locator('#merge-next').click();
-        await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '3');
-        await wizard.locator('#merge-progress button.merge-step[data-step="2"]').click();
+        await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '5');
+        await mergeGoToStep(wizard, 2);
         await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '2');
         await expect(tab(wizard, 'same')).toHaveAttribute('aria-selected', 'true');
     });
 
-    test('"To decide N" in the counts: from another group and from another step to the first undecided pair, focused', async ({ page }) => {
+    test('"Next to decide (N)": from another group and from another step to the first undecided pair, focused', async ({ page }) => {
         await openApp(page);
         const { tree, file } = withVojmir();
         const wizard = await openGuide(page, tree, file);
         await mergeCompare(wizard);
-        const chip = pendingChip(wizard);
-        await expect(chip).toHaveAttribute('aria-label', 'To decide 3 · 2 Who is who · Maybe the same');
-        await expect(chip.locator('.merge-stat-value')).toHaveText('3');
+        const chip = goPending(wizard);
+        // The waiting pair itself is asked about: its answers in place of the button.
+        await expect(chip).toBeHidden();
         // From The same in step 2.
         await mergePair(wizard, /Kvido/, 'same');
+        await expect(chip).toHaveText('Next to decide (3)');
         await chip.click();
         let row = await atFirstPending(wizard);
-        await expect(row).toBeFocused();
-        // The first pair decided: the count goes to the next one, wherever the list stood.
+        await expect(wizard.locator('#merge-pair .merge-pair-title')).toBeFocused();
+        // The first pair decided: the button goes to the next one, wherever the list stood.
         const first = await row.getAttribute('data-incoming-id');
-        await wizard.locator('#merge-pair .merge-dec[data-dec="skip"]').click();
-        await expect(mergeCount(wizard, 'pending')).toHaveText('2');
+        await mergeDecButton(wizard, 'skip').click();
+        await expectMergeCount(wizard, 'pending', 2);
         await mergeGroup(wizard, 'new');
         await chip.click();
         row = await atFirstPending(wizard);
         await expect(row).not.toHaveAttribute('data-incoming-id', first!);
-        await expect(row).toBeFocused();
+        await expect(wizard.locator('#merge-pair .merge-pair-title')).toBeFocused();
         // From step 1 (back after the comparison).
         await wizard.locator('#merge-back').click();
         await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '1');
         await chip.click();
         await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '2');
-        await expect(await atFirstPending(wizard)).toBeFocused();
-        // From step 4 opened to say why the scope skips it (7e).
-        const step4 = wizard.locator('#merge-progress button.merge-step[data-step="4"]');
-        await step4.click();
-        await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '4');
-        await chip.click();
-        await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '2');
-        await expect(await atFirstPending(wizard)).toBeFocused();
+        await atFirstPending(wizard);
     });
 
-    test('"· N to decide" under step 2 in the step list goes to the first undecided pair', async ({ page }) => {
-        await openApp(page);
-        const { tree, file } = withVojmir();
-        const wizard = await openGuide(page, tree, file);
-        await mergeCompare(wizard);
-        const sub = wizard.locator('#merge-progress .merge-step.active button.merge-step-sub');
-        await expect(sub).toHaveText('3 to decide');
-        await expect(sub).toHaveAttribute('aria-label', 'To decide 3 · 2 Who is who · Maybe the same');
-        await mergeGroup(wizard, 'new');
-        await sub.click();
-        await expect(await atFirstPending(wizard)).toBeFocused();
-    });
-
-    test('a phone: the line of counts says "To decide N" as a button; the pair shown, its head focused', async ({ page }) => {
+    test('a phone: "Next to decide (N)" is the primary button; the pair shown, its head focused', async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 });
         await openApp(page);
         const { tree, file } = withVojmir();
@@ -532,15 +512,16 @@ test.describe('step 2 opens where a pair waits; "To decide N" goes to it (K10.5)
         await mergeCompare(wizard);
         await mergeGroup(wizard, 'same');
         await wizard.locator('.merge-s2-sheet-close').click();
-        const go = wizard.locator('#merge-counts .merge-stats--line button.merge-pending-go');
-        await expect(go).toBeVisible();
-        await expect(go).toHaveText('To decide 3');
+        await mergePair(wizard, /Kvido/, 'same');
+        const go = goPending(wizard);
+        await expect(go).toBeInViewport({ ratio: 1 });
+        await expect(go).toHaveText('Next to decide (3)');
         await go.click();
         await expect(wizard.locator('#merge-pair .merge-pair-open')).toBeFocused();
         await expect(wizard.locator('#merge-pair .merge-pair-sub')).toContainText('Maybe the same');
         await mergeOpenList(wizard);
         await atFirstPending(wizard);
         // Nothing sideways.
-        expect(await wizard.locator('#merge-counts').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+        expect(await wizard.locator('#merge-task').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     });
 });

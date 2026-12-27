@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { openApp, importJsonAsNewTree, mergeCompare, mergeCount, mergeCurrentStep, mergePair, mergeSetMode, runStructure } from './helpers.js';
+import { openApp, importJsonAsNewTree, mergeCompare, mergeCurrentStep, mergePair, mergeSetMode, runStructure, expectMergeCount, mergeGoToStep, mergeCounts } from './helpers.js';
 
 /**
  * Step 1 of the import guide, What to do (spec 134 §3, §13): the target
@@ -158,16 +158,17 @@ test('New tree from a GEDCOM file: step 1 straight to What will happen (Who is w
     await mergeSetMode(wizard, 'new');
     await expect(wizard.locator('#merge-route')).toHaveText('rodokmen-jilmovi.ged');
     await expect(wizard.locator('.merge-s1-scope')).toHaveCount(0);
-    // Steps 2 and 4 are passed over for a new tree.
-    for (const s of ['2', '4']) {
-        const step = wizard.locator(`#merge-progress .merge-step[data-step="${s}"]`);
-        await expect(step).toHaveClass(/is-skipped/);
-        await expect(step.locator('.merge-step-sub')).toHaveText('new tree');
-    }
+    // Two steps: a new tree has nobody to pair.
+    await expect(wizard.locator('.merge-progress-short')).toHaveText('Step 1 of 2 · From where to where');
     await wizard.locator('#merge-next').click();
     await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '5');
-    await expect(wizard.locator('#merge-progress button.merge-step[data-step="1"]')).toBeVisible();
-    await expect(wizard.locator('#merge-progress button.merge-step[data-step="2"]')).toHaveCount(0);
+    await wizard.locator('.merge-progress-short').click();
+    await expect(wizard.locator('#merge-step-list .merge-step')).toHaveText(['From where to where', 'Summary']);
+    await expect(wizard.locator('#merge-step-list button.merge-step')).toHaveCount(1);
+    // Esc closes the list, not the guide.
+    await page.keyboard.press('Escape');
+    await expect(wizard.locator('#merge-step-list')).toBeHidden();
+    await expect(wizard).toBeVisible();
     await wizard.locator('#merge-next').click();
     await expect(wizard).toBeHidden();
 
@@ -216,7 +217,7 @@ test('an encrypted locked target: the row says so, Compare waits, Unlock asks th
     const name = await chosen.locator('xpath=..').locator('.merge-s1-tname').textContent();
     const row = wizard.locator('#merge-s1-enc');
     await expect(row).toContainText(`The tree ${name} is encrypted and locked.`);
-    await expect(wizard.locator('#merge-next')).toBeDisabled();
+    await expect(wizard.locator('#merge-next')).toHaveText(`Unlock the tree ${name}…`);
     await expect(wizard.locator('#merge-next-why')).toHaveText(`The tree ${name} is encrypted and locked.`);
 
     await row.getByRole('button', { name: 'Unlock' }).click();
@@ -227,8 +228,8 @@ test('an encrypted locked target: the row says so, Compare waits, Unlock asks th
     await expect(row).toHaveCount(0);
     await expect(wizard.locator('#merge-next')).toBeEnabled();
     await mergeCompare(wizard);
-    const counts = (await wizard.locator('#merge-counts .merge-stat .merge-stat-value').allTextContents()).map(Number);
-    expect(counts.reduce((a, b) => a + b, 0)).toBe(4);
+    const c = await mergeCounts(wizard);
+    expect(c.joined + c.added + c.skipped + c.pending).toBe(4);
 });
 
 /** Tree manager → the source row's ⋯ → Change structure → Merge into: the guide on step 1, the target chosen there. */
@@ -276,11 +277,11 @@ test('Swap of two trees: the source and the target change places and the counts 
 
     // Compared first: Kvido joined, Amos new = the 2 people of Jilmovi.
     await mergeCompare(wizard);
-    await expect(mergeCount(wizard, 'joined')).toHaveText('1');
-    await expect(mergeCount(wizard, 'added')).toHaveText('1');
+    await expectMergeCount(wizard, 'joined', 1);
+    await expectMergeCount(wizard, 'added', 1);
 
     // Back on step 1, Swap: Modřínovi → Jilmovi, compared again.
-    await wizard.locator('#merge-progress button.merge-step[data-step="1"]').click();
+    await mergeGoToStep(wizard, 1);
     await wizard.locator('.merge-s1-swap').click();
     await expect(from).toContainText('Modřínovi');
     await expect(from).toContainText('3 people');
@@ -291,8 +292,8 @@ test('Swap of two trees: the source and the target change places and the counts 
     await expect(target(wizard, 'Modřínovi')).toHaveCount(0);
     await expect(wizard.locator('#merge-next')).toHaveText('Compare 3 people with the tree Jilmovi');
     await mergeCompare(wizard);
-    await expect(mergeCount(wizard, 'joined')).toHaveText('1');
-    await expect(mergeCount(wizard, 'added')).toHaveText('2');
+    await expectMergeCount(wizard, 'joined', 1);
+    await expectMergeCount(wizard, 'added', 2);
     await mergePair(wizard, 'Teofil');
     // Nothing written by comparing.
     expect(await peopleOf(page, 'Jilmovi')).toEqual(['Amos', 'Kvido']);
@@ -390,7 +391,7 @@ test('scope a)–d) said on a person of the tree; the chosen scope stays', async
     await expect(scope('a').locator('.merge-s1-scope-desc')).toHaveText('Kvido Modřín stays as is; Hostivít Modřín is added.');
     await expect(scope('a').locator('.merge-s1-scope-desc')).toHaveClass(/is-example/);
     await expect(scope('b').locator('.merge-s1-scope-desc')).toContainText('Kvido Modřín gets Died 1990');
-    await expect(scope('d').locator('.merge-s1-scope-desc')).toHaveText('Kvido Modřín is enriched as set in step 4; Hostivít Modřín is not added.');
+    await expect(scope('d').locator('.merge-s1-scope-desc')).toHaveText('Kvido Modřín is enriched as set in What applies; Hostivít Modřín is not added.');
     // The tile's title holds the option's description and its example.
     await expect(scope('a')).toHaveAttribute('title', 'Existing people stay unchanged. Kvido Modřín stays as is; Hostivít Modřín is added.');
     // The radio beside the option's words, not above them.
@@ -400,9 +401,8 @@ test('scope a)–d) said on a person of the tree; the chosen scope stays', async
 
     await scope('b').click();
     await expect(scope('b').locator('input')).toBeChecked();
-    await expect(mergeCurrentStep(wizard).locator('.merge-step-sub')).toHaveText('Add · b)');
     await mergeCompare(wizard);
-    await wizard.locator('#merge-progress button.merge-step[data-step="1"]').click();
+    await mergeGoToStep(wizard, 1);
     await expect(scope('b').locator('input')).toBeChecked();
 });
 

@@ -161,7 +161,7 @@ for (const wide of [false, true]) {
             const wizard = page.locator('#merge-modal');
             // Re-analyze stands in step 2's list of pairs: the guide compares first.
             await wizard.locator('#merge-next').click();
-            await expect(wizard.locator('#merge-progress [aria-current="step"]')).toHaveAttribute('data-step', '2', { timeout: 30_000 });
+            await expect(wizard.locator('#merge-progress')).toHaveAttribute('data-step', '2', { timeout: 30_000 });
             // The import is a copy of the tree (13b): its list stands behind Show the comparison.
             await mergeShowCopy(wizard);
             const again = wizard.getByRole('button', { name: 'Neu analysieren' });

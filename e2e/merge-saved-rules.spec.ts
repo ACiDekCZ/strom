@@ -40,7 +40,7 @@ test('remembered in step 5 for files from FICTIVE: the next file starts with its
     const remember = wizard.locator('.merge-s5-remember');
     await expect(remember).toBeVisible();
     await expect(remember.locator('label')).toHaveText('Remember for files from FICTIVE: scope c), The import wins');
-    await expect(remember.locator('.merge-s5-note')).toHaveText('Next time step 1 is filled in with it (can be changed). Saved rules are in Settings → Data and privacy.');
+    await expect(remember.locator('.merge-s5-note')).toHaveText('Next time the first step is filled in with it (can be changed). Saved rules are in Settings → Data and privacy.');
     await remember.locator('input').check();
     // Not saved before the guide writes.
     expect(await page.evaluate(() => window.Strom.SettingsManager.getMergeRules().length)).toBe(0);

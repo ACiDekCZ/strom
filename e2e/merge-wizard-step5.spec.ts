@@ -1,10 +1,10 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { openApp, importJsonAsNewTree, mergeCompare, mergeCount, mergeCurrentStep, mergeDone, mergePendingAsNew, mergeToStep5, mergeWrite, reloadApp } from './helpers.js';
+import { openApp, importJsonAsNewTree, mergeCompare, mergeCurrentStep, mergeDone, mergePendingAsNew, mergeToStep5, mergeWrite, reloadApp, expectMergeCount } from './helpers.js';
 
 /**
  * Step 5 of the import guide, What will happen (spec 134 §8): the whole plan
  * by groups, only what is ticked happens (a person unticked goes to Not
- * added "unticked (step 5)", a couple unticked is not written), the button
+ * added "unticked (Summary)", a couple unticked is not written), the button
  * says the result, Save the list… downloads the plan; the write goes into
  * the tree itself (its research link kept, nothing of it lost). Into a new
  * tree: merge-wizard.spec.ts. The families Modřín (the tree) and Jilm (the
@@ -50,21 +50,21 @@ test('the list by groups: unticking a person and a couple takes them out of the 
     await expect(group(wizard, 'new').locator('.merge-s5-gsum')).toHaveText('Jilm 3');
     await expect(row(wizard, 'Kasián')).toBeVisible();
     await expect(row(wizard, 'Kvido')).toHaveCount(0);
-    await expect(wizard.locator('#merge-next')).toHaveText('Add 3 people, change 0 details');
+    await expect(wizard.locator('#merge-next')).toHaveText('Add 3 people and join 1');
 
-    // Kasián unticked: Not added "unticked (step 5)", the counts and the button follow.
+    // Kasián unticked: Not added "unticked (Summary)", the counts and the button follow.
     await row(wizard, 'Kasián').locator('input.merge-s5-cb').click();
-    await expect(mergeCount(wizard, 'added')).toHaveText('2');
-    await expect(mergeCount(wizard, 'skipped')).toHaveText('1');
-    await expect(wizard.locator('#merge-next')).toHaveText('Add 2 people, change 0 details');
-    await expect(group(wizard, 'skipped').locator('.merge-s5-gsum')).toHaveText('unticked (step 5) 1');
+    await expectMergeCount(wizard, 'added', 2);
+    await expectMergeCount(wizard, 'skipped', 1);
+    await expect(wizard.locator('#merge-next')).toHaveText('Add 2 people and join 1');
+    await expect(group(wizard, 'skipped').locator('.merge-s5-gsum')).toHaveText('unticked (Summary) 1');
     await wizard.locator('[data-toggle="skipped"]').click();
     const out = row(wizard, 'Kasián');
-    await expect(out).toContainText('unticked (step 5)');
+    await expect(out).toContainText('unticked (Summary)');
     // Ticked again from Not added: back in the plan.
     await out.locator('input.merge-s5-cb').click();
-    await expect(mergeCount(wizard, 'added')).toHaveText('3');
-    await expect(wizard.locator('#merge-next')).toHaveText('Add 3 people, change 0 details');
+    await expectMergeCount(wizard, 'added', 3);
+    await expect(wizard.locator('#merge-next')).toHaveText('Add 3 people and join 1');
 
     // The couple unticked: not written, the group says so.
     await wizard.locator('[data-toggle="links"]').click();
@@ -95,7 +95,7 @@ test('Write into Modřínovi: the open tree gets the new people at once, its res
     await expect(wizard.locator('.merge-s5-backup')).toContainText('Before merge');
     await expect(wizard.locator('.merge-s5-research')).toBeVisible();
     await mergeWrite(wizard, 'tree');
-    await expect(wizard.locator('[data-step-title="6"]')).toHaveText('Written into the tree Modřínovi');
+    await expect(wizard.locator('#merge-task .merge-step-title')).toHaveText('Merged into the tree Modřínovi');
     await mergeDone(wizard);
 
     // No new tree; Modřínovi itself has the import's people, its own all kept.
@@ -178,7 +178,7 @@ test('8c: the tree changed since the comparison: nothing is written blindly, the
     await expect(status).toContainText(/The tree Modřínovi has changed meanwhile \(.+\): 1 new person\. The list has been recalculated\. Nothing was written blindly\./);
     await expect(wizard).toBeVisible();
     await expect.poll(() => peopleOf(page, 'Modřínovi')).toEqual(['Florentýna', 'Kvido', 'Lukrecie', 'Teofil']);
-    await expect(wizard.locator('#merge-next')).toHaveText('Add 3 people, change 0 details');
+    await expect(wizard.locator('#merge-next')).toHaveText('Add 3 people and join 1');
 
     // Written over the tree as it is now: its new person kept.
     await wizard.locator('#merge-next').click();
@@ -202,31 +202,31 @@ test('a reload in step 5 (13g) and Save for later there (13j): the merge comes b
     const wizard = await openGuide(page);
     await mergeToStep5(wizard);
     await row(wizard, 'Kasián').locator('input.merge-s5-cb').click();
-    await expect(mergeCount(wizard, 'skipped')).toHaveText('1');
+    await expectMergeCount(wizard, 'skipped', 1);
     await expect.poll(() => savedLeftOut(page), { timeout: 10_000 }).toBe(1);
 
     await reloadApp(page);
     const pending = page.locator('#pending-merge-modal');
     await expect(pending).toHaveClass(/active/);
     await expect(pending.locator('.pending-merge-message')).toHaveText('Last time the merge did not finish. The tree Modřínovi and the file are unchanged.');
-    await expect(pending.locator('.pending-merge-meta')).toContainText('Step 5 of 6');
+    await expect(pending.locator('.pending-merge-meta')).toContainText('Summary');
     expect(await peopleOf(page, 'Modřínovi')).toEqual(['Florentýna', 'Kvido', 'Teofil']);
     await pending.locator('.btn-resume').click();
     await expect(wizard).toBeVisible();
     await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '5');
-    await expect(mergeCount(wizard, 'skipped')).toHaveText('1');
-    await expect(wizard.locator('#merge-next')).toHaveText('Add 2 people, change 0 details');
+    await expectMergeCount(wizard, 'skipped', 1);
+    await expect(wizard.locator('#merge-next')).toHaveText('Add 2 people and join 1');
 
     // Save for later on step 5: the toast says the step, Manage trees brings it back as it was.
     await wizard.locator('#merge-save-later').click();
     await expect(wizard).toBeHidden();
-    await expect(page.locator('.toast')).toHaveText('Saved for later · rodokmen-jilmovi.ged → Modřínovi · step 5 · in Manage trees under Unfinished merges');
+    await expect(page.locator('.toast')).toHaveText('Saved for later · rodokmen-jilmovi.ged → Modřínovi · Summary · in Manage trees under Unfinished merges');
     await page.evaluate(() => window.Strom.UI.showTreeManagerDialog());
     await page.locator('#tree-manager-modal .tree-manager-item-pending .pending-merge-resume').click();
     await expect(wizard).toBeVisible();
     await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '5');
-    await expect(mergeCount(wizard, 'skipped')).toHaveText('1');
-    await expect(wizard.locator('#merge-next')).toHaveText('Add 2 people, change 0 details');
+    await expectMergeCount(wizard, 'skipped', 1);
+    await expect(wizard.locator('#merge-next')).toHaveText('Add 2 people and join 1');
     expect(await peopleOf(page, 'Modřínovi')).toEqual(['Florentýna', 'Kvido', 'Teofil']);
 });
 
@@ -252,7 +252,7 @@ test('3 000 new people (13h): Show all draws at most 100 rows of the list, scrol
     const wizard = page.locator('#merge-modal');
     await expect(wizard).toBeVisible();
     await mergeCompare(wizard);
-    await expect(mergeCount(wizard, 'joined')).toHaveText('1');
+    await expectMergeCount(wizard, 'joined', 1);
     // A pair left to decide (a new child like the tree's own one, so one by one: 134 N2) goes as new.
     await mergePendingAsNew(wizard);
     await mergeToStep5(wizard);
@@ -270,5 +270,5 @@ test('3 000 new people (13h): Show all draws at most 100 rows of the list, scrol
     expect(await rows.count()).toBeLessThanOrEqual(100);
     // A row drawn on the way still ticks: unticking one takes it out of the plan.
     await rows.last().locator('input.merge-s5-cb').click();
-    await expect(mergeCount(wizard, 'skipped')).toHaveText('1');
+    await expectMergeCount(wizard, 'skipped', 1);
 });

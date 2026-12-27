@@ -173,11 +173,11 @@ test('a locked tree: step 1 says why, Add to a tree offers Manage trees', async 
     await expect(dialog.getByRole('button', { name: 'Choose another tree' })).toBeVisible();
     await dialog.getByRole('button', { name: 'Choose another tree' }).click();
     await expect(wizard).toBeVisible();
-    // No tree to name: the route is the file alone, the primary compares without a tree's name and waits.
+    // No tree to name: the route is the file alone, the primary leads to the choice of a tree.
     await expect(wizard.locator('#merge-route')).not.toContainText('→');
-    await expect(wizard.locator('#merge-next')).toHaveText(/^Compare \d+ people$/);
-    await expect(wizard.locator('#merge-next')).toBeDisabled();
-    await expect(wizard.locator('#merge-counts')).not.toContainText('New tree');
+    await expect(wizard.locator('#merge-next')).toHaveText('Choose another tree');
+    await expect(wizard.locator('#merge-next')).toBeEnabled();
+    await expect(wizard.locator('#merge-task')).not.toContainText('New tree');
     expect(await stored(page)).toBe(before);
 });
 
@@ -286,7 +286,7 @@ test('a dropped Strom tree (.json): the guide as for a GEDCOM file, step 1 with 
     await expect(wizard.locator('.merge-s1-modes [data-mode]')).toHaveCount(3);
     for (const m of ['new', 'add', 'compare']) await expect(wizard.locator(`.merge-s1-modes [data-mode="${m}"]`)).toBeVisible();
     await mergeCompare(wizard);
-    await expect(wizard.locator('#merge-counts .merge-stat .merge-stat-value')).toHaveCount(4);
+    await expect(wizard.locator('#merge-task .merge-task-state')).toHaveText(/\S/);
     expect(await stored(page)).toBe(before);
 });
 
@@ -469,7 +469,7 @@ test('a reload in an unfinished guide: the merge is offered again, the tree unch
     await expect(pending.locator('.pending-merge-message')).toHaveText('Last time the merge did not finish. The tree Modřínovi and the file are unchanged.');
     const item = pending.locator('.pending-merge-item');
     await expect(item).toHaveCount(1);
-    await expect(item.locator('.pending-merge-meta')).toContainText('Step 2 of 6 · Who is who');
+    await expect(item.locator('.pending-merge-meta')).toContainText('Same people');
     await expect(item.locator('.pending-merge-changed')).toHaveCount(0);
     expect(await stored(page)).toBe(before);
 

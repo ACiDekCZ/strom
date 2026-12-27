@@ -77,7 +77,7 @@ export interface Step5Env {
     /** Where the write stands (8a–8f), null before a write or after a choice changed. */
     readonly status: WriteStatus | null;
     /** To another step of the guide (Whom to add, What applies), which leads back to the summary. */
-    open(step: 3 | 4): void;
+    open(step: 2 | 3 | 4): void;
     /** A button of a state: Back to Whom to add, Backups…, Save the tree to a file…, Try again, the rotation's answer. */
     act(action: WriteAction): void;
 }

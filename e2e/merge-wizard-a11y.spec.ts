@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { openApp, importJsonAsNewTree, mergeCompare, mergeCurrentStep, mergeGroup, mergeRow, mergeTreeInto, mergeGroupsLoose } from './helpers.js';
+import { openApp, importJsonAsNewTree, mergeCompare, mergeCurrentStep, mergeGroup, mergeRow, mergeTreeInto, mergeGroupsLoose, expectMergeCount } from './helpers.js';
 import { axDialogsAndMenus, unnamedControls } from './a11y.js';
 
 /**
@@ -39,6 +39,7 @@ function focusPart(page: Page): Promise<string> {
         if (a.closest('.modal-header')) return 'header';
         if (a.closest('#merge-progress')) return 'steps';
         if (a.closest('#merge-step-body')) return 'body';
+        if (a.closest('#merge-answer')) return 'answer';
         if (a.closest('.merge-actions')) return 'footer';
         return 'other';
     });
@@ -46,7 +47,7 @@ function focusPart(page: Page): Promise<string> {
 
 test('a page reader finds every control of steps 1, 2, 3 and 5 named, one named dialog, and the pairs as a listbox of options', async ({ page }) => {
     const wizard = await openGuide(page);
-    await expect(wizard.locator('#merge-counts')).toHaveAttribute('role', 'status');
+    await expect(wizard.locator('#merge-task')).toHaveAttribute('role', 'status');
     await expect(wizard.locator('#merge-progress')).toHaveAttribute('aria-label', /.+/);
     await readerGaps(page, '1');
 
@@ -77,7 +78,7 @@ test('a page reader finds every control of steps 1, 2, 3 and 5 named, one named 
 test('the whole guide by keys: Tab runs header → steps → body → footer and stays in the window, Enter goes on, letters decide, Space ticks a join, Esc asks', async ({ page }) => {
     const wizard = await openGuide(page);
     // A new step: its heading holds the focus.
-    await expect(wizard.locator('#merge-step-body .merge-step-title')).toBeFocused();
+    await expect(wizard.locator('#merge-task .merge-step-title')).toBeFocused();
 
     // Tab from the heading through step 1 to the footer, then round to the header: never out of the window.
     const seen: string[] = [];
@@ -93,7 +94,7 @@ test('the whole guide by keys: Tab runs header → steps → body → footer and
     await wizard.locator('#merge-next').focus();
     await page.keyboard.press('Enter');
     await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '2');
-    await expect(wizard.locator('#merge-step-body .merge-step-title')).toBeFocused();
+    await expect(wizard.locator('#merge-task .merge-step-title')).toBeFocused();
 
     // Tab order on step 2: header → the finished step 1 (a button) → body → footer.
     await wizard.locator('.modal-header .close-btn').focus();
@@ -122,23 +123,24 @@ test('the whole guide by keys: Tab runs header → steps → body → footer and
 
     // X on the pair: not added (the count of Not added follows).
     await page.keyboard.press('x');
-    await expect(wizard.locator('#merge-counts [data-count="skipped"] .merge-stat-value')).toHaveText('1');
+    await expectMergeCount(wizard, 'skipped', 1);
 
     // On to step 3 and step 5 by Enter; Back by keys; the finished step 2 is a button Enter goes back to.
     await wizard.locator('#merge-next').focus();
     await page.keyboard.press('Enter');
     await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '3');
-    await expect(wizard.locator('#merge-step-body .merge-step-title')).toBeFocused();
+    await expect(wizard.locator('#merge-task .merge-step-title')).toBeFocused();
     await mergeGroupsLoose(wizard);
     await wizard.locator('#merge-next').focus();
     await page.keyboard.press('Enter');
     await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '5');
-    await expect(wizard.locator('#merge-step-body .merge-step-title')).toBeFocused();
-    const step2 = wizard.locator('#merge-progress button.merge-step[data-step="2"]');
-    await step2.focus();
+    await expect(wizard.locator('#merge-task .merge-step-title')).toBeFocused();
+    await wizard.locator('.merge-progress-short').focus();
+    await page.keyboard.press('Enter');
+    await wizard.locator('#merge-step-list button.merge-step[data-step="2"]').focus();
     await page.keyboard.press('Enter');
     await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '2');
-    await expect(wizard.locator('#merge-step-body .merge-step-title')).toBeFocused();
+    await expect(wizard.locator('#merge-task .merge-step-title')).toBeFocused();
 
     // Esc asks (1b); Esc there goes on with the merge, the window and the decision kept.
     await page.keyboard.press('Escape');
@@ -148,27 +150,26 @@ test('the whole guide by keys: Tab runs header → steps → body → footer and
     await page.keyboard.press('Escape');
     await expect(ask).toBeHidden();
     await expect(wizard).toBeVisible();
-    await expect(wizard.locator('#merge-counts [data-count="skipped"] .merge-stat-value')).toHaveText('1');
+    await expectMergeCount(wizard, 'skipped', 1);
 });
 
 test.describe('a tablet', () => {
     test.use({ viewport: { width: 900, height: 800 } });
-    test('under 1100 px only the current step keeps its second line, each step says all of itself in its title', async ({ page }) => {
+    test('the way says its step and how many there are, the open list of steps stays in the window', async ({ page }) => {
         const wizard = await openGuide(page);
         await mergeCompare(wizard);
-        const subs = wizard.locator('#merge-progress .merge-step-sub');
-        // One bar (dotaz 10): the current step says its state beside its name when it has one; no other step does.
-        const active = wizard.locator('#merge-progress .merge-step.active .merge-step-sub');
-        const said = ((await active.textContent()) ?? '').trim() !== '';
-        if (said) await expect(active).toBeVisible();
-        else await expect(active).toBeHidden();
-        await expect(subs.filter({ visible: true })).toHaveCount(said ? 1 : 0);
-        await expect(wizard.locator('#merge-progress .merge-step:not(.active) .merge-step-sub').filter({ visible: true })).toHaveCount(0);
-        await expect(wizard.locator('#merge-progress .merge-step[data-step="1"]')).toHaveAttribute('title', /^1 What to do · Add · a\)$/);
-        await expect(wizard.locator('#merge-progress .merge-step[data-step="4"]')).toHaveAttribute('title', /^4 Who is right · /);
-        // Nothing of the step list is wider than its place.
-        const spill = await wizard.locator('#merge-progress .merge-step').evaluateAll(els => els.filter(el => el.scrollWidth > el.clientWidth + 1).length);
-        expect(spill).toBe(0);
+        const short = wizard.locator('.merge-progress-short');
+        await expect(short).toHaveAccessibleName(/^Step 2 of \d, Same people$/);
+        await expect(short).toHaveAttribute('aria-expanded', 'false');
+        await short.click();
+        await expect(short).toHaveAttribute('aria-expanded', 'true');
+        const list = wizard.locator('#merge-step-list');
+        await expect(list).toBeInViewport({ ratio: 1 });
+        // Only the finished step leads anywhere; the current one is said.
+        await expect(list.locator('button.merge-step')).toHaveCount(1);
+        await expect(list.locator('[aria-current="step"]')).toHaveAttribute('data-step', '2');
+        // Nothing of the list is wider than its place.
+        expect(await list.locator('.merge-step').evaluateAll(els => els.filter(el => el.scrollWidth > el.clientWidth + 1).length)).toBe(0);
     });
 });
 

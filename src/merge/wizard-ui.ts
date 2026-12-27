@@ -285,9 +285,9 @@ export class MergeWizard {
         return this.ws?.path ?? [1, 2, 5];
     }
 
-    /** Step 3 or 4 opened beside the way (from the summary): it leads back there. */
+    /** Step 2, 3 or 4 opened beside the way (from the summary): it leads back there. */
     private isSide(step: WizardStep): boolean {
-        return (step === 3 || step === 4) && !this.path.includes(step);
+        return step >= 2 && step <= 4 && !this.comparing && !this.path.includes(step);
     }
 
     /** From the comparison on the unlinked groups are asked about (§6): one left undecided holds the write up. */
