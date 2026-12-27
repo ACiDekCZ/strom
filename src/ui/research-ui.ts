@@ -21,7 +21,7 @@
  */
 
 import { handedFromDiffers } from '../handed-from.js';
-import { handoverAskKind, handoverAskLine, handoverAskTitle } from './handover-ask-ui.js';
+import { handoverAskKind, handoverAskLine, handoverAskTitle } from './handover-ask-words.js';
 import { byHandHostsOf, waitingWithoutByHand } from '../research-archives-by-hand.js';
 import { holdRedrawWhilePressed } from './press-hold.js';
 import { holdScrollPlace } from './scroll-place.js';

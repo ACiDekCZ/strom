@@ -52,7 +52,15 @@ type Step = 'who' | 'what' | 'scans' | 'texts' | 'making' | 'done' | 'failed';
 
 /** The research the dialog writes to, as it was when it opened. */
 /** `features`: what the research said it can do, when it was asked. */
-export interface Where { base: string; researchId: string; treeId: TreeId; name: string; features?: readonly string[] | null }
+export interface Where {
+    base: string;
+    researchId: string;
+    treeId: TreeId;
+    name: string;
+    features?: readonly string[] | null;
+    /** Asked from the phone's Research screen, which has no session: drawn anew, read anew after a write, what waits or a person shown there. */
+    screen?: { draw: () => void; done: () => void; waiting: () => void; person: (id: string) => void };
+}
 
 interface Give {
     where: Where;
@@ -200,6 +208,11 @@ function keepName(name: string): void {
 
 export function whereOf(s: LiveSession): Where {
     return { base: s.bridge.base, researchId: s.researchId, treeId: s.treeId, name: s.name, features: s.features };
+}
+
+/** Whether a session follows the research of `w` (the phone's screen knows it by its tree only). */
+export function atResearch(w: Where, s: Pick<LiveSession, 'researchId' | 'treeId'>): boolean {
+    return w.researchId ? s.researchId === w.researchId : s.treeId === w.treeId;
 }
 
 /** "1 handed over" after the queue's count; '' when none or the research does not hand over. */
@@ -1302,7 +1315,7 @@ export const handoverGiveMethods = uiModule({
         const w = s.waiting.find(x => researchTaskRef(x.id) === task);
         const file = w ? handedFileOf(s.waiting, s.handover, w) : null;
         const made = (file ? handedTasks(file.items) : [task]).some(id => !!handoverMaking(s.handover, id));
-        if (!phone) this.handoverMenuItem(menu, 'handover-accept', t.acceptOpen, down ? t.whyOffline : t.acceptOpenHint, down, () => this.handoverAcceptOpen(task));
+        this.handoverMenuItem(menu, 'handover-accept', t.acceptOpen, down ? t.whyOffline : t.acceptOpenHint, down, () => this.handoverAcceptOpen(task));
         this.handoverMenuItem(menu, 'handover-again', file ? t.againMany : t.again, phone ? t.phoneAgain : down ? t.whyOffline : t.whyHanded(m.to, m.since ? dayText(m.since) : ''),
             phone || down || made || !m.handover, () => this.showHandover(task, { again: true, from: anchor }));
         this.handoverMenuItem(menu, 'handover-take-back', t.takeBack, down ? t.whyOffline : '', down || !m.handover, () => this.showHandoverTakeBack(task, anchor));
@@ -1631,7 +1644,7 @@ export const handoverGiveMethods = uiModule({
         }
         const phone = device || phoneViewport();
         if (!phone && !(file ? handedTasks(file.items) : [task]).some(id => !!handoverMaking(s.handover, id))) act('live-waiting-answer', file ? t.againMany : t.again, 'again', b => this.showHandover(task, { again: true, from: b }));
-        if (!phone) act('live-waiting-answer', t.acceptOpen, 'accept', () => this.handoverAcceptOpen(task));
+        act('live-waiting-answer', t.acceptOpen, 'accept', () => this.handoverAcceptOpen(task));
         act('live-waiting-answer', file && file.left.length > 1 ? t.takeBackAll : t.takeBack, 'take-back', b => this.showHandoverTakeBack(file?.left.length ? researchTaskRef(file.left[0].id)! : task, b, undefined, !!file));
         act('link-button', t.copyLetter, 'letter', () => void this.handoverCopy(file ? this.handedFileText(file, s.handover, 'letter') : this.handoverLetterOf(s, w, m)));
         if (phone) box.appendChild(el('p', 'handover-quiet', t.phoneAgain));

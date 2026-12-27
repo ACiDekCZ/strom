@@ -1,11 +1,15 @@
 import { describe, it, expect } from 'vitest';
-import { formatLiveTime, formatLiveClock } from '../live-time.js';
+import { formatLiveTime, formatLiveClock, formatWaitingSince } from '../live-time.js';
 
 // Local times (the panel shows the viewer's clock).
 const at = (h: number, m: number, s = 0, day = 25) => new Date(2026, 8, day, h, m, s).getTime();
 
 describe('live panel times', () => {
     const now = at(14, 36, 30);
+
+    it('an item that does not say since when waits without it, never an error', () => {
+        expect(formatWaitingSince(Date.parse(''), now, 'en', { justNow: 'just now', yesterday: 'yesterday' })).toBe('');
+    });
 
     it('under a minute is "just now"', () => {
         expect(formatLiveTime(at(14, 36, 0), now, 'cs', 'právě teď')).toBe('právě teď');

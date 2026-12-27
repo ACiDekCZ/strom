@@ -23,10 +23,11 @@ import { getCurrentLanguage, strings } from '../strings.js';
 import type { PersonId } from '../types.js';
 import { spinEl } from './busy.js';
 import { inDeviceMode } from './device-mode-ui.js';
-import { button, whereOf, type Where } from './handover-give-ui.js';
+import { atResearch, button, whereOf, type Where } from './handover-give-ui.js';
 import type { AutoHold } from './handover-auto-ui.js';
 import { autoDoneText, restChosen } from '../task-handover-decide.js';
-import { newReviewHold, takeHeldAccept, type ReviewHold } from './handover-review-ui.js';
+import { takeHeldAccept } from './handover-held.js';
+import { newReviewHold, type ReviewHold } from './handover-review-ui.js';
 import { planProposals, reviewLead, reviewTally, reviewUsed, scanFindings } from '../task-handover-review.js';
 import { LOST_ASIDE_MAX, LOST_EVERY_MS, LOST_NONE, lostOutcome } from '../handover-lost.js';
 import { openImageViewer } from './image-viewer.js';
@@ -389,12 +390,18 @@ export const handoverAcceptMethods = uiModule({
             case 'accepted': this.drawHandoverAccepted(o, say, body, foot); break;
             case 'failed': {
                 const r = o.refused!;
-                say(handoverUnsure(r) ? t.acceptDown : refusedText(r));
+                say(handoverUnsure(r) ? (inDeviceMode() ? t.uploadLost : t.acceptDown) : refusedText(r));
                 if (!handoverUnsure(r)) quiet(t.nothingWritten);
                 const more = !['handover.archive', 'handover.no-key', 'handover.not-ours', 'result.newer', 'handover.newer'].includes(r.code);
                 close(t.close, !more);
                 // The research let the file go and it is not here either: it is chosen again.
-                if (r.code === 'handover.file-gone' && !o.file) act(t.menuOpen, 'handover-accept-pick', () => this.researchActionOpenFile());
+                if (r.code === 'handover.file-gone' && !o.file) act(t.menuOpen, 'handover-accept-pick', () => this.researchActionOpenFile(o.where));
+                // From a device it is not sent again for nothing: only a file let go is, with how much of it is there.
+                else if (more && inDeviceMode()) act(t.retry, 'handover-accept-retry', () => {
+                    if (r.code !== 'handover.file-gone') { void this.readHandoverAccept(o); return; }
+                    this.closeHandoverAccept();
+                    this.showHandoverOpen(o.file, { kind: 'result' }, null, '', o.where);
+                });
                 else if (more) act(t.retry, 'handover-accept-retry', () => void this.readHandoverAccept(o, true));
                 break;
             }
@@ -853,7 +860,8 @@ export const handoverAcceptMethods = uiModule({
         const failed = o.auto?.state === 'off' && o.auto.own ? o.auto.why : '';
         void this.handoverTreeLoad(o.where, a.head ?? '');
         const s = researchSession();
-        if (s?.researchId === o.where.researchId) this.researchStatusAfterWrite(s);
+        if (s && atResearch(o.where, s)) this.researchStatusAfterWrite(s);
+        o.where.screen?.done();
         const own = !!o.body && 'own' in o.body;
         if (open === o && !own) {
             this.handoverAcceptStep(o, 'accepted');
@@ -862,7 +870,7 @@ export const handoverAcceptMethods = uiModule({
         if (open === o) this.closeHandoverAccept();
         const waits = (a.written.conflicts ?? 0) + o.plan!.same.length;
         this.showToast(failed ? L().computerNotReviewed(o.plan!.result.from.name, failed) : own ? L().computerWritten(o.plan!.result.from.name, writtenWords({ ...a.written, conflicts: 0 }, lang(), o.plan!.leads.length), waits) : acceptedLead(a, lang(), o.plan!.leads.length),
-            8000, { kind: 'handover-accept', action: { label: L().show, run: () => this.openResearchOverview(waits ? { showWaiting: true } : {}) } });
+            8000, { kind: 'handover-accept', action: { label: L().show, run: () => (o.where.screen ? o.where.screen.waiting() : this.openResearchOverview(waits ? { showWaiting: true } : {})) } });
     },
 
     /**
@@ -870,7 +878,7 @@ export const handoverAcceptMethods = uiModule({
      * never the tree's own, and its version loads — at once where the tree is followed, else as from its menu.
      */
     async handoverTreeLoad(w: Where, head: string): Promise<void> {
-        if (head) this.researchTakeOwnWriteHead(w.researchId, '', head);
+        if (head && w.researchId) this.researchTakeOwnWriteHead(w.researchId, '', head);
         const ctx = this.researchSyncLink();
         if (!ctx || ctx.treeId !== w.treeId || await this.liveLoadAfterWrite(head)) return;
         await this.researchLoadNewer();
@@ -895,7 +903,8 @@ export const handoverAcceptMethods = uiModule({
             row.appendChild(el('span', 'handover-row-text', t.acceptedWaits(waits.join(', '))));
             row.appendChild(button('link-button', t.toWaiting, 'handover-accept-waiting', () => {
                 this.closeHandoverAccept();
-                this.openResearchOverview({ showWaiting: true });
+                if (o.where.screen) o.where.screen.waiting();
+                else this.openResearchOverview({ showWaiting: true });
             }));
         }
         const off = plan.changes.length - takenChanges(plan, o.choices).length;
@@ -910,7 +919,8 @@ export const handoverAcceptMethods = uiModule({
             for (const p of list) {
                 const b = row.appendChild(button('link-button', p.name, `handover-person-${p.id}`, () => {
                     this.closeHandoverAccept();
-                    this.overviewShowPerson(p.id, 'docked');
+                    if (o.where.screen) o.where.screen.person(p.id);
+                    else this.overviewShowPerson(p.id, 'docked');
                 }));
                 b.setAttribute('aria-label', `${t.peopleTouched}: ${p.name}`);
             }
@@ -1087,7 +1097,8 @@ export const handoverAcceptMethods = uiModule({
         const undone = (head: string, tasks: readonly string[]): void => {
             void this.handoverTreeLoad(w, head);
             const s = researchSession();
-            if (s?.researchId === w.researchId) this.researchStatusAfterWrite(s);
+            if (s && atResearch(w, s)) this.researchStatusAfterWrite(s);
+            w.screen?.done();
             if (undo === u) this.closeHandoverUndo();
             this.showToast(tasks.length > 1 ? L().undoneSaidMany(undoTasks(tasks[0]!, tasks.length, tasks, lang())) : L().undoneSaid(tasks[0] ?? ''), 6000, { kind: 'handover-accept' });
         };
@@ -1095,7 +1106,8 @@ export const handoverAcceptMethods = uiModule({
             undone(r.value.head ?? '', r.value.tasks.filter(t => t.state === 'handed').map(t => t.id));
             return;
         }
-        if (now?.researchId === w.researchId) this.researchStatusAfterWrite(now);
+        if (now && atResearch(w, now)) this.researchStatusAfterWrite(now);
+        w.screen?.done();
         // Changed in between: the research says again what stands in the way.
         if (!handoverUnsure(r.refused)) u.ask = newHandoverAsk();
         if (handoverUnsure(r.refused)) {

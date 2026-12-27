@@ -7,7 +7,7 @@
 import { recognizeHandoverFile, type HandoverFileSaid } from '../task-handover-file.js';
 import { newHandoverAsk, postHandover, putHandoverFile, readHandoverFile, readHandoverJob, type HandoverAnswer } from '../task-handover-bridge.js';
 import type { HandoverFile, HandoverJob, HandoverRefused } from '../task-handover.js';
-import { fileTaskWords, HANDOVER_STROM, handoverFileText, handoverOffered, handoverRefusedText, handoverUnsure } from '../task-handover-view.js';
+import { fileTaskWords, HANDOVER_STROM, handoverFileText, handoverOffered, handoverRefusedText, handoverSize, handoverUnsure } from '../task-handover-view.js';
 import { parseLiveBridge, researchHandoverUrl, researchLinkMark, researchSchemeUrl } from '../research-link.js';
 import { announcedResearchLinks, announcedResearchScheme, isBridgelessWindow, researchLinksEnabled, storedResearchBridge } from '../research-device.js';
 import { momentDayShown } from '../research-waiting-write.js';
@@ -23,6 +23,7 @@ import { button, whereOf, type Where } from './handover-give-ui.js';
 import { INSTALL_URL } from './help-ui.js';
 import { uiModule } from './module.js';
 import { normalizeModal } from './modal-skeleton.js';
+import { barEl, setBarShare } from './prog-bar.js';
 import { setResearchActionLabel } from './research-open-mark.js';
 import { researchStatusNow } from './research-sync-ui.js';
 import { el, researchHere, researchSession } from './research-ui.js';
@@ -41,6 +42,8 @@ const TASKS_SHOWN = 3;
 type Step =
     /** The file is read, then the research looks at it. */
     | 'reading' | 'checking'
+    /** From a device it goes there by blocks, with how much is there. */
+    | 'uploading'
     | 'task' | 'making' | 'done' | 'failed'
     /** A result of a task of another research. */
     | 'elsewhere'
@@ -58,6 +61,10 @@ interface Open {
     /** The sentence of `said`. */
     text: string;
     where: Where | null;
+    /** Asked at a task of this research (a device has only that one): no other is looked for. */
+    at: Where | null;
+    /** The upload under way: a closed dialog ends it (what is there already stays for the next one). */
+    sent: { abort: AbortController; done: number } | null;
     sha: string;
     seen: HandoverFile | null;
     ask: string;
@@ -135,7 +142,7 @@ export const handoverRecipientMethods = uiModule({
     },
 
     /** "Open a file…" of the Research menu: a file picked is always answered. */
-    researchActionOpenFile(): void {
+    researchActionOpenFile(at?: Where): void {
         const from = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         document.getElementById('handover-in-file')?.remove();
         const input = el('input');
@@ -148,7 +155,7 @@ export const handoverRecipientMethods = uiModule({
             const file = input.files?.[0];
             input.remove();
             if (!file) return;
-            void recognizeHandoverFile(file).catch((): HandoverFileSaid => ({ kind: 'broken' })).then(said => this.showHandoverOpen(file, said, from));
+            void recognizeHandoverFile(file).catch((): HandoverFileSaid => ({ kind: 'broken' })).then(said => this.showHandoverOpen(file, said, from, '', at));
         };
         input.addEventListener('cancel', () => input.remove());
         document.body.appendChild(input);
@@ -156,21 +163,22 @@ export const handoverRecipientMethods = uiModule({
     },
 
     /** "Accept the result…" at a task handed over: its file is asked for. */
-    handoverAcceptOpen(_task: string): void { this.researchActionOpenFile(); },
+    handoverAcceptOpen(_task: string, at?: Where): void { this.researchActionOpenFile(at); },
 
     /** A result asked for where no file can be chosen right away (the overview's own window, a rest without its file). */
-    showHandoverPick(text = L().acceptOpenHint): void {
-        this.showHandoverOpen(null, { kind: 'result' }, null, text);
+    showHandoverPick(text = L().acceptOpenHint, at?: Where): void {
+        this.showHandoverOpen(null, { kind: 'result' }, null, text, at);
     },
 
     // ==================== THE DIALOG ====================
 
-    showHandoverOpen(file: File | null, said: HandoverFileSaid, from?: HTMLElement | null, pick = ''): void {
+    showHandoverOpen(file: File | null, said: HandoverFileSaid, from?: HTMLElement | null, pick = '', at?: Where): void {
         this.closeHandoverOpen();
         openedFrom = from ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
-        const text = file ? handoverFileText(said, lang()) : pick;
+        // A task is opened on the computer with the research: from a device it is not even uploaded.
+        const text = !file ? pick : said.kind === 'task' && inDeviceMode() ? L().openPhone : handoverFileText(said, lang());
         const o: Open = {
-            file, kind: said.kind, step: !file ? 'pick' : text === null ? 'reading' : 'said', text: text ?? '', where: null, sha: '', seen: null, ask: newHandoverAsk(), sending: false,
+            file, kind: said.kind, step: !file ? 'pick' : text === null ? 'reading' : 'said', text: text ?? '', where: null, at: at ?? null, sent: null, sha: '', seen: null, ask: newHandoverAsk(), sending: false,
             jobId: '', note: '', refused: null, research: null,
         };
         open = o;
@@ -194,6 +202,7 @@ export const handoverRecipientMethods = uiModule({
     /** The dialog goes; a research being made goes on (its end is said below). */
     closeHandoverOpen(): void {
         const overlay = document.getElementById(HANDOVER_IN_ID);
+        open?.sent?.abort.abort();
         open = null;
         if (!overlay) return;
         overlay.remove();
@@ -250,11 +259,12 @@ export const handoverRecipientMethods = uiModule({
         const readAgain = (): void => { void this.handoverOpenRead(o); };
         switch (o.step) {
             case 'reading': wait(t.openReading); close(t.cancel); break;
+            case 'uploading': this.drawHandoverUploading(o, body, wait); close(t.cancel); break;
             case 'checking': wait(t.openChecking); close(t.cancel); break;
             case 'pick':
                 lead(o.text);
                 close();
-                foot.appendChild(button('primary', t.menuOpen, 'handover-in-pick', () => this.researchActionOpenFile()));
+                foot.appendChild(button('primary', t.menuOpen, 'handover-in-pick', () => this.researchActionOpenFile(o.at ?? undefined)));
                 break;
             case 'said': lead(o.text); close(t.close, true); break;
             case 'none': {
@@ -309,7 +319,7 @@ export const handoverRecipientMethods = uiModule({
             case 'failed': {
                 const r = o.refused!;
                 const unsure = handoverUnsure(r);
-                lead(unsure ? (result ? t.acceptDown : t.openUnsure) : refusedText(r));
+                lead(unsure ? (inDeviceMode() ? t.uploadLost : result ? t.acceptDown : t.openUnsure) : refusedText(r));
                 if (!unsure) body.appendChild(el('p', 'handover-quiet', result ? t.nothingWritten : t.openNothing));
                 const more = unsure || ['disk.full', 'research.busy', 'handover.busy', 'handover.interrupted', 'handover.failed', 'handover.person', 'unpaired', 'handover.file-gone', 'unknown'].includes(r.code);
                 close(t.close, !more);
@@ -318,6 +328,34 @@ export const handoverRecipientMethods = uiModule({
             }
         }
         (foot.querySelector<HTMLElement>('.primary') ?? foot.querySelector<HTMLElement>('button'))?.focus({ preventScroll: true });
+    },
+
+    /** From a device the file goes by blocks through the gateway: how much of it is there. */
+    drawHandoverUploading(o: Open, body: HTMLElement, wait: (text: string) => void): void {
+        wait(L().uploading);
+        const box = body.appendChild(el('div', 'handover-upload'));
+        const bar = box.appendChild(barEl(0));
+        bar.id = 'handover-in-bar';
+        bar.removeAttribute('aria-hidden');
+        bar.setAttribute('role', 'progressbar');
+        bar.setAttribute('aria-label', L().uploading);
+        bar.setAttribute('aria-valuemin', '0');
+        bar.setAttribute('aria-valuemax', '100');
+        box.appendChild(el('span', 'handover-quiet')).id = 'handover-in-sum';
+        body.appendChild(el('p', 'handover-quiet', L().uploadNote));
+        this.handoverUploaded(o);
+    },
+
+    /** More of the file is there: only the bar and its sum change. */
+    handoverUploaded(o: Open): void {
+        const bar = document.getElementById('handover-in-bar');
+        const sum = document.getElementById('handover-in-sum');
+        const total = o.file?.size ?? 0;
+        if (open !== o || !bar || !sum || !total) return;
+        const done = Math.min(o.sent?.done ?? 0, total);
+        setBarShare(bar, done / total);
+        bar.setAttribute('aria-valuenow', String(Math.floor(done / total * 100)));
+        sum.textContent = L().uploadSum(handoverSize(done, lang()), handoverSize(total, lang()));
     },
 
     /**
@@ -411,9 +449,12 @@ export const handoverRecipientMethods = uiModule({
     // ==================== WHICH RESEARCH OPENS IT ====================
 
     /** A research here that takes tasks: the followed one, else the first known one that runs; else why none can. */
-    async handoverOpenWhere(): Promise<Where | 'none' | 'older' | 'down'> {
+    async handoverOpenWhere(at?: Where | null): Promise<Where | 'none' | 'older' | 'down'> {
+        if (at) return at;
         const s = researchSession();
-        if (s && !s.ended && (s.lostSince ?? null) === null && handoverOffered(s)) return whereOf(s);
+        if (s && !s.ended && (s.lostSince ?? null) === null && handoverOffered(s, inDeviceMode())) return whereOf(s);
+        // A device has one research, the one it is paired with, and starts none.
+        if (inDeviceMode()) return 'down';
         const known = knownResearches();
         const said = await Promise.all(known.map(async k => {
             const base = parseLiveBridge(storedResearchBridge(k.id)?.base)?.base;
@@ -437,7 +478,7 @@ export const handoverRecipientMethods = uiModule({
         o.refused = null;
         o.note = '';
         this.handoverOpenStep(o, 'reading');
-        const where = await this.handoverOpenWhere();
+        const where = await this.handoverOpenWhere(o.at);
         if (open !== o) return;
         if (typeof where === 'string') {
             this.handoverOpenStep(o, where);
@@ -455,9 +496,15 @@ export const handoverRecipientMethods = uiModule({
             return;
         }
         if (open !== o) return;
-        this.handoverOpenStep(o, 'checking');
-        const put = await putHandoverFile(where.base, file, o.sha, file.name);
+        const device = inDeviceMode();
+        o.sent = { abort: new AbortController(), done: 0 };
+        this.handoverOpenStep(o, device ? 'uploading' : 'checking');
+        const put = await putHandoverFile(where.base, file, o.sha, file.name, {
+            signal: o.sent.abort.signal, ...(device ? { onProgress: (done: number) => { if (o.sent) o.sent.done = done; this.handoverUploaded(o); } } : {}),
+        });
+        o.sent = null;
         if (open !== o) return;
+        if (device && put.ok) this.handoverOpenStep(o, 'checking');
         const r: HandoverAnswer<HandoverFile> = put.ok ? await readHandoverFile(where.base, o.sha) : put;
         if (open !== o) return;
         if (!r.ok) {
@@ -476,7 +523,10 @@ export const handoverRecipientMethods = uiModule({
             this.showHandoverAccept({ where, sha: o.sha, name: file.name, file, from });
             return;
         }
-        if (f.kind !== 'task' || !f.tasks.length) {
+        if (f.kind === 'task' && device) {
+            o.text = L().openPhone;
+            this.handoverOpenStep(o, 'said');
+        } else if (f.kind !== 'task' || !f.tasks.length) {
             o.text = f.kind === 'task' ? L().fileBroken : L().fileNewer;
             this.handoverOpenStep(o, 'said');
         } else if (f.opened) {

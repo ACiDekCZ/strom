@@ -105,7 +105,7 @@ test.describe('a research that lets a device act on a task handed over (spec 201
         const r = row(page, 'T0042');
         await expect(r).toContainText('36 Tage');
         const acts = r.locator('.phone-wait__acts button');
-        await expect(acts).toHaveCount(4);
+        await expect(acts).toHaveCount(5);
         for (const b of await acts.all()) {
             const box = (await b.boundingBox())!;
             expect(box.height).toBeGreaterThanOrEqual(44);

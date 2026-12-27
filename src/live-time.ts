@@ -34,6 +34,8 @@ export function formatLiveClock(ts: number, now: number, lang: string): string {
  * hour would be noise.
  */
 export function formatWaitingSince(ts: number, now: number, lang: string, words: { justNow: string; yesterday: string }): string {
+    // An item that does not say since when (a question about a result handed over) waits without it.
+    if (!Number.isFinite(ts)) return '';
     if (now - ts < 3_600_000) return formatLiveTime(ts, now, lang, words.justNow);
     const d = new Date(ts);
     const today = new Date(now);

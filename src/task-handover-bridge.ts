@@ -15,9 +15,11 @@
  */
 
 import { BRIDGE_ANSWER_MS } from './bridge-ask.js';
+import { putDeviceMedia } from './device/device-media.js';
+import { GatewayError } from './device/gateway-client.js';
 import type { DecideTarget } from './research-decide.js';
 import { hereTunnel } from './research-here.js';
-import { researchTaskRef, withAppVersion } from './research-link.js';
+import { parseDeviceBridge, researchTaskRef, withAppVersion } from './research-link.js';
 import { normalizeSha256 } from './sha256.js';
 import {
     clipForeign, HANDOVER_DEVICE_ACTIONS, HANDOVER_LEFT_MAX, HANDOVER_TASKS_MAX, handoverLineRef, handoverRec, handoverRefused,
@@ -186,13 +188,36 @@ export async function readHandoverReview(base: string, sha: string, opts?: Hando
 
 // ==================== WRITES THAT DECIDE NOTHING (§3: not sealed) ====================
 
-/** Put a file aside in the research (§2.5): nothing of it is written. The body streams from the disk. From this computer only. */
-export async function putHandoverFile(base: string, file: Blob, sha: string, name: string, opts?: HandoverAskOptions): Promise<HandoverAnswer<{ file: string }>> {
+/** What a file of a device goes to the gateway for (`X-Strom-For`, §5): the whole of it to the handovers, not to the material. */
+const DEVICE_MEDIA_FOR = 'handover';
+
+/**
+ * Put a file aside in the research (§2.5): nothing of it is written. From its computer the body streams from the disk; from
+ * a device it goes sealed by blocks through the gateway (§5), a file begun before goes on from the blocks it has.
+ */
+export async function putHandoverFile(base: string, file: Blob, sha: string, name: string,
+    opts: HandoverAskOptions & { onProgress?: (done: number) => void } = {}): Promise<HandoverAnswer<{ file: string }>> {
     if (normalizeSha256(sha) !== sha) return wrong();
+    const headers = { 'Content-Type': 'application/zip', 'X-Strom-Name': encodeURIComponent(clipForeign(name.replace(/\p{Surrogate}/gu, '\ufffd'), 200)) };
+    const read = (b: unknown): { file: string } | null => (handoverRec(b)?.file === sha ? { file: sha } : null);
+    const device = parseDeviceBridge(base);
+    if (device) return putFromDevice(device.treeId, file, sha, { ...headers, 'X-Strom-For': DEVICE_MEDIA_FOR }, read, opts);
     return ask(`${base}/handover/files/${sha}`, {
-        method: 'PUT', body: file,
-        headers: { 'Content-Type': 'application/zip', 'X-Strom-Name': encodeURIComponent(clipForeign(name.replace(/\p{Surrogate}/gu, '\ufffd'), 200)) },
-    }, b => (handoverRec(b)?.file === sha ? { file: sha } : null), { timeoutMs: 0, ...opts });
+        method: 'PUT', body: file, headers,
+    }, read, { timeoutMs: 0, ...opts });
+}
+
+async function putFromDevice<T>(tree: string, file: Blob, sha: string, headers: Record<string, string>, read: (body: unknown) => T | null,
+    opts: HandoverAskOptions & { onProgress?: (done: number) => void }): Promise<HandoverAnswer<T>> {
+    if (opts.signal?.aborted) return refuse('network');
+    try {
+        const res = await putDeviceMedia({ sha, file, headers, tree, onProgress: opts.onProgress, signal: opts.signal });
+        return answered(res.status, await res.json().catch(() => null), read, res.headers.get('Retry-After'));
+    } catch (e) {
+        // The gateway's own refusal has its code; anything else is a connection that fell. So is an upload it could not put
+        // together (cut again and again, busy with another file): what it has stays there and the next try goes on.
+        return e instanceof GatewayError && e.status >= 400 && e.status < 500 && !/^(media\.|device\.(bad|busy|clock)$)/.test(e.code) ? { ok: false, refused: handoverRefused(e.status, { ...e.extra, code: e.code }) } : refuse('network');
+    }
 }
 
 /** Texts seen by the person (§2.2); how many are not yet. */

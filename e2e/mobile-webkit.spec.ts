@@ -5,6 +5,7 @@ import { openApp, card, controlCardComesBack, seedTree, SeedPerson } from './hel
 import { expectFits, phoneScreens, sampleTree } from './mobile-screens.js';
 import { poll, openResearchMenu, researchGed, HEAD, UUID, BRIDGE, dropFile, block } from './research-bridge.js';
 import * as D from './device-decide.js';
+import { acceptOnPhone, startPhoneHandover } from './device-handover.js';
 
 /**
  * An iPhone, an iPad and desktop Safari (WebKit; an Android phone in
@@ -127,6 +128,15 @@ test.describe('Safari on a computer (WebKit)', () => {
     // B17-1: Safari reported the shown minimap inside the hidden card as hidden.
     test('with the zoom buttons off the minimap and its card come back after the tree fitted', async ({ page }) => {
         await controlCardComesBack(page);
+    });
+});
+
+test.describe('iPhone (WebKit) paired with the research\'s gateway: a result of a handed-over task (spec 201 §5)', () => {
+    test.use({ ...screenOf('iPhone 14'), viewport: { width: 390, height: 844 }, locale: 'en-US', timezoneId: 'UTC' });
+
+    test('the file by blocks, the overview, the agent after a question, written and undone', async ({ page }) => {
+        const run = await startPhoneHandover(page);
+        try { await acceptOnPhone(page, run); } finally { await run.gw.close(); }
     });
 });
 

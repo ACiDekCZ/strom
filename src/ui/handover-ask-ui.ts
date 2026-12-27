@@ -19,6 +19,7 @@ import { lostOutcome } from '../handover-lost.js';
 import { LOST_ASK_MS, whereOf } from './handover-give-ui.js';
 import { el, liveSession, researchSession, type LiveSession } from './research-ui.js';
 import { hypothesisPersonIds } from './hypothesis-waiting-ui.js';
+import { handoverAskLine, nameOf } from './handover-ask-words.js';
 import { spinEl } from './busy.js';
 import { uiModule } from './module.js';
 
@@ -31,21 +32,6 @@ const deciding = new Set<string>();
 /** Decisions sent for each question: a look at how one without an answer ended goes on only for the last. */
 const tried = new Map<string, number>();
 
-const nameOf = (p: HandoverPerson): string => p.name || '?';
-
-/** Its heading: the question, or what is left of a result. */
-export function handoverAskTitle(a: HandoverAsk): string {
-    return a.kind === 'same' ? L().sameQuestion(nameOf(a.person), nameOf(a.other)) : L().leftLine(a.items, a.from.name);
-}
-
-/** The line under it: from whom, and that the person was added as a new one. */
-export const handoverAskLine = (a: HandoverAsk): string => (a.kind === 'same' ? L().sameAdded(a.from.name, a.from.kind === 'computer') : '');
-
-export const handoverAskKind = (a: HandoverAsk): string => (a.kind === 'same' ? L().sameKind : L().leftKind);
-
-/** The people it names, for its search. */
-export const handoverAskNames = (a: HandoverAsk): string[] => [...(a.kind === 'same' ? [a.person.name, a.other.name] : []), a.from.name].filter(Boolean);
-
 export const handoverAskMethods = uiModule({
     /** Its detail in the overview: both people with yes and no, or the way to what is left of the result. */
     handoverAskDetail(s: LiveSession, w: LiveWaiting, show: (refn: string) => (() => void) | null): HTMLElement | null {
@@ -53,7 +39,9 @@ export const handoverAskMethods = uiModule({
         if (!a) return null;
         const t = L();
         const box = el('div', 'handover-detail');
-        const here = handoverOffered(s, inDeviceMode()) && !inDeviceMode();
+        const offered = handoverOffered(s, inDeviceMode());
+        // Whether two people are one is decided on the computer with the research (its answers to a device do not have it).
+        const here = offered && !inDeviceMode();
         const row = el('div', 'research-overview__waiting-actions handover-actions');
         const act = (text: string, what: string, run: () => void): HTMLButtonElement => {
             const b = row.appendChild(el('button', 'live-waiting-answer', text));
@@ -65,7 +53,7 @@ export const handoverAskMethods = uiModule({
         };
         if (a.kind === 'result-left') {
             if (!a.file) box.appendChild(el('p', 'handover-quiet', t.leftNeedFile));
-            if (here) act(a.file ? t.decide : t.leftPickFile, 'left', () => this.handoverLeftOpen(w.id));
+            if (offered) act(a.file ? t.decide : t.leftPickFile, 'left', () => this.handoverLeftOpen(w.id));
         } else {
             const pair = box.appendChild(el('ul', 'handover-ask-pair'));
             for (const [p, said] of [[a.other, t.sameTree], [a.person, t.sameNew]] as const) {
@@ -102,7 +90,7 @@ export const handoverAskMethods = uiModule({
         const a = s?.waiting.find(w => w.id === id)?.handoverAsk;
         if (!s || s.ended || a?.kind !== 'result-left') return;
         if (a.file) this.showHandoverAccept({ where: whereOf(s), sha: a.file, name: '', rest: true });
-        else this.showHandoverPick(L().leftNeedFile);
+        else this.showHandoverPick(L().leftNeedFile, whereOf(s));
     },
 
     /** Yes joins the two through the research, no closes the question; sealed, paired first when it is not. */

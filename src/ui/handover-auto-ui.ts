@@ -14,8 +14,9 @@ import { handoverUnsure } from '../task-handover-view.js';
 import { getCurrentLanguage, strings } from '../strings.js';
 import { inDeviceMode } from './device-mode-ui.js';
 import type { Accept } from './handover-accept-ui.js';
-import { button, whereOf } from './handover-give-ui.js';
-import { ASIDE_MAX, LOST_AFTER, REVIEW_EVERY_MS, dropHeld, isHeld, reviewOffered, reviewWhen } from './handover-review-ui.js';
+import { atResearch, button, whereOf } from './handover-give-ui.js';
+import { dropHeld, isHeld } from './handover-held.js';
+import { ASIDE_MAX, LOST_AFTER, REVIEW_EVERY_MS, reviewOffered, reviewWhen } from './handover-review-ui.js';
 import { uiModule } from './module.js';
 import { el, fetchStatus, researchSession, type LiveSession } from './research-ui.js';
 import { showProgressToast, type ProgressToastHandle } from './toast.js';
@@ -56,7 +57,7 @@ const later = (ms: number): Promise<void> => new Promise(done => { setTimeout(do
 function whyText(r: HandoverRefused | undefined): string {
     const t = L();
     if (r?.code === 'review.limit') return t.whyLimit(r.params.at ? reviewWhen(r.params.at) : '');
-    return r?.code === 'review.no-agent' ? t.whyNoAgent : t.whyFailed;
+    return r?.code === 'review.no-agent' ? (inDeviceMode() ? t.whyNoAgentDevice : t.whyNoAgent) : t.whyFailed;
 }
 
 /** The decisions as lines: what, "decided by the agent", taken or not, the reason and the source (their text only as text). */
@@ -173,7 +174,7 @@ export const handoverAutoMethods = uiModule({
     handoverAutoSays(o: Accept): string {
         const r = o.rev.review;
         const total = r?.total || reviewCount(o.plan!);
-        return o.auto?.own ? L().computerReviewing(o.plan!.result.from.name, r?.done ?? 0, total) : L().autoRunning(r?.done ?? 0, total);
+        return o.auto?.own ? L().computerReviewing(o.plan!.result.from.name, r?.done ?? 0, total) : (inDeviceMode() ? L().autoRunningDevice : L().autoRunning)(r?.done ?? 0, total);
     },
 
     handoverAutoGone(o: Accept): void {
@@ -257,7 +258,8 @@ export const handoverAutoMethods = uiModule({
         const mine = o.rev.watch;
         void this.handoverTreeLoad(o.where, v.written?.head ?? '');
         const s = researchSession();
-        if (s?.researchId === o.where.researchId) this.researchStatusAfterWrite(s);
+        if (s && atResearch(o.where, s)) this.researchStatusAfterWrite(s);
+        o.where.screen?.done();
         const [res, plan] = await Promise.all([readHandoverResult(o.where.base, before.result.id), readHandoverPlan(o.where.base, o.sha)]);
         if (o.rev.watch !== mine) return;
         const state = res.ok ? res.value : null;
@@ -397,7 +399,7 @@ export const handoverAutoMethods = uiModule({
             const said = s.changes.find(c => c.accept?.result === a.result && !c.accept.undone)?.accept;
             if (said?.by !== 'agent' || !said.tasks.some(t => tasks.includes(t))) continue;
             const p = box.appendChild(el('p', 'handover-quiet handover-left-row', L().autoRow(said.n || 1, a.items)));
-            if (handoverCan(s.features, inDeviceMode()).one && !inDeviceMode()) p.append(' ', button('link-button', L().decide, `handover-left-${a.result}`, () => this.handoverLeftOpen(w.id)));
+            if (handoverCan(s.features, inDeviceMode()).one) p.append(' ', button('link-button', L().decide, `handover-left-${a.result}`, () => this.handoverLeftOpen(w.id)));
         }
     },
 

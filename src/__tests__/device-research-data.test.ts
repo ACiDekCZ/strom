@@ -1,3 +1,4 @@
+import handover from './fixtures/task-handover.json';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { StreamEvent } from '../device/device-crypto';
 import type { DeviceConnection } from '../device/device-connection';
@@ -326,6 +327,14 @@ describe('device research data: the moves of a child waiting (spec 194 U4 §5)',
         expect([...moves!.keys()]).toEqual(['W-M-H0012-P0003', 'W-MV-H0013-P0007']);
         expect(moves!.get('W-M-H0012-P0003')).toEqual({ kind: 'move', ...MOVE });
         expect(moves!.get('W-MV-H0013-P0007')).toMatchObject({ kind: 'moved', hypothesis: 'H0013', person: 'P0007', from: 'F0001', to: 'F0002' });
+    });
+
+    it('what a result handed over left to a person: by ID, with or without its file and its time (spec 201 §7)', async () => {
+        const [same, left] = handover.asks as unknown as [Record<string, unknown>, Record<string, unknown>];
+        answers = { 'status/waiting': { status: 200, body: { ...PART, waiting: [same, left, ...PART.waiting] } } };
+        const asks = (await readWaitingParts(TREE))!.asks;
+        expect([...asks.keys()]).toEqual([same.id, left.id]);
+        expect(asks.get(left.id as string)).toMatchObject({ at: '', handoverAsk: { kind: 'result-left', items: 2, file: left.file } });
     });
 
     it('none waiting: empty; an older research or a refusal: null (what is shown stays)', async () => {

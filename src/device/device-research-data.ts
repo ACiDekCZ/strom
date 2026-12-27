@@ -68,6 +68,8 @@ export interface DeviceResearchFeatures {
     review?: boolean;
     /** A task handed over can be taken back or waited on from here (`task.handover` for a device, spec 201 §10). */
     handover?: boolean;
+    /** Which of the handovers it knows (its `task.handover…` features): several tasks, the agent's review, who decides. */
+    handovers?: string[];
     /** The agent may decide them itself: only those that wait for a person are shown (`task.review.agent`, spec 194 K6.6). */
     reviewAgent?: boolean;
     /** Its archives (spec 206 §7): read and made stricter from here, or seen only on its computer (`computer`). */
@@ -99,7 +101,7 @@ export function deviceResearchFeatures(statusOrFeatures: unknown): DeviceResearc
         ...(has.has(WAITING_GROUPS_FEATURE) ? { waitingGroups: true } : {}),
         ...(has.has(TASK_REVIEW_FEATURE) ? { review: true } : {}),
         ...(has.has(TASK_REVIEW_FEATURE) && has.has(TASK_REVIEW_AGENT_FEATURE) ? { reviewAgent: true } : {}),
-        ...(handoverCan([...has], true).one ? { handover: true } : {}),
+        ...(handoverCan([...has], true).one ? { handover: true, handovers: [...has].filter(f => f.startsWith('task.handover')) } : {}),
         ...(agentless ? { agentless: true } : {}),
     };
 }
@@ -740,7 +742,7 @@ export async function readAnsweredQueue(treeId: string, signal?: AbortSignal | n
  * What the glance does not say of what waits: a child's move with its families, a conflict with its sides (B091), to
  * whom a task is handed over (spec 201); `all`: the items as the status says them.
  */
-export interface WaitingParts { moves: Map<string, ChildMove>; conflicts: Map<string, LiveWaiting>; handed: Map<string, LiveWaiting>; all: LiveWaiting[]; handover?: LiveHandover }
+export interface WaitingParts { moves: Map<string, ChildMove>; conflicts: Map<string, LiveWaiting>; handed: Map<string, LiveWaiting>; /** What a result taken over left to a person (spec 201 §7). */ asks: Map<string, LiveWaiting>; all: LiveWaiting[]; handover?: LiveHandover }
 
 /**
  * The status's waiting part (`GET status/waiting`): its `move` / `moved` items with their families by ID (feature
@@ -750,8 +752,8 @@ export interface WaitingParts { moves: Map<string, ChildMove>; conflicts: Map<st
 export async function readWaitingParts(treeId: string, signal?: AbortSignal | null): Promise<WaitingParts | null> {
     const part = asRecord(await readJson('status/waiting', treeId, signal));
     if (!part || !Array.isArray(part.waiting)) return null;
-    const all = sanitizeWaiting(part.waiting, true, false, false, false, false, false, false, true);
-    const out: WaitingParts = { moves: new Map(), conflicts: new Map(), handed: new Map(), all };
+    const all = sanitizeWaiting(part.waiting, true, false, false, false, false, false, false, true, false, false, false, true);
+    const out: WaitingParts = { moves: new Map(), conflicts: new Map(), handed: new Map(), asks: new Map(), all };
     // What the research says of its handovers (their marks, the reminder): asked for by its feature, which the part does not repeat.
     const handover = sanitizeLiveHandover({ ...part, features: [HANDOVER_FEATURE] });
     if (handover) out.handover = handover;
@@ -760,6 +762,7 @@ export async function readWaitingParts(treeId: string, signal?: AbortSignal | nu
         if (m) out.moves.set(w.id, m);
         else if (w.kind === 'conflict' && w.conflict?.take && w.conflict.values) out.conflicts.set(w.id, w);
         else if (w.kind === 'handed') out.handed.set(w.id, w);
+        else if (w.handoverAsk) out.asks.set(w.id, w);
     }
     return out;
 }

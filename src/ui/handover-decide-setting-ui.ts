@@ -102,7 +102,8 @@ export const handoverDecideMethods = uiModule({
             <fieldset class="research-transcripts research-hypos" id="research-handover-decide">
                 <legend>${esc(t.decideTitle)}</legend>
                 ${SOURCES.map(group).join('')}
-                <p class="research-hypos-desc">${esc(t.decideNote)}</p>
+                <p class="research-hypos-desc">${esc(t.decideNote)}</p>${inDeviceMode() && SOURCES.some(x => decides[x] !== 'agent') ? `
+                <p class="research-hypos-desc" id="research-handover-phone">${esc(t.decidePhone)}</p>` : ''}
                 <p class="research-not-retroactive"><span class="research-not-retroactive-icon" aria-hidden="true">i</span><span>${esc(t.decideNotRetro)}</span></p>
             </fieldset>`;
         for (const source of SOURCES) {

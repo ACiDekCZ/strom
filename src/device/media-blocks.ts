@@ -41,7 +41,7 @@ export const MEDIA_BATCH_BLOCKS = 8;
 /** The bridge's headers of a file a device may send in the meta block (U9c), as the bridge spells them. */
 export const MEDIA_META_HEADERS: readonly string[] = [
     'X-Strom-Name', 'X-Strom-Note', 'X-Strom-Person', 'X-Strom-Family', 'X-Strom-Source', 'X-Strom-Region', 'X-Strom-Batch',
-    'X-Strom-Path', 'X-Strom-Zip', 'X-Strom-Task', 'X-Strom-Image', 'X-Strom-Replace', 'X-Strom-List-Ref', 'Prefer',
+    'X-Strom-Path', 'X-Strom-Zip', 'X-Strom-Task', 'X-Strom-Image', 'X-Strom-Replace', 'X-Strom-List-Ref', 'X-Strom-For', 'Prefer',
 ];
 const ALLOWED = new Map(MEDIA_META_HEADERS.map(h => [h.toLowerCase(), h]));
 /** Values cut first when the meta block would be over 4096 bytes: free text the file does not depend on. */

@@ -7,6 +7,8 @@ import { setLanguage } from '../strings';
 import {
     PHONE_WAITING_MAX, phoneWaitingActions, phoneWaitingKind, phoneWaitingRowData, phoneWaitingSentMeta, phoneWaitingShown, waitingIsNew,
 } from '../ui/phone-research-ui';
+import handover from './fixtures/task-handover.json';
+import { sanitizeHandoverAsk } from '../task-handover';
 import type { DeviceGlance, DeviceGlanceWaiting } from '../device/device-research-data';
 
 const NOW = Date.parse('2026-11-25T14:40:00Z');
@@ -19,6 +21,32 @@ function item(id: string, o: Partial<DeviceGlanceWaiting> = {}): DeviceGlanceWai
 }
 
 beforeAll(() => setLanguage('en'));
+
+describe('what a result handed over left to a person (spec 201 §7)', () => {
+    const row = (id: string, left: boolean) => {
+        const a = sanitizeHandoverAsk(handover.asks.find(x => x.id === id))!;
+        // The research says neither its words nor since when: the row says it as the computer does, and never fails.
+        return phoneWaitingRowData(item(id, { kind: a.kind, section: 'decide', what: '', at: '' }), undefined, {
+            g: { people: {} } as unknown as DeviceGlance, lang: 'en', now: NOW, seen: null, pc: 'PC', allows: () => true, ask: a, left,
+        });
+    };
+    const LEFT = handover.asks.find(a => a.kind === 'result-left')!.id;
+    const SAME = handover.asks.find(a => a.kind === 'same')!.id;
+
+    it('the rest of a result is decided here while its file is in the research, else on the computer', () => {
+        const r = row(LEFT, true);
+        expect(r.text).toContain('Karel Ukázkový');
+        expect(r.tag).toBe('Left to decide');
+        expect(r.acts.map(a => [a.do, a.act])).toEqual([['left', 'handed-do']]);
+        expect(r.note).toBeUndefined();
+        expect(row(LEFT, false)).toMatchObject({ acts: [], note: 'It is decided on PC.' });
+    });
+
+    it('whether two people are one is decided on the computer', () => {
+        expect(row(SAME, false)).toMatchObject({ acts: [], note: 'It is decided on PC.' });
+        expect(row(SAME, false).text).toContain('Marie Ukázková');
+    });
+});
 
 describe('an item of Waiting', () => {
     it('is a task, a branch, a hypothesis or a conflict', () => {

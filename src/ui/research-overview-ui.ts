@@ -13,7 +13,7 @@
  * missing. Bridge text is set as text, never HTML. Only while following.
  */
 
-import { handoverAskLine, handoverAskNames, handoverAskTitle } from './handover-ask-ui.js';
+import { handoverAskLine, handoverAskNames, handoverAskTitle } from './handover-ask-words.js';
 import type { AnswerNowButton } from './waiting-answer-now-ui.js';
 import { noteQueueStartStatus, QUEUE_SCOPE, QUEUE_START_MS, type QueueStartView } from './queue-start.js';
 import { NOW_LIMIT_NOTE, runsSideBySide } from './queue-work-dialog.js';
