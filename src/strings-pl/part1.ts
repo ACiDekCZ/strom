@@ -632,6 +632,8 @@ export const plPart1: Pick<StringsType, 'toolbar' | 'treeSwitcher' | 'menu' | 'm
         none: 'Na razie nic nie połączono.',
         addTitle: 'Łączenie form',
         addHint: 'Formy, które oznaczają jeden ród.',
+        genderHint: (pair: string, spellings: string) => `Forma męska i żeńska (${pair}) łączą się same; ręcznie łączy się tylko różne zapisy tego samego nazwiska (${spellings}).`,
+        joinedAlready: (names: string) => `${names} są już połączone: to męska i żeńska forma jednego nazwiska.`,
         inTree: (count: number) => nPl(count, 'osoba', 'osoby', 'osób'),
         notInTree: 'nie ma w drzewie',
         addOther: 'Inna forma…',

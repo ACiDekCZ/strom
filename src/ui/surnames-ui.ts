@@ -14,7 +14,7 @@
 import { DataManager } from '../data.js';
 import { TreeRenderer } from '../renderer.js';
 import { strings } from '../strings.js';
-import { surnamesInTree, surnameKey, marriedSurnameHolders } from '../surnames.js';
+import { genderRulesApply, czechRulesApply, sameSurname, surnamesInTree, surnameKey, marriedSurnameHolders } from '../surnames.js';
 import { shownNameFull } from '../person-name.js';
 import { displayYear } from '../dates.js';
 import { PersonId } from '../types.js';
@@ -57,10 +57,11 @@ export const surnamesMethods = uiModule({
                 <button type="button" class="ss-fold surnames-manual-toggle" id="surnames-manual-toggle" hidden></button>
                 <div class="surnames-add">
                     <div class="surnames-add-title">${strings.surnames.addTitle}</div>
-                    <p class="surnames-hint">${strings.surnames.addHint}</p>
+                    <p class="surnames-hint">${strings.surnames.addHint} ${this.escapeHtml(this.surnameGenderHint())}</p>
                     <input type="search" id="surnames-filter" class="surnames-filter" placeholder="${strings.surnameSuggest.filter}"
                            aria-label="${strings.surnameSuggest.filter}" autocomplete="off">
                     <div id="surnames-picker" class="surnames-picker"></div>
+                    <p id="surnames-joined" class="surnames-hint" role="status" hidden></p>
                     <div class="surnames-add-row">
                         <input type="text" id="surname-other" placeholder="${strings.surnames.addOther}"
                                aria-label="${strings.surnames.addOther}">
@@ -229,10 +230,31 @@ export const surnamesMethods = uiModule({
         });
     },
 
+    /** Where the masculine/feminine rules apply: those forms join by themselves, only spellings are linked by hand. */
+    surnameGenderHint(): string {
+        const data = DataManager.getData();
+        const t = strings.surnames;
+        if (czechRulesApply(data)) return t.genderHint('Horák, Horáková', 'Horák, Horrák');
+        return surnamesInTree(data).some(s => genderRulesApply(s.surname, data)) ? t.genderHint('Kowalski, Kowalska', 'Kowalski, Kowalsky') : '';
+    },
+
+    /** The picked spellings that a rule joins already (no group needed). */
+    renderSurnamesJoined(): void {
+        const el = document.getElementById('surnames-joined');
+        if (!el) return;
+        const data = DataManager.getData();
+        const picks = this.surnamePicks;
+        const ungrouped = { ...data, surnameVariants: [] };
+        const joined = picks.length === 2 && surnameKey(picks[0]) !== surnameKey(picks[1]) && sameSurname(picks[0], picks[1], ungrouped);
+        el.hidden = !joined;
+        el.textContent = joined ? strings.surnames.joinedAlready(picks.join(', ')) : '';
+    },
+
     /** The tree's own surnames as toggles, plus whatever was typed in. */
     renderSurnamePicker(): void {
         const box = document.getElementById('surnames-picker');
         if (!box) return;
+        this.renderSurnamesJoined();
         const inTree = surnamesInTree(DataManager.getData());
         const typed = this.surnamePicks
             .filter(p => !inTree.some(t => surnameKey(t.surname) === surnameKey(p)))

@@ -920,6 +920,8 @@ const stringsEN = {
         none: 'No spellings linked yet.',
         addTitle: 'Link spellings',
         addHint: 'Pick the spellings that mean one family.',
+        genderHint: (pair: string, spellings: string) => `A masculine and a feminine form (${pair}) join by themselves; only different spellings of one name (${spellings}) are linked by hand.`,
+        joinedAlready: (names: string) => `${names} are joined already: they are the masculine and the feminine form of one name.`,
         inTree: (count: number) => nEn(count, 'person', 'people'),
         notInTree: 'not in the tree',
         addOther: 'Other spelling…',
@@ -19495,6 +19497,8 @@ const stringsCZ: StringsType = {
         rodOf: (label: string) => `rod ${label}`,
         rodsOf: (labels: string) => `rody ${labels}`,
     },
+        genderHint: (pair: string, spellings: string) => `Mužský a ženský tvar (${pair}) se spojují samy; ručně se propojují jen různé zápisy téhož jména (${spellings}).`,
+        joinedAlready: (names: string) => `${names} se už spojují samy: jde o mužský a ženský tvar jednoho jména.`,
 
     lineage: {
         edit: {
@@ -37438,6 +37442,8 @@ const stringsDE: StringsType = {
             main: 'Hauptform',
             removeForm: (form: string) => `Form ${form} entfernen`,
             addForm: '+ Form',
+        genderHint: (pair: string, spellings: string) => `Männliche und weibliche Form (${pair}) werden von selbst verbunden; von Hand verknüpft werden nur verschiedene Schreibweisen desselben Namens (${spellings}).`,
+        joinedAlready: (names: string) => `${names} sind schon verbunden: die männliche und die weibliche Form eines Namens.`,
             addFormTitle: (label: string) => `Form zur Stammlinie ${label} hinzufügen`,
             addFormPlaceholder: 'Form aus dem Stammbaum oder eine andere…',
             addFormUse: (form: string) => `„${form}“ verwenden`,
