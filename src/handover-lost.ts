@@ -45,3 +45,8 @@ export function lostJob(h: LiveHandover | undefined, kinds: readonly HandoverJob
     const same = (j: HandoverJob): boolean => kinds.includes(j.kind) && j.tasks.length === tasks.length && j.tasks.every(t => tasks.includes(t));
     return h?.jobs?.find(j => !known.has(j.id) && same(j)) ?? null;
 }
+
+/** Whether taking tasks back is done: those asked for are no longer of that handover (none named: nothing of it is left). */
+export function tookBack(h: LiveHandover | undefined, handover: string, tasks?: readonly string[]): boolean {
+    return !!h && !Object.entries(h.handed).some(([task, m]) => m.handover === handover && (!tasks || tasks.includes(task)));
+}

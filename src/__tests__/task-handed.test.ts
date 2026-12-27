@@ -13,7 +13,8 @@ import {
 import { groupRetryFailText, waitingActions, waitingPhase, waitingRetryRefusedText, waitingSection, waitingTaskActions, waitingTodoCount } from '../research-waiting.js';
 import { directionRefusal, directionRetryHelps } from '../research-directions-write.js';
 import { readQueueBulkAnswer } from '../research-queue-bulk.js';
-import { answeredItem, syncHandedForms, taskHandedText, waitingHandedLine } from '../task-handed.js';
+import { answeredItem, handedFileOf, onePerHandedFile, syncHandedForms, taskHandedText, waitingHandedFileLine, waitingHandedLine } from '../task-handed.js';
+import type { HandedMore, LiveHandover } from '../task-handover.js';
 import { agentTaskBlock } from '../waiting-agent-text.js';
 import { setLanguage, type Language } from '../strings.js';
 
@@ -153,5 +154,34 @@ describe('an answer of it being written', () => {
         expect(answeredItem([now], before)).toBe(before);
         expect(answeredItem([later], before)).toBe(later);
         expect(answeredItem([], before)).toBe(before);
+    });
+});
+
+describe('a file with several tasks is one line', () => {
+    const items = sanitizeWaiting(['T0042', 'T0045', 'T0047', 'T0050'].map(id => handed({ id })), true);
+    const more = (o: Partial<HandedMore> = {}): HandedMore => ({ to: 'Karel Ukázkový', kind: 'person', since: '2026-12-24', results: 0, remind: false, handover: 'h-1', group: { tasks: 5, returned: 2 }, ...o });
+    const h = (o: Partial<HandedMore> = {}): LiveHandover => ({ jobs: [], handed: { T0042: more(o), T0045: more(o), T0047: more({ handover: 'h-2', group: undefined }) } }) as unknown as LiveHandover;
+
+    it('its tasks keep together, one alone and one nothing is said of stay as they were', () => {
+        expect(handedFileOf(items, h(), items[1])).toMatchObject({ handover: 'h-1', total: 5, returned: 2 });
+        expect(handedFileOf(items, h(), items[1])!.items.map(w => w.id)).toEqual([items[0].id, items[1].id]);
+        expect(handedFileOf(items, h(), items[2])).toBeNull();
+        expect(handedFileOf(items, undefined, items[0])).toBeNull();
+        expect(onePerHandedFile(items, h()).map(w => w.id)).toEqual([items[0].id, items[2].id, items[3].id]);
+        expect(onePerHandedFile(items, undefined)).toHaveLength(4);
+    });
+    it('without the numbers of the group the tasks still waiting are counted; the last one left stays a file', () => {
+        expect(handedFileOf(items, h({ group: undefined }), items[0])).toMatchObject({ total: 2, returned: 0 });
+        expect(handedFileOf([items[0]], h(), items[0])).toMatchObject({ total: 5, returned: 2 });
+    });
+    it('says how many, for whom, how many came back and after 30 days how long nothing came', () => {
+        for (const lang of LANGS) {
+            const line = waitingHandedFileLine(handedFileOf(items, h(), items[0])!, lang, NOW.getTime());
+            expect(line).toContain('Karel Ukázkový');
+            expect(line).toMatch(/5.* · .*2.*5/);
+            expect(line).not.toMatch(/\b26\b/);
+        }
+        const old = h({ remind: true, since: '2026-10-01', group: { tasks: 5, returned: 2, lastResultAt: '2026-11-20T10:00:00Z' } });
+        expect(waitingHandedFileLine(handedFileOf(items, old, items[0])!, 'en', NOW.getTime())).toContain('36 days without a result');
     });
 });

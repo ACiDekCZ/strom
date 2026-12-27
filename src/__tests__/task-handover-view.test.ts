@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
     dropAllScans, handedDaysOf, handedOf, handoverAbout, handoverLetter, handoverMaking, handoverOffered, handoverRefusedText, handoverReminder, handoverSize, handoverState,
+    giveAsked, giveKnownOf, giveSplit, handoverLetterMany, handoverManyOffered, handoverPick, handoverReminderMany, livingKey, livingNames, tasksOut,
     leftOutText, markedParts, namesWith, noPicks, picksFor, pickScan, readNames, scanPicked, scansSplit, type HandoverSource,
 } from '../task-handover-view.js';
 import { HANDOVER_CODES, handoverRefused, sanitizeHandoverJob, sanitizeHandoverPreview, sanitizeLiveHandover, type HandoverScan } from '../task-handover.js';
@@ -166,5 +167,68 @@ describe('a refusal in the app\'s own words', () => {
         }
         const job = sanitizeHandoverJob({ id: 'ho-1', kind: 'accept', tasks: ['T0042'], state: 'failed', code: 'handover.failed' })!;
         expect(job.refusal?.code).toBe('handover.failed');
+    });
+});
+
+describe('several tasks in one file', () => {
+    const many = (tasks: Rec[], over: Rec = {}) => preview({ task: undefined, tasks, about: [], ...over });
+    const row = (id: string, over: Rec = {}): Rec => ({ id, what: `Find ${id}`, bytes: 1000, can: true, ...over });
+    const anna = { id: 'P0021', name: 'Marie Ukázková', born: '1938' };
+
+    it('is offered only by a research that says so', () => {
+        expect(handoverManyOffered(null)).toBe(false);
+        expect(handoverManyOffered({ features: ['task.handover'] })).toBe(false);
+        expect(handoverManyOffered({ features: ['task.handover.many'] })).toBe(false);
+        expect(handoverManyOffered({ features: ['task.handover', 'task.handover.many'] })).toBe(true);
+        expect(handoverManyOffered({ features: ['task.handover', 'task.handover.many'] }, true)).toBe(false);
+    });
+
+    it('parts the picked tasks by what can be done with them', () => {
+        const s: HandoverSource = { features: samples.features, working: [{ task: 'B' }], handover: { ...live(), jobs: [] } };
+        const q = [{ id: 'T0045', text: 'A' }, { id: 'T0046', text: 'B' }, { id: 'T0042', text: 'C' }];
+        expect(handoverPick(s, q)).toEqual({ ok: ['T0045'], working: ['T0046'], handed: ['T0042'], held: '' });
+        expect(handoverPick(s, q, true)).toMatchObject({ ok: ['T0045'], held: 'phone' });
+        expect(handoverPick({ ...s, ended: true }, q)).toMatchObject({ held: 'offline' });
+    });
+
+    it('a task about somebody living waits for a yes and stays out of what is asked; one that cannot go stays out', () => {
+        const p = many([row('T0042'), row('T0045', { about: ['P0021'] }), row('T0047', { can: false, code: 'task.hand-state.doing' })], { for: 'person', about: [anna] });
+        const known = giveKnownOf(p);
+        const all = ['T0042', 'T0045', 'T0047'];
+        expect(livingNames(known.get('T0045')!)).toBe('Marie Ukázková (1938)');
+        const s = giveSplit(all, known, new Set());
+        expect(s).toEqual({ go: ['T0042'], cant: ['T0047'], living: ['T0045'], wait: ['T0045'] });
+        expect(giveAsked(all, s)).toEqual(['T0042', 'T0047']);
+        expect(giveSplit(all, known, new Set(['T0045']))).toMatchObject({ go: ['T0042', 'T0045'], wait: [] });
+        // Nothing but the unconfirmed one: it is asked about, and does not go.
+        expect(giveAsked(['T0045'], giveSplit(['T0045'], known, new Set()))).toEqual(['T0045']);
+    });
+
+    it('somebody living no task names counts for each of them; a yes that is only missing does not stop the task', () => {
+        const p = many([row('T0042'), row('T0045', { can: false, code: 'task.hand-living' })], { for: 'person', about: [anna] });
+        const known = giveKnownOf(p);
+        expect(giveSplit(['T0042', 'T0045'], known, new Set())).toMatchObject({ cant: [], wait: ['T0042', 'T0045'] });
+        expect(livingKey(known.get('T0042'))).not.toBe('');
+        expect(giveSplit(['T0042'], giveKnownOf(many([row('T0042')], { for: 'computer', about: [anna] })), new Set()).wait).toEqual([]);
+    });
+
+    it('a person known by the number alone still needs the yes', () => {
+        const known = giveKnownOf(many([row('T0042', { about: ['P0099'] })], { for: 'person' }));
+        expect(giveSplit(['T0042'], known, new Set()).wait).toEqual(['T0042']);
+        expect(livingNames(known.get('T0042')!)).toBe('');
+    });
+
+    it('the texts that leave name the tasks as they left in the file, else by their number', () => {
+        const h = live();
+        const base = h.handed.T0042;
+        h.handed = { T0042: { ...base, whatOut: 'Find the baptism.' }, T0045: { ...base, whatOut: undefined } };
+        const ids = ['T0042', 'T0045', 'T0046', 'T0047', 'T0048', 'T0049', 'T0050'];
+        for (const lang of LANGS) {
+            const list = tasksOut(ids, h, lang);
+            expect(list).toMatch(/^Find the baptism; T0045; T0046; T0047; T0048 .*2/);
+            expect(handoverLetterMany({ kind: 'person', to: 'Karel', tasks: ids, research: 'Vzorní', handover: h }, lang)).toContain(list);
+            expect(handoverReminderMany(ids, h, lang)).toContain(list);
+        }
+        expect(handoverLetterMany({ kind: 'computer', to: 'Laptop', tasks: ids, research: '', handover: h }, 'en')).toContain('Laptop');
     });
 });

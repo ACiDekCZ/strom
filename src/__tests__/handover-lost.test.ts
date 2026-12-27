@@ -1,6 +1,6 @@
 /** An action of a handover without an answer: what the research says once it is back (spec 201). */
 import { describe, expect, it, vi } from 'vitest';
-import { LOST_ASIDE_MAX, lostJob, lostOutcome } from '../handover-lost.js';
+import { LOST_ASIDE_MAX, lostJob, lostOutcome, tookBack } from '../handover-lost.js';
 import type { HandoverJob, LiveHandover } from '../task-handover.js';
 
 const later = async (): Promise<void> => undefined;
@@ -34,5 +34,13 @@ describe('how an action without an answer ended', () => {
         expect(lostJob(h, ['hand'], ['T0045', 'T0042'], new Set())?.id).toBe('ho-3');
         expect(lostJob(h, ['return'], ['T0042'], new Set(['ho-2']))).toBeNull();
         expect(lostJob(undefined, ['hand'], ['T0042'], new Set())).toBeNull();
+    });
+    it('a part taken back: only the tasks asked for are looked at', () => {
+        const h = { handed: { T0042: { handover: 'h-1' }, T0045: { handover: 'h-1' }, T0050: { handover: 'h-2' } } } as unknown as LiveHandover;
+        expect(tookBack(h, 'h-1')).toBe(false);
+        expect(tookBack(h, 'h-1', ['T0047'])).toBe(true);
+        expect(tookBack(h, 'h-1', ['T0045', 'T0047'])).toBe(false);
+        expect(tookBack(h, 'h-3')).toBe(true);
+        expect(tookBack(undefined, 'h-3')).toBe(false);
     });
 });

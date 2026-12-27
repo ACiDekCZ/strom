@@ -10,7 +10,7 @@ import { calendarDaysBetween, localDayOf } from './research-waiting-write.js';
 import { getStringsForLang, type Language } from './strings.js';
 import type { HandoverFileSaid } from './task-handover-file.js';
 import {
-    handoverCan, type ForeignText, type HandedMore, type HandoverFile, type HandoverJob, type HandoverPreview, type HandoverRecipient, type HandoverRefused, type HandoverReturnCounts,
+    handoverCan, type ForeignText, type HandedMore, type HandoverFile, type HandoverJob, type HandoverPerson, type HandoverPreview, type HandoverRecipient, type HandoverRefused, type HandoverReturnCounts,
     type HandoverReturnPreview, type HandoverScan, type HandoverText, type HandoverTo, type LiveHandover,
 } from './task-handover.js';
 
@@ -47,6 +47,104 @@ export function handoverState(s: HandoverSource, q: HandoverQueued, phone = fals
     if (s.handover?.handed[q.id]) return 'handed';
     if (q.heldBy || s.working.some(w => !w.paused && !!w.task && w.task === q.text)) return 'working';
     return 'ok';
+}
+
+// ==================== SEVERAL TASKS IN ONE FILE (U9) ====================
+
+/** Whether several tasks and a whole line go in one file (`task.handover.many`; an older research draws none of it). */
+export function handoverManyOffered(s: Pick<HandoverSource, 'features'> | null | undefined, device = false): boolean {
+    const can = handoverCan(s?.features ?? null, device);
+    return can.one && can.many;
+}
+
+/** The picked tasks by what can be done with them now; `held`: nothing can be handed over from here at all. */
+export interface HandoverPicked { ok: string[]; working: string[]; handed: string[]; held: '' | 'offline' | 'phone' }
+
+export function handoverPick(s: HandoverSource, tasks: readonly HandoverQueued[], phone = false): HandoverPicked {
+    const out: HandoverPicked = { ok: [], working: [], handed: [], held: '' };
+    for (const q of tasks) {
+        const state = handoverState(s, q);
+        if (state === 'offline' || state === 'phone') {
+            out.held = 'offline';
+            out.ok.push(q.id);
+        } else (state === 'ok' ? out.ok : state === 'working' ? out.working : out.handed).push(q.id);
+    }
+    if (phone) out.held = 'phone';
+    return out;
+}
+
+/** What the last preview that held a task said of it. */
+export interface GiveKnown {
+    can: boolean;
+    bytes?: number;
+    /** Who of it may be living (to another person only); empty: nobody. */
+    living: HandoverPerson[];
+    refusal?: HandoverRefused;
+}
+
+/**
+ * What a preview says of each of its tasks. Somebody living nobody can tell the task of counts for every task that
+ * names nobody: a confirmation asked too often, never one left out.
+ */
+export function giveKnownOf(p: HandoverPreview): Map<string, GiveKnown> {
+    const named = new Set(p.tasks.flatMap(t => t.about));
+    const loose = p.about.filter(a => !a.id || !named.has(a.id));
+    return new Map(p.tasks.map(t => {
+        const refusal = t.refusal ?? (t.can ? undefined : p.refusal);
+        // Only the person's yes is missing: the task can go once it is there.
+        const can = t.can || refusal?.code === 'task.hand-living';
+        const own = t.about.map(id => p.about.find(a => a.id === id) ?? { id, name: '' });
+        const living = p.for !== 'person' || !can ? [] : own.length ? own : loose;
+        return [t.id, { can, ...(t.bytes !== undefined ? { bytes: t.bytes } : {}), living, ...(refusal && !can ? { refusal } : {}) }];
+    }));
+}
+
+/** Who a task is about, for noticing that it is somebody else than the person confirmed. */
+export function livingKey(k: GiveKnown | undefined): string { return (k?.living ?? []).map(a => `${a.id ?? ''}:${a.name}`).join('|'); }
+
+/** "Alena Vzorná (1938)" of those who may be living; '' when nobody is named. */
+export function livingNames(k: GiveKnown): string {
+    return k.living.filter(a => a.name).map(a => `${a.name}${a.born ? ` (${a.born})` : ''}`).join(', ');
+}
+
+/** The tasks of the dialog: what goes, what cannot, what waits for the person's yes (`living`: every one about somebody living). */
+export interface GiveSplit { go: string[]; cant: string[]; living: string[]; wait: string[] }
+
+/** A task no preview told of yet counts as going (it is asked of the research before anything is made). */
+export function giveSplit(tasks: readonly string[], known: ReadonlyMap<string, GiveKnown>, confirmed: ReadonlySet<string>): GiveSplit {
+    const out: GiveSplit = { go: [], cant: [], living: [], wait: [] };
+    for (const id of tasks) {
+        const k = known.get(id);
+        if (k && !k.can) { out.cant.push(id); continue; }
+        if (k?.living.length) out.living.push(id);
+        (k?.living.length && !confirmed.has(id) ? out.wait : out.go).push(id);
+    }
+    return out;
+}
+
+/** The tasks asked about: those waiting for a yes stay out of the numbers, unless nothing else would be left. */
+export function giveAsked(tasks: readonly string[], split: GiveSplit): string[] {
+    return split.go.length ? tasks.filter(t => !split.wait.includes(t)) : [...tasks];
+}
+
+/** The tasks named in a text that leaves: only as they left in the file (`whatOut`), else by their number; five and "and N more". */
+export const LETTER_TASKS_MAX = 5;
+export function tasksOut(tasks: readonly string[], h: LiveHandover | undefined, lang: Language): string {
+    const said = tasks.slice(0, LETTER_TASKS_MAX).map(t => whatGoesOut({ kind: 'person', task: t, whatOut: handedOf(h, t)?.whatOut }));
+    const more = tasks.length - said.length;
+    return said.join('; ') + (more > 0 ? ` ${getStringsForLang(lang).live.handover.andMore(more)}` : '');
+}
+
+/** The text for the recipient of a file with several tasks. */
+export function handoverLetterMany(o: { kind: HandoverTo; to: string; tasks: readonly string[]; research: string; handover?: LiveHandover }, lang: Language): string {
+    const L = getStringsForLang(lang).live.handover;
+    return o.kind === 'computer' ? L.letterComputer(o.to)
+        : L.letterMany(o.tasks.length, o.research, tasksOut(o.tasks, o.handover, lang), o.handover?.strom ?? '', o.handover?.installUrl ?? '');
+}
+
+/** The text reminding of the tasks of one file that did not come back. */
+export function handoverReminderMany(tasks: readonly string[], h: LiveHandover | undefined, lang: Language): string {
+    return getStringsForLang(lang).live.handover.reminderTextMany(tasks.length, tasksOut(tasks, h, lang));
 }
 
 // ==================== THE PICKS OF STEP 2 ====================
