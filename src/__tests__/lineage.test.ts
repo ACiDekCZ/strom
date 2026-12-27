@@ -222,8 +222,11 @@ describe('lineage: surname forms', () => {
         const idx = buildLineages(tree(people));
         expect(rods(idx)).toHaveLength(1);
         const r = rods(idx)[0];
-        expect(r.forms).toEqual(['Zvonílek']);
-        expect(r.otherForms).toEqual(['Zvonýlek', 'Zvonýlková']);
+        // The forms are those of the name most carry (spec 207), the founder's spelling is the other one.
+        expect(r.surname).toBe('Zvonílek');
+        expect(r.name).toBe('Zvonýlek');
+        expect(r.forms).toEqual(['Zvonýlek', 'Zvonýlková']);
+        expect(r.otherForms).toEqual(['Zvonílek']);
     });
 
     it('a woman\'s married surname is never a form of her birth lineage', () => {

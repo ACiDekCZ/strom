@@ -70,7 +70,7 @@ import { healthScopeLabel } from './tree-health-dialog-ui.js';
 import { pickMenuReport, hasUnreadAi, type HealthScope } from '../tree-health.js';
 import { setRodSelection } from './rod-view.js';
 import {
-    LineageIndex, Rod, RodId, SMALL_ROD_MAX_MEMBERS, buildLineages, marriedInto, otherFamilyRods, rodGenerations, rodLabels, rodOf,
+    LineageIndex, Rod, RodId, SMALL_ROD_MAX_MEMBERS, buildLineages, marriedInto, rodFormerSurname, otherFamilyRods, rodGenerations, rodLabels, rodOf,
 } from '../lineage.js';
 import {
     RodSort, ROD_SORTS, ROD_SEARCH_FROM, isRodSort, sortRods, rodAxis, rodBar, searchRods, romanNumeral, founderPlace,
@@ -1568,7 +1568,7 @@ export const treeOverviewMethods = uiModule({
                     <button type="button" class="tov-rod-row" data-tov="rod-toggle" data-id="${esc(rod.id)}" aria-expanded="${open}" aria-controls="tov-rod-d-${i}">
                         <span class="tov-chev" aria-hidden="true">${open ? '▾' : '▸'}</span>
                         <span class="tov-rod-main">
-                            <span class="tov-rod-l1"><strong class="tov-rod-label">${esc(d.labels.get(rod.id) ?? rod.surname)}</strong>${root?.id === rod.id ? this.treeOverviewRodMarkHtml(root.title) : ''}${period ? `<span class="tov-rod-period"><span class="tov-rod-period-sep"> · </span>${esc(period)}</span>` : ''}</span>
+                            <span class="tov-rod-l1"><strong class="tov-rod-label">${esc(d.labels.get(rod.id) ?? rod.name)}</strong>${root?.id === rod.id ? this.treeOverviewRodMarkHtml(root.title) : ''}${period ? `<span class="tov-rod-period"><span class="tov-rod-period-sep"> · </span>${esc(period)}</span>` : ''}</span>
                             <span class="tov-rod-founder">${esc(`${r.founder(gender)} ${founderName}${facts ? ` (${facts})` : ''}`)}</span>
                             <span class="tov-rod-counts">${esc(counts)}</span>
                             <span class="tov-rod-short">${esc([founderName, year, counts].filter(Boolean).join(' · '))}</span>
@@ -1611,8 +1611,11 @@ export const treeOverviewMethods = uiModule({
         const forms = [...rod.forms, ...rod.otherForms].join(' · ');
         const fact = (kind: string, label: string, value: string): string => !value ? '' :
             `<div class="tov-rod-fact" data-fact="${kind}"><dt>${esc(label)}</dt><dd>${value}</dd></div>`;
+        // The founder's surname when the line is named otherwise by now (spec 207 K1.3).
+        const former = rodFormerSurname(rod, data);
         const factsHtml = `<dl class="tov-rod-facts">
             ${fact('founder', r.founderTitle(founder?.gender ?? 'unknown'), `${esc(founder ? shownName(founder) : '?')}${facts ? ` (${esc(facts)})` : ''}${how}`)}
+            ${fact('former', r.formerName, former ? esc(former) : '')}
             ${fact('places', r.places, esc(places))}
             ${fact('houses', r.houses, this.treeOverviewRodHousesHtml(rod))}
             ${fact('forms', r.forms, esc(forms))}
@@ -1623,7 +1626,7 @@ export const treeOverviewMethods = uiModule({
         const gens = this.treeOverviewRodGenerations(d, rod.id);
         const personText = (id: PersonId): string => {
             const p = data.persons[id];
-            const plain = (p.lastName ?? '').trim() === rod.surname && !!p.firstName?.trim();
+            const plain = (p.lastName ?? '').trim() === rod.name && !!p.firstName?.trim();
             const name = plain ? p.firstName!.trim() : shownName(p);
             const years = this.treeOverviewRodYears(p);
             const into = [...new Set(marriedInto(d.index, id).map(m => m.rodId))]
@@ -1670,7 +1673,7 @@ export const treeOverviewMethods = uiModule({
             <button type="button" class="tov-btn tov-rod-act tov-rod-act--plain" data-tov="rod-page" ${id}>${esc(strings.familyPages.rodPage)}</button>
             <button type="button" class="tov-btn tov-rod-act tov-rod-act--plain" data-tov="rod-book" ${id}>${esc(r.book)}</button>
             ${this.treeOverviewActionHtml('rod-edit', r.edit, 'tov-btn tov-rod-act tov-rod-act--plain', id)}
-            ${this.treeOverviewStatsLink(d.labels.get(rod.id) ?? rod.surname, { topic: 'firstNames', rodId: rod.id })}
+            ${this.treeOverviewStatsLink(d.labels.get(rod.id) ?? rod.name, { topic: 'firstNames', rodId: rod.id })}
         </div>`;
         // The actions right under the facts: a long line's members and spouses would push them below the fold.
         return `<div class="tov-rod-detail${ui.allGens ? ' is-all-gens' : ''}" id="${domId}">${factsHtml}${actions}${membersBlock}${spousesBlock}</div>`;

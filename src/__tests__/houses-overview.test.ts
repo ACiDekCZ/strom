@@ -18,7 +18,7 @@ function person(id: string, first: string, last: string, o: Partial<Person> = {}
 
 function rod(members: string[], spouses: string[] = []): Rod {
     return {
-        id: 'prouzal' as RodId, rootId: members[0] as PersonId, founderId: members[0] as PersonId, surname: 'Prouzal', forms: ['Prouzal'], otherForms: [],
+        id: 'prouzal' as RodId, rootId: members[0] as PersonId, founderId: members[0] as PersonId, surname: 'Prouzal', name: 'Prouzal', autoName: 'Prouzal', forms: ['Prouzal'], otherForms: [],
         memberIds: members as PersonId[],
         spouses: spouses.map(s => ({ personId: s as PersonId, spouseOfId: members[0] as PersonId, partnershipId: 'u' as never, birthRodId: null })),
         familyIds: [], realMemberCount: members.length, realSpouseCount: spouses.length, period: null, places: [], generations: 3,

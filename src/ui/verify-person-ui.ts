@@ -908,7 +908,7 @@ export const verifyPersonMethods = uiModule({
             const rodId = index.rodByPerson.get(person.id);
             const rod = rodId ? index.rods.get(rodId) : undefined;
             const founder = rod ? data.persons[rod.founderId] : undefined;
-            if (rod && founder) lineage = { founderRef: personResearchRef(founder), surname: rod.surname };
+            if (rod && founder) lineage = { founderRef: personResearchRef(founder), surname: rod.name };
         }
         return bulkScopeOptions({ line, lineage });
     },

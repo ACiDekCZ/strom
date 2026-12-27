@@ -200,7 +200,7 @@ export function selectionMenuRows(index: LineageIndex, labels: ReadonlyMap<RodId
     const ids = [...(birth ? [birth] : []), ...married];
     const r = strings.rodView;
     const spouseMeta = person.gender === 'female' ? r.wife : person.gender === 'male' ? r.husband : undefined;
-    const label = (id: RodId): string => labels.get(id) ?? index.rods.get(id)?.surname ?? '';
+    const label = (id: RodId): string => labels.get(id) ?? index.rods.get(id)?.name ?? '';
     const rows: PersonMenuAction[] = ids.map(id => ({
         action: SELECT_ACTION + encodeSelectionRef({ kind: 'rod', rodId: id }), label: s.menuRod(label(id)), kind: 'focus' as const,
         ...(ids.length >= 2 ? { meta: id === birth ? r.birth : spouseMeta } : {}),
@@ -650,7 +650,7 @@ export const contextMenuMethods = uiModule({
             return { action: SLIDESHOW_ACTION + action, label, meta: String(n), ...(n < 2 ? { disabled: true } : {}) };
         };
         const sub = [
-            ...(own ? [row('rod', s.scopeRod(labels.get(own) ?? index.rods.get(own)?.surname ?? ''), { kind: 'persons', scope: 'rod', rodId: own })] : []),
+            ...(own ? [row('rod', s.scopeRod(labels.get(own) ?? index.rods.get(own)?.name ?? ''), { kind: 'persons', scope: 'rod', rodId: own })] : []),
             row('ancestors', s.scopeAncShort, { kind: 'persons', scope: 'ancestors', personId }),
             row('descendants', s.scopeDesShort, { kind: 'persons', scope: 'descendants', personId }),
         ];

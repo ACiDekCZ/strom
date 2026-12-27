@@ -39,6 +39,10 @@
  * her husband's lineage with a link to her own birth lineage (`RodSpouse`). A
  * woman's birth and married surnames are never forms of one lineage.
  *
+ * ITS NAME (spec 207) is not its key either: the surname most of its real
+ * members carry (`autoNameOf`), whoever founded it. The founder's surname
+ * stays known (`Rod.surname`) and is told beside it as the former one.
+ *
  * MANUAL CORRECTIONS (package 1031, `StromData.lineageOverrides`): a person in
  * `founders` starts a lineage of their own (their line parent is cut); the
  * children of a person in `notCarriers` start their own lines (that person
@@ -104,9 +108,16 @@ export interface Rod {
     rootId: PersonId;
     /** The oldest documented bearer: a real person with a surname. */
     founderId: PersonId;
-    /** The lineage's name, as its founder (or its first male bearer) writes it. */
+    /**
+     * The founder's surname, as the founder (or the first male bearer) writes
+     * it. Not the lineage's name: that is `name` (spec 207).
+     */
     surname: string;
-    /** Spellings members carry that are forms of `surname` (sameSurname), most used first. */
+    /** The lineage's name for people, without the qualifier of `rodLabel`: the one given by hand, else `autoName`. */
+    name: string;
+    /** The surname most of the members carry (autoNameOf): what a spelling is linked to, by hand or not. */
+    autoName: string;
+    /** Spellings members carry that are forms of `autoName` (sameSurname), most used first. */
     forms: string[];
     /** Other spellings members carry, not confirmed as forms (most used first). */
     otherForms: string[];
@@ -581,6 +592,62 @@ function rodFamilies(
     return out;
 }
 
+/** A surname that can name a lineage: letters in it, no "[?]", no initial a protected output leaves ("H."). */
+const canName = (name: string): boolean => /\p{L}/u.test(name) && !isGapOnlyName(name) && !/^\p{L}\p{M}*\.$/u.test(name);
+
+/**
+ * The surname most of the people carry (spec 207 K1.1): real people only,
+ * all spellings and gender forms of one name counted together (sameSurname),
+ * the most used male spelling of it. Of names carried equally often the one
+ * a later generation carries; when that does not decide either, `founders`
+ * (the founder's surname, Rod.surname). A woman filed under her husband's
+ * surname counts for no name.
+ */
+function autoNameOf(
+    data: StromData,
+    memberIds: readonly PersonId[],
+    depth: ReadonlyMap<PersonId, number>,
+    surnameOf: ReadonlyMap<PersonId, string>,
+    founders: string
+): string {
+    interface Use { name: string; count: number; men: number; last: number }
+    const bySpelling = new Map<string, Use>();
+    for (const m of memberIds) {
+        const p = data.persons[m];
+        const name = surnameOf.get(m)?.trim();
+        if (!name || p.isPlaceholder || !canName(name)) continue;
+        // A woman's surname that is her husband's too is hers by birth only when her father carries it.
+        if (surnameLooksMarried(data, p) && !same(name, fatherOf(data, p)?.lastName ?? '', data)) continue;
+        let u = bySpelling.get(name);
+        if (!u) bySpelling.set(name, u = { name, count: 0, men: 0, last: 0 });
+        u.count++;
+        if (p.gender === 'male') u.men++;
+        u.last = Math.max(u.last, depth.get(m) ?? 0);
+    }
+    if (bySpelling.size === 0) return founders;
+
+    // The spellings of one name together: a spelling joining two groups makes them one.
+    let groups: Use[][] = [];
+    for (const u of bySpelling.values()) {
+        const joined = groups.filter(g => g.some(o => same(o.name, u.name, data)));
+        groups = [...groups.filter(g => !joined.includes(g)), [...joined.flat(), u]];
+    }
+    const best = <T>(list: readonly T[], ...by: ((x: T) => number)[]): T[] => {
+        let left = [...list];
+        for (const f of by) {
+            const top = Math.max(...left.map(f));
+            left = left.filter(x => f(x) === top);
+        }
+        return left;
+    };
+    const top = best(groups,
+        g => g.reduce((n, u) => n + u.count, 0),
+        g => Math.max(...g.map(u => u.last)));
+    if (top.length > 1) return founders;
+    const spellings = best(top[0], u => u.men, u => u.count, u => u.last);
+    return (spellings.find(u => u.name === founders) ?? spellings.sort((a, b) => a.name.localeCompare(b.name))[0]).name;
+}
+
 function summarise(
     data: StromData,
     d: { root: PersonId; ordered: PersonId[]; depth: Map<PersonId, number>; founder: PersonId },
@@ -603,7 +670,7 @@ function summarise(
         }
     }
 
-    // The name: the founder's, or — for a line founded by a woman — the first
+    // The founder's surname, or — for a line founded by a woman — the first
     // male bearer's form of it (a Svobodová's sons make the Svoboda lineage).
     const founder = data.persons[d.founder];
     let surname = surnameOf.get(d.founder) ?? '';
@@ -625,8 +692,9 @@ function summarise(
         counts.set(key, e);
     }
     const byUse = [...counts.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-    const forms = byUse.filter(f => same(f.name, surname, data)).map(f => f.name);
-    const otherForms = byUse.filter(f => !same(f.name, surname, data))
+    const autoName = autoNameOf(data, d.ordered, d.depth, surnameOf, surname);
+    const forms = byUse.filter(f => same(f.name, autoName, data)).map(f => f.name);
+    const otherForms = byUse.filter(f => !same(f.name, autoName, data))
         .filter(f => !d.ordered.some(m => surnameOf.get(m) === f.name && surnameLooksMarried(data, data.persons[m])))
         .map(f => f.name);
 
@@ -653,6 +721,8 @@ function summarise(
         rootId: d.root,
         founderId: d.founder,
         surname,
+        name: autoName,
+        autoName,
         forms,
         otherForms,
         memberIds: d.ordered,
@@ -989,7 +1059,7 @@ export function rodOfPersonForCrumbs(index: LineageIndex, personId: PersonId): C
     if (own && !own.small && into && p.gender === 'female') {
         const married = p.marriedSurname?.trim();
         const rod = index.rods.get(into.rodId)!;
-        if (married && [rod.surname, ...rod.forms].some(f => sameSurname(married, f, data))) return { rodId: into.rodId, unionId: into.unionId };
+        if (married && [rod.surname, rod.autoName, ...rod.forms].some(f => sameSurname(married, f, data))) return { rodId: into.rodId, unionId: into.unionId };
     }
     return { rodId: own?.id ?? null, unionId: null };
 }
@@ -998,15 +1068,15 @@ export function rodOfPersonForCrumbs(index: LineageIndex, personId: PersonId): C
 // Labels
 
 /**
- * The lineage's name for people (spec 1031 §0.3): its surname, and when other
+ * The lineage's name for people (spec 1031 §0.3): its name (Rod.name), and when other
  * lineages share it a qualifier in brackets — the place it lived most, else
  * its founder's year, else the founder's first name. A big lineage is told
  * apart from the other big ones only (a one-person "Fíšek" elsewhere does not
  * rename the main Fíšek line); a small one from every lineage of its name.
  */
 export function rodLabel(rod: Rod, all: readonly Rod[], data?: StromData): string {
-    const key = surnameKey(rod.surname);
-    const peers = all.filter(r => r.id !== rod.id && surnameKey(r.surname) === key && (rod.small || !r.small));
+    const key = surnameKey(rod.name);
+    const peers = all.filter(r => r.id !== rod.id && surnameKey(r.name) === key && (rod.small || !r.small));
     return labelAmong(rod, peers, wholeQualifiers(data));
 }
 
@@ -1057,18 +1127,67 @@ function shownQualifiers(data: StromData, hidden: ReadonlySet<PersonId>): RodQua
 
 /** rodLabel's rule over the peers already found (`q`: the qualifiers, possibly remembered). */
 function labelAmong(rod: Rod, peers: readonly Rod[], q: RodQualifiers): string {
-    if (!peers.length || !rod.surname) return rod.surname;
+    if (!peers.length || !rod.name) return rod.name;
     const place = q.place(rod);
-    if (place && !peers.some(r => q.place(r)?.key === place.key)) return `${rod.surname} (${place.name})`;
+    if (place && !peers.some(r => q.place(r)?.key === place.key)) return `${rod.name} (${place.name})`;
     const year = q.year(rod);
-    if (year != null && !peers.some(r => q.year(r) === year)) return `${rod.surname} (${year})`;
+    if (year != null && !peers.some(r => q.year(r) === year)) return `${rod.name} (${year})`;
     const first = q.first(rod);
     if (first) {
-        if (!peers.some(r => q.first(r) === first) || year == null) return `${rod.surname} (${first})`;
-        return `${rod.surname} (${first}, ${year})`;
+        if (!peers.some(r => q.first(r) === first) || year == null) return `${rod.name} (${first})`;
+        return `${rod.name} (${first}, ${year})`;
     }
-    if (year != null) return `${rod.surname} (${year})`;
-    return place ? `${rod.surname} (${place.name})` : rod.surname;
+    if (year != null) return `${rod.name} (${year})`;
+    return place ? `${rod.name} (${place.name})` : rod.name;
+}
+
+/**
+ * The founder's surname where the lineage is no longer named by it ("formerly
+ * …", spec 207 K1.3), or null: another spelling or the other gender's form of
+ * the shown name is not a former name.
+ */
+export function rodFormerSurname(rod: Rod, data: StromData): string | null {
+    const s = rod.surname.trim();
+    return s && surnameKey(s) !== surnameKey(rod.name) && !sameSurname(s, rod.name, data) ? s : null;
+}
+
+/**
+ * The lineages as an output that protects `hidden` people may name them
+ * (spec 207 K1.4): a name only the hidden carry gives way to the founder's
+ * surname, a spelling only they carry is not among the other ones. A name
+ * given by hand gives way the same when a word of it is such a surname.
+ * The index itself when nothing changes; who belongs where never does.
+ */
+export function withShownNames(index: LineageIndex, hidden?: ReadonlySet<PersonId>): LineageIndex {
+    if (!hidden?.size) return index;
+    const { data } = index;
+    return withSurnameRules(data, () => {
+        const changed = new Map<RodId, Rod>();
+        for (const rod of index.rods.values()) {
+            if (!rod.memberIds.some(id => hidden.has(id))) continue;
+            const names = (of: boolean): string[] => [...new Set(rod.memberIds
+                .filter(id => hidden.has(id) === of && !data.persons[id].isPlaceholder)
+                .map(id => (data.persons[id].lastName ?? '').trim()).filter(Boolean))];
+            const open = names(false);
+            const openKeys = new Set(open.map(surnameKey));
+            const secret = names(true).filter(n => !openKeys.has(surnameKey(n)));
+            if (!secret.length) continue;
+            // The spelling of a visible member, or the other gender's form of it.
+            const shown = (n: string): boolean => openKeys.has(surnameKey(n))
+                || open.some(o => surnameKey(feminineFormIn(n, data) ?? '') === surnameKey(o) || surnameKey(feminineFormIn(o, data) ?? '') === surnameKey(n));
+            const words = (n: string): string[] => [n, ...n.split(/[^\p{L}\p{M}'-]+/u)].filter(Boolean);
+            const autoName = shown(rod.autoName) ? rod.autoName : rod.surname;
+            const tells = rod.name !== rod.autoName && words(rod.name).some(w => secret.some(x => sameSurname(w, x, data) && !shown(w)));
+            const name = rod.name === rod.autoName || tells ? autoName : rod.name;
+            const otherForms = [...rod.forms, ...rod.otherForms]
+                .filter(f => openKeys.has(surnameKey(f)) && !sameSurname(f, autoName, data));
+            const forms = [...rod.forms, ...rod.otherForms].filter(f => sameSurname(f, autoName, data));
+            if (name === rod.name && autoName === rod.autoName && otherForms.length === rod.otherForms.length) continue;
+            changed.set(rod.id, { ...rod, name, autoName, forms, otherForms });
+        }
+        if (!changed.size) return index;
+        return { ...index, rods: new Map([...index.rods].map(([id, rod]) => [id, changed.get(id) ?? rod])) };
+    });
 }
 
 /**
@@ -1079,10 +1198,10 @@ function labelAmong(rod: Rod, peers: readonly Rod[], q: RodQualifiers): string {
  * Full details); no qualifier comes from them (shownQualifiers).
  */
 export function rodLabels(index: LineageIndex, hidden?: ReadonlySet<PersonId>): Map<RodId, string> {
-    const all = rods(index);
+    const all = rods(withShownNames(index, hidden));
     const data = index.data;
     // The lineages of each surname key, in the order of `all` (as rodLabel's filter keeps them).
-    const keys = all.map(r => surnameKey(r.surname));
+    const keys = all.map(r => surnameKey(r.name));
     const byKey = new Map<string, Rod[]>();
     all.forEach((r, i) => {
         const group = byKey.get(keys[i]);
@@ -1241,7 +1360,7 @@ export interface LineagePreview {
 }
 
 const summaryOf = (r: Rod, labels: ReadonlyMap<RodId, string>): RodSummary => ({
-    id: r.id, label: labels.get(r.id) ?? r.surname, founderId: r.founderId, founderYear: r.founderYear,
+    id: r.id, label: labels.get(r.id) ?? r.name, founderId: r.founderId, founderYear: r.founderYear,
     members: r.realMemberCount, spouses: r.realSpouseCount, small: r.small,
 });
 
@@ -1285,8 +1404,8 @@ export function rodNameForms(rod: Rod, data: StromData): { forms: string[]; femi
             // An unknown surname ("[?]") is no form of the line's name (1102).
             if (t && (!forms.length || !isGapOnlyName(t)) && !forms.some(o => surnameKey(o) === surnameKey(t))) forms.push(t);
         };
-        add(rod.surname);
-        const group = (data.surnameVariants ?? []).find(g => g.some(n => surnameKey(n) === surnameKey(rod.surname)));
+        add(rod.autoName);
+        const group = (data.surnameVariants ?? []).find(g => g.some(n => surnameKey(n) === surnameKey(rod.autoName)));
         [...rod.forms, ...(group ?? []), ...rod.otherForms].forEach(add);
         const isFeminineOf = (f: string, of: string): boolean => {
             const fem = feminineFormIn(of, data);
@@ -1309,7 +1428,7 @@ export function rodNameForms(rod: Rod, data: StromData): { forms: string[]; femi
 export function rodsOfSurnameGroup(index: LineageIndex, group: readonly string[]): RodId[] {
     const keys = new Set(group.map(surnameKey));
     return rods(index)
-        .filter(r => !r.small && [r.surname, ...r.forms].some(f => keys.has(surnameKey(f))))
+        .filter(r => !r.small && [r.surname, r.autoName, ...r.forms].some(f => keys.has(surnameKey(f))))
         .map(r => r.id);
 }
 
@@ -1355,16 +1474,16 @@ export function applyLineageChange(index: LineageIndex, change: LineageChange): 
         case 'addForm': {
             const rod = index.rods.get(change.rodId);
             const form = change.form.trim();
-            if (!rod || !form || !rod.surname) return null;
+            if (!rod || !form || !rod.autoName) return null;
             const before = JSON.stringify(data.surnameVariants ?? []);
-            const variants = addSurnameGroup(data, [rod.surname, form]);
+            const variants = addSurnameGroup(data, [rod.autoName, form]);
             if (JSON.stringify(variants) === before) return null;
             return { surnameVariants: variants, fields: ['surnameVariants'] };
         }
         case 'removeForm': {
             const rod = change.rodId ? index.rods.get(change.rodId) : undefined;
             if (change.rodId && !rod) return null;
-            const r = removeSurnameForm(data, change.form, rod?.surname);
+            const r = removeSurnameForm(data, change.form, rod?.autoName);
             if (!r) return null;
             return { surnameVariants: r.variants.length ? r.variants : undefined, rejection: r.rejection, fields: ['surnameVariants'] };
         }
@@ -1408,7 +1527,7 @@ export function previewOverride(data: StromData, change: LineageChange, beforeIn
     const real = (id: PersonId): boolean => !!data.persons[id] && !data.persons[id].isPlaceholder;
     const afterRodOf = (id: PersonId): Rod | null => { const r = rodOf(ai, id); return r ? ai.rods.get(r)! : null; };
     const beforeRodOf = (id: PersonId): Rod | null => { const r = rodOf(bi, id); return r ? bi.rods.get(r)! : null; };
-    const label = (r: Rod): string => aLabels.get(r.id) ?? r.surname;
+    const label = (r: Rod): string => aLabels.get(r.id) ?? r.name;
 
     // The people of a before-lineage, grouped by where they end up.
     const scatter = (from: Rod, except: RodId | null): void => {

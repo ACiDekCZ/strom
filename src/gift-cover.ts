@@ -300,7 +300,7 @@ export function giftFacts(source: StromData | LineageIndex, recipients: readonly
     const rodNames = rods(index)
         .filter(r => r.realMemberCount > 0 && !isMarriedInOnly(index, r)
             && rodLivingCount(r, data, now.getFullYear(), bounds) < r.realMemberCount)
-        .map(r => labels.get(r.id) ?? r.surname)
+        .map(r => labels.get(r.id) ?? r.name)
         .filter(Boolean);
 
     const places: string[] = [];

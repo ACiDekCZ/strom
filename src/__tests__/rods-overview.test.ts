@@ -13,7 +13,7 @@ import {
 
 function rod(id: string, surname: string, opts: Partial<Rod> = {}): Rod {
     return {
-        id: id as RodId, rootId: `${id}-1` as PersonId, founderId: `${id}-1` as PersonId, surname,
+        id: id as RodId, rootId: `${id}-1` as PersonId, founderId: `${id}-1` as PersonId, surname, name: surname, autoName: surname,
         forms: [surname], otherForms: [], memberIds: [], spouses: [], familyIds: [],
         realMemberCount: 5, realSpouseCount: 0, period: null, places: [], generations: 2,
         small: false, solitary: false, founderYear: null, founderYearApprox: false, manual: null,

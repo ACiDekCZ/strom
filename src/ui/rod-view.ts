@@ -44,7 +44,7 @@ export function rodIndexGeneration(): number {
 /** The line's name as the tree overview writes it. */
 export function rodLabel(id: RodId): string {
     const { index, labels } = rodIndex();
-    return labels.get(id) ?? index.rods.get(id)?.surname ?? '';
+    return labels.get(id) ?? index.rods.get(id)?.name ?? '';
 }
 
 /** The chosen line of the open tree (null: no selection, or a selection that is not a line). */

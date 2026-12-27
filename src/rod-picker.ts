@@ -53,7 +53,7 @@ export function rodPickerItems(
         if (!rod) continue;
         const p = period ? period(id) : rod.period;
         out.push({
-            id, label: labels.get(id) || rod.surname, from: p?.from ?? null, to: p?.to ?? null, members: rod.realMemberCount,
+            id, label: labels.get(id) || rod.name, from: p?.from ?? null, to: p?.to ?? null, members: rod.realMemberCount,
             forms: [...rod.forms, ...rod.otherForms], ...(set ? { slug: set.rodSlug.get(id) ?? '' } : {}),
         });
     }
@@ -70,7 +70,7 @@ export function rodPickerItems(
  */
 export function rodPickerSmallItems(index: LineageIndex, lang: string, labels: ReadonlyMap<RodId, string> = rodLabels(index)): RodPickerItem[] {
     return otherFamilyRods(index).map(rod => ({
-        id: rod.id, label: labels.get(rod.id) || rod.surname, from: rod.period?.from ?? null, to: rod.period?.to ?? null,
+        id: rod.id, label: labels.get(rod.id) || rod.name, from: rod.period?.from ?? null, to: rod.period?.to ?? null,
         members: rod.realMemberCount, forms: [...rod.forms, ...rod.otherForms],
     })).sort((a, b) => a.label.localeCompare(b.label, lang));
 }

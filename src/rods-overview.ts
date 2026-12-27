@@ -32,7 +32,7 @@ export function rodSize(rod: Rod): number {
  * the order never depends on the input order.
  */
 export function sortRods(list: readonly Rod[], sort: RodSort, labels: ReadonlyMap<RodId, string>, lang: string): Rod[] {
-    const label = (r: Rod): string => labels.get(r.id) ?? r.surname;
+    const label = (r: Rod): string => labels.get(r.id) ?? r.name;
     const byLabel = (a: Rod, b: Rod): number => label(a).localeCompare(label(b), lang) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
     const from = (r: Rod): number => r.period?.from ?? Number.POSITIVE_INFINITY;
     const cmp = sort === 'size'
@@ -80,7 +80,7 @@ export function rodBar(period: { from: number; to: number }, axis: { from: numbe
 export function rodMatches(rod: Rod, query: string, data: StromData, label: string): boolean {
     const words = normalizeSearchText(query).split(' ').filter(Boolean);
     if (!words.length) return true;
-    const texts = [label, ...rod.forms, ...rod.otherForms, ...rod.places.map(p => p.name)];
+    const texts = [label, rod.autoName, rod.surname, ...rod.forms, ...rod.otherForms, ...rod.places.map(p => p.name)];
     for (const id of rod.memberIds) {
         const p = data.persons[id];
         if (!p || p.isPlaceholder) continue;
@@ -92,7 +92,7 @@ export function rodMatches(rod: Rod, query: string, data: StromData, label: stri
 
 export function searchRods(list: readonly Rod[], query: string, data: StromData, labels: ReadonlyMap<RodId, string>): Rod[] {
     if (!query.trim()) return [...list];
-    return list.filter(r => rodMatches(r, query, data, labels.get(r.id) ?? r.surname));
+    return list.filter(r => rodMatches(r, query, data, labels.get(r.id) ?? r.name));
 }
 
 /** From this many lineages the list gets a search field and shows the first ones only. */

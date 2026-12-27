@@ -80,7 +80,7 @@ export function overviewNames(index: LineageIndex, max = 3): { names: string[]; 
     const all = rods(index)
         .filter(r => r.realMemberCount > 0 && !isMarriedInOnly(index, r))
         .sort((a, b) => b.realMemberCount - a.realMemberCount)
-        .map(r => labels.get(r.id) ?? r.surname)
+        .map(r => labels.get(r.id) ?? r.name)
         .filter((n, i, arr) => !!n && arr.indexOf(n) === i);
     return { names: all.slice(0, max), more: all.length > max };
 }

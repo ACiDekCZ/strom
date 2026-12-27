@@ -277,7 +277,7 @@ function chapterRef(ctx: BookCtx, n: number, arrow = false, word = true): string
 export function rodLabelOf(ctx: BookCtx, rodId: RodId | null | undefined): string {
     if (!rodId) return '';
     const rod = ctx.model.index.rods.get(rodId);
-    const label = ctx.model.labels.get(rodId) ?? rod?.surname ?? '';
+    const label = ctx.model.labels.get(rodId) ?? rod?.name ?? '';
     if (rod && !rodShown(ctx, rod.founderId)) return person(ctx, rod.founderId)?.lastName || '?';
     return label;
 }
@@ -396,7 +396,7 @@ export function rodOverviewHtml(rod: Rod, ctx: BookCtx, page: { title?: string }
     const period = rodPeriodShown(rod, ctx);
     if (period) rows.push([B.period, esc(B.periodValue(yearSpanText(period)))]);
     if (rodShown(ctx, rod.founderId)) {
-        const forms = rod.forms.length ? rod.forms : [rod.surname];
+        const forms = rod.forms.length ? rod.forms : [rod.autoName];
         let text = esc(forms.join(', '));
         // A female form some member carries is named once, among the female forms (where the rules apply, genderRulesApply).
         const data = ctx.model.index.data;
@@ -940,7 +940,7 @@ export function smallRodsHtml(list: readonly Rod[], ctx: BookCtx): string {
     if (!list.length) return '';
     const S = T(ctx);
     const B = S.book;
-    const items = [...list].sort((a, b) => a.surname.localeCompare(b.surname, ctx.lang)).map(rod => {
+    const items = [...list].sort((a, b) => a.name.localeCompare(b.name, ctx.lang)).map(rod => {
         const founder = person(ctx, rod.founderId);
         const shown = rodPeriodShown(rod, ctx);
         const period = shown ? yearSpanText(shown) : '';

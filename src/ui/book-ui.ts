@@ -491,7 +491,7 @@ function optionsHtml(s: DialogState): string {
     const rods = s.rodChoices.map(id => byId.get(id)).filter((r): r is Rod => !!r).map(r => {
         const period = r.period ? yearSpanText(r.period) : '';
         return `<label class="book-rod-row"><input type="checkbox" value="${esc(r.id)}">`
-            + `<span class="book-rod-name">${esc(labels.get(r.id) ?? r.surname)}</span>`
+            + `<span class="book-rod-name">${esc(labels.get(r.id) ?? r.name)}</span>`
             + `<span class="book-rod-meta">${esc(D.rodMeta(r.realMemberCount, period))}</span></label>`;
     }).join('');
     const partRow = (k: BookPartKey): string => `<label class="book-part" data-part="${k}"><input type="checkbox" value="${k}">`

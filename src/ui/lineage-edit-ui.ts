@@ -265,7 +265,7 @@ export const lineageEditUiMethods = uiModule({
         }
         const { rod, index, labels } = found;
         const data = ctx.data;
-        const label = labels.get(rod.id) ?? rod.surname;
+        const label = labels.get(rod.id) ?? rod.name;
         const lock = this.lineageEditLock();
         title.textContent = t.title(label);
         const gens = rodGenerations(index, rod.id).length;
@@ -368,7 +368,7 @@ export const lineageEditUiMethods = uiModule({
                 aria-label="${esc(t.searchMembers)}" autocomplete="off">
                 <div class="le-list" role="list">${this.lineageEditPeopleHtml(rod, index)}</div>`;
         } else if (panel.kind === 'addForm') {
-            choice = `<div class="le-panel-title">${esc(t.addFormTitle(labels.get(rod.id) ?? rod.surname))}</div>
+            choice = `<div class="le-panel-title">${esc(t.addFormTitle(labels.get(rod.id) ?? rod.name))}</div>
                 <input type="search" class="le-addform-input" value="${esc(panel.query)}" placeholder="${esc(t.addFormPlaceholder)}"
                 aria-label="${esc(t.addFormPlaceholder)}" autocomplete="off">
                 <div class="le-list" role="list">${this.lineageEditFormsHtml(rod, index, labels)}</div>`;
@@ -423,7 +423,7 @@ export const lineageEditUiMethods = uiModule({
         // The largest lineage named by each spelling.
         const rodByForm = new Map<string, RodId>();
         for (const r of [...index.rods.values()].filter(x => !x.small).sort((a, b) => b.realMemberCount - a.realMemberCount)) {
-            const key = surnameKey(r.surname);
+            const key = surnameKey(r.autoName);
             if (!rodByForm.has(key)) rodByForm.set(key, r.id);
         }
         const pick = panel.chosen;
@@ -574,7 +574,7 @@ export const lineageEditUiMethods = uiModule({
         const data = ctx.data;
         const pv = previewOverride(data, change, index);
         if (!pv.patch) return;
-        const label = labels.get(rod.id) ?? rod.surname;
+        const label = labels.get(rod.id) ?? rod.name;
         const nameOf = (id: PersonId): string => data.persons[id] ? shownName(data.persons[id]) : '?';
         const u = strings.undo;
         const a = strings.auditLog;
@@ -592,7 +592,7 @@ export const lineageEditUiMethods = uiModule({
                     break;
                 case 'split': {
                     const after = pv.after.find(s => s.founderId === change.personId);
-                    done = a.lineageSplit(after?.label ?? rod.surname, nameOf(change.personId));
+                    done = a.lineageSplit(after?.label ?? rod.name, nameOf(change.personId));
                     DataManager.applyLineagePatch(pv.patch, u.lineageSplit(nameOf(change.personId)), { action: 'lineage.split', text: done });
                     break;
                 }
@@ -603,7 +603,7 @@ export const lineageEditUiMethods = uiModule({
                     break;
                 case 'addForm':
                     done = strings.surnames.linked;
-                    DataManager.applyLineagePatch(pv.patch, u.addSurnameGroup([rod.surname, change.form].join(' = ')));
+                    DataManager.applyLineagePatch(pv.patch, u.addSurnameGroup([rod.autoName, change.form].join(' = ')));
                     break;
                 case 'removeForm': {
                     const group = (data.surnameVariants ?? []).find(g => g.some(n => surnameKey(n) === surnameKey(change.form))) ?? [];

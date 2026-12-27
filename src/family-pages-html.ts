@@ -998,7 +998,7 @@ function treeHubHtml(r: Render, page: SetPage, ctx: BookCtx): string {
         return rank;
     };
     const byOld = order(l => l.period?.from ?? 99999);
-    const byAbc = order(l => set.rodLabels.get(l.rod.id) || l.rod.surname);
+    const byAbc = order(l => set.rodLabels.get(l.rod.id) || l.rod.name);
     const sortKey = (i: number): string => `${i} ${byOld[i]} ${byAbc[i]}`;
     const withKey = (html: string, i: number, extra = ''): string => html.replace(/^<(a|button) /, `<$1 data-sp-o="${sortKey(i)}"${extra} `);
     const seg = lines.length > 1
@@ -1031,7 +1031,7 @@ function treeHubHtml(r: Render, page: SetPage, ctx: BookCtx): string {
         const ticks: string[] = [];
         for (let y = Math.ceil(lo / 100) * 100; y <= hi; y += 100) ticks.push(`<span style="left:${((y - lo) / span * 100).toFixed(1)}%">${y}</span>`);
         const rows = lines.map((l, i) => {
-            const label = set.rodLabels.get(l.rod.id) || l.rod.surname;
+            const label = set.rodLabels.get(l.rod.id) || l.rod.name;
             const key = rodPickKey([label, ...l.rod.forms, ...l.rod.otherForms].join(' '));
             const inner = `<span class="sp-rrow-n">${esc(label)}</span>${barOnAxis(l.period, lo, span) || '<span class="sp-axis" aria-hidden="true"></span>'}`
                 + `<span class="sp-rrow-c">${l.rod.realMemberCount}</span>`;
@@ -1084,7 +1084,7 @@ function otherFamiliesHtml(r: Render, page: SetPage): string {
     const inSel = new Set(set.selection.personIds);
     const intro = set.bySlug.get(set.introSlug);
     const rods = set.otherRodIds.map(id => rodOf(r, id)).filter((x): x is Rod => !!x)
-        .map(rod => ({ rod, label: set.rodLabels.get(rod.id) || rod.surname }))
+        .map(rod => ({ rod, label: set.rodLabels.get(rod.id) || rod.name }))
         .sort((a, b) => a.label.localeCompare(b.label, lang));
     const letters: string[] = [];
     const firstOf = new Map<string, string>();
@@ -1925,7 +1925,7 @@ function personsLetterHtml(r: Render, page: SetPage, items: { id: PersonId; e: {
         const rod = rodOf(r, rid);
         if (!rod) continue;
         const nf = rodNameForms(rod, tree);
-        for (const f of [rod.surname, ...nf.forms, ...nf.feminine]) {
+        for (const f of [rod.surname, rod.autoName, ...nf.forms, ...nf.feminine]) {
             const k = f.trim().toLocaleLowerCase(lang);
             if (k && !lineOf.has(k)) lineOf.set(k, rod);
         }
@@ -1933,7 +1933,7 @@ function personsLetterHtml(r: Render, page: SetPage, items: { id: PersonId; e: {
     const groups = new Map<string, { head: string; rod: Rod | null; rows: typeof items }>();
     for (const it of items) {
         const rod = it.sur ? lineOf.get(it.sur.toLocaleLowerCase(lang)) ?? null : null;
-        const head = rod ? rod.surname : it.sur;
+        const head = rod ? rod.autoName : it.sur;
         const key = rod ? `rod:${rod.id}` : `s:${head.toLocaleLowerCase(lang)}`;
         const g = groups.get(key);
         if (g) g.rows.push(it); else groups.set(key, { head, rod, rows: [it] });

@@ -139,7 +139,7 @@ export const surnamesMethods = uiModule({
         };
         const changeFor = (group: string[], form: string): LineageChange => {
             const rodId = rodsOfSurnameGroup(index, group)
-                .find(id => surnameKey(index.rods.get(id)!.surname) !== surnameKey(form)) ?? null;
+                .find(id => surnameKey(index.rods.get(id)!.autoName) !== surnameKey(form)) ?? null;
             return { kind: 'removeForm', rodId, form };
         };
         box.innerHTML = `<div class="surnames-groups-title">${strings.surnames.groupsTitle}</div>`

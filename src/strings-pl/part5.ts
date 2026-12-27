@@ -538,6 +538,7 @@ export const plPart5: Pick<StringsType, 'danger' | 'emptyStates' | 'relationship
             noMatch: 'Żaden ród nie pasuje do wyszukiwania.',
             founderAuto: 'ustalony automatycznie',
             founderManual: 'ustalony ręcznie',
+            formerName: 'Dawniej',
             places: 'Miejscowości',
             placesMore: (n: number) => `i ${n} ${plPl(n, 'inna', 'inne', 'innych')}`,
             forms: 'Formy nazwiska',

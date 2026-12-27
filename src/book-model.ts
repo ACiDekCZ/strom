@@ -7,7 +7,7 @@
 
 import { PartnershipId, PersonId, StromData } from './types.js';
 import { giftCutIds, type GiftDepth } from './gift-tree.js';
-import { buildLineages, familySet, LineageIndex, otherFamilyRods, Rod, RodId, rodLabels, rods, selection, Selection, SelectionSpec, type FamilyAxes, type FamilyRing } from './lineage.js';
+import { buildLineages, familySet, LineageIndex, otherFamilyRods, Rod, RodId, rodLabels, rods, selection, Selection, SelectionSpec, withShownNames, type FamilyAxes, type FamilyRing } from './lineage.js';
 import { familySpecOf, selectionPersonIds } from './view-selection.js';
 
 /** What goes into the book (§4.2). */
@@ -166,7 +166,7 @@ export function buildBookModel(
 
 /** `hidden`: the living the book protects; the lineages' names take nothing of theirs (rodLabels, spec 166 D-b). */
 function buildWholeBookModel(data: StromData, spec: BookSelectionSpec, prebuilt?: LineageIndex, hidden?: ReadonlySet<PersonId>): BookModel {
-    const index = prebuilt && prebuilt.data === data ? prebuilt : buildLineages(data);
+    const index = withShownNames(prebuilt && prebuilt.data === data ? prebuilt : buildLineages(data), hidden);
     const labels = rodLabels(index, hidden);
     const sel = selection(index, lineageSpec(spec, index));
     const chapters: BookChapter[] = [];
@@ -220,7 +220,7 @@ function buildWholeBookModel(data: StromData, spec: BookSelectionSpec, prebuilt?
             : spec.rods.map(id => index.rods.get(id)).filter((r): r is Rod => !!r);
         for (const rod of told) {
             const members = new Set(rod.memberIds);
-            const group: BookRodGroup = { rod, label: labels.get(rod.id) ?? rod.surname, chapters: [] };
+            const group: BookRodGroup = { rod, label: labels.get(rod.id) ?? rod.name, chapters: [] };
             for (const uid of rod.familyIds) {
                 const m = memberOf(uid, id => members.has(id));
                 const ch = add(uid, rod.id, m ? rodGeneration(m) : 1, m);

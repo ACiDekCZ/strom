@@ -300,7 +300,7 @@ export const slideshowDialogMethods = uiModule({
         const person = about ? data.persons[about] : undefined;
         const { index, labels } = rodIndex();
         const rodId = given?.scope === 'rod' ? given.rodId : person ? rodOf(index, person.id) : null;
-        if (rodId) add('rod', s.scopeRod(labels.get(rodId) ?? index.rods.get(rodId)?.surname ?? ''), { kind: 'persons', scope: 'rod', rodId });
+        if (rodId) add('rod', s.scopeRod(labels.get(rodId) ?? index.rods.get(rodId)?.name ?? ''), { kind: 'persons', scope: 'rod', rodId });
         if (person && !person.isPlaceholder) {
             add('ancestors', s.scopeAncestors(shownName(person)), { kind: 'persons', scope: 'ancestors', personId: person.id });
             add('descendants', s.scopeDescendants(shownName(person)), { kind: 'persons', scope: 'descendants', personId: person.id });

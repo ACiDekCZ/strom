@@ -531,9 +531,9 @@ function roman(n: number): string {
  * "Family line"); otherwise the lineage label ("Lhoták (Čapkov)").
  */
 export function pageSetRodLabel(prot: ProtectedPersonPageTree, rod: Rod): string {
-    const label = prot.rodLabels.get(rod.id) ?? rod.surname;
+    const label = prot.rodLabels.get(rod.id) ?? rod.name;
     if (!prot.living.has(rod.founderId) || prot.privacy === 'full' || prot.privacy === 'minimal') return label;
-    return prot.privacy === 'anonymous' ? '' : rod.surname;
+    return prot.privacy === 'anonymous' ? '' : rod.name;
 }
 
 function rodTitleOf(lang: Language, label: string): string {
@@ -749,7 +749,7 @@ export function buildPageSet(data: StromData, spec: BookSelectionSpec, opts: Pag
     const otherAnchor = new Map<RodId, string>();
     {
         const anchors = new Set<string>();
-        for (const rod of small) otherAnchor.set(rod.id, `${otherSlug}--${uniqueSlug(asciiSlug(labels.get(rod.id) || rod.surname) || 'rod', anchors)}`);
+        for (const rod of small) otherAnchor.set(rod.id, `${otherSlug}--${uniqueSlug(asciiSlug(labels.get(rod.id) || rod.name) || 'rod', anchors)}`);
     }
     const otherCrumb: PageCrumb = otherSlug ? { slug: otherSlug, label: F.otherFams } : introCrumb;
     /** Where a lineage of the whole tree stands: its page, else the "Other families". */
@@ -967,7 +967,7 @@ function buildSearchIndex(set: PageSet, rods: readonly Rod[]): SearchEntry[] {
             const label = set.rodLabels.get(rod.id) || F.rodGeneric;
             t = F.tagRod(label, roman(gens.get(id) ?? 1));
             const last = p.lastName?.trim() ?? '';
-            const canon = [rod.surname, feminineForm(rod.surname) ?? ''].filter(Boolean).map(normalizeSearchText);
+            const canon = [rod.autoName, feminineForm(rod.autoName) ?? ''].filter(Boolean).map(normalizeSearchText);
             if (last && !canon.includes(normalizeSearchText(last))) t += ` · ${F.recordedAs[genderKey(p)](last)}`;
         } else {
             const sr = spouseRod(id);

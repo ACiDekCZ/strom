@@ -51,7 +51,7 @@ import { recordedAgeGap, readRecordedAge, ageBirthDate } from './recorded-age.js
 import { clipText } from './text-clip.js';
 import { PERSON_PAGE_SCRIPT, PERSON_PAGE_STORY_SCRIPT, personPageFileCss } from './person-page-css.js';
 import { findRelationship } from './kinship.js';
-import { buildLineages, rodLabels, LineageIndex, RodId } from './lineage.js';
+import { buildLineages, rodLabels, withShownNames, LineageIndex, RodId } from './lineage.js';
 import { personRodRowValue, rodRowShown, RodRowValue } from './lineage-row.js';
 import { collectPersonPlacePoints, placesMapHtml, mapPathRowHtml, PlacePoint, PLACES_MAP_SCRIPT } from './person-page-map.js';
 import { lifeChartInput, lifeChartHtml, chartAnchorId, chartHistAnchorId, LifeChartInput } from './person-page-chart.js';
@@ -714,7 +714,7 @@ export function protectPersonPageTree(data: StromData, mode: PrivacyMode, now: D
         beforeWorkshop: (t) => { for (const p of Object.values(t.persons)) if (p.story?.draft) drafts.add(p.id); },
     });
     const whole = buildLineages(data);
-    const lineages = omit ? buildLineages(omitLivingForText(data, living)) : whole;
+    const lineages = omit ? buildLineages(omitLivingForText(data, living)) : withShownNames(whole, privacy === 'full' ? undefined : living);
     // The lineages' names take nothing of a protected living person (spec 166 D-b).
     return { tree, privacy, living, drafts, lineages, rodLabels: rodLabels(lineages, privacy === 'full' ? undefined : living), ...(omit ? { omit: { whole } } : {}) };
 }

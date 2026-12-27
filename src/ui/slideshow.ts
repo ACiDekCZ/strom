@@ -153,7 +153,7 @@ export const slideshowMethods = uiModule({
         switch (source.scope) {
             case 'rod': {
                 const { index, labels } = rodIndex();
-                return s.scopeRod(told(labels.get(source.rodId) ?? index.rods.get(source.rodId)?.surname ?? ''));
+                return s.scopeRod(told(labels.get(source.rodId) ?? index.rods.get(source.rodId)?.name ?? ''));
             }
             case 'ancestors':
             case 'descendants': {

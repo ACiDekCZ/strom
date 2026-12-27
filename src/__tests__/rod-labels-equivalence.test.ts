@@ -21,23 +21,23 @@ import { syntheticTree } from './helpers/synthetic-tree.js';
 // ---- The rule as it was written before (every lineage against the whole list) ----
 
 function referenceLabel(rod: Rod, all: readonly Rod[], data?: StromData): string {
-    const key = surnameKey(rod.surname);
-    const peers = all.filter(r => r.id !== rod.id && surnameKey(r.surname) === key && (rod.small || !r.small));
-    if (!peers.length || !rod.surname) return rod.surname;
+    const key = surnameKey(rod.name);
+    const peers = all.filter(r => r.id !== rod.id && surnameKey(r.name) === key && (rod.small || !r.small));
+    if (!peers.length || !rod.name) return rod.name;
     const place = rod.places[0]?.name;
     const pk = place ? placeKey(place) : '';
     const placeOf = (r: Rod): string => r.places[0] ? placeKey(r.places[0].name) : '';
-    if (pk && !peers.some(r => placeOf(r) === pk)) return `${rod.surname} (${place})`;
+    if (pk && !peers.some(r => placeOf(r) === pk)) return `${rod.name} (${place})`;
     const year = rod.founderYear;
-    if (year != null && !peers.some(r => r.founderYear === year)) return `${rod.surname} (${year})`;
+    if (year != null && !peers.some(r => r.founderYear === year)) return `${rod.name} (${year})`;
     const first = (data ?? null)?.persons[rod.founderId]?.firstName?.trim() ?? '';
     if (first) {
         const firstOf = (r: Rod): string => (data?.persons[r.founderId]?.firstName ?? '').trim();
-        if (!peers.some(r => firstOf(r) === first) || year == null) return `${rod.surname} (${first})`;
-        return `${rod.surname} (${first}, ${year})`;
+        if (!peers.some(r => firstOf(r) === first) || year == null) return `${rod.name} (${first})`;
+        return `${rod.name} (${first}, ${year})`;
     }
-    if (year != null) return `${rod.surname} (${year})`;
-    return pk ? `${rod.surname} (${place})` : rod.surname;
+    if (year != null) return `${rod.name} (${year})`;
+    return pk ? `${rod.name} (${place})` : rod.name;
 }
 
 function referenceLabels(index: LineageIndex): Map<RodId, string> {
@@ -113,10 +113,10 @@ describe('rodLabels: the same labels as the rule lineage by lineage', () => {
         // The picker built on them as before (its items take the labels in).
         const reference = referenceLabels(index);
         for (const item of rodPickerItems(index, undefined, undefined, 'en')) {
-            if (item.id !== 'tree' && item.id !== 'other') expect(item.label).toBe(reference.get(item.id) || index.rods.get(item.id)!.surname);
+            if (item.id !== 'tree' && item.id !== 'other') expect(item.label).toBe(reference.get(item.id) || index.rods.get(item.id)!.name);
         }
         for (const item of rodPickerSmallItems(index, 'en')) {
-            expect(item.label).toBe(reference.get(item.id as RodId) || index.rods.get(item.id as RodId)!.surname);
+            expect(item.label).toBe(reference.get(item.id as RodId) || index.rods.get(item.id as RodId)!.name);
         }
         // A tree of thousands of people: about 1.5 s on an idle machine, several
         // times that under a full parallel run, so the default 5 s is too tight.
@@ -128,7 +128,7 @@ describe('rodLabels: the same labels as the rule lineage by lineage', () => {
             const index = buildLineages(make());
             for (const [id, label] of rodLabels(index)) {
                 const rod = index.rods.get(id)!;
-                const q = label.slice(rod.surname.length).trim();
+                const q = label.slice(rod.name.length).trim();
                 if (!q) kinds.add('plain');
                 else if (/^\(\d+\)$/.test(q)) kinds.add('year');
                 else if (/, \d+\)$/.test(q)) kinds.add('first+year');
@@ -167,7 +167,7 @@ describe('the rod view\'s index follows every change of the data', () => {
         expect(rodIndexGeneration()).not.toBe(gen);
         const edited = rodIndex();
         expect(edited).not.toBe(first);
-        expect(edited.index.rods.get(rod.id)?.surname).toBe('Vymyšlenec');
+        expect(edited.index.rods.get(rod.id)?.name).toBe('Vymyšlenec');
         expect([...edited.labels.entries()]).toEqual([...referenceLabels(edited.index).entries()]);
 
         // Another tree (a new data object), even before its notice.
@@ -182,7 +182,7 @@ describe('the rod view\'s index follows every change of the data', () => {
         data = structuredClone(before);
         rodViewDataChanged();
         const undone = rodIndex();
-        expect(undone.index.rods.get(rod.id)?.surname).toBe(first.index.rods.get(rod.id)?.surname);
+        expect(undone.index.rods.get(rod.id)?.name).toBe(first.index.rods.get(rod.id)?.name);
         expect([...undone.labels.entries()]).toEqual([...first.labels.entries()]);
     });
 });
