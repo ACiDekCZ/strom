@@ -442,6 +442,7 @@
   "to": "Vzorní",
   "nothing": false,
   "bytes": 4823449,
+  "state": "fecd21919c5e3bb0290ddbe0bd6c5df4d897800e45b2a09898cf368dfe954e62",
   "counts": {
    "sources": 1,
    "scans": 1,
@@ -449,13 +450,19 @@
    "factsAdded": 1,
    "factsChanged": 0,
    "found": 1,
-   "notFound": 2
+   "notFound": 2,
+   "otherNew": 2,
+   "otherChanged": 1,
+   "removed": 0,
+   "notes": 1
   },
   "sincePrev": {
    "sources": 1,
    "scans": 1,
    "factsAdded": 1,
-   "notFound": 0
+   "notFound": 0,
+   "otherNew": 1,
+   "otherChanged": 0
   },
   "examples": [
    {
@@ -464,6 +471,8 @@
     "title": "Matrika narozených Lhotka 1841–1850, s. 88"
    }
   ],
+  "living": 1,
+  "summary": "Kniha křtů projita celá, oddavky chybí.",
   "stays": [
    {
     "id": "M0022",

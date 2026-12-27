@@ -165,6 +165,11 @@ test.describe('Opening a task from another research', () => {
         await expect(page.locator('#handover-in-run .research-open-mark')).toBeVisible();
         await page.locator('#handover-in-run').click();
         expect((await links(page))[0]).toContain(`open?tree=${UUID}`);
+        // Without starting it first: its terminal takes the file, by a link or by hand (this research names no such link).
+        await expect(page.locator('#handover-in-terminal .research-open-mark')).toBeVisible();
+        await expect(page.locator('#handover-in-by-hand')).toContainText('strom unpack');
+        await page.locator('#handover-in-terminal').click();
+        await expect.poll(() => links(page)).toContain('strom-research://handover?do=open');
         b.down = false;
         await page.locator('#handover-in-retry').click();
         await expect(page.locator('#handover-in-do')).toBeVisible();
@@ -178,6 +183,21 @@ test.describe('Opening a task from another research', () => {
         await dropBytes(page, 'ukol.zip', TASK);
         await expect(dialog(page)).toContainText('It opens in Strom Research, which is not on this computer.');
         await expect(page.locator('#handover-in-guide')).toHaveAttribute('href', 'https://stromapp.info/research/help/');
+        await expect(page.locator('#handover-in-by-hand')).toHaveText('If Strom Research is on this computer already: strom unpack');
+        await expect(page.locator('#handover-in-terminal')).toBeVisible();
+    });
+
+    test('the research not running that knows the link: no way by hand; a result has neither', async ({ page }) => {
+        const b = await setup(page, { bridge: { links: ['send', 'open', 'live', 'app', 'handover'] } });
+        b.down = true;
+        await poll(page);
+        await dropBytes(page, 'ukol.zip', TASK);
+        await expect(page.locator('#handover-in-terminal')).toBeVisible({ timeout: 15_000 });
+        await expect(page.locator('#handover-in-by-hand')).toHaveCount(0);
+        await page.keyboard.press('Escape');
+        await dropBytes(page, 'vysledek.zip', pack('strom-task-result'));
+        await expect(page.locator('#handover-in-retry')).toBeVisible({ timeout: 15_000 });
+        await expect(page.locator('#handover-in-terminal')).toHaveCount(0);
     });
 
     test('the connection lost while opening: the same request again, one research', async ({ page }) => {
@@ -211,7 +231,7 @@ test.describe('Opening a task from another research', () => {
     });
 });
 
-interface From { archives?: number; started?: boolean; working?: boolean; returned?: { n: number; at: string }; changedSince?: boolean; name?: string; what?: string }
+interface From { archives?: number; started?: boolean; working?: boolean; returned?: { n: number; at: string; finished?: boolean }; changedSince?: boolean; name?: string; what?: string }
 const FROM_TASK = 'Najít křest osoby Josef Vzorný';
 /** The followed research was made of somebody's task. */
 const asRecipient = (o: From = {}) => (h: HandoverFake): void => {
@@ -279,13 +299,18 @@ test.describe('What is next, and returning the result', () => {
         await overview(page);
         await section(page).locator('[data-action="handover-return"]').click();
         await expect(back(page).locator('.handover-returns')).toContainText('Matrika narozených Lhotka');
+        // The whole file is said: what else is in it, somebody who may be living, the agent's words.
+        await expect(back(page).locator('.handover-returns')).toContainText('and other records: 1');
+        await expect(back(page)).toContainText('The file holds the whole result, with result 1 in it: 10 records.');
+        await expect(page.locator('#handover-return-living')).toHaveClass(/is-warn/);
+        await expect(back(page).locator('.handover-return-summary')).toContainText('Kniha křtů projita celá');
         await expect(page.locator('#handover-return-done')).toHaveAttribute('aria-checked', 'true');
         await page.locator('#handover-return-do').click();
         await expect(back(page).locator('.handover-file-name')).toHaveText('T0042 Josef Vzorný 2026-12-27.zip');
         const letter = await page.locator('#handover-return-letter').inputValue();
         expect(letter).toContain(FROM_TASK);
         expect(letter).not.toContain('Matrika');
-        expect(asked(b, 'POST device/handover/return')[0]!.tasks).toEqual([{ id: 'T0042', done: true }]);
+        expect(asked(b, 'POST device/handover/return')[0]).toMatchObject({ tasks: [{ id: 'T0042', done: true }], state: (samples().returnPreview as Rec).state });
         await page.locator('#handover-return-reveal').click();
         await expect.poll(() => asked(b, 'POST device/handover/reveal').map(x => x.result)).toEqual(['5a7e11c2-63b9-4d0e-a5f8-17c4e29b6d30']);
         await page.keyboard.press('Escape');
@@ -306,6 +331,38 @@ test.describe('What is next, and returning the result', () => {
         await page.locator('#handover-return-close').click();
         await expect(page.locator('.toast').filter({ hasText: 'The file with result 2 is ready.' })).toBeVisible({ timeout: 15_000 });
         expect(asked(b, 'POST device/handover/return')[0]!.tasks).toEqual([{ id: 'T0042', done: false, left: 'Chybí matrika oddaných.' }]);
+    });
+
+    test('the research changed after the preview: no file, what would go now is shown, the choice stays, then it goes', async ({ page }) => {
+        const b = await setup(page, { fake: asRecipient() });
+        await overview(page);
+        await section(page).locator('[data-action="handover-return"]').click();
+        await page.locator('#handover-return-unfinished').click();
+        await page.locator('#handover-return-left').fill('Zbývá Lhota.');
+        const now = b.handover!.samples.returnPreview as Rec;
+        Object.assign(now, { state: '7'.repeat(64), living: 0, sincePrev: { sources: 3 } });
+        await page.locator('#handover-return-do').click();
+        await expect(back(page)).toContainText('The research changed meanwhile, no file was made.');
+        await expect(back(page).locator('.handover-returns')).toContainText('3 sources');
+        await expect(page.locator('#handover-return-living')).not.toHaveClass(/is-warn/);
+        await expect(page.locator('#handover-return-left')).toHaveValue('Zbývá Lhota.');
+        expect(b.handover!.done).toHaveLength(0);
+        await page.locator('#handover-return-do').click();
+        await expect(back(page).locator('.handover-file-name')).toBeVisible({ timeout: 15_000 });
+        expect(b.handover!.done.map(d => d.body.state)).toEqual(['7'.repeat(64)]);
+    });
+
+    test('a result returned unfinished is said so; another one after it says what is next', async ({ page }) => {
+        const returned = { n: 1, at: '2026-12-26T18:04:00Z', finished: false };
+        const b = await setup(page, { fake: asRecipient({ returned }) });
+        await overview(page);
+        await expect(section(page)).toContainText('Result 1 was returned unfinished');
+        asRecipient({ returned, changedSince: true })(b.handover!);
+        await poll(page);
+        await expect(section(page).locator('.handover-quiet').filter({ hasText: 'Result 1 was returned unfinished' })).toBeVisible();
+        asRecipient({ returned: { ...returned, finished: true } })(b.handover!);
+        await poll(page);
+        await expect(section(page)).not.toContainText('unfinished');
     });
 
     test('nothing added since: no result until how the task stands is changed; nothing at all: the reason', async ({ page }) => {

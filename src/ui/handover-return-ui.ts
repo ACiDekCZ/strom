@@ -6,7 +6,7 @@
 
 import { readHandoverReturn, readHandoverJob, cancelHandoverJob, newHandoverAsk, postHandover, type HandoverAnswer } from '../task-handover-bridge.js';
 import { HANDOVER_LEFT_MAX, type HandoverJob, type HandoverRefused, type HandoverReturnPreview } from '../task-handover.js';
-import { handoverOffered, handoverRefusedText, handoverFolder, handoverSize, handoverUnsure, recipientNext, returnBlocked, returnLetterText, returnLines } from '../task-handover-view.js';
+import { handoverOffered, handoverRefusedText, handoverFolder, handoverSize, handoverUnsure, recipientNext, returnBlocked, returnLetterText, returnLines, returnTotal } from '../task-handover-view.js';
 import { researchLinkMark } from '../research-link.js';
 import { momentDayShown } from '../research-waiting-write.js';
 import { getCurrentLanguage, strings } from '../strings.js';
@@ -36,6 +36,8 @@ interface Return {
     preview: HandoverReturnPreview | null;
     /** Why the preview could not be read, or the pairing did not happen. */
     note: string;
+    /** The research changed after the preview was read: said over the new one. */
+    moved: boolean;
     done: boolean;
     left: string;
     ask: string;
@@ -87,7 +89,8 @@ export const handoverReturnMethods = uiModule({
         const next = recipientNext(from, s.working.length > 0 || researchWorking(s));
         const back = from.returned;
         box.appendChild(el('p', 'handover-from-next', next === 'archives' ? t.nextArchives : next === 'run' ? t.nextRun(from.archives)
-            : next === 'working' ? t.nextWorking : next === 'returned' && back ? t.nextReturned(back.n, dayText(back.at)) : t.nextReturn));
+            : next === 'working' ? t.nextWorking : next === 'returned' && back ? (back.finished === false ? t.nextReturnedOpen : t.nextReturned)(back.n, dayText(back.at)) : t.nextReturn));
+        if (back && next !== 'returned') box.appendChild(el('p', 'handover-quiet', t.returnedBefore(back.n, dayText(back.at), back.finished === false)));
 
         const acts = el('div', 'research-overview__waiting-actions handover-actions');
         const act = (id: string, primary: boolean): HTMLButtonElement => {
@@ -139,7 +142,7 @@ export const handoverReturnMethods = uiModule({
             const on = s.handover?.jobs.find(j => j.kind === 'return' && j.state === 'running');
             r = {
                 where: whereOf(s), tasks: f.tasks.map(x => x.id), what: f.tasks.map(x => x.what).filter(Boolean).join(', '), from: f.name,
-                step: 'form', reading: false, preview: null, note: '', done: true, left: '', ask: newHandoverAsk(), sending: false, jobId: '', job: null,
+                step: 'form', reading: false, preview: null, note: '', moved: false, done: true, left: '', ask: newHandoverAsk(), sending: false, jobId: '', job: null,
                 cancelling: false, refused: null, n: (f.returned?.n ?? 0) + 1,
                 ...(on ? { step: 'making' as const, jobId: on.id, job: on, found: true as const } : {}),
             };
@@ -262,6 +265,7 @@ export const handoverReturnMethods = uiModule({
             holdButton(make, true, lead.id);
             return;
         }
+        if (r.moved) body.insertBefore(el('p', 'handover-lead', t.retMoved), lead).setAttribute('role', 'status');
         const lines = returnLines(p, lang());
         lead.textContent = !lines.length ? p.prev ? t.returnOnlyState(p.n, p.prev.n) : t.returnEmpty(p.n)
             : p.prev && p.sincePrev ? t.returnLeadNext(p.n, p.prev.n, dayText(p.prev.at)) : t.returnLead(p.n);
@@ -272,7 +276,18 @@ export const handoverReturnMethods = uiModule({
                 if (line.example) li.appendChild(el('span', 'handover-return-example', line.example));
             }
         }
+        // Everything in the file is said before it goes: what the results before brought, the living, the agent's words.
+        if (p.prev && p.sincePrev && returnTotal(p.counts)) body.appendChild(el('p', 'handover-quiet', t.retWhole(returnTotal(p.counts), p.prev.n)));
         if (p.stays.length) body.appendChild(el('p', 'handover-quiet', t.retStays(p.stays.length)));
+        if (p.living !== undefined) {
+            const living = body.appendChild(el('p', p.living ? 'handover-lead is-warn' : 'handover-quiet', p.living ? t.retLiving(p.living) : t.retNoLiving));
+            living.id = 'handover-return-living';
+        }
+        if (p.summary) {
+            body.appendChild(el('p', 'handover-quiet', t.retSummary));
+            // The agent's words: only as text.
+            body.appendChild(el('p', 'handover-quote handover-return-summary', t.quote(p.summary.cut ? `${p.summary.text}…` : p.summary.text)));
+        }
 
         const field = body.appendChild(el('div', 'handover-state'));
         const label = field.appendChild(el('span', 'handover-state-label', t.taskIs));
@@ -331,6 +346,7 @@ export const handoverReturnMethods = uiModule({
         if (r.sending || !r.preview || returnBlocked(r.preview, r.done, r.left, lang())) return;
         r.sending = true;
         r.note = '';
+        r.moved = false;
         if (ret === r) this.renderHandoverReturn();
         const target = await this.handoverTarget(r.where);
         if (!target) {
@@ -343,13 +359,23 @@ export const handoverReturnMethods = uiModule({
         const left = r.left.trim();
         let got = undefined as HandoverAnswer<{ job: string }> | undefined;
         await this.researchWindowLock(r.where.treeId, false, async () => {
-            got = await postHandover(target, 'return', r.ask, { tasks: r.tasks.map(id => ({ id, done: r.done, ...(r.done ? {} : { left }) })) });
+            got = await postHandover(target, 'return', r.ask, {
+                tasks: r.tasks.map(id => ({ id, done: r.done, ...(r.done ? {} : { left }) })), ...(r.preview?.state ? { state: r.preview.state } : {}),
+            });
         });
         r.sending = false;
         if (!got) return;
         if (!got.ok) {
             // No answer: the very same request may go once more.
             if (!handoverUnsure(got.refused)) r.ask = newHandoverAsk();
+            // Something else would go: what it is now is shown, the choice of the person stays.
+            if (got.refused.code === 'handover.moved' && got.refused.params.returnPreview && ret === r) {
+                r.preview = got.refused.params.returnPreview;
+                r.moved = true;
+                r.step = 'form';
+                this.renderHandoverReturn(true);
+                return;
+            }
             this.handoverReturnFailed(r, got.refused);
             return;
         }

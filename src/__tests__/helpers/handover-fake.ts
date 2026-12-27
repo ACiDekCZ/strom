@@ -70,7 +70,10 @@ function act(f: HandoverFake, action: string, body: Rec): HandoverReply {
     switch (action) {
         case 'hand':
         case 'again': return job({ ...rec(s.job), tasks: body.tasks });
-        case 'return': return job({ ...rec(s.job), kind: 'return', handover: undefined, whatOut: undefined, result: '5a7e11c2-63b9-4d0e-a5f8-17c4e29b6d30', tasks: (body.tasks as Rec[]).map(t => t.id) });
+        case 'return':
+            // Something else would go than the person saw: nothing is made, what it is now is said.
+            if (body.state && body.state !== rec(s.returnPreview).state) return no(409, 'handover.moved', { params: { preview: s.returnPreview } });
+            return job({ ...rec(s.job), kind: 'return', handover: undefined, whatOut: undefined, result: '5a7e11c2-63b9-4d0e-a5f8-17c4e29b6d30', tasks: (body.tasks as Rec[]).map(t => t.id) });
         case 'open': return job(rec(s.jobOpen));
         case 'reveal': return ok({ shown: true });
         case 'snooze': return ok(s.snooze);

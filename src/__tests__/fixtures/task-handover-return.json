@@ -1,0 +1,508 @@
+{
+ "note": "Answers of a research with the handover (spec 201), as it gave them over invented data; only what giving a result back reads.",
+ "return-preview": {
+  "status": 200,
+  "answer": {
+   "n": 1,
+   "task": "T0001",
+   "to": "Kateřina Lhotáková",
+   "for": "person",
+   "can": true,
+   "nothing": false,
+   "bytes": 1879,
+   "state": "73c3440e00a09361ddd2518581fdbf68736fce37d1cb31fff3d5a147a5d7a2bf",
+   "counts": {
+    "sources": 1,
+    "scans": 1,
+    "people": 0,
+    "factsAdded": 1,
+    "factsChanged": 0,
+    "found": 0,
+    "notFound": 1,
+    "otherNew": 0,
+    "otherChanged": 0,
+    "removed": 0,
+    "notes": 0
+   },
+   "examples": [
+    {
+     "kind": "source",
+     "id": "S900001",
+     "title": "Křest Matěje"
+    },
+    {
+     "kind": "fact",
+     "id": "E900001",
+     "title": "Matěj Lhoták (1820–1880): křest 1820"
+    },
+    {
+     "kind": "search",
+     "id": "Q900001",
+     "title": "Křest"
+    },
+    {
+     "kind": "scan",
+     "id": "M900001",
+     "title": "Křest Matěje"
+    }
+   ],
+   "living": 0,
+   "stays": [],
+   "unused": 1,
+   "summary": "Půl knihy projito.",
+   "done": false,
+   "left": "Od obrázku 40."
+  }
+ },
+ "return-preview-second": {
+  "status": 200,
+  "answer": {
+   "n": 2,
+   "task": "T0001",
+   "prev": {
+    "n": 1,
+    "at": "2026-12-27T17:00:21.436Z"
+   },
+   "to": "Kateřina Lhotáková",
+   "for": "person",
+   "can": true,
+   "nothing": false,
+   "bytes": 2629,
+   "state": "fecd21919c5e3bb0290ddbe0bd6c5df4d897800e45b2a09898cf368dfe954e62",
+   "counts": {
+    "sources": 2,
+    "scans": 2,
+    "people": 0,
+    "factsAdded": 1,
+    "factsChanged": 0,
+    "found": 0,
+    "notFound": 1,
+    "otherNew": 0,
+    "otherChanged": 0,
+    "removed": 0,
+    "notes": 0
+   },
+   "sincePrev": {
+    "sources": 1,
+    "scans": 1,
+    "people": 0,
+    "factsAdded": 0,
+    "factsChanged": 0,
+    "found": 0,
+    "notFound": 0,
+    "otherNew": 0,
+    "otherChanged": 0
+   },
+   "examples": [
+    {
+     "kind": "source",
+     "id": "S900001",
+     "title": "Křest Matěje"
+    },
+    {
+     "kind": "source",
+     "id": "S900002",
+     "title": "Oddavky Matěje"
+    },
+    {
+     "kind": "fact",
+     "id": "E900001",
+     "title": "Matěj Lhoták (1820–1880): křest 1820"
+    },
+    {
+     "kind": "search",
+     "id": "Q900001",
+     "title": "Křest"
+    },
+    {
+     "kind": "scan",
+     "id": "M900001",
+     "title": "Křest Matěje"
+    },
+    {
+     "kind": "scan",
+     "id": "M900003",
+     "title": "Oddavky Matěje"
+    }
+   ],
+   "living": 0,
+   "stays": [],
+   "unused": 1,
+   "summary": "Kniha projita.",
+   "done": false,
+   "left": null
+  }
+ },
+ "return-preview-same": {
+  "status": 200,
+  "answer": {
+   "n": 2,
+   "task": "T0001",
+   "prev": {
+    "n": 1,
+    "at": "2026-12-27T17:00:21.436Z"
+   },
+   "to": "Kateřina Lhotáková",
+   "for": "person",
+   "can": true,
+   "nothing": true,
+   "bytes": 1879,
+   "state": "73c3440e00a09361ddd2518581fdbf68736fce37d1cb31fff3d5a147a5d7a2bf",
+   "counts": {
+    "sources": 1,
+    "scans": 1,
+    "people": 0,
+    "factsAdded": 1,
+    "factsChanged": 0,
+    "found": 0,
+    "notFound": 1,
+    "otherNew": 0,
+    "otherChanged": 0,
+    "removed": 0,
+    "notes": 0
+   },
+   "sincePrev": {
+    "sources": 0,
+    "scans": 0,
+    "people": 0,
+    "factsAdded": 0,
+    "factsChanged": 0,
+    "found": 0,
+    "notFound": 0,
+    "otherNew": 0,
+    "otherChanged": 0
+   },
+   "examples": [
+    {
+     "kind": "source",
+     "id": "S900001",
+     "title": "Křest Matěje"
+    },
+    {
+     "kind": "fact",
+     "id": "E900001",
+     "title": "Matěj Lhoták (1820–1880): křest 1820"
+    },
+    {
+     "kind": "search",
+     "id": "Q900001",
+     "title": "Křest"
+    },
+    {
+     "kind": "scan",
+     "id": "M900001",
+     "title": "Křest Matěje"
+    }
+   ],
+   "living": 0,
+   "stays": [],
+   "unused": 1,
+   "summary": "Půl knihy projito.",
+   "done": false,
+   "left": "Chybí matrika oddaných 1861–1870."
+  }
+ },
+ "return-preview-nothing": {
+  "status": 200,
+  "answer": {
+   "n": 1,
+   "task": "T0001",
+   "to": "Kateřina Lhotáková",
+   "for": "person",
+   "can": true,
+   "nothing": true,
+   "bytes": 3,
+   "state": "d2d7a666d09b6054cb4f3588827a178540fa09b1e05949e9c0b86cd1bf5ab56a",
+   "counts": {
+    "sources": 0,
+    "scans": 0,
+    "people": 0,
+    "factsAdded": 0,
+    "factsChanged": 0,
+    "found": 0,
+    "notFound": 0,
+    "otherNew": 0,
+    "otherChanged": 0,
+    "removed": 0,
+    "notes": 0
+   },
+   "examples": [],
+   "living": 0,
+   "stays": [],
+   "unused": 0,
+   "summary": "",
+   "done": false,
+   "left": null
+  }
+ },
+ "return-moved-409": {
+  "body": {
+   "ask": "4ee5633d-f911-45d3-a05d-c69cbbc8c2a3",
+   "tasks": [
+    {
+     "id": "T0001",
+     "done": true
+    }
+   ],
+   "state": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "status": 409,
+  "answer": {
+   "error": "the research changed meanwhile: something else would go",
+   "code": "handover.moved",
+   "text": "the research changed meanwhile: something else would go",
+   "params": {
+    "preview": {
+     "n": 1,
+     "task": "T0001",
+     "to": "Kateřina Lhotáková",
+     "for": "person",
+     "can": true,
+     "nothing": false,
+     "bytes": 1879,
+     "state": "73c3440e00a09361ddd2518581fdbf68736fce37d1cb31fff3d5a147a5d7a2bf",
+     "counts": {
+      "sources": 1,
+      "scans": 1,
+      "people": 0,
+      "factsAdded": 1,
+      "factsChanged": 0,
+      "found": 0,
+      "notFound": 1,
+      "otherNew": 0,
+      "otherChanged": 0,
+      "removed": 0,
+      "notes": 0
+     },
+     "examples": [
+      {
+       "kind": "source",
+       "id": "S900001",
+       "title": "Křest Matěje"
+      },
+      {
+       "kind": "fact",
+       "id": "E900001",
+       "title": "Matěj Lhoták (1820–1880): křest 1820"
+      },
+      {
+       "kind": "search",
+       "id": "Q900001",
+       "title": "Křest"
+      },
+      {
+       "kind": "scan",
+       "id": "M900001",
+       "title": "Křest Matěje"
+      }
+     ],
+     "living": 0,
+     "stays": [],
+     "unused": 1,
+     "summary": "Půl knihy projito.",
+     "done": false,
+     "left": "Od obrázku 40."
+    }
+   }
+  }
+ },
+ "return-done": {
+  "body": {
+   "ask": "78dc3c21-6250-4c3c-a3bd-4c16f30935c6",
+   "tasks": [
+    {
+     "id": "T0001",
+     "done": true
+    }
+   ],
+   "state": "fecd21919c5e3bb0290ddbe0bd6c5df4d897800e45b2a09898cf368dfe954e62"
+  },
+  "status": 202,
+  "answer": {
+   "job": "ho-97fb966cd55c2d33"
+  }
+ },
+ "status-from-returned": {
+  "handover": {
+   "strom": "1.47.0",
+   "installUrl": "https://stromapp.info/research/",
+   "decide": {
+    "own": "human",
+    "other": "human"
+   },
+   "jobs": [
+    {
+     "id": "ho-56c90f87ae690f8d",
+     "kind": "return",
+     "tasks": [
+      "T0001"
+     ],
+     "state": "done",
+     "phase": "written",
+     "done": 1,
+     "total": 1,
+     "file": {
+      "name": "T0001 výsledek 1 2026-12-27.zip",
+      "bytes": 2205,
+      "folder": "Plocha",
+      "place": "desktop",
+      "here": true
+     },
+     "handover": "df3fb8dc-6cac-4b0e-b93a-b63e96b5cd9f",
+     "result": "62caebb3-1afe-4db5-b71e-03d8f04929a7"
+    }
+   ],
+   "from": {
+    "name": "Kateřina Lhotáková",
+    "since": "2026-12-27",
+    "task": {
+     "id": "T0001",
+     "what": "Křest Vojtěcha Lhotáka"
+    },
+    "archives": 0,
+    "started": true,
+    "working": false,
+    "found": {
+     "sources": 1,
+     "facts": 1,
+     "searches": 1
+    },
+    "returned": {
+     "n": 1,
+     "at": "2026-12-27T17:00:21.436Z",
+     "finished": false
+    },
+    "changedSince": false,
+    "left": "Chybí matrika oddaných 1861–1870."
+   }
+  }
+ },
+ "status-from-finished": {
+  "handover": {
+   "strom": "1.47.0",
+   "installUrl": "https://stromapp.info/research/",
+   "decide": {
+    "own": "human",
+    "other": "human"
+   },
+   "jobs": [
+    {
+     "id": "ho-56c90f87ae690f8d",
+     "kind": "return",
+     "tasks": [
+      "T0001"
+     ],
+     "state": "done",
+     "phase": "written",
+     "done": 1,
+     "total": 1,
+     "file": {
+      "name": "T0001 výsledek 1 2026-12-27.zip",
+      "bytes": 2205,
+      "folder": "Plocha",
+      "place": "desktop",
+      "here": true
+     },
+     "handover": "df3fb8dc-6cac-4b0e-b93a-b63e96b5cd9f",
+     "result": "62caebb3-1afe-4db5-b71e-03d8f04929a7"
+    },
+    {
+     "id": "ho-97fb966cd55c2d33",
+     "kind": "return",
+     "tasks": [
+      "T0001"
+     ],
+     "state": "done",
+     "phase": "written",
+     "done": 2,
+     "total": 2,
+     "file": {
+      "name": "T0001 výsledek 2 2026-12-27.zip",
+      "bytes": 2548,
+      "folder": "Plocha",
+      "place": "desktop",
+      "here": true
+     },
+     "handover": "df3fb8dc-6cac-4b0e-b93a-b63e96b5cd9f",
+     "result": "1ebdeb58-cc14-48e5-94eb-8d0f61a14ff3"
+    }
+   ],
+   "from": {
+    "name": "Kateřina Lhotáková",
+    "since": "2026-12-27",
+    "task": {
+     "id": "T0001",
+     "what": "Křest Vojtěcha Lhotáka"
+    },
+    "archives": 0,
+    "started": true,
+    "working": false,
+    "found": {
+     "sources": 2,
+     "facts": 1,
+     "searches": 1
+    },
+    "returned": {
+     "n": 2,
+     "at": "2026-12-27T17:00:24.956Z",
+     "finished": true
+    },
+    "changedSince": false
+   }
+  }
+ },
+ "status-from-changed": {
+  "handover": {
+   "strom": "1.47.0",
+   "installUrl": "https://stromapp.info/research/",
+   "decide": {
+    "own": "human",
+    "other": "human"
+   },
+   "jobs": [
+    {
+     "id": "ho-56c90f87ae690f8d",
+     "kind": "return",
+     "tasks": [
+      "T0001"
+     ],
+     "state": "done",
+     "phase": "written",
+     "done": 1,
+     "total": 1,
+     "file": {
+      "name": "T0001 výsledek 1 2026-12-27.zip",
+      "bytes": 2205,
+      "folder": "Plocha",
+      "place": "desktop",
+      "here": true
+     },
+     "handover": "df3fb8dc-6cac-4b0e-b93a-b63e96b5cd9f",
+     "result": "62caebb3-1afe-4db5-b71e-03d8f04929a7"
+    }
+   ],
+   "from": {
+    "name": "Kateřina Lhotáková",
+    "since": "2026-12-27",
+    "task": {
+     "id": "T0001",
+     "what": "Křest Vojtěcha Lhotáka"
+    },
+    "archives": 0,
+    "started": true,
+    "working": false,
+    "found": {
+     "sources": 2,
+     "facts": 1,
+     "searches": 1
+    },
+    "returned": {
+     "n": 1,
+     "at": "2026-12-27T17:00:21.436Z",
+     "finished": false
+    },
+    "changedSince": true
+   }
+  }
+ }
+}

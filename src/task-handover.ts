@@ -399,15 +399,18 @@ export interface HandoverRecipient {
     started: boolean;
     working: boolean;
     found: Partial<Record<'sources' | 'facts' | 'searches', number>>;
-    returned?: { n: number; at: string };
+    returned?: HandoverReturnedIn;
     changedSince: boolean;
     left?: ForeignText;
 }
 
-function returnedOf(value: unknown): { n: number; at: string } | null {
+/** A result given back; `finished` false: as unfinished, not said: not known. */
+export interface HandoverReturnedIn { n: number; at: string; finished?: boolean }
+
+function returnedOf(value: unknown): HandoverReturnedIn | null {
     const r = rec(value);
     const n = count(r?.n);
-    return r && n ? { n, at: moment(r.at) } : null;
+    return r && n ? { n, at: moment(r.at), ...(typeof r.finished === 'boolean' ? { finished: r.finished } : {}) } : null;
 }
 
 export function sanitizeHandoverRecipient(value: unknown): HandoverRecipient | null {
@@ -691,8 +694,11 @@ export function sanitizeHandoverFile(value: unknown): HandoverFile | null {
 
 // ==================== GIVING A RESULT BACK (§2.7) ====================
 
-const RETURN_COUNTS = ['sources', 'scans', 'people', 'factsAdded', 'factsChanged', 'found', 'notFound'] as const;
+const RETURN_COUNTS = ['sources', 'scans', 'people', 'factsAdded', 'factsChanged', 'found', 'notFound', 'otherNew', 'otherChanged', 'removed', 'notes'] as const;
 export type HandoverReturnCounts = Partial<Record<typeof RETURN_COUNTS[number], number>>;
+
+/** Characters of the agent's summary shown before a result goes. */
+const SUMMARY_MAX = 4000;
 
 export interface HandoverReturnPreview {
     can: boolean;
@@ -702,6 +708,12 @@ export interface HandoverReturnPreview {
     to: string;
     nothing: boolean;
     bytes: number;
+    /** The print of what this preview says: sent back with the result, so that nothing unseen goes ('' not said). */
+    state: string;
+    /** How many who may be living are in the result; absent: not said. */
+    living?: number;
+    /** The agent's summary, in the file with the result. */
+    summary?: ForeignText;
     counts: HandoverReturnCounts;
     /** What is new since the result before; absent: not known (section 13, question 4). */
     sincePrev?: HandoverReturnCounts;
@@ -720,9 +732,11 @@ export function sanitizeHandoverReturnPreview(value: unknown): HandoverReturnPre
     if (can && !n) return null;
     const prev = returnedOf(r.prev);
     const left = block(r.left, HANDOVER_LEFT_MAX);
+    const living = count(r.living);
+    const summary = block(r.summary, SUMMARY_MAX);
     return {
         can, ...(can ? {} : { refusal: handoverRefused(0, r) }), n: n ?? 0, ...(prev ? { prev } : {}), to: line(r.to, NAME_MAX), nothing: r.nothing === true,
-        bytes: count(r.bytes) ?? 0, counts: counts(r.counts, RETURN_COUNTS), ...(rec(r.sincePrev) ? { sincePrev: counts(r.sincePrev, RETURN_COUNTS) } : {}),
+        bytes: count(r.bytes) ?? 0, state: token(r.state), ...(living !== null ? { living } : {}), ...(summary ? { summary } : {}), counts: counts(r.counts, RETURN_COUNTS), ...(rec(r.sincePrev) ? { sincePrev: counts(r.sincePrev, RETURN_COUNTS) } : {}),
         examples: list(r.examples, e => {
             const title = line(e.title);
             return title ? { kind: handoverCodeText(e.kind) || 'other', id: token(e.id), title } : null;
@@ -1128,6 +1142,8 @@ export interface HandoverParams {
     blocked?: HandoverBlocked[];
     /** The preview as it is now (`handover.moved`). */
     preview?: HandoverPreview;
+    /** The same of a result being given back. */
+    returnPreview?: HandoverReturnPreview;
     /** The plan as it is now (`result.moved`). */
     plan?: HandoverPlan;
     link?: string;
@@ -1199,7 +1215,13 @@ export function handoverRefused(status: number, body: unknown, retryAfter?: unkn
     else code = 'unknown';
     // Read only where they belong: a plan or a preview is large.
     const nested = { ...r, ...rec(r.params) } as Rec;
-    if (code === 'handover.moved') { const preview = sanitizeHandoverPreview(nested.preview); if (preview) params.preview = preview; }
+    if (code === 'handover.moved') {
+        // A result's preview is told by its number; the one of handing over has none.
+        const result = count(rec(nested.preview)?.n) ? sanitizeHandoverReturnPreview(nested.preview) : null;
+        const preview = result ? null : sanitizeHandoverPreview(nested.preview);
+        if (result) params.returnPreview = result;
+        if (preview) params.preview = preview;
+    }
     if (code === 'result.moved') { const plan = sanitizeHandoverPlan(nested.plan); if (plan) params.plan = plan; }
     const wait = [retryAfter, r.retry].map(v => (v === null || v === undefined || v === '' ? NaN : Number(v))).find(n => Number.isFinite(n) && n > 0);
     return { code, status, bridgeCode, params, ...(wait !== undefined ? { retryAfter: Math.min(60, Math.max(1, Math.ceil(wait))) } : {}) };

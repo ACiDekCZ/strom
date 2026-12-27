@@ -25,7 +25,7 @@ const BODIES: { [A in HandoverAction]: B.HandoverBodies[A] } = {
     hand: { tasks: ['T0042'], to: { kind: 'person', name: 'Karel Ukázkový' }, with: ['M0031'], without: [], drop: ['0c9e41aa7f526bd8'], aboutLiving: ['T0042'], expect: { bytes: 13338636, texts: 14 } },
     again: { handover: '9d1c02aa-5e47-4b1c-8f0a-2c6d7e913b54', tasks: ['T0042'], to: { kind: 'computer', name: '' }, expect: { bytes: 1, texts: 0 } },
     'take-back': { handover: '9d1c02aa-5e47-4b1c-8f0a-2c6d7e913b54' }, 'hand-again': { handover: '9d1c02aa-5e47-4b1c-8f0a-2c6d7e913b54' }, snooze: { handover: '9d1c02aa-5e47-4b1c-8f0a-2c6d7e913b54' }, reveal: { handover: '9d1c02aa-5e47-4b1c-8f0a-2c6d7e913b54' },
-    open: { file: SHA }, return: { tasks: [{ id: 'T0042', done: false, left: ' Chybí matrika oddaných 1861–1870. ' }] },
+    open: { file: SHA }, return: { tasks: [{ id: 'T0042', done: false, left: ' Chybí matrika oddaných 1861–1870. ' }], state: fx.returnPreview.state },
     accept: { file: SHA, base: fx.plan.base, take: ['c3e18a5f7d02'], same: { '5d94b0e6a1c7': 'same' } }, undo: { result: '51aa7c3e-08d2-4f6b-9b17-e4c0a2d85f63' },
 };
 
@@ -149,7 +149,7 @@ describe('a person\'s actions', () => {
         expect(body('hand')).toEqual(hand);
         const { ask: _ask2, ...accept } = fx.accept;
         expect(body('accept')).toEqual(accept);
-        expect(body('return')).toEqual({ tasks: [{ id: 'T0042', done: false, left: 'Chybí matrika oddaných 1861–1870.' }] });
+        expect(body('return')).toEqual({ tasks: [{ id: 'T0042', done: false, left: 'Chybí matrika oddaných 1861–1870.' }], state: fx.returnPreview.state });
         expect(body('snooze')).toEqual({ handover: '9d1c02aa-5e47-4b1c-8f0a-2c6d7e913b54' });
         expect(body('again')).toEqual({ handover: '9d1c02aa-5e47-4b1c-8f0a-2c6d7e913b54', tasks: ['T0042'], to: { kind: 'computer' }, expect: { bytes: 1, texts: 0 } });
     });

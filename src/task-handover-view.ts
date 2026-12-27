@@ -253,8 +253,15 @@ export function returnLines(p: Pick<HandoverReturnPreview, 'counts' | 'sincePrev
     add(c.people, L.retPeople, ['person']);
     add(c.factsAdded, L.retFacts, ['fact']);
     add(c.factsChanged, L.retChanged, ['change']);
+    add(c.found, L.retFound, []);
     add(c.notFound, L.retNotFound, ['search']);
+    add((c.otherNew ?? 0) + (c.otherChanged ?? 0) + (c.removed ?? 0) + (c.notes ?? 0), L.retOther, []);
     return out;
+}
+
+/** How many records the file of a result holds: every count the research said, so that it agrees with the file. */
+export function returnTotal(c: HandoverReturnCounts): number {
+    return Object.values(c).reduce((n, x) => n + (x ?? 0), 0);
 }
 
 const plain = (s: string): string => s.replace(/\s+/g, ' ').trim();

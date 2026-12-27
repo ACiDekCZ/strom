@@ -264,7 +264,8 @@ export interface HandoverBodies {
     /** Show the file in the system's window: one handed over, or a result given back. */
     reveal: { handover: string } | { result: string };
     open: { file: string };
-    return: { tasks: readonly { id: string; done: boolean; left?: string }[] };
+    /** `state`: from the preview the person saw; anything else would leave: `handover.moved`. */
+    return: { tasks: readonly { id: string; done: boolean; left?: string }[]; state?: string };
     accept: AcceptBody;
     undo: { result: string };
 }
@@ -327,7 +328,8 @@ export function handoverBody<A extends HandoverAction>(action: A, body: Handover
             const tasks = the<'return'>().tasks.map(t => ({ id: t.id, done: t.done, ...(!t.done ? { left: (t.left ?? '').trim() } : {}) }));
             // Too long is refused, not cut: the person would not know a part of their text did not go.
             const ok = goodTasks(tasks.map(t => t.id)) && tasks.every(t => t.done || (!!t.left && t.left.length <= HANDOVER_LEFT_MAX));
-            return ok ? { tasks } : null;
+            const { state } = the<'return'>();
+            return ok && (!state || isRef(state)) ? { tasks, ...(state ? { state } : {}) } : null;
         }
         case 'accept': {
             const b = the<'accept'>();
