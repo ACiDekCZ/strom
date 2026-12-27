@@ -36,7 +36,7 @@ const asRecord = (v: unknown): Record<string, unknown> | null =>
     v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : null;
 
 /** The bridge's own sentence (`text`, else `error`), cleaned ('' = none). */
-function bridgeSentence(body: unknown): string {
+export function bridgeSentence(body: unknown): string {
     const r = asRecord(body) ?? {};
     return cleanText(typeof r.text === 'string' && r.text ? r.text : r.error, 400);
 }
@@ -405,7 +405,7 @@ function headsOf(body: unknown): { head: string; parent: string } {
     return { head: isResearchHead(r.head) ?? '', parent: isResearchHead(r.parent) ?? '' };
 }
 
-async function postWrite(base: string, path: string, body: unknown, timeoutMs?: number): Promise<{ status: number; body: unknown } | null> {
+export async function postWrite(base: string, path: string, body: unknown, timeoutMs?: number): Promise<{ status: number; body: unknown } | null> {
     const res = await postWriteTimed(base, path, body, timeoutMs);
     return res === 'timeout' ? null : res;
 }

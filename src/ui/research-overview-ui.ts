@@ -3522,7 +3522,7 @@ export const researchOverviewMethods = uiModule({
         const limit = waitingRetryLimitText(r, lang);
         if (limit) {
             box.appendChild(el('p', 'research-overview__waiting-hint', limit));
-        } else if (mode === 'sheet') {
+        } else if (mode === 'sheet' && r.can) {
             box.appendChild(el('p', 'research-overview__muted waiting-phone-note', R.phone));
         } else if (button && this.waitingRetryOffered(s, w, mode)) {
             const a = this.waitingRetryAction(s, w)!;
@@ -3542,7 +3542,7 @@ export const researchOverviewMethods = uiModule({
         const w = s.waitingView.detail ? s.waiting.find(x => x.id === s.waitingView.detail) : undefined;
         if (!w?.retry) return 0;
         const now = waitingRetryReason(w, getCurrentLanguage()) ? 1 : 0;
-        return now + (!w.retry.can || this.waitingRetryOffered(s, w, mode) ? 1 : 0);
+        return now + ((!w.retry.can && w.retry.why !== 'archive-refused') || this.waitingRetryOffered(s, w, mode) ? 1 : 0);
     },
 
     /**

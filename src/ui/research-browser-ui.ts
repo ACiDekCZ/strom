@@ -5,6 +5,7 @@
  * changes), and the note at images waiting for a browser-only archive.
  */
 
+import { browserWithoutByHand, byHandHostsOf } from '../research-archives-by-hand.js';
 import { strings } from '../strings.js';
 import { isPhoneBar } from '../breakpoints.js';
 import { researchSchemeUrl, researchLinkMark, type BrowserInfo, type LiveStatus } from '../research-link.js';
@@ -47,6 +48,8 @@ export const researchBrowserMethods = uiModule({
      */
     renderBrowserRows(dl: HTMLElement, agent: { name: string; away: boolean }, info: BrowserInfo | null | undefined): void {
         const rid = dl.dataset.browserResearch ?? '';
+        // An archive by hand only is never offered the browser (spec 206 K2.5).
+        info = browserWithoutByHand(info, byHandHostsOf(rid, this.archivesStatus(rid)?.features));
         const agentDd = dl.querySelector<HTMLElement>('dd[data-row="agent"]');
         if (!agentDd) return;
         // The agent's row drawn as the default's choice (spec 181 §1: a select, or a device's text) keeps it.
@@ -168,10 +171,15 @@ export const researchBrowserMethods = uiModule({
         if (listening) return;
         listening = true;
         onBridgeStatus((rid, status) => {
-            document.querySelectorAll<HTMLElement>('dl[data-browser-research]').forEach(dl => {
-                if (dl.dataset.browserResearch !== rid || status.treeState === 'archive') return;
-                this.renderBrowserRows(dl, agentOf(status), status.browser);
-            });
+            void this.readArchivesByHand(rid, status);
+            this.redrawBrowserRows(rid, status);
+        });
+    },
+
+    redrawBrowserRows(rid: string, status: LiveStatus): void {
+        document.querySelectorAll<HTMLElement>('dl[data-browser-research]').forEach(dl => {
+            if (dl.dataset.browserResearch !== rid || status.treeState === 'archive') return;
+            this.renderBrowserRows(dl, agentOf(status), status.browser);
         });
     },
 });

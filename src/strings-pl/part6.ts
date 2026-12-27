@@ -2223,6 +2223,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
             allImagesHint: (text: string) => `Do zadania zapisze się odpowiedź „${text}”, ewentualnie z uwagą, a zadanie wróci do kolejki.`,
         },
         waitingRetry: {
+            archiveRefused: 'Archiwum odmówiło dostępu; skany zapisuje człowiek.',
             action: 'Spróbuj ponownie przez agenta',
             groupAction: 'Spróbuj ponownie wszystkie przez agenta',
             images: (n: number) => nPl(n, 'skan', 'skany', 'skanów'),

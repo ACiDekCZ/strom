@@ -3,7 +3,7 @@ import { test, expect, Page } from '@playwright/test';
 import { fakeBridge, openResearch, poll, FakeBridge } from './research-bridge.js';
 
 /**
- * "Research for this tree › Archives" (spec 206 §1, §2, §8), reading only: the group from `/status.archives` (the light
+ * "Research for this tree › Archives" (spec 206 §1, §2, §8): the group from `/status.archives` (the light
  * status's part), the window with the list and one archive's detail from `GET /archives`, read when it opens and again
  * when the research says it changed; the last known state while the research does not run; an older research without
  * `archives.app` as before. A fake bridge, the samples of `src/__tests__/fixtures/research-archives.json`.
@@ -70,7 +70,8 @@ test.describe('Research for this tree › Archives', () => {
         await win(page).locator('[data-archive="horni-lhotka"]').click();
         await expect(page.locator('#research-archives-title')).toHaveText('Ukázkový archiv Horní Lhotka');
         await expect(win(page).locator('input[value="manual"]')).toBeChecked();
-        await expect(win(page).locator('input[value="manual"]')).toBeDisabled();
+        await expect(win(page).locator('input[value="manual"]')).toBeEnabled();
+        expect(b.archives!.posts ?? []).toEqual([]);
         // Escape: the list again, on the same row; then out, the settings stay.
         await page.keyboard.press('Escape');
         await expect(win(page).locator('[data-archive="horni-lhotka"]')).toBeFocused();
@@ -132,6 +133,171 @@ test.describe('Research for this tree › Archives', () => {
         await page.locator('#archives-back').click();
         await win(page).locator('[data-archive="dfg-viewer"]').click();
         await expect(win(page)).not.toContainText('changes are possible');
+    });
+});
+
+test.describe('Archives: the choices written to the research (spec 206 §2, §3)', () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+    const way = (page: Page, value: string) => win(page).locator(`input[name="archives-route"][value="${value}"]`);
+    const okNote = (page: Page) => win(page).locator('.research-readtask-note.is-ok');
+    async function openArchive(page: Page, key: string): Promise<void> {
+        await openWindow(page);
+        await win(page).locator(`[data-archive="${key}"]`).click();
+        await expect(page.locator('#archives-back')).toBeVisible();
+    }
+    function gate(b: FakeBridge): () => void {
+        let release = (): void => undefined;
+        b.archives!.writeGate = new Promise<void>(r => { release = r; });
+        return () => release();
+    }
+
+    test('a way: only by a click; at once dashed and locked, then confirmed; the arrows alone choose nothing', async ({ page }) => {
+        const b = await setup(page);
+        await openArchive(page, 'lhotka');
+        await expect(way(page, 'default')).toBeChecked();
+        await expect(win(page)).toContainText('the tasks that waited for the archive return to the queue');
+        await way(page, 'default').focus();
+        await page.keyboard.press('ArrowDown');
+        await expect(way(page, 'slow')).toBeFocused();
+        await expect(way(page, 'default')).toBeChecked();
+        await poll(page);
+        expect(b.archives!.posts ?? []).toEqual([]);
+
+        const release = gate(b);
+        await way(page, 'manual').click();
+        await expect(way(page, 'manual')).toBeChecked();
+        await expect(win(page).locator('.archives-tile[data-pend]')).toHaveCount(1);
+        // One at a time: the others are at rest.
+        await way(page, 'browser').click({ force: true });
+        await expect(way(page, 'manual')).toBeChecked();
+        release();
+        await expect(okNote(page)).toHaveText('✓The research confirmed. Also applies in the research window.');
+        await expect(win(page).locator('[data-pend]')).toHaveCount(0);
+        await expect(way(page, 'manual')).toBeChecked();
+        expect(b.archives!.posts).toEqual([{ route: 'route', body: { key: 'lhotka', route: 'manual' } }]);
+
+        await way(page, 'default').click();
+        await expect(okNote(page)).toBeVisible();
+        await expect(way(page, 'default')).toBeChecked();
+        await expect(way(page, 'default')).toBeFocused();
+        expect(b.archives!.posts![1].body).toEqual({ key: 'lhotka', route: 'default' });
+        // The same again: nothing to write.
+        await way(page, 'default').click();
+        await page.locator('#archives-back').click();
+        await expect(okNote(page)).toHaveCount(0);
+        expect(b.archives!.posts).toHaveLength(2);
+    });
+
+    test('on a phone the answer is in view', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 600 });
+        await setup(page);
+        await openArchive(page, 'lhotka');
+        await way(page, 'manual').click();
+        await expect(okNote(page)).toBeInViewport({ ratio: 1 });
+    });
+
+    test('a browser not connected: no word of tasks that returned (requeued 0)', async ({ page }) => {
+        const b = await setup(page);
+        const { list } = samples();
+        list.items.find(i => i.key === 'lhotka')!.browser = 'not-connected';
+        b.archives!.list = list;
+        await openArchive(page, 'lhotka');
+        await expect(win(page)).toContainText('It applies at once, in the research and in the app');
+        await expect(win(page)).not.toContainText('return to the queue');
+        await way(page, 'browser').click();
+        await expect(okNote(page)).toBeVisible();
+        await expect(win(page)).not.toContainText('the queue');
+    });
+
+    test('the common choice: its body, the tasks said only when some returned', async ({ page }) => {
+        const b = await setup(page);
+        await openWindow(page);
+        await win(page).locator('[data-common="ask"]').click();
+        await expect(okNote(page)).toHaveText('✓The research confirmed. Also applies in the research window.');
+        await expect(win(page).locator('[data-common="ask"]')).toHaveAttribute('aria-checked', 'true');
+        b.archives!.requeued = 3;
+        await win(page).locator('[data-common="manual"]').click();
+        await expect(okNote(page)).toContainText('Tasks that waited for these archives returned to the queue.');
+        expect(b.archives!.posts).toEqual([{ route: 'common', body: { value: 'ask' } }, { route: 'common', body: { value: 'manual' } }]);
+    });
+
+    test('refused: the choice back with the reason; a way the archive no longer allows goes away', async ({ page }) => {
+        const b = await setup(page);
+        await openArchive(page, 'lhotka');
+        b.archives!.writeReply = { status: 403, body: { code: 'archives.raise', reason: 'device', error: 'x' } };
+        await way(page, 'browser').click();
+        await expect(win(page)).toContainText('a milder way can be chosen only on the computer with the research');
+        await expect(way(page, 'default')).toBeChecked();
+        b.archives!.writeReply = { status: 503, body: { code: 'research.busy' } };
+        await win(page).locator('[data-pend-retry]').click();
+        await expect(win(page)).toContainText('The research is busy right now; nothing changed.');
+        expect(b.archives!.posts).toHaveLength(2);
+
+        const now = { ...samples().list.items.find(i => i.key === 'lhotka')!, route: 'manual', allowed: ['manual'], archiveAllows: ['manual'], defaultRoute: 'manual' };
+        b.archives!.list = { ...samples().list, rev: 'n1', items: samples().list.items.map(i => (i.key === 'lhotka' ? now : i)) };
+        b.archives!.writeReply = { status: 409, body: { code: 'archives.not-allowed', item: now } };
+        await way(page, 'browser').click();
+        await expect(win(page)).toContainText('the archive no longer allows this way');
+        await expect(way(page, 'browser')).toHaveCount(0);
+        await expect(win(page).locator('[data-pend-retry]')).toHaveCount(0);
+    });
+
+    test('the connection broke: what the research says now is shown, nothing is sent twice', async ({ page }) => {
+        const b = await setup(page);
+        await openArchive(page, 'lhotka');
+        // Written, the answer lost: the list says it went through.
+        b.archives!.drop = true;
+        await way(page, 'manual').click();
+        await expect(okNote(page)).toBeVisible();
+        await expect(way(page, 'manual')).toBeChecked();
+        expect(b.archives!.posts).toHaveLength(1);
+        // The research went away before the write.
+        b.archives!.drop = false;
+        b.down = true;
+        await way(page, 'slow').click();
+        await expect(win(page)).toContainText('The research does not answer; nothing changed.');
+        await expect(way(page, 'manual')).toBeChecked();
+        b.down = false;
+        await poll(page);
+        await expect(way(page, 'manual')).toBeEnabled();
+        await poll(page);
+        expect(b.archives!.posts).toHaveLength(1);
+        await win(page).locator('[data-pend-retry]').click();
+        await expect(okNote(page)).toBeVisible();
+        expect(b.archives!.posts).toHaveLength(2);
+    });
+
+    test('two windows: the last write holds and the other one follows it; an old read never puts a choice back', async ({ page }) => {
+        const b = await setup(page);
+        await openArchive(page, 'lhotka');
+        const other = (route: string, rev: string): void => {
+            b.archives!.list = { ...b.archives!.list, rev, items: (b.archives!.list.items as Record<string, unknown>[])
+                .map(i => (i.key === 'lhotka' ? { ...i, route, by: 'person' } : i)) };
+            b.archives!.status = { ...b.archives!.status, rev };
+        };
+        other('browser', 'o1');
+        await poll(page);
+        await expect(way(page, 'browser')).toBeChecked();
+
+        // A read held since before the write answers with what was.
+        const before = b.archives!.list;
+        let answerOld = (): void => undefined;
+        b.archives!.gate = new Promise<void>(r => { answerOld = r; });
+        b.archives!.reply = { status: 200, body: before };
+        other('browser', 'o2');
+        await poll(page);
+        await way(page, 'manual').click();
+        await expect(okNote(page)).toBeVisible();
+        answerOld();
+        await expect(way(page, 'manual')).toBeChecked();
+        b.archives!.reply = undefined;
+        b.archives!.gate = undefined;
+        // Written over in the terminal: followed, no confirmation of ours left.
+        other('slow', 'o3');
+        await poll(page);
+        await expect(way(page, 'slow')).toBeChecked();
+        await expect(okNote(page)).toHaveCount(0);
+        expect(b.archives!.posts).toHaveLength(1);
     });
 });
 

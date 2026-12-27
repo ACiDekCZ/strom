@@ -11,10 +11,11 @@
 import { strings, type Language } from '../strings.js';
 import { timeOfDay } from '../format.js';
 import {
-    archiveByCommon, archiveRefusal, archiveRoutesShown, archiveTime, archivesMatch, archivesOrder,
+    ARCHIVES_COMMON_ORDER, archiveByCommon, archiveChosen, archiveRefusal, archiveRoutesShown, archiveTime, archivesMatch, archivesOrder,
     type ArchiveItem, type ArchiveRoute, type ArchiveRouteNow, type ArchiveSaid, type ArchivesCommon, type ArchivesList,
 } from '../research-archives.js';
 import { MODAL_BACK_CHEVRON } from './modal-back.js';
+import { anyPend, isPend, pendAttrs, pendRefusalHtml, pendStatusHtml } from './switch-pend.js';
 
 function esc(text: string): string {
     return text
@@ -37,6 +38,40 @@ export interface ArchivesView {
     lang: Language;
     /** The choices can be changed here (else they are only shown). */
     write: boolean;
+    /** A choice on its way to the research: shown at once, dashed and locked. */
+    ask?: ArchivesChoice | null;
+    /** The last choice the research confirmed, said as long as it holds. */
+    ok?: (ArchivesChoice & { text: string }) | null;
+}
+
+/** A choice: of an archive's way (`key` the archive), or for the archives without a decision (`key` ''). */
+export interface ArchivesChoice {
+    key: string;
+    value: string;
+}
+
+/** Every write of the window (switch-pend.ts); while one is on its way the other choices are locked. */
+export const ARCHIVES_PEND = 'archives:';
+
+export function archivesPendKey(key: string): string {
+    return key ? `${ARCHIVES_PEND}route:${key}` : `${ARCHIVES_PEND}common`;
+}
+
+/** Under a choice: it is being saved, the refusal with "Try again", or that the research confirmed. */
+function writeNoteHtml(key: string, now: string | null, v: ArchivesView): string {
+    const pend = archivesPendKey(key);
+    if (isPend(pend)) return `<div class="archives-write">${pendStatusHtml(pend)}</div>`;
+    const refusal = pendRefusalHtml(pend);
+    if (refusal) return refusal;
+    if (!v.ok || v.ok.key !== key || v.ok.value !== now) return '';
+    return `<p class="research-stories-note research-readtask-note is-ok" role="status"><span class="research-readtask-ok" aria-hidden="true">✓</span><span>${esc(v.ok.text)}</span></p>`;
+}
+
+/** The attributes of one choice: the asked one dashed while it is written, all of them at rest then or when nothing can be changed. */
+function choiceAttrs(key: string, asked: boolean, v: ArchivesView): string {
+    if (!v.up || !v.write) return ' aria-disabled="true"';
+    if (asked && isPend(archivesPendKey(key))) return pendAttrs(archivesPendKey(key));
+    return anyPend(ARCHIVES_PEND) ? ' aria-disabled="true"' : '';
 }
 
 /** A day as the app writes it ("20. 12. 2026"); '' when it is not one. */
@@ -144,13 +179,14 @@ export function archivesRowsHtml(v: ArchivesView, query: string): string {
 /** The choice for archives nobody decided about: three values, what it is for, how many archives it touches. */
 export function archivesCommonHtml(v: ArchivesView): string {
     const t = T();
-    const now = v.list!.common;
+    const asked = v.ask?.key === '' ? v.ask.value : null;
+    const now = asked ?? v.list!.common;
     const off = !v.up || !v.write ? ' disabled' : '';
-    const opts: ArchivesCommon[] = ['auto', 'ask', 'manual'];
-    const seg = opts.map((c, i) => `<button type="button" class="sel-opt" data-sel-form="seg" role="radio" data-common="${c}" aria-checked="${c === now}"`
-        + ` tabindex="${c === now || (!now && i === 0) ? 0 : -1}"${off}>${esc(commonLabel(c))}</button>`).join('');
+    const seg = ARCHIVES_COMMON_ORDER.map((c, i) => `<button type="button" class="sel-opt" data-sel-form="seg" role="radio" data-common="${c}" aria-checked="${c === now}"`
+        + ` tabindex="${c === now || (!now && i === 0) ? 0 : -1}"${off}${choiceAttrs('', c === asked, v)}>${esc(commonLabel(c))}</button>`).join('');
     return `<section class="archives-common-box"><h3 class="settings-sub" id="archives-common-title">${esc(t.commonTitle)}</h3>`
-        + `<div class="sel-seg archives-common${v.up && !v.write ? ' is-readonly' : ''}" role="radiogroup" aria-labelledby="archives-common-title">${seg}</div>`
+        + `<div class="sel-seg archives-common" role="radiogroup" aria-labelledby="archives-common-title">${seg}</div>`
+        + writeNoteHtml('', v.list!.common, v)
         + `<p class="archives-note">${esc(t.commonDesc)} ${esc(t.commonCount(v.list!.commonAffected))}</p></section>`;
 }
 
@@ -236,7 +272,8 @@ export function archiveRouteTilesHtml(item: ArchiveItem, v: ArchivesView): strin
     const t = T();
     const shown = archiveRoutesShown(item);
     if (shown.length === 0) return '';
-    const chosen = item.by === 'person' ? item.route : 'default';
+    const asked = v.ask?.key === item.key ? v.ask.value : null;
+    const chosen = asked ?? archiveChosen(item);
     const strom = lowerFirst(optLabel(item.defaultRoute));
     const known = item.defaultRoute !== 'other';
     const tiles = shown.map(r => {
@@ -246,14 +283,17 @@ export function archiveRouteTilesHtml(item: ArchiveItem, v: ArchivesView): strin
                 : item.by === 'person' && item.decided ? t.defaultForget(archiveDay(item.decided.at, v.lang), strom) : t.defaultNow(strom);
         const extra = r === 'browser' && item.browser === 'not-connected' ? `<span class="archives-tile-desc">${esc(t.browserNotConnected)}</span>` : '';
         const on = r === chosen;
-        return `<label class="sel-opt archives-tile${on ? ' selected' : ''}" data-sel-form="tile"${v.up ? '' : ' aria-disabled="true"'}>`
+        return `<label class="sel-opt archives-tile${on ? ' selected' : ''}" data-sel-form="tile"${choiceAttrs(item.key, r === asked, v)}>`
             + `<input type="radio" name="archives-route" value="${r}"${on ? ' checked' : ''}${!v.up || !v.write ? ' disabled' : ''}>`
             + `<span class="archives-tile-text"><span class="archives-tile-title">${esc(title)}</span>`
             + `${desc ? `<span class="archives-tile-desc">${esc(desc)}</span>` : ''}${extra}</span></label>`;
     }).join('');
     const cannot = item.browser === 'agent-cannot' && item.agent && item.archiveAllows.includes('browser') && !item.allowed.includes('browser')
         ? `<p class="archives-note">${esc(t.browserAgentCannot(item.agent))}</p>` : '';
-    return `<div class="archives-tiles" role="radiogroup" aria-labelledby="archives-h-route">${tiles}</div>${cannot}`;
+    // Images through a browser not connected yet wait for it: no promise that the tasks return.
+    const effect = !v.up || !v.write ? '' : item.browser === 'not-connected' ? t.effectNow : `${t.effectTasks} ${t.effectNow}`;
+    return `<div class="archives-tiles" role="radiogroup" aria-labelledby="archives-h-route">${tiles}</div>${writeNoteHtml(item.key, archiveChosen(item), v)}${cannot}`
+        + (effect ? `<p class="archives-note">${esc(effect)}</p>` : '');
 }
 
 function section(id: string, title: string, body: string): string {
@@ -287,7 +327,7 @@ export function archiveDetailHtml(item: ArchiveItem, v: ArchivesView): string {
             + (line ? `<p class="archives-note">${esc(line)}</p>` : '')
             + (refused ? `<p class="archives-p">${esc(refused)}</p>` : ''))
         + (why || said ? section('why', t.hWhy, why + said) : '')
-        + (tiles ? section('route', t.hRoute, (v.up ? '' : `<p class="archives-note">${esc(t.downDetail)}</p>`) + tiles) : howHtml(item));
+        + (tiles ? section('route', t.hRoute, (v.up ? '' : `<p class="archives-note">${esc(t.downDetail)}</p>`) + tiles) : writeNoteHtml(item.key, archiveChosen(item), v) + howHtml(item));
 }
 
 /** The window's header: the list's title and its line, or the way back, the archive's name and its websites. */

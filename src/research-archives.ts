@@ -4,7 +4,7 @@
  * is the small summary, `GET <token>/archives` the list with every archive's
  * way, reason and choices. This module holds the types, the checks of what the
  * bridge answered, the order and the search, and the last known state for a
- * research that does not run. Reading only.
+ * research that does not run. Reading only (the writes: research-archives-write.ts).
  *
  * What the bridge says is untrusted: a value this version does not know is
  * never read as a permission (an unknown way is `other`, with no choices).
@@ -24,6 +24,8 @@ export type ArchiveRoute = typeof ARCHIVE_ROUTES[number];
 /** What applies now: a way, a full ban, a signed one, the archive's question not answered yet; `other`: unknown to this version. */
 export type ArchiveRouteNow = ArchiveRoute | 'none' | 'signed' | 'ask' | 'other';
 export type ArchivesCommon = 'auto' | 'ask' | 'manual';
+/** The common choice from the mildest to the strictest. */
+export const ARCHIVES_COMMON_ORDER: readonly ArchivesCommon[] = ['auto', 'ask', 'manual'];
 
 /** `/status.archives`. `common` null: a value this version does not know. */
 export interface LiveArchives {
@@ -314,6 +316,11 @@ export function archiveRoutesShown(item: ArchiveItem): ('default' | ArchiveRoute
     if (item.route === 'none' || item.route === 'signed' || item.route === 'other' || archiveRefusal(item)) return [];
     if (!item.archiveAllows.some(r => r !== 'manual')) return [];
     return ['default', ...item.allowed];
+}
+
+/** What is chosen at an archive: the person's decision, else `default` (as Strom chooses). */
+export function archiveChosen(item: Pick<ArchiveItem, 'by' | 'route'>): 'default' | ArchiveRouteNow {
+    return item.by === 'person' ? item.route : 'default';
 }
 
 /** The way follows the common choice (ask first, by hand), not the archive's terms nor a decision. */

@@ -135,6 +135,13 @@ export interface FakeBridge {
     archives?: {
         status: Record<string, unknown>; list: Record<string, unknown>; reads: number;
         reply?: { status: number; body: unknown }; gate?: Promise<void>;
+        /**
+         * The writes (`POST /archives/route`, `/archives/common`): the bodies as they came; each changes `list` and the
+         * `rev` of both. `writeReply` answers instead (nothing changes), `writeGate` holds the answer, `drop` takes the
+         * write in and breaks the connection; `requeued`: how many tasks it says it returned.
+         */
+        posts?: { route: string; body: Record<string, unknown> }[];
+        writeReply?: { status: number; body: unknown }; writeGate?: Promise<void>; drop?: boolean; requeued?: number;
     };
     /**
      * The books of the tasks (spec 105, `books` in `features`): `/status.books` (`books`; the part `books` of the light
@@ -4045,6 +4052,33 @@ export async function fakeBridge(page: Page, init: Partial<FakeBridge> = {}): Pr
             await b.archives.gate;
             if (b.archives.reply) return json(b.archives.reply.status, b.archives.reply.body);
             return json(200, b.archives.list);
+        }
+        const archivesWrite = b.archives && method === 'POST' && b.features?.includes('archives.app')
+            ? /^\/[^/]+\/archives\/(route|common)$/.exec(url.pathname)?.[1] : undefined;
+        if (b.archives && archivesWrite) {
+            const a = b.archives;
+            const body = JSON.parse(route.request().postData() ?? '{}') as Record<string, unknown>;
+            (a.posts ??= []).push({ route: archivesWrite, body });
+            await a.writeGate;
+            if (a.writeReply) return json(a.writeReply.status, a.writeReply.body);
+            const items = a.list.items as Record<string, unknown>[];
+            const rev = `w${a.posts.length}`;
+            let answer: Record<string, unknown>;
+            if (archivesWrite === 'route') {
+                const was = items.find(i => i.key === body.key);
+                if (!was) return json(404, { error: 'Unknown archive.', code: 'archives.unknown' });
+                const own = body.route !== 'default';
+                const { decided: _decided, ...rest } = was;
+                const item = { ...rest, by: own ? 'person' : 'strom', route: own ? body.route : was.defaultRoute, ...(own ? { decided: { at: '2026-12-27T10:00:00Z', where: 'app' } } : {}) };
+                a.list = { ...a.list, rev, items: items.map(i => (i === was ? item : i)) };
+                answer = { item, requeued: a.requeued ?? 0, rev };
+            } else {
+                a.list = { ...a.list, rev, common: body.value };
+                answer = { common: body.value, affected: 1, requeued: a.requeued ?? 0, rev };
+            }
+            a.status = { ...a.status, rev, ...(archivesWrite === 'common' ? { common: body.value } : {}) };
+            if (a.drop) return route.abort('connectionreset');
+            return json(200, answer);
         }
         // The books' settings (spec 105 §4): a number of tasks or the downloaded book first, or back to the default.
         if (b.books && method === 'POST' && /\/books$/.test(url.pathname) && b.features?.includes('books')) {

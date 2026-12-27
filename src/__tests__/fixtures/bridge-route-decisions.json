@@ -4,6 +4,8 @@
   {"method": "GET", "route": "status", "device": "device"},
   {"method": "GET", "route": "status/<part>", "device": "device"},
   {"method": "GET", "route": "archives", "device": "device"},
+  {"method": "POST", "route": "archives/route", "body": {}, "device": "device"},
+  {"method": "POST", "route": "archives/common", "body": {}, "device": "device"},
   {"method": "GET", "route": "tree.ged", "device": "device"},
   {"method": "GET", "route": "ged.state", "device": "computer"},
   {"method": "GET", "route": "events", "device": "computer"},

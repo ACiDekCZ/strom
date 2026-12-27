@@ -1390,6 +1390,7 @@ export function waitingRetryReason(w: Pick<LiveWaiting, 'retry'>, lang: Language
         case 'screen': text = R.screen; break;
         case 'no-extension': text = `${B.waitNoExt} ${R.afterExt}`; extLink = true; break;
         case 'agent-without-browser': text = B.waitAgent; break;
+        case 'archive-refused': return { text: R.archiveRefused, extLink: false };
         default: return r.says ? { text: r.says, extLink: false } : null;
     }
     const at = retryWhenText(r.again?.at, now, lang);
@@ -1409,8 +1410,8 @@ export function waitingRetryCount(r: Pick<WaitingRetry, 'images' | 'screen'>, la
 }
 
 /** The hint in place of the button of an item back three times in 24 hours (spec 089 §6); null: it can go back. */
-export function waitingRetryLimitText(r: Pick<WaitingRetry, 'can' | 'until'>, lang: Language, now: number = Date.now()): string | null {
-    if (r.can) return null;
+export function waitingRetryLimitText(r: Pick<WaitingRetry, 'can' | 'until'> & { why?: string }, lang: Language, now: number = Date.now()): string | null {
+    if (r.can || r.why === 'archive-refused') return null;
     return getStringsForLang(lang).live.waitingRetry.limit(retryWhenText(r.until, now, lang));
 }
 
@@ -1432,7 +1433,7 @@ export interface WaitingGroupRetry {
 
 export function waitingGroupRetry(items: readonly Pick<LiveWaiting, 'retry'>[]): WaitingGroupRetry {
     const can = items.filter(w => w.retry?.can === true).map(w => w.retry!);
-    const held = items.filter(w => w.retry && w.retry.can === false).map(w => w.retry!);
+    const held = items.filter(w => w.retry && w.retry.can === false && w.retry.why !== 'archive-refused').map(w => w.retry!);
     const soonest = held.map(r => r.until ?? '').filter(t => Number.isFinite(Date.parse(t)))
         .sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? '';
     return {

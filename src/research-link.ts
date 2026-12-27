@@ -4463,8 +4463,8 @@ export interface WaitingImportAsk {
  * only lets the agent read the images on screen, the agent's browser is ready
  * now, the browser extension is not connected, the agent has no browser.
  */
-export type WaitingRetryWhy = 'held' | 'stopped' | 'screen' | 'ready' | 'no-extension' | 'agent-without-browser';
-export const WAITING_RETRY_WHYS: readonly WaitingRetryWhy[] = ['held', 'stopped', 'screen', 'ready', 'no-extension', 'agent-without-browser'];
+export type WaitingRetryWhy = 'held' | 'stopped' | 'screen' | 'ready' | 'no-extension' | 'agent-without-browser' | 'archive-refused';
+export const WAITING_RETRY_WHYS: readonly WaitingRetryWhy[] = ['held', 'stopped', 'screen', 'ready', 'no-extension', 'agent-without-browser', 'archive-refused'];
 /**
  * An item's `retry` (spec 089): why it waits (an unknown `why` is told by
  * `says`, in the research's language), whether the agent only reads it on
@@ -4503,10 +4503,12 @@ export function sanitizeWaitingRetry(value: unknown): WaitingRetry | null {
     const images = typeof r.images === 'number' && Number.isInteger(r.images) && r.images >= 0 && r.images <= MAX_RETRY_IMAGES ? r.images : null;
     const says = cleanText(r.says, MAX_WAITING_ON);
     const again = asRecord(r.again) ? retryTime(asRecord(r.again)!.at) : '';
-    const until = r.can ? '' : retryTime(r.until);
+    // An archive that refused access: a person saves the images, nothing goes back.
+    const can = r.can && why !== 'archive-refused';
+    const until = can || why === 'archive-refused' ? '' : retryTime(r.until);
     return {
         why, ...(r.screen === true ? { screen: true } : {}), ...(host ? { host } : {}), ...(images !== null ? { images } : {}),
-        ...(says ? { says } : {}), ...(again ? { again: { at: again } } : {}), can: r.can, ...(until ? { until } : {}),
+        ...(says ? { says } : {}), ...(again ? { again: { at: again } } : {}), can, ...(until ? { until } : {}),
     };
 }
 

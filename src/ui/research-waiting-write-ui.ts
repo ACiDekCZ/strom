@@ -11,6 +11,7 @@
  * asked soon. Bridge text is set as text, never HTML.
  */
 
+import { byHandHostsOf, waitingWithoutByHand } from '../research-archives-by-hand.js';
 import { researchMarkFlags } from './research-open-mark.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { LiveWaiting, inShowcase, researchDeviceAllows, researchNow, researchTaskRef } from '../research-link.js';
@@ -109,6 +110,11 @@ function writeState(s: LiveSession): WriteState {
         states.set(s, st);
     }
     return st;
+}
+
+/** A task of an archive by hand only offers no retry (spec 206 K2.5). */
+function withoutByHand(s: LiveSession, items: readonly LiveWaiting[]): LiveWaiting[] {
+    return waitingWithoutByHand(items, byHandHostsOf(s.researchId, s.features));
 }
 
 /** How many of an answer's files an earlier try sent already (the same files, in the same order; else none). */
@@ -221,7 +227,7 @@ export const researchWaitingWriteMethods = uiModule({
         settleWaitingPending(st.pending, raw);
         // A refusal's sentence goes once its item is gone or the research says it elsewhere now.
         st.notes.settle(raw.map(w => ({ id: w.id, phase: waitingPhase(w) })));
-        const shown = applyWaitingPending(raw, st.pending);
+        const shown = applyWaitingPending(withoutByHand(s, raw), st.pending);
         // The research's answer to a write made here moves the rows again: their actions held a moment (109 U4).
         const sig = shownSignature(shown);
         if (sig !== st.shownSig && monoNow() - st.ownMoveAt < WAITING_SETTLE_MS) holdAfterShift(WAITING_ROWS_SCOPE);
@@ -321,7 +327,7 @@ export const researchWaitingWriteMethods = uiModule({
     /** Show the list again after a move (the menu's count, the panel, the overview). */
     reshowLiveWaiting(s: LiveSession): void {
         const st = writeState(s);
-        s.waiting = applyWaitingPending(st.raw, st.pending);
+        s.waiting = applyWaitingPending(withoutByHand(s, st.raw), st.pending);
         st.shownSig = shownSignature(s.waiting);
         this.refreshActionMenuBadges();
         this.renderLivePanel();

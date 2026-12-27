@@ -20,6 +20,7 @@
  * The pure logic lives in src/research-link.ts.
  */
 
+import { byHandHostsOf, waitingWithoutByHand } from '../research-archives-by-hand.js';
 import { holdRedrawWhilePressed } from './press-hold.js';
 import { holdScrollPlace } from './scroll-place.js';
 import { inDeviceMode } from './device-mode-ui.js';
@@ -4458,7 +4459,7 @@ export const researchUiMethods = uiModule({
         s.agents = status.agents;
         s.work = status.work;
         s.workAt = Date.now();
-        s.browser = status.browser;
+        s.browser = this.offeredBrowser(s.researchId, status);
         s.spend = status.spend;
         s.lastIntake = status.lastIntake;
         s.recent = status.recent;
@@ -4488,7 +4489,7 @@ export const researchUiMethods = uiModule({
         v.agentStarted = false;
         v.logHead = '';
         const stored = this.activeResearchAgentless() ? null : storedResearchWaiting(v.researchId);
-        v.session.waiting = stored?.items ?? [];
+        v.session.waiting = waitingWithoutByHand(stored?.items ?? [], byHandHostsOf(v.researchId));
         // The suggested directions said last (spec 183 §7): shown read only, as of when.
         if (stored?.suggest) v.session.suggest = stored.suggest;
         else delete v.session.suggest;
@@ -5647,7 +5648,7 @@ export const researchUiMethods = uiModule({
         s.agents = status.agents;
         s.work = status.work;
         s.workAt = Date.now();
-        s.browser = status.browser;
+        s.browser = this.offeredBrowser(s.researchId, status);
         s.spend = status.spend;
         s.lastIntake = status.lastIntake;
         // The latest status decides: without its count (an older research, a bridge just started) the history counts.
