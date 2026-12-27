@@ -717,7 +717,7 @@ export function phoneWaitingActions(w: Pick<DeviceGlanceWaiting, 'id' | 'kind' |
     o: { decided?: boolean; allows?: (d: DeviceWaitingDo) => boolean } = {}): DeviceWaitingDo[] {
     const kind = phoneWaitingKind(w);
     // Handed over (spec 201): nothing is written here, whatever the glance offers.
-    if (o.decided || w.kind === 'handed') return [];
+    if (o.decided || w.kind === 'handed' || w.kind === 'same' || w.kind === 'result-left') return [];
     return WAITING_ACTION_ORDER[kind].filter((d) => {
         if (!w.do.includes(d)) return false;
         if (d === 'sent' && w.phase !== 'todo') return false;

@@ -3,10 +3,11 @@
  * nonsense and from a newer research; another person's text as data only; the refusals; the status of an older
  * research unchanged. The samples: fixtures/task-handover.json.
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import fx from './fixtures/task-handover.json';
 import * as H from '../task-handover.js';
 import { sanitizeLiveStatus } from '../research-link.js';
+import { noteResearchWaiting, storedResearchWaiting } from '../research-device.js';
 import { STATUS_PARTS_FEATURE, completeStatus, forgetStatusParts } from '../status-parts.js';
 
 type Rec = Record<string, unknown>;
@@ -271,5 +272,42 @@ describe('/status', () => {
         const s = await completeStatus(URL_, light({ handover: 'r2' }), async () => { throw new Error('gone'); });
         expect(sanitizeLiveStatus(s)!.head).toBe('h1');
         forgetStatusParts();
+    });
+});
+
+describe('what a result left to decide, in Awaiting action', () => {
+    const live = (features: string[]) => sanitizeLiveStatus({ ...status({ waiting: fx.asks }), features })!.waiting;
+
+    it('is there with the feature, in the section of decisions, with its person', () => {
+        const w = live([H.HANDOVER_FEATURE]);
+        expect(w.map(x => [x.id, x.kind, x.section])).toEqual([['W-H-H0012', 'same', 'decide'], [`W-R-${fx.asks[1]!.result}`, 'result-left', 'decide']]);
+        expect(w[0]!.person).toBe('P0051');
+        expect(w[1]!.person).toBeUndefined();
+    });
+
+    it('is nowhere without it', () => {
+        expect(live([])).toEqual([]);
+    });
+
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('is kept for the time the bridge does not answer, the same', () => {
+        const store = new Map<string, string>();
+        vi.stubGlobal('localStorage', {
+            getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); }, removeItem: (k: string) => { store.delete(k); },
+            key: (i: number) => [...store.keys()][i] ?? null, get length() { return store.size; },
+        });
+        const w = live([H.HANDOVER_FEATURE]);
+        noteResearchWaiting(TREE, w, { features: [H.HANDOVER_FEATURE] });
+        expect(storedResearchWaiting(TREE)!.items).toEqual(w);
+    });
+
+    it('the version that joins just these two; none said, none guessed', () => {
+        const a = H.sanitizeHandoverAsk(fx.asks[0]) as Extract<H.HandoverAsk, { kind: 'same' }>;
+        const h = (links: unknown[]) => ({ id: 'H0012', variants: [{ id: 'A', links: [] }, { id: 'B', links }] }) as never;
+        expect(H.samePersonVariant(h([{ kind: 'same', persons: ['P0030', 'P0051'] }]), a)).toBe('B');
+        expect(H.samePersonVariant(h([{ kind: 'same', persons: ['P0030', 'P0052'] }]), a)).toBeNull();
+        expect(H.samePersonVariant(h([{ kind: 'partners', persons: ['P0030', 'P0051'] }]), a)).toBeNull();
+        expect(H.samePersonVariant(undefined, a)).toBeNull();
     });
 });

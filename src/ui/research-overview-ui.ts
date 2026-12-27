@@ -13,6 +13,7 @@
  * missing. Bridge text is set as text, never HTML. Only while following.
  */
 
+import { handoverAskLine, handoverAskNames, handoverAskTitle } from './handover-ask-ui.js';
 import type { AnswerNowButton } from './waiting-answer-now-ui.js';
 import { noteQueueStartStatus, QUEUE_SCOPE, QUEUE_START_MS, type QueueStartView } from './queue-start.js';
 import { NOW_LIMIT_NOTE, runsSideBySide } from './queue-work-dialog.js';
@@ -2144,7 +2145,7 @@ export const researchOverviewMethods = uiModule({
         return w.kind === 'story' ? strings.story.nvWaitingItem : w.kind === 'houseStory' ? this.houseStoryWaitingText(w) : w.kind === 'branch' ? waitBranchText(w, s)
             : w.kind === 'aside' ? this.asideText(w, s) : w.kind === 'import' ? strings.live.importAsk.question
                 : w.deletedAsk ? strings.live.deletedAsk.title(w.deletedAsk.count)
-                    : w.missingAsk ? strings.live.missingAsk.title(w.missingAsk.count, w.missingAsk.of) : null;
+                    : w.missingAsk ? strings.live.missingAsk.title(w.missingAsk.count, w.missingAsk.of) : w.handoverAsk ? handoverAskTitle(w.handoverAsk) : null;
     },
 
     /**
@@ -2571,14 +2572,15 @@ export const researchOverviewMethods = uiModule({
      */
     waitingSearchDoc(s: LiveSession, w: LiveWaiting): SearchDoc {
         const people = w.kind === 'story' ? storyWaitingPeople(w).map(p => p.name) : w.kind === 'houseStory' ? [this.houseStoryWaitingWho(w)].filter(Boolean)
-            : w.kind === 'import' ? (w.importAsk?.samples ?? []).map(p => p.name) : w.kind === 'missing' ? missingAskNames(w)
+            : w.kind === 'import' ? (w.importAsk?.samples ?? []).map(p => p.name) : w.kind === 'missing' ? missingAskNames(w) : w.handoverAsk ? handoverAskNames(w.handoverAsk)
                 : [personByRefn(w.person)].filter((p): p is Person => !!p).map(fullName);
         if (w.handed?.to) people.push(w.handed.to);
         const task = researchTaskRef(w.id);
         const hypo = w.kind === 'hypothesis' ? w.id : /\bH\d+\b/.exec(w.on)?.[0];
         const what = w.kind === 'story' ? strings.story.nvWaitingItem : w.kind === 'houseStory' ? this.houseStoryWaitingText(w) : w.kind === 'branch' ? waitBranchText(w, s) : w.kind === 'aside' ? this.asideText(w, s)
             : w.kind === 'import' ? `${strings.live.importAsk.question} ${w.what}`
-                : w.deletedAsk ? `${strings.live.deletedAsk.title(w.deletedAsk.count)} ${w.what}` : w.what;
+                : w.handoverAsk ? `${handoverAskTitle(w.handoverAsk)} ${w.what}`
+                    : w.deletedAsk ? `${strings.live.deletedAsk.title(w.deletedAsk.count)} ${w.what}` : w.what;
         const place = w.kind === 'place' ? strings.places.waiting.group : w.kind === 'handed' ? strings.live.waitingHandedKind : w.group?.name;
         // Its book's title and archive (spec 105 §1), as its book's heading says them.
         const book = booksOn(s) ? bookById(s, w.book) : null;
@@ -3018,7 +3020,7 @@ export const researchOverviewMethods = uiModule({
         const tag = waitingKindLabel(w);
         const section = waitingSection(w);
         // Handed over: its word is not the chip's.
-        if (w.kind === 'handed' || !waitingTagSections.has(section)) return tag;
+        if (w.kind === 'handed' || w.handoverAsk || !waitingTagSections.has(section)) return tag;
         tag.dataset.filterTag = section;
         tag.title = strings.live.tagFilter(strings.live.waitingChips[section]);
         tag.addEventListener('click', (e) => {
@@ -3061,7 +3063,7 @@ export const researchOverviewMethods = uiModule({
         else if (w.kind === 'branch') head.appendChild(el('span', 'live-kind live-kind--decide', L.waitBranchKind));
         else if (w.section || w.kind) head.appendChild(this.waitingKindTag(w));
         // A question of a house (spec 030 §14): the kind "Houses" with it.
-        const houseQ = w.kind === 'story' || w.kind === 'houseStory' || w.kind === 'branch' || w.kind === 'aside' || w.kind === 'import' || w.kind === 'deleted' || w.kind === 'missing' ? null : this.houseOfWaiting(w.id);
+        const houseQ = w.kind === 'story' || w.kind === 'houseStory' || w.kind === 'branch' || w.kind === 'aside' || w.kind === 'import' || w.kind === 'deleted' || w.kind === 'missing' || w.handoverAsk ? null : this.houseOfWaiting(w.id);
         if (houseQ) {
             const tag = el('span', 'live-kind live-kind--house', strings.live.taskKinds.house ?? '');
             tag.dataset.house = houseQ.key;
@@ -3072,7 +3074,7 @@ export const researchOverviewMethods = uiModule({
         const meta = el('span', 'research-overview__waiting-meta');
         // A question about a send (1127): its day, how many people and three of them.
         let people = w.kind === 'story' ? storyWaitingPeople(w).map(p => p.name) : w.kind === 'houseStory' ? [this.houseStoryWaitingWho(w)].filter(Boolean)
-            : w.kind === 'import' ? [importAskRowWho(w)] : w.kind === 'missing' ? [missingAskWho(w)] : [personByRefn(w.person)].filter((p): p is Person => !!p).map(fullName);
+            : w.kind === 'import' ? [importAskRowWho(w)] : w.kind === 'missing' ? [missingAskWho(w)] : w.handoverAsk ? [handoverAskLine(w.handoverAsk)].filter(Boolean) : [personByRefn(w.person)].filter((p): p is Person => !!p).map(fullName);
         // A person no longer in the tree (a PERSON conflict, spec 175): by the name the research gives, never the P… alone.
         if (people.length === 0 && w.kind === 'conflict' && w.conflict?.name) people = [waitingConflictPersonName(w.conflict)!];
         // A number the section's search matched (spec 083 §1): the amber tag, that part left out of the line.
@@ -3083,7 +3085,7 @@ export const researchOverviewMethods = uiModule({
             meta.appendChild(searchHitTag(name ? `${w.person} ${name}` : w.person));
             if (name) people = people.filter((n, i) => n !== name || people.indexOf(n) !== i);
             if (people.length > 0) meta.appendChild(el('span', 'research-overview__waiting-who', people.join(', ')));
-        } else {
+        } else if (people.length > 0 || !w.handoverAsk) {
             meta.appendChild(el('span', people.length > 0 ? 'research-overview__waiting-who' : 'research-overview__muted', people.length > 0 ? people.join(', ') : L.wholeResearch));
         }
         // A conflict's sides as the research says them (spec 175): "From the app: … · In the research: …".
@@ -3325,6 +3327,15 @@ export const researchOverviewMethods = uiModule({
         if (w.kind === 'deleted') {
             // Things deleted here earlier (1222): their list to pick from, the decision through the bridge.
             this.appendDeletedAskDetail(detail, w, s);
+            return detail;
+        }
+        if (w.handoverAsk) {
+            // What a result of a task handed over left (spec 201 §7): the possible same person, or the rest of the result.
+            const ask = this.handoverAskDetail(s, w, (refn) => {
+                const person = personByRefn(refn);
+                return person ? () => this.overviewShowPerson(person.id, mode) : null;
+            });
+            if (ask) detail.appendChild(ask);
             return detail;
         }
         if (w.kind === 'missing') {

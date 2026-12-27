@@ -1,0 +1,167 @@
+/**
+ * What a result of a task handed over left to a person (spec 201 §7), as items
+ * of Awaiting action: a possible same person — added as a new one with a
+ * question, joined only on a person's word — and a result not decided whole.
+ * The question is a hypothesis of the research, so it is decided as one,
+ * sealed (postDecide): yes is its version that joins these two, no is that
+ * none holds.
+ */
+
+import { DataManager } from '../data.js';
+import { strings } from '../strings.js';
+import type { LiveWaiting } from '../research-link.js';
+import { samePersonVariant, type HandoverAsk, type HandoverPerson } from '../task-handover.js';
+import type { DecideResult } from '../research-decide.js';
+import { researchHypotheses } from '../view-links.js';
+import { inDeviceMode } from './device-mode-ui.js';
+import { handoverOffered } from '../task-handover-view.js';
+import { whereOf } from './handover-give-ui.js';
+import { el, liveSession, researchSession, type LiveSession } from './research-ui.js';
+import { hypothesisPersonIds } from './hypothesis-waiting-ui.js';
+import { spinEl } from './busy.js';
+import { uiModule } from './module.js';
+
+type SameAsk = Extract<HandoverAsk, { kind: 'same' }>;
+
+const L = (): typeof strings.live.handover => strings.live.handover;
+
+/** The questions being decided now (item ids). */
+const deciding = new Set<string>();
+
+const nameOf = (p: HandoverPerson): string => p.name || '?';
+
+/** Its heading: the question, or what is left of a result. */
+export function handoverAskTitle(a: HandoverAsk): string {
+    return a.kind === 'same' ? L().sameQuestion(nameOf(a.person), nameOf(a.other)) : L().leftLine(a.items, a.from.name);
+}
+
+/** The line under it: from whom, and that the person was added as a new one. */
+export const handoverAskLine = (a: HandoverAsk): string => (a.kind === 'same' ? L().sameAdded(a.from.name, a.from.kind === 'computer') : '');
+
+export const handoverAskKind = (a: HandoverAsk): string => (a.kind === 'same' ? L().sameKind : L().leftKind);
+
+/** The people it names, for its search. */
+export const handoverAskNames = (a: HandoverAsk): string[] => [...(a.kind === 'same' ? [a.person.name, a.other.name] : []), a.from.name].filter(Boolean);
+
+export const handoverAskMethods = uiModule({
+    /** Its detail in the overview: both people with yes and no, or the way to what is left of the result. */
+    handoverAskDetail(s: LiveSession, w: LiveWaiting, show: (refn: string) => (() => void) | null): HTMLElement | null {
+        const a = w.handoverAsk;
+        if (!a) return null;
+        const t = L();
+        const box = el('div', 'handover-detail');
+        const here = handoverOffered(s, inDeviceMode()) && !inDeviceMode();
+        const row = el('div', 'research-overview__waiting-actions handover-actions');
+        const act = (text: string, what: string, run: () => void): HTMLButtonElement => {
+            const b = row.appendChild(el('button', 'live-waiting-answer', text));
+            b.type = 'button';
+            b.dataset.handover = what;
+            b.dataset.focusKey = `handover:${what}:${w.id}`;
+            b.onclick = run;
+            return b;
+        };
+        if (a.kind === 'result-left') {
+            if (!a.file) box.appendChild(el('p', 'handover-quiet', t.leftNeedFile));
+            if (here) act(t.decide, 'left', () => this.handoverLeftOpen(w.id));
+        } else {
+            const pair = box.appendChild(el('ul', 'handover-ask-pair'));
+            for (const [p, said] of [[a.other, t.sameTree], [a.person, t.sameNew]] as const) {
+                const li = pair.appendChild(el('li'));
+                li.appendChild(el('span', 'handover-quiet', said));
+                const go = p.id ? show(p.id) : null;
+                const name = li.appendChild(go ? el('button', 'live-person-link', nameOf(p)) : el('span', '', nameOf(p)));
+                if (go) {
+                    (name as HTMLButtonElement).type = 'button';
+                    name.onclick = go;
+                }
+                const life = [p.born ? `* ${p.born}` : '', p.died ? `† ${p.died}` : ''].filter(Boolean).join('  ');
+                if (life) li.appendChild(el('span', 'handover-quiet', life));
+            }
+            if (here) {
+                const busy = deciding.has(w.id);
+                for (const [text, take] of [[t.sameYes, 'same'], [t.sameNo, 'other']] as const) {
+                    const b = act(text, take, () => void this.handoverSameDecide(w.id, take));
+                    if (busy) {
+                        b.setAttribute('aria-disabled', 'true');
+                        if (take === 'same') b.prepend(spinEl(14), ' ');
+                    }
+                }
+            }
+        }
+        if (row.childElementCount) box.appendChild(row);
+        if (here && a.kind === 'same') box.appendChild(el('p', 'handover-quiet', t.sameAskSays));
+        return box;
+    },
+
+    /** What is left of a result: its overview with only that; the research without the file asks for it. */
+    handoverLeftOpen(id: string): void {
+        const s = researchSession();
+        const a = s?.waiting.find(w => w.id === id)?.handoverAsk;
+        if (!s || s.ended || a?.kind !== 'result-left') return;
+        if (a.file) this.showHandoverAccept({ where: whereOf(s), sha: a.file, name: '' });
+        else this.showHandoverPick(L().leftNeedFile);
+    },
+
+    /** Yes joins the two through the research, no closes the question; sealed, paired first when it is not. */
+    async handoverSameDecide(id: string, take: 'same' | 'other'): Promise<void> {
+        const s = researchSession();
+        const a = s?.waiting.find(w => w.id === id)?.handoverAsk;
+        if (!s || s.ended || a?.kind !== 'same' || deciding.has(id)) return;
+        const t = L();
+        const say = (text: string): void => { this.showToast(text, 8000, { kind: 'handover-ask', alert: true }); };
+        // Which version joins them is only what the tree says of the hypothesis: never guessed.
+        const variant = take === 'same' ? samePersonVariant(researchHypotheses(DataManager.getData()).get(a.hypothesis), a) : null;
+        if (take === 'same' && !variant) {
+            this.showToast(t.sameNeedLoad, 8000, { kind: 'handover-ask', alert: true, action: { label: strings.research.loadNewVersion, run: () => void this.researchLoadNewer() } });
+            return;
+        }
+        deciding.add(id);
+        this.handoverAsksDrawn(s);
+        const where = whereOf(s);
+        let result: DecideResult | null = null;
+        try {
+            if (await this.handoverTarget(where)) {
+                result = await this.postDecide('hypothesis', a.hypothesis, variant ? { variant, was: 'open' } : { abandon: true, was: 'open' });
+            }
+        } finally {
+            deciding.delete(id);
+        }
+        if (!result || (!result.ok && result.code === 'unpaired')) say(t.errPair);
+        else if (result.ok) {
+            this.handoverAskSettled(s, id);
+            this.showToast(take === 'same' ? t.sameJoined(nameOf(a.person)) : t.sameApart(nameOf(a.person)), 6000, { kind: 'handover-ask' });
+            await this.handoverSameLoad(a, result.head);
+        } else if (result.code === 'hypothesis.decided') {
+            this.handoverAskSettled(s, id);
+            say(t.askGone);
+            await this.handoverSameLoad(a, '');
+        } else say(result.code === 'network' ? strings.live.waitingWrite.failed : result.reason || strings.live.waitingWrite.writeFailed);
+        this.researchStatusAfterWrite(s);
+        this.handoverAsksDrawn(s);
+    },
+
+    /** The research's tree after it: with a person of the hypothesis here, as after any decision of one. */
+    async handoverSameLoad(a: SameAsk, head: string): Promise<void> {
+        const person = hypothesisPersonIds(a.hypothesis, a.person.id ?? undefined)[0];
+        try {
+            if (person) await this.researchHypothesisDecidedLoad(person, a.hypothesis);
+            else await this.researchLoadNewer();
+        } finally {
+            if (head) this.researchDecideLoadEnd(head);
+        }
+    },
+
+    /** Decided: the item goes at once, not only with the next status. */
+    handoverAskSettled(s: LiveSession, id: string): void {
+        for (const x of new Set([s, liveSession(), researchSession()])) {
+            if (!x || x.researchId !== s.researchId) continue;
+            x.waiting = x.waiting.filter(w => w.id !== id);
+            if (x.waitingView.detail === id) x.waitingView.detail = null;
+        }
+    },
+
+    handoverAsksDrawn(s: LiveSession): void {
+        if (liveSession() === s) this.renderLivePanel();
+        if (this.isResearchOverviewOpen()) this.renderResearchOverview();
+    },
+});

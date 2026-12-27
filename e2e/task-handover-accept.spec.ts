@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { fakeBridge, openResearch, pairHere, poll, type FakeBridge } from './research-bridge.js';
+import { fakeBridge, openResearch, pairHere, poll, researchGed, type FakeBridge } from './research-bridge.js';
+import { decideRoute } from './research-conflict.js';
 import { handoverFake, type HandoverFake } from '../src/__tests__/helpers/handover-fake';
 import { buildZip } from '../src/zip';
 
@@ -31,7 +32,7 @@ async function dropResult(page: Page, name = 'T0042 result.zip'): Promise<void> 
     for (const type of ['dragenter', 'dragover', 'drop']) await page.dispatchEvent('#tree-container', type, { dataTransfer });
 }
 
-interface Setup { can?: boolean; paired?: boolean; fake?: (h: HandoverFake, plan: Rec) => void; bridge?: Partial<FakeBridge> }
+interface Setup { can?: boolean; paired?: boolean; fake?: (h: HandoverFake, plan: Rec) => void; bridge?: Partial<FakeBridge>; ged?: string }
 
 async function setup(page: Page, o: Setup = {}): Promise<FakeBridge> {
     await page.clock.install({ time: new Date('2026-12-27T10:00:00') });
@@ -42,7 +43,7 @@ async function setup(page: Page, o: Setup = {}): Promise<FakeBridge> {
         features: ['status.parts', 'decide.here', 'queue.state', 'waiting.groups', 'waiting.kind', 'work.link', 'work.tasks', ...(o.can === false ? [] : ['task.handover', 'task.handover.device'])],
         links: ['send', 'open', 'live', 'app', 'setup', 'work', 'task'], handover: h, ...o.bridge,
     });
-    await openResearch(page);
+    await openResearch(page, { ged: o.ged });
     await page.clock.resume();
     await poll(page);
     if (o.paired !== false) await pairHere(page);
@@ -197,7 +198,11 @@ test.describe('Accepting a result', () => {
         await dropResult(page);
         await write(page).click();
         await page.locator('#handover-accept-close').click();
-        await dropResult(page, 'copy.zip');
+        // A file dropped while the version just written loads is not taken (the tree is locked): dropped again after it.
+        await expect(async () => {
+            await dropResult(page, 'copy.zip');
+            await expect(lead(page)).toBeVisible({ timeout: 1000 });
+        }).toPass();
         await expect(lead(page)).toContainText('Result 1 was already accepted');
         await expect(lead(page)).toContainText('Nothing new is written.');
         await expect(write(page)).toHaveCount(0);
@@ -389,5 +394,106 @@ test.describe('Undoing an acceptance', () => {
         await page.locator('#handover-undo-show').click();
         await expect(undoDialog(page)).toHaveCount(0);
         await expect(page.locator('#research-overview li[data-head="91ac77e0"]').first()).toBeVisible();
+    });
+});
+
+/** The research's tree with more lines of Jan (P0003), and with more records. */
+const treeOf = (head: string, jan: string[] = [], records: string[] = []): string => {
+    const lines = researchGed(head, records).split('\n');
+    lines.splice(lines.indexOf('1 REFN P0003') + 2, 0, ...jan);
+    return lines.join('\n');
+};
+const placeOf = (page: Page): Promise<string> => page.evaluate(() =>
+    window.Strom.DataManager.getAllPersons().find((p: { refn?: string }) => p.refn === 'P0003')?.birthPlace ?? '');
+/** The research's version loads: through its dialog when it asks. */
+async function loads(page: Page, done: () => Promise<boolean>): Promise<void> {
+    const load = page.locator('#research-load-modal');
+    await expect.poll(async () => (await load.count()) > 0 || await done()).toBe(true);
+    if (await load.count()) await load.locator('#research-load-ok').click();
+    await expect.poll(done).toBe(true);
+}
+
+test.describe('The tree after it', () => {
+    test.use({ locale: 'en-US', viewport: { width: 1280, height: 900 } });
+
+    test('what was accepted loads into the tree, and goes from it when undone', async ({ page }) => {
+        const b = await setup(page, { fake: h => { h.samples.undoPreview = { ...h.samples.undoPreview as Rec, can: true, reasonCode: undefined, blocked: [] }; } });
+        const accepted = (b.handover!.samples.accepted as Rec).head as string;
+        const undone = (b.handover!.samples.undone as Rec).head as string;
+        await dropResult(page);
+        await expect(write(page)).toBeVisible();
+        expect(await placeOf(page)).toBe('');
+        b.treeGed = treeOf(accepted, ['1 BIRT', '2 PLAC Horní Lhotka']);
+        await write(page).click();
+        await expect(dialog(page).locator('h2')).toHaveText('Result accepted');
+        b.head = accepted;
+        await loads(page, async () => await placeOf(page) === 'Horní Lhotka');
+        await page.locator('#handover-accept-undo').click();
+        b.treeGed = treeOf(undone);
+        await page.locator('#handover-undo-do').click();
+        await expect(undoDialog(page)).toHaveCount(0);
+        b.head = undone;
+        await loads(page, async () => await placeOf(page) === '');
+    });
+});
+
+test.describe('What a result left to decide', () => {
+    test.use({ locale: 'en-US', viewport: { width: 1280, height: 900 } });
+
+    const MARIE = (refn: string): string[] => [`0 @${refn}@ INDI`, '1 NAME Marie /Ukázková/', '1 SEX F', `1 REFN ${refn}`, '2 TYPE strom-research', '1 BIRT', '2 DATE 1846'];
+    const HYPO = ['1 _STROM_HYPO H0012', '2 TITL Marie Ukázková: jedna osoba, nebo dvě?', '2 STAT open',
+        '2 _VAR A', '3 TITL Dvě osoby', '2 _VAR B', '3 TITL Jedna osoba', '3 _LINK same', '4 _PERS @P0051@', '4 _PERS @P0030@'];
+    const withQuestion = (): string => treeOf('aaaa1111bbbb', [], [...MARIE('P0051'), ...HYPO, ...MARIE('P0030')]);
+    const FEATURES = ['status.parts', 'decide.here', 'hypothesis.decide.link', 'hypothesis.links', 'queue.state', 'waiting.groups', 'waiting.kind', 'work.link', 'work.tasks', 'task.handover', 'task.handover.device'];
+
+    async function open(page: Page, known: boolean): Promise<{ b: FakeBridge; decide: Awaited<ReturnType<typeof decideRoute>> }> {
+        const b = await setup(page, { paired: false, bridge: { features: FEATURES, waiting: samples().asks } as unknown as Partial<FakeBridge>, ged: known ? withQuestion() : undefined });
+        const decide = await decideRoute(page, b);
+        await pairHere(page);
+        await page.evaluate(() => localStorage.setItem('strom-live-section-prefs', JSON.stringify({ v: 2, s: { waiting: 'expanded' } })));
+        await page.evaluate(() => window.Strom.UI.openResearchOverview());
+        await page.locator('#research-overview').getByRole('button', { name: /^Other/ }).click();
+        return { b, decide };
+    }
+    const items = (page: Page): Locator => page.locator('#research-overview .research-overview__waiting-item');
+    const question = (page: Page): Locator => items(page).filter({ hasText: 'Marie Ukázková' });
+    const rest = (page: Page): Locator => items(page).filter({ hasText: 'Karel Ukázkový' });
+
+    for (const [take, body] of [['same', { variant: 'B', was: 'open' }], ['other', { abandon: true, was: 'open' }]] as const) {
+        test(`maybe the same person, decided here: ${take}`, async ({ page }) => {
+            const { b, decide } = await open(page, true);
+            await expect(question(page)).toHaveCount(1);
+            await expect(question(page)).toContainText('added as a new person');
+            await question(page).locator('button').first().click();
+            // Nothing is decided by looking at it.
+            expect(decide.asks).toEqual([]);
+            decide.replies.push({ status: 200, body: { id: 'H0012', state: take === 'same' ? 'decided' : 'abandoned', ...(take === 'same' ? { variant: 'B' } : {}), head: 'cccc2222dddd', parent: 'aaaa1111bbbb' } });
+            b.waiting = [(samples().asks as unknown[])[1]] as FakeBridge['waiting'];
+            await page.locator(`[data-handover="${take}"]`).click();
+            await expect.poll(() => decide.asks).toEqual([{ id: 'H0012', body }]);
+            expect(decide.unsealed).toEqual([]);
+            await expect(question(page)).toHaveCount(0);
+            await expect(rest(page)).toHaveCount(1);
+        });
+    }
+
+    test('the tree does not know which version joins them: nothing is guessed, the version is offered', async ({ page }) => {
+        const { decide } = await open(page, false);
+        await question(page).locator('button').first().click();
+        await page.locator('[data-handover="same"]').click();
+        await expect(page.locator('.toast').filter({ hasText: 'needs the research' }).first()).toBeVisible();
+        expect(decide.asks).toEqual([]);
+        await expect(question(page)).toHaveCount(1);
+    });
+
+    test('the rest of a result: its overview, or the file asked for', async ({ page }) => {
+        const { b } = await open(page, true);
+        const file = (samples().asks as Rec[])[1]!.file as string;
+        b.handover!.files[file] = { ...samples().file as Rec, file };
+        await rest(page).locator('button').first().click();
+        await page.locator('[data-handover="left"]').click();
+        await expect(write(page)).toBeVisible();
+        expect(b.handover!.asked.map(x => x.route).join(' ')).toContain(file);
+        expect(accepts(b)).toEqual([]);
     });
 });

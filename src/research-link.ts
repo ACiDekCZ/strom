@@ -43,7 +43,7 @@ import { clipText, graphemes } from './text-clip.js';
 import type { DeviceClient } from './device-client.js';
 import { tidyNameFormKinds } from './name-forms.js';
 import { ARCHIVES_FEATURE, sanitizeArchivesStatus, type LiveArchives } from './research-archives.js';
-import { sanitizeHandoverLogAccept, sanitizeLiveHandover, type HandoverLogAccept, type LiveHandover } from './task-handover.js';
+import { HANDOVER_FEATURE, sanitizeHandoverAsk, sanitizeHandoverLogAccept, sanitizeLiveHandover, type HandoverAsk, type HandoverLogAccept, type LiveHandover } from './task-handover.js';
 import { DIRECTIONS_SUGGEST_FEATURE, sanitizeSuggest, type LiveSuggest } from './research-suggest.js';
 
 /** `1 SOUR` value that marks a file written by Strom Research. */
@@ -4054,7 +4054,9 @@ export interface LiveWaiting {
      * for all of them instead of one each. Its id `W-N-I…`, the send in `missingAsk`.
      * The rest only from a research with `waiting.groups` in its features (see below).
      */
-    kind?: 'story' | 'houseStory' | 'permission' | 'place' | 'branch' | 'hypothesis' | 'aside' | 'import' | 'deleted' | 'missing' | 'conflict' | 'move' | 'moved' | WaitingTaskKind;
+    kind?: 'story' | 'houseStory' | 'permission' | 'place' | 'branch' | 'hypothesis' | 'aside' | 'import' | 'deleted' | 'missing' | 'conflict' | 'move' | 'moved' | 'same' | 'result-left' | WaitingTaskKind;
+    /** What a result of a task handed over left to decide (`task.handover`, spec 201 §7): kind `same` or `result-left`. */
+    handoverAsk?: HandoverAsk;
     /**
      * 'move' (spec 194 U4 V6, a research with `hypothesis.move`): a hypothesis decided for a version that puts a
      * person (`person`) under other parents than the tree has; the research asks whether to move them. Its id
@@ -7354,7 +7356,7 @@ function waitingPersonIds(value: unknown): string[] | null {
 }
 
 export function sanitizeWaiting(value: unknown, groups = false, branches = false, audit = false, gain = false, retry = false,
-    imports = false, takeBack = false, moves = false, deleted = false, missing = false, offLine = false): LiveWaiting[] {
+    imports = false, takeBack = false, moves = false, deleted = false, missing = false, offLine = false, handover = false): LiveWaiting[] {
     if (!Array.isArray(value)) return [];
     const out: LiveWaiting[] = [];
     for (const item of value.slice(0, MAX_WAITING)) {
@@ -7363,6 +7365,12 @@ export function sanitizeWaiting(value: unknown, groups = false, branches = false
         // A question about a send (`waiting.import`): only from a research that announces it, only a well-formed one.
         if (r.kind === 'import') {
             const ask = imports ? waitingImportItem(r) : null;
+            if (ask) out.push(ask);
+            continue;
+        }
+        // What a result of a task handed over left (`task.handover`): the same.
+        if (r.kind === 'same' || r.kind === 'result-left') {
+            const ask = handover ? waitingHandoverItem(r) : null;
             if (ask) out.push(ask);
             continue;
         }
@@ -7490,6 +7498,18 @@ export function importAskDay(v: unknown): string {
     if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return '';
     const t = Date.parse(`${v}T12:00:00Z`);
     return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === v ? v : '';
+}
+
+/** What a result of a task handed over left to a person (spec 201 §2.12), or null when it is not a valid one; the app says it in its own words. */
+function waitingHandoverItem(r: Record<string, unknown>): LiveWaiting | null {
+    const a = sanitizeHandoverAsk(r);
+    if (!a) return null;
+    const at = cleanText(r.at, 40);
+    const order = asCount(r.order);
+    return {
+        id: a.id, what: cleanText(r.what), on: '', at: Number.isFinite(Date.parse(at)) ? at : '', kind: a.kind, section: 'decide', handoverAsk: a,
+        ...(a.kind === 'same' && a.person.id ? { person: a.person.id } : {}), ...(order !== null ? { order } : {}),
+    };
 }
 
 /**
@@ -8115,7 +8135,7 @@ export function sanitizeLiveStatus(value: unknown): LiveStatus | null {
             ...sanitizeWaiting(r.waiting, !!features?.includes(WAITING_GROUPS_FEATURE), !!features?.includes(OFF_LINE_BRANCHES_FEATURE),
                 !!features?.includes(TASKS_AUDIT_FEATURE), !!features?.includes(WAITING_GAIN_FEATURE), !!features?.includes(WAITING_RETRY_FEATURE),
                 !!features?.includes(WAITING_IMPORT_FEATURE), !!features?.includes(TASK_TAKE_BACK_FEATURE), !!features?.includes(HYPOTHESIS_MOVE_FEATURE),
-                !!features?.includes(WAITING_DELETED_FEATURE), !!features?.includes(WAITING_MISSING_FEATURE), !!features?.includes(WAITING_OFF_LINE_FEATURE)),
+                !!features?.includes(WAITING_DELETED_FEATURE), !!features?.includes(WAITING_MISSING_FEATURE), !!features?.includes(WAITING_OFF_LINE_FEATURE), !!features?.includes(HANDOVER_FEATURE)),
             // The files of the books' inbox set aside (`inbox.aside`): decisions under their book.
             ...asideWaiting(statusBooks(r.books, features)),
         ],

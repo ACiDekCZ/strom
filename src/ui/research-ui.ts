@@ -20,6 +20,7 @@
  * The pure logic lives in src/research-link.ts.
  */
 
+import { handoverAskKind, handoverAskLine, handoverAskTitle } from './handover-ask-ui.js';
 import { byHandHostsOf, waitingWithoutByHand } from '../research-archives-by-hand.js';
 import { holdRedrawWhilePressed } from './press-hold.js';
 import { holdScrollPlace } from './scroll-place.js';
@@ -2331,7 +2332,7 @@ function liveTimeText(ts: number, kind: LiveTimeKind): string {
 export function waitingKindLabel(w: LiveWaiting): HTMLElement {
     const section = waitingSection(w);
     // Handed over (spec 201): a kind of its own under the chip Other.
-    return el('span', `live-kind live-kind--${section}`, w.kind === 'handed' ? strings.live.waitingHandedKind : strings.live.waitingKinds[section]);
+    return el('span', `live-kind live-kind--${section}`, w.kind === 'handed' ? strings.live.waitingHandedKind : w.handoverAsk ? handoverAskKind(w.handoverAsk) : strings.live.waitingKinds[section]);
 }
 
 /** Text with its http(s) addresses as links (each piece set as text, never HTML). */
@@ -6165,12 +6166,14 @@ export const researchUiMethods = uiModule({
                 li.append(text, ...(open ? [open] : []));
                 return li;
             }
-            if (w.kind === 'import' || w.deletedAsk || w.missingAsk) {
+            if (w.kind === 'import' || w.deletedAsk || w.missingAsk || w.handoverAsk) {
                 // A question about a send of the app (1127), things deleted here earlier (1222), people missing from a file sent (1224): decided in the overview's row (it opens there).
                 const q = text.appendChild(el('span', 'live-waiting-what'));
                 q.append(waitingKindLabel(w), w.deletedAsk ? strings.live.deletedAsk.title(w.deletedAsk.count)
-                    : w.missingAsk ? strings.live.missingAsk.title(w.missingAsk.count, w.missingAsk.of) : strings.live.importAsk.question);
-                if (!w.deletedAsk) text.appendChild(el('small', 'live-time live-waiting-on', w.missingAsk ? missingAskWho(w) : importAskWho(w, strings.live.importAsk.count)));
+                    : w.missingAsk ? strings.live.missingAsk.title(w.missingAsk.count, w.missingAsk.of) : w.handoverAsk ? handoverAskTitle(w.handoverAsk) : strings.live.importAsk.question);
+                if (w.handoverAsk) {
+                    if (handoverAskLine(w.handoverAsk)) text.appendChild(el('small', 'live-time live-waiting-on', handoverAskLine(w.handoverAsk)));
+                } else if (!w.deletedAsk) text.appendChild(el('small', 'live-time live-waiting-on', w.missingAsk ? missingAskWho(w) : importAskWho(w, strings.live.importAsk.count)));
                 const at = timeEl(w.at, 'ago');
                 if (at) text.appendChild(at);
                 li.appendChild(text);

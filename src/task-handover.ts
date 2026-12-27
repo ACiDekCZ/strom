@@ -18,6 +18,7 @@ import {
     researchDirectionRef, researchLinkScheme, researchPersonRef, researchTaskRef, researchVersion,
 } from './research-link.js';
 import { normalizeSha256 } from './sha256.js';
+import type { ResearchHypothesis } from './types.js';
 import { clipText, graphemes } from './text-clip.js';
 
 // ==================== WHAT THE RESEARCH CAN (§2.1) ====================
@@ -380,6 +381,12 @@ export function sanitizeHandoverAsk(value: unknown): HandoverAsk | null {
         return result && items ? { id, kind: 'result-left', result, from: from(r.from), items, ...(file ? { file } : {}) } : null;
     }
     return null;
+}
+
+/** The version of its hypothesis that joins just these two people into one; null: the tree does not say it (nothing is guessed). */
+export function samePersonVariant(h: ResearchHypothesis | undefined, a: { person: HandoverPerson; other: HandoverPerson }): string | null {
+    const ids = [a.person.id, a.other.id];
+    return h?.variants?.find(v => [...v.links, ...(v.inTree ?? [])].some(l => l.kind === 'same' && l.persons.length === 2 && ids.every(id => !!id && l.persons.includes(id))))?.id ?? null;
 }
 
 /** `/status.handover.from`: this research was made of a task from somebody. */

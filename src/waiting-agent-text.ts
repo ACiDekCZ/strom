@@ -54,7 +54,7 @@ export interface AgentTextContext {
  * (`conflict`), an approved story's new text (`story`, `houseStory`). A task asking to take back facts
  * (`takeBack`) as well.
  */
-const PERSON_DECIDES: ReadonlySet<string> = new Set(['permission', 'check', 'takeover', 'import', 'deleted', 'missing', 'conflict', 'story', 'houseStory']);
+const PERSON_DECIDES: ReadonlySet<string> = new Set(['permission', 'check', 'takeover', 'import', 'deleted', 'missing', 'conflict', 'story', 'houseStory', 'same', 'result-left']);
 
 export function decidedByPerson(w: LiveWaiting): boolean {
     return (!!w.kind && PERSON_DECIDES.has(w.kind)) || !!w.takeBack;

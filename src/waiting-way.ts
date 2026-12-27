@@ -60,6 +60,8 @@ export const WAITING_WAYS: Record<WaitingKind, WayOf> = {
     import: row,
     deleted: row,
     missing: row,
+    same: row,
+    'result-left': row,
     move: (w, c) => row(w, c) ?? hypothesis(w, c),
     moved: row,
     hypothesis: (w, c) => (c.card(w) ? 'card' : hypothesis(w, c)),

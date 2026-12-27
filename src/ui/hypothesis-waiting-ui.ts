@@ -62,7 +62,7 @@ export interface HypothesisListSearch {
 const TOAST_MS = 8000;
 
 /** The people carrying a hypothesis, the item's person first. */
-function hypothesisPersonIds(id: string, first?: string): PersonId[] {
+export function hypothesisPersonIds(id: string, first?: string): PersonId[] {
     const out: PersonId[] = [];
     for (const [pid, p] of Object.entries(DataManager.getData().persons ?? {})) {
         if (p?.isPlaceholder || !(p?.research?.hypotheses ?? []).some(h => h.id === id)) continue;
