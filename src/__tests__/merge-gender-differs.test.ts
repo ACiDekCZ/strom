@@ -13,7 +13,9 @@ import { applyPlan, buildPlan, planCounts, type PlanRules, type PlanScope, type 
 import { withSexChoice } from '../merge/plan-rules.js';
 import { applyUndo } from '../merge/undo-plan.js';
 import type { MergeState } from '../merge/types.js';
+import { planList } from '../merge/steps/step5-plan.js';
 import { StorageManager } from '../storage.js';
+import { strings } from '../strings.js';
 import type { Person, PersonId, PlanSource, StromData, TreeId } from '../types.js';
 import { mulberry32, sourceTree, targetTree } from './helpers/merge-trees.js';
 
@@ -132,6 +134,10 @@ describe('the chosen sex in every scope', () => {
         const without = planCounts(buildPlan(state, choices(scope))).fieldChanges;
         const plan = buildPlan(state, choices(scope, sexRule('import')));
         expect(planCounts(plan).fieldChanges).toBe(without + 1);
+        // The list of the summary says the sex in the language of the app.
+        const line = planList(plan, state).flatMap(g => g.lines).find(l => l.key.endsWith('|gender'))!;
+        expect(line.text).toContain(`${strings.gender.male} → ${strings.gender.female}`);
+        expect(line.text).not.toContain('male → female');
         const result = await applyPlan(plan, target, source);
         expect(result.issues).toEqual([]);
         expect(result.data.persons[T1].gender).toBe('female');

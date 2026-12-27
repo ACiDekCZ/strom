@@ -23,6 +23,7 @@ import type { MergeState } from '../types.js';
 import type { HeldBackEntry, PersonId, StromData } from '../../types.js';
 import { collectHouses, houseNamedTitle, houseOfId } from '../../houses.js';
 import { yearOf } from '../../dates.js';
+import { isGender } from '../../model-values.js';
 import { inferBirthUpperBounds, isLivingPerson } from '../../privacy.js';
 import { renderTreeThumbnail } from '../../tree-preview.js';
 import { changesValue, planCounts, type MergePlan, type PlanItem, type PlanRules, type RuleChoice, type SkipReason } from '../plan.js';
@@ -91,6 +92,12 @@ const FIRST_LINES = 3;
 const PREVIEW_SIDE_FROM = 1100;
 
 // ==================== MODEL ====================
+
+/** A value of a detail in the list: the sex by its name, an empty one as a dash. */
+function shownValue(field: string, v: string): string {
+    if (field === 'gender' && isGender(v)) return strings.gender[v];
+    return v || '—';
+}
 
 function personYears(p: { birthDate?: string; deathDate?: string } | undefined): string {
     return p ? yearsText({ born: yearOf(p.birthDate), died: yearOf(p.deathDate) }) : '';
@@ -170,7 +177,7 @@ export function planList(plan: MergePlan, state: MergeState, offLinks: readonly 
         const hide = treeLiving(i.person);
         const gap = i.kind === 'field' && i.before === '' && i.field !== 'notes';
         const from = gap && i.rule.level !== 'value' ? W.gapFill : sourceText(i.rule, fieldKind(i.field));
-        const value = i.kind === 'field' ? `${i.before || '—'} → ${afterText(i.field, i.before, i.after) || '—'}` : `+ ${i.value}`;
+        const value = i.kind === 'field' ? `${shownValue(i.field, i.before)} → ${shownValue(i.field, afterText(i.field, i.before, i.after))}` : `+ ${i.value}`;
         const text = hide ? `${fieldName(i.field)} · ${from}` : `${fieldName(i.field)}: ${value} · ${from}`;
         // A protected value is changed in step 4 only.
         const can = !(i.kind === 'field' && i.protected);
@@ -313,7 +320,7 @@ function shareGroups(plan: MergePlan, tree: StromData, treeLiving: (id: PersonId
     const line = (i: Extract<PlanItem, { kind: 'field' | 'field-both' }>, on: boolean): PlanLine => {
         const name = nameIn(tree, i.person);
         const hide = treeLiving(i.person);
-        const value = i.kind === 'field' ? `${i.before || '—'} → ${afterText(i.field, i.before, i.after) || '—'}` : `+ ${i.value}`;
+        const value = i.kind === 'field' ? `${shownValue(i.field, i.before)} → ${shownValue(i.field, afterText(i.field, i.before, i.after))}` : `+ ${i.value}`;
         const text = hide ? fieldName(i.field) : `${fieldName(i.field)}: ${value}`;
         const can = !(i.kind === 'field' && i.protected);
         return { key: `f:${i.person}|${i.field}`, on, can, name, years: personYears(tree.persons[i.person]), text, living: hide, find: fold(`${name} ${text}`) };
