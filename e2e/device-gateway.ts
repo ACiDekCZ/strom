@@ -645,6 +645,10 @@ export async function startDeviceGateway(opts: { appPath?: string } = {}): Promi
         req.on('close', () => streams.delete(s));
     };
 
+    /** A browser that closes the connection in the middle of a request (WebKit does when the page goes) is no fault of the gateway. */
+    const answered = (req: IncomingMessage, work: Promise<unknown>): void => {
+        work.catch((e: unknown) => { if (!req.destroyed || (e as NodeJS.ErrnoException).code !== 'ECONNRESET') throw e; });
+    };
     const server: Server = createServer((req, res) => {
         const url = new URL(req.url ?? '/', 'http://gateway');
         gw.requests.push(`${req.method} ${url.pathname}${url.search}`);
@@ -662,11 +666,11 @@ export async function startDeviceGateway(opts: { appPath?: string } = {}): Promi
         if (req.method === 'GET' && p === '/device/hello') {
             return json(res, 200, { v: 1, gateway: true, name: gw.computer.name, label: gw.computer.label, local: false, port: gw.port, app: '3.33.0' });
         }
-        if (req.method === 'POST' && p === '/device/pair') { void pair(req, res); return; }
-        if (req.method === 'POST' && p === '/device/x') { void tunnel(req, res); return; }
+        if (req.method === 'POST' && p === '/device/pair') { answered(req, pair(req, res)); return; }
+        if (req.method === 'POST' && p === '/device/x') { answered(req, tunnel(req, res)); return; }
         if (req.method === 'GET' && p === '/device/events') { events(req, res, url); return; }
         const mediaPath = /^\/device\/media\/([0-9a-f]{64})$/.exec(p);
-        if (req.method === 'PUT' && mediaPath) { void media(req, res, mediaPath[1]); return; }
+        if (req.method === 'PUT' && mediaPath) { answered(req, media(req, res, mediaPath[1])); return; }
         json(res, 404, { code: 'phone.not-found' });
     });
     server.on('connection', s => {

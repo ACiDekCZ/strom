@@ -2,13 +2,14 @@ import { mkdirSync, readFileSync, appendFileSync } from 'node:fs';
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { fakeBridge, openResearch, pairHere, poll, UUID, type FakeBridge } from './research-bridge.js';
 import { auditScreen } from './handover-audit.js';
+import { seedSetting } from './helpers.js';
 import { fits as fitsPhone, handoverZip, paired, pickResult, startPhoneHandover } from './device-handover.js';
 import { handoverFake, type HandoverFake } from '../src/__tests__/helpers/handover-fake';
 
 /**
  * Every screen of the handed-over tasks (spec 201), one after another, each measured at four sizes: nothing runs over, nothing
  * lies over another, no button is cut. German always (the longest words); the other languages with HANDOVER_LANGS=cs,en,pl.
- * HANDOVER_SNAPS=<folder> keeps the pictures, HANDOVER_TEXTS=<file> what the screens say. Invented people only.
+ * HANDOVER_SNAPS=<folder> keeps the pictures, HANDOVER_TEXTS=<file> what the screens say, HANDOVER_THEME=dark the dark look. Invented people only.
  */
 
 type Rec = Record<string, unknown>;
@@ -31,6 +32,7 @@ interface Walk { b: FakeBridge; at: (sel: string, name: string) => Promise<void>
 
 async function scene(page: Page, lang: Lang, o: Scene = {}): Promise<Walk> {
     await page.clock.install({ time: new Date('2026-12-27T10:00:00') });
+    if (process.env.HANDOVER_THEME) await seedSetting(page, 'theme', process.env.HANDOVER_THEME);
     const s = samples();
     const name = (o: unknown): void => { if (o) (o as Rec).name = LONG; };
     const plan = s.plan as Rec;
