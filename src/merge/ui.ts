@@ -524,8 +524,10 @@ class MergerUIClass {
             const message = dialog.querySelector('.merge-close-message');
             const state = this.mergeState;
             if (message && state) {
-                const pairs = state.matches.length;
-                const open = state.matches.filter(m => !state.decisions.has(m.incomingId) && m.score < AUTO_CONFIRM_SCORE).length;
+                // The pairs that are asked about; one recognised by itself was nobody's decision.
+                const asked = state.matches.filter(m => state.decisions.has(m.incomingId) || m.score < AUTO_CONFIRM_SCORE);
+                const pairs = asked.length;
+                const open = asked.filter(m => !state.decisions.has(m.incomingId)).length;
                 message.textContent = strings.mergeWizard.closeMsg(pairs - open, pairs);
             }
             dialog.classList.add('active');
@@ -571,8 +573,8 @@ class MergerUIClass {
 
     /**
      * Store the open merge as a saved session (a resumed one in its own place)
-     * and say where it waits (13j): "Saved for later · {source → target} ·
-     * step {i} · in Manage trees under Unfinished merges". Resolves once the
+     * and say where it waits (13j): in Manage trees by the tree it goes into,
+     * a new tree's among the Unfinished merges. Resolves once the
      * session is stored (or its write failed).
      */
     private storeForLater(): Promise<void> {
@@ -593,7 +595,7 @@ class MergerUIClass {
             stored = pooled.then(() => saveMergeSession(state, displayName, targetTreeName, sourceTreeName));
         }
         const ws = state.wizard;
-        getUI().showToast(ws ? strings.mergeWizard.savedLater(wizardRoute(ws.choices), strings.mergeWizard.steps[ws.step - 1] ?? '') : strings.merge.closeSave, 6000);
+        getUI().showToast(ws ? ws.choices.targetTreeId && ws.choices.mode !== 'new' ? strings.mergeWizard.savedLater(ws.choices.targetName) : strings.mergeWizard.savedLaterNew : strings.merge.closeSave, 6000);
         return stored.then(() => undefined, () => undefined);
     }
 

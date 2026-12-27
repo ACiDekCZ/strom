@@ -1138,12 +1138,14 @@ export const treeManagementMethods = uiModule({
             else orphans.push(session);
         }
         const mergeName = (session: (typeof pendingMerges)[number]) => pendingMergeSourceName(session, strings.merge.pendingMergeLabel);
-        const mergeFacts = (session: (typeof pendingMerges)[number]) => [
-            // The guide's step 2 "to decide" (134 S-P2), then how far it got.
-            ...((session.stats.pending ?? 0) > 0 ? [strings.mergeWizard.subPending(session.stats.pending ?? 0)] : []),
-            strings.merge.reviewedCount(session.stats.reviewed, session.stats.total),
-            ...(session.stats.conflicts > 0 ? [strings.merge.pendingMergeConflicts(session.stats.conflicts)] : []),
-            st.savedAt(formatRelativeDateTime(new Date(session.savedAt).getTime(), lang)),
+        /** Its facts, as HTML. */
+        const mergeFacts = (session: (typeof pendingMerges)[number]): string[] => [
+            // What is left to decide (spec 204 §9); with nothing left, how far it got.
+            (session.stats.pending ?? 0) > 0
+                ? `<span class="pending-merge-left">${esc(strings.mergeWizard.pendingLeft(session.stats.pending ?? 0))}</span>`
+                : esc(strings.merge.reviewedCount(session.stats.reviewed, session.stats.total)),
+            ...(session.stats.conflicts > 0 ? [esc(strings.merge.pendingMergeConflicts(session.stats.conflicts))] : []),
+            esc(st.savedAt(formatRelativeDateTime(new Date(session.savedAt).getTime(), lang))),
         ];
         const mergeLinks = (session: (typeof pendingMerges)[number], resume: boolean) => `
             <span class="tree-manager-pending-actions">
@@ -1176,7 +1178,7 @@ export const treeManagementMethods = uiModule({
             const pending = (underTree.get(tree.id) ?? []).map(session => `
                 <div class="tree-manager-item-pending" data-session-id="${esc(session.id)}">
                     <span class="tree-manager-item-indicator pending" aria-hidden="true"></span>
-                    <span class="tree-manager-pending-text">${esc([st.pendingRow(mergeName(session), tree.name), ...mergeFacts(session)].join(' · '))}</span>
+                    <span class="tree-manager-pending-text">${[esc(st.pendingRow(mergeName(session), tree.name)), ...mergeFacts(session)].join(' · ')}</span>
                     ${mergeLinks(session, true)}
                 </div>`).join('');
 
@@ -1215,14 +1217,14 @@ export const treeManagementMethods = uiModule({
         }
         for (const session of orphans) {
             const gone = pendingMergeHasTarget(session);
-            const facts = [...(gone ? [st.targetGone] : []), ...mergeFacts(session)].join(' · ');
+            const facts = [...(gone ? [esc(st.targetGone)] : []), ...mergeFacts(session)].join(' · ');
             html += `
                 <div class="tree-manager-item pending-merge" data-session-id="${esc(session.id)}">
                     <div class="tree-manager-item-header">
                         <span class="tree-manager-item-indicator pending" aria-hidden="true"></span>
                         <span class="tree-manager-item-name">${esc(mergeName(session))}</span>
                     </div>
-                    <div class="tree-manager-item-stats">${esc(facts)}</div>
+                    <div class="tree-manager-item-stats">${facts}</div>
                     ${mergeLinks(session, !gone)}
                 </div>
             `;

@@ -40,6 +40,7 @@ import { isCopyOfTarget } from './step2-who.js';
 import { fold, relationText, triState, yearsText } from './step3-model.js';
 import { tickPeople, untickPeople } from './step3-whom.js';
 import { sourceText } from './step4-rules.js';
+import { summaryLines, unknownParentFamilies, unknownParentsText, type SummaryLine } from '../summary.js';
 import { VirtualList } from '../virtual-list.js';
 
 /** The groups of the list, in their order. */
@@ -209,22 +210,15 @@ export function planList(plan: MergePlan, state: MergeState, offLinks: readonly 
     if (c.sourcesJoined) add('sourcesJoined', W.gSourcesJoined, c.sourcesJoined, W.sourcesJoinedSum(c.sourcesJoined), sourcesJoined);
 
     // Unknown parents ("?") the import knows: said even though nothing was asked (spec 204 §7); one line per family.
-    const families = new Map<string, Array<Extract<PlanItem, { kind: 'stand-in-fill' }>>>();
-    for (const i of byKind('stand-in-fill')) {
-        const real = !source.persons[i.by]?.isPlaceholder;
-        const key = i.children[0];
-        if (real) families.set(key, [...(families.get(key) ?? []), i]);
-    }
+    const families = unknownParentFamilies(plan, state);
     if (families.size) {
         const lines = [...families].map(([key, fills]): PlanLine => {
             const name = fills[0].children.map(id => nameIn(tree, id)).join(', ');
             const text = `? → ${fills.map(f => nameIn(source, f.by)).join(' + ')}`;
             return { key: `u:${key}`, on: true, can: false, name, years: '', text, find: fold(`${name} ${text}`) };
         });
-        const names = [...families.values()].map(f => nameIn(tree, f[0].children[0]));
-        const shown = names.length > 3 ? `${names.slice(0, 3).join(', ')} +${(names.length - 3).toLocaleString()}` : names.join(', ');
         const kind = W.relKinds['unknown-parents'];
-        add('unknownParents', kind.charAt(0).toLocaleUpperCase() + kind.slice(1), families.size, W.sumPlaceholders([...families.values()].every(f => f.length === 2), shown), lines);
+        add('unknownParents', kind.charAt(0).toLocaleUpperCase() + kind.slice(1), families.size, unknownParentsText(families, state), lines);
     }
 
     // Couples and links: what the import adds (one left out by a choice of step 4 stays out here), what the tree loses.
