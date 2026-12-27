@@ -8,8 +8,10 @@ import type { LiveWaiting } from './research-link.js';
 import { researchTaskRef } from './research-link.js';
 import { calendarDaysBetween, localDayOf } from './research-waiting-write.js';
 import { getStringsForLang, type Language } from './strings.js';
+import type { HandoverFileSaid } from './task-handover-file.js';
 import {
-    handoverCan, type HandedMore, type HandoverJob, type HandoverPreview, type HandoverRefused, type HandoverScan, type HandoverText, type HandoverTo, type LiveHandover,
+    handoverCan, type ForeignText, type HandedMore, type HandoverFile, type HandoverJob, type HandoverPreview, type HandoverRecipient, type HandoverRefused, type HandoverReturnCounts,
+    type HandoverReturnPreview, type HandoverScan, type HandoverText, type HandoverTo, type LiveHandover,
 } from './task-handover.js';
 
 /** What of a session the handover is told from. */
@@ -196,6 +198,87 @@ export function readNames(raw: string | null): string[] {
     } catch { return []; }
 }
 
+// ==================== AT THE RECIPIENT (A2) ====================
+
+/** The first Strom Research that hands tasks over (what is said where no research here does). */
+export const HANDOVER_STROM = '1.48.0';
+
+/** A file dropped here that is no task: its sentence; null: a task, or no zip at all. */
+export function handoverFileText(f: HandoverFileSaid, lang: Language): string | null {
+    const L = getStringsForLang(lang).live.handover;
+    switch (f.kind) {
+        case 'task': return null;
+        case 'result': return L.fileResult;
+        case 'newer': return L.fileNewer;
+        case 'gift': return L.fileGift;
+        case 'too-big': return L.fileTooBig(handoverSize(f.is, lang), handoverSize(f.max, lang));
+        case 'broken': return L.fileBroken;
+        case 'none': case 'foreign': return L.fileForeign;
+    }
+}
+
+/** What a task from another research needs next. `returned`: its last result holds all there is. */
+export type RecipientNext = 'archives' | 'run' | 'working' | 'return' | 'returned';
+
+export function recipientNext(r: Pick<HandoverRecipient, 'archives' | 'started' | 'working' | 'found' | 'returned' | 'changedSince'>, working = false): RecipientNext {
+    if (r.working || working) return 'working';
+    const found = Object.values(r.found).some(n => (n ?? 0) > 0);
+    if (r.returned && !r.changedSince) return 'returned';
+    if (r.started || found || r.returned) return 'return';
+    return r.archives > 0 ? 'run' : 'archives';
+}
+
+/** The tasks of this research that came from somebody else: the queue says from whom ('' for its own). */
+export function queueTaskFrom(h: LiveHandover | undefined, task: string, lang: Language): string {
+    const f = h?.from;
+    return f?.name && f.tasks.some(t => t.id === task) ? getStringsForLang(lang).live.handover.queueFrom(f.name) : '';
+}
+
+/** What a result brings, a line each: since the one before when that is known, else all of it. */
+export function returnLines(p: Pick<HandoverReturnPreview, 'counts' | 'sincePrev' | 'prev' | 'examples'>, lang: Language): { text: string; example: string }[] {
+    const L = getStringsForLang(lang).live.handover;
+    const c: HandoverReturnCounts = p.prev && p.sincePrev ? p.sincePrev : p.counts;
+    const example = (kinds: readonly string[]): string => p.examples.find(e => kinds.includes(e.kind))?.title ?? '';
+    const out: { text: string; example: string }[] = [];
+    const add = (n: number | undefined, say: (n: number) => string, kinds: readonly string[]): void => {
+        if (n) out.push({ text: say(n), example: example(kinds) });
+    };
+    add(c.sources, L.retSources, ['source']);
+    add(c.scans, L.retScans, ['scan', 'media']);
+    add(c.people, L.retPeople, ['person']);
+    add(c.factsAdded, L.retFacts, ['fact']);
+    add(c.factsChanged, L.retChanged, ['change']);
+    add(c.notFound, L.retNotFound, ['search']);
+    return out;
+}
+
+const plain = (s: string): string => s.replace(/\s+/g, ' ').trim();
+
+/** Whether how the task stands differs from what the research filled in: then it is a new result even with nothing added. */
+export function returnStateChanged(p: Pick<HandoverReturnPreview, 'done' | 'left'>, done: boolean, left: string): boolean {
+    return done !== p.done || (!done && plain(left) !== plain(p.left?.text ?? ''));
+}
+
+/** Why the result cannot be made now ('' it can). */
+export function returnBlocked(p: HandoverReturnPreview, done: boolean, left: string, lang: Language): string {
+    const L = getStringsForLang(lang).live.handover;
+    if (!p.can) return p.refusal ? handoverRefusedText(p.refusal, lang) : L.errUnknown;
+    if (!done && !plain(left)) return L.leftNeeded;
+    return p.nothing && p.prev && !returnStateChanged(p, done, left) ? L.returnNothing(p.prev.n) : '';
+}
+
+/** The text sent with a result: the task's name as it came in the file, never anything found since. */
+export function returnLetterText(n: number, what: string, done: boolean, lang: Language): string {
+    const L = getStringsForLang(lang).live.handover;
+    const state = (done ? L.stateDone : L.stateUnfinished).toLocaleLowerCase(lang);
+    return L.returnLetter(n, what.replace(/[.\s]+$/u, ''), state);
+}
+
+/** A task of a file in the sender's words: what they wrote, else the task's name. */
+export function fileTaskWords(t: HandoverFile['tasks'][number]): ForeignText {
+    return t.words ?? { text: t.what };
+}
+
 // ==================== REFUSALS ====================
 
 /** Why nothing was done, in the app's own words; the research's code never shows. `day`: a day as the app writes it. */
@@ -209,6 +292,14 @@ export function handoverRefusedText(r: HandoverRefused, lang: Language, day: (is
         case 'task.handed': return L.whyHanded(p.to ?? '', p.since ? day(p.since) : '');
         case 'task.hand-state': return p.state === 'doing' ? L.whyWorking : L.errState;
         case 'task.hand-living': return L.livingWhy;
+        case 'handover.newer': return L.fileNewer;
+        case 'handover.broken': return L.fileBroken;
+        case 'handover.own': return L.errOwn;
+        case 'handover.other-research': return L.errOther;
+        case 'task.return-session': return L.whyReturnWorking;
+        case 'handover.nothing': return L.errReturnNothing;
+        case 'task.return-commit': return L.errReturnCommit;
+        case 'unsupported': return L.openOlder(HANDOVER_STROM);
         case 'task.hand-on': return L.errOn;
         case 'task.hand-nothing': return L.errNothing;
         case 'task.hand-gone': case 'task.none': return L.errGone;

@@ -247,6 +247,8 @@ export interface HandoverJob {
     /** The research made of a task (kind `open`). */
     research?: { id: string; name: string; already: boolean };
     handover?: string;
+    /** The result made (kind `return`), for showing its file in the folder. */
+    result?: string;
     /** The task's name exactly as it left in the file (nobody living in it); absent: the research does not say. */
     whatOut?: string;
     /** Why it failed. */
@@ -274,6 +276,7 @@ export function sanitizeHandoverJob(value: unknown): HandoverJob | null {
     const research = rec(r.research);
     const researchId = token(research?.id);
     const handover = token(r.handover);
+    const result = token(r.result);
     const whatOut = line(r.whatOut, 600);
     return {
         id, kind: oneOf(r.kind, ['hand', 'return', 'open', 'accept'] as const) ?? 'other', tasks: taskRefs(r.tasks), state,
@@ -283,6 +286,7 @@ export function sanitizeHandoverJob(value: unknown): HandoverJob | null {
         ...(file ? { file } : {}),
         ...(researchId ? { research: { id: researchId, name: line(research!.name, NAME_MAX), already: research!.already === true } } : {}),
         ...(handover ? { handover } : {}),
+        ...(result ? { result } : {}),
         ...(whatOut ? { whatOut } : {}),
         ...(state === 'failed' ? { refusal: handoverRefused(0, r) } : {}),
     };
