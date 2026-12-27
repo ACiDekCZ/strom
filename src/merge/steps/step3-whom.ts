@@ -106,21 +106,6 @@ function nameOf(state: MergeState, id: PersonId): string {
     return displayName(state.incomingData.persons[id]) || '?';
 }
 
-/** The sub-line of step 3 in the step list: the variant that ticked last. */
-export function variantSub(state: MergeState | null, choices: WizardChoices): string {
-    const W = strings.mergeWizard;
-    const v = choices.variant;
-    const name = (id: PersonId): string => (state ? nameOf(state, id) : '?');
-    switch (v?.kind) {
-        case undefined: case 'all': return W.subAllNew;
-        case 'linked': return W.subLinked(v.steps);
-        case 'ancestors': return W.subAnc(name(v.person));
-        case 'descendants': return W.subDesc(name(v.person));
-        case 'rod': return W.subRod(v.surname);
-        case 'manual': return W.subManual;
-    }
-}
-
 /** Tick what a variant ticks (the others unticked; "?" and branches undone). */
 export function applyVariant(ctx: StepContext, v: SelectVariant): void {
     const ticked = variantSelection(ctx.state, ctx.choices, v);

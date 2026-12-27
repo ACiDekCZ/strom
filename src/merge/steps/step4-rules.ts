@@ -160,11 +160,6 @@ function planRelations(plan: MergePlan, state: MergeState): Array<{ c: RelConfli
         .filter(c => chosen.has(c.key)).map(c => ({ c, choice: chosen.get(c.key)! }));
 }
 
-/** The rows of the plan's conflicts of relations (the children of one couple one row, K10.8): the count step 4's line says. */
-export function relationRowCount(plan: MergePlan, state: MergeState): number {
-    return relationRows(planRelations(plan, state)).length;
-}
-
 /** A difference is an exception when a narrower rule than the whole merge's decides it, or it is protected from it. */
 function isException(d: FieldDifference, rules: PlanRules): boolean {
     const r = resolveField(d, rules);
