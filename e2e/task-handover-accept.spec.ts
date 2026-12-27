@@ -363,7 +363,8 @@ test.describe('Undoing an acceptance', () => {
         expect(asked(b, 'POST device/handover/undo')).toHaveLength(0);
         await page.locator('#handover-undo-do').click();
         await expect(undoDialog(page)).toHaveCount(0);
-        await expect(page.locator('.toast').filter({ hasText: 'The acceptance is undone. Task T0042 is handed over again.' }).first()).toBeVisible();
+        // Said; the newer word of the tree in step may stand over it for a while.
+        await expect(page.locator('.toast').filter({ hasText: 'The acceptance is undone. Task T0042 is handed over again.' }).first()).toBeAttached();
         expect(asked(b, 'POST device/handover/undo')).toEqual([expect.objectContaining({ result: RESULT })]);
     });
 

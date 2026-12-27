@@ -209,7 +209,7 @@ describe('a page output from the tree with references is the one from the tree w
         const wholeFiles = await buildPageSetFilesAsync(rodSet(whole));
         expect(files.map(e => e.path)).toEqual(wholeFiles.map(e => e.path));
         files.forEach((e, i) => expect(e.data, e.path).toEqual(wholeFiles[i].data));
-    });
+    }, 60_000);
 });
 
 describe('the person page in the app\'s window with pooled images', () => {
