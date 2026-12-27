@@ -2,6 +2,7 @@
  * The agent decides a result (spec 201 §2.11): what is worth starting it, what it wrote and what is left in words, whom
  * an item left waits for, that nothing left is written unticked — and that the app never sends an accept by proposals.
  */
+import { askedNew } from '../task-handover-accept';
 import { describe, expect, it } from 'vitest';
 import fixture from './fixtures/task-handover.json';
 import { sanitizeHandoverPlan, type HandoverDecision, type HandoverPlan } from '../task-handover.js';
@@ -34,6 +35,17 @@ describe('the agent decides a result', () => {
         expect(autoLeft(plan({ new: [], changes: [], same: [], counts: {} }), left, new Set([p.conflicts[0]!.key])).n).toBe(2);
     });
 
+    it('a new person who may be one of the tree is left once: as the question', () => {
+        const p = plan();
+        const who = p.same[0]!.result;
+        const twin = { key: 'aaaa0000bbbb', kind: 'person', title: `${who.name} (*${who.born ?? '1846'})` };
+        const fact = { ...(fixture as unknown as { plan: { new: Rec[] } }).plan.new.find(n => n.kind === 'fact')! };
+        const rest = plan({ changes: [], conflicts: [], new: [twin, fact], counts: { new: 2, same: 1 } });
+        expect([...askedNew(rest)]).toEqual([twin.key]);
+        expect(autoLeft(rest, [{ key: p.same[0]!.key, why: 'person' }, { key: String(fact.key), why: 'unreviewed' }])).toEqual({ n: 2, same: 1, changes: 0, mismatch: 0, fresh: 1 });
+        expect(leftUnticked(rest, new Set())).toEqual([fact.key]);
+    });
+
     it('says what was written, what was not taken over and what is left, in every language', () => {
         const list = [by('take'), by('skip'), by('later'), by('take', 'human')];
         expect(agentDecisions(list)).toHaveLength(2);
@@ -59,7 +71,11 @@ describe('the agent decides a result', () => {
 
     it('leaves what is left of the new unticked until a person ticks it', () => {
         const p = plan();
-        expect(leftUnticked(p, new Set())).toEqual(p.new.map(n => n.key));
-        expect(leftUnticked(p, new Set([p.new[0]!.key]))).not.toContain(p.new[0]!.key);
+        const facts = p.new.filter(n => n.kind === 'fact').map(n => n.key);
+        expect(facts.length).toBeGreaterThan(0);
+        // A record (here a source) is never named as left out: the research refuses it.
+        expect(p.new.some(n => n.kind !== 'fact')).toBe(true);
+        expect(leftUnticked(p, new Set())).toEqual(facts);
+        expect(leftUnticked(p, new Set([facts[0]!]))).not.toContain(facts[0]!);
     });
 });

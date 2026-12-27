@@ -3,7 +3,7 @@
  * why, and the sentences of how it ended. The research writes; nothing here turns a proposal into a request.
  */
 
-import { newCount, writtenWords, type AcceptChoices } from './task-handover-accept.js';
+import { askedNew, newCount, writtenWords, type AcceptChoices } from './task-handover-accept.js';
 import type { HandoverDecision, HandoverPlan, HandoverReview, HandoverWritten } from './task-handover.js';
 import { getStringsForLang, type Language } from './strings.js';
 
@@ -24,9 +24,11 @@ export interface AutoLeft { n: number; same: number; changes: number; mismatch: 
 export function autoLeft(plan: HandoverPlan, left: HandoverReview['left'], conflicts: ReadonlySet<string> = new Set()): AutoLeft {
     const why = new Map(left.map(l => [l.key, l.why]));
     const mismatch = plan.new.filter(n => why.get(n.key) === 'mismatch').length;
-    const here = newCount(plan) + plan.changes.length + plan.same.length;
+    // A new person who may be one of the tree is left once: as the question.
+    const fresh = newCount(plan) - askedNew(plan).size;
+    const here = fresh + plan.changes.length + plan.same.length;
     const n = here || left.filter(l => !conflicts.has(l.key)).length;
-    return { n, same: plan.same.length, changes: plan.changes.length, mismatch, fresh: newCount(plan) - mismatch };
+    return { n, same: plan.same.length, changes: plan.changes.length, mismatch, fresh: fresh - mismatch };
 }
 
 /** The decisions of the agent that stand; a person's own have no place in what it wrote. */
@@ -53,12 +55,22 @@ export function leftTag(why: LeftWhy | undefined, lang: Language): string {
     return why === 'person' ? L.tagWaits : why === 'later' ? L.tagUnsure : why === 'unreviewed' ? L.tagUnreviewed : '';
 }
 
+/**
+ * Whether a new item can be left out by itself: only a detail of a person or a family. A record (a source, a person)
+ * comes with what is saved; the research refuses it named as left out.
+ */
+export const aloneNew = (n: Pick<HandoverPlan['new'][number], 'kind'>): boolean => n.kind === 'fact';
+
+/** The records left that only serve others: they are no reason to save anything. */
+const LEANT_ON: ReadonlySet<string> = new Set(['source', 'media', 'input', 'place', 'repository', 'recordset']);
+
 /** The new items left that nobody said yes to: unticked until a person ticks them. */
 export function leftUnticked(plan: Pick<HandoverPlan, 'new'>, hand: ReadonlySet<string>): string[] {
-    return plan.new.filter(n => !hand.has(n.key)).map(n => n.key);
+    return plan.new.filter(n => aloneNew(n) && !hand.has(n.key)).map(n => n.key);
 }
 
 /** Whether the rest can be saved: something of it was chosen, by a person or filled in for them to confirm. */
 export function restChosen(plan: HandoverPlan, c: AcceptChoices, hand: ReadonlySet<string>): boolean {
-    return plan.changes.some(x => c.take.has(x.key) || hand.has(x.key)) || plan.new.some(x => hand.has(x.key)) || plan.same.some(x => ['same', 'other'].includes(c.same.get(x.key) ?? ''));
+    const asked = askedNew(plan);
+    return plan.new.some(x => !aloneNew(x) && !LEANT_ON.has(x.kind) && !asked.has(x.key)) || plan.changes.some(x => c.take.has(x.key) || hand.has(x.key)) || plan.new.some(x => hand.has(x.key)) || plan.same.some(x => ['same', 'other'].includes(c.same.get(x.key) ?? ''));
 }

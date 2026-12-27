@@ -7,7 +7,8 @@
  * agent decides ("Research at the tree") is started and followed by handover-auto-ui.ts.
  */
 
-import { chooseSkip, planItemTitle, type AcceptChoices } from '../task-handover-accept.js';
+import { askedNew, chooseSkip, planItemTitle, type AcceptChoices } from '../task-handover-accept.js';
+import { aloneNew } from '../task-handover-decide.js';
 import { readHandoverPlan, readHandoverReview, startHandoverReview, stopHandoverReview, type HandoverAnswer } from '../task-handover-bridge.js';
 import type { HandedReview, HandoverPlan, HandoverRefused, HandoverReview, PlanConflict, PlanNew } from '../task-handover.js';
 import {
@@ -426,7 +427,8 @@ export const handoverReviewMethods = uiModule({
         const t = L();
         const of = planProposals(plan, o.rev.review);
         // What the agent left of the new waits for a tick, whatever the scan says.
-        const { bad, good } = o.auto?.state === 'done' ? { bad: items.filter(n => of.get(n.key)?.valid !== false), good: [] } : scanFindings(items, of);
+        const auto = o.auto?.state === 'done';
+        const { bad, good } = auto ? { bad: items.filter(n => aloneNew(n) && of.get(n.key)?.valid !== false), good: [] } : scanFindings(items, of);
         const fallen = items.filter(n => of.get(n.key)?.valid === false);
         if (bad.length || fallen.length) {
             const ul = at.appendChild(el('ul', 'handover-items handover-scans'));
@@ -453,6 +455,17 @@ export const handoverReviewMethods = uiModule({
                 const title = text.appendChild(el('p', 'handover-item-title', t.newOff(planItemTitle(n, lang()), n.value?.text ?? '')));
                 this.drawHandoverItemReview(o, plan, n.key, title, text, null);
                 this.drawHandoverItemAgain(o, plan, n.key, text);
+            }
+        }
+        // The records come with what is saved; a person asked about stands at the question.
+        const asked = askedNew(plan);
+        const along = auto ? items.filter(n => !aloneNew(n) && !asked.has(n.key)) : [];
+        if (along.length) {
+            const ul = at.appendChild(el('ul', 'handover-items handover-along'));
+            for (const n of along) {
+                const text = ul.appendChild(el('li', 'handover-item')).appendChild(el('div', 'handover-item-text'));
+                text.appendChild(el('p', 'handover-item-title', planItemTitle(n, lang())));
+                text.appendChild(el('span', 'handover-quiet', t.newAlong));
             }
         }
         for (const n of good.slice(0, MATCHES_SHOWN)) {

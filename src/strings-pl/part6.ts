@@ -2292,6 +2292,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
             newMismatch: (what: string, written: string, scan: string) => `Nie zgadza się ze skanem · ${what}: zapisano ${written}${scan ? `, na skanie ${scan}` : ''}`,
             newOff: (what: string, written: string) => written ? `${what}: ${written}` : what,
             newMismatchHow: 'Niezaznaczone nie zostanie przejęte; ten plik zaproponuje je ponownie.',
+            newAlong: 'Zostanie zapisane razem z decyzjami.',
             newMatch: (what: string) => `Zgadza się ze skanem · ${what}`,
             newMatchMore: (n: number) => `Zgodnych ze skanem jeszcze ${n}`,
             notTakenNew: (n: number) => `Nie zapisano: ${nPl(n, 'nowa dana', 'nowe dane', 'nowych danych')}. Ten plik zaproponuje ${n === 1 ? 'ją' : 'je'} ponownie.`,

@@ -99,6 +99,27 @@ test.describe('The agent decides a result', () => {
         expect(starts(b)).toBe(1);
     });
 
+    test('a record left comes with what is saved: said so, no tick at it and never named as left out', async ({ page }) => {
+        const b = await setup(page, (h, plan) => {
+            sure(h);
+            (plan.new as Rec[]).push({ key: 'dddd0000eeee', kind: 'search', title: 'Grundbuch der Herrschaft Lhotka-Dlouhopolsko 1841–1850' });
+            proposals(h).push({ key: 'dddd0000eeee', choice: 'skip', match: false, reason: 'Jiný svazek.', valid: true });
+        });
+        await dropResult(page);
+        await expect(lead(page)).toContainText('left to decide', { timeout: 20_000 });
+        const along = dialog(page).locator('.handover-along li');
+        await expect(along).toHaveCount(1);
+        await expect(along).toContainText('Written when the decisions are saved.');
+        await expect(page.locator('#handover-new-take-dddd0000eeee')).toHaveCount(0);
+        for (const width of [1440, 1024, 390]) {
+            await page.setViewportSize({ width, height: 900 });
+            expect(await along.evaluate(li => { const m = li.closest('.modal')!; return Math.max(li.scrollWidth - li.clientWidth, m.scrollWidth - m.clientWidth); }), String(width)).toBeLessThanOrEqual(0);
+        }
+        await write(page).click();
+        await expect(dialog(page).locator('h2')).toHaveText('Result accepted');
+        expect(byHand(b)[0]!.skip).toEqual([NEW]);
+    });
+
     test('nothing certain chosen of the rest: it is saved only after a choice', async ({ page }) => {
         await setup(page);
         await dropResult(page);

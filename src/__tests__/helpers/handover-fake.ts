@@ -238,6 +238,8 @@ function act(f: HandoverFake, action: string, body: Rec): HandoverReply {
         }
         case 'hand-again': return ok({ task: { id: 'T0042', state: 'waiting' }, head: '88e1b2cf' });
         case 'accept': {
+            // Only a detail can be left out by itself; a record named so is refused, as the research does.
+            if (((body.skip as string[] | undefined) ?? []).some(k => ((rec(s.plan).new as Rec[] | undefined) ?? []).some(n => n.key === k && n.kind !== 'fact'))) return no(400, 'handover.body', { params: { field: 'skip' } });
             if (f.review?.auto && ['queued', 'running'].includes(f.review.state)) return no(409, 'review.running');
             if (body.auto === true) {
                 if (f.noAgent) return no(409, 'review.no-agent');
@@ -374,6 +376,9 @@ function autoWrite(f: HandoverFake, r: FakeReview): void {
         // Joining with another person's record is always a person's.
         else if (r.auto === 'other') leave(keep.same, i, 'person');
         else decide(i, p, p.choice as string);
+        // A new person asked about stands among the new too, and is not said as left on its own.
+        const who = rec(i.result);
+        if (keep.same.includes(i)) keep.new.push({ key: `new:${String(i.key)}`.replace('new:', 'ee').slice(0, 12), kind: 'person', title: `${String(who.name)}${who.born ? ` (*${String(who.born)})` : ''}` });
     }
     const id = String(rec(plan.result).id);
     const written = { new: added, changes: changed, conflicts: (plan.conflicts as Rec[]).length };

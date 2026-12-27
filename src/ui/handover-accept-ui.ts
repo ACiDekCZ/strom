@@ -9,7 +9,7 @@
 import { focusBack } from './handover-focus.js';
 import {
     changeSays, onlyStatus, acceptBody, acceptButton, acceptedFrom, acceptedLead, acceptLanded, acceptLead, acceptParts, acceptSum, changeTakeable, chooseChanges, chooseSame, conflictWords, keepChoices, newCount, newWords,
-    noChoices, nothingToDecide, planClosed, planItemTitle, planTaskDone, planTasksNow, skippedNew, sourceText, takenChanges, undecided, undoBlockedText, undoneHanded, undoneTogether, tasksListed, writtenWords, type AcceptChoices, type AcceptPart,
+    askedNew, noChoices, nothingToDecide, planClosed, planItemTitle, planTaskDone, planTasksNow, skippedNew, sourceText, takenChanges, undecided, undoBlockedText, undoneHanded, undoneTogether, tasksListed, writtenWords, type AcceptChoices, type AcceptPart,
     type SameChoice,
 } from '../task-handover-accept.js';
 import {
@@ -517,8 +517,10 @@ export const handoverAcceptMethods = uiModule({
         // One result with nothing to decide says it all in the first line; the items are one click away.
         const total = part.key ? part.new.length : newCount(plan);
         const open = o.openNew.has(part.key);
-        if (total) {
-            const s = section('new', t.secNew(total));
+        const asked = o.auto?.state === 'done' ? askedNew(plan) : new Set<string>();
+        const own = total - part.new.filter(n => asked.has(n.key)).length;
+        if (own) {
+            const s = section('new', t.secNew(own));
             const words = newWords(part.key ? { new: part.new, newMore: 0, counts: {} } : plan, lang());
             const line = s.appendChild(el('div', 'handover-new-line'));
             if (words && (!nothingToDecide(plan) || (o.rev.review && planProposals(plan, o.rev.review).size))) line.appendChild(el('span', 'handover-new-words', words));

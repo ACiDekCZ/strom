@@ -79,6 +79,16 @@ const isNewToo = (plan: Pick<HandoverPlan, 'new' | 'newMore' | 'counts' | 'again
     plan.new.some(i => i.kind === 'person' && (i.title === s.result.name || !!i.title?.startsWith(`${s.result.name} (`)))
     || (!plan.again && newCount(plan) > plan.new.length);
 
+/** The new people a question "is it the same person?" is of: the answer to it decides them, they are no items of their own. */
+export function askedNew(plan: Pick<HandoverPlan, 'new' | 'same'>): ReadonlySet<string> {
+    const out = new Set<string>();
+    for (const s of plan.same) {
+        const of = plan.new.find(i => i.kind === 'person' && !out.has(i.key) && (i.title === s.result.name || !!i.title?.startsWith(`${s.result.name} (`)));
+        if (of) out.add(of.key);
+    }
+    return out;
+}
+
 /** What the button writes: a person not joined comes as a new one (counted among the new items already). */
 export function acceptSum(plan: HandoverPlan, c: AcceptChoices): AcceptSum {
     const joined = plan.same.filter(s => c.same.get(s.key) === 'same');
