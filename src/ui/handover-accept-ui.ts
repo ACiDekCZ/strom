@@ -23,6 +23,7 @@ import type { PersonId } from '../types.js';
 import { spinEl } from './busy.js';
 import { inDeviceMode } from './device-mode-ui.js';
 import { button, whereOf, type Where } from './handover-give-ui.js';
+import { LOST_ASIDE_MAX, LOST_EVERY_MS, LOST_NONE, lostOutcome } from '../handover-lost.js';
 import { openImageViewer } from './image-viewer.js';
 import { uiModule } from './module.js';
 import { normalizeModal } from './modal-skeleton.js';
@@ -32,11 +33,6 @@ export const HANDOVER_ACCEPT_ID = 'handover-accept-modal';
 export const HANDOVER_UNDO_ID = 'handover-undo-modal';
 const JOB_EVERY_MS = 1000;
 const JOB_SILENT_MAX = 6;
-/** After a lost answer the research is asked this often, and at most this long once the dialog is closed. */
-const LOST_EVERY_MS = 2000;
-const LOST_ASIDE_MAX = 300;
-/** Reads that say "not here" before the app says nothing was written: the write may still be under way. */
-const LOST_NONE = 2;
 /** More changes than this get a tick for all and a list of their own. */
 const CHANGES_FLAT = 3;
 /** One's own computer: a research that changed right then is given the result again. */
@@ -91,6 +87,8 @@ interface Undo {
     ask: string;
     sending: boolean;
     note: string;
+    /** How many times it was asked for: a look at how one ended goes on only for the last. */
+    tries: number;
 }
 
 let open: Accept | null = null;
@@ -807,7 +805,7 @@ export const handoverAcceptMethods = uiModule({
     showHandoverUndo(where: Where, task: string, from?: HTMLElement | null): void {
         this.closeHandoverUndo();
         undoFrom = from ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
-        const u: Undo = { where, task, preview: null, refused: null, ask: newHandoverAsk(), sending: false, note: '' };
+        const u: Undo = { where, task, preview: null, refused: null, ask: newHandoverAsk(), sending: false, note: '', tries: 0 };
         undo = u;
         const overlay = el('div', 'modal-overlay active');
         overlay.id = HANDOVER_UNDO_ID;
@@ -913,6 +911,7 @@ export const handoverAcceptMethods = uiModule({
         const w = u.where;
         const target = await this.handoverTarget(w);
         let r = undefined as HandoverAnswer<HandoverUndone> | undefined;
+        const mine = ++u.tries;
         if (target) await this.researchWindowLock(w.treeId, false, async () => { r = await postHandover(target, 'undo', u.ask, { result: p.result.id }); });
         u.sending = false;
         if (!r) {
@@ -921,20 +920,40 @@ export const handoverAcceptMethods = uiModule({
             return;
         }
         const now = researchSession();
-        if (r.ok) {
-            void this.handoverTreeLoad(w, r.value.head ?? '');
-            if (now?.researchId === w.researchId) this.researchStatusAfterWrite(now);
+        const undone = (head: string, task: string): void => {
+            void this.handoverTreeLoad(w, head);
+            const s = researchSession();
+            if (s?.researchId === w.researchId) this.researchStatusAfterWrite(s);
             if (undo === u) this.closeHandoverUndo();
-            this.showToast(L().undoneSaid(r.value.tasks.find(t => t.state === 'handed')?.id ?? ''), 6000, { kind: 'handover-accept' });
+            this.showToast(L().undoneSaid(task), 6000, { kind: 'handover-accept' });
+        };
+        if (r.ok) {
+            undone(r.value.head ?? '', r.value.tasks.find(t => t.state === 'handed')?.id ?? '');
             return;
         }
         if (now?.researchId === w.researchId) this.researchStatusAfterWrite(now);
         // Changed in between: the research says again what stands in the way.
         if (!handoverUnsure(r.refused)) u.ask = newHandoverAsk();
+        if (handoverUnsure(r.refused)) {
+            u.note = L().undoUnsure;
+            if (undo === u) this.renderHandoverUndo();
+            else this.showToast(L().undoUnsure, 8000, { kind: 'handover-accept', alert: true });
+            // No answer: the research says how it stands once it is back.
+            const said = await lostOutcome({
+                on: () => mine === u.tries, watched: () => undo === u, landed: s => s.state === 'undone',
+                read: async () => { const got = await readHandoverResult(w.base, p.result.id); return got.ok ? got.value : null; },
+            });
+            if (said === 'none') {
+                u.note = L().moveBack;
+                if (undo === u) this.renderHandoverUndo();
+                else this.showToast(L().moveBack, 8000, { kind: 'handover-accept', alert: true });
+            } else if (said) undone('', p.task);
+            return;
+        }
         if (undo !== u) return;
         if (/^task\.undo/.test(r.refused.bridgeCode || r.refused.code)) await this.readHandoverUndoNow(u);
         else {
-            u.note = handoverUnsure(r.refused) ? L().undoUnsure : refusedText(r.refused);
+            u.note = refusedText(r.refused);
             this.renderHandoverUndo();
         }
     },

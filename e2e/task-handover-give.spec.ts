@@ -290,10 +290,45 @@ test.describe('Handing a task over', () => {
         await expect(page.locator('#handover-retry')).toBeVisible({ timeout: 25_000 });
         await expect(dialog(page)).not.toContainText('Nothing was made');
         b.down = false;
-        await page.locator('#handover-retry').click();
+        // Found by itself once the research answers: nothing pressed, nothing made twice.
         await expect(page.locator('#handover-letter')).toBeVisible({ timeout: 20_000 });
         expect(asked(b, 'POST device/handover/hand')).toHaveLength(1);
     });
+
+    for (const done of [true, false]) {
+        test(`no answer to Create: not known yet, then the research says it ${done ? 'is being made' : 'has no such file'}`, async ({ page }) => {
+            const b = await setup(page);
+            b.handover!.lost.push({ route: 'POST device/handover/hand', done });
+            await start(page);
+            await toStep2(page);
+            await page.locator('#handover-create').click();
+            await expect(page.locator('#handover-lead')).toContainText('stopped answering');
+            await expect(dialog(page)).not.toContainText('Nothing was made');
+            if (!done) {
+                await expect(page.locator('#handover-lead')).toHaveText('The research is back. No file was made; it can be tried again.', { timeout: 20_000 });
+                await page.locator('#handover-retry').click();
+            }
+            await expect(page.locator('#handover-letter')).toBeVisible({ timeout: 25_000 });
+            expect(b.handover!.done.filter(d => d.action === 'hand')).toHaveLength(1);
+            expect(new Set(asked(b, 'POST device/handover/hand').map(x => x.ask)).size).toBe(1);
+        });
+    }
+
+    for (const done of [true, false]) {
+        test(`no answer to taking back: not known yet, then ${done ? 'it is back' : 'nothing was written'}`, async ({ page }) => {
+            const b = await setup(page, { handed: true, remind: false });
+            b.handover!.lost.push({ route: 'POST device/handover/take-back', done });
+            await (await menuOf(page, 'T0042')).locator('[data-action="handover-take-back"]').click();
+            await page.locator('#handover-take-back').click();
+            await expect(page.locator('#handover-back-modal')).toContainText('is not known yet');
+            if (done) {
+                b.waiting = b.waiting!.filter(w => (w as unknown as Rec).kind !== 'handed');
+                await expect(page.getByText('Task T0042 is back in the queue.')).toBeVisible({ timeout: 20_000 });
+                await expect(page.locator('#handover-back-modal')).toHaveCount(0);
+            } else await expect(page.locator('#handover-back-modal')).toContainText('Nothing was written', { timeout: 20_000 });
+            expect(asked(b, 'POST device/handover/take-back')).toHaveLength(1);
+        });
+    }
 
     test('refused: the reason in words and nothing was made; changed meanwhile: what goes now', async ({ page }) => {
         const b = await setup(page);

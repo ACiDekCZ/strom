@@ -368,6 +368,20 @@ test.describe('Undoing an acceptance', () => {
         expect(asked(b, 'POST device/handover/undo')).toEqual([expect.objectContaining({ result: RESULT })]);
     });
 
+    for (const done of [true, false]) {
+        test(`no answer to undoing: not known yet, then ${done ? 'it is undone' : 'nothing was written'}`, async ({ page }) => {
+            const b = await setup(page, { fake: h => { h.samples.undoPreview = { ...h.samples.undoPreview as Rec, can: true, reasonCode: undefined, blocked: [] }; } });
+            await dropResult(page);
+            await write(page).click();
+            await page.locator('#handover-accept-undo').click();
+            b.handover!.lost.push({ route: 'POST device/handover/undo', done });
+            await page.locator('#handover-undo-do').click();
+            if (done) await expect(undoDialog(page)).toHaveCount(0, { timeout: 20_000 });
+            else await expect(undoDialog(page)).toContainText('Nothing was written', { timeout: 20_000 });
+            expect(asked(b, 'POST device/handover/undo')).toHaveLength(1);
+        });
+    }
+
     test('changed after it: who, what and when; nothing is undone', async ({ page }) => {
         const b = await setup(page);
         await dropResult(page);
@@ -542,8 +556,9 @@ test.describe('What a result left to decide', () => {
             if (written) b.waiting = [(samples().asks as unknown[])[1]] as FakeBridge['waiting'];
             decide.replies.push({ status: 0, abort: true });
             await page.locator('[data-handover="other"]').click();
-            await expect(page.locator('.toast').filter({ hasText: 'the research did not answer' }).first()).toBeVisible();
+            await expect(page.locator('.toast').filter({ hasText: 'is not known yet' }).first()).toBeVisible();
             expect(decide.asks).toHaveLength(1);
+            await expect(page.locator('.toast').filter({ hasText: written ? 'the decision is written' : 'Nothing was written' }).first()).toBeAttached({ timeout: 20_000 });
             if (written) {
                 await expect(question(page)).toHaveCount(0);
                 return;

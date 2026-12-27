@@ -29,6 +29,7 @@ import { phoneViewport } from './phone-research-ui.js';
 import { el, liveQueueItem, researchSession, taskCodeEl, type LiveSession } from './research-ui.js';
 import { taskStateOffered } from './research-offline-ui.js';
 import { undoInToast } from './toast.js';
+import { lostJob, lostOutcome } from '../handover-lost.js';
 
 export const HANDOVER_WINDOW_ID = 'handover-modal';
 export const HANDOVER_BACK_ID = 'handover-back-modal';
@@ -84,6 +85,10 @@ interface Give {
     saidAt: number;
     said: string;
     refused: HandoverRefused | null;
+    /** The works the research had before this one was asked for. */
+    known: Set<string>;
+    /** After no answer the research said that there is no file. */
+    none: boolean;
 }
 
 let give: Give | null = null;
@@ -100,6 +105,18 @@ const fromNameOf = (g: Give): string => g.fromName.replace(/\s+/g, ' ').trim();
 /** Another person would get a file that does not say from which research. */
 const fromNameMissing = (g: Give): boolean => g.kind === 'person' && !fromNameOf(g);
 const refusedText = (r: HandoverRefused): string => handoverRefusedText(r, lang(), dayText);
+/** Of an action that writes: after no answer nobody knows yet. */
+const moveText = (r: HandoverRefused): string => handoverUnsure(r) ? L().moveUnsure : refusedText(r);
+/** How long one question for the state after no answer waits. */
+export const LOST_ASK_MS = 5000;
+/** A file made for the first time or once more (its kind a research may say another way). */
+const GIVE_JOBS = ['hand', 'other'] as const;
+
+/** The works a research said it had, before another one is asked of it. */
+export function jobsKnown(w: Where): string[] {
+    const s = researchSession();
+    return s?.researchId === w.researchId ? (s.handover?.jobs ?? []).map(j => j.id) : [];
+}
 
 /** Why these picks can never leave (not: nobody confirmed the living, over the limit — both are solved in step 2). */
 function blockedText(p: HandoverPreview | null): string {
@@ -178,7 +195,7 @@ export const handoverGiveMethods = uiModule({
             step: opts.again ? 'what' : 'who', kind: opts.again ? handed!.kind : 'person',
             names: { person: handed?.kind === 'person' ? handed.to : '', computer: handed?.kind === 'computer' ? handed.to : '' },
             fromName: handed?.fromName ?? s.name, picks: noPicks(), preview: null, seq: 0, reading: false, note: '', livingOk: false, moved: false, texts: null, textsBad: 0, seen: new Set(),
-            omit: null, ask: newHandoverAsk(), sending: false, job: null, jobId: '', silent: 0, cancelling: false, saidAt: 0, said: '', refused: null,
+            omit: null, ask: newHandoverAsk(), sending: false, job: null, jobId: '', silent: 0, cancelling: false, saidAt: 0, said: '', refused: null, known: new Set(), none: false,
         };
         const overlay = el('div', 'modal-overlay active');
         overlay.id = HANDOVER_WINDOW_ID;
@@ -745,6 +762,8 @@ export const handoverGiveMethods = uiModule({
             tasks: [g.task], to: { kind: g.kind, name: nameOf(g) }, ...(g.kind === 'person' ? { fromName: fromNameOf(g) } : {}), ...picks, ...(about && g.livingOk ? { aboutLiving: [g.task] } : {}),
             expect: { bytes: p.bytes, texts: p.texts.total },
         };
+        g.known = new Set([...making.keys(), ...jobsKnown(g.where)]);
+        g.none = false;
         let r = undefined as HandoverAnswer<{ job: string }> | undefined;
         await this.researchWindowLock(g.where.treeId, false, async () => {
             r = g.again ? await postHandover(target, 'again', g.ask, { ...body, handover: g.again }) : await postHandover(target, 'hand', g.ask, body);
@@ -764,8 +783,14 @@ export const handoverGiveMethods = uiModule({
             this.handoverFailed(g, r.refused);
             return;
         }
+        this.handoverMade(g, r.value.job);
+    },
+
+    /** The research makes the file (`job`): followed until it ends. */
+    handoverMade(g: Give, job: string): void {
         keepName(nameOf(g));
-        g.jobId = r.value.job;
+        g.refused = null;
+        g.jobId = job;
         g.job = null;
         g.silent = 0;
         g.saidAt = 0;
@@ -838,9 +863,27 @@ export const handoverGiveMethods = uiModule({
         g.step = 'failed';
         if (give === g) this.renderHandover(true);
         else {
-            this.showToast(`${refusedText(r)} ${handoverUnsure(r) ? '' : g.again ? L().nothingMadeAgain : L().nothingMade}`.trim(), 8000, { kind: 'handover', alert: true });
-            making.delete(g.jobId);
+            this.showToast(handoverUnsure(r) ? L().bridgeUnsure : `${refusedText(r)} ${g.again ? L().nothingMadeAgain : L().nothingMade}`, 8000, { kind: 'handover', alert: true });
         }
+        if (handoverUnsure(r)) void this.handoverFindOut(g);
+        else making.delete(g.jobId);
+    },
+
+    /** No answer: how it stands is asked of the research until it is back, never made once more by itself. */
+    async handoverFindOut(g: Give): Promise<void> {
+        const why = g.refused;
+        const ask = { on: () => g.step === 'failed' && g.refused === why && !g.sending, watched: () => give === g };
+        if (g.jobId && making.get(g.jobId) === g) {
+            const said = await lostOutcome({ ...ask, read: async () => { const r = await readHandoverJob(g.where.base, g.jobId); return r.ok || !handoverUnsure(r.refused) ? r : null; }, landed: () => true });
+            if (said && said !== 'none') this.handoverMade(g, g.jobId);
+            return;
+        }
+        const said = await lostOutcome({ ...ask, read: () => this.askResearchBridge(g.where.researchId, LOST_ASK_MS), landed: s => !!lostJob(s.handover, GIVE_JOBS, [g.task], g.known) });
+        if (said === 'none') {
+            g.none = true;
+            if (give === g) this.renderHandover(true);
+            else this.showToast(L().makeBack, 10_000, { kind: 'handover', alert: true });
+        } else if (said) this.handoverMade(g, lostJob(said.said.handover, GIVE_JOBS, [g.task], g.known)!.id);
     },
 
     drawHandoverMaking(g: Give, body: HTMLElement, foot: HTMLElement): void {
@@ -926,7 +969,9 @@ export const handoverGiveMethods = uiModule({
         const t = L();
         const r = g.refused!;
         const unsure = handoverUnsure(r);
-        body.appendChild(el('p', 'handover-lead', unsure ? t.bridgeUnsure : refusedText(r))).id = 'handover-lead';
+        const lead = body.appendChild(el('p', 'handover-lead', g.none ? t.makeBack : unsure ? t.bridgeUnsure : refusedText(r)));
+        lead.id = 'handover-lead';
+        lead.setAttribute('role', 'status');
         // Nobody knows yet after no answer; else nothing was made for sure.
         if (!unsure) body.appendChild(el('p', 'handover-quiet', g.again ? t.nothingMadeAgain : t.nothingMade));
         const close = button('secondary', t.close, 'handover-close', () => this.closeHandover());
@@ -1117,6 +1162,7 @@ export const handoverGiveMethods = uiModule({
         const keep = button('secondary', t.keepHanded, 'handover-keep', () => this.closeHandoverTakeBack());
         keep.setAttribute('data-dismiss', '');
         const ask = newHandoverAsk();
+        let tries = 0;
         const go = button('primary', t.takeBackDo, 'handover-take-back', () => {
             void (async () => {
                 holdButton(go, true, 'handover-back-title');
@@ -1126,21 +1172,31 @@ export const handoverGiveMethods = uiModule({
                 go.removeAttribute('aria-busy');
                 holdButton(go, false);
                 if (r === null || !r.ok) {
-                    problem.textContent = r ? `${refusedText(r.refused)}${handoverUnsure(r.refused) ? '' : ` ${t.errWrite}`}` : t.errPair;
+                    const unsure = !!r && handoverUnsure(r.refused);
+                    problem.textContent = !r ? t.errPair : unsure ? t.moveUnsure : `${refusedText(r.refused)} ${t.errWrite}`;
                     problem.hidden = false;
-                    return;
+                    if (!unsure) return;
+                    // No answer: the research says whether it is back once it answers; pressed again meanwhile, that one counts.
+                    const mine = ++tries;
+                    const said = await this.handoverMoveOutcome(where, handover, () => mine === tries && go.getAttribute('aria-busy') !== 'true', () => overlay.isConnected);
+                    if (said === null) return;
+                    if (said === 'none') {
+                        problem.textContent = t.moveBack;
+                        if (!overlay.isConnected) this.showToast(t.moveBack, 8000, { kind: 'handover', alert: true });
+                        return;
+                    }
                 }
                 if (overlay.isConnected) this.closeHandoverTakeBack();
                 ref.done?.();
                 this.showToast(t.takenBack(task), 6000, {
                     kind: 'handover',
-                    ...(r.value.undo ? {
+                    ...(!r?.ok || r.value.undo ? {
                         action: {
                             label: t.undo, work: { label: strings.busy.reverting, sub: task },
                             run: () => undoInToast(async said => {
                                 const u = await this.handoverMove(where, 'hand-again', handover);
                                 if (u?.ok) { ref.done?.(); return true; }
-                                if (u) said(refusedText(u.refused));
+                                if (u) said(moveText(u.refused));
                                 return false;
                             }),
                         },
@@ -1170,7 +1226,15 @@ export const handoverGiveMethods = uiModule({
         if (!r) return;
         if (r.ok) ref.done?.();
         if (r.ok) this.showToast(L().snoozed(r.value.until ? dayText(r.value.until) : ''), 5000, { kind: 'handover' });
-        else this.showToast(refusedText(r.refused), 6000, { kind: 'handover', alert: true });
+        else this.showToast(moveText(r.refused), 6000, { kind: 'handover', alert: true });
+    },
+
+    /** Taking back left without an answer: whether the handover is still among those of the research. */
+    async handoverMoveOutcome(w: Where, handover: string, on: () => boolean, watched: () => boolean): Promise<'done' | 'none' | null> {
+        const said = await lostOutcome({ on, watched, read: () => this.askResearchBridge(w.researchId, LOST_ASK_MS), landed: s => !!s.handover && !Object.values(s.handover.handed).some(m => m.handover === handover) });
+        const now = researchSession();
+        if (said && now?.researchId === w.researchId) this.researchStatusAfterWrite(now);
+        return said && said !== 'none' ? 'done' : said;
     },
 
     /** One small action of a handover; null: the pairing did not happen. The research's lists are asked for after it. */

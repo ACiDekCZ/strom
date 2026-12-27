@@ -146,6 +146,10 @@ export function answerHandover(f: HandoverFake, r: HandoverRequest): HandoverRep
         if (reply.status < 300) {
             f.answers.set(body.ask, { body: JSON.stringify(body), reply });
             f.done.push({ action: p[0]!, body });
+            // The status names the work the page never heard of.
+            const id = lost && rec(reply.body).job as string | undefined;
+            const j = id ? f.jobs.get(id) : undefined;
+            if (j) f.status = { ...f.status, jobs: [...(f.status.jobs as Rec[] | undefined ?? []), { id, kind: j.end.kind, tasks: j.end.tasks, state: 'running', phase: 'reading' }] };
         }
         return lost ? { status: 0, body: null } : reply;
     }

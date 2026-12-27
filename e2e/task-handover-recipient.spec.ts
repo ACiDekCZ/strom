@@ -397,9 +397,21 @@ test.describe('What is next, and returning the result', () => {
         await expect(back(page)).toContainText('The research stopped answering.', { timeout: 20_000 });
         await expect(back(page)).not.toContainText('No file was made');
         b.down = false;
+        await expect(back(page)).toContainText('No file was made; it can be tried again', { timeout: 20_000 });
         await page.locator('#handover-return-retry').click();
         await expect(back(page).locator('.handover-file-name')).toBeVisible({ timeout: 15_000 });
         expect(b.handover!.done.filter(d => d.action === 'return')).toHaveLength(1);
+    });
+
+    test('no answer to returning, though the file is being made: found by itself, one result', async ({ page }) => {
+        const b = await setup(page, { fake: asRecipient() });
+        await overview(page);
+        await section(page).locator('[data-action="handover-return"]').click();
+        await expect(page.locator('#handover-return-done')).toBeVisible();
+        b.handover!.lost.push({ route: 'POST device/handover/return', done: true });
+        await page.locator('#handover-return-do').click();
+        await expect(back(page).locator('.handover-file-name')).toBeVisible({ timeout: 25_000 });
+        expect(asked(b, 'POST device/handover/return')).toHaveLength(1);
     });
 
     test('not paired: paired first, what is written stays', async ({ page }) => {

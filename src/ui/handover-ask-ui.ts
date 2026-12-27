@@ -15,7 +15,8 @@ import type { DecideResult } from '../research-decide.js';
 import { researchHypotheses } from '../view-links.js';
 import { inDeviceMode } from './device-mode-ui.js';
 import { handoverOffered } from '../task-handover-view.js';
-import { whereOf } from './handover-give-ui.js';
+import { lostOutcome } from '../handover-lost.js';
+import { LOST_ASK_MS, whereOf } from './handover-give-ui.js';
 import { el, liveSession, researchSession, type LiveSession } from './research-ui.js';
 import { hypothesisPersonIds } from './hypothesis-waiting-ui.js';
 import { spinEl } from './busy.js';
@@ -27,6 +28,8 @@ const L = (): typeof strings.live.handover => strings.live.handover;
 
 /** The questions being decided now (item ids). */
 const deciding = new Set<string>();
+/** Decisions sent for each question: a look at how one without an answer ended goes on only for the last. */
+const tried = new Map<string, number>();
 
 const nameOf = (p: HandoverPerson): string => p.name || '?';
 
@@ -135,9 +138,31 @@ export const handoverAskMethods = uiModule({
             this.handoverAskSettled(s, id);
             say(t.askGone);
             await this.handoverSameLoad(a, '');
-        } else say(result.code === 'network' ? strings.live.waitingWrite.failed : result.reason || strings.live.waitingWrite.writeFailed);
+        } else if (result.code === 'network') {
+            say(t.moveUnsure);
+            void this.handoverSameFindOut(s, id, a);
+        } else say(result.reason || strings.live.waitingWrite.writeFailed);
         this.researchStatusAfterWrite(s);
         this.handoverAsksDrawn(s);
+    },
+
+    /** No answer to a decision: the research says once it is back whether the question still stands. */
+    async handoverSameFindOut(s: LiveSession, id: string, a: SameAsk): Promise<void> {
+        const mine = (tried.get(id) ?? 0) + 1;
+        tried.set(id, mine);
+        const said = await lostOutcome({
+            on: () => tried.get(id) === mine && !deciding.has(id), watched: () => s.waiting.some(w => w.id === id),
+            read: () => this.askResearchBridge(s.researchId, LOST_ASK_MS), landed: now => !now.waiting.some(w => w.id === id),
+        });
+        if (!said) return;
+        if (said === 'none') {
+            this.showToast(L().moveBack, 8000, { kind: 'handover-ask', alert: true });
+            return;
+        }
+        this.handoverAskSettled(s, id);
+        this.handoverAsksDrawn(s);
+        this.showToast(L().askDone, 6000, { kind: 'handover-ask' });
+        await this.handoverSameLoad(a, '');
     },
 
     /** The research's tree after it: with a person of the hypothesis here, as after any decision of one. */
