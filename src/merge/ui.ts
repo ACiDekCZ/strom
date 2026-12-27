@@ -462,16 +462,6 @@ class MergerUIClass {
      * Handle escape key press
      */
     private handleEscapePress(): void {
-        // The open list of steps over the guide's way.
-        if (closeStepList()) return;
-        // Step 1's list of what is not taken over sits above the guide.
-        if (closeNotTaken()) return;
-        // Step 2's question about the sex, the answers asked for again, its overview.
-        if (closeStep2Overlay()) return;
-        // Step 3's dialogs (5a, 5c) and its branch preview sheet.
-        if (closeStep3Overlay()) return;
-        // Step 5's preview sheet.
-        if (closeStep5Overlay()) return;
         // A tree preview / comparison opened from the wizard sits above it:
         // close that first. This capture handler stops the key, so the central
         // cascade (misc.ts) that closes them elsewhere never sees it.
@@ -483,6 +473,16 @@ class MergerUIClass {
             TreeCompare.close();
             return;
         }
+        // The open list of steps over the guide's way.
+        if (closeStepList()) return;
+        // Step 1's list of what is not taken over sits above the guide.
+        if (closeNotTaken()) return;
+        // Step 2's question about the sex, the answers asked for again, its overview.
+        if (closeStep2Overlay()) return;
+        // Step 3's dialogs (5a, 5c) and its branch preview sheet.
+        if (closeStep3Overlay()) return;
+        // Step 5's preview sheet.
+        if (closeStep5Overlay()) return;
 
         // Check if the manual match dialog is open
         const manualDialog = document.getElementById('merge-manual-dialog');

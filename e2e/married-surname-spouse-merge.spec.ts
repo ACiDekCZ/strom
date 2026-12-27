@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { openApp, createFirstPerson, mergeCompare, mergePair, mergeRow, mergeGroup, expectMergeCount, mergeDecButton } from './helpers.js';
+import { openApp, createFirstPerson, mergeCompare, mergePair, mergeRow, mergeOpenList, expectMergeCount, mergeDecButton } from './helpers.js';
 
 /**
  * A wife written in the tree under the surname after marriage and in the file
@@ -35,16 +35,17 @@ test('the wife under her birth surname is offered through the shared children, n
     await expectMergeCount(wizard, 'added', 3);
     await expectMergeCount(wizard, 'pending', 1);
 
-    await mergeGroup(wizard, 'new');
-    await expect(mergeRow(wizard, 'Šeříková')).toHaveCount(0);
+    await mergeOpenList(wizard);
+    await expect(mergeRow(wizard, 'Šeříková', 'new')).toHaveCount(0);
 
-    const wifeRow = await mergePair(wizard, 'Šeříková', 'maybe');
-    await expect(wifeRow).toHaveAttribute('data-fate', 'pending');
+    await expect(mergeRow(wizard, 'Šeříková', 'maybe')).toHaveAttribute('data-fate', 'pending');
+    await mergePair(wizard, 'Šeříková', 'maybe');
     await expect(wizard.locator('#merge-pair .pair')).toContainText('Marie Anna');
-    await expect(wizard.locator('#merge-pair .merge-why')).toContainText('Partner of a joined person, shared children');
+    await expect(wizard.locator('#merge-pair .merge-why')).toContainText('the partner and the children are the same people');
 
     await mergeDecButton(wizard, 'same').click();
-    await expect(wifeRow).toHaveAttribute('data-fate', 'joined');
+    await mergeOpenList(wizard);
+    await expect(mergeRow(wizard, 'Šeříková')).toHaveAttribute('data-fate', 'joined');
     await expectMergeCount(wizard, 'joined', 8);
     await expectMergeCount(wizard, 'added', 3);
     await expectMergeCount(wizard, 'pending', 0);

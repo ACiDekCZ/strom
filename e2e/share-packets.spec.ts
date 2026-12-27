@@ -1,6 +1,6 @@
 import { test, expect, Page, Browser, TestInfo } from '@playwright/test';
 import { readFileSync, writeFileSync } from 'fs';
-import { openApp, createFirstPerson, addRelation, card, cardAction, waitForPersist, mergeCompare, mergeGroup, choosePrivacyIn, chooseSendBack } from './helpers.js';
+import { openApp, createFirstPerson, addRelation, card, cardAction, waitForPersist, mergeCompare, mergeOpenList, choosePrivacyIn, chooseSendBack } from './helpers.js';
 
 /**
  * Collaboration beyond the basic round trip (share.spec.ts, share-diff.spec.ts):
@@ -261,7 +261,7 @@ test('a returned file opened as the app offers the merge and leaves view mode in
     await expect(merge).toBeVisible();
     // The guide's comparison: step 2 lists the uncle's addition.
     await mergeCompare(merge);
-    await mergeGroup(merge, 'new');
+    await mergeOpenList(merge);
     await expect(merge.locator('#merge-match-list')).toContainText('Strycek');
     // Out of view mode, onto my own stored tree, no extra tree created.
     await expect(page.locator('body')).not.toHaveClass(/browse-mode/);

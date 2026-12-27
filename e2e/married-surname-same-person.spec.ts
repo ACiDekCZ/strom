@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { openApp, createFirstPerson, mergeCompare, mergeDecide, mergePair, mergeToStep4, mergeWriteAndSwitch, expectMergeCount, mergeGoToStep } from './helpers.js';
+import { openApp, createFirstPerson, mergeCompare, mergeDecide, mergePair, mergeToStep4, mergeWriteAndSwitch, expectMergeCount, mergeGoToStep, mergeOpenList, mergeRow } from './helpers.js';
 
 /**
  * The wife written in the tree under the surname after marriage and in the
@@ -72,8 +72,9 @@ test('Same person on a third parent joins the wife once for all six children', a
 
     // Step 2 shows her joined, with the reason from step 4.
     await mergeGoToStep(wizard, 2);
-    const wife = await mergePair(wizard, 'Šeříková');
-    await expect(wife).toHaveAttribute('data-fate', 'joined');
+    await mergeOpenList(wizard);
+    await expect(mergeRow(wizard, 'Šeříková')).toHaveAttribute('data-fate', 'joined');
+    await mergePair(wizard, 'Šeříková');
     await expect(wizard.locator('#merge-pair .merge-why')).toContainText('same person, chosen in What applies');
 
     await mergeWriteAndSwitch(page, wizard);

@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { openApp, importJsonAsNewTree, mergeCompare, mergeCurrentStep, mergeGroup, mergeRow, mergeTreeInto, mergeGroupsLoose, expectMergeCount } from './helpers.js';
+import { openApp, importJsonAsNewTree, mergeCompare, mergeCurrentStep, mergeRow, mergeTreeInto, mergeGroupsLoose, expectMergeCount, mergePair } from './helpers.js';
 import { axDialogsAndMenus, unnamedControls } from './a11y.js';
 
 /**
@@ -53,15 +53,14 @@ test('a page reader finds every control of steps 1, 2, 3 and 5 named, one named 
 
     await mergeCompare(wizard);
     await readerGaps(page, '2');
-    const list = wizard.locator('#merge-match-list');
-    await expect(list).toHaveAttribute('role', 'listbox');
+    const list = wizard.locator('#merge-match-list [role="listbox"]');
+    await expect(list).toHaveAttribute('aria-label', /\S/);
     await expect(list.locator('[role="option"]').first()).toBeVisible();
-    // No control inside an option (a reader cannot reach it), in any group.
-    for (const g of ['same', 'new'] as const) {
-        await mergeGroup(wizard, g);
-        expect(await list.locator('[role="option"] :is(button, a, select, textarea, input:not([tabindex="-1"]))').count()).toBe(0);
-    }
-    await readerGaps(page, '2 (New)');
+    // No control inside an option (a reader cannot reach it).
+    expect(await list.locator('[role="option"] :is(button, a, select, textarea, input:not([tabindex="-1"]))').count()).toBe(0);
+    // One pair opened: its table, its two other ways and the way back named too.
+    await mergePair(wizard, 'Kvido');
+    await readerGaps(page, '2 (one pair)');
 
     await wizard.locator('#merge-next').click();
     await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '3');
@@ -108,9 +107,8 @@ test('the whole guide by keys: Tab runs header → steps → body → footer and
     expect(order).toEqual(['header', 'steps', 'body', 'footer']);
 
     // The same: Space on the focused row ticks its join, Undo the joins of the selected wakes up.
-    await mergeGroup(wizard, 'same');
     const kvido = mergeRow(wizard, 'Kvido');
-    await kvido.click();
+    await kvido.focus();
     await expect(mergeRow(wizard, 'Kvido')).toBeFocused();
     await expect(mergeRow(wizard, 'Kvido')).toHaveAttribute('aria-checked', 'false');
     await page.keyboard.press(' ');
@@ -121,7 +119,11 @@ test('the whole guide by keys: Tab runs header → steps → body → footer and
     await expect(mergeRow(wizard, 'Kvido')).toHaveAttribute('aria-checked', 'false');
     await expect(wizard.locator('.merge-unjoin')).toBeDisabled();
 
-    // X on the pair: not added (the count of Not added follows).
+    // Enter opens the pair, Change asks again; X: not added (the count of Not added follows).
+    await page.keyboard.press('Enter');
+    await expect(wizard.locator('#merge-pair .merge-pair-title')).toBeFocused();
+    await wizard.locator('.merge-change').focus();
+    await page.keyboard.press('Enter');
     await page.keyboard.press('x');
     await expectMergeCount(wizard, 'skipped', 1);
 

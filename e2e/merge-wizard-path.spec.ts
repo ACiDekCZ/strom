@@ -91,7 +91,7 @@ test('what waits is said with how much of it is left, the primary leads to the f
     await expect(state).toHaveText('1 of 2 pairs left to decide. 1 person was recognised automatically.');
     await expect(wizard.locator('#merge-answer .merge-dec')).toHaveText([/^Yes/, /^No/]);
     // Another pair looked at: the primary button is back and leads to the one that waits.
-    await wizard.locator('.merge-tab[data-group="same"]').click();
+    await wizard.locator('.merge-show-all').click();
     await wizard.locator('#merge-match-list .merge-item').filter({ hasText: 'Kvido' }).click();
     await expect(wizard.locator('#merge-next')).toHaveText('Next to decide (1)');
     await wizard.locator('#merge-next').click();

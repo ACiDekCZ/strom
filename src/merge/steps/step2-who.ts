@@ -646,10 +646,12 @@ function whysHtml(ctx: StepContext, row: PairRow, pair: PairShown): string {
     // Joined by "Same person" on a conflict of relations of step 4 (K10.7): said first.
     const decided = state.decisions.get(row.id);
     if (decided?.type === 'manual_match' && decided.via === 'step4' && decided.targetId === tree.id) reasons.unshift(W.joinedInStep4);
+    // "the name and the parents" says the name too.
+    const said = [...new Set(reasons)].filter((r, _i, all) => !all.some(o => o !== r && o.startsWith(`${r} `)));
     const against = differenceLines(state, inc, tree, row.match);
     const unions = env?.unionConflicts(row.id) ?? [];
     const why: string[] = [];
-    if (reasons.length) why.push(`<p class="merge-why"><b>${escapeHtml(W.whySame)}</b> ${escapeHtml([...new Set(reasons)].join(', '))}.</p>`);
+    if (said.length) why.push(`<p class="merge-why"><b>${escapeHtml(W.whySame)}</b> ${escapeHtml(said.join(', '))}.</p>`);
     if (against.length || unions.length) {
         const unionLines = unions.map(u => `<span class="merge-why-union" data-union="${escapeHtml(u.id)}">${escapeHtml(u.text)}</span>`).join('');
         why.push(`<p class="merge-why-no"><b>${escapeHtml(W.whyDiff)}</b> ${against.length ? `${escapeHtml(against.join(', '))}.` : ''}${unionLines}</p>`);

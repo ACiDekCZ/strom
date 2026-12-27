@@ -1,5 +1,5 @@
 import { test, expect, Page, Locator } from '@playwright/test';
-import { openApp, createFirstPerson, cardAction, focusViaSearch, runStructure, mergeCompare, mergeGroup, mergePair, mergeRow, mergeSetMode, mergeSetScope, mergeToStep4, mergeJoinPending, mergePickValue, mergeWrite, mergeCurrentStep, expectMergeCount, mergeDecButton } from './helpers.js';
+import { openApp, createFirstPerson, cardAction, focusViaSearch, runStructure, mergeCompare, mergePair, mergeRow, mergeSetMode, mergeSetScope, mergeToStep4, mergeJoinPending, mergePickValue, mergeWrite, mergeCurrentStep, expectMergeCount, mergeDecButton, mergeOpenList } from './helpers.js';
 
 /**
  * The tree merge driven end to end through the real UI: tree manager row menu
@@ -70,8 +70,14 @@ async function startMergeFromManager(page: Page, sourceName: string, targetName:
 }
 
 /** The row of step 2 whose names contain `text`, chosen (in whichever group it stands): its pair shows on the right. */
-function row(wizard: Locator, text: string): Promise<Locator> {
-    return mergePair(wizard, text);
+async function row(wizard: Locator, text: string): Promise<void> {
+    await mergePair(wizard, text);
+}
+
+/** A person's row of the overview. */
+async function listed(wizard: Locator, text: string): Promise<Locator> {
+    await mergeOpenList(wizard);
+    return mergeRow(wizard, text);
 }
 
 /** A decision on the chosen pair (its button on the right). */
@@ -167,31 +173,27 @@ test('tree merge runs to completion: filters, confirm, execute — the new tree 
     await expectMergeCount(wizard, 'skipped', 0);
     await expectMergeCount(wizard, 'pending', 0);
 
-    // Nothing is only offered: the guide opens on The same.
-    await expect(wizard.locator('.merge-tab[data-group="same"]')).toHaveAttribute('aria-selected', 'true');
+    // Nothing is only offered: the guide opens on the overview of everyone.
+    await expect(wizard.locator('#merge-match-list')).toBeVisible();
     // New: only the two persons the target does not know.
-    await mergeGroup(wizard, 'new');
-    await expect(wizard.locator('.merge-tab[data-group="new"] .tab-count')).toHaveText('2');
-    await expect(wizard.locator('#merge-match-list .merge-item')).toHaveCount(2);
+    await expect(wizard.locator('#merge-match-list .merge-item[data-part="new"]')).toHaveCount(2);
     await expect(mergeRow(wizard, 'Marta')).toHaveAttribute('data-fate', 'added');
     await expect(mergeRow(wizard, 'Lucie')).toHaveAttribute('data-fate', 'added');
-    await expect(mergeRow(wizard, 'Jan Novak')).toHaveCount(0);
 
-    // The same: the shared Jan, and nothing else; nothing speaks against the pair.
-    await mergeGroup(wizard, 'same');
-    await expect(wizard.locator('#merge-match-list .merge-item')).toHaveCount(1);
+    // Joined by itself: the shared Jan, and nobody else; nobody waits.
+    await expect(wizard.locator('#merge-match-list .merge-item[data-part="auto"]')).toHaveCount(1);
+    await expect(wizard.locator('#merge-match-list .merge-item[data-part="waiting"]')).toHaveCount(0);
     const janRow = mergeRow(wizard, 'Jan Novak');
     await expect(janRow).toContainText('↔ Jan Novak 1940');
-    await expect(wizard.locator('#merge-pair .merge-why-no')).toHaveCount(0);
 
-    // Maybe the same: none → empty list.
-    await mergeGroup(wizard, 'maybe');
-    await expect(wizard.locator('#merge-match-list .merge-empty')).toBeVisible();
-
-    // Confirm the match explicitly.
+    // Confirm the match explicitly; nothing speaks against the pair.
     await row(wizard, 'Jan Novak');
+    await expect(wizard.locator('#merge-pair .merge-why-no')).toHaveCount(0);
+    await wizard.locator('.merge-change').click();
+    await expect(mergeDecButton(wizard, 'same')).toHaveAttribute('aria-pressed', 'true');
     await decide(wizard, 'same');
-    await expect(mergeDecButton(wizard, 'same')).toHaveAttribute('aria-checked', 'true');
+    await expect(wizard.locator('#merge-pair .merge-decided')).toContainText('Decided: Yes, the same person');
+    await mergeOpenList(wizard);
     await expect(janRow).toHaveAttribute('data-fate', 'joined');
 
     // Scope b): the import also fills what the tree lacks (Jan's death date).
@@ -265,7 +267,7 @@ async function startDvorakMerge(page: Page): Promise<Locator> {
     // Petr's pair: his details and his couple speak against it.
     await row(wizard, 'Petr Dvorak');
     const against = wizard.locator('#merge-pair .merge-why-no');
-    await expect(against).toContainText('Brno → Olomouc');
+    await expect(against).toContainText('birth place Brno / Olomouc');
     await expect(wizard.locator('#merge-pair .merge-why-union')).toContainText('1915-06-01 → 1916-06-01');
     return wizard;
 }
@@ -328,7 +330,7 @@ test('tree merge conflicts carry no emoji: what speaks against the pair and the 
     const wizard = await startMergeFromManager(page, 'Mark Source', 'Mark Target');
     await row(wizard, 'Petr Dvorak');
     const against = wizard.locator('#merge-pair .merge-why-no');
-    await expect(against).toContainText('Brno → Brno, Morava');
+    await expect(against).toContainText('death place Brno / Brno, Morava');
     expect(await against.textContent()).not.toMatch(/[\u26A0\uFE0F]/);
 
     await mergeJoinPending(wizard);
@@ -398,10 +400,11 @@ test('tree merge manual match: an unmatched person is paired by hand and lands o
     await manual.getByRole('button', { name: 'Join with this person' }).click();
     await expect(manual).not.toHaveClass(/active/);
 
-    // Vaclav is now a (manual, 100 %) match with Wenzel; only Ota stays new.
-    const matchRow = await row(wizard, 'Wenzel Schmidt');
-    await expect(matchRow).toContainText('↔ Vaclav Kovar');
-    await expect(matchRow.locator('.merge-item-score')).toContainText('100 %');
+    // Vaclav is now joined with Wenzel by hand; only Ota stays new.
+    const matchRow = await listed(wizard, 'Wenzel Schmidt');
+    await expect(matchRow).toContainText('Vaclav Kovar');
+    await expect(matchRow).toHaveAttribute('data-part', 'decided');
+    await expect(matchRow).toHaveAttribute('data-fate', 'joined');
     await expectMergeCount(wizard, 'joined', 1);
     await expectMergeCount(wizard, 'added', 1);
 
@@ -471,7 +474,7 @@ test('tree merge save for later → resume from the tree manager keeps the decis
     // It opens where it was left: step 2.
     await expect(wizard.locator('#merge-progress')).toHaveAttribute('data-step', '2');
     await expectMergeCount(wizard, 'skipped', 1);
-    await expect(await row(wizard, 'Bob Novy')).toHaveAttribute('data-fate', 'skipped');
+    await expect(await listed(wizard, 'Bob Novy')).toHaveAttribute('data-fate', 'skipped');
     await expectMergeCount(wizard, 'added', 1);
     // The saved session stays while the merge is open (spec 134 K0.6) and
     // goes once the merged tree is written.
@@ -505,9 +508,10 @@ test('tree merge close → save → pending-merge dialog resume, then discard le
     const treeCountBefore = await page.evaluate(() => window.Strom.TreeManager.getTrees().length);
 
     let wizard = await startMergeFromManager(page, 'Source', 'Target');
-    const annaRow = await row(wizard, 'Anna Sdilena');
+    await row(wizard, 'Anna Sdilena');
+    await wizard.locator('.merge-change').click();
     await decide(wizard, 'new');
-    await expect(annaRow).toHaveAttribute('data-fate', 'added');
+    await expect(await listed(wizard, 'Anna Sdilena')).toHaveAttribute('data-fate', 'added');
 
     // Closing with an unsaved decision asks; "Continue merging" keeps the wizard.
     const closeConfirm = page.locator('#merge-close-confirm');
@@ -540,7 +544,7 @@ test('tree merge close → save → pending-merge dialog resume, then discard le
     await expect(pendingDialog).not.toHaveClass(/active/);
     wizard = page.locator('#merge-modal');
     await expect(wizard).toBeVisible();
-    await expect(await row(wizard, 'Anna Sdilena')).toHaveAttribute('data-fate', 'added');
+    await expect(await listed(wizard, 'Anna Sdilena')).toHaveAttribute('data-fate', 'added');
 
     // Save it once more, then discard it from the pending-merge dialog.
     await wizard.getByRole('button', { name: 'Save for later' }).click();
@@ -557,6 +561,9 @@ test('tree merge close → save → pending-merge dialog resume, then discard le
     wizard = await startMergeFromManager(page, 'Source', 'Target');
     await row(wizard, 'Bob Novy');
     await decide(wizard, 'skip');
+    // Opened from the overview: the first Esc goes back there.
+    await page.keyboard.press('Escape');
+    await expect(wizard.locator('#merge-match-list')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(closeConfirm).toHaveClass(/active/);
     await closeConfirm.getByRole('button', { name: 'Discard changes' }).click();
@@ -808,5 +815,5 @@ test('tree merge: a merge auto-saved mid-review is offered again after a reload'
     await expect(pendingDialog).toHaveClass(/active/);
     await pendingDialog.locator('.pending-merge-item[data-session-id="current"] .btn-resume').click();
     await expect(page.locator('#merge-modal')).toBeVisible();
-    await expect(await row(page.locator('#merge-modal'), 'Bob Novy')).toHaveAttribute('data-fate', 'skipped');
+    await expect(await listed(page.locator('#merge-modal'), 'Bob Novy')).toHaveAttribute('data-fate', 'skipped');
 });

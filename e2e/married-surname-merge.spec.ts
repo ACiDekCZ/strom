@@ -55,7 +55,7 @@ async function mergeWithEva(page: Page): Promise<Locator> {
 
     // Eva's pair (joined, score 80+): what speaks against it.
     await mergePair(wizard, 'Eva', 'same');
-    await expect(wizard.locator('#merge-pair .merge-why-no')).toContainText('Married surname: Procházková → Svobodová');
+    await expect(wizard.locator('#merge-pair .merge-why-no')).toContainText('married surname Procházková / Svobodová');
     return wizard;
 }
 

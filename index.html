@@ -22020,6 +22020,7 @@
         .merge-task .merge-task-state { margin: 0; overflow-wrap: anywhere; }
         .merge-task .merge-task-state:empty { display: none; }
         /* The question that waits and its answers, over the footer and never scrolled away (spec 204 §3). */
+        .merge-answer:focus { outline: none; }
         .merge-answer {
             flex-shrink: 0;
             display: flex;
@@ -22073,7 +22074,6 @@
             min-width: 0;
             width: 100%;
             max-width: 1100px;
-            margin: 0 auto;
             display: flex;
             flex-direction: column;
             gap: 14px;
@@ -22085,9 +22085,10 @@
         .merge-s2.is-all { gap: 10px; }
         .merge-s2.is-all > :not(.merge-match-list) { flex-shrink: 0; }
         .merge-s2-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
-        .merge-s2-q {
+        .merge-s2-tools .merge-s2-q {
+            flex: 0 1 320px;
             width: 320px;
-            max-width: 100%;
+            min-width: 0;
             box-sizing: border-box;
             padding: 6px 10px;
             border: 1px solid var(--border);
@@ -22112,7 +22113,6 @@
             align-items: flex-end;
             padding: 0 12px 6px;
             border-bottom: 1px solid var(--divider);
-            background: var(--surface-2);
             font-size: 13px;
             font-weight: 600;
             color: var(--text);
@@ -22209,12 +22209,13 @@
         /* The two side by side: only this scrolls when the window is low, its head stays. */
         .merge-s2.is-one > .merge-pair-scroll {
             flex: 0 1 auto;
-            min-height: 140px;
+            min-height: 0;
             overflow: auto;
             border: 1px solid var(--border);
             border-radius: var(--r-lg);
             background: var(--surface);
         }
+        .merge-s2.is-one > .merge-pair-scroll:has(.pair-row:nth-child(5)) { min-height: 140px; }
         .pair { display: grid; grid-template-columns: 120px minmax(0, 1fr) minmax(0, 1fr); }
         .pair.is-one { grid-template-columns: 120px minmax(0, 1fr); }
         .pair-row { display: contents; }
@@ -22272,6 +22273,7 @@
             .merge-comparing { padding: 24px 20px; }
             .pair { grid-template-columns: 80px minmax(0, 1fr) minmax(0, 1fr); }
             .pair.is-one { grid-template-columns: 80px minmax(0, 1fr); }
+            .pair .k { padding-left: 6px; padding-right: 6px; }
         }
         /* A phone, either way up: the pair scrolls with the step, the answers stay over the footer. */
         @media (max-width: 640px), (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
@@ -22282,13 +22284,13 @@
                 -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
                         mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
             }
-            .merge-s2.is-one > .merge-pair-scroll { min-height: 0; overflow: visible; }
+            .merge-s2.is-one > .merge-pair-scroll, .merge-s2.is-one > .merge-pair-scroll:has(.pair-row) { min-height: 0; overflow: visible; }
             .pair .hd { position: static; }
             .merge-keys, .merge-s2 .kbd, .merge-answer .kbd { display: none; }
         }
         @media (max-width: 640px) {
             .merge-match-list { --s2-row: 66px; }
-            .merge-s2-q { width: 100%; }
+            .merge-s2-tools .merge-s2-q { flex: 1 0 100%; }
             /* The state is the row's last line. */
             .merge-item { flex-wrap: wrap; align-content: center; gap: 0 8px; }
             .merge-item-names { flex: 1 1 calc(100% - 48px); }
@@ -22307,12 +22309,16 @@
         }
         @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
             .merge-comparing { padding: 12px 20px; gap: 8px; }
+            /* So low a window: the overview scrolls with the step, its list keeps room for a few rows. */
+            .merge-step-body[data-step="2"]:has(> .merge-s2.is-all) { overflow-y: auto; }
+            .merge-s2.is-all { flex-shrink: 0; }
+            .merge-match-list { min-height: 160px; }
         }
         @media (pointer: coarse) {
             .merge-cand { min-height: 44px; }
             .merge-s2 .merge-icon-btn { width: 44px; height: 44px; }
             .merge-s2 button.secondary, .merge-s2 .link-button, .merge-answer .merge-answer-aside { min-height: 44px; }
-            .merge-s2-q { min-height: 44px; font-size: 16px; }
+            .merge-s2-tools .merge-s2-q { min-height: 44px; font-size: 16px; }
             .merge-keys, .merge-s2 .kbd, .merge-answer .kbd { display: none; }
         }
         @media (hover: hover) {
@@ -35970,7 +35976,8 @@
             }
             .merge-modal .modal-header { padding: 6px 16px; }
             .merge-modal .modal-content { padding: 6px 16px; gap: 6px; }
-            .merge-task .merge-step-title { font-size: 15px; margin-bottom: 2px; }
+            .merge-task { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
+            .merge-task .merge-step-title { font-size: 15px; margin-bottom: 0; }
             .merge-answer { flex-wrap: nowrap; margin: 0 -16px -6px; padding: 6px 16px; }
             .merge-answer .merge-dec { min-height: 44px; padding: 2px 12px; }
             .merge-modal .buttons.merge-actions {
@@ -46728,7 +46735,7 @@
             <div id="merge-task" class="merge-task" role="status" aria-live="polite"><h3 id="merge-task-title" class="merge-step-title" tabindex="-1"></h3><p id="merge-task-state" class="merge-step-note merge-task-state"></p></div>
             <div id="merge-validation-banner" class="merge-validation-banner"></div>
             <div id="merge-step-body" class="merge-step-body"></div>
-            <div id="merge-answer" class="merge-answer" role="group" aria-labelledby="merge-answer-q" hidden></div>
+            <div id="merge-answer" class="merge-answer" role="group" tabindex="-1" aria-labelledby="merge-answer-q" hidden></div>
             <div class="buttons merge-actions">
                 <span id="merge-foot-note" class="merge-foot-note"></span>
                 <button type="button" class="link-button" id="merge-save-later" onclick="window.Strom.MergerUI.saveForLater()" data-i18n="merge.closeSave">Save for later</button>

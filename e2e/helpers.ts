@@ -725,12 +725,12 @@ export async function mergeCompare(wizard: Locator): Promise<void> {
     await expect(mergeCurrentStep(wizard)).toHaveAttribute('data-step', '2');
 }
 
-/** Step 2's groups: Maybe the same, The same (score 80+), New. */
+/** Where a pair stands by its score: offered, joined by itself (score 80+), a new person. */
 export type MergeGroup = 'maybe' | 'same' | 'new';
 
-/** A row of step 2's list (the shown group only). */
-export function mergeRow(wizard: Locator, text: string | RegExp): Locator {
-    return wizard.locator('#merge-match-list .merge-item').filter({ hasText: text });
+/** A row of step 2's overview (everyone in one list). */
+export function mergeRow(wizard: Locator, text: string | RegExp, group?: MergeGroup): Locator {
+    return wizard.locator(`#merge-match-list .merge-item${group ? `[data-group="${group}"]` : ''}`).filter({ hasText: text });
 }
 
 /**
@@ -745,95 +745,50 @@ export async function mergeShowCopy(wizard: Locator): Promise<void> {
     await expect(wizard.locator('#merge-match-list')).toBeAttached();
 }
 
-/**
- * Step 2's list of pairs: past the sentence of a copy of the tree (13b), and on
- * a phone (and a phone held sideways), where the list is a sheet over the
- * pair, opened by "Pair i of n ▾".
- */
+/** Step 2's overview of everyone, from the pair shown ("Show all 64 people") or past the sentence of a copy of the tree (13b). */
 export async function mergeOpenList(wizard: Locator): Promise<void> {
     await mergeShowCopy(wizard);
     if (await wizard.locator('#merge-match-list').isVisible()) return;
-    const open = wizard.locator('.merge-pair-open');
-    await open.click();
-    await expect(open).toHaveAttribute('aria-expanded', 'true');
+    await wizard.locator('.merge-show-all').click();
     await expect(wizard.locator('#merge-match-list')).toBeVisible();
 }
 
-/** Show a group of step 2 (its tab). */
-export async function mergeGroup(wizard: Locator, group: MergeGroup): Promise<void> {
+/** Open the pair (or new person) whose row of the overview says `text` (`group` to look in one group only). */
+export async function mergePair(wizard: Locator, text: string | RegExp, group?: MergeGroup): Promise<void> {
     await mergeOpenList(wizard);
-    const tab = wizard.locator(`.merge-tab[data-group="${group}"]`);
-    await tab.click();
-    await expect(tab).toHaveAttribute('aria-selected', 'true');
+    const row = mergeRow(wizard, text, group).first();
+    await expect(row).toBeVisible();
+    await row.click();
+    await expect(wizard.locator('#merge-pair')).toBeVisible();
 }
 
-/**
- * Choose the pair (or new person) whose row says `text` in step 2, in
- * whichever group it stands (`group` to look in one only): the pair shows on
- * the right. Returns the chosen row.
- */
-export async function mergePair(wizard: Locator, text: string | RegExp, group?: MergeGroup): Promise<Locator> {
-    const groups: MergeGroup[] = group ? [group] : ['maybe', 'same', 'new'];
-    await mergeOpenList(wizard);
-    for (const g of groups) {
-        const tab = wizard.locator(`.merge-tab[data-group="${g}"]`);
-        if (await tab.getAttribute('aria-selected') !== 'true') await mergeGroup(wizard, g);
-        const row = mergeRow(wizard, text);
-        if (await row.count() > 0) {
-            await row.first().click();
-            await expect(mergeRow(wizard, text).first()).toHaveAttribute('aria-selected', 'true');
-            await expect(wizard.locator('#merge-pair')).toBeVisible();
-            return mergeRow(wizard, text).first();
-        }
-    }
-    throw new Error(`No pair "${String(text)}" in step 2`);
-}
-
-/**
- * Every pair of step 2 still to decide (a row with a person of the tree on
- * its other side, in Maybe the same or The same) joined, one by one: the
- * pending count ends at 0.
- */
+/** Every pair of step 2 still to decide answered Yes, one by one: the pending count ends at 0. */
 export async function mergeJoinPending(wizard: Locator): Promise<void> {
-    for (const g of ['maybe', 'same'] as MergeGroup[]) {
-        await mergeGroup(wizard, g);
-        const open = wizard.locator('#merge-match-list .merge-item[data-fate="pending"]').filter({ has: wizard.page().locator('.merge-item-other') });
-        for (let n = await open.count(); n > 0; n--) {
-            await open.first().click();
-            await mergeDecButton(wizard, 'same').click();
-            await expect(open).toHaveCount(n - 1);
-        }
-    }
-    await expectMergeCount(wizard, 'pending', 0);
+    await mergeAnswerPending(wizard, 'same');
 }
 
-/**
- * Every pair of step 2 still to decide goes as new: the rest at once ("Add as
- * new (n)"), then the pairs the rest leaves out one by one (a pair of one
- * family, 134 N2: its person has the same parents, child or partner as the
- * tree's). The pending count ends at 0.
- */
+/** Every pair of step 2 still to decide answered No, one by one: the pending count ends at 0. */
 export async function mergePendingAsNew(wizard: Locator): Promise<void> {
-    const rest = wizard.getByRole('button', { name: /^Add as new \(\d+\)$/ });
-    if (await rest.count()) await rest.first().click();
-    for (let n = (await mergeCounts(wizard)).pending; n > 0; n--) {
-        let row: Locator | null = null;
-        for (const g of ['maybe', 'same'] as MergeGroup[]) {
-            await mergeGroup(wizard, g);
-            const open = wizard.locator('#merge-match-list .merge-item[data-fate="pending"]');
-            if (await open.count()) { row = open.first(); break; }
-        }
-        if (!row) throw new Error('A pair left to decide is in no group of step 2');
-        await row.click();
-        await mergeDecButton(wizard, 'new').click();
-        await expectMergeCount(wizard, 'pending', n - 1);
+    await mergeAnswerPending(wizard, 'new');
+}
+
+async function mergeAnswerPending(wizard: Locator, answer: 'same' | 'new'): Promise<void> {
+    for (let n = (await mergeCounts(wizard)).pending; n > 0; n = (await mergeCounts(wizard)).pending) {
+        if (await wizard.locator('#merge-match-list').isVisible()) await wizard.locator('.merge-back-pairs').click();
+        await mergeDecButton(wizard, answer).click();
+        // A man and a woman joined: the tree's sex stays.
+        const mine = wizard.locator('#merge-answer .merge-dec[data-dec="mine"]');
+        if (answer === 'same' && await mine.isVisible()) await mine.click();
+        await expect.poll(async () => (await mergeCounts(wizard)).pending).toBeLessThan(n);
     }
 }
 
-/** A decision on the pair whose row says `text`: same, new, another person (its dialog opens) or not added. */
+/** A decision on the pair whose row says `text`: same, new, another person (its dialog opens) or not added; a decided one through Change. */
 export async function mergeDecide(wizard: Locator, text: string | RegExp, decision: 'same' | 'new' | 'other' | 'skip', group?: MergeGroup): Promise<void> {
     await mergePair(wizard, text, group);
-    await mergeDecButton(wizard, decision).click();
+    const button = mergeDecButton(wizard, decision);
+    if (!await button.isVisible()) await wizard.locator('.merge-change').click();
+    await button.click();
 }
 
 /**

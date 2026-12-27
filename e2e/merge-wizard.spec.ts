@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { test, expect, type Download, type Locator, type Page } from '@playwright/test';
-import { openApp, importJsonAsNewTree, mergeCompare, mergeCurrentStep, mergeDecide, mergeGroup, mergePair, mergeRow, mergeSetMode, mergeToStep5, mergeWriteAndSwitch, mergeGroupsLoose, expectMergeCount, mergeGoToStep, mergeCounts } from './helpers.js';
+import { openApp, importJsonAsNewTree, mergeCompare, mergeCurrentStep, mergeDecide, mergePair, mergeRow, mergeSetMode, mergeToStep5, mergeWriteAndSwitch, mergeGroupsLoose, expectMergeCount, mergeGoToStep, mergeCounts, mergeOpenList } from './helpers.js';
 
 /**
  * The import guide's frame (spec 134 §1): a GEDCOM file merged into the open
@@ -43,6 +43,9 @@ test('a GEDCOM file opens the guide; Esc after the comparison asks with three bu
 
     // A decision, then Esc: the 1b question with its three buttons.
     await mergeDecide(wizard, 'Kasián', 'skip');
+    // Opened from the overview: the first Esc goes back there, the next one asks.
+    await page.keyboard.press('Escape');
+    await expect(wizard.locator('#merge-match-list')).toBeVisible();
     await page.keyboard.press('Escape');
     const ask = page.locator('#merge-close-confirm');
     await expect(ask).toBeVisible();
@@ -72,9 +75,10 @@ async function peopleOf(page: Page, name: string): Promise<string[]> {
     }, name);
 }
 
-/** Kasián's row, a new person of the file (the group New shown). */
+/** Kasián's row of the overview, a new person of the file. */
 async function kasian(wizard: Locator): Promise<Locator> {
-    return mergePair(wizard, 'Kasián', 'new');
+    await mergeOpenList(wizard);
+    return mergeRow(wizard, 'Kasián', 'new');
 }
 
 // (A pair left to decide holding the write: unknown-name-merge.spec.ts and import-extra.spec.ts.)
@@ -227,27 +231,37 @@ test('Only compare: the same steps, step 6 skipped, step 5 saves the list and no
 test('step 2 by keys: ↑ ↓ choose the pair, the letters decide, a letter typed into the search is the search\'s', async ({ page }) => {
     const wizard = await openGuide(page);
     await mergeCompare(wizard);
-    // Nothing only offered: The same first, Kvido's pair with its grid and keys.
-    await expect(wizard.locator('.merge-tab[data-group="same"]')).toHaveAttribute('aria-selected', 'true');
+    // Nothing only offered: the overview first; Kvido's pair asked about again has its grid and keys.
+    await mergePair(wizard, 'Kvido');
+    await wizard.locator('.merge-change').click();
     await expect(wizard.locator('#merge-pair .pair')).toContainText('Kvido');
-    await expect(wizard.locator('#merge-pair .merge-dec .kbd')).toHaveText(['S', 'N', 'A', 'X']);
+    await expect(wizard.locator('#merge-answer .merge-dec .kbd')).toHaveText(['S', 'N']);
+    await expect(wizard.locator('#merge-pair .merge-other-ways .kbd')).toHaveText(['A', 'X']);
+    await page.keyboard.press('Escape');
+    await expect(wizard.locator('#merge-answer')).toBeHidden();
 
-    // New: the first row chosen; ↓ the next one, X leaves it out (the focus stays on the list).
-    await mergeGroup(wizard, 'new');
-    const rows = wizard.locator('#merge-match-list .merge-item');
+    // The overview: ↓ from Kvido to the new people, Enter opens one, X leaves it out.
+    await mergeOpenList(wizard);
+    const all = wizard.locator('#merge-match-list .merge-item');
+    await expect(all).toHaveCount(4);
+    const rows = wizard.locator('#merge-match-list .merge-item[data-part="new"]');
     await expect(rows).toHaveCount(3);
-    await rows.first().click();
+    await mergeRow(wizard, 'Kvido').focus();
+    await page.keyboard.press('ArrowDown');
     await expect(rows.first()).toHaveAttribute('aria-selected', 'true');
     await page.keyboard.press('ArrowDown');
     await expect(rows.nth(1)).toHaveAttribute('aria-selected', 'true');
     await expect(rows.nth(1)).toBeFocused();
     const name = (await rows.nth(1).locator('.merge-item-name .merge-pn').textContent())!;
+    await page.keyboard.press('Enter');
+    await expect(wizard.locator('#merge-pair .merge-pair-title')).toContainText(name);
     await page.keyboard.press('x');
-    await expect(mergeRow(wizard, name)).toHaveAttribute('data-fate', 'skipped');
+    await expect(wizard.locator('#merge-pair .merge-decided')).toContainText('not added');
     await expectMergeCount(wizard, 'skipped', 1);
-    // N makes it a new person again.
-    await mergePair(wizard, name, 'new');
-    await page.keyboard.press('n');
+    // Change makes it a new person again.
+    await wizard.locator('.merge-change').focus();
+    await page.keyboard.press('Enter');
+    await mergeOpenList(wizard);
     await expect(mergeRow(wizard, name)).toHaveAttribute('data-fate', 'added');
     await expectMergeCount(wizard, 'skipped', 0);
 
@@ -256,7 +270,7 @@ test('step 2 by keys: ↑ ↓ choose the pair, the letters decide, a letter type
     await search.fill('');
     await search.pressSequentially('kas');
     await expect(search).toHaveValue('kas');
-    await expect(rows).toHaveCount(1);
+    await expect(all).toHaveCount(1);
     await page.keyboard.press('x');
     await expect(search).toHaveValue('kasx');
     await expectMergeCount(wizard, 'skipped', 0);

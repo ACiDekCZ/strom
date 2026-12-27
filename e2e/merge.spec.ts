@@ -1,5 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
-import { openApp, createFirstPerson, seedTree, card, cardAction, addRelation, openTreeActions, runStructure, mergeCompare, mergePair, mergeSetScope, mergeTreeInto, expectMergeCount, mergeDecButton, mergeCounts } from './helpers.js';
+import { openApp, createFirstPerson, seedTree, card, cardAction, addRelation, openTreeActions, runStructure, mergeCompare, mergeSetScope, mergeTreeInto, expectMergeCount, mergeCounts, mergeDecide, mergeOpenList, mergeRow } from './helpers.js';
 import { syntheticTree } from '../src/__tests__/helpers/synthetic-tree';
 
 function personCount(page: Page): Promise<number> {
@@ -79,8 +79,9 @@ test('tree merge wizard matches a shared person and merges without duplicates', 
     await mergeCompare(wizard);
     // Jan is a pair: joined at once or left to decide.
     await expect.poll(async () => { const c = await mergeCounts(wizard); return c.joined + c.pending; }).toBeGreaterThan(0);
+    await mergeOpenList(wizard);
     await expect(wizard.locator('#merge-match-list .merge-item').first()).toBeVisible();
-    await mergePair(wizard, 'Jan');
+    await wizard.locator('#merge-match-list .merge-item').filter({ hasText: 'Jan' }).first().click();
 
     // One way of three steps, step 2 of them, and what it asks.
     await expect(wizard.locator('.merge-progress-short')).toHaveText('Step 2 of 3 · Same people');
@@ -128,9 +129,9 @@ test('merge wizard: scope d) (only update existing people) drops "New" to 0, and
     await expectMergeCount(wizard, 'added', 1);
 
     // The Anna match row can be skipped (neither merged nor added).
-    const matchRow = await mergePair(wizard, 'Anna');
-    await mergeDecButton(wizard, 'skip').click();
-    await expect(matchRow).toHaveAttribute('data-fate', 'skipped');
+    await mergeDecide(wizard, 'Anna', 'skip');
+    await mergeOpenList(wizard);
+    await expect(mergeRow(wizard, 'Anna')).toHaveAttribute('data-fate', 'skipped');
     await expectMergeCount(wizard, 'skipped', 1);
 });
 
@@ -228,6 +229,7 @@ test.describe('the matching of large trees (C23/C86, waiting buttons §8)', () =
         const wizard = await mergeTreeInto(page, ids.sourceId, ids.targetId);
         await mergeCompare(wizard);
 
+        await mergeOpenList(wizard);
         const again = wizard.getByRole('button', { name: 'Re-analyze' });
         await expect(again).toBeVisible();
         await again.evaluate((b) => { b.id ||= 'merge-reanalyze-probe'; });

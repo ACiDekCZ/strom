@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { openApp, createFirstPerson, mergeCompare, mergePair, mergeRow, expectMergeCount, mergeDecButton } from './helpers.js';
+import { openApp, createFirstPerson, mergeCompare, mergePair, mergeRow, expectMergeCount, mergeDecButton, mergeOpenList } from './helpers.js';
 
 /**
  * A person of unknown given name in a merge (spec 010, K1.2): MyHeritage
@@ -53,23 +53,23 @@ test('a wife of unknown given name pairs through her matched husband, for review
     await expect(wizard.locator('#merge-next')).toBeDisabled();
     await expect(wizard.locator('#merge-task .merge-task-state')).toHaveText(/^1 of \d+ pairs? left to decide\./);
 
-    // Her pair stands among Maybe the same (score below 80), "? Nováková" with no given name.
-    const wifeRow = await mergePair(wizard, 'Nováková', 'maybe');
+    // Her pair is only offered (score below 80), "? Nováková" with no given name.
+    await mergeOpenList(wizard);
     await expect(mergeRow(wizard, 'Nováková')).toHaveCount(1);
-    await expect(wifeRow).toHaveAttribute('data-fate', 'pending');
-    const score = Number((await wifeRow.locator('.merge-item-score').textContent())?.replace(/\D/g, ''));
-    expect(score).toBeLessThan(80);
-    await expect(wizard.locator('#merge-pair .merge-why')).toContainText('Unknown given name – matched through a relative');
+    await expect(mergeRow(wizard, 'Nováková', 'maybe')).toHaveAttribute('data-fate', 'pending');
+    await mergePair(wizard, 'Nováková', 'maybe');
+    await expect(wizard.locator('#merge-pair .merge-why')).toContainText('the given name is not known, the partner is the same person');
     await expect(wizard.locator('#merge-pair .pair')).toContainText('no name');
 
     await mergeDecButton(wizard, 'same').click();
-    await expect(wifeRow).toHaveAttribute('data-fate', 'joined');
     await expectMergeCount(wizard, 'joined', 3);
     await expectMergeCount(wizard, 'pending', 0);
     await expectMergeCount(wizard, 'added', 0);
 
-    // Her join decided the last pair: the list stays where it was worked in.
-    await expect(mergeRow(wizard, 'Nováková')).toHaveCount(1);
+    // Her join decided the last pair: she stays on the screen, said as decided.
+    await expect(wizard.locator('#merge-pair .merge-decided')).toContainText('Decided: Yes, the same person');
+    await mergeOpenList(wizard);
+    await expect(mergeRow(wizard, 'Nováková')).toHaveAttribute('data-fate', 'joined');
 
     // Everyone joined, nothing new in scope a): a sentence over the list says so, the primary only closes.
     const treesBefore = await page.evaluate(() => window.Strom.TreeManager.getTrees().length);

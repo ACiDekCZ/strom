@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { openApp, importJsonAsNewTree, mergeCompare, mergeCurrentStep, mergeGroup, mergeGroupsLoose, mergeOpenList, mergePendingAsNew, mergeToStep3 } from './helpers.js';
+import { openApp, importJsonAsNewTree, mergeCompare, mergeCurrentStep, mergeGroupsLoose, mergeOpenList, mergePendingAsNew, mergeToStep3 } from './helpers.js';
 
 /**
  * The import guide's steps 3 and 5 on a phone (spec 134 §14): held upright
@@ -7,8 +7,8 @@ import { openApp, importJsonAsNewTree, mergeCompare, mergeCurrentStep, mergeGrou
  * filters under Filters ▾ so the list starts on the first screen and shows
  * the branch preview as a sheet, step 5 puts Where to write first as a
  * segment; held sideways (844 × 390) the primary button stays on the screen
- * too. Step 2's list of pairs as a sheet keeps its tabs readable however
- * many pairs there are. The tree Modřínovi (e2e/fixtures/modrinovi.json)
+ * too. Step 2's overview keeps its search above the list however many
+ * people there are. The tree Modřínovi (e2e/fixtures/modrinovi.json)
  * and the file rodokmen-jilmovi.ged are invented.
  */
 
@@ -47,21 +47,20 @@ function manyNewGed(): { name: string; mimeType: string; buffer: Buffer } {
 test.describe('a phone held upright', () => {
     test.use({ viewport: PHONE });
 
-    test('step 2: the sheet of a long list of pairs keeps its group tabs full height', async ({ page }) => {
+    test('step 2: the overview of a long file keeps its search above the list', async ({ page }) => {
         const wizard = await openGuide(page, manyNewGed());
         await mergeOpenList(wizard);
-        await mergeGroup(wizard, 'new');
-        expect(await wizard.locator('#merge-match-list [role="option"]').count()).toBeGreaterThan(40);
-        const tabs = wizard.locator('#merge-s2-side .merge-tabs');
-        await expect(tabs).toBeInViewport();
-        // The tabs were squeezed to a few pixels by the long list below them.
-        expect((await tabs.boundingBox())!.height).toBeGreaterThanOrEqual(32);
+        const search = wizard.locator('.merge-s2-q');
+        await expect(search).toBeInViewport({ ratio: 1 });
+        expect((await search.boundingBox())!.height).toBeGreaterThanOrEqual(36);
+        await expect(wizard.locator('#merge-task .merge-step-title')).toContainText('61 people');
         await expect(wizard.locator('#merge-match-list [role="option"]').first()).toBeInViewport();
-        // Esc closes the sheet (as its × does), not the guide.
-        await page.keyboard.press('Escape');
-        await expect(wizard.locator('#merge-match-list')).toBeHidden();
-        await expect(page.locator('#merge-close-confirm')).not.toHaveClass(/active/);
-        await expect(wizard.locator('.merge-pair-open')).toBeFocused();
+        expect(await noSideways(page)).toBe(true);
+        // A person opened from the overview and back again.
+        await wizard.locator('#merge-match-list [role="option"]').first().click();
+        await expect(wizard.locator('#merge-pair .merge-pair-title')).toBeFocused();
+        await expect(wizard.locator('#merge-match-list')).toHaveCount(0);
+        await mergeOpenList(wizard);
     });
 
     test('step 3: the filters fold under Filters ▾, the list starts on the first screen, the preview is a sheet, the primary button on the screen', async ({ page }) => {
