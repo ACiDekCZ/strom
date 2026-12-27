@@ -289,6 +289,7 @@ test.describe('Handing a task over', () => {
         b.down = true;
         await expect(page.locator('#handover-retry')).toBeVisible({ timeout: 25_000 });
         await expect(dialog(page)).not.toContainText('Nothing was made');
+        await expect(dialog(page)).not.toContainText('The file was not made');
         b.down = false;
         // Found by itself once the research answers: nothing pressed, nothing made twice.
         await expect(page.locator('#handover-letter')).toBeVisible({ timeout: 20_000 });

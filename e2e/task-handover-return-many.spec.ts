@@ -140,7 +140,7 @@ test.describe('Several tasks on their way back', () => {
 
         // Only what it adds; the two accepted before are not asked about.
         await dropResult(giver, 2);
-        await expect(accept(giver).locator('.handover-sub')).toContainText('result 2');
+        await expect(accept(giver).locator('.handover-sub')).toHaveText('T0047 · result 2 from: Karel Ukázkový · 1 of 3 tasks');
         await expect(accept(giver).locator('#handover-accept-lead')).toContainText('Unfinished tasks: 1.');
         await expect(accept(giver).locator('.handover-part')).toHaveCount(1);
         await expect(part(giver, 'T0047')).toBeVisible();
@@ -213,6 +213,11 @@ for (const width of [390, 1024, 1440]) {
                 await page.locator('#handover-return-T0047').check();
                 await expect(make(page)).not.toHaveAttribute('aria-disabled', 'true');
                 expect(await fits(back(page))).toBe(true);
+                // The tick, the name and how it stands do not touch.
+                expect(await back(page).locator('label.handover-task-line').first().evaluate(l => {
+                    const [tick, name, state] = [...l.children].map(e => e.getBoundingClientRect());
+                    return name!.left - tick!.right >= 8 && (state!.left - name!.right >= 8 || state!.top >= name!.bottom);
+                })).toBe(true);
                 await make(page).click();
                 await expect(back(page).locator('.handover-file-name')).toBeVisible({ timeout: 15_000 });
                 expect(await fits(back(page))).toBe(true);

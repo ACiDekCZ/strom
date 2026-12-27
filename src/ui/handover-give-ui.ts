@@ -339,7 +339,9 @@ export const handoverGiveMethods = uiModule({
             head.appendChild(back);
         }
         const heading = head.appendChild(el('div', 'handover-heading'));
-        const h2 = heading.appendChild(el('h2', '', g.step === 'failed' ? t.failedTitle : g.step === 'scans' ? t.scansTitle
+        // Without an answer it is not known whether the file was made; the title does not say it was not.
+        const failed = g.step === 'failed' && (g.none || !g.refused || !handoverUnsure(g.refused));
+        const h2 = heading.appendChild(el('h2', '', failed ? t.failedTitle : g.step === 'scans' ? t.scansTitle
             : g.step === 'texts' ? t.textsTitle(g.texts?.length ?? g.preview?.texts.total ?? 0) : g.many ? t.titleMany : t.title));
         h2.id = 'handover-title';
         const step = g.step === 'who' ? t.step(1, t.stepWho) : g.step === 'what' ? g.again ? t.stepWhat : t.step(2, t.stepWhat)

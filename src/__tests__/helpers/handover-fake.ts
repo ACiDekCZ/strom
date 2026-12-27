@@ -198,7 +198,7 @@ function act(f: HandoverFake, action: string, body: Rec): HandoverReply {
             const plan = wayPlan(f, f.way);
             if (body.base !== plan.base) return no(409, 'result.moved', { plan });
             const r = f.way.results.slice(-1)[0]!;
-            const written = { new: (plan.new as Rec[]).length, changes: (body.take as string[]).length };
+            const written = { new: (plan.new as Rec[]).length + (plan.same as Rec[]).filter(x => rec(body.same)[x.key as string] !== 'same').length, changes: (body.take as string[]).length };
             f.way.accepted.push(r.n);
             f.results.set(wayResult(r.n), { result: wayResult(r.n), state: 'accepted', at: '2026-12-27T10:20:00Z', written, left: 0, undo: true, decisions: [] });
             return ok({ ...rec(s.accepted), result: wayResult(r.n), written, tasks: r.tasks.map(t => ({ id: t.id, state: t.done ? 'done' : 'waiting' })) });

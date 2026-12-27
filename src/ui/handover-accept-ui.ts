@@ -279,10 +279,10 @@ export const handoverAcceptMethods = uiModule({
         heading.appendChild(el('h2', '', title)).id = 'handover-accept-title';
         const task = plan?.tasks[0];
         const now = plan ? planTasksNow(plan).length : 0;
-        const of = Math.max(o.total, now);
+        const of = Math.max(o.total, plan?.tasks.length ?? 0);
         heading.appendChild(el('p', 'handover-sub', plan && of > 1
             ? [now === 1 ? planTasksNow(plan)[0]!.id : '', t.acceptSubMany(plan.result.n || 1, plan.result.from.name, now, of)].filter(Boolean).join(' · ') : plan
-            ? t.acceptSub(plan.tasks.length === 1 ? [task!.id, task!.what].filter(Boolean).join(' ') : plan.tasks.map(x => x.id).join(', '), plan.result.n, plan.result.from.name) : o.name));
+            ? t.acceptSub([task?.id, task?.what].filter(Boolean).join(' '), plan.result.n, plan.result.from.name) : o.name));
         const x = button('close-btn', '×', 'handover-accept-x', () => this.closeHandoverAccept());
         x.setAttribute('aria-label', strings.buttons.close);
         head.replaceChildren(heading, x);
