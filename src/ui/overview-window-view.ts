@@ -297,7 +297,12 @@ export function overviewWindowOverrides(port: OverviewWindowPort, read: () => Ov
         // A list's task in the Queue (spec 190 §9): its list opened in the main window.
         openQueueList(listId: string): void { run('open-list', { listId }); },
         // Handing a task over (spec 201): its dialogs and what is written stand in the main window (its pairing).
-        showHandover(task: string, opts: { again?: boolean } = {}): void { run('handover', { do: opts.again ? 'again' : 'give', task }); },
+        showHandover(given: string | readonly string[], opts: { again?: boolean; line?: { id: string; name: string; n: number } } = {}): void {
+            const tasks = typeof given === 'string' ? [given] : [...given];
+            if (opts.line) run('handover', { do: 'line', line: opts.line });
+            else if (tasks.length > 1) run('handover', { do: 'give', task: tasks[0], tasks });
+            else run('handover', { do: opts.again ? 'again' : 'give', task: tasks[0] });
+        },
         showHandoverReturn(): void { run('handover', { do: 'return', task: session()?.handover?.from?.tasks[0]?.id ?? '' }); },
         showHandoverTakeBack(task: string): void { run('handover', { do: 'take-back', task }); },
         handoverAcceptOpen(task: string): void { run('handover', { do: 'accept', task }); },

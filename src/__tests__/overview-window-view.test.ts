@@ -353,6 +353,27 @@ describe('the overview\'s controls ask the main window', () => {
         expect(readOverviewAction('open-list', { listId: '' })).toBeNull();
     });
 
+    it('handing several tasks or a line over (spec 201 U9): the main window gets every task, or the line', () => {
+        const { o, sent } = overrides();
+        const line = { id: 'G0001', name: 'Vzorní', n: 3 };
+        o.showHandover(['T0045', 'T0046']);
+        o.showHandover([], { line });
+        o.showHandover(['T0045']);
+        expect(sent).toEqual([
+            { action: 'handover', args: { do: 'give', task: 'T0045', tasks: ['T0045', 'T0046'] } },
+            { action: 'handover', args: { do: 'line', line } },
+            { action: 'handover', args: { do: 'give', task: 'T0045' } },
+        ]);
+        for (const s of sent) expect(readOverviewAction('handover', s.args)).toEqual(s);
+        // One of them is no task, or more than a file holds: nothing at all, never a part.
+        const many = (tasks: unknown) => readOverviewAction('handover', { do: 'give', task: 'T0045', tasks });
+        expect(many(['T0045', 'x'])).toBeNull();
+        expect(many('T0045')).toBeNull();
+        expect(many(Array.from({ length: 201 }, (_, i) => `T${i + 1}`))).toBeNull();
+        expect(readOverviewAction('handover', { do: 'line', line: { id: 'x', name: 'Vzorní', n: 3 } })).toBeNull();
+        expect(readOverviewAction('handover', { do: 'line', line: { id: 'G0001', name: 'Vzorní', n: 0 } })).toBeNull();
+    });
+
     it('handing a task over (spec 201 A1): its dialogs and writes stand in the main window', () => {
         const { o, sent } = overrides();
         o.showHandover('T0045');

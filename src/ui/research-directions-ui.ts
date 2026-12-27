@@ -10,6 +10,9 @@
  */
 
 import { TASK_HANDED_CODE, taskHandedText } from '../task-handed.js';
+import { HANDOVER_TASKS_MAX } from '../task-handover.js';
+import { handedOf, handoverManyOffered } from '../task-handover-view.js';
+import { phoneViewport } from './phone-research-ui.js';
 import { scopedWaiting, waitingForImages } from '../research-waiting.js';
 import { deviceComputerName, inDeviceMode } from './device-mode-ui.js';
 import { researchMarkFlags, setResearchActionLabel } from './research-open-mark.js';
@@ -2062,6 +2065,22 @@ export const researchDirectionsMethods = uiModule({
         ];
     },
 
+    /** "Hand over line tasks (N)…" (spec 201 U9): every waiting task of the line in one file, through the bridge; null: not offered, or none waits. */
+    directionGiveItem(anchor: HTMLElement, s: LiveSession, d: LiveDirection): DirectionMenuItem | null {
+        const device = inDeviceMode();
+        if (!handoverManyOffered(s, device)) return null;
+        // The status holds only the start of a long queue: then the research's own count, and its own list in the dialog.
+        const here = s.queue.filter(q => q.research === d.id && q.state === 'next' && !handedOf(s.handover, q.id));
+        const n = s.queueMore > 0 ? s.queueCounts?.research[d.id] ?? d.tasks ?? 0 : here.length;
+        if (!n) return null;
+        const t = strings.live.handover;
+        const why = device || phoneViewport() ? t.whyPhone : s.ended || (s.lostSince ?? null) !== null ? t.whyOffline : n > HANDOVER_TASKS_MAX ? t.giveManyMax(HANDOVER_TASKS_MAX) : '';
+        return {
+            do: 'handover', label: t.giveLine(n), hint: why || t.giveLineHint, ...(why ? { disabled: true } : {}),
+            run: () => n === 1 && here.length === 1 ? this.showHandover(here[0].id, { from: anchor }) : this.showHandover([], { line: { id: d.id, name: d.name || d.id, n }, from: anchor }),
+        };
+    },
+
     openManagedDirectionMenu(anchor: HTMLElement, s: LiveSession, d: LiveDirection): void {
         const L = strings.live;
         const items: (DirectionMenuItem | null)[] = [];
@@ -2083,6 +2102,8 @@ export const researchDirectionsMethods = uiModule({
         if (!DataManager.listsReadOnly()) items.push(null, this.directionSaveListItem(d));
         // The tree check of the line (spec 091 §1, 184 §5): its report and the choice, in the app, no mark.
         items.push(...this.directionHealthItems(s, d));
+        const give = this.directionGiveItem(anchor, s, d);
+        if (give) items.push(give);
         // Its own run (spec 126 U10 §1), before the conversation: held with the reason as its hint; absent while it runs.
         const offer = this.lineRunOffer(s, d);
         const runItem: DirectionMenuItem | null = offer?.kind === 'offer'
@@ -2111,7 +2132,7 @@ export const researchDirectionsMethods = uiModule({
      */
     openDeviceDirectionSheet(anchor: HTMLElement, s: LiveSession, d: LiveDirection): void {
         const L = strings.live;
-        const rows: { id: string; label: string; sub?: string; run: () => void }[] = [];
+        const rows: { id: string; label: string; sub?: string; disabled?: boolean; why?: string; run: () => void }[] = [];
         if (this.directionsView(s).canOrder) {
             const order = shownOrder(s);
             const at = order.indexOf(d.id);
@@ -2124,6 +2145,8 @@ export const researchDirectionsMethods = uiModule({
         if (d.state !== 'done') rows.push({ id: 'device-dir-end', label: L.dirEndMenu, sub: L.dirEndHint, run: () => this.openDirectionEnd(anchor, d) });
         if (directionPersonIds(d)) rows.push({ id: 'device-dir-show', label: L.dirShow, run: () => this.showDirectionInTree(d, 'sheet') });
         for (const it of this.directionHealthItems(s, d)) rows.push({ id: it.do === 'health' ? 'device-dir-health' : 'device-dir-health-report', label: it.label, run: it.run });
+        const give = this.directionGiveItem(anchor, s, d);
+        if (give) rows.push({ id: 'device-dir-handover', label: give.label, disabled: true, why: give.hint, run: () => {} });
         const pc = deviceComputerName();
         // A device that starts the agent (K3.15 `agent.start`): the conversation as on the computer, through the gateway.
         const work = d.state === 'active' && !this.activeResearchNoAgent() ? this.activeResearchLink('chat', { research: d.id }) : null;
@@ -2153,6 +2176,8 @@ export const researchDirectionsMethods = uiModule({
             items.push(this.directionSaveListItem(d));
         }
         items.push(...this.directionHealthItems(s, d));
+        const give = this.directionGiveItem(anchor, s, d);
+        if (give) items.push(give);
         const work = d.state === 'active' && !this.activeResearchNoAgent() ? this.activeResearchLink('chat', { research: d.id }) : null;
         if (work) {
             if (items.length > 0) items.push(null);

@@ -27,6 +27,7 @@ import type { TreeId } from '../types.js';
 import { overviewSectionKey, type OverviewSectionKey } from './window-role.js';
 import type { LiveSession, OverviewViewing } from '../ui/research-ui.js';
 import { QUEUE_TASK_KINDS, RESEARCH_LINK_ACTIONS, imageNumber, researchBranchRef, type QueueTaskKind, type ResearchConflictTake, type ResearchLinkAction } from '../research-link.js';
+import { HANDOVER_TASKS_MAX, handoverLineRef } from '../task-handover.js';
 import type { WaitingWay } from '../waiting-way.js';
 import type { ConflictRowState } from '../ui/waiting-decide-ui.js';
 import type { AsideDo } from '../research-aside.js';
@@ -418,7 +419,9 @@ export type OverviewAction =
     /** A list's task in the Queue (spec 190 §9): Lists of people in the main window, on the list or its waiting row. */
     | { action: 'open-list'; args: { listId: string } }
     /** A task's handing over (spec 201): its dialog, once more, back to the queue, waited on. */
-    | { action: 'handover'; args: { do: 'give' | 'again' | 'take-back' | 'snooze' | 'return' | 'accept' | 'undo' | 'left' | 'same' | 'other'; task: string } }
+    | { action: 'handover'; args: { do: 'give' | 'again' | 'take-back' | 'snooze' | 'return' | 'accept' | 'undo' | 'left' | 'same' | 'other'; task: string; tasks?: string[] } }
+    /** The tasks of a whole line in one file. */
+    | { action: 'handover'; args: { do: 'line'; line: { id: string; name: string; n: number } } }
     /** "Where evidence is missing": the tree overview's Data quality. */
     | { action: 'tree-overview'; args?: Record<string, never> }
     /** A place's questions of "Awaiting action" (the places dialog). */
@@ -731,6 +734,17 @@ export function readOverviewAction(action: unknown, args: unknown): OverviewActi
         case 'handover':
             // What a result left to decide: named by its waiting item, not by a task.
             if (a.do === 'left' || a.do === 'same' || a.do === 'other') return typeof a.task === 'string' && /^W-[A-Za-z0-9][\w.-]{0,79}$/.test(a.task) ? { action, args: { do: a.do, task: a.task } } : null;
+            if (a.do === 'line') {
+                const l = a.line && typeof a.line === 'object' ? a.line as Record<string, unknown> : {};
+                return typeof l.id === 'string' && handoverLineRef(l.id) === l.id && str(l.name) && typeof l.n === 'number' && Number.isInteger(l.n) && l.n > 0
+                    ? { action, args: { do: 'line', line: { id: l.id, name: l.name, n: l.n } } } : null;
+            }
+            // Several tasks in one file: every one a task's number, or nothing at all.
+            if (a.tasks !== undefined) {
+                const all = a.tasks;
+                return a.do === 'give' && Array.isArray(all) && all.length > 1 && all.length <= HANDOVER_TASKS_MAX && all.every((t): t is string => typeof t === 'string' && /^T\d{1,9}$/.test(t))
+                    ? { action, args: { do: 'give', task: all[0], tasks: [...all] } } : null;
+            }
             return (a.do === 'give' || a.do === 'again' || a.do === 'take-back' || a.do === 'snooze' || a.do === 'return' || a.do === 'accept' || a.do === 'undo') && typeof a.task === 'string' && /^T\d{1,9}$/.test(a.task)
                 ? { action, args: { do: a.do, task: a.task } } : null;
         case 'open-list':

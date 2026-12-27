@@ -327,14 +327,15 @@ export const overviewWindowMethods = uiModule({
                 this.openHouse(a.args.houseId, undefined, a.args.section ? { section: a.args.section } : {});
                 return true;
             case 'handover':
-                if (a.args.do === 'take-back') this.showHandoverTakeBack(a.args.task);
+                if (a.args.do === 'line') this.showHandover([], { line: a.args.line });
+                else if (a.args.do === 'take-back') this.showHandoverTakeBack(a.args.task);
                 else if (a.args.do === 'return') this.showHandoverReturn();
                 else if (a.args.do === 'accept') this.showHandoverPick();
                 else if (a.args.do === 'undo') this.handoverUndoHere(a.args.task);
                 else if (a.args.do === 'left') this.handoverLeftOpen(a.args.task);
                 else if (a.args.do === 'same' || a.args.do === 'other') void this.handoverSameDecide(a.args.task, a.args.do);
                 else if (a.args.do === 'snooze') void this.handoverSnooze(a.args.task);
-                else this.showHandover(a.args.task, { again: a.args.do === 'again' });
+                else this.showHandover(a.args.tasks ?? a.args.task, { again: a.args.do === 'again' });
                 return true;
             case 'open-list':
                 this.openQueueList(a.args.listId);

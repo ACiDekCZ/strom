@@ -24,6 +24,10 @@ import { busySpinHtml } from './busy.js';
 import { uiModule } from './module.js';
 import { directionRefusedText } from './research-directions-ui.js';
 import { TASK_HANDED_CODE, taskHandedText } from '../task-handed.js';
+import { HANDOVER_TASKS_MAX } from '../task-handover.js';
+import { handedOf, handoverManyOffered, handoverPick } from '../task-handover-view.js';
+import { inDeviceMode } from './device-mode-ui.js';
+import { phoneViewport } from './phone-research-ui.js';
 import { queueNextOffered, taskOrderOffered, taskStateOffered } from './research-offline-ui.js';
 import { el, researchSession, type LiveSession } from './research-ui.js';
 import { markShowcaseOff } from './sample-why.js';
@@ -394,6 +398,28 @@ function actHint(a: QueueBulkAct): string {
     return a.do === 'last' ? L.taskDoLastHint : '';
 }
 
+/** "Hand over… (N)" of the picked tasks (spec 201 U9): those that go, the reason nothing can now, why some stay; null: not offered. */
+export function queuePickGive(s: LiveSession, items: readonly LiveQueueItem[]): { ok: string[]; label: string; held: string; why: string } | null {
+    const device = inDeviceMode();
+    if (!handoverManyOffered(s, device)) return null;
+    const t = strings.live.handover;
+    const pick = handoverPick(s, items, device || phoneViewport());
+    const held = pick.held === 'phone' ? t.whyPhone : pick.held === 'offline' ? t.whyOffline : !pick.ok.length ? t.giveManyNone : pick.ok.length > HANDOVER_TASKS_MAX ? t.giveManyMax(HANDOVER_TASKS_MAX) : '';
+    const why = [pick.working.length ? t.bulkWorking(pick.working.length) : '', pick.handed.length ? t.bulkHanded(pick.handed.length) : ''].filter(Boolean).join(' · ');
+    return { ok: pick.ok, label: t.giveMany(pick.ok.length), held, why };
+}
+
+/** The picked tasks the file was asked for: once they are handed over they are picked no more. */
+const given = new Set<string>();
+function dropGiven(s: LiveSession, p: { ids: Set<string>; items: Map<string, LiveQueueItem> }): void {
+    for (const id of given) {
+        if (!handedOf(s.handover, id)) continue;
+        given.delete(id);
+        p.ids.delete(id);
+        p.items.delete(id);
+    }
+}
+
 /** The bar's main action on a phone: Do next, else the first that changes some of the picked. */
 export function queueBulkPrimary(acts: readonly QueueBulkAct[]): QueueBulkAct | null {
     return acts.find(a => a.do === 'next') ?? acts.find(a => a.k > 0) ?? acts[0] ?? null;
@@ -671,6 +697,7 @@ export const queuePickMethods = uiModule({
         requestAnimationFrame(liftQueueToast);
         const p = held(s);
         if (!p) return null;
+        if (!p.busy) dropGiven(s, p);
         const offer = this.queuePickOffer(s);
         const run = p.busy;
         if (p.ids.size === 0 && !run && !p.sum) return null;
@@ -752,7 +779,30 @@ export const queuePickMethods = uiModule({
                 } else btn.onclick = () => void this.runQueuePick(s.bridge.base, a.do, a.tasks);
                 acts.appendChild(btn);
             }
-            if (phone && plan.acts.length > 1) {
+            // Several tasks in one file (spec 201): through the bridge, no mark. A phone says it in the sheet below.
+            const give = queuePickGive(s, items);
+            if (give && !phone) {
+                const btn = el('button', 'queue-bulk-act', give.label);
+                btn.type = 'button';
+                btn.dataset.do = 'handover';
+                btn.dataset.focusKey = 'queue-bulk:handover';
+                if (give.held) {
+                    btn.setAttribute('aria-disabled', 'true');
+                    btn.setAttribute('aria-describedby', 'queue-bulk-give-why');
+                } else {
+                    btn.onclick = () => {
+                        for (const id of give.ok) given.add(id);
+                        // Those that cannot go are listed too, with why; over the limit of one file only those that can.
+                        this.showHandover(items.length > HANDOVER_TASKS_MAX || give.ok.length === 1 ? give.ok : items.map(q => q.id), { from: btn });
+                    };
+                }
+                const park = acts.querySelector('[data-do="park"]');
+                if (park) park.after(btn);
+                else acts.appendChild(btn);
+                const said = [give.held, give.why].filter(Boolean).join(' · ');
+                if (said) bar.appendChild(el('p', 'dbk-sum', said)).id = 'queue-bulk-give-why';
+            }
+            if (phone && (plan.acts.length > 1 || give)) {
                 const more = el('button', 'queue-bulk-act queue-bulk-more', `${L.bulkMore} `);
                 more.type = 'button';
                 more.dataset.focusKey = 'queue-bulk-more';
@@ -806,7 +856,8 @@ export const queuePickMethods = uiModule({
         const first = plan();
         const primary = queueBulkPrimary(first.acts);
         const others = first.acts.filter(a => a !== primary);
-        if (others.length === 0) return;
+        const give = queuePickGive(s, queuePickOrdered(s).map(id => p.items.get(id)).filter((q): q is LiveQueueItem => !!q));
+        if (others.length === 0 && !give) return;
         const L = strings.live;
         const menu = el('div', 'context-menu live-task-menu live-task-menu--sheet bottom-sheet queue-bulk-sheet');
         menu.id = 'queue-bulk-sheet';
@@ -846,6 +897,15 @@ export const queuePickMethods = uiModule({
                 if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); }
             };
             menu.appendChild(item);
+        }
+        if (give) {
+            // Said, not offered: a file is made on the computer.
+            const item = menu.appendChild(el('div', 'context-menu-item research-direction-menu__item queue-bulk-sheet__item'));
+            item.setAttribute('role', 'menuitem');
+            item.tabIndex = -1;
+            item.dataset.do = 'handover';
+            item.setAttribute('aria-disabled', 'true');
+            item.append(el('span', 'research-direction-menu__label', give.label), el('span', 'research-direction-menu__hint', give.held || strings.live.handover.whyPhone));
         }
         const backdrop = el('div', 'bottom-sheet-overlay queue-bulk-sheet-overlay');
         backdrop.appendChild(menu);

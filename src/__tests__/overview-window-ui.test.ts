@@ -146,6 +146,15 @@ describe('the state sent to the overview window', () => {
         expect(ui.handoverSnooze).toHaveBeenCalledWith('T0042');
     });
 
+    it('201 U9: several tasks and a line from the overview window open here', () => {
+        const ui = fakeUi({ showHandover: vi.fn() });
+        const line = { id: 'G0001', name: 'Vzorní', n: 3 };
+        const run = (args: unknown) => overviewWindowMethods.runOverviewWindowAction.call(ui as never, { action: 'handover', args } as never);
+        expect(run({ do: 'give', task: 'T0045', tasks: ['T0045', 'T0046'] })).toBe(true);
+        expect(run({ do: 'line', line })).toBe(true);
+        expect((ui.showHandover as ReturnType<typeof vi.fn>).mock.calls).toEqual([[['T0045', 'T0046'], { again: false }], [[], { line }]]);
+    });
+
     it('D: a tree without research says no verification, the light of its tree still goes along', () => {
         const ui = stateUi({
             activeResearchId: () => null,
