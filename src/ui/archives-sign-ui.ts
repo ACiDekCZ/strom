@@ -51,6 +51,11 @@ const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(r
 export const archivesSignMethods = uiModule({
     /** What the detail needs to know of signatures. */
     archivesSignView(rid: string): Pick<ArchivesView, 'signable' | 'note'> {
+        // Signed again since, from another window too: "taken back, by hand only" no longer holds (it is set only while not signed).
+        if (note?.kind === 'revoked') {
+            const { key } = note;
+            if (keptArchives(rid)?.list.items.find(i => i.key === key)?.route === 'signed') note = null;
+        }
         return { signable: signable.rid === rid ? signable.keys : new Set<string>(), note };
     },
 

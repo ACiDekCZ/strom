@@ -116,6 +116,20 @@ test.describe('Archives: a signature', () => {
         await expect(note(page)).toHaveCount(0);
     });
 
+    test('taken back, then signed in another window: the open detail says only the new signature (1227)', async ({ page }) => {
+        const b = await setup(page);
+        await sign(page);
+        answerArchiveSign(b, 'signed');
+        await page.locator('#archives-revoke').click();
+        await expect(note(page)).toContainText(/Revoked on/);
+        // The same window stays open; the signature comes from elsewhere.
+        answerArchiveSign(b, 'signed');
+        await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+        await expect(win(page)).toContainText(/Signed on .* in the research window on this computer/, { timeout: 20_000 });
+        await expect(note(page)).toHaveCount(0);
+        await expect(win(page)).not.toContainText('Images are by hand only again.');
+    });
+
     test('the state of the question says signed but the list does not: nothing is shown as signed', async ({ page }) => {
         const b = await setup(page);
         await sign(page);
