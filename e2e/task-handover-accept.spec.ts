@@ -413,6 +413,15 @@ async function loads(page: Page, done: () => Promise<boolean>): Promise<void> {
     await expect.poll(done).toBe(true);
 }
 
+/** The version an accepted result was written in: Jan's birth, a search and the source, all from the other person. */
+const marked = (head: string): string => {
+    const from = (level: number): string[] => [`${level} _STROM_FROM Karel Ukázkový`, `${level + 1} _RESULT 1`, `${level + 1} _TASK T0042`];
+    return treeOf(head, ['1 BIRT', '2 PLAC Horní Lhotka', '2 SOUR @S0001@', ...from(2),
+        '1 _STROM_SEARCHED', '2 TITL Matrika Horní Lhotka', '2 DATE FROM 1840 TO 1860', '2 RESN none', ...from(2)])
+        .replace('1 _STROM_READ research', ['1 _STROM_READ research', ...from(1)].join('\n'));
+};
+const stored = (page: Page): Promise<string> => page.evaluate(() => JSON.stringify(window.Strom.DataManager.getData()));
+
 test.describe('The tree after it', () => {
     test.use({ locale: 'en-US', viewport: { width: 1280, height: 900 } });
 
@@ -423,17 +432,52 @@ test.describe('The tree after it', () => {
         await dropResult(page);
         await expect(write(page)).toBeVisible();
         expect(await placeOf(page)).toBe('');
-        b.treeGed = treeOf(accepted, ['1 BIRT', '2 PLAC Horní Lhotka']);
+        b.treeGed = marked(accepted);
         await write(page).click();
         await expect(dialog(page).locator('h2')).toHaveText('Result accepted');
         b.head = accepted;
         await loads(page, async () => await placeOf(page) === 'Horní Lhotka');
+        expect(await stored(page)).toContain('Karel Ukázkový');
         await page.locator('#handover-accept-undo').click();
         b.treeGed = treeOf(undone);
         await page.locator('#handover-undo-do').click();
         await expect(undoDialog(page)).toHaveCount(0);
         b.head = undone;
         await loads(page, async () => await placeOf(page) === '');
+        expect(await stored(page)).not.toContain('Karel Ukázkový');
+        expect(b.posts).toEqual([]);
+    });
+
+    test('whom it came from: at the fact, its source and the search; nothing of it to send', async ({ page }) => {
+        const b = await setup(page);
+        const accepted = (b.handover!.samples.accepted as Rec).head as string;
+        await dropResult(page);
+        await expect(write(page)).toBeVisible();
+        b.treeGed = marked(accepted);
+        await write(page).click();
+        await expect(dialog(page).locator('h2')).toHaveText('Result accepted');
+        b.head = accepted;
+        await loads(page, async () => await placeOf(page) === 'Horní Lhotka');
+        await page.locator('#handover-accept-close').click();
+        const jan = (): Promise<string> => page.evaluate(() => window.Strom.DataManager.getAllPersons().find((p: { refn?: string }) => p.refn === 'P0003')!.id as string);
+        const card = async (): Promise<Locator> => {
+            await page.evaluate(id => window.Strom.UI.showEditPersonModal(id as never), await jan());
+            return page.locator('#person-modal');
+        };
+        const shut = (): Promise<void> => page.evaluate(() => (window.Strom.UI as unknown as { closeModal(): void }).closeModal());
+        const birth = (await card()).locator('#events-list .event-row').first();
+        await expect(birth.locator('.handed-from')).toHaveText('· from: Karel Ukázkový');
+        await expect(page.locator('#birth-sources-chips .handed-from')).toHaveText('· from: Karel Ukázkový');
+        await shut();
+        await page.evaluate(id => (window.Strom.UI as unknown as { showPersonResearchDialog(id: string): void }).showPersonResearchDialog(id), await jan());
+        await expect(page.locator('.person-research-searched .handed-from')).toHaveText('· from: Karel Ukázkový');
+        await page.locator('#person-research-close').click();
+        await page.evaluate(id => (window.Strom.UI as unknown as { showPersonSourcesDialog(id: string): void }).showPersonSourcesDialog(id), await jan());
+        await expect(page.locator('#person-sources-list .handed-from')).toHaveText('· from: Karel Ukázkový');
+        await page.keyboard.press('Escape');
+        await poll(page);
+        expect(b.posts).toEqual([]);
+        expect(await page.evaluate(() => (window.Strom.UI as unknown as { researchSyncUnsentNow(): { dot: boolean } }).researchSyncUnsentNow().dot)).toBe(false);
     });
 });
 
@@ -476,6 +520,68 @@ test.describe('What a result left to decide', () => {
             await expect(rest(page)).toHaveCount(1);
         });
     }
+
+    test('the question decided meanwhile elsewhere: said, it goes, nothing more is written', async ({ page }) => {
+        const { b, decide } = await open(page, true);
+        await question(page).locator('button').first().click();
+        decide.replies.push({ status: 409, body: { error: 'decided', code: 'hypothesis.decided', state: 'decided', head: 'aaaa1111bbbb' } });
+        b.waiting = [(samples().asks as unknown[])[1]] as FakeBridge['waiting'];
+        await page.locator('[data-handover="other"]').click();
+        await expect(page.locator('.toast').filter({ hasText: 'This was decided elsewhere already.' }).first()).toBeVisible();
+        await expect(question(page)).toHaveCount(0);
+        await expect(rest(page)).toHaveCount(1);
+        expect(decide.asks).toHaveLength(1);
+    });
+
+    for (const written of [false, true]) {
+        test(`the connection lost at the question, ${written ? 'written all the same: it goes with the next state' : 'nothing written: it stays and can be decided again'}`, async ({ page }) => {
+            const { b, decide } = await open(page, true);
+            await question(page).locator('button').first().click();
+            if (written) b.waiting = [(samples().asks as unknown[])[1]] as FakeBridge['waiting'];
+            decide.replies.push({ status: 0, abort: true });
+            await page.locator('[data-handover="other"]').click();
+            await expect(page.locator('.toast').filter({ hasText: 'the research did not answer' }).first()).toBeVisible();
+            expect(decide.asks).toHaveLength(1);
+            if (written) {
+                await expect(question(page)).toHaveCount(0);
+                return;
+            }
+            await expect(question(page)).toHaveCount(1);
+            await expect(page.locator('[data-handover="other"]')).not.toHaveAttribute('aria-disabled', 'true');
+            decide.replies.push({ status: 200, body: { id: 'H0012', state: 'abandoned', head: 'cccc2222dddd', parent: 'aaaa1111bbbb' } });
+            b.waiting = [(samples().asks as unknown[])[1]] as FakeBridge['waiting'];
+            await page.locator('[data-handover="other"]').click();
+            await expect(question(page)).toHaveCount(0);
+            expect(decide.asks).toHaveLength(2);
+        });
+    }
+
+    test('decided from the overview in its own window: the main window writes it, the item goes from both', async ({ page }) => {
+        const { b, decide } = await open(page, true);
+        await page.locator('#view-window-btn').click();
+        const [popup] = await Promise.all([page.waitForEvent('popup'), page.locator('#view-window-menu [data-view="overview"]').click()]);
+        await popup.waitForLoadState('domcontentloaded');
+        await expect(popup.locator('#research-overview.research-overview--window')).toBeVisible();
+        const other = popup.locator('#research-overview').getByRole('button', { name: /^Other/ });
+        if (await question(popup).count() === 0) await other.click();
+        await question(popup).locator('button').first().click();
+        await expect(popup.locator('[data-handover="same"]')).toBeVisible();
+        expect(decide.asks).toEqual([]);
+        decide.replies.push({ status: 200, body: { id: 'H0012', state: 'decided', variant: 'B', head: 'cccc2222dddd', parent: 'aaaa1111bbbb' } });
+        b.waiting = [(samples().asks as unknown[])[1]] as FakeBridge['waiting'];
+        await popup.locator('[data-handover="same"]').click();
+        await expect.poll(() => decide.asks).toEqual([{ id: 'H0012', body: { variant: 'B', was: 'open' } }]);
+        expect(decide.unsealed).toEqual([]);
+        await expect(question(popup)).toHaveCount(0);
+        await expect(rest(popup)).toHaveCount(1);
+        // The rest of the result opens its overview in the main window.
+        const file = (samples().asks as Rec[])[1]!.file as string;
+        b.handover!.files[file] = { ...samples().file as Rec, file };
+        await rest(popup).locator('button').first().click();
+        await popup.locator('[data-handover="left"]').click();
+        await expect(write(page)).toBeVisible();
+        expect(accepts(b)).toEqual([]);
+    });
 
     test('the tree does not know which version joins them: nothing is guessed, the version is offered', async ({ page }) => {
         const { decide } = await open(page, false);
