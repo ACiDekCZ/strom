@@ -73,7 +73,7 @@ export const handoverReturnMethods = uiModule({
         if (!from || !handoverOffered(s, inDeviceMode())) return;
         const t = L();
         const body = liveSection(host, {
-            id: 'ov-sec-task-from', title: t.fromSection, summary: t.fromSum(from.name, dayText(from.since)), collapsed: folded.has(s.researchId),
+            id: 'ov-sec-task-from', title: t.fromSection, summary: t.fromSum('', dayText(from.since)), collapsed: folded.has(s.researchId),
             onToggle: () => {
                 if (!folded.delete(s.researchId)) folded.add(s.researchId);
                 this.renderResearchOverview();
@@ -81,6 +81,7 @@ export const handoverReturnMethods = uiModule({
         });
         const box = body.appendChild(el('div', 'handover-from'));
         for (const task of from.tasks) box.appendChild(el('p', 'handover-from-task', `${task.id} ${task.what}`.trim()));
+        if (from.name) box.appendChild(el('p', 'handover-quiet', t.taskFrom(from.name, '')));
         const down = s.ended || (s.lostSince ?? null) !== null;
         const phone = inDeviceMode() || phoneViewport();
         const next = recipientNext(from, s.working.length > 0 || researchWorking(s));
@@ -90,7 +91,7 @@ export const handoverReturnMethods = uiModule({
 
         const acts = el('div', 'research-overview__waiting-actions handover-actions');
         const act = (id: string, primary: boolean): HTMLButtonElement => {
-            const b = el('button', `waiting-action${primary ? '' : ' waiting-action--secondary'}`);
+            const b = el('button', `waiting-action waiting-action--${primary ? 'primary' : 'secondary'}`);
             b.type = 'button';
             // Found again when the overview is drawn anew.
             b.dataset.action = id;

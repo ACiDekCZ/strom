@@ -2022,7 +2022,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
             menuOpenSub: 'Zadanie od innej osoby lub z innego komputera',
             fromSection: 'Zadanie z innego badania',
             fromSum: (name: string, date: string) => [name ? `od: ${name}` : '', date].filter(Boolean).join(' · '),
-            taskFrom: (name: string, task: string) => [name ? `zadanie od: ${name}` : '', task].filter(Boolean).join(' · '),
+            taskFrom: (name: string, task: string) => [name ? `Zadanie od: ${name}` : '', task].filter(Boolean).join(' · '),
             queueFrom: (name: string) => `· od: ${name}`,
             nextArchives: 'Następnie: ustaw archiwa, w których agent ma szukać. Potem agenta uruchamia przycisk „Przetwórz teraz”.',
             nextRun: (n: number) => `Następnie: uruchom agenta. Będzie szukał w ustawionych archiwach (${n}) i zapisze, co znajdzie, do tego badania.`,

@@ -38717,6 +38717,7 @@
         .handover-modal .buttons button[aria-disabled="true"], .handover-body button[aria-disabled="true"] { opacity: 0.55; cursor: default; }
         /* A long name in the button takes the row below the note, never the note's width. */
         .handover-modal .buttons .handover-note { flex: 1 1 200px; min-width: min(200px, 100%); overflow-wrap: anywhere; }
+        #handover-return-modal .buttons .handover-note { flex-basis: auto; min-width: 0; }
         .handover-modal .buttons { align-items: center; flex-wrap: wrap; justify-content: flex-end; }
         .handover-modal .sel-opt .option-desc { font-weight: 400; }
         .phone-wait__acts > [data-act="handed-do"] { flex: 1 1 100%; width: 100%; }
@@ -38737,7 +38738,7 @@
         .live-task-menu .context-menu-item[aria-disabled="true"] { cursor: default; color: var(--text-faint); }
         @media (max-width: 640px) {
             .handover-modal .buttons { align-items: stretch; }
-            .handover-modal .buttons .handover-note { order: 1; margin: 0; }
+            .handover-modal .buttons .handover-note { order: 1; margin: 0; flex: none; }
             .handover-row { flex-wrap: wrap; }
             .handover-row > .link-button { max-width: none; text-align: left; }
             .handover-actions > button { width: 100%; }
