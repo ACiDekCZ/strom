@@ -1279,6 +1279,9 @@ export const researchOverviewMethods = uiModule({
         if (mode === 'window' && viewed?.kind === 'tree' && researchHere()) this.appendOverviewOffFrame(body, viewed);
         if (s.update && !secHead) this.appendUpdateStrip(body, s.update.version, s.busy);
 
+        // The task this research was made of (spec 201): what is next, before the sections; with columns in the lead.
+        if (!secHead && source !== 'tree') this.appendOverviewTaskFrom(body, s);
+
         // A section hidden by the choice is not drawn, unless shown until the overview closes
         // (expanded, its heading says so and does not fold). A click on a heading is a lasting choice.
         // A section's window draws its section whatever the choice (spec 161 §2).

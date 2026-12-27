@@ -24,7 +24,7 @@ import { byHandHostsOf, waitingWithoutByHand } from '../research-archives-by-han
 import { holdRedrawWhilePressed } from './press-hold.js';
 import { holdScrollPlace } from './scroll-place.js';
 import { inDeviceMode } from './device-mode-ui.js';
-import { handedOf, handoverOffered } from '../task-handover-view.js';
+import { handedOf, handoverOffered, queueTaskFrom } from '../task-handover-view.js';
 import { handedQueueSum, handoverResultLine } from './handover-give-ui.js';
 import { takeHandoverGo } from './handover-recipient-ui.js';
 import { batchHeldChange } from '../batch.js';
@@ -1032,6 +1032,9 @@ function appendQueueNote(text: HTMLElement, q: LiveQueueItem, s: LiveSession): v
     // Come back unfinished (spec 201): whose result, and what is left in the other person's words.
     const back = handoverResultLine(s, q.id);
     if (back) text.appendChild(el('span', 'live-queue-note live-queue-result', back));
+    // A task of somebody else's research (spec 201): from whom.
+    const from = queueTaskFrom(s.handover, q.id, getCurrentLanguage());
+    if (from) text.append(' ', el('small', 'live-queue-from', from));
     // `queue.next`: a task set to come next carries its tag instead of the sentence; an answered one its line (spec 185 §4).
     if (queueNextTagged(q, s) || q.answered) return;
     const why = queueWhyText(q, s);

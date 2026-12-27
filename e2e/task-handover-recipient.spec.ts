@@ -41,7 +41,7 @@ async function setup(page: Page, o: Setup = {}): Promise<FakeBridge> {
     h.status = { handed: [], jobs: [] };
     o.fake?.(h);
     const b = await fakeBridge(page, {
-        features: ['status.parts', 'decide.here', 'queue.state', 'waiting.groups', 'waiting.kind', ...(o.can === false ? [] : HANDOVER)],
+        features: ['status.parts', 'decide.here', 'queue.state', 'waiting.groups', 'waiting.kind', 'work.link', 'work.tasks', ...(o.can === false ? [] : HANDOVER)],
         links: ['send', 'open', 'live', 'app', 'setup', 'work', 'task'], handover: h, ...(o.batch ? { accepts: BATCH } : {}), ...o.bridge,
     });
     await openResearch(page);
@@ -209,5 +209,158 @@ test.describe('Opening a task from another research', () => {
         await page.locator('#prompt-input').fill(HERE_CODE);
         await page.keyboard.press('Enter');
         await expect(dialog(page)).toContainText('The new research is ready', { timeout: 15_000 });
+    });
+});
+
+interface From { archives?: number; started?: boolean; working?: boolean; returned?: { n: number; at: string }; changedSince?: boolean; name?: string; what?: string }
+const FROM_TASK = 'Najít křest osoby Josef Vzorný';
+/** The followed research was made of somebody's task. */
+const asRecipient = (o: From = {}) => (h: HandoverFake): void => {
+    h.status = {
+        handed: [], jobs: [],
+        from: {
+            name: o.name ?? 'Vzorní', since: '2026-12-24', task: { id: 'T0042', what: o.what ?? FROM_TASK }, archives: o.archives ?? 2, started: o.started ?? true,
+            working: o.working ?? false, found: { sources: 0, facts: 0, searches: 0 }, ...(o.returned ? { returned: o.returned } : {}), changedSince: o.changedSince ?? false,
+        },
+    };
+};
+const section = (page: Page): Locator => page.locator('#ov-sec-task-from');
+const back = (page: Page): Locator => page.locator('#handover-return-modal');
+async function overview(page: Page): Promise<void> {
+    await page.evaluate(() => localStorage.setItem('strom-live-section-prefs', JSON.stringify({ v: 2, s: { waiting: 'expanded', queue: 'expanded' } })));
+    await page.evaluate(() => window.Strom.UI.openResearchOverview());
+    await expect(section(page)).toBeVisible();
+}
+const QUEUED = { statusExtra: { queueMore: 0, queue: [{ id: 'T0042', text: 'Najít křest', state: 'next', pos: 1 }, { id: 'T0043', text: 'Vlastní úkol', state: 'next', pos: 2 }] } } as unknown as Partial<FakeBridge>;
+
+test.describe('What is next, and returning the result', () => {
+    test.use({ locale: 'en-US', viewport: { width: 1280, height: 900 } });
+
+    test('the overview says what is next: archives, the agent, its work, the result', async ({ page }) => {
+        const b = await setup(page, { fake: asRecipient({ archives: 0, started: false }) });
+        await overview(page);
+        await expect(section(page)).toContainText('T0042 ' + FROM_TASK);
+        await expect(section(page).locator('[data-action="handover-archives"] .research-open-mark')).toBeVisible();
+        await expect(section(page).locator('[data-action="handover-return"]')).toHaveCount(0);
+        await section(page).locator('[data-action="handover-archives"]').click();
+        await expect.poll(() => links(page)).toEqual([expect.stringContaining(`setup?tree=${UUID}`)]);
+        asRecipient({ archives: 2, started: false })(b.handover!);
+        await poll(page);
+        await expect(section(page).locator('[data-action="handover-run"]')).toContainText('Process now');
+        await section(page).locator('[data-action="handover-run"]').click();
+        await expect(page.locator('.modal-overlay.active')).toContainText('1 task');
+        await page.keyboard.press('Escape');
+        await expect(section(page).locator('[data-action="handover-return"]')).toHaveClass(/secondary/);
+        asRecipient({ working: true })(b.handover!);
+        await poll(page);
+        const ret = section(page).locator('[data-action="handover-return"]');
+        await expect(ret).toHaveAttribute('aria-disabled', 'true');
+        await expect(section(page).locator('#handover-from-why')).toContainText('once the agent is done');
+        await ret.dispatchEvent('click');
+        await expect(back(page)).toHaveCount(0);
+        asRecipient({ returned: { n: 1, at: '2026-12-26T18:04:00Z' } })(b.handover!);
+        await poll(page);
+        await expect(section(page)).toContainText('Result 1');
+        await expect(ret).toHaveClass(/secondary/);
+        // Another research (its own tasks only): no section.
+        b.handover!.status = { handed: [], jobs: [] };
+        await poll(page);
+        await expect(section(page)).toHaveCount(0);
+    });
+
+    test('the queue says from whom the task is', async ({ page }) => {
+        await setup(page, { fake: asRecipient(), bridge: QUEUED });
+        await overview(page);
+        await expect(page.locator('#research-overview .live-queue-from')).toHaveCount(1);
+        await expect(page.locator('#research-overview .live-queue-from')).toHaveText('· from: Vzorní');
+    });
+
+    test('a task done: what the result brings, its file, the text with the name from the file only', async ({ page }) => {
+        const b = await setup(page, { fake: asRecipient({ returned: { n: 1, at: '2026-12-26T18:04:00Z' }, changedSince: true }) });
+        await overview(page);
+        await section(page).locator('[data-action="handover-return"]').click();
+        await expect(back(page).locator('.handover-returns')).toContainText('Matrika narozených Lhotka');
+        await expect(page.locator('#handover-return-done')).toHaveAttribute('aria-checked', 'true');
+        await page.locator('#handover-return-do').click();
+        await expect(back(page).locator('.handover-file-name')).toHaveText('T0042 Josef Vzorný 2026-12-27.zip');
+        const letter = await page.locator('#handover-return-letter').inputValue();
+        expect(letter).toContain(FROM_TASK);
+        expect(letter).not.toContain('Matrika');
+        expect(asked(b, 'POST device/handover/return')[0]!.tasks).toEqual([{ id: 'T0042', done: true }]);
+        await page.locator('#handover-return-reveal').click();
+        await expect.poll(() => asked(b, 'POST device/handover/reveal').map(x => x.result)).toEqual(['5a7e11c2']);
+        await page.keyboard.press('Escape');
+        await expect(back(page)).toHaveCount(0);
+    });
+
+    test('a task not done: what is left is needed and goes with it; closed, the end is said below', async ({ page }) => {
+        const b = await setup(page, { fake: asRecipient() });
+        await overview(page);
+        await section(page).locator('[data-action="handover-return"]').click();
+        await page.locator('#handover-return-done').press('ArrowRight');
+        await expect(page.locator('#handover-return-unfinished')).toBeFocused();
+        await expect(page.locator('#handover-return-do')).toHaveAttribute('aria-disabled', 'true');
+        await page.locator('#handover-return-left').fill('Chybí matrika oddaných.');
+        await expect(page.locator('#handover-return-do')).not.toHaveAttribute('aria-disabled', 'true');
+        await page.locator('#handover-return-do').click();
+        await expect(back(page).locator('.handover-running')).toBeVisible();
+        await page.locator('#handover-return-close').click();
+        await expect(page.locator('.toast').filter({ hasText: 'The file with result 2 is ready.' })).toBeVisible({ timeout: 15_000 });
+        expect(asked(b, 'POST device/handover/return')[0]!.tasks).toEqual([{ id: 'T0042', done: false, left: 'Chybí matrika oddaných.' }]);
+    });
+
+    test('nothing added since: no result until how the task stands is changed; nothing at all: the reason', async ({ page }) => {
+        const nothing = { ...(samples().returnPreview as Rec), nothing: true, sincePrev: { sources: 0 }, examples: [], stays: [] };
+        const b = await setup(page, { fake: h => {
+            asRecipient({ returned: { n: 1, at: '2026-12-26T18:04:00Z' } })(h);
+            h.replies['GET handover/return/preview'] = { status: 200, body: nothing };
+        } });
+        await overview(page);
+        const open = section(page).locator('[data-action="handover-return"]');
+        await open.click();
+        await expect(page.locator('#handover-return-note')).toHaveText('Nothing was added since result 1.');
+        await expect(page.locator('#handover-return-do')).toHaveAttribute('aria-disabled', 'true');
+        await page.locator('#handover-return-unfinished').click();
+        await page.locator('#handover-return-left').fill('Zbývá Lhota.');
+        await expect(page.locator('#handover-return-do')).not.toHaveAttribute('aria-disabled', 'true');
+        await page.keyboard.press('Escape');
+        b.handover!.replies['GET handover/return/preview'] = { status: 200, body: { ...nothing, can: false, error: 'handover.nothing', code: 'handover.nothing' } };
+        await open.click();
+        await expect(page.locator('#handover-return-lead')).toHaveText('There is nothing to return yet.');
+        await expect(page.locator('#handover-return-do')).toHaveAttribute('aria-disabled', 'true');
+        expect(b.handover!.done).toHaveLength(0);
+    });
+
+    test('the connection lost while returning: the same request again, one result', async ({ page }) => {
+        const b = await setup(page, { fake: asRecipient() });
+        await overview(page);
+        await section(page).locator('[data-action="handover-return"]').click();
+        await expect(page.locator('#handover-return-done')).toBeVisible();
+        b.down = true;
+        await page.locator('#handover-return-do').click();
+        await expect(back(page)).toContainText('The research stopped answering.', { timeout: 20_000 });
+        await expect(back(page)).not.toContainText('No file was made');
+        b.down = false;
+        await page.locator('#handover-return-retry').click();
+        await expect(back(page).locator('.handover-file-name')).toBeVisible({ timeout: 15_000 });
+        expect(b.handover!.done.filter(d => d.action === 'return')).toHaveLength(1);
+    });
+
+    test('not paired: paired first, what is written stays', async ({ page }) => {
+        const b = await setup(page, { paired: false, fake: asRecipient() });
+        await overview(page);
+        await section(page).locator('[data-action="handover-return"]').click();
+        await page.locator('#handover-return-unfinished').click();
+        await page.locator('#handover-return-left').fill('Zbývá Lhota.');
+        await page.locator('#handover-return-do').click();
+        await expect(page.locator('#prompt-input')).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(page.locator('#handover-return-note')).toHaveText('Handing over needs this app paired with the research.');
+        await expect(page.locator('#handover-return-left')).toHaveValue('Zbývá Lhota.');
+        expect(b.handover!.done).toHaveLength(0);
+        await page.locator('#handover-return-do').click();
+        await page.locator('#prompt-input').fill(HERE_CODE);
+        await page.keyboard.press('Enter');
+        await expect(back(page).locator('.handover-file-name')).toBeVisible({ timeout: 15_000 });
     });
 });
