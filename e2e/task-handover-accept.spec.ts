@@ -361,6 +361,23 @@ test.describe('Accepting a result', () => {
         expect(accepts(b)[0]).not.toHaveProperty('take');
     });
 
+    test('one\'s own computer, undone since: the overview, written only once confirmed, as another person\'s', async ({ page }) => {
+        const b = await setup(page, { fake: (h, plan) => {
+            (plan.result as Rec).from = { name: 'Notebook', kind: 'computer' };
+            h.results.set(RESULT, { result: RESULT, state: 'undone', at: '2026-12-27T09:40:00Z', written: { new: 6 }, left: 0, undo: false, decisions: [] });
+        } });
+        await dropResult(page);
+        await expect(write(page)).toBeVisible();
+        await expect(page.locator('#handover-same-same')).toBeEnabled();
+        expect(accepts(b)).toHaveLength(0);
+        await page.locator('#handover-same-same').click();
+        await write(page).click();
+        await expect(dialog(page).locator('h2')).toHaveText('Result accepted');
+        expect(accepts(b)).toHaveLength(1);
+        expect(accepts(b)[0]).not.toHaveProperty('own');
+        expect(accepts(b)[0]).toHaveProperty('same');
+    });
+
     test('an older research: said, nothing sent', async ({ page }) => {
         const b = await setup(page, { can: false });
         await dropResult(page);

@@ -240,6 +240,14 @@ test.describe('The agent decides a result', () => {
         await expect(toast(page, 'Task T0042 is handed over again.')).toBeAttached();
         expect(asked(b, 'POST device/handover/undo')).toHaveLength(1);
         expect(byHand(b)).toHaveLength(0);
+        // The same file again: a person confirms it, the agent does not write it by itself a second time.
+        await expect(async () => {
+            if (!await write(page).isVisible()) await dropResult(page);
+            await expect(write(page)).toBeVisible({ timeout: 2_000 });
+        }).toPass({ timeout: 15_000 });
+        await expect(page.locator(`#handover-take-${CHANGE}`)).toBeEnabled();
+        expect(accepts(b)).toHaveLength(1);
+        expect(starts(b)).toBe(1);
     });
 
     test('one\'s own computer, stopped: written as without the agent', async ({ page }) => {

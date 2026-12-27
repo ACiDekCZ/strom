@@ -106,6 +106,8 @@ export const handoverAutoMethods = uiModule({
             void this.handoverAutoFollow(o);
             return true;
         }
+        // One's own, undone: a person confirms it; the agent does not write it again by itself.
+        if (o.undone) return false;
         // Stopped or failed before: a person decides; the agent is asked again only by them.
         if (!own && v?.auto && (v.state === 'stopped' || v.state === 'failed')) {
             this.handoverAutoOff(o, v);

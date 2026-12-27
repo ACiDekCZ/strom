@@ -67,6 +67,8 @@ export interface Accept {
     step: Step;
     /** The question of a closed task or a second time was answered. */
     asked: boolean;
+    /** One's own computer's, taken over before and undone: a person decides it in the overview, as another's. */
+    undone?: true;
     /** The parts whose new items are shown one by one. */
     openNew: Set<string>;
     /** How many tasks went in the file this result is of (0: not known). */
@@ -752,8 +754,17 @@ export const handoverAcceptMethods = uiModule({
 
     // ==================== THE WRITE ====================
 
-    /** One's own computer: everything the research writes by itself, no overview. */
+    /** One's own computer: everything the research writes by itself, no overview; once undone (or not known whether), a person confirms it. */
     async handoverAcceptOwn(o: Accept): Promise<void> {
+        const plan = o.plan!;
+        const r = await readHandoverResult(o.where.base, plan.result.id);
+        if (!this.handoverAcceptShown(o)) return;
+        if (!r.ok || r.value.state === 'undone') {
+            o.undone = true;
+            if (!o.asked && planClosed(plan).length) this.handoverAcceptStep(o, 'early');
+            else await this.handoverAcceptPlan(o);
+            return;
+        }
         if (await this.handoverAutoOpen(o)) return;
         await this.handoverAcceptDo(o, { file: o.sha, base: o.plan!.base, own: true });
     },
