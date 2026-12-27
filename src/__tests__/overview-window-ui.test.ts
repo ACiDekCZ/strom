@@ -142,7 +142,7 @@ describe('the state sent to the overview window', () => {
         expect((['give', 'again', 'take-back', 'snooze', 'return'] as const).map(run)).toEqual([true, true, true, true, true]);
         expect(ui.showHandoverReturn).toHaveBeenCalledTimes(1);
         expect((ui.showHandover as ReturnType<typeof vi.fn>).mock.calls).toEqual([['T0042', { again: false }], ['T0042', { again: true }]]);
-        expect(ui.showHandoverTakeBack).toHaveBeenCalledWith('T0042');
+        expect(ui.showHandoverTakeBack).toHaveBeenCalledWith('T0042', null, undefined, false);
         expect(ui.handoverSnooze).toHaveBeenCalledWith('T0042');
     });
 

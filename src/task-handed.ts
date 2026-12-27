@@ -43,36 +43,54 @@ export function waitingHandedLine(w: LiveWaiting, lang: Language, now: number = 
     ].filter(Boolean).join(' · ');
 }
 
-/** A file with several tasks: its items still waiting, in the order of the list. */
-export interface HandedFile { handover: string; more: HandedMore; items: LiveWaiting[]; total: number; returned: number }
+/**
+ * A file with several tasks: its items still waiting, in the order of the list. `left`: those without a result yet;
+ * `accepted`: how many came back and are not listed any more.
+ */
+export interface HandedFile { handover: string; more: HandedMore; items: LiveWaiting[]; left: LiveWaiting[]; total: number; returned: number; accepted: number }
 
 /** The file an item is one of; null: a task alone in its file, or a research that does not say. */
-export function handedFileOf(waiting: readonly LiveWaiting[], h: LiveHandover | undefined, w: LiveWaiting): HandedFile | null {
+export function handedFileOf(waiting: readonly LiveWaiting[], h: LiveHandover | undefined, w: { id: string; kind?: string }): HandedFile | null {
     const more = w.kind === HANDED_GROUP ? handedOf(h, w.id) : null;
     if (!more?.handover) return null;
     const items = waiting.filter(x => x.kind === HANDED_GROUP && handedOf(h, x.id)?.handover === more.handover);
     const total = Math.max(more.group?.tasks ?? 0, items.length);
-    return total > 1 ? { handover: more.handover, more, items, total, returned: more.group?.returned ?? 0 } : null;
+    if (total < 2) return null;
+    const returned = more.group?.returned ?? 0;
+    // A task taken back is not listed either: it never came back, so it is not counted as accepted.
+    // One whose result still waits to be accepted is listed.
+    const left = items.filter(x => !x.handed?.results);
+    return { handover: more.handover, more, items, left, total, returned, accepted: Math.max(0, Math.min(total - items.length, returned - (items.length - left.length))) };
 }
 
-/** The list with one item for each file: of the tasks sharing one only the first stays. */
-export function onePerHandedFile(list: readonly LiveWaiting[], h: LiveHandover | undefined): LiveWaiting[] {
-    const seen = new Set<string>();
-    return list.filter(w => {
-        const file = handedFileOf(list, h, w);
-        if (!file) return true;
-        if (seen.has(file.handover)) return false;
-        seen.add(file.handover);
-        return true;
-    });
+/** The tasks of a file as their numbers. */
+export const handedTasks = (items: readonly LiveWaiting[]): string[] => items.map(w => researchTaskRef(w.id) ?? w.id);
+
+/** The list with one item for each file: of the tasks sharing one the first stays, or the one with its detail open (`open`). */
+export function onePerHandedFile<T extends { id: string; kind?: string }>(list: readonly T[], h: LiveHandover | undefined, waiting: readonly LiveWaiting[], open: string | null = null): T[] {
+    const at = new Map<string, number>();
+    const out: T[] = [];
+    for (const w of list) {
+        const file = handedFileOf(waiting, h, w);
+        const seen = file ? at.get(file.handover) : undefined;
+        if (seen !== undefined) {
+            if (w.id === open) out[seen] = w;
+            continue;
+        }
+        if (file) at.set(file.handover, out.length);
+        out.push(w);
+    }
+    return out;
 }
 
-/** "3 tasks for: Karel · 12/24 · 0 of 3 returned", after 30 days without another result how long. */
+/** "3 tasks for: Karel": what stands in the place of a task's words. */
+export const handedFileTitle = (f: HandedFile, lang: Language): string => getStringsForLang(lang).live.handover.groupTitle(f.total, f.more.to);
+
+/** "12/24 · 0 of 3 returned", after 30 days without another result how long. */
 export function waitingHandedFileLine(f: HandedFile, lang: Language, now: number = Date.now(), handover?: LiveHandover): string {
     const L = getStringsForLang(lang).live.handover;
-    const job = f.items.map(w => handoverMaking(handover, researchTaskRef(w.id) ?? w.id)).find(Boolean);
+    const job = handedTasks(f.items).map(t => handoverMaking(handover, t)).find(Boolean);
     return [
-        L.groupTitle(f.total, f.more.to),
         f.more.since ? waitingDayShown(f.more.since, now, lang) : '',
         L.groupReturned(f.returned, f.total),
         job ? L.handedMaking(job.done ?? 0, job.total ?? 0) : f.more.remind ? L.handedDays(handedDaysOf(f.more, now)) : '',

@@ -32,7 +32,7 @@ async function setup(page: Page, o: Setup = {}): Promise<FakeBridge> {
     h.byTask = true;
     if (o.handed) h.groups = { [FILE]: ['T0051', 'T0052', 'T0053'] };
     const waiting = !o.handed ? [] : ['T0051', 'T0052', 'T0053'].map((id, i) => ({
-        id, what: `Find the baptism of Josef Vzorný ${i + 1}`, kind: 'handed', phase: 'sent', actions: [],
+        id, what: `Find the baptism of Josef Vzorný ${i + 1}`, kind: 'handed', section: 'other', group: { key: 'handed', name: 'Handed over', kind: 'other' }, phase: 'sent', actions: [],
         handed: {
             to: 'Karel Ukázkový', kind: 'person', since: o.remind ? '2026-11-20' : '2026-12-24', results: 0, remind: !!o.remind, handover: FILE,
             whatOut: `Find the baptism ${i + 1}`, fromName: 'Vzorní', group: { tasks: 4, returned: 1 },
@@ -51,6 +51,13 @@ async function setup(page: Page, o: Setup = {}): Promise<FakeBridge> {
     await pairHere(page);
     await page.evaluate(() => window.Strom.UI.openResearchOverview());
     await expect(page.locator('#research-overview .live-queue-row').first()).toBeVisible();
+    // What was handed over waits for a reply: its part of the list and its group are folded at first.
+    if (o.handed) {
+        for (const name of [/^\W*(Awaiting a reply|To do) · 3/, /^\W*(Handed over|Other) · 3/]) {
+            const fold = page.locator('#research-overview').getByRole('button', { name });
+            if (await fold.getAttribute('aria-expanded') !== 'true') await fold.click();
+        }
+    }
     return b;
 }
 
@@ -180,5 +187,69 @@ test.describe('Handing several tasks over in one file', () => {
         await pick(page, ['T0045', 'T0046']);
         await expect(page.locator('#research-overview .queue-bulk-act').first()).toBeVisible();
         await expect(give(page)).toHaveCount(0);
+    });
+
+    const row = (page: Page): Locator => page.locator('#research-overview .research-overview__waiting-item').filter({ hasText: 'Karel Ukázkový' });
+    const openRow = async (page: Page): Promise<Locator> => {
+        await expect(row(page)).toHaveCount(1);
+        await row(page).locator('.research-overview__waiting-row').click();
+        return row(page).locator('.handover-detail');
+    };
+    const letterCopied = (page: Page): Promise<string> => page.evaluate(() => (window as unknown as { copied: string }).copied);
+
+    test('a file handed over: one row, how many came back, each task under it', async ({ page }) => {
+        await setup(page, { handed: true });
+        await expect(row(page)).toHaveCount(1);
+        await expect(row(page)).toContainText('4 tasks for: Karel Ukázkový');
+        await expect(row(page)).toContainText('1 of 4 returned');
+        const detail = await openRow(page);
+        await expect(detail.locator('li[data-task]')).toHaveCount(3);
+        await expect(detail).toContainText('Accepted and no longer listed here: 1 task');
+        // In the queue each stays by itself, and says that it is one of a file.
+        await expect(page.locator('#research-overview .live-queue-row--handed')).toHaveCount(3);
+        await expect(page.locator('#research-overview .live-queue-row--handed').first()).toContainText('4 tasks in the file');
+    });
+
+    test('a part taken back: only that task is named, the file and its detail stay', async ({ page }) => {
+        const b = await setup(page, { handed: true });
+        const detail = await openRow(page);
+        await detail.locator('#handover-back-T0051').click();
+        const back = page.locator('#handover-back-modal');
+        await expect(back.getByRole('radio')).toHaveCount(2);
+        await expect(page.locator('#handover-back-one-T0051')).toBeChecked();
+        await expect(back).toContainText('Accepted tasks (1) stay as they are.');
+        b.waiting = (b.waiting as unknown as Rec[]).filter(w => w.id !== 'T0051') as never;
+        await back.locator('#handover-take-back').click();
+        await expect(back).toHaveCount(0);
+        expect(doneOf(b, 'take-back')).toEqual([expect.objectContaining({ handover: FILE, tasks: ['T0051'] })]);
+        await poll(page);
+        await expect(row(page).locator('.handover-detail li[data-task]')).toHaveCount(2);
+    });
+
+    test('all taken back: every task without a result is named', async ({ page }) => {
+        const b = await setup(page, { handed: true });
+        const detail = await openRow(page);
+        await detail.locator('[data-handover="take-back"]').click();
+        const back = page.locator('#handover-back-modal');
+        await expect(page.locator('#handover-back-all')).toBeChecked();
+        await expect(back.locator('#handover-take-back')).toHaveText('Take back 3 tasks');
+        b.waiting = [] as never;
+        await back.locator('#handover-take-back').click();
+        await expect(back).toHaveCount(0);
+        expect(doneOf(b, 'take-back')[0].tasks).toEqual(['T0051', 'T0052', 'T0053']);
+        await poll(page);
+        await expect(row(page)).toHaveCount(0);
+    });
+
+    test('after 30 days one reminder for the file, with no full name of a task', async ({ page }) => {
+        await page.addInitScript(() => {
+            Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (t: string) => { (window as unknown as { copied: string }).copied = t; } } });
+        });
+        await setup(page, { handed: true, remind: true });
+        const detail = await openRow(page);
+        await expect(detail.locator('[data-handover="remind"]')).toHaveCount(1);
+        await detail.locator('[data-handover="remind"]').click();
+        await expect.poll(() => letterCopied(page)).toContain('Find the baptism 2');
+        expect(await letterCopied(page)).not.toContain('Josef Vzorný');
     });
 });

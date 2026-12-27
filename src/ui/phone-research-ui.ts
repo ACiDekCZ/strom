@@ -57,7 +57,7 @@ import {
 import { waitingAsk } from '../research-waiting.js';
 import { handedDaysOf, handedOf, handoverLetter } from '../task-handover-view.js';
 import type { LiveHandover } from '../task-handover.js';
-import { noteHandedTakenBackHere, syncHandedForms, taskHandedText, waitingHandedLine } from '../task-handed.js';
+import { handedFileOf, handedFileTitle, noteHandedTakenBackHere, onePerHandedFile, syncHandedForms, taskHandedText, waitingHandedFileLine, waitingHandedLine, type HandedFile } from '../task-handed.js';
 import { postDecide, postHypothesisMove, type HypothesisMoveBody } from '../research-decide.js';
 import { conflictSidesSaid, waitingConflictPersonName } from '../conflict-devices.js';
 import { conflictChoices, conflictRemoves, conflictValueSaid } from '../conflict-words.js';
@@ -1143,22 +1143,23 @@ function phoneMoveRowData(item: DeviceGlanceWaiting, here: WaitingHere | undefin
 }
 
 /** The row of a task handed over (spec 201): to whom, since when and the results back, as in the overview; back to the queue and the reminder where a device may. */
-function phoneHandedRowData(item: DeviceGlanceWaiting, handed: LiveWaiting | undefined, o: { g: DeviceGlance; lang: string; now: number; locked?: boolean; handover?: LiveHandover }): WaitingRowData {
-    const person = item.person && o.g.people[item.person] ? item.person : undefined;
+function phoneHandedRowData(item: DeviceGlanceWaiting, handed: LiveWaiting | undefined, o: { g: DeviceGlance; lang: string; now: number; locked?: boolean; handover?: LiveHandover; handedFile?: HandedFile | null }): WaitingRowData {
+    const file = o.handedFile ?? null;
+    const person = !file && item.person && o.g.people[item.person] ? item.person : undefined;
     const more = handedOf(o.handover, item.id);
     const t = strings.live.handover;
     const act = (what: PhoneHandedDo, label: string, cls = ''): WaitingAct => ({ do: what, label, cls, act: 'handed-do' });
     const acts = !more?.handover ? [] : [
-        ...(more.remind ? [act('remind', t.copyReminder), act('snooze', t.snooze)] : []), act('take-back', t.takeBack), act('letter', t.copyLetter),
+        ...(more.remind ? [act('remind', t.copyReminder), act('snooze', t.snooze)] : []), act('take-back', file && file.left.length > 1 ? t.takeBackAll : t.takeBack), act('letter', t.copyLetter),
     ];
     return {
         id: item.id,
         tag: strings.live.waitingHandedKind,
         isNew: false,
-        text: item.what,
+        text: file ? handedFileTitle(file, getCurrentLanguage()) : item.what,
         ...(person ? { person, personName: o.g.people[person].name } : {}),
-        meta: handed ? waitingHandedLine(handed, getCurrentLanguage(), o.now, o.handover) : '',
-        ...(acts.length ? { note: more!.remind ? t.remindLead(handedDaysOf(more!, o.now)) : t.phoneAgain, move: true as const } : {}),
+        meta: file ? waitingHandedFileLine(file, getCurrentLanguage(), o.now, o.handover) : handed ? waitingHandedLine(handed, getCurrentLanguage(), o.now, o.handover) : '',
+        ...(acts.length ? { note: more!.remind ? (file ? t.remindLeadMany : t.remindLead)(handedDaysOf(more!, o.now)) : t.phoneAgain, move: true as const } : {}),
         acts,
         busy: false,
         locked: !!o.locked,
@@ -1180,6 +1181,8 @@ export function phoneWaitingRowData(item: DeviceGlanceWaiting, here: WaitingHere
     handed?: LiveWaiting;
     /** What the research says of its handovers, when they can be acted on here (`task.handover` for a device). */
     handover?: LiveHandover;
+    /** The file with several tasks its row stands for. */
+    handedFile?: HandedFile | null;
 }): WaitingRowData {
     const r = strings.deviceResearch;
     if (item.kind === 'handed') return phoneHandedRowData(item, o.handed, o);
@@ -2037,7 +2040,11 @@ export const phoneResearchMethods = uiModule({
         const r = strings.deviceResearch;
         const g = state.glance;
         const treeId = phoneResearchTreeId() ?? '';
-        const list = g ? phoneWaitingList(g, treeId) : [];
+        const whole = g ? phoneWaitingList(g, treeId) : [];
+        // Tasks handed over in one file (spec 201 U9): one row for the file.
+        const handedAll = waitingHanded?.tree === treeId ? [...waitingHanded.items.values()] : [];
+        const files = onePerHandedFile(whole.map(e => e.item), waitingHanded?.tree === treeId ? waitingHanded.handover : undefined, handedAll);
+        const list = whole.filter(e => files.includes(e.item));
         // Tasks to look at again (spec 194 U4 §6): counted with the rest, after what waits, under their leading item.
         const review = phoneReviewShown(g, treeId);
         const n = Math.max(0, (g?.waiting.n ?? 0) - (g ? phoneWaitingHidden(g, treeId) : 0)) + (review?.count ?? 0);
@@ -2051,7 +2058,7 @@ export const phoneResearchMethods = uiModule({
         }
         type Entry = { item: DeviceGlanceWaiting; here?: WaitingHere; task?: undefined } | { task: ReviewItem; item?: undefined };
         const entries: Entry[] = [...list, ...(review?.items ?? []).map(task => ({ task }))];
-        const shown = phoneWaitingShown(entries, n);
+        const shown = phoneWaitingShown(entries, n - (whole.length - list.length));
         const lang = getCurrentLanguage();
         const now = Date.now();
         const seen = treeId ? findsWindow.get(treeId) ?? null : null;
@@ -2082,6 +2089,7 @@ export const phoneResearchMethods = uiModule({
                     ...(sides?.has(item.id) ? { conflict: sides.get(item.id)! } : {}),
                     ...(handed?.has(item.id) ? { handed: handed.get(item.id)! } : {}),
                     ...(!archive && features?.handover && waitingHanded?.handover && handed ? { handover: waitingHanded.handover } : {}),
+                    handedFile: handedFileOf(handedAll, waitingHanded?.handover, item),
                 })),
             });
         }
@@ -2312,15 +2320,17 @@ export const phoneResearchMethods = uiModule({
         const handed = handedOf(waitingHanded?.handover, id);
         if (!treeId || !w || !handed || away) return;
         const base = deviceBridgeBase(treeId);
+        const file = handedFileOf([...waitingHanded!.items.values()], waitingHanded!.handover, w);
+        if (file && (what === 'remind' || what === 'letter')) { void this.handoverCopy(this.handedFileText(file, waitingHanded!.handover, what)); return; }
         if (what === 'remind') { void this.handoverCopy(this.handoverReminderOf(w, handed)); return; }
         if (what === 'letter') {
             void this.handoverCopy(handoverLetter({ kind: handed.kind, to: handed.to, task: researchTaskRef(w.id) ?? w.id, whatOut: handed.whatOut, research: handed.fromName ?? '', handover: waitingHanded?.handover }, getCurrentLanguage()));
             return;
         }
-        const ref = { where: { base, researchId: '', treeId: treeId as TreeId, name: shownState?.glance?.tree.name ?? '' }, handed, what: w.what, done: () => void this.refreshPhoneResearch() };
-        const task = researchTaskRef(id) ?? id;
+        const ref = { where: { base, researchId: '', treeId: treeId as TreeId, name: shownState?.glance?.tree.name ?? '' }, handed, what: w.what, file, done: () => void this.refreshPhoneResearch() };
+        const task = researchTaskRef(file?.left[0]?.id ?? id) ?? id;
         if (what === 'snooze') void this.handoverSnooze(task, ref);
-        else this.showHandoverTakeBack(task, anchor, ref);
+        else this.showHandoverTakeBack(task, anchor, ref, !!file);
     },
 
     phoneWaitingDo(id: string, d: DeviceWaitingDo | PhoneWaitingDay | PhoneWaitingMove | PhoneWaitingConflict, anchor?: HTMLElement): void {

@@ -304,7 +304,7 @@ export function overviewWindowOverrides(port: OverviewWindowPort, read: () => Ov
             else run('handover', { do: opts.again ? 'again' : 'give', task: tasks[0] });
         },
         showHandoverReturn(): void { run('handover', { do: 'return', task: session()?.handover?.from?.tasks[0]?.id ?? '' }); },
-        showHandoverTakeBack(task: string): void { run('handover', { do: 'take-back', task }); },
+        showHandoverTakeBack(task: string, _from?: unknown, _given?: unknown, all = false): void { run('handover', { do: 'take-back', task, ...(all ? { all: true } : {}) }); },
         handoverAcceptOpen(task: string): void { run('handover', { do: 'accept', task }); },
         showHandoverUndo(_where: unknown, task: string): void { run('handover', { do: 'undo', task }); },
         handoverLeftOpen(id: string): void { run('handover', { do: 'left', task: id }); },

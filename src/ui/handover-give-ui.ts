@@ -13,10 +13,10 @@ import { getCurrentLanguage, strings } from '../strings.js';
 import {
     cancelHandoverJob, markHandoverTextsRead, newHandoverAsk, postHandover, readHandoverJob, readHandoverPreview, readHandoverTexts, type HandoverAnswer,
 } from '../task-handover-bridge.js';
-import { handedFileOf, noteHandedTakenBackHere } from '../task-handed.js';
+import { handedFileOf, handedFileTitle, handedTasks, noteHandedTakenBackHere, type HandedFile } from '../task-handed.js';
 import type { HandedMore, HandoverJob, HandoverPreview, HandoverRefused, HandoverScan, HandoverText, HandoverTo, LiveHandover } from '../task-handover.js';
 import {
-    dropAllScans, giveAsked, giveKnownOf, giveSplit, handoverLetterMany, handoverManyOffered, livingKey, livingNames, handedDaysOf, handedOf, handoverAbout, handoverLetter, handoverMaking, handoverOffered, handoverRefusedText, handoverReminder, handoverFolder, handoverSize, handoverState, handoverUnsure,
+    dropAllScans, giveAsked, giveKnownOf, giveSplit, handoverLetterMany, handoverManyOffered, livingKey, livingNames, handedDaysOf, handedOf, handoverAbout, handoverLetter, handoverMaking, handoverOffered, handoverRefusedText, handoverReminder, handoverReminderMany, handoverFolder, handoverSize, handoverState, handoverUnsure,
     leftOutText, markedParts, namesWith, noPicks, pickScan, picksFor, readNames, scanPicked, scansSplit, textKindWord, type GiveKnown, type GiveSplit, type HandoverPicks,
 } from '../task-handover-view.js';
 import type { TreeId } from '../types.js';
@@ -29,7 +29,7 @@ import { phoneViewport } from './phone-research-ui.js';
 import { el, liveQueueItem, researchSession, taskCodeEl, type LiveSession } from './research-ui.js';
 import { taskStateOffered } from './research-offline-ui.js';
 import { undoInToast } from './toast.js';
-import { lostJob, lostOutcome } from '../handover-lost.js';
+import { lostJob, lostOutcome, tookBack } from '../handover-lost.js';
 
 export const HANDOVER_WINDOW_ID = 'handover-modal';
 export const HANDOVER_BACK_ID = 'handover-back-modal';
@@ -218,7 +218,7 @@ function handedInQueue(s: LiveSession): LiveWaiting[] {
 }
 
 /** A handover an action goes to: from the followed research, or a device's list. */
-export interface HandedRef { where: Where; handed: HandedMore; what: string; done?: () => void }
+export interface HandedRef { where: Where; handed: HandedMore; what: string; file?: HandedFile | null; done?: () => void }
 
 export const handoverGiveMethods = uiModule({
     // ==================== THE DIALOG ====================
@@ -240,7 +240,7 @@ export const handoverGiveMethods = uiModule({
             // The file once more: with every task of it that did not come back.
             const w = s.waiting.find(x => x.kind === 'handed' && researchTaskRef(x.id) === task);
             const file = w && handedFileOf(s.waiting, s.handover, w);
-            if (file) ids = file.items.map(x => researchTaskRef(x.id)!);
+            if (file) ids = handedTasks(file.left.length ? file.left : file.items);
         }
         const whatOf = (id: string): string => liveQueueItem(s, id)?.text ?? s.waiting.find(w => researchTaskRef(w.id) === id)?.what ?? '';
         const what = task ? whatOf(task) : '';
@@ -1296,9 +1296,11 @@ export const handoverGiveMethods = uiModule({
         const t = L();
         const phone = inDeviceMode() || phoneViewport();
         const down = s.ended || (s.lostSince ?? null) !== null;
-        const made = !!handoverMaking(s.handover, task);
+        const w = s.waiting.find(x => researchTaskRef(x.id) === task);
+        const file = w ? handedFileOf(s.waiting, s.handover, w) : null;
+        const made = (file ? handedTasks(file.items) : [task]).some(id => !!handoverMaking(s.handover, id));
         if (!phone) this.handoverMenuItem(menu, 'handover-accept', t.acceptOpen, down ? t.whyOffline : t.acceptOpenHint, down, () => this.handoverAcceptOpen(task));
-        this.handoverMenuItem(menu, 'handover-again', t.again, phone ? t.phoneAgain : down ? t.whyOffline : t.whyHanded(m.to, m.since ? dayText(m.since) : ''),
+        this.handoverMenuItem(menu, 'handover-again', file ? t.againMany : t.again, phone ? t.phoneAgain : down ? t.whyOffline : t.whyHanded(m.to, m.since ? dayText(m.since) : ''),
             phone || down || made || !m.handover, () => this.showHandover(task, { again: true, from: anchor }));
         this.handoverMenuItem(menu, 'handover-take-back', t.takeBack, down ? t.whyOffline : '', down || !m.handover, () => this.showHandoverTakeBack(task, anchor));
     },
@@ -1314,6 +1316,8 @@ export const handoverGiveMethods = uiModule({
             const text = li.appendChild(el('span', 'live-queue-text'));
             text.append(el('span', 'live-kind', strings.live.waitingHandedKind), w.what, ' ',
                 el('small', 'live-queue-handed-to', `· ${L().queueHandedTo(m.to, m.since ? dayText(m.since) : '')}`));
+            const file = handedFileOf(s.waiting, s.handover, w);
+            if (file) text.lastElementChild!.append(` · ${L().queueInFile(file.total)}`);
             const code = taskCodeEl(task);
             if (code) li.appendChild(code);
             const more = li.appendChild(el('button', 'live-queue-more', '⋯'));
@@ -1333,12 +1337,19 @@ export const handoverGiveMethods = uiModule({
     handedRef(task: string): HandedRef | null {
         const s = researchSession();
         const handed = handedOf(s?.handover, task);
-        return s && handed ? { where: whereOf(s), handed, what: s.waiting.find(w => researchTaskRef(w.id) === task)?.what ?? '' } : null;
+        const w = s?.waiting.find(x => researchTaskRef(x.id) === task);
+        return s && handed ? { where: whereOf(s), handed, what: w?.what ?? '', file: w ? handedFileOf(s.waiting, s.handover, w) : null } : null;
     },
 
     /** The recipient's text of a task handed over (its detail). */
     handoverLetterOf(s: LiveSession, w: LiveWaiting, m: HandedMore): string {
         return handoverLetter({ kind: m.kind, to: m.to, task: researchTaskRef(w.id) ?? w.id, whatOut: m.whatOut, research: m.fromName ?? '', handover: s.handover }, lang());
+    },
+
+    /** The same of a file with several tasks: of all of them, or the reminder of those without a result. */
+    handedFileText(f: HandedFile, h: LiveHandover | undefined, what: 'letter' | 'remind'): string {
+        return what === 'remind' ? handoverReminderMany(handedTasks(f.left.length ? f.left : f.items), h, lang())
+            : handoverLetterMany({ kind: f.more.kind, to: f.more.to, tasks: handedTasks(f.items), research: f.more.fromName ?? '', handover: h }, lang());
     },
 
     /** The reminder for the recipient of a task handed over. */
@@ -1361,8 +1372,11 @@ export const handoverGiveMethods = uiModule({
         if (!r.ok) this.showToast(refusedText(r.refused), 6000, { kind: 'handover', alert: true });
     },
 
-    /** "Take back to the queue…": asked first, what it means for the recipient. */
-    showHandoverTakeBack(task: string, from?: HTMLElement | null, given?: HandedRef): void {
+    /**
+     * "Take back to the queue…": asked first, what it means for the recipient. A file with several tasks: all without a
+     * result (`all`: chosen in advance), or this one.
+     */
+    showHandoverTakeBack(task: string, from?: HTMLElement | null, given?: HandedRef, all = false): void {
         const ref = given ?? this.handedRef(task);
         const m = ref?.handed;
         if (!ref || !m?.handover) return;
@@ -1380,27 +1394,66 @@ export const handoverGiveMethods = uiModule({
         modal.setAttribute('aria-labelledby', 'handover-back-title');
         const head = modal.appendChild(el('div', 'modal-header'));
         const heading = head.appendChild(el('div', 'handover-heading'));
-        heading.appendChild(el('h2', '', t.takeBackTitle)).id = 'handover-back-title';
-        heading.appendChild(el('p', 'handover-sub', `${task} ${ref.what}`.trim()));
+        const file = ref.file ?? null;
+        const left = file ? handedTasks(file.left.length ? file.left : file.items) : [];
+        const choice = left.length > 1;
+        let whole = choice && all;
+        let one = task;
+        const picked = (): string[] => whole ? left : [one];
+        heading.appendChild(el('h2', '', choice ? t.takeBackTitleMany : t.takeBackTitle)).id = 'handover-back-title';
+        heading.appendChild(el('p', 'handover-sub', choice ? handedFileTitle(file!, lang()) : `${task} ${ref.what}`.trim()));
         const x = button('close-btn', '×', 'handover-back-x', () => this.closeHandoverTakeBack());
         x.setAttribute('aria-label', strings.buttons.close);
         head.appendChild(x);
         const body = modal.appendChild(el('div', 'handover-body'));
-        body.append(el('p', 'handover-lead', t.takeBackLead), el('p', 'handover-quiet', t.takeBackLate(m.to)), el('p', 'handover-quiet', t.takeBackTell));
+        body.append(el('p', 'handover-lead', choice ? t.takeBackLeadMany : t.takeBackLead));
+        if (choice) {
+            const group = body.appendChild(el('div', 'handover-back-which'));
+            group.setAttribute('role', 'radiogroup');
+            group.setAttribute('aria-label', t.takeBackWhich);
+            const whatOf = (id: string): string => file!.items.find(w => researchTaskRef(w.id) === id)?.what ?? '';
+            // A phone has no list of the tasks: each can be picked here.
+            for (const id of [null, ...(given ? left : [task])]) {
+                const every = id === null;
+                const label = group.appendChild(el('label', 'handover-check'));
+                const box = label.appendChild(el('input'));
+                box.type = 'radio';
+                box.name = 'handover-back-which';
+                box.id = every ? 'handover-back-all' : `handover-back-one-${id}`;
+                box.checked = every ? whole : !whole && id === one;
+                box.onchange = () => {
+                    whole = every;
+                    if (id !== null) one = id;
+                    // Something else is asked for now: not the same request as before.
+                    ask = newHandoverAsk();
+                    go.textContent = whole ? t.takeBackDoMany(left.length) : t.takeBackDo;
+                };
+                const said = label.appendChild(el('span', '', every ? t.takeBackAllOpt(left.length) : t.takeBackOneOpt(`${id} ${whatOf(id)}`.trim())));
+                if (every) said.appendChild(el('small', 'handover-quiet', left.join(', ')));
+            }
+        }
+        if (file?.accepted) body.appendChild(el('p', 'handover-quiet', t.takeBackKeptAccepted(file.accepted)));
+        body.append(el('p', 'handover-quiet', t.takeBackLate(m.to)), el('p', 'handover-quiet', t.takeBackTell));
         const problem = body.appendChild(el('p', 'handover-problem'));
         problem.setAttribute('role', 'alert');
         problem.hidden = true;
         const foot = modal.appendChild(el('div', 'buttons'));
         const keep = button('secondary', t.keepHanded, 'handover-keep', () => this.closeHandoverTakeBack());
         keep.setAttribute('data-dismiss', '');
-        const ask = newHandoverAsk();
+        let ask = newHandoverAsk();
         let tries = 0;
-        const go = button('primary', t.takeBackDo, 'handover-take-back', () => {
+        const go = button('primary', whole ? t.takeBackDoMany(left.length) : t.takeBackDo, 'handover-take-back', () => {
             void (async () => {
+                const tasks = picked();
+                // A part of a file is named; a task alone as before.
+                const part = file ? tasks : undefined;
+                const radios = [...modal.querySelectorAll<HTMLInputElement>('.handover-back-which input')];
+                for (const b of radios) b.disabled = true;
                 holdButton(go, true, 'handover-back-title');
                 go.setAttribute('aria-busy', 'true');
                 problem.hidden = true;
-                const r = await this.handoverMove(where, 'take-back', handover, ask);
+                const r = await this.handoverMove(where, 'take-back', handover, ask, part);
+                for (const b of radios) b.disabled = false;
                 go.removeAttribute('aria-busy');
                 holdButton(go, false);
                 if (r === null || !r.ok) {
@@ -1410,7 +1463,7 @@ export const handoverGiveMethods = uiModule({
                     if (!unsure) return;
                     // No answer: the research says whether it is back once it answers; pressed again meanwhile, that one counts.
                     const mine = ++tries;
-                    const said = await this.handoverMoveOutcome(where, handover, () => mine === tries && go.getAttribute('aria-busy') !== 'true', () => overlay.isConnected);
+                    const said = await this.handoverMoveOutcome(where, handover, part, () => mine === tries && go.getAttribute('aria-busy') !== 'true', () => overlay.isConnected);
                     if (said === null) return;
                     if (said === 'none') {
                         problem.textContent = t.moveBack;
@@ -1420,9 +1473,10 @@ export const handoverGiveMethods = uiModule({
                 }
                 if (overlay.isConnected) this.closeHandoverTakeBack();
                 ref.done?.();
-                this.showToast(t.takenBack(task), 6000, {
+                this.handedDetailMoves(where, tasks, file);
+                this.showToast(tasks.length > 1 ? t.takenBackMany(tasks.length) : t.takenBack(tasks[0]), 6000, {
                     kind: 'handover',
-                    ...(!r?.ok || r.value.undo ? {
+                    ...((r?.ok ? r.value.undo : !file) ? {
                         action: {
                             label: t.undo, work: { label: strings.busy.reverting, sub: task },
                             run: () => undoInToast(async said => {
@@ -1441,6 +1495,15 @@ export const handoverGiveMethods = uiModule({
         this.pushDialog(HANDOVER_BACK_ID);
         normalizeModal(modal);
         go.focus({ preventScroll: true });
+    },
+
+    /** The task whose row stood for its file went: the file's detail stays open at another of its tasks. */
+    handedDetailMoves(w: Where, gone: readonly string[], f: HandedFile | null): void {
+        const s = researchSession();
+        const at = s?.researchId === w.researchId ? s.waitingView.detail : null;
+        if (!s || !at || !f?.items.some(x => x.id === at) || !gone.includes(researchTaskRef(at) ?? at)) return;
+        const next = f.items.find(x => !gone.includes(researchTaskRef(x.id) ?? x.id));
+        if (next) s.waitingView.detail = next.id;
     },
 
     closeHandoverTakeBack(): void {
@@ -1462,21 +1525,21 @@ export const handoverGiveMethods = uiModule({
     },
 
     /** Taking back left without an answer: whether the handover is still among those of the research. */
-    async handoverMoveOutcome(w: Where, handover: string, on: () => boolean, watched: () => boolean): Promise<'done' | 'none' | null> {
-        const said = await lostOutcome({ on, watched, read: () => this.askResearchBridge(w.researchId, LOST_ASK_MS), landed: s => !!s.handover && !Object.values(s.handover.handed).some(m => m.handover === handover) });
+    async handoverMoveOutcome(w: Where, handover: string, tasks: readonly string[] | undefined, on: () => boolean, watched: () => boolean): Promise<'done' | 'none' | null> {
+        const said = await lostOutcome({ on, watched, read: () => this.askResearchBridge(w.researchId, LOST_ASK_MS), landed: s => tookBack(s.handover, handover, tasks) });
         const now = researchSession();
         if (said && now?.researchId === w.researchId) this.researchStatusAfterWrite(now);
         return said && said !== 'none' ? 'done' : said;
     },
 
     /** One small action of a handover; null: the pairing did not happen. The research's lists are asked for after it. */
-    async handoverMove(w: Where, action: 'take-back' | 'hand-again' | 'snooze', handover: string, ask = newHandoverAsk()) {
+    async handoverMove(w: Where, action: 'take-back' | 'hand-again' | 'snooze', handover: string, ask = newHandoverAsk(), tasks?: readonly string[]) {
         const target = await this.handoverTarget(w);
         if (!target) return null;
         const s = researchSession();
         const before = s?.researchId === w.researchId ? s.head : '';
         let r = undefined as Awaited<ReturnType<typeof postHandover<'take-back'>>> | undefined;
-        await this.researchWindowLock(w.treeId, false, async () => { r = await postHandover(target, action, ask, { handover }); });
+        await this.researchWindowLock(w.treeId, false, async () => { r = await postHandover(target, action, ask, { handover, ...(tasks ? { tasks } : {}) }); });
         if (!r) return null;
         if (r.ok && r.value.head) this.researchTakeOwnWriteHead(w.researchId, before, r.value.head);
         const now = researchSession();
@@ -1509,6 +1572,28 @@ export const handoverGiveMethods = uiModule({
         return [...making.values()].some(g => g.step === 'making' && g.sent.includes(task));
     },
 
+    /** The tasks of one file (spec 201 U9): each with how it stands, one without a result can be taken back alone. */
+    drawHandedFile(box: HTMLElement, s: LiveSession, f: HandedFile): void {
+        const t = L();
+        const list = box.appendChild(el('ul', 'handover-list handover-tasks'));
+        list.setAttribute('role', 'list');
+        list.setAttribute('aria-label', t.listLabel);
+        for (const w of f.items) {
+            const task = researchTaskRef(w.id) ?? w.id;
+            const li = list.appendChild(el('li', 'handover-task'));
+            li.dataset.task = task;
+            const line = li.appendChild(el('div', 'handover-task-line'));
+            const state = w.handed?.results ? strings.live.waitingHandedResults(w.handed.results) : t.groupWaits;
+            line.appendChild(el('span', 'handover-task-text', w.what || task)).append(' ', el('span', 'is-quiet', `· ${state}`));
+            line.appendChild(el('span', 'handover-size', task));
+            if (w.handed?.results || f.items.length < 2) continue;
+            const back = button('link-button', t.takeBackOne, `handover-back-${task}`, () => this.showHandoverTakeBack(task, back));
+            back.setAttribute('aria-label', t.takeBackOneLabel(task));
+            line.appendChild(back);
+        }
+        if (f.accepted) box.appendChild(el('p', 'handover-quiet', t.groupAccepted(f.accepted)));
+    },
+
     /**
      * What a task handed over offers under its line: whom it waits for (after 30 days the reminder first), its file once
      * more, back to the queue, the recipient's text. Null: a research that does not hand over.
@@ -1519,8 +1604,11 @@ export const handoverGiveMethods = uiModule({
         const m = handedOf(s.handover, w.id);
         if (!task || !m || !handoverOffered(s, device)) return null;
         const t = L();
+        const file = handedFileOf(s.waiting, s.handover, w);
         const box = el('div', 'handover-detail');
-        box.appendChild(el('p', 'handover-quiet', m.remind ? t.remindLead(handedDaysOf(m, Date.now())) : t.waitsFor(m.to)));
+        if (file) this.drawHandedFile(box, s, file);
+        // All came back and wait to be accepted: nothing is next.
+        if (!file || file.left.length) box.appendChild(el('p', 'handover-quiet', m.remind ? (file ? t.remindLeadMany : t.remindLead)(handedDaysOf(m, Date.now())) : file ? t.nextMany(m.to, file.left.length) : t.waitsFor(m.to)));
         // Only a handover the research can name takes an action.
         if (!m.handover) return box;
         const row = box.appendChild(el('div', 'research-overview__waiting-actions handover-actions'));
@@ -1533,14 +1621,14 @@ export const handoverGiveMethods = uiModule({
             row.appendChild(b);
         };
         if (m.remind) {
-            act('live-waiting-answer', t.copyReminder, 'remind', () => void this.handoverCopy(this.handoverReminderOf(w, m)));
+            act('live-waiting-answer', t.copyReminder, 'remind', () => void this.handoverCopy(file ? this.handedFileText(file, s.handover, 'remind') : this.handoverReminderOf(w, m)));
             act('live-waiting-answer', t.snooze, 'snooze', () => void this.handoverSnooze(task));
         }
         const phone = device || phoneViewport();
-        if (!phone && !handoverMaking(s.handover, task)) act('live-waiting-answer', t.again, 'again', b => this.showHandover(task, { again: true, from: b }));
+        if (!phone && !(file ? handedTasks(file.items) : [task]).some(id => !!handoverMaking(s.handover, id))) act('live-waiting-answer', file ? t.againMany : t.again, 'again', b => this.showHandover(task, { again: true, from: b }));
         if (!phone) act('live-waiting-answer', t.acceptOpen, 'accept', () => this.handoverAcceptOpen(task));
-        act('live-waiting-answer', t.takeBack, 'take-back', b => this.showHandoverTakeBack(task, b));
-        act('link-button', t.copyLetter, 'letter', () => void this.handoverCopy(this.handoverLetterOf(s, w, m)));
+        act('live-waiting-answer', file && file.left.length > 1 ? t.takeBackAll : t.takeBack, 'take-back', b => this.showHandoverTakeBack(file?.left.length ? researchTaskRef(file.left[0].id)! : task, b, undefined, !!file));
+        act('link-button', t.copyLetter, 'letter', () => void this.handoverCopy(file ? this.handedFileText(file, s.handover, 'letter') : this.handoverLetterOf(s, w, m)));
         if (phone) box.appendChild(el('p', 'handover-quiet', t.phoneAgain));
         return box;
     },

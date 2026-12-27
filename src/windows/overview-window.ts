@@ -419,7 +419,7 @@ export type OverviewAction =
     /** A list's task in the Queue (spec 190 §9): Lists of people in the main window, on the list or its waiting row. */
     | { action: 'open-list'; args: { listId: string } }
     /** A task's handing over (spec 201): its dialog, once more, back to the queue, waited on. */
-    | { action: 'handover'; args: { do: 'give' | 'again' | 'take-back' | 'snooze' | 'return' | 'accept' | 'undo' | 'left' | 'same' | 'other'; task: string; tasks?: string[] } }
+    | { action: 'handover'; args: { do: 'give' | 'again' | 'take-back' | 'snooze' | 'return' | 'accept' | 'undo' | 'left' | 'same' | 'other'; task: string; tasks?: string[]; all?: true } }
     /** The tasks of a whole line in one file. */
     | { action: 'handover'; args: { do: 'line'; line: { id: string; name: string; n: number } } }
     /** "Where evidence is missing": the tree overview's Data quality. */
@@ -746,7 +746,7 @@ export function readOverviewAction(action: unknown, args: unknown): OverviewActi
                     ? { action, args: { do: 'give', task: all[0], tasks: [...all] } } : null;
             }
             return (a.do === 'give' || a.do === 'again' || a.do === 'take-back' || a.do === 'snooze' || a.do === 'return' || a.do === 'accept' || a.do === 'undo') && typeof a.task === 'string' && /^T\d{1,9}$/.test(a.task)
-                ? { action, args: { do: a.do, task: a.task } } : null;
+                ? { action, args: { do: a.do, task: a.task, ...(a.do === 'take-back' && a.all === true ? { all: true as const } : {}) } } : null;
         case 'open-list':
             return str(a.listId) ? { action, args: { listId: a.listId } } : null;
         case 'tree-overview':

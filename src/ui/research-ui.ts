@@ -113,7 +113,7 @@ import { directionPlacesKept, type TaskOrderDo, type DirectionPlaces } from '../
 import { ownWriteRunning, ownWritesSettled } from '../research-own-writes.js';
 import { agentMirror } from '../windows/agent-mirror.js';
 import { type WaitingScope } from '../research-waiting.js';
-import { waitingHandedLine } from '../task-handed.js';
+import { handedFileOf, handedFileTitle, onePerHandedFile, waitingHandedFileLine, waitingHandedLine } from '../task-handed.js';
 import type { HandoverLogAccept, LiveHandover } from '../task-handover.js';
 import { isOffLine, waitingItemOpenKeys, waitingLineTodoCount, waitingOffLineCount, waitingOffLineOn } from '../research-waiting.js';
 import { FLAT_GROUP, OTHER_GROUP, listedBook, panelWaiting, panelWaitingGroups, textWithLinks, todoWaiting, waitingSection, waitingTodoCount, type WaitingGroupOpts } from '../research-waiting.js';
@@ -6125,7 +6125,10 @@ export const researchUiMethods = uiModule({
         const said = followed && followed.waiting === items ? followed : rid ? this.researchStatusOf(rid) : null;
         const lines = said && waitingOffLineOn(said) ? { features: said.features, researches: said.researches, waitingCounts: said.waitingCounts, waiting: items } : null;
         const focused = waitingFocusIds();
-        const listed = lines ? items.filter(w => !isOffLine(w) || focused.has(w.id)) : items;
+        const onLines = lines ? items.filter(w => !isOffLine(w) || focused.has(w.id)) : items;
+        // Tasks handed over in one file (spec 201 U9): one row for the file.
+        const handover = (said ?? researchSession())?.handover;
+        const listed = onePerHandedFile(onLines, handover, items);
         const all = waitingTodoCount(items);
         const todo = lines ? waitingLineTodoCount(lines) : all;
         const sent = items.length - all;
@@ -6197,13 +6200,14 @@ export const researchUiMethods = uiModule({
             else if (w.section) what.appendChild(waitingKindLabel(w));
             // A hypothesis (spec 074 §9): its id before its question.
             if (w.kind === 'hypothesis') what.append(el('strong', 'hwr-id', w.id), ' · ');
-            what.append(w.kind === 'branch' ? waitBranchText(w, liveSession()) : w.kind === 'aside' ? this.asideText(w, researchSession()) : w.what);
+            const file = handedFileOf(items, handover, w);
+            what.append(w.kind === 'branch' ? waitBranchText(w, liveSession()) : w.kind === 'aside' ? this.asideText(w, researchSession()) : file ? handedFileTitle(file, getCurrentLanguage()) : w.what);
             // Where its task stands beside the directions, one line (spec 050).
             const lineText = waitingLineText(lines, w);
             if (lineText) text.appendChild(el('small', 'live-time live-waiting-line', lineText)).title = lineText;
             // "on" is the agent's free text; "user" only repeats the heading.
             // A compact row: a long instruction is clamped to two lines here, whole in the overview.
-            const handed = w.kind === 'handed' ? waitingHandedLine(w, getCurrentLanguage(), researchNow(), researchSession()?.handover) : '';
+            const handed = w.kind === 'handed' ? file ? waitingHandedFileLine(file, getCurrentLanguage(), researchNow(), handover) : waitingHandedLine(w, getCurrentLanguage(), researchNow(), handover) : '';
             if (handed || !waitsOnUser(w.on)) {
                 const on = text.appendChild(el('small', 'live-time live-waiting-on', handed || r.waitingOn(w.on!)));
                 on.title = on.textContent ?? '';

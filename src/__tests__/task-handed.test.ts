@@ -13,7 +13,7 @@ import {
 import { groupRetryFailText, waitingActions, waitingPhase, waitingRetryRefusedText, waitingSection, waitingTaskActions, waitingTodoCount } from '../research-waiting.js';
 import { directionRefusal, directionRetryHelps } from '../research-directions-write.js';
 import { readQueueBulkAnswer } from '../research-queue-bulk.js';
-import { answeredItem, handedFileOf, onePerHandedFile, syncHandedForms, taskHandedText, waitingHandedFileLine, waitingHandedLine } from '../task-handed.js';
+import { answeredItem, handedFileOf, handedFileTitle, onePerHandedFile, syncHandedForms, taskHandedText, waitingHandedFileLine, waitingHandedLine } from '../task-handed.js';
 import type { HandedMore, LiveHandover } from '../task-handover.js';
 import { agentTaskBlock } from '../waiting-agent-text.js';
 import { setLanguage, type Language } from '../strings.js';
@@ -167,18 +167,29 @@ describe('a file with several tasks is one line', () => {
         expect(handedFileOf(items, h(), items[1])!.items.map(w => w.id)).toEqual([items[0].id, items[1].id]);
         expect(handedFileOf(items, h(), items[2])).toBeNull();
         expect(handedFileOf(items, undefined, items[0])).toBeNull();
-        expect(onePerHandedFile(items, h()).map(w => w.id)).toEqual([items[0].id, items[2].id, items[3].id]);
-        expect(onePerHandedFile(items, undefined)).toHaveLength(4);
+        expect(onePerHandedFile(items, h(), items).map(w => w.id)).toEqual([items[0].id, items[2].id, items[3].id]);
+        expect(onePerHandedFile(items, h(), items, items[1].id).map(w => w.id)).toEqual([items[1].id, items[2].id, items[3].id]);
+        // Found by a search alone: still the row of its file.
+        expect(onePerHandedFile([items[1]], h(), items)).toHaveLength(1);
+        expect(onePerHandedFile(items, undefined, items)).toHaveLength(4);
     });
     it('without the numbers of the group the tasks still waiting are counted; the last one left stays a file', () => {
         expect(handedFileOf(items, h({ group: undefined }), items[0])).toMatchObject({ total: 2, returned: 0 });
         expect(handedFileOf([items[0]], h(), items[0])).toMatchObject({ total: 5, returned: 2 });
     });
+    it('a result still waiting to be accepted, or a task taken back, is not one accepted', () => {
+        const back = { ...items[0], handed: { ...items[0].handed!, results: 1 } };
+        const open = { ...items[1], handed: { ...items[1].handed!, results: 0 } };
+        const f = handedFileOf([back, open], h({ group: { tasks: 3, returned: 1 } }), open)!;
+        expect(f.left.map(w => w.id)).toEqual([open.id]);
+        expect(f.accepted).toBe(0);
+        expect(handedFileOf([open], h({ group: { tasks: 3, returned: 1 } }), open)!.accepted).toBe(1);
+    });
     it('says how many, for whom, how many came back and after 30 days how long nothing came', () => {
         for (const lang of LANGS) {
             const line = waitingHandedFileLine(handedFileOf(items, h(), items[0])!, lang, NOW.getTime());
-            expect(line).toContain('Karel Ukázkový');
-            expect(line).toMatch(/5.* · .*2.*5/);
+            expect(handedFileTitle(handedFileOf(items, h(), items[0])!, lang)).toMatch(/5.*Karel Ukázkový/);
+            expect(line).toMatch(/ · .*2.*5/);
             expect(line).not.toMatch(/\b26\b/);
         }
         const old = h({ remind: true, since: '2026-10-01', group: { tasks: 5, returned: 2, lastResultAt: '2026-11-20T10:00:00Z' } });

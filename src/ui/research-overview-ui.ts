@@ -108,7 +108,7 @@ import { overviewSectionLabel, sectionTitle } from './live-section-edit.js';
 import { helpMark, keepHelpMarkFocus } from './help-mark.js';
 import { keepSectionControlFocus } from './live-section-edit-ui.js';
 import { joinAnd } from '../strings.js';
-import { HANDED_GROUP, answeredItem, syncHandedForms, waitingHandedLine } from '../task-handed.js';
+import { HANDED_GROUP, answeredItem, handedFileOf, handedFileTitle, onePerHandedFile, syncHandedForms, waitingHandedFileLine, waitingHandedLine } from '../task-handed.js';
 import { canOpenWindows, openInNewWindow } from '../windows/window-open.js';
 import { focusOverviewWindow, focusSectionWindow, openSectionWindow, overviewChanged, overviewInWindow, sectionWindowsOffered, sectionWindowsOpen } from '../windows/overview-window.js';
 import { overviewSectionKey, type OverviewSectionKey } from '../windows/window-role.js';
@@ -1891,7 +1891,8 @@ export const researchOverviewMethods = uiModule({
             // A group's items hang on its line under its band (spec 105 U4 §2); a list without groups has none.
             const list = el('ul', `research-overview__waiting-rows${grouped ? ' is-grouped' : ''}`);
             // A hypothesis (spec 074 §9): its choices in the row, not behind a detail.
-            for (const w of items) {
+            // Tasks handed over in one file (spec 201 U9): one row for the file.
+            for (const w of onePerHandedFile(items, s.handover, s.waiting, view.detail)) {
                 const hit = searching ? res.hits.get(w) : undefined;
                 list.appendChild(w.kind === 'hypothesis' ? this.hypothesisWaitingRow(w, mode, null, hit)
                     : w.kind === 'move' || w.kind === 'moved' ? this.moveWaitingRow(w, mode, hit) : this.overviewWaitingRow(s, w, mode, hit));
@@ -3069,7 +3070,8 @@ export const researchOverviewMethods = uiModule({
             tag.dataset.house = houseQ.key;
             head.appendChild(tag);
         }
-        head.append(this.waitingRowTitle(s, w) ?? w.what);
+        const file = handedFileOf(s.waiting, s.handover, w);
+        head.append(file ? handedFileTitle(file, getCurrentLanguage()) : this.waitingRowTitle(s, w) ?? w.what);
         row.appendChild(head);
         const meta = el('span', 'research-overview__waiting-meta');
         // A question about a send (1127): its day, how many people and three of them.
@@ -3085,7 +3087,7 @@ export const researchOverviewMethods = uiModule({
             meta.appendChild(searchHitTag(name ? `${w.person} ${name}` : w.person));
             if (name) people = people.filter((n, i) => n !== name || people.indexOf(n) !== i);
             if (people.length > 0) meta.appendChild(el('span', 'research-overview__waiting-who', people.join(', ')));
-        } else if (people.length > 0 || !w.handoverAsk) {
+        } else if (!file && (people.length > 0 || !w.handoverAsk)) {
             meta.appendChild(el('span', people.length > 0 ? 'research-overview__waiting-who' : 'research-overview__muted', people.length > 0 ? people.join(', ') : L.wholeResearch));
         }
         // A conflict's sides as the research says them (spec 175): "From the app: … · In the research: …".
@@ -3104,7 +3106,7 @@ export const researchOverviewMethods = uiModule({
             // Handed over (spec 201): to whom, since when, how many results came back.
             const now = researchNow();
             const lang = getCurrentLanguage();
-            meta.appendChild(el('span', 'research-overview__waiting-sent', waitingHandedLine(w, lang, now, s.handover)));
+            meta.appendChild(el('span', 'research-overview__waiting-sent', file ? waitingHandedFileLine(file, lang, now, s.handover) : waitingHandedLine(w, lang, now, s.handover)));
             if (w.handed?.since) meta.appendChild(el('span', 'research-overview__waiting-age', waitingDayAgo(w.handed.since, now, lang)));
         } else if (waitingPhase(w) === 'sent') {
             // The day it went out as the research says it (`sentDay`), counted by the calendar (spec 149 K1.4).
@@ -3411,14 +3413,16 @@ export const researchOverviewMethods = uiModule({
         const audit = heldTask ? null : this.waitingAuditEl(s, w, mode);
         if (audit) detail.appendChild(audit);
         const meta = el('div', 'research-overview__waiting-meta');
-        const person = personByRefn(w.person);
+        // A file with several tasks: its detail names each, no one of them stands for it.
+        const handedFile = handedFileOf(s.waiting, s.handover, w);
+        const person = handedFile ? null : personByRefn(w.person);
         // A question of a house (spec 030 §14): "House čp. 16 ›" to its page (the tree's house only).
         const houseRow = this.houseOfWaiting(w.id);
         const house = houseRow ? this.treeHouseOf(houseRow.key) : null;
         // A decision says "whole research" only in its row (1219); a place question's one person is in its line above.
         if (person && !(w.kind === 'place' && w.section === 'decide' && w.persons === 1)) {
             meta.appendChild(this.overviewPersonLink(person, mode));
-        } else if (!house && !person && w.section !== 'decide') {
+        } else if (!house && !person && !handedFile && w.section !== 'decide') {
             meta.appendChild(el('span', 'research-overview__muted', L.wholeResearch));
         }
         if (house) {
@@ -3450,7 +3454,7 @@ export const researchOverviewMethods = uiModule({
         }
         if (!img && w.inbox?.want !== undefined) meta.appendChild(el('span', 'research-overview__waiting-inbox', L.waitingInbox(w.inbox.have, w.inbox.want)));
         // The task's number, quiet at the line's end (what the research and its agent call it).
-        const taskNo = researchTaskRef(w.id);
+        const taskNo = handedFile ? null : researchTaskRef(w.id);
         if (taskNo) {
             const no = el('span', 'research-overview__waiting-task-no', taskNo);
             no.title = L.waitingTask.taskNo;
