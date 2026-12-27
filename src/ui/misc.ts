@@ -1436,6 +1436,10 @@ export const miscMethods = uiModule({
                         this.handoverEscape();
                         return;
                     }
+                    if (currentDialog === 'handover-in-modal') {
+                        this.closeHandoverOpen();
+                        return;
+                    }
                     if (currentDialog === 'handover-back-modal') {
                         this.closeHandoverTakeBack();
                         return;

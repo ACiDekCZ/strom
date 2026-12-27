@@ -31,6 +31,8 @@ export interface HandoverFake {
     done: { action: string; body: Rec }[];
     /** The files put aside: what `GET handover/files/<sha>` says of each. */
     files: Record<string, unknown>;
+    /** What a file put aside is: a result by default (A3), a task for its recipient (A2). */
+    fileAs?: 'task' | 'result';
     answers: Map<string, HandoverReply>;
     jobs: Map<string, { step: number; end: Rec }>;
     samples: Rec;
@@ -69,6 +71,13 @@ function act(f: HandoverFake, action: string, body: Rec): HandoverReply {
         case 'accept': return body.base === rec(s.plan).base ? ok(s.accepted) : no(409, 'result.moved', { plan: s.plan });
         default: return ok(s.undone);
     }
+}
+
+/** A file put aside: the sample of its kind; a task not opened here yet. */
+function fileOf(f: HandoverFake, id: string): Rec {
+    if (f.fileAs !== 'task') return { ...rec(f.samples.fileResult), file: id };
+    const { opened: _opened, ...task } = rec(f.samples.file);
+    return { ...task, file: id };
 }
 
 function jobNow(j: { step: number; end: Rec }): Rec {
@@ -130,7 +139,7 @@ export function answerHandover(f: HandoverFake, r: HandoverRequest): HandoverRep
         }
         case 'PUT files/*': {
             const again = id in f.files;
-            f.files[id] ??= { ...rec(s.fileResult), file: id };
+            f.files[id] ??= fileOf(f, id);
             return ok({ file: id, bytes: rec(f.files[id]).bytes }, again ? 200 : 201);
         }
         case 'GET return/preview': return ok(s.returnPreview);

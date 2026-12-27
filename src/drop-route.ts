@@ -12,6 +12,11 @@ import { isChangePacket } from './share-diff.js';
 import { isEncrypted } from './crypto.js';
 import { isShowcaseFile } from './showcase-format.js';
 
+/** A zip by its name: what it is (a task from another research, material) only its inside says. */
+export function isZipFileName(name: unknown): boolean {
+    return typeof name === 'string' && /\.zip$/i.test(name.trim());
+}
+
 /** A file name taken as a Strom tree (JSON). */
 export function isJsonFileName(name: unknown): boolean {
     return typeof name === 'string' && /\.json$/i.test(name.trim());

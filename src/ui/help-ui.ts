@@ -37,7 +37,7 @@ import { uiModule } from './module.js';
 import { learnGuideUrl } from '../about-links.js';
 
 /** Where the help's links lead. */
-const INSTALL_URL = 'https://stromapp.info/research/help/';
+export const INSTALL_URL = 'https://stromapp.info/research/help/';
 const LICENSE_URL = 'https://creativecommons.org/licenses/by/4.0/';
 const SOURCE_URL = 'https://github.com/ACiDekCZ/strom-doc';
 const SHORT_LINK = (id: string): string => `https://stromapp.info/doc/${id}`;

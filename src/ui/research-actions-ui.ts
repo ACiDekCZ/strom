@@ -561,6 +561,8 @@ export const researchActionsMethods = uiModule({
                 moreQuiet.push({ id: 'research-item-undo', label: r.undoSend, method: 'researchActionUndoSend', ...opens(researchLinkMark('sync-undo')),
                     sub: r.sentAt(formatLiveClock(sentAt, Date.now(), getCurrentLanguage())) });
             }
+            // A task from another person or computer (spec 201): its file is given to the research here.
+            if (this.handoverHere()) moreQuiet.push({ id: 'research-item-open-file', label: strings.live.handover.menuOpen, method: 'researchActionOpenFile', sub: strings.live.handover.menuOpenSub });
             moreQuiet.push(...treeSettings);
             // "Settings in the research" is a link in Research for this tree; a row only where that dialog is not offered.
             if (!hasTreeSettings && this.researchLinkAvailable('setup')) {

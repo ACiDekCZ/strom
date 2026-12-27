@@ -44,7 +44,7 @@ const SAID_EVERY_MS = 5000;
 type Step = 'who' | 'what' | 'scans' | 'texts' | 'making' | 'done' | 'failed';
 
 /** The research the dialog writes to, as it was when it opened. */
-interface Where { base: string; researchId: string; treeId: TreeId; name: string }
+export interface Where { base: string; researchId: string; treeId: TreeId; name: string }
 
 interface Give {
     where: Where;
@@ -107,7 +107,7 @@ function blockedText(p: HandoverPreview | null): string {
     return p.refusal.code === 'task.hand-living' ? '' : refusedText(p.refusal);
 }
 
-function button(cls: string, text: string, id: string, run: () => void): HTMLButtonElement {
+export function button(cls: string, text: string, id: string, run: () => void): HTMLButtonElement {
     const b = el('button', cls, text);
     b.type = 'button';
     b.id = id;
@@ -116,7 +116,7 @@ function button(cls: string, text: string, id: string, run: () => void): HTMLBut
 }
 
 /** A button that says its reason instead of doing: focusable, described by the note beside it. */
-function holdButton(b: HTMLElement, held: boolean, why = 'handover-note'): void {
+export function holdButton(b: HTMLElement, held: boolean, why = 'handover-note'): void {
     if (held) {
         b.setAttribute('aria-disabled', 'true');
         b.setAttribute('aria-describedby', why);
@@ -134,7 +134,7 @@ function keepName(name: string): void {
     try { localStorage.setItem(NAMES_KEY, JSON.stringify(namesWith(storedNames(), name))); } catch { /* only an offer */ }
 }
 
-function whereOf(s: LiveSession): Where {
+export function whereOf(s: LiveSession): Where {
     return { base: s.bridge.base, researchId: s.researchId, treeId: s.treeId, name: s.name };
 }
 

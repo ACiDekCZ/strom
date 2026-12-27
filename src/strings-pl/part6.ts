@@ -2017,6 +2017,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
             fileForeign: 'Plik nie jest zadaniem ze Strom Research. Nic nie zapisano.',
             fileGift: 'Plik to drzewo rodzinne w prezencie. Po rozpakowaniu otwiera je Začít zde.html. Nic nie zapisano.',
             fileTooBig: (is: string, max: string) => `Plik ma ${is}; otworzyć można najwyżej ${max}. Nic nie zapisano.`,
+            otherDialog: (d: string) => `Najpierw trzeba zakończyć otwarte okno ${d}; potem plik się otworzy.`,
             menuOpen: 'Otwórz plik…',
             menuOpenSub: 'Zadanie od innej osoby lub z innego komputera',
             fromSection: 'Zadanie z innego badania',

@@ -26,6 +26,7 @@ import { holdScrollPlace } from './scroll-place.js';
 import { inDeviceMode } from './device-mode-ui.js';
 import { handedOf, handoverOffered } from '../task-handover-view.js';
 import { handedQueueSum, handoverResultLine } from './handover-give-ui.js';
+import { takeHandoverGo } from './handover-recipient-ui.js';
 import { batchHeldChange } from '../batch.js';
 import { allMedia } from '../media.js';
 import { cloneTreeDataAsJson } from '../clone.js';
@@ -181,7 +182,7 @@ import { completeStatus, statusAskUrl } from '../status-parts.js';
 import { expandedData } from '../image-expand.js';
 import { exportGedcomWithImages, gedcomText, type GedcomWithImages } from '../ged-export-images.js';
 import { looksLikeGedcom } from './file-pick.js';
-import { draggedFile, dragLooksLikeJson, dropRoute, isJsonFileName } from '../drop-route.js';
+import { draggedFile, dragLooksLikeJson, dropRoute, isJsonFileName, isZipFileName } from '../drop-route.js';
 import type { DropInto } from '../tree-drop.js';
 import { createSha256 } from '../sha256.js';
 import { localIsoDay } from '../import-origin.js';
@@ -2955,20 +2956,35 @@ export const researchUiMethods = uiModule({
                 if (dropCancelled) { dropCancelled = false; return; }
                 if (modalOpen()) {
                     const one = e.dataTransfer?.files?.[0];
-                    if (e.dataTransfer?.files.length === 1 && one && (isGedcomFileName(one.name) || isJsonFileName(one.name))) this.gedcomDropAfterDialog(one);
+                    if (e.dataTransfer?.files.length === 1 && one) {
+                        if (isGedcomFileName(one.name) || isJsonFileName(one.name)) this.gedcomDropAfterDialog(one);
+                        // A task from another research (spec 201): told by its inside, said over the dialog the same way.
+                        else if (isZipFileName(one.name)) void this.handoverFileFor(one).then(said => { if (said) this.gedcomDropAfterDialog(one); });
+                    }
                     return;
                 }
                 // The tree is being replaced: a file dropped now waits for the load (§2.6).
                 if (TreeEditLock.refuse()) return;
                 const files = Array.from(e.dataTransfer?.files ?? []);
+                const read = readZones && zoneAt(e) === 'read';
+                readZones = false;
+                const batch = this.batchAvailable();
+                // One zip: a task from another research (spec 201) is told by its inside; any other goes on as before.
+                if (externalReady && files.length === 1 && isZipFileName(files[0].name)) {
+                    const list = batch && !read ? this.batchFilesFromDrop(e.dataTransfer) : null;
+                    void this.handoverFileFor(files[0]).then(async said => {
+                        if (said) this.showHandoverOpen(files[0], said);
+                        else if (read) this.showReadDocumentDialog({ files });
+                        else if (list) this.showBatchDialog({ files: await list });
+                        else await this.openGedcomFile(files[0]);
+                    });
+                    return;
+                }
                 // "Read now": the dialog with the files in it (reading starts from there).
-                if (readZones && zoneAt(e) === 'read') {
-                    readZones = false;
+                if (read) {
                     this.showReadDocumentDialog({ files });
                     return;
                 }
-                readZones = false;
-                const batch = this.batchAvailable();
                 const route = dropRoute(files.map(f => f.name), { batch });
                 // Anything but one family tree (.ged or .json), for a research that takes batches: the batch's review.
                 if (route === 'batch') {
@@ -2998,7 +3014,7 @@ export const researchUiMethods = uiModule({
             || top?.querySelector('[role="dialog"]')?.getAttribute('aria-label') || '';
         // Over the dialog (its action can be pressed), above the dialog's buttons.
         const foot = top?.id ? `#${top.id} :is(.buttons, [class*="footer"])` : undefined;
-        const toast = this.showToast(strings.mergeWizard.otherDialog(title), 10000, {
+        const toast = this.showToast(isZipFileName(file.name) ? strings.live.handover.otherDialog(title) : strings.mergeWizard.otherDialog(title), 10000, {
             closable: true,
             kind: 'over-dialog',
             ...(foot ? { clearOf: foot } : {}),
@@ -3018,7 +3034,9 @@ export const researchUiMethods = uiModule({
 
     /** A local file (dropped or from the file handler): a .json as a Strom tree, anything else as GEDCOM. */
     async openDroppedFile(file: File): Promise<void> {
-        if (isJsonFileName(file?.name)) await this.openJsonFile(file, { batch: this.batchAvailable() });
+        const said = isZipFileName(file?.name) ? await this.handoverFileFor(file) : null;
+        if (said) this.showHandoverOpen(file, said);
+        else if (isJsonFileName(file?.name)) await this.openJsonFile(file, { batch: this.batchAvailable() });
         else await this.openGedcomFile(file);
     },
 
@@ -5233,7 +5251,9 @@ export const researchUiMethods = uiModule({
             // live" was asked from it; else it opens as it was left last time.
             const viewed = !!viewing?.follow && viewing.treeId === treeId;
             viewing = null;
-            live.overview = viewed || this.researchOverviewRemembered();
+            // A research just made of a task opens at its overview (spec 201: what is next stands there).
+            const go = takeHandoverGo(status.treeId);
+            live.overview = viewed || go || this.researchOverviewRemembered();
             // Pages of the queue read through the bridge redraw the overview when they come.
             resetQueueLists();
             if (live.queueCounts) noteQueueRev(bridge.base, live.queueCounts.rev, live.features);
