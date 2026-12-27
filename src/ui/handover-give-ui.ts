@@ -51,7 +51,8 @@ const TEXTS_AT_ONCE = 6;
 type Step = 'who' | 'what' | 'scans' | 'texts' | 'making' | 'done' | 'failed';
 
 /** The research the dialog writes to, as it was when it opened. */
-export interface Where { base: string; researchId: string; treeId: TreeId; name: string }
+/** `features`: what the research said it can do, when it was asked. */
+export interface Where { base: string; researchId: string; treeId: TreeId; name: string; features?: readonly string[] | null }
 
 interface Give {
     where: Where;
@@ -198,7 +199,7 @@ function keepName(name: string): void {
 }
 
 export function whereOf(s: LiveSession): Where {
-    return { base: s.bridge.base, researchId: s.researchId, treeId: s.treeId, name: s.name };
+    return { base: s.bridge.base, researchId: s.researchId, treeId: s.treeId, name: s.name, features: s.features };
 }
 
 /** "1 handed over" after the queue's count; '' when none or the research does not hand over. */
@@ -1609,6 +1610,7 @@ export const handoverGiveMethods = uiModule({
         const file = handedFileOf(s.waiting, s.handover, w);
         const box = el('div', 'handover-detail');
         if (file) this.drawHandedFile(box, s, file);
+        this.drawHandoverReviewRow(box, s, task);
         // All came back and wait to be accepted: nothing is next.
         if (!file || file.left.length) box.appendChild(el('p', 'handover-quiet', m.remind ? (file ? t.remindLeadMany : t.remindLead)(handedDaysOf(m, Date.now())) : file ? t.nextMany(m.to, file.left.length) : t.waitsFor(m.to)));
         // Only a handover the research can name takes an action.

@@ -18,10 +18,12 @@ export interface AcceptChoices {
     take: ReadonlySet<string>;
     /** What was said of the people who may be the same. */
     same: ReadonlyMap<string, SameChoice>;
+    /** The new details that stay out (only the agent's look at the scans makes one be asked about). */
+    skip: ReadonlySet<string>;
 }
 
-/** Nothing is ticked and nobody joined in advance. */
-export const noChoices = (): AcceptChoices => ({ take: new Set(), same: new Map() });
+/** Nothing is ticked and nobody joined in advance; everything new comes. */
+export const noChoices = (): AcceptChoices => ({ take: new Set(), same: new Map(), skip: new Set() });
 
 /** Whether a change can be ticked: only one this version can show and name for what it is. */
 export function changeTakeable(c: PlanChange): boolean {
@@ -37,6 +39,19 @@ export function chooseChanges(c: AcceptChoices, keys: readonly string[], on: boo
 
 export function chooseSame(c: AcceptChoices, key: string, choice: SameChoice): AcceptChoices {
     return { ...c, same: new Map(c.same).set(key, choice) };
+}
+
+export function chooseSkip(c: AcceptChoices, key: string, off: boolean): AcceptChoices {
+    if (c.skip.has(key) === off) return c;
+    const skip = new Set(c.skip);
+    if (off) skip.add(key); else skip.delete(key);
+    return { ...c, skip };
+}
+
+/** The new details left out. Not all of the new sent yet: also one the app has not been shown. */
+export function skippedNew(plan: Pick<HandoverPlan, 'new' | 'newMore'>, c: AcceptChoices): string[] {
+    const known = new Set(plan.new.map(n => n.key));
+    return [...c.skip].filter(k => known.has(k) || plan.newMore > 0);
 }
 
 /** The people nothing was said of yet. */
@@ -59,7 +74,7 @@ export interface AcceptSum { added: number; changes: number; leads: number; join
 /** What the button writes: a person not joined comes as a new one. */
 export function acceptSum(plan: HandoverPlan, c: AcceptChoices): AcceptSum {
     const join = plan.same.filter(s => c.same.get(s.key) === 'same').length;
-    return { added: newCount(plan) + plan.same.length - join, changes: takenChanges(plan, c).length, leads: plan.leads.length, join };
+    return { added: Math.max(0, newCount(plan) - skippedNew(plan, c).length) + plan.same.length - join, changes: takenChanges(plan, c).length, leads: plan.leads.length, join };
 }
 
 /** Nothing but new items (and leads, notes): nothing to decide, one button. */
@@ -67,10 +82,11 @@ export function nothingToDecide(plan: HandoverPlan): boolean {
     return !plan.changes.length && !plan.same.length && !plan.conflicts.length;
 }
 
-/** The body of `accept`: only what was ticked and said, and only what is in this plan. */
-export function acceptBody(file: string, plan: HandoverPlan, c: AcceptChoices): AcceptBody {
+/** The body of `accept`: only what was ticked and said, and only what is in this plan. `reviewed`: the agent's look stands behind it. */
+export function acceptBody(file: string, plan: HandoverPlan, c: AcceptChoices, reviewed = false): AcceptBody {
+    const skip = skippedNew(plan, c);
     const same = Object.fromEntries(plan.same.filter(s => c.same.has(s.key)).map(s => [s.key, c.same.get(s.key)!]));
-    return { file, base: plan.base, take: takenChanges(plan, c).map(x => x.key), ...(Object.keys(same).length ? { same } : {}) };
+    return { file, base: plan.base, take: takenChanges(plan, c).map(x => x.key), ...(Object.keys(same).length ? { same } : {}), ...(skip.length ? { skip } : {}), ...(reviewed ? { review: true as const } : {}) };
 }
 
 // ==================== SEVERAL TASKS IN ONE RESULT (U9) ====================
@@ -161,7 +177,11 @@ export function keepChoices(before: HandoverPlan, now: HandoverPlan, c: AcceptCh
         if (samePrint(old) !== samePrint(x)) again.push(x.key);
         else if (said) same.set(x.key, said);
     }
-    return { choices: { take, same }, was, again };
+    // A detail left out stays out while the result says the same of it.
+    const fresh = (p: HandoverPlan): Map<string, string> => new Map(p.new.map(n => [n.key, JSON.stringify([n.field ?? '', n.person?.id ?? '', n.value?.text ?? ''])]));
+    const [old, said] = [fresh(before), fresh(now)];
+    const skip = new Set([...c.skip].filter(k => (said.has(k) ? !old.has(k) || old.get(k) === said.get(k) : now.newMore > 0)));
+    return { choices: { take, same, skip }, was, again };
 }
 
 // ==================== AFTER A LOST ANSWER ====================

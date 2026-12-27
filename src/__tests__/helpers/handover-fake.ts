@@ -49,6 +49,14 @@ export interface HandoverFake {
     way?: HandoverWay;
     /** One task asked about alone is answered from `previewMany` too, as itself. */
     byTask?: boolean;
+    /** The agent's look at a result; null: none was asked for. */
+    review: FakeReview | null;
+    /** It stays where it is (its progress and stopping are looked at). */
+    reviewHold?: boolean;
+    /** How it fails after the first item (`{ code, params }`). */
+    reviewFails?: Rec;
+    /** The items that changed in the research since: their proposals do not hold. */
+    fallen: string[];
     samples: Rec;
 }
 
@@ -139,7 +147,7 @@ const rec = (v: unknown): Rec => (v && typeof v === 'object' && !Array.isArray(v
 export function handoverFake(samples: unknown, over: Partial<HandoverFake> = {}): HandoverFake {
     const s = structuredClone(samples) as Rec;
     return {
-        features: [...s.features as string[]], status: rec(rec(s.status).handover), replies: {}, asked: [], done: [], files: {}, handed: {}, answers: new Map(), jobs: new Map(), results: new Map(), lost: [], groups: {}, samples: s, ...over,
+        features: [...s.features as string[]], status: rec(rec(s.status).handover), replies: {}, asked: [], done: [], files: {}, handed: {}, answers: new Map(), jobs: new Map(), results: new Map(), lost: [], groups: {}, review: null, fallen: [], samples: s, ...over,
     };
 }
 
@@ -198,7 +206,7 @@ function act(f: HandoverFake, action: string, body: Rec): HandoverReply {
             const plan = wayPlan(f, f.way);
             if (body.base !== plan.base) return no(409, 'result.moved', { plan });
             const r = f.way.results.slice(-1)[0]!;
-            const written = { new: (plan.new as Rec[]).length + (plan.same as Rec[]).filter(x => rec(body.same)[x.key as string] !== 'same').length, changes: (body.take as string[]).length };
+            const written = { new: (plan.new as Rec[]).length - ((body.skip as string[] | undefined)?.length ?? 0) + (plan.same as Rec[]).filter(x => rec(body.same)[x.key as string] !== 'same').length, changes: (body.take as string[]).length };
             f.way.accepted.push(r.n);
             f.results.set(wayResult(r.n), { result: wayResult(r.n), state: 'accepted', at: '2026-12-27T10:20:00Z', written, left: 0, undo: true, decisions: [] });
             return ok({ ...rec(s.accepted), result: wayResult(r.n), written, tasks: r.tasks.map(t => ({ id: t.id, state: t.done ? 'done' : 'waiting' })) });
@@ -217,6 +225,50 @@ function act(f: HandoverFake, action: string, body: Rec): HandoverReply {
     }
 }
 
+/** The agent's look (§2.10): each reading goes one step on (unless held); the proposals of the items reached. */
+export interface FakeReview {
+    state: string;
+    done: number;
+    total: number;
+    base: string;
+    /** Only these are looked at again. */
+    items: string[] | null;
+    /** The proposals there were before it. */
+    before: Rec[];
+}
+
+const reviewOf = (f: HandoverFake): Rec[] => (rec(f.samples.review).proposals as Rec[]);
+
+function reviewAsked(f: HandoverFake, body: Rec): HandoverReply {
+    const plan = f.way ? wayPlan(f, f.way) : rec(f.samples.plan);
+    if (body.base !== plan.base) return no(409, 'result.moved', { plan });
+    if (f.review && ['queued', 'running'].includes(f.review.state)) return no(409, 'review.running');
+    const items = (body.items as string[] | undefined) ?? null;
+    const before = f.review ? (reviewShown(f, f.review).filter(p => !items?.includes(p.key as string))) : [];
+    f.fallen = f.fallen.filter(k => items && !items.includes(k));
+    f.review = { state: 'queued', done: 0, total: items?.length ?? reviewOf(f).length, base: String(plan.base), items, before: items ? before : [] };
+    return ok({ state: 'queued', auto: false, done: 0, total: f.review.total }, 202);
+}
+
+function reviewShown(f: HandoverFake, r: FakeReview): Rec[] {
+    const mine = reviewOf(f).filter(p => !r.items || r.items.includes(p.key as string)).slice(0, r.done);
+    return [...r.before, ...mine].map(p => (f.fallen.includes(p.key as string) ? { ...p, valid: false, why: 'research' } : p));
+}
+
+function reviewNow(f: HandoverFake): Rec {
+    const r = f.review;
+    if (!r) return { state: 'idle', auto: false, done: 0, total: 0, proposals: [], skipped: [] };
+    const step = !f.reviewHold && (r.state === 'queued' || r.state === 'running');
+    if (step && r.state === 'queued') r.state = 'running';
+    else if (step && r.done < r.total) r.done++;
+    if (step && f.reviewFails && r.done >= 1) r.state = 'failed';
+    else if (step && r.done >= r.total) r.state = 'done';
+    return {
+        state: r.state, auto: false, done: r.done, total: r.total, base: r.base, agent: 'claude', proposals: reviewShown(f, r), skipped: [],
+        ...(r.state === 'failed' ? f.reviewFails : {}),
+    };
+}
+
 /** What was taken is written and counted; the plan read after it holds only what is left. */
 function taken(f: HandoverFake, body: Rec): HandoverReply {
     const s = f.samples;
@@ -225,7 +277,7 @@ function taken(f: HandoverFake, body: Rec): HandoverReply {
     const same = rec(body.same);
     const take = (body.take as string[] | undefined) ?? (plan.changes as Rec[]).map(c => c.key as string);
     const joined = Object.values(same).filter(v => v === 'same').length;
-    const written = { new: (counts.new ?? 0) + (counts.same ?? 0) - joined, changes: take.length, conflicts: counts.conflicts ?? 0, scans: 1 };
+    const written = { new: (counts.new ?? 0) - ((body.skip as string[] | undefined)?.length ?? 0) + (counts.same ?? 0) - joined, changes: take.length, conflicts: counts.conflicts ?? 0, scans: 1 };
     const id = String(rec(plan.result).id);
     const accepted = { ...rec(s.accepted), result: id, written };
     f.results.set(id, { result: id, state: 'accepted', at: '2026-12-27T10:20:00Z', written, left: 0, undo: true, decisions: [] });
@@ -344,9 +396,11 @@ export function answerHandover(f: HandoverFake, r: HandoverRequest): HandoverRep
         case 'GET files/*': return ok(f.files[id]);
         case 'GET files/*/plan': return ok(f.way ? wayPlan(f, f.way) : s.plan);
         case 'GET files/*/plan/new': return ok(s.planMore);
-        case 'GET files/*/review': return ok(s.review);
-        case 'POST files/*/review': return ok({ state: 'queued', auto: false, done: 0, total: 7 }, 202);
-        case 'POST files/*/review/stop': return ok({ state: 'stopped', done: 3, total: 7 });
+        case 'GET files/*/review': return ok(reviewNow(f));
+        case 'POST files/*/review': return reviewAsked(f, body);
+        case 'POST files/*/review/stop':
+            if (f.review) f.review.state = 'stopped';
+            return ok({ state: 'stopped', done: f.review?.done ?? 0, total: f.review?.total ?? 0 });
     }
     return no(404, 'route.unknown');
 }

@@ -420,7 +420,7 @@ export const handoverRecipientMethods = uiModule({
             return { ...k, base, status: base ? await this.askResearchBridge(k.id, ASK_MS) : null };
         }));
         const ready = said.find(x => handoverOffered(x.status));
-        if (ready) return { base: ready.base!, researchId: ready.id, treeId: ready.treeId, name: ready.status?.name || ready.name };
+        if (ready) return { base: ready.base!, researchId: ready.id, treeId: ready.treeId, name: ready.status?.name || ready.name, features: ready.status?.features ?? null };
         if (said.some(x => x.status)) return 'older';
         return said.some(x => x.base) || (researchHere() && announcedResearchLinks().length > 0) ? 'down' : 'none';
     },

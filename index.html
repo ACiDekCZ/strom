@@ -38779,6 +38779,16 @@
         .handover-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
         .handover-thumb:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
         .handover-thumb-gone { flex: none; max-width: 120px; }
+        /* The agent's look: its row under the first line, its label and reason at an item. */
+        .handover-review { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 14px; min-width: 0; }
+        .handover-review > .handover-quiet { flex: 1 1 320px; min-width: 0; margin: 0; }
+        .handover-review > .handover-running { align-items: flex-start; }
+        .handover-tag--agent { color: var(--text-light); white-space: normal; }
+        .handover-reason { overflow-wrap: anywhere; }
+        .handover-off { color: var(--warning-text); }
+        .handover-match { margin: 0; overflow-wrap: anywhere; }
+        .handover-item > .handover-again { flex: none; }
+        .handover-item-text > .handover-again { align-self: flex-start; }
         .handover-same-nav { display: flex; align-items: center; gap: 12px; }
         .handover-same-nav .link-button:disabled { color: var(--text-faint); cursor: default; }
         .handover-pcols { display: grid; grid-template-columns: 1fr 1fr; border-block: 1px solid var(--divider); }
@@ -38799,6 +38809,8 @@
             .handover-modal .buttons { align-items: stretch; }
             .handover-modal .buttons .handover-note { order: 1; margin: 0; flex: none; }
             .handover-row { flex-wrap: wrap; }
+            .handover-item:has(> .handover-again) { flex-wrap: wrap; }
+            .handover-item:has(> .handover-again) > label.handover-check { flex-basis: 100%; }
             .handover-pcols { grid-template-columns: 1fr; }
             .handover-pcol + .handover-pcol { padding-left: 0; border-left: 0; border-top: 1px solid var(--divider); }
             .handover-changes.is-long { max-height: none; overflow: visible; padding-right: 0; }

@@ -7,8 +7,8 @@
  */
 
 import {
-    changeSays, onlyStatus, acceptBody, acceptButton, acceptedFrom, acceptedLead, acceptLanded, acceptLead, acceptParts, changeTakeable, chooseChanges, chooseSame, conflictWords, keepChoices, newCount, newWords,
-    noChoices, nothingToDecide, planClosed, planItemTitle, planTaskDone, planTasksNow, sourceText, takenChanges, undecided, undoBlockedText, undoTasks, writtenWords, type AcceptChoices, type AcceptPart,
+    changeSays, onlyStatus, acceptBody, acceptButton, acceptedFrom, acceptedLead, acceptLanded, acceptLead, acceptParts, acceptSum, changeTakeable, chooseChanges, chooseSame, conflictWords, keepChoices, newCount, newWords,
+    noChoices, nothingToDecide, planClosed, planItemTitle, planTaskDone, planTasksNow, skippedNew, sourceText, takenChanges, undecided, undoBlockedText, undoTasks, writtenWords, type AcceptChoices, type AcceptPart,
     type SameChoice,
 } from '../task-handover-accept.js';
 import {
@@ -24,6 +24,8 @@ import type { PersonId } from '../types.js';
 import { spinEl } from './busy.js';
 import { inDeviceMode } from './device-mode-ui.js';
 import { button, whereOf, type Where } from './handover-give-ui.js';
+import { newReviewHold, takeHeldAccept, type ReviewHold } from './handover-review-ui.js';
+import { planProposals, reviewLead, reviewTally, reviewUsed, scanFindings } from '../task-handover-review.js';
 import { LOST_ASIDE_MAX, LOST_EVERY_MS, LOST_NONE, lostOutcome } from '../handover-lost.js';
 import { openImageViewer } from './image-viewer.js';
 import { uiModule } from './module.js';
@@ -50,7 +52,7 @@ type Step =
     /** No answer to the write: asked until known; `back`: nothing was written. */
     | 'lost' | 'back';
 
-interface Accept {
+export interface Accept {
     where: Where;
     file: File | null;
     sha: string;
@@ -81,6 +83,10 @@ interface Accept {
     note: string;
     accepted: HandoverAccepted | null;
     refused: HandoverRefused | null;
+    /** The agent's look at it. */
+    rev: ReviewHold;
+    /** How many decisions written followed the agent, how many a person made otherwise. */
+    tally: { agent: number; human: number };
 }
 
 interface Undo {
@@ -133,7 +139,7 @@ function personOf(refn: string): PersonId | null {
 function touched(o: Accept): { id: PersonId; name: string }[] {
     const p = o.plan!;
     if (DataManager.getCurrentTreeId() !== o.where.treeId) return [];
-    const said = [...p.same.filter(s => o.choices.same.get(s.key) === 'same').map(s => s.tree), ...takenChanges(p, o.choices).map(c => c.person), ...p.new.map(n => n.person)];
+    const said = [...p.same.filter(s => o.choices.same.get(s.key) === 'same').map(s => s.tree), ...takenChanges(p, o.choices).map(c => c.person), ...p.new.filter(n => !o.choices.skip.has(n.key)).map(n => n.person)];
     const out = new Map<string, { id: PersonId; name: string }>();
     for (const x of said) {
         const id = x?.id && !out.has(x.id) ? personOf(x.id) : null;
@@ -150,9 +156,12 @@ export const handoverAcceptMethods = uiModule({
         this.closeHandoverAccept();
         openedFrom = o.from ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
         thumbs = new Map();
-        const a: Accept = {
+        // Closed while the agent looked at it: on with the choices made then, over the plan of now.
+        const kept = takeHeldAccept(o.where, o.sha);
+        const a: Accept = kept ? Object.assign(kept, { where: o.where, file: o.file ?? kept.file, note: '', sending: false }) : {
             where: o.where, file: o.file ?? null, sha: o.sha, name: o.name, plan: null, choices: noChoices(), step: 'reading', asked: false, openNew: new Set(), total: 0, moreFrom: null, moreBusy: false,
             moreFailed: false, at: new Map(), was: new Map(), moved: [], changed: false, ask: newHandoverAsk(), body: null, sending: false, note: '', accepted: null, refused: null,
+            rev: newReviewHold(), tally: { agent: 0, human: 0 },
         };
         open = a;
         const overlay = el('div', 'modal-overlay active');
@@ -175,18 +184,25 @@ export const handoverAcceptMethods = uiModule({
     /** The dialog goes; a write under way goes on and its end is said below. */
     closeHandoverAccept(): void {
         const overlay = document.getElementById(HANDOVER_ACCEPT_ID);
+        const was = open;
         open = null;
         thumbs = new Map();
         if (!overlay) return;
         overlay.remove();
         this.dialogStack = this.dialogStack.filter(d => d !== HANDOVER_ACCEPT_ID);
+        if (was) this.handoverReviewHold(was);
         if (openedFrom?.isConnected) openedFrom.focus({ preventScroll: true });
         openedFrom = null;
+    },
+
+    handoverAcceptShown(o: Accept): boolean {
+        return open === o;
     },
 
     handoverAcceptStep(o: Accept, step: Step): void {
         o.step = step;
         if (open === o) this.renderHandoverAccept(true);
+        if (step === 'plan') void this.handoverReviewWatch(o);
     },
 
     /** The plan read (again: the file is put aside once more, the research may have let it go). */
@@ -218,11 +234,12 @@ export const handoverAcceptMethods = uiModule({
     /** A plan came: the choices made in the one before hold only where it says the same. */
     takeHandoverPlan(o: Accept, plan: HandoverPlan): void {
         if (o.plan) {
-            o.changed = true;
+            if (plan.base !== o.plan.base) o.changed = true;
             const ticked = o.choices.take;
             const m = keepChoices(o.plan, plan, o.choices);
             o.choices = m.choices;
             o.was = m.was;
+            this.handoverReviewMoved(o, [...m.was.keys(), ...m.again]);
             o.moved = [
                 ...plan.changes.filter(c => m.was.has(c.key) && ticked.has(c.key)).map(c => L().movedWhat(planItemTitle(c, lang()))), ...(m.again.length ? [L().movedSame(m.again.length)] : []),
             ];
@@ -249,6 +266,7 @@ export const handoverAcceptMethods = uiModule({
             const total = newCount(plan);
             o.plan = { ...plan, new: [...plan.new, ...more], newMore: Math.max(0, total - plan.new.length - more.length), bad: plan.bad + r.value.bad };
             o.moreFrom = r.value.next !== null && r.value.next > o.moreFrom ? r.value.next : null;
+            this.handoverReviewFill(o);
         } else if (r.refused.code === 'result.moved') {
             void this.readHandoverAccept(o);
             return;
@@ -270,7 +288,7 @@ export const handoverAcceptMethods = uiModule({
         const top = scroller.scrollTop;
         const inner = [...body.querySelectorAll<HTMLElement>('.handover-changes')].map(l => l.scrollTop);
         modal.dataset.step = o.step;
-        const wide = o.step === 'plan' && !!plan && !nothingToDecide(plan);
+        const wide = o.step === 'plan' && !!plan && (!nothingToDecide(plan) || !!o.rev.review);
         modal.classList.toggle('modal--lg', wide);
         modal.classList.toggle('modal--md', !wide);
 
@@ -297,8 +315,11 @@ export const handoverAcceptMethods = uiModule({
             if (lead.textContent !== text) lead.replaceChildren(spinEl(14), el('span', '', text));
             lead.classList.add('handover-running');
         };
-        for (const c of [...body.children]) if (c !== lead) c.remove();
+        for (const c of [...body.children]) if (c !== lead && c.id !== 'handover-review') c.remove();
         if (body.firstChild !== lead) body.prepend(lead);
+        if (plan) this.drawHandoverLook(o, plan, body);
+        else document.getElementById('handover-review')?.remove();
+        const reviewed = o.step === 'plan' && !!plan && !!o.rev.review && planProposals(plan, o.rev.review).size > 0;
         foot.replaceChildren();
         const note = foot.appendChild(el('span', 'research-send-dialog-note handover-note', o.note));
         note.id = 'handover-accept-note';
@@ -327,16 +348,15 @@ export const handoverAcceptMethods = uiModule({
                 break;
             }
             case 'plan': {
-                say([o.changed ? t.movedLead : '', acceptLead(plan!, o.choices, lang())].filter(Boolean).join(' '));
+                // Said by the agent's part of the line when a proposal fell with it.
+                const fell = reviewed && [...planProposals(plan!, o.rev.review).values()].some(p => !p.valid && !o.rev.hand.has(p.key));
+                say([o.changed && !fell ? t.movedLead : '', reviewed ? reviewLead(plan!, o.rev.review!, o.choices, o.rev.hand, lang()) : acceptLead(plan!, o.choices, lang())].filter(Boolean).join(' '));
                 this.drawHandoverPlan(o, plan!, body);
                 const open1 = undecided(plan!, o.choices).length;
                 const offChanges = plan!.changes.length > takenChanges(plan!, o.choices).length;
                 note.textContent = o.note || [t.notYet, offChanges ? t.undecidedKept : '', open1 ? t.undecidedSame : ''].filter(Boolean).join(' ');
                 close(t.notNow);
-                const go = act(acceptButton({
-                    added: newCount(plan!) + plan!.same.filter(s => o.choices.same.get(s.key) !== 'same').length, changes: takenChanges(plan!, o.choices).length, leads: plan!.leads.length,
-                    join: plan!.same.filter(s => o.choices.same.get(s.key) === 'same').length,
-                }, lang()), 'handover-accept-do', () => void this.handoverAcceptDo(o));
+                const go = act(acceptButton(acceptSum(plan!, o.choices), lang()), 'handover-accept-do', () => void this.handoverAcceptDo(o));
                 if (o.sending) {
                     go.setAttribute('aria-disabled', 'true');
                     go.prepend(spinEl(14), ' ');
@@ -426,17 +446,21 @@ export const handoverAcceptMethods = uiModule({
             const s = section('new', t.secNew(total));
             const words = newWords(part.key ? { new: part.new, newMore: 0, counts: {} } : plan, lang());
             const line = s.appendChild(el('div', 'handover-new-line'));
-            if (words && !nothingToDecide(plan)) line.appendChild(el('span', 'handover-new-words', words));
+            if (words && (!nothingToDecide(plan) || (o.rev.review && planProposals(plan, o.rev.review).size))) line.appendChild(el('span', 'handover-new-words', words));
             const b = line.appendChild(button('link-button', open ? t.lookHide : t.look, `handover-new-open${suffix}`, () => {
                 if (!o.openNew.delete(part.key)) o.openNew.add(part.key);
                 this.renderHandoverAccept();
             }));
             b.setAttribute('aria-expanded', String(open));
+            const bad = scanFindings(part.new, planProposals(plan, o.rev.review)).bad;
+            if (bad.length) line.insertBefore(el('span', 'handover-new-words handover-off', t.newScanSum(bad.length)), b);
+            this.drawHandoverScanSays(o, plan, part.new, s);
             if (open) {
                 const ul = s.appendChild(el('ul', 'handover-items'));
                 ul.id = `handover-new-list${suffix}`;
                 b.setAttribute('aria-controls', ul.id);
-                for (const n of part.new) {
+                // Those that do not match their scan are above, with their ticks.
+                for (const n of part.new.filter(x => !bad.includes(x))) {
                     const li = ul.appendChild(el('li', 'handover-item'));
                     const text = li.appendChild(el('div', 'handover-item-text'));
                     const title = planItemTitle(n, lang());
@@ -453,13 +477,16 @@ export const handoverAcceptMethods = uiModule({
             }
         }
         if (part.changes.length) this.drawHandoverChanges(o, plan, part, section);
-        if (part.same.length) this.drawHandoverSame(o, part, section);
+        if (part.same.length) this.drawHandoverSame(o, plan, part, section);
         if (part.conflicts.length) {
             const s = section('conflicts', t.secConflicts(part.conflicts.length));
             const ul = s.appendChild(el('ul', 'handover-items'));
             for (const c of part.conflicts) {
                 const text = ul.appendChild(el('li', 'handover-item')).appendChild(el('div', 'handover-item-text'));
-                text.append(el('p', 'handover-item-title', planItemTitle(c, lang())), el('p', 'handover-item-value', conflictWords(c, lang())));
+                const title = text.appendChild(el('p', 'handover-item-title', planItemTitle(c, lang())));
+                text.appendChild(el('p', 'handover-item-value', conflictWords(c, lang())));
+                this.drawHandoverItemReview(o, plan, c.key, title, text, null, c);
+                this.drawHandoverItemAgain(o, plan, c.key, text);
             }
             quiet(s, t.conflictLater);
         }
@@ -487,8 +514,7 @@ export const handoverAcceptMethods = uiModule({
         const on = takenChanges(part, o.choices).length;
         const s = section('changes', plan.before && plan.before.notTaken ? t.secChangesOther(all.length) : all.length > CHANGES_FLAT ? t.secChangesPicked(all.length, on) : t.secChanges(all.length));
         const choose = (keys: string[], yes: boolean): void => {
-            o.choices = chooseChanges(o.choices, keys, yes);
-            this.renderHandoverAccept();
+            this.handoverByHand(o, keys, chooseChanges(o.choices, keys, yes));
         };
         if (all.length > CHANGES_FLAT && can.length > 1) {
             const label = s.appendChild(el('label', 'handover-check handover-check-all'));
@@ -525,6 +551,8 @@ export const handoverAcceptMethods = uiModule({
             text.appendChild(this.handoverChangeValue(c, was));
             for (const says of changeSays(c, lang())) text.appendChild(el('span', 'handover-item-value handover-says', says));
             if (c.source) text.appendChild(el('span', 'handover-quiet', sourceText(c.source)));
+            this.drawHandoverItemReview(o, plan, c.key, head, text, input);
+            this.drawHandoverItemAgain(o, plan, c.key, li);
             this.appendHandoverThumb(o, li, `change:${c.key}`, c.scan, c.source ? sourceText(c.source) : title);
         }
         if (!part.key && plan.before?.notTaken) s.appendChild(el('p', 'handover-quiet', t.beforeNotTaken(plan.before.n, plan.before.notTaken)));
@@ -543,12 +571,13 @@ export const handoverAcceptMethods = uiModule({
         return v;
     },
 
-    drawHandoverSame(o: Accept, part: AcceptPart, section: (id: string, title: string) => HTMLElement): void {
+    drawHandoverSame(o: Accept, plan: HandoverPlan, part: AcceptPart, section: (id: string, title: string) => HTMLElement): void {
         const t = L();
         const suffix = part.key ? `-${part.key}` : '';
         const n = part.same.length;
-        // The first nobody decided yet; then the one gone to.
-        const at = Math.min(o.at.get(part.key) ?? Math.max(0, part.same.findIndex(x => !o.choices.same.has(x.key))), n - 1);
+        // The first nobody decided yet (the agent was not sure, or its proposal fell); then the one gone to.
+        const left = this.handoverReviewOpen(o, plan);
+        const at = Math.min(o.at.get(part.key) ?? Math.max(0, part.same.findIndex(x => left.has(x.key))), n - 1);
         o.at.set(part.key, at);
         const s = section('same', t.secSame(n));
         const p: PlanSame = part.same[at]!;
@@ -585,10 +614,12 @@ export const handoverAcceptMethods = uiModule({
         group.setAttribute('role', 'radiogroup');
         group.setAttribute('aria-labelledby', q.id);
         const said = o.choices.same.get(p.key);
+        const why = el('div', 'handover-item-text');
+        if (this.drawHandoverItemReview(o, plan, p.key, null, why, group)) s.insertBefore(why, group);
+        this.drawHandoverItemAgain(o, plan, p.key, why);
         const kinds: [SameChoice, string, string][] = [['same', t.sameYes, t.sameYesSays], ['other', t.sameNo, t.sameNoSays], ['later', t.sameLater, t.sameLaterSays]];
         const choose = (k: SameChoice): void => {
-            o.choices = chooseSame(o.choices, p.key, k);
-            this.renderHandoverAccept();
+            this.handoverByHand(o, [p.key], chooseSame(o.choices, p.key, k));
             document.getElementById(`handover-same-${k}${suffix}`)?.focus({ preventScroll: true });
         };
         kinds.forEach(([k, title, says], i) => {
@@ -651,7 +682,7 @@ export const handoverAcceptMethods = uiModule({
         if (!plan || o.sending) return;
         o.sending = true;
         o.note = '';
-        o.body = body ?? acceptBody(o.sha, plan, o.choices);
+        o.body = body ?? acceptBody(o.sha, plan, o.choices, reviewUsed(plan, o.rev.review));
         const own = 'own' in o.body;
         if (own || body) this.handoverAcceptStep(o, 'writing');
         else if (open === o) this.renderHandoverAccept();
@@ -748,6 +779,8 @@ export const handoverAcceptMethods = uiModule({
 
     handoverAcceptEnded(o: Accept, a: HandoverAccepted): void {
         o.accepted = a;
+        o.tally = reviewTally(o.plan!, o.rev.review, o.choices, o.rev.hand);
+        this.handoverReviewOver(o);
         void this.handoverTreeLoad(o.where, a.head ?? '');
         const s = researchSession();
         if (s?.researchId === o.where.researchId) this.researchStatusAfterWrite(s);
@@ -797,6 +830,9 @@ export const handoverAcceptMethods = uiModule({
         }
         const off = plan.changes.length - takenChanges(plan, o.choices).length;
         if (off) body.appendChild(el('p', 'handover-quiet', t.notTaken(off)));
+        const out = skippedNew(plan, o.choices).length;
+        if (out) body.appendChild(el('p', 'handover-quiet', t.notTakenNew(out)));
+        if (o.tally.agent || o.tally.human) body.appendChild(el('p', 'handover-quiet', t.acceptedReview(o.tally.agent, o.tally.human)));
         const list = touched(o);
         if (list.length) {
             const row = body.appendChild(el('div', 'handover-people'));
@@ -832,7 +868,7 @@ export const handoverAcceptMethods = uiModule({
         text.append(el('span', 'live-kind', t.diaryChip), ' ', t.diaryFrom(a.from.name, a.from.kind === 'computer', a.n));
         if (a.undone) text.append(' ', el('span', 'live-kind', t.diaryUndone));
         const words = writtenWords(a.written, lang(), 0);
-        text.appendChild(el('span', 'research-overview__row-src', [a.tasks.length ? undoTasks(a.tasks[0]!, a.tasks.length, a.tasks, lang()) : '', words].filter(Boolean).join(' · ')));
+        text.appendChild(el('span', 'research-overview__row-src', [a.tasks.length ? undoTasks(a.tasks[0]!, a.tasks.length, a.tasks, lang()) : '', words, a.review ? t.acceptedReview(a.review.agent, a.review.human) : ''].filter(Boolean).join(' · ')));
         const task = a.tasks[0];
         if (a.undo && task && !s.ended && !DataManager.isViewMode() && handoverOffered(s, inDeviceMode())) {
             const u = el('button', 'link-button handover-diary-undo', t.undoAccept);

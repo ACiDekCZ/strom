@@ -167,7 +167,7 @@ function computerLinkMark(action: ResearchLinkAction, p: ResearchLinkMarkParams)
  * run and set the most runs at once (spec 126 U10, `run.stop`, `run.limit`).
  */
 export const RESEARCH_BRIDGE_ACTIONS = ['verify', 'verify-bulk', 'fact-confirm', 'verify-stop', 'sources-split', 'material-sort',
-    'run-stop', 'run-limit', 'house-story', 'house-picture', 'house-manual', 'house-locate', 'house-request-many', 'house-request', 'house-next',
+    'run-stop', 'run-limit', 'house-story', 'house-picture', 'house-manual', 'handover-review', 'house-locate', 'house-request-many', 'house-request', 'house-next',
     'house-family-check', 'house-family-find', 'house-family-find-plain', 'house-extend', 'house-family-reject', 'house-resident-link', 'health-run', 'health-stop', 'audit-decide', 'run-finish', 'queue-state',
     'places-queue', 'places-check', 'places-unqueue', 'agent-task', 'agent-task-undo', 'agent-task-changes',
     'conflict-decide', 'hypothesis-decide', 'decide-bulk', 'here-pair', 'waiting-check', 'conflict-claim', 'conflict-apply',
@@ -196,6 +196,8 @@ export const RESEARCH_BRIDGE_MARKS: Readonly<Record<ResearchBridgeAction, Resear
     // spec 145 T15 §5: a task for a person alone (a snapshot of a street panorama) – the research makes it waiting, no
     // agent and no terminal: no mark.
     'house-manual': 'none',
+    // spec 201 §6: the agent looks at a result being accepted and only proposes – over the bridge, no terminal.
+    'handover-review': 'bridgeAgent',
     // spec 145 T18: a town's houses looked up on the map, their histories asked for (the Houses window's town ⋯) – the
     // agent's tasks through the bridge, no terminal (the history of one house asked with the setting off goes through
     // the terminal: `house` with `do=search`).
@@ -468,7 +470,7 @@ const DEVICE_ALLOWS: Readonly<Record<ResearchDeviceAction, DeviceRule>> = {
     work: DEVICE_AGENT_START, chat: DEVICE_AGENT_START, task: DEVICE_AGENT_START, places: DEVICE_AGENT_START,
     history: DEVICE_AGENT_START, fixes: DEVICE_AGENT_START, 'direction-work': DEVICE_AGENT_START, 'conflict-agent': DEVICE_AGENT_START,
     // An agent through the bridge, no terminal (K3.15): verifying, sorting files, reading a record or a source.
-    verify: DEVICE_AGENT_BRIDGE, 'verify-bulk': DEVICE_AGENT_BRIDGE, 'material-sort': DEVICE_AGENT_BRIDGE,
+    verify: DEVICE_AGENT_BRIDGE, 'verify-bulk': DEVICE_AGENT_BRIDGE, 'material-sort': DEVICE_AGENT_BRIDGE, 'handover-review': DEVICE_AGENT_BRIDGE,
     // spec 188: a person's frames on a photo through the gateway as the file's assignment; finding people and houses
     // on photos is an agent through the bridge, as sorting the files.
     'photo-regions': true, 'photo-regions-find': DEVICE_AGENT_BRIDGE, 'photo-regions-find-many': DEVICE_AGENT_BRIDGE,
@@ -660,6 +662,7 @@ export function deviceActionOfBridgeWrite(method: string, path: string, task = f
     if (p.startsWith('directions/suggest')) return 'direction-new';
     if (p.startsWith('directions/')) return 'direction';
     // An agent through the bridge (K3.15, `agent.bridge`).
+    if (/^handover\/files\/[^/]+\/review$/.test(p)) return 'handover-review';
     if (p === 'verify') return 'verify';
     if (p === 'verify/bulk') return 'verify-bulk';
     if (p === 'material/sort' || p.startsWith('material/sort/')) return 'material-sort';
@@ -724,7 +727,7 @@ const SHOWCASE_ALLOWS: Readonly<Record<ResearchShowcaseAction, ShowcaseShown>> =
     excerpt: 'hide', media: 'hide', app: 'hide', live: 'hide', book: 'hide', direction: 'hide', hypotheses: 'hide',
     'sync-undo-this': 'hide', 'fact-confirm': 'hide', 'verify-stop': 'hide', 'sources-split': 'hide', 'run-stop': 'hide',
     'run-limit': 'hide', runs: 'hide', task: 'hide', places: 'hide', history: 'hide', fixes: 'hide', 'direction-work': 'hide',
-    verify: 'hide', 'verify-bulk': 'hide', 'material-sort': 'hide', 'read-document': 'hide',
+    verify: 'hide', 'verify-bulk': 'hide', 'material-sort': 'hide', 'handover-review': 'hide', 'read-document': 'hide',
     open: 'hide', review: 'hide', research: 'hide', new: 'hide', update: 'hide', sessions: 'hide', handover: 'hide', story: 'hide',
     'sync-undo': 'hide', setup: 'hide', finish: 'hide', archive: 'hide', seal: 'hide', experiment: 'hide', doctor: 'hide', ask: 'hide',
     'history-kinds': 'hide', 'history-align': 'hide', house: 'hide', 'house-story': 'hide', 'house-picture': 'hide', 'house-manual': 'hide', 'house-locate': 'hide', 'house-request-many': 'hide', 'house-next': 'hide', 'house-family-check': 'hide', 'house-family-find': 'hide', 'house-family-find-plain': 'hide', 'house-extend': 'hide', 'house-family-reject': 'hide', 'house-resident-link': 'hide', 'settings-pictures': 'hide', 'places-queue': 'hide', 'places-check': 'hide', 'places-unqueue': 'hide', 'agent-task': 'hide', 'agent-task-undo': 'hide', 'agent-task-changes': 'hide', 'conflict-decide': 'off', 'hypothesis-decide': 'off', 'decide-bulk': 'off', 'here-pair': 'hide', 'waiting-check': 'hide', 'conflict-claim': 'off', 'conflict-apply': 'off', 'photo-regions': 'hide', 'photo-regions-find': 'hide', 'photo-regions-find-many': 'hide', 'list-task': 'hide', 'list-describe': 'hide', 'health-run': 'hide', 'health-stop': 'hide', 'audit-decide': 'hide',

@@ -57,6 +57,12 @@ export function handoverManyOffered(s: Pick<HandoverSource, 'features'> | null |
     return can.one && can.many;
 }
 
+/** Whether the research's agent can look at a result (§2.10); an older research never offers it. */
+export function handoverReviewOffered(s: Pick<HandoverSource, 'features'> | null | undefined, device = false): boolean {
+    const can = handoverCan(s?.features ?? null, device);
+    return can.one && can.review;
+}
+
 /** The picked tasks by what can be done with them now; `held`: nothing can be handed over from here at all. */
 export interface HandoverPicked { ok: string[]; working: string[]; handed: string[]; held: '' | 'offline' | 'phone' }
 

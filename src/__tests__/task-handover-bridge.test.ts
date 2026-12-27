@@ -97,6 +97,10 @@ describe('reading', () => {
         expect(await B.readHandoverPlanMore(BASE, SHA, 'c81f02d9', 200)).toMatchObject({ value: { next: null } });
         expect(B.handoverScanUrl(BASE, SHA, 'M-1')).toBe(`${BASE}/handover/files/${SHA}/scan/M-1`);
         expect(B.handoverScanUrl(BASE, SHA, '../x')).toBe('');
+        expect(await B.readHandoverReview(BASE, SHA)).toMatchObject({ value: { state: 'idle', proposals: [] } });
+        expect(await B.startHandoverReview(BASE, SHA, 'c81f02d9')).toEqual({ ok: true, value: true });
+        fake.review!.done = 3;
+        fake.review!.state = 'done';
         expect(await B.readHandoverReview(BASE, SHA)).toMatchObject({ value: { state: 'done', proposals: [{}, {}, { match: false }] } });
         expect(await B.startHandoverReview(BASE, SHA, 'c81f02d9', ['c3e18a5f7d02'])).toEqual({ ok: true, value: true });
         expect(await B.stopHandoverReview(BASE, SHA)).toEqual({ ok: true, value: true });
