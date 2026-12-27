@@ -613,8 +613,6 @@ export const handoverAcceptMethods = uiModule({
             this.handoverAcceptStep(o, 'plan');
             return;
         }
-        const s = researchSession();
-        const before = s?.researchId === w.researchId ? s.head : '';
         for (let i = 1; ; i++) {
             let r = undefined as HandoverAnswer<HandoverAccepted | { job: string }> | undefined;
             await this.researchWindowLock(w.treeId, false, async () => { r = await postHandover(target, 'accept', o.ask, o.body!); });
@@ -626,7 +624,7 @@ export const handoverAcceptMethods = uiModule({
             if (r.ok) {
                 o.sending = false;
                 if ('job' in r.value) await this.handoverAcceptFollow(o, r.value.job);
-                else this.handoverAcceptEnded(o, r.value, before);
+                else this.handoverAcceptEnded(o, r.value);
                 return;
             }
             if (handoverUnsure(r.refused)) {
@@ -681,7 +679,7 @@ export const handoverAcceptMethods = uiModule({
         for (let aside = 0; aside < LOST_ASIDE_MAX;) {
             const r = await readHandoverResult(o.where.base, plan.result.id);
             if (r.ok && acceptLanded(plan, r.value)) {
-                this.handoverAcceptEnded(o, acceptedFrom(plan, r.value), '');
+                this.handoverAcceptEnded(o, acceptedFrom(plan, r.value));
                 return;
             }
             if (r.ok && ++none >= LOST_NONE) {
@@ -698,9 +696,9 @@ export const handoverAcceptMethods = uiModule({
         }
     },
 
-    handoverAcceptEnded(o: Accept, a: HandoverAccepted, before: string): void {
+    handoverAcceptEnded(o: Accept, a: HandoverAccepted): void {
         o.accepted = a;
-        if (a.head && before) this.researchTakeOwnWriteHead(o.where.researchId, before, a.head);
+        void this.handoverTreeLoad(o.where, a.head ?? '');
         const s = researchSession();
         if (s?.researchId === o.where.researchId) this.researchStatusAfterWrite(s);
         const own = !!o.body && 'own' in o.body;
@@ -712,6 +710,17 @@ export const handoverAcceptMethods = uiModule({
         const waits = (a.written.conflicts ?? 0) + o.plan!.same.length;
         this.showToast(own ? L().computerWritten(o.plan!.result.from.name, writtenWords({ ...a.written, conflicts: 0 }, lang(), o.plan!.leads.length), waits) : acceptedLead(a, lang(), o.plan!.leads.length),
             8000, { kind: 'handover-accept', action: { label: L().show, run: () => this.openResearchOverview(waits ? { showWaiting: true } : {}) } });
+    },
+
+    /**
+     * The research changed the tree (a result taken over, undone, two people joined): its new head is only noted,
+     * never the tree's own, and its version loads — at once where the tree is followed, else as from its menu.
+     */
+    async handoverTreeLoad(w: Where, head: string): Promise<void> {
+        if (head) this.researchTakeOwnWriteHead(w.researchId, '', head);
+        const ctx = this.researchSyncLink();
+        if (!ctx || ctx.treeId !== w.treeId || await this.liveLoadAfterWrite(head)) return;
+        await this.researchLoadNewer();
     },
 
     handoverAcceptFail(o: Accept, r: HandoverRefused): void {
@@ -903,8 +912,6 @@ export const handoverAcceptMethods = uiModule({
         this.renderHandoverUndo();
         const w = u.where;
         const target = await this.handoverTarget(w);
-        const s = researchSession();
-        const before = s?.researchId === w.researchId ? s.head : '';
         let r = undefined as HandoverAnswer<HandoverUndone> | undefined;
         if (target) await this.researchWindowLock(w.treeId, false, async () => { r = await postHandover(target, 'undo', u.ask, { result: p.result.id }); });
         u.sending = false;
@@ -915,7 +922,7 @@ export const handoverAcceptMethods = uiModule({
         }
         const now = researchSession();
         if (r.ok) {
-            if (r.value.head) this.researchTakeOwnWriteHead(w.researchId, before, r.value.head);
+            void this.handoverTreeLoad(w, r.value.head ?? '');
             if (now?.researchId === w.researchId) this.researchStatusAfterWrite(now);
             if (undo === u) this.closeHandoverUndo();
             this.showToast(L().undoneSaid(r.value.tasks.find(t => t.state === 'handed')?.id ?? ''), 6000, { kind: 'handover-accept' });
