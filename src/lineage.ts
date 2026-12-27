@@ -41,7 +41,8 @@
  *
  * ITS NAME (spec 207) is not its key either: the surname most of its real
  * members carry (`autoNameOf`), whoever founded it. The founder's surname
- * stays known (`Rod.surname`) and is told beside it as the former one.
+ * stays known (`Rod.surname`) and is told beside it as the former one. A name
+ * given by hand (`lineageOverrides.names`, applyLineNames) goes before it.
  *
  * MANUAL CORRECTIONS (package 1031, `StromData.lineageOverrides`): a person in
  * `founders` starts a lineage of their own (their line parent is cut); the
@@ -58,11 +59,13 @@
 
 import { LineageOverrides, Partnership, PartnershipId, Person, PersonId, StromData } from './types.js';
 import {
+    masculineFormInTree,
     addSurnameGroup, feminineFormIn, isGapOnlyName, removeSurnameForm, sameSurname, surnameKey, withSurnameRules,
 } from './surnames.js';
 import { parseFlexDate, widenYearSpan, yearOf, yearSpanOf, type YearSpan } from './dates.js';
 import { placeKey } from './places.js';
 import { findHouse } from './houses.js';
+import { graphemes } from './text-clip.js';
 import { inBirthOrder, marriagesLatestFirst, partnersInMarriageOrder, unionsInOrder } from './marriage-order.js';
 
 /** A lineage's id: the id of the person at the top of its line. */
@@ -151,6 +154,8 @@ export interface Rod {
      * parent is in `notCarriers` (the founder moved down). Null = as computed.
      */
     manual: 'founder' | 'split' | null;
+    /** The name was given by hand: the person it is stored under (lineageOverrides.names); null = `autoName`. */
+    namedBy: PersonId | null;
 }
 
 /** Everything about the lineages of one tree, computed once (see buildLineages). */
@@ -395,13 +400,26 @@ function same(a: string, b: string, data: StromData): boolean {
     return hit;
 }
 
-/** The tree's lineage corrections as sets (a person in both lists is a founder). */
-export function lineageOverridesOf(data: StromData): { founders: Set<PersonId>; notCarriers: Set<PersonId> } {
+/** The longest name a lineage can be given by hand, in characters as a person sees them. */
+export const ROD_NAME_MAX = 60;
+
+/** A lineage's name as it is stored: one line, single spaces, at most ROD_NAME_MAX characters; '' = none. */
+export function cleanRodName(raw: string): string {
+    const one = raw.normalize('NFC').replace(/[\s\p{Cc}]+/gu, ' ').trim();
+    return graphemes(one).slice(0, ROD_NAME_MAX).join('').trim();
+}
+
+/** The tree's lineage corrections as sets (a person in both lists is a founder), and the names given by hand. */
+export function lineageOverridesOf(data: StromData): { founders: Set<PersonId>; notCarriers: Set<PersonId>; names: Map<PersonId, string> } {
     const o = data.lineageOverrides;
     const founders = new Set<PersonId>((o?.founders ?? []).filter(id => !!data.persons[id as PersonId]) as PersonId[]);
     const notCarriers = new Set<PersonId>((o?.notCarriers ?? [])
         .filter(id => !!data.persons[id as PersonId] && !founders.has(id as PersonId)) as PersonId[]);
-    return { founders, notCarriers };
+    const names = new Map<PersonId, string>();
+    for (const [id, name] of Object.entries(o?.names ?? {})) {
+        if (data.persons[id as PersonId] && name.trim()) names.set(id as PersonId, name);
+    }
+    return { founders, notCarriers, names };
 }
 
 /**
@@ -413,16 +431,21 @@ export function cleanLineageOverrides(data: StromData, o: LineageOverrides | und
     const founders = [...new Set((o?.founders ?? []).filter(known))].sort();
     const fset = new Set(founders);
     const notCarriers = [...new Set((o?.notCarriers ?? []).filter(known))].filter(id => !fset.has(id)).sort();
-    if (!founders.length && !notCarriers.length) return undefined;
+    const named = Object.entries(o?.names ?? {})
+        .map(([id, name]) => [id, typeof name === 'string' ? cleanRodName(name) : ''] as const)
+        .filter(([id, name]) => known(id) && !!name)
+        .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+    if (!founders.length && !notCarriers.length && !named.length) return undefined;
     return {
         ...(founders.length ? { founders } : {}),
         ...(notCarriers.length ? { notCarriers } : {}),
+        ...(named.length ? { names: Object.fromEntries(named) } : {}),
     };
 }
 
 function computeLineages(data: StromData): LineageIndex {
     const ids = sortByBirth(data, Object.keys(data.persons) as PersonId[]);
-    const { founders, notCarriers } = lineageOverridesOf(data);
+    const { founders, notCarriers, names } = lineageOverridesOf(data);
     // The line parent a correction cut (what the computation would have chosen).
     const cut = new Map<PersonId, PersonId>();
     const surnameOf = new Map<PersonId, string>();
@@ -543,7 +566,103 @@ function computeLineages(data: StromData): LineageIndex {
     });
     rodsList.sort((a, b) => b.realMemberCount - a.realMemberCount || compareByBirth(data, a.founderId, b.founderId));
     const rods = new Map<RodId, Rod>(rodsList.map(r => [r.id, r]));
+    if (names.size) applyLineNames(data, names, rods, rodByPerson, lineParent, surnameOf);
     return { data, rodByPerson, rods, lineParent, cutParent: cut };
+}
+
+/** The people of a lineage in the line of `top`, `top` included, each with the depth under it. */
+function branchDepths(rod: Rod, top: PersonId, lineParent: ReadonlyMap<PersonId, PersonId | null>): Map<PersonId, number> {
+    const out = new Map<PersonId, number>([[top, 0]]);
+    // memberIds: a parent always before the children.
+    for (const m of rod.memberIds) {
+        const up = lineParent.get(m);
+        const d = up ? out.get(up) : undefined;
+        if (d !== undefined && !out.has(m)) out.set(m, d + 1);
+    }
+    return out;
+}
+
+/**
+ * Names given by hand (spec 207 U2). One names the lineage its person is in
+ * when the person's own line is at least half of the lineage's real members,
+ * or the line taken alone would be named as the whole one is. So the name
+ * stays when an older ancestor is added above the person, and does not pass
+ * to a lineage of another name the person's line was joined to: there it
+ * sleeps in the data, and comes back when the lines part again. Of two names
+ * in one lineage the one of the larger line stands, then the one nearer the root.
+ */
+function applyLineNames(
+    data: StromData,
+    names: ReadonlyMap<PersonId, string>,
+    rods: ReadonlyMap<RodId, Rod>,
+    rodByPerson: ReadonlyMap<PersonId, RodId | null>,
+    lineParent: ReadonlyMap<PersonId, PersonId | null>,
+    surnameOf: ReadonlyMap<PersonId, string>
+): void {
+    const size = new Map<RodId, number>();
+    for (const rod of rods.values()) {
+        for (const id of rod.memberIds) {
+            const name = names.get(id);
+            if (!name) continue;
+            const branch = branchDepths(rod, id, lineParent);
+            const people = rod.memberIds.filter(m => branch.has(m));
+            const real = people.filter(m => !data.persons[m].isPlaceholder).length;
+            if (real * 2 < rod.realMemberCount
+                && !same(autoNameOf(data, people, branch, surnameOf, surnameOf.get(id) ?? ''), rod.autoName, data)) continue;
+            // In line order: a line as large as one above it does not take its place.
+            if (real <= (size.get(rod.id) ?? 0)) continue;
+            size.set(rod.id, real);
+            rod.name = name;
+            rod.namedBy = id;
+        }
+    }
+}
+
+/**
+ * The names given by hand once `gone` people leave the tree: a name stored
+ * under one of them passes to the largest line of its lineage that stays
+ * (the first in line order of equal ones). Undefined when there are none.
+ */
+export function lineNamesWithout(data: StromData, gone: (id: PersonId) => boolean): Record<string, string> | undefined {
+    const names = data.lineageOverrides?.names;
+    if (!names || !Object.keys(names).length) return undefined;
+    const out: Record<string, string> = {};
+    for (const [id, name] of Object.entries(names)) if (!gone(id as PersonId)) out[id] = name;
+    if (Object.keys(out).length === Object.keys(names).length) return out;
+    const index = buildLineages(data);
+    for (const rod of index.rods.values()) {
+        if (!rod.namedBy || !gone(rod.namedBy)) continue;
+        let heir: PersonId | null = null;
+        let most = 0;
+        const line = new Map<PersonId, PersonId>();
+        const count = new Map<PersonId, number>();
+        for (const m of rod.memberIds) {
+            if (gone(m)) continue;
+            const up = index.lineParent.get(m);
+            const top = (up && line.get(up)) || m;
+            line.set(m, top);
+            if (!data.persons[m].isPlaceholder) count.set(top, (count.get(top) ?? 0) + 1);
+        }
+        for (const [top, n] of count) if (n > most) { most = n; heir = top; }
+        if (heir && !out[heir]) out[heir] = names[rod.namedBy];
+    }
+    return Object.keys(out).length ? out : undefined;
+}
+
+/**
+ * The names given by hand that an output protecting `hidden` people may
+ * carry: not one telling a surname only they carry (withShownNames), nor one
+ * that names no lineage now. Undefined when there are none.
+ */
+export function lineNamesShown(data: StromData, hidden: ReadonlySet<PersonId>): Record<string, string> | undefined {
+    if (!Object.keys(data.lineageOverrides?.names ?? {}).length) return undefined;
+    const index = buildLineages(data);
+    const shown = withShownNames(index, hidden);
+    const out: Record<string, string> = {};
+    for (const rod of index.rods.values()) {
+        if (rod.namedBy && shown.rods.get(rod.id)!.name === rod.name) out[rod.namedBy] = rod.name;
+    }
+    return Object.keys(out).length ? out : undefined;
 }
 
 /**
@@ -601,7 +720,8 @@ const canName = (name: string): boolean => /\p{L}/u.test(name) && !isGapOnlyName
  * the most used male spelling of it. Of names carried equally often the one
  * a later generation carries; when that does not decide either, `founders`
  * (the founder's surname, Rod.surname). A woman filed under her husband's
- * surname counts for no name.
+ * surname counts for no name. A name only women carry is told in its male
+ * form: a man's of the line it is made from, else the one the rules give.
  */
 function autoNameOf(
     data: StromData,
@@ -645,7 +765,13 @@ function autoNameOf(
         g => Math.max(...g.map(u => u.last)));
     if (top.length > 1) return founders;
     const spellings = best(top[0], u => u.men, u => u.count, u => u.last);
-    return (spellings.find(u => u.name === founders) ?? spellings.sort((a, b) => a.name.localeCompare(b.name))[0]).name;
+    const name = (spellings.find(u => u.name === founders) ?? spellings.sort((a, b) => a.name.localeCompare(b.name))[0]).name;
+    // `founders` among the spellings: the founder is a woman and so is every bearer — named as she is.
+    if (spellings[0].men > 0 || top[0].some(u => u.name === founders)) return name;
+    // The feminine form of a name in -o drops that vowel, which the rules cannot put back.
+    const key = surnameKey(name);
+    const his = [...bySpelling.values()].find(u => u.men > 0 && /[aeiouy]$/.test(surnameKey(u.name)) && surnameKey(u.name).slice(0, -1) + 'ova' === key);
+    return his?.name ?? masculineFormInTree(name, data) ?? name;
 }
 
 function summarise(
@@ -738,6 +864,7 @@ function summarise(
         founderYear: fy.year,
         founderYearApprox: fy.approx,
         manual: null,
+        namedBy: null,
     };
 }
 
@@ -1142,6 +1269,33 @@ function labelAmong(rod: Rod, peers: readonly Rod[], q: RodQualifiers): string {
 }
 
 /**
+ * The surnames a lineage's members were born with, the most frequent first,
+ * to name the lineage by: a woman's form counts with the man's.
+ */
+export function rodSurnames(index: LineageIndex, rod: Rod): { surname: string; count: number }[] {
+    const { data } = index;
+    return withSurnameRules(data, () => {
+        const found = new Map<string, { surname: string; count: number }>();
+        for (const id of rod.memberIds) {
+            const name = data.persons[id].isPlaceholder ? '' : birthSurname(data, data.persons[id]);
+            if (!name || isGapOnlyName(name)) continue;
+            const at = found.get(surnameKey(name)) ?? { surname: name, count: 0 };
+            at.count++;
+            found.set(surnameKey(name), at);
+        }
+        const out = new Map<string, { surname: string; count: number }>();
+        for (const f of found.values()) {
+            const his = [...found.values()].find(o => o !== f && surnameKey(feminineFormIn(o.surname, data) ?? '') === surnameKey(f.surname));
+            const surname = his?.surname ?? masculineFormInTree(f.surname, data) ?? f.surname;
+            const at = out.get(surnameKey(surname)) ?? { surname, count: 0 };
+            at.count += f.count;
+            out.set(surnameKey(surname), at);
+        }
+        return [...out.values()].sort((a, b) => b.count - a.count || a.surname.localeCompare(b.surname));
+    });
+}
+
+/**
  * The founder's surname where the lineage is no longer named by it ("formerly
  * …", spec 207 K1.3), or null: another spelling or the other gender's form of
  * the shown name is not a former name.
@@ -1177,8 +1331,8 @@ export function withShownNames(index: LineageIndex, hidden?: ReadonlySet<PersonI
                 || open.some(o => surnameKey(feminineFormIn(n, data) ?? '') === surnameKey(o) || surnameKey(feminineFormIn(o, data) ?? '') === surnameKey(n));
             const words = (n: string): string[] => [n, ...n.split(/[^\p{L}\p{M}'-]+/u)].filter(Boolean);
             const autoName = shown(rod.autoName) ? rod.autoName : rod.surname;
-            const tells = rod.name !== rod.autoName && words(rod.name).some(w => secret.some(x => sameSurname(w, x, data) && !shown(w)));
-            const name = rod.name === rod.autoName || tells ? autoName : rod.name;
+            const tells = !!rod.namedBy && words(rod.name).some(w => secret.some(x => sameSurname(w, x, data) && !shown(w)));
+            const name = !rod.namedBy || tells ? autoName : rod.name;
             const otherForms = [...rod.forms, ...rod.otherForms]
                 .filter(f => openKeys.has(surnameKey(f)) && !sameSurname(f, autoName, data));
             const forms = [...rod.forms, ...rod.otherForms].filter(f => sameSurname(f, autoName, data));
@@ -1303,6 +1457,10 @@ export type LineageChange =
     | { kind: 'split'; personId: PersonId }
     /** Take back the correction that shaped this lineage. */
     | { kind: 'revert'; rodId: RodId }
+    /** Name the lineage by hand (a name that is the automatic one: as `revertName`). */
+    | { kind: 'name'; rodId: RodId; name: string }
+    /** Name it by its members' surname again. */
+    | { kind: 'revertName'; rodId: RodId }
     /** Group another spelling with the lineage's name (whole tree). */
     | { kind: 'addForm'; rodId: RodId; form: string }
     /**
@@ -1348,6 +1506,10 @@ export type PreviewLine =
     | { kind: 'groupGone'; forms: string[] }
     /** The line is joined by a parent–child link; `personId` = the first member carrying the form. */
     | { kind: 'linkedByRelation'; personId: PersonId | null }
+    /** The lineage's name after the change; `auto` = the automatic one again. */
+    | { kind: 'named'; label: string; auto: boolean }
+    /** People's surnames stay as they are written. */
+    | { kind: 'surnamesStay' }
     | { kind: 'restored'; label: string; members: number; spouses: number }
     | { kind: 'noChange' };
 
@@ -1438,16 +1600,23 @@ export function rodsOfSurnameGroup(index: LineageIndex, group: readonly string[]
  */
 export function applyLineageChange(index: LineageIndex, change: LineageChange): LineagePatch | null {
     const { data } = index;
-    const { founders, notCarriers } = lineageOverridesOf(data);
+    const { founders, notCarriers, names } = lineageOverridesOf(data);
     const withSets = (): LineagePatch => {
-        const next = cleanLineageOverrides(data, { founders: [...founders], notCarriers: [...notCarriers] });
+        const next = cleanLineageOverrides(data, { founders: [...founders], notCarriers: [...notCarriers], names: Object.fromEntries(names) });
         const same = JSON.stringify(next ?? null) === JSON.stringify(cleanLineageOverrides(data) ?? null);
         return same ? { fields: [] } : { lineageOverrides: next, fields: ['lineageOverrides'] };
     };
     switch (change.kind) {
         case 'founder': {
             if (!data.persons[change.personId]) return null;
-            for (const id of lineAncestors(index, change.personId)) { notCarriers.add(id); founders.delete(id); }
+            const above = lineAncestors(index, change.personId);
+            for (const id of above) { notCarriers.add(id); founders.delete(id); }
+            // The name given by hand goes with the lineage to its new founder.
+            const rod = index.rods.get(rodOf(index, change.personId)!);
+            if (rod?.namedBy && above.includes(rod.namedBy)) {
+                names.delete(rod.namedBy);
+                names.set(change.personId, rod.name);
+            }
             founders.delete(change.personId);
             notCarriers.delete(change.personId);
             break;
@@ -1469,6 +1638,17 @@ export function applyLineageChange(index: LineageIndex, change: LineageChange): 
                 notCarriers.delete(up);
                 up = index.lineParent.get(up) ?? index.cutParent.get(up) ?? null;
             }
+            break;
+        }
+        case 'name':
+        case 'revertName': {
+            const rod = index.rods.get(change.rodId);
+            if (!rod) return null;
+            const name = change.kind === 'name' ? cleanRodName(change.name) : rod.autoName;
+            if (!name || name === rod.name) return null;
+            // One name for the lineage: those of its other lines, asleep or not, go.
+            for (const id of rod.memberIds) names.delete(id);
+            if (name !== rod.autoName) names.set(rod.founderId, name);
             break;
         }
         case 'addForm': {
@@ -1552,6 +1732,12 @@ export function previewOverride(data: StromData, change: LineageChange, beforeIn
     };
 
     switch (change.kind) {
+        case 'name':
+        case 'revertName': {
+            const r = ai.rods.get(change.rodId);
+            if (r) lines.push({ kind: 'named', label: label(r), auto: !r.namedBy }, { kind: 'surnamesStay' });
+            break;
+        }
         case 'founder': {
             const r = afterRodOf(change.personId);
             const was = beforeRodOf(change.personId);

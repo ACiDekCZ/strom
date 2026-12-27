@@ -131,9 +131,18 @@ export interface HeldBackChange {
 export type HouseEntry = HouseUserData & { id: string };
 
 /** Additions and removals of a lineage correction's people, by kind. */
-export type LineageChanges = Partial<Record<keyof LineageOverrides, { added: string[]; removed: string[] }>>;
+export type LineageChanges = Partial<Record<LineageKind, { added: string[]; removed: string[] }>> & {
+    /** Names given to lineages by hand: set (person → name) and taken back (spec 207). */
+    names?: { set: Record<string, string>; removed: string[] };
+};
 
-const LINEAGE_KINDS: readonly (keyof LineageOverrides)[] = ['founders', 'notCarriers'];
+type LineageKind = 'founders' | 'notCarriers';
+const LINEAGE_KINDS: readonly LineageKind[] = ['founders', 'notCarriers'];
+
+/** How many corrections a packet's lineage part changes. */
+const lineageChangeCount = (c: LineageChanges | undefined): number => !c ? 0
+    : LINEAGE_KINDS.reduce((n, k) => n + (c[k]?.added.length ?? 0) + (c[k]?.removed.length ?? 0), 0)
+        + Object.keys(c.names?.set ?? {}).length + (c.names?.removed.length ?? 0);
 
 export interface ChangePacketMeta {
     baseExportId: string;
@@ -230,6 +239,11 @@ function diffLineage(base: LineageOverrides | undefined, current: LineageOverrid
         const removed = [...b].filter(id => !c.has(id));
         if (added.length || removed.length) out[kind] = { added, removed };
     }
+    const was = base?.names ?? {};
+    const now = current?.names ?? {};
+    const set = Object.fromEntries(Object.entries(now).filter(([id, name]) => was[id] !== name));
+    const gone = Object.keys(was).filter(id => !(id in now));
+    if (Object.keys(set).length || gone.length) out.names = { set, removed: gone };
     return out;
 }
 
@@ -242,6 +256,10 @@ function applyLineage(current: LineageOverrides | undefined, changes: LineageCha
         for (const id of changes[kind]?.added ?? []) ids.add(id);
         if (ids.size) out[kind] = [...ids];
     }
+    const names = { ...current?.names };
+    for (const id of changes.names?.removed ?? []) delete names[id];
+    Object.assign(names, changes.names?.set ?? {});
+    if (Object.keys(names).length) out.names = names;
     return Object.keys(out).length ? out : undefined;
 }
 
@@ -633,10 +651,7 @@ export function isEmptyPacket(packet: ChangePacket): boolean {
     const placesEmpty = !packet.places
         || (Object.keys(packet.places.changed).length === 0 && packet.places.removedKeys.length === 0);
     const surnamesEmpty = !packet.surnameVariants || packet.surnameVariants.length === 0;
-    const lineageEmpty = !packet.lineageOverrides || LINEAGE_KINDS.every(k => {
-        const c = packet.lineageOverrides?.[k];
-        return !c || (c.added.length === 0 && c.removed.length === 0);
-    });
+    const lineageEmpty = lineageChangeCount(packet.lineageOverrides) === 0;
     return empty(packet.persons) && empty(packet.partnerships) && empty(packet.sources)
         && (!packet.media || empty(packet.media))
         && placesEmpty && surnamesEmpty
@@ -795,8 +810,7 @@ export function summarizeChangePacket(current: StromData, packet: ChangePacket, 
         return n + Object.keys(before).filter(id => !(id in now)).length;
     };
     const houseCount = changedCount(houseEntries(current.houses), houseEntries(after.houses));
-    const lineageChanges = diffLineage(current.lineageOverrides, after.lineageOverrides);
-    const lineageCount = LINEAGE_KINDS.reduce((n, k) => n + (lineageChanges[k]?.added.length ?? 0) + (lineageChanges[k]?.removed.length ?? 0), 0);
+    const lineageCount = lineageChangeCount(diffLineage(current.lineageOverrides, after.lineageOverrides));
     const listCount = changedCount(listsById(current.personLists), listsById(after.personLists));
 
     const hasEffect = newPersons.length > 0 || modifiedPersons.length > 0 || removedPersonCount > 0

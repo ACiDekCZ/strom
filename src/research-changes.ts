@@ -402,7 +402,13 @@ export interface OtherChanges {
 }
 
 /** A person's lineage correction now (null: none any more). */
-export interface LineageMarkChange { personId: PersonId; name: string; now: 'founder' | 'notCarrier' | null }
+export interface LineageMarkChange {
+    personId: PersonId;
+    name: string;
+    now: 'founder' | 'notCarrier' | null;
+    /** The lineage's name given by hand is what changed: the name now, null = the automatic one again (spec 207). */
+    lineName?: string | null;
+}
 
 /** Each person's correction in a tree (founders wins, as in lineage.ts). */
 function lineageMarks(d: StromData): Map<string, 'founder' | 'notCarrier'> {
@@ -608,6 +614,13 @@ export function diffOther(base: StromData | null, current: StromData): OtherChan
         if (!p) continue;
         lineageItems.push({ personId: id as PersonId, name: fullName(p), now: lb.get(id) ?? null });
     }
+    const na = base.lineageOverrides?.names ?? {};
+    const nb = current.lineageOverrides?.names ?? {};
+    for (const id of new Set([...Object.keys(na), ...Object.keys(nb)])) {
+        const p = cp[id] ?? bp[id];
+        if (!p || na[id] === nb[id]) continue;
+        lineageItems.push({ personId: id as PersonId, name: fullName(p), now: lb.get(id) ?? null, lineName: nb[id] ?? null });
+    }
     lineageItems.sort((x, y) => x.name.localeCompare(y.name));
     const lineage = lineageItems.length ? { count: lineageItems.length, items: lineageItems } : undefined;
 
@@ -670,7 +683,7 @@ export const RESEARCH_UNREAD_KINDS: ReadonlySet<string> = new Set([
     'couple.childOrder', 'couple.mainMarriage', 'couple.marriageEvidence',
     // A couple's photo: kept only by a research with `media.app` (spec 108).
     'couple.photo', 'couple.photoRemoved',
-    'places.removed', 'variants', 'lineage',
+    'places.removed', 'variants', 'lineage', 'lineNames',
 ]);
 
 /**
@@ -702,9 +715,9 @@ export function variantsAppOnly(unread: ReadonlySet<string> = RESEARCH_UNREAD_KI
     return unread.has('variants');
 }
 
-/** The lineage corrections' row: read by a research that says `lineage.read`. */
-export function lineageAppOnly(unread: ReadonlySet<string> = RESEARCH_UNREAD_KINDS): boolean {
-    return unread.has('lineage');
+/** A lineage correction's row: read by a research that says `lineage.read`, a name given by hand by one that says `lineage.names`. */
+export function lineageAppOnly(unread: ReadonlySet<string> = RESEARCH_UNREAD_KINDS, name = false): boolean {
+    return unread.has(name ? 'lineNames' : 'lineage');
 }
 
 // ==================== WHAT A RESEARCH WRITES OF THE TREE'S FILES ====================
@@ -846,7 +859,7 @@ export function sentOtherRows(other: OtherChanges | null, unread: ReadonlySet<st
     }
     if (other.lineage?.count) {
         out.push({ type: 'lineage', id: '', title: '', kinds: [], count: other.lineage.count,
-            ...(lineageAppOnly(unread) ? { appOnly: true as const } : {}) });
+            ...(other.lineage.items.every(i => lineageAppOnly(unread, i.lineName !== undefined)) ? { appOnly: true as const } : {}) });
     }
     return out;
 }

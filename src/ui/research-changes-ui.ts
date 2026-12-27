@@ -39,7 +39,7 @@ import { researchSendMode, personsByResearchRefs, lastBridgeStatus, researchStat
 import { isThisDevice } from '../device-client.js';
 import { researchFactLabel } from './person-research-ui.js';
 import { uiModule } from './module.js';
-import { surnamesReadByResearch, lineageReadByResearch } from './surname-suggest-ui.js';
+import { surnamesReadByResearch, lineageReadByResearch, lineNamesReadByResearch } from './surname-suggest-ui.js';
 import { returnFocusAfterViewer } from './sources.js';
 import { shownNameOrEmpty } from '../person-name.js';
 import { isPeopleList } from '../list-kinds.js';
@@ -256,11 +256,12 @@ function coordText(p: PlaceChange): string {
  * The kinds of change the research does not read: the spelling groups are
  * read by a research that says `surnames.read` (spec 021 §4.4).
  */
-function researchUnread(readsSurnames: boolean, readsLineage = false, keepsMedia = false): ReadonlySet<string> {
-    if (!readsSurnames && !readsLineage && !keepsMedia) return RESEARCH_UNREAD_KINDS;
+function researchUnread(readsSurnames: boolean, readsLineage = false, keepsMedia = false, readsLineNames = false): ReadonlySet<string> {
+    if (!readsSurnames && !readsLineage && !keepsMedia && !readsLineNames) return RESEARCH_UNREAD_KINDS;
     const out = new Set(RESEARCH_UNREAD_KINDS);
     if (readsSurnames) out.delete('variants');
     if (readsLineage) out.delete('lineage');
+    if (readsLineNames) out.delete('lineNames');
     // A research that keeps the tree's own files (`media.app`, spec 108 K2.6): a source's attachments and a couple's photo are written there.
     if (keepsMedia) for (const k of MEDIA_APP_READ_KINDS) out.delete(k);
     return out;
@@ -996,7 +997,7 @@ export const researchChangesMethods = uiModule({
         const split = gated ? splitPersonAppOnly(gated.list, w) : null;
         const list = split ? split.list : now;
         const other = list ? [...(split?.appOnly ?? []),
-            ...sentOtherRows(gated ? gated.other : this.researchOtherNow(), researchUnread(surnamesReadByResearch(treeId), lineageReadByResearch(treeId), keepsMedia))] : [];
+            ...sentOtherRows(gated ? gated.other : this.researchOtherNow(), researchUnread(surnamesReadByResearch(treeId), lineageReadByResearch(treeId), keepsMedia, lineNamesReadByResearch(treeId)))] : [];
         const gone = now && memo?.treeId === treeId && memo.list === now ? memo.gone : [];
         const link = TreeManager.getTreeMetadata(treeId)?.research;
         const stands = [link?.fingerprint ?? '', link?.sent?.state === 'written' ? link.sent.fingerprint : ''].filter(Boolean);
@@ -1062,7 +1063,7 @@ export const researchChangesMethods = uiModule({
         // A copy of an older app that does not say what this tree has: not known.
         const base = copy.base as BaseCopy;
         const lineage = data.lineageOverrides;
-        if (base.olderCopy || (!base.lineageOverrides && (lineage?.founders?.length || lineage?.notCarriers?.length))) return false;
+        if (base.olderCopy || (!base.lineageOverrides && (lineage?.founders?.length || lineage?.notCarriers?.length || lineage?.names))) return false;
         if (contentFingerprint(baseCopy(data)) !== contentFingerprint(base)) return false;
         // Something of it is known not to be written, or is to be decided there: the copy is not what the research holds.
         if (researchAutoState(treeId).notWritten || this.researchSendsOpenConflicts(treeId, link) > 0 || (this.researchHeld(treeId)?.takeovers.length ?? 0) > 0) return false;
@@ -1110,7 +1111,7 @@ export const researchChangesMethods = uiModule({
             // send taken), else the state sent.
             const named = DataManager.getCurrentTreeId() === treeId ? DataManager.getData() : retagged?.data ?? p.data;
             const w = withWrittenMedia(p.list ?? [], p.other, media?.items ?? [], media?.count ?? 0, named,
-                researchUnread(surnamesReadByResearch(treeId), lineageReadByResearch(treeId), true));
+                researchUnread(surnamesReadByResearch(treeId), lineageReadByResearch(treeId), true, lineNamesReadByResearch(treeId)));
             storeWritten(treeId, at, w.list, w.other, w.more, !!p.older);
         } else if (p.list) {
             storeWritten(treeId, at, p.list, p.other, 0, !!p.older);
@@ -1433,7 +1434,7 @@ export const researchChangesMethods = uiModule({
             const base = this.researchChangesBase();
             const baseData = base && base !== 'same' ? base.base : null;
             // What the research reads: a source's attachments and a couple's photo too, once it keeps the tree's own files.
-            const unreadNow = researchUnread(surnamesReadByResearch(), lineageReadByResearch(), this.researchKeepsMediaOf(ctx.treeId));
+            const unreadNow = researchUnread(surnamesReadByResearch(), lineageReadByResearch(), this.researchKeepsMediaOf(ctx.treeId), lineNamesReadByResearch());
             // Sources deleted here that the research retracts with this write (spec 117 §4); under review: waiting there.
             const retracting = new Set(deletedSourcesToSend(ctx.link).map(refNum));
             const reviewing = ctx.link.sent?.state === 'pending';
@@ -1477,9 +1478,10 @@ export const researchChangesMethods = uiModule({
                 const name = data.persons[ch.personId]
                     ? `<button type="button" class="research-changes-name" data-person="${esc(ch.personId)}">${esc(ch.name)}</button>`
                     : `<span class="research-changes-name is-deleted">${esc(ch.name)}</span>`;
-                const kind = ch.now === 'founder' ? c.lineageFounder : ch.now === 'notCarrier' ? c.lineageNotCarrier : c.lineageCleared;
+                const kind = ch.lineName ? c.lineageNamed(ch.lineName) : ch.lineName === null ? c.lineageNameCleared
+                    : ch.now === 'founder' ? c.lineageFounder : ch.now === 'notCarrier' ? c.lineageNotCarrier : c.lineageCleared;
                 return `<li class="research-changes-row" data-kind="lineage"><span class="research-changes-icon is-ring" aria-hidden="true"></span>`
-                    + `<span class="research-changes-text">${rowLine(name, '', lineageAppOnly(researchUnread(surnamesReadByResearch(), lineageReadByResearch())))}`
+                    + `<span class="research-changes-text">${rowLine(name, '', lineageAppOnly(researchUnread(surnamesReadByResearch(), lineageReadByResearch(), false, lineNamesReadByResearch()), ch.lineName !== undefined))}`
                     + `<span class="research-changes-kinds">${esc(kind)}</span></span></li>`;
             });
             // What was said of a house, a list or a view, added, changed or taken off: the fingerprint does not count them.

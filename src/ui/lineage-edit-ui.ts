@@ -1,6 +1,6 @@
 /**
  * "Edit family line…" (package 1031 §2): one dialog for a lineage's boundary
- * and name forms — the founder, the forms of the name and a separate line.
+ * and names — its name, the founder, the forms of the name and a separate line.
  * Every action is chosen first, then "What will change" says what it does
  * (previewOverride in src/lineage.ts, the sentences in src/lineage-preview.ts)
  * and nothing is stored before Apply: one undo step, one entry in the change
@@ -19,7 +19,7 @@ import { TreeRenderer } from '../renderer.js';
 import { strings } from '../strings.js';
 import type { PersonId, StromData } from '../types.js';
 import {
-    buildLineages, previewOverride, rodGenerations, rodLabels, rodNameForms, rodOf,
+    buildLineages, previewOverride, rodGenerations, rodLabels, rodNameForms, rodOf, rodSurnames, cleanRodName, ROD_NAME_MAX,
     type LineageChange, type LineageIndex, type LineagePreview, type Rod, type RodId,
 } from '../lineage.js';
 import { lineagePreviewTexts } from '../lineage-preview.js';
@@ -54,9 +54,9 @@ export interface LineageEditOptions {
 /** The action being chosen: a list of members, a form, or straight to the preview. */
 type Panel =
     | { kind: 'founder' | 'split'; query: string; chosen: PersonId | null }
-    | { kind: 'addForm'; query: string; chosen: string | null }
+    | { kind: 'addForm' | 'name'; query: string; chosen: string | null }
     | { kind: 'removeForm'; form: string }
-    | { kind: 'revert' };
+    | { kind: 'revert' | 'revertName' };
 
 /** Why nothing can be changed (null = it can). */
 type Lock = 'notOpen' | 'followed' | 'readOnly' | null;
@@ -195,7 +195,7 @@ export const lineageEditUiMethods = uiModule({
             // Also while the Surnames dialog stands over it (it comes back with the new forms).
             if (!ctx?.active || applying) return;
             ctx.data = DataManager.getData();
-            if (panel && panel.kind !== 'founder' && panel.kind !== 'split' && panel.kind !== 'addForm') panel = null;
+            if (panel && panel.kind !== 'founder' && panel.kind !== 'split' && panel.kind !== 'addForm' && panel.kind !== 'name') panel = null;
             else if (panel && 'chosen' in panel) panel.chosen = null;
             const before = shownRodId;
             this.renderLineageEdit();
@@ -212,7 +212,7 @@ export const lineageEditUiMethods = uiModule({
             if (el.classList.contains('le-search') && (panel.kind === 'founder' || panel.kind === 'split')) {
                 panel.query = el.value;
                 this.renderLineageEditList();
-            } else if (el.classList.contains('le-addform-input') && panel.kind === 'addForm') {
+            } else if (el.classList.contains('le-addform-input') && (panel.kind === 'addForm' || panel.kind === 'name')) {
                 panel.query = el.value;
                 this.renderLineageEditList();
             }
@@ -221,7 +221,7 @@ export const lineageEditUiMethods = uiModule({
             const el = e.target;
             if (e.key !== 'Enter' || !(el instanceof HTMLInputElement)) return;
             // Enter in the search: the first person or form offered.
-            const first = overlay.querySelector<HTMLElement>('.le-list [data-le="pick"]:not([disabled]), .le-list [data-le="form-pick"]');
+            const first = overlay.querySelector<HTMLElement>('.le-list [data-le="pick"]:not([disabled]), .le-list [data-le="form-pick"], .le-list [data-le="name-pick"]:not([disabled])');
             if (first) {
                 e.preventDefault();
                 first.click();
@@ -291,6 +291,19 @@ export const lineageEditUiMethods = uiModule({
             bar = `<div class="le-bar le-bar--info" data-state="research"><span>${esc(t.research)}</span></div>`;
         }
 
+        // The name: the members' surname or one given by hand (then a way back), Change….
+        const nameHow = rod.namedBy
+            ? `<span class="le-chip">${esc(t.manual)}</span> ${btn('revertName', t.revertName, 'le-link')}`
+            : `<span class="le-faint">· ${esc(t.auto)}</span>`;
+        const nameSec = `<section class="le-sec" data-sec="name">
+            <h3 class="le-sec-title">${esc(t.name)}</h3>
+            <div class="le-row">
+                <span class="le-founder"><span class="le-founder-name">${esc(rod.name)}</span> ${nameHow}</span>
+                ${panel?.kind === 'name' ? '' : btn('name', t.change)}
+            </div>
+            ${panel && (panel.kind === 'name' || panel.kind === 'revertName') ? this.lineageEditPanelHtml(rod, index, labels) : ''}
+        </section>`;
+
         // 1. Founder: computed or set by hand (then a way back), Change….
         const founder = data.persons[rod.founderId];
         const facts = this.treeOverviewRodFounderFacts(rod, data);
@@ -338,7 +351,7 @@ export const lineageEditUiMethods = uiModule({
 
         const focusedLe = document.activeElement instanceof HTMLElement && overlay.contains(document.activeElement)
             ? document.activeElement.dataset.le ?? (document.activeElement.classList.contains('le-search') ? 'search' : null) : null;
-        body.innerHTML = `${bar}${founderSec}${formsSec}${splitSec}`;
+        body.innerHTML = `${bar}${nameSec}${founderSec}${formsSec}${splitSec}`;
         if (focusedLe) {
             const again = focusedLe === 'search'
                 ? body.querySelector<HTMLElement>('.le-search, .le-addform-input')
@@ -372,6 +385,10 @@ export const lineageEditUiMethods = uiModule({
                 <input type="search" class="le-addform-input" value="${esc(panel.query)}" placeholder="${esc(t.addFormPlaceholder)}"
                 aria-label="${esc(t.addFormPlaceholder)}" autocomplete="off">
                 <div class="le-list" role="list">${this.lineageEditFormsHtml(rod, index, labels)}</div>`;
+        } else if (panel.kind === 'name') {
+            choice = `<input type="text" class="le-addform-input" value="${esc(panel.query)}" placeholder="${esc(t.namePlaceholder)}"
+                aria-label="${esc(t.namePlaceholder)}" maxlength="${ROD_NAME_MAX * 2}" autocomplete="off">
+                <div class="le-list" role="list">${this.lineageEditNamesHtml(rod, index)}</div>`;
         }
         const change = this.lineageEditChange(rod);
         const preview = change ? this.lineageEditPreviewHtml(change, index) : '';
@@ -445,6 +462,27 @@ export const lineageEditUiMethods = uiModule({
         return items.length ? items.join('') : `<p class="le-empty">${esc(t.noMatch)}</p>`;
     },
 
+    /** The members' surnames to name the lineage by, with their counts; "Use “…”" for a name typed in. */
+    lineageEditNamesHtml(rod: Rod, index: LineageIndex): string {
+        if (!panel || panel.kind !== 'name') return '';
+        const esc = (s: string): string => this.escapeHtml(s);
+        const t = strings.lineage.edit;
+        const pick = panel.chosen;
+        const typed = cleanRodName(panel.query);
+        const all = rodSurnames(index, rod);
+        const item = (name: string, html: string): string => {
+            const now = name === rod.name;
+            const chosen = pick === name;
+            return `<button type="button" class="le-item sel-opt${chosen ? ' is-chosen' : ''}" data-sel-form="row" data-le="name-pick" data-form="${esc(name)}"
+                ${now ? 'disabled' : ''} aria-pressed="${chosen}">
+                <span class="le-item-name">${html}${now ? ` <span class="le-faint">· ${esc(t.now)}</span>` : ''}</span></button>`;
+        };
+        const items = all.filter(s => !typed || fold(s.surname).includes(fold(typed)))
+            .map(s => item(s.surname, `${esc(s.surname)} <span class="le-faint">· ${esc(strings.surnames.inTree(s.count))}</span>`));
+        if (typed && !all.some(s => s.surname === typed)) items.push(item(typed, esc(t.addFormUse(typed))));
+        return items.join('');
+    },
+
     /** The change the open panel stands for, once its choice is made. */
     lineageEditChange(rod: Rod): LineageChange | null {
         if (!panel) return null;
@@ -454,6 +492,8 @@ export const lineageEditUiMethods = uiModule({
             case 'addForm': return panel.chosen ? { kind: 'addForm', rodId: rod.id, form: panel.chosen } : null;
             case 'removeForm': return { kind: 'removeForm', rodId: rod.id, form: panel.form };
             case 'revert': return { kind: 'revert', rodId: rod.id };
+            case 'name': return panel.chosen ? { kind: 'name', rodId: rod.id, name: panel.chosen } : null;
+            case 'revertName': return { kind: 'revertName', rodId: rod.id };
         }
     },
 
@@ -466,7 +506,7 @@ export const lineageEditUiMethods = uiModule({
         const texts = lineagePreviewTexts(pv.lines, ctx.data, p => shownName(p));
         const relation = pv.lines.find(l => l.kind === 'linkedByRelation');
         const verb = change.kind === 'founder' ? t.apply : change.kind === 'split' ? t.startLine
-            : change.kind === 'addForm' ? t.linkForms : change.kind === 'removeForm' ? t.removeFormBtn : t.restore;
+            : change.kind === 'addForm' ? t.linkForms : change.kind === 'removeForm' ? t.removeFormBtn : change.kind === 'name' ? t.rename : t.restore;
         const lock = this.lineageEditLock();
         const offerSplit = relation && relation.kind === 'linkedByRelation' && !lock
             ? `<button type="button" class="secondary le-btn" data-le="relation-split" data-id="${esc(relation.personId ?? '')}">${esc(t.splitBtn)}</button>` : '';
@@ -495,6 +535,7 @@ export const lineageEditUiMethods = uiModule({
         if (!found || !list || !panel) return;
         list.innerHTML = panel.kind === 'addForm'
             ? this.lineageEditFormsHtml(found.rod, found.index, found.labels)
+            : panel.kind === 'name' ? this.lineageEditNamesHtml(found.rod, found.index)
             : this.lineageEditPeopleHtml(found.rod, found.index);
     },
 
@@ -517,7 +558,14 @@ export const lineageEditUiMethods = uiModule({
                 panel = { kind: action, query: '', chosen: null };
                 break;
             case 'revert':
-                panel = { kind: 'revert' };
+            case 'revertName':
+                panel = { kind: action };
+                break;
+            case 'name':
+                panel = { kind: 'name', query: '', chosen: null };
+                break;
+            case 'name-pick':
+                if (panel?.kind === 'name') panel.chosen = target.dataset.form ?? null;
                 break;
             case 'add-form':
                 panel = { kind: 'addForm', query: '', chosen: null };
@@ -553,10 +601,10 @@ export const lineageEditUiMethods = uiModule({
         this.renderLineageEdit();
         const overlay = document.getElementById(DIALOG_ID);
         // The choice's search, else the preview's button, gets the keyboard.
-        if (action === 'founder' || action === 'split' || action === 'add-form' || action === 'relation-split') {
+        if (action === 'founder' || action === 'split' || action === 'add-form' || action === 'name' || action === 'relation-split') {
             overlay?.querySelector<HTMLElement>('.le-search, .le-addform-input')?.focus();
         }
-        if (action === 'pick' || action === 'form-pick' || action === 'remove-form' || action === 'revert' || action === 'relation-split') {
+        if (action === 'pick' || action === 'form-pick' || action === 'name-pick' || action === 'remove-form' || action === 'revert' || action === 'revertName' || action === 'relation-split') {
             const apply = overlay?.querySelector<HTMLElement>('[data-le="apply"]:not([disabled]), [data-le="relation-split"]');
             apply?.scrollIntoView({ block: 'nearest' });
             if (action !== 'relation-split') apply?.focus({ preventScroll: true });
@@ -601,6 +649,14 @@ export const lineageEditUiMethods = uiModule({
                     DataManager.applyLineagePatch(pv.patch, u.lineageRevert(label),
                         { action: rod.manual === 'split' ? 'lineage.split' : 'lineage.founder', text: done });
                     break;
+                case 'name':
+                case 'revertName': {
+                    const named = pv.lines.find(l => l.kind === 'named');
+                    const auto = named?.kind === 'named' && named.auto;
+                    done = auto ? a.lineageNameAuto(rod.autoName) : a.lineageName(rod.name, cleanRodName(change.kind === 'name' ? change.name : ''));
+                    DataManager.applyLineagePatch(pv.patch, auto ? u.lineageNameAuto(rod.autoName) : u.lineageName(rod.name), { action: 'lineage.name', text: done });
+                    break;
+                }
                 case 'addForm':
                     done = strings.surnames.linked;
                     DataManager.applyLineagePatch(pv.patch, u.addSurnameGroup([rod.autoName, change.form].join(' = ')));

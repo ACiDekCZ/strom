@@ -22,6 +22,8 @@ export const SURNAMES_SUGGEST_FEATURE = 'surnames.suggest';
 export const SURNAMES_READ_FEATURE = 'surnames.read';
 /** The bridge feature of a research that reads the lineage corrections (`_STROM_LINE`, package 1031). */
 export const LINEAGE_READ_FEATURE = 'lineage.read';
+/** The research reads and returns the names given to lineages by hand (spec 207). */
+export const LINE_NAMES_READ_FEATURE = 'lineage.names';
 
 /** The most suggestions read from one reply (the research sends at most 200). */
 const MAX_SUGGESTIONS = 500;

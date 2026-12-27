@@ -430,6 +430,10 @@ export const SURNAME_GROUPS_MARKER = 'Strom surname-variant groups';
 export const STROM_LINE_TAG = '_STROM_LINE';
 /** In the header: the file says which lineage corrections there are (any person without the tag has none). */
 export const STROM_LINES_TAG = '_STROM_LINES';
+/** Under INDI: the name given by hand to the lineage the person founded (lineageOverrides.names, spec 207). */
+export const STROM_LINE_NAME_TAG = '_STROM_LINE_NAME';
+/** In the header: the file says which lineages are named by hand (no person with the tag = none). */
+export const STROM_LINE_NAMES_TAG = '_STROM_LINE_NAMES';
 /**
  * Under INDI: the order of the person's FAMS lines is the order of the
  * marriages set by hand (`1 _STROM_FAMS_ORDER MANUAL`, spec 152); read back
@@ -1855,11 +1859,15 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
     // person. The header mark says the file speaks about them: always in the
     // file for the research (no tag = no correction), in a plain export only
     // when someone carries the tag.
-    const { founders: lineFounders, notCarriers: lineNotCarriers } = lineageOverridesOf(data);
+    const { founders: lineFounders, notCarriers: lineNotCarriers, names: lineNames } = lineageOverridesOf(data);
     const lineTagOf = (id: PersonId): string | null =>
         lineFounders.has(id) ? 'FOUNDER' : lineNotCarriers.has(id) ? 'NOCARRY' : null;
     const anyLineTag = (Object.keys(data.persons) as PersonId[]).some(id => personIdMap.has(id) && lineTagOf(id));
     if (options.research || anyLineTag) lines.push(`1 ${STROM_LINES_TAG} Y`);
+    // Names of lineages given by hand (spec 207), by a mark of their own: a
+    // research that knows only the corrections does not give this one back,
+    // and the tree then keeps its names.
+    if (options.research || [...lineNames.keys()].some(id => personIdMap.has(id))) lines.push(`1 ${STROM_LINE_NAMES_TAG} Y`);
 
     // ==================== SUBMITTER ====================
     lines.push('0 @SUBM1@ SUBM');
@@ -2071,6 +2079,8 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
         if (sexOrigin?.kind) lines.push(`1 _STROM_SEX_ORIGIN ${researchOriginValue(sexOrigin)}`);
         const lineTag = lineTagOf(personId);
         if (lineTag) lines.push(`1 ${STROM_LINE_TAG} ${lineTag}`);
+        const lineName = lineNames.get(personId);
+        if (lineName) pushWrapped(lines, 1, STROM_LINE_NAME_TAG, lineName);
         // The FAMS lines below in the order of the marriages (spec 152): set
         // by hand, said so when two or more of the person's families are in the file.
         const famsOrder = marriageOrder(data, personId, { standIns: 'last' });

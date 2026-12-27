@@ -17,6 +17,7 @@
  * and is dropped on export. docs/GEDCOM-IMPORT.md is the full contract.
  */
 
+import { cleanRodName } from './lineage.js';
 import { stampAddedAt } from './person-lists-data.js';
 import { normalizeSingleParents } from './single-parent.js';
 import {
@@ -1793,6 +1794,8 @@ interface GedcomIndividual {
     sex: string;
     /** `1 _STROM_LINE`: the person's lineage correction. */
     stromLine?: 'FOUNDER' | 'NOCARRY';
+    /** `1 _STROM_LINE_NAME`: the name given by hand to the lineage under this person (spec 207). */
+    stromLineName?: string;
     /** `1 _STROM_FAMS_ORDER MANUAL` (Strom's own files only): the FAMS lines are an order of the marriages set by hand (spec 152). */
     famsOrderManual?: boolean;
     birthDate: string;
@@ -2021,6 +2024,8 @@ export interface ParsedGedcom {
     surnameMarkers?: { groups: boolean; rejections: boolean };
     /** Header `1 _STROM_LINES`: the file says which lineage corrections there are. */
     lineageMarker?: boolean;
+    /** Header `1 _STROM_LINE_NAMES`: the file says which lineages are named by hand. */
+    lineNamesMarker?: boolean;
     /**
      * Header `1 _STROM_MARRIED_LAST Y` (Strom Research): the file puts each
      * person's current name after marriage last (by the last marriage, or as
@@ -3599,6 +3604,7 @@ export function* parseGedcomSteps(content: string): Generator<GedcomStep, Parsed
     const headDirectionBlocks: (RawResearchBlock & { tag: string })[] = [];
     let openHeadDirection: (RawResearchBlock & { tag: string }) | null = null;
     let lineageMarker = false;
+    let lineNamesMarker = false;
     let marriedLast = false;
     /** The _STROM_CONFLICT / _HYPO / _SEARCHED block being read. */
     let currentResearch: OpenResearch | null = null;
@@ -4425,6 +4431,7 @@ export function* parseGedcomSteps(content: string): Generator<GedcomStep, Parsed
                 else if (tag === '_STROM_ASOF') researchAsOf = value.trim();
                 else if (tag === '_STROM_DIRECTIONS') headDirectionsComplete = value.trim().toUpperCase() === 'Y';
                 else if (tag === '_STROM_LINES') lineageMarker = true;
+                else if (tag === '_STROM_LINE_NAMES') lineNamesMarker = true;
                 else if (tag === LISTS_MARK) appMarks.lists = true;
                 else if (tag === VIEWS_MARK) appMarks.views = true;
                 else if (tag === CROPS_MARK) appMarks.crops = true;
@@ -4685,6 +4692,9 @@ export function* parseGedcomSteps(content: string): Generator<GedcomStep, Parsed
                             if (v === 'FOUNDER' || v === 'NOCARRY') indi.stromLine = v;
                             break;
                         }
+                        case '_STROM_LINE_NAME':
+                            indi.stromLineName = value;
+                            break;
                         case 'FAMS':
                             indi.fams.push(value);
                             break;
@@ -5186,6 +5196,10 @@ export function* parseGedcomSteps(content: string): Generator<GedcomStep, Parsed
                             break;
                     }
                 }
+            } else if (level === 2 && currentType === 'INDI' && currentSubTag === '_STROM_LINE_NAME' && currentRecord) {
+                // A long name goes on over CONC lines (it is one line of text: a CONT is a space).
+                const named = currentRecord as GedcomIndividual;
+                if (tag === 'CONC' || tag === 'CONT') named.stromLineName = (named.stromLineName ?? '') + (tag === 'CONT' ? ' ' : '') + value;
             } else if (level === 2) {
                 if (currentType === 'INDI') {
                     const indi = currentRecord as GedcomIndividual;
@@ -5906,6 +5920,7 @@ export function* parseGedcomSteps(content: string): Generator<GedcomStep, Parsed
         ...(surnameRejections.length > 0 ? { surnameRejections } : {}),
         ...(surnameMarkers.groups || surnameMarkers.rejections ? { surnameMarkers } : {}),
         ...(lineageMarker ? { lineageMarker } : {}),
+        ...(lineNamesMarker ? { lineNamesMarker } : {}),
         ...(marriedLast ? { marriedLast } : {}),
         ...(stromResearch ? {
             stromResearch,
@@ -7366,13 +7381,21 @@ export function* convertToStromSteps(gedcom: ParsedGedcom, options: GedcomConver
     // Lineage corrections (`1 _STROM_LINE`), under the people's new ids.
     const lineFounders: string[] = [];
     const lineNotCarriers: string[] = [];
+    const lineNames: Record<string, string> = {};
     for (const [gedId, indi] of validIndividuals) {
         const pid = personIdMap.get(gedId);
-        if (!pid || !persons[pid] || !indi.stromLine) continue;
+        if (!pid || !persons[pid]) continue;
+        const lineName = cleanRodName(indi.stromLineName ?? '');
+        if (lineName) lineNames[pid] = lineName;
+        if (!indi.stromLine) continue;
         (indi.stromLine === 'FOUNDER' ? lineFounders : lineNotCarriers).push(pid);
     }
-    const lineageOverrides = lineFounders.length || lineNotCarriers.length
-        ? { ...(lineFounders.length ? { founders: lineFounders } : {}), ...(lineNotCarriers.length ? { notCarriers: lineNotCarriers } : {}) }
+    // `names` also when empty under the header mark: the file's word is "none"
+    // (keepLineageOverrides then keeps no name of the tree's).
+    const hasLineNames = Object.keys(lineNames).length > 0 || !!gedcom.lineNamesMarker;
+    const lineageOverrides = lineFounders.length || lineNotCarriers.length || hasLineNames
+        ? { ...(lineFounders.length ? { founders: lineFounders } : {}), ...(lineNotCarriers.length ? { notCarriers: lineNotCarriers } : {}),
+            ...(hasLineNames ? { names: lineNames } : {}) }
         : null;
 
     const gedcomHouses = gedcom.houseRecords ? housesFromRecords(gedcom.houseRecords) : undefined;

@@ -49,6 +49,8 @@ export function lineagePreviewTexts(lines: readonly PreviewLine[], data: StromDa
             }
             case 'groupGone': out.push(t.groupGone(line.forms.join(' · '))); break;
             case 'linkedByRelation': out.push(t.linkedByRelation); break;
+            case 'named': out.push(line.auto ? t.namedAuto(line.label) : t.named(line.label)); break;
+            case 'surnamesStay': out.push(t.surnamesStay); break;
             case 'restored': out.push(t.restored(line.label, line.members, line.spouses)); break;
             case 'noChange': out.push(t.noChange); break;
         }

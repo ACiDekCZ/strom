@@ -2200,6 +2200,13 @@ export interface LineageOverrides {
      * with the children (used to move a lineage's founder down the line).
      */
     notCarriers?: string[];
+    /**
+     * Names given to lineages by hand (spec 207): the person who was the
+     * lineage's founder when it was named → the name. By a person, not by the
+     * lineage's id, so the name stays when an older ancestor is added; which
+     * lineage it names is said by `applyLineNames` in src/lineage.ts.
+     */
+    names?: Record<string, string>;
 }
 
 /** A list or a view deleted here (spec 168 U3): its id and when it was deleted (ISO time). */
@@ -2910,6 +2917,7 @@ export type AuditAction =
     | 'surname.unaccept'
     | 'lineage.founder'
     | 'lineage.split'
+    | 'lineage.name'
     | 'surnames.removeForm'
     | 'tableView.save'
     | 'tableView.rename'

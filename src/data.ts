@@ -86,7 +86,7 @@ import { collectPlaces, renamePlace, placeKey, orphanedPlaceKeys, splitPlaceHous
 import { StorageManager } from './storage.js';
 import { surnameForms, addSurnameGroup, removeSurnameGroup, surnameKey } from './surnames.js';
 import { tidyNameFormKinds, addNameForms } from './name-forms.js';
-import { buildLineages, cleanLineageOverrides, LineagePatch, type LineageIndex } from './lineage.js';
+import { buildLineages, cleanLineageOverrides, lineNamesWithout, LineagePatch, type LineageIndex } from './lineage.js';
 import { sanitizeHealthReports, keepHealthReports, patchHealthReport, hasUnreadAi, type HealthReport } from './tree-health.js';
 import { sanitizeQualityDismissed, sanitizeSurnameRejections, dismissalKey, surnameRejectionKey } from './quality-dismiss.js';
 import { ChangePacket, applyPacketOntoData } from './share-diff.js';
@@ -539,7 +539,8 @@ export function migrateData(data: unknown): StromData {
     if (d.lineageOverrides && typeof d.lineageOverrides === 'object') {
         const o = d.lineageOverrides as Record<string, unknown>;
         const list = (v: unknown): string[] => Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
-        const clean = cleanLineageOverrides(result, { founders: list(o.founders), notCarriers: list(o.notCarriers) });
+        const clean = cleanLineageOverrides(result, { founders: list(o.founders), notCarriers: list(o.notCarriers),
+            ...(o.names && typeof o.names === 'object' && !Array.isArray(o.names) ? { names: o.names as Record<string, string> } : {}) });
         if (clean) result.lineageOverrides = clean;
     }
 
@@ -2820,6 +2821,16 @@ class DataManagerClass {
 
     // ==================== LINEAGES ====================
 
+    /** The names of lineages given by hand, before the person `id` is deleted (lineNamesWithout). */
+    private moveLineNameFrom(id: PersonId): void {
+        const o = this.data.lineageOverrides;
+        if (!o?.names?.[id]) return;
+        const names = lineNamesWithout(this.data, p => p === id);
+        const { names: _was, ...rest } = o;
+        if (names || Object.keys(rest).length) this.data.lineageOverrides = { ...rest, ...(names ? { names } : {}) };
+        else delete this.data.lineageOverrides;
+    }
+
     /**
      * Store a lineage correction (package 1031 §2): the fields a
      * `LineagePatch` sets (lineage.ts applyLineageChange), one undo step and,
@@ -2831,7 +2842,7 @@ class DataManagerClass {
     applyLineagePatch(
         patch: LineagePatch,
         undoLabel: string,
-        audit?: { action: 'lineage.founder' | 'lineage.split' | 'surnames.removeForm'; text: string }
+        audit?: { action: 'lineage.founder' | 'lineage.split' | 'lineage.name' | 'surnames.removeForm'; text: string }
     ): boolean {
         if (!patch.fields.length) return false;
         this.beginMutation();
@@ -5934,6 +5945,8 @@ class DataManagerClass {
 
         // Capture name before deletion for audit log
         const deletedName = auditPersonName(person);
+        // A lineage named by hand under this person stays named, under who is left of it (spec 207).
+        this.moveLineNameFrom(id);
 
         // The other parents of its families and of its children: a "?" stand-in among them is tidied after.
         const others = [
@@ -7500,6 +7513,13 @@ class DataManagerClass {
         const addedAt = earlierAddedAt(keepPerson.addedAt, removePerson.addedAt);
         if (addedAt) keepPerson.addedAt = addedAt;
         onPersonsMerged(this.data, keepId, removeId);
+
+        // 6f. A lineage's name given by hand under the removed person passes to the kept one (spec 207).
+        const lineNames = this.data.lineageOverrides?.names;
+        if (lineNames?.[removeId]) {
+            const { [removeId]: name, ...rest } = lineNames;
+            this.data.lineageOverrides = { ...this.data.lineageOverrides, names: { ...rest, [keepId]: rest[keepId] ?? name } };
+        }
 
         // 7. Delete the removed person
         delete this.data.persons[removeId];

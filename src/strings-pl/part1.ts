@@ -682,6 +682,10 @@ export const plPart1: Pick<StringsType, 'toolbar' | 'treeSwitcher' | 'menu' | 'm
             startLine: 'Załóż ród',
             linkForms: 'Połącz formy',
             removeFormBtn: 'Usuń formę',
+            name: 'Nazwa rodu',
+            namePlaceholder: 'Nazwisko z rodu lub inna nazwa…',
+            revertName: 'Przywróć automatyczną',
+            rename: 'Zmień nazwę',
             restore: 'Przywróć',
         },
         preview: {
@@ -715,6 +719,9 @@ export const plPart1: Pick<StringsType, 'toolbar' | 'treeSwitcher' | 'menu' | 'm
             restored: (label: string, members: number, spouses: number) =>
                 `Ród ${label} będzie znów ustalany automatycznie: ${nPl(members, 'członek', 'członkowie', 'członków')}${spouses ? `, ${nPl(spouses, 'osoba wżeniona', 'osoby wżenione', 'osób wżenionych')}` : ''}.`,
             noChange: 'Nic się nie zmieni.',
+            named: (label: string) => `Ród będzie się nazywał ${label}.`,
+            namedAuto: (label: string) => `Ród znów będzie się nazywał ${label}, według najczęstszego nazwiska w rodzie.`,
+            surnamesStay: 'Nazwiska osób pozostaną tak, jak są zapisane.',
         },
         label: 'Ród',
         row: {

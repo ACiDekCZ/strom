@@ -62,7 +62,7 @@ function record(value: unknown): Record<string, unknown> | null {
  */
 export const SHOWCASE_UNANSWERED_FEATURES: readonly string[] = [
     'excerpt.get', 'material.thumb', 'material.uses', 'ged.imagesByHash', 'phone', 'history.events', 'quality.read',
-    'fixes.list', 'surnames.read', 'lineage.read', 'directions.people', 'directions.places', 'whats.new', 'glance',
+    'fixes.list', 'surnames.read', 'lineage.read', 'lineage.names', 'directions.people', 'directions.places', 'whats.new', 'glance',
     'people.search', 'finds', 'finds.person',
 ];
 

@@ -283,6 +283,9 @@
  *   first and open such a tree read-only. In GEDCOM (`_STROM_LIST`) the
  *   record is the same; what an older app dropped comes back at the merge
  *   (src/ged-lists.ts mergeListsIn).
+ *   Within v34 (spec 207, same release 3.42.0, no bump):
+ *   lineageOverrides.names, names given to lineages by hand. Nothing is
+ *   rewritten; an app of v33 opens the tree read-only, so it drops none.
  */
 export const STROM_DATA_VERSION = 34;
 

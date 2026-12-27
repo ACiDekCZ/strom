@@ -279,7 +279,7 @@ describe('every field of StromData is named, the tree\'s own ones survive a rese
         surnameVariants: () => [['Lhoták', 'Lhotak']],
         surnameRejections: () => [{ forms: ['Lhoták', 'Lhota'], id: 'sg-1', at: '2026-12-01T10:00:00.000Z' }],
         qualityDismissed: d => [{ kind: 'birthAfterDeath', persons: [idOf(d, 'Jan')], at: '2026-12-01T10:00:00.000Z' }],
-        lineageOverrides: d => ({ founders: [idOf(d, 'Jan')] }),
+        lineageOverrides: d => ({ founders: [idOf(d, 'Jan')], names: { [idOf(d, 'Jan')]: 'Jan’s line' } }),
         tableViews: () => [{ id: 'v1', name: 'Narození', rowType: 'persons', columns: [{ id: 'name' }], pinned: 1, collapsedGroups: [],
             coverageRow: false, filter: { op: 'and', items: [] }, sort: [], updated: '2026-12-01T10:00:00.000Z' }],
         tableViewsDeleted: () => [{ id: 'v0', at: '2026-12-01T10:00:00.000Z' }],

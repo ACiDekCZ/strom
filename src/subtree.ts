@@ -15,7 +15,7 @@ import { personSourceIds, partnershipSourceIds } from './model-values.js';
 import { placeKey } from './places.js';
 import { allMedia, mediaSourceIds, placePartnershipId, placePersonId, pruneMedia } from './media.js';
 import { dismissalsWithin } from './quality-dismiss.js';
-import { cleanLineageOverrides } from './lineage.js';
+import { cleanLineageOverrides, lineNamesWithout } from './lineage.js';
 import { placeRecordsFor } from './place-records.js';
 import { placeAliasesFor } from './place-groups.js';
 import { pruneImportOrigin } from './import-origin.js';
@@ -187,7 +187,9 @@ export function extractSubtree(data: StromData, seedIds: ReadonlySet<PersonId>, 
     if (marks) result.qualityDismissed = marks;
     // Lineage corrections of the people who came along (cleanLineageOverrides
     // keeps the ids inside the new tree only).
-    const lineage = cleanLineageOverrides(result, data.lineageOverrides);
+    // …and a lineage's name given by hand stays with the part that came along.
+    const names = lineNamesWithout(data, id => !persons[id]);
+    const lineage = cleanLineageOverrides(result, { ...data.lineageOverrides, names });
     if (lineage) result.lineageOverrides = lineage;
     if (data.researchAsOf) result.researchAsOf = data.researchAsOf;
     if (data.researchDirections) result.researchDirections = data.researchDirections;

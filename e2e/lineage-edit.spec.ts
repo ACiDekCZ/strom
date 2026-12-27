@@ -63,7 +63,7 @@ async function enableHistoryInSettings(page: Page): Promise<void> {
 
 const rods = (page: Page): Locator => page.locator('#tree-overview-modal .tov-sec[data-section="rods"]');
 const dialog = (page: Page): Locator => page.locator('#lineage-edit-modal');
-const sec = (page: Page, name: 'founder' | 'forms' | 'split'): Locator => dialog(page).locator(`.le-sec[data-sec="${name}"]`);
+const sec = (page: Page, name: 'name' | 'founder' | 'forms' | 'split'): Locator => dialog(page).locator(`.le-sec[data-sec="${name}"]`);
 const preview = (page: Page): Locator => dialog(page).locator('.le-preview');
 const overrides = (page: Page): Promise<unknown> => page.evaluate(() => window.Strom.DataManager.getData().lineageOverrides ?? null);
 const variants = (page: Page): Promise<unknown> => page.evaluate(() => window.Strom.DataManager.getData().surnameVariants ?? null);
@@ -87,6 +87,37 @@ async function openFromOverview(page: Page, treeId: string): Promise<void> {
 }
 
 test.describe('edit family line', () => {
+    test('the name: a surname of the line or one typed in, previewed first, Undo, back to the automatic one', async ({ page }) => {
+        const treeId = await setup(page, { relation: true });
+        await openFromOverview(page, treeId);
+        const name = sec(page, 'name');
+        await expect(name.locator('.le-founder')).toHaveText('Brandvold · set automatically');
+        await name.getByRole('button', { name: 'Change…' }).click();
+        const input = name.locator('.le-addform-input');
+        await expect(input).toBeFocused();
+        await expect(name.locator('.le-item')).toHaveText([/Brandvold · 11 people · now/, /Brandwold · 5 people/]);
+        await expect(name.locator('.le-item').first()).toBeDisabled();
+        await input.fill('Brandvolds of <Ekeby>');
+        await expect(name.locator('.le-item')).toHaveText(['Use “Brandvolds of <Ekeby>”']);
+        await input.press('Enter');
+        await expect(preview(page).locator('p')).toHaveText(['The line will be called Brandvolds of <Ekeby>.', 'The surnames of people stay as they are written.']);
+        expect(await overrides(page)).toBeNull();
+
+        await name.getByRole('button', { name: 'Rename' }).click();
+        expect(await overrides(page)).toEqual({ names: { b1: 'Brandvolds of <Ekeby>' } });
+        await expect(dialog(page).locator('#lineage-edit-title')).toHaveText('Edit Brandvolds of <Ekeby> family line');
+        await expect(name.locator('.le-founder')).toHaveText('Brandvolds of <Ekeby> set manually Restore automatic');
+        await expect(rods(page).locator('.tov-rod.is-open .tov-rod-label')).toHaveText('Brandvolds of <Ekeby>');
+
+        await name.getByRole('button', { name: 'Restore automatic' }).click();
+        await expect(preview(page).locator('p').first()).toHaveText('The line will be called Brandvold again, by the most frequent surname in it.');
+        await name.getByRole('button', { name: 'Restore', exact: true }).click();
+        expect(await overrides(page)).toBeNull();
+        await page.evaluate(() => window.Strom.UI.undo?.() ?? window.Strom.DataManager.undo());
+        expect(await overrides(page)).toEqual({ names: { b1: 'Brandvolds of <Ekeby>' } });
+        await expect(dialog(page).locator('#lineage-edit-title')).toHaveText('Edit Brandvolds of <Ekeby> family line');
+    });
+
     test('change the founder: preview, nothing stored before Apply, the overview follows, Undo restores @smoke', async ({ page }) => {
         const treeId = await setup(page);
         await openFromOverview(page, treeId);
@@ -365,8 +396,8 @@ test.describe('edit family line', () => {
         await expect(bar).toHaveAttribute('data-state', 'followed');
         await expect(bar).toHaveText(hint);
         const locked = dialog(page).locator('[data-locked]');
-        // Change…, + form and Start a line…
-        await expect(locked).toHaveCount(3);
+        // Change… of the name and of the founder, + form and Start a line…
+        await expect(locked).toHaveCount(4);
         for (const el of await locked.all()) {
             await expect(el).toHaveAttribute('aria-disabled', 'true');
             await expect(el).toHaveAttribute('title', hint);
@@ -389,7 +420,7 @@ test.describe('edit family line', () => {
         await rods(page).locator('.tov-rod.is-open').getByRole('button', { name: 'Edit family line…' }).click();
         await expect(bar).toHaveAttribute('data-state', 'readOnly');
         await expect(bar).toHaveText('The tree is read-only. The line can be viewed, not changed.');
-        await expect(dialog(page).locator('[data-locked]')).toHaveCount(3);
+        await expect(dialog(page).locator('[data-locked]')).toHaveCount(4);
         expect(await overrides(page)).toBeNull();
     });
 

@@ -8,6 +8,7 @@
  * in src/ui/research-ui.ts. Nothing here touches the DOM or storage.
  */
 
+import { lineNamesWithout } from './lineage.js';
 import { MERGED_MOST, type MergedPerson } from './merged-persons.js';
 import { listsFollowingFiles } from './ged-lists.js';
 import { keepPersonListData } from './person-lists-data.js';
@@ -2127,6 +2128,9 @@ function fingerprintParts(raw: StromData, settings = false): unknown[] {
         // Lineage corrections (data v14) likewise: only when there are some.
         ...(data.lineageOverrides?.founders?.length || data.lineageOverrides?.notCarriers?.length
             ? [{ lineage: [data.lineageOverrides.founders ?? [], data.lineageOverrides.notCarriers ?? []] }] : []),
+        // Names given to lineages by hand (spec 207) likewise; the automatic ones are computed, never sent.
+        ...(Object.keys(data.lineageOverrides?.names ?? {}).length
+            ? [{ lineNames: Object.entries(data.lineageOverrides!.names!).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0) }] : []),
     ];
 }
 
@@ -2870,18 +2874,28 @@ export function keepSurnameVariants(next: StromData, previous: StromData): Strom
  * surname groups: a version whose file has the `_STROM_LINES` header mark is
  * the research's word, even with no person tagged (parsed as an empty
  * object); one without the mark keeps the previous state's corrections.
- * Returns `next` itself when nothing is carried; neither input is changed.
+ * The names of lineages given by hand (spec 207) have a mark of their own,
+ * `_STROM_LINE_NAMES`: a research that does not know them returns the
+ * corrections without it, and the tree keeps its names (of the people still
+ * in it). Returns `next` itself when nothing is carried; neither input is changed.
  */
 export function keepLineageOverrides(next: StromData, previous: StromData): StromData {
     const o = previous.lineageOverrides;
-    if (next.lineageOverrides !== undefined || !(o?.founders?.length || o?.notCarriers?.length)) return next;
-    return {
-        ...next,
-        lineageOverrides: {
-            ...(o.founders?.length ? { founders: [...o.founders] } : {}),
-            ...(o.notCarriers?.length ? { notCarriers: [...o.notCarriers] } : {}),
-        },
-    };
+    const said = next.lineageOverrides;
+    const kept = said === undefined && (o?.founders?.length || o?.notCarriers?.length) ? {
+        ...(o.founders?.length ? { founders: [...o.founders] } : {}),
+        ...(o.notCarriers?.length ? { notCarriers: [...o.notCarriers] } : {}),
+    } : undefined;
+    // The people the version no longer has: their lineage keeps the name under who is left of it.
+    // The version has ids of its own here; the names go by them, stabilizeIds gives the tree's back.
+    let names: Record<string, string> | undefined;
+    if (said?.names === undefined && Object.keys(o?.names ?? {}).length) {
+        const here = personsPrevToNext(next, previous);
+        const left = lineNamesWithout(previous, id => !here.has(id));
+        if (left) names = Object.fromEntries(Object.entries(left).map(([id, name]) => [here.get(id)!, name]));
+    }
+    if (!kept && !names) return next;
+    return { ...next, lineageOverrides: { ...(kept ?? said), ...(names ? { names } : {}) } };
 }
 
 /**

@@ -8,6 +8,7 @@
  * still renders.
  */
 
+import { lineNamesShown } from './lineage.js';
 import { rewriteStorySources, storySourceIds } from './story-sources.js';
 import { StromData, Person, PersonId, Partnership, SourceExcerpt, type EventParticipant } from './types.js';
 import { strings } from './strings.js';
@@ -1140,6 +1141,13 @@ export function applyLivingPrivacy(
     const shown = new Set([...living].filter(id => (mode === 'full' || fullIds.has(id)) && !recent?.has(id)));
     const obscured = new Set([...living].filter(id => !shown.has(id)));
     for (const id of recent ?? []) obscured.add(id);
+    // A lineage's name given by hand never tells a surname only the protected carry (spec 207 K1.4).
+    if (copy.lineageOverrides?.names && obscured.size) {
+        const names = lineNamesShown(data, obscured as ReadonlySet<PersonId>);
+        const { names: _was, ...rest } = copy.lineageOverrides;
+        if (names || Object.keys(rest).length) copy.lineageOverrides = { ...rest, ...(names ? { names } : {}) };
+        else delete copy.lineageOverrides;
+    }
     // A row of a house taken into the tree says who lived there: no link to someone the output protects.
     if (copy.houses) {
         dropHouseLinks(copy.houses, id => obscured.has(id));

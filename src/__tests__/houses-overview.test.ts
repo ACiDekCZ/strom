@@ -22,7 +22,7 @@ function rod(members: string[], spouses: string[] = []): Rod {
         memberIds: members as PersonId[],
         spouses: spouses.map(s => ({ personId: s as PersonId, spouseOfId: members[0] as PersonId, partnershipId: 'u' as never, birthRodId: null })),
         familyIds: [], realMemberCount: members.length, realSpouseCount: spouses.length, period: null, places: [], generations: 3,
-        small: false, solitary: false, founderYear: null, founderYearApprox: false, manual: null,
+        small: false, solitary: false, founderYear: null, founderYearApprox: false, manual: null, namedBy: null,
     } as Rod;
 }
 

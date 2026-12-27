@@ -34,7 +34,7 @@ import { dropDanglingPortraitSources } from '../photo.js';
 import { sameImageSync, sameWithImages } from '../image-equal.js';
 import { importProgramName } from '../import-next.js';
 import { addSurnameGroup, surnameKey } from '../surnames.js';
-import { cleanLineageOverrides } from '../lineage.js';
+import { buildLineages, cleanLineageOverrides } from '../lineage.js';
 import { addGedcomExtra, addImportRecords, addOriginalIds, carryMergedImports, citeLines, pruneImportOrigin, remapHolderImports, remapSourceImports } from '../import-origin.js';
 import { mergePlaceRecords } from '../place-records.js';
 import { mergePlaceAliases } from '../place-groups.js';
@@ -1718,6 +1718,7 @@ function mergeTreeDecisions(merged: StromData, incoming: StromData, personMap: M
     const lineage = cleanLineageOverrides(merged, {
         founders: [...(own2?.founders ?? []), ...mapIds(inc?.founders).filter(id => !ownIds.has(id))],
         notCarriers: [...(own2?.notCarriers ?? []), ...mapIds(inc?.notCarriers).filter(id => !ownIds.has(id))],
+        names: { ...broughtLineNames(incoming, merged, personMap), ...own2?.names },
     });
     if (lineage) merged.lineageOverrides = lineage;
     else delete merged.lineageOverrides;
@@ -2375,4 +2376,18 @@ function validateMergedData(data: StromData): string[] {
  */
 function keepEarlierAddedAt(kept: Person, incoming: Person): void {
     if (kept.addedAt && incoming.addedAt) kept.addedAt = earlierAddedAt(kept.addedAt, incoming.addedAt);
+}
+
+/** The names given to lineages by hand in the incoming tree, for those the existing tree has not named itself. */
+function broughtLineNames(incoming: StromData, merged: StromData, personMap: ReadonlyMap<PersonId, PersonId>): Record<string, string> {
+    const out: Record<string, string> = {};
+    const names = Object.entries(incoming.lineageOverrides?.names ?? {});
+    if (!names.length) return out;
+    const index = buildLineages(merged);
+    for (const [id, name] of names) {
+        const to = personMap.get(id as PersonId);
+        const rod = to ? index.rods.get(index.rodByPerson.get(to)!) : undefined;
+        if (to && rod && !rod.namedBy) out[to] = name;
+    }
+    return out;
 }

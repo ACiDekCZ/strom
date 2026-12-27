@@ -129,6 +129,8 @@ export const plPart3: Pick<StringsType, 'deletedThings' | 'changes' | 'researchO
         lineageFounder: 'zakłada ród',
         lineageNotCarrier: 'nie przekazuje rodu',
         lineageCleared: 'ród znów według obliczenia',
+        lineageNamed: (name: string) => `nazwa rodu: ${name}`,
+        lineageNameCleared: 'nazwa rodu znów automatyczna',
         appOnly: 'tylko w aplikacji',
         appOnlyTitle: 'Badanie nie odczytuje tej informacji, pozostaje ona tylko w aplikacji.',
         appOnlySection: (n: number) => `Tylko w aplikacji · ${n}`,

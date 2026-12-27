@@ -58,6 +58,14 @@ describe('a lineage is named by the surname most of it carries (K1.1)', () => {
         expect(r.name).toBe('Bobrník');
     });
 
+    it('a name only women carry is told in its male form', () => {
+        const wed = only(tree({ a: renamed.a, c: renamed.c, e: ['Dobromila', 'Bobrníková', 'female', 'a'] }));
+        expect(wed.name).toBe('Bobrník');
+        expect(wed.forms).toEqual(['Bobrníková']);
+        // The founder herself: the line is hers.
+        expect(only(tree({ a: ['Dobromila', 'Bobrníková', 'female'], b: ['Lubomíra', 'Bobrníková', 'female', 'a'] })).name).toBe('Bobrníková');
+    });
+
     it('spellings of one group count together, the most used male one is the name', () => {
         const rows: Record<string, Row> = {
             a: ['Hostivít', 'Kudlibal', 'male'],
