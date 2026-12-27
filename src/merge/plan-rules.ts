@@ -138,6 +138,16 @@ export function ruleFor(rules: PlanRules, person: PersonId, field: string, also?
     return { level: 'all', choice: rules.all };
 }
 
+/** The rules with the sex chosen for one of the tree's persons (step 2, spec 204 §5), or with that choice taken back (null). */
+export function withSexChoice(rules: PlanRules | undefined, person: PersonId, choice: 'mine' | 'import' | null): PlanRules {
+    const base: PlanRules = rules ?? { all: 'mine' };
+    const key = `${person}|gender`;
+    const { [key]: _old, ...value } = base.value ?? {};
+    if (choice) value[key] = choice;
+    const { value: _values, ...rest } = base;
+    return Object.keys(value).length ? { ...rest, value } : rest;
+}
+
 /**
  * The import's value says the same as the tree's, only more precisely (K0.3:
  * the "more precise" suggestion, used only by the rule that asks for it): a

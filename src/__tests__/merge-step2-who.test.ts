@@ -1,15 +1,15 @@
 /**
  * Step 2 of the import guide (spec 134 §4): every person of the import
  * stands in exactly one group (Maybe the same below the score that joins,
- * The same from it, New without a pair; "?" stand-ins in none), the guide
- * opens on the first group that has anyone, and a row's decision reads back
- * as the choice it shows. Invented trees only (helpers/merge-trees.ts).
+ * The same from it, New without a pair; "?" stand-ins in none), the step
+ * opens on a pair that waits or on the overview (spec 204 §5), and a row's
+ * decision reads back as the choice it shows. Invented trees only (helpers/merge-trees.ts).
  */
 
 import { describe, it, expect } from 'vitest';
 import { AUTO_CONFIRM_SCORE } from '../merge/executor.js';
 import { createMergeState, updateMatchDecision } from '../merge/matching.js';
-import { decisionKind, defaultGroup, firstPending, isCopyOfTarget, openingView, pairRows, pendingPairs, type PairRow } from '../merge/steps/step2-who.js';
+import { decisionKind, firstPending, isCopyOfTarget, overviewShown, pairRows, pendingPairs, showFirstPending, step2Opened, type PairRow } from '../merge/steps/step2-who.js';
 import type { PersonId } from '../types.js';
 import type { MergePlan, PlanCounts, WizardChoices } from '../merge/plan.js';
 import { mulberry32, sourceTree, targetTree } from './helpers/merge-trees.js';
@@ -37,15 +37,6 @@ describe('step 2 – the groups of the pairs', () => {
         }
     });
 
-    it('opens on Maybe the same when there are any, else The same, else New', () => {
-        for (let seed = 1; seed <= 40; seed++) {
-            const rows = pairRows(stateOf(seed));
-            const first = rows.some(r => r.group === 'maybe') ? 'maybe' : rows.some(r => r.group === 'same') ? 'same' : 'new';
-            expect(defaultGroup(rows)).toBe(first);
-        }
-        expect(defaultGroup([])).toBe('new');
-    });
-
     it('reads a decision back as the choice it shows', () => {
         for (let seed = 1; seed <= 40; seed++) {
             const state = stateOf(seed);
@@ -69,20 +60,25 @@ describe('step 2 – where it opens and "To decide N" (K10.5)', () => {
     const pending = (...ids: string[]): Set<PersonId> => new Set(ids as PersonId[]);
     const rows = [row('s1', 'same'), row('m1', 'maybe'), row('m2', 'maybe'), row('m3', 'maybe'), row('n1', 'new'), row('n2', 'new')];
 
-    it('opens on Maybe the same at its first undecided pair, whatever group was shown before', () => {
-        const f = pending('m2', 'm3');
-        expect(openingView(rows, f, 'same', 's1' as PersonId)).toEqual({ group: 'maybe', selected: 'm2' });
-        expect(openingView(rows, f, 'new', null)).toEqual({ group: 'maybe', selected: 'm2' });
-        expect(openingView(rows, f, null, null)).toEqual({ group: 'maybe', selected: 'm2' });
-        expect(openingView(rows, f, 'maybe', 'm3' as PersonId)).toEqual({ group: 'maybe', selected: 'm2' });
-    });
-
-    it('keeps the group and pair shown last when nothing waits in Maybe the same (the default group the first time)', () => {
-        const f = pending();
-        expect(openingView(rows, f, 'same', 's1' as PersonId)).toEqual({ group: 'same', selected: 's1' });
-        expect(openingView(rows, f, 'new', 'n1' as PersonId)).toEqual({ group: 'new', selected: 'n1' });
-        expect(openingView(rows, f, null, null)).toEqual({ group: 'maybe', selected: null });
-        expect(openingView([row('s1', 'same')], pending(), null, null)).toEqual({ group: 'same', selected: null });
+    it('opens on one pair while any waits, and on the overview of everyone when none does', () => {
+        for (let seed = 1; seed <= 40; seed++) {
+            const state = stateOf(seed);
+            const maybe = pairRows(state).find(r => r.group === 'maybe');
+            if (!maybe) continue;
+            const waits = { items: [{ kind: 'person-pending', id: maybe.id, candidate: 't', score: 60 }] } as unknown as MergePlan;
+            const none = { items: [] } as unknown as MergePlan;
+            step2Opened(state, none);
+            expect(overviewShown(state)).toBe(true);
+            expect(showFirstPending(state, none)).toBe(false);
+            expect(overviewShown(state)).toBe(true);
+            expect(showFirstPending(state, waits)).toBe(true);
+            expect(overviewShown(state)).toBe(false);
+            step2Opened(state, none);
+            step2Opened(state, waits);
+            expect(overviewShown(state)).toBe(false);
+            return;
+        }
+        throw new Error('no seed gave a pair that waits');
     });
 
     it('finds the first pair to decide in Maybe the same first, in the list\'s order', () => {

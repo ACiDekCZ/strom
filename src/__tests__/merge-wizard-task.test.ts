@@ -51,6 +51,8 @@ describe('taskLine', () => {
         expect(taskLine(ws(2), plan(), tctx()).state).toBe(W.statePairsAutoOnly(18));
         expect(taskLine(ws(2), plan(), tctx({ pairs: { of: 21, auto: 18, decided: 3 } }))).toMatchObject({ state: W.statePairsDone, kind: 'done' });
         expect(taskLine(ws(2), plan(), tctx({ path: [1, 2, 3, 5], pairs: { of: 21, auto: 18, decided: 3 } })).state).toBe(W.statePairsDoneStep(W.steps[2]));
+        // Everyone in one list: the task is the list, whoever waits in it.
+        expect(taskLine(ws(2), plan({ pairs: 3 }), tctx({ overview: true }))).toMatchObject({ task: W.taskOverview(64, 'Lhotečtí'), state: W.stateOverview, kind: 'wait' });
         expect(taskLine(ws(2), plan(), tctx({ pairs: { of: 0, auto: 0, decided: 0 } })).state).toBe(W.stateNoPairs('Lhotečtí', 'Bělokamenští', 64));
     });
 

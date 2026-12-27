@@ -24,7 +24,7 @@ export interface StepContext {
     /** The choices changed (merged in), or only the merge state: the guide saves and redraws. */
     update(change?: Partial<WizardChoices>): void;
     /** The question of the step that waits and its answers, shown above the footer in place of the primary button; null when none does. */
-    ask?(question: string | null, options?: readonly AnswerOption[]): void;
+    ask?(question: string | null, options?: readonly AnswerOption[], aside?: AnswerAside): void;
     /** What step 2 does beyond the choices (§4). */
     step2?: Step2Env;
     /** What step 1 reads and does beyond the choices (§3). */
@@ -108,6 +108,14 @@ export interface AnswerOption {
     label: string;
     sub: string;
     kbd?: string;
+    /** Asked again about a decided pair: whether this is the answer that holds. */
+    pressed?: boolean;
+    act(): void;
+}
+
+/** A way out of the question beside its answers (Take the Yes back). */
+export interface AnswerAside {
+    label: string;
     act(): void;
 }
 
@@ -124,9 +132,10 @@ export interface UnionConflictLine {
 
 /** Step 2 of the guide: the decisions on the pairs and what opens from them (§4). */
 export interface Step2Env {
-    decide(incomingId: PersonId, decision: PairDecision | null): void;
-    /** Several persons at once (the undecided rest, the joins of the selected undone). */
-    decideMany(incomingIds: readonly PersonId[], decision: 'reject' | 'skip'): void;
+    /** `sex`: of a man and a woman joined, whose sex applies (the tree's, the import's); the choice belongs to the decision and goes with it. */
+    decide(incomingId: PersonId, decision: PairDecision | null, sex?: 'mine' | 'import'): void;
+    /** Several persons at once (the undecided rest, the joins of the selected undone); null = undecided again. */
+    decideMany(incomingIds: readonly PersonId[], decision: 'reject' | 'skip' | null): void;
     /** "Another person…": the tree's person picked by hand (#merge-manual-dialog). */
     other(incomingId: PersonId): void;
     /** The couples of the person both trees know that differ. */

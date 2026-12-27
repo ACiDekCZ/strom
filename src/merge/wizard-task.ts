@@ -42,6 +42,8 @@ export interface TaskContext {
     newTree?: string;
     /** The import is a copy of the tree: nothing to write (13b). */
     copy?: boolean;
+    /** Step 2 shows everyone in one list, not a pair. */
+    overview?: boolean;
 }
 
 function pendingOf(plan: MergePlan | null): { pairs: number; groups: number } {
@@ -74,6 +76,9 @@ function pairsStep(ws: MergeWizardState, plan: MergePlan | null, ctx: TaskContex
     const pairs = ctx.pairs ?? { of: 0, auto: 0, decided: 0 };
     if (ctx.copy) return { task: W.steps[1], state: pairs.auto ? W.statePairsAutoOnly(pairs.auto) : W.stateEmpty, kind: 'done' };
     const waiting = pendingOf(plan).pairs;
+    if (ctx.overview) {
+        return { task: W.taskOverview(ws.choices.source.persons, ws.choices.source.label), state: W.stateOverview, kind: waiting > 0 ? 'wait' : 'done' };
+    }
     if (waiting > 0) {
         const auto = pairs.auto ? ` ${W.statePairsAuto(pairs.auto)}` : '';
         return { task: W.taskPairsQ, state: W.statePairsLeft(waiting, pairs.of) + auto, kind: 'wait' };

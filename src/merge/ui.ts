@@ -33,8 +33,10 @@ import {
 import {
     AUTO_CONFIRM_SCORE,
     detectPartnershipConflicts,
-    updatePartnershipConflictResolution
+    updatePartnershipConflictResolution,
+    existingTargetOf,
 } from './executor.js';
+import { withSexChoice } from './plan-rules.js';
 import { validateTreeData, ValidationResult } from '../validation.js';
 import { PersonPicker } from '../person-picker.js';
 import {
@@ -464,7 +466,7 @@ class MergerUIClass {
         if (closeStepList()) return;
         // Step 1's list of what is not taken over sits above the guide.
         if (closeNotTaken()) return;
-        // Step 2's sheet of pairs (a phone).
+        // Step 2's question about the sex, the answers asked for again, its overview.
         if (closeStep2Overlay()) return;
         // Step 3's dialogs (5a, 5c) and its branch preview sheet.
         if (closeStep3Overlay()) return;
@@ -1385,11 +1387,16 @@ class MergerUIClass {
     /** Step 2: the decisions on the pairs and what opens from them (spec 134 §4). */
     private step2Env(): Step2Env {
         return {
-            decide: (id, decision) => {
+            decide: (id, decision, sex) => {
                 const state = this.mergeState;
                 if (!state) return;
+                this.dropSexChoice(state, [id]);
                 if (decision === null) state.decisions.delete(id);
                 else updateMatchDecision(state, id, decision);
+                const joined = sex ? existingTargetOf(state, id) : undefined;
+                if (sex && joined && state.wizard) {
+                    state.wizard.choices = { ...state.wizard.choices, rules: withSexChoice(state.wizard.choices.rules, joined, sex) };
+                }
                 // The undecided pairs again (K3.3); the step says whose offer changed.
                 noteRecalc(state, recalcUndecided(state, id).changed);
                 this.markUnsavedChanges();
@@ -1398,7 +1405,11 @@ class MergerUIClass {
             decideMany: (ids, decision) => {
                 const state = this.mergeState;
                 if (!state || ids.length === 0) return;
-                for (const id of ids) updateMatchDecision(state, id, decision);
+                this.dropSexChoice(state, ids);
+                for (const id of ids) {
+                    if (decision === null) state.decisions.delete(id);
+                    else updateMatchDecision(state, id, decision);
+                }
                 noteRecalc(state, recalcUndecided(state, ids[0]).changed);
                 this.markUnsavedChanges();
                 this.renderModalContent();
@@ -1409,6 +1420,19 @@ class MergerUIClass {
             preview: id => this.showPreviewView(id),
             reanalyze: () => { void this.reanalyze(); },
         };
+    }
+
+    /** The sex chosen for a pair belongs to its Yes (spec 204 §5): with another decision it is asked again, never kept unseen. */
+    private dropSexChoice(state: MergeState, ids: readonly PersonId[]): void {
+        const ws = state.wizard;
+        let rules = ws?.choices.rules;
+        if (!ws || !rules?.value) return;
+        for (const id of ids) {
+            for (const at of [existingTargetOf(state, id), state.matches.find(m => m.incomingId === id)?.existingId]) {
+                if (at && rules?.value?.[`${at}|gender`]) rules = withSexChoice(rules, at, null);
+            }
+        }
+        if (rules !== ws.choices.rules) ws.choices = { ...ws.choices, rules };
     }
 
     /** The couples of an import's person both trees know that differ, as lines of "What speaks against". */
@@ -1541,6 +1565,7 @@ class MergerUIClass {
             return;
         }
 
+        this.dropSexChoice(this.mergeState, [incomingId]);
         updateMatchDecision(this.mergeState, incomingId, { type: 'manual_match', targetId });
         this.markUnsavedChanges();
 

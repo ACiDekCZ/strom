@@ -27,12 +27,12 @@ import { newTreeName } from './write.js';
 import { strings, countText } from '../strings.js';
 import { shareKindsText } from '../share-diff.js';
 import { announceText } from '../ui/live-announce.js';
-import { escapeHtml, glyph, stepName, type AnswerOption, type Step1Env, type Step2Env, type Step6Env, type StepContext, type TargetBlock, type WriteAction, type WriteStatus } from './steps/context.js';
+import { escapeHtml, glyph, stepName, type AnswerAside, type AnswerOption, type Step1Env, type Step2Env, type Step6Env, type StepContext, type TargetBlock, type WriteAction, type WriteStatus } from './steps/context.js';
 import { TreeManager } from '../tree-manager.js';
 import { DataManager } from '../data.js';
 import { getUI } from '../ui-ref.js';
 import { renderStep1, parkGedcomSummary } from './steps/step1-what.js';
-import { isCopyOfTarget, pairTally, renderStep2, showFirstPending, step2Opened } from './steps/step2-who.js';
+import { isCopyOfTarget, overviewShown, pairTally, renderStep2, showFirstPending, step2Opened } from './steps/step2-who.js';
 import { barHtml, setBarShare } from '../ui/prog-bar.js';
 import { busySpinHtml } from '../ui/busy.js';
 import { focusFirstGroup, renderStep3 } from './steps/step3-whom.js';
@@ -206,7 +206,7 @@ export class MergeWizard {
     private comparing: { ctrl: AbortController; started: number; share: number; treePersons: number } | null = null;
 
     /** The question of the step that waits for its answer (a pair to decide): asked above the footer, in place of the primary button. */
-    private answer: { question: string; options: readonly AnswerOption[] } | null = null;
+    private answer: { question: string; options: readonly AnswerOption[]; aside?: AnswerAside } | null = null;
 
     constructor(private readonly host: WizardHost) {}
 
@@ -631,6 +631,7 @@ export class MergeWizard {
             } : {}),
             ...(newTree ? { newTree } : {}),
             copy: this.isCopy(),
+            overview: ws.step === 2 && overviewShown(state),
         });
     }
 
@@ -671,15 +672,26 @@ export class MergeWizard {
                 + (o.kbd ? `<span class="kbd" aria-hidden="true">${escapeHtml(o.kbd)}</span>` : '')
                 + `<span class="merge-dec-sub">${escapeHtml(o.sub)}</span>`;
             if (o.kbd) b.setAttribute('aria-keyshortcuts', o.kbd);
+            if (o.pressed !== undefined) b.setAttribute('aria-pressed', String(o.pressed));
             b.addEventListener('click', () => o.act());
+            box.appendChild(b);
+        }
+        if (a?.aside) {
+            const { label, act } = a.aside;
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'link-button merge-answer-aside';
+            b.textContent = label;
+            b.addEventListener('click', () => act());
             box.appendChild(b);
         }
     }
 
     /** The step asks a question (or none waits any more): its answers and the footer at once, before the step sets its focus. */
-    private ask(question: string | null, options: readonly AnswerOption[] = []): void {
-        this.answer = question === null ? null : { question, options };
+    private ask(question: string | null, options: readonly AnswerOption[] = [], aside?: AnswerAside): void {
+        this.answer = question === null ? null : { question, options, ...(aside ? { aside } : {}) };
         this.renderAnswer();
+        this.renderTask();
         this.renderFooter();
     }
 
@@ -693,7 +705,7 @@ export class MergeWizard {
             counts: this.plan ? planCounts(this.plan) : null,
             compared: ws.compared,
             update: change => this.update(change),
-            ask: (question, options) => this.ask(question, options),
+            ask: (question, options, aside) => this.ask(question, options, aside),
             ...(this.host.step2 ? { step2: this.host.step2() } : {}),
             ...(this.host.step1 ? { step1: this.host.step1() } : {}),
             step5: {

@@ -10,6 +10,7 @@ import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 import { candidatesFor, createMergeState, findMatches, findSimilarPersons, GENDER_DIFF_SCORE, updateMatchDecision } from '../merge/matching.js';
 import { AUTO_CONFIRM_SCORE, existingTargetOf, isEffectivelyConfirmed } from '../merge/executor.js';
 import { applyPlan, buildPlan, planCounts, type PlanRules, type PlanScope, type WizardChoices } from '../merge/plan.js';
+import { withSexChoice } from '../merge/plan-rules.js';
 import { applyUndo } from '../merge/undo-plan.js';
 import type { MergeState } from '../merge/types.js';
 import { StorageManager } from '../storage.js';
@@ -173,4 +174,18 @@ it('no other pair changes: the pairs of random trees are the ones without it', (
         const short = (list: typeof after) => list.map(m => [m.incomingId, m.existingId, m.score, m.reasons]);
         expect(short(after.filter(m => m.incomingId !== S1)), `seed ${seed}`).toEqual(short(before));
     }
+});
+
+describe('the sex chosen for a pair belongs to its decision', () => {
+    it('is written beside the other rules and taken back without a trace', () => {
+        const rules: PlanRules = { all: 'import', value: { [`${T1}|notes`]: 'mine' } };
+        const chosen = withSexChoice(rules, T1, 'import');
+        expect(chosen).toEqual({ all: 'import', value: { [`${T1}|notes`]: 'mine', [`${T1}|gender`]: 'import' } });
+        expect(withSexChoice(chosen, T1, 'mine').value?.[`${T1}|gender`]).toBe('mine');
+        expect(withSexChoice(chosen, T1, null)).toEqual(rules);
+        expect(rules.value).toEqual({ [`${T1}|notes`]: 'mine' });
+        // No rules yet: the tree's values stay, only the sex is said.
+        expect(withSexChoice(undefined, T1, 'import')).toEqual({ all: 'mine', value: { [`${T1}|gender`]: 'import' } });
+        expect(withSexChoice(withSexChoice(undefined, T1, 'import'), T1, null)).toEqual({ all: 'mine' });
+    });
 });
