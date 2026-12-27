@@ -1866,8 +1866,10 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
     if (options.research || anyLineTag) lines.push(`1 ${STROM_LINES_TAG} Y`);
     // Names of lineages given by hand (spec 207), by a mark of their own: a
     // research that knows only the corrections does not give this one back,
-    // and the tree then keeps its names.
-    if (options.research || [...lineNames.keys()].some(id => personIdMap.has(id))) lines.push(`1 ${STROM_LINE_NAMES_TAG} Y`);
+    // and the tree then keeps its names. Without a name only from a tree that
+    // has the word on them (lineNamesKnown): one loaded by an app that did not
+    // read them would take back those given on another device.
+    if ((options.research && data.lineNamesKnown) || [...lineNames.keys()].some(id => personIdMap.has(id))) lines.push(`1 ${STROM_LINE_NAMES_TAG} Y`);
 
     // ==================== SUBMITTER ====================
     lines.push('0 @SUBM1@ SUBM');

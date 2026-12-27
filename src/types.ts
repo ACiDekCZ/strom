@@ -2677,6 +2677,15 @@ export interface StromData {
     lineageOverrides?: LineageOverrides;
 
     /**
+     * The tree has the word on the names of its lineages given by hand (spec
+     * 207): a file with the names' mark was loaded into it, or a person gave
+     * or took back a name in it. Only then does the file for the research say
+     * "these are all the names" (`_STROM_LINE_NAMES`): a tree loaded by an
+     * app that did not read them yet would take back those given elsewhere.
+     */
+    lineNamesKnown?: true;
+
+    /**
      * Saved views of the Table view (spec 073 §9.1, data version 17): row
      * type, columns, pinning, collapsed groups, coverage row, filter, sort
      * and the union sub-rows. The built-in views are not stored. Absent or

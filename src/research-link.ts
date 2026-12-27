@@ -2894,8 +2894,13 @@ export function keepLineageOverrides(next: StromData, previous: StromData): Stro
         const left = lineNamesWithout(previous, id => !here.has(id));
         if (left) names = Object.fromEntries(Object.entries(left).map(([id, name]) => [here.get(id)!, name]));
     }
-    if (!kept && !names) return next;
-    return { ...next, lineageOverrides: { ...(kept ?? said), ...(names ? { names } : {}) } };
+    // A version without the names' mark says nothing of them: the word stays the tree's.
+    const known = !!previous.lineNamesKnown && !next.lineNamesKnown;
+    if (!kept && !names && !known) return next;
+    return {
+        ...next, ...(known ? { lineNamesKnown: true as const } : {}),
+        ...(kept || names ? { lineageOverrides: { ...(kept ?? said), ...(names ? { names } : {}) } } : {}),
+    };
 }
 
 /**

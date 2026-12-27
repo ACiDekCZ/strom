@@ -291,6 +291,7 @@ describe('every field of StromData is named, the tree\'s own ones survive a rese
         healthReports: () => [{ id: 'h1', at: '2026-12-01T10:00:00.000Z', scope: { kind: 'tree' }, ai: ['A'], persons: 3,
             errors: { errors: 1, warnings: 0, traces: 0 }, sources: [], steps: [], aiRun: 'C0001', aiState: 'done', aiOpen: 2 }],
         merges: d => [MERGE(d)],
+        lineNamesKnown: () => true,
     };
     /** What a load makes of a sample (the rest: the sample itself). */
     const AFTER_LOAD: Record<string, (v: unknown) => unknown> = {

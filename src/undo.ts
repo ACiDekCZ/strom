@@ -162,6 +162,15 @@ class UndoManagerClass {
     }
 
     /**
+     * Change in place the data of the states to go back to that stand on the
+     * version of the research loaded last (one from before that load does not).
+     */
+    patchSinceLoad(treeId: TreeId, fn: (data: StromData) => void): void {
+        if (treeId !== this.activeTreeId) return;
+        for (let i = this.undoStack.length - 1; i >= 0 && this.undoStack[i]!.told === undefined; i--) fn(this.undoStack[i]!.data);
+    }
+
+    /**
      * The research's head `from` became `to` by a write of the tree's own that
      * left its data as they are (spec 174 U4 K1.5): every state on both stacks
      * of tree `treeId` that builds on `from` builds on `to` now. Undoing an

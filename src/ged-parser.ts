@@ -7468,6 +7468,7 @@ export function* convertToStromSteps(gedcom: ParsedGedcom, options: GedcomConver
             // Like the surname markers: with the header mark the file's list
             // (even an empty one) is what it says; without it, nothing said.
             ...(lineageOverrides || gedcom.lineageMarker ? { lineageOverrides: lineageOverrides ?? {} } : {}),
+            ...(gedcom.lineNamesMarker ? { lineNamesKnown: true as const } : {}),
             // The app's own records (spec 168 U3): what the file has; the
             // header marks (appRecordsIn) tell a merge they are the whole word.
             // A list's file has another id here than where the list was written.

@@ -596,6 +596,7 @@ export const plPart2: Pick<StringsType, 'crop' | 'portrait' | 'importImages' | '
             'relation.unknown': 'relacja dziecka: badanie nie zna tego słowa',
             'surname.kept': 'badanie zachowuje swoją grupę form nazwiska (w międzyczasie zmienioną)',
             'surname.warning': 'grupa form nazwiska: w badaniu tylko z ostrzeżeniem',
+            'lineage.damaged': 'nazwa rodu zawiera uszkodzony znak; w badaniu zostaje dotychczasowa nazwa',
             'sync.origin': 'wartość z importu lub od użytkownika: badanie ją tylko proponuje',
             'person.no-match': 'badanie nie dopasowało osoby',
             'person.merged': 'osoba jest tutaj połączona z inną; w badaniu są jeszcze dwie',

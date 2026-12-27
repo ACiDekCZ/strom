@@ -286,6 +286,7 @@
  *   Within v34 (spec 207, same release 3.42.0, no bump):
  *   lineageOverrides.names, names given to lineages by hand. Nothing is
  *   rewritten; an app of v33 opens the tree read-only, so it drops none.
+ *   lineNamesKnown: the tree has the word on them (absent = it does not).
  */
 export const STROM_DATA_VERSION = 34;
 

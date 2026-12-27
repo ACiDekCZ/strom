@@ -203,7 +203,7 @@ describe('the name through files, shares and the research (K2.3)', () => {
     });
 
     it('an older research returns the corrections without the names: the tree keeps its own', () => {
-        const old = convertToStrom(parseGedcom(exportToGedcom(tree(line), 'X', research).content.replace(/1 _STROM_LINE_NAMES Y\r?\n/, ''))).data;
+        const old = convertToStrom(parseGedcom(exportToGedcom(tree(line), 'X', research).content)).data;
         // Read back the people have new ids: the tree's own, to compare with.
         const a = Object.values(old.persons).find(p => p.firstName === 'Hostivít')!.id;
         const here = { ...old, lineageOverrides: { names: { [a]: NAME } } };
@@ -213,7 +213,7 @@ describe('the name through files, shares and the research (K2.3)', () => {
         const { lineageOverrides: _o, ...silent } = old;
         expect(nameIn(keepLineageOverrides(silent as StromData, here))).toEqual([NAME]);
         // A research that knows the names: its word is the truth, "none" included.
-        const says = convertToStrom(parseGedcom(exportToGedcom(tree(line), 'X', research).content)).data;
+        const says = convertToStrom(parseGedcom(exportToGedcom({ ...tree(line), lineNamesKnown: true }, 'X', research).content)).data;
         expect(says.lineageOverrides).toEqual({ names: {} });
         expect(keepLineageOverrides(says, here)).toBe(says);
     });

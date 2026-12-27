@@ -136,6 +136,7 @@ function fullTree(): Required<StromData> {
             errors: { errors: 0, warnings: 1, traces: 0 }, sources: [{ id: 'errors', state: 'found', count: 1 }], steps: [],
         }],
         lineageOverrides: { founders: [BOB], notCarriers: [ALICE] },
+        lineNamesKnown: true,
         tableViews: [{
             id: 'tv-1', name: 'Births 1840–1870', rowType: 'persons', columns: [{ id: 'name', width: 240 }, { id: 'bDate' }], pinned: 1,
             collapsedGroups: ['birth'], coverageRow: false, filter: { op: 'and', items: [{ chip: 'deceased' }] },

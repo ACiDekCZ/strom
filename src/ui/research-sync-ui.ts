@@ -1792,6 +1792,7 @@ export const researchSyncMethods = uiModule({
         if (DataManager.getCurrentTreeId() === treeId && this.researchSyncFingerprints(treeId, link).current === left.fingerprint) {
             TreeManager.patchResearchLink(treeId, { sentSources: sourceReadings(DataManager.getData()) });
             patchResearchAutoState(treeId, { edits: undefined, unsentSince: undefined, toldRefused: undefined });
+            DataManager.noteLineNamesSent(treeId, DataManager.getData());
             // What is open here is that very copy.
             void TreeManager.noteDataCopy(treeId, rec.intake);
         }
@@ -3112,6 +3113,7 @@ export const researchSyncMethods = uiModule({
         // Written with the titles: the research has them now. Gone without them (a research that does not keep them,
         // or one not asked: in NPFX / NSFX only, which 1.12 drops): it may lack them.
         const titlesIn = written && carriesTitles ? reply.intake || now : !again && titles !== 'line' ? undefined : link.titlesIn;
+        DataManager.noteLineNamesSent(treeId, data);
         TreeManager.patchResearchLink(treeId, { refused: undefined, sentSources: sourceReadings(data), titlesIn,
             sent: undone ? { ...sent, at: this.researchSendTime(treeId, link, undoneIntake) || now, state: 'undone', intake: undoneIntake,
                 closedAt: now, noticed: true, ...(reply.takenBack ? { takenBack: reply.takenBack } : {}) } : sent });

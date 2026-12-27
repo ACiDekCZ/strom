@@ -137,6 +137,7 @@ export const STROM_DATA_FIELDS: { readonly [K in keyof Required<StromData>]: Str
     // The tree check's reports (keepTreeRecords, Milan 15. 12.).
     healthReports: 'treeOwn',
     lineageOverrides: 'treeOwn',
+    lineNamesKnown: 'treeOwn',
     tableViews: 'treeOwn',
     personLists: 'treeOwn',
     personListsDropped: 'treeOwn',

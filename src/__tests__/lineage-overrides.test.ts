@@ -421,7 +421,7 @@ describe('data version 14: lineageOverrides through a load, a split and GEDCOM',
         expect(research).toMatch(/\n1 _STROM_LINES Y\r?\n/);
         expect(research).not.toContain('_STROM_LINE ');
         // Read back: the mark with nobody tagged is the research's "none" (an empty object), no mark says nothing.
-        expect(convertToStrom(parseGedcom(research)).data.lineageOverrides).toEqual({ names: {} });
+        expect(convertToStrom(parseGedcom(research)).data.lineageOverrides).toEqual({});
         expect('lineageOverrides' in convertToStrom(parseGedcom(exportToGedcom(data, 'Pštrosek').content)).data).toBe(false);
     });
 

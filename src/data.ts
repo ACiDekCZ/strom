@@ -543,6 +543,7 @@ export function migrateData(data: unknown): StromData {
             ...(o.names && typeof o.names === 'object' && !Array.isArray(o.names) ? { names: o.names as Record<string, string> } : {}) });
         if (clean) result.lineageOverrides = clean;
     }
+    if (d.lineNamesKnown === true) result.lineNamesKnown = true;
 
     // v17: the saved views of the Table view (src/table-views-data.ts).
     const tableViews = sanitizeTableViews(d.tableViews);
@@ -2826,9 +2827,20 @@ class DataManagerClass {
         const o = this.data.lineageOverrides;
         if (!o?.names?.[id]) return;
         const names = lineNamesWithout(this.data, p => p === id);
+        this.data.lineNamesKnown = true;
         const { names: _was, ...rest } = o;
         if (names || Object.keys(rest).length) this.data.lineageOverrides = { ...rest, ...(names ? { names } : {}) };
         else delete this.data.lineageOverrides;
+    }
+
+    /**
+     * The research took `treeId` in with its lineages' names (_STROM_LINE_NAMES): the tree has the word on them from
+     * now on, also in the states an undo goes back to (a name undone after it went is taken back there too).
+     */
+    noteLineNamesSent(treeId: TreeId, sent: StromData): void {
+        if (treeId !== this.currentTreeId || !Object.keys(sent.lineageOverrides?.names ?? {}).length) return;
+        this.data.lineNamesKnown = true;
+        UndoManager.patchSinceLoad(treeId, d => { d.lineNamesKnown = true; });
     }
 
     /**
@@ -2846,12 +2858,15 @@ class DataManagerClass {
     ): boolean {
         if (!patch.fields.length) return false;
         this.beginMutation();
+        const names = JSON.stringify(this.data.lineageOverrides?.names ?? {});
         for (const f of patch.fields) {
             if (f === 'lineageOverrides') {
                 // `?? {}`: no corrections left must not fall back to the tree's current ones (the parameter's default).
                 const clean = cleanLineageOverrides(this.data, patch.lineageOverrides ?? {});
                 if (clean) this.data.lineageOverrides = clean;
                 else delete this.data.lineageOverrides;
+                // Given or taken back by a person: the tree has the word on the names now, "none" included.
+                if (JSON.stringify(this.data.lineageOverrides?.names ?? {}) !== names) this.data.lineNamesKnown = true;
             } else {
                 const groups = (patch.surnameVariants ?? []).filter(g => g.length >= 2);
                 if (groups.length) this.data.surnameVariants = groups.map(g => [...g]);

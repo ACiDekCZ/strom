@@ -164,7 +164,7 @@ describe('the reason and the row of an item with a code', () => {
     it('every code of the table has its words in four languages, never "nothing new"', () => {
         const codes = ['cite.olderApp', 'cite.sourceRemoved', 'cite.notCarried', 'main.notCarried', 'fact.noMatch', 'gone', 'conflict.open',
             'sentSince', 'confirm.changed', 'relation.unknown', 'surname.kept', 'surname.warning', 'sync.origin', 'person.no-match', 'write.failed',
-            'event.retracted', 'note.shorter', 'person.merged', 'witness.noMarriage'];
+            'event.retracted', 'note.shorter', 'person.merged', 'witness.noMarriage', 'lineage.damaged'];
         for (const lang of ['en', 'cs', 'de', 'pl'] as const) {
             setLanguage(lang);
             const s = getStringsForLang(lang).sync;
