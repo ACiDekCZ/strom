@@ -56,6 +56,23 @@ describe('the Normal card name on rows (T40)', () => {
         expect(normalCardHeight(rows.given.length + rows.surname.length)).toBe(64 + 29);   // 2 × 14.375 = 28.75
     });
 
+    it('a surname a letter or two wider than the column leaves four letters for the next row, never one', () => {
+        // 22 characters: 21 fit the column, one would be left alone.
+        const surname = 'Schwarzenbergenthalová';
+        expect(rowsOf('Jan', surname).surname).toEqual(['Schwarzenbergenthal'.slice(0, 18), 'lová']);
+        expect(rowsOf('Jan', `Hohen-${surname}`).surname).toEqual(['Hohen-', 'Schwarzenbergentha', 'lová']);
+        // Whatever the width, the text is whole and a combining mark stays with its letter.
+        const nfd = 'Šchwářzěnběřgěňthálová'.normalize('NFD');
+        for (let textWidth = 24; textWidth <= 200; textWidth += 6) {
+            const rows = normalCardNameRows([{ given: '', surname: nfd, avatar: true, textWidth }], measure)[0].surname;
+            expect(rows.join('')).toBe(nfd);
+            for (const r of rows) {
+                expect(r).not.toMatch(/^\p{M}/u);
+                expect(Array.from(r).length * 6).toBeLessThanOrEqual(textWidth);
+            }
+        }
+    });
+
     it('a card without an avatar (a placeholder) has the wider 168px column', () => {
         const name = 'Florimund Kasimir Eulalio';   // 25 characters = 150px: over 126, under 168
         expect(rowsOf(name, '', true).given.length).toBe(2);

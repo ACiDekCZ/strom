@@ -139,6 +139,7 @@ span.pp-portrait { cursor: default; }
 .pp-img { display: block; background-repeat: no-repeat; background-position: center; background-size: cover; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .pp-hero-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .pp-name { font-size: clamp(26px, 4.8cqi, 36px); line-height: 1.15; overflow-wrap: anywhere; text-wrap: balance; }
+.pp-we { white-space: nowrap; }
 .pp-aka { font-size: 13.5px; color: var(--text-faint); overflow-wrap: anywhere; }
 .pp-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 6px 0 0; font-size: 15px; }
 .pp-facts dt { color: var(--text-light); }

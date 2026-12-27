@@ -1604,6 +1604,18 @@ function lastWordStart(html: string): number {
 }
 
 /**
+ * A name's long words with their last four letters held together (`.pp-we`): a surname wider than its place
+ * breaks as "…berge|rová", never "…bergerov|á". `html`: an escaped name, its tags (the note's spans) untouched.
+ */
+export function wordEndsHtml(html: string): string {
+    return html.replace(/<[^>]*>|&[^;\s]+;|[\p{L}\p{M}]{12,}/gu, (m) => {
+        if (m[0] === '<' || m[0] === '&') return m;
+        const end = /(?:\p{L}\p{M}*){4}$/u.exec(m);
+        return end ? `${m.slice(0, end.index)}<span class="pp-we">${end[0]}</span>` : m;
+    });
+}
+
+/**
  * A value and its mark as one unbreakable whole (spec 167 §2, `.pp-nw`): the value's last word (or its
  * last link) and the pill never part; the whole moves to the next line when it does not fit. `cls`: the
  * whole's class (the book's `.book-nw`); `between`: what stands between the value and the mark (the book's
@@ -1758,7 +1770,7 @@ function headerHtml(c: Ctx, differs: { birth: boolean; death: boolean } | null):
     const aka = shield ? [] : (person.nameVariants ?? []).map(v => v.trim()).filter(Boolean);
     return `<header class="pp-hero${photo ? ' pp-hero--photo' : ''}" id="pp-sec-facts">${avatar}<div class="pp-hero-main">`
         + (c.app ? '' : `<p class="pp-eyebrow">${esc(P.eyebrow)}</p>`)
-        + `<h1 class="pp-name">${glueMark(nameHtml(person, { former: true }), nameMark)}</h1>`
+        + `<h1 class="pp-name">${glueMark(wordEndsHtml(nameHtml(person, { former: true })), nameMark)}</h1>`
         + (aka.length ? `<p class="pp-aka">${esc(P.alsoKnown)} ${esc(aka.join(', '))}</p>` : '')
         + (facts.length ? `<dl class="pp-facts">${facts.map(([k, v, cls]) => {
             const a = cls ? ` class="${cls}"` : '';
@@ -1880,7 +1892,7 @@ function ftCard(c: Ctx, pid: PersonId, cls: string, style = '', extra = ''): str
     const name = shownNameOrEmpty(p) || '?';
     const years = yearsOf(p);
     const classes = ['pp-ft-card', cls, shielded(c, pid) ? 'pp-ft-card--living' : ''].filter(Boolean).join(' ');
-    const inner = `<span class="pp-ft-name" title="${esc(name)}">${esc(name)}</span>`
+    const inner = `<span class="pp-ft-name" title="${esc(name)}">${wordEndsHtml(esc(name))}</span>`
         // Words or a range may be cut on a narrow card: the whole in the tooltip.
         + (years ? `<span class="pp-ft-years"${/^[*† ]*\d+(–\d+)?$/.test(years) ? '' : ` title="${esc(years)}"`}>${esc(years)}</span>` : '')
         + (extra ? `<span class="pp-ft-rel">${esc(extra)}</span>` : '');

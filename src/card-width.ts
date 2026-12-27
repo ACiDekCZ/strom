@@ -361,6 +361,17 @@ interface Candidate {
 
 const SLACK = 0.01;
 
+/** A surname broken within a word: this many letters at least go on the next row ("…berge|rová", never "…bergerov|á"). */
+const NAME_END_MIN = 4;
+
+/** Where a name's word breaks when `k` of its characters fit: earlier when only a letter or two would be left; never before a combining mark. */
+function nameBreak(word: readonly string[], k: number): number {
+    const rest = word.slice(k).join('').trimEnd();
+    let at = Array.from(rest).length < NAME_END_MIN && word.length >= 2 * NAME_END_MIN ? Math.min(k, word.length - NAME_END_MIN) : k;
+    while (at > 1 && /^\p{M}/u.test(word[at] ?? '')) at--;
+    return at;
+}
+
 /**
  * Split texts into rows of a column, measured in the card's fonts (the same
  * measure, and cache, the width comes from): the screen draws these rows
@@ -479,6 +490,7 @@ export function wrapCardTexts(requests: readonly WrapRequest[], measure: Measure
                 let k = 1;
                 s.candidates.forEach((c, i) => { if (fits(c)) k = i + 1; });
                 const piece = Array.from(s.pieces[s.at]);
+                if (s.req.kind === 'name' || s.req.kind === 'nameSmall') k = nameBreak(piece, k);
                 s.rows.push({ text: piece.slice(0, k).join('').trimEnd() });
                 s.pieces[s.at] = piece.slice(k).join('');
                 s.phase = 'fill';
