@@ -1928,6 +1928,7 @@ export const sourcesMethods = uiModule({
             this.renderPersonSourcesChips();
             this.renderFactSourcesChips('birth');
             this.renderFactSourcesChips('death');
+            this.updateFactSourceRows(DataManager.getPerson(this.currentId) ?? null);
         }
         if (this.editingEventId && (this.currentId || this.coupleEventPartnershipId)) this.renderEventSourcesChips();
         if (document.getElementById('person-sources-modal')) this.renderPersonSourcesDialog();
@@ -1949,12 +1950,34 @@ export const sourcesMethods = uiModule({
             const coupleEvent = DataManager.getCoupleEvent(pid, this.editingEventId);
             this.renderSourceChips('event-sources-chips', coupleEvent?.sourceIds, 'unciteEventSource',
                 { partnershipId: pid, eventId: this.editingEventId });
+            this.showEventSources(!!coupleEvent?.sourceIds?.length, DataManager.isTreeLocked());
             return;
         }
         if (!this.currentId || !this.editingEventId) return;
         const ev = DataManager.getPerson(this.currentId)?.events?.find(e => e.id === this.editingEventId);
         this.renderSourceChips('event-sources-chips', ev?.sourceIds, 'unciteEventSource',
             { personId: this.currentId, eventId: this.editingEventId });
+        this.showEventSources(!!ev?.sourceIds?.length, DataManager.isPersonLocked(this.currentId));
+    },
+
+    /**
+     * The sources of the saved event in the editor: whole with advanced fields on or when it cites something,
+     * otherwise only the quiet "+ source" link, none when locked (B099).
+     */
+    showEventSources(cited: boolean, locked: boolean): void {
+        const quiet = !cited && !SettingsManager.isAdvancedFields();
+        const section = document.getElementById('event-sources-section');
+        if (section) section.style.display = quiet && locked ? 'none' : '';
+        this.quietEventSources(quiet);
+    },
+
+    quietEventSources(quiet: boolean): void {
+        document.getElementById('event-sources-section')?.classList.toggle('is-quiet', quiet);
+        const cite = document.getElementById('btn-cite-event');
+        if (!cite) return;
+        cite.classList.toggle('source-quick', quiet);
+        cite.dataset.i18n = quiet ? 'sources.citeAdd' : 'sources.cite';
+        cite.textContent = quiet ? strings.sources.citeAdd : strings.sources.cite;
     },
 
     /** The chips under the birth or death fields of the person being edited. */
@@ -2023,9 +2046,23 @@ export const sourcesMethods = uiModule({
 
     /** "+ source" under the birth or death fields of the person being edited. */
     showSourcePickerForFact(fact: CitedFact): void {
-        if (!this.currentId) return;
+        if (!this.currentId) {
+            // A new person is saved first, as "Save and continue" does; one that cannot be saved stays as it is (B099).
+            this.savePerson({ continue: true });
+            if (!this.currentId) return;
+            document.querySelector<HTMLElement>(`#${fact}-sources-group .fact-cite-btn`)?.focus({ preventScroll: true });
+        }
         this.citationContext = { personId: this.currentId, fact };
         this.openSourcePicker();
+    },
+
+    /** "+ source" in the window adding a relative: added first, as "Add and continue" does, then the picker (B099). */
+    addRelativeThenCite(fact: CitedFact): void {
+        this.saveRelation({ continue: true });
+        if (document.getElementById('relation-modal')?.classList.contains('active')) return;
+        if (!this.currentId || this.continuedNew?.id !== this.currentId) return;
+        document.querySelector<HTMLElement>(`#${fact}-sources-group .fact-cite-btn`)?.focus({ preventScroll: true });
+        this.showSourcePickerForFact(fact);
     },
 
     /** Cite the birth (or, with a choice, anything) of a person from outside their dialog. */

@@ -5410,7 +5410,8 @@
         .partnership-grid .pg-links { display: flex; flex-wrap: wrap; gap: 4px 14px; }
         .partnership-grid .pg-links .detail-more,
         .partnership-grid .pg-links .pg-add-end,
-        .partnership-grid .pg-links .pg-add-event {
+        .partnership-grid .pg-links .pg-add-event,
+        .partnership-grid .pg-links .pg-add-source {
             background: none;
             border: none;
             padding: 2px 0;
@@ -5431,7 +5432,8 @@
             .partnership-grid input { padding: 10px; font-size: 16px; }
             .partnership-grid .pg-links .detail-more,
             .partnership-grid .pg-links .pg-add-end,
-            .partnership-grid .pg-links .pg-add-event { min-height: 44px; }
+            .partnership-grid .pg-links .pg-add-event,
+            .partnership-grid .pg-links .pg-add-source { min-height: 44px; }
         }
         /* The couple's photo (spec 107 §6): a row of the union's grid; the
            thumbnail in the photo's own proportions, the buttons wrap. */
@@ -9686,7 +9688,8 @@
         .detail-group .detail-field { margin-bottom: 12px; }
         .detail-group .detail-row .detail-field { margin-bottom: 0; }
         .detail-group > .detail-row { margin-bottom: 12px; }
-        .detail-group .detail-more {
+        .detail-group .detail-more,
+        .modal button.source-quick {
             display: inline-block;
             background: none;
             border: none;
@@ -9701,7 +9704,8 @@
             cursor: pointer;
             box-shadow: none;
         }
-        @media (hover: hover) { .detail-group .detail-more:hover { color: var(--primary-dark); background: none; } }
+        .modal button.source-quick[hidden] { display: none; }
+        @media (hover: hover) { .detail-group .detail-more:hover, .modal button.source-quick:hover { color: var(--primary-dark); background: none; } }
         /* Under the residence field: below the input, as under a register field. */
         .detail-group .residence-more { margin: 4px 0 0; }
         /* The denomination's offer under its field: values to take with one click. */
@@ -9874,7 +9878,7 @@
         @media (max-width: 640px) {
             .detail-group .detail-spacer { display: none; }
             /* A tap target, not a hairline of text. */
-            .detail-group .detail-more { min-height: 44px; margin: -8px 0 4px; }
+            .detail-group .detail-more, .modal button.source-quick { min-height: 44px; margin: -8px 0 4px; }
             .detail-group .residence-more { margin: 0; }
         }
         /* What the relationships dialog did there (UX review 1210, O4): in the dialog, above its buttons, not in a toast
@@ -12586,7 +12590,7 @@
            the label unchanged): "+ cause, age, house", the card-field chips, the
            × of the new-version prompt and of the notices. */
         @media (pointer: coarse) {
-            .detail-group .detail-more, .card-fields-settings .card-field-chips .card-field-chip { min-height: 44px; }
+            .detail-group .detail-more, .modal button.source-quick, .card-fields-settings .card-field-chips .card-field-chip { min-height: 44px; }
             .pwa-update-close { min-width: 44px; min-height: 44px; }
         }
         /* With a mouse too: the × is a target of its own, not a glyph. */
@@ -36660,6 +36664,9 @@
         .fact-sources-row .sources-chips { margin-bottom: 0; min-width: 0; max-width: 100%; }
         .fact-sources-row .sources-empty { display: none; }
         .fact-cite-btn { padding: 4px 10px; font-size: 13px; }
+        /* Without advanced fields and with nothing cited: only the quiet "+ source" (B099). */
+        .fact-sources.is-quiet, #event-sources-section.is-quiet { margin: 0; }
+        .fact-sources.is-quiet > label, #event-sources-section.is-quiet > :is(label, .sources-chips), .fact-sources.is-quiet .sources-chips { display: none; }
         @media (max-width: 640px) {
             .fact-sources-row { flex-direction: column; align-items: flex-start; }
             .fact-cite-btn { min-height: 44px; }
@@ -45772,6 +45779,7 @@
                     <input type="text" id="rel-birthplace" autocapitalize="words" autocomplete="off" list="places-datalist">
                     <div class="pm-date-hint rel-from" id="rel-birthplace-from" hidden><span class="rel-from-text"></span><button type="button" class="rel-from-clear" data-i18n-aria-label="relationModal.clearPrefill" data-i18n-title="relationModal.clearPrefill">&times;</button></div>
                 </div>
+                <button type="button" class="source-quick" id="rel-birth-source" onclick="window.Strom.UI.addRelativeThenCite('birth')" data-i18n="sources.citeAdd"></button>
                 <button type="button" id="rel-expand-btn" class="expand-btn">
                     <span class="expand-icon">▶&#xFE0E;</span> <span data-i18n="labels.moreInfo"></span>
                 </button>
@@ -45786,6 +45794,7 @@
                             <input type="text" id="rel-deathplace" autocapitalize="words" autocomplete="off" list="places-datalist">
                         </div>
                     </div>
+                    <button type="button" class="source-quick" id="rel-death-source" onclick="window.Strom.UI.addRelativeThenCite('death')" data-i18n="sources.citeAdd" hidden></button>
                     <div class="form-group" id="rel-deceased-group">
                         <label class="settings-checkbox">
                             <input type="checkbox" id="rel-is-deceased">

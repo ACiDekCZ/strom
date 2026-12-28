@@ -908,7 +908,7 @@ const stringsEN = {
 
     advanced: {
         settingLabel: 'Advanced fields',
-        settingHint: 'Show sources, attachments, reference numbers, other forms of the name and open questions on a person. Off by default — a person with one already filled in always shows it.',
+        settingHint: 'Show the sources of a person as a whole, attachments, reference numbers, other forms of the name and open questions. Off by default — a person with one already filled in always shows it. A source of a birth, death, event or marriage can be added either way.',
     },
 
     surnames: {
@@ -19512,7 +19512,7 @@ const stringsCZ: StringsType = {
 
     advanced: {
         settingLabel: 'Pokročilá pole',
-        settingHint: 'Zobrazit u osoby prameny, přílohy, referenční číslo, jiné tvary jména a otevřené otázky. Výchozí je vypnuto — u osoby, kde už je něco z toho vyplněné, se pole ukáže vždy.',
+        settingHint: 'Zobrazit prameny osoby jako celku, přílohy, referenční číslo, jiné tvary jména a otevřené otázky. Výchozí je vypnuto — u osoby, kde už je něco z toho vyplněné, se pole ukáže vždy. Pramen k narození, úmrtí, události nebo sňatku jde přidat i bez nich.',
     },
 
     surnames: {
@@ -37483,7 +37483,7 @@ const stringsDE: StringsType = {
 
     advanced: {
         settingLabel: 'Erweiterte Felder',
-        settingHint: 'Zeigt Quellen, Anhänge, Referenznummern, andere Namensformen und offene Fragen zu einer Person. Standardmäßig aus — eine Person, für die bereits etwas ausgefüllt ist, zeigt es immer.',
+        settingHint: 'Zeigt die Quellen einer Person als Ganzes, Anhänge, Referenznummern, andere Namensformen und offene Fragen. Standardmäßig aus — eine Person, für die bereits etwas ausgefüllt ist, zeigt es immer. Eine Quelle zu Geburt, Tod, Ereignis oder Heirat lässt sich auch ohne sie hinzufügen.',
     },
 
     surnames: {

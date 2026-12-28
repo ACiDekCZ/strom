@@ -96,10 +96,9 @@ test('adding a person starts from the short form', async ({ page }) => {
     await expect(modal.locator('#attachments-section')).toBeHidden();
 });
 
-test('sources are hidden everywhere they appear, not just on a person', async ({ page }) => {
-    // Sources sit in three places: the person, a marriage, and an event. Hiding
-    // one and leaving the others was worse than hiding none — the form claimed
-    // to be simple and the panel next to it did not.
+test('without advanced fields only the quiet "+ source" is where a source can be cited, not the sections', async ({ page }) => {
+    // Sources sit in three places: the person, a marriage, and an event. The
+    // same rule in each: the whole section with advanced fields, else a link (B099).
     await openApp(page);
     await createFirstPerson(page, 'Jan', 'Novak', { birthDate: '1880' });
     await addRelation(page, 'Jan', 'partner', 'Marie', 'Novakova', 'female');
@@ -108,22 +107,24 @@ test('sources are hidden everywhere they appear, not just on a person', async ({
         dm.addLifeEvent(dm.getAllPersons()[0].id, { type: 'baptism', date: '1880' });
     });
 
-    // Relationships panel: no citing a marriage record.
+    // Relationships panel: the link among the marriage's links.
     await page.evaluate(() => {
         const dm = window.Strom.DataManager;
         window.Strom.UI.showRelationshipsPanel(dm.getAllPersons()[0].id);
     });
     await expect(page.locator('#relationships-modal')).toHaveClass(/active/);
     await expect(page.locator('.partnership-citations')).toBeHidden();
+    await expect(page.locator('.pg-add-source')).toHaveText('+ source');
     await page.keyboard.press('Escape');
 
-    // Event editor: no citing an event either.
+    // Event editor: the same link, no heading.
     await cardAction(page, 'Jan', 'edit');
     await page.evaluate(() => {
         const dm = window.Strom.DataManager;
         window.Strom.UI.showEditEventModal(dm.getAllPersons()[0].events![0].id);
     });
-    await expect(page.locator('#event-sources-section')).toBeHidden();
+    await expect(page.locator('#event-sources-section label')).toBeHidden();
+    await expect(page.locator('#btn-cite-event')).toHaveText('+ source');
 });
 
 test('a marriage that already cites a source keeps showing it', async ({ page }) => {

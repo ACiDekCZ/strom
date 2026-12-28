@@ -229,7 +229,7 @@ export const personContinueMethods = uiModule({
 
     /** On to what the saved person can have now: "+ source" at the birth, else the relationships. */
     focusAfterContinue(): void {
-        const cite = document.querySelector<HTMLElement>('#birth-sources-group .fact-cite-btn');
+        const cite = document.querySelector<HTMLElement>('#birth-sources-group .fact-cite-btn:not(.source-quick)');
         const target = cite && cite.getClientRects().length > 0 ? cite : el('link-relationships');
         target?.focus({ preventScroll: true });
         const c = this.continuedNew;

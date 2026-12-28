@@ -941,11 +941,13 @@ export const personModalMethods = uiModule({
     },
 
     /**
-     * The "Source" rows under the birth and death fields: like the other
-     * advanced fields (shown with advanced fields on, or when cited), a saved
-     * person only, and the death's only for someone who has died.
+     * The "Source" rows under the birth and death fields: the whole row with
+     * advanced fields on or when cited; otherwise (and for a person not saved
+     * yet) only the quiet "+ source" link, none for a locked person (B099).
+     * The death's only for someone who has died.
      */
     updateFactSourceRows(person: Person | null): void {
+        const locked = !!person && DataManager.isPersonLocked(person.id);
         const advanced = SettingsManager.isAdvancedFields();
         const val = (id: string) => (document.getElementById(id) as HTMLInputElement | null)?.value.trim() ?? '';
         const died = (document.getElementById('input-is-deceased') as HTMLInputElement | null)?.checked
@@ -956,14 +958,16 @@ export const personModalMethods = uiModule({
         ];
         for (const [id, cited, applies] of rows) {
             const el = document.getElementById(id);
-            if (el) el.style.display = person && (cited || (advanced && applies)) ? '' : 'none';
+            if (!el) continue;
+            const quiet = !cited && (!person || !advanced);
+            el.style.display = cited || (applies && !(quiet && locked)) ? '' : 'none';
+            el.classList.toggle('is-quiet', quiet);
+            el.querySelector('.fact-cite-btn')?.classList.toggle('source-quick', quiet);
         }
         // Follows the death fields as they are filled in.
-        if (person) {
-            for (const id of ['input-is-deceased', 'input-deathdate', 'input-deathplace']) {
-                const input = document.getElementById(id) as HTMLInputElement | null;
-                if (input) input.oninput = input.onchange = () => this.updateFactSourceRows(person);
-            }
+        for (const id of ['input-is-deceased', 'input-deathdate', 'input-deathplace']) {
+            const input = document.getElementById(id) as HTMLInputElement | null;
+            if (input) input.oninput = input.onchange = () => this.updateFactSourceRows(person);
         }
     },
 

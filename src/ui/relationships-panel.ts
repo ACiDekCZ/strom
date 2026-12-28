@@ -74,6 +74,9 @@ import { guardEdit } from './browse-mode-ui.js';
 import { focusFirstInvalidDate } from './date-field-check.js';
 import { noAutofillIn } from './no-autofill.js';
 
+/** The union's citations with their button, not only the quiet "+ source": advanced fields on, or something cited. */
+const citationsShown = (partnership: Partnership): boolean => SettingsManager.isAdvancedFields() || !!partnership.sourceIds?.length;
+
 /**
  * The dialog's children and siblings (`siblingIds`) by birth (inBirthOrder: "about 1840" before 1845, the data
  * order on a tie), as everywhere (spec 166 C17); the dialog has no order of children of its own.
@@ -228,7 +231,7 @@ export const relationshipsPanelMethods = uiModule({
         this.bindCoupleEvents(content);
 
         // Partnership citations: cite opens the source picker, the remove cross uncites.
-        content.querySelectorAll('.partnership-cite-btn').forEach(btn => {
+        content.querySelectorAll('.partnership-cite-btn, .pg-add-source').forEach(btn => {
             btn.addEventListener('click', (e) => {
                 const partnershipId = (e.currentTarget as HTMLElement).dataset.partnershipId as PartnershipId;
                 this.showSourcePickerForPartnership(partnershipId);
@@ -486,6 +489,8 @@ export const relationshipsPanelMethods = uiModule({
                     <button type="button" class="pg-add-end" hidden></button>
                     <button type="button" class="detail-more" hidden></button>
                     ${this.coupleEventAddLinkHtml(partnership, this.coupleEventsReadOnly(currentPersonId))}
+                    ${!citationsShown(partnership) && !this.coupleEventsReadOnly(currentPersonId)
+                        ? `<button type="button" class="pg-add-source" data-partnership-id="${this.escapeHtml(partnership.id)}">${this.escapeHtml(strings.sources.citeAdd)}</button>` : ''}
                 </div>
                 ${this.partnershipPhotoRowHtml(partnership, this.coupleEventsReadOnly(currentPersonId) || !canEditUnionPhoto(partnership.id))}
             </div>`;
@@ -763,10 +768,9 @@ export const relationshipsPanelMethods = uiModule({
                         <textarea class="partnership-note" data-partnership-id="${this.escapeHtml(partnership.id)}"
                             placeholder="${strings.labels.note}…">${this.escapeHtml(partnership.note || '')}</textarea>
                         <div class="partnership-citations sources-chips"${
-                            // Citing a marriage record is research: same rule as on a
-                            // person — hidden unless asked for, but never hidden once
-                            // something is actually cited.
-                            SettingsManager.isAdvancedFields() || partnership.sourceIds?.length
+                            // Without advanced fields and with nothing cited, only the
+                            // quiet "+ source" among the grid's links (B099).
+                            citationsShown(partnership)
                                 ? '' : ' style="display:none"'}>
                             ${this.partnershipCitationChipsHtml(partnership)}
                             <button type="button" class="partnership-cite-btn" data-partnership-id="${this.escapeHtml(partnership.id)}">${iconSvg('book', { size: 13 })} ${strings.sources.citePartnership}</button>

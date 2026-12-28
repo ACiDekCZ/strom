@@ -620,7 +620,7 @@ export const plPart1: Pick<StringsType, 'toolbar' | 'treeSwitcher' | 'menu' | 'm
 
     advanced: {
         settingLabel: 'Pola zaawansowane',
-        settingHint: 'Pokazuje przy osobie źródła, załączniki, numer referencyjny, inne formy imienia i nazwiska oraz otwarte pytania. Domyślnie wyłączone – u osoby, która ma coś z tego już wypełnione, pole jest widoczne zawsze.',
+        settingHint: 'Pokazuje źródła osoby jako całości, załączniki, numer referencyjny, inne formy imienia i nazwiska oraz otwarte pytania. Domyślnie wyłączone – u osoby, która ma coś z tego już wypełnione, pole jest widoczne zawsze. Źródło do urodzenia, śmierci, wydarzenia lub ślubu można dodać także bez nich.',
     },
 
     surnames: {

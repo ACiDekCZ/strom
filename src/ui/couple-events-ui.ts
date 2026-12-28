@@ -169,6 +169,7 @@ export const coupleEventsMethods = uiModule({
         this.renderEventParticipants();
         const src = document.getElementById('event-sources-section');
         if (src) src.style.display = 'none';
+        this.quietEventSources(false);
         this.openEventEditor(strings.partnerEvents.addTitle);
     },
 
@@ -184,8 +185,6 @@ export const coupleEventsMethods = uiModule({
         this.setCoupleEditorMode(partnership);
         this.setCoupleEditorFields(partnership, ev);
         this.renderEventParticipants();
-        const src = document.getElementById('event-sources-section');
-        if (src) src.style.display = (SettingsManager.isAdvancedFields() || ev.sourceIds?.length) ? '' : 'none';
         this.renderEventSourcesChips();
         this.openEventEditor(strings.partnerEvents.editTitle);
         const del = document.getElementById('btn-delete-event');

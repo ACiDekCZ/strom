@@ -17,7 +17,6 @@ import { generateParticipantId } from '../ids.js';
 import { PersonPicker } from '../person-picker.js';
 import { extraParticipantRole } from '../godparents.js';
 import { strings } from '../strings.js';
-import { SettingsManager } from '../settings.js';
 import { SELECTABLE_EVENT_TYPES, orderLifeList, eventTakesParticipants, eventValueIsOnTag, eventValueOffer } from '../events.js';
 import { formatFlexDate, normalizeDateInput, formatDateForInput, yearOf, yearFraction } from '../dates.js';
 import { focusFirstInvalidDate, refreshDateChecks } from './date-field-check.js';
@@ -496,6 +495,7 @@ export const personEventsMethods = uiModule({
         // Citations need a saved event id — hide the section while adding.
         const src = document.getElementById('event-sources-section');
         if (src) src.style.display = 'none';
+        this.quietEventSources(false);
         this.openEventEditor(strings.events.addTitle);
     },
 
@@ -517,14 +517,7 @@ export const personEventsMethods = uiModule({
             formatDateForInput(event.date), event.place ?? '', event.note ?? '', event);
         this.renderEventParticipants();
         this.sharedEventInit(event);
-        // Citations available for an existing event — but they are a research
-        // field, so the same rule as everywhere: only when asked for, unless this
-        // event already cites something.
-        const src = document.getElementById('event-sources-section');
-        if (src) {
-            src.style.display = (SettingsManager.isAdvancedFields() || event.sourceIds?.length)
-                ? '' : 'none';
-        }
+        // Citations of a saved event: the whole section, or only its quiet "+ source" (showEventSources).
         this.renderEventSourcesChips();
         // An own record of a part at another's event: whose event it belongs to, read only (spec 085 6c).
         this.renderRoleAtField(event.roleAt);

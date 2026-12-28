@@ -321,6 +321,17 @@ export const relationModalMethods = uiModule({
         const relDeceased = document.getElementById('rel-is-deceased') as HTMLInputElement | null;
         if (relDeceased) relDeceased.checked = false;
         bindDeceasedAutoTick('rel-is-deceased', ['rel-deathdate', 'rel-deathplace']);
+        // "+ source" at the death only for someone who has died, as in the person's window (B099).
+        const deathCite = document.getElementById('rel-death-source');
+        const followDeath = (): void => {
+            if (deathCite) deathCite.hidden = !relDeceased?.checked
+                && !['rel-deathdate', 'rel-deathplace'].some(id => (document.getElementById(id) as HTMLInputElement | null)?.value.trim());
+        };
+        for (const id of ['rel-is-deceased', 'rel-deathdate', 'rel-deathplace']) {
+            const input = document.getElementById(id) as HTMLInputElement | null;
+            if (input) input.oninput = input.onchange = followDeath;
+        }
+        followDeath();
         // Refresh flex-date styling (clear any stale .invalid/.has-value from a
         // previous open) now that the values were reset programmatically.
         this.setupDateInputs();

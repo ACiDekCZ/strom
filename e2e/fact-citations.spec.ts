@@ -36,8 +36,9 @@ test.describe('birth and death citations', () => {
         await expect(birth.locator('.source-chip')).toContainText('Matrika N Kolomazov');
         // The person as a whole cites nothing: that section stays hidden.
         await expect(page.locator('#person-sources-section')).toBeHidden();
-        // A living person: no death row.
-        await expect(page.locator('#death-sources-group')).toBeHidden();
+        // Presumed dead (born 1865), no source of the death: only its quiet "+ source" (B099).
+        await expect(page.locator('#death-sources-group')).toHaveClass(/is-quiet/);
+        await expect(page.locator('#death-sources-group > label')).toBeHidden();
     });
 
     test('"+ source" under the birth cites the birth: two stripes without a death', async ({ page }) => {
