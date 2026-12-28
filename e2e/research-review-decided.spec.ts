@@ -1,6 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
 import {
-    bumpReview, fakeBridge, fakeReview, openResearch, poll, researchGed, REVIEW_AGENT_FEATURES, REVIEW_DECIDED_FEATURES, reviewDecidedOf, type FakeReview,
+    bumpReview, fakeBridge, fakeReview, openResearch, poll, researchGed, REVIEW_AGENT_FEATURES, REVIEW_DECIDED_FEATURES, reviewDecidedOf, reviewItemOf, type FakeReview,
 } from './research-bridge.js';
 
 /**
@@ -135,6 +135,15 @@ test.describe('all the agent decided', () => {
         await expect(chip(page, 'all')).toHaveCount(0);
         await expect(field(page)).toHaveCount(0);
         expect(failed).toEqual([]);
+    });
+
+    test('an older research: a search that finds only what the agent decided counts it, no "nothing found"', async ({ page }) => {
+        const waiting = Array.from({ length: 12 }, (_, i) => reviewItemOf(`T${2000 + i}`, `Projít sčítání Kozlovice ${1800 + i}`, { human: true }));
+        await setup(page, fakeReview(waiting, { decides: 'agent', decided: decided(30) }), REVIEW_AGENT_FEATURES);
+        await field(page).fill('nejstarší');
+        await expect(drows(page)).toHaveCount(1);
+        await expect(ov(page).locator('.research-overview__search-status')).toHaveText('Found 1 of 42');
+        await expect(ov(page).locator('.research-overview__search-empty')).toHaveCount(0);
     });
 
     test('the overview in its own window: pages, search and narrowing through the main one', async ({ page }) => {

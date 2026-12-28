@@ -166,6 +166,18 @@ test.describe('tasks to reconsider in What waits', () => {
         await expect(band(page).locator('.rvw-sum')).toHaveText('505 tasks · no proposals');
     });
 
+    test('an older research: a search that finds only tasks to reconsider counts them, no "nothing found"', async ({ page }) => {
+        const many = Array.from({ length: 12 }, (_, i) => reviewItemOf(`T${1000 + i}`, `Projít matriku Lomnice ${1800 + i}`));
+        await setup(page, { review: fakeReview(many) });
+        const field = ov(page).locator('#ov-sec-waiting .research-overview__section-search input').first();
+        await field.fill('Lomnice 1805');
+        await expect(ov(page).locator('li.rvw-item')).toHaveCount(1);
+        await expect(ov(page).locator('.research-overview__search-status')).toHaveText('Found 1 of 14');
+        await expect(ov(page).locator('.research-overview__search-empty')).toHaveCount(0);
+        await field.fill('zcela jiné');
+        await expect(ov(page).locator('.research-overview__search-empty')).toBeVisible();
+    });
+
     test('without task.review: no group, no count', async ({ page }) => {
         const { review } = await setup(page, { features: ['waiting.groups'] });
         await expect(ov(page).locator('.research-overview__waiting-grouphead')).toHaveCount(2);

@@ -1986,8 +1986,9 @@ export const researchOverviewMethods = uiModule({
         else if (orderRow) host.appendChild(orderRow);
         appendSearchOutcome(host, search, {
             searching, pending: decidedDrawn?.pending && shownItems.length === 0,
-            found: shownItems.length + (decidedN > 0 && reviewHere ? (reviewRes?.shown.length ?? 0) + (decidedDrawn?.found ?? 0) : 0),
-            total: (placePhase ? narrowWaiting(filterWaiting(waiting, filter), pp).length : res.total) + (decidedN > 0 && reviewHere ? reviewN + decidedN : 0),
+            // The tasks to reconsider and those the agent decided are found by the same text, with any research.
+            found: shownItems.length + (reviewRes?.shown.length ?? 0) + (decidedDrawn?.found ?? 0),
+            total: (placePhase ? narrowWaiting(filterWaiting(waiting, filter), pp).length : res.total) + (reviewHere ? reviewN + (decidedN || decided.length) : 0),
             kindLabel: filter.length === 0 ? null : filter.map(f => L.waitingChips[f]).join(', '),
             onAllKinds: () => {
                 storeWaitingSections([]);
