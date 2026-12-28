@@ -32,11 +32,14 @@ interface RereadState {
 
 let open: RereadState | null = null;
 
-/** What the dialog names the source by: its title in the tree, else the research's line of what was gone through. */
+/**
+ * The source that would be read again: the one gone through with nothing found (`against`), never the one that
+ * contradicts it (`source` of the contradiction). Its title in the tree, else the research's line.
+ */
 export function rereadSourceName(research: HouseResearch, unknown: string): string {
     const u = research.unknown.find(x => x.id === unknown);
     const line = research.passed.find(p => p.id === u?.against);
-    return houseSourceTitle(DataManager.getData(), u?.source ?? line?.source) ?? line?.what ?? u?.text ?? '';
+    return houseSourceTitle(DataManager.getData(), line?.source) ?? line?.what ?? u?.text ?? '';
 }
 
 const yearsLabel = (from: number, to: number): string => (from === to ? String(from) : `${from}–${to}`);

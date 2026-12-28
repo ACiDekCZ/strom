@@ -423,7 +423,7 @@ export interface HouseUnknown {
     about?: 'look';
     /** spec 208 K2: a contradiction – the line of what was gone through (`p…`) that says "not found" of what is found elsewhere. */
     against?: string;
-    /** The contradiction's source (`S…`). */
+    /** The source that contradicts it (`S…`); the one read again is the source of the line `against`. */
     source?: string;
     reread?: HouseReread;
     /** The person settled the contradiction, on that day: nothing is offered of it. */

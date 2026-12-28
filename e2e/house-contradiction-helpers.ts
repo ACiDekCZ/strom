@@ -13,7 +13,8 @@ export const CONTRA_FEATURES = ['house', 'house.material', 'house.request', 'hou
 export const CONTRA_SOURCE = 'Pozemková kniha Bělokamen, díl třetí, usedlosti 1–60';
 const GED = researchGed(HEAD, ['0 @S0002@ SOUR', `1 TITL ${CONTRA_SOURCE}`, '1 REFN S0002']);
 
-export const contradiction = (id: string, text: string, init: Rec = {}): Rec => ({ id, text, against: 'p1', source: 'S0002',
+/** A contradiction of p1 (S0002 gone through with nothing found) by another source, S0001. */
+export const contradiction = (id: string, text: string, init: Rec = {}): Rec => ({ id, text, against: 'p1', source: 'S0001',
     reread: { offer: true, years: { from: 1790, to: 1810 } }, ...init });
 
 export const READS = [
