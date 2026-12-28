@@ -172,7 +172,8 @@ for (const lang of LANGS) {
         test('waiting for the result: the row, its reminder and taking back', async ({ page }) => {
             const { at } = await scene(page, lang, { overview: true, bridge: s => ({ waiting: handed(s) as never }), fake: h => { h.handed = { T0042: '9d1c02aa-5e47-4b1c-8f0a-2c6d7e913b54' }; } });
             const detail = await unfold(page, LONG);
-            await detail.scrollIntoViewIfNeeded();
+            // The overview may be drawn again meanwhile.
+            await expect(() => detail.scrollIntoViewIfNeeded({ timeout: 1_000 })).toPass();
             await at('#research-overview', 'a1-ceka');
             await menuItem(page, 'T0042', 'handover-take-back');
             await at('#handover-back-modal', 'a1-vzit-zpet');
