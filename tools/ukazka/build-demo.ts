@@ -101,11 +101,8 @@ const s = http.createServer((q, r) => {
 });
 s.listen(0, "127.0.0.1", () => console.log(s.address().port));
 `;
+/** strom as the agent runs it (never asking: STROM_NONINTERACTIVE). */
 function strom(...args: string[]): J {
-  return stromExit(0, ...args);
-}
-/** strom as the agent runs it (never asking: STROM_NONINTERACTIVE), expected to end with `exit`. */
-function stromExit(exit: number, ...args: string[]): J {
   const moment = sampleClock ? sampleClock.next(clock) : NOW - clock * 60_000;
   const when = new Date(moment).toISOString();
   const started = Date.now();
@@ -116,7 +113,7 @@ function stromExit(exit: number, ...args: string[]): J {
   });
   once = {};
   sampleClock?.ran(moment, Date.now() - started);
-  if (r.status !== exit) throw new Error(`strom ${args.join(" ")} → ${r.status} (expected ${exit})\n${r.stdout}\n${r.stderr}`);
+  if (r.status !== 0) throw new Error(`strom ${args.join(" ")} → ${r.status}\n${r.stdout}\n${r.stderr}`);
   clock = Math.max(clock - 1.5, 0);
   try {
     return JSON.parse(r.stdout) as J;
@@ -450,11 +447,12 @@ at(38);
   strom("task", "sent", ...sent);
 }
 
-// The archive's images: the fetch meets its terms (images only with the person's permission). Nobody to ask in an
-// agent's session: the question waits for the person (strom's menu, the app) and the task waits for the decision.
+// The archive's images: its terms restrict automated download and nobody decided about it, so strom takes them by its
+// default way, slowly at a person's pace, and asks nothing first (research 1.47; until then the fetch ended with a
+// question, exit 4). The archive is invented, so nothing is fetched here: the session ends to be continued, the images
+// still to come.
 at(30);
 strom("session", "start", P.tKatMarr!);
-stromExit(4, "fetch", d.archive.name, d.archive.bookId, "--images", d.archive.images, "--recordset", P.BA!);
 strom("session", "close", "--continue", "--summary", d.archive.summary, "--next", d.archive.next);
 
 // The places: facts in other forms, identified places, a question with candidates, a queue (demo-places.ts)

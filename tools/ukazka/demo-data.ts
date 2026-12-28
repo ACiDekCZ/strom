@@ -35,8 +35,8 @@ export interface Demo {
   lostBook: string;
   /**
    * An archive whose terms restrict automated download (invented, under example.org): the connector the agent made
-   * for it, a book there, the task that needs its images — and the person's decision about them still to come
-   * (strom's question, What waits, Settings → Archives, the app's waiting card). Nothing ever asks the host.
+   * for it, a book there, the task that needs its images. Nobody decided about it: strom's default way holds, slowly
+   * at a person's pace, with no question first (research 1.47). Nothing ever asks the host.
    */
   archive: {
     name: string; host: string; title: string; terms: string; reading: string;
@@ -181,8 +181,8 @@ const cs: Demo = {
     reading: "Snímky matrik jsou volně k nahlížení; automatické stahování je omezené – jen pomalu a jen snímky pro konkrétní bádání.",
     repo: "Digitální matriky Vzorov", book: "Horní Lhota, O 1860–1875", bookId: "HL-O-1860", years: "1860-1875", images: "12-14",
     task: "Oddavky Vlků v Horní Lhotě 1860–1875",
-    summary: "Oddací matrika Horní Lhoty je na portálu Digitální matriky Vzorov. Podmínky omezují automatické stahování: snímky 12–14 čekají na rozhodnutí.",
-    next: "Po rozhodnutí stáhnout snímky 12–14 a najít oddavky rodičů Kateřiny Vlkové.",
+    summary: "Oddací matrika Horní Lhoty je na portálu Digitální matriky Vzorov. Podmínky omezují automatické stahování, snímky proto půjdou výchozí cestou: pomalu, lidským tempem. Snímky 12–14 ještě stažené nejsou.",
+    next: "Stáhnout snímky 12–14 a najít oddavky rodičů Kateřiny Vlkové.",
   },
   waitLudmila: "Snímky 60–64 z matriky narozených Dolní Lhota 1855–1889 k uložení ručně: portál archivu nedovoluje stahování programem.",
   waits: {
@@ -365,8 +365,8 @@ const en: Demo = {
     reading: "Register images are free to view; automated downloading is restricted – slowly, and only the images a specific piece of research needs.",
     repo: "Example County Archives", book: "Oakley, marriages 1860–1875", bookId: "OAK-M-1860", years: "1860-1875", images: "12-14",
     task: "Fletcher marriages at Oakley 1860–1875",
-    summary: "The Oakley marriage register is on Example County Archives Online. Its terms restrict automated downloading: images 12–14 wait for a decision.",
-    next: "Once decided, fetch images 12–14 and find the marriage of Sarah Fletcher's parents.",
+    summary: "The Oakley marriage register is on Example County Archives Online. Its terms restrict automated downloading, so the images come by the default way: slowly, at a person's pace. Images 12–14 are not fetched yet.",
+    next: "Fetch images 12–14 and find the marriage of Sarah Fletcher's parents.",
   },
   waitLudmila: "Images 60–64 of St Mary, Thornbury, baptisms 1855–1889 to be saved by hand: the record office's portal allows no downloading by a program.",
   waits: {
@@ -549,8 +549,8 @@ const de: Demo = {
     reading: "Die Bilder der Kirchenbücher sind frei einsehbar; automatisches Herunterladen ist eingeschränkt – nur langsam und nur Bilder für eine konkrete Forschung.",
     repo: "Archiv Musterland", book: "Unterdorf, Trauungen 1860–1875", bookId: "UD-T-1860", years: "1860-1875", images: "12-14",
     task: "Trauungen der Familie Vogel in Unterdorf 1860–1875",
-    summary: "Das Trauungsbuch von Unterdorf liegt im Kirchenbuchportal Musterland. Die Bedingungen schränken das automatische Herunterladen ein: die Bilder 12–14 warten auf eine Entscheidung.",
-    next: "Nach der Entscheidung die Bilder 12–14 laden und die Trauung der Eltern von Katharina Vogel finden.",
+    summary: "Das Trauungsbuch von Unterdorf liegt im Kirchenbuchportal Musterland. Die Bedingungen schränken das automatische Herunterladen ein, die Bilder kommen daher auf dem Standardweg: langsam, im Tempo eines Menschen. Die Bilder 12–14 sind noch nicht geladen.",
+    next: "Die Bilder 12–14 laden und die Trauung der Eltern von Katharina Vogel finden.",
   },
   waitLudmila: "Bilder 60–64 der Taufen Oberndorf 1855–1889, von Hand zu speichern: das Portal des Archivs erlaubt kein Herunterladen durch ein Programm.",
   waits: {
@@ -733,8 +733,8 @@ const pl: Demo = {
     reading: "Skany ksiąg metrykalnych są swobodnie dostępne do przeglądania; automatyczne pobieranie jest ograniczone – tylko powoli i tylko skany do konkretnych badań.",
     repo: "Cyfrowe Metryki Wzorowo", book: "Wierzbno Górne, Liber copulatorum 1860–1875", bookId: "WG-S-1860", years: "1860-1875", images: "12-14",
     task: "Śluby Wilków w Wierzbnie Górnym 1860–1875",
-    summary: "Księga ślubów Wierzbna Górnego jest w portalu Cyfrowe Metryki Wzorowo. Regulamin ogranicza automatyczne pobieranie: skany 12–14 czekają na decyzję.",
-    next: "Po decyzji pobrać skany 12–14 i odnaleźć ślub rodziców Katarzyny Wilk.",
+    summary: "Księga ślubów Wierzbna Górnego jest w portalu Cyfrowe Metryki Wzorowo. Regulamin ogranicza automatyczne pobieranie, dlatego skany są pobierane drogą domyślną: powoli, w ludzkim tempie. Skany 12–14 nie są jeszcze pobrane.",
+    next: "Pobrać skany 12–14 i odnaleźć ślub rodziców Katarzyny Wilk.",
   },
   waitLudmila: "Skany 60–64 z księgi urodzeń Wierzbno Dolne 1855–1889 do zapisania ręcznie: portal archiwum nie pozwala na pobieranie programem.",
   waits: {
