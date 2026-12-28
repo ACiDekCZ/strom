@@ -1427,20 +1427,41 @@ export function pageLineHeadHtml(line: PageLine, ctx: BookCtx): string {
     const spans = linePlaces(line, ctx);
     if (spans.length) {
         const to = `#${bookId(ctx, 'sp-places')}`;
-        const names = spans.slice(0, 3).map(s => {
+        const names = spans.map(s => {
             const key = esc(placeKey(s.name));
             const target = ctx.placeLink ? ctx.placeLink(placeKey(s.name)) : (ctx.mode === 'file' ? to : null);
             if (target && ctx.mode === 'file') return `<a class="pp-link sp-place" href="${esc(target)}" data-sp-place="${key}">${esc(s.name)}</a>`;
             if (target && ctx.mode === 'app') return `<button type="button" class="pp-link sp-place" data-sp-open="${esc(target)}" data-sp-place="${key}">${esc(s.name)}</button>`;
             return `<span class="sp-place" data-sp-place="${key}">${esc(s.name)}</span>`;
         });
-        const more = spans.length > 3 ? ` <span class="sp-faint">${esc(F.morePlaces(spans.length - 3))}</span>` : '';
-        rows.push(`<dt>${esc(F.places)}</dt><dd>${names.join(', ')}${more}</dd>`);
+        rows.push(names.length > 3
+            ? `<dt>${esc(F.places)}</dt><dd class="sp-pls">${placesLineHtml(names, 3, ',', F)}</dd>`
+            : `<dt>${esc(F.places)}</dt><dd>${names.join(', ')}</dd>`);
     }
     const kicker = line.kind === 'rod' ? F.kRod : F.kBranch;
     return `<header class="sp-head"><div class="sp-kicker">${esc(kicker)}</div><h1 class="sp-h1">${esc(line.title)}</h1>${rootHtml}`
         + `<p class="sp-stats">${stats}</p>${rows.length ? `<dl class="sp-facts">${rows.join('')}</dl>` : ''}</header>`
         + lineTimeHtml(line, ctx, spans);
+}
+
+/**
+ * "+ N more" of a list of places cut short, opened on the spot and shut by
+ * "Less", without a script: a fold of its label alone. What it opens
+ * (`.sp-rest`) follows it, so on any browser it keeps the layout of the list
+ * it belongs to, and the fold stands at the list's end. On paper the list
+ * stays short, opened or not.
+ */
+export function morePlacesFoldHtml(n: number, F: Strings['familyPages']): string {
+    return `<details class="sp-morepl"><summary><span class="sp-morepl-n">${esc(F.morePlaces(n))}</span><span class="sp-morepl-less">${esc(F.fewerPlaces)}</span></summary></details>`;
+}
+
+/** Places in a line of text: the first `shown`, the rest behind the fold; `after` ends the line. */
+export function placesLineHtml(items: string[], shown: number, sep: string, F: Strings['familyPages'], after = ''): string {
+    const part = (html: string, end: string): string => `<span class="sp-pls-i">${html}${end}</span>`;
+    const lastShown = `<span class="sp-pls-sep">${sep}</span>`;
+    return items.slice(0, shown).map((x, i) => part(x, i < shown - 1 ? sep : lastShown)).join('')
+        + morePlacesFoldHtml(items.length - shown, F)
+        + `<span class="sp-rest">${items.slice(shown).map((x, i, all) => part(x, i < all.length - 1 ? sep : '')).join('')}</span>${after}`;
 }
 
 /** "Rod v čase" (§1.3): generations I–N and the places on a common axis rounded to 50 years. */
@@ -1456,8 +1477,8 @@ function lineTimeHtml(line: PageLine, ctx: BookCtx, spans: ReturnType<typeof pla
         const cur = byGen.get(g);
         byGen.set(g, cur ? joinYearSpans([cur, one])! : one);
     }
-    const places = spans.slice(0, 6);
-    const all = [...byGen.values(), ...places];
+    // Every place on the axis: the rows behind the fold open on the same one.
+    const all = [...byGen.values(), ...spans];
     if (!all.length) return '';
     const ax = timeAxis(Math.min(...all.map(x => x.from)), Math.max(...all.map(x => x.to)));
     const ticks = `<div class="sp-ticks" aria-hidden="true">${ax.ticks.map(t => `<span>${t}</span>`).join('')}</div>`;
@@ -1465,9 +1486,11 @@ function lineTimeHtml(line: PageLine, ctx: BookCtx, spans: ReturnType<typeof pla
         `<span class="sp-axis"><span class="sp-bar" style="${ax.pos(s.from, s.to)}" title="${esc(yearSpanText(s))}"></span></span>`;
     const genRows = [...byGen.keys()].sort((a, b) => a - b).map(g =>
         `<div class="sp-bar-row"><span class="sp-bar-k sp-bar-gen">${roman(g)}</span>${bar(byGen.get(g)!)}</div>`).join('');
-    const placeRows = places.map(s =>
-        `<div class="sp-bar-row sp-bar-row--place"><span class="sp-bar-k"><span class="sp-bar-name">${esc(s.name)}</span> <span class="sp-bar-n">${s.persons}</span></span>${bar(s)}</div>`).join('');
-    const more = spans.length > 6 ? `<p class="sp-faint sp-more">${esc(F.morePlaces(spans.length - 6))}</p>` : '';
+    const placeRow = (s: (typeof spans)[number]): string =>
+        `<div class="sp-bar-row sp-bar-row--place"><span class="sp-bar-k"><span class="sp-bar-name">${esc(s.name)}</span> <span class="sp-bar-n">${s.persons}</span></span>${bar(s)}</div>`;
+    const placeRows = spans.slice(0, 6).map(placeRow).join('');
+    const more = spans.length > 6
+        ? `${morePlacesFoldHtml(spans.length - 6, F)}<div class="sp-rest">${spans.slice(6).map(placeRow).join('')}</div>` : '';
     const branch = line.kind === 'branch';
     const gensChart = genRows ? `<div class="sp-chart"><h3 class="sp-h3">${esc(F.gens)}</h3>${genRows}${ticks}</div>` : '';
     const placesChart = placeRows

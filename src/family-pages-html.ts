@@ -28,7 +28,7 @@ import { buildBookModel, BookModel } from './book-model.js';
 import { BOOK_PART_KEYS, BookParts } from './book-options.js';
 import {
     BookCtx, BookLinkTarget, BookSourceNumbers, bookName, bookYears, birthRodNamed, diedYoung, founderNote, branchPageLine,
-    occupationOf, PageLine, pageLineGenerationsHtml, pageLineHeadHtml, pageLinePeriod, pairFirstNames, rodLabelOf, rodLineageHtml, rodOverviewHtml,
+    morePlacesFoldHtml, occupationOf, PageLine, pageLineGenerationsHtml, pageLineHeadHtml, pageLinePeriod, pairFirstNames, placesLineHtml, rodLabelOf, rodLineageHtml, rodOverviewHtml,
     rodPageLine, roman, childRelation,
 } from './book-blocks.js';
 import {
@@ -980,12 +980,17 @@ function treeHubHtml(r: Render, page: SetPage, ctx: BookCtx): string {
         return r.mode === 'file' ? `<a class="pp-link" href="${esc(to)}">${html}</a>` : `<button type="button" class="pp-link" data-sp-open="${esc(to)}">${html}</button>`;
     };
     const map = drawnSlug(r, set.mapSlug);
-    const main = places.slice(0, 3).map(p => placeLinkHtml(p.key, esc(p.name)));
-    if (places.length > 3) main.push(`<span class="sp-faint">${esc(F.morePlaces(places.length - 3))}</span>`);
-    if (map) main.push(pageLink(r, map, esc(F.map)));
+    const main = places.map(p => placeLinkHtml(p.key, esc(p.name)));
+    const mapLink = map ? pageLink(r, map, esc(F.map)) : '';
+    const dot = '\u00a0<span class="sp-sep" aria-hidden="true">·</span>';
+    const key = `<span class="sp-mainpl-k">${esc(F.mainPlaces)}:</span>`;
+    const mainPlaces = main.length > 3
+        // A block, not a paragraph: a fold inside a <p> ends it.
+        ? `<div class="sp-mainpl sp-pls${mapLink ? ' sp-pls--on' : ''}">${key}${placesLineHtml(main, 3, dot, F, mapLink ? `<span class="sp-pls-end">${mapLink}</span>` : '')}</div>`
+        : main.length ? `<p class="sp-mainpl">${key} ${[...main, ...(mapLink ? [mapLink] : [])].join(`${dot} `)}</p>` : '';
     const head = `<header class="sp-head sp-head--tree"><div class="sp-kicker">${esc(F.kTree)}</div><h1 class="sp-h1">${esc(page.title)}</h1>`
         + `<p class="sp-sub sp-counts">${counts}</p>`
-        + (places.length ? `<p class="sp-mainpl"><span class="sp-mainpl-k">${esc(F.mainPlaces)}:</span> ${main.join('\u00a0<span class="sp-sep" aria-hidden="true">·</span> ')}</p>` : '')
+        + mainPlaces
         + `</header>`;
 
     // The lines (§1.3): sorted by size, by age or by name (the script; the markup by size).
@@ -2186,7 +2191,8 @@ function rodTimelinePageHtml(r: Render, page: SetPage, ctx: BookCtx): string {
     // The overview (§5.2): generations, places, history as vertical bands; no bars of single people.
     const ends: number[] = [];
     for (const g of tl.generations) ends.push(g.from, g.to);
-    for (const p of tl.places) ends.push(p.from, p.to);
+    // Every place on the axis: the rows behind the fold open on the same one.
+    for (const p of [...tl.places, ...tl.restPlaces]) ends.push(p.from, p.to);
     if (tl.period) ends.push(tl.period.from, tl.period.to);
     const { a, b } = rodTimelineAxis(Math.min(...ends), Math.max(...ends));
     const labels: string[] = ['<span class="sp-tl-lab sp-tl-lab--ax" aria-hidden="true"></span>'];
@@ -2207,6 +2213,10 @@ function rodTimelinePageHtml(r: Render, page: SetPage, ctx: BookCtx): string {
             .map(e => ({ cls: `sp-tl-locsym ${tlScopeClass(e.history!)}`, h: e.history!, title: `${yearsOf(e.history!)} · ${e.history!.text}` })), a, b);
         rows.push(`<span class="sp-tl-r sp-tl-r--pl${first}">${tlBarHtml('sp-tl-bar sp-tl-bar--pl', p.from, p.to, a, b, `${p.name} · ${yearSpanText(p)}`)}${syms}</span>`);
     });
+    // The places behind the fold: their bars; their own history stays in the row of history, as while it is shut.
+    const restLabels = tl.restPlaces.map(p => `<span class="sp-tl-lab sp-tl-lab--pl" title="${esc(p.name)}"><span class="sp-tl-pln">${esc(p.name)}</span></span>`).join('');
+    const restRows = tl.restPlaces.map(p => `<span class="sp-tl-r sp-tl-r--pl">${tlBarHtml('sp-tl-bar sp-tl-bar--pl', p.from, p.to, a, b, `${p.name} · ${yearSpanText(p)}`)}</span>`).join('');
+    const rest = (html: string): string => html && `<span class="sp-rest">${html}</span>`;
     const banded = hist.filter(e => !onRow(e.history!)).map(e => ({ cls: 'sp-tl-bandsym', h: e.history!, title: `${e.history!.text} (${yearsOf(e.history!)})` }));
     const bands = banded.map(({ h, title }) => tlBarHtml('sp-tl-band', h.from, (h.to ?? h.from) + 1, a, b, title).replace('<span class="sp-tl-band"', `<span class="sp-tl-band" data-hk="${h.kind}"`)).join('');
     // The symbols of the bands in a row of their own: the years above it stay legible.
@@ -2214,11 +2224,12 @@ function rodTimelinePageHtml(r: Render, page: SetPage, ctx: BookCtx): string {
         labels.splice(1, 0, `<span class="sp-tl-lab sp-tl-lab--hist">${esc(F.tlKinds.hist)}</span>`);
         rows.unshift(`<span class="sp-tl-r sp-tl-r--hist">${tlSymsHtml(banded, a, b)}</span>`);
     }
-    const more = tl.morePlaces ? `<p class="sp-faint sp-more">${esc(F.morePlaces(tl.morePlaces))}</p>` : '';
+    // Before the chart, whose labels and bars it opens; it stands under it (the stylesheet's order).
+    const more = tl.restPlaces.length ? morePlacesFoldHtml(tl.restPlaces.length, F) : '';
     const note = hist.length ? `<p class="sp-tl-note">${esc(F.tlHistNote)}</p>` : '';
-    const overview = `<section class="sp-block sp-tl-over"><h2 class="sp-h2">${esc(F.tlOverview)}</h2>`
-        + `<div class="sp-tl-chart"><div class="sp-tl-labs">${labels.join('')}</div>`
-        + `<div class="sp-tl-plot">${bands ? `<span class="sp-tl-bands">${bands}</span>` : ''}<span class="sp-tl-ticks" aria-hidden="true">${tlTicksHtml(a, b)}</span>${rows.join('')}</div></div>${more}${note}</section>`;
+    const overview = `<section class="sp-block sp-tl-over"><h2 class="sp-h2">${esc(F.tlOverview)}</h2>${more}`
+        + `<div class="sp-tl-chart"><div class="sp-tl-labs">${labels.join('')}${rest(restLabels)}</div>`
+        + `<div class="sp-tl-plot">${bands ? `<span class="sp-tl-bands">${bands}</span>` : ''}<span class="sp-tl-ticks" aria-hidden="true">${tlTicksHtml(a, b)}</span>${rows.join('')}${rest(restRows)}</div></div>${note}</section>`;
 
     // The events by century (§5.2): every century open without the script; the script keeps the main one.
     const byC = new Map<number, RodTimelineEvent[]>();

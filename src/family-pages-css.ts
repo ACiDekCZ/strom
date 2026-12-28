@@ -102,7 +102,25 @@ html:not(.sp-on) .sp-toc-file { display: block; margin-bottom: 32px; padding: 18
 .sp-bar { position: absolute; top: 0; bottom: 0; background: var(--rod-bar); border-radius: 2px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .sp-ticks { display: flex; justify-content: space-between; margin-left: 44px; font-size: 11px; color: var(--text-faint); }
 .sp-chart:has(.sp-bar-row--place) .sp-ticks { margin-left: 0; }
-.sp-more { margin: 2px 0 0; font-size: 13px; }
+/* "+ N more" / "Less" of a list of places: the fold holds its label only and stands at the list's end; what follows
+   it (.sp-rest) opens in the layout of the list: a line of text, the bars of the chart, the timeline's two columns. */
+.sp-morepl { order: 2; margin: 0; }
+.sp-morepl > summary { display: inline-block; padding: 2px 0; font-size: 13px; color: var(--primary); cursor: pointer; list-style: none; white-space: nowrap; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
+.sp-morepl > summary::-webkit-details-marker { display: none; }
+.sp-morepl > summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.sp-morepl-less, .sp-morepl[open] .sp-morepl-n, .sp-rest, .sp-pls-sep { display: none; }
+.sp-morepl[open] .sp-morepl-less { display: inline; }
+.sp-morepl[open] ~ .sp-rest, .sp-morepl[open] ~ .sp-tl-chart .sp-rest { display: contents; }
+.sp-chart > .sp-ticks { order: 1; }
+.sp-pls { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .3em; }
+.sp-pls:has(> .sp-morepl[open]) .sp-pls-sep { display: inline; }
+.sp-pls-i { min-width: 0; }
+.sp-pls .sp-morepl > summary { padding: 0; font-size: inherit; }
+.sp-pls-end { order: 3; }
+/* What follows the fold (the map): the dot stays with the fold, never starting a line. */
+.sp-pls--on .sp-morepl > summary::after { content: "\\00a0\\00b7"; content: "\\00a0\\00b7" / ""; display: inline-block; color: var(--text-faint); }
+.sp-tl-over > .sp-tl-chart { order: 1; }
+.sp-tl-over > .sp-tl-note { order: 3; }
 .sp-gen-h { display: flex; align-items: baseline; gap: 12px; margin: 0; padding: 14px 0 6px; border-bottom: 1px solid var(--border); font-weight: 400; }
 .sp-roman { font-family: var(--font-serif); font-size: 22px; font-weight: 600; color: var(--accent-text); min-width: 40px; }
 .sp-gen-meta { font-size: 13px; color: var(--text-light); }
@@ -590,6 +608,7 @@ html.sp-lb-open { overflow: hidden; }
   ${HISTORY_KINDS.map(k => `.sp-tl[data-hk-off~="${k}"] [data-hk="${k}"]`).join(', ')} { display: none; }
 }
 @media (pointer: coarse) {
+  .sp-morepl > summary, .sp-pls .sp-morepl > summary { min-height: 44px; line-height: 44px; padding: 0 4px; }
   .sp-tl-chip, .sp-tl-seg button { min-height: 44px; }
   .sp-tl-go .pp-link, .sp-card-tl { display: inline-flex; align-items: center; min-height: 44px; padding-block: 0; margin-block: 0; }
   .sp-cardw > .sp-card-tl { bottom: 4px; right: 10px; padding: 0 8px; }
@@ -631,6 +650,9 @@ ${PRINT_ROOT_CSS}  body { background: #fff; }
   .sp-anc-fan .pp-anc-fan { height: 90mm; margin-inline: 0; background: none; }
   .sp-on .sp-print-foot { display: block; margin-top: 24px; padding-top: 8px; border-top: 1px solid #cfcfcf; font-size: 11px; color: #4d4d4d; }
   .sp-card, .sp-row, .sp-union, .sp-partner, .sp-kidcard, .sp-mar, .sp-couple-photo { break-inside: avoid; }
+  .sp-rest, .sp-pls-sep, .sp-morepl-less { display: none !important; }
+  .sp-morepl .sp-morepl-n { display: inline !important; }
+  .sp-morepl > summary { color: var(--text-faint); text-decoration: none; }
   .sp-tl-ctl, .sp-tl-go, .sp-card-tl { display: none !important; }
   .sp-tl-c > summary .sp-tl-cc::after { content: none; }
   details.sp-tl-c::details-content { content-visibility: visible; display: contents; }

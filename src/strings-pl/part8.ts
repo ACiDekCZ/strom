@@ -1086,6 +1086,7 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
         feminine: (forms: string) => `żeńskie ${forms}`,
         places: 'Miejscowości',
         morePlaces: (n: number) => `+ ${nPl(n, 'kolejna', 'kolejne', 'kolejnych')}`,
+        fewerPlaces: 'Mniej',
         timeline: 'Ród w czasie',
         timelineBranch: 'Gałąź w czasie',
         gens: 'Pokolenia',

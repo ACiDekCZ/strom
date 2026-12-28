@@ -107,9 +107,9 @@ export interface RodTimeline {
     /** First and last year of the line's records the page shows, each as shown ("~1798", spec 166 C19; null without any). */
     period: YearSpan | null;
     generations: RodTimelineGeneration[];
-    /** The places' rows (max 6) and how many more there are. */
+    /** The places' rows (max 6) and those behind "+ N more". */
     places: RodPlaceSpan[];
-    morePlaces: number;
+    restPlaces: RodPlaceSpan[];
     /** By year. */
     events: RodTimelineEvent[];
     /** Centuries with events, earliest first. */
@@ -452,7 +452,7 @@ export function buildRodTimeline(input: RodTimelineInput): RodTimeline | null {
     const centuries = [...perCentury.entries()].sort((a, b) => a[0] - b[0]).map(([c, count]) => ({ c, count }));
     return {
         rodId, period, generations,
-        places: allPlaces.slice(0, ROD_TIMELINE_PLACES), morePlaces: Math.max(0, allPlaces.length - ROD_TIMELINE_PLACES),
+        places: allPlaces.slice(0, ROD_TIMELINE_PLACES), restPlaces: allPlaces.slice(ROD_TIMELINE_PLACES),
         events, centuries, history: !!hist,
     };
 }
