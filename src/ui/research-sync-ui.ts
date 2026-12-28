@@ -44,7 +44,7 @@ import { isTreeStale } from '../tab-sync.js';
 import { formatFlexDate } from '../dates.js';
 import { parseGedcom, convertToStrom } from '../ged-parser.js';
 import {
-    LiveStatus, contentFingerprint, personsWithMainFirst, fingerprintLike, sanitizeLiveStatus, sanitizeSyncReply, isSafariBrowser,
+    LiveStatus, type ResearchHypothesesDecide, contentFingerprint, personsWithMainFirst, fingerprintLike, sanitizeLiveStatus, sanitizeSyncReply, isSafariBrowser,
     parseLiveBridge, researchSchemeUrl, readResearchHeader, stabilizeIds, researchPersonRef, ResearchAccepts,
     researchIdsByContent, holdsResearchIds, ResearchSendRecord, AdoptIds, ExportXrefs, applySyncIds, sourceIdOfXref, researchGedcomTitles, researchSendsReadings, researchSendsSourceFields, SyncReading,
     researchHasTitles, hasTitles, withoutTitles, TITLES_FEATURE, withMarriageOrderOf, hasManualMarriageOrder, MARRIAGE_ORDER_FEATURE, researchConflictRef, isResearchHead, SYNC_REMOVED_FEATURE, SYNC_DELETED_FEATURE, SYNC_BASE_FEATURE, MEDIA_APP_FEATURE, APP_RECORDS_FEATURE, SyncPersonConflict, type SyncAsk,
@@ -764,6 +764,16 @@ export const researchSyncMethods = uiModule({
         const rt = runtime.get(researchId);
         if (!rt?.status?.work || rt.status.work.confirm === confirm) return;
         runtime.set(researchId, { ...rt, status: { ...rt.status, work: { ...rt.status.work, confirm } } });
+    },
+
+    /**
+     * `POST /hypotheses` written (spec 060): who decides in the last status until the next one says it, so "Research
+     * for this tree" opened right after the choice does not start with the old one. Only for a status that says it.
+     */
+    noteHypothesesDecide(researchId: string, decide: ResearchHypothesesDecide): void {
+        const rt = runtime.get(researchId);
+        if (!rt?.status?.hypothesesDecide || rt.status.hypothesesDecide === decide) return;
+        runtime.set(researchId, { ...rt, status: { ...rt.status, hypothesesDecide: decide } });
     },
 
     /**

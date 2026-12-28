@@ -2050,6 +2050,7 @@ export const researchTreeSettingsMethods = uiModule({
         const retry = (): void => void this.setResearchHypothesesDecide(decide, confirmed);
         if (res.ok) {
             hypos.want = res.decide ?? decide;
+            this.noteHypothesesDecide(rid, hypos.want);
         } else if (res.code === 'link') {
             const url = res.link;
             hypos.note = {

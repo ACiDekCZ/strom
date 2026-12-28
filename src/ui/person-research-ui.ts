@@ -995,6 +995,7 @@ export const personResearchMethods = uiModule({
         delete hypoOffer.busy;
         if (res.ok) {
             hypoOffer.doneAt = Date.now();
+            this.noteHypothesesDecide(rid, res.decide ?? 'agent');
             if (document.getElementById(DIALOG_ID)) hypoOffer.done = true;
             else this.showToast(strings.research.hypoOfferDone);
         } else if (res.code === 'link') {

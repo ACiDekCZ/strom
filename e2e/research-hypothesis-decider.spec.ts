@@ -429,6 +429,22 @@ test.describe('The AI decides offered at 10 open hypotheses (spec 060 K1.8)', ()
         await expect(offer(page)).toHaveCount(0);
     });
 
+    test('decide.app: switched on by the offer, Research for this tree opened before the next status shows it; the person sends it back', async ({ page }) => {
+        const bridge = await offerSetup(page, 10, { features: APP });
+        await openJanKnows(page);
+        await offer(page).locator('[data-offer="here"]').click();
+        await page.locator('#confirm-ok-btn').click();
+        await expect(offer(page)).toHaveText('The AI now decides hypotheses.');
+        // No poll since: the research's last status is the one from before the choice.
+        await openTreeSettings(page);
+        await expect(choice(page, 'agent')).toBeChecked();
+        await option(page, 'person').click();
+        await expect.poll(() => bridge.hypotheses!.writes).toEqual([{ decide: 'agent', confirmed: true }, { decide: 'person' }]);
+        // Closed and opened again at once: still as chosen.
+        await openTreeSettings(page);
+        await expect(choice(page, 'person')).toBeChecked();
+    });
+
     test('9 open: no offer', async ({ page }) => {
         await offerSetup(page, 9);
         await openJanKnows(page);
