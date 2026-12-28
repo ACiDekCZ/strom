@@ -4,11 +4,12 @@
  * town's summary in Places, and the task kind `house` in the queue (`kind=house`, `known=house`).
  */
 import { describe, it, expect, afterEach } from 'vitest';
-import { houseStateHtml, houseTownStatesText } from '../ui/house-state-ui.js';
+import { houseStateHtml, houseStateShown, houseStateText, houseTownStatesText } from '../ui/house-state-ui.js';
 import { queuePageQuery } from '../research-queue-pages.js';
 import { QUEUE_TASK_KINDS } from '../research-link.js';
 import { getStringsForLang, setLanguage } from '../strings.js';
-import { HouseResearchCache, sanitizeHouseResearch, sanitizeHouseRow } from '../house-bridge.js';
+import { HouseResearchCache, sanitizeHouseResearch, sanitizeHouseRow, type HouseListRow } from '../house-bridge.js';
+import { houseActionOf } from '../ui/house-request-ui.js';
 
 afterEach(() => setLanguage('cs'));
 
@@ -106,6 +107,49 @@ describe('houseStateHtml', () => {
             for (const v of [st.none, st.queued, st.running, st.done('x'), st.waiting, st.held, st.takeover]) expect(v.length).toBeGreaterThan(1);
             expect(getStringsForLang(lang).houses.answer.length).toBeGreaterThan(1);
         }
+    });
+});
+
+describe('houseStateShown (spec 208): the last task only its look or location', () => {
+    const F = ['house', 'house.lookTask', 'house.researched'];
+    const row = (o: Partial<HouseListRow>): HouseListRow => ({ key: 'lhota|1', place: { key: 'lhota', name: 'Lhota' }, house: '1',
+        state: 'done', at: '2026-12-20', work: 'house', look: true, persons: 1, summary: {}, ...o } as HouseListRow);
+    const shown = (r: HouseListRow, f = F): string => text(houseStateHtml(houseStateShown(r, f), { lang: 'en' }));
+
+    it('looked up and nothing more: not researched; researched before it: done, without the day of that task', () => {
+        setLanguage('en');
+        expect(shown(row({}))).toBe('not researched');
+        expect(shown(row({ researched: true }))).toBe('✓ done');
+        expect(houseStateText(houseStateShown(row({ researched: true }), F)!, 'en')).toBe('done');
+        expect(shown(row({ look: undefined, researched: true }))).toBe('✓ done 20 Dec 2026');
+    });
+
+    it('alive: says which of the two, after "done" of a researched house', () => {
+        setLanguage('en');
+        const look = { lookState: { status: 'unknown' as const, task: 'queued' as const } };
+        expect(shown(row({ state: 'queued', ...look }))).toBe('queued: the look of the house');
+        expect(shown(row({ state: 'queued' }))).toBe('queued: the location of the house');
+        expect(shown(row({ state: 'running' }))).toBe('the location is being looked up');
+        expect(shown(row({ state: 'running', lookState: { status: 'unknown', task: 'running' } }))).toBe('being researched');
+        const both = houseStateShown(row({ state: 'queued', researched: true }), F)!;
+        expect(text(houseStateHtml(both, { lang: 'en' }))).toMatch(/^✓ done ?queued: the location of the house$/);
+        expect(text(houseStateHtml(both, { lang: 'en', plain: true }))).toBe('done · queued: the location of the house');
+        expect(houseStateText(both, 'en')).toBe('done · queued: the location of the house');
+        expect(houseTownStatesText([both, houseStateShown(row({}), F)!], 'en')).toBe('1 done');
+    });
+
+    it('its action: the location alone leaves "Research the house…", a researched house "again"', () => {
+        const gate = { on: true, request: true, terminal: true };
+        expect(houseActionOf(houseStateShown(row({}), F), gate)).toBe('research');
+        expect(houseActionOf(houseStateShown(row({ researched: true }), F), gate)).toBe('again');
+        expect(houseActionOf(houseStateShown(row({ state: 'queued', researched: true }), F), gate)).toBe('again');
+        expect(houseActionOf(houseStateShown(row({ state: 'queued' }), F), gate)).toBe('next');
+    });
+
+    it('an older research says none of it: as before', () => {
+        setLanguage('en');
+        expect(shown(row({ look: undefined }), ['house'])).toBe('✓ done 20 Dec 2026');
+        expect(shown(row({}), ['house'])).toBe('✓ done 20 Dec 2026');
     });
 });
 

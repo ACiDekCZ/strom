@@ -31,6 +31,7 @@ vi.mock('../house-bridge.js', async importOriginal => {
 const { DataManager } = await import('../data.js');
 const { housesMethods } = await import('../ui/houses-ui.js');
 const { housePageMethods } = await import('../ui/house-page-ui.js');
+const { houseStateMethods } = await import('../ui/house-state-ui.js');
 const { houseMaterialMethods } = await import('../ui/house-material-ui.js');
 const { housePortraitMethods } = await import('../ui/house-portrait-ui.js');
 const { collectHouses } = await import('../houses.js');
@@ -88,6 +89,7 @@ function fakeUi(): Ui {
         researchLiveBadgeState: () => null,
         researchStatusOf: () => null,
         houseResearchRow: (h: { id: string }) => ({ state: own.state, key: h.id, summary: {} }),
+        houseDone: houseStateMethods.houseDone,
         housePageResearch: () => own.research,
         houseResearchRead: () => null,
         houseDoneOf: () => null,

@@ -12,7 +12,7 @@
  */
 
 import type { HouseId, PersonId, StromData } from './types.js';
-import type { HouseEvent, HouseHolder, HouseLookImage, HouseResearch, HouseResident } from './house-bridge.js';
+import { houseResultDone, type HouseEvent, type HouseHolder, type HouseLookImage, type HouseResearch, type HouseResident } from './house-bridge.js';
 import type { HistoryPayload } from './history.js';
 import { collectHouses } from './houses.js';
 import { houseOutputFilter, housePrivacyContext, houseRowPerson, houseStoryForOutput, houseStoryNamesLiving } from './house-privacy.js';
@@ -135,7 +135,7 @@ export function giftHouseResearchSnapshot(data: StromData, research: ReadonlyMap
         houses[house.id] = {
             key: r.key, place: structuredClone(r.place), house: r.house,
             ...(r.name ? { name: r.name } : {}),
-            state: r.state === 'done' ? 'done' : 'none',
+            state: houseResultDone(r) ? 'done' : 'none',
             persons: [], numbers: structuredClone(r.numbers ?? []),
             ...(location ? { location } : {}),
             timeline, holders, residents,

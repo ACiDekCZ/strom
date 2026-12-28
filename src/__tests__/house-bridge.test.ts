@@ -11,7 +11,7 @@ import {
     houseLocateNotFound, houseLocationOk, housePointState, houseQueuePos, houseRequestBody, houseRequestWith, houseWriteReply, moveHouseToTop, requestHouse, sanitizeHouseResearch, sanitizeHouseRow, sendHouseMaterial, setHousesAuto,
     HOUSE_FIND_MAX, housePictureSearch, lookImage, requestHouseManual, requestHousePictureFind, setPrivatePictures,
     HOUSE_MANY_MAX, houseManyFeature, houseManyReply, requestHousesMany,
-    houseFamily, houseFamilyCount, houseFamilyFindReply, houseWindow, linkHouseResident, linkHouseSame, unlinkHouseRow, requestHouseExtend, requestHouseFamilyCheck,
+    houseFamily, houseFamilyCount, houseFamilyFindReply, houseResultDone, houseWindow, linkHouseResident, linkHouseSame, unlinkHouseRow, requestHouseExtend, requestHouseFamilyCheck,
     requestHouseFamilyFind, sanitizeHouseFamily, sanitizeHouseWindow,
 } from '../house-bridge.js';
 import { houseChatLink, houseSearchLink, researchLinkActionOf, researchUrlMark, sanitizeHouseEstimate, sanitizeLiveHouses, sanitizeLiveStatus } from '../research-link.js';
@@ -579,6 +579,20 @@ describe('spec 145 T1: the look of a house', () => {
         expect(h).toMatchObject({ work: 'house', lookTask: true });
         // `look: true` is the task's flag, not a look.
         expect(h.look).toBeUndefined();
+    });
+
+    it('spec 208: lookTask and researched, in the row and in the detail; anything but true is none', () => {
+        const row = sanitizeHouseRow({ ...QUEUED_ROW, work: 'house', lookTask: true, researched: true, look: { status: 'known' } })!;
+        expect(row).toMatchObject({ look: true, researched: true, lookState: { status: 'known' } });
+        expect(sanitizeHouseRow({ ...QUEUED_ROW, work: 'house', lookTask: 1, researched: 'yes' })).not.toHaveProperty('look');
+        expect(sanitizeHouseRow({ ...QUEUED_ROW, work: 'house', researched: 'yes' })).not.toHaveProperty('researched');
+        const h = sanitizeHouseResearch({ ...MILL, state: 'done', work: 'house', lookTask: true, researched: true })!;
+        expect(h).toMatchObject({ lookTask: true, researched: true });
+        // What a gift and a book take for a researched house.
+        expect(houseResultDone(h)).toBe(true);
+        expect(houseResultDone({ state: 'done', lookTask: true })).toBe(false);
+        expect(houseResultDone({ state: 'done' })).toBe(true);
+        expect(houseResultDone({ state: 'none' })).toBe(false);
     });
 });
 

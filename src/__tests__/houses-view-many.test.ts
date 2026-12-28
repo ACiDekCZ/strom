@@ -101,7 +101,7 @@ function fakeUi(): Ui {
         get(t, k) {
             if (k in t) return t[k as string];
             if (k in housesMethods) return (housesMethods as Record<PropertyKey, unknown>)[k];
-            if (k === 'houseLocated' || k === 'housePointState') return (houseStateMethods as Record<PropertyKey, unknown>)[k];
+            if (['houseLocated', 'housePointState', 'houseDone', 'houseShownRow'].includes(String(k))) return (houseStateMethods as Record<PropertyKey, unknown>)[k];
             if (k in housePortraitMethods) return (housePortraitMethods as Record<PropertyKey, unknown>)[k];
             if (!stubs.has(k)) stubs.set(k, vi.fn(() => ''));
             return stubs.get(k);
@@ -474,6 +474,22 @@ describe('Houses window: the actions over the view\'s houses (spec 145 T31 §2)'
             sent.replies.push(ok({ alive: ['belokamen|16'] }));
             choose('ancestors');
             await vi.waitFor(() => expect(button().hidden).toBe(true));
+        });
+
+        it('a research that says it (house.researched): a house only located or with its look counts, a researched one located later does not', () => {
+            ui.features = [...ALL, 'house.lookTask', 'house.researched'];
+            // The older counts alone would take the first for researched and the second for not.
+            rows({ 'belokamen|16': { state: 'done', look: true, summary: { passed: 1 } }, 'hvozdnice|5': { state: 'done', look: true, researched: true } });
+            open();
+            choose('ancestors');
+            expect(label()).toBe(M().unresearchedN(1));
+            expect(text(barRequest())).toBe(label());
+            expect(text(townRequest('belokamen'))).toBe(M().unresearchedN(1));
+            expect(townRequest('hvozdnice')).toBeUndefined();
+            // The stories are offered of the researched one only.
+            const story = (town: string) => townItems(town).find(i => i.key === 'many-story');
+            expect(story('belokamen')).toBeUndefined();
+            expect(story('hvozdnice')).toBeDefined();
         });
 
         it('K7.1: every house researched or in the queue: neither the button nor the items; the other actions stay', () => {

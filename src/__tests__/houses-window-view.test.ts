@@ -72,6 +72,7 @@ function fakeUi(bridge = false): Record<string, unknown> {
         dialogStack: [] as string[],
         houseResearchBridge: () => (bridge ? { researchId: 'r1', base: 'http://127.0.0.1:1', features: ['house'] } : null),
         houseResearchRow: () => undefined,
+        houseShownRow: () => (own.houseResearchRow as () => unknown)(),
         houseDoneOf: () => null,
         placeIdentitiesNowSafe: () => new Map(),
         townsWithHousePointNow: () => new Set(),

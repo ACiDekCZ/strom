@@ -185,7 +185,7 @@ export const houseMaterialMethods = uiModule({
                 run: () => { void this.extendHouse(house, opener, dir); } });
         }
         // spec 145 T4: the agent writes the house's story (the AI badge alone), once the house is researched.
-        if (this.houseStoryPossible() && row?.state === 'done') {
+        if (this.houseStoryPossible() && this.houseDone(house)) {
             items.push({ key: 'story', label: strings.houses.writeStory, html: this.houseStoryLabel(this.housePageResearch(house)),
                 run: () => { void this.askHouseStory(house, opener); } });
         }

@@ -1036,7 +1036,7 @@ export const housesMethods = uiModule({
             const fam = this.houseFamilyTagHtml(h, this.houseFamilyOf());
             // The house's state only when the research has it at work or done (spec 145 T31 §3.7): "not researched" and
             // "not known" stay in the detail, the folded list stays quiet.
-            const row = this.houseResearchRow(h);
+            const row = this.houseShownRow(h);
             const side = row && row.state !== 'none' ? this.renderHouseStateSlot(h) : '';
             return `
                 <div class="house-row house-simple${open ? ' open' : ''}${side ? ' has-side' : ''}" data-house="${this.escapeHtml(h.id)}">
@@ -1425,7 +1425,7 @@ export const housesMethods = uiModule({
         if (houseManyFeature(b.features, 'story')) {
             out.story = main.filter(h => {
                 const row = this.houseResearchRow(h);
-                return row?.state === 'done' && !row.storyState?.status;
+                return this.houseDone(h) && !row?.storyState?.status;
             }).length;
         }
         if (houseFeature(b.features, 'house.findPicture')) out.find = main.filter(h => !data.houses?.[h.id]?.portrait).length;
@@ -1434,7 +1434,7 @@ export const housesMethods = uiModule({
         // spec 145 T35 §6: researched houses, but not one whose window (when read) has nothing further or is being extended.
         if (houseManyFeature(b.features, 'extend') && researchBridgeMark('house-extend') !== 'none') {
             out.extend = main.filter(h => {
-                if (this.houseResearchRow(h)?.state !== 'done') return false;
+                if (!this.houseDone(h)) return false;
                 const research = this.housePageResearch(h, false);
                 if (!research) return true;
                 const win = houseWindow(b.features, research);
@@ -1467,7 +1467,7 @@ export const housesMethods = uiModule({
         const row = this.houseResearchRow(h);
         // Only a detail read already (no reading for a count); its window is there once the history is researched.
         const researched = !!row && !!houseWindow(this.houseResearchBridge()?.features, this.housePageResearch(h, false));
-        return houseHistoryMissing(row, researched);
+        return houseHistoryMissing(row, researched, this.houseResearchBridge()?.features);
     },
 
     /**

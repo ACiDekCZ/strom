@@ -72,6 +72,7 @@ describe('A house\'s other research actions (§3.3)', () => {
         const ui = fakeUi(houseMaterialMethods, {
             houseResearchBridge: () => ({ researchId: 'r1', base: 'http://127.0.0.1:1', features: ['house'] }),
             houseResearchRow: () => r,
+            houseDone: houseStateMethods.houseDone,
             houseLocateOffered: () => offers.locate ?? true,
             housePageFindOffered: () => offers.find ?? true,
             housePageTakeOffered: () => true,

@@ -72,7 +72,7 @@ function fakeUi(features: string[], confirm = true): Record<string, unknown> & {
         get(t, k) {
             if (k in t) return t[k as string];
             if (k in housesMethods) return (housesMethods as Record<PropertyKey, unknown>)[k];
-            if (k === 'houseLocated' || k === 'housePointState') return (houseStateMethods as Record<PropertyKey, unknown>)[k];
+            if (['houseLocated', 'housePointState', 'houseDone', 'houseShownRow'].includes(String(k))) return (houseStateMethods as Record<PropertyKey, unknown>)[k];
             return (housePortraitMethods as Record<PropertyKey, unknown>)[k];
         },
         set(t, k, v) { t[k as string] = v; return true; },

@@ -485,7 +485,7 @@ export const housePageMethods = uiModule({
         const houseWin: HousePageApp['window'] = b && houseFeature(b.features, 'house.window')
             ? { canExtend: canEdit && houseFeature(b.features, 'house.extend') && agentOk('house-extend') } : undefined;
         const body = buildHousePage(data, house, research, 'app', {
-            lang, now: new Date(), research: !!b, state: row?.state ?? null, layers, look: !!b && houseFeature(b.features, 'house.look'),
+            lang, now: new Date(), research: !!b, state: row?.state ?? null, locationTask: this.houseShownRow(house)?.look === 'location', layers, look: !!b && houseFeature(b.features, 'house.look'),
             ...(galleryLink ? { galleryLinkHtml: galleryLink } : {}),
             app: {
                 alertSymsHtml: houseAlertSymsHtml(house.id),
@@ -1150,7 +1150,7 @@ export const housePageMethods = uiModule({
         const b = this.houseResearchBridge();
         if (!b || DataManager.housesReadOnly() || DataManager.isBrowse()) return false;
         if (!houseFeature(b.features, 'house.familyFind') || researchBridgeMark('house-family-find') === 'none') return false;
-        if (this.houseResearchRow(house)?.state !== 'done') return false;
+        if (!this.houseDone(house)) return false;
         const rows = this.houseFamilyFindRowsNow(house);
         if (rows && !rows.length) return false;
         const nothing = loadHouseFamilyNothing(familyNothingStorage(), DataManager.getCurrentTreeId(), house.id);

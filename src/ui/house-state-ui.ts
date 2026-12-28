@@ -14,7 +14,7 @@ import { houseGroupIds, type HouseDoneOf, type HouseFamilyOf } from '../houses-v
 import { placeKey } from '../places.js';
 import { formatPlaceDate } from '../place-identity.js';
 import { formatFlexDate } from '../dates.js';
-import { fetchHouse, fetchHouses, houseCache, houseFamilyCount, houseLookLamp, houseFeature, houseLocateNotFound, housePointState, houseRowIndex, houseStatus, type HouseListRow, type HousePointState, type HouseResearch, type HouseState, type HouseWork } from '../house-bridge.js';
+import { fetchHouse, fetchHouses, houseCache, houseFamilyCount, houseLookLamp, houseFeature, houseHistoryDone, houseLocateNotFound, housePointState, houseRowIndex, houseStatus, type HouseListRow, type HousePointState, type HouseResearch, type HouseState, type HouseWork } from '../house-bridge.js';
 import { houseOutputFilter } from '../house-privacy.js';
 import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
@@ -81,11 +81,32 @@ export interface HouseStateOf {
     state: HouseState;
     at?: string;
     work?: HouseWork;
-    /** The task is the house's look (spec 145 T1). */
-    look?: true;
+    /** The task is the house's look (spec 145 T1); `'location'`: where it stands (spec 208). */
+    look?: true | 'location';
+    /** spec 208: the house's history is done, its look's or location's task is alive after it (houseStateShown). */
+    historyDone?: true;
     question?: { id: string; text?: string };
     /** The research's task of the house (T…), shown quiet after the badge while it is under way. */
     task?: string;
+}
+
+/**
+ * A row's state as it is shown (spec 208): a house whose last task was only its look or location is not "done" (its
+ * history not researched), or is done without a day (the day is that task's) once its history is; a live task says which
+ * of the two it is. An older research says none of it: the row as it is.
+ */
+export function houseStateShown(row: HouseListRow | null, features: readonly string[] | null | undefined): HouseStateOf | null {
+    if (!row?.look) return row;
+    const { at: _at, ...rest } = row;
+    if (row.state === 'done') {
+        if (!houseFeature(features, 'house.researched')) return row;
+        return row.researched ? rest : { state: 'none' };
+    }
+    if (row.state === 'none') return row;
+    return {
+        ...rest, look: !houseFeature(features, 'house.lookTask') || row.lookState?.task === row.state ? true : 'location',
+        ...(houseHistoryDone(row, features) ? { historyDone: true as const } : {}),
+    };
 }
 
 /**
@@ -112,19 +133,32 @@ const TASK_STATES: ReadonlySet<HouseState> = new Set<HouseState>(['queued', 'run
 /** The state in plain words, without the task's number (the Houses table, spec 198). */
 export function houseStateText(row: HouseStateOf, lang: Language): string {
     const st = strings.houses.st;
+    if (row.historyDone) return `${st.done('').trim()} · ${houseStateText({ ...row, historyDone: undefined }, lang)}`;
     switch (row.state) {
-        case 'queued': return row.work === 'takeover' ? st.takeover : row.look ? st.queuedLook : st.queued;
+        case 'queued': return row.work === 'takeover' ? st.takeover : houseLookTaskText(row) ?? st.queued;
         case 'done': return st.done(formatPlaceDate(row.at, lang)).trim();
-        case 'running': return st.running;
+        case 'running': return houseLookTaskText(row) ?? st.running;
         case 'waiting': return st.waiting;
         case 'held': return st.held;
         default: return st.none;
     }
 }
 
+/** The words of a queued task of a house's look or location, and of a running one of its location; null: any other. */
+function houseLookTaskText(row: HouseStateOf): string | null {
+    const st = strings.houses.st;
+    if (!row.look) return null;
+    if (row.state === 'running') return row.look === 'location' ? st.runningLocation : null;
+    return row.look === 'location' ? st.queuedLocation : st.queuedLook;
+}
+
 function houseStateBadge(row: HouseStateOf | null | undefined, opts: { lang: Language; answer?: boolean; plain?: boolean; unknown?: boolean }): string {
     const st = strings.houses.st;
     if (!row) return opts.unknown ? `<span class="hs is-text" data-state="unknown">${esc(st.unknown)}</span>` : '';
+    // Researched, its look or location looked up after it: done first, then that task.
+    if (row.historyDone) {
+        return houseStateBadge({ state: 'done' }, opts) + (opts.plain ? ' · ' : '') + houseStateBadge({ ...row, historyDone: undefined }, opts);
+    }
     switch (row.state) {
         case 'none': return `<span class="hs is-text" data-state="none">${esc(st.none)}</span>`;
         case 'queued':
@@ -132,10 +166,10 @@ function houseStateBadge(row: HouseStateOf | null | undefined, opts: { lang: Lan
                 return `<span class="hs" data-state="takeover">${esc(st.takeover)}</span>`
                     + `<span class="hs-note">${esc(strings.houses.takeoverNote)}</span>`;
             }
-            if (row.look) return `<span class="hs" data-state="queued" data-work="look">${esc(st.queuedLook)}</span>`;
+            if (row.look) return `<span class="hs" data-state="queued" data-work="${row.look === 'location' ? 'location' : 'look'}">${esc(houseLookTaskText(row) ?? '')}</span>`;
             return `<span class="hs" data-state="queued">${esc(st.queued)}</span>`;
         case 'running':
-            return `<span class="hs" data-state="running"><span class="hs-pulse" aria-hidden="true"></span>${esc(st.running)}</span>`;
+            return `<span class="hs" data-state="running"><span class="hs-pulse" aria-hidden="true"></span>${esc(houseLookTaskText(row) ?? st.running)}</span>`;
         case 'done':
             // Researched: a tag with ✓ and its day (Milan 27 Nov 2026: seen at once, the day kept).
             return `<span class="hs${opts.plain ? ' is-text' : ' is-done'}" data-state="done">${opts.plain ? '' : '<span class="hs-ok" aria-hidden="true">✓</span>'}${esc(st.done(formatPlaceDate(row.at, opts.lang)).trim())}</span>`;
@@ -200,7 +234,10 @@ function storyLookTags(row: Pick<HouseListRow, 'state' | 'look' | 'storyState' |
 export function houseTownStatesText(rows: readonly HouseStateOf[], lang: Language): string {
     const st = strings.houses.st;
     const n = { done: 0, running: 0, queued: 0, waiting: 0, held: 0 };
-    for (const r of rows) if (r.state in n) n[r.state as keyof typeof n]++;
+    for (const r of rows) {
+        const state = r.historyDone ? 'done' : r.state;
+        if (state in n) n[state as keyof typeof n]++;
+    }
     const parts = ([
         ['done', st.done('').trim()], ['running', st.running], ['waiting', st.waiting], ['queued', st.queued], ['held', st.held],
     ] as const).filter(([k]) => n[k] > 0).map(([k, label]) => `${n[k].toLocaleString(lang)} ${label}`);
@@ -334,7 +371,7 @@ export const houseStateMethods = uiModule({
             const key = houseGroupIds(h).find(id => byKey.has(id));
             const row = key === undefined ? undefined : byKey.get(key);
             if (row?.storyState?.status) story.add(h.id);
-            if (row?.state === 'done') research.add(h.id);
+            if (houseHistoryDone(row, b.features)) research.add(h.id);
             if (row?.name) named.add(h.id);
             if (houseLookLamp(b.features, row, data.houses?.[h.id])) pictured.add(h.id);
             // A person's point goes first, the research's is not needed there.
@@ -476,7 +513,8 @@ export const houseStateMethods = uiModule({
         if (list?.base !== b.base) return null;
         return h => {
             const row = this.houseResearchRow(h);
-            return row?.state === 'done' ? row.at ?? '' : null;
+            // Its look or location the last task: done without a day (that one is not its history's).
+            return houseHistoryDone(row, b.features) ? (row?.look && houseFeature(b.features, 'house.researched') ? '' : row?.at ?? '') : null;
         };
     },
 
@@ -542,9 +580,19 @@ export const houseStateMethods = uiModule({
         return this.houseHeard()?.keys.get(h.id)?.known === false;
     },
 
+    /** The research's row of a house with its state as shown (houseStateShown), null without a row. */
+    houseShownRow(h: Pick<TreeHouse, 'id' | 'townKey' | 'numbers'>): HouseStateOf | null {
+        return houseStateShown(this.houseResearchRow(h), this.houseResearchBridge()?.features);
+    },
+
+    /** The house's history is researched and none of its tasks is alive (houseHistoryDone). */
+    houseDone(h: Pick<TreeHouse, 'id' | 'townKey' | 'numbers'>): boolean {
+        return houseHistoryDone(this.houseResearchRow(h), this.houseResearchBridge()?.features);
+    },
+
     /** The badge's row of a house: the research's row; a house without one not said unknown: not researched. */
     houseStateRow(h: Pick<TreeHouse, 'id' | 'townKey' | 'numbers'>): HouseStateOf | null {
-        const row = this.houseResearchRow(h);
+        const row = this.houseShownRow(h);
         if (row) return row;
         return this.houseStatesRead() && !this.houseResearchUnknown(h) ? { state: 'none' } : null;
     },
@@ -664,6 +712,12 @@ export const houseStateMethods = uiModule({
         return list.rows.filter(r => r.place.key === townKey || placeKey(r.place.name) === townKey);
     },
 
+    /** The states of a town's houses as shown (houseStateShown). */
+    houseTownStates(townKey: string): HouseStateOf[] {
+        const features = this.houseResearchBridge()?.features;
+        return this.houseResearchTownRows(townKey).map(r => houseStateShown(r, features)!);
+    },
+
     renderHouseStateSlot(house: TreeHouse): string {
         // View mode (spec 153 §6): no slot of the research's question (E6).
         if (DataManager.isBrowse()) return '';
@@ -753,7 +807,7 @@ export const houseStateMethods = uiModule({
         const note = notFound ? (steps ? `${R.locateSteps(steps)} ${R.locateTaskWaits}` : R.locateTaskWaits)
             : unknown ? (this.houseTreeUnsent() ? R.unknownUnsentShort : R.unknownMissing)
             : !h.overThreshold ? R.belowShort
-            : action && (!row || row.state === 'none') ? R.whatShort : '';
+            : action && (this.houseShownRow(h)?.state ?? 'none') === 'none' ? R.whatShort : '';
         const acts = this.houseSubItems(h).filter(it => HOUSE_DETAIL_SUBS[it.key])
             .map(it => `<button type="button" class="house-research-act" data-house-sub="${HOUSE_DETAIL_SUBS[it.key]}">${it.html ?? esc(it.label)}</button>`)
             .join('');
@@ -800,14 +854,14 @@ export const houseStateMethods = uiModule({
     placeTownHouseStatesHtml(town: string): string {
         if (!this.houseResearchBridge()) return '';
         this.houseStatesSync();
-        const text = houseTownStatesText(this.houseResearchTownRows(placeKey(town)), getCurrentLanguage());
+        const text = houseTownStatesText(this.houseTownStates(placeKey(town)), getCurrentLanguage());
         return `<span class="place-town-house-states" data-town="${esc(placeKey(town))}"${text ? '' : ' hidden'}>${esc(text)}</span>`;
     },
 
     /** The towns' lines in an open Places, from the list now. */
     refreshPlaceTownHouseStates(): void {
         document.querySelectorAll<HTMLElement>('.place-town-house-states[data-town]').forEach(el => {
-            const text = houseTownStatesText(this.houseResearchTownRows(el.dataset.town ?? ''), getCurrentLanguage());
+            const text = houseTownStatesText(this.houseTownStates(el.dataset.town ?? ''), getCurrentLanguage());
             el.textContent = text;
             el.hidden = !text;
         });

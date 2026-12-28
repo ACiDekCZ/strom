@@ -286,7 +286,7 @@ export const mapHousesMethods = uiModule({
             const h = byId.get(p.id);
             const title = h ? houseTitle(h) : p.label;
             // Researched: the ✓ of the Houses window's row, without its day (that is in the bubble; Milan 27 Nov 2026).
-            const done = !!h && this.houseResearchRow(h)?.state === 'done';
+            const done = !!h && this.houseDone(h);
             const label = done ? `${P.point(p.label)} · ${title} · ${strings.houses.researchedMark}` : `${P.point(p.label)} · ${title}`;
             // A town's view (T13): its houses stand out, the other towns' stay quieter.
             const town = view ? (p.townKey === view.townKey ? ' is-town' : ' is-other-town') : '';
@@ -408,7 +408,7 @@ export const mapHousesMethods = uiModule({
         const house = this.mapTreeHouse(id);
         if (!house) return '';
         const b = this.houseResearchBridge();
-        const state = b ? houseStateHtml(this.houseResearchRow(house), { lang: getCurrentLanguage() }) : '';
+        const state = b ? houseStateHtml(this.houseShownRow(house), { lang: getCurrentLanguage() }) : '';
         return `<div class="map-popup-house-meta">${state}`
             + `<button type="button" class="map-popup-house-page" data-house="${esc(house.id)}">${esc(strings.houses.page.open)}</button></div>`;
     },

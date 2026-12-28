@@ -5226,7 +5226,11 @@ export const HOUSE_FEATURES = ['house', 'house.material', 'house.confirm', 'hous
     'house.residentSame',
     // 1224: `summary.locationOk` in each row of `GET /houses` and in `GET /houses/<ref>`: the house's own point is
     // exact enough (`houseLocationOk`'s rule); false with `located` = only the municipality's point or a guess.
-    'house.locationOk'] as const;
+    'house.locationOk',
+    // spec 208: a row's last task is only its look or location (`lookTask`), its history was researched (`researched`),
+    // a contradiction with "nothing found" read again on the person's word or settled by them (`unknown[].reread`,
+    // `POST /houses/reread`; a research with an agent).
+    'house.lookTask', 'house.researched', 'house.reread'] as const;
 export type HouseFeature = typeof HOUSE_FEATURES[number];
 
 /**

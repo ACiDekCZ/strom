@@ -200,8 +200,16 @@ export interface HouseListRow {
     at?: string;
     task?: string;
     work?: HouseWork;
-    /** The task is the house's look (spec 145 T1: `work: "house", look: true`). */
+    /**
+     * The task is the house's look or location, not its history (spec 145 T1: `work: "house", look: true`; spec 208:
+     * `lookTask: true`, feature `house.lookTask`, as the row's `look` is the look's state).
+     */
     look?: true;
+    /**
+     * spec 208 (`house.researched`): the house's history was researched, whatever its last task was of; missing says
+     * something only with the feature (read through `houseHistoryDone`).
+     */
+    researched?: true;
     question?: HouseQuestion;
     persons: number;
     years?: { from: number; to: number };
@@ -597,8 +605,10 @@ export interface HouseResearch {
     at?: string;
     task?: string;
     work?: HouseWork;
-    /** The task is the house's look (`look: true` beside `work`, spec 145 T1). */
+    /** The task is the house's look or location (`look: true` or `lookTask: true` beside `work`, spec 145 T1, 208). */
     lookTask?: true;
+    /** The house's history was researched, whatever its last task was of (spec 208, `house.researched`). */
+    researched?: true;
     question?: HouseQuestion;
     /** The tree's people of the house (the research's ids). */
     persons: string[];
@@ -1032,7 +1042,8 @@ export function sanitizeHouseRow(value: unknown): HouseListRow | null {
         ...opt('id', id), key, ...opt('keys', keysOf(r.keys, key)), place: p, house, ...opt('name', text(r.name, 200)),
         ...opt('numbers', numbers?.length ? numbers : undefined), state,
         ...opt('at', isoDay(r.at)), ...opt('task', idOf(r.task)), ...opt('work', oneOf(r.work, WORKS)),
-        ...opt('look', r.work === 'house' && r.look === true ? true as const : undefined), ...opt('question', question(r.question)),
+        ...opt('look', r.work === 'house' && (r.look === true || r.lookTask === true) ? true as const : undefined),
+        ...opt('researched', r.researched === true ? true as const : undefined), ...opt('question', question(r.question)),
         persons: count(r.persons), ...opt('years', years(r.years)),
         summary: {
             events: count(s.events), holders: count(s.holders), residents: count(s.residents),
@@ -1146,7 +1157,8 @@ export function sanitizeHouseResearch(value: unknown): HouseResearch | null {
         ...opt('id', id), key, ...opt('keys', keysOf(r.keys, key)), ...opt('joined', keysOf(r.joined, key)),
         place: p, house, ...opt('name', text(r.name, 200)), ...opt('nameBy', text(r.nameBy, 40)), state,
         ...opt('at', isoDay(r.at)), ...opt('task', idOf(r.task)), ...opt('work', oneOf(r.work, WORKS)),
-        ...opt('lookTask', r.work === 'house' && r.look === true ? true as const : undefined), ...opt('question', question(r.question)),
+        ...opt('lookTask', r.work === 'house' && (r.look === true || r.lookTask === true) ? true as const : undefined),
+        ...opt('researched', r.researched === true ? true as const : undefined), ...opt('question', question(r.question)),
         persons, ...opt('years', years(r.years)),
         numbers: list(r.numbers, numberItem), ...opt('location', location(r.location)),
         timeline, holders, residents, ...opt('look', look(r.look)), ...opt('lookCheck', lookCheck(r.lookCheck)),
@@ -1809,16 +1821,34 @@ export async function requestHouseManual(base: string, houses: readonly string[]
  * it is written (a history done always has its line of what was gone through, `passed`) or the detail read says so
  * (`researched`). One alive may be the history's or another's: null, only the research's preview tells. A house nobody of
  * the research's tree lived in, or of a town that is no place there, is left out by the research. No row: a house of the
- * tree's facts alone, not researched.
+ * tree's facts alone, not researched. A research that says which histories are researched (`house.researched`) is taken
+ * at its word instead of the counts.
  */
-export function houseHistoryMissing(row: HouseListRow | null, researched = false): boolean | null {
+export function houseHistoryMissing(row: HouseListRow | null, researched = false, features?: readonly string[] | null): boolean | null {
     if (!row) return true;
     if (!row.persons || !row.place.id || researched) return false;
+    if (houseFeature(features, 'house.researched')) return row.researched ? false : row.state === 'none' || row.state === 'done' ? true : null;
     if (row.state === 'none') return true;
     if (row.work === 'takeover') return row.state === 'done' ? false : null;
     const s = row.summary;
     if (s.events || s.holders || s.residents || s.passed) return false;
     return row.state === 'done' ? true : null;
+}
+
+/**
+ * Whether a house is done: its history researched and no task of it alive (spec 208). A house whose last task was only
+ * its look or location is done when the research says its history is (`house.researched`), a search for its location
+ * after it queued or under way too; an older research does not say it: the task's state counts, as before.
+ */
+export function houseHistoryDone(row: Pick<HouseListRow, 'state' | 'look' | 'researched'> | null | undefined,
+    features: readonly string[] | null | undefined): boolean {
+    if (!row) return false;
+    return row.look && houseFeature(features, 'house.researched') ? !!row.researched : row.state === 'done';
+}
+
+/** A result's history is done, as outputs ask (a gift, a book): the last task of the look or location alone does not say it. */
+export function houseResultDone(r: Pick<HouseResearch, 'state' | 'lookTask' | 'researched'>): boolean {
+    return r.lookTask ? !!r.researched : r.state === 'done';
 }
 
 /** A house's window in time (spec 145 T35), only from a research that says it (`house.window`). */

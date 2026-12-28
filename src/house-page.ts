@@ -153,6 +153,8 @@ export interface HousePageOptions {
     research?: boolean;
     /** The research's state of the house (none: it does not know the house). */
     state?: HouseState | null;
+    /** The house's live task is its location, not its look (spec 208): the look is not said to be queued. */
+    locationTask?: boolean;
     /** The research knows the look of houses (`house.look`): a researched house without one says it is not known. */
     look?: boolean;
     /** The research's map layers (`/status.houses.layers`), for the map (§4). */
@@ -1484,7 +1486,7 @@ function lookHtml(c: Ctx): string {
     const check = r.lookCheck;
     const lookDone = r.lookTask === true && r.state === 'done';
     const more = check && check.next !== 'none' && !lookDone
-        ? `<p class="hp-note hp-look-more">${esc(P.lookMore(check.text.replace(/[.\s]+$/, '')))}${r.lookTask && r.state === 'queued' ? ` ${esc(P.lookQueued)}` : ''}</p>` : '';
+        ? `<p class="hp-note hp-look-more">${esc(P.lookMore(check.text.replace(/[.\s]+$/, '')))}${r.lookTask && !c.opts.locationTask && r.state === 'queued' ? ` ${esc(P.lookQueued)}` : ''}</p>` : '';
     const unknowns = lookUnknowns(r);
     const notKnown = !look?.text && !images.length && !more
         && (check?.next === 'none' || unknowns.length > 0 || (!!c.opts.look && r.state === 'done'));

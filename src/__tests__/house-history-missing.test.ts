@@ -3,7 +3,7 @@
  * is that of the research's planRequest.
  */
 import { describe, expect, it } from 'vitest';
-import { houseHistoryMissing, type HouseListRow } from '../house-bridge.js';
+import { houseHistoryDone, houseHistoryMissing, type HouseListRow } from '../house-bridge.js';
 
 const row = (o: Partial<HouseListRow> & { events?: number; passed?: number }): HouseListRow => {
     const { events = 0, passed = 0, ...rest } = o;
@@ -41,5 +41,37 @@ describe('houseHistoryMissing (spec 208 K7.1)', () => {
     it('nobody of the research\'s tree in it, a town that is no place there: the research leaves it out', () => {
         expect(houseHistoryMissing(row({ persons: 0 }))).toBe(false);
         expect(houseHistoryMissing(row({ place: { key: 'lhota', name: 'Lhota' } }))).toBe(false);
+    });
+
+    it('a research that says which histories are researched is taken at its word (spec 208)', () => {
+        const F = ['house', 'house.lookTask', 'house.researched'];
+        expect(houseHistoryMissing(row({ state: 'done', work: 'house', look: true }), false, F)).toBe(true);
+        expect(houseHistoryMissing(row({ state: 'done', work: 'house', look: true, researched: true }), false, F)).toBe(false);
+        // Its counts say nothing then: events of a history taken from elsewhere are no researched history.
+        expect(houseHistoryMissing(row({ state: 'none', events: 3 }), false, F)).toBe(true);
+        expect(houseHistoryMissing(row({ state: 'queued', work: 'house', look: true, researched: true }), false, F)).toBe(false);
+        expect(houseHistoryMissing(row({ state: 'queued', work: 'house', look: true }), false, F)).toBeNull();
+        expect(houseHistoryMissing(row({ state: 'none', persons: 0 }), false, F)).toBe(false);
+    });
+});
+
+describe('houseHistoryDone (spec 208)', () => {
+    const F = ['house', 'house.lookTask', 'house.researched'];
+
+    it('the look or location alone is not a researched house; a researched one stays done under it', () => {
+        expect(houseHistoryDone(row({ state: 'done', work: 'house' }), F)).toBe(true);
+        expect(houseHistoryDone(row({ state: 'done', work: 'house', look: true }), F)).toBe(false);
+        for (const state of ['done', 'queued', 'running'] as const) {
+            expect(houseHistoryDone(row({ state, work: 'house', look: true, researched: true }), F)).toBe(true);
+        }
+        // Its history being researched again.
+        expect(houseHistoryDone(row({ state: 'running', work: 'house', researched: true }), F)).toBe(false);
+        expect(houseHistoryDone(null, F)).toBe(false);
+    });
+
+    it('an older research: the state of its task, as before', () => {
+        expect(houseHistoryDone(row({ state: 'done', work: 'house' }), ['house'])).toBe(true);
+        expect(houseHistoryDone(row({ state: 'done', work: 'house', look: true }), ['house'])).toBe(true);
+        expect(houseHistoryDone(row({ state: 'queued', work: 'house' }), ['house'])).toBe(false);
     });
 });

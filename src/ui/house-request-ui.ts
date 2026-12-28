@@ -69,7 +69,8 @@ export function houseActionOf(row: HouseStateOf | null | undefined, gate: HouseA
     switch (row?.state ?? 'none') {
         case 'none':
         case 'held': return gate.on || gate.terminal ? 'research' : null;
-        case 'queued': return gate.on ? 'next' : null;
+        // Researched already, only its look or location queued: again, as any house done.
+        case 'queued': return row?.historyDone ? (gate.on || gate.terminal ? 'again' : null) : gate.on ? 'next' : null;
         case 'done': return gate.on || gate.terminal ? 'again' : null;
         default: return null;
     }
@@ -245,7 +246,7 @@ export const houseRequestMethods = uiModule({
     houseActionNow(house: TreeHouse, size: 12 | 14 = 12): { action: HouseAction; html: string; label: string; note?: string } | null {
         const gate = this.houseActionGate();
         const row = this.houseResearchRow(house);
-        const action = gate ? houseActionOf(row, gate) : null;
+        const action = gate ? houseActionOf(this.houseShownRow(house), gate) : null;
         if (!gate || !action) return null;
         const r = strings.houses.req;
         const label = action === 'next' ? r.next : action === 'again' ? r.again : r.research;
@@ -261,7 +262,7 @@ export const houseRequestMethods = uiModule({
             // A device whose gateway cannot start the agent's terminal (spec 157 K2.2): a request that goes through it
             // is said to be the computer's, no button that ends in an error.
             const gate = researchDeviceState() ? this.houseActionGate() : null;
-            const there = gate && !gate.terminal ? houseActionOf(this.houseResearchRow(house), { ...gate, terminal: true }) : null;
+            const there = gate && !gate.terminal ? houseActionOf(this.houseShownRow(house), { ...gate, terminal: true }) : null;
             return there ? `<span class="house-req-elsewhere">${esc(strings.device.onlyComputer)}</span>` : '';
         }
         return `<button type="button" class="house-req" data-house-act="${now.action}" data-house="${esc(house.id)}">${now.html}</button>`;
@@ -627,7 +628,7 @@ export const houseRequestMethods = uiModule({
     /** The place menu item's second line: the research's state (when its list has the house) · where it opens. */
     placeMenuHouseLineHtml(h: TreeHouse): string {
         const f = strings.houses.familyHouses;
-        const row = this.houseResearchRow(h);
+        const row = this.houseShownRow(h);
         const state = row ? `${houseStateHtml(row, { lang: getCurrentLanguage(), plain: true })} · ` : '';
         return `${state}${esc(this.houseOpenMain() ? f.windowLine : f.pageLine)}`;
     },
@@ -678,7 +679,7 @@ export const houseRequestMethods = uiModule({
     },
 
     placeHouseRowHtml(h: TreeHouse): string {
-        const row = this.houseResearchRow(h);
+        const row = this.houseShownRow(h);
         const badge = row && row.state !== 'none' ? houseStateHtml(row, { lang: getCurrentLanguage() }) : '';
         return `<div class="r" data-house="${esc(h.id)}"><b>${esc(houseLabel(h.text))}</b><span class="m">${esc(placeHouseMeta(h))}</span>`
             + `<span class="a">${badge}${this.houseActionHtml(h)}`

@@ -30,7 +30,7 @@ import { applyGiftResearchImages, giftHeldSources } from './gift-research.js';
 import { missingImageKeys } from './output-research-images.js';
 import { giftAppResearch, giftProtectedHouseResearch, type GiftResearchEnvelope } from './gift-house-research.js';
 import type { HouseMapShots } from './house-map-shot.js';
-import type { HouseResearch } from './house-bridge.js';
+import { houseResultDone, type HouseResearch } from './house-bridge.js';
 import type { LineageIndex } from './lineage.js';
 import {
     defaultGiftFan, giftCutData, giftCutIds, giftIslandsIn, giftLivingShown, giftProtectedData, giftProtectedLivingIds, giftShieldedLivingIds, giftShortensLiving, giftSourcesTakenIds, giftTreeCut, giftUnionsSourcesTakenIds,
@@ -808,7 +808,7 @@ export async function buildGiftPackage(input: GiftPackageInput): Promise<GiftPac
             await hold();
             // The Houses chapter and the index of houses by default when the research has done a house's history (K7.3).
             const finishedHouses = new Set([...(houseResearch ?? new Map<HouseId, HouseResearch>())]
-                .filter(([, r]) => r.state === 'done').map(([id]) => id));
+                .filter(([, r]) => houseResultDone(r)).map(([id]) => id));
             const base = { ...defaultBookOptions(lang), parts: defaultBookParts(bookHouseDefaults({ finishedHouses })) };
             const remembered = env.book ?? {};
             const options: BookOptions = {
