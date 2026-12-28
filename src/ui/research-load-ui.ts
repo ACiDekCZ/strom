@@ -63,6 +63,7 @@ function fieldLabel(row: ValueChange): string {
         case 'deathCause': return s.fieldCause;
         case 'notes': return s.fieldNote;
         case 'person': return s.fieldPerson;
+        case 'parents': return strings.relationships.parents;
         case 'event': case 'eventValue': return eventLabel(row.of);
         case 'eventDate': return `${eventLabel(row.of)} · ${e.date}`;
         case 'eventPlace': return `${eventLabel(row.of)} · ${e.place}`;
@@ -155,7 +156,7 @@ export const researchLoadMethods = uiModule({
         // The load's progress toast goes while it is asked, and comes back after Load (waiting buttons §2.3).
         currentTreeLoad()?.pause();
         const s = strings.sync;
-        const diff = diffValues(here, there);
+        const diff = diffValues(here, there, { parents: true });
         const decided = opts.decided;
         // The decided values first, the rest in their order.
         if (decided) diff.rows = [...diff.rows.filter(r => decided.rows(r)), ...diff.rows.filter(r => !decided.rows(r))];

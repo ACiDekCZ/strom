@@ -57,6 +57,25 @@ describe('values the research version would overwrite', () => {
         expect(d.addedFacts).toBe(1);
     });
 
+    it('a parent here who is not one there, asked for by the dialog: one row with the parents here and there', () => {
+        const id = (...ids: string[]) => ids as PersonId[];
+        const parents = [person('o', 'Ole'), person('i', 'Ida'), person('m', 'Mari')];
+        const here = tree([...parents, person('k', 'Karl', { parentIds: id('o', 'i') })]);
+        const rows = (a: StromData, b: StromData) => diffValues(a, b, { parents: true }).rows;
+        const row = { personId: 'k', name: 'Karl Berg', field: 'parents', here: 'Ole Berg, Ida Berg' };
+        expect(rows(here, tree([...parents, person('k', 'Karl')]))).toEqual([{ ...row, there: '' }]);
+        expect(rows(here, tree([...parents, person('k', 'Karl', { parentIds: id('o', 'm') })]))).toEqual([{ ...row, there: 'Ole Berg, Mari Berg' }]);
+        // Only another order, a parent only there, a placeholder: nothing here goes.
+        expect(rows(here, tree([...parents, person('k', 'Karl', { parentIds: id('i', 'o') })]))).toEqual([]);
+        expect(rows(tree([...parents, person('k', 'Karl')]), here)).toEqual([]);
+        const unknown = person('u', '', { isPlaceholder: true });
+        expect(rows(tree([...parents, unknown, person('k', 'Karl', { parentIds: id('o', 'u') })]), tree([...parents, unknown, person('k', 'Karl', { parentIds: id('o') })]))).toEqual([]);
+        // A parent the version does not have at all: their own row says it.
+        expect(rows(here, tree([parents[0], parents[2], person('k', 'Karl', { parentIds: id('o') })])).map(r => r.field)).toEqual(['person']);
+        // Not asked for: as before (what loads quietly does not change).
+        expect(diffValues(here, tree([...parents, person('k', 'Karl')])).rows).toEqual([]);
+    });
+
     it('nothing overwritten: no rows', () => {
         const here = tree([person('a', 'Ida')]);
         const there = tree([person('a', 'Ida', { birthDate: '1825' })]);

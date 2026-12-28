@@ -1247,7 +1247,7 @@ export function stillNotWritten(items: readonly NotWrittenItem[], unexplained: n
 /** Which value a row is about (the UI names it). */
 export type ValueField =
     | 'name' | 'marriedSurname' | 'primaryName' | 'gender' | 'birthDate' | 'birthPlace' | 'deathDate' | 'deathPlace' | 'deathCause' | 'notes'
-    | 'person' | 'event' | 'eventDate' | 'eventPlace' | 'eventValue' | 'citation' | 'marriageDate' | 'marriagePlace';
+    | 'person' | 'parents' | 'event' | 'eventDate' | 'eventPlace' | 'eventValue' | 'citation' | 'marriageDate' | 'marriagePlace';
 
 /** One value here that loading the research's version replaces or removes. */
 export interface ValueChange {
@@ -1455,9 +1455,12 @@ export function pairEvents(here: readonly LifeEvent[], there: readonly LifeEvent
  * Values the research's version (`there`) would put over the tree here:
  * every value here that changes or goes, one row each (a value only there
  * is counted as added, not listed). Matched by id — `there` stabilized to
- * this tree's ids. Pure.
+ * this tree's ids. `parents`: also a row where a parent here is no longer
+ * one there though the person stays (a parent gone there has a row of
+ * their own); only the dialog asks for it, what loads quietly does not
+ * depend on it. Pure.
  */
-export function diffValues(here: StromData, there: StromData): ValueDiff {
+export function diffValues(here: StromData, there: StromData, opts: { parents?: boolean } = {}): ValueDiff {
     const rows: ValueChange[] = [];
     const filled: ValueChange[] = [];
     let addedFacts = 0;
@@ -1466,6 +1469,9 @@ export function diffValues(here: StromData, there: StromData): ValueDiff {
     const hs = (here.sources ?? {}) as Record<string, Source>;
     const ts = (there.sources ?? {}) as Record<string, Source>;
     const people = Object.values(hp).filter(p => !p.isPlaceholder).sort((a, b) => fullName(a).localeCompare(fullName(b)));
+    const named = (p: Person | undefined): boolean => !!p && !p.isPlaceholder;
+    const namesOf = (ids: readonly PersonId[], persons: Record<string, Person>): string =>
+        ids.map(id => persons[id]).filter(named).map(fullName).join(', ');
     const field = (p: Person, f: ValueField, a: string, b: string, extra: Partial<ValueChange> = {}): void => {
         if (a === b) return;
         const row: ValueChange = { personId: p.id, name: fullName(p), field: f, here: a, there: b, ...extra };
@@ -1490,6 +1496,9 @@ export function diffValues(here: StromData, there: StromData): ValueDiff {
         if (sameStable(h, t) && ![...personSourceIds(h), ...(h.events ?? []).flatMap(e => e.sourceIds ?? [])]
             .some(id => pageMoved(id, hs, ts))) continue;
         const open = openConflictFacts(t);
+        if (opts.parents && h.parentIds.some(id => named(hp[id]) && named(tp[id]) && !t.parentIds.includes(id))) {
+            rows.push({ personId: h.id, name: fullName(h), field: 'parents', here: namesOf(h.parentIds, hp), there: namesOf(t.parentIds, tp) });
+        }
         field(h, 'name', fullName(h) === '?' ? '' : titledName(h), fullName(t) === '?' ? '' : titledName(t),
             open.has('NAME') || open.has('NPFX') || open.has('NSFX') ? { conflict: true } : {});
         field(h, 'marriedSurname', str(h.marriedSurname), str(t.marriedSurname), open.has('NAME') ? { conflict: true } : {});

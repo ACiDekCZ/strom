@@ -433,6 +433,7 @@ function factFields(fact: string, scope: ConflictScope): { fields: ValueField[];
         case 'NAME': return { fields: ['name', 'marriedSurname', 'primaryName'] };
         case 'NPFX': case 'NSFX': return { fields: ['name'] };
         case 'SEX': return { fields: ['gender'] };
+        case 'FAMC': return { fields: ['parents'] };
         case 'BIRT': return { fields: pick('birthDate', 'birthPlace') };
         case 'DEAT': return { fields: pick('deathDate', 'deathPlace') };
         case 'MARR': return { fields: pick('marriageDate', 'marriagePlace') };

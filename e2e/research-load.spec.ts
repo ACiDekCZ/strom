@@ -281,6 +281,29 @@ test.describe('loading the research version: a note line by line', () => {
         await expect(note.locator('.research-load-line--same').filter({ hasText: 'Oženil se 1865 v Čapkově.' })).toHaveCount(1);
         expect(await note.locator('del').evaluate(e => getComputedStyle(e).textDecorationLine)).toBe('line-through');
     });
+
+    for (const width of [1440, 390]) {
+        test(`${width} px: a child taken from its parents in the research: a row says the parents that go (B095)`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 900 });
+            await page.clock.install();
+            await openResearch(page);
+            const bridge = await fakeBridge(page, { accepts: ACCEPTS });
+            await poll(page);
+            bridge.head = NEW_HEAD;
+            bridge.treeGed = researchGed(NEW_HEAD).replace('\n1 FAMC @F0001@', '').replace('\n1 CHIL @P0003@', '');
+            await poll(page);
+            await page.evaluate(() => { void window.Strom.UI.researchLoadNewer(); });
+            const rows = dialog(page).locator('tbody tr');
+            await expect(rows).toHaveCount(1);
+            await expect(rows.locator('.research-load-who')).toHaveText('Jan Fíšek');
+            await expect(rows.locator('.research-load-field')).toHaveText('Parents');
+            await expect(rows.locator('.research-load-here')).toHaveText('Josef Fíšek, Anna Svobodová');
+            await expect(rows.locator('.research-load-there')).toHaveText('–');
+            await expect(dialog(page)).not.toContainText('Nothing is overwritten here.');
+            const box = dialog(page).locator('.modal-content, .modal').first();
+            expect(await box.evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
+        });
+    }
 });
 
 test.describe('loading the research version: a number added to a source', () => {
