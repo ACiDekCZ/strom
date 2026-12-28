@@ -230,6 +230,12 @@ describe('a work and who decides', () => {
 
     it('back to the person at once, to the agent only by the link', async () => {
         expect(await B.setHandoverDecide(BASE, 'own', 'human')).toEqual({ ok: true, value: { own: 'human', other: 'human' } });
+        fake.decideApp = true;
+        expect(await B.setHandoverDecide(BASE, 'other', 'agent', true)).toEqual({ ok: true, value: { own: 'human', other: 'agent' } });
+        expect(fake.asked[fake.asked.length - 1]!.body).toEqual({ source: 'other', decide: 'agent', confirmed: true });
+        // The person needs no confirming.
+        await B.setHandoverDecide(BASE, 'other', 'human', true);
+        expect(fake.asked[fake.asked.length - 1]!.body).toEqual({ source: 'other', decide: 'human' });
         expect(await B.setHandoverDecide(BASE, 'own', 'agent')).toMatchObject({ ok: false, refused: { code: 'handover.decide-link', params: { link: fx.decideLink.link } } });
     });
 });

@@ -803,12 +803,13 @@ export function hypothesesDecideReply(status: number, body: unknown, features: r
 }
 
 /**
- * Who decides the research's hypotheses: `person` is written at once; `agent` the research confirms in its
- * terminal (403 `hypotheses.link` with its link) — nothing written here.
+ * Who decides the research's hypotheses: `person` is written at once; `agent` with `confirmed` (`decide.app`: the app
+ * said what it means and a person agreed), else the research confirms it in its terminal (403 `hypotheses.link` with
+ * its link, possible with `confirmed` too) — nothing written then.
  */
 export async function postBridgeHypotheses(base: string, decide: ResearchHypothesesDecide, features: readonly string[] | null | undefined,
-    check: { tree: string; scheme?: string }): Promise<HypothesesDecideResult> {
-    const res = await postWrite(base, '/hypotheses', { decide });
+    check: { tree: string; scheme?: string }, confirmed = false): Promise<HypothesesDecideResult> {
+    const res = await postWrite(base, '/hypotheses', { decide, ...(confirmed && decide === 'agent' ? { confirmed: true } : {}) });
     return res ? hypothesesDecideReply(res.status, res.body, features, decide, check) : { ok: false, code: 'network', status: 0, reason: '', bridgeCode: '' };
 }
 

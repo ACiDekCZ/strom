@@ -241,9 +241,12 @@ export async function stopHandoverReview(base: string, sha: string, opts?: Hando
     return normalizeSha256(sha) === sha ? post(`${base}/handover/files/${sha}/review/stop`, {}, () => true as const, opts) : wrong();
 }
 
-/** Who decides about results (§2.11): back to the person at once; the agent only by the link in the refusal (`params.link`). */
-export async function setHandoverDecide(base: string, source: 'own' | 'other', decide: HandoverDecide, opts?: HandoverAskOptions): Promise<HandoverAnswer<HandoverDecides>> {
-    return post(`${base}/handover/decide`, { source, decide }, sanitizeHandoverDecideReply, opts);
+/**
+ * Who decides about results (§2.11): back to the person at once; the agent with `confirmed` (`decide.app`: the app said
+ * what it means and a person agreed), else by the link in the refusal (`params.link`), which may come with it too.
+ */
+export async function setHandoverDecide(base: string, source: 'own' | 'other', decide: HandoverDecide, confirmed = false, opts?: HandoverAskOptions): Promise<HandoverAnswer<HandoverDecides>> {
+    return post(`${base}/handover/decide`, { source, decide, ...(confirmed && decide === 'agent' ? { confirmed: true } : {}) }, sanitizeHandoverDecideReply, opts);
 }
 
 // ==================== A PERSON'S ACTIONS (§3: sealed only) ====================

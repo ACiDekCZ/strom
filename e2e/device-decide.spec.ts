@@ -225,3 +225,28 @@ test.describe('a second computer, a tablet, a phone held sideways and a phone in
         });
     }
 });
+
+test('who decides the results of tasks handed over, a research with decide.app (spec 201 K3.12): a phone only back to the person, nothing asked', async ({ page }) => {
+    const own = gw.onTunnel;
+    const decide = { own: 'human', other: 'agent' };
+    gw.onTunnel = async (req, device) => {
+        if (req.p === 'handover/decide') {
+            scene.writes.push(req);
+            decide.other = 'human';
+            return { s: 200, body: { decide: { ...decide } } };
+        }
+        const said = await own(req, device);
+        if (req.p !== 'status' || !said) return said;
+        const body = said.body as { features: string[] };
+        return { ...said, body: { ...body, features: [...body.features, 'task.handover', 'task.handover.device', 'task.handover.decide', 'decide.app'], handover: { handed: [], jobs: [], decide } } };
+    };
+    await paired(page, { width: 390 });
+    await page.evaluate(() => window.Strom.UI.showResearchTreeSettings(window.Strom.TreeManager.getActiveTreeId()!));
+    await expect(page.locator('#research-handover-own-agent')).toBeDisabled();
+    await expect(page.locator('#research-handover-phone')).toBeVisible();
+    await page.locator('label').filter({ has: page.locator('#research-handover-other-human') }).click();
+    await expect(page.locator('#research-handover-other-human')).toBeChecked();
+    await expect(page.locator('#research-handover-other-agent')).toBeDisabled();
+    await expect(page.locator('#confirmation-modal')).not.toHaveClass(/active/);
+    expect(writes()).toEqual(['handover/decide {"source":"other","decide":"human"}']);
+});

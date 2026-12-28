@@ -55,6 +55,64 @@ test.describe('Who decides results of handed-over tasks', () => {
         await expect(choice(page, 'other', 'human')).toBeChecked();
     });
 
+    test('decide.app: the AI is switched on here after its question; Cancel leaves the person', async ({ page }) => {
+        const b = await setup(page, undefined, [...FEATURES, 'decide.app']);
+        b.handover!.decideApp = true;
+        const ask = page.locator('#confirmation-modal');
+        await option(page, 'own', 'agent').click();
+        await expect(ask.locator('#confirm-title')).toHaveText('Let the AI decide results from one\'s own computer?');
+        await expect(ask.locator('#confirm-message')).toContainText('uses the subscription or credit of the AI');
+        await expect(ask.locator('.research-open-mark')).toHaveCount(0);
+        await poll(page);
+        await ask.locator('#confirm-cancel-btn').click();
+        await expect(choice(page, 'own', 'human')).toBeChecked();
+        expect(sent(b)).toEqual([]);
+        await option(page, 'other', 'agent').click();
+        await expect(ask.locator('#confirm-message')).toContainText('A person who may already be in the tree');
+        await ask.locator('#confirm-ok-btn').click();
+        await expect.poll(() => sent(b)).toEqual([{ source: 'other', decide: 'agent', confirmed: true }]);
+        await expect(choice(page, 'other', 'agent')).toBeChecked();
+        await expect(choice(page, 'own', 'human')).toBeChecked();
+        await expect(page.locator('#research-handover-other-note')).toHaveCount(0);
+        await poll(page);
+        await expect(choice(page, 'other', 'agent')).toBeChecked();
+        // Back to the person: no question.
+        await option(page, 'other', 'human').click();
+        await expect.poll(() => sent(b).at(-1)).toEqual({ source: 'other', decide: 'human' });
+        await expect(ask).not.toHaveClass(/active/);
+        expect(await links(page)).toEqual([]);
+    });
+
+    test('decide.app refused all the same goes by the terminal; busy or gone, the choice stays as it was', async ({ page }) => {
+        const b = await setup(page, undefined, [...FEATURES, 'decide.app']);
+        const link = `strom-research://handover?tree=${UUID}&decide=agent&source=own`;
+        const agree = async (): Promise<void> => {
+            await option(page, 'own', 'agent').click();
+            await page.locator('#confirm-ok-btn').click();
+        };
+        b.handover!.replies['POST handover/decide'] = { status: 403, body: { error: 'x', code: 'handover.decide-link', link } };
+        await agree();
+        await expect(page.locator('#research-handover-own-link .research-open-mark')).toHaveCount(1);
+        await expect(choice(page, 'own', 'human')).toBeChecked();
+        await page.locator('#research-handover-own-link').click();
+        expect(await links(page)).toContain(link);
+        b.handover!.replies['POST handover/decide'] = { status: 503, body: { error: 'busy', code: 'research.busy' } };
+        await agree();
+        await expect(page.locator('#research-handover-own-retry')).toBeVisible();
+        await expect(choice(page, 'own', 'human')).toBeChecked();
+        // Tried again it is still the confirmed choice, without another question.
+        delete b.handover!.replies['POST handover/decide'];
+        b.handover!.decideApp = true;
+        await page.locator('#research-handover-own-retry').click();
+        await expect(choice(page, 'own', 'agent')).toBeChecked();
+        expect(sent(b).at(-1)).toEqual({ source: 'own', decide: 'agent', confirmed: true });
+        // The research ends under the question: nothing is taken for switched on.
+        await option(page, 'other', 'agent').click();
+        b.down = true;
+        await page.locator('#confirm-ok-btn').click();
+        await expect(choice(page, 'other', 'human')).toBeChecked();
+    });
+
     test('the person at once; a link of another tree is not used', async ({ page }) => {
         const b = await setup(page, { own: 'agent', other: 'human' });
         await option(page, 'own', 'human').click();

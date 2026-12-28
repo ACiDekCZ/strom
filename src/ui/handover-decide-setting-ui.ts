@@ -1,11 +1,12 @@
 /**
  * "Who decides results of handed-over tasks" (spec 201 §2.11) in "Research at the tree": one choice for results from
- * one's own computer, one for those from another person. The person at once; the agent only after a person confirms it
- * in the research's terminal — until then the choice stays as the research says it.
+ * one's own computer, one for those from another person. The person at once; the agent after a person agrees to what it
+ * means — here with `decide.app` (K3.12), else in the research's terminal; until then the choice stays as the research
+ * says it.
  */
 
 import { announcedResearchScheme } from '../research-device.js';
-import { researchHandoverDecideUrl, researchUrlMark } from '../research-link.js';
+import { DECIDE_APP_FEATURE, researchHandoverDecideUrl, researchUrlMark } from '../research-link.js';
 import { handoverCan, type HandoverDecide, type HandoverRefused } from '../task-handover.js';
 import { setHandoverDecide } from '../task-handover-bridge.js';
 import { handoverRefusedText } from '../task-handover-view.js';
@@ -28,7 +29,9 @@ interface Row {
     /** Taken by the research, its status does not say it yet. */
     want?: HandoverDecide;
     /** The answer under the choice: a sentence, with the link that confirms it or trying again. */
-    note?: { text: string; link?: string; retry?: HandoverDecide; said?: boolean };
+    note?: { text: string; link?: string; retry?: HandoverDecide; confirmed?: boolean; said?: boolean };
+    /** Its question ("Let the AI decide…?") is open. */
+    asking?: boolean;
 }
 let shown: { rid: string; rows: Record<Source, Row> } = { rid: '', rows: { own: {}, other: {} } };
 const pendOf = (s: Source): string => `tree:handover-${s}`;
@@ -43,7 +46,23 @@ export function handoverDecideUrl(said: string | undefined, tree: string, source
     return right ? researchHandoverDecideUrl(tree, source, m[1]) : built;
 }
 
+/** "The AI decides" is switched on here, after a question (K3.12): the research takes it and this is its computer. */
+export function agentDecidesHere(features: readonly string[] | null | undefined): boolean {
+    return !!features?.includes(DECIDE_APP_FEATURE) && !inDeviceMode();
+}
+
 export const handoverDecideMethods = uiModule({
+    /** What "The AI decides" means, said before it is switched on here (K3.12); true: a person agreed. */
+    confirmAgentDecides(what: 'own' | 'other' | 'hypotheses' | 'hypothesesTasks'): Promise<boolean> {
+        const r = strings.research;
+        const t = strings.live.handover;
+        const [title, text] = what === 'own' ? [t.decideAskOwnTitle, t.decideAskOwn]
+            : what === 'other' ? [t.decideAskOtherTitle, t.decideAskOther]
+            : what === 'hypotheses' ? [r.hypoAskAgentTitle, r.hypoAskAgent]
+            : [r.hypoAskAgentTasksTitle, `${r.hypoAskAgent} ${r.hypoAskAgentTasks}`];
+        return this.showConfirm(text, title, { confirmLabel: strings.history.confirmSwitchOn });
+    },
+
     /** The dialog opened for a research: nothing of the last one stays. */
     startHandoverDecideSetting(rid: string): void {
         shown = { rid, rows: { own: {}, other: {} } };
@@ -54,6 +73,8 @@ export const handoverDecideMethods = uiModule({
         const host = document.querySelector<HTMLElement>(HOST);
         if (!host) return;
         const { rid, rows } = shown;
+        // Under an open question nothing is redrawn: the focus comes back to the choice it was asked from.
+        if (host.firstElementChild && SOURCES.some(x => rows[x].asking)) return;
         const ctx = this.historyManageContext();
         const mine = ctx?.researchId === rid;
         const last = mine ? ctx.lastStatus : this.researchStatusOf(rid);
@@ -110,7 +131,7 @@ export const handoverDecideMethods = uiModule({
             const row = rows[source];
             const now = row.sending ?? row.want ?? decides[source];
             host.querySelectorAll<HTMLInputElement>(`input[name="research-handover-${source}"]`).forEach(input => {
-                input.addEventListener('change', () => { if (input.checked) void this.setHandoverDecideSource(source, input.value === 'agent' ? 'agent' : 'human'); });
+                input.addEventListener('change', () => { if (input.checked) void this.chooseHandoverDecide(source, input.value === 'agent' ? 'agent' : 'human'); });
                 // The choice as it stands taken again (no change): the answer to the other one goes.
                 input.addEventListener('click', () => {
                     if (input.value !== now || !row.note || row.sending) return;
@@ -119,13 +140,36 @@ export const handoverDecideMethods = uiModule({
                 });
             });
             host.querySelector(`#research-handover-${source}-link`)?.addEventListener('click', () => { if (row.note?.link) this.launchResearchLink(row.note.link, 'terminal'); });
-            host.querySelector(`#research-handover-${source}-retry`)?.addEventListener('click', () => { if (row.note?.retry) void this.setHandoverDecideSource(source, row.note.retry); });
+            host.querySelector(`#research-handover-${source}-retry`)?.addEventListener('click', () => { if (row.note?.retry) void this.setHandoverDecideSource(source, row.note.retry, row.note.confirmed); });
         }
         if (focused) host.querySelector<HTMLElement>(`#${focused}`)?.focus({ preventScroll: true });
     },
 
-    /** The choice as the research says it, until it says another: the agent it lets a person confirm in its terminal. */
-    async setHandoverDecideSource(source: Source, decide: HandoverDecide): Promise<void> {
+    /** A choice clicked: the agent, where it is switched on here, after its question; Cancel leaves it as it was. */
+    async chooseHandoverDecide(source: Source, decide: HandoverDecide): Promise<void> {
+        const at = shown;
+        const row = at.rows[source];
+        if (decide !== 'agent' || row.sending || !agentDecidesHere(this.historyManageContext()?.features)) {
+            await this.setHandoverDecideSource(source, decide);
+            return;
+        }
+        row.asking = true;
+        let ok = false;
+        try {
+            ok = await this.confirmAgentDecides(source);
+        } finally {
+            delete row.asking;
+        }
+        if (at !== shown) return;
+        if (ok) await this.setHandoverDecideSource(source, decide, true);
+        else this.renderHandoverDecideRow();
+    },
+
+    /**
+     * The choice as the research says it, until it says another. `confirmed`: a person agreed here; the agent
+     * otherwise (or refused all the same) is confirmed in the research's terminal.
+     */
+    async setHandoverDecideSource(source: Source, decide: HandoverDecide, confirmed = false): Promise<void> {
         const at = shown;
         const row = at.rows[source];
         const ctx = this.historyManageContext();
@@ -135,12 +179,12 @@ export const handoverDecideMethods = uiModule({
         delete row.note;
         startPend(pendOf(source), { redraw: () => this.renderHandoverDecideRow() });
         this.renderHandoverDecideRow();
-        const res = await setHandoverDecide(base, source, decide);
+        const res = await setHandoverDecide(base, source, decide, confirmed);
         if (at !== shown) { dropPend(pendOf(source)); return; }
         await endPend(pendOf(source));
         delete row.sending;
         if (res.ok) row.want = res.value[source];
-        else row.note = this.handoverDecideNote(res.refused, at.rid, source, decide);
+        else row.note = { ...this.handoverDecideNote(res.refused, at.rid, source, decide), ...(confirmed ? { confirmed } : {}) };
         this.renderHandoverDecideRow();
     },
 

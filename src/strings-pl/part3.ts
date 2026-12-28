@@ -1595,6 +1595,11 @@ export const plPart3: Pick<StringsType, 'deletedThings' | 'changes' | 'researchO
         hypoOfferSwitch: 'Przełącz na „Rozstrzyga AI”',
         hypoOfferHide: 'Ukryj',
         hypoOfferHideSr: 'Ukryj propozycję',
+        hypoAskAgentTitle: 'Czy AI ma rozstrzygać hipotezy?',
+        hypoAskAgentTasksTitle: 'Czy AI ma rozstrzygać hipotezy i zadania do ponownej oceny?',
+        hypoAskAgent: 'Agent rozstrzyga hipotezę tylko wtedy, gdy cytowany zapis wskazuje na jeden wariant, a gałąź dziesięciu lub więcej osób spoza drzewa tylko z dwoma źródłami i bez zastrzeżeń; w przeciwnym razie tylko proponuje. Zużywa to subskrypcję lub kredyt AI. Decyzje człowieka pozostają, a każdą decyzję agenta można zmienić. Dotyczy tego badania.',
+        hypoAskAgentTasks: 'Zadania do ponownej oceny po zmianie w drzewie agent także sam zostawia, przeformułowuje, porzuca lub scala; własne zadania człowieka i to, czego nie jest pewny, tylko proponuje.',
+        hypoOfferDone: 'Hipotezy rozstrzyga teraz AI.',
         // Deciding a hypothesis in the app (spec 074).
         hypoPick: 'Wybierz',
         hypoPickAria: (v: string) => `Wybierz wersję ${v}, otwiera badanie`,

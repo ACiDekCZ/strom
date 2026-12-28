@@ -5546,6 +5546,12 @@ export function confirmSwitchLocked(on: boolean, device: boolean): boolean {
  */
 export const HYPOTHESES_DECIDE_FEATURE = 'hypotheses.decide';
 /**
+ * `/status.features` (spec 201 K3.12): "The AI decides" (hypotheses, results of handed-over tasks) is taken with
+ * `confirmed: true` from the app's page on the research's computer, once the app said what it means and a person
+ * agreed. Without it (or refused all the same, 403 with the link) only the research's terminal confirms it.
+ */
+export const DECIDE_APP_FEATURE = 'decide.app';
+/**
  * spec 074 (P1): the research takes a hypothesis decided by a version from the app
  * (`hypothesis?do=decide&variant=`, `abandon`, `keep-open`, `reopen`), confirmed in its terminal.
  */

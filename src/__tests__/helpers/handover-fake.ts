@@ -61,6 +61,8 @@ export interface HandoverFake {
     reviewSilent?: boolean;
     /** A person decides this result after all, though the setting says the agent (`decide-not-chosen-409`, `decide-undone-409`). */
     decideHuman?: boolean;
+    /** `decide.app` (K3.12): the agent taken with `confirmed: true`. */
+    decideApp?: boolean;
     /** The setting goes back to a person after the first item (`decide-off`). */
     decideOff?: boolean;
     /** The items that changed in the research since: their proposals do not hold. */
@@ -515,9 +517,11 @@ export function answerHandover(f: HandoverFake, r: HandoverRequest): HandoverRep
         case 'GET return/preview': return ok(f.way ? wayPreview(f, f.way, r.query?.get('tasks')?.split(',') ?? f.way.tasks.map(t => t.id)) : s.returnPreview);
         case 'GET results/*': return ok(f.results.get(id) ?? { result: id, state: 'none', decisions: [] });
         case 'POST decide': {
-            // The agent is confirmed in the terminal only; the person at once.
-            if (body.decide !== 'human') return { status: 403, body: { ...rec(s.decideLink), link: String(rec(s.decideLink).link).replace(/tree=[^&]*/, f.tree ? `tree=${f.tree}` : '$&').replace(/source=\w+/, `source=${String(body.source)}`) } };
-            const decide = { own: 'human', other: 'human', ...rec(f.status.decide), [String(body.source)]: 'human' };
+            // The person at once; the agent confirmed in the app (`decide.app`) or in the terminal.
+            if ('confirmed' in body && !f.decideApp) return no(400, 'handover.invalid');
+            const agent = body.decide === 'agent' && body.confirmed === true;
+            if (body.decide !== 'human' && !agent) return { status: 403, body: { ...rec(s.decideLink), link: String(rec(s.decideLink).link).replace(/tree=[^&]*/, f.tree ? `tree=${f.tree}` : '$&').replace(/source=\w+/, `source=${String(body.source)}`) } };
+            const decide = { own: 'human', other: 'human', ...rec(f.status.decide), [String(body.source)]: agent ? 'agent' : 'human' };
             f.status = { ...f.status, decide };
             return ok({ decide });
         }

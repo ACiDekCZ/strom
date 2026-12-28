@@ -30,6 +30,7 @@ import { BRIDGE_ANSWER_MS } from '../bridge-ask.js';
 import { READ_SOURCE_TASK_FEATURE, type ReadTaskSetting } from '../research-read-task.js';
 import { readTaskSettingHtml, type ReadTaskSettingNote } from './read-task-setting-view.js';
 import { startPend, endPend, dropPend, pendAttrs, pendStatusHtml, pendRefusalHtml, clearPendRefusals } from './switch-pend.js';
+import { agentDecidesHere } from './handover-decide-setting-ui.js';
 import { agentSettingsOf, type AgentDefaultChange, type RunChoice, type RunChoices } from '../run-choices.js';
 import {
     agentDefaultAfter, agentDefaultChange, agentDefaultRefusal, agentDefaultSaved, agentDefaultView,
@@ -155,6 +156,8 @@ const hypos: {
     rid: string; note?: { text: string; link?: ResearchNoteLink; retry?: () => void; said?: boolean }; want?: ResearchHypothesesDecide; busy?: boolean;
     /** The choice on its way (6.1: shown at once, dashed). */
     sending?: ResearchHypothesesDecide;
+    /** Its question ("Let the AI decide…?") is open. */
+    asking?: boolean;
 } = { rid: '' };
 
 /**
@@ -645,7 +648,7 @@ export const researchTreeSettingsMethods = uiModule({
         resetConfirmSwitch(runConfirm, link.id);
         this.renderResearchIntakeRow();
         hypos.rid = link.id;
-        delete hypos.note; delete hypos.want; delete hypos.busy;
+        delete hypos.note; delete hypos.want; delete hypos.busy; delete hypos.asking;
         this.renderResearchHypothesesRow();
         this.startHandoverDecideSetting(link.id);
         readTask.rid = link.id;
@@ -1944,7 +1947,8 @@ export const researchTreeSettingsMethods = uiModule({
      */
     renderResearchHypothesesRow(): void {
         const host = document.querySelector<HTMLElement>(`#${SETTINGS_ID} #research-hypos-host`);
-        if (!host) return;
+        // Under an open question nothing is redrawn: the focus comes back to the choice it was asked from.
+        if (!host || (hypos.asking && host.firstElementChild)) return;
         const rid = hypos.rid;
         const ctx = this.historyManageContext();
         const last = ctx?.researchId === rid ? ctx.lastStatus : this.researchStatusOf(rid);
@@ -1989,7 +1993,7 @@ export const researchTreeSettingsMethods = uiModule({
                     ? ` <button type="button" class="link-button" id="research-hypos-note-link">${researchActionLabel(note.link.label, note.link.mark ?? 'none', { size: 12 })}</button>` : ''}</p>` : ''}
             </fieldset>`;
         host.querySelectorAll<HTMLInputElement>('input[name="research-hypos-decide"]').forEach(input => {
-            input.addEventListener('change', () => { if (input.checked) void this.setResearchHypothesesDecide(input.value as ResearchHypothesesDecide); });
+            input.addEventListener('change', () => { if (input.checked) void this.chooseResearchHypothesesDecide(input.value as ResearchHypothesesDecide); });
             // The choice as it stands taken again (no change): the answer to another choice under the row goes.
             input.addEventListener('click', () => {
                 if (input.value !== value || !hypos.note || hypos.busy) return;
@@ -2002,11 +2006,31 @@ export const researchTreeSettingsMethods = uiModule({
         host.querySelector<HTMLButtonElement>('#research-hypos-retry')?.addEventListener('click', () => hypos.note?.retry?.());
     },
 
+    /** A choice clicked: the agent, where it is switched on here (spec 201 K3.12), after its question. */
+    async chooseResearchHypothesesDecide(decide: ResearchHypothesesDecide): Promise<void> {
+        const rid = hypos.rid;
+        const features = this.historyManageContext()?.features;
+        if (decide !== 'agent' || hypos.busy || !agentDecidesHere(features)) {
+            await this.setResearchHypothesesDecide(decide);
+            return;
+        }
+        hypos.asking = true;
+        let ok = false;
+        try {
+            ok = await this.confirmAgentDecides(features!.includes(TASK_REVIEW_AGENT_FEATURE) ? 'hypothesesTasks' : 'hypotheses');
+        } finally {
+            delete hypos.asking;
+        }
+        if (ok && hypos.rid === rid) await this.setResearchHypothesesDecide(decide, true);
+        else this.renderResearchHypothesesRow();
+    },
+
     /**
-     * Spec 060: `POST /hypotheses {decide}` — the person at once; the agent the research confirms in its
-     * terminal (the sentence and its link under the row); the choice stays as the research says.
+     * Spec 060: `POST /hypotheses {decide}` — the person at once, the agent `confirmed` here (spec 201 K3.12);
+     * otherwise the research confirms the agent in its terminal (the sentence and its link under the row); the
+     * choice stays as the research says.
      */
-    async setResearchHypothesesDecide(decide: ResearchHypothesesDecide): Promise<void> {
+    async setResearchHypothesesDecide(decide: ResearchHypothesesDecide, confirmed = false): Promise<void> {
         const rid = hypos.rid;
         const ctx = this.historyManageContext();
         const base = ctx?.researchId === rid ? ctx.base : null;
@@ -2018,12 +2042,12 @@ export const researchTreeSettingsMethods = uiModule({
         startPend(HYPOS_PEND, { redraw: () => this.renderResearchHypothesesRow() });
         this.renderResearchHypothesesRow();
         const scheme = announcedResearchScheme();
-        const res = await postBridgeHypotheses(base, decide, ctx!.features, { tree: rid, ...(scheme ? { scheme } : {}) });
+        const res = await postBridgeHypotheses(base, decide, ctx!.features, { tree: rid, ...(scheme ? { scheme } : {}) }, confirmed);
         if (hypos.rid !== rid) { dropPend(HYPOS_PEND); return; }
         await endPend(HYPOS_PEND);
         delete hypos.busy;
         delete hypos.sending;
-        const retry = (): void => void this.setResearchHypothesesDecide(decide);
+        const retry = (): void => void this.setResearchHypothesesDecide(decide, confirmed);
         if (res.ok) {
             hypos.want = res.decide ?? decide;
         } else if (res.code === 'link') {

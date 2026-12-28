@@ -176,7 +176,8 @@ export interface FakeBridge {
     };
     /**
      * Who decides hypotheses (spec 060, `hypotheses.decide`): `/status.hypotheses.decide` (`decide`, not said
-     * when unset); `POST /hypotheses` bodies (`writes`); `person` written at once, `agent` 403
+     * when unset); `POST /hypotheses` bodies (`writes`); `person` written at once, `agent` with `confirmed` too
+     * (`decide.app`, spec 201 K3.12), else 403
      * `hypotheses.link` (the terminal confirms; a test does it by changing `decide`); `reply` answers instead.
      */
     hypotheses?: { decide?: string; writes: Record<string, unknown>[]; reply?: { status: number; body: unknown }; link?: string };
@@ -1134,6 +1135,12 @@ function serveHypotheses(b: FakeBridge, method: string, url: URL, posted: string
     try { body = JSON.parse(posted ?? '{}'); } catch { /* keep empty */ }
     hy.writes.push(body);
     if (hy.reply) return hy.reply;
+    const app = (b.features ?? []).includes('decide.app');
+    if ('confirmed' in body && !app) return { status: 400, body: { error: 'The request is not one the research reads.', code: 'hypotheses.invalid' } };
+    if (body.decide === 'agent' && body.confirmed === true) {
+        hy.decide = 'agent';
+        return { status: 200, body: { ok: true, decide: 'agent' } };
+    }
     if (body.decide === 'agent') {
         const error = 'The research confirms this choice in its terminal.';
         return { status: 403, body: { error, text: error, code: 'hypotheses.link', link: hy.link ?? `strom-research://hypotheses?tree=${UUID}&decide=agent` } };

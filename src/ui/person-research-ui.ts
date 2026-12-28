@@ -32,7 +32,10 @@ import {
 } from '../research-hypothesis-wait.js';
 import { formatFlexDate } from '../dates.js';
 import { parseGedcomDate, gedcomTagEventType } from '../ged-parser.js';
-import { HYPOTHESES_DECIDE_FEATURE, inShowcase, researchConflictRef, researchHypothesisRef, researchLinkMark } from '../research-link.js';
+import { HYPOTHESES_DECIDE_FEATURE, TASK_REVIEW_AGENT_FEATURE, inShowcase, researchConflictRef, researchHypothesisRef, researchLinkMark } from '../research-link.js';
+import { postBridgeHypotheses } from '../history-bridge.js';
+import { announcedResearchScheme } from '../research-device.js';
+import { agentDecidesHere } from './handover-decide-setting-ui.js';
 import { sampleNoteEl, showcaseOffAttrs } from './sample-why.js';
 import { lastBridgeStatus } from './research-sync-ui.js';
 import { canDecideInApp, conflictFromEdit } from '../research-decide.js';
@@ -51,6 +54,14 @@ import { personResearchArgs, satMainForward } from '../windows/window-sat-resear
 import { holdScrollPlace } from './scroll-place.js';
 
 const DIALOG_ID = 'person-research-modal';
+
+/**
+ * The offer of "The AI decides" switched on here (spec 201 K3.12): its write on the way, what came of it (`link`: the
+ * research wants it confirmed in its terminal after all) and when the research took it (its status says it later).
+ */
+const hypoOffer: { rid: string; busy?: boolean; note?: string; link?: string; done?: boolean; doneAt?: number } = { rid: '' };
+/** How long the research's answer stands while its status still says the person decides. */
+const HYPO_OFFER_DONE_MS = 20_000;
 /** How long a conflict's card opened at stays lit up (DEV §6.2). */
 export const CONFLICT_HIGHLIGHT_MS = 1500;
 /** What had the keyboard when the dialog opened (a line's label, a stub): it gets it back on close. */
@@ -895,14 +906,20 @@ export const personResearchMethods = uiModule({
 
     /**
      * Spec 060 K1.8: the person decides and the tree has 10 or more open
-     * hypotheses — one sentence offers "The AI decides", a link into the
-     * research that confirms it in its terminal (nothing switched here). Only
-     * where its bridge takes the choice (`hypotheses.decide`, the value said)
-     * and the `hypotheses` link is announced; hidden for this research once
-     * hidden. The link and its count, or null.
+     * hypotheses — one sentence offers "The AI decides": switched on here
+     * after its question (`here`: `decide.app`, the bridge running, spec 201
+     * K3.12), else a link into the research that confirms it in its terminal.
+     * Only where its bridge takes the choice (`hypotheses.decide`, the value
+     * said) and the `hypotheses` link is announced; hidden for this research
+     * once hidden. The link and its count, or null.
      */
-    researchHypothesesOffer(): { url: string; open: number } | null {
+    researchHypothesesOffer(): { url: string; open: number; here: boolean } | null {
         const rid = this.activeResearchId();
+        if (hypoOffer.rid !== (rid ?? '')) {
+            hypoOffer.rid = rid ?? '';
+            delete hypoOffer.busy; delete hypoOffer.note; delete hypoOffer.link; delete hypoOffer.done; delete hypoOffer.doneAt;
+        }
+        if (hypoOffer.doneAt !== undefined && Date.now() - hypoOffer.doneAt < HYPO_OFFER_DONE_MS) return null;
         // An archive has no AI agent to hand the deciding to (spec 074).
         if (!rid || hypothesesOfferHidden(rid) || this.activeResearchArchive()) return null;
         const status = this.researchStatusOf(rid) ?? lastBridgeStatus(rid);
@@ -910,28 +927,97 @@ export const personResearchMethods = uiModule({
         const open = [...researchHypotheses(DataManager.getData()).values()].filter(isOpenHypothesis).length;
         if (open < HYPOTHESES_OFFER_MIN) return null;
         const url = this.activeResearchLink('hypotheses', { decide: 'agent' });
-        return url ? { url, open } : null;
+        if (!url) return null;
+        const ctx = this.historyManageContext();
+        const here = !hypoOffer.link && ctx?.researchId === rid && !!ctx.base && agentDecidesHere(ctx.features);
+        return { url: hypoOffer.link ?? url, open, here };
     },
 
     researchHypothesesOfferHtml(): string {
+        // The dialog opened anew: what came of the last try goes.
+        if (!document.getElementById(DIALOG_ID)) { delete hypoOffer.note; delete hypoOffer.link; delete hypoOffer.done; }
         const offer = this.researchHypothesesOffer();
-        if (!offer) return '';
         const r = strings.research;
+        // Taken: said in the offer's place (a toast would lie under this dialog).
+        if (hypoOffer.done) {
+            return `
+            <p class="person-research-hypo-offer" id="person-research-hypo-offer" role="status">
+                <span class="person-research-hypo-offer-text">${esc(r.hypoOfferDone)}</span>
+            </p>`;
+        }
+        if (!offer) return '';
         return `
             <p class="person-research-hypo-offer" id="person-research-hypo-offer">
-                <span class="person-research-hypo-offer-text">${esc(r.hypoOfferAgent(offer.open))}</span>
-                <button type="button" class="link-button" data-offer="switch">${researchActionLabel(r.hypoOfferSwitch, researchLinkMark('hypotheses'))}</button>
+                <span class="person-research-hypo-offer-text">${esc(r.hypoOfferAgent(offer.open))}</span>${hypoOffer.note ? `
+                <span class="person-research-hypo-offer-text" id="person-research-hypo-offer-note" role="alert">${esc(hypoOffer.note)}</span>` : ''}
+                <button type="button" class="link-button" data-offer="${offer.here ? 'here' : 'switch'}"${hypoOffer.busy ? ' aria-disabled="true" aria-busy="true"' : ''}>${hypoOffer.busy ? esc(strings.busy.saving)
+                    : researchActionLabel(hypoOffer.link ? r.hypoDecideConfirmLink : r.hypoOfferSwitch, offer.here ? 'none' : researchLinkMark('hypotheses'))}</button>
                 <button type="button" class="link-button person-research-hypo-offer-hide" data-offer="hide" aria-label="${esc(r.hypoOfferHideSr)}">${esc(r.hypoOfferHide)}</button>
             </p>`;
     },
 
-    /** The offer's link (into the research's terminal) and its "Hide" (remembered for this research). */
+    /** The offer drawn again in its place (the outcome once the research took it), the keyboard staying in the section. */
+    redrawResearchHypothesesOffer(): void {
+        const root = document.getElementById(DIALOG_ID);
+        const old = root?.querySelector<HTMLElement>('#person-research-hypo-offer');
+        if (!root || !old) return;
+        const focused = old.contains(document.activeElement) || document.activeElement === document.body;
+        const next = old.parentElement?.querySelector<HTMLElement>('.person-research-hypo > summary');
+        old.insertAdjacentHTML('beforebegin', this.researchHypothesesOfferHtml());
+        old.remove();
+        this.bindResearchHypothesesOffer(root);
+        if (focused) (root.querySelector<HTMLElement>('#person-research-hypo-offer [data-offer]') ?? next)?.focus({ preventScroll: true });
+    },
+
+    /**
+     * "The AI decides" switched on from the offer (spec 201 K3.12): its question, then the bridge. Refused with the
+     * terminal's link, the offer becomes that link; any other refusal says so and the person keeps deciding.
+     */
+    async switchHypothesesOfferHere(): Promise<void> {
+        const rid = this.activeResearchId();
+        const features = this.historyManageContext()?.features ?? [];
+        if (!rid || hypoOffer.busy) return;
+        const ok = await this.confirmAgentDecides(features.includes(TASK_REVIEW_AGENT_FEATURE) ? 'hypothesesTasks' : 'hypotheses');
+        if (!ok || hypoOffer.rid !== rid || hypoOffer.busy) return;
+        delete hypoOffer.note;
+        const ctx = this.historyManageContext();
+        const base = ctx?.researchId === rid ? ctx.base : null;
+        if (!base) {
+            hypoOffer.note = strings.live.waitingWrite.writeFailed;
+            this.redrawResearchHypothesesOffer();
+            return;
+        }
+        hypoOffer.busy = true;
+        this.redrawResearchHypothesesOffer();
+        const scheme = announcedResearchScheme();
+        const res = await postBridgeHypotheses(base, 'agent', ctx!.features, { tree: rid, ...(scheme ? { scheme } : {}) }, true);
+        if (hypoOffer.rid !== rid) return;
+        delete hypoOffer.busy;
+        if (res.ok) {
+            hypoOffer.doneAt = Date.now();
+            if (document.getElementById(DIALOG_ID)) hypoOffer.done = true;
+            else this.showToast(strings.research.hypoOfferDone);
+        } else if (res.code === 'link') {
+            hypoOffer.note = strings.research.hypoDecideConfirm;
+            if (res.link) hypoOffer.link = res.link;
+        } else {
+            hypoOffer.note = res.code === 'busy' ? strings.history.errBusy
+                : res.reason || (res.held ? this.researchWriteHeldText(res.held, false).toast : strings.live.waitingWrite.writeFailed);
+        }
+        this.redrawResearchHypothesesOffer();
+    },
+
+    /** The offer's switch (here, or the link into the research's terminal) and its "Hide" (remembered for this research). */
     bindResearchHypothesesOffer(root: HTMLElement): void {
         const offer = root.querySelector<HTMLElement>('#person-research-hypo-offer');
         if (!offer) return;
         offer.addEventListener('click', (e) => {
             const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-offer]');
             if (!btn) return;
+            if (btn.dataset.offer === 'here') {
+                void this.switchHypothesesOfferHere();
+                return;
+            }
             if (btn.dataset.offer === 'switch') {
                 const url = this.researchHypothesesOffer()?.url;
                 if (url) this.launchResearchLink(url, 'terminal');

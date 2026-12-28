@@ -136,6 +136,8 @@ test.describe('Who decided a hypothesis: What the research knows', () => {
     });
 });
 
+/** A research taking the agent confirmed in the app (spec 201 K3.12). */
+const APP = ['hypotheses.decide', 'decide.app'];
 const SETTINGS_LINKS = ['send', 'open', 'live', 'app', 'setup', 'hypotheses'];
 
 async function settingsSetup(page: Page, init: Partial<FakeBridge> = {}): Promise<FakeBridge> {
@@ -184,6 +186,49 @@ test.describe('Who decides hypotheses: Research for this tree', () => {
         bridge.hypotheses!.decide = 'agent';
         await poll(page);
         await expect(choice(page, 'agent')).toBeChecked();
+    });
+
+    test('decide.app: switched on here after its question, kept over a reload; the person back without one', async ({ page }) => {
+        const bridge = await settingsSetup(page, { features: APP });
+        await openTreeSettings(page);
+        const ask = page.locator('#confirmation-modal');
+        await option(page, 'agent').click();
+        await expect(ask.locator('#confirm-title')).toHaveText('Let the AI decide hypotheses?');
+        await expect(ask.locator('#confirm-message')).toContainText('uses the subscription or credit of the AI');
+        await ask.locator('#confirm-cancel-btn').click();
+        await expect(choice(page, 'person')).toBeChecked();
+        expect(bridge.hypotheses!.writes).toEqual([]);
+        await option(page, 'agent').click();
+        await ask.locator('#confirm-ok-btn').click();
+        await expect.poll(() => bridge.hypotheses!.writes).toEqual([{ decide: 'agent', confirmed: true }]);
+        await expect(choice(page, 'agent')).toBeChecked();
+        await expect(hyposNote(page)).toHaveCount(0);
+        await page.reload();
+        await expect(card(page, 'Jan')).toBeVisible();
+        await poll(page);
+        await openTreeSettings(page);
+        await expect(choice(page, 'agent')).toBeChecked();
+        await option(page, 'person').click();
+        await expect.poll(() => bridge.hypotheses!.writes.at(-1)).toEqual({ decide: 'person' });
+        await expect(ask).not.toHaveClass(/active/);
+    });
+
+    test('decide.app with tasks to reconsider: the question says them too; refused, it goes by the terminal', async ({ page }) => {
+        const bridge = await settingsSetup(page, { features: [...APP, 'task.review.agent'] });
+        bridge.hypotheses!.reply = { status: 403, body: { error: 'x', code: 'hypotheses.link', link: `strom-research://hypotheses?tree=${UUID}&decide=agent` } };
+        await openTreeSettings(page);
+        await option(page, 'agent').click();
+        await expect(page.locator('#confirm-title')).toHaveText('Let the AI decide hypotheses and tasks to reconsider?');
+        await expect(page.locator('#confirm-message')).toContainText('drops or merges tasks to reconsider');
+        await page.locator('#confirm-ok-btn').click();
+        await expect(page.locator('#research-hypos-note-link .research-open-mark')).toHaveCount(1);
+        await expect(choice(page, 'person')).toBeChecked();
+        // The research gone: the choice as it was.
+        bridge.down = true;
+        await option(page, 'agent').click();
+        await page.locator('#confirm-ok-btn').click();
+        await expect(choice(page, 'person')).toBeChecked();
+        await expect(choice(page, 'agent')).not.toBeChecked();
     });
 
     test('a link not the research\'s own is not used: the app builds it', async ({ page }) => {
@@ -345,6 +390,43 @@ test.describe('The AI decides offered at 10 open hypotheses (spec 060 K1.8)', ()
         await go.click();
         expect(await links(page)).toContain(`strom-research://hypotheses?tree=${UUID}&decide=agent`);
         expect(bridge.hypotheses!.writes).toEqual([]);
+    });
+
+    test('decide.app: the offer switches it on here, without the terminal mark; refused, it is the terminal\'s link', async ({ page }) => {
+        const bridge = await offerSetup(page, 10, { features: APP });
+        await openJanKnows(page);
+        const go = offer(page).locator('[data-offer="here"]');
+        await expect(go).toHaveText('Switch to “The AI decides”');
+        await expect(go.locator('.research-open-mark')).toHaveCount(0);
+        await go.click();
+        await expect(page.locator('#confirm-title')).toHaveText('Let the AI decide hypotheses?');
+        await page.locator('#confirm-cancel-btn').click();
+        await expect(go).toBeVisible();
+        expect(bridge.hypotheses!.writes).toEqual([]);
+        // The research does not take it now: said, the offer stays.
+        bridge.hypotheses!.reply = { status: 503, body: { error: 'Busy.', code: 'research.busy' } };
+        await go.click();
+        await page.locator('#confirm-ok-btn').click();
+        await expect(offer(page).locator('#person-research-hypo-offer-note')).toHaveText('The research is busy. It will work again shortly.');
+        await expect(go).toBeVisible();
+        bridge.hypotheses!.reply = { status: 403, body: { error: 'x', code: 'hypotheses.link' } };
+        await go.click();
+        await page.locator('#confirm-ok-btn').click();
+        const link = offer(page).locator('[data-offer="switch"]');
+        await expect(link).toContainText('Confirm in the research');
+        await expect(link.locator('.research-open-mark')).toHaveCount(1);
+        await link.click();
+        expect(await links(page)).toEqual([`strom-research://hypotheses?tree=${UUID}&decide=agent`]);
+        // Opened anew it is offered here again; taken, its place says so (no toast under the dialog), then it is gone.
+        delete bridge.hypotheses!.reply;
+        await openJanKnows(page);
+        await go.click();
+        await page.locator('#confirm-ok-btn').click();
+        await expect(offer(page)).toHaveText('The AI now decides hypotheses.');
+        await expect(offer(page).locator('button')).toHaveCount(0);
+        expect(bridge.hypotheses!.writes.at(-1)).toEqual({ decide: 'agent', confirmed: true });
+        await openJanKnows(page);
+        await expect(offer(page)).toHaveCount(0);
     });
 
     test('9 open: no offer', async ({ page }) => {
