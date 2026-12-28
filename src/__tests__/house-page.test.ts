@@ -1229,3 +1229,58 @@ describe('At a glance: the grid as wide as its cells (1221)', () => {
         expect(PERSON_PAGE_CSS.match(/\.pp-sum--1 \{ grid-template-columns: minmax\(0, 1fr\); \}/g)?.length).toBe(3);
     });
 });
+
+describe('house page — a contradiction (spec 208 K2)', () => {
+    const base = { stateHtml: '', materialActionsHtml: '', canEdit: true };
+    const both = { ...base, contradiction: { reread: true, settle: true } };
+    const pageOf = (u: Partial<HouseResearch['unknown'][number]>, app?: object, mode: 'app' | 'file' = 'app'): string => {
+        const data = dataWithSources();
+        const r = fullResearch();
+        r.unknown = [{ id: 'u1', text: 'Rozpor o držiteli', question: null, against: 'p1', source: 'S0003', ...u }];
+        const html = buildHousePage(data, houseOf(data, HOUSE_ID), r, mode, { ...opts, ...(app ? { app } : {}) } as never);
+        const at = html.indexOf('id="hp-sec-unknown"');
+        return html.slice(at, html.indexOf('</section>', at));
+    };
+    const reads = [{ at: '2026-12-20', from: 1790, to: 1800, found: false, text: 'V zápisech dům není.', source: 'S0003', page: 'fol. 1' }];
+
+    it('offered: Read again… with the AI badge and Settled without a mark; only settled where the agent may not be asked', () => {
+        const html = pageOf({ reread: { offer: true, reads: [] } }, both);
+        expect(html).toMatch(/data-hp-act="reread" data-unknown="u1">.*research-ai-badge/);
+        expect(html).toMatch(/data-hp-act="settle" data-unknown="u1">Settled<\/button>/);
+        const device = pageOf({ reread: { offer: true, reads: [] } }, { ...base, contradiction: { reread: false, settle: true } });
+        expect(device).not.toContain('data-hp-act="reread"');
+        expect(device).toContain('data-hp-act="settle"');
+    });
+
+    it('a reading alive says its state instead of the offer; the readings done stand under the text', () => {
+        for (const state of ['queued', 'running', 'waiting', 'held'] as const) {
+            const html = pageOf({ reread: { offer: true, state, reads } }, both);
+            expect(html).toContain(getStringsForLang('en').houses.page.rereadState[state]);
+            expect(html).not.toContain('data-hp-act="reread"');
+            expect(html).toContain('V zápisech dům není.');
+            expect(html).toContain('1790–1800 · not found');
+            expect(html).toContain('Pozemková kniha Bělokamen, fol. 1');
+        }
+    });
+
+    it('settled: the text stays, its day is said and it can be taken back; no offer', () => {
+        const html = pageOf({ settled: { at: '2026-12-28' }, reread: { offer: true, reads } }, both);
+        expect(html).toContain('Rozpor o držiteli');
+        expect(html).toContain('data-hp-act="unsettle"');
+        expect(html).not.toMatch(/data-hp-act="(settle|reread)"/);
+        expect(html).toContain('hp-settled');
+    });
+
+    it('without the feature, in an archive and where nothing may be written: shown, with no button', () => {
+        const html = pageOf({ settled: { at: '2026-12-28' }, reread: { offer: true, reads } }, base);
+        expect(html).toContain('Rozpor o držiteli');
+        expect(html).toContain('hp-settled');
+        expect(html).not.toContain('<button');
+    });
+
+    it('an output prints the text alone: no button, no reading, no state, nothing of settling (K2.6)', () => {
+        const html = pageOf({ question: 'Q0001', settled: { at: '2026-12-28' }, reread: { offer: true, state: 'running', reads } }, undefined, 'file');
+        expect(html).toContain('Rozpor o držiteli');
+        expect(html).not.toMatch(/<button|hp-reread|hp-settled|V zápisech|data-unknown|Q0001/);
+    });
+});

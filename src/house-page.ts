@@ -143,6 +143,11 @@ export interface HousePageApp {
      * Holders; `canExtend` Further back / forward (`house.extend`, a tree that can be changed, the bridge's agent allowed).
      */
     window?: { canExtend: boolean };
+    /**
+     * A contradiction (spec 208 K2), only in a tree that can be changed and with `house.reread`: `reread` Read again…
+     * where the research offers it (the bridge's agent allowed), `settle` Settled and its undo. Absent: only shown.
+     */
+    contradiction?: { reread: boolean; settle: boolean };
 }
 
 export interface HousePageOptions {
@@ -1334,7 +1339,43 @@ function lookUnknownRow(c: Ctx, u: HouseUnknown, manual: readonly HouseManual[])
     return `<div class="hp-ql-i"><span class="hp-look-unk-t">${esc(lookUnknownText(u.text, manual))}</span>${answer}${note}</div>`;
 }
 
+/** A source's title by its research ref, as the tree has it; null: not in the tree. */
+export function houseSourceTitle(data: StromData, ref: string | undefined): string | null {
+    if (!ref) return null;
+    return Object.values(data.sources ?? {}).find(s => researchSourceRef(s.refn) === ref)?.title ?? null;
+}
+
+/**
+ * A contradiction (spec 208 K2): what was not found is found elsewhere. In the app its source may be read again (the
+ * agent's task), its live reading says its state instead, the readings done stand under it, and the person settles it
+ * or takes that back. A file and a book print its text alone.
+ */
+function contradictionRow(c: Ctx, u: HouseUnknown): string {
+    if (!c.app) return `<div class="hp-ql-i"><span class="hp-qt">${esc(u.text)}</span></div>`;
+    const { P } = c;
+    const can = c.opts.app?.contradiction;
+    const act = (name: string, html: string): string => `<button type="button" class="hp-mini" data-hp-act="${name}" data-unknown="${esc(u.id)}">${html}</button>`;
+    const acts = [
+        u.question ? `<button type="button" class="hp-mini" data-hp-act="answer" data-question="${esc(u.question)}">${esc(c.H.answer)}</button>` : '',
+        can?.reread && u.reread?.offer && !u.settled && !u.reread.state ? act('reread', researchBridgeActionLabel(P.reread, 'house-reread')) : '',
+        can?.settle ? (u.settled ? act('unsettle', esc(P.unsettle)) : act('settle', esc(P.settle))) : '',
+    ].join('');
+    const st = u.reread?.state;
+    const live = st ? `<span class="hp-ql-s hp-reread-live" data-state="${st}"><span class="hs-pulse" aria-hidden="true"></span>${esc(P.rereadState[st])}</span>` : '';
+    const settled = u.settled ? `<span class="hp-ql-s hp-settled">${esc(P.settled(u.settled.at ? dayText(u.settled.at, c.lang) : ''))}</span>` : '';
+    const reads = (u.reread?.reads ?? []).map(r => {
+        const head = [r.at ? P.rereadAt(dayText(r.at, c.lang)) : '', r.from === r.to ? String(r.from) : `${r.from}–${r.to}`, r.found ? P.rereadFound : P.rereadNotFound];
+        const cite = [houseSourceTitle(c.data, r.source), r.page].filter(Boolean).join(', ');
+        return `<div class="hp-reread-read"><span class="hp-reread-h">${esc(head.filter(Boolean).join(' · '))}</span>`
+            + `<span>${esc(r.text)}</span>${cite ? `<span class="hp-reread-h">${esc(cite)}</span>` : ''}</div>`;
+    }).join('');
+    const note = u.question ? `<span class="hp-ql-s">${esc(P.questionNote)}</span>` : '';
+    return `<div class="hp-ql-i hp-contra" data-unknown="${esc(u.id)}"><span class="hp-qt">${esc(u.text)}</span>`
+        + `${acts ? `<span class="hp-ql-r hp-contra-acts">${acts}</span>` : ''}${note}${live}${settled}${reads ? `<div class="hp-reread-reads">${reads}</div>` : ''}</div>`;
+}
+
 function unknownRow(c: Ctx, u: HouseUnknown): string {
+    if (u.against) return contradictionRow(c, u);
     const answer = c.app && u.question
         ? `<span class="hp-ql-r"><button type="button" class="hp-mini" data-hp-act="answer" data-question="${esc(u.question)}">${esc(c.H.answer)}</button></span>` : '';
     const note = u.question ? `<span class="hp-ql-s">${esc(c.P.questionNote)}</span>` : '';

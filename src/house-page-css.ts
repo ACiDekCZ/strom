@@ -213,6 +213,14 @@ export const HOUSE_PAGE_CSS = `
 .hp .hp-ql-i:first-child { border-top: 0; }
 .hp .hp-qt { font-family: var(--font-serif); font-size: 16px; flex: 1 1 260px; min-width: 0; }
 .hp .hp-ql-r { flex: 0 0 auto; }
+/* A contradiction (spec 208 K2): its actions, its live reading and the readings done under its text. */
+.hp .hp-contra-acts { display: inline-flex; flex-wrap: wrap; gap: 6px; max-width: 100%; }
+.hp .hp-reread-live { color: var(--text-light); }
+.hp .hp-reread-live .hs-pulse { display: inline-block; margin-right: 6px; vertical-align: 1px; }
+.hp .hp-reread-live:not([data-state="running"]) .hs-pulse { display: none; }
+.hp .hp-reread-reads { flex: 1 1 100%; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.hp .hp-reread-read { display: flex; flex-direction: column; font-size: 14px; }
+.hp .hp-reread-h { font-size: 12.5px; color: var(--text-faint); }
 /* What of the house's look is not known (1214): the section's note, not a question's serif heading. */
 .hp .hp-look-unk-t { flex: 1 1 260px; min-width: 0; font-size: 14px; color: var(--text-light); }
 .hp .hp-ql-s { flex: 1 1 100%; font-size: 12.5px; color: var(--text-faint); }

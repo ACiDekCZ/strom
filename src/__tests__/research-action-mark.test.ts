@@ -208,8 +208,8 @@ describe('the map of research actions to their marks', () => {
         }
         // spec 145 T34, T35: a house's family checked, found with its checks, its research one holder further – the agent's
         // tasks through the bridge, the AI badge alone; found without checks, a hypothesis rejected, a row linked: nothing.
-        for (const a of ['house-family-check', 'house-family-find', 'house-extend'] as const) expect(RESEARCH_BRIDGE_MARKS[a], a).toBe('bridgeAgent');
-        for (const a of ['house-family-find-plain', 'house-family-reject', 'house-resident-link'] as const) expect(RESEARCH_BRIDGE_MARKS[a], a).toBe('none');
+        for (const a of ['house-family-check', 'house-family-find', 'house-extend', 'house-reread'] as const) expect(RESEARCH_BRIDGE_MARKS[a], a).toBe('bridgeAgent');
+        for (const a of ['house-family-find-plain', 'house-family-reject', 'house-resident-link', 'house-reread-settle'] as const) expect(RESEARCH_BRIDGE_MARKS[a], a).toBe('none');
         // Find people and houses on a photo (spec 188 §5): the agent's task through the bridge, the AI badge alone;
         // writing the photo's frames is the research's code: nothing.
         expect(RESEARCH_BRIDGE_MARKS['photo-regions-find']).toBe('bridgeAgent');
@@ -423,12 +423,16 @@ describe('on a device of the home network (spec 094 §6)', () => {
     });
 
     it('spec 145 T34, T35: a house\'s family and its window through the gateway as houses/request; the agent\'s marks only with agent.bridge', () => {
-        const all = ['house', 'house.window', 'house.extend', 'house.family', 'house.familyCheck', 'house.familyFind', 'house.residentLink', 'house.residentSame'] as const;
+        const all = ['house', 'house.window', 'house.extend', 'house.family', 'house.familyCheck', 'house.familyFind', 'house.residentLink', 'house.residentSame', 'house.reread'] as const;
         const w = (path: string, body: unknown) => deviceActionOfBridgeWrite('POST', path, false, body);
         expect(w('houses/family', '{"house":"h","hypothesis":"H1","check":true}')).toBe('house-family-check');
         expect(w('houses/family', '{"houses":["h"],"find":true}')).toBe('house-family-find');
         expect(w('houses/family', '{"house":"h","find":true,"check":false}')).toBe('house-family-find-plain');
         expect(w('houses/extend', '{"house":"h","dir":"past"}')).toBe('house-extend');
+        // spec 208 K2: a contradiction read again (its estimate too) and settled by the person, or that taken back.
+        expect(w('houses/reread', '{"house":"h","unknown":"u1","from":1790,"to":1810}')).toBe('house-reread');
+        expect(w('houses/reread', '{"house":"h","unknown":"u1","settled":true}')).toBe('house-reread-settle');
+        expect(w('houses/reread', '{"house":"h","unknown":"u1","settled":false}')).toBe('house-reread-settle');
         expect(w('houses/resident', '{"house":"h","row":"r1","person":"P1"}')).toBe('house-resident-link');
         // spec 145 T36: a row that is a person, and its link undone: the same action, no agent.
         expect(w('houses/resident', '{"house":"h","row":"r1","person":"P1","same":true}')).toBe('house-resident-link');

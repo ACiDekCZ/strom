@@ -1480,6 +1480,10 @@ export const miscMethods = uiModule({
                         this.closeHouseRequest();
                         return;
                     }
+                    if (currentDialog === 'house-reread-modal') {
+                        this.closeHouseReread();
+                        return;
+                    }
                     if (currentDialog === 'history-place-modal') {
                         this.closeHistoryPlaceFind();
                         return;

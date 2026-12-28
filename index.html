@@ -8241,12 +8241,19 @@
         .modal.house-req-modal label.confirm-check { display: flex; align-items: flex-start; gap: 8px; margin: 4px 0; font-size: 14px; font-weight: 400; color: var(--text); }
         .house-req-modal label.confirm-check input { flex: none; width: auto; margin: 3px 0 0; }
         .hpf-body .hrq-attach-line { margin: 0; }
+        /* A contradiction's source read again (spec 208 K2.4): the source and the years beside each other. */
+        .house-reread-modal .hrr-years { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+        .modal.house-reread-modal label.hrr-year { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; font-weight: 400; color: var(--text); }
+        .modal.house-reread-modal .hrr-year input { width: 76px; box-sizing: border-box; margin: 0; }
+        .modal.house-reread-modal .hrr-year input[aria-invalid] { border-color: var(--danger); }
+        .hpf-body p.hmp-error { color: var(--danger); }
         @media (hover: hover) {
             button.house-req:hover { text-decoration: underline; text-underline-offset: 2px; }
         }
         @media (pointer: coarse) {
             button.house-req, .modal button.house-req { min-height: 36px; }
             .modal.house-req-modal label.hrq-with-item { min-height: 44px; }
+            .modal.house-reread-modal .hrr-year input { min-height: 44px; }
         }
         @media (max-width: 640px) {
             /* A sheet on a phone: the buttons under each other, the primary on top. */

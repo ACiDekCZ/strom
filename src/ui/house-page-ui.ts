@@ -470,7 +470,7 @@ export const housePageMethods = uiModule({
         const galleryLink = user?.portrait && page.parent !== HOUSES_GALLERY_ID
             ? `<button type="button" class="pp-act pp-portrait-link hp-gal-link" data-hp-act="gallery">${esc(strings.houses.gallery.houseLink)}</button>` : '';
         // A row off the tree that may be family (spec 145 T34 §2) and the house's window in time (T35 §6).
-        const agentOk = (action: 'house-family-check' | 'house-extend'): boolean => researchBridgeMark(action) !== 'none';
+        const agentOk = (action: 'house-family-check' | 'house-extend' | 'house-reread'): boolean => researchBridgeMark(action) !== 'none';
         const family: HousePageApp['family'] = b && (houseFeature(b.features, 'house.family') || houseFeature(b.features, 'house.residentSame')) ? {
             canAct: canEdit,
             agent: houseFeature(b.features, 'house.familyCheck') && agentOk('house-family-check'),
@@ -484,6 +484,8 @@ export const housePageMethods = uiModule({
         } : undefined;
         const houseWin: HousePageApp['window'] = b && houseFeature(b.features, 'house.window')
             ? { canExtend: canEdit && houseFeature(b.features, 'house.extend') && agentOk('house-extend') } : undefined;
+        const contradiction: HousePageApp['contradiction'] = b && canEdit && houseFeature(b.features, 'house.reread')
+            ? { reread: agentOk('house-reread'), settle: true } : undefined;
         const body = buildHousePage(data, house, research, 'app', {
             lang, now: new Date(), research: !!b, state: row?.state ?? null, locationTask: this.houseShownRow(house)?.look === 'location', layers, look: !!b && houseFeature(b.features, 'house.look'),
             ...(galleryLink ? { galleryLinkHtml: galleryLink } : {}),
@@ -500,6 +502,7 @@ export const housePageMethods = uiModule({
                 materialFocus: (m) => { const f = this.houseMaterialFrame(house.id, m); return f ? regionFocus(f) : null; },
                 ...(family ? { family, ...(page.openRow ? { openRow: page.openRow } : {}) } : {}),
                 ...(houseWin ? { window: houseWin } : {}),
+                ...(contradiction ? { contradiction } : {}),
             },
             ...(b && !researchDeviceState() ? { storedPicture: (sha: string) => this.houseStoredPicture(b.base, sha) }
                 : !b && giftFileHasHousePictures() ? { storedPicture: giftFileHousePicture } : {}),
@@ -852,6 +855,20 @@ export const housePageMethods = uiModule({
         this.refreshHousePage();
     },
 
+    /** A write's reply has the house: kept for its page, which is drawn again, and the list's states read. */
+    housePageGot(house: HouseResearch | null): void {
+        if (house) read.set(house.key, { rev: this.houseStatesRev(), house });
+        void this.loadHouseStates();
+        if (overlayEl()) this.renderHousePage();
+    },
+
+    /** The house's result kept is known to be old (`ref` its key or A…): read again. */
+    housePageStale(ref: string): void {
+        for (const [key, got] of read) if (key === ref || got.house.id === ref || got.house.key === ref) read.delete(key);
+        void this.loadHouseStates();
+        if (overlayEl()) this.renderHousePage();
+    },
+
     /** A refusal of a house's family or window write in the app's words (spec 145 T34, T35). */
     houseFamilyError(r: Extract<HouseWriteResult, { ok: false }>): string {
         const H = strings.houses;
@@ -860,6 +877,8 @@ export const housePageMethods = uiModule({
             case 'family-recent': return H.errFamilyRecent;
             case 'unresearched': return H.errUnresearched;
             case 'window-none': return H.errWindowNone;
+            case 'reread-none': return H.page.errRereadNone;
+            case 'reread-settled': return H.page.errRereadSettled;
             case 'row-linked': return H.errRowLinked;
             case 'row-unknown': return H.errRowUnknown;
             case 'person-unknown': return H.errPersonUnknown;
@@ -1213,6 +1232,8 @@ export const housePageMethods = uiModule({
         const act = el.dataset.hpAct;
         if (act?.startsWith('family-')) { await this.houseFamilyAct(house, el, act); return; }
         if (act === 'extend') { await this.extendHouse(house, el); return; }
+        if (act === 'reread') { this.openHouseReread(house, el.dataset.unknown ?? '', el); return; }
+        if (act === 'settle' || act === 'unsettle') { await this.settleHouseContradiction(house, el, act === 'settle'); return; }
         if (act === 'gallery') {
             // The house gallery of the house's town, at its tile (spec 145 T29 §6); back to this page from it.
             this.openHousesGallery({ town: house.townKey, house: house.id, parent: HOUSE_PAGE_ID });

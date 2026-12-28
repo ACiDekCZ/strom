@@ -11,7 +11,7 @@ import {
     houseLocateNotFound, houseLocationOk, housePointState, houseQueuePos, houseRequestBody, houseRequestWith, houseWriteReply, moveHouseToTop, requestHouse, sanitizeHouseResearch, sanitizeHouseRow, sendHouseMaterial, setHousesAuto,
     HOUSE_FIND_MAX, housePictureSearch, lookImage, requestHouseManual, requestHousePictureFind, setPrivatePictures,
     HOUSE_MANY_MAX, houseManyFeature, houseManyReply, requestHousesMany,
-    houseFamily, houseFamilyCount, houseFamilyFindReply, houseResultDone, houseWindow, linkHouseResident, linkHouseSame, unlinkHouseRow, requestHouseExtend, requestHouseFamilyCheck,
+    houseFamily, houseFamilyCount, houseFamilyFindReply, houseResultDone, houseWindow, linkHouseResident, linkHouseSame, unlinkHouseRow, requestHouseExtend, previewHouseReread, requestHouseReread, settleHouseContradiction, requestHouseFamilyCheck,
     requestHouseFamilyFind, sanitizeHouseFamily, sanitizeHouseWindow,
 } from '../house-bridge.js';
 import { houseChatLink, houseSearchLink, researchLinkActionOf, researchUrlMark, sanitizeHouseEstimate, sanitizeLiveHouses, sanitizeLiveStatus } from '../research-link.js';
@@ -862,6 +862,54 @@ describe('spec 145 T34, T35: a house\'s family off the tree and its window in ti
         expect(houseFamilyFindReply(404, { error: 'house.unknown', code: 'house.unknown' }, FT)).toMatchObject({ ok: false, code: 'unknown-house' });
         expect(await requestHouseFamilyFind(BASE, 'A0001', ['house', 'house.familyCheck'])).toMatchObject({ ok: false, code: 'invalid' });
         expect(calls).toHaveLength(2);
+    });
+
+    it('a contradiction (spec 208 K2): its line, source, offer, reading alive, readings done and settled; a plain gap has none of it', () => {
+        const got = sanitizeHouseResearch({ ...DETAIL, unknown: [
+            { id: 'u1', text: 'Rozpor', question: null, against: 'p1', source: 'S0002', reread: { offer: true, years: { from: 1790, to: 1810 },
+                reads: [{ at: '2026-12-20', from: 1790, to: 1800, found: false, text: 'Nic.', page: 'fol. 1' }, { from: 1, to: 2, text: 'bez výsledku' }] } },
+            { id: 'u2', text: 'Rozpor', against: 'p1', settled: { at: '2026-12-28', by: 'user' } },
+            { id: 'u3', text: 'Rozpor', against: 'p1', reread: { state: 'running', task: 'T0100', years: { from: 1790, to: 1810 } } },
+            { id: 'u4', text: 'Mezera', reread: { offer: true }, settled: { at: '2026-12-28' } },
+        ] })!;
+        expect(got.unknown).toEqual([
+            { id: 'u1', text: 'Rozpor', question: null, against: 'p1', source: 'S0002', reread: { offer: true, years: { from: 1790, to: 1810 },
+                reads: [{ at: '2026-12-20', from: 1790, to: 1800, found: false, text: 'Nic.', page: 'fol. 1' }] } },
+            { id: 'u2', text: 'Rozpor', question: null, against: 'p1', settled: { at: '2026-12-28' } },
+            { id: 'u3', text: 'Rozpor', question: null, against: 'p1', reread: { state: 'running', years: { from: 1790, to: 1810 }, reads: [] } },
+            { id: 'u4', text: 'Mezera', question: null },
+        ]);
+    });
+
+    it('a contradiction read again: the preview, the years, settled and back; refusals; nothing sent with bad years or without the feature', async () => {
+        const F = [...FT, 'house.reread'];
+        replies.push({ status: 200, body: { preview: true, alive: false, estimate: { minutes: 15, usd: 0.6, measured: true } } });
+        expect(await previewHouseReread(BASE, 'A0001', 'u1', F)).toMatchObject({ ok: true, alive: false, estimate: { minutes: 15, usd: 0.6 } });
+        expect(calls[0]!.url.split('?')[0]).toBe(`${BASE}/houses/reread`);
+        expect(body()).toEqual({ house: 'A0001', unknown: 'u1', preview: true });
+        replies.push({ status: 200, body: { house: DETAIL, task: 'T0100', made: true, head: HEAD_, parent: HEAD_ } });
+        expect(await requestHouseReread(BASE, 'A0001', 'u1', { from: 1790, to: 1810 }, F)).toMatchObject({ ok: true, made: true });
+        expect(body(1)).toEqual({ house: 'A0001', unknown: 'u1', from: 1790, to: 1810 });
+        for (const [i, settled] of [true, false].entries()) {
+            replies.push({ status: 200, body: { house: DETAIL, settled, head: HEAD_, parent: HEAD_ } });
+            expect(await settleHouseContradiction(BASE, 'A0001', 'u1', settled, F)).toMatchObject({ ok: true });
+            expect(body(2 + i)).toEqual({ house: 'A0001', unknown: 'u1', settled });
+        }
+        for (const [status, reply, code] of [
+            [400, { code: 'house.body', reasonCode: 'house.reread.none' }, 'reread-none'], [409, { code: 'house.reread.settled' }, 'reread-settled'],
+            [404, { code: 'house.unknown' }, 'unknown-house'], [409, { code: 'house.archive' }, 'archive'], [423, { code: 'locked' }, 'locked'],
+            [503, { code: 'research.busy' }, 'busy'], [507, { code: 'disk.full' }, 'full'], [500, { code: 'house.failed' }, 'unknown'],
+        ] as const) {
+            replies.push({ status, body: { error: reply.code, ...reply } });
+            expect(await requestHouseReread(BASE, 'A0001', 'u1', { from: 1790, to: 1810 }, F)).toMatchObject({ ok: false, code });
+        }
+        const n = calls.length;
+        for (const [from, to] of [[1810, 1790], [0, 5], [1790.5, 1800], [NaN, 1800], [1790, 10000]] as const) {
+            expect(await requestHouseReread(BASE, 'A0001', 'u1', { from, to }, F)).toMatchObject({ ok: false, code: 'invalid' });
+        }
+        expect(await settleHouseContradiction(BASE, 'A0001', 'x1', true, F)).toMatchObject({ ok: false, code: 'invalid' });
+        expect(await previewHouseReread(BASE, 'A0001', 'u1', FT)).toMatchObject({ ok: false, code: 'invalid' });
+        expect(calls).toHaveLength(n);
     });
 
     it('a house\'s research extended: {house, dir}, the way the research took (both narrowed); refusals by their reasonCode', async () => {

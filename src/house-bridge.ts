@@ -402,6 +402,8 @@ export interface HousePassed {
     origin?: HouseOrigin;
     /** One line of what of the list of sources was gone through (spec 145 T5). */
     checklist?: true;
+    /** spec 208 K1: how much of the source was read is said in `what` itself, "not found in the part read" too. */
+    range?: true;
 }
 
 /** A link to go through by hand (`o…`): not gone through yet. */
@@ -419,6 +421,38 @@ export interface HouseUnknown {
     question: string | null;
     /** What of the house's look is not known (spec 145 T1). */
     about?: 'look';
+    /** spec 208 K2: a contradiction – the line of what was gone through (`p…`) that says "not found" of what is found elsewhere. */
+    against?: string;
+    /** The contradiction's source (`S…`). */
+    source?: string;
+    reread?: HouseReread;
+    /** The person settled the contradiction, on that day: nothing is offered of it. */
+    settled?: { at?: string };
+}
+
+/** The state of a contradiction's reading that is alive. */
+export type HouseRereadState = 'queued' | 'running' | 'waiting' | 'held';
+
+/** One reading of a contradiction's source again: the years, whether it found it, and what it says. */
+export interface HouseRereadRead {
+    at?: string;
+    from: number;
+    to: number;
+    found: boolean;
+    text: string;
+    source?: string;
+    page?: string;
+}
+
+/** The reading of a contradiction's source again (spec 208 K2.4, `house.reread`). */
+export interface HouseReread {
+    /** It may be read again (nothing of it alive, not settled, no archive). */
+    offer?: true;
+    /** The years it is about, for the dialog. */
+    years?: { from: number; to: number };
+    state?: HouseRereadState;
+    /** The readings done, the oldest first. */
+    reads: HouseRereadRead[];
 }
 
 export interface HouseArchiveOnly {
@@ -755,6 +789,7 @@ function passed(r: Record<string, unknown>): HousePassed | null {
         id, what, ...opt('source', idOf(r.source)), ...opt('url', httpUrl(r.url)),
         ...opt('found', typeof r.found === 'boolean' ? r.found : undefined), ...opt('at', isoDay(r.at)), ...opt('origin', origin(r.origin)),
         ...opt('checklist', r.checklist === true ? true as const : undefined),
+        ...opt('range', asRecord(r.range) ? true as const : undefined),
     };
 }
 
@@ -765,10 +800,35 @@ function manual(r: Record<string, unknown>): HouseManual | null {
     return id && what && url ? { id, what, url, ...opt('why', text(r.why, 1000)) } : null;
 }
 
+const REREAD_STATES = ['queued', 'running', 'waiting', 'held'] as const;
+
+function rereadRead(r: Record<string, unknown>): HouseRereadRead | null {
+    const y = years(r);
+    const said = text(r.text, 2000);
+    if (!y || !said || typeof r.found !== 'boolean') return null;
+    return { ...opt('at', isoDay(r.at)), from: y.from, to: y.to, found: r.found, text: said, ...opt('source', idOf(r.source)), ...opt('page', text(r.page, 200)) };
+}
+
+function rereadOf(v: unknown): HouseReread | undefined {
+    const r = asRecord(v);
+    if (!r) return undefined;
+    return {
+        ...opt('offer', r.offer === true ? true as const : undefined), ...opt('years', years(r.years)),
+        ...opt('state', oneOf(r.state, REREAD_STATES)), reads: list(r.reads, rereadRead),
+    };
+}
+
 function unknownItem(r: Record<string, unknown>): HouseUnknown | null {
     const id = idOf(r.id);
     const t = text(r.text, 1000);
-    return id && t ? { id, text: t, question: idOf(r.question) ?? null, ...opt('about', r.about === 'look' ? 'look' as const : undefined) } : null;
+    if (!id || !t) return null;
+    const against = idOf(r.against);
+    const settled = against ? asRecord(r.settled) : null;
+    return {
+        id, text: t, question: idOf(r.question) ?? null, ...opt('about', r.about === 'look' ? 'look' as const : undefined),
+        ...(against ? { against, ...opt('source', idOf(r.source)), ...opt('reread', rereadOf(r.reread)) } : {}),
+        ...(settled ? { settled: { ...opt('at', isoDay(settled.at)) } } : {}),
+    };
 }
 
 function archiveOnly(r: Record<string, unknown>): HouseArchiveOnly | null {
@@ -1364,16 +1424,18 @@ export async function fetchHouse(base: string, keyOrId: string, opts: { timeoutM
  * the research yet: the tree sent first, then again), 400 with reasonCode `unresearched` house.unresearched (the
  * house's history not researched yet), `window-none` house.window.none (nothing further that way), `row-unknown`
  * house.row.unknown, `row-linked` house.row.linked (the row has its person already; T36: another one, its link undone
- * first), `row-unlinked` house.row.unlinked (T36: the row has no person to unlink).
+ * first), `row-unlinked` house.row.unlinked (T36: the row has no person to unlink), `reread-none` house.reread.none
+ * (spec 208: no such contradiction any more); `reread-settled` 409 house.reread.settled (settled meanwhile).
  */
 export type HouseWriteError = 'invalid' | 'town' | 'town-same' | 'none' | 'picture-none' | 'picture-has' | 'unknown-house' | 'archive' | 'held' | 'locked' | 'busy' | 'full' | 'network' | 'timeout' | 'unknown'
+    | 'reread-none' | 'reread-settled'
     | 'family-done' | 'family-recent' | 'person-unknown' | 'unresearched' | 'window-none' | 'row-unknown' | 'row-linked' | 'row-unlinked';
 
 /** A refusal's 400 reasonCode in the app's words (anything else: `invalid`). */
 const REASON_400: Readonly<Record<string, HouseWriteError>> = {
     'house.town': 'town', 'house.town.same': 'town-same', 'house.story.none': 'none', 'house.picture.none': 'picture-none',
     'house.picture.has': 'picture-has', 'house.unresearched': 'unresearched', 'house.window.none': 'window-none',
-    'house.row.unknown': 'row-unknown', 'house.row.linked': 'row-linked', 'house.row.unlinked': 'row-unlinked',
+    'house.row.unknown': 'row-unknown', 'house.row.linked': 'row-linked', 'house.row.unlinked': 'row-unlinked', 'house.reread.none': 'reread-none',
 };
 
 export type HouseWriteResult =
@@ -1399,6 +1461,7 @@ export function houseWriteReply(status: number, body: unknown, features: readonl
     if (status === 404) return out(code === 'house.person.unknown' ? 'person-unknown' : 'unknown-house');
     if (status === 409 && code === 'house.family.done') return out('family-done');
     if (status === 409 && code === 'house.family.recent') return out('family-recent');
+    if (status === 409 && code === 'house.reread.settled') return out('reread-settled');
     if (status === 409 && (code === 'house.archive' || !code)) return out('archive');
     if (status === 423 || code === 'locked') return out('locked');
     if (status === 503 || code === 'research.busy' || code === 'busy') return out('busy');
@@ -2011,6 +2074,69 @@ export async function requestHouseExtend(base: string, house: string, dir: House
     if (reply.house) houseCache(base).put(reply.house);
     const took = oneOf(asRecord(body)?.dir, EXTEND_DIRS) ?? reply.house?.window?.extending?.dir;
     return { ...reply, ...opt('dir', took) };
+}
+
+/** What reading a contradiction again would take (`preview`), and whether its reading lives already. */
+export type HouseRereadPreview =
+    | { ok: true; alive: boolean; estimate: HouseManyEstimate }
+    | Extract<HouseWriteResult, { ok: false }>;
+
+const REREAD_NOT_SENT: Extract<HouseWriteResult, { ok: false }> = { ok: false, code: 'invalid', status: 0, reason: '', bridgeCode: '' };
+
+/** The body's start of `POST /houses/reread`: the house and its contradiction (`u…`); null: none to send. */
+function rereadRef(house: string, unknown: string, features: readonly string[] | null | undefined): { house: string; unknown: string } | null {
+    const ref = houseRef(house);
+    return ref && /^u\d{1,6}$/.test(unknown) && houseFeature(features, 'house.reread') ? { house: ref, unknown } : null;
+}
+
+/** The years a reading goes through: whole years, the first not after the last (as the research takes them). */
+export function rereadYearsOk(from: number, to: number): boolean {
+    return Number.isInteger(from) && Number.isInteger(to) && from >= 1 && from <= to && to <= 9999;
+}
+
+/** The estimate of a contradiction's reading (`POST /houses/reread {house, unknown, preview: true}`): writes nothing. Never throws. */
+export async function previewHouseReread(base: string, house: string, unknown: string,
+    features: readonly string[] | null | undefined): Promise<HouseRereadPreview> {
+    const ref = rereadRef(house, unknown, features);
+    if (!ref) return REREAD_NOT_SENT;
+    const res = await postWrite(`${base}/houses/reread`, JSON.stringify({ ...ref, preview: true }));
+    if (!res) return { ...REREAD_NOT_SENT, code: 'network' };
+    if (res.text === TIMED_OUT) return { ...REREAD_NOT_SENT, code: 'timeout' };
+    const body = jsonOf(res.text);
+    const reply = houseWriteReply(res.status, body, features);
+    if (!reply.ok) return reply;
+    const r = asRecord(body);
+    return { ok: true, alive: r?.alive === true, estimate: manyEstimate(r?.estimate) };
+}
+
+/**
+ * The person has a contradiction read again (`POST /houses/reread {house, unknown, from, to}`, spec 208 K2.4): one task
+ * on top of the queue, the source gone through with nothing found and those years alone. `made: false`: its reading
+ * lives already. The reply's house is kept in the cache. Never throws.
+ */
+export async function requestHouseReread(base: string, house: string, unknown: string, range: { from: number; to: number },
+    features: readonly string[] | null | undefined): Promise<HouseWriteResult & { made?: boolean }> {
+    const ref = rereadRef(house, unknown, features);
+    if (!ref || !rereadYearsOk(range.from, range.to)) return REREAD_NOT_SENT;
+    return postReread(base, { ...ref, from: range.from, to: range.to }, features);
+}
+
+/** A contradiction settled by the person, or that taken back (`POST /houses/reread {house, unknown, settled}`, K2.5). */
+export async function settleHouseContradiction(base: string, house: string, unknown: string, settled: boolean,
+    features: readonly string[] | null | undefined): Promise<HouseWriteResult> {
+    const ref = rereadRef(house, unknown, features);
+    return ref ? postReread(base, { ...ref, settled }, features) : REREAD_NOT_SENT;
+}
+
+async function postReread(base: string, sent: object, features: readonly string[] | null | undefined): Promise<HouseWriteResult & { made?: boolean }> {
+    const res = await postWrite(`${base}/houses/reread`, JSON.stringify(sent));
+    if (!res) return { ...REREAD_NOT_SENT, code: 'network' };
+    if (res.text === TIMED_OUT) return { ...REREAD_NOT_SENT, code: 'timeout' };
+    const body = jsonOf(res.text);
+    const reply = houseWriteReply(res.status, body, features);
+    if (!reply.ok) return reply;
+    if (reply.house) houseCache(base).put(reply.house);
+    return { ...reply, made: asRecord(body)?.made === true };
 }
 
 /** How a row linked to a person of the tree is related to the hypothesis' person (`none`: only lived in the house). */
