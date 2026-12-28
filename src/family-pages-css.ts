@@ -98,8 +98,8 @@ html:not(.sp-on) .sp-toc-file { display: block; margin-bottom: 32px; padding: 18
 .sp-bar-k { font-size: 12.5px; line-height: 1.25; overflow-wrap: anywhere; }
 .sp-bar-gen { font-family: var(--font-serif); font-size: 13px; color: var(--text-light); }
 .sp-bar-n { color: var(--text-faint); }
-.sp-axis { position: relative; height: 9px; background: var(--surface-2); border-radius: 2px; }
-.sp-bar { position: absolute; top: 0; bottom: 0; background: var(--rod-bar); border-radius: 2px; }
+.sp-axis { position: relative; height: 9px; background: var(--surface-2); border-radius: 2px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.sp-bar { position: absolute; top: 0; bottom: 0; background: var(--rod-bar); border-radius: 2px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .sp-ticks { display: flex; justify-content: space-between; margin-left: 44px; font-size: 11px; color: var(--text-faint); }
 .sp-chart:has(.sp-bar-row--place) .sp-ticks { margin-left: 0; }
 .sp-more { margin: 2px 0 0; font-size: 13px; }
@@ -545,7 +545,7 @@ html.sp-lb-open { overflow: hidden; }
 .sp-tl-ticks { position: relative; display: block; height: 22px; font-size: 11.5px; color: var(--text-faint); }
 .sp-tl-ticks > span { position: absolute; top: 3px; transform: translateX(-50%); font-variant-numeric: tabular-nums; }
 .sp-tl-r { position: relative; display: block; height: 22px; }
-.sp-tl-bar { position: absolute; top: 7px; height: 8px; min-width: 3px; border-radius: 4px; }
+.sp-tl-bar { position: absolute; top: 7px; height: 8px; min-width: 3px; border-radius: 4px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .sp-tl-bar--gen { background: var(--rod-bar); }
 .sp-tl-bar--pl { background: var(--accent-text); }
 /* The bands under the years: faint alone, darker where more of them meet, never dark enough to hide the bars. */
@@ -572,7 +572,7 @@ html.sp-lb-open { overflow: hidden; }
 .sp-tl-row--hist { background: var(--hist, var(--surface-2)); }
 .sp-tl-y { padding: 6px 0 6px 6px; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .sp-tl-b { position: relative; display: flex; flex-direction: column; padding: 6px 8px 6px 14px; border-left: 2px solid var(--divider); font-size: 14px; line-height: 1.4; min-width: 0; overflow-wrap: anywhere; }
-.sp-tl-b::before { content: ""; position: absolute; left: -5px; top: 12px; width: 8px; height: 8px; border-radius: 50%; background: var(--primary); }
+.sp-tl-b::before { content: ""; position: absolute; left: -5px; top: 12px; width: 8px; height: 8px; border-radius: 50%; background: var(--primary); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .sp-tl-row--hist .sp-tl-b::before { background: var(--accent-text); }
 .sp-tl-k { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: var(--text-light); }
 .sp-tl-k .hist-kind-svg { flex: 0 0 auto; }

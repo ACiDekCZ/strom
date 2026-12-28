@@ -17,6 +17,7 @@ import { buildPageSet } from '../src/family-pages';
 import { buildPageSetHtml } from '../src/family-pages-html';
 import { timelineFixture, TP_NOW } from '../src/__tests__/helpers/tree-pages-fixture';
 import { openApp } from './helpers.js';
+import { pdfFills } from './pdf-fills.js';
 import { rodsTree } from './rods-fixture.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'strom-timeline-'));
@@ -185,6 +186,29 @@ test.describe('a line\'s timeline: the saved file', () => {
         await page.emulateMedia({ media: 'print', colorScheme: 'light' });
         await expect(tl.locator('.sp-tl-ctl')).toBeHidden();
         await expect(tl.locator('details[data-c="21"] .sp-tl-row').first()).toBeVisible();
+    });
+
+    test('a real PDF with the browser\'s "Background graphics" off keeps the bars and the dots of the events', async ({ page }) => {
+        await page.goto(`${url}#${TL}`);
+        await expect.poll(() => shown(page)).toEqual([TL]);
+        /** The colour of what is drawn, as "r,g,b". */
+        const color = (sel: string, pseudo?: string): Promise<string> => page.locator(`#${TL} ${sel}`).first()
+            .evaluate((e, ps) => getComputedStyle(e, ps).backgroundColor.match(/\d+/g)!.slice(0, 3).join(','), pseudo);
+        const [gen, place, dot] = [await color('.sp-tl-bar--gen'), await color('.sp-tl-bar--pl'), await color('.sp-tl-row:not(.sp-tl-row--hist) .sp-tl-b', '::before')];
+        const bars = await page.locator(`#${TL} .sp-tl-bar--gen`).count();
+        expect(bars).toBeGreaterThan(1);
+        const fills = await pdfFills(page);
+        expect(fills.get(gen) ?? 0).toBeGreaterThan(0);
+        expect(fills.get(place) ?? 0).toBeGreaterThan(0);
+        expect(fills.get(dot) ?? 0).toBeGreaterThan(0);
+    });
+
+    test('a real PDF of the line\'s page keeps its bars of time', async ({ page }) => {
+        await page.goto(`${url}#${ROD}`);
+        await expect.poll(() => shown(page)).toEqual([ROD]);
+        const bar = page.locator(`#${ROD} .sp-bar`).first();
+        const c = await bar.evaluate(e => getComputedStyle(e).backgroundColor.match(/\d+/g)!.slice(0, 3).join(','));
+        expect((await pdfFills(page)).get(c) ?? 0).toBeGreaterThan(0);
     });
 });
 

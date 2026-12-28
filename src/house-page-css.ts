@@ -108,10 +108,10 @@ export const HOUSE_PAGE_CSS = `
 
 /* timeline */
 .hp .hp-tl { position: relative; display: flex; flex-direction: column; }
-.hp .hp-tl::before { content: ''; position: absolute; left: 61px; top: 8px; bottom: 8px; width: 1.5px; background: var(--line-color); }
+.hp .hp-tl::before { content: ''; position: absolute; left: 61px; top: 8px; bottom: 8px; width: 1.5px; background: var(--line-color); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .hp .hp-tl-r { position: relative; display: grid; grid-template-columns: 48px 28px minmax(0, 1fr); align-items: start; padding: 5px 0; }
 .hp .hp-tl-y { font-variant-numeric: tabular-nums; color: var(--text-light); font-size: 14px; text-align: right; }
-.hp .hp-tl-d { justify-self: center; width: 9px; height: 9px; margin-top: 6px; border: 1.5px solid var(--line-color); border-radius: 50%; background: var(--surface-modal); position: relative; }
+.hp .hp-tl-d { justify-self: center; width: 9px; height: 9px; margin-top: 6px; border: 1.5px solid var(--line-color); border-radius: 50%; background: var(--surface-modal); position: relative; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .hp .hp-tl-r--tree .hp-tl-d { background: var(--text-light); border-color: var(--text-light); }
 .hp .hp-tl-r--res .hp-tl-d { border-color: var(--research); }
 .hp .hp-tl-r--own .hp-tl-d { border-color: var(--hist-local); }

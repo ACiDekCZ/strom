@@ -85,7 +85,7 @@ a { color: inherit; }
 .book-places > .book-sub, .book-places > .book-muted { grid-column: 1 / -1; }
 .book-place { display: contents; }
 .book-place-axis { position: relative; height: 8px; border-bottom: 1px solid #e3dccd; }
-.book-place-bar { position: absolute; top: 1px; height: 6px; border-radius: 3px; background: #8a5528; opacity: .7; min-width: 4px; }
+.book-place-bar { position: absolute; top: 1px; height: 6px; border-radius: 3px; background: #8a5528; opacity: .7; min-width: 4px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .book-place-n { text-align: right; color: #5c5546; white-space: nowrap; }
 .book-place-years { grid-column: 2; font-size: 9pt; color: #5c5546; display: flex; justify-content: space-between; }
 .book-maleline { margin-top: 12px; }
@@ -131,7 +131,7 @@ a { color: inherit; }
 .book .fact-status-none { border-style: dotted; border-color: #746c5c; }
 .book .fact-status .fs-check { font-size: 1.15em; line-height: 1; }
 .book .fact-status .fs-dots { display: inline-flex; gap: .2em; }
-.book .fact-status .fs-dots i { display: block; width: .8em; height: .8em; box-sizing: border-box; border: 1px solid currentColor; border-radius: 50%; }
+.book .fact-status .fs-dots i { display: block; width: .8em; height: .8em; box-sizing: border-box; border: 1px solid currentColor; border-radius: 50%; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .book .fact-status .fs-dots i.on { background: currentColor; }
 .book .book-mark { margin-left: 8px; }
 .book-nw { white-space: nowrap; }

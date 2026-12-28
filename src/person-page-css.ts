@@ -673,7 +673,7 @@ const FACT_STATUS_FILE_CSS = `
 .fact-status-none { border: 1px dotted var(--line-color); background: transparent; color: var(--text-faint); }
 .fact-status .fs-check { font-size: 10px; line-height: 1; }
 .fact-status .fs-dots { display: inline-flex; gap: 2px; }
-.fact-status .fs-dots i { display: block; width: 6px; height: 6px; box-sizing: border-box; border-radius: 50%; border: 1px solid currentColor; background: transparent; }
+.fact-status .fs-dots i { display: block; width: 6px; height: 6px; box-sizing: border-box; border-radius: 50%; border: 1px solid currentColor; background: transparent; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .fact-status .fs-dots i.on { background: currentColor; }
 .fact-status--out { background: transparent; }
 @media (max-width: 640px) { .fact-status { font-size: 10.5px; height: 18px; padding: 0 6px; } }
