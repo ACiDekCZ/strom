@@ -950,7 +950,7 @@ export const handoverAcceptMethods = uiModule({
                 b.setAttribute('aria-label', `${t.peopleTouched}: ${p.name}`);
             }
         }
-        const written = a.tasks.length ? a.tasks.map(x => x.id) : planTasksNow(plan).map(x => x.id);
+        const written = planTasksNow(plan).map(x => x.id);
         const task = written[0];
         if (a.undo && task) {
             body.appendChild(el('p', 'handover-quiet', t.undoInfo));

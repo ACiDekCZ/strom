@@ -392,7 +392,8 @@ export const handoverRecipientMethods = uiModule({
         for (const task of f.tasks.slice(0, TASKS_SHOWN)) {
             const w = fileTaskWords(task);
             // Another person's text: only as text, never a link.
-            said.appendChild(el('p', 'handover-quote', t.quote(w.cut ? `${w.text}…` : w.text)));
+            said.appendChild(el('p', 'handover-quote', w.name));
+            if (w.words) said.appendChild(el('p', 'handover-quiet handover-file-words', t.quote(w.words.cut ? `${w.words.text}…` : w.words.text)));
         }
         if (f.tasks.length > TASKS_SHOWN) said.appendChild(el('p', 'handover-quiet', t.openMore(f.tasks.length - TASKS_SHOWN)));
         said.appendChild(el('p', 'handover-quiet', t.from(f.from, f.since ? dayText(f.since) : '')));

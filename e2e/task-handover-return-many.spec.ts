@@ -153,7 +153,9 @@ test.describe('Several tasks on their way back', () => {
         expect(w.accepted).toEqual([1, 2]);
         await giver.locator('#handover-accept-undo').click();
         const undo = giver.locator('#handover-undo-modal');
-        await expect(undo).toContainText('T0045, T0046, T0047');
+        // Only what this result returned; the two accepted before are not named.
+        await expect(undo).toContainText('Task T0047 goes back to Handed over.');
+        await expect(undo).not.toContainText(/T004[56]/);
         await giver.locator('#handover-undo-do').click();
         await expect(undo).toHaveCount(0);
         // Those accepted with the first result stay done: only the last one is handed over again.

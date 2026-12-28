@@ -63,10 +63,14 @@ describe('a file that is no task', () => {
         }
         expect(handoverRefusedText({ code: 'unsupported', status: 404, bridgeCode: '', params: {} }, 'en')).toContain(HANDOVER_STROM);
     });
-    it('the task reads in the words of its sender, else by its name', () => {
+    it('the task reads by its name always, with the words of its sender beside it', () => {
         const f = sanitizeHandoverFile(samples.file)!;
-        expect(fileTaskWords(f.tasks[0]).text).toBe('Křest má být ve Lhotce kolem roku 1843.');
-        expect(fileTaskWords({ id: 'T0001', what: 'Find it' }).text).toBe('Find it');
+        expect(fileTaskWords(f.tasks[0])).toEqual({ name: f.tasks[0].what, words: { text: 'Křest má být ve Lhotce kolem roku 1843.' } });
+        expect(fileTaskWords({ id: 'T0001', what: 'Find it' })).toEqual({ name: 'Find it' });
+        // Words that name nothing ("missing") never stand instead of the task; the same words are not said twice.
+        expect(fileTaskWords({ id: 'T0001', what: 'Find it', words: { text: 'missing' } }).name).toBe('Find it');
+        expect(fileTaskWords({ id: 'T0001', what: 'Find it', words: { text: 'Find it' } })).toEqual({ name: 'Find it' });
+        expect(fileTaskWords({ id: 'T0001', what: '' }).name).toBe('T0001');
     });
 });
 

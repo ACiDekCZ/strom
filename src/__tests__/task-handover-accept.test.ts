@@ -264,6 +264,8 @@ describe('several tasks in one result (U9)', () => {
     it('undone: all its tasks are named, or how many more when they are not known', () => {
         const p = sanitizeHandoverUndoPreview(samples.undoPreview)!;
         expect(undoneTogether({ ...p, tasks: ['T0042', 'T0045'] }, [])).toEqual(['T0042', 'T0045']);
+        // A later result names those accepted with one before too: only what it returned goes back with it.
+        expect(undoneTogether({ task: 'T0002', tasks: ['T0001', 'T0002', 'T0004'] }, ['T0002'])).toEqual(['T0002']);
         // An older research does not name them: as known from the accepting, else the one asked about.
         expect(undoneTogether(p, ['T0042', 'T0046'])).toEqual(['T0042', 'T0046']);
         expect(undoneTogether(p, ['T0999'])).toEqual(['T0042']);

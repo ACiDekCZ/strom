@@ -61,7 +61,8 @@ test.describe('Opening a task from another research', () => {
     test('a dropped file: what is in it, the new research, the way there', async ({ page }) => {
         const b = await setup(page);
         await dropBytes(page, 'T0042 Josef Vzorný.zip', TASK);
-        await expect(dialog(page).locator('.handover-quote')).toHaveText('“Křest má být ve Lhotce kolem roku 1843.”');
+        await expect(dialog(page).locator('.handover-quote')).toHaveText('Najít křest osoby Josef Vzorný');
+        await expect(dialog(page).locator('.handover-file-words')).toHaveText('“Křest má být ve Lhotce kolem roku 1843.”');
         await expect(dialog(page)).toContainText('from: Vzorní · handed over');
         await expect(dialog(page)).toContainText('Archive permissions do not travel.');
         await expect(dialog(page).locator('.handover-stats')).toContainText('6');

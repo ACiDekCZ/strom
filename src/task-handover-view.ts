@@ -515,9 +515,10 @@ export function returnLetterText(n: number, what: string, done: boolean, lang: L
     return L.returnLetter(n, what.replace(/[.\s]+$/u, ''), state);
 }
 
-/** A task of a file in the sender's words: what they wrote, else the task's name. */
-export function fileTaskWords(t: HandoverFile['tasks'][number]): ForeignText {
-    return t.words ?? { text: t.what };
+/** A task of a file: its name, and what its sender wrote to it (or why it is asked for) where that says more. */
+export function fileTaskWords(t: HandoverFile['tasks'][number]): { name: string; words?: ForeignText } {
+    const name = t.what || t.id;
+    return { name, ...(t.words && t.words.text !== name ? { words: t.words } : {}) };
 }
 
 // ==================== REFUSALS ====================

@@ -345,8 +345,12 @@ function acceptedTasksText(tasks: HandoverAccepted['tasks'], lang: Language): st
     return [L.acceptedTasks(tasks.length), ...(back.length <= TASKS_SAID ? say(back) : [L.acceptDoneMany(tasks.length - back.length, back.length)])];
 }
 
-/** The tasks an undo takes back: as the research names them, else those known from the accepting. */
+/**
+ * The tasks an undo takes back: as the research names them, else those known from the accepting. The research names every
+ * task of a result, also those accepted with one before; where the accepting knows which this one returned, only those.
+ */
 export function undoneTogether(p: Pick<HandoverUndoPreview, 'task' | 'tasks'>, known: readonly string[]): string[] {
+    if (known.length && known.every(id => p.tasks.includes(id))) return [...known];
     return p.tasks.length ? [...p.tasks] : known.includes(p.task) ? [...known] : [p.task];
 }
 
