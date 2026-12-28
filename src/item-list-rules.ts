@@ -18,7 +18,7 @@ import type { LineageIndex } from './lineage.js';
 import { foldSearch } from './history-manage.js';
 import { houseGroupIds } from './houses-view.js';
 import { hasHousePortrait, houseTitle, livedAtHouse, type TreeHouse } from './houses.js';
-import { MAX_LIST_BYTES, MAX_LIST_ITEMS, itemListBytes, listItemKey, type ListItem } from './item-lists.js';
+import { MAX_LIST_BYTES, MAX_LIST_ITEMS, asksPortrait, itemListBytes, listItemKey, type ListItem } from './item-lists.js';
 import {
     asksMedia, eachMediaOnce, fittingMedia, isMediaCond, mediaCondLabel, mediaCondMissing, mediaCondNeed, mediaFactsNow, mediaItemsOf, mediaRuleKnown, mediaSet,
     mediaSnapshot, sameFileFinder, storedMediaIds, type MediaCond,
@@ -230,7 +230,7 @@ function computeHouses(index: LineageIndex, cond: HouseCond, env: ListEnv, st: E
             const has = (h: TreeHouse): boolean => {
                 switch (what) {
                     // Only whether there is one: no picture is loaded for this.
-                    case 'portrait': return hasHousePortrait(entryOf(data, h)) || known!.has(h.id);
+                    case 'portrait': return hasHousePortrait(entryOf(data, h)) || known!.has(h.id) || !!st.pictured?.has(h.id);
                     case 'location': return !!pointOf(data, h, env) || (!!known?.has(h.id) && !hiddenOut(data, h, env));
                     case 'name': return !!h.name || known!.has(h.id);
                     case 'story': case 'research': return known!.has(h.id);
@@ -282,7 +282,8 @@ function computeHouses(index: LineageIndex, cond: HouseCond, env: ListEnv, st: E
 function houseSet(index: LineageIndex, cond: HouseCond, env: ListEnv, st: EvalState): Set<HouseId> {
     if (itemCondNeed(cond) || condMissing(index, cond)) return new Set();
     // What depends on another list depends on the lists above it (a loop), so it is not kept.
-    const keep = cond.c !== 'hList' && !(cond.c === 'hPeople' && cond.p.by === 'list');
+    // Neither is what a list's own word on the pictures decides (picturedElsewhere).
+    const keep = cond.c !== 'hList' && !(cond.c === 'hPeople' && cond.p.by === 'list') && !(st.pictured?.size && asksPortrait(cond));
     if (!keep) return computeHouses(index, cond, env, st);
     const { ruleData } = ruleCacheOf(index);
     const facts = askedOfResearch(index.data, cond).length ? [houseFactsOf(index.data)?.key ?? '-', !!env.out] : '';
@@ -311,9 +312,38 @@ export function evalItemNode(index: LineageIndex, node: RuleNode, env: ListEnv =
     return asksMedia(node) ? eachMediaOnce(index.data, ids) : ids;
 }
 
+/** Whether this browser or the research has a picture of the house. */
+const picturedHere = (data: StromData, house: TreeHouse): boolean => hasHousePortrait(entryOf(data, house)) || !!houseFactsOf(data)?.pictured?.has(house.id);
+
+/**
+ * The houses the list says have a picture in another browser: a portrait is not sent to the research, so a browser
+ * without it takes the word of the list's content (`pic`) and does not take the house out. An automatic list of an older
+ * app says nothing: a house stays there when nothing but a picture explains it.
+ */
+function picturedElsewhere(index: LineageIndex, list: ItemList, root: RuleGroup, env: ListEnv = {}, visiting: ReadonlySet<string> = new Set([list.id])): Set<HouseId> {
+    const out = new Set<HouseId>();
+    if (list.kind !== 'houses' || !list.houses?.length || !asksPortrait(root)) return out;
+    const { byId } = housesOf(index);
+    const unsaid = new Set<HouseId>();
+    for (const item of list.houses) {
+        const house = item.pic === false ? undefined : byId.get(item.house);
+        if (!house || picturedHere(index.data, house)) continue;
+        if (item.pic) out.add(house.id);
+        else if (list.custom?.auto) unsaid.add(house.id);
+    }
+    if (!unsaid.size) return out;
+    const without = evalItems(index, root, env, { visiting: new Set(visiting), pictured: out });
+    const having = evalItems(index, root, env, { visiting: new Set(visiting), pictured: new Set([...out, ...unsaid]) });
+    for (const id of unsaid) if (having.has(id) && !without.has(id)) out.add(id);
+    return out;
+}
+
 /** The counts of the preview, in the shape evalRuleCounts gives them for people. */
 export function evalItemRuleCounts(index: LineageIndex, root: RuleGroup, env: ListEnv = {}, listId?: string): RuleCounts {
-    const st: EvalState = { visiting: new Set(listId ? [listId] : []) };
+    const list = listId ? houseListOf(index.data, listId) : undefined;
+    // The pictures by the list's own rule: the one being written may be another.
+    const pictured = list?.custom && asksPortrait(root) ? picturedElsewhere(index, list, list.custom.root, env) : undefined;
+    const st: EvalState = { visiting: new Set(listId ? [listId] : []), pictured };
     return countRule(root, node => evalItemNode(index, node, env, st));
 }
 
@@ -321,7 +351,8 @@ export function evalItemRuleCounts(index: LineageIndex, root: RuleGroup, env: Li
 export function houseIdsOfList(index: LineageIndex, list: ItemList, env: ListEnv = {}, st: EvalState = { visiting: new Set() }): Set<HouseId> {
     if (st.visiting.has(list.id)) return new Set();
     if (list.custom?.auto && itemRuleKnown(index, list.custom)) {
-        return evalItems(index, list.custom.root, env, { visiting: new Set([...st.visiting, list.id]) });
+        const visiting = new Set([...st.visiting, list.id]);
+        return evalItems(index, list.custom.root, env, { visiting, pictured: picturedElsewhere(index, list, list.custom.root, env, visiting) });
     }
     const { byId, list: all } = housesOf(index);
     const ids = new Set((list.houses ?? []).flatMap(h => byId.get(h.house)?.id ?? []));
@@ -368,13 +399,23 @@ function mediaWithoutHidden(index: LineageIndex, list: ItemList, env: ListEnv, s
     return new Set(facts.files.filter(f => given.has(f.id) && f.houses.every(k => own.has(k))).map(f => f.id));
 }
 
-/** The items a rule of a list of houses gives, in the houses' order (town, number); `had`: a house's known record goes on with it. */
-export function itemRuleItems(index: LineageIndex, custom: CustomRule, env: ListEnv = {}, listId?: string, had: readonly ListHouseItem[] = []): ListHouseItem[] {
-    const ids = evalItems(index, custom.root, env, { visiting: new Set(listId ? [listId] : []) });
-    const records = new Map(had.filter(h => h.id).map(h => [h.house, h.id!]));
+/**
+ * The items a rule of a list of houses gives, in the houses' order (town, number). `had`: the list as it was — a house's
+ * known record goes on with it, and what it says of the pictures other browsers have.
+ */
+export function itemRuleItems(index: LineageIndex, custom: CustomRule, env: ListEnv = {}, listId?: string, had?: ItemList): ListHouseItem[] {
+    const visiting = new Set(listId ? [listId] : []);
+    const elsewhere = had ? picturedElsewhere(index, had, custom.root, env, visiting) : new Set<HouseId>();
+    const ids = evalItems(index, custom.root, env, { visiting, pictured: elsewhere });
+    const records = new Map((had?.houses ?? []).filter(h => h.id).map(h => [h.house, h.id!]));
+    const said = new Set((had?.houses ?? []).filter(h => h.pic).map(h => h.house));
+    const asks = asksPortrait(custom.root);
+    const kept = houseFactsOf(index.data)?.pictured;
     return housesOf(index).list.filter(h => ids.has(h.id)).map(h => {
         const id = records.get(h.id);
-        return { house: h.id, name: houseTitle(h), ...(id ? { id } : {}) };
+        // What a list once said stays: only taking the portrait away takes it back (listsWithPortraitsGone).
+        const pic = said.has(h.id) || elsewhere.has(h.id) || (hasHousePortrait(entryOf(index.data, h)) && !kept?.has(h.id));
+        return { house: h.id, name: houseTitle(h), ...(id ? { id } : {}), ...(asks ? { pic } : {}) };
     });
 }
 
@@ -391,7 +432,7 @@ export function itemKeysOutsideRule(index: LineageIndex, list: ItemList, env: Li
         // Only what is shown: a hidden or deleted file is not in the list for anyone.
         return mediaItemsOf(index.data, storedMediaIds(index.data, list)).filter(i => !find(i)).map(listItemKey);
     }
-    const found = new Set(itemRuleItems(index, list.custom, env, list.id).map(h => h.house));
+    const found = new Set(itemRuleItems(index, list.custom, env, list.id, list).map(h => h.house));
     return [...houseIdsOfList(index, list, env)].filter(id => !found.has(id));
 }
 
@@ -403,10 +444,11 @@ export function liveItemList(index: LineageIndex, list: ItemList, env: ListEnv =
     if (!list.custom?.auto || !itemRuleKnown(index, list.custom)) return list;
     const { ruleData } = ruleCacheOf(index);
     // A rule may lead through lists that depend on the day, the home person or the research: the key names them all.
-    const key = `itemList:${JSON.stringify([list.id, list.custom, houseFactsOf(index.data)?.key ?? '', list.kind === 'media' ? mediaFactsNow(index.data)?.key ?? '' : '', Math.floor((env.now ?? Date.now()) / 60_000), env.homeId ?? '', env.lang ?? '', !!env.out, linkedListsKey(index.data, list.custom.root)])}`;
+    const key = `itemList:${JSON.stringify([list.id, list.custom, houseFactsOf(index.data)?.key ?? '', list.kind === 'media' ? mediaFactsNow(index.data)?.key ?? '' : '', Math.floor((env.now ?? Date.now()) / 60_000), env.homeId ?? '', env.lang ?? '', !!env.out, linkedListsKey(index.data, list.custom.root),
+        asksPortrait(list.custom.root) ? list.houses?.map(h => [h.house, h.pic ?? null]) : null])}`;
     let items = ruleData.get(key) as ListItem[] | undefined;
     if (!items) {
-        ruleData.set(key, items = list.kind === 'media' ? mediaRuleItems(index, list.custom, env, list.id) : itemRuleItems(index, list.custom, env, list.id, list.houses));
+        ruleData.set(key, items = list.kind === 'media' ? mediaRuleItems(index, list.custom, env, list.id) : itemRuleItems(index, list.custom, env, list.id, list));
     }
     return { ...list, [list.kind]: items };
 }
@@ -427,6 +469,15 @@ export function itemListForOut(index: LineageIndex, list: ItemList): ItemList {
 }
 
 /**
+ * Whether the item says of the picture what the stored one does not. An older app's item without a word is not written
+ * again for it alone, only when the portrait is here: a browser that knows nothing new changes nothing.
+ */
+function picSaid(index: LineageIndex, now: ListHouseItem, stored: ListHouseItem): boolean {
+    if (now.pic === stored.pic) return false;
+    return stored.pic !== undefined || (!!now.pic && hasHousePortrait(index.data.houses?.[now.house]));
+}
+
+/**
  * An automatic list with its stored houses or files (what an older app shows) brought up to what is in it now, or null
  * when they are the same or cannot be worked out. As much as a list may hold; `updated` stays: the list did not change.
  */
@@ -438,7 +489,7 @@ export function withItemSnapshot(index: LineageIndex, list: PersonList, env: Lis
     }
     const houses = fittingHouses(liveItemList(index, list, env));
     const old = list.houses ?? [];
-    if (houses.length === old.length && houses.every((h, i) => h.house === old[i].house && h.name === old[i].name)) return null;
+    if (houses.length === old.length && houses.every((h, i) => h.house === old[i].house && h.name === old[i].name && !picSaid(index, h, old[i]))) return null;
     return { ...list, houses };
 }
 
@@ -460,6 +511,8 @@ export function withRuleSet(index: LineageIndex, list: ItemList, custom: CustomR
     const { customUnknown: _unknown, ...rest } = liveItemList(index, list);
     const next = { ...rest, custom } as ItemList;
     if (!custom.auto) return next;
+    // Only a rule asking for the pictures says something by what it holds: a house here by another rule or by hand does not.
+    if (next.houses && !(list.custom?.auto && asksPortrait(list.custom.root))) next.houses = next.houses.map(h => (h.pic === undefined ? { ...h, pic: false } : h));
     const sort = (next.sort as string) === 'manual' ? AUTO_ITEM_SORT[next.kind] as string as ItemList['sort'] : next.sort;
     const live = liveItemList(index, { ...next, sort });
     return live.kind === 'houses' ? { ...live, houses: fittingHouses(live) } : { ...live, media: fittingMedia(live) };
@@ -476,7 +529,7 @@ export function withItemRuleFilled(index: LineageIndex, list: ItemList, env: Lis
         return media.length ? { list: { ...list, media: [...(list.media ?? []), ...media] }, added: media.length } : { list, added: 0 };
     }
     const have = houseIdsOfList(index, list, env);
-    const fresh = itemRuleItems(index, list.custom, env, list.id).filter(h => !have.has(h.house));
+    const fresh = itemRuleItems(index, list.custom, env, list.id, list).filter(h => !have.has(h.house));
     return fresh.length ? { list: { ...list, houses: [...(list.houses ?? []), ...fresh] }, added: fresh.length } : { list, added: 0 };
 }
 

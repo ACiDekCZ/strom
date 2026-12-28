@@ -115,7 +115,7 @@ import { sanitizeDeletedMarks, withDeletedMark, workingCopySha } from './ged-lis
 import { AUTO_ITEM_SORT, isItemList, listsWithLastNames, type ItemList, type ItemListKind } from './list-kinds.js';
 import { itemRuleKnown, liveItemList, withItemFrozen, withItemKeptByRule, withItemRuleFilled, withItemSnapshot, withRuleSet } from './item-list-rules.js';
 import {
-    ITEM_SORTS, itemListAlert, itemListOver, listItems, listsWithHousesMoved, listsWithFilesMoved, refreshedFiles, refreshedHouses, withItemNote, withItemsAdded, withItemsOrdered,
+    ITEM_SORTS, itemListAlert, itemListOver, listItems, listsWithHousesMoved, listsWithPortraitsGone, listsWithFilesMoved, refreshedFiles, refreshedHouses, withItemNote, withItemsAdded, withItemsOrdered,
     withItemsRemoved, withListItems, type ItemFile, type ListItem,
 } from './item-lists.js';
 import {
@@ -2221,6 +2221,7 @@ class DataManagerClass {
                 this.pendingTold === undefined ? new Date().toISOString() : undefined);
             // The same for the files whose attachment is another one now, or has another original.
             if (this.pendingTold === undefined) {
+                this.data.personLists = listsWithPortraitsGone(this.data.personLists, before.houses, this.data.houses, new Date().toISOString());
                 this.data.personLists = listsWithFilesMoved(this.data.personLists, before.media, this.data.media, workingCopySha, { updated: new Date().toISOString() });
             }
         }
@@ -2998,6 +2999,8 @@ class DataManagerClass {
             changed = true;
         }
         if (!changed) return false;
+        const lists = listsWithPortraitsGone(this.data.personLists, this.data.houses, next, new Date().toISOString());
+        if (lists) this.data.personLists = lists;
         if (Object.keys(next).length) this.data.houses = next;
         else delete this.data.houses;
         this.save();

@@ -1942,6 +1942,12 @@ export interface ListHouseItem {
     note?: string;
     /** The research's record of the house (A…), when it has one: its number never changes. */
     id?: string;
+    /**
+     * In a list whose rule asks for a picture: true = a browser has a portrait of the house and the research has none
+     * (portraits of houses are not sent), so a browser without it keeps the house; false = none is known. Missing: not
+     * said (a list of an older app).
+     */
+    pic?: boolean;
 }
 
 /** A file of a list (spec 191): found by the original's hash, else by the attachment, else by the research's number. */

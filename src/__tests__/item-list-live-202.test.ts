@@ -393,3 +393,25 @@ describe('live content', () => {
         expect(rowsOf(id)).not.toContain('belokamen|77');
     });
 });
+
+describe('the portrait of a house taken away', () => {
+    it('takes the house out of the automatic list with a new time (both ways of storing); Undo brings both back', () => {
+        setHouseFactsSource(() => ({ key: 'k', pictured: new Set() }));
+        const d = tree();
+        d.houses = { [M8]: { portrait: 'data:image/jpeg;base64,AA' }, [H16]: { portrait: 'data:image/jpeg;base64,BB' } } as never;
+        d.personLists = [houses('pl-obraz', { sort: 'place', custom: auto(all(cond('hHas', { what: 'portrait', have: true }))) })];
+        (DataManager as unknown as { data: StromData }).data = d;
+        DataManager.setHousesUserData({ [H16]: { portrait: 'data:image/jpeg;base64,BB', name: 'U Lípy' } } as never, 'x');
+        const list = (): PersonList => DataManager.getData().personLists![0];
+        const ids = (): string[] => list().houses!.map(h => h.house as string).sort();
+        expect([ids(), list().updated]).toEqual([[H16, M8].sort(), AT]);
+        DataManager.setHousesUserData({ [M8]: undefined } as never, 'x');
+        expect(ids()).toEqual([H16]);
+        expect(list().updated > AT).toBe(true);
+        DataManager.undo();
+        expect(ids()).toEqual([H16, M8].sort());
+        DataManager.setHousesUserDataQuiet({ [M8]: undefined } as never, 'x');
+        expect(ids()).toEqual([H16]);
+        expect(list().updated > AT).toBe(true);
+    });
+});

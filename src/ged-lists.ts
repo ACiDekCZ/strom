@@ -39,7 +39,7 @@
  */
 
 import type { AppRecordsIn, Attachment, DeletedItemMark, HeldPortraitCrop, PersonList, PortraitSource, QualityDismissal, StromData, TableView } from './types.js';
-import { eachFileOnce, filesWithSha, listsWithFilesMoved, ruleWithFiles } from './item-lists.js';
+import { asksPortrait, eachFileOnce, filesWithSha, listsWithFilesMoved, ruleWithFiles } from './item-lists.js';
 import { isItemList, isPeopleList, listsWithLastNames, withKindRestored, type ItemList } from './list-kinds.js';
 import { sanitizePersonList, sanitizePersonListsDropped } from './person-lists-data.js';
 import { sanitizeTableView } from './table-views-data.js';
@@ -593,6 +593,21 @@ function kindsKept(incoming: readonly PersonList[], local: readonly PersonList[]
     };
 }
 
+/**
+ * The tree's own lists with what the research's version of them, of the same time, says of the houses' pictures
+ * (ListHouseItem.pic): that a browser has one which this one may not have, or (an older app) nothing. Such houses come
+ * back to a list a browser without them made shorter; the rule decides of them as ever. A portrait taken away gives its
+ * list a new time, so nothing comes back after it. The same object when nothing changes.
+ */
+function withPicturesTold(local: PersonList, incoming: PersonList | undefined): PersonList {
+    if (!incoming || local.kind !== 'houses' || incoming.kind !== 'houses' || !local.custom?.auto || !incoming.custom?.auto
+        || !asksPortrait(local.custom.root) || ms(local.updated) !== ms(incoming.updated)) return local;
+    const mine = new Map((local.houses ?? []).map(h => [h.house, h]));
+    const told = new Map((incoming.houses ?? []).filter(h => (h.pic ? !mine.get(h.house)?.pic : h.pic === undefined && !mine.has(h.house))).map(h => [h.house, h]));
+    if (!told.size) return local;
+    return { ...local, houses: [...(local.houses ?? []).map(h => (told.has(h.house) ? { ...h, pic: true } : h)), ...[...told.values()].filter(h => !mine.has(h.house))] };
+}
+
 /** The research's version with the lists merged (§7.2): with its `_STROM_LISTS` mark item by item, without it the tree's own kept. */
 export function mergeListsIn(next: StromData, previous: StromData): Pick<StromData, 'personLists' | 'personListsDropped' | 'personListsDeleted'> {
     if (!next.appRecordsIn?.lists) {
@@ -603,7 +618,8 @@ export function mergeListsIn(next: StromData, previous: StromData): Pick<StromDa
         };
     }
     const sides = kindsKept(next.personLists ?? [], previous.personLists ?? []);
-    const m = mergeAppItems(sides.incoming, next.personListsDeleted ?? [], sides.local, previous.personListsDeleted ?? []);
+    const theirs = new Map(sides.incoming.map(l => [l.id, l]));
+    const m = mergeAppItems(sides.incoming, next.personListsDeleted ?? [], sides.local.map(l => withPicturesTold(l, theirs.get(l.id))), previous.personListsDeleted ?? []);
     const dropped = sanitizePersonListsDropped([...(next.personListsDropped ?? []), ...(previous.personListsDropped ?? [])]);
     // A list deleted elsewhere: the rules here keep its last name, as they do when it is deleted here (spec 202).
     const there = new Set(m.items.map(l => l.id));

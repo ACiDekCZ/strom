@@ -590,6 +590,8 @@ function livedSpan(p: Person, nowYear: number): [number, number] | null {
 export interface EvalState {
     /** The lists being worked out above this point (a loop gives nothing). */
     visiting: ReadonlySet<string>;
+    /** Houses the list being worked out says have a picture in another browser (item-list-rules.ts picturedElsewhere). */
+    pictured?: ReadonlySet<import('./types.js').HouseId>;
 }
 
 /** The people of one condition (kept per index); one of a list of houses gives nobody. */
@@ -928,7 +930,7 @@ export function linkedListsKey(data: StromData, root: RuleNode): string {
     if (!ruleListRefs(root).length) return '';
     return JSON.stringify(linkedLists(data.personLists ?? [], root)
         .map(l => [l.id, l.updated, l.custom ?? l.rule ?? null,
-            ...(l.custom?.auto ? [] : [l.personIds ?? null, l.houses?.map(h => h.house) ?? null, l.media ?? null])]));
+            ...(l.custom?.auto ? [l.houses?.map(h => [h.house, h.pic ?? null]) ?? null] : [l.personIds ?? null, l.houses?.map(h => h.house) ?? null, l.media ?? null])]));
 }
 
 /** The lists whose custom rule leads to the list `listId` (§11: asked before it is deleted); `lists` of every kind. */

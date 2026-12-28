@@ -228,6 +228,31 @@ export function listsWithHousesMoved<L extends MovedList>(lists: L[] | undefined
     });
 }
 
+/** Whether the rule itself asks for the houses' pictures (a list it leads to answers for its own rule). */
+export const asksPortrait = (node: RuleNode): boolean => (node.t === 'group' ? node.items.some(asksPortrait) : node.c === 'hHas' && node.p.what === 'portrait');
+
+/**
+ * The lists after the portraits of houses were taken away: what they say of these houses' pictures (ListHouseItem.pic)
+ * is no more, so a rule asking for one lets the house go, here and (by the new time) in every browser that takes the
+ * list from the research. A portrait that only went to another key of its house is not taken away. The same array when
+ * nothing changes.
+ */
+export function listsWithPortraitsGone<L extends MovedList>(lists: L[] | undefined, before: StromData['houses'], after: StromData['houses'], updated: string): L[] | undefined {
+    if (!lists?.length || before === after) return lists;
+    const gone = Object.keys(before ?? {}).filter(id => before![id].portrait && !after?.[id]?.portrait);
+    if (!gone.length) return lists;
+    const still = new Set(Object.values(after ?? {}).map(h => h.portrait));
+    const off = new Set(gone.filter(id => !still.has(before![id].portrait)));
+    const told = (l: L, h: ListHouseItem): boolean => off.has(h.house) && h.pic !== false && (h.pic === true || !!l.custom?.auto);
+    let changed = false;
+    const next = lists.map(l => {
+        if (l.kind !== 'houses' || !l.houses?.some(h => told(l, h))) return l;
+        changed = true;
+        return { ...l, houses: l.houses.map(h => (told(l, h) ? { ...h, pic: false } : h)), updated };
+    });
+    return changed ? next : lists;
+}
+
 // ---------------------------------------------------------------------------
 // Files
 // ---------------------------------------------------------------------------
