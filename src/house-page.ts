@@ -1745,8 +1745,9 @@ function passedHtml(c: Ctx): string {
     const passed = [...r.passed, ...(r.town?.passed ?? [])].filter(p => !seen.has(p.id) && seen.add(p.id));
     const archive = [...r.archiveOnly, ...(r.town?.archiveOnly ?? [])].filter(a => !seen.has(a.id) && seen.add(a.id));
     if (!passed.length && !archive.length) return '';
+    // What was read of a source and "nothing in evidence in what was read" stand in the research's own text (spec 208 K1).
     const passedRows = passed.map(p => {
-        const sub = [p.found === false ? c.P.foundNothing : '', p.at ? c.P.searched(dayText(p.at, c.lang) || p.at) : '']
+        const sub = [p.found === false && !p.range ? c.P.foundNothing : '', p.at ? c.P.searched(dayText(p.at, c.lang) || p.at) : '']
             .filter(Boolean).join(' · ');
         const url = safeHttpUrl(p.url);
         const what = url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(p.what)} ↗</a>` : esc(p.what);

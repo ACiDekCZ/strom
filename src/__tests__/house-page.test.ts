@@ -1230,6 +1230,23 @@ describe('At a glance: the grid as wide as its cells (1221)', () => {
     });
 });
 
+describe('house page — how much of a source was read (spec 208 K1)', () => {
+    it.each(['app', 'file'] as const)('%s: the research\'s text says it once, no second "nothing found"; a source without a range as before', mode => {
+        const data = dataWithSources();
+        const r = fullResearch();
+        r.passed = [
+            { id: 'p1', what: 'Pozemková kniha – read for years 1790–1810; nothing in evidence in what was read', found: false, at: '2026-10-02', range: true },
+            { id: 'p2', what: 'Indikační skica 1840', found: false },
+        ];
+        const html = buildHousePage(data, houseOf(data, HOUSE_ID), r, mode, opts);
+        const rows = html.slice(html.indexOf('id="hp-sec-passed"')).split('hp-ql-i').slice(1, 3);
+        expect(rows[0]).toContain('nothing in evidence in what was read');
+        expect(rows[0]).not.toContain('nothing found');
+        expect(rows[0]).toContain('searched');
+        expect(rows[1]).toContain('nothing found');
+    });
+});
+
 describe('house page — a contradiction (spec 208 K2)', () => {
     const base = { stateHtml: '', materialActionsHtml: '', canEdit: true };
     const both = { ...base, contradiction: { reread: true, settle: true } };
