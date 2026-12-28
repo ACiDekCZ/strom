@@ -93,21 +93,6 @@ export const appModeMethods = uiModule({
         this.clearDialogStack();
     },
 
-    /**
-     * Export JSON for transferring to online version
-     */
-    exportJsonForOnline(): void {
-        const data = DataManager.exportJSON();
-        const dataStr = JSON.stringify(data, null, 2);
-        const blob = new Blob([dataStr], { type: 'application/json' });
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = 'strom-data.json';
-        a.click();
-        URL.revokeObjectURL(a.href);
-        this.showToast(strings.buttons.exportComplete);
-    },
-
     // ---- VIEW MODE ----
     /**
      * Check if in view mode (proxy to DataManager)

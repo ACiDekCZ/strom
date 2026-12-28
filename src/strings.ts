@@ -7141,8 +7141,7 @@ const stringsEN = {
         ok: 'OK',
         yes: 'Yes',
         no: 'No',
-        importComplete: 'Import complete',
-        exportComplete: 'Export complete'
+        importComplete: 'Import complete'
     },
 
     // Custom dialogs
@@ -25513,8 +25512,7 @@ const stringsCZ: StringsType = {
         ok: 'OK',
         yes: 'Ano',
         no: 'Ne',
-        importComplete: 'Import dokončen',
-        exportComplete: 'Export dokončen'
+        importComplete: 'Import dokončen'
     },
 
     // Custom dialogs
@@ -43463,8 +43461,7 @@ const stringsDE: StringsType = {
         ok: 'OK',
         yes: 'Ja',
         no: 'Nein',
-        importComplete: 'Import abgeschlossen',
-        exportComplete: 'Export abgeschlossen'
+        importComplete: 'Import abgeschlossen'
     },
 
     // Custom dialogs

@@ -10,10 +10,11 @@ import { readHelpSources, VENDOR_DIR, vendorPin } from './help-sources.js';
 let bundle: HelpBundle;
 let embedded: EmbeddedHelp;
 
+// No limit of the runner: converting the whole help is long on a busy machine and no time is measured here.
 beforeAll(() => {
     bundle = convertHelp(readHelpSources(VENDOR_DIR), vendorPin());
     embedded = embedHelp(bundle, d => deflateRawSync(d, { level: 9 }));
-});
+}, 0);
 
 afterEach(() => setEmbeddedHelp(null));
 

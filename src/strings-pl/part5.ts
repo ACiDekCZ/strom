@@ -229,8 +229,7 @@ export const plPart5: Pick<StringsType, 'danger' | 'emptyStates' | 'relationship
         ok: 'OK',
         yes: 'Tak',
         no: 'Nie',
-        importComplete: 'Import zakończony',
-        exportComplete: 'Eksport zakończony'
+        importComplete: 'Import zakończony'
     },
 
     // Custom dialogs

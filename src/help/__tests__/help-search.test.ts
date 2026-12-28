@@ -12,11 +12,12 @@ let bundle: HelpBundle;
 let cs: HelpSearchIndex;
 let de: HelpSearchIndex;
 
+// No limit of the runner: converting the whole help is long on a busy machine and no time is measured here.
 beforeAll(() => {
     bundle = convertHelp(readHelpSources(VENDOR_DIR), vendorPin());
     cs = buildHelpIndex(bundle.langs.cs);
     de = buildHelpIndex(bundle.langs.de);
-});
+}, 0);
 
 const plain = (segs: { t: string }[] | null): string => (segs ?? []).map(s => s.t).join('');
 const marked = (segs: { t: string; m?: boolean }[] | null): string[] => (segs ?? []).filter(s => s.m).map(s => s.t);
