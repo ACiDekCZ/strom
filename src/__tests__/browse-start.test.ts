@@ -185,13 +185,15 @@ describe('seen', () => {
         expect(browseStartKey({ exportId: '' }, '/x.html')).toBe('strom.browseStart./x.html');
     });
 
-    it('is written to the first store that takes it and read from any', () => {
+    it('is written to every store that takes it and read from any: a localStorage write lost over a reload does not show the start again', () => {
         const local = store();
         const session = store();
         expect(readBrowseStartSeen('k', [() => local, () => session])).toBe(false);
         expect(writeBrowseStartSeen('k', [() => local, () => session])).toBe(true);
         expect(local.map.get('k')).toBe('1');
-        expect(session.map.size).toBe(0);
+        expect(session.map.get('k')).toBe('1');
+        expect(readBrowseStartSeen('k', [() => local, () => session])).toBe(true);
+        local.map.clear();
         expect(readBrowseStartSeen('k', [() => local, () => session])).toBe(true);
     });
 

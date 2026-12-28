@@ -189,7 +189,7 @@ export function browseStartKey(envelope: Pick<EmbeddedDataEnvelope, 'exportId'> 
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
-/** Seen in this browser: localStorage, else sessionStorage (a file:// page may refuse the first); refused both: never. */
+/** Seen in this browser: localStorage, else sessionStorage (a file:// page may refuse the first, or lose it); refused both: never. */
 export function readBrowseStartSeen(key: string, stores: readonly (() => Store)[]): boolean {
     for (const get of stores) {
         try {
@@ -199,13 +199,18 @@ export function readBrowseStartSeen(key: string, stores: readonly (() => Store)[
     return false;
 }
 
-/** Remembered in the first store that takes it; true when one did. */
+/**
+ * Remembered in every store that takes it; true when one did. In both, as a
+ * browser may lose a localStorage write made just before a reload (seen in
+ * Chromium on Linux, on a file:// page): the tab's own store then still knows.
+ */
 export function writeBrowseStartSeen(key: string, stores: readonly (() => Store)[]): boolean {
+    let kept = false;
     for (const get of stores) {
         try {
             get().setItem(key, '1');
-            return true;
+            kept = true;
         } catch { /* refused: the next one */ }
     }
-    return false;
+    return kept;
 }

@@ -565,7 +565,7 @@ async function openFresh(browser: Browser, url: string, size = { width: 1440, he
 }
 
 const startKeys = (page: Page): Promise<string[]> => page.evaluate(() =>
-    [localStorage, sessionStorage].flatMap(s => Object.keys(s)).filter(k => k.startsWith('strom.browseStart.')));
+    [...new Set([localStorage, sessionStorage].flatMap(s => Object.keys(s)))].filter(k => k.startsWith('strom.browseStart.')));
 
 test.describe('The recipient\'s start (1221 §1–§2)', () => {
     test('the first opening shows the start (1440: nothing overflows, Browse without scrolling); Browse closes it and lights ⭐, a reload does not show it', async ({ page, browser }, info) => {
@@ -606,6 +606,12 @@ test.describe('The recipient\'s start (1221 §1–§2)', () => {
         // On file:// Chromium keeps it in localStorage (not only for the session).
         expect(await app.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('strom.browseStart.')).length)).toBe(1);
 
+        await app.reload();
+        await expect(app.locator('.person-card').first()).toBeVisible();
+        await expect(app.locator('#ua-rec-btn')).toBeVisible();
+        await expect(modal).not.toHaveClass(/\bactive\b/);
+        // Nor when the browser lost the localStorage write over the reload (Chromium on CI did).
+        await app.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('strom.browseStart.')).forEach(k => localStorage.removeItem(k)));
         await app.reload();
         await expect(app.locator('.person-card').first()).toBeVisible();
         await expect(app.locator('#ua-rec-btn')).toBeVisible();
