@@ -9,7 +9,7 @@
  */
 
 import { ImportRecord, MergeRecord, PartnershipId, PlanCounts, PlanSource, Person, PersonId, StromData, TreeId } from '../types.js';
-import { fileRecordKeys } from './id-match.js';
+import { readAgainKeys } from './id-match.js';
 import { strings } from '../strings.js';
 import { normalizeName, quickMatch, detectConflicts } from './matching.js';
 import { AUTO_CONFIRM_SCORE, executeMerge, existingTargetOf, sourceJoins, detectPartnershipConflicts, mergePersonData, standInsOfKnownFamilies, standsInNewFamilyRecord } from './executor.js';
@@ -1523,7 +1523,7 @@ export function importedBefore(source: PlanSource, target: StromData): ImportRec
 /**
  * How many of the import's people are joined with the earlier merge (the
  * tree's person that merge added or joined, or with `record` null anyone of
- * the tree, was the same record of a file the same program wrote, K1.5) and
+ * the tree, was the same record of a file the same program wrote, or of the same file, K1.5) and
  * how many are new. Without such ids on both sides: the earlier merge's
  * totals stand in for it. A tree merged again (`byIds`) keeps its people's
  * ids: the record's pairs name them (joined, added with `from`), where the
@@ -1542,8 +1542,8 @@ export function repeatCounts(source: StromData, target: StromData, record: Merge
         ? [...record.added, ...record.joined.map(([id]) => id)].map(id => target.persons[id]).filter((p): p is Person => !!p)
         : Object.values(target.persons).filter(p => !p.isPlaceholder);
     const keys = new Set<string>();
-    for (const p of earlier) for (const k of fileRecordKeys(p, target)) keys.add(k);
-    const withKeys = incoming.map(p => fileRecordKeys(p, source));
+    for (const p of earlier) for (const k of readAgainKeys(p, target)) keys.add(k);
+    const withKeys = incoming.map(p => readAgainKeys(p, source));
     if (keys.size > 0 && withKeys.some(k => k.size > 0)) {
         const joined = withKeys.filter(ks => [...ks].some(k => keys.has(k))).length;
         return { joined, fresh: incoming.length - joined };

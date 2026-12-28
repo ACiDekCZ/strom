@@ -178,14 +178,31 @@ export function fileRecordKeys(holder: { originalIds?: OriginalIds[] }, data: St
 }
 
 /**
- * The two records were one record (one xref) of files the same program wrote:
- * a family of a file merged again into a tree loaded from it before.
+ * fileRecordKeys, and for a file that does not name its program the record
+ * of the very same file (its bytes, by SHA-256). Not for pairing people: it
+ * only tells a family record, and the count, of the same file read again.
+ */
+export function readAgainKeys(holder: { originalIds?: OriginalIds[] }, data: StromData): Set<string> {
+    const out = fileRecordKeys(holder, data);
+    if (!holder.originalIds?.length) return out;
+    const imports = new Map((data.imports ?? []).map(r => [r.id, r] as const));
+    for (const entry of holder.originalIds) {
+        const rec = imports.get(entry.from);
+        if (rec?.sha && !programKey(rec) && entry.xref) out.add(`sha\u0000${rec.sha}\u0000${entry.xref}`);
+    }
+    return out;
+}
+
+/**
+ * The two records were one record (one xref) of files the same program wrote,
+ * or of one and the same file: a family of a file merged again into a tree
+ * loaded from it before.
  */
 export function sameFileRecord(
     existing: { originalIds?: OriginalIds[] }, incoming: { originalIds?: OriginalIds[] },
     existingData: StromData, incomingData: StromData,
 ): boolean {
-    const a = fileRecordKeys(existing, existingData);
+    const a = readAgainKeys(existing, existingData);
     if (a.size === 0) return false;
-    return [...fileRecordKeys(incoming, incomingData)].some(k => a.has(k));
+    return [...readAgainKeys(incoming, incomingData)].some(k => a.has(k));
 }
