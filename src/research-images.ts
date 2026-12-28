@@ -567,6 +567,8 @@ export async function touchResearchImages(treeId: string, sourceRef: string, now
     for (const row of treeRows(treeId)) {
         // Written again at most once a minute.
         if (row.sourceRef !== sourceRef || now - (row.usedAt ?? 0) < 60_000) continue;
+        // Given way (or stored anew) while the row before it was written: a row that is gone does not come back.
+        if (cache.get(treeId)?.get(row.key) !== row) continue;
         remember({ ...row, usedAt: now });
         await store().patch(row.key, { usedAt: now }).catch(() => undefined);
     }

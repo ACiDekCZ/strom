@@ -1,7 +1,7 @@
 /** The browser's storage nearly full: images loaded from the research give way, opened longest ago first (B094). */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-    freeResearchImages, holdResearchImages, imageKey, imagesToFree, loadResearchImage, memoryBackend, putResearchImage, recheckStoredImages,
+    freeResearchImages, holdResearchImages, imageKey, imagesToFree, loadResearchImage, memoryBackend, putResearchImage, recheckStoredImages, removeResearchImages,
     setReloadableTree, setResearchImageBackend, storedImagesOf, touchResearchImages, type StoredResearchImage,
 } from '../research-images.js';
 import type { Source, SourceExcerpt, StromData } from '../types.js';
@@ -103,6 +103,23 @@ describe('freeing space', () => {
         rows.keys = async () => { throw new Error('unreadable'); };
         expect(await recheckStoredImages(TREE)).toBe(0);
         expect(kept([2, 3])).toEqual([2, 3]);
+    });
+
+    it('an image that gives way while its source is being opened does not come back as stored', async () => {
+        const store = memoryBackend();
+        setResearchImageBackend(store);
+        const second = { ...image(1, NOW), clip: 'c2', key: imageKey(TREE, 'S1', 'c2') };
+        await putResearchImage(image(1, NOW));
+        await putResearchImage(second);
+        const patch = store.patch.bind(store);
+        store.patch = async (key, change) => {
+            await patch(key, change);
+            // Both go while the first one's opening is written.
+            if (key !== second.key) await removeResearchImages(TREE, 'S1');
+        };
+        await touchResearchImages(TREE, 'S1', NOW + 100_000);
+        expect(await store.keys(TREE)).toEqual([]);
+        expect(kept([1])).toEqual([]);
     });
 
     it('takes only as many as needed', () => {
