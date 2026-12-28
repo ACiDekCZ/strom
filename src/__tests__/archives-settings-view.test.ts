@@ -168,13 +168,30 @@ describe('kept stricter, not written yet', () => {
         expect(back(kept(), { up: false })).toBe(false);
         expect(back(kept(), { failed: 'failed' })).toBe(false);
         expect(back(kept({}, { refused: { at: '2026-12-24', answer: '403' } }))).toBe(false);
-        // Not strom's own, held by something else, not milder, a level or a website not known: whatever `back` says.
-        for (const over of [{ by: 'person' }, { by: 'agent' }, { by: undefined }, { holds: [{ by: 'host' }] }, { normally: 'forbidden' }, { normally: 'manual' },
+        // Not milder, a level or a website not known: whatever `back` says.
+        for (const over of [{ normally: 'forbidden' }, { normally: 'manual' },
             { normally: 'open' }, { level: 'open' }, { host: 'a b' }]) expect(back(kept(over)), JSON.stringify(over)).toBe(false);
         const phone = view({ back: true, device: true, pc: 'Pracovna' });
         expect(archiveDetailHtml(kept(), phone)).not.toContain(BACK);
         expect(text(archiveDetailHtml(kept(), phone))).toContain('Vrátit k běžnému zacházení jde jen na počítači Pracovna.');
         expect(text(archiveDetailHtml(kept({ back: undefined }), phone))).not.toContain('Vrátit');
+    });
+
+    it('held only by a book of the research: offered when the research says so, the book still named; without its word only said', () => {
+        setLanguage('cs');
+        const holds = [{ by: 'tree', repository: 'S0001', name: 'Ústřední archiv Lhota', recordset: 'B0001', site: 'podlesi.example' }];
+        const book = 'Drží to záznam archivu „Ústřední archiv Lhota“ ve výzkumu (jeho kniha na podlesi.example)';
+        for (const over of [{ holds }, { holds, by: undefined, at: undefined }]) {
+            const html = archiveDetailHtml(kept(over), view({ back: true }));
+            expect(html).toContain(`${BACK} data-host="podlesi.example"`);
+            expect(text(html)).toContain(book);
+            const phone = archiveDetailHtml(kept(over), view({ back: true, device: true, pc: 'Pracovna' }));
+            expect(phone).not.toContain(BACK);
+            expect(text(phone)).toContain('Vrátit k běžnému zacházení jde jen na počítači Pracovna.');
+            const none = archiveDetailHtml(kept({ ...over, back: undefined }), view({ back: true }));
+            expect(text(none)).toContain(book);
+            expect(text(none)).not.toMatch(/[Vv]rátit/);
+        }
     });
 
     it('set by a person or an agent: only said', () => {

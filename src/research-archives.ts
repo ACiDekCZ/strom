@@ -372,8 +372,8 @@ function keptOf(value: unknown): ArchiveKept | null {
     const holds = (Array.isArray(r.holds) ? r.holds : []).slice(0, MAX_HOSTS).map(holdOf);
     const host = hostsOf([r.host])[0];
     const normally = LEVELS.indexOf(r.normally);
-    // Only what strom itself stored, held by nothing else, and only down to a level known to be milder.
-    const back = r.back === true && by === 'strom' && holds.length === 0 && normally >= 0 && normally < LEVELS.indexOf(r.level) ? host : '';
+    // Whether it may be offered is the research's word alone (a website held only by a book too); only down to a level known to be milder.
+    const back = r.back === true && normally >= 0 && normally < LEVELS.indexOf(r.level) ? host : '';
     return {
         ...(r.unknown === true ? { unknown: true as const } : {}), ...(by ? { by } : {}), ...(at ? { at } : {}),
         ...(connector ? { connector } : {}), holds, ...(back ? { back } : {}),
