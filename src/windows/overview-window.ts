@@ -26,7 +26,7 @@ import type { WaitingScope } from '../research-waiting.js';
 import type { TreeId } from '../types.js';
 import { overviewSectionKey, type OverviewSectionKey } from './window-role.js';
 import type { LiveSession, OverviewViewing } from '../ui/research-ui.js';
-import { QUEUE_TASK_KINDS, RESEARCH_LINK_ACTIONS, imageNumber, researchBranchRef, type QueueTaskKind, type ResearchConflictTake, type ResearchLinkAction } from '../research-link.js';
+import { QUEUE_TASK_KINDS, RESEARCH_LINK_ACTIONS, imageNumber, researchBranchRef, type QueueTaskKind, type ResearchConflictTake, type ResearchLinkAction, type ReviewDecidedDid } from '../research-link.js';
 import { HANDOVER_TASKS_MAX, handoverLineRef } from '../task-handover.js';
 import type { WaitingWay } from '../waiting-way.js';
 import type { ConflictRowState } from '../ui/waiting-decide-ui.js';
@@ -37,6 +37,7 @@ import { queueQuery, type QueueFilter } from '../research-queue-pages.js';
 import { sanitizeQueueBulkRequest, type QueueBulkRequest } from '../research-queue-bulk.js';
 import { readDiaryQuery, type DiaryQuery } from '../research-diary.js';
 import { readReviewWindowWrite, type ReviewWindowWrite } from '../research-review-write.js';
+import { decidedDids, decidedQuery } from '../research-decided-pages.js';
 import { calendarDay } from '../research-waiting-write.js';
 import type { KnowsHouseRow } from '../knows-houses.js';
 
@@ -593,6 +594,11 @@ export type OverviewAction =
      */
     | { action: 'review'; args: ReviewWindowWrite }
     /**
+     * A page of what the agent decided of them (B097): read by the main window from its bridge and answered
+     * (`DecidedPageResult`). `q`: the words searched ('' = none), `dids`: only what the agent did so (none: anything).
+     */
+    | { action: 'review-decided'; args: { dids: ReviewDecidedDid[]; q: string; from: number; count: number } }
+    /**
      * "Work on the queue…" just opened in the window: the research's bridge asked now by the main window and its
      * `work` answered (`{ work }`), as a setting changed in the terminal (`run.gate`) sends no event.
      */
@@ -610,7 +616,7 @@ export const OVERVIEW_ACTION_IDS = [
     'waiting-answer', 'waiting-answer-edit', 'queue-answer', 'queue-answer-whole', 'waiting-sent', 'waiting-unsent', 'waiting-group-sent', 'waiting-scope', 'waiting-retry', 'waiting-agent-retry', 'waiting-group-agent-retry', 'waiting-file', 'waiting-audit', 'waiting-aside',
     'waiting-import', 'waiting-deleted', 'waiting-missing', 'hypothesis-ask', 'hypotheses-accept', 'answer-task', 'waiting-decide', 'waiting-proposal', 'research-link',
     'queue-list', 'queue-order', 'queue-bulk', 'diary-read', 'log-read', 'diary-search', 'section-focus', 'show-branch', 'agent-task', 'agent-task-changes',
-    'review', 'work-state',
+    'review', 'review-decided', 'work-state',
 ] as const satisfies readonly OverviewActionId[];
 
 /** Actions whose result shows in the main window: the overview window asks it to the front after them. */
@@ -919,6 +925,12 @@ export function readOverviewAction(action: unknown, args: unknown): OverviewActi
             if (typeof a.q !== 'string' || !a.q.trim() || a.q.length > 200) return null;
             const lang = typeof a.lang === 'string' && /^[a-z]{2}$/.test(a.lang) ? a.lang : '';
             return { action, args: { way: a.way, q: a.q, lang } };
+        }
+        case 'review-decided': {
+            if (typeof a.q !== 'string' || !Array.isArray(a.dids) || !pageFrom(a.from) || !pageCount(a.count)) return null;
+            const dids = decidedDids(a.dids);
+            if (dids.length !== a.dids.length) return null;
+            return { action, args: { dids, q: decidedQuery(a.q), from: a.from, count: a.count } };
         }
         case 'queue-list': {
             const filter = queueFilter(a.filter);

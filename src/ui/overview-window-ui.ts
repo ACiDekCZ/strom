@@ -19,6 +19,7 @@ import { fetchWholeSearch, type WholeResult } from '../research-diary-search.js'
 import { waitingFileWritable } from '../research-waiting-write.js';
 import { pendingHypothesesOf } from '../research-hypothesis-wait.js';
 import { acceptBatch } from '../research-hypothesis-waiting.js';
+import { decidedPaged, readDecidedPage } from '../research-decided-pages.js';
 import { fetchQueuePage, type QueuePageResult } from '../research-queue-pages.js';
 import { diaryHandover, diaryOffered, fetchDiary, type DiaryResult } from '../research-diary.js';
 import { fetchLogPage, type LogPage } from '../research-period-log.js';
@@ -641,6 +642,11 @@ export const overviewWindowMethods = uiModule({
                 // Tasks to reconsider (spec 194 U4): a decision, its Undo, the agent's run, its estimate or Stop through
                 // this window's bridge; the outcome to the window, which says it (its toasts, its rows).
                 return this.reviewWindowWrite(s, a.args);
+            case 'review-decided': {
+                // A page of what the agent decided (B097), read from this window's bridge as the docked overview reads it.
+                if (!s || !decidedPaged(s)) return Promise.resolve(readDecidedPage(null));
+                return this.reviewDecidedPage(s, { dids: a.args.dids, q: a.args.q }, a.args.from, a.args.count);
+            }
             case 'work-state':
                 // "Work on the queue…" opened in the window: the bridge asked here, only its `work` goes back.
                 if (!s) return null;

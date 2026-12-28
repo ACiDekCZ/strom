@@ -480,6 +480,8 @@ function serveAgentTasks(b: FakeBridge, method: string, url: URL, postData: stri
 export const REVIEW_FEATURES = ['task.review', 'task.review.run'] as const;
 /** The same with an agent that may decide them itself (spec 194 K6.1: `review.decides`, `review.decided`). */
 export const REVIEW_AGENT_FEATURES = [...REVIEW_FEATURES, 'task.review.agent'] as const;
+/** And with all the agent decided by pages, searched and narrowed by the research (B097; the fake's `paged`). */
+export const REVIEW_DECIDED_FEATURES = [...REVIEW_AGENT_FEATURES, 'task.review.decided'] as const;
 /** The features of a research that offers a child's move after a hypothesis (the waiting item needs `waiting.groups`). */
 export const MOVE_FEATURES = ['hypothesis.move', 'waiting.groups'] as const;
 
@@ -522,6 +524,8 @@ export interface FakeReview {
     /** With `task.review.agent`: who decides (default person) and what the agent decided itself (reviewDecidedOf), newest first. */
     decides?: 'agent' | 'person';
     decided?: Record<string, unknown>[];
+    /** `task.review.decided`: the status says `total` and `listRev`, `GET review/decided` gives pages; their queries. */
+    paged?: { asked: string[]; busy?: boolean; delayMs?: number };
     /** `GET /events` answered by the fake (hello, then `events`); unset: as before (no stream). */
     stream?: boolean;
     /** Stream events `review` still to send (each once): their data (reviewEvent). */
@@ -557,7 +561,7 @@ export function reviewDecidedOf(task: string, text: string, did: 'kept' | 'rewor
 }
 
 /** What `task.review.agent` adds to the status, its event and the list. */
-function reviewAgentFields(r: FakeReview): { person: number; decided: { rev: string; count: number; undoable: number } } {
+function reviewAgentFields(r: FakeReview): { person: number; decided: { rev: string; count: number; undoable: number; total?: number; listRev?: string } } {
     const items = r.decided ?? [];
     const waits = (x: Record<string, unknown>): boolean => {
         const rv = x.review as { proposal?: unknown; person?: unknown } | undefined;
@@ -566,8 +570,30 @@ function reviewAgentFields(r: FakeReview): { person: number; decided: { rev: str
     return {
         person: r.decides === 'agent' ? r.items.filter(waits).length : r.items.length,
         // Its own print: it changes also when only an undo stops being possible.
-        decided: { rev: `d${r.rev.slice(1)}`, count: items.length, undoable: items.filter(x => x.undo).length },
+        decided: { rev: `d${r.rev.slice(1)}`, count: Math.min(100, items.length), undoable: items.slice(0, 100).filter(x => x.undo).length,
+            ...(r.paged ? { total: items.length, listRev: decidedListRev(items) } : {}) },
     };
+}
+
+/** The whole list's print: it changes with a decision made or taken back, not with an undo that stops being possible. */
+function decidedListRev(items: Record<string, unknown>[]): string {
+    return createHash('sha256').update(items.map(x => `${x.task}@${x.at}`).join('|')).digest('hex').slice(0, 16);
+}
+
+/** `GET review/decided?from=&count=&did=&q=` as the research answers it (every word in the wording, number or reason). */
+function decidedPageOf(r: FakeReview, query: URLSearchParams): Record<string, unknown> {
+    const fold = (s: unknown): string => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+    const all = r.decided ?? [];
+    const words = fold(query.get('q')).split(' ').filter(Boolean);
+    const found = all.filter(x => { const hay = [x.task, x.text, x.why, x.was, x.into].map(fold).join(' '); return words.every(w => hay.includes(w)); });
+    const dids = query.get('did')?.split(',') ?? [];
+    const rows = dids.length ? found.filter(x => dids.includes(String(x.did))) : found;
+    const from = Number(query.get('from') ?? 0);
+    const count = Number(query.get('count') ?? 20);
+    const did: Record<string, number> = {};
+    for (const x of found) did[String(x.did)] = (did[String(x.did)] ?? 0) + 1;
+    return { rev: decidedListRev(all), all: all.length, total: rows.length, from, ...(from + count < rows.length ? { next: from + count } : {}),
+        counts: { did }, items: rows.slice(from, from + count), ...(words.length ? { q: query.get('q') } : {}) };
 }
 
 /** The list's print moved on (any change of the marked tasks or the run). */
@@ -627,7 +653,11 @@ type Commit = () => { head: string; parent: string };
  * as a research without them. Shared by fakeBridge and the device gateway's tunnel (e2e/device-gateway.ts).
  */
 export function answerReview(r: FakeReview | undefined, features: readonly string[], method: string, path: string, body: unknown,
-    commit: Commit): { status: number; body: unknown } | null {
+    commit: Commit, query: URLSearchParams = new URLSearchParams()): { status: number; body: unknown } | null {
+    if (path === 'review/decided' && method === 'GET' && r?.paged && features.includes('task.review.decided')) {
+        r.paged.asked.push([...query].filter(([k]) => k !== 'app').map(([k, v]) => `${k}=${v}`).join('&'));
+        return r.paged.busy ? reviewRefusal(503, 'research.busy') : { status: 200, body: decidedPageOf(r, query) };
+    }
     const m = /^review(?:\/(undo|run|stop))?$/.exec(path);
     if (!m) return null;
     const sub = m[1] ?? '';
@@ -3912,7 +3942,7 @@ export async function fakeBridge(page: Page, init: Partial<FakeBridge> = {}): Pr
         if (b.review) {
             let posted: unknown = null;
             try { posted = JSON.parse(route.request().postData() ?? 'null'); } catch { posted = 'not json'; }
-            const rv = answerReview(b.review, b.features ?? [], method, reviewPath, posted, () => commitWithParent(b));
+            const rv = answerReview(b.review, b.features ?? [], method, reviewPath, posted, () => commitWithParent(b), url.searchParams);
             if (rv) {
                 if (rv.status === 503) {
                     return route.fulfill({ status: 503, headers: { ...cors, 'content-type': 'application/json', 'retry-after': '5' }, body: JSON.stringify(rv.body) });

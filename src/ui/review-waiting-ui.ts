@@ -41,12 +41,16 @@ import { strings } from '../strings.js';
 import type { Person, PersonId } from '../types.js';
 import {
     TASK_REVIEW_FEATURE, TASK_REVIEW_RUN_FEATURE, WORK_TASKS_FEATURE, researchDeviceAllows, researchLinkMark, reviewPersonCount, reviewWaitsForPerson,
-    type LiveReview, type ReviewChange, type ReviewDecidedItem, type ReviewItem, type ReviewRunInfo,
+    REVIEW_DECIDED_DIDS, type LiveReview, type ReviewChange, type ReviewDecidedDid, type ReviewDecidedItem, type ReviewItem, type ReviewRunInfo,
 } from '../research-link.js';
 import {
     onReviewRunDone, postReview, reviewRunStartsInTerminal, runReview, stopReview, syncReview, undoReview,
     type ReviewDecideBody, type ReviewDecided, type ReviewWindowWrite, type ReviewDo, type ReviewRunAsked, type ReviewUndone, type ReviewWriteRefused, type ReviewWriteResult,
 } from '../research-review-write.js';
+import {
+    DECIDED_STEP, decidedKey, decidedList, decidedPaged, decidedQuery, dropDecidedRow, fetchDecidedPage, lateDecidedRow, moreDecided, retryDecidedList,
+    type DecidedAsk, type DecidedList, type DecidedPageResult,
+} from '../research-decided-pages.js';
 import { researchAgentless } from '../research-others.js';
 import { getUI } from '../ui-ref.js';
 import { researchActionLabel, researchBridgeActionLabel } from './research-open-mark.js';
@@ -245,8 +249,25 @@ export function reviewDecidedOf(s: LiveSession | null | undefined): readonly Rev
     return s?.features?.includes(TASK_REVIEW_FEATURE) && s.review?.decided ? s.reviewDecided ?? [] : [];
 }
 
-/** A decided task's row (a task may have been decided more than once). */
-const decidedKey = (item: ReviewDecidedItem): string => `${item.task}@${item.at}`;
+/** How many the agent decided at all (the research's count; an older research: of its latest hundred). */
+export function reviewDecidedTotal(s: LiveSession | null | undefined): number {
+    const items = reviewDecidedOf(s).length;
+    return items === 0 ? 0 : Math.max(s?.review?.decided?.total ?? s?.review?.decided?.count ?? 0, items);
+}
+
+/** What "Decided by the agent" shows now: its rows, and for a research that gives all of it the list read by pages. */
+export interface DecidedShown {
+    /** The band is drawn. */
+    on: boolean;
+    /** The rows had (the pages read, else the latest hundred searched here). */
+    items: readonly ReviewDecidedItem[];
+    /** The pages (null: an older research, one that does not answer now, or a folded list that reads nothing). */
+    list: DecidedList | null;
+    /** Searching and not answered yet: what was found is not known. */
+    pending: boolean;
+    /** How many the search finds. */
+    found: number;
+}
 
 /**
  * The words of the new wording against the old one (§2): what went `<del>`, what came `<ins>`, the rest as it
@@ -1101,7 +1122,7 @@ export const reviewWaitingMethods = uiModule({
      */
     overviewReviewDecidedHead(s: LiveSession, open: boolean, toggle: () => void): HTMLElement {
         const k = strings.research.reconsider;
-        const count = Math.max(s.review?.decided?.count ?? 0, reviewDecidedOf(s).length);
+        const count = reviewDecidedTotal(s);
         const head = el('div', 'research-overview__waiting-grouphead rvw-head rvw-dhead');
         head.dataset.group = 'reviewDecided';
         if (this.reviewOffText(s) !== null) head.classList.add('is-off');
@@ -1115,8 +1136,108 @@ export const reviewWaitingMethods = uiModule({
         return head;
     },
 
+    /** One page of what the agent decided, from the bridge (the overview's own window asks the main one); once more when it is busy. */
+    reviewDecidedPage(s: LiveSession, ask: DecidedAsk, from: number, count: number): Promise<DecidedPageResult> {
+        return withBusyRetry(() => fetchDecidedPage(s.bridge.base, ask, from, count));
+    },
+
+    /**
+     * What "Decided by the agent" shows (B097): a research that gives all of it is asked for the pages, but only while
+     * the list is open or searched, never by a redraw alone. Until the answer the latest hundred stand in; an older
+     * research, and one that does not answer now, has them alone.
+     */
+    reviewDecidedShown(s: LiveSession, open: boolean, text: string, toks: readonly SearchToken[]): DecidedShown {
+        const latest = reviewDecidedOf(s);
+        const searching = toks.length > 0;
+        const here = reviewDecidedSearch(latest, toks);
+        if (latest.length === 0 || !decidedPaged(s) || this.reviewOffText(s) !== null) {
+            return { on: here.length > 0, items: here, list: null, pending: false, found: searching ? here.length : 0 };
+        }
+        if (!open && !searching) return { on: true, items: latest, list: null, pending: false, found: 0 };
+        const dids = s.waitingView.decidedDids ?? [];
+        const list = decidedList(s, { dids, q: searching ? decidedQuery(text) : '' },
+            (ask, from, count) => this.reviewDecidedPage(s, ask, from, count), () => this.renderResearchOverview());
+        const known = list.items !== null;
+        const items = list.items ?? here.filter(x => dids.length === 0 || dids.includes(x.did));
+        // The search finds none of any kind: no band. Narrowed to a kind it finds none of: the band with its chips.
+        const any = !known || dids.length > 0 && Object.values(list.counts).some(n => n > 0) || list.total > 0;
+        return {
+            on: !searching || (known ? any : items.length > 0 || list.error !== null), items, list,
+            pending: searching && !known && !list.error, found: searching ? (known ? list.total : items.length) : 0,
+        };
+    },
+
+    /** What the agent did, as switches over the rows (several at once; All drops them), with how many of each. */
+    reviewDecidedChips(s: LiveSession, list: DecidedList): HTMLElement | null {
+        const k = strings.research.reconsider.decided;
+        const picked = s.waitingView.decidedDids ?? [];
+        const kinds = REVIEW_DECIDED_DIDS.filter(d => (list.counts[d] ?? 0) > 0 || picked.includes(d));
+        if (kinds.length < 2 && picked.length === 0) return null;
+        const bar = el('div', 'research-overview__filters research-overview__waiting-filters rvw-dids');
+        bar.setAttribute('role', 'group');
+        bar.setAttribute('aria-label', k.filterLabel);
+        const add = (did: ReviewDecidedDid | null, label: string, count: number): void => {
+            const on = did ? picked.includes(did) : picked.length === 0;
+            const chip = bar.appendChild(el('button', 'research-overview__filter sel-opt', `${label} ${count}`));
+            chip.type = 'button';
+            chip.dataset.did = did ?? 'all';
+            chip.dataset.focusKey = `rvw-did:${did ?? 'all'}`;
+            chip.setAttribute('aria-pressed', String(on));
+            chip.onclick = () => {
+                const next = did ? REVIEW_DECIDED_DIDS.filter(d => (d === did ? !on : picked.includes(d))) : [];
+                if (next.length === 0) delete s.waitingView.decidedDids;
+                else s.waitingView.decidedDids = next;
+                this.renderResearchOverview();
+            };
+        };
+        add(null, strings.live.filterAll, REVIEW_DECIDED_DIDS.reduce((n, d) => n + (list.counts[d] ?? 0), 0));
+        for (const d of kinds) add(d, k.filter[d], list.counts[d] ?? 0);
+        return bar;
+    },
+
+    /** The rows read by pages (B097): the chips, the rows wanted, then "Next 20 ›", the read under way or its refusal. */
+    overviewReviewDecidedPages(s: LiveSession, d: DecidedShown, list: DecidedList, mode: Mode): HTMLElement {
+        const k = strings.research.reconsider;
+        const wrap = el('div', 'dbk-list rvw-list');
+        const chips = this.reviewDecidedChips(s, list);
+        if (chips) wrap.appendChild(chips);
+        const rows = d.items.slice(0, list.want);
+        const ul = wrap.appendChild(el('ul', 'research-overview__waiting-rows is-grouped rvw-rows rvw-drows'));
+        if (list.loading) ul.setAttribute('aria-busy', 'true');
+        for (const item of rows) ul.appendChild(this.reviewDecidedRow(s, item, mode));
+        const foot = (): HTMLElement => wrap.appendChild(el('p', 'rvw-moreline'));
+        const left = list.items ? list.total - rows.length : 0;
+        if (list.error) {
+            const p = foot();
+            p.setAttribute('role', 'status');
+            p.append(`${list.error === 'busy' ? k.decided.loadBusy : k.decided.loadFailed} `);
+            const again = p.appendChild(el('button', 'link-button', strings.live.dirRetry));
+            again.type = 'button';
+            again.dataset.focusKey = 'rvw-decided-more';
+            again.onclick = () => {
+                retryDecidedList(list);
+                this.renderResearchOverview();
+            };
+        } else if (list.loading && (!list.items || rows.length < list.want)) {
+            const p = foot();
+            p.setAttribute('role', 'status');
+            p.appendChild(busyStatusEl(k.decided.loading));
+        } else if (left > 0) {
+            const btn = foot().appendChild(el('button', 'link-button', k.moreRows(Math.min(DECIDED_STEP, left))));
+            btn.type = 'button';
+            btn.dataset.focusKey = 'rvw-decided-more';
+            btn.onclick = () => {
+                moreDecided(list);
+                this.renderResearchOverview();
+            };
+        } else if (rows.length === 0) foot().textContent = k.decided.none;
+        return wrap;
+    },
+
     /** The tasks the agent decided (the newest first, 20 at a time). */
-    overviewReviewDecidedRows(s: LiveSession, items: readonly ReviewDecidedItem[], mode: Mode): HTMLElement {
+    overviewReviewDecidedRows(s: LiveSession, d: DecidedShown, mode: Mode): HTMLElement {
+        if (d.list) return this.overviewReviewDecidedPages(s, d, d.list, mode);
+        const items = d.items;
         const wrap = el('div', `dbk-list rvw-list${this.reviewOffText(s) !== null ? ' is-off' : ''}`);
         const list = wrap.appendChild(el('ul', 'research-overview__waiting-rows is-grouped rvw-rows rvw-drows'));
         const view = s.waitingView;
@@ -1130,6 +1251,9 @@ export const reviewWaitingMethods = uiModule({
                 view.open.set(`${REVIEW_DECIDED_OPEN_KEY}:${shown + REVIEW_ROWS_STEP}`, true);
                 this.renderResearchOverview();
             };
+        } else if (decidedPaged(s) && this.reviewOffText(s) !== null && reviewDecidedTotal(s) > reviewDecidedOf(s).length) {
+            // The research does not answer now: the older ones are only there.
+            wrap.appendChild(el('p', 'rvw-moreline', strings.research.reconsider.decided.olderOff));
         }
         return wrap;
     },
@@ -1218,6 +1342,7 @@ export const reviewWaitingMethods = uiModule({
                     const { undo: _late, ...rest } = x;
                     return rest;
                 });
+                lateDecidedRow(item);
                 this.reviewReadAgain(now);
                 this.showToast(k.undoLate, TOAST_MS, { kind: 'review' });
             } else reviewProblems.set(key, reviewRefusedText(r));
@@ -1225,6 +1350,7 @@ export const reviewWaitingMethods = uiModule({
             return false;
         }
         now.reviewDecided = (now.reviewDecided ?? []).filter(x => decidedKey(x) !== key);
+        dropDecidedRow(item);
         this.reviewReadAgain(now, r.rev);
         redraw();
         this.showToast(k.decided.undone(item.task), TOAST_MS, { kind: 'review' });

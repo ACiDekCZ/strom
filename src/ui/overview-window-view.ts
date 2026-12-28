@@ -26,6 +26,7 @@ import { applyDiaryHandover, onDiaryChange, readDiaryResult, resetDiary, setDiar
 import { readWholeResult, setWholeSearchRemote } from '../research-diary-search.js';
 import { readLogPage, setLogPeriodRemote } from '../research-period-log.js';
 import { applyDiaryViewHandover, keepDiaryFocus, resetDiaryView } from './research-diary-ui.js';
+import { readDecidedPage, resetDecidedLists, type DecidedAsk, type DecidedPageResult } from '../research-decided-pages.js';
 import { moveQueueItemFirst, noteQueueRev, placeQueueItemInLists, onQueueListsChange, readQueuePage, resetQueueLists, setQueueRemote } from '../research-queue-pages.js';
 import { BRIDGE_ANSWER_MS } from '../bridge-ask.js';
 import { VERIFY_TIMEOUT_MS } from '../research-verify.js';
@@ -492,6 +493,10 @@ export function overviewWindowOverrides(port: OverviewWindowPort, read: () => Ov
             const r = await port.ask('review', { do: 'dry' }, OVERVIEW_ANSWER_WAIT_MS);
             return Array.isArray(r) && r.length === 2 && r.every(n => typeof n === 'number' && Number.isFinite(n)) ? [r[0] as number, r[1] as number] : null;
         },
+        // A page of what the agent decided (B097): read by the main window from its bridge, checked here.
+        async reviewDecidedPage(_s: LiveSession, ask: DecidedAsk, from: number, count: number): Promise<DecidedPageResult> {
+            return readDecidedPage(await port.ask('review-decided', { dids: [...ask.dids], q: ask.q, from, count }, OVERVIEW_PAGE_WAIT_MS));
+        },
         // The list read again by the main window (its write's answer); here it comes with the next state.
         reviewReadAgain(): void { /* the main window's */ },
         // A write of the Queue's selection (or its Undo): by the main window, its outcome checked here; this window's pages meanwhile.
@@ -809,6 +814,7 @@ export function startOverviewWindowView(ui: UIClass, mainPort: OverviewWindowPor
         drawnNow = null;
         setOverviewWindowDrawn(null);
         resetQueueLists();
+        resetDecidedLists();
         resetDiary();
         mirrorStatus(null, null);
     };
@@ -947,6 +953,7 @@ export function startOverviewWindowView(ui: UIClass, mainPort: OverviewWindowPor
             // Another research: its pages are read anew; the queue's new print reads the lists shown again.
             if (!sameResearch) {
                 resetQueueLists();
+                resetDecidedLists();
                 resetDiary();
                 resetDiaryView();
                 // The diary the main window showed (spec 142 §7): the same day, direction and unfolded sessions here.

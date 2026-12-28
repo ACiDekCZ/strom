@@ -123,7 +123,8 @@ import { importAskDayText } from './waiting-import-ui.js';
 import { changesInDays, diaryDayLabel, localDay, resetDiary, shiftDay } from '../research-diary.js';
 import { keepDiaryFocus, resetDiaryView } from './research-diary-ui.js';
 import { noteLastFollowed } from '../live-last-followed.js';
-import { REVIEW_DECIDED_OPEN_KEY, REVIEW_OPEN_KEY, askReviewDropOf, reviewDecidedOf, reviewDecidedSearch, reviewGroupOf, reviewRowsShown, reviewSearch, reviewTodoCount } from './review-waiting-ui.js';
+import { REVIEW_DECIDED_OPEN_KEY, REVIEW_OPEN_KEY, askReviewDropOf, reviewDecidedOf, reviewDecidedTotal, reviewGroupOf, reviewRowsShown, reviewSearch, reviewTodoCount } from './review-waiting-ui.js';
+import { decidedPaged } from '../research-decided-pages.js';
 import { arrangeOverviewColumns, beginOverviewColumns, noteOverviewSectionRows, nodesAfter, resetOverviewColumns } from './overview-columns-ui.js';
 
 /**
@@ -1801,11 +1802,13 @@ export const researchOverviewMethods = uiModule({
         // Only those that wait for a person count (K6.6); what the agent decided stands after them and counts nowhere.
         const reviewN = reviewG ? reviewTodoCount(s) : 0;
         const decided = scope ? [] : reviewDecidedOf(s);
+        // A research that finds in all the agent decided (B097): they count for the search's field too, and in what it found.
+        const decidedN = decided.length > 0 && decidedPaged(s) ? reviewDecidedTotal(s) : 0;
         // The section's search (spec 083 §1): its field from ten items, or while a text is typed; folded,
         // the heading says the text in place of its summary.
         const total = waiting.length + reviewN;
         const typed = overviewSearches.text('waiting');
-        const showField = !fold.collapsed && fieldVisible(total, typed);
+        const showField = !fold.collapsed && fieldVisible(total + decidedN, typed);
         const search: SectionSearch | null = showField ? overviewSearches.ensure({
             section: 'waiting', mode: 'local',
             placeholder: L.waitingSearchPlaceholder, ariaLabel: L.waitingSearchAria(r.waiting),
@@ -1825,7 +1828,7 @@ export const researchOverviewMethods = uiModule({
         host.classList.add('research-overview__waiting');
         if (view.detail && !s.waiting.some(w => w.id === view.detail)) view.detail = null;
         noteImagesArrived(s);
-        if (showField) mountSectionSearch(host, search, total);
+        if (showField) mountSectionSearch(host, search, total + decidedN);
         const grouped = s.waiting.some(w => w.section) || reviewG !== null || decided.length > 0;
         // The research's books (spec 105): the groups by book and "Most tasks" only with its part books (else as before).
         const books = grouped && booksOn(s);
@@ -1862,10 +1865,11 @@ export const researchOverviewMethods = uiModule({
         const reviewHere = (filter.length === 0 || filter.includes('decide')) && pp.places.length === 0
             && (pp.phases.length === 0 || pp.phases.includes('todo'));
         const reviewRes = reviewG && reviewHere ? reviewSearch(reviewG.items, toks) : null;
-        const decidedDrawn = reviewHere ? reviewDecidedSearch(decided, toks) : [];
+        const decidedOpen = sectionPartOpen(REVIEW_DECIDED_OPEN_KEY, false, searching, view.open, search?.searchOpen);
+        const decidedDrawn = reviewHere && decided.length > 0 ? this.reviewDecidedShown(s, decidedOpen, search?.text ?? '', toks) : null;
         const reviewDrawn = reviewRes && (!searching || reviewRes.shown.length > 0) ? reviewRes : null;
         const reviewLines = (reviewDrawn ? 3 + Math.min(reviewDrawn.shown.length, reviewRowsShown(view.open)) * 3 : 0)
-            + (decidedDrawn.length > 0 ? 2 : 0);
+            + (decidedDrawn?.on ? 2 : 0);
         // Its guessed height in the own window's columns: phases and places without the search (rows when ungrouped),
         // and what of a run decided at once did not go through.
         const goneRows = this.decideNoticeRows(s.researchId) + waitingDoneGone(s.researchId, new Set(s.waiting.map(w => w.id))).length;
@@ -1981,7 +1985,9 @@ export const researchOverviewMethods = uiModule({
         if (filterRow) host.appendChild(filterRow);
         else if (orderRow) host.appendChild(orderRow);
         appendSearchOutcome(host, search, {
-            searching, found: shownItems.length, total: placePhase ? narrowWaiting(filterWaiting(waiting, filter), pp).length : res.total,
+            searching, pending: decidedDrawn?.pending && shownItems.length === 0,
+            found: shownItems.length + (decidedN > 0 && reviewHere ? (reviewRes?.shown.length ?? 0) + (decidedDrawn?.found ?? 0) : 0),
+            total: (placePhase ? narrowWaiting(filterWaiting(waiting, filter), pp).length : res.total) + (decidedN > 0 && reviewHere ? reviewN + decidedN : 0),
             kindLabel: filter.length === 0 ? null : filter.map(f => L.waitingChips[f]).join(', '),
             onAllKinds: () => {
                 storeWaitingSections([]);
@@ -2000,8 +2006,8 @@ export const researchOverviewMethods = uiModule({
         for (const phase of ['todo', 'sent'] as WaitingPhase[]) {
             const groups = phases[phase];
             const rv = phase === 'todo' && reviewG ? reviewDrawn : null;
-            const byAgent = phase === 'todo' ? decidedDrawn : [];
-            if (groups.length === 0 && !rv && byAgent.length === 0) continue;
+            const byAgent = phase === 'todo' && decidedDrawn?.on ? decidedDrawn : null;
+            if (groups.length === 0 && !rv && !byAgent) continue;
             const phaseItems = groups.reduce((n, g) => n + g.items.length, 0);
             // As the section's heading (spec 050): what is outside the directions apart, in To do.
             const phaseOff = phase === 'todo' ? groups.reduce((n, g) => n + (g.off ?? (offLine ? g.items.filter(isOffLine).length : 0)), 0) : 0;
@@ -2076,8 +2082,8 @@ export const researchOverviewMethods = uiModule({
             }
             if (reviewAt >= groups.length) appendReview();
             // What the agent decided itself (K6.6): right after the tasks to reconsider, else last; folded at first.
-            if (byAgent.length > 0) {
-                const dOpen = sectionPartOpen(REVIEW_DECIDED_OPEN_KEY, false, searching, view.open, searchOpen);
+            if (byAgent) {
+                const dOpen = decidedOpen;
                 const dHead = this.overviewReviewDecidedHead(s, dOpen, () => {
                     toggleSectionPart(REVIEW_DECIDED_OPEN_KEY, dOpen, searching, view.open, searchOpen);
                     this.renderResearchOverview();

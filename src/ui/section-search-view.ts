@@ -49,6 +49,8 @@ export function paintSearchChip(chip: HTMLElement, label: string, count: number,
 export interface SearchOutcome {
     /** Words are typed. */
     searching: boolean;
+    /** What the research finds is not known yet: nothing said, no "nothing found". */
+    pending?: boolean;
     /** Found under the chosen chip. */
     found: number;
     /** Under the chosen chip without the search. */
@@ -68,7 +70,7 @@ export interface SearchOutcome {
 export function appendSearchOutcome(host: HTMLElement, search: SectionSearch | null, o: SearchOutcome): HTMLElement | null {
     if (!search) return null;
     search.mountStatus(host);
-    if (!o.searching) {
+    if (!o.searching || o.pending) {
         search.silence();
         return null;
     }

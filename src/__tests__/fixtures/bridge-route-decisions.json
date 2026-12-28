@@ -213,6 +213,7 @@
   {"method": "GET", "route": "health/<id>", "device": "device"},
   {"method": "GET", "route": "health/builtin", "device": "device"},
   {"method": "GET", "route": "review", "device": "device"},
+  {"method": "GET", "route": "review/decided", "device": "device"},
   {"method": "POST", "route": "review", "body": {"do": "keep"}, "device": "device"},
   {"method": "POST", "route": "review", "body": {"do": "drop"}, "device": "device"},
   {"method": "POST", "route": "review", "body": {"do": "proposal"}, "device": "device"},

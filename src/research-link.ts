@@ -6591,6 +6591,8 @@ export const TASK_REVIEW_RUN_FEATURE = 'task.review.run';
  * a person and what the agent decided, each with its undo. Every field of it is read only with this feature.
  */
 export const TASK_REVIEW_AGENT_FEATURE = 'task.review.agent';
+/** All the agent decided by pages, searched and narrowed by the research (`GET review/decided`, B097). */
+export const TASK_REVIEW_DECIDED_FEATURE = 'task.review.decided';
 
 /** What changed in the tree so a task is worth a second look. */
 export const REVIEW_CHANGE_KINDS = ['hypothesis', 'conflict', 'merge', 'detach', 'duplicate', 'proven', 'searched', 'line'] as const;
@@ -6699,8 +6701,11 @@ export interface LiveReview {
     decides?: 'agent' | 'person';
     /** How many of `count` wait for a person; the rest the agent's run decides itself. */
     person?: number;
-    /** What the agent decided itself: the list's print, how many, how many can be taken back. None of them waits. */
-    decided?: { rev: string; count: number; undoable: number };
+    /**
+     * What the agent decided itself: the list's print, how many (of the latest hundred), how many can be taken back.
+     * None of them waits. `total` and `listRev`: how many at all and the print of the pages (`task.review.decided`).
+     */
+    decided?: { rev: string; count: number; undoable: number; total?: number; listRev?: string };
 }
 
 /** How many marked tasks wait for a person: all of them where the research does not say (an older one). */
@@ -6831,11 +6836,14 @@ export function sanitizeReviewDecidedItem(v: unknown): ReviewDecidedItem | null 
 }
 
 /** What the agent decided itself (the list's print and counts), checked; null when it is not said. */
-function sanitizeReviewDecidedCounts(v: unknown): { rev: string; count: number; undoable: number } | null {
+function sanitizeReviewDecidedCounts(v: unknown): LiveReview['decided'] | null {
     const r = asRecord(v);
     const rev = reviewRev(r?.rev);
     const count = asCount(r?.count);
-    return r && rev && count !== null ? { rev, count, undoable: Math.min(asCount(r.undoable) ?? 0, count) } : null;
+    if (!r || !rev || count === null) return null;
+    const total = asCount(r.total);
+    const listRev = reviewRev(r.listRev);
+    return { rev, count, undoable: Math.min(asCount(r.undoable) ?? 0, count), ...(total !== null && listRev ? { total: Math.max(total, count), listRev } : {}) };
 }
 
 /** What `task.review.agent` adds to `/status.review` and its event, checked. */

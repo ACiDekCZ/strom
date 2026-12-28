@@ -85,7 +85,7 @@ import { fileLooksLikeShowcase, showcaseLangParam } from '../showcase-download.j
 import { returnFocusAfterViewer } from './sources.js';
 import { researchDevicePage, researchDeviceState, noteResearchDeviceActions, parseDeviceBridge, researchDeviceAgentLink, researchLinkActionOf, type ResearchLinkMarkParams } from '../research-link.js';
 import { showcaseQueueActions } from './sample-why.js';
-import { TASK_INSTRUCTION_FEATURE, TASK_REVIEW_FEATURE, reviewPersonCount, type LiveReview, type ReviewDecidedItem, type ReviewItem } from '../research-link.js';
+import { TASK_INSTRUCTION_FEATURE, TASK_REVIEW_FEATURE, reviewPersonCount, type LiveReview, type ReviewDecidedDid, ReviewDecidedItem, type ReviewItem } from '../research-link.js';
 import { noteReviewEvent, syncReview } from '../research-review-write.js';
 import { appItemsChanged } from '../ged-lists.js';
 import { type LiveWaitingCounts } from '../research-link.js';
@@ -128,6 +128,7 @@ import {
     QUEUE_ROWS_CAP, QueueFilter, QueueList, loadMoreQueueList, noteQueueRev, onQueueListsChange, queueList, queueListItem, queueRemote, requestQueueList,
     resetQueueLists, retryQueueList,
 } from '../research-queue-pages.js';
+import { resetDecidedLists } from '../research-decided-pages.js';
 import {
     QueueSearch, activeQueueSearch, clearQueueSearch, markQueueSearchPending, queueSearchFor, queueSearchOffered, sayQueueSearch,
 } from './queue-search-ui.js';
@@ -377,6 +378,8 @@ export interface WaitingView {
      * drew them: tagged "new" until the overview closes (spec 083 K5.3, H1 a).
      */
     tagged: Set<string>;
+    /** What the agent did that "Decided by the agent" is narrowed to (several at once; none: everything; B097). */
+    decidedDids?: ReviewDecidedDid[];
 }
 
 export function newWaitingView(): WaitingView {
@@ -4412,6 +4415,7 @@ export const researchUiMethods = uiModule({
         if (!viewing) return;
         viewing = null;
         resetQueueLists();
+        resetDecidedLists();
         onQueueListsChange(null);
     },
 
@@ -4451,6 +4455,7 @@ export const researchUiMethods = uiModule({
             v.logHead = '';
             // Pages of the queue read through the bridge redraw the overview when they come.
             resetQueueLists();
+            resetDecidedLists();
             onQueueListsChange(() => this.queueListsChanged());
         }
         const s = v.session;
@@ -4520,6 +4525,7 @@ export const researchUiMethods = uiModule({
         if (v.kind === 'bridge') {
             v.session = viewingSessionOf(EMPTY_BRIDGE, v.researchId, v.treeId, v.session.name);
             resetQueueLists();
+            resetDecidedLists();
             onQueueListsChange(null);
         }
         v.kind = 'tree';
@@ -5267,6 +5273,7 @@ export const researchUiMethods = uiModule({
             live.overview = viewed || go || this.researchOverviewRemembered();
             // Pages of the queue read through the bridge redraw the overview when they come.
             resetQueueLists();
+            resetDecidedLists();
             if (live.queueCounts) noteQueueRev(bridge.base, live.queueCounts.rev, live.features);
             onQueueListsChange(() => this.queueListsChanged());
             // Which tree is followed now, said in the panel (never a toast): started, or moved from another tree.
@@ -6026,6 +6033,7 @@ export const researchUiMethods = uiModule({
         if (live !== s) return;
         forgetLiveBridge();
         resetQueueLists();
+        resetDecidedLists();
         const wasEnded = s.ended;
         s.ended = true;
         if (s.timer) clearTimeout(s.timer);
