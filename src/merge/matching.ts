@@ -9,7 +9,8 @@ import { sameImageSync } from '../image-equal.js';
 import { bothSurnames, gendersCompatible, sexDiffers } from '../model-values.js';
 import { sameSurname, withSurnameRules } from '../surnames.js';
 import { detectPartnershipConflicts, AUTO_CONFIRM_SCORE, incomingAddedAsNew, existingTargetOf } from './executor.js';
-import { fileRecordKeys, idEvidence, sameFileRecord, strongIdIndex, StrongIdIndex } from './id-match.js';
+import { RESEARCH_REFN_TYPE } from '../research-link.js';
+import { fileBytesKeys, fileRecordKeys, idEvidence, sameFileRecord, strongIdIndex, StrongIdIndex } from './id-match.js';
 import {
     PersonMatch,
     MatchConfidence,
@@ -718,6 +719,11 @@ function* findMatchesSteps(
     // joined are those people again (K1.5), whatever their details score.
     matches.push(...matchMergedBefore(existingData, incomingData, usedExisting, usedIncoming));
 
+    // Phase 0b: a person of one name only (or none) has too little to score by;
+    // the same file read again names them by its record.
+    matches.push(...matchSameFileOneNamed(existingData, incomingData, usedExisting, usedIncoming));
+    matches.push(...matchSameResearchOneNamed(existingData, incomingData, usedExisting, usedIncoming));
+
     // Phase 1: Find direct matches (high confidence first)
     const directMatches = yield* findDirectMatches(existingData, incomingData, usedExisting, usedIncoming, progress);
     matches.push(...directMatches);
@@ -955,6 +961,144 @@ function matchMergedBefore(
                 if (treeId && !usedExisting.has(treeId)) { pair(treeId, incomingId); break; }
             }
         }
+    }
+    return out;
+}
+
+/** A person of a surname alone, a given name alone or no name. */
+function isOneNamed(p: Person): boolean {
+    return hasUnknownGivenName(p) || normalizeName(p.lastName) === '';
+}
+
+/** The sex and what the file gives of the name agree with the tree's person. */
+function givenNamesAgree(existing: Person, incoming: Person, existingData: StromData, incomingData: StromData): boolean {
+    return gendersCompatible(existing.gender, incoming.gender)
+        && (hasUnknownGivenName(incoming) || firstNamesMatch(existing.firstName, incoming.firstName).exact)
+        && (normalizeName(incoming.lastName) === '' || bestLastNameMatch(existing, incoming, existingData, incomingData).exact);
+}
+
+/** A person's number in a research (its REFN of the research's type), or ''. */
+function researchNumber(p: Person): string {
+    return p.refnType === RESEARCH_REFN_TYPE ? p.refn?.trim() ?? '' : '';
+}
+
+/** What a person's record says besides the name, compared as one text. */
+function ownDetails(p: Person): string {
+    return JSON.stringify([p.birthDate, p.birthPlace, p.deathDate, p.deathPlace, p.notes].map(v => v ?? '')
+        .concat((p.events ?? []).map(e => JSON.stringify([e.type, e.date ?? '', e.place ?? '', e.note ?? ''])).sort()));
+}
+
+/**
+ * Phase 0b for a file of Strom Research: the tree keeps no import record of
+ * it (no SHA-256), but its people carry their numbers of the research. Two
+ * researches number from P0001 both, so a number counts only when the file
+ * and the tree are of one research: most of the fully named people of a
+ * shared number are of one name too. The person of one name is then the
+ * tree's of the same number, name, sex and details; anything that differs
+ * (a changed file) is left to the scores as before.
+ */
+function matchSameResearchOneNamed(
+    existingData: StromData,
+    incomingData: StromData,
+    usedExisting: Set<PersonId>,
+    usedIncoming: Set<PersonId>,
+): PersonMatch[] {
+    if (existingData === incomingData) return [];
+    const wanted = Object.values(incomingData.persons)
+        .filter(p => !p.isPlaceholder && !usedIncoming.has(p.id) && isOneNamed(p) && researchNumber(p));
+    if (wanted.length === 0) return [];
+
+    const byNumber = new Map<string, Person[]>();
+    for (const person of Object.values(existingData.persons)) {
+        const number = person.isPlaceholder ? '' : researchNumber(person);
+        if (!number) continue;
+        const list = byNumber.get(number);
+        if (list) list.push(person); else byNumber.set(number, [person]);
+    }
+    let agree = 0;
+    let differ = 0;
+    for (const incoming of Object.values(incomingData.persons)) {
+        if (incoming.isPlaceholder || isOneNamed(incoming)) continue;
+        const same = byNumber.get(researchNumber(incoming));
+        if (!same) continue;
+        if (same.some(p => givenNamesAgree(p, incoming, existingData, incomingData))) agree++; else differ++;
+    }
+    if (agree <= differ) return [];
+
+    const out: PersonMatch[] = [];
+    for (const incoming of wanted) {
+        const details = ownDetails(incoming);
+        const existing = byNumber.get(researchNumber(incoming))?.find(p => !usedExisting.has(p.id)
+            && isOneNamed(p) && givenNamesAgree(p, incoming, existingData, incomingData) && ownDetails(p) === details);
+        if (!existing) continue;
+        out.push({
+            existingId: existing.id,
+            incomingId: incoming.id,
+            confidence: scoreToConfidence(ID_MATCH_SCORE),
+            reasons: ['id'],
+            score: ID_MATCH_SCORE,
+            existingPerson: existing,
+            incomingPerson: incoming,
+            conflicts: detectConflicts(existing, incoming),
+        });
+        usedExisting.add(existing.id);
+        usedIncoming.add(incoming.id);
+    }
+    return out;
+}
+
+/**
+ * Phase 0b: a person the file knows by a surname alone, a given name alone or
+ * no name at all (`1 NAME /Habr/`, no family) is too little for the name
+ * scores and was added once more by every merge of the same file. The record
+ * of that number in the very same file (its bytes, by SHA-256) is that
+ * person: joined while what the file gives of the name and the sex still
+ * agrees with the tree; when the tree says otherwise since, only offered. Two
+ * records of one surname are two people: their numbers differ. Another file
+ * (also a changed export of the same program) tells nothing here.
+ */
+function matchSameFileOneNamed(
+    existingData: StromData,
+    incomingData: StromData,
+    usedExisting: Set<PersonId>,
+    usedIncoming: Set<PersonId>,
+): PersonMatch[] {
+    const treeShas = new Set((existingData.imports ?? []).map(r => r.sha).filter(sha => !!sha));
+    if (existingData === incomingData || !(incomingData.imports ?? []).some(r => treeShas.has(r.sha))) return [];
+
+    const byKey = new Map<string, Person[]>();
+    for (const person of Object.values(existingData.persons)) {
+        if (usedExisting.has(person.id)) continue;
+        for (const key of fileBytesKeys(person, existingData)) {
+            const list = byKey.get(key);
+            if (list) list.push(person); else byKey.set(key, [person]);
+        }
+    }
+    const agrees = (existing: Person, incoming: Person): boolean => givenNamesAgree(existing, incoming, existingData, incomingData);
+
+    const out: PersonMatch[] = [];
+    for (const incoming of Object.values(incomingData.persons)) {
+        if (usedIncoming.has(incoming.id)) continue;
+        if (!isOneNamed(incoming)) continue;
+        const same = [...fileBytesKeys(incoming, incomingData)].flatMap(key => byKey.get(key) ?? [])
+            .filter(p => !usedExisting.has(p.id) && !!p.isPlaceholder === !!incoming.isPlaceholder);
+        // Several: copies the earlier merges of the file added; the first of them that agrees.
+        const sure = same.find(p => agrees(p, incoming));
+        const existing = sure ?? same[0];
+        if (!existing) continue;
+        const score = sure ? ID_MATCH_SCORE : ID_CANDIDATE_SCORE;
+        out.push({
+            existingId: existing.id,
+            incomingId: incoming.id,
+            confidence: scoreToConfidence(score),
+            reasons: ['id'],
+            score,
+            existingPerson: existing,
+            incomingPerson: incoming,
+            conflicts: detectConflicts(existing, incoming),
+        });
+        usedExisting.add(existing.id);
+        usedIncoming.add(incoming.id);
     }
     return out;
 }

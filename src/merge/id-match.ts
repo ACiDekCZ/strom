@@ -206,3 +206,19 @@ export function sameFileRecord(
     if (a.size === 0) return false;
     return [...readAgainKeys(incoming, incomingData)].some(k => a.has(k));
 }
+
+/**
+ * The keys "file + xref" of a record in the very files it was read from (their
+ * bytes, by SHA-256), whether or not they name their program: a shared one is
+ * one record of one file, not only the same number in another export.
+ */
+export function fileBytesKeys(holder: { originalIds?: OriginalIds[] }, data: StromData): Set<string> {
+    const out = new Set<string>();
+    if (!holder.originalIds?.length) return out;
+    const shas = new Map((data.imports ?? []).map(r => [r.id, r.sha] as const));
+    for (const entry of holder.originalIds) {
+        const sha = shas.get(entry.from);
+        if (sha && entry.xref) out.add(`${sha}\u0000${entry.xref}`);
+    }
+    return out;
+}
