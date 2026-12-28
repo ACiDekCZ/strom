@@ -60,12 +60,13 @@
 import { LineageOverrides, Partnership, PartnershipId, Person, PersonId, StromData } from './types.js';
 import {
     masculineFormInTree,
-    addSurnameGroup, feminineFormIn, isGapOnlyName, removeSurnameForm, sameSurname, surnameKey, withSurnameRules,
+    addSurnameGroup, feminineFormIn, isGapOnlyName, removeSurnameForm, sameSurname, surnameForms, surnameKey, withSurnameRules,
 } from './surnames.js';
 import { parseFlexDate, widenYearSpan, yearOf, yearSpanOf, type YearSpan } from './dates.js';
 import { placeKey } from './places.js';
 import { findHouse } from './houses.js';
 import { graphemes } from './text-clip.js';
+import { givenNamesOf, lineNameTells, surnamesOf } from './line-name-privacy.js';
 import { inBirthOrder, marriagesLatestFirst, partnersInMarriageOrder, unionsInOrder } from './marriage-order.js';
 
 /** A lineage's id: the id of the person at the top of its line. */
@@ -1305,11 +1306,37 @@ export function rodFormerSurname(rod: Rod, data: StromData): string | null {
     return s && surnameKey(s) !== surnameKey(rod.name) && !sameSurname(s, rod.name, data) ? s : null;
 }
 
+/** The surnames (with the other spellings of each) and given names only the hidden of `ids` (null: of the tree) carry, and those of the shown. */
+function hiddenNames(data: StromData, ids: readonly PersonId[] | null, hidden: ReadonlySet<PersonId>): { secret: string[]; open: string[] } {
+    const secret = new Set<string>(), open = new Set<string>(), given = new Set<string>();
+    for (const p of ids ? ids.map(id => data.persons[id]) : Object.values(data.persons)) {
+        if (!p || p.isPlaceholder) continue;
+        for (const s of surnamesOf(p)) (hidden.has(p.id) ? secret : open).add(s);
+        for (const g of givenNamesOf(p)) (hidden.has(p.id) ? given : open).add(g);
+    }
+    const openKeys = new Set([...open].map(surnameKey));
+    const only = [...secret].filter(s => !openKeys.has(surnameKey(s)));
+    return { secret: [...new Set([...only.flatMap(s => [s, ...surnameForms(s, data)]), ...given])].filter(s => !openKeys.has(surnameKey(s))), open: [...open] };
+}
+
+/**
+ * The names of `names` (by person) an output of a cut of `whole` may carry:
+ * not one telling a surname or a given name that in the whole tree only the
+ * `hidden` carry.
+ */
+export function lineNamesOfCut(names: Readonly<Record<string, string>>, whole: StromData, hidden: ReadonlySet<PersonId>): Record<string, string> | undefined {
+    const of = withSurnameRules(whole, () => hiddenNames(whole, null, hidden));
+    const out = Object.fromEntries(Object.entries(names).filter(([, name]) => !lineNameTells(name, of.secret, of.open)));
+    return Object.keys(out).length ? out : undefined;
+}
+
 /**
  * The lineages as an output that protects `hidden` people may name them
  * (spec 207 K1.4): a name only the hidden carry gives way to the founder's
  * surname, a spelling only they carry is not among the other ones. A name
- * given by hand gives way the same when a word of it is such a surname.
+ * given by hand gives way the same when a word of it is such a surname, a
+ * given name only they have, or a form of one (lineNameTells): of the lineage's hidden, or of anyone hidden
+ * in the tree nobody shown carries.
  * The index itself when nothing changes; who belongs where never does.
  */
 export function withShownNames(index: LineageIndex, hidden?: ReadonlySet<PersonId>): LineageIndex {
@@ -1317,21 +1344,24 @@ export function withShownNames(index: LineageIndex, hidden?: ReadonlySet<PersonI
     const { data } = index;
     return withSurnameRules(data, () => {
         const changed = new Map<RodId, Rod>();
+        let tree: ReturnType<typeof hiddenNames> | undefined;
         for (const rod of index.rods.values()) {
-            if (!rod.memberIds.some(id => hidden.has(id))) continue;
+            const tellsHidden = !!rod.namedBy && [hiddenNames(data, rod.memberIds, hidden), tree ??= hiddenNames(data, null, hidden)]
+                .some(of => lineNameTells(rod.name, of.secret, of.open));
+            if (!tellsHidden && !rod.memberIds.some(id => hidden.has(id))) continue;
             const names = (of: boolean): string[] => [...new Set(rod.memberIds
                 .filter(id => hidden.has(id) === of && !data.persons[id].isPlaceholder)
                 .map(id => (data.persons[id].lastName ?? '').trim()).filter(Boolean))];
             const open = names(false);
             const openKeys = new Set(open.map(surnameKey));
             const secret = names(true).filter(n => !openKeys.has(surnameKey(n)));
-            if (!secret.length) continue;
+            if (!secret.length && !tellsHidden) continue;
             // The spelling of a visible member, or the other gender's form of it.
             const shown = (n: string): boolean => openKeys.has(surnameKey(n))
                 || open.some(o => surnameKey(feminineFormIn(n, data) ?? '') === surnameKey(o) || surnameKey(feminineFormIn(o, data) ?? '') === surnameKey(n));
             const words = (n: string): string[] => [n, ...n.split(/[^\p{L}\p{M}'-]+/u)].filter(Boolean);
             const autoName = shown(rod.autoName) ? rod.autoName : rod.surname;
-            const tells = !!rod.namedBy && words(rod.name).some(w => secret.some(x => sameSurname(w, x, data) && !shown(w)));
+            const tells = tellsHidden || !!rod.namedBy && words(rod.name).some(w => secret.some(x => sameSurname(w, x, data) && !shown(w)));
             const name = !rod.namedBy || tells ? autoName : rod.name;
             const otherForms = [...rod.forms, ...rod.otherForms]
                 .filter(f => openKeys.has(surnameKey(f)) && !sameSurname(f, autoName, data));

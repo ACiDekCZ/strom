@@ -33,11 +33,12 @@ import { strings, getStringsForLang, type Language } from './strings.js';
 import type { PersonId, StromData } from './types.js';
 import {
     PRIVACY_MARK_FIELD, PRIVACY_ORDER, applyLivingPrivacy, cutOutside, dropListNotes, livingPersonIds, namedAsLiving,
-    omitLivingForText, privacyMarkFor, privacyMarkJson, stripResearchWork, textPrivacyMode,
+    omitLivingForText, privacyMarkFor, privacyMarkJson, setLineNames, stripResearchWork, textPrivacyMode,
     type LivingPrivacyOptions, type PrivacyMode,
 } from './privacy.js';
 import { livingNames, protectResearchRefs, type CutOutside } from './gift-research-trace.js';
 import { protectTexts } from './living-texts.js';
+import { lineNamesOfCut } from './lineage.js';
 import { dropItemLists } from './list-kinds.js';
 import { withoutHandedFrom } from './handed-from.js';
 import { withListsPinned } from './lists-out.js';
@@ -265,6 +266,13 @@ export function protectForOutput(data: StromData, mode: PrivacyMode, kind: Outpu
     }
     // 2. A text without the living (judged on `data`: judged again on a tree without them, a parent dated only by a living child would count as living).
     if (mode === 'omit' && steps.omit === 'textNames') out = omitLivingForText(out, livingNow());
+    // 2a. A cut's lineages named by hand tell no surname that in the whole tree only the living carry (spec 207 K1.4).
+    const lineNames = out.lineageOverrides?.names;
+    if (whole && applied !== 'full' && lineNames) {
+        const inFull = new Set<string>([...(opts.gift?.fullIds ?? []), ...(keepFull ?? [])]);
+        const hidden = new Set([...livingIdsOf(whole, year), ...livingNow()].filter(id => !inFull.has(id)) as PersonId[]);
+        setLineNames(out, lineNamesOfCut(lineNames, whole, hidden));
+    }
     // 2b. The lists of people name the living as the output does (spec 166 C3), every output that may carry them (spec 189 U3).
     let beyond: CutOutside | undefined;
     const outside = whole ? (): CutOutside => (beyond ??= cutOutside(whole, data, year)) : undefined;

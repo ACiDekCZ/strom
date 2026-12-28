@@ -244,7 +244,7 @@ describe('the name through files, shares and the research (K2.3)', () => {
     it('an output that protects the living carries no name telling a surname only they have', () => {
         const rows: Record<string, Row> = { ...line, f: ['Dobroslav', 'Čmelda', 'd', '1990'] };
         const names = (name: string): unknown => applyLivingPrivacy(tree(rows, { a: name }), 'initials', 2026).lineageOverrides?.names;
-        expect(names('Čmeldové')).toBeDefined();
+        expect(names('Čmeldové')).toBeUndefined();
         expect(names('Rod Čmelda')).toBeUndefined();
         expect(names(NAME)).toEqual({ a: NAME });
     });

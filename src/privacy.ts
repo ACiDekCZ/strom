@@ -1143,10 +1143,7 @@ export function applyLivingPrivacy(
     for (const id of recent ?? []) obscured.add(id);
     // A lineage's name given by hand never tells a surname only the protected carry (spec 207 K1.4).
     if (copy.lineageOverrides?.names && obscured.size) {
-        const names = lineNamesShown(data, obscured as ReadonlySet<PersonId>);
-        const { names: _was, ...rest } = copy.lineageOverrides;
-        if (names || Object.keys(rest).length) copy.lineageOverrides = { ...rest, ...(names ? { names } : {}) };
-        else delete copy.lineageOverrides;
+        setLineNames(copy, lineNamesShown(data, obscured as ReadonlySet<PersonId>));
     }
     // A row of a house taken into the tree says who lived there: no link to someone the output protects.
     if (copy.houses) {
@@ -1389,7 +1386,21 @@ export function omitLivingPersons(data: StromData, omitted: ReadonlySet<string>)
  */
 export function omitLivingForText(tree: StromData, living: ReadonlySet<string>): StromData {
     if (living.size === 0) return structuredClone(tree);
-    return omitLivingPersons(tree, living);
+    const out = omitLivingPersons(tree, living);
+    // Judged while the living are in the tree: without them nothing says whose surname the name is (spec 207 K1.4).
+    if (out.lineageOverrides?.names) {
+        const kept = new Set(Object.values(lineNamesShown(tree, living as ReadonlySet<PersonId>) ?? {}));
+        const names = Object.entries(out.lineageOverrides.names).filter(([, name]) => kept.has(name));
+        setLineNames(out, names.length ? Object.fromEntries(names) : undefined);
+    }
+    return out;
+}
+
+/** The names of lineages given by hand set to `names`, the other corrections kept (mutates `data`). */
+export function setLineNames(data: StromData, names: Record<string, string> | undefined): void {
+    const { names: _was, ...rest } = data.lineageOverrides ?? {};
+    if (names || Object.keys(rest).length) data.lineageOverrides = { ...rest, ...(names ? { names } : {}) };
+    else delete data.lineageOverrides;
 }
 
 /**
