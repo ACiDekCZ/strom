@@ -888,7 +888,7 @@ export const plPart2: Pick<StringsType, 'crop' | 'portrait' | 'importImages' | '
             sAllowedDevice: (w: string) => `Tylko Chrome ${w} i tylko skany potrzebne zadaniu: najwyżej jeden na 5 s, najwyżej 120 na godzinę, po 20 skanach przerwa. Nic z wyprzedzeniem, żadnych całych ksiąg, nigdy bezpośrednio przez Strom.`,
             groupDesc: 'Skąd i jak agent pobiera skany ze stron archiwów. Dotyczy wszystkich badań na tym komputerze.',
             groupLine: (n: number, c: string) => `To badanie korzysta z ${nPl(n, 'archiwum', 'archiwów', 'archiwów')} · Archiwa bez decyzji: ${c}`,
-            groupSum: (n: number, c: string) => `${n} używa to badanie · bez decyzji: ${c}`,
+            groupSum: (n: number, c: string) => `to badanie używa ${nPl(n, 'archiwum', 'archiwów', 'archiwów')} · bez decyzji: ${c}`,
             groupSumShort: (n: number) => `${nPl(n, 'archiwum', 'archiwa', 'archiwów')}`,
             open: 'Archiwa…',
             winTitle: 'Archiwa',

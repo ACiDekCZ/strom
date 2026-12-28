@@ -78,14 +78,15 @@ test.describe('The agent decides a result', () => {
         await expect(page.locator('#handover-accept-note')).toContainText('Nothing was written yet');
         expect(accepts(b)).toEqual([expect.objectContaining({ take: [], auto: true })]);
         b.handover!.reviewHold = false;
-        await expect(lead(page)).toContainText('The agent wrote 6 new and 1 change. 2 left to decide', { timeout: 20_000 });
+        await expect(lead(page)).toContainText('The agent wrote 6 new items and 1 change. 2 items left to decide', { timeout: 20_000 });
         await expect(lead(page)).toContainText('maybe the same person');
         const decided = dialog(page).locator('.handover-decided li');
         await expect(decided).toHaveCount(1);
         await expect(decided).toContainText('decided by the agent');
         await expect(decided).toContainText('taken over');
         await expect(decided).toContainText('Reason: Datum v zápisu je čitelné a souhlasí s křtem.');
-        await expect(dialog(page)).toContainText('The conflict waits in Awaiting action');
+        // The agent proposed nothing at it, and no proposal is said.
+        await expect(dialog(page)).toContainText('The conflict waits in Awaiting action.');
         // Maybe the same person always waits for a person, filled in with the reason.
         await expect(page.locator('#handover-same-same')).toHaveAttribute('aria-checked', 'true');
         await expect(dialog(page)).toContainText('waits for a person');
@@ -232,8 +233,8 @@ test.describe('The agent decides a result', () => {
         await expect(dialog(page)).toHaveCount(0);
         expect(accepts(b)).toEqual([expect.objectContaining({ own: true, auto: true })]);
         b.handover!.reviewHold = false;
-        const done = toast(page, 'From the computer Notebook the agent wrote 6 new and 1 change.');
-        await expect(done).toContainText('2 left to decide in Awaiting action.', { timeout: 20_000 });
+        const done = toast(page, 'From the computer Notebook the agent wrote 6 new items and 1 change.');
+        await expect(done).toContainText('2 items left to decide in Awaiting action.', { timeout: 20_000 });
         await done.getByRole('button', { name: 'Undo accepting' }).click();
         await page.locator('#handover-undo-do').click();
         // Said; the newer word of the tree in step may stand over it for a while.
@@ -267,7 +268,8 @@ test.describe('The agent decides a result', () => {
         await expect(page.locator('#handover-undo-modal')).toHaveCount(0);
         // The write itself, not its notice: of the notices waiting for their turn only the newest shows (toast-slot.ts).
         expect(asked(b, 'POST device/handover/undo')).toHaveLength(1);
-        await expect(toast(page, 'In sync with the research')).toBeVisible({ timeout: 15_000 });
+        // Attached is enough, for the same reason; the load after it says nothing over it (spec 201 U9).
+        await expect(toast(page, 'The acceptance is undone')).toBeAttached({ timeout: 15_000 });
         // No file is taken while the tree loads after the undo.
         await expect(async () => {
             if (!await write(page).isVisible()) await dropResult(page);
@@ -283,10 +285,10 @@ test.describe('The agent decides a result', () => {
         await expect(row(page)).toHaveAttribute('data-state', 'auto');
         await page.locator('#handover-accept-close').click();
         b.handover!.reviewHold = false;
-        const said = toast(page, 'The agent wrote 6 new and 1 change.');
+        const said = toast(page, 'The agent wrote 6 new items and 1 change.');
         await expect(said).toBeVisible({ timeout: 20_000 });
         await said.getByRole('button', { name: 'Show' }).click();
-        await expect(lead(page)).toContainText('2 left to decide');
+        await expect(lead(page)).toContainText('2 items left to decide');
         await expect(dialog(page).locator('.handover-decided li')).toHaveCount(1);
         expect(starts(b)).toBe(1);
     });
@@ -302,7 +304,7 @@ test.describe('The agent decides a result', () => {
             ];
         });
         await dropResult(page);
-        await expect(lead(page)).toContainText('did not take over 1 change. 2 left to decide', { timeout: 30_000 });
+        await expect(lead(page)).toContainText('did not take over 1 change. 2 items left to decide', { timeout: 30_000 });
         await expect(dialog(page).locator('.handover-decided li')).toHaveCount(2);
         await expect(page.locator(`#handover-take-${keys[2]}`)).not.toBeChecked();
         await expect(page.locator(`#handover-take-${keys[0]}`)).toHaveCount(0);
@@ -340,14 +342,14 @@ test.describe('The agent decides a result', () => {
     test('what is left waits in Awaiting action: opens with only that, saved by a person', async ({ page }) => {
         const b = await setup(page, undefined, FEATURES);
         await dropResult(page);
-        await expect(lead(page)).toContainText('2 left to decide', { timeout: 20_000 });
+        await expect(lead(page)).toContainText('2 items left to decide', { timeout: 20_000 });
         await page.locator('#handover-accept-close').click();
         const sha = Object.keys(b.handover!.files)[0]!;
         b.waiting = [leftItem({ file: sha })] as never;
         await poll(page);
         const detail = await openWaiting(page, 'Karel Ukázkový');
         await detail.locator('[data-handover="left"]').click();
-        await expect(lead(page)).toContainText('2 left to decide');
+        await expect(lead(page)).toContainText('2 items left to decide');
         await expect(page.locator(`#handover-take-${CHANGE}`)).toHaveCount(0);
         await expect(dialog(page).locator('.handover-decided li')).toHaveCount(1);
         expect(starts(b)).toBe(1);
@@ -367,7 +369,7 @@ test.describe('The agent decides a result', () => {
         await poll(page);
         const detail = await openWaiting(page, 'Notebook');
         await detail.locator('[data-handover="left"]').click();
-        await expect(lead(page)).toContainText('2 left to decide');
+        await expect(lead(page)).toContainText('2 items left to decide');
         await page.locator('#handover-same-other').click();
         await write(page).click();
         await expect(dialog(page).locator('h2')).toHaveText('Result accepted');
@@ -381,14 +383,14 @@ test.describe('The agent decides a result', () => {
         });
         await page.evaluate(() => window.Strom.UI.openResearchOverview());
         const detail = await openWaiting(page, '3 tasks for');
-        await expect(detail.locator('.handover-left-row')).toContainText('result 2: decided by the agent, 2 left to decide');
+        await expect(detail.locator('.handover-left-row')).toContainText('result 2: decided by the agent, 2 items left to decide');
         await expect(detail.locator('.handover-left-row button')).toBeVisible();
     });
 
     test('the file handed over says what is left by the tasks of the item, without the Diary', async ({ page }) => {
         await setup(page, undefined, FEATURES, { waiting: [...handedRows(), leftItem({ task: 'T0043', tasks: ['T0043', 'T0044'] })] as never });
         const detail = await openWaiting(page, '3 tasks for');
-        await expect(detail.locator('.handover-left-row')).toContainText('result: 2 left to decide');
+        await expect(detail.locator('.handover-left-row')).toContainText('result: 2 items left to decide');
         await expect(detail.locator('.handover-left-row button')).toBeVisible();
     });
 

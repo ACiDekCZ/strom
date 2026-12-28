@@ -3419,10 +3419,10 @@ export const researchOverviewMethods = uiModule({
         // A question of a house (spec 030 §14): "House čp. 16 ›" to its page (the tree's house only).
         const houseRow = this.houseOfWaiting(w.id);
         const house = houseRow ? this.treeHouseOf(houseRow.key) : null;
-        // A decision says "whole research" only in its row (1219); a place question's one person is in its line above.
+        // A decision and a task handed over say "whole research" only in their row (1219, 1228); a place question's one person is in its line above.
         if (person && !(w.kind === 'place' && w.section === 'decide' && w.persons === 1)) {
             meta.appendChild(this.overviewPersonLink(person, mode));
-        } else if (!house && !person && !handedFile && w.section !== 'decide') {
+        } else if (!house && !person && !handedFile && w.section !== 'decide' && w.kind !== 'handed') {
             meta.appendChild(el('span', 'research-overview__muted', L.wholeResearch));
         }
         if (house) {

@@ -55,7 +55,7 @@ test.describe('Research for this tree › Archives', () => {
     test('the group from the light status; the list read only when the window opens; a detail and back', async ({ page }) => {
         const b = await setup(page);
         await openSettings(page);
-        await expect(group(page).locator('.research-group-value-full')).toHaveText('5 used by this research · without a decision: the default way (usual)');
+        await expect(group(page).locator('.research-group-value-full')).toHaveText('5 archives used by this research · without a decision: the default way (usual)');
         expect(b.archives!.reads).toBe(0);
         await group(page).locator('summary').click();
         await page.locator('#research-archives-open').click();

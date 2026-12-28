@@ -72,7 +72,7 @@ test.describe('The agent looks at a result', () => {
         await expect(item).toContainText('proposed by the agent');
         await expect(item).toContainText('Reason: Datum v zápisu je čitelné a souhlasí s křtem.');
         await expect(page.locator('#handover-same-later')).toHaveAttribute('aria-checked', 'true');
-        await expect(dialog(page)).toContainText('The agent was not sure.');
+        await expect(dialog(page)).toContainText('the agent was not sure');
         const off = page.locator(`#handover-new-take-${NEW}`);
         await expect(off).not.toBeChecked();
         await expect(dialog(page)).toContainText('written 14. 3. 1843, on the scan 11. 3. 1843');

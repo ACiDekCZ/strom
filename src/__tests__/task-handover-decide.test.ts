@@ -5,8 +5,9 @@
 import { askedNew } from '../task-handover-accept';
 import { describe, expect, it } from 'vitest';
 import fixture from './fixtures/task-handover.json';
-import { sanitizeHandoverPlan, type HandoverDecision, type HandoverPlan } from '../task-handover.js';
-import { agentDecisions, autoDoneText, autoLeft, autoWorth, decidedWord, handoverSource, leftTag, leftUnticked } from '../task-handover-decide.js';
+import { sanitizeHandoverPlan, sanitizeHandoverReview, type HandoverDecision, type HandoverPlan } from '../task-handover.js';
+import { agentDecisions, autoDoneText, autoLeft, autoWorth, conflictsProposed, decidedWord, handoverSource, leftTag, leftUnticked } from '../task-handover-decide.js';
+import { getStringsForLang } from '../strings.js';
 
 type Rec = Record<string, unknown>;
 const plan = (over: Rec = {}): HandoverPlan => sanitizeHandoverPlan({ ...structuredClone((fixture as unknown as { plan: Rec }).plan), ...over })!;
@@ -35,6 +36,25 @@ describe('the agent decides a result', () => {
         expect(autoLeft(plan({ new: [], changes: [], same: [], counts: {} }), left, new Set([p.conflicts[0]!.key])).n).toBe(2);
     });
 
+    it('a conflict waits with the agent\'s proposal only where it proposed something', () => {
+        const review = (choices: Record<string, string>, valid = true) => sanitizeHandoverReview({
+            state: 'written', auto: true, done: 1, total: 1, proposals: Object.entries(choices).map(([key, choice]) => ({ key, choice, reason: 'The entry is hard to read.', valid })), left: [],
+        });
+        const conflicts = new Set(['c1', 'c2']);
+        expect(conflictsProposed(null, conflicts)).toBe(0);
+        expect(conflictsProposed(review({ c1: 'later' }), conflicts)).toBe(0);
+        expect(conflictsProposed(review({ c1: 'take', c2: 'later', other: 'take' }), conflicts)).toBe(1);
+        expect(conflictsProposed(review({ c1: 'take' }, false), conflicts)).toBe(0);
+        const said = LANGS.map(l => getStringsForLang(l).live.handover.autoDoneConflicts);
+        expect(said.map(f => f(1, 0))).toEqual(['The conflict waits in Awaiting action.', 'Rozpor čeká v Čeká na vyřízení.', 'Der Widerspruch wartet unter Wartet auf Bearbeitung.', 'Sprzeczność czeka w Czeka na załatwienie.']);
+        expect(said[1]!(1, 1)).toBe('Rozpor čeká v Čeká na vyřízení s návrhem agenta.');
+        expect(said.map(f => f(3, 1))).toEqual([
+            '3 conflicts wait in Awaiting action, 1 with the agent\'s proposal.', 'Rozpory (3) čekají v Čeká na vyřízení, 1 s návrhem agenta.',
+            '3 Widersprüche warten unter Wartet auf Bearbeitung, 1 mit Vorschlag des Agenten.', 'Sprzeczności (3) czekają w Czeka na załatwienie, 1 z propozycją agenta.',
+        ]);
+        expect(said[0]!(2, 0)).toBe('2 conflicts wait in Awaiting action.');
+    });
+
     it('a new person who may be one of the tree is left once: as the question', () => {
         const p = plan();
         const who = p.same[0]!.result;
@@ -50,7 +70,7 @@ describe('the agent decides a result', () => {
         const list = [by('take'), by('skip'), by('later'), by('take', 'human')];
         expect(agentDecisions(list)).toHaveLength(2);
         const left = { n: 2, same: 1, changes: 0, mismatch: 1, fresh: 0 };
-        expect(autoDoneText({ new: 6, changes: 1 }, agentDecisions(list), left, 'en')).toMatch(/^The agent wrote 6 new and 1 change and did not take over 1 change\. 2 left to decide/);
+        expect(autoDoneText({ new: 6, changes: 1 }, agentDecisions(list), left, 'en')).toMatch(/^The agent wrote 6 new items and 1 change and did not take over 1 change\. 2 items left to decide/);
         for (const l of LANGS) {
             const said = autoDoneText({ new: 6, changes: 1 }, agentDecisions(list), left, l);
             expect(said, l).toContain('6');

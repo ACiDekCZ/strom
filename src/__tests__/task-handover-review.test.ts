@@ -78,7 +78,7 @@ describe('the agent\'s look at a result', () => {
         const unsure = reviewOf([{ key: CHANGE, choice: 'later', reason: 'Nečitelné.', valid: true }]);
         const left = reviewLeft(planOf(), unsure, filled(unsure), nobody);
         expect(left.changes.map(x => x.key)).toEqual([CHANGE]);
-        expect(reviewLead(planOf(), unsure, filled(unsure), nobody, 'en')).toBe('The agent reviewed 1 item and filled in the choices. 2 left to decide: maybe the same person, 1 change.');
+        expect(reviewLead(planOf(), unsure, filled(unsure), nobody, 'en')).toBe('The agent reviewed 1 item and filled in the choices. 2 items left to decide: maybe the same person, 1 change.');
         expect(reviewLead(planOf(), r, filled(r), new Set([SAME]), 'cs')).toBe('Agent posoudil 3 položky a volby předvyplnil. Vše rozhodnuto.');
     });
 

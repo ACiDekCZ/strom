@@ -5,7 +5,7 @@
  */
 
 import { planTasksNow, writtenWords, noChoices, chooseSkip } from '../task-handover-accept.js';
-import { agentDecisions, autoDoneText, autoLeft, autoWorth, decidedWord, handoverSource, leftTag, leftUnticked, type AutoLeft } from '../task-handover-decide.js';
+import { agentDecisions, autoDoneText, autoLeft, autoWorth, conflictsProposed, decidedWord, handoverSource, leftTag, leftUnticked, type AutoLeft } from '../task-handover-decide.js';
 import { newHandoverAsk, postHandover, readHandoverPlan, readHandoverResult, readHandoverReview, type AcceptBody, type HandoverAnswer, type HandoverReplies } from '../task-handover-bridge.js';
 import { handoverCan, type HandoverDecision, type HandoverPlan, type HandoverRefused, type HandoverReview, type HandoverWritten } from '../task-handover.js';
 import { reviewCount, reviewRuns, reviewMoved } from '../task-handover-review.js';
@@ -43,6 +43,8 @@ export interface AutoHold {
     left: HandoverReview['left'];
     sum: AutoLeft;
     conflicts: number;
+    /** The conflicts the agent proposed something at; none where it was unsure or said nothing. */
+    proposed: number;
     undo: boolean;
     /** The tasks of what was written. */
     tasks: string[];
@@ -50,7 +52,7 @@ export interface AutoHold {
 }
 
 const NONE: AutoLeft = { n: 0, same: 0, changes: 0, mismatch: 0, fresh: 0 };
-const newAuto = (own: boolean): AutoHold => ({ state: 'run', own, stopped: false, why: '', written: {}, decisions: [], left: [], sum: NONE, conflicts: 0, undo: false, tasks: [], toast: null });
+const newAuto = (own: boolean): AutoHold => ({ state: 'run', own, stopped: false, why: '', written: {}, decisions: [], left: [], sum: NONE, conflicts: 0, proposed: 0, undo: false, tasks: [], toast: null });
 
 const L = (): typeof strings.live.handover => strings.live.handover;
 const lang = (): ReturnType<typeof getCurrentLanguage> => getCurrentLanguage();
@@ -318,7 +320,7 @@ export const handoverAutoMethods = uiModule({
         o.moved = [];
         o.was = new Map();
         o.changed = false;
-        o.auto = { ...newAuto(!!o.auto?.own), state: 'done', written, undo, tasks, left, decisions: agentDecisions(decisions), conflicts: conflicts.size, sum: autoLeft(rest, left, conflicts) };
+        o.auto = { ...newAuto(!!o.auto?.own), state: 'done', written, undo, tasks, left, decisions: agentDecisions(decisions), conflicts: conflicts.size, proposed: conflictsProposed(v, conflicts), sum: autoLeft(rest, left, conflicts) };
         this.takeHandoverPlan(o, rest);
         this.handoverReviewFill(o);
         this.handoverAutoFill(o);
@@ -353,7 +355,7 @@ export const handoverAutoMethods = uiModule({
         const a = o.auto!;
         const t = L();
         const quiet = (text: string): void => { body.appendChild(el('p', 'handover-quiet', text)); };
-        quiet([t.autoDoneNote, a.conflicts ? t.autoDoneConflicts(a.conflicts) : ''].filter(Boolean).join(' '));
+        quiet([t.autoDoneNote, a.conflicts ? t.autoDoneConflicts(a.conflicts, a.proposed) : ''].filter(Boolean).join(' '));
         const p = o.plan!;
         if (a.sum.n && !p.changes.length && !p.same.length && !p.new.length) quiet(t.autoGoneNote);
     },

@@ -73,7 +73,7 @@ test.describe('Accepting a result', () => {
         await expect(dialog(page).locator('h2')).toHaveText('Accept the result');
         await expect(dialog(page).locator('.handover-sub')).toHaveText('T0042 Najít křest osoby Josef Vzorný · result 1 from: Karel Ukázkový');
         await expect(lead(page)).toContainText('Done task.');
-        await expect(lead(page)).toContainText('1 left to decide: maybe the same person.');
+        await expect(lead(page)).toContainText('1 item left to decide: maybe the same person.');
         // Nothing is ticked or said beforehand.
         const tick = page.locator(`#handover-take-${CHANGE}`);
         await expect(tick).not.toBeChecked();

@@ -149,16 +149,16 @@ describe('how it stands after a lost answer', () => {
 describe('the words', () => {
     it('say what one click writes', () => {
         const p = plan();
-        expect(acceptButton(acceptSum(p, noChoices()), 'cs')).toBe('Zapsat 7 nových a 1 vodítko');
+        expect(acceptButton(acceptSum(p, noChoices()), 'cs')).toBe('Zapsat 7 nových záznamů a 1 vodítko');
         const c = chooseSame(chooseChanges(noChoices(), [CHANGE], true), SAME, 'same');
-        expect(acceptButton(acceptSum(p, c), 'cs')).toBe('Zapsat 6 nových, 1 změnu a 1 vodítko, spojit 1 osobu');
+        expect(acceptButton(acceptSum(p, c), 'cs')).toBe('Zapsat 6 nových záznamů, 1 změnu a 1 vodítko, spojit 1 osobu');
         expect(acceptButton({ added: 0, changes: 0, leads: 0, join: 0 }, 'cs')).toBe('Uložit rozhodnutí');
         expect(acceptButton({ added: 0, changes: 0, leads: 0, join: 2 }, 'cs')).toBe('Spojit 2 osoby');
-        expect(acceptButton(acceptSum(p, c), 'en')).toBe('Write 6 new, 1 change and 1 lead, join 1 person');
+        expect(acceptButton(acceptSum(p, c), 'en')).toBe('Write 6 new items, 1 change and 1 lead, join 1 person');
     });
     it('the first line counts only who is left to decide', () => {
         const p = plan();
-        expect(acceptLead(p, noChoices(), 'cs')).toBe('Hotový úkol. Nové se zapíše najednou, u změn stačí zaškrtnout, co se má převzít. Zbývá rozhodnout 1: možná stejná osoba.');
+        expect(acceptLead(p, noChoices(), 'cs')).toBe('Hotový úkol. Nové se zapíše najednou, u změn stačí zaškrtnout, co se má převzít. Zbývá rozhodnout 1 položku: možná stejná osoba.');
         expect(acceptLead(p, chooseSame(noChoices(), SAME, 'later'), 'cs')).toMatch(/Vše rozhodnuto\.$/);
         const small = plan({ changes: [], same: [], conflicts: [], leads: [], notes: [], new: [raw().new[0]], counts: { new: 1 }, result: { ...raw().result, done: false } });
         expect(nothingToDecide(small)).toBe(true);
@@ -188,7 +188,7 @@ describe('the words', () => {
     });
     it('what was written and how the task stands', () => {
         const a = sanitizeHandoverAccepted(samples.accepted)!;
-        expect(acceptedLead(a, 'cs', 1)).toBe('Zapsáno: 7 nových, 1 změnu, 1 vodítko, 1 rozpor a 1 sken. Úkol T0042 je hotový.');
+        expect(acceptedLead(a, 'cs', 1)).toBe('Zapsáno: 7 nových záznamů, 1 změnu, 1 vodítko, 1 rozpor a 1 sken. Úkol T0042 je hotový.');
         expect(acceptedLead({ ...a, written: {}, tasks: [{ id: 'T0042', state: 'waiting' }] }, 'cs')).toBe('Nic nového se nezapsalo; rozhodnutí je uložené. Úkol T0042 se vrátil do fronty.');
         for (const lang of LANGS) expect(writtenWords(a.written, lang)).toMatch(/7 .*1 /);
     });

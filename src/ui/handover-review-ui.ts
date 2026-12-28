@@ -404,9 +404,10 @@ export const handoverReviewMethods = uiModule({
         const says = (words: string): void => { const l = line(words, 'handover-quiet handover-reason'); l.id = `handover-why-${key}-${of.length}`; of.push(l.id); };
         if (x.state === 'invalid') says(reviewInvalidText(plan, p, lang()));
         else {
+            // Not sure: the same words as after the agent's own decision, where the label is there already.
             if (!(p.choice === 'later' && x.state === 'agent')) tag(x.state === 'agent' ? t.tagAgent : t.tagChanged);
+            else if (!conflict && !left) tag(t.tagUnsure);
             if (conflict) says(reviewConflictText(conflict, p, lang()));
-            else if (p.choice === 'later' && x.state === 'agent' && !left) says(t.reviewUnsure);
             says(x.state === 'changed' ? agentChoiceText(p, lang()) : reviewReasonText(p, lang()));
         }
         control?.setAttribute('aria-describedby', of.join(' '));

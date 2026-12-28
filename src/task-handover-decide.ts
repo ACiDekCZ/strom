@@ -20,6 +20,11 @@ export const autoWorth = (plan: HandoverPlan): boolean => newCount(plan) + plan.
 /** What is left to a person in the plan read after the agent's write. */
 export interface AutoLeft { n: number; same: number; changes: number; mismatch: number; fresh: number }
 
+/** At how many of the conflicts the agent proposed something: "unsure" is no proposal, nor one the research moved past. */
+export function conflictsProposed(v: HandoverReview | null, conflicts: ReadonlySet<string>): number {
+    return new Set((v?.proposals ?? []).filter(p => conflicts.has(p.key) && p.valid && p.choice !== 'later').map(p => p.key)).size;
+}
+
 /** `conflicts`: the keys of the conflicts, said on their own. Items named as left that the plan does not hold only count. */
 export function autoLeft(plan: HandoverPlan, left: HandoverReview['left'], conflicts: ReadonlySet<string> = new Set()): AutoLeft {
     const why = new Map(left.map(l => [l.key, l.why]));
