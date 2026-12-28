@@ -1085,7 +1085,7 @@ export const handoverGiveMethods = uiModule({
             }
             const handover = j.handover;
             this.showToast(t.fileReady(nameOf(g)), 10_000, {
-                kind: 'handover-ready',
+                kind: 'handover-ready', notice: true,
                 ...(handover && j.file?.here ? { action: { label: t.reveal, run: () => void this.handoverReveal(g.where, handover) } } : {}),
             });
             return;
@@ -1492,7 +1492,7 @@ export const handoverGiveMethods = uiModule({
                 ref.done?.();
                 this.handedDetailMoves(where, tasks, file);
                 this.showToast(tasks.length > 1 ? t.takenBackMany(tasks.length) : t.takenBack(tasks[0]), 6000, {
-                    kind: 'handover',
+                    kind: 'handover', notice: true,
                     ...((r?.ok ? r.value.undo : !file) ? {
                         action: {
                             label: t.undo, work: { label: strings.busy.reverting, sub: task },

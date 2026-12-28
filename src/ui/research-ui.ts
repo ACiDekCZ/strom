@@ -3439,7 +3439,7 @@ export const researchUiMethods = uiModule({
         if (source.appMedia && includeImages) noteResearchMediaReturn(treeId, source.treeId, data, carry.carried, researchAutoState(treeId).filesTold ?? {});
         else if (treeAsksAppMedia(this.researchStatusOf(source.treeId)?.features, includeImages)) this.researchMediaMissed(treeId, source.treeId);
         this.refreshResearchSyncUi();
-        this.showToast(strings.sync.stateInSync, 4000);
+        this.showToast(strings.sync.stateInSync, 4000, { yieldsTo: 'handover' });
         return true;
     },
 
@@ -4902,7 +4902,7 @@ export const researchUiMethods = uiModule({
         this.refreshSearch();
         this.updateUrlTreeParam(treeId);
         // Nothing loaded: the tree is the research's version as it is.
-        if (!opts.quiet && !opts.noDialog) this.showToast(strings.sync.stateInSync, 4000);
+        if (!opts.quiet && !opts.noDialog) this.showToast(strings.sync.stateInSync, 4000, { yieldsTo: 'handover' });
         this.refreshResearchSyncUi();
         return treeId;
     },

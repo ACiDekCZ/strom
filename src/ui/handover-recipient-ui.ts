@@ -611,7 +611,7 @@ export const handoverRecipientMethods = uiModule({
             return;
         }
         this.showToast(r.already ? L().openAlready(r.name) : L().openDone(r.name), 10_000, {
-            kind: 'handover-open',
+            kind: 'handover-open', notice: true,
             ...(this.handoverCanGo(r.id) ? { action: { label: L().openGo, run: () => void this.handoverGo(r.id) } } : {}),
         });
     },

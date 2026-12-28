@@ -456,6 +456,11 @@ test.describe('Handed-over tasks by the keyboard', () => {
         await page.keyboard.press('Enter');
         await expect(undo).toHaveCount(0);
         await expect(page.locator(A)).toHaveCount(0);
-        await expect(page.locator('.toast').filter({ hasText: 'The acceptance is undone' }).first()).toBeVisible();
+        const said = page.locator('.toast').filter({ hasText: 'The acceptance is undone' }).first();
+        await expect(said).toBeVisible();
+        // It stays to be read: the load that follows finds the tree as it is and says nothing over it.
+        await page.waitForTimeout(1500);
+        await expect(said).toBeVisible();
+        await expect(page.locator('.toast').filter({ hasText: 'In sync with the research' })).toHaveCount(0);
     });
 });

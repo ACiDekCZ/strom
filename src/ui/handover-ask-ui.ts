@@ -99,7 +99,7 @@ export const handoverAskMethods = uiModule({
         const a = s?.waiting.find(w => w.id === id)?.handoverAsk;
         if (!s || s.ended || a?.kind !== 'same' || deciding.has(id)) return;
         const t = L();
-        const say = (text: string): void => { this.showToast(text, 8000, { kind: 'handover-ask', alert: true }); };
+        const say = (text: string): void => { this.showToast(text, 8000, { kind: 'handover-ask', notice: true, alert: true }); };
         // Which version joins them is only what the tree says of the hypothesis: never guessed.
         const variant = take === 'same' ? samePersonVariant(researchHypotheses(DataManager.getData()).get(a.hypothesis), a) : null;
         if (take === 'same' && !variant) {
@@ -120,7 +120,7 @@ export const handoverAskMethods = uiModule({
         if (!result || (!result.ok && result.code === 'unpaired')) say(t.errPair);
         else if (result.ok) {
             this.handoverAskSettled(s, id);
-            this.showToast(take === 'same' ? t.sameJoined(nameOf(a.person)) : t.sameApart(nameOf(a.person)), 6000, { kind: 'handover-ask' });
+            this.showToast(take === 'same' ? t.sameJoined(nameOf(a.person)) : t.sameApart(nameOf(a.person)), 6000, { kind: 'handover-ask', notice: true });
             await this.handoverSameLoad(a, result.head);
         } else if (result.code === 'hypothesis.decided') {
             this.handoverAskSettled(s, id);
@@ -149,7 +149,7 @@ export const handoverAskMethods = uiModule({
         }
         this.handoverAskSettled(s, id);
         this.handoverAsksDrawn(s);
-        this.showToast(L().askDone, 6000, { kind: 'handover-ask' });
+        this.showToast(L().askDone, 6000, { kind: 'handover-ask', notice: true });
         await this.handoverSameLoad(a, '');
     },
 

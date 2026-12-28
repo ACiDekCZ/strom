@@ -607,7 +607,7 @@ export const handoverReturnMethods = uiModule({
             }
             const result = j.result;
             this.showToast(t.returnReady(numberOf(r)), 10_000, {
-                kind: 'handover-ready',
+                kind: 'handover-ready', notice: true,
                 ...(result && j.file?.here ? { action: { label: t.reveal, run: () => void this.handoverReturnReveal(r.where, result) } } : {}),
             });
             return;

@@ -53,6 +53,11 @@ export interface ToastOptions {
     actionsBelow?: boolean;
     /** A notice to be read: it stands 3 s at least before a newer toast takes its place (round 7 §53). */
     notice?: boolean;
+    /**
+     * Says nothing new (a load asked by an action that found the tree as it is): not shown while a message of a kind
+     * beginning so stands or waits, e.g. the confirmation of that very action.
+     */
+    yieldsTo?: string;
     /** Said as an alert (`role="alert"`): something asked for did not happen. */
     alert?: boolean;
     /** A dialog's footer (selector) the toast stands above while it is on the screen: shown over a
@@ -394,11 +399,22 @@ export function putToast(message: string, duration: number, opts: ToastOptions):
 export function clearMessageToasts(): void {
     if (typeof document === 'undefined') return;
     cancelWaiting('message');
+    waitingKind = '';
     for (const t of document.querySelectorAll<HTMLElement>('body > .toast, body > .undo-toast')) {
         if (t.classList.contains('toast--progress') && t.dataset.ended === undefined) continue;
         t.remove();
     }
     reconcile();
+}
+
+/** The kind of the message waiting for its turn ('' none). */
+let waitingKind = '';
+
+/** Whether a message of a kind beginning with `prefix` is on the screen or waits for its turn. */
+function messageStands(prefix: string): boolean {
+    return waitingKind.startsWith(prefix)
+        || [...document.querySelectorAll<HTMLElement>('body > .toast')].some(t => (t.dataset.kind ?? '').startsWith(prefix)
+            && (t.classList.contains('show') || t.dataset.shown === undefined));
 }
 
 /** A message at the bottom, when it is its turn (see UI.showToast); the handle changes or closes it. */
@@ -407,7 +423,10 @@ export function showToast(message: string, duration = 3000, opts: ToastOptions =
     let closed = false;
     let args: [string, number, ToastOptions] = [message, duration, opts];
     watchToasts();
-    whenFree('message', () => {
+    if (opts.yieldsTo && messageStands(opts.yieldsTo)) closed = true;
+    else waitingKind = opts.kind ?? '';
+    if (!closed) whenFree('message', () => {
+        waitingKind = '';
         if (closed) return;
         el = putToast(...args);
     });

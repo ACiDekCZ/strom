@@ -1127,7 +1127,7 @@ export const handoverAcceptMethods = uiModule({
             if (s && atResearch(w, s)) this.researchStatusAfterWrite(s);
             w.screen?.done();
             if (undo === u) this.closeHandoverUndo();
-            this.showToast(tasks.length > 1 ? L().undoneSaidMany(tasksListed(tasks, lang())) : L().undoneSaid(tasks[0] ?? ''), 6000, { kind: 'handover-accept' });
+            this.showToast(tasks.length > 1 ? L().undoneSaidMany(tasksListed(tasks, lang())) : L().undoneSaid(tasks[0] ?? ''), 6000, { kind: 'handover-accept', notice: true });
         };
         if (r.ok) {
             undone(r.value.head ?? '', r.value.tasks.filter(t => t.state === 'handed').map(t => t.id));
