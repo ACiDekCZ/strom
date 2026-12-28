@@ -36,7 +36,7 @@ import { directionGlyph } from './research-directions-ui.js';
 import { houseIsStreet, houseKey, placeKey } from '../places.js';
 import { foldSearch } from '../history-manage.js';
 import {
-    confirmHouse, fetchHouse, houseCache, houseFeature, houseLocateNotFound, houseLookLamp, houseManyFeature, housePicture, houseStatus, houseWindow, requestHousesMany,
+    confirmHouse, fetchHouse, houseCache, houseFeature, houseHistoryMissing, houseLocateNotFound, houseLookLamp, houseManyFeature, housePicture, houseStatus, houseWindow, requestHousesMany,
     type HouseExtendDir, type HouseManyKind, type HouseResearch, type HouseManyResult, type HousePicture, type HouseTaskSkipped,
 } from '../house-bridge.js';
 import { runBusy } from './busy.js';
@@ -111,6 +111,7 @@ export type HousesManyScope = { townKey: string } | { shown: true };
 
 /** How many houses of a scope each action would take (its label's count; 0: the action is not offered). */
 export interface HousesManyCounts {
+    /** Houses not researched and with no task of their history in the queue (spec 208 K7.1). */
     request: number;
     locate: number;
     story: number;
@@ -228,6 +229,12 @@ interface HousesWindowState {
 }
 
 let state: HousesWindowState | null = null;
+/**
+ * The houses with a task alive the research would still make one of the history for (spec 208 K7.1), by its own preview
+ * at a head of its list (`rev`), each window's own: a row
+ * does not say whether the task is the history's. `asking`: a preview on its way.
+ */
+let historyAsked: { base: string; rev: string; refs: string; make: ReadonlySet<string>; asking: boolean } | null = null;
 /** Closes the open ⋯ menu of a house, a town or the bar (the gallery's tiles have it without the window). */
 let closeOpenMenu: (() => void) | null = null;
 
@@ -325,6 +332,7 @@ export const housesMethods = uiModule({
     showHousesWindow(opts: { town?: string; house?: HouseId; onlyHistory?: boolean; parent?: string; home?: PersonId; list?: string } = {}): void {
         const data = DataManager.getData();
         const parent = opts.parent ?? null;
+        historyAsked = null;
         state = freshState(parent);
         if (opts.town) state.filter.town = placeKey(opts.town);
         if (opts.onlyHistory) state.filter.onlyHistory = true;
@@ -390,7 +398,9 @@ export const housesMethods = uiModule({
             this.renderHousesResearchedChip(this.houseDoneOf());
             this.renderHousesFamilyChip(this.houseFamilyOf());
             // The bar's ⋯ follows (spec 145 T31 §4: with the research off its items greyed, not hidden).
-            this.renderHousesBarMore(this.housesShownInView().length > 0);
+            const shown = this.housesShownInView();
+            this.renderHousesBarMore(shown.length > 0);
+            this.renderHousesUnresearched(shown);
         });
         document.body.appendChild(overlay);
         const modal = overlay.querySelector('.modal') as HTMLElement;
@@ -406,6 +416,7 @@ export const housesMethods = uiModule({
                 <button type="button" class="hm-search-clear" id="houses-filter-clear" hidden aria-label="${this.escapeHtml(s.searchClear)}">&times;</button>
             </div>
             <select class="places-sort houses-view" id="houses-view" aria-label="${this.escapeHtml(s.view.aria)}" title="${this.escapeHtml(s.view.aria)}"></select>
+            <button type="button" class="secondary houses-unresearched" id="houses-unresearched" hidden></button>
             <span class="houses-bar-break"></span>
             <span class="houses-town-chip-host"></span>
             <button type="button" class="places-chip sel-opt houses-history-chip" id="houses-only-history" aria-pressed="false">${this.escapeHtml(s.onlyHistory)}</button>
@@ -575,6 +586,13 @@ export const housesMethods = uiModule({
         // The slideshow of the houses shown (spec 056 §2).
         const show = overlay.querySelector('#houses-show') as HTMLButtonElement;
         show.onclick = () => this.showHousesSlideshow(state?.listed ?? [], { title: strings.slideshow.shownHouses, from: 'houses', returnFocus: show });
+        // "Research the unresearched (N)…" (spec 208 K7.1): the same dialog as the bar's ⋯.
+        const unresearched = overlay.querySelector('#houses-unresearched') as HTMLButtonElement | null;
+        if (unresearched) {
+            unresearched.onclick = () => {
+                if (unresearched.getAttribute('aria-disabled') !== 'true') void this.askHousesMany({ shown: true }, 'request', unresearched);
+            };
+        }
         // The bar's ⋯ (spec 145 T31 §2.2): the actions over every house of the view.
         const barMore = overlay.querySelector('#houses-bar-more') as HTMLButtonElement | null;
         if (barMore) barMore.onclick = () => this.openHousesBarMenu(barMore);
@@ -823,6 +841,7 @@ export const housesMethods = uiModule({
             if (town) town.push(h); else scopeByTown.set(h.townKey, [h]);
         }
         this.renderHousesBarMore(scope.length > 0);
+        this.renderHousesUnresearched(scope);
         if (result.groups.length === 0) {
             const btn = (cls: string, label: string): string => `<button type="button" class="secondary ${cls}">${this.escapeHtml(label)}</button>`;
             // The view has no house at all (spec 145 T31 §1.6): say so, and offer every house.
@@ -1392,15 +1411,16 @@ export const housesMethods = uiModule({
 
     /**
      * How many of the houses an action takes (`main` of housesByThreshold) need it (spec 145 T31 §2.2): the research of
-     * each of them, the location of those without a point, a story of those researched without one, a portrait of those
-     * without one. Only what the research can do is counted.
+     * those not researched (spec 208 K7.1; none of them over the threshold: those of `extra`, below it, as the dialog then
+     * starts with them), the location of those without a point, a story of those researched without one, a portrait of
+     * those without one. Only what the research can do is counted.
      */
-    housesManyCounts(main: readonly TreeHouse[]): HousesManyCounts {
+    housesManyCounts(main: readonly TreeHouse[], extra: readonly TreeHouse[] = []): HousesManyCounts {
         const out: HousesManyCounts = { request: 0, locate: 0, story: 0, find: 0, family: 0, extend: 0 };
         const b = this.houseResearchBridge();
         if (!b) return out;
         const data = DataManager.getData();
-        if (houseManyFeature(b.features, 'request')) out.request = main.length;
+        if (houseManyFeature(b.features, 'request')) out.request = this.housesUnresearched(main) || this.housesUnresearched(extra);
         if (houseManyFeature(b.features, 'locate')) out.locate = main.filter(h => !this.houseLocated(h)).length;
         if (houseManyFeature(b.features, 'story')) {
             out.story = main.filter(h => {
@@ -1422,6 +1442,63 @@ export const housesMethods = uiModule({
             }).length;
         }
         return out;
+    },
+
+    /**
+     * How many of the houses the research would make a task of the history for (spec 208 K7.1): each house of the
+     * research once; 0 until its list of houses is read (which of them are researched is not known).
+     */
+    housesUnresearched(houses: readonly TreeHouse[]): number {
+        if (!this.houseStatesRead()) return 0;
+        const b = this.houseResearchBridge();
+        const make = historyAsked && historyAsked.base === b?.base ? historyAsked.make : null;
+        const seen = new Set<string>();
+        for (const h of houses) {
+            const missing = this.houseHistoryMissing(h);
+            const row = this.houseResearchRow(h);
+            if (missing ?? (!!row && !!make?.has(row.id ?? row.key))) seen.add(row?.key ?? h.id);
+        }
+        return seen.size;
+    },
+
+    /** Whether the research would make a task of a house's history; null: a task of it is alive, its row says not which. */
+    houseHistoryMissing(h: TreeHouse): boolean | null {
+        if (this.houseResearchUnknown(h)) return false;
+        const row = this.houseResearchRow(h);
+        // Only a detail read already (no reading for a count); its window is there once the history is researched.
+        const researched = !!row && !!houseWindow(this.houseResearchBridge()?.features, this.housePageResearch(h, false));
+        return houseHistoryMissing(row, researched);
+    },
+
+    /**
+     * Asks the research's preview (nothing written) which of the houses with a task alive it would still make a task of
+     * the history for, once for a head of its list, and draws the button again. The last answer counts until the new one
+     * comes; a refused one: none of them.
+     */
+    async askHistoryOfAlive(houses: readonly TreeHouse[]): Promise<void> {
+        const b = this.houseResearchBridge();
+        if (!b || !this.houseStatesRead() || !houseManyFeature(b.features, 'request')) return;
+        const rev = this.houseStatesRev();
+        const list = [...new Set(houses.filter(h => this.houseHistoryMissing(h) === null).map(h => {
+            const row = this.houseResearchRow(h)!;
+            return row.id ?? row.key;
+        }))].sort();
+        const refs = list.join('\n');
+        const had = historyAsked?.base === b.base ? historyAsked : null;
+        if (!list.length || had?.asking || (had?.rev === rev && had.refs === refs)) return;
+        const mine = { base: b.base, rev, refs, make: had?.make ?? new Set<string>(), asking: true };
+        historyAsked = mine;
+        const res = await requestHousesMany(b.base, 'request', list, b.features, { preview: true });
+        mine.make = new Set(res.ok ? res.houses : []);
+        mine.asking = false;
+        if (historyAsked === mine && state) this.renderHousesUnresearched(this.housesShownInView());
+    },
+
+    /** The second line of the action over the houses shown: the view and its towns, or "regardless of the search". */
+    housesShownNote(houses: readonly TreeHouse[]): string {
+        const N = strings.houses.many.shown;
+        const view = this.housesScopeName({ shown: true });
+        return state?.filter.query.trim() ? N.noteSearch(view) : N.note(view, new Set(houses.map(h => h.townKey)).size);
     },
 
     /**
@@ -1462,12 +1539,12 @@ export const housesMethods = uiModule({
         const many = HOUSE_MANY_ORDER.filter(k => houseManyFeature(b.features, k));
         if (!find && !many.length) return walk;
         const M = strings.houses.many;
-        const { main } = housesByThreshold(inView ?? this.houseTownInView(townKey));
-        const counts = this.housesManyCounts(main);
+        const { main, extra } = housesByThreshold(inView ?? this.houseTownInView(townKey));
+        const counts = this.housesManyCounts(main, extra);
         const scope: HousesManyScope = { townKey };
         // "only the ancestors' houses in the town": the history's second line, not for "All houses".
         const names = state ? housesViewNames(state.view, this.housesHomeName(), state.lines) : null;
-        const label = { locate: M.locateN, request: M.requestN, story: M.storyN, family: M.familyN, extend: M.extendN } as const;
+        const label = { locate: M.locateN, request: M.unresearchedN, story: M.storyN, family: M.familyN, extend: M.extendN } as const;
         const items: HouseMenuItem[] = [...walk, ...many.filter(kind => counts[kind] > 0).map(kind => ({
             key: `many-${kind}`, label: '', html: researchBridgeActionLabel(label[kind](counts[kind]), HOUSE_MANY_MARK[kind]),
             ...((kind === 'request' || kind === 'family' || kind === 'extend') && names ? { note: M.townNote(names.note) } : {}),
@@ -1496,8 +1573,8 @@ export const housesMethods = uiModule({
 
     /**
      * A town's research actions with the research off (spec 145 T31 §4): greyed, with the counts the tree knows
-     * itself (the houses of the view over the threshold, those without a point, without a portrait). "Write stories"
-     * waits for the research's states (which house is researched), so it is not offered.
+     * itself (those without a point, without a portrait). Which house is researched waits for the research's states: its
+     * research is without a count (spec 208 K7.1), "Write stories" is not offered.
      */
     houseTownOffItems(townKey: string, inView?: readonly TreeHouse[]): HouseMenuItem[] {
         if (!this.housesResearchOff()) return [];
@@ -1510,7 +1587,7 @@ export const housesMethods = uiModule({
         const noPic = main.filter(h => !data.houses?.[h.id]?.portrait).length;
         return [
             ...(noPoint ? [this.houseOffItem('many-locate', researchBridgeActionLabel(M.locateN(noPoint), HOUSE_MANY_MARK.locate))] : []),
-            this.houseOffItem('many-request', researchBridgeActionLabel(M.requestN(main.length), HOUSE_MANY_MARK.request),
+            this.houseOffItem('many-request', researchBridgeActionLabel(M.unresearched, HOUSE_MANY_MARK.request),
                 names ? M.townNote(names.note) : undefined),
             ...(noPic ? [this.houseOffItem('find', researchBridgeActionLabel(strings.houses.portrait.findTownN(noPic), 'house-picture'))] : []),
         ];
@@ -1524,11 +1601,8 @@ export const housesMethods = uiModule({
         if (!main.length) return [];
         const M = strings.houses.many;
         const data = DataManager.getData();
-        const view = this.housesScopeName({ shown: true });
-        const towns = new Set(houses.map(h => h.townKey)).size;
-        const note = state.filter.query.trim() ? M.shown.noteSearch(view) : M.shown.note(view, towns);
         return [
-            this.houseOffItem('many-request', researchBridgeActionLabel(M.shown.request(main.length), HOUSE_MANY_MARK.request), note),
+            this.houseOffItem('many-request', researchBridgeActionLabel(M.unresearched, HOUSE_MANY_MARK.request), this.housesShownNote(houses)),
             this.houseOffItem('many-locate', researchBridgeActionLabel(M.shown.locate, HOUSE_MANY_MARK.locate)),
             ...(main.some(h => !data.houses?.[h.id]?.portrait) ? [this.houseOffItem('find', researchBridgeActionLabel(M.shown.find, 'house-picture'))] : []),
             this.houseOffItem('many-story', researchBridgeActionLabel(M.shown.story, HOUSE_MANY_MARK.story)),
@@ -1537,7 +1611,7 @@ export const housesMethods = uiModule({
 
     /**
      * The bar's ⋯ over every house of the view (spec 145 T31 §2.2): the same four actions as a town's ⋯; with "Research
-     * the houses shown (N)…" a second line naming the view and its towns (or saying the search does not count).
+     * the unresearched (N)…" a second line naming the view and its towns (or saying the search does not count).
      */
     housesBarItems(opener?: HTMLElement | null): HouseMenuItem[] {
         if (!state || DataManager.housesReadOnly() || DataManager.isBrowse()) return [];
@@ -1546,16 +1620,13 @@ export const housesMethods = uiModule({
         const M = strings.houses.many;
         const houses = this.housesShownInView();
         if (!houses.length) return [];
-        const { main } = housesByThreshold(houses);
-        const counts = this.housesManyCounts(main);
+        const { main, extra } = housesByThreshold(houses);
+        const counts = this.housesManyCounts(main, extra);
         const scope: HousesManyScope = { shown: true };
-        const view = this.housesScopeName(scope);
-        const towns = new Set(houses.map(h => h.townKey)).size;
-        const note = state.filter.query.trim() ? M.shown.noteSearch(view) : M.shown.note(view, towns);
         const items: HouseMenuItem[] = [];
         if (counts.request) {
-            items.push({ key: 'many-request', label: '', html: researchBridgeActionLabel(M.shown.request(counts.request), HOUSE_MANY_MARK.request),
-                note, run: () => { void this.askHousesMany(scope, 'request', opener); } });
+            items.push({ key: 'many-request', label: '', html: researchBridgeActionLabel(M.unresearchedN(counts.request), HOUSE_MANY_MARK.request),
+                note: this.housesShownNote(houses), run: () => { void this.askHousesMany(scope, 'request', opener); } });
         }
         if (houseManyFeature(b.features, 'locate') && main.length) {
             items.push({ key: 'many-locate', label: '', html: researchBridgeActionLabel(M.shown.locate, HOUSE_MANY_MARK.locate),
@@ -1589,6 +1660,30 @@ export const housesMethods = uiModule({
         const b = can ? this.houseResearchBridge() : null;
         const on = !!b && (houseFeature(b.features, 'house.findPicture') || HOUSE_MANY_ORDER.some(k => houseManyFeature(b.features, k)));
         btn.hidden = !on && !(can && this.housesResearchOff()) && !(any && state && housesFilterChosen(this.housesShownFilter()) && this.housesSaveFilterItem());
+    },
+
+    /**
+     * The bar's "Research the unresearched (N)…" (spec 208 K7.1) over the houses the view and the chips show (`houses`):
+     * hidden with none to research, a research that cannot or a tree that cannot change; greyed with the reason, without
+     * a count, while the research is off.
+     */
+    renderHousesUnresearched(houses: readonly TreeHouse[]): void {
+        const btn = document.getElementById('houses-unresearched');
+        if (!btn) return;
+        const can = houses.length > 0 && !DataManager.housesReadOnly() && !DataManager.isBrowse();
+        const off = can && this.housesResearchOff();
+        if (can && !off) void this.askHistoryOfAlive(houses);
+        const { main, extra } = housesByThreshold(houses);
+        const b = can && !off ? this.houseResearchBridge() : null;
+        const n = b && houseManyFeature(b.features, 'request') ? this.housesUnresearched(main) || this.housesUnresearched(extra) : 0;
+        btn.hidden = !off && !n;
+        if (btn.hidden) return;
+        const M = strings.houses.many;
+        btn.innerHTML = researchBridgeActionLabel(off ? M.unresearched : M.unresearchedN(n), HOUSE_MANY_MARK.request);
+        btn.title = off ? strings.houses.researchOffWhy : this.housesShownNote(houses);
+        btn.classList.toggle('is-off', off);
+        if (off) btn.setAttribute('aria-disabled', 'true');
+        else btn.removeAttribute('aria-disabled');
     },
 
     /** The bar's ⋯ opened: its actions over the houses shown. */
@@ -1705,6 +1800,9 @@ export const housesMethods = uiModule({
         let preview: Ok = preview0;
         let all: Ok | null = previewAll?.ok ? previewAll : null;
         const count = (p: Ok): number => p.houses.length + p.alive.length;
+        // The houses the dialog speaks of: for their research those it makes a task for (the button's count, spec 208
+        // K7.1; those in the queue already have their own sentence), else every one it takes.
+        const taken = (p: Ok): number => (kind === 'request' && p.houses.length) || count(p);
         const n = count(preview);
         const nAll = all ? count(all) : 0;
         if (!n && !nAll) {
@@ -1719,9 +1817,9 @@ export const housesMethods = uiModule({
         const agent = (): boolean => kind !== 'family' || check;
         const big = (p: Ok): boolean => agent() && p.tasks >= HOUSES_BIG_TASKS;
         const messageOf = (p: Ok): string => {
-            const k = count(p);
+            const k = taken(p);
             // A house the research names by its key: its town is the key's first part.
-            const towns = new Set([...p.houses, ...p.alive].map(r => refTown.get(r) ?? (r.includes('|') ? houseTownKey(r as HouseId) : '')).filter(Boolean)).size || 1;
+            const towns = new Set((k === p.houses.length ? p.houses : [...p.houses, ...p.alive]).map(r => refTown.get(r) ?? (r.includes('|') ? houseTownKey(r as HouseId) : '')).filter(Boolean)).size || 1;
             const dur = houseWorkDuration(minutesOf(p));
             return [big(p) ? M.big(k, towns, p.tasks, dur, usdOf(p)) : '', M.body(kind, k, towns), p.alive.length ? M.alive(p.alive.length) : '',
                 kind === 'family' && p.links ? M.familyLinks(p.links) : '',
@@ -1736,7 +1834,7 @@ export const housesMethods = uiModule({
         // The confirm's label: with the AI badge while the agent works, plain for the family's hypotheses alone.
         const goHtml = (): string => agent() ? researchBridgeAgentLabel(M.go(kind)) : researchBridgeActionLabel(M.go(kind), 'house-family-find-plain');
         // Nothing to do over the threshold, something below it: the dialog starts with the houses below it.
-        const startAll = !n && !!all;
+        const startAll = !!all && (!n || (kind === 'request' && !preview.houses.length && all.houses.length > 0));
         const first = startAll ? all! : preview;
         const firstList = listOf(first);
         const checkboxes: { id: string; label: string; hint?: string; checked: boolean }[] = [];
@@ -1752,7 +1850,7 @@ export const housesMethods = uiModule({
         if (all && extra.length) {
             checkboxes.push({
                 id: 'below', label: M.below(extra.length),
-                hint: M.belowHint(nAll, all.tasks, houseWorkDuration(minutesOf(all)), usdOf(all)), checked: startAll,
+                hint: M.belowHint(taken(all), all.tasks, houseWorkDuration(minutesOf(all)), usdOf(all)), checked: startAll,
             });
         }
         // The way of an extension by its two checkboxes (none: nothing to send).

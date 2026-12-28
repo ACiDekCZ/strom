@@ -193,9 +193,9 @@ describe('the map of research actions to their marks', () => {
         for (const [label, action] of [[strings.houses.many.locate, 'house-locate'], [strings.houses.many.request, 'house-request-many'],
             [strings.houses.many.story, 'house-story'],
             // With their counts in a town's ⋯ and over the view's houses in the bar's ⋯ (spec 145 T31 §2.2): the same groups.
-            [strings.houses.many.locateN(3), 'house-locate'], [strings.houses.many.requestN(3), 'house-request-many'],
+            [strings.houses.many.locateN(3), 'house-locate'], [strings.houses.many.unresearchedN(3), 'house-request-many'],
             [strings.houses.many.storyN(3), 'house-story'], [strings.houses.portrait.findTownN(3), 'house-picture'],
-            [strings.houses.many.shown.locate, 'house-locate'], [strings.houses.many.shown.request(9), 'house-request-many'],
+            [strings.houses.many.shown.locate, 'house-locate'], [strings.houses.many.unresearched, 'house-request-many'],
             [strings.houses.many.shown.story, 'house-story'], [strings.houses.many.shown.find, 'house-picture'],
             // The dialog's confirm button (spec 145 T31 §2.3).
             [strings.houses.many.go('request'), 'house-request-many'],

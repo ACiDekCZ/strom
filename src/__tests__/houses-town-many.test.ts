@@ -49,8 +49,11 @@ function fakeUi(features: string[], confirm = true): Record<string, unknown> & {
         houseResearchBridge: () => ({ researchId: 'r1', base: 'http://127.0.0.1:1', features }),
         // No research off (spec 172): without the bridge there is no research at all.
         researchLiveBadgeState: () => null,
-        // Every house researched, none with a story or a point: each action of the town has something to take.
-        houseResearchRow: () => ({ state: 'done', summary: {} }),
+        // Every house with only its portrait looked up, none with a history, a story or a point: each action of the town
+        // has something to take.
+        houseStatesRead: () => true,
+        houseResearchUnknown: () => false,
+        houseResearchRow: () => ({ state: 'done', work: 'house', persons: 1, place: { id: 'L0001' }, summary: {} }),
         housePageResearch: () => null,
         houseResearchRead: () => null,
         houseDoneOf: () => null,
@@ -108,7 +111,7 @@ describe('a town\'s houses at once (spec 145 T18)', () => {
         expect(all.map(i => i.key)).toEqual(['many-locate', 'many-request', 'many-story', 'find']);
         for (const i of all.slice(0, 3)) expect(i.html).toContain('research-ai-badge');
         // Each with the count of the town's houses it takes (spec 145 T31 §2.2).
-        expect(all[1]!.html).toContain('Research the town’s houses');
+        expect(all[1]!.html).toContain('Research the unresearched');
         expect(all[1]!.html).toContain('(4)…');
         expect(items(fakeUi(['house', 'house.storyMany'])).map(i => i.key)).toEqual(['many-story']);
         expect(items(fakeUi(['house', 'house.request', 'house.story']))).toEqual([]);

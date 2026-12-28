@@ -1,4 +1,5 @@
 import { test, expect, Page, Route } from '@playwright/test';
+import { seedSetting } from './helpers.js';
 import {
     fakeBridge, fakeHousePictureRoutes, fakeMaterial, openResearch, poll, researchGed, BRIDGE, UUID,
     type FakeHousePicturesHouse,
@@ -22,11 +23,12 @@ const BASE_FEATURES = ['house', 'house.material', 'house.look', 'house.auto', 'm
 const MANY = ['house.locate', 'house.requestMany', 'house.storyMany'];
 const HEAD = 'a'.repeat(40);
 
+/** A house with only its portrait looked up: its history not researched (spec 208 K7.1). */
 function house(key: string, id: string, no: string): FakeHousePicturesHouse {
     return {
         row: {
             id, key, place: { key: 'belokamen', id: 'L0001', name: 'Bělokamen' }, house: no, persons: 2,
-            years: { from: 1820, to: 1880 }, state: 'done', at: '2027-03-01T09:00:00Z',
+            years: { from: 1820, to: 1880 }, state: 'done', work: 'house', at: '2027-03-01T09:00:00Z',
             summary: { events: 0, holders: 0, residents: 0, unknown: 0, materials: 0, passed: 0 },
         },
         images: [],
@@ -100,7 +102,7 @@ test.describe('A town\'s houses at once (spec 145 T18)', () => {
         const menu = await townMenu(page);
         const items = menu.locator('[role="menuitem"]');
         // Each with the count of the town's houses it takes (spec 145 T31 §2.2).
-        await expect(items).toHaveText(['Look up house locations \\(\\d+\\)', 'Research the town’s houses \\(\\d+\\)…', 'Write stories about the houses \\(\\d+\\)',
+        await expect(items).toHaveText(['Look up house locations \\(\\d+\\)', 'Research the unresearched \\(\\d+\\)…', 'Write stories about the houses \\(\\d+\\)',
             'Look up portraits \\(\\d+\\)'].map(t => new RegExp(t)));
         await expect(menu.locator('.research-ai-badge')).toHaveCount(4);
         await expect(menu.locator('.research-open-mark')).toHaveCount(0);
@@ -135,7 +137,7 @@ test.describe('A town\'s houses at once (spec 145 T18)', () => {
             },
         });
         const menu = await townMenu(page);
-        await menu.getByText('Research the town’s houses').click();
+        await menu.getByText('Research the unresearched').click();
         await expect(page.locator('#confirm-title')).toHaveText('Research the houses · Bělokamen');
         await expect(page.locator('#confirm-message')).toContainText('USD');
         await expect(page.locator('.confirm-list-lead')).toHaveText('Left out:');
@@ -159,7 +161,7 @@ test.describe('A town\'s houses at once (spec 145 T18)', () => {
         });
         const menu = await townMenu(page);
         await expect(menu.getByText('Look up house locations')).toHaveCount(0);
-        await expect(menu.getByText('Research the town’s houses')).toHaveCount(0);
+        await expect(menu.getByText('Research the unresearched')).toHaveCount(0);
         await menu.getByText('Write stories about the houses').click();
         await expect(toast(page, 'None of the town’s houses is ready for a story. History not researched yet: 2.')).toBeVisible();
         await expect(page.locator('#confirm-title')).toBeHidden();
@@ -234,7 +236,7 @@ test.describe('A town\'s houses at once (spec 145 T18)', () => {
     });
     // spec 145 T31 §2 and §4 "Kontrola": the bar's ⋯ over the houses of the view, its dialog with "Houses below the
     // threshold too" (unticked; both previews asked at once, ticking it switches the message, a yes sends them).
-    test('the bar\'s ⋯: "Research the houses shown (N)…" over the ancestors\' houses, the dialog with "Houses below the threshold too"', async ({ page }) => {
+    test('the bar\'s ⋯: "Research the unresearched (N)…" over the ancestors\' houses, the dialog with "Houses below the threshold too"', async ({ page }) => {
         await setup(page, [...BASE_FEATURES, ...MANY], {});
         // Jan, Josef's son, born and died at čp. 16 too: čp. 16 a house over the threshold (1820–1900), čp. 4 (Josef's
         // death alone) below it; both houses of Josef, the person in the tree's centre.
@@ -267,9 +269,9 @@ test.describe('A town\'s houses at once (spec 145 T18)', () => {
         const menu = page.locator('.houses-menu');
         await expect(menu).toBeVisible();
         const request = menu.locator('[role="menuitem"][data-action="many-request"]');
-        await expect(request).toContainText('Research the houses shown (1)…');
+        await expect(request).toContainText('Research the unresearched (1)…');
         await expect(request.locator('.menu-item-note')).toHaveText('Ancestors’ houses: Josef Fíšek · 1 town');
-        await expect(menu.locator('[role="menuitem"]')).toHaveText([/^Research the houses shown/, /^Look up locations of the houses shown/,
+        await expect(menu.locator('[role="menuitem"]')).toHaveText([/^Research the unresearched/, /^Look up locations of the houses shown/,
             /^Look up portraits of the houses shown/, /^Write stories about the houses shown/, /^Save filter as a list…Not possible as a condition: Ancestors’ houses/]);
         // The agent's work through the bridge: the AI badge alone.
         await expect(menu.locator('.research-ai-badge')).toHaveCount(4);
@@ -293,4 +295,49 @@ test.describe('A town\'s houses at once (spec 145 T18)', () => {
         expect([...asked[2]!.houses].sort()).toEqual(['A0001', 'A0002']);
         await expect(toast(page, 'House history in the queue for 2 houses.')).toBeVisible();
     });
+
+    // Spec 208 K7: the button in the bar itself, with the ⋯'s name and count; the bar holds at every width.
+    for (const width of [390, 768, 1024, 1440]) {
+        test(`"Research the unresearched (N)…" in the bar at ${width} px: its count, the bar not broken, the dialog; German`, async ({ page }) => {
+            await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+            await seedSetting(page, 'language', 'de');
+            await setup(page, [...BASE_FEATURES, ...MANY], {
+                request: { preview: { preview: true, houses: ['A0001'], alive: [], tasks: 1, estimate: { minutes: 30, measured: false },
+                    skipped: [{ house: 'A0002', reasonCode: 'house.done' }] } },
+            });
+            await page.evaluate(() => window.Strom.UI.showHousesWindow({}));
+            const btn = page.locator('#houses-unresearched');
+            await expect(btn).toHaveText(/Nicht erforschte erforschen \(\d+\)…/);
+            await expect(btn.locator('.research-ai-badge')).toHaveCount(1);
+            await expect(btn.locator('.research-open-mark')).toHaveCount(0);
+            const bar = await page.locator('#houses-modal .houses-bar').evaluate((el) => {
+                const b = el.getBoundingClientRect();
+                const boxes = [...el.querySelectorAll<HTMLElement>('input, select, button')].filter(x => x.offsetParent)
+                    .map(x => ({ id: x.id || x.className, r: x.getBoundingClientRect() }));
+                const more = boxes.find(x => x.id === 'houses-bar-more')!;
+                const me = boxes.find(x => x.id === 'houses-unresearched')!;
+                return {
+                    over: el.scrollWidth - el.clientWidth,
+                    inside: me.r.left >= b.left - 1 && me.r.right <= b.right + 1,
+                    cut: document.getElementById('houses-unresearched')!.scrollWidth > document.getElementById('houses-unresearched')!.clientWidth,
+                    width: me.r.width / b.width,
+                    moreAlone: !boxes.some(x => x.id !== 'houses-bar-more' && Math.abs((x.r.top + x.r.bottom) / 2 - (more.r.top + more.r.bottom) / 2) < 12),
+                    overlaps: boxes.filter(x => x !== me && x.r.left < me.r.right - 1 && x.r.right > me.r.left + 1 && x.r.top < me.r.bottom - 1 && x.r.bottom > me.r.top + 1).map(x => x.id),
+                };
+            });
+            // The ⋯ never alone on a line of its own.
+            expect(bar.moreAlone).toBe(false);
+            expect(bar).toMatchObject({ over: 0, inside: true, cut: false, overlaps: [] });
+            if (width === 390) expect(bar.width).toBeGreaterThan(0.85);
+            // The bar's ⋯: the same name and count.
+            const label = (await btn.textContent())!.replace(/\s+/g, ' ').trim();
+            await page.locator('#houses-bar-more').click();
+            await expect(page.locator('.houses-menu [data-action="many-request"]')).toContainText(/\(\d+\)…/.exec(label)![0]);
+            await page.keyboard.press('Escape');
+            await btn.click();
+            await expect(page.locator('#confirm-title')).toContainText('Häuser erforschen');
+            await expect(page.locator('.confirm-list li')).toHaveCount(1);
+            expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+        });
+    }
 });

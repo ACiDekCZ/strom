@@ -23,7 +23,7 @@ vi.mock('../house-bridge.js', async importOriginal => {
         ...real,
         requestHousesMany: async (_base: string, kind: string, houses: string[], _f: unknown, opts: Record<string, unknown> = {}) => {
             sent.calls.push({ kind, houses: [...houses], opts: { ...opts } });
-            return sent.replies.shift();
+            return sent.replies.shift() ?? { ok: false, code: 'network', status: 0, reason: '', bridgeCode: '' };
         },
     };
 });
@@ -60,7 +60,7 @@ function fakeElement(): Fake {
     return el;
 }
 
-const WINDOW_IDS = ['houses-list', 'houses-count', 'houses-view', 'houses-scope-note', 'houses-bar-more', 'houses-filter'];
+const WINDOW_IDS = ['houses-list', 'houses-count', 'houses-view', 'houses-scope-note', 'houses-bar-more', 'houses-unresearched', 'houses-filter'];
 
 type Ui = Record<string, unknown> & { toasts: string[]; confirms: unknown[][]; features: string[] | null; answer: boolean;
     onConfirm?: (opts: Record<string, unknown>, ui: Ui) => void };
@@ -72,8 +72,10 @@ function fakeUi(): Ui {
         escapeHtml: (t: string) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
         dialogStack: [] as string[],
         houseResearchBridge: () => (own.features ? { researchId: 'r1', base: 'http://127.0.0.1:1', features: own.features } : null),
-        // Every house researched, none with a story or a point.
-        houseResearchRow: () => ({ state: 'done', summary: {} }),
+        // Every house with only its portrait looked up, none with a history, a story or a point.
+        houseStatesRead: () => !!own.features,
+        houseResearchUnknown: () => false,
+        houseResearchRow: () => ({ state: 'done', work: 'house', persons: 1, place: { id: 'L0001' }, summary: {} }),
         housePageResearch: () => null,
         houseResearchRead: () => null,
         houseRequestKey: (h: { id: string }) => h.id,
@@ -187,7 +189,7 @@ describe('Houses window: the actions over the view\'s houses (spec 145 T31 §2)'
         expect(items.map(i => i.key)).toEqual(['many-request', 'many-locate', 'find', 'many-story']);
         const M = strings.houses.many;
         // The view's houses over the threshold: Bělokamen čp. 16 (Hvozdnice čp. 5 is below it).
-        expect(text(items[0])).toBe(M.shown.request(1));
+        expect(text(items[0])).toBe(M.unresearchedN(1));
         expect(items[0]!.note).toBe('Ancestors’ houses: Radhost Kvitelka · 2 towns');
         // The agent's work through the bridge, no terminal (CLAUDE.md "Marks of research actions"): the AI badge alone.
         for (const i of items) {
@@ -200,7 +202,7 @@ describe('Houses window: the actions over the view\'s houses (spec 145 T31 §2)'
         listeners.get(field)!.get('input')!();
         expect(barItems()[0]!.note).toBe('Ancestors’ houses: Radhost Kvitelka · regardless of the search');
         // A search does not narrow them: the same count.
-        expect(text(barItems()[0])).toBe(M.shown.request(1));
+        expect(text(barItems()[0])).toBe(M.unresearchedN(1));
     });
 
     it('a town\'s ⋯ counts the view\'s houses of the town, "only … in the town" under its research; "All houses" every house, no line', () => {
@@ -208,12 +210,12 @@ describe('Houses window: the actions over the view\'s houses (spec 145 T31 §2)'
         const M = strings.houses.many;
         const inView = townItems('belokamen');
         const req = inView.find(i => i.key === 'many-request')!;
-        expect(text(req)).toBe(M.requestN(1));
+        expect(text(req)).toBe(M.unresearchedN(1));
         expect(req.note).toBe(M.townNote(strings.houses.view.note.ancestors));
         expect(req.note).toBe('only ancestors’ houses in the town');
         choose('all');
         const all = townItems('belokamen').find(i => i.key === 'many-request')!;
-        expect(text(all)).toBe(M.requestN(2));
+        expect(text(all)).toBe(M.unresearchedN(2));
         expect(all.note).toBeUndefined();
     });
 
@@ -356,7 +358,8 @@ describe('Houses window: the actions over the view\'s houses (spec 145 T31 §2)'
         const M = strings.houses.many;
         const bar = barItems();
         expect(bar.map(i => i.key)).toEqual(['many-request', 'many-locate', 'find', 'many-story']);
-        expect(text(bar[0])).toBe(M.shown.request(1));
+        // Which house is researched is not known now (spec 208 K7.1): no count.
+        expect(text(bar[0])).toBe(M.unresearched);
         expect(bar[0]!.note).toBe('Ancestors’ houses: Radhost Kvitelka · 2 towns');
         for (const i of [...bar, ...townItems('belokamen').filter(t => t.key !== 'walk')]) {
             expect(i.off).toBe(true);
@@ -366,7 +369,7 @@ describe('Houses window: the actions over the view\'s houses (spec 145 T31 §2)'
         }
         const town = townItems('belokamen');
         expect(town.filter(i => i.off).map(i => i.key)).toEqual(['many-locate', 'many-request', 'find']);
-        expect(text(town.find(i => i.key === 'many-request'))).toBe(M.requestN(1));
+        expect(text(town.find(i => i.key === 'many-request'))).toBe(M.unresearched);
         // A greyed item does nothing, and the dialog is never asked without the bridge.
         bar[0]!.run();
         await ask({ shown: true }, 'request');
@@ -409,5 +412,133 @@ describe('Houses window: the actions over the view\'s houses (spec 145 T31 §2)'
         } finally {
             setResearchDeviceState(null);
         }
+    });
+
+    // ==================== spec 208, story 7: only the houses not researched ====================
+
+    describe('research the unresearched (spec 208 K7)', () => {
+        const M = () => strings.houses.many;
+        const HISTORY = { persons: 1, place: { id: 'L0001' }, work: 'house', summary: {} };
+        const DONE = { state: 'done', summary: { passed: 1 } };
+        /** The research's rows by a house's key; one not named is no house of the research's list yet. */
+        const rows = (by: Record<string, object>): void => {
+            ui.houseResearchRow = (h: { id: string }) => (by[h.id] ? { key: h.id, ...HISTORY, ...by[h.id] } : null);
+        };
+        const button = (): Fake => byId.get('houses-unresearched')!;
+        const label = (): string => text({ key: '', label: '', html: button().innerHTML, run: () => {} });
+        const barRequest = () => barItems().find(i => i.key === 'many-request');
+        const townRequest = (town: string) => townItems(town).find(i => i.key === 'many-request');
+
+        it('K7.1, K7.3: the button and both ⋯ with one name and one count: neither the researched nor those in the queue', () => {
+            // All houses: over the threshold Bělokamen čp. 16 and others; Bělokamen čp. 40 below it.
+            rows({});
+            open();
+            choose('all');
+            const all = Number(/\d+/.exec(label())![0]);
+            expect(all).toBeGreaterThan(1);
+            expect(text(barRequest())).toBe(label());
+            rows({ 'belokamen|16': DONE });
+            choose('all');
+            expect(label()).toBe(M().unresearchedN(all - 1));
+            expect(text(barRequest())).toBe(label());
+            for (const state of ['queued', 'running', 'waiting', 'held']) {
+                rows({ 'belokamen|16': { state } });
+                choose('all');
+                expect(label()).toBe(M().unresearchedN(all - 1));
+            }
+            // The town's ⋯: its own houses, the same name.
+            rows({ 'hvozdnice|5': DONE });
+            choose('ancestors');
+            expect(label()).toBe(M().unresearchedN(1));
+            expect(text(townRequest('belokamen'))).toBe(M().unresearchedN(1));
+            expect(townRequest('hvozdnice')).toBeUndefined();
+            // The agent's work through the bridge: the AI badge, no terminal.
+            expect(button().innerHTML).toContain('research-ai-badge');
+            expect(button().innerHTML).not.toContain('research-open-mark');
+        });
+
+        it('K7.1: a task alive that is no history\'s (a location, a take-over): the research\'s preview says so, once for its list', async () => {
+            rows({ 'belokamen|16': { state: 'queued' }, 'hvozdnice|5': DONE });
+            ui.houseStatesRev = () => 'r1';
+            sent.replies.push(ok({ houses: ['belokamen|16'], tasks: 1 }));
+            open();
+            expect(button().hidden).toBe(true);
+            await vi.waitFor(() => expect(button().hidden).toBe(false));
+            expect(label()).toBe(M().unresearchedN(1));
+            expect(text(barRequest())).toBe(M().unresearchedN(1));
+            expect(sent.calls).toEqual([{ kind: 'request', houses: ['belokamen|16'], opts: { preview: true } }]);
+            choose('ancestors');
+            expect(sent.calls).toHaveLength(1);
+            // The list changed (asked for meanwhile): asked again, its history in the queue now.
+            ui.houseStatesRev = () => 'r2';
+            sent.replies.push(ok({ alive: ['belokamen|16'] }));
+            choose('ancestors');
+            await vi.waitFor(() => expect(button().hidden).toBe(true));
+        });
+
+        it('K7.1: every house researched or in the queue: neither the button nor the items; the other actions stay', () => {
+            rows({ 'belokamen|16': DONE, 'hvozdnice|5': { state: 'queued' } });
+            open();
+            expect(button().hidden).toBe(true);
+            expect(barRequest()).toBeUndefined();
+            expect(townRequest('belokamen')).toBeUndefined();
+            expect(barItems().map(i => i.key)).toContain('many-story');
+        });
+
+        it('K7.1: all over the threshold researched, one below it not: counted, as the dialog then starts with it', () => {
+            rows({ 'belokamen|16': DONE });
+            open();
+            expect(label()).toBe(M().unresearchedN(1));
+            expect(text(barRequest())).toBe(M().unresearchedN(1));
+        });
+
+        it('K7.1: a research without houses at once, its list not read, a tree that cannot change: no button', () => {
+            rows({});
+            ui.features = ALL.filter(f => f !== 'house.requestMany');
+            open();
+            expect(button().hidden).toBe(true);
+            ui.features = ALL;
+            ui.houseStatesRead = () => false;
+            open();
+            expect(button().hidden).toBe(true);
+            expect(barRequest()).toBeUndefined();
+            ui.houseStatesRead = () => true;
+            vi.spyOn(DataManager, 'housesReadOnly').mockReturnValue(true);
+            open();
+            expect(button().hidden).toBe(true);
+        });
+
+        it('K7.1: the research off: greyed with the reason, no count, a click asks nothing', () => {
+            ui.features = null;
+            ui.researchLiveBadgeState = () => ({ kind: 'off', researchId: 'r1', pendWords: '' });
+            open();
+            expect(button().hidden).toBe(false);
+            expect(label()).toBe(M().unresearched);
+            expect(button().title).toBe(strings.houses.researchOffWhy);
+        });
+
+        it('K7.2, K7.4: the dialog speaks of the count\'s houses, those in the queue apart, the researched left out with their number; nothing offers them again', async () => {
+            open();
+            const p = ok({ houses: ['a|1', 'a|2', 'a|3'], alive: ['a|4', 'a|5'], tasks: 2, estimate: { minutes: 60, measured: false },
+                skipped: [{ house: 'a|6', reasonCode: 'house.done' }, { house: 'a|7', reasonCode: 'house.done' }] });
+            sent.replies.push(p, p);
+            ui.answer = false;
+            await ask({ shown: true }, 'request');
+            const [message, , opts] = ui.confirms[0] as [string, string, { list: { items: string[] }; checkboxes: { id: string }[] }];
+            expect(message).toContain(M().body('request', 3, 1));
+            expect(message).toContain(M().alive(2));
+            expect(opts.list.items).toEqual([M().reasonLine(M().reason('house.done'), 2)]);
+            expect(opts.checkboxes.map(c => c.id)).toEqual(['top', 'below']);
+        });
+
+        it('K7.2: over the threshold only houses in the queue: the dialog starts with those below it, the button\'s count', async () => {
+            open();
+            sent.replies.push(ok({ alive: ['belokamen|16'] }), ok({ houses: ['hvozdnice|5'], alive: ['belokamen|16'], tasks: 1 }));
+            ui.answer = false;
+            await ask({ shown: true }, 'request');
+            const [message, , opts] = ui.confirms[0] as [string, string, { checkboxes: { id: string; checked: boolean }[] }];
+            expect(message).toContain(M().body('request', 1, 1));
+            expect(opts.checkboxes.find(c => c.id === 'below')!.checked).toBe(true);
+        });
     });
 });

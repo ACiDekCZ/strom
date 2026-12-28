@@ -1802,6 +1802,25 @@ export async function requestHouseManual(base: string, houses: readonly string[]
 
 // ==================== A HOUSE'S FAMILY AND ITS WINDOW IN TIME (spec 145 T34, T35) ====================
 
+/**
+ * Whether the research would make a task of the house's history when asked for several houses (spec 208 K7.1, its
+ * planRequest): the history neither researched nor in the queue. A row's state is that of any task of the house, its
+ * look's, location's and take-over's too, one hiding another. One done says nothing of the history unless something of
+ * it is written (a history done always has its line of what was gone through, `passed`) or the detail read says so
+ * (`researched`). One alive may be the history's or another's: null, only the research's preview tells. A house nobody of
+ * the research's tree lived in, or of a town that is no place there, is left out by the research. No row: a house of the
+ * tree's facts alone, not researched.
+ */
+export function houseHistoryMissing(row: HouseListRow | null, researched = false): boolean | null {
+    if (!row) return true;
+    if (!row.persons || !row.place.id || researched) return false;
+    if (row.state === 'none') return true;
+    if (row.work === 'takeover') return row.state === 'done' ? false : null;
+    const s = row.summary;
+    if (s.events || s.holders || s.residents || s.passed) return false;
+    return row.state === 'done' ? true : null;
+}
+
 /** A house's window in time (spec 145 T35), only from a research that says it (`house.window`). */
 export function houseWindow(features: readonly string[] | null | undefined,
     of: { window?: HouseWindow } | null | undefined): HouseWindow | undefined {
