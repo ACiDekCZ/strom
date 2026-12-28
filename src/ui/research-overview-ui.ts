@@ -1358,10 +1358,10 @@ export const researchOverviewMethods = uiModule({
             },
             waiting: () => {
                 // Nothing waits: no section, unless the research offers books to download (spec 105 §3, 5i), or says
-                // what became of the last ones decided at once here (spec 174 U4 §6; until the overview closes).
+                // what of the last ones decided at once here did not go through (spec 174 U4 §6; until × or the overview closes).
                 // The tasks to reconsider (spec 194 U4 §1) are something to do too.
                 if ((s.waiting.length === 0 && !reviewGroupOf(s) && reviewDecidedOf(s).length === 0 && !(booksOn(s) && urgentBooks(s.books).length > 0)
-                    && (fromTree || (this.decideGoneIds(s.waiting, s.researchId).length === 0 && waitingDoneGone(s.researchId, new Set()).length === 0)))
+                    && (fromTree || (this.decideProblemIds(s.researchId).length === 0 && waitingDoneGone(s.researchId, new Set()).length === 0)))
                     || !shown('waiting')) return;
                 if (fromTree) {
                     this.appendOverviewWaitingAsOf(host, s, fold('waiting'), mode, viewed?.waitingAt ?? 0);
@@ -1867,9 +1867,8 @@ export const researchOverviewMethods = uiModule({
         const reviewLines = (reviewDrawn ? 3 + Math.min(reviewDrawn.shown.length, reviewRowsShown(view.open)) * 3 : 0)
             + (decidedDrawn.length > 0 ? 2 : 0);
         // Its guessed height in the own window's columns: phases and places without the search (rows when ungrouped),
-        // and what a run decided at once that left it (its summary and rows).
-        const goneIds = this.decideGoneIds(s.waiting, s.researchId).length;
-        const goneRows = (goneIds > 0 ? goneIds + 1 : 0) + waitingDoneGone(s.researchId, new Set(s.waiting.map(w => w.id))).length;
+        // and what of a run decided at once did not go through.
+        const goneRows = this.decideNoticeRows(s.researchId) + waitingDoneGone(s.researchId, new Set(s.waiting.map(w => w.id))).length;
         if (grouped) {
             const all = waitingPhases(narrowWaiting(waiting, pp), filter, order, !flat, groupOpts);
             // Without groups a phase's rows count, else its bands (a wrapped title, a book's archive, facts and actions,
@@ -1909,7 +1908,7 @@ export const researchOverviewMethods = uiModule({
                 out = this.hypothesisWaitingList(items, mode, list, hypoSearch);
                 if (out !== list) listed = true;
             }
-            // Several decided at once here (spec 174 U4 §6): the boxes, "Select all" and the run's summary.
+            // Several decided at once here (spec 174 U4 §6): the boxes and "Select all".
             return this.decidePickList(items, out);
         };
         // Searching and no list of hypotheses drawn (none found): the picked ones are still said, with the way to drop them.
@@ -1921,10 +1920,9 @@ export const researchOverviewMethods = uiModule({
             if (foot) host.appendChild(foot);
         };
         if (scope) host.appendChild(this.waitingScopeChip(scope, waiting.length === 0, s));
-        this.decideRenderStart();
-        // What the last run decided at once here that left "What waits": its summary and outcomes on top (spec 174 U4 §6).
-        const gone = this.decideGoneEl(s.waiting, s.researchId);
-        if (gone) host.appendChild(gone);
+        // What of the last run decided at once here did not go through: one line on top (spec 174 U4 §6, B098).
+        const notice = this.decideNoticeEl(s.researchId);
+        if (notice) host.appendChild(notice);
         // What a hand did here at items that left it (answered, back to the agent, images added): in place of their rows.
         const doneEl = this.waitingDoneGoneEl(s);
         if (doneEl) host.appendChild(doneEl);

@@ -194,7 +194,9 @@ test.describe('several decided in What waits on a phone (390)', () => {
         for (const id of ['X0007', 'X0016']) await row(page, id).locator('input.dbk-box').check();
         await bar(page).locator('textarea[data-reason]').fill(REASON);
         await bar(page).locator('button.dbk-run').tap();
-        await expect(ov(page).locator('.dbk-result')).toContainText('Decided 2 of 2');
+        // All written: the toast says it, no line stays.
+        await expect(page.locator('.toast').filter({ hasText: 'Conflicts decided: 2 of 2.' })).toBeVisible();
+        await expect(ov(page).locator('.dbk-note')).toHaveCount(0);
         expect(writes()).toEqual([`device/decide ${JSON.stringify({ items: [{ conflict: 'X0007', take: 'user' }, { conflict: 'X0016', take: 'user' }], note: REASON })}`]);
         expect(HEAD).not.toBe(scene.head);
     });

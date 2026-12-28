@@ -152,7 +152,8 @@ test.describe('several decided at once in What waits', () => {
         decide.replies.push(bulkOk([{ id: 'X0007', ok: true, take: 'research' }, { id: 'X0013', ok: true, take: 'research' }]));
         await run(page).click();
         await answerConfirm(page, true);
-        await expect(ov(page).locator('.dbk-result')).toHaveText('Decided 2 of 2');
+        await expect(page.locator('.toast[data-kind="conflict-decided"]')).toContainText('Conflicts decided: 2 of 2.');
+        await expect(ov(page).locator('.dbk-note')).toHaveCount(0);
         expect(decide.asks).toEqual([{ id: 'decide', body: { items: [{ conflict: 'X0007', take: 'research' }, { conflict: 'X0013', take: 'research', confirm: 'remove' }] } }]);
     });
 
@@ -167,7 +168,8 @@ test.describe('several decided at once in What waits', () => {
         await expect(bar(page).locator('.dbk-sum')).toHaveText('1 of 2 has no proposal and is skipped.');
         decide.replies.push(bulkOk([{ id: 'H0022', ok: true, variant: 'B', state: 'decided' }]));
         await run(page).click();
-        await expect(ov(page).locator('.dbk-result')).toHaveText('Decided 1 of 1');
+        await expect(page.locator('.toast[data-kind="hypothesis-decided"]')).toContainText('Hypotheses decided: 1 of 1.');
+        await expect(ov(page).locator('.dbk-note')).toHaveCount(0);
         expect(decide.asks).toEqual([{ id: 'decide', body: { items: [{ hypothesis: 'H0022', proposed: true }] } }]);
         // H0031 was not sent: still picked, for another choice; cleared here.
         await expect(bar(page).locator('.dbk-count')).toHaveText('1 selected');
@@ -180,7 +182,7 @@ test.describe('several decided at once in What waits', () => {
         await expect(box(page, 'X0150')).toBeDisabled();
     });
 
-    test('nothing left waiting after the run: the summary and each row\'s outcome stay until the overview closes; the conflicts\' notice', async ({ page }) => {
+    test('all written: only the toast, nothing of it stays in What waits (B098)', async ({ page }) => {
         const { decide } = await setup(page, { waiting: [WAITING[0], WAITING[2]] });
         // As the research does: what is decided leaves "What waits".
         decide.removeDecided = true;
@@ -189,25 +191,77 @@ test.describe('several decided at once in What waits', () => {
         decide.replies.push(bulkOk([{ id: 'X0007', ok: true, take: 'user', written: 'E0101' }, { id: 'X0014', ok: true, take: 'user', written: 'E0102' }]));
         await run(page).click();
         await expect(page.locator('.toast[data-kind="conflict-decided"]')).toContainText('Conflicts decided: 2 of 2.');
-        // The research no longer has them: the rows go, what became of them stays on top of the section.
         await poll(page);
         await expect(row(page, 'X0007')).toHaveCount(0);
-        const gone = ov(page).locator('.research-overview__waiting .dbk-gone');
-        await expect(gone.locator('.dbk-result')).toHaveText('Decided 2 of 2');
-        await expect(gone.locator('.dbk-gone-row')).toHaveCount(2);
-        await expect(gone.locator('.dbk-gone-row[data-id="X0007"] .dbk-gone-what')).toHaveText('Narození Jana Fíška');
-        await expect(gone.locator('.dbk-gone-row[data-id="X0007"] .dbk-line')).toHaveText('Decided');
-        await expect(gone.locator('.dbk-gone-row[data-id="X0014"] .dbk-line')).toHaveText('Decided');
-        await expect(ov(page).locator('.dbk-result')).toHaveCount(1);
+        await expect(ov(page).locator('.dbk-note, .dbk-result, .dbk-line')).toHaveCount(0);
         await expect(bar(page)).toHaveCount(0);
-        expect(await overflowing(gone)).toEqual([]);
-        // Closed and opened again: nothing waits, no section.
+        // Nothing waits: no section.
+        await expect(ov(page).locator('.research-overview__waiting')).toHaveCount(0);
+    });
+
+    /** Three of five written, one decided elsewhere, one refused; all of them leave "What waits". */
+    async function partly(page: Page, waiting = WAITING.slice(0, 4)): Promise<void> {
+        const { decide } = await setup(page, { waiting: [...waiting, conflictItem('X0017', 'Rok narození Jana Fíška', 'value')] });
+        decide.removeDecided = true;
+        await ov(page).locator('.dbk-head label.hp2-all').filter({ hasText: 'Select all conflicts' }).locator('input').check();
+        decide.replies.push(bulkOk([
+            { id: 'X0007', ok: true, take: 'user', written: 'E0101' },
+            { id: 'X0011', ok: false, status: 409, code: 'conflict.decided', error: 'Decided already.', decided: { by: 'terminal', at, take: 'research' } },
+            { id: 'X0014', ok: false, status: 422, code: 'conflict.refused', error: 'The value cannot be written.' },
+            { id: 'X0015', ok: true, take: 'user', written: 'E0102' },
+            { id: 'X0017', ok: true, take: 'user', written: 'E0103' },
+        ]));
+        await run(page).click();
+        await expect(ov(page).locator('.dbk-note')).toBeVisible();
+    }
+
+    test('some not written: one line, unfolded only those with their reason, closed by × (B098)', async ({ page }) => {
+        await partly(page);
+        const note = ov(page).locator('.research-overview__waiting .dbk-note');
+        await expect(note).toHaveCount(1);
+        await expect(note.locator('.dbk-result')).toHaveText('Decided 3 of 5 · 1 already decided elsewhere · 1 not possible');
+        const toggle = note.locator('.dbk-note-toggle');
+        await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+        await expect(note.locator('.dbk-note-row')).toHaveCount(0);
+        await toggle.click();
+        await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+        await expect(toggle).toBeFocused();
+        await expect(note.locator('.dbk-note-row')).toHaveCount(2);
+        await expect(note.locator('.dbk-note-row[data-id="X0011"] .dbk-note-what')).toHaveText('Jméno Jana Fíška');
+        await expect(note.locator('.dbk-note-row[data-id="X0011"] .dbk-line')).toContainText('Already decided');
+        await expect(note.locator('.dbk-note-row[data-id="X0014"] .dbk-line')).toHaveText('Not possible: The value cannot be written');
+        // A redraw keeps it unfolded; × takes it away for good.
+        await poll(page);
+        await expect(note.locator('.dbk-note-row')).toHaveCount(2);
+        await note.getByRole('button', { name: 'Close' }).click();
+        await expect(note).toHaveCount(0);
+        await poll(page);
+        await expect(note).toHaveCount(0);
+    });
+
+    test('the line of a run closes with the overview too', async ({ page }) => {
+        await partly(page);
         await page.evaluate(() => window.Strom.UI.closeResearchOverview());
         await page.evaluate(() => window.Strom.UI.openResearchOverview());
         await expect(ov(page)).toBeVisible();
-        await expect(ov(page).locator('.dbk-gone, .dbk-result')).toHaveCount(0);
-        await expect(ov(page).locator('.research-overview__waiting')).toHaveCount(0);
+        await expect(ov(page).locator('.dbk-note')).toHaveCount(0);
     });
+
+    for (const { width, dark } of [{ width: 390, dark: true }, { width: 390, dark: false }, { width: 1024, dark: false }, { width: 1440, dark: true }, { width: 1440, dark: false }]) {
+        test(`the line in German at ${width}${dark ? ', dark' : ''}: a long name, nothing overflows`, async ({ page }, info) => {
+            await page.setViewportSize({ width, height: 900 });
+            await page.emulateMedia({ colorScheme: dark ? 'dark' : 'light' });
+            await partly(page, [WAITING[0], conflictItem('X0011', 'Name von Maximiliana Kunhuta Fíšková-Svobodová', 'NAME'), ...WAITING.slice(2, 4)] as typeof WAITING);
+            await page.evaluate(() => window.Strom.UI.setLanguage('de'));
+            const note = ov(page).locator('.dbk-note');
+            await expect(note.locator('.dbk-result')).toContainText('3 von 5 entschieden');
+            await note.locator('.dbk-note-toggle').click();
+            await expect(note.locator('.dbk-note-row')).toHaveCount(2);
+            expect(await overflowing(note)).toEqual([]);
+            if (width === 390) for (const b of await note.locator('.dbk-note-head button').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
+            await page.screenshot({ path: info.outputPath(`b098-${width}${dark ? '-dark' : ''}.png`) });
+        });
+    }
 
     test('an older research (no decide.bulk): no boxes for conflicts, no bar', async ({ page }) => {
         await setup(page, { features: [...DECIDE_FEATURES, GROUPS] });

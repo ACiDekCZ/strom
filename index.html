@@ -30281,8 +30281,7 @@
         input.dbk-box:disabled, .dbk-head input.hp2-all-box:disabled { opacity: 0.45; cursor: default; }
         input.dbk-box:focus-visible, .dbk-head input.hp2-all-box:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
         .dbk-head { padding: 4px 0 6px; }
-        .dbk-one, .dbk-result { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere; }
-        .dbk-result { margin: 4px 0 6px; padding: 6px 10px; border-radius: var(--r-md); background: var(--info-soft); color: var(--text); }
+        .dbk-one { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere; }
         .dbk-line { margin: 2px 0 6px; font-size: 12.5px; line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere; }
         .dbk-line--done { color: var(--primary-dark, var(--primary)); font-weight: 600; }
         .dbk-line--refused, .dbk-line--failed { color: var(--danger, var(--text)); }
@@ -30365,14 +30364,21 @@
             .mvc-acts > button { min-height: 40px; }
         }
         /* The Table: the section Tasks to reconsider in the bubble uses the tv-rbub-* and the tag rvw-qtag. */
-        /* What a run decided that left "What waits" (also when nothing waits any more): the summary, a row each. */
-        .dbk-gone { margin: 4px 0 8px; min-width: 0; }
-        .dbk-gone > .dbk-result { margin-top: 0; }
-        .dbk-gone-rows { list-style: none; margin: 0; padding: 0; }
-        .dbk-gone-row { padding: 6px 0; border-bottom: 1px solid var(--divider); min-width: 0; }
-        .dbk-gone-row:last-child { border-bottom: 0; }
-        .dbk-gone-what { display: block; font-size: 13.5px; line-height: 1.4; color: var(--text); overflow-wrap: anywhere; }
-        .dbk-gone-row > .dbk-line { margin: 2px 0 0; }
+        /* What of a run decided at once did not go through: one line with ×, unfolded only those with their reason. */
+        .dbk-note { margin: 4px 0 8px; min-width: 0; border-bottom: 1px solid var(--divider); }
+        .dbk-note-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+        .dbk-note-toggle {
+            flex: 1 1 auto; display: flex; align-items: baseline; gap: 6px; min-width: 0; min-height: 32px; padding: 6px 0;
+            border: 0; background: none; box-shadow: none; font: inherit; font-size: 13px; line-height: 1.45; text-align: left; color: var(--text); cursor: pointer;
+        }
+        .dbk-note-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 2px; }
+        .dbk-note-chev { flex: none; width: 12px; color: var(--text-light); }
+        .dbk-result { min-width: 0; overflow-wrap: anywhere; }
+        .close-btn.dbk-note-x { flex: none; }
+        .dbk-note-rows { list-style: none; margin: 0; padding: 0; }
+        .dbk-note-row { padding: 6px 0 6px 18px; border-top: 1px solid var(--divider); min-width: 0; }
+        .dbk-note-what { display: block; font-size: 13.5px; line-height: 1.4; color: var(--text); overflow-wrap: anywhere; }
+        .dbk-note-row > .dbk-line { margin: 2px 0 0; }
         .dbk-bar {
             position: sticky; bottom: 0; z-index: 2; display: flex; flex-direction: column; gap: 8px; margin: 8px 0 4px; padding: 10px 12px;
             border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); container-type: inline-size;
@@ -30419,12 +30425,14 @@
             .dbk-bar { margin: 8px 0 0; box-shadow: var(--shadow-lg); padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
             .dbk-seg > .dbk-choice { min-height: 44px; font-size: 14px; }
             button.primary.dbk-run { flex: 1 1 100%; min-height: 44px; }
-            .dbk-gone-what { font-size: 15px; }
-            .dbk-gone-row { padding: 8px 0; }
+            .dbk-note-toggle, .close-btn.dbk-note-x { min-height: 44px; }
+            .close-btn.dbk-note-x { min-width: 44px; }
+            .dbk-note-what { font-size: 15px; }
+            .dbk-note-row { padding: 8px 0 8px 18px; }
         }
         @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
             .dbk-bar { padding: 6px 12px; gap: 6px; }
-            .dbk-gone-row { padding: 4px 0; }
+            .dbk-note-row { padding: 4px 0 4px 18px; }
             .dbk-seg > .dbk-choice, button.primary.dbk-run { min-height: 40px; }
             .dbk-foot { flex-wrap: nowrap; }
         }

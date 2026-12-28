@@ -7,10 +7,11 @@
  * the research's side; the agent's proposals or leave open), what it does to
  * the tree said beforehand, the reason (§4) and "Decide" — through the
  * research's bridge as the app paired here (no mark), or a device's gateway.
- * A choice that deletes a person asks once more. Each row says what became of
- * it (decided, already decided, not possible, failed with "Try again"); the
- * group's summary on top; the research's version follows (§9): the tree's own
- * head when nothing of it changes, else its version loaded.
+ * A choice that deletes a person asks once more. A toast says how many were
+ * decided; when some did not go through, one line on top of "What waits" says
+ * it, with × and, unfolded, only those with their reason. The research's
+ * version follows (§9): the tree's own head when nothing of it changes, else
+ * its version loaded.
  */
 
 import { waitingConflictPersonName } from '../conflict-devices.js';
@@ -21,7 +22,7 @@ import { researchConflictRef, type LiveWaiting } from '../research-link.js';
 import { DECIDE_BULK_FEATURE, type DecideBulkResult } from '../research-decide.js';
 import {
     DecideChoice, DecideEntry, DecideGroup, clearDecideBatchRun, decideBatchCounts, decideBatchRun, decideBatchSummary,
-    decideBatchGone, decideBatchSummaryText, decideBulkItems, decideChoices, decideGroupOf, decideOtherGroup, decideSelection,
+    decideBatchProblems, decideBatchSummaryText, decideBulkItems, decideChoices, decideGroupOf, decideOtherGroup, decideSelection,
     decideSelectionFull, entryRemoves, finishDecideBatchRun, pruneDecideSelection, selectAllDecide, startDecideBatchRun,
     toggleDecideSelection,
 } from '../research-decide-bulk.js';
@@ -47,9 +48,6 @@ const TOAST_MS = 8000;
 
 /** The choice and the reason of a group's bar, kept while the overview draws again (per research and group). */
 const bars = new Map<string, { choice: DecideChoice; note: string }>();
-
-/** The groups whose summary of the last run this drawing of "What waits" already shows. */
-const summaryShown = new Set<DecideGroup>();
 
 function barOf(rid: string, group: DecideGroup): { choice: DecideChoice; note: string } {
     const k = `${rid.toLowerCase()}|${group}`;
@@ -172,7 +170,7 @@ export const decideBulkMethods = uiModule({
     },
 
     /** What became of a row in the last run (a line under it), or null. */
-    decideRowLineEl(rid: string, id: string): HTMLElement | null {
+    decideRowLineEl(rid: string, id: string, where = 'row'): HTMLElement | null {
         const k = strings.conflict;
         const run = decideBatchRun(rid);
         const o = run?.items.get(id);
@@ -189,7 +187,7 @@ export const decideBulkMethods = uiModule({
             line.append(`${k.decideItemFailed} `);
             const again = el('button', 'link-button dbk-retry', k.retry);
             again.type = 'button';
-            again.dataset.focusKey = `dbk:retry:${id}`;
+            again.dataset.focusKey = `dbk:retry:${where}:${id}`;
             again.onclick = () => void this.decideBatch(rid, run.group);
             line.appendChild(again);
         }
@@ -282,56 +280,64 @@ export const decideBulkMethods = uiModule({
         return host;
     },
 
-    /** The group's summary of the last run, on top of the group ("Decided 2 of 4 · 1 already decided elsewhere · 1 not possible"). */
-    decideResultEl(rid: string, group: DecideGroup): HTMLElement | null {
-        const run = decideBatchRun(rid);
-        if (!run || run.running || run.group !== group) return null;
-        const p = el('p', 'dbk-result', strings.conflict.decideResult(decideBatchCounts(run)));
-        p.setAttribute('role', 'status');
-        return p;
-    },
-
     /**
-     * The last run's items no longer in "What waits" (`waiting`: what it holds now), until the overview closes.
-     * `researchId`: the research whose "What waits" it is (another's than the open tree's: none).
+     * The last run's items that did not go through (`decideNoticeEl` says them). `researchId`: the research whose
+     * "What waits" it is (another's than the open tree's: none).
      */
-    decideGoneIds(waiting: readonly LiveWaiting[], researchId: string): string[] {
+    decideProblemIds(researchId: string): string[] {
         const rid = this.activeResearchId();
-        if (!rid || rid.toLowerCase() !== researchId.toLowerCase()) return [];
-        return decideBatchGone(rid, new Set(waiting.map(w => w.id)));
+        return rid && rid.toLowerCase() === researchId.toLowerCase() ? decideBatchProblems(rid) : [];
+    },
+
+    /** The lines the notice takes (a section's guessed height). */
+    decideNoticeRows(researchId: string): number {
+        const n = this.decideProblemIds(researchId).length;
+        return n === 0 ? 0 : decideBatchRun(researchId)?.open ? n + 1 : 1;
     },
 
     /**
-     * On top of "What waits": what became of the last run's items that are no longer in it (decided, or gone there
-     * meanwhile) — the group's summary and a row for each with its outcome; also when nothing waits any more. Stays
-     * until the overview is closed. Null: none gone.
+     * On top of "What waits", when something of the last run did not go through: one line "Decided 3 of 5 · 2 not
+     * possible" with ×; unfolded, only those that did not, each with its reason. A run written whole says nothing
+     * here (its toast does). Until × or the overview closes. Null: nothing to say.
      */
-    decideGoneEl(waiting: readonly LiveWaiting[], researchId: string): HTMLElement | null {
+    decideNoticeEl(researchId: string): HTMLElement | null {
         const rid = this.activeResearchId();
         const run = rid ? decideBatchRun(rid) : null;
-        const ids = this.decideGoneIds(waiting, researchId);
+        const ids = this.decideProblemIds(researchId);
         if (!rid || !run || ids.length === 0) return null;
-        const wrap = el('div', 'dbk-gone');
+        const wrap = el('div', 'dbk-note');
         wrap.dataset.group = run.group;
-        if (!summaryShown.has(run.group)) {
-            summaryShown.add(run.group);
-            const result = this.decideResultEl(rid, run.group);
-            if (result) wrap.appendChild(result);
-        }
-        const list = wrap.appendChild(el('ul', 'dbk-gone-rows'));
+        const head = wrap.appendChild(el('div', 'dbk-note-head'));
+        const toggle = head.appendChild(el('button', 'dbk-note-toggle'));
+        toggle.type = 'button';
+        toggle.dataset.focusKey = 'dbk:note';
+        toggle.setAttribute('aria-expanded', String(run.open));
+        toggle.appendChild(el('span', 'dbk-note-chev', run.open ? '▾' : '▸')).setAttribute('aria-hidden', 'true');
+        toggle.appendChild(el('span', 'dbk-result', strings.conflict.decideResult(decideBatchCounts(run)))).setAttribute('role', 'status');
+        toggle.onclick = () => {
+            run.open = !run.open;
+            this.renderResearchOverview();
+            refocus('dbk:note');
+        };
+        const close = head.appendChild(el('button', 'close-btn dbk-note-x', '×'));
+        close.type = 'button';
+        close.setAttribute('aria-label', strings.buttons.close);
+        close.title = strings.buttons.close;
+        close.onclick = () => {
+            run.closed = true;
+            this.renderResearchOverview();
+            refocus(`dbk:waiting:all:${run.group}`);
+        };
+        if (!run.open) return wrap;
+        const list = wrap.appendChild(el('ul', 'dbk-note-rows'));
         for (const id of ids) {
-            const li = list.appendChild(el('li', 'dbk-gone-row'));
+            const li = list.appendChild(el('li', 'dbk-note-row'));
             li.dataset.id = id;
-            li.appendChild(el('span', 'dbk-gone-what', run.labels.get(id) ?? id));
-            const line = this.decideRowLineEl(rid, id);
+            li.appendChild(el('span', 'dbk-note-what', run.labels.get(id) ?? id));
+            const line = this.decideRowLineEl(rid, id, 'note');
             if (line) li.appendChild(line);
         }
         return wrap;
-    },
-
-    /** A new drawing of "What waits" starts: each group's summary of the last run shown once again. */
-    decideRenderStart(): void {
-        summaryShown.clear();
     },
 
     /** The items of a group "What waits" holds now, as the bar needs them (empty: not known). */
@@ -351,7 +357,7 @@ export const decideBulkMethods = uiModule({
     /**
      * The rows of one list of "What waits" with a box before each conflict decided by a side and each open hypothesis
      * (where several are decided at once here), "Select all in {group}" over them (or the sentence that only one
-     * group is picked at a time) and the group's summary of the last run over its first list.
+     * group is picked at a time).
      */
     decidePickList(items: readonly LiveWaiting[], rows: HTMLElement): HTMLElement {
         const rid = this.activeResearchId();
@@ -374,11 +380,6 @@ export const decideBulkMethods = uiModule({
                 li.prepend(this.decideBoxEl(rid, group, id, 'waiting'));
                 const line = this.decideRowLineEl(rid, id);
                 if (line) li.appendChild(line);
-            }
-            if (!summaryShown.has(group)) {
-                summaryShown.add(group);
-                const result = this.decideResultEl(rid, group);
-                if (result) tops.push(result);
             }
             const head = this.decideHeadEl(rid, group, ids, 'waiting');
             if (head) tops.push(head);
@@ -420,8 +421,8 @@ export const decideBulkMethods = uiModule({
 
     /**
      * "Decide" of a group's bar: the picked ones with the choice and the reason go to the research at once (a person
-     * deleted only once confirmed here); each row says what became of it, the group's summary and a notice the
-     * whole; then the research's version (§9).
+     * deleted only once confirmed here); each row still there says what became of it, a toast the whole, a line
+     * on top what did not go through; then the research's version (§9).
      */
     async decideBatch(rid: string, group: DecideGroup): Promise<void> {
         if (this.decideBulkRunning(rid) || this.activeResearchId() !== rid) return;
@@ -474,7 +475,7 @@ export const decideBulkMethods = uiModule({
         }
     },
 
-    /** The research answered a run: each row's outcome, the group's summary and notice, then the research's version (§9). */
+    /** The research answered a run: each row's outcome, the toast (and the line of what did not go through), then the research's version (§9). */
     async decideBatchAnswered(rid: string, group: DecideGroup, treeId: TreeId | null, entries: readonly DecideEntry[],
         bar: { choice: DecideChoice; note: string }, ownHead: boolean, result: DecideBulkResult): Promise<void> {
         const k = strings.conflict;
