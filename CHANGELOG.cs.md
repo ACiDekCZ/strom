@@ -2,6 +2,17 @@
 
 [English](CHANGELOG.md) · Čeština · [Deutsch](CHANGELOG.de.md) · [Polski](CHANGELOG.pl.md)
 
+## 3.43.0
+
+- **Prozkoumat jen neprozkoumané domy**: okno *Domy* má nové tlačítko *Prozkoumat neprozkoumané (N)…*; stejná položka je v nabídce ⋯ lišty i obce. Počítá a zadává jen domy bez prozkoumané historie a bez jejího úkolu ve frontě; prozkoumaný dům jde znovu jen po jednom.
+- **Rozpor u domu jde vyřešit**: když nález odporuje tomu, co se prošlo bez nálezu, nabídne *Co nevíme* na stránce domu *Přečíst znovu…* – jen ten jeden pramen a jen zadané roky, výsledek se zapíše pod rozpor. *Vyřešeno* rozpor uzavře a jde vzít zpět. *Co se prošlo* navíc říká, jak velká část pramene se přečetla. Vyžaduje Strom Research 1.48 nebo novější.
+- **Kdy je dům prozkoumaný a terén na jeho mapě**: dům, u kterého se dohledala jen poloha nebo podoba, se už nepočítá jako hotový, ani ve filtrech, počtech, Dárku a knize. Mapa domu v Česku má novou vrstvu *Reliéf terénu*. Vyžaduje Strom Research 1.48 nebo novější.
+- **Vše, co rozhodl agent**: *Rozhodl agent* v části *Čeká na vyřízení* ukazuje skutečný počet a všechna rozhodnutí až k nejstaršímu, hledání jde přes všechna a výběr se dá zúžit podle toho, co agent udělal. *Zpět* funguje i u nejstarších. Vyžaduje Strom Research 1.48 nebo novější.
+- **Přidané a zase smazané v aplikaci**: co bylo v aplikaci přidáno a zase smazáno dřív, než to výzkum zapsal, a ve výzkumu proto zůstalo, přijde jednou do *Smazáno v aplikaci, ve výzkumu zůstává*: tam to jde odvolat, nebo ponechat. Co dokládá záznam nebo rozhodl člověk, se nenabízí. Vyžaduje Strom Research 1.48 nebo novější.
+- **Prameny i bez Pokročilých polí**: narození, úmrtí, událost a sňatek nabízejí *+ pramen* rovnou. U nové osoby se nejdřív uloží osoba, pak se otevře výběr pramene.
+- **Rozhodnuté už nepřekáží**: po rozhodnutí více hypotéz najednou stačí jedna zpráva dole; v jednom řádku zůstanou jen ty, které se nezapsaly, s důvodem, a řádek jde zavřít. Rozhodnutá otázka *Stejná osoba?* zmizí ze seznamu i z počtů hned.
+- Menší vylepšení a opravy: v Safari a na iPhonu se aplikace zase spouští rychleji. Automatický seznam domů s obrázkem už nezkrátí prohlížeč, který obrázky nemá. Detail archivu vede *Zpět na seznam archivů* a nezavírá celé okno. *Načíst verzi výzkumu?* jmenuje i dítě odebrané rodičům. Přijetí výsledku úkolu z vlastního druhého počítače bez agenta jde vrátit přímo z oznámení.
+
 ## 3.42.0
 
 *Vydáno 28. prosince 2026.*

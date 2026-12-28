@@ -2,6 +2,17 @@
 
 [English](CHANGELOG.md) · [Čeština](CHANGELOG.cs.md) · Deutsch · [Polski](CHANGELOG.pl.md)
 
+## 3.43.0
+
+- **Nur die noch nicht erforschten Häuser erforschen**: das Fenster *Häuser* hat eine neue Schaltfläche *Nicht erforschte erforschen (N)…*; derselbe Eintrag steht im Menü ⋯ der Leiste und des Ortes. Gezählt und beauftragt werden nur Häuser ohne erforschte Geschichte und ohne deren Aufgabe in der Warteschlange; ein erforschtes Haus geht nur einzeln noch einmal.
+- **Ein Widerspruch bei einem Haus lässt sich klären**: widerspricht ein Fund dem, was ohne Fund durchgegangen wurde, bietet *Was nicht bekannt ist* auf der Seite des Hauses *Erneut lesen…* an – nur die eine Quelle und nur die angegebenen Jahre, das Ergebnis steht unter dem Widerspruch. *Geklärt* schließt den Widerspruch und lässt sich zurücknehmen. *Was durchsucht wurde* sagt nun auch, wie viel einer Quelle gelesen wurde. Erfordert Strom Research 1.48 oder neuer.
+- **Wann ein Haus erforscht ist, und das Gelände auf seiner Karte**: ein Haus, bei dem nur Lage oder Aussehen ermittelt wurde, zählt nicht mehr als fertig, auch nicht in Filtern, Zahlen, Geschenk und Buch. Die Karte eines Hauses in Tschechien hat eine neue Ebene *Geländerelief*. Erfordert Strom Research 1.48 oder neuer.
+- **Alles, was der Agent entschieden hat**: *Vom Agenten entschieden* unter *Wartet auf Bearbeitung* zeigt die wirkliche Anzahl und alle Entscheidungen bis zur ältesten, die Suche geht durch alle, und die Auswahl lässt sich danach eingrenzen, was der Agent getan hat. *Rückgängig* geht auch bei den ältesten. Erfordert Strom Research 1.48 oder neuer.
+- **In der App hinzugefügt und wieder gelöscht**: was in der App hinzugefügt und wieder gelöscht wurde, bevor die Forschung es eingetragen hatte, und deshalb in der Forschung blieb, kommt einmal in *In der App gelöscht, in der Forschung noch vorhanden*: dort lässt es sich widerrufen oder behalten. Was ein Eintrag belegt oder ein Mensch entschieden hat, wird nicht angeboten. Erfordert Strom Research 1.48 oder neuer.
+- **Quellen auch ohne Erweiterte Felder**: Geburt, Tod, Ereignis und Heirat bieten *+ Quelle* direkt an. Bei einer neuen Person wird zuerst die Person gespeichert, dann öffnet sich die Auswahl der Quelle.
+- **Entschiedenes ist nicht mehr im Weg**: nach der Entscheidung über mehrere Hypothesen auf einmal genügt eine Meldung unten; nur nicht eingetragene bleiben mit dem Grund in einer Zeile, die sich schließen lässt. Eine entschiedene Frage *Dieselbe Person?* verschwindet sofort aus der Liste und den Zahlen.
+- Kleinere Verbesserungen und Korrekturen: In Safari und auf dem iPhone startet die App wieder schneller. Eine automatische Liste von Häusern mit Bild wird von einem Browser ohne die Bilder nicht mehr gekürzt. Die Einzelheiten eines Archivs führen *Zurück zur Liste der Archive*, statt das ganze Fenster zu schließen. *Version der Forschung laden?* nennt auch ein Kind, das seinen Eltern entnommen wurde. Die Annahme eines Aufgabenergebnisses vom eigenen zweiten Computer ohne Agenten lässt sich direkt aus der Meldung rückgängig machen.
+
 ## 3.42.0
 
 *Veröffentlicht am 28. Dezember 2026.*

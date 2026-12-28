@@ -2,6 +2,17 @@
 
 English · [Čeština](CHANGELOG.cs.md) · [Deutsch](CHANGELOG.de.md) · [Polski](CHANGELOG.pl.md)
 
+## 3.43.0
+
+- **Research only the houses not researched yet**: the *Houses* window has a new button *Research the unresearched (N)…*; the same item is in the ⋯ menu of the bar and of a town. It counts and requests only houses without a researched history and without its task in the queue; a researched house goes again only one by one.
+- **A contradiction at a house can be settled**: when a finding contradicts what was searched with nothing found, *What is not known* on the page of the house offers *Read again…* – only the one source and only the years given, with the result written under the contradiction. *Settled* closes the contradiction and can be taken back. *What was searched* also says how much of a source was read. Requires Strom Research 1.48 or newer.
+- **When a house is researched, and the terrain on its map**: a house with only its location or look looked up no longer counts as done, not in the filters, the counts, a Gift or a book either. The map of a house in Czechia has a new layer *Terrain relief*. Requires Strom Research 1.48 or newer.
+- **Everything the agent decided**: *Decided by the agent* in *Awaiting action* shows the real count and all the decisions back to the oldest one, the search goes through all of them, and they can be narrowed by what the agent did. *Undo* works for the oldest ones too. Requires Strom Research 1.48 or newer.
+- **Added and deleted again in the app**: what was added in the app and deleted again before the research wrote it, and so stayed in the research, comes once into *Deleted in the app, still in the research*: it can be retracted there or kept. What a record backs or a person has decided is not offered. Requires Strom Research 1.48 or newer.
+- **Sources without Advanced fields**: a birth, a death, an event and a marriage offer *+ source* right away. For a new person the person is saved first, then the choice of the source opens.
+- **Decisions out of the way**: after several hypotheses are decided at once, a single message at the bottom is enough; only those that were not written stay in one line with the reason, and it can be closed. A decided *Same person?* goes from the list and from the counts at once.
+- Smaller improvements and fixes: the app starts faster again in Safari and on iPhone. An automatic list of houses with a picture is no longer made shorter by a browser that does not have the pictures. The detail of an archive leads *Back to the list of archives* instead of closing the whole window. *Load the research version?* also names a child taken from its parents. The result of a task from an own second computer accepted without the agent can be undone right from its notice.
+
 ## 3.42.0
 
 *Released 28 December 2026.*

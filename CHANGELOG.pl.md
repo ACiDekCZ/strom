@@ -4,6 +4,17 @@
 
 Lista zmian po polsku zaczyna się od wersji 3.21.0; starsze wersje są opisane [po angielsku](CHANGELOG.md).
 
+## 3.43.0
+
+- **Badanie tylko niezbadanych domów**: okno *Domy* ma nowy przycisk *Zbadaj niezbadane (N)…*; ta sama pozycja jest w menu ⋯ paska i miejscowości. Liczy i zleca tylko domy bez zbadanej historii i bez jej zadania w kolejce; zbadany dom można zlecić ponownie tylko pojedynczo.
+- **Sprzeczność przy domu można rozstrzygnąć**: gdy znalezisko przeczy temu, co przejrzano bez wyniku, *Czego nie wiemy* na stronie domu oferuje *Przeczytaj ponownie…* – tylko to jedno źródło i tylko podane lata, a wynik zostaje zapisany pod sprzecznością. *Rozstrzygnięte* zamyka sprzeczność i można to cofnąć. *Co przeszukano* podaje też, jaka część źródła została przeczytana. Wymaga Strom Research 1.48 lub nowszego.
+- **Kiedy dom jest zbadany i teren na jego mapie**: dom, przy którym ustalono tylko położenie albo wygląd, nie liczy się już jako gotowy, także w filtrach, liczbach, Prezencie i księdze. Mapa domu w Czechach ma nową warstwę *Rzeźba terenu*. Wymaga Strom Research 1.48 lub nowszego.
+- **Wszystko, co rozstrzygnął agent**: *Rozstrzygnął agent* w części *Czeka na załatwienie* pokazuje rzeczywistą liczbę i wszystkie rozstrzygnięcia aż do najstarszego, wyszukiwanie obejmuje wszystkie, a wybór można zawęzić według tego, co zrobił agent. *Cofnij* działa także przy najstarszych. Wymaga Strom Research 1.48 lub nowszego.
+- **Dodane i znów usunięte w aplikacji**: to, co w aplikacji dodano i znów usunięto, zanim badanie to zapisało, i co dlatego zostało w badaniu, trafia raz do *Usunięte w aplikacji, w badaniu pozostaje*: tam można to odwołać albo zachować. To, co potwierdza zapis albo rozstrzygnął człowiek, nie jest proponowane. Wymaga Strom Research 1.48 lub nowszego.
+- **Źródła także bez Pól zaawansowanych**: urodzenie, zgon, wydarzenie i ślub od razu oferują *+ źródło*. Przy nowej osobie najpierw zapisywana jest osoba, potem otwiera się wybór źródła.
+- **Rozstrzygnięte już nie przeszkadza**: po rozstrzygnięciu kilku hipotez naraz wystarcza jeden komunikat na dole; w jednym wierszu zostają tylko te, które się nie zapisały, z powodem, a wiersz można zamknąć. Rozstrzygnięte pytanie *Ta sama osoba?* znika od razu z listy i z liczb.
+- Mniejsze ulepszenia i poprawki: w Safari i na iPhonie aplikacja znów uruchamia się szybciej. Automatycznej listy domów z obrazem nie skraca już przeglądarka, która tych obrazów nie ma. Szczegóły archiwum prowadzą *Powrót do listy archiwów* zamiast zamykać całe okno. *Wczytać wersję badania?* wymienia też dziecko odłączone od rodziców. Przyjęcie wyniku zadania z własnego drugiego komputera bez agenta można cofnąć wprost z powiadomienia.
+
 ## 3.42.0
 
 *Wydano 28 grudnia 2026.*
