@@ -594,6 +594,30 @@ test.describe('Materials window: sizes', () => {
     test.describe('in German with long names (dc.html 10c)', () => {
         test.use({ locale: 'de-DE' });
 
+        test('a long name of a person in the filter: shortened, so that Slideshow stays in the first row', async ({ page }) => {
+            await page.setViewportSize(DESKTOP);
+            await setup(page, { files });
+            const id = await janId(page);
+            await page.evaluate(id => window.Strom.DataManager.updatePerson(id as never, { firstName: 'Maximilian Ferdinand', lastName: 'Brabcoun-Hohenstein' }), id);
+            await openWindow(page, { person: 'P0003' });
+            const name = win(page).locator('.mw-chips [data-mw="person"]');
+            await expect(name).toHaveText('Person: Maximilian Ferdinand Brabcoun-Hohenstein');
+            // Measured in one go: the window draws its toolbar again when the bridge answers.
+            const measured = () => page.evaluate(() => {
+                const box = (sel: string) => document.querySelector(`#materials-modal .mw-tools ${sel}`)!.getBoundingClientRect();
+                const [show, on] = [box('[data-mw="show"]'), box('.mw-chips > .is-active')];
+                return { sameRow: Math.abs((show.top + show.bottom) / 2 - (on.top + on.bottom) / 2) < 3, reads: box('.mw-chips [data-mw="person"]').width > 100 };
+            });
+            // Shortened, not cut to nothing; the whole name is said at the pointer. A short name stays whole.
+            await expect.poll(measured).toEqual({ sameRow: true, reads: true });
+            await expect(name).toHaveAttribute('title', 'Person: Maximilian Ferdinand Brabcoun-Hohenstein');
+            await page.evaluate(id => window.Strom.DataManager.updatePerson(id as never, { firstName: 'Jan', lastName: 'Kos' }), id);
+            await page.keyboard.press('Escape');
+            await openWindow(page, { person: 'P0003' });
+            await expect(name).toHaveText('Person: Jan Kos');
+            await expect(name).not.toHaveAttribute('title');
+        });
+
         const long = [
             materialFile(1, { batch: 'b-long', name: 'Auswanderungsakte_Hamburg_Bremerhaven_1882_Passagierliste_Seite_14.jpg', path: 'Auswanderungsakte_Hamburg_Bremerhaven_1882_Passagierliste_Seite_14.jpg' }),
             materialFile(2, { batch: 'b-long', name: 'brief-2.jpg', path: 'brief-2.jpg' }),

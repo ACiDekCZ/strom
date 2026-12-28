@@ -96,6 +96,8 @@ const THUMB_PX = 256;
 /** The tiles' sizes as drawn (a grid's tile, a list row's): "Not loaded" under the glyph only on the grid's (spec 116 §5). */
 const MW_TILE_PX = 120;
 const MW_SMALL_TILE_PX = 36;
+/** A filter on in the toolbar is shortened down to this, no further: less of a name does not read. */
+const CHIP_LEAST_PX = 140;
 const SEARCH_DEBOUNCE_MS = 150;
 const LONG_PRESS_MS = 500;
 /** Rows drawn above and below the view (px). */
@@ -953,13 +955,14 @@ export const materialsWindowMethods = uiModule({
 
     /**
      * Slideshow stays in the first row of the toolbar: the filters not on go from the right into Filters until it
-     * does (spec 191 §2). Narrower screens have all of them there already.
+     * does (spec 191 §2), then the names of those on are shortened. Narrower screens have all of them there already.
      */
     mwFitTools(): void {
         const tools = win?.overlay.querySelector<HTMLElement>('.mw-tools');
         const show = tools?.querySelector<HTMLElement>('.mw-show');
         tools?.classList.remove('has-away');
         const first = tools?.querySelector<HTMLElement>('.mw-chips');
+        first?.style.removeProperty('--mw-chip-most');
         if (!tools || !show?.offsetParent || !first?.offsetParent) return;
         const middle = (el: HTMLElement): number => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; };
         const fits = (): boolean => {
@@ -977,6 +980,12 @@ export const materialsWindowMethods = uiModule({
             chip.classList.add('is-away');
             tools.classList.add('has-away');
         }
+        // None left to send away: the names of the filters on (a person's, a batch's) are shortened, down to what still reads.
+        for (let most = 260; most >= CHIP_LEAST_PX && !fits(); most -= 20) first.style.setProperty('--mw-chip-most', `${most}px`);
+        if (!fits()) first.style.removeProperty('--mw-chip-most');
+        first.querySelectorAll<HTMLElement>(':scope > span.mw-chip > .mw-chip-main').forEach(b => {
+            if (b.scrollWidth > b.clientWidth) b.title = b.textContent ?? ''; else b.removeAttribute('title');
+        });
         if (!extra) return;
         extra.classList.remove('is-away');
         if (!extra.offsetParent || fits()) return;
