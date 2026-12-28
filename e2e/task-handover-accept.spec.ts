@@ -557,6 +557,9 @@ test.describe('What a result left to decide', () => {
 
     async function open(page: Page, known: boolean): Promise<{ b: FakeBridge; decide: Awaited<ReturnType<typeof decideRoute>> }> {
         const b = await setup(page, { paired: false, bridge: { features: FEATURES, waiting: samples().asks } as unknown as Partial<FakeBridge>, ged: known ? withQuestion() : undefined });
+        // The research's file is the one loaded here: with another one the app asks "Load the research version?" after
+        // a decision and draws the list again only once that is answered.
+        if (known) b.treeGed = withQuestion();
         const decide = await decideRoute(page, b);
         await pairHere(page);
         await page.evaluate(() => localStorage.setItem('strom-live-section-prefs', JSON.stringify({ v: 2, s: { waiting: 'expanded' } })));

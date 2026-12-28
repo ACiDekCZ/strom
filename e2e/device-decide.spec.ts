@@ -42,7 +42,9 @@ test.describe('a conflict decided on a phone (390) through the gateway', () => {
         expect(writes()).toEqual([]);
         await reason(page, 'X0016').fill(REASON);
         // The choices across the width, at least 44 px high; the reason 16 px (no zoom on focus).
-        const sizes = await c.evaluate((card) => {
+        // (Found and measured in one step: a card drawn again between the two would measure 0.)
+        const sizes = await page.evaluate(() => {
+            const card = document.querySelector('#person-research-modal [data-conflict-card="X0016"]')!;
             const r = (el: Element | null) => el ? el.getBoundingClientRect() : null;
             const pick = r(card.querySelector('.prc-side[data-side="user"] .prc-pick-row, .prc-side[data-side="user"] label'));
             return { pick: pick ? { h: pick.height, w: pick.width } : null, card: card.getBoundingClientRect().width,
@@ -52,8 +54,19 @@ test.describe('a conflict decided on a phone (390) through the gateway', () => {
         expect(sizes.pick!.w).toBeGreaterThan(sizes.card * 0.7);
         expect(sizes.reason).toBeGreaterThanOrEqual(16);
         await noSideways(page);
+        // Every state the card goes through: the research's version, loaded right after the answer, takes the card away
+        // (a child's parents decided come without their sides), so "kept" is there for a moment only.
+        await page.evaluate(() => {
+            const seen: string[] = [];
+            (window as unknown as { __states: string[] }).__states = seen;
+            new MutationObserver(records => {
+                for (const n of records.flatMap(r => [...r.addedNodes])) {
+                    if (n instanceof HTMLElement && n.dataset.conflictCard === 'X0016') seen.push(n.dataset.state ?? '');
+                }
+            }).observe(document.body, { childList: true, subtree: true });
+        });
         await send(page, 'X0016').tap();
-        await expect(c).toHaveAttribute('data-state', 'kept');
+        await expect.poll(() => page.evaluate(() => (window as unknown as { __states: string[] }).__states)).toContain('kept');
         expect(writes()).toEqual([`device/conflict/X0016 ${JSON.stringify({ take: 'user', reasoning: REASON })}`]);
         expect(await parentsOf(page, 'P0003')).toEqual(['Bonifác', 'Holubinka']);
         // The research's commit of the decision is the tree's own: its head taken, nothing newer to load.

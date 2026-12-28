@@ -438,10 +438,12 @@ describe('one package', () => {
             photo: { size: 'large' as const, shape: 'rounded' as const, show: true, place: 'above' as const },
             spacing: 'dense' as const,
         };
+        // Only the app is read here: the other parts (the pages, the book, the fan) are most of a package's work.
+        const base = settingsFor(['daniel'], 'en', { pages: false, book: false, fan: false, gedcom: false });
         const plain = fresh();
-        await buildGiftPackage({ data: sensitiveTree(), settings: settingsFor(['daniel']), treeName: 'Berg', env: testEnv(plain) });
+        await buildGiftPackage({ data: sensitiveTree(), settings: base, treeName: 'Berg', env: testEnv(plain) });
         const c = fresh();
-        const settings: GiftSettings = { ...settingsFor(['daniel']), cards: 'custom', cardLook: look };
+        const settings: GiftSettings = { ...base, cards: 'custom', cardLook: look };
         await buildGiftPackage({ data: sensitiveTree(), settings, treeName: 'Berg', env: testEnv(c) });
         expect(c.appOpts[0]).toMatchObject({ cards: 'custom', cardLook: look });
         // The cut and the protection run over the data whatever the cards show: the very same data as with Detailed.
@@ -455,7 +457,7 @@ describe('one package', () => {
         expect(c.app[0].persons[P('daniel')].birthDate).toBe('1972-05-30');
         // Another choice: no own settings go with the app.
         const other = fresh();
-        await buildGiftPackage({ data: sensitiveTree(), settings: { ...settingsFor(['daniel']), cards: 'register', cardLook: look }, treeName: 'Berg', env: testEnv(other) });
+        await buildGiftPackage({ data: sensitiveTree(), settings: { ...base, cards: 'register', cardLook: look }, treeName: 'Berg', env: testEnv(other) });
         expect((other.appOpts[0] as { cardLook?: unknown }).cardLook).toBeUndefined();
     });
 

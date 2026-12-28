@@ -642,9 +642,11 @@ test.describe('Lists of people: room for the people (spec 189 K1.13 §2)', () =>
             await page.evaluate(() => window.Strom.UI.showPersonLists({ listId: 'l-soldiers' } as never));
             const d = dialog(page);
             await expect(d.locator('.pl-name')).toHaveAttribute('title', name);
-            const row = (await d.locator('.pl-name-row').boundingBox())!;
-            const open = (await d.locator('.pl-name-row [data-key="open-table"]').boundingBox())!;
-            const title = (await d.locator('.pl-name').boundingBox())!;
+            // Measured in one step: the dialog drawn again meanwhile would leave one of them without a box.
+            const { row, open, title } = await d.locator('.pl-name-row').evaluate(el => {
+                const box = (e: Element) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; };
+                return { row: box(el), open: box(el.querySelector('[data-key="open-table"]')!), title: box(el.querySelector('.pl-name')!) };
+            });
             expect(Math.abs((open.y + open.height / 2) - (title.y + title.height / 2))).toBeLessThanOrEqual(4);
             expect(row.height).toBeLessThanOrEqual(40);
             expect(title.x + title.width).toBeLessThanOrEqual(open.x);

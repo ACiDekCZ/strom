@@ -168,8 +168,11 @@ test.describe('Lists of houses and files: a computer', () => {
         await undo(page);
         await expect(rows(page)).toHaveText(start);
 
-        const from = (await d.locator('.pl-handle').nth(2).boundingBox())!;
-        const to = (await d.locator('.pl-item').first().boundingBox())!;
+        // Both measured in one step: the list drawn again between the two would move the drag off its place.
+        const { from, to } = await d.evaluate((el) => {
+            const at = (n: Element): { x: number; y: number } => { const b = n.getBoundingClientRect(); return { x: b.x, y: b.y }; };
+            return { from: at(el.querySelectorAll('.pl-handle')[2]), to: at(el.querySelector('.pl-item')!) };
+        });
         await page.mouse.move(from.x + 8, from.y + 12);
         await page.mouse.down();
         await page.mouse.move(from.x + 8, to.y + 20, { steps: 6 });
@@ -310,19 +313,25 @@ test.describe('Lists of houses and files: a phone', () => {
             await expect(towns.last()).toHaveText('Oberaltenberghausen an der Schwarzen Elster');
             await expect(towns.last()).toBeVisible();
             if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/4-houses-${lang}-${w}.png` });
-            const bad = await d.locator('.pl-item').evaluateAll(list => list.flatMap(e => {
-                const r = e.getBoundingClientRect();
-                const name = e.querySelector('.pl-pname')!.getBoundingClientRect(), town = e.querySelector('.pl-meta')!.getBoundingClientRect();
-                return e.scrollWidth > e.clientWidth || town.left < name.right || town.right > r.right || town.width < 30 || name.width < 30 ? [`${name.width} ${town.width} ${r.width}`] : [];
-            }));
+            // Found and measured in one step: rows drawn again between the two would measure 0.
+            const { bad, cut, apart, count } = await page.evaluate(() => {
+                const list = [...document.querySelectorAll('#person-lists-modal .pl-item')];
+                const at = (e: Element, sel: string): DOMRect => e.querySelector(sel)!.getBoundingClientRect();
+                return {
+                    count: list.length,
+                    bad: list.flatMap(e => {
+                        const r = e.getBoundingClientRect(), name = at(e, '.pl-pname'), town = at(e, '.pl-meta');
+                        return e.scrollWidth > e.clientWidth || town.left < name.right || town.right > r.right || town.width < 30 || name.width < 30 ? [`${name.width} ${town.width} ${r.width}`] : [];
+                    }),
+                    // A house gone from the tree: its number and its town whole.
+                    cut: list.filter(e => e.classList.contains('is-gone')).flatMap(e => [...e.querySelectorAll('.pl-pname, .pl-meta')])
+                        .filter(e => e.scrollWidth > e.clientWidth).map(e => e.textContent),
+                    apart: list.filter(e => { const n = at(e, '.pl-pname'), b = at(e, '.pl-person-dots'); return b.left < n.right || b.top > n.bottom; }).length,
+                };
+            });
+            expect(count).toBe(4);
             expect(bad).toEqual([]);
-            // A house gone from the tree: its number and its town whole.
-            const cut = await d.locator('.pl-item.is-gone').locator('.pl-pname, .pl-meta').evaluateAll(list => list.filter(e => e.scrollWidth > e.clientWidth).map(e => e.textContent));
             expect(cut).toEqual([]);
-            const apart = await d.locator('.pl-item').evaluateAll(list => list.filter(e => {
-                const n = e.querySelector('.pl-pname')!.getBoundingClientRect(), b = e.querySelector('.pl-person-dots')!.getBoundingClientRect();
-                return b.left < n.right || b.top > n.bottom;
-            }).length);
             expect(apart).toBe(0);
             expect(await d.locator('.pl-modal').evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
             await page.evaluate(() => (window.Strom.UI as unknown as { closePersonLists?(): void }).closePersonLists?.());

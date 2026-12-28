@@ -51,7 +51,9 @@ export const writes = (): string[] => scene.writes.map(w => `${w.p} ${JSON.strin
 /** The research's file at its head now: what was decided is decided there. */
 function ged(): string {
     const d = scene.decided;
-    const open = (id: string) => !d.has(id);
+    // A decided conflict stays in the file as decided (as the research writes it), without what decides it here.
+    const stat = (id: string) => d.has(id) ? ['2 STAT decided'] : ['2 STAT open', '2 _STROM_TAKE Y'];
+    const deci = (id: string) => d.has(id) ? ['2 DECI rozhodnuto na zařízení'] : [];
     const kuratkoGone = d.get('X0017') === 'research';
     const hypo = d.has('H0031')
         ? ['2 STAT decided', '2 _PICK Y', `2 _CHOSEN ${d.get('H0031')}`, '2 _BY device', '2 DECI rozhodnuto na zařízení']
@@ -63,11 +65,13 @@ function ged(): string {
         '0 @P0002@ INDI', '1 NAME Holubinka /Ryzcová/', '1 SEX F', '1 REFN P0002', '2 TYPE strom-research', '1 FAMS @F0001@',
         '0 @P0003@ INDI', '1 NAME Hřibík /Pýchavka/', '1 SEX M', '1 REFN P0003', '2 TYPE strom-research', '1 FAMC @F0001@',
         '1 BIRT', '2 DATE 1901',
-        ...(open('X0007') ? ['1 _STROM_CONFLICT X0007', '2 TYPE BIRT', '2 STAT open', '2 _STROM_TAKE Y',
-            '2 VAL 3 FEB 1902', '3 SOUR @S0001@', '3 _STROM_SIDE research', '2 VAL 1901', '3 _STROM_SIDE user'] : []),
-        ...(open('X0016') ? ['1 _STROM_CONFLICT X0016', '2 TYPE FAMC', '2 STAT open', '2 _STROM_TAKE Y', '2 _STROM_CHILD @P0003@',
+        '1 _STROM_CONFLICT X0007', '2 TYPE BIRT', ...stat('X0007'),
+        '2 VAL 3 FEB 1902', '3 SOUR @S0001@', '3 _STROM_SIDE research', '2 VAL 1901', '3 _STROM_SIDE user', ...deci('X0007'),
+        '1 _STROM_CONFLICT X0016', '2 TYPE FAMC', ...stat('X0016'),
+        // The child and the sides of its parents: only while the app may decide it.
+        ...(d.has('X0016') ? ['2 VAL Bonifác Pýchavka + Holubinka Ryzcová', '2 VAL Hlívák Pýchavka + Kotrčka Hlíváková', ...deci('X0016')] : ['2 _STROM_CHILD @P0003@',
             '2 VAL Bonifác Pýchavka + Holubinka Ryzcová', '3 _STROM_SIDE user', '3 _STROM_FAM @F0001@', '3 _STROM_PARENT @P0001@', '3 _STROM_PARENT @P0002@',
-            '2 VAL Hlívák Pýchavka + Kotrčka Hlíváková', '3 _STROM_SIDE research', '3 _STROM_FAM @F0002@', '3 _STROM_PARENT @P0004@', '3 _STROM_PARENT @P0005@'] : []),
+            '2 VAL Hlívák Pýchavka + Kotrčka Hlíváková', '3 _STROM_SIDE research', '3 _STROM_FAM @F0002@', '3 _STROM_PARENT @P0004@', '3 _STROM_PARENT @P0005@']),
         '1 _STROM_HYPO H0031', '2 TITL Otec Hřibíka: Bonifác, nebo jeho bratr Hlívák?', ...hypo,
         '2 _VAR A', '3 TITL Syn Bonifáce a Holubinky', '3 _LINK child', '4 _PERS @P0003@', '4 _PAR @P0001@', '4 _PAR @P0002@',
         '2 _VAR B', '3 TITL Syn Hlíváka a Kotrčky',
@@ -75,9 +79,9 @@ function ged(): string {
         '0 @P0005@ INDI', '1 NAME Kotrčka /Hlíváková/', '1 SEX F', '1 REFN P0005', '2 TYPE strom-research', '1 FAMS @F0002@',
         ...(kuratkoGone ? [] : [
             '0 @P0006@ INDI', '1 NAME Kuřátko /Pýchavka/', '1 SEX F', '1 REFN P0006', '2 TYPE strom-research', '1 FAMC @F0001@', '1 BIRT', '2 DATE 1904',
-            ...(open('X0017') ? ['1 _STROM_CONFLICT X0017', '2 TYPE PERSON', '2 STAT open', '2 _STROM_TAKE Y',
-                '2 VAL upravena v aplikaci', '3 _STROM_SIDE user', '3 _STROM_EFFECT keep',
-                '2 VAL smazána ve výzkumu', '3 _STROM_SIDE research', '3 _STROM_EFFECT remove'] : []),
+            '1 _STROM_CONFLICT X0017', '2 TYPE PERSON', ...stat('X0017'),
+            '2 VAL upravena v aplikaci', '3 _STROM_SIDE user', '3 _STROM_EFFECT keep',
+            '2 VAL smazána ve výzkumu', '3 _STROM_SIDE research', '3 _STROM_EFFECT remove', ...deci('X0017'),
         ]),
         '0 @F0001@ FAM', '1 HUSB @P0001@', '1 WIFE @P0002@', '1 CHIL @P0003@', ...(kuratkoGone ? [] : ['1 CHIL @P0006@']),
         '0 @F0002@ FAM', '1 HUSB @P0004@', '1 WIFE @P0005@',

@@ -7,7 +7,7 @@
  * no living person's name in a path or in the search index.
  */
 
-import { describe, it, expect } from 'vitest';
+import { beforeAll, describe, it, expect } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -123,14 +123,21 @@ export function resolveIn(from: string, href: string): string {
 }
 
 describe('the set of files (§6.4)', () => {
+    // Built once for the three tests below, which only read it: the build is most of their time.
+    let data: StromData;
+    let set: PageSet;
+    let entries: ZipEntry[];
+    beforeAll(async () => {
+        data = familyPagesFixture().data;
+        set = rodsSet(data);
+        entries = await buildPageSetFilesAsync(set);
+    });
+
     it('index.html first, a file per page, the shared styles and scripts, the images as files, the search as a script', async () => {
-        const { data } = familyPagesFixture();
-        const set = rodsSet(data);
         expect(pageSetZipName(set)).toBe('Rody-Fisek-Repik-Kvapil.zip');
         const one = rods(buildLineages(data)).filter(r => !r.small)[0].id;
         expect(pageSetZipName(buildPageSet(data, { kind: 'rods', rods: [one] }, { lang: 'cs', now: FP_NOW }))).toBe('Rod-Fisek.zip');
         const j = `osoby/${set.personSlug.get('josef' as PersonId)}.html`;
-        const entries = await buildPageSetFilesAsync(set);
         const paths = entries.map(e => e.path);
         expect(paths[0]).toBe('index.html');
         // 1102 §7.5: the pages in folders, only index.html at the top.
@@ -164,9 +171,6 @@ describe('the set of files (§6.4)', () => {
     });
 
     it('links between the files: a page, an anchor in a page, the introduction, the map with a place; inside a page as they were', async () => {
-        const { data } = familyPagesFixture();
-        const set = rodsSet(data);
-        const entries = await buildPageSetFilesAsync(set);
         const by = new Map(entries.map(e => [e.path, text(e)]));
         const js = set.personSlug.get('josef' as PersonId)!;
         const home = by.get('index.html')!;
@@ -193,9 +197,6 @@ describe('the set of files (§6.4)', () => {
     });
 
     it('no living person in a path, the search index or the pages; the zip reads back', async () => {
-        const { data } = familyPagesFixture();
-        const set = rodsSet(data);
-        const entries = await buildPageSetFilesAsync(set);
         for (const e of entries) {
             expect(e.path).not.toMatch(/eva|petr/i);
             if (typeof e.data === 'string') expect(e.data, e.path).not.toMatch(/\bEva\b|\bPetr\b/);
