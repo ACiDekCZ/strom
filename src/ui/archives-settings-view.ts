@@ -9,13 +9,15 @@
  * said to be unknown, never shown as a permission.
  */
 
-import { strings, type Language } from '../strings.js';
+import { getCurrentLanguage, joinAnd, strings, type Language } from '../strings.js';
 import { timeOfDay } from '../format.js';
 import {
     archiveByCommon, archiveChosen, archiveRefusal, archiveRoutesShown, archiveSignRowShown, archiveTime, archivesCommonShown, archivesMatch, archivesOrder,
-    type ArchiveItem, type ArchiveRoute, type ArchiveRouteNow, type ArchiveSaid, type ArchiveSigned, type ArchivesCommon, type ArchivesList,
+    type ArchiveHold, type ArchiveItem, type ArchiveKept, type ArchiveRoute, type ArchiveRouteNow, type ArchiveSaid, type ArchiveSigned, type ArchivesCommon, type ArchivesList,
 } from '../research-archives.js';
+import { researchLinkMark } from '../research-link.js';
 import { MODAL_BACK_CHEVRON } from './modal-back.js';
+import { researchActionLabel } from './research-open-mark.js';
 import { anyPend, isPend, pendAttrs, pendRefusalHtml, pendStatusHtml } from './switch-pend.js';
 
 function esc(text: string): string {
@@ -50,6 +52,8 @@ export interface ArchivesView {
     revoke?: boolean;
     /** The archives the running research has just said can be signed (their keys); never of the last known state. */
     signable?: ReadonlySet<string>;
+    /** The research's window can be opened from here to return an archive to its usual treatment (its link is on offer). */
+    back?: boolean;
     /** What has just happened to the signature of an archive (`key`), said in its detail. */
     note?: { key: string; kind: 'declined' | 'revoked' | 'changed'; at: number } | null;
 }
@@ -133,9 +137,15 @@ function milderHtml(more: boolean): string {
     return more ? `<p class="archives-note archives-milder">${esc(T().deviceMilder)}</p>` : '';
 }
 
+/** Nothing can be downloaded: the downloader is not written, and nothing else shuts the archive (that is said then). */
+function notYet(item: ArchiveItem): boolean {
+    return !!item.unfinished && item.route !== 'manual' && item.route !== 'none' && item.route !== 'signed' && item.route !== 'other';
+}
+
 /** How the images come now, in a sentence's words. */
 export function archiveRouteText(item: ArchiveItem): string {
     const t = T();
+    if (notYet(item)) return t.routeUnfinished;
     return item.route === 'other' ? t.routeOther : item.route === 'ask' ? t.commonAsk : t.route[item.route];
 }
 
@@ -147,8 +157,10 @@ export function archiveWho(item: ArchiveItem, common: ArchivesCommon | null, lan
     if (item.route === 'signed') return '';
     if (item.paused) return t.whoPaused(archiveDay(item.paused.at, lang));
     if (archiveRefusal(item)) return t.whoRefused;
-    if (item.route === 'none') return t.whoTerms;
+    if (notYet(item)) return t.whoUnfinished;
+    if (item.route === 'none' && !item.kept) return t.whoTerms;
     if (item.by === 'person') return item.decided ? t.whoDecided(archiveDay(item.decided.at, lang)) : '';
+    if (item.kept) return item.kept.by === 'person' ? t.whoKeptPerson : item.kept.unknown ? t.whoUnknown : t.whoKept;
     if (item.reason.kind === 'unknown') return t.whoUnknown;
     return archiveByCommon(item, common) ? t.whoCommon : t.whoDefault;
 }
@@ -253,11 +265,46 @@ export function archivesListHtml(v: ArchivesView, query: string): string {
 
 // ==================== THE DETAIL ====================
 
+/** What holds an archive stricter, by its name where it has one. */
+function holdText(h: ArchiveHold): string {
+    const t = T().kept;
+    switch (h.by) {
+        case 'tree': return h.site ? t.holdBook(h.name ?? '', h.site) : t.holdRecord(h.name ?? '');
+        case 'connector': return t.holdConnector(h.name ?? '');
+        case 'host': return t.holdSite;
+        default: return t.holdOther;
+    }
+}
+
+/** Why an archive is treated more strictly than its terms (or any archive with unknown terms) would be: whose it is, what holds it. */
+function keptText(kept: ArchiveKept, lang: Language): string {
+    const t = T().kept;
+    const whose = kept.by === 'person' ? t.byPerson : kept.by === 'agent' ? t.byAgent
+        : kept.by === 'strom' ? (kept.connector ? t.byConnector(kept.connector) : t.byRecord) : '';
+    const holds = [...new Set(kept.holds.map(holdText))];
+    return [kept.unknown ? t.unknown : t.strict, whose, holds.length ? t.holds(joinAnd(lang, holds)) : ''].filter(Boolean).join(' ');
+}
+
+/** The return to the usual treatment: only in the research's window; on a device only where that is. */
+function keptBackHtml(item: ArchiveItem, v: ArchivesView): string {
+    const t = T().kept;
+    if (!item.kept?.back || archiveRefusal(item) || !v.up || v.failed) return '';
+    const w = elsewhere(v);
+    if (w !== null) return `<p class="archives-note archives-kept-note">${esc(t.backDevice(w))}</p>`;
+    if (!v.back) return '';
+    return `<p class="archives-p">${esc(item.kept.unknown ? t.backUnknown : t.backTerms)}</p>`
+        + `<button type="button" class="link-button archives-kept-back" id="archives-kept-back" data-host="${esc(item.kept.back)}">`
+        + `${researchActionLabel(t.back, researchLinkMark('archive'), { size: 12 })}</button>`;
+}
+
 /** Why the way is what it is, in one sentence (or two). */
 export function archiveWhyText(item: ArchiveItem): string {
     const t = T();
     const { kind, refuses } = item.reason;
     const human = refuses?.humanCheck ? ` ${t.humanCheck}` : '';
+    if (item.kept) return keptText(item.kept, getCurrentLanguage()) + human;
+    // Nothing is downloaded from there, so nothing is said of how it would be treated.
+    if (kind === 'unknown' && item.unfinished) return t.kept.unknown;
     if (kind === 'unknown') return t.unknownWhy;
     if (item.route === 'none') return t.why.none + human;
     const mildest = item.archiveAllows[0];
@@ -301,6 +348,18 @@ function signedLine(at: string, v: ArchivesView): string {
     return w === null ? t.signedSub(day, time) : t.signedSubDevice(day, time, w);
 }
 
+/** Who keeps an archive stricter and since when. */
+function keptLine(kept: ArchiveKept, lang: Language): string {
+    const t = T().kept;
+    const day = archiveDay(kept.at, lang);
+    return kept.by === 'person' ? t.nowPerson(day) : kept.by === 'agent' ? t.nowAgent(day) : kept.by === 'strom' ? t.nowStrom(day) : '';
+}
+
+/** The downloader is not written yet ('' where it is, or none is known of). */
+function unfinishedHtml(item: ArchiveItem): string {
+    return item.unfinished ? `<p class="archives-p archives-unfinished">${esc(T().unfinished(item.unfinished.title))}</p>` : '';
+}
+
 /** Who decided and since when; without the research running also when the state was last known. */
 function nowLine(item: ArchiveItem, v: ArchivesView): string {
     const t = T();
@@ -311,6 +370,8 @@ function nowLine(item: ArchiveItem, v: ArchivesView): string {
     if (item.route === 'signed') line = item.signed ? signedLine(item.signed.at, v) : '';
     else if (item.paused) line = item.paused.signedAt ? t.pausedSub(archiveDay(item.paused.signedAt, v.lang)) : '';
     else if (item.route === 'other' || archiveRefusal(item) || (item.by === 'person' && item.route !== 'none')) line = decided;
+    else if (notYet(item)) line = '';
+    else if (item.kept) line = keptLine(item.kept, v.lang);
     else if (item.route === 'none') line = t.nowNone;
     else if (archiveByCommon(item, v.list?.common ?? null)) line = t.nowCommon;
     else if (item.reason.kind === 'unknown') line = known ? t.nowPlain : `${t.nowPlain} · ${t.whoUnknown}`;
@@ -360,10 +421,10 @@ export function archiveSectionHtml(id: string, title: string, body: string): str
 function howHtml(item: ArchiveItem): string {
     const t = T();
     if (item.route === 'none') return archiveSectionHtml('how', t.hHow, `<p class="archives-p">${esc(t.howNone)}</p>`);
-    if (item.route !== 'manual') return '';
+    if (item.route !== 'manual' && !notYet(item)) return '';
     const first = item.waiting.first;
     const waiting = item.waiting.n > 0 && first ? `<p class="archives-p">${esc(t.waitingFirst(item.waiting.n, first.id, first.title))}</p>` : '';
-    return archiveSectionHtml('how', t.hHow, `<p class="archives-p">${esc(item.reason.kind === 'unknown' ? t.dManual : t.howManual)}</p>${waiting}`);
+    return archiveSectionHtml('how', t.hHow, `<p class="archives-p">${esc(item.reason.kind === 'unknown' || notYet(item) ? t.dManual : t.howManual)}</p>${waiting}`);
 }
 
 /** The archive's refusal in a sentence; one that only asks for a pause also says until when. */
@@ -420,7 +481,7 @@ function signedDetailHtml(item: ArchiveItem, v: ArchivesView): string {
     return (v.up ? stateHtml(v) : '')
         + archiveSectionHtml('now', t.hNow, `<p class="archives-now">${esc(archiveRouteText(item))}</p>`
             + (line ? `<p class="archives-note">${esc(line)}</p>` : '') + signNoteHtml(item, v)
-            + (idle ? `<p class="archives-p">${esc(idle)}</p>` : '')
+            + unfinishedHtml(item) + (idle ? `<p class="archives-p">${esc(idle)}</p>` : '')
             + (item.browser === 'agent-cannot' ? '' : `<p class="archives-p">${esc(t.multiFiles)}</p>`))
         + archiveSectionHtml('allowed', t.allowedHead, `<p class="archives-p">${esc(w === null ? t.sAllowed : t.sAllowedDevice(w))}</p>`)
         + (item.signed ? atSignHtml(item.signed, item, v) : '') + revoke;
@@ -433,14 +494,14 @@ export function archiveDetailHtml(item: ArchiveItem, v: ArchivesView): string {
     const line = nowLine(item, v);
     const refused = refusedText(item, v.lang);
     const lapsed = item.lapsed?.signedAt ? t.lapsed(archiveDay(item.lapsed.signedAt, v.lang), archiveDay(item.lapsed.at, v.lang)) : '';
-    const why = item.route === 'other' ? '' : `<p class="archives-p">${esc(archiveWhyText(item))}</p>`;
+    const why = item.route === 'other' ? '' : `<p class="archives-p">${esc(archiveWhyText(item))}</p>${keptBackHtml(item, v)}`;
     const said = [item.reason, ...item.reason.more ?? []].map(s => archiveSaidHtml(s, v.lang)).join('');
     const tiles = archiveRouteTilesHtml(item, v);
     const own = archiveSignRowShown(item, { signable: !v.failed && !!v.signable?.has(item.key), up: v.up, device: !!v.device });
     return (v.up ? stateHtml(v) : '')
         + archiveSectionHtml('now', t.hNow, `<p class="archives-now">${esc(archiveRouteText(item))}</p>`
             + (line ? `<p class="archives-note">${esc(line)}</p>` : '') + signNoteHtml(item, v)
-            + (refused || lapsed ? `<p class="archives-p">${esc(refused || lapsed)}</p>` : ''))
+            + (refused || lapsed ? `<p class="archives-p">${esc(refused || lapsed)}</p>` : '') + unfinishedHtml(item))
         // The archive changed its terms: the new words by themselves, beside those of the day of the signature.
         + (item.lapsed ? archiveSectionHtml('why', t.hWhy, why) + (said ? archiveSectionHtml('new', t.lapsedNew, said) : '') + atSignHtml(item.lapsed, item, v)
             : why || said ? archiveSectionHtml('why', t.hWhy, why + said) : '')

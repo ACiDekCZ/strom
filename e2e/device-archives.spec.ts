@@ -192,6 +192,11 @@ test.describe('a phone', () => {
 
     test('Archives under the diary and queue: the window as a sheet, a detail, closed back on the screen', async ({ page }) => {
         research(BOTH);
+        r.list.items.push({
+            ...structuredClone(r.list.items.find(i => i.key === 'lhotka')!), key: 'podlesi.example', name: 'Ukázkový archiv Podlesí', hosts: ['podlesi.example'],
+            route: 'manual', by: 'strom', allowed: ['manual'], archiveAllows: ['manual'], defaultRoute: 'manual', reason: { kind: 'unknown' }, used: false,
+            kept: { host: 'podlesi.example', level: 'manual', normally: 'restricted', unknown: true, by: 'strom', at: '2026-12-01T10:00:00.000Z', holds: [], back: true },
+        });
         await open(page, PHONE);
         await expect(entry(page)).toBeVisible({ timeout: 15000 });
         await expect(entry(page)).toHaveText('Archives');
@@ -200,7 +205,7 @@ test.describe('a phone', () => {
         expect(r.asked.filter(q => q.p === 'archives')).toEqual([]);
         expect((await entry(page).boundingBox())!.height).toBeGreaterThanOrEqual(44);
         await entry(page).tap();
-        await expect(rows(page)).toHaveCount(14);
+        await expect(rows(page)).toHaveCount(15);
         await expect(win(page)).toContainText('applies to every research on the computer Pracovna');
         // A sheet from the bottom: 94 % of the height, rows of 44 px.
         const box = (await win(page).locator('.archives-window').boundingBox())!;
@@ -216,6 +221,13 @@ test.describe('a phone', () => {
         await expect(page.locator('#research-archives-done')).toHaveText('Back to the list of archives');
         await page.locator('#research-archives-done').tap();
         await expect(row(page, 'lhotka')).toBeFocused();
+        // Kept stricter by strom (B096): why, and that the return is on the computer only.
+        await row(page, 'podlesi.example').tap();
+        await expect(win(page)).toContainText('Strom stored the stricter way itself');
+        await expect(win(page)).toContainText('A return to the usual treatment is possible only on the computer Pracovna.');
+        await expect(page.locator('#archives-kept-back')).toHaveCount(0);
+        await tidy(page);
+        await page.keyboard.press('Escape');
         await page.keyboard.press('Escape');
         await expect(win(page)).toHaveCount(0);
         await expect(screen(page)).toBeVisible();

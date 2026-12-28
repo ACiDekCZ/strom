@@ -116,6 +116,29 @@ export interface ArchiveLapsed {
     urlAtSign?: string;
 }
 
+/** What holds an archive stricter now: a research's record of it, a downloader, the archive's own website, else a setting. */
+export interface ArchiveHold {
+    by: 'tree' | 'connector' | 'host' | 'other';
+    /** The record's or the downloader's name. */
+    name?: string;
+    /** The website of the record's book it is held through. */
+    site?: string;
+}
+
+/**
+ * Why an archive is treated more strictly than its terms say, or (`unknown`) than any archive whose terms are not
+ * known (B096). Without `by` nothing is stored, only `holds` hold it.
+ */
+export interface ArchiveKept {
+    unknown?: true;
+    by?: 'strom' | 'agent' | 'person';
+    at?: string;
+    connector?: string;
+    holds: ArchiveHold[];
+    /** The website the person may return to the usual treatment, only in the research's window; absent: no way back is said. */
+    back?: string;
+}
+
 export interface ArchiveItem {
     key: string;
     name: string;
@@ -140,6 +163,9 @@ export interface ArchiveItem {
     paused?: ArchivePaused;
     lapsed?: ArchiveLapsed;
     refused?: ArchiveRefused;
+    kept?: ArchiveKept;
+    /** The name of its downloader that is not written yet: nothing can be downloaded from there, whatever `route` says. */
+    unfinished?: { title: string };
 }
 
 /** `GET /archives`, checked. */
@@ -326,6 +352,34 @@ export function sanitizeArchiveSign(value: unknown): LiveArchiveSign | null {
     return { req, key, state, at: moment(r.at), ...(r.opened === true ? { opened: true as const } : {}) };
 }
 
+/** From the mildest; a level this version does not know is never taken for a milder one. */
+const LEVELS: readonly unknown[] = ['allowed', 'restricted', 'manual', 'forbidden'];
+
+function holdOf(value: unknown): ArchiveHold {
+    const r = rec(value);
+    const by = r?.by === 'tree' || r?.by === 'connector' || r?.by === 'host' ? r.by : 'other';
+    const name = by === 'tree' || by === 'connector' ? line(r!.name, MAX_NAME) : '';
+    const site = by === 'tree' ? hostsOf([r!.site])[0] : '';
+    return { by, ...(name ? { name } : {}), ...(site ? { site } : {}) };
+}
+
+function keptOf(value: unknown): ArchiveKept | null {
+    const r = rec(value);
+    if (!r) return null;
+    const by = r.by === 'strom' || r.by === 'agent' || r.by === 'person' ? r.by : null;
+    const at = by ? moment(r.at) : '';
+    const connector = by ? line(r.connector, MAX_NAME) : '';
+    const holds = (Array.isArray(r.holds) ? r.holds : []).slice(0, MAX_HOSTS).map(holdOf);
+    const host = hostsOf([r.host])[0];
+    const normally = LEVELS.indexOf(r.normally);
+    // Only what strom itself stored, held by nothing else, and only down to a level known to be milder.
+    const back = r.back === true && by === 'strom' && holds.length === 0 && normally >= 0 && normally < LEVELS.indexOf(r.level) ? host : '';
+    return {
+        ...(r.unknown === true ? { unknown: true as const } : {}), ...(by ? { by } : {}), ...(at ? { at } : {}),
+        ...(connector ? { connector } : {}), holds, ...(back ? { back } : {}),
+    };
+}
+
 /** One archive of the list, or null when it has no key or no name. */
 export function sanitizeArchiveItem(value: unknown): ArchiveItem | null {
     const r = rec(value);
@@ -350,6 +404,9 @@ export function sanitizeArchiveItem(value: unknown): ArchiveItem | null {
     const paused = pausedOf(r.paused);
     const lapsed = lapsedOf(r.lapsed);
     const signed = route === 'signed' ? signedOf(r.signed) : null;
+    const held = route === 'signed' || route === 'other' ? null : keptOf(r.kept);
+    const unwritten = rec(r.unfinished);
+    const unfinished = unwritten ? line(unwritten.title, MAX_NAME) || line(unwritten.connector, MAX_NAME) : '';
     return {
         key, name, hosts, route, by,
         ...(by === 'person' && decidedAt ? { decided: { at: decidedAt, where: decided!.where === 'app' ? 'app' as const : 'terminal' as const } } : {}),
@@ -361,6 +418,7 @@ export function sanitizeArchiveItem(value: unknown): ArchiveItem | null {
         waiting: { n: count(waiting?.n), ...(firstId ? { first: { id: firstId, title: line(first!.title, MAX_TITLE) } } : {}) },
         ...(r.signable === true && !closed && route !== 'signed' ? { signable: true as const } : {}),
         ...(route === 'signed' ? (signed ? { signed } : {}) : refused ? { refused } : paused ? { paused } : lapsed ? { lapsed } : {}),
+        ...(held ? { kept: held } : {}), ...(unfinished ? { unfinished: { title: unfinished } } : {}),
     };
 }
 
@@ -431,11 +489,12 @@ const STRICTNESS: readonly ArchiveRouteNow[] = ['direct', 'slow', 'browser', 'as
 
 /**
  * The choices of an archive's way, `default` first: none where the archive leaves nothing but by hand,
- * under a full ban, once signed, after it refused access and with a way this version does not know.
+ * under a full ban, once signed, after it refused access, with a way this version does not know and with its
+ * downloader not written yet (no way of downloading exists to choose).
  * On a device what applies now and the stricter ways only (a milder one is the computer's: 403 `archives.raise`).
  */
 export function archiveRoutesShown(item: ArchiveItem, device = false): ('default' | ArchiveRoute)[] {
-    if (item.route === 'none' || item.route === 'signed' || item.route === 'other' || archiveRefusal(item)) return [];
+    if (item.route === 'none' || item.route === 'signed' || item.route === 'other' || item.unfinished || archiveRefusal(item)) return [];
     if (!item.archiveAllows.some(r => r !== 'manual')) return [];
     const all: ('default' | ArchiveRoute)[] = ['default', ...item.allowed];
     if (!device) return all;

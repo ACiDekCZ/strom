@@ -15,8 +15,9 @@ import {
 } from '../research-archives.js';
 import { browserWithoutByHand, byHandHosts, byHandMatters, notOfferedHostsOf } from '../research-archives-by-hand.js';
 import { postArchiveRoute, postArchivesCommon, type ArchivesWriteRefusal } from '../research-archives-write.js';
-import { researchDeviceAllows, type BrowserInfo, type LiveStatus } from '../research-link.js';
+import { researchDeviceAllows, researchSchemeUrl, type BrowserInfo, type LiveStatus } from '../research-link.js';
 import { computerLabelOf, pairingNow } from '../device/device-store.js';
+import { announcedResearchScheme } from '../research-device.js';
 import { BRIDGE_ANSWER_MS } from '../bridge-ask.js';
 import {
     ARCHIVES_PEND, archiveDetailHtml, archivesGroupHtml, archivesHeadHtml, archivesListHtml, archivesPendKey, archivesRowsHtml,
@@ -24,6 +25,7 @@ import {
 } from './archives-settings-view.js';
 import { ARCHIVES_WINDOW_ID } from './archives-window-id.js';
 import { inDeviceMode } from './device-mode-ui.js';
+import { reserveBusySlot } from './busy.js';
 import { bridgeBase } from './history-ui.js';
 import { normalizeModal } from './modal-skeleton.js';
 import { lastBridgeStatus } from './research-sync-ui.js';
@@ -177,6 +179,7 @@ export const archivesSettingsMethods = uiModule({
             failed: busy ? 'busy' : view.failed ?? null, lang: getCurrentLanguage(),
             write: up && !view.readOnly && researchDeviceAllows('archives-route') && !!bridgeBase(view.rid),
             ask: view.ask ?? null, ok: view.ok ?? null, revoke: researchDeviceAllows('archives-revoke'),
+            back: this.researchLinkAvailable('archive'),
             ...(inDeviceMode() ? { device: true, pc: computerLabelOf(pairingNow()?.computer) } : { device: false }),
             ...this.archivesSignView(view.rid),
         };
@@ -415,6 +418,14 @@ export const archivesSettingsMethods = uiModule({
             if (sign) foot.insertAdjacentHTML('beforeend', sign.foot);
         }
         this.bindArchiveSign(overlay!, view.key);
+        const back = body.querySelector<HTMLElement>('#archives-kept-back');
+        if (back) {
+            reserveBusySlot(back);
+            back.addEventListener('click', () => {
+                const url = researchSchemeUrl('archive', { tree: view.rid, host: back.dataset.host! }, announcedResearchScheme());
+                if (url) this.launchResearchLink(url, 'terminal', back);
+            });
+        }
         head.querySelector('#archives-back')?.addEventListener('click', () => this.openArchiveDetail(''));
         body.querySelector('#archives-retry')?.addEventListener('click', () => {
             delete view.failed;

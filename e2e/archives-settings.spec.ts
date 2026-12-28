@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { test, expect, Page } from '@playwright/test';
-import { fakeBridge, openResearch, poll, FakeBridge } from './research-bridge.js';
+import { fakeBridge, links, openResearch, poll, FakeBridge } from './research-bridge.js';
 
 /**
  * "Research for this tree › Archives" (spec 206 §1, §2, §8): the group from `/status.archives` (the light
@@ -17,7 +17,7 @@ async function setup(page: Page, opts: { features?: string[] } = {}): Promise<Fa
     const { status, list } = samples();
     const b = await fakeBridge(page, {
         features: opts.features ?? FEATURES,
-        links: ['send', 'open', 'live', 'app', 'setup', 'book'],
+        links: ['send', 'open', 'live', 'app', 'setup', 'book', 'archive'],
         archives: { status, list, reads: 0 },
     });
     await openResearch(page);
@@ -29,6 +29,13 @@ async function openSettings(page: Page): Promise<void> {
     await page.evaluate(() => window.Strom.UI.showResearchTreeSettings(window.Strom.TreeManager.getActiveTreeId()!));
     await expect(page.locator('#research-tree-settings-modal')).toBeVisible();
 }
+
+/** An archive with unknown terms strom keeps by hand only (as the bridge says it, B096). */
+const keptArchive = (host: string): ReturnType<typeof samples>['list']['items'][number] => ({
+    key: host, name: 'Ukázkový archiv Podlesí', hosts: [host], route: 'manual', by: 'strom', allowed: ['manual'], archiveAllows: ['manual'],
+    defaultRoute: 'manual', browser: 'ok', agent: 'Claude', reason: { kind: 'unknown' }, used: false, waiting: { n: 0 },
+    kept: { host, level: 'manual', normally: 'restricted', unknown: true, by: 'strom', at: '2026-12-01T10:00:00.000Z', holds: [], back: true },
+}) as unknown as ReturnType<typeof samples>['list']['items'][number];
 
 const group = (page: Page) => page.locator('#research-archives-group');
 const win = (page: Page) => page.locator('#research-archives-modal');
@@ -118,6 +125,30 @@ test.describe('Research for this tree › Archives', () => {
             await out();
             await expect(win(page)).toHaveCount(0);
         }
+    });
+
+    test('an archive kept stricter by strom: why, and the return by the research\'s window; a downloader not written has no way (B096)', async ({ page }) => {
+        const b = await setup(page);
+        const { list } = samples();
+        list.items.push(keptArchive('podlesi.example'));
+        Object.assign(list.items.find(i => i.key === 'lhotka')!, { unfinished: { connector: 'lhotka', title: 'Lhotka' } });
+        b.archives!.list = list;
+        await openWindow(page);
+        await win(page).locator('[data-archive="podlesi.example"]').click();
+        await expect(win(page).locator('.archives-now')).toHaveText('Images by hand only');
+        await expect(win(page)).toContainText('Kept so by Strom since');
+        await expect(win(page)).toContainText("Strom does not know this archive's terms. Strom stored the stricter way itself");
+        await expect(win(page)).not.toContainText('as an archive with restrictions');
+        const back = page.locator('#archives-kept-back');
+        await expect(back).toContainText('Return to the usual treatment');
+        await back.click();
+        expect(await links(page)).toEqual([expect.stringMatching(/^strom-research:\/\/archive\?tree=[^&]+&host=podlesi\.example$/)]);
+        expect(b.archives!.posts ?? []).toEqual([]);
+
+        await page.locator('#research-archives-done').click();
+        await win(page).locator('[data-archive="lhotka"]').click();
+        await expect(win(page).locator('.archives-now')).toHaveText('No downloading yet');
+        await expect(win(page).locator('input[name="archives-route"]')).toHaveCount(0);
     });
 
     test('a slow answer holds neither the window nor the status; what changed is read again', async ({ page }) => {
@@ -347,18 +378,26 @@ for (const [w, h] of [[1440, 900], [1024, 768], [390, 844], [844, 390]] as const
         const { list } = samples();
         list.items.find(i => i.key === 'lhotka')!.name = 'Ukázkový archiv Lhotka a Horní Dolní Zálhotí nad Vodou';
         list.items.find(i => i.key === 'lhotka')!.browser = 'not-connected';
+        const long = Object.assign(keptArchive('podlesi.example'), { name: 'Landesarchiv Hinterwaldhausenberg' });
+        list.items.push(long, Object.assign(keptArchive('zalhoti.example'), { route: 'slow', kept: undefined, unfinished: { connector: 'zalhoti', title: 'Landesarchiv-Hinterwaldhausenberg-Katalog' } }));
         b.archives!.list = list;
         await page.evaluate(() => window.Strom.UI.setLanguage('de'));
         await openWindow(page);
         const fits = (): Promise<string[]> => win(page).evaluate(el => [...el.querySelectorAll<HTMLElement>('.modal, .modal *')]
             .filter(e => e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0 && getComputedStyle(e).display !== 'inline')
             .map(e => `${e.className} ${e.scrollWidth}>${e.clientWidth}`));
-        await expect(rows(page)).toHaveCount(8);
+        await expect(rows(page)).toHaveCount(10);
         expect(await fits()).toEqual([]);
-        for (const key of ['lhotka', 'dfg-viewer', 'ahmp', 'familysearch']) {
+        for (const key of ['lhotka', 'dfg-viewer', 'ahmp', 'familysearch', 'podlesi.example', 'zalhoti.example']) {
             await win(page).locator(`[data-archive="${key}"]`).click();
             await expect(page.locator('#archives-back')).toBeVisible();
             expect(await fits(), key).toEqual([]);
+            if (process.env.STROM_SHOTS_DIR && key.endsWith('.example')) {
+                for (const theme of ['light', 'dark']) {
+                    await page.evaluate(t => document.documentElement.setAttribute('data-theme', t), theme);
+                    await page.screenshot({ path: `${process.env.STROM_SHOTS_DIR}/archiv-${key.split('.')[0]}-de-${w}-${theme}.png` });
+                }
+            }
             await page.locator('#archives-back').click();
         }
     });

@@ -139,3 +139,112 @@ describe('the detail', () => {
         expect(detail(item('lhotka', { route: 'manual', refused: { at, answer: '' } }))).not.toContain('„“');
     });
 });
+
+/** B096: what is kept stricter at an archive and why, the way back, a downloader not written yet. */
+describe('kept stricter, not written yet', () => {
+    const KEPT = { host: 'podlesi.example', level: 'manual', normally: 'restricted', unknown: true, by: 'strom', at: '2026-12-01T10:00:00.000Z', holds: [], back: true };
+    const kept = (over: Record<string, unknown> = {}, rest: Record<string, unknown> = {}): ArchiveItem => item('podlesi', { kept: { ...KEPT, ...over }, ...rest });
+    const GUESS = 'Zachází s ním jako s archivem s omezením';
+    const BACK = 'id="archives-kept-back"';
+
+    it('stored by strom, the terms unknown: what holds, since when, why, and the return by the terminal', () => {
+        setLanguage('cs');
+        const html = archiveDetailHtml(kept(), view({ back: true }));
+        expect(text(html)).toContain('Snímky jen ručně Drží to tak strom od 1. 12. 2026');
+        expect(text(html)).toContain('Podmínky tohoto archivu strom nezná. Přísnější cestu si strom uložil sám: tak to tehdy uvedl záznam archivu ve výzkumu nebo stahovač.');
+        expect(text(html)).toContain('jako u každého archivu, jehož podmínky nejsou známé');
+        expect(text(html)).not.toContain(GUESS);
+        expect(html).toContain(`${BACK} data-host="podlesi.example"`);
+        expect(detail(kept({ connector: 'podlesi' }))).toContain('tak to přečetl stahovač podlesi.');
+        expect(archiveWho(kept(), 'auto', 'cs')).toBe('podmínky zatím neznámé');
+    });
+
+    it('no way back where it is not said, on a device, without the running research or its link', () => {
+        setLanguage('cs');
+        const back = (i: ArchiveItem, over: Partial<ArchivesView> = {}): boolean => archiveDetailHtml(i, view({ back: true, ...over })).includes(BACK);
+        expect(back(kept())).toBe(true);
+        expect(back(kept({ back: undefined }))).toBe(false);
+        expect(back(kept(), { back: false })).toBe(false);
+        expect(back(kept(), { up: false })).toBe(false);
+        expect(back(kept(), { failed: 'failed' })).toBe(false);
+        expect(back(kept({}, { refused: { at: '2026-12-24', answer: '403' } }))).toBe(false);
+        // Not strom's own, held by something else, not milder, a level or a website not known: whatever `back` says.
+        for (const over of [{ by: 'person' }, { by: 'agent' }, { by: undefined }, { holds: [{ by: 'host' }] }, { normally: 'forbidden' }, { normally: 'manual' },
+            { normally: 'open' }, { level: 'open' }, { host: 'a b' }]) expect(back(kept(over)), JSON.stringify(over)).toBe(false);
+        const phone = view({ back: true, device: true, pc: 'Pracovna' });
+        expect(archiveDetailHtml(kept(), phone)).not.toContain(BACK);
+        expect(text(archiveDetailHtml(kept(), phone))).toContain('Vrátit k běžnému zacházení jde jen na počítači Pracovna.');
+        expect(text(archiveDetailHtml(kept({ back: undefined }), phone))).not.toContain('Vrátit');
+    });
+
+    it('set by a person or an agent: only said', () => {
+        setLanguage('cs');
+        const person = detail(kept({ by: 'person', back: undefined }), { back: true });
+        expect(person).toContain('Nastavil to tak člověk 1. 12. 2026');
+        expect(person).toContain('Přísnější cestu nastavil člověk.');
+        expect(person).not.toMatch(/[Vv]rátit/);
+        expect(archiveWho(kept({ by: 'person' }), 'auto', 'cs')).toBe('nastavil člověk');
+        expect(detail(kept({ by: 'agent', back: undefined }), { back: true })).not.toMatch(/[Vv]rátit/);
+    });
+
+    it('nothing stored, only held: what holds it and that it lasts as long', () => {
+        setLanguage('cs');
+        const holds = [{ by: 'tree', repository: 'S0001', name: 'Ústřední archiv Lhota', recordset: 'B0001', site: 'podlesi.example' }, { by: 'connector', name: 'lhota' }, { by: 'host' }, { by: 'later' }];
+        const html = detail(kept({ by: undefined, at: undefined, back: undefined, holds }), { back: true });
+        expect(html).toContain('Drží to záznam archivu „Ústřední archiv Lhota“ ve výzkumu (jeho kniha na podlesi.example), stahovač lhota, web archivu sám (jeho odmítnutí nebo robots.txt) a nastavení na počítači s výzkumem; platí to, dokud to tak je.');
+        expect(html).not.toMatch(/[Vv]rátit/);
+    });
+
+    it('known terms kept stricter: not said that the terms forbid it', () => {
+        setLanguage('cs');
+        const i = item('lhotka', { route: 'manual', allowed: ['manual'], archiveAllows: ['manual'], defaultRoute: 'manual', kept: { ...KEPT, unknown: undefined, normally: 'allowed' } });
+        const html = detail(i, { back: true });
+        expect(html).toContain('Strom s tímto archivem zachází přísněji, než odpovídá jeho podmínkám.');
+        expect(html).toContain('podle podmínek archivu. Rozhoduje se v okně výzkumu.');
+        expect(html).not.toContain(strings.treeSettings.archives.why.terms);
+        expect(archiveWho(i, 'auto', 'cs')).toBe('přísněji než podmínky archivu');
+        const none = kept({ level: 'forbidden', back: undefined }, { route: 'none' });
+        expect(detail(none)).not.toContain('odle podmínek archivu');
+        expect(archiveWho(none, 'auto', 'cs')).toBe('podmínky zatím neznámé');
+    });
+
+    it('a downloader not written yet: said, and no way shown as if images came from there', () => {
+        setLanguage('cs');
+        const unfinished = { connector: 'lhotka', title: 'Lhotka – veřejný katalog' };
+        const said = 'Stahovač „Lhotka – veřejný katalog“ není dopsaný: stahování odsud strom zatím neumí.';
+        for (const route of ['direct', 'slow', 'browser', 'ask']) {
+            const i = item('lhotka', { route, unfinished });
+            const html = archiveDetailHtml(i, view({ write: true }));
+            expect(text(html), route).toContain(`Zatím bez stahování ${said}`);
+            expect(html, route).not.toContain('archives-route');
+            expect(text(html), route).toContain(strings.treeSettings.archives.dManual);
+            expect(`${archiveRouteText(i)} / ${archiveWho(i, 'auto', 'cs')}`).toBe('Zatím bez stahování / stahovač není dopsaný');
+        }
+        // By hand only as well: both are said.
+        const both = detail(kept({}, { unfinished }));
+        expect(both).toContain('Snímky jen ručně Drží to tak strom od 1. 12. 2026');
+        expect(both).toContain(said);
+        const alone = detail(item('podlesi', { route: 'slow', unfinished: { connector: 'podlesi' } }));
+        expect(alone).toContain('Stahovač „podlesi“');
+        expect(alone).not.toContain(GUESS);
+    });
+
+    it('an older research: as before', () => {
+        setLanguage('cs');
+        const old = item('podlesi');
+        expect('kept' in old || 'unfinished' in old).toBe(false);
+        expect(detail(old, { back: true })).toContain(GUESS);
+        for (const odd of [null, 'x', 7, []]) expect(item('podlesi', { kept: odd, unfinished: odd })).toEqual(old);
+    });
+
+    it('the last known state read back the same; the names are escaped', () => {
+        const i = kept({ connector: '<b>x</b>' }, { unfinished: { title: '<img src=x>' } });
+        const html = archiveDetailHtml(i, view({ back: true }));
+        expect(html).not.toMatch(/<b>x|<img src=x/);
+        // Stored and read again as the last known state: the same, only the way back is the running research's word.
+        const again = sanitizeArchiveItem(JSON.parse(JSON.stringify(i)))!;
+        expect(again.unfinished).toEqual(i.unfinished);
+        expect(again.kept).toEqual({ ...i.kept, back: undefined });
+        expect('back' in again.kept!).toBe(false);
+    });
+});
