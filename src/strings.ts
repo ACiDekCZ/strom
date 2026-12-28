@@ -5041,7 +5041,10 @@ const stringsEN = {
         hypoRowChanged: (h: string, v: string) => `${h} changed to ${v}`,
         hypoRowReopened: (h: string) => `${h} reopened`,
         hypoRowLeftOpen: (h: string) => `${h} left open`,
-        hypoLoadIntro: (what: string) => `${what}. The research's version has other changes too. A backup is saved first.`,
+        /** `what`: the decision, '' when the research's version does not have the hypothesis. */
+        hypoLoadIntro: (what: string) => what
+            ? `${what}. The research's version has other changes too. A backup is saved first.`
+            : 'The research\'s version has other changes. A backup is saved first.',
         hypoLoadLater: 'Later: the tree stays as it is for now.',
         hypoLoad: 'Load',
         hypoMoreInCard: 'More in What the research knows',
@@ -23487,7 +23490,9 @@ const stringsCZ: StringsType = {
         hypoRowChanged: (h: string, v: string) => `${h} změněno na ${v}`,
         hypoRowReopened: (h: string) => `${h} vráceno na otevřenou`,
         hypoRowLeftOpen: (h: string) => `${h} nechána otevřená`,
-        hypoLoadIntro: (what: string) => `${what}. Verze výzkumu má i další změny. Předtím se uloží záloha.`,
+        hypoLoadIntro: (what: string) => what
+            ? `${what}. Verze výzkumu má i další změny. Předtím se uloží záloha.`
+            : 'Verze výzkumu má další změny. Předtím se uloží záloha.',
         hypoLoadLater: 'Později: strom zatím zůstává beze změny.',
         hypoLoad: 'Načíst',
         hypoMoreInCard: 'Víc v Co ví výzkum',
@@ -41453,7 +41458,9 @@ const stringsDE: StringsType = {
         hypoRowChanged: (h: string, v: string) => `${h} geändert auf ${v}`,
         hypoRowReopened: (h: string) => `${h} wieder geöffnet`,
         hypoRowLeftOpen: (h: string) => `${h} offen gelassen`,
-        hypoLoadIntro: (what: string) => `${what}. Die Forschungsversion hat weitere Änderungen. Vorher wird eine Sicherung angelegt.`,
+        hypoLoadIntro: (what: string) => what
+            ? `${what}. Die Forschungsversion hat weitere Änderungen. Vorher wird eine Sicherung angelegt.`
+            : 'Die Forschungsversion hat weitere Änderungen. Vorher wird eine Sicherung angelegt.',
         hypoLoadLater: 'Später: der Stammbaum bleibt vorerst unverändert.',
         hypoLoad: 'Laden',
         hypoMoreInCard: 'Mehr unter „Was die Forschung weiß“',

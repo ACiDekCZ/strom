@@ -1635,7 +1635,9 @@ export const plPart3: Pick<StringsType, 'deletedThings' | 'changes' | 'researchO
         hypoRowChanged: (h: string, v: string) => `${h} zmieniona na ${v}`,
         hypoRowReopened: (h: string) => `${h} ponownie otwarta`,
         hypoRowLeftOpen: (h: string) => `${h} pozostawiona otwarta`,
-        hypoLoadIntro: (what: string) => `${what}. Wersja badania ma też inne zmiany. Wcześniej zostanie zapisana kopia zapasowa.`,
+        hypoLoadIntro: (what: string) => what
+            ? `${what}. Wersja badania ma też inne zmiany. Wcześniej zostanie zapisana kopia zapasowa.`
+            : 'Wersja badania ma inne zmiany. Wcześniej zostanie zapisana kopia zapasowa.',
         hypoLoadLater: 'Później: drzewo na razie pozostaje bez zmian.',
         hypoLoad: 'Wczytaj',
         hypoMoreInCard: 'Więcej w „Co wie badanie”',

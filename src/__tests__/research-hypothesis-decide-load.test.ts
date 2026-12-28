@@ -5,7 +5,7 @@
  * the history's lines decided in the Strom app.
  */
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
-import { setLanguage, type Language } from '../strings.js';
+import { setLanguage, strings, type Language } from '../strings.js';
 import type { ResearchHypothesis } from '../types.js';
 import {
     HYPOTHESIS_WAIT_LONG_MS, clearHypothesisCardNotes, clearPendingHypotheses, hypothesisCardNote, hypothesisNoteOf, hypothesisStateKey,
@@ -150,5 +150,19 @@ describe('the words of a decision confirmed (spec 074 DEV §4, §5)', () => {
         expect(researchHypothesisLogLine('S0004: transcript confirmed by the user in the Strom app')).toBeNull();
         lang('pl');
         expect(researchHypothesisLogLine('H0022 decided for B in the Strom app')?.text).toBe('H0022 rozstrzygnięta na B');
+    });
+});
+
+describe('the Load dialog\'s first sentence', () => {
+    afterEach(() => lang('en'));
+
+    it('starts with the decision; without one (the version lacks the hypothesis) with the version itself', () => {
+        for (const l of ['en', 'cs', 'de', 'pl'] as const) {
+            lang(l);
+            expect(strings.research.hypoLoadIntro('H0060: A')).toMatch(/^H0060: A\. \p{Lu}/u);
+            expect(strings.research.hypoLoadIntro('')).toMatch(/^\p{Lu}.*\.$/u);
+        }
+        lang('en');
+        expect(strings.research.hypoLoadIntro('')).toBe('The research\'s version has other changes. A backup is saved first.');
     });
 });
