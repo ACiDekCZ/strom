@@ -33,12 +33,12 @@ const waitingItem = (count: number) => ({ id: 'W-D', order: 0, kind: 'deleted', 
 
 interface Bridge { more?: number; gets: number; posts: Record<string, unknown>[]; list: Item[]; reply: { status: number; body: unknown } | null }
 
-async function setup(page: Page, o: { n?: number; more?: number; long?: boolean; width?: number; lang?: string; features?: string[] } = {}): Promise<{ fb: FakeBridge; del: Bridge }> {
+async function setup(page: Page, o: { n?: number; more?: number; long?: boolean; width?: number; lang?: string; features?: string[]; list?: Item[] } = {}): Promise<{ fb: FakeBridge; del: Bridge }> {
     const width = o.width ?? 1440;
     await page.clock.setFixedTime(NOW);
     await page.setViewportSize({ width, height: width > 640 ? 900 : 844 });
     await openResearch(page);
-    const del: Bridge = { more: o.more, gets: 0, posts: [], list: items(o.n ?? 3, o.long), reply: null };
+    const del: Bridge = { more: o.more, gets: 0, posts: [], list: o.list ?? items(o.n ?? 3, o.long), reply: null };
     const fb = await fakeBridge(page, { accepts: ACCEPTS, links: LINKS, features: o.features ?? FEATURES, treeGed: researchGed(), waiting: [waitingItem(del.list.length)] });
     await page.route(`${BRIDGE}/waiting/W-D**`, async (route: Route) => {
         const json = (status: number, body: unknown) => route.fulfill({ status, headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -131,6 +131,33 @@ test('Keep all sends no key; Undo brings the item back', async ({ page }) => {
     await expect.poll(() => del.posts).toEqual([{ do: 'keep' }, { do: 'undo' }]);
     await poll(page);
     await expect(item(page)).toHaveCount(1);
+});
+
+/** What was added and taken back in the app before the research wrote it (B095): each kind, as the research's bridge says it. */
+const LEFT_BEHIND: Item[] = [
+    { key: key(1), what: 'fact', person: 'P0101', name: 'Vratislav Pomněnkový', text: 'povolání: pekař, 1850', sentAt: '2026-12-01T10:00:00.000Z' },
+    { key: key(2), what: 'name', person: 'P0101', name: 'Vratislav Pomněnkový', text: 'další jméno: Wratislaw Pomnienkowy', sentAt: '2026-12-01T10:00:00.000Z' },
+    { key: key(3), what: 'note', person: 'P0101', name: 'Vratislav Pomněnkový', text: 'poznámka: „Vyučil se ve Lhotě.“', sentAt: '2026-12-01T10:00:00.000Z' },
+    { key: key(4), what: 'person', person: 'P0102', name: 'Ludmila Kapradinová', text: 'celá osoba, *1801', sentAt: '2026-12-01T10:00:00.000Z' },
+    { key: key(5), what: 'child', name: 'Vratislav Pomněnkový', text: 'dítě rodičů: Zikmund Kapradina & Anežka Bezinková', sentAt: '2026-12-01T10:00:00.000Z' },
+];
+
+test('added and taken back before the research wrote it: a fact, another name, a note, a person, a child of parents each said, picked and decided together', async ({ page }) => {
+    const { del } = await setup(page, { list: LEFT_BEHIND, lang: 'cs' });
+    await expect(item(page).locator('.research-overview__waiting-row')).toContainText('Smazáno v aplikaci, ve výzkumu zůstává: 5');
+    const it = await open(page);
+    await expect(it.locator('.research-overview__deleted-list li')).toHaveText([
+        /Vratislav Pomněnkový.*údaj.*povolání: pekař, 1850/, /Vratislav Pomněnkový.*jméno.*další jméno: Wratislaw Pomnienkowy/,
+        /Vratislav Pomněnkový.*poznámka.*Vyučil se ve Lhotě/, /Ludmila Kapradinová.*osoba.*celá osoba, \*1801/,
+        /Vratislav Pomněnkový.*dítě v rodině.*dítě rodičů: Zikmund Kapradina & Anežka Bezinková/,
+    ]);
+    // Nothing goes by itself: none is picked, both ways stand there.
+    await expect(it.locator('.research-overview__deleted-list input:checked')).toHaveCount(0);
+    await expect(it.locator('[data-action="deleted-keep"]')).toHaveText('Ponechat vše');
+    for (const box of await it.locator('.research-overview__deleted-list input').all()) await box.check();
+    await it.locator('[data-action="deleted-take"]').click();
+    await expect(item(page)).toHaveCount(0);
+    expect(del.posts).toEqual([{ do: 'take', items: LEFT_BEHIND.map(i => i.key) }]);
 });
 
 test('none of the picked waits any more: said, the list read again, the item stays; Keep all decided elsewhere: the item goes', async ({ page }) => {
