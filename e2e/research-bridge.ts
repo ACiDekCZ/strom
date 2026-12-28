@@ -525,7 +525,7 @@ export interface FakeReview {
     decides?: 'agent' | 'person';
     decided?: Record<string, unknown>[];
     /** `task.review.decided`: the status says `total` and `listRev`, `GET review/decided` gives pages; their queries. */
-    paged?: { asked: string[]; busy?: boolean; delayMs?: number };
+    paged?: { asked: string[]; busy?: boolean };
     /** `GET /events` answered by the fake (hello, then `events`); unset: as before (no stream). */
     stream?: boolean;
     /** Stream events `review` still to send (each once): their data (reviewEvent). */
