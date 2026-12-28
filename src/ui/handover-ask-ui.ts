@@ -24,6 +24,7 @@ import { handoverAskLine, nameOf } from './handover-ask-words.js';
 import { spinEl } from './busy.js';
 import { uiModule } from './module.js';
 import { itemKey } from './waiting-images-ui.js';
+import { overviewChanged } from '../windows/overview-window.js';
 
 type SameAsk = Extract<HandoverAsk, { kind: 'same' }>;
 
@@ -195,5 +196,7 @@ export const handoverAskMethods = uiModule({
     handoverAsksDrawn(s: LiveSession): void {
         if (liveSession() === s) this.renderLivePanel();
         if (this.isResearchOverviewOpen()) this.renderResearchOverview();
+        // The overview in its own window hears it also when none is drawn here.
+        overviewChanged();
     },
 });

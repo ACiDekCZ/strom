@@ -755,6 +755,8 @@ test.describe('What a result left to decide', () => {
         newer(b);
         b.waiting = [(samples().asks as unknown[])[1]] as FakeBridge['waiting'];
         await page.route(/\/status(\/|\?|$)/, () => { /* no answer */ });
+        // The decision itself tells the window: the regular refresh of the main window, which would too a while later, is off.
+        await page.evaluate(() => { (window.Strom.UI as unknown as { refreshResearchSyncUi(): void }).refreshResearchSyncUi = () => { /* off */ }; });
         await popup.locator('[data-handover="same"]').click();
         await expect(loadAsk(page)).toBeVisible();
         await expect(question(popup)).toHaveCount(0);
