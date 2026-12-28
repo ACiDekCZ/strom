@@ -81,6 +81,45 @@ test.describe('Research for this tree › Archives', () => {
         expect(b.archives!.reads).toBe(1);
     });
 
+    test('the foot of a detail leads back to the list, to the same place; of the list, the cross and a click outside close', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 500 });
+        const b = await setup(page);
+        await openWindow(page);
+        const foot = page.locator('#research-archives-done');
+        await expect(foot).toHaveText('Done');
+        const last = rows(page).last();
+        const key = await last.getAttribute('data-archive');
+        await last.scrollIntoViewIfNeeded();
+        const scroll = () => win(page).locator('.modal-content').evaluate(el => el.scrollTop);
+        const at = await scroll();
+        expect(at).toBeGreaterThan(0);
+        await last.click();
+        await expect(foot).toHaveText('Back to the list of archives');
+        await foot.click();
+        await expect(foot).toHaveText('Done');
+        await expect(win(page).locator(`[data-archive="${key}"]`)).toBeFocused();
+        expect(await scroll()).toBe(at);
+
+        // A way changed: back in the list its new state.
+        await win(page).locator('[data-archive="lhotka"]').click();
+        await win(page).locator('input[name="archives-route"][value="manual"]').click();
+        await expect(win(page).locator('.research-readtask-note.is-ok')).toBeVisible();
+        // A double click goes to the list and stays there.
+        await foot.dblclick();
+        await expect(win(page).locator('[data-archive="lhotka"] .archives-row-route')).toHaveText('Images by hand only');
+        expect(b.archives!.posts).toHaveLength(1);
+        await foot.click();
+        await expect(win(page)).toHaveCount(0);
+
+        for (const out of [() => page.locator('#research-archives-x').click(), () => win(page).evaluate(el => (el as HTMLElement).click())]) {
+            await page.locator('#research-archives-open').click();
+            await win(page).locator('[data-archive="lhotka"]').click();
+            await expect(foot).toHaveText('Back to the list of archives');
+            await out();
+            await expect(win(page)).toHaveCount(0);
+        }
+    });
+
     test('a slow answer holds neither the window nor the status; what changed is read again', async ({ page }) => {
         const b = await setup(page);
         let release = (): void => undefined;

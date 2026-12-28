@@ -213,7 +213,9 @@ test.describe('a phone', () => {
         await expect(page.locator('#research-archives-title')).toHaveText('Ukázkový archiv Lhotka');
         await expect(win(page)).toContainText('in Chrome on the computer Pracovna');
         await tidy(page);
-        await page.keyboard.press('Escape');
+        await expect(page.locator('#research-archives-done')).toHaveText('Back to the list of archives');
+        await page.locator('#research-archives-done').tap();
+        await expect(row(page, 'lhotka')).toBeFocused();
         await page.keyboard.press('Escape');
         await expect(win(page)).toHaveCount(0);
         await expect(screen(page)).toBeVisible();

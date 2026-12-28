@@ -130,12 +130,15 @@ export const archivesSettingsMethods = uiModule({
                 <div class="archives-body" id="research-archives-body"></div>
                 <div class="buttons"><button type="button" class="primary" id="research-archives-done" data-dismiss></button></div>
             </div>`;
-        overlay.querySelector('#research-archives-done')!.textContent = strings.treeSettings.archives.done;
         document.body.appendChild(overlay);
         this.pushDialog(ARCHIVES_WINDOW_ID);
         overlay.addEventListener('click', (e) => { if (e.target === overlay) this.closeResearchArchives(); });
         overlay.querySelector('#research-archives-x')!.addEventListener('click', () => this.closeResearchArchives());
-        overlay.querySelector('#research-archives-done')!.addEventListener('click', () => this.closeResearchArchives());
+        overlay.querySelector('#research-archives-done')!.addEventListener('click', (e) => {
+            // From an archive back to the list, from the list out; the second click of a double one does not go on.
+            if (view.key) this.openArchiveDetail('');
+            else if ((e as MouseEvent).detail < 2) this.closeResearchArchives();
+        });
         normalizeModal(overlay.querySelector('.modal') as HTMLElement);
         this.renderResearchArchives();
         overlay.querySelector<HTMLElement>('#research-archives-done')?.focus({ preventScroll: true });
@@ -405,7 +408,9 @@ export const archivesSettingsMethods = uiModule({
         body.innerHTML = html;
         const foot = overlay!.querySelector<HTMLElement>('.modal > .buttons');
         if (foot) {
-            foot.querySelector<HTMLElement>('#research-archives-done')!.hidden = !!sign;
+            const done = foot.querySelector<HTMLElement>('#research-archives-done')!;
+            done.hidden = !!sign;
+            done.textContent = item ? strings.treeSettings.archives.backList : strings.treeSettings.archives.done;
             for (const el of [...foot.children]) if (el.id !== 'research-archives-done') el.remove();
             if (sign) foot.insertAdjacentHTML('beforeend', sign.foot);
         }

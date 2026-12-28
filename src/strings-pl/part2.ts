@@ -916,6 +916,7 @@ export const plPart2: Pick<StringsType, 'crop' | 'portrait' | 'importImages' | '
             searchMore: 'Archiwa przybywają z nowymi wersjami badania i z pracą agenta: gdy agent trafi na nowe archiwum, pojawi się tutaj.',
             done: 'Gotowe',
             back: 'Archiwa',
+            backList: 'Powrót do listy archiwów',
             hNow: 'Co obowiązuje teraz',
             hWhy: 'Dlaczego',
             hRoute: 'Droga skanów',

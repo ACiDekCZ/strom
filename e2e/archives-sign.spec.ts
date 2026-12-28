@@ -103,6 +103,14 @@ test.describe('Archives: a signature', () => {
         await expect(win(page)).toContainText('Wording on the day of signing');
         await expect(row(page)).toHaveCount(0);
         expect(posts(b)).toHaveLength(1);
+        // Right after the signature the foot leads to the list with the new state, not out of the window.
+        const foot = page.locator('#research-archives-done');
+        await expect(foot).toHaveText('Back to the list of archives');
+        await foot.click();
+        const listed = win(page).locator('[data-archive="dfg-viewer"]');
+        await expect(listed).toBeFocused();
+        await expect(listed.locator('.archives-row-route')).toHaveText('Through the browser at own risk');
+        await listed.click();
 
         await page.locator('#archives-revoke').click();
         await expect(note(page)).toContainText(/Revoked on .* Images are by hand only again\./);
