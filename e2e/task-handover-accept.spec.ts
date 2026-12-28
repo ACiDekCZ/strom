@@ -361,6 +361,22 @@ test.describe('Accepting a result', () => {
         expect(accepts(b)[0]).not.toHaveProperty('take');
     });
 
+    test('one\'s own computer, no agent: the acceptance undone from the notice', async ({ page }) => {
+        const b = await setup(page, { fake: (h, plan) => {
+            (plan.result as Rec).from = { name: 'Notebook', kind: 'computer' };
+            h.samples.undoPreview = { ...h.samples.undoPreview as Rec, can: true, reasonCode: undefined, blocked: [] };
+        } });
+        await dropResult(page);
+        const said = page.locator('.toast').filter({ hasText: 'Result from the computer Notebook written' }).first();
+        await expect(said.getByRole('button', { name: 'Show', exact: true })).toBeVisible();
+        await said.getByRole('button', { name: 'Undo accepting…', exact: true }).click();
+        await expect(undoDialog(page).locator('h2')).toHaveText('Undo accepting?');
+        expect(asked(b, 'POST device/handover/undo')).toHaveLength(0);
+        await page.locator('#handover-undo-do').click();
+        await expect.poll(() => asked(b, 'POST device/handover/undo').length).toBe(1);
+        await expect(undoDialog(page)).toHaveCount(0);
+    });
+
     test('one\'s own computer, undone since: the overview, written only once confirmed, as another person\'s', async ({ page }) => {
         const b = await setup(page, { fake: (h, plan) => {
             (plan.result as Rec).from = { name: 'Notebook', kind: 'computer' };

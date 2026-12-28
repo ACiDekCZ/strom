@@ -897,7 +897,7 @@ export const handoverAcceptMethods = uiModule({
         const tasks = planTasksNow(o.plan!).map(x => x.id);
         this.showToast(failed ? L().computerNotReviewed(o.plan!.result.from.name, failed) : own ? L().computerWritten(o.plan!.result.from.name, writtenWords({ ...a.written, conflicts: 0 }, lang(), o.plan!.leads.length), waits) : acceptedLead(a, lang(), o.plan!.leads.length),
             8000, { kind: 'handover-accept', action: { label: L().show, run: () => (o.where.screen ? o.where.screen.waiting() : this.openResearchOverview(waits ? { showWaiting: true } : {})) },
-                ...(own && o.where.screen && a.undo && tasks[0] ? { more: { label: L().undoAccept, run: () => this.showHandoverUndo(o.where, tasks[0]!, null, tasks) } } : {}) });
+                ...(own && a.undo && tasks[0] ? { more: { label: L().undoAccept, run: () => this.showHandoverUndo(o.where, tasks[0]!, null, tasks) } } : {}) });
     },
 
     /**
