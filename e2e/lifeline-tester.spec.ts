@@ -433,7 +433,8 @@ test.describe('P3: the children\'s events chip is a full touch target', () => {
                 await setup(page, width, height);
                 await openCard(page, 'Jan');
                 const chip = page.locator('#pm-lifeline-child-toggle');
-                await chip.scrollIntoViewIfNeeded();
+                // Away from the edges of the scrolled card: there its box cuts the tap area, whatever the chip has.
+                await chip.evaluate(el => el.scrollIntoView({ block: 'center' }));
                 await expect(chip).toBeVisible();
                 const hit = await tapExtent(page, '#pm-lifeline-child-toggle');
                 expect(hit.coarse).toBe(true);
