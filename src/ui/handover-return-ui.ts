@@ -29,6 +29,8 @@ export const HANDOVER_RETURN_ID = 'handover-return-modal';
 const JOB_EVERY_MS = 1000;
 /** Reads of the work left without an answer before the dialog says so. */
 const JOB_SILENT_MAX = 6;
+/** A busy research that does not say when: its preview is read again after so many seconds. */
+const BUSY_AGAIN_S = 5;
 /** More tasks than this scroll in a list of their own. */
 const TASKS_FLAT = 8;
 
@@ -225,8 +227,16 @@ export const handoverReturnMethods = uiModule({
         r.reading = r.tasks.length > 0;
         // Nothing is ticked: there is nothing to ask about.
         if (!r.reading) return;
-        const got = await readHandoverReturn(r.where.base, r.tasks);
+        let got = await readHandoverReturn(r.where.base, r.tasks);
         if (turn !== r.turn) return;
+        if (!got.ok && got.refused.code === 'research.busy') {
+            // The research is busy: asked once more by itself when it said to (the dialog goes on reading meanwhile).
+            const wait = got.refused.retryAfter ?? BUSY_AGAIN_S;
+            await new Promise(done => setTimeout(done, wait * 1000));
+            if (turn !== r.turn || ret !== r) return;
+            got = await readHandoverReturn(r.where.base, r.tasks);
+            if (turn !== r.turn) return;
+        }
         r.reading = false;
         if (got.ok && r.rows) {
             r.preview = got.value;

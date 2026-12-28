@@ -353,6 +353,28 @@ test.describe('What is next, and returning the result', () => {
         expect(b.handover!.done.map(d => d.body.state)).toEqual(['7'.repeat(64)]);
     });
 
+    test('a busy research: its preview is asked once more by itself, still busy only then it is said', async ({ page }) => {
+        const b = await setup(page, { fake: asRecipient() });
+        await overview(page);
+        const h = b.handover!;
+        const reads = () => h.asked.filter(a => a.route === 'GET handover/return/preview').length;
+        const busy = { status: 503, body: { error: 'busy', code: 'research.busy', retry: 1 } };
+        h.replies['GET handover/return/preview'] = busy;
+        await section(page).locator('[data-action="handover-return"]').click();
+        await expect.poll(reads).toBe(1);
+        await expect(back(page).locator('#handover-return-lead .busy-spin')).toBeVisible();
+        delete h.replies['GET handover/return/preview'];
+        await expect(page.locator('#handover-return-unfinished')).toBeVisible();
+        expect(reads()).toBe(2);
+        await page.locator('[data-dismiss]').and(back(page).locator('*')).first().click();
+        // Busy both times: said, with the way to try again; nothing more is asked.
+        h.replies['GET handover/return/preview'] = busy;
+        await section(page).locator('[data-action="handover-return"]').click();
+        await expect(page.locator('#handover-return-reread')).toBeVisible();
+        await page.waitForTimeout(1500);
+        expect(reads()).toBe(4);
+    });
+
     test('a result returned unfinished is said so; another one after it says what is next', async ({ page }) => {
         const returned = { n: 1, at: '2026-12-26T18:04:00Z', finished: false };
         const b = await setup(page, { fake: asRecipient({ returned }) });
