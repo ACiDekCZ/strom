@@ -88,6 +88,23 @@ test.describe('a conflict decided in two steps', () => {
         expect(await janParents(page)).toEqual(['Anna', 'Josef']);
     });
 
+    test('a child\'s parents (FAMC): decided and loaded, the research sends it without its sides — the card still says it, then folds', async ({ page }) => {
+        const { decide } = await setupConflict(page, { opened: PARENTS });
+        await openKnows(page);
+        const c = cardOf(page, 'X0016');
+        const decided = ['1 _STROM_CONFLICT X0016', '2 TYPE FAMC', '2 STAT decided',
+            '2 VAL Josef Fíšek + Anna Svobodová', '2 VAL Hostivít Brabcoun + Vojslava Brabcounová', '2 DECI Josef Fíšek + Anna Svobodová'];
+        decide.replies.push({ status: 200, body: { decided: 'X0016', take: 'user', head: NEW_HEAD }, then: { ...PARENTS, head: NEW_HEAD, janConflicts: decided } });
+        await decideSide(page, 'user', 'X0016');
+        await expect.poll(() => page.evaluate(() => window.Strom.DataManager.getAllPersons().find(p => p.firstName === 'Jan')!
+            .research?.conflicts?.find(x => x.id === 'X0016')?.status)).toBe('decided');
+        // Loaded: the confirmation is on the card for its while (6 s), then the decided row alone.
+        await page.waitForTimeout(1000);
+        await expect(c).toHaveAttribute('data-state', 'kept');
+        await expect(c).toContainText('Josef');
+        await expect(c).toHaveCount(0, { timeout: 15_000 });
+    });
+
     test('a child\'s parents (FAMC): Take loads the research\'s version — the child under its parents', async ({ page }) => {
         const { decide } = await setupConflict(page, { opened: PARENTS });
         await openKnows(page);

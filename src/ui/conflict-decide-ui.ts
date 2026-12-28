@@ -55,6 +55,9 @@ const DIALOG_ID = 'person-research-modal';
 /** Each card's state, by tree and conflict (a couple's conflict is one: both partners show the same). */
 const cardStates = new Map<string, ConflictCardState>();
 
+/** Each conflict as it was asked about, by the same key: the research sends a decided one without its sides. */
+const askedConflicts = new Map<string, ResearchConflict>();
+
 /** Researches just connected (installed or a tree handed over): pairing offered once at their next status (§7). */
 const pairOffers = new Set<string>();
 
@@ -1061,6 +1064,8 @@ export const conflictDecideMethods = uiModule({
      */
     researchConflictCardHtml(personId: PersonId, c: ResearchConflict): string {
         const id = researchConflictRef(c.id);
+        // Just decided here and loaded decided, without its sides: the card stays its while, said as it was asked.
+        if (id && !conflictSides(c) && this.researchConflictCardState(id)) c = askedConflicts.get(stateKey(id)) ?? c;
         const sides = conflictSides(c);
         if (!id || !sides) return '';
         const k = strings.conflict;
@@ -1413,6 +1418,7 @@ export const conflictDecideMethods = uiModule({
         const id = researchConflictRef(c.id) ?? '';
         // The reason asked with it (kept for "Try again" and for a decision made meanwhile elsewhere).
         const asked = conflictDraftOf(cardStates.get(stateKey(id)));
+        askedConflicts.set(stateKey(id), c);
         let state: ConflictCardState;
         if (result.ok) {
             const decided = result.take ?? take;
@@ -1619,6 +1625,7 @@ export const conflictDecideMethods = uiModule({
         setTimeout(() => {
             if (cardStates.get(key) !== state) return;
             cardStates.delete(key);
+            askedConflicts.delete(key);
             this.refreshResearchConflictCards(conflictId);
         }, DECIDED_CARD_MS);
     },
@@ -1639,7 +1646,9 @@ export const conflictDecideMethods = uiModule({
     researchConflictCardsClosed(): void {
         const prefix = `${DataManager.getCurrentTreeId() ?? ''}|`;
         for (const [key, state] of [...cardStates]) {
-            if (key.startsWith(prefix) && this.researchConflictCardFolds(state)) cardStates.delete(key);
+            if (!key.startsWith(prefix) || !this.researchConflictCardFolds(state)) continue;
+            cardStates.delete(key);
+            askedConflicts.delete(key);
         }
         // A pairing not finished on a card ends with it (the research's code expires by itself).
         for (const key of [...pairSteps.keys()]) if (key.startsWith(prefix)) pairSteps.delete(key);
