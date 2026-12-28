@@ -185,6 +185,9 @@ const output = html.replace(
     // The styles without their comments and indents (a third of them), the
     // rules as they are: esbuild's whitespace pass only, no merging.
     .replace(/<style>([\s\S]*?)<\/style>/, (_m, css) => `<style>${transformSync(css, { loader: 'css', minifyWhitespace: true }).code}</style>`)
+    // Closed dialogs arrive hidden, as src/ui/closed-popups.ts would mark them at the start: in WebKit one
+    // write of `hidden` on a styled page takes 5-10 ms (every `:has(… [hidden])` rule is checked), times 61.
+    .replace(/<div class="modal-overlay"(?=[ >])/g, '$& hidden data-closed-guard="hidden"')
     // Stamp the About dialog's version into the static HTML too. The runtime
     // overwrites it anyway (ui/misc.ts), but the release process polls the
     // deployed page for '>X.Y.Z<' — that marker must exist in the raw HTML.

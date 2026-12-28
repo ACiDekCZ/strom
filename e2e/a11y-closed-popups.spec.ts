@@ -161,3 +161,28 @@ test.describe('phone', () => {
         await expect(page.locator('#settings-modal')).toBeVisible();
     });
 });
+
+test('the start writes `hidden` on no closed dialog: they arrive hidden in the page', async ({ page }) => {
+    // One such write on a styled page takes WebKit 5-10 ms, and 61 of them made its start 0.3-0.6 s longer.
+    // Counted, not timed: the count is the same in every browser.
+    await page.addInitScript(() => {
+        const w = window as unknown as { __overlayWrites: string[] };
+        w.__overlayWrites = [];
+        const own = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'hidden')!;
+        Object.defineProperty(HTMLElement.prototype, 'hidden', {
+            ...own,
+            set(this: HTMLElement, v: boolean) {
+                if (this.classList.contains('modal-overlay')) w.__overlayWrites.push(this.id);
+                own.set!.call(this, v);
+            },
+        });
+    });
+    await openApp(page);
+    const seen = await page.evaluate(() => ({
+        writes: (window as unknown as { __overlayWrites: string[] }).__overlayWrites,
+        closed: document.querySelectorAll('body > .modal-overlay[hidden][data-closed-guard="hidden"]').length,
+    }));
+    expect(seen.closed).toBeGreaterThan(50);
+    // A window the start itself opens and closes may add a few.
+    expect(seen.writes.length, seen.writes.join(', ')).toBeLessThanOrEqual(3);
+});
