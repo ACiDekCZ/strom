@@ -121,6 +121,20 @@ test('of one’s own second computer, decided by the agent: said on the phone, s
     await expect(page.locator('#research-overview')).not.toBeVisible();
 });
 
+test('of one’s own second computer, no agent: written and said, the acceptance taken back from there', async ({ page }) => {
+    run = await startPhoneHandover(page);
+    const { gw, h } = run;
+    ((h.samples.plan as Rec).result as Rec).from = { name: 'Notebook', kind: 'computer' };
+    await paired(page, gw);
+    await pickResult(page, handoverZip('strom-task-result', 1));
+    const said = page.locator('.toast').filter({ hasText: 'Result from the computer Notebook written' }).first();
+    await expect(said).toBeVisible({ timeout: 20000 });
+    await expect(said.getByRole('button', { name: 'Show', exact: true })).toBeVisible();
+    await fits(page);
+    await said.getByRole('button', { name: 'Undo accepting…', exact: true }).click();
+    await expect(page.locator('#handover-undo-modal h2')).toHaveText('Undo accepting?');
+});
+
 test('an older research: nothing of it', async ({ page }) => {
     run = await startPhoneHandover(page, { features: FEATURES.filter(f => f !== 'task.handover.device') });
     await paired(page, run.gw);
