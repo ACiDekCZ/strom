@@ -2128,7 +2128,7 @@ test.describe('Research for this tree: sending changes', () => {
         const dialog = page.locator('#research-tree-settings-modal');
         await expect(dialog.locator('legend', { hasText: 'Sending changes' })).toBeVisible();
         await expect(dialog.locator('input[name="research-send-mode"][value="auto"]')).toBeChecked();
-        await expect(dialog).toContainText('Changing a fact backed by a record creates a conflict to decide.');
+        await expect(dialog).toContainText('Changing a fact backed by a record may leave a conflict to decide');
         await expect(dialog.locator('#research-send-status')).toContainText('Last written to the research');
         await dialog.locator('input[name="research-send-mode"][value="manual"]').check();
         expect(await page.evaluate(() => window.Strom.TreeManager.getActiveTreeMetadata()?.research?.sendMode)).toBe('manual');

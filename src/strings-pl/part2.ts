@@ -1120,7 +1120,7 @@ export const plPart2: Pick<StringsType, 'crop' | 'portrait' | 'importImages' | '
         handoffSources: (n: number) => plPl(n, 'źródło', 'źródła', 'źródeł'),
         handoffCounts: (p: number, f: number, s: number) => `${nPl(p, 'osoba', 'osoby', 'osób')} · ${nPl(f, 'rodzina', 'rodziny', 'rodzin')} · ${nPl(s, 'źródło', 'źródła', 'źródeł')}`,
         principles: ['Główne jest drzewo w aplikacji.', 'Badanie ma własną kopię.', 'To, czego badanie nie zapisze, jest zawsze widoczne.'],
-        effectAgent: 'Badanie zapisuje zmiany. Zmiana danej popartej zapisem staje się sprzecznością do rozstrzygnięcia.',
+        effectAgent: 'Badanie zapisuje zmiany. Przy danej popartej zapisem może pozostać sprzeczność do rozstrzygnięcia, na przykład gdy w międzyczasie zmieniło ją też badanie albo gdy zostanie tu usunięta.',
         effectReview: 'Zmiany są zapisywane w badaniu dopiero po potwierdzeniu.',
         effectArchive: 'Badanie od razu zapisuje każdą wysyłkę. To, co zostanie tutaj usunięte, badanie odkłada i można to przywrócić.',
         deviceNote: 'Zmiany są wysyłane z komputera, na którym działa badanie. Ten wybór obowiązuje dla tego drzewa także tam.',
