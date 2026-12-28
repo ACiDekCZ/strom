@@ -66,6 +66,16 @@ describe('house map — the layer switch', () => {
             ['today', 'today', 'Dnes'], ['cz-ortho', 'tiles', 'Ortofoto dnes'], ['cz-ortho-1950', 'image', 'Letecké 50. léta']]);
     });
 
+    it('the relief of the terrain last, wherever the research lists it, named in the language of the app', () => {
+        const relief: LiveHouseLayer = { ...ORTHO, id: 'cz-relief', kind: 'relief', label: 'Stínovaný reliéf (výzkum)' };
+        const labels = (lang: 'cs' | 'en' | 'de' | 'pl') => houseMapViews([relief, ORTHO, AERIAL], research(), POINT, lang).map(v => v.label);
+        expect(labels('cs')).toEqual(['Dnes', 'Ortofoto dnes', 'Letecké 50. léta', 'Reliéf terénu']);
+        expect(labels('en').pop()).toBe('Terrain relief');
+        expect(labels('de').pop()).toBe('Geländerelief');
+        expect(labels('pl').pop()).toBe('Rzeźba terenu');
+        expect(houseMapViews([relief], research(), POINT, 'cs').map(v => [v.id, v.kind])).toEqual([['today', 'today'], ['cz-relief', 'tiles']]);
+    });
+
     it('a layer with an address that is not https is left out', () => {
         expect(houseMapViews([{ ...ORTHO, url: 'javascript:alert(1)' }], research(), POINT, 'en').map(v => v.id)).toEqual(['today']);
     });

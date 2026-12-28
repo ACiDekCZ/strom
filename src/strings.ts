@@ -18673,7 +18673,7 @@ const stringsEN = {
                 story: 'Story', sources: 'Sources and materials', treeResidents: 'Residents from the tree',
             },
             map: {
-                layers: 'Map layer', today: 'Today', ortho: 'Orthophoto today', aerial: 'Aerial 1950s',
+                layers: 'Map layer', today: 'Today', ortho: 'Orthophoto today', aerial: 'Aerial 1950s', relief: 'Terrain relief',
                 onlyToday: 'Today’s map only; the research has no other layers for this country.',
                 elsewhere: 'Open elsewhere:', googleMaps: 'Google Maps', streetView: 'Street View', todayView: 'today’s view',
                 todayViewTip: 'The location and the photos are of today; the historical house number may not match.',
@@ -36718,7 +36718,7 @@ const stringsCZ: StringsType = {
                 story: 'Vyprávění', sources: 'Prameny a materiály', treeResidents: 'Obyvatelé ze stromu',
             },
             map: {
-                layers: 'Vrstva mapy', today: 'Dnes', ortho: 'Ortofoto dnes', aerial: 'Letecké 50. léta',
+                layers: 'Vrstva mapy', today: 'Dnes', ortho: 'Ortofoto dnes', aerial: 'Letecké 50. léta', relief: 'Reliéf terénu',
                 onlyToday: 'Jen dnešní mapa; další vrstvy výzkum pro tuto zemi nedodal.',
                 elsewhere: 'Otevřít jinde:', googleMaps: 'Google Mapy', streetView: 'Street View', todayView: 'dnešní pohled',
                 todayViewTip: 'Poloha i fotky jsou dnešní; historické číslo domu nemusí sedět.',
@@ -54667,7 +54667,7 @@ const stringsDE: StringsType = {
                 story: 'Erzählung', sources: 'Quellen und Materialien', treeResidents: 'Bewohner aus dem Stammbaum',
             },
             map: {
-                layers: 'Kartenebene', today: 'Heute', ortho: 'Orthofoto heute', aerial: 'Luftbilder 1950er',
+                layers: 'Kartenebene', today: 'Heute', ortho: 'Orthofoto heute', aerial: 'Luftbilder 1950er', relief: 'Geländerelief',
                 onlyToday: 'Nur die heutige Karte; weitere Ebenen hat die Forschung für dieses Land nicht geliefert.',
                 elsewhere: 'Anderswo öffnen:', googleMaps: 'Google Maps', streetView: 'Street View', todayView: 'heutige Ansicht',
                 todayViewTip: 'Lage und Fotos sind von heute; die historische Hausnummer muss nicht passen.',

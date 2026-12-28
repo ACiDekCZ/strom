@@ -221,6 +221,15 @@ describe('the cut of today\'s map (src/house-map-shot.ts)', () => {
         expect(got.layers[0].attribution).toContain('CC BY 4.0');
     });
 
+    it('the relief of the terrain: a JPEG after the aerial photos, with its attribution', async () => {
+        const { deps } = fakeDeps();
+        const relief: LiveHouseLayer = { ...ORTHO_TODAY, id: 'cz-relief', kind: 'relief', label: 'Reliéf', attribution: 'Zeměměřický ústav Brodek' };
+        const got = await houseShots({ houseId: OLD_HOUSE_ID as HouseId, houseText: 'čp. 3', point: POINT, research: null, layers: [relief, AERIAL] }, 'cs', deps);
+        expect(got.layers.map(l => [l.view, l.label])).toEqual([['cz-ortho-1950', 'Letecké 50. léta'], ['cz-relief', 'Reliéf terénu']]);
+        expect(got.layers[1].src.startsWith('data:image/jpeg')).toBe(true);
+        expect(got.layers[1].attribution).toBe('Zeměměřický ústav Brodek · CC BY 4.0');
+    });
+
     it('several houses: a house without any picture is left out, the rest kept', async () => {
         const away = { lat: 49.5, lng: 15.2 };
         const offline = new Set(todayShotTiles(away).map(t => t.url));

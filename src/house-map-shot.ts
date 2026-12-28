@@ -232,8 +232,8 @@ export async function layerHouseShot(houseId: HouseId, houseText: string, point:
         const { ctx, toDataUrl } = deps.canvas(HOUSE_SHOT_WIDTH, HOUSE_SHOT_HEIGHT);
         ctx.drawImage(image, 0, 0, HOUSE_SHOT_WIDTH, HOUSE_SHOT_HEIGHT);
         drawPin(ctx, housePointLabel(houseText), HOUSE_SHOT_WIDTH, HOUSE_SHOT_HEIGHT);
-        // A photo of the place is smaller as JPEG; a map's lines stay sharp as PNG.
-        return toDataUrl(layer.kind?.startsWith('ortho') ? 'image/jpeg' : 'image/png');
+        // A photo of the place and the shaded relief are smaller as JPEG; a map's lines stay sharp as PNG.
+        return toDataUrl(layer.kind?.startsWith('ortho') || layer.kind === 'relief' ? 'image/jpeg' : 'image/png');
     });
     if (!src) return null;
     await keep(deps.cache, key, src);

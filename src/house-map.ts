@@ -116,7 +116,7 @@ export function inLayerBox(layer: Pick<LiveHouseLayer, 'bbox'>, p: HouseMapPoint
  * The layer switch (§4): today's map first, then the research's layers the
  * house refers to or whose frame holds its point; one in a system the app
  * cannot draw in (`crs` outside HOUSE_MAP_IMAGE_CRS) is left out. Tiles
- * before pictures of the place.
+ * before pictures of the place, the relief of the terrain last.
  */
 export function houseMapViews(layers: readonly LiveHouseLayer[], research: HouseResearch | null, point: HouseMapPoint | null,
     lang: Language, imageCrs: readonly string[] = HOUSE_MAP_IMAGE_CRS): HouseMapView[] {
@@ -125,16 +125,18 @@ export function houseMapViews(layers: readonly LiveHouseLayer[], research: House
     const seen = new Set<string>();
     const tiles: HouseMapView[] = [];
     const images: HouseMapView[] = [];
+    const relief: HouseMapView[] = [];
     for (const l of layers) {
         if (seen.has(l.id) || !safeHttpUrl(l.url)) continue;
         if (!named.has(l.id) && !(point && inLayerBox(l, point))) continue;
         seen.add(l.id);
         const kind: HouseMapViewKind = l.crs ? 'image' : 'tiles';
         if (kind === 'image' && !imageCrs.includes(l.crs!)) continue;
-        const label = l.kind === 'ortho' ? M.ortho : l.kind === 'ortho-1950' ? M.aerial : l.label;
-        (kind === 'tiles' ? tiles : images).push({ id: l.id, kind, label, layer: l });
+        const label = l.kind === 'ortho' ? M.ortho : l.kind === 'ortho-1950' ? M.aerial
+            : l.kind === 'relief' ? M.relief : l.label;
+        (l.kind === 'relief' ? relief : kind === 'tiles' ? tiles : images).push({ id: l.id, kind, label, layer: l });
     }
-    return [{ id: 'today', kind: 'today', label: M.today }, ...tiles, ...images];
+    return [{ id: 'today', kind: 'today', label: M.today }, ...tiles, ...images, ...relief];
 }
 
 /** "?" or "&" to add a query to a service's address. */

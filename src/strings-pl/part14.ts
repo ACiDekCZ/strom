@@ -581,7 +581,7 @@ export const plPart14: Pick<StringsType, 'houses'> = {
                 story: 'Opowieść', sources: 'Źródła i materiały', treeResidents: 'Mieszkańcy z drzewa',
             },
             map: {
-                layers: 'Warstwa mapy', today: 'Dziś', ortho: 'Ortofotomapa dziś', aerial: 'Zdjęcia lotnicze lat 50.',
+                layers: 'Warstwa mapy', today: 'Dziś', ortho: 'Ortofotomapa dziś', aerial: 'Zdjęcia lotnicze lat 50.', relief: 'Rzeźba terenu',
                 onlyToday: 'Tylko dzisiejsza mapa; badanie nie dostarczyło innych warstw dla tego kraju.',
                 elsewhere: 'Otwórz gdzie indziej:', googleMaps: 'Mapy Google', streetView: 'Street View', todayView: 'dzisiejszy widok',
                 todayViewTip: 'Położenie i zdjęcia są dzisiejsze; historyczny numer domu może się nie zgadzać.',
