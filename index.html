@@ -44276,9 +44276,9 @@
         }
         .pl-modal:not(.pl-narrow) .pl-name-row:has(> .pl-acts) { flex-wrap: nowrap; }
         .pl-modal:not(.pl-narrow) .pl-name-row > .pl-name { flex: 0 1 auto; }
-        /* A tablet: the slideshow of the list is in ⋯ only, as on a phone — a third button left the name a few letters. Read-only has no ⋯: it stays. */
-        @media (max-width: 1024px) {
-            .modal .pl-name-row > .pl-acts:has(> .pl-more) > .pl-play { display: none; }
+        /* A narrower tablet: beside three buttons and ⋯ a longer name kept a few letters — there the actions go under it. */
+        @media (max-width: 1023px) {
+            .pl-modal:not(.pl-narrow) .pl-name-row:has(> .pl-acts > .pl-play) { flex-wrap: wrap; }
         }
         .pl-modal:not(.pl-narrow) .pl-detail { padding-top: 14px; }
         .pl-modal:not(.pl-narrow) .pl-foot { padding: 6px 0 10px; }
