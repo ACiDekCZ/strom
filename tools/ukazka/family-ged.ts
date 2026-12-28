@@ -11,6 +11,7 @@
 // <people.json>: the research's people (strom person list --json: data.persons [{id, name}]); a person of the family
 // is the research's when their full name is the research's for exactly one person.
 import fs from "node:fs";
+import "./app-version.ts";
 import { migrateData } from "../../src/data.ts";
 import { exportToGedcom } from "../../src/ged-exporter.ts";
 import { collectHouses, houseIdOf } from "../../src/houses.ts";

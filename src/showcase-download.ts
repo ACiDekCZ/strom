@@ -54,10 +54,10 @@ export function showcaseWebFileUrl(lang: ShowcaseLang): string {
 /**
  * About how big the showcase's download is (the New tree row says it before
  * anything is fetched; the file's header has the exact size): the largest of
- * the built files (cs 259 973, en 233 573, de 263 126, pl 269 784 bytes; the
- * scans and excerpts in the tree are reduced).
+ * the built files (3.42.0: cs 1 859 081, en 1 787 856, de 1 864 117, pl 1 897 818
+ * bytes). tools/ukazka/build-ukazka.ts fails when a build is off it by a fifth.
  */
-export const SHOWCASE_DOWNLOAD_BYTES = 270_000;
+export const SHOWCASE_DOWNLOAD_BYTES = 1_900_000;
 
 /** The address of the showcase's version beside its file. */
 export function showcaseVersionUrl(lang: ShowcaseLang): string {

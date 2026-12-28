@@ -33,6 +33,7 @@ import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { SAMPLE_AS_OF, SAMPLE_LANGS, sampleExportId, sampleTreeId, type SampleLang } from "./sample.ts";
+import { betaMarks, packageNames, saidSize, saidSizeOff } from "./build-check.ts";
 import { checkThenPack, gedAtMoment, recentAtMoment, suggestAtMoment } from "./sample-clock.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -58,6 +59,8 @@ function packageOf(from: string): { version: string } {
 const appVersion = packageOf(path.join(repo, "x")).version;
 const researchVersion = packageOf(cli).version;
 const sampleVersion = appVersion;
+/** A sample of released versions names no beta: not in the file, nor inside the package (its files, its history). */
+const beta = betaMarks([appVersion, researchVersion]);
 /** A file over this is a failed build (format §1). */
 const MAX_BYTES = 20 * 1024 * 1024;
 
@@ -218,33 +221,8 @@ function check(lang: SampleLang, text: string, secrets: string[], asOf: string):
   return { failed: [...new Set(failed)], notes };
 }
 
-/** Where a package (strom pack, a ZIP) names a folder of a computer: its files outside .git, and its history. */
-function machinePaths(pack: string, folders: string[]): string[] {
-  const marks = [...new Set([...folders, "/Users/", "C:\\Users\\", "C:/Users/"])];
-  const x = fs.mkdtempSync(path.join(os.tmpdir(), "ukazka-pack-"));
-  try {
-    run("unzip", "unzip", ["-q", pack, "-d", x]);
-    const found: string[] = [];
-    const walk = (dir: string) => {
-      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-        const p = path.join(dir, e.name);
-        if (e.isDirectory()) {
-          if (e.name === ".git") {
-            const log = run(`git log -p ${path.relative(x, dir)}`, "git", ["log", "-p", "--all", "--format=%H %an %ae%n%B"], { cwd: dir, env: { ...process.env, GIT_DIR: p } });
-            for (const m of marks) if (log.includes(m)) found.push(`history of ${path.relative(x, dir) || "."}: ${m}`);
-          } else walk(p);
-        } else if (e.isFile()) {
-          const text = fs.readFileSync(p, "latin1");
-          for (const m of marks) if (text.includes(m)) found.push(`${path.relative(x, p)}: ${m}`);
-        }
-      }
-    };
-    walk(x);
-    return found;
-  } finally {
-    fs.rmSync(x, { recursive: true, force: true });
-  }
-}
+/** The folders of a computer a package must not name. */
+const folderMarks = (folders: string[]) => [...new Set([...folders, "/Users/", "C:\\Users\\", "C:/Users/"])];
 
 /** The sizes of everything built (sizes.json). */
 const sizes: Record<string, { file: number; pack: number; persons: number; portraits: number }> = {};
@@ -374,6 +352,7 @@ async function build(lang: SampleLang): Promise<void> {
   const family = familyCheck(ged, work);
   const { failed, notes } = check(lang, text, [token, `:${port}/`], meta.asOf);
   failed.push(...family.failed);
+  for (const m of beta) if (text.includes(m)) failed.push(`${m} in the file (${text.split(m).length - 1}×)`);
   notes.push(`the tree: ${family.persons} people (the family of the shots ${family.family}), ${family.portraits} portraits`);
   // the lists and the family photo of the sample (demo-lists.ts), with its five people marked
   for (const id of Object.values(LIST_IDS)) if (!ged.includes(`\n1 _STROM_ID ${id}\n`)) failed.push(`the tree lacks the list ${id}`);
@@ -399,8 +378,8 @@ async function build(lang: SampleLang): Promise<void> {
   const packBytes = fs.readFileSync(pack);
   // nothing of the computer that built it (strom pack since research 1.37 leaves the agents' files out): its files and
   // its history (git log -p) without a home folder or the build's folder
-  const named = machinePaths(pack, [work, os.homedir()]);
-  if (named.length) throw new Error(`${lang}: the package names the computer that built it:\n  ${named.slice(0, 20).join("\n  ")}`);
+  const named = packageNames(pack, [...folderMarks([work, os.homedir()]), ...beta]);
+  if (named.length) throw new Error(`${lang}: the package names the computer that built it, or a beta:\n  ${named.slice(0, 20).join("\n  ")}`);
   fs.writeFileSync(`${pack}.sha256`, `${sha256(packBytes)}\n`);
   sizes[lang] = { file: Buffer.byteLength(text), pack: packBytes.length, persons: family.persons, portraits: family.portraits };
   console.log(`${lang}: ${path.relative(out, file)} ${(Buffer.byteLength(text) / 1e6).toFixed(2)} MB, ${path.relative(out, pack)} ${(packBytes.length / 1e6).toFixed(2)} MB, research ${treeId} (${Math.round((Date.now() - t0) / 1000)} s)`);
@@ -412,3 +391,9 @@ const sizesFile = path.join(out, "sizes.json");
 const all = fs.existsSync(sizesFile) ? (JSON.parse(fs.readFileSync(sizesFile, "utf8")) as typeof sizes) : {};
 fs.writeFileSync(sizesFile, JSON.stringify({ ...all, ...sizes }, null, 2) + "\n");
 console.log(`build-ukazka: ${langs.join(", ")} ok (sample ${sampleVersion}, app ${appVersion}, research ${researchVersion})`);
+// The files stand; the app says their size before the download (the New tree row): a number far off is an error to mend.
+const off = saidSizeOff(saidSize(), Object.values({ ...all, ...sizes }).map((s) => s.file));
+if (off) {
+  console.error(`build-ukazka: ${off}`);
+  process.exitCode = 1;
+}

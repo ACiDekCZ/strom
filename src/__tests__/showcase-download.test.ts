@@ -242,12 +242,12 @@ describe('a showcase file opened or dropped (§4)', () => {
         expect(showcaseTryDesc(false)).toMatch(/· \d+\.\d MB download$/);
     });
 
-    it('says the download as big as the built files are (0.2–0.3 MB), not more', () => {
-        expect(SHOWCASE_DOWNLOAD_BYTES).toBeGreaterThanOrEqual(269_784);
-        expect(SHOWCASE_DOWNLOAD_BYTES).toBeLessThanOrEqual(0.3 * 1024 * 1024);
+    it('says the download as big as the built files are (3.42.0: 1.7–1.8 MB), not more', () => {
+        expect(SHOWCASE_DOWNLOAD_BYTES).toBeGreaterThanOrEqual(1_897_818);
+        expect(SHOWCASE_DOWNLOAD_BYTES).toBeLessThanOrEqual(1.9 * 1024 * 1024);
         setLanguage('cs');
-        expect(showcaseTryDesc(false)).toMatch(/stáhne se 0,3 MB$/);
+        expect(showcaseTryDesc(false)).toMatch(/stáhne se 1,8 MB$/);
         setLanguage('en');
-        expect(showcaseTryDesc(false)).toMatch(/· 0\.3 MB download$/);
+        expect(showcaseTryDesc(false)).toMatch(/· 1\.8 MB download$/);
     });
 });

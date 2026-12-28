@@ -73,6 +73,10 @@ and drawn by these scripts (no real records, no photographs, no generated images
   export) leave room before the moment (`SAMPLE_TAIL`): the export writes its own time into the file, and one at the
   moment itself ends after it; a build whose last command ends after the moment fails. Test:
   `node --test tools/ukazka/sample-clock.test.ts`.
+- `app-version.ts`, `build-check.ts` — the version the app's modules write into family.ged (package.json's, not the
+  constant in src/version.ts); no `-beta.` in a sample of released versions, inside the package and its history too; the
+  size the app says before the download (`SHOWCASE_DOWNLOAD_BYTES`) held to the built files: more than a fifth off, the
+  build ends with 1 (its files stand). Test: `node --test tools/ukazka/build-check.test.ts`.
 
 A bridge on a sample (`strom live start` with the build's `env.json`) runs at the moment when `STROM_SAMPLE_CLOCK`
 names it too (`fixed-clock.cjs` is in its `NODE_OPTIONS`).

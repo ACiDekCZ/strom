@@ -439,18 +439,18 @@ test.describe('a research made by strom demo (tree.demo)', () => {
 });
 
 test.describe('New tree: the showcase\'s download size', () => {
-    test('English: 0.3 MB', async ({ page }) => {
+    test('English: 1.8 MB', async ({ page }) => {
         await openApp(page);
         await page.evaluate(() => window.Strom.UI.showTreeManagerDialog());
         await page.locator('#tree-manager-modal .tree-manager-new-btn').click();
-        await expect(page.locator('#new-tree-menu-modal #new-tree-showcase-desc')).toHaveText('A made-up family with view-only research · 0.3 MB download');
+        await expect(page.locator('#new-tree-menu-modal #new-tree-showcase-desc')).toHaveText('A made-up family with view-only research · 1.8 MB download');
     });
 
-    test('Czech: 0,3 MB', async ({ page }) => {
+    test('Czech: 1,8 MB', async ({ page }) => {
         await seedSetting(page, 'language', 'cs');
         await openApp(page);
         await page.evaluate(() => window.Strom.UI.showTreeManagerDialog());
         await page.locator('#tree-manager-modal .tree-manager-new-btn').click();
-        await expect(page.locator('#new-tree-menu-modal #new-tree-showcase-desc')).toHaveText('Vymyšlená rodina s výzkumem jen k prohlížení · stáhne se 0,3 MB');
+        await expect(page.locator('#new-tree-menu-modal #new-tree-showcase-desc')).toHaveText('Vymyšlená rodina s výzkumem jen k prohlížení · stáhne se 1,8 MB');
     });
 });
