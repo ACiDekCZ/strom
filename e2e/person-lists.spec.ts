@@ -691,3 +691,33 @@ test.describe('Lists of people: room for the people (spec 189 K1.13 §2)', () =>
         });
     });
 });
+
+for (const [locale, play] of [['cs-CZ', 'Promítat'], ['de-DE', 'Diashow']]) {
+    test.describe(`The name of a list beside its actions (${locale})`, () => {
+        test.use({ locale });
+
+        test('the slideshow button leaves the name its room: on a tablet it is in ⋯ only, on a computer beside the name', async ({ page }) => {
+            await family(page);
+            await page.evaluate(() => window.Strom.DataManager.createPersonList(
+                { name: 'Dopisy z Hollowmere a z okolí', dynamic: false, personIds: ['t', 'c', 'y'] as never[], sort: 'old' }));
+            // The least room the name has: 820 px about as before the button came (3.41.0: 138 cs, 114 de), else whole.
+            for (const [width, least] of [[820, 100], [1024, Infinity], [1440, Infinity]]) {
+                await page.setViewportSize({ width, height: 900 });
+                await page.evaluate(() => window.Strom.UI.showPersonLists());
+                await dialog(page).locator('.pl-row', { hasText: 'Dopisy' }).click();
+                const name = dialog(page).locator('.pl-detail .pl-name');
+                await expect(name).toContainText('Dopisy');
+                await expect(dialog(page).locator('.pl-play')).toBeVisible({ visible: width > 1024 });
+                const room = await name.evaluate(el => ({ width: el.clientWidth, whole: el.scrollWidth }));
+                expect(room.width, `${width}`).toBeGreaterThanOrEqual(Math.min(least, room.whole));
+                if (width <= 1024) {
+                    await dialog(page).locator('.pl-more').click();
+                    await expect(dialog(page).locator('.pl-menu')).toContainText(play);
+                    await page.keyboard.press('Escape');
+                }
+                await page.keyboard.press('Escape');
+                await expect(dialog(page)).toBeHidden();
+            }
+        });
+    });
+}

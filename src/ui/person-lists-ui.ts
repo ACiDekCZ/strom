@@ -703,7 +703,7 @@ export const personListsMethods = uiModule({
         const more = ro ? '' : `<button type="button" class="secondary pl-more${menuOpen ? ' is-open' : ''}" data-act="menu-detail" data-key="menu-detail" aria-label="${esc(t.actions)}" title="${esc(t.actions)}" aria-haspopup="menu" aria-expanded="${menuOpen}">${DOTS}</button>`;
         const onMap = this.showOnMapState();
         const mapBtn = `<button type="button" class="secondary pl-onmap" data-act="on-map" data-key="on-map" title="${esc(onMap.why ?? t.onMapTitle)}"${onMap.disabled ? ' aria-disabled="true"' : ''}>${esc(t.onMap)}</button>`;
-        // The slideshow of the list (spec 056 §2); a phone has it in ⋯ only.
+        // The slideshow of the list (spec 056 §2); a phone has it in ⋯ only, a tablet too (hidden by its styles).
         const play = narrow ? null : this.playListState(list.id);
         const playBtn = !play ? '' : `<button type="button" class="secondary pl-play" data-act="play" data-key="play"${play.disabled ? ` aria-disabled="true" title="${esc(play.why!)}" aria-describedby="pl-play-why"` : ''}>${esc(strings.slideshow.play)}</button>`
             + (play.disabled ? `<span class="pl-play-why" id="pl-play-why">${esc(play.why!)}</span>` : '');
