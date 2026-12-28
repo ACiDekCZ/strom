@@ -388,6 +388,28 @@ describe('back to one record', () => {
         expect(rec.personLists).toEqual(data.personLists);
     });
 
+    it('the way back keeps v34 with a name of a lineage given by hand: an app of v33 would drop it on its next save (spec 207)', async () => {
+        limits(100, 60, 20);
+        const data = bigTree(150);
+        const pid = Object.keys(data.persons)[0] as PersonId;
+        data.lineageOverrides = { names: { [pid]: 'Kroppwendt z Bělokamene' } };
+        await save(data);
+        expect(await TreeManager.joinTreeParts(T1)).toBe(true);
+        const rec = st('trees').get('t1') as StromData;
+        expect(rec.version).toBe(34);
+        expect(rec.lineageOverrides).toEqual(data.lineageOverrides);
+    });
+
+    it('founders set by hand (v14) and the mark of known names alone do not hold the way back at v34', async () => {
+        limits(100, 60, 20);
+        const data = bigTree(150);
+        data.lineageOverrides = { founders: [Object.keys(data.persons)[0] as PersonId] };
+        data.lineNamesKnown = true;
+        await save(data);
+        expect(await TreeManager.joinTreeParts(T1)).toBe(true);
+        expect((st('trees').get('t1') as StromData).version).toBe(PARTS_DATA_VERSION - 1);
+    });
+
     it('without its backup the tree stays in parts, nothing written', async () => {
         limits(100, 60, 20);
         await save(bigTree(150));

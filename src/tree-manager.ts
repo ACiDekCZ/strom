@@ -1865,8 +1865,8 @@ class TreeManagerClass {
      * stamped so (an older app opens and edits it), also data of v30 that keep
      * no kind of a form of the name, of v31 without a house's portrait, of
      * v32 without a list's highlight, of v33 without an exhumation and a row of a house linked to a person
-     * and of v34 without a list of houses or files (then as v33 or older); data using what a newer version brought
-     * keep their version (the older app opens the tree read-only instead of
+     * and of v34 without a list of houses or files and a lineage's name given by hand (then as v33 or older);
+     * data using what a newer version brought keep their version (the older app opens the tree read-only instead of
      * dropping it on its next save). Its next save here
      * splits a big tree again, with its backup. A backup of the tree as
      * stored ("Before the data update") is taken first, as before a split;
@@ -1895,7 +1895,9 @@ class TreeManagerClass {
         const linked = Object.values(data.houses ?? {}).some(h => !!h?.links && Object.keys(h.links).length > 0);
         // A list of houses or files (spec 191): an older app would take it for one of people (3.38 would drop its items): v34.
         const itemLists = (data.personLists ?? []).some(l => !!l && !isPeopleList(l));
-        if (data.version === 34 && !itemLists) data.version = 33;
+        // A name of a lineage given by hand (spec 207): an app of v33 would drop it on its next save: v34.
+        const lineNames = Object.keys(data.lineageOverrides?.names ?? {}).length > 0;
+        if (data.version === 34 && !itemLists && !lineNames) data.version = 33;
         if (data.version === 33 && !exhumed && !linked) data.version = 32;
         if (data.version === 32 && !highlights) data.version = 31;
         if (data.version === 31 && !portraits) data.version = 30;
