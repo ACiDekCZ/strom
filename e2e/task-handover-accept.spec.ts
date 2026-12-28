@@ -574,7 +574,7 @@ test.describe('What a result left to decide', () => {
     async function open(page: Page, known: boolean): Promise<{ b: FakeBridge; decide: Awaited<ReturnType<typeof decideRoute>> }> {
         const b = await setup(page, { paired: false, bridge: { features: FEATURES, waiting: samples().asks } as unknown as Partial<FakeBridge>, ged: known ? withQuestion() : undefined });
         // The research's file is the one loaded here: with another one the app asks "Load the research version?" after
-        // a decision and draws the list again only once that is answered.
+        // a decision (its own tests below).
         if (known) b.treeGed = withQuestion();
         const decide = await decideRoute(page, b);
         await pairHere(page);
@@ -604,6 +604,64 @@ test.describe('What a result left to decide', () => {
             await expect(rest(page)).toHaveCount(1);
         });
     }
+
+    /** The research has more than the decision: its version is asked about before it loads. */
+    const newer = (b: FakeBridge): void => {
+        b.head = 'cccc2222dddd';
+        b.treeGed = treeOf('cccc2222dddd', [], [...MARIE('P0051'), '1 OCCU tkadlena', ...MARIE('P0030')]);
+    };
+    const loadAsk = (page: Page): Locator => page.getByRole('dialog').filter({ hasText: 'Load the research version?' });
+    const occupations = (page: Page): Promise<number> => page.evaluate(() => JSON.stringify(window.Strom.DataManager.getData()).split('tkadlena').length - 1);
+
+    for (const elsewhere of [false, true]) {
+        test(`${elsewhere ? 'decided elsewhere' : 'decided here'}, the version asked about and not answered yet: the item and its count go at once, the version can still be loaded`, async ({ page }) => {
+            const { b, decide } = await open(page, true);
+            const other = page.locator('#research-overview').getByRole('button', { name: /^Other/ });
+            const menuCount = (): Promise<number> => page.evaluate(() => (window.Strom.UI as unknown as { researchWaitingCount(): number }).researchWaitingCount());
+            await expect(other).toContainText('2');
+            expect(await menuCount()).toBe(2);
+            await question(page).locator('button').first().click();
+            decide.replies.push(elsewhere
+                ? { status: 409, body: { error: 'decided', code: 'hypothesis.decided', state: 'decided', head: 'cccc2222dddd' } }
+                : { status: 200, body: { id: 'H0012', state: 'decided', variant: 'B', head: 'cccc2222dddd', parent: 'aaaa1111bbbb' } });
+            newer(b);
+            b.waiting = [(samples().asks as unknown[])[1]] as FakeBridge['waiting'];
+            // A busy research: its next state does not come while the version is asked about.
+            const held = /\/status(\/|\?|$)/;
+            await page.route(held, () => { /* no answer */ });
+            await page.locator('[data-handover="same"]').click();
+            await expect(loadAsk(page)).toBeVisible();
+            await expect(question(page)).toHaveCount(0);
+            await expect(rest(page)).toHaveCount(1);
+            await expect(other).not.toContainText('2');
+            await expect(page.locator('#research-overview').getByRole('button', { name: 'Awaiting action · 1', exact: true })).toBeVisible();
+            expect(await menuCount()).toBe(1);
+            await expect(loadAsk(page)).toBeVisible();
+            // Closed with no answer: nothing loaded, the item stays gone, the version is offered as any newer one.
+            await page.keyboard.press('Escape');
+            await expect(loadAsk(page)).toHaveCount(0);
+            await page.unroute(held);
+            await poll(page);
+            await expect(question(page)).toHaveCount(0);
+            expect(await occupations(page)).toBe(0);
+            await page.evaluate(() => { void (window.Strom.UI as unknown as { researchLoadNewer(): Promise<void> }).researchLoadNewer(); });
+            await loadAsk(page).locator('.buttons .primary').click();
+            await expect.poll(() => occupations(page)).toBe(1);
+            expect(decide.asks).toHaveLength(1);
+        });
+    }
+
+    test('refused by the research: the item stays with its reason, no version asked about', async ({ page }) => {
+        const { b, decide } = await open(page, true);
+        await question(page).locator('button').first().click();
+        decide.replies.push({ status: 409, body: { error: 'The hypothesis has no such version.', code: 'refused' } });
+        newer(b);
+        await page.locator('[data-handover="same"]').click();
+        await expect(page.locator('.toast').filter({ hasText: 'no such version' }).first()).toBeVisible();
+        await expect(question(page)).toHaveCount(1);
+        await expect(loadAsk(page)).toHaveCount(0);
+        await expect(page.locator('[data-handover="same"]')).not.toHaveAttribute('aria-disabled', 'true');
+    });
 
     test('the rest of a result whose file is gone: the file is asked for, no plan offered', async ({ page }) => {
         const { b } = await open(page, false);
@@ -680,6 +738,27 @@ test.describe('What a result left to decide', () => {
         await popup.locator('[data-handover="left"]').click();
         await expect(write(page)).toBeVisible();
         expect(accepts(b)).toEqual([]);
+    });
+
+    test('decided from its own window with the main overview closed, the version not answered yet: the item goes there at once', async ({ page }) => {
+        const { b, decide } = await open(page, true);
+        await page.locator('#view-window-btn').click();
+        const [popup] = await Promise.all([page.waitForEvent('popup'), page.locator('#view-window-menu [data-view="overview"]').click()]);
+        await popup.waitForLoadState('domcontentloaded');
+        await expect(popup.locator('#research-overview.research-overview--window')).toBeVisible();
+        if (await question(popup).count() === 0) await popup.locator('#research-overview').getByRole('button', { name: /^Other/ }).click();
+        await question(popup).locator('button').first().click();
+        await page.evaluate(() => (window.Strom.UI as unknown as { closeResearchOverview(): void }).closeResearchOverview());
+        await expect(page.locator('#research-overview')).toBeHidden();
+        await expect(popup.locator('[data-handover="same"]')).toBeVisible();
+        decide.replies.push({ status: 200, body: { id: 'H0012', state: 'decided', variant: 'B', head: 'cccc2222dddd', parent: 'aaaa1111bbbb' } });
+        newer(b);
+        b.waiting = [(samples().asks as unknown[])[1]] as FakeBridge['waiting'];
+        await page.route(/\/status(\/|\?|$)/, () => { /* no answer */ });
+        await popup.locator('[data-handover="same"]').click();
+        await expect(loadAsk(page)).toBeVisible();
+        await expect(question(popup)).toHaveCount(0);
+        await expect(rest(popup)).toHaveCount(1);
     });
 
     test('the tree does not know which version joins them: nothing is guessed, the version is offered', async ({ page }) => {

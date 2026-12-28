@@ -4463,7 +4463,7 @@ export const researchUiMethods = uiModule({
         s.working = withFamilyPersons(status.working, s.bridge);
         s.features = status.features;
         s.accepts = status.accepts;
-        s.waiting = this.withoutConflictAnswers(this.withoutMissingAnswers(s, this.withoutDeletedAnswers(s, this.withoutImportAnswers(this.withoutAsideAnswers(this.withoutBranchAnswers(this.liveWaitingShown(s, status.waiting)))))));
+        s.waiting = this.withoutConflictAnswers(this.withoutMissingAnswers(s, this.withoutDeletedAnswers(s, this.withoutImportAnswers(this.withoutAsideAnswers(this.withoutBranchAnswers(this.withoutHandoverAnswers(s, this.liveWaitingShown(s, status.waiting))))))));
         // A task new since the overview opened unfolds as it does while following (the first answer is no news).
         const fresh = status.waiting.filter(w => !s.seenWaiting.has(w.id));
         for (const w of fresh) s.seenWaiting.add(w.id);
@@ -5647,7 +5647,7 @@ export const researchUiMethods = uiModule({
         s.features = status.features;
         s.accepts = status.accepts;
         // A row moved by a write the research has not reported yet stays where it was moved.
-        s.waiting = this.withoutConflictAnswers(this.withoutMissingAnswers(s, this.withoutDeletedAnswers(s, this.withoutImportAnswers(this.withoutAsideAnswers(this.withoutBranchAnswers(this.liveWaitingShown(s, status.waiting)))))));
+        s.waiting = this.withoutConflictAnswers(this.withoutMissingAnswers(s, this.withoutDeletedAnswers(s, this.withoutImportAnswers(this.withoutAsideAnswers(this.withoutBranchAnswers(this.withoutHandoverAnswers(s, this.liveWaitingShown(s, status.waiting))))))));
         // A task that was not there before unfolds "Waiting for you" (its phase and its group;
         // the section is expanded by default). Collapsed or hidden by the user, nothing opens:
         // the heading counts it as new, and expanding it later opens what came meanwhile.

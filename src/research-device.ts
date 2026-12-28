@@ -191,6 +191,18 @@ export function forgetResearchWaitingItems(researchId: string): void {
     } catch { /* nothing remembered */ }
 }
 
+/** Drop one remembered item settled here, before the research says so itself (its next status is remembered whole). */
+export function dropResearchWaitingItem(researchId: string, id: string): void {
+    try {
+        const raw = localStorage.getItem(WAITING_KEY + researchId);
+        if (!raw) return;
+        const parsed = JSON.parse(raw) as Record<string, unknown>;
+        if (!Array.isArray(parsed.items)) return;
+        const items = parsed.items.filter(x => (x as { id?: unknown } | null)?.id !== id);
+        if (items.length < parsed.items.length) localStorage.setItem(WAITING_KEY + researchId, JSON.stringify({ ...parsed, items }));
+    } catch { /* nothing remembered */ }
+}
+
 /** The remembered list, or null when there is none or it is older than a week. */
 export function storedResearchWaiting(researchId: string, now = Date.now()): StoredResearchWaiting | null {
     try {

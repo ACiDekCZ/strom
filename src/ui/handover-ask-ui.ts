@@ -12,6 +12,7 @@ import { strings } from '../strings.js';
 import type { LiveWaiting } from '../research-link.js';
 import { samePersonVariant, type HandoverAsk, type HandoverPerson } from '../task-handover.js';
 import type { DecideResult } from '../research-decide.js';
+import { dropResearchWaitingItem } from '../research-device.js';
 import { researchHypotheses } from '../view-links.js';
 import { inDeviceMode } from './device-mode-ui.js';
 import { handoverOffered } from '../task-handover-view.js';
@@ -22,6 +23,7 @@ import { hypothesisPersonIds } from './hypothesis-waiting-ui.js';
 import { handoverAskLine, nameOf } from './handover-ask-words.js';
 import { spinEl } from './busy.js';
 import { uiModule } from './module.js';
+import { itemKey } from './waiting-images-ui.js';
 
 type SameAsk = Extract<HandoverAsk, { kind: 'same' }>;
 
@@ -31,8 +33,17 @@ const L = (): typeof strings.live.handover => strings.live.handover;
 const deciding = new Set<string>();
 /** Decisions sent for each question: a look at how one without an answer ended goes on only for the last. */
 const tried = new Map<string, number>();
+/** Settled here (itemKey): hidden until a status of the research leaves them out (one read before still has them). */
+const answered = new Set<string>();
 
 export const handoverAskMethods = uiModule({
+    /** What waits without the questions settled here that the research still lists. */
+    withoutHandoverAnswers(s: LiveSession, items: LiveWaiting[]): LiveWaiting[] {
+        const there = new Set(items.map(w => itemKey(s, w.id)));
+        for (const key of [...answered]) if (key.startsWith(itemKey(s, '')) && !there.has(key)) answered.delete(key);
+        return answered.size ? items.filter(w => !w.handoverAsk || !answered.has(itemKey(s, w.id))) : items;
+    },
+
     /** Its detail in the overview: both people with yes and no, or the way to what is left of the result. */
     handoverAskDetail(s: LiveSession, w: LiveWaiting, show: (refn: string) => (() => void) | null): HTMLElement | null {
         const a = w.handoverAsk;
@@ -109,6 +120,12 @@ export const handoverAskMethods = uiModule({
         deciding.add(id);
         this.handoverAsksDrawn(s);
         const where = whereOf(s);
+        // Settled: gone from the list and its counts before the version is asked about — that question may wait for its answer.
+        const settled = (): void => {
+            this.handoverAskSettled(s, id);
+            this.researchStatusAfterWrite(s);
+            this.handoverAsksDrawn(s);
+        };
         let result: DecideResult | null = null;
         try {
             if (await this.handoverTarget(where)) {
@@ -119,11 +136,11 @@ export const handoverAskMethods = uiModule({
         }
         if (!result || (!result.ok && result.code === 'unpaired')) say(t.errPair);
         else if (result.ok) {
-            this.handoverAskSettled(s, id);
+            settled();
             this.showToast(take === 'same' ? t.sameJoined(nameOf(a.person)) : t.sameApart(nameOf(a.person)), 6000, { kind: 'handover-ask', notice: true });
             await this.handoverSameLoad(a, result.head);
         } else if (result.code === 'hypothesis.decided') {
-            this.handoverAskSettled(s, id);
+            settled();
             say(t.askGone);
             await this.handoverSameLoad(a, '');
         } else if (result.code === 'network') {
@@ -166,6 +183,8 @@ export const handoverAskMethods = uiModule({
 
     /** Decided: the item goes at once, not only with the next status. */
     handoverAskSettled(s: LiveSession, id: string): void {
+        answered.add(itemKey(s, id));
+        dropResearchWaitingItem(s.researchId, id);
         for (const x of new Set([s, liveSession(), researchSession()])) {
             if (!x || x.researchId !== s.researchId) continue;
             x.waiting = x.waiting.filter(w => w.id !== id);

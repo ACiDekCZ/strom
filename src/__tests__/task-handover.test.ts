@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import fx from './fixtures/task-handover.json';
 import * as H from '../task-handover.js';
 import { sanitizeLiveStatus } from '../research-link.js';
-import { noteResearchWaiting, storedResearchWaiting } from '../research-device.js';
+import { dropResearchWaitingItem, noteResearchWaiting, storedResearchWaiting } from '../research-device.js';
 import { STATUS_PARTS_FEATURE, completeStatus, forgetStatusParts } from '../status-parts.js';
 
 type Rec = Record<string, unknown>;
@@ -305,6 +305,13 @@ describe('what a result left to decide, in Awaiting action', () => {
         const w = live([H.HANDOVER_FEATURE]);
         noteResearchWaiting(TREE, w, { features: [H.HANDOVER_FEATURE] });
         expect(storedResearchWaiting(TREE)!.items).toEqual(w);
+        // Settled here: only that one goes, the rest and the time stay as they were said.
+        const { at } = storedResearchWaiting(TREE)!;
+        dropResearchWaitingItem(TREE, 'none such');
+        expect(storedResearchWaiting(TREE)!.items).toEqual(w);
+        dropResearchWaitingItem(TREE, w[0]!.id);
+        expect(storedResearchWaiting(TREE)).toMatchObject({ at, items: w.slice(1) });
+        expect(storedResearchWaiting(TREE)!.items).toHaveLength(w.length - 1);
     });
 
     it('the version that joins just these two; none said, none guessed', () => {
