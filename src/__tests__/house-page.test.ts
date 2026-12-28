@@ -1300,4 +1300,14 @@ describe('house page — a contradiction (spec 208 K2)', () => {
         expect(html).toContain('Rozpor o držiteli');
         expect(html).not.toMatch(/<button|hp-reread|hp-settled|V zápisech|data-unknown|Q0001/);
     });
+
+    it('the whole saved page and the page of a ZIP or a gift: the text once, nothing of the reading or the task', () => {
+        const data = dataWithSources();
+        const r = fullResearch();
+        r.unknown = [{ id: 'u1', text: 'Rozpor o držiteli', question: null, against: 'p1', source: 'S0003', reread: { offer: true, state: 'queued', reads } }];
+        const doc = buildHousePageDocument(data, houseOf(data, HOUSE_ID), r, { ...opts, app: both } as never);
+        const html = typeof doc === 'string' ? doc : JSON.stringify(doc);
+        expect(html.split('Rozpor o držiteli')).toHaveLength(2);
+        expect(html).not.toMatch(/data-hp-act="(reread|settle|unsettle)"|class="hp-reread|V zápisech dům není|T0100/);
+    });
 });
