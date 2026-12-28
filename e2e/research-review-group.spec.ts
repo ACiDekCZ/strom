@@ -1,6 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
 import {
-    bumpReview, fakeBridge, fakeReview, openResearch, poll, researchGed, REVIEW_FEATURES, reviewItemOf, reviewProposalOf, reviewRefusal,
+    bumpReview, fakeBridge, fakeReview, openResearch, poll, researchGed, REVIEW_AGENT_FEATURES, REVIEW_FEATURES, reviewItemOf, reviewProposalOf, reviewRefusal,
     type FakeBridge, type FakeReview,
 } from './research-bridge.js';
 
@@ -54,6 +54,26 @@ async function openGroup(page: Page): Promise<void> {
 
 test.describe('tasks to reconsider in What waits', () => {
     test.use({ locale: 'en-US', viewport: { width: 1440, height: 900 } });
+
+    for (const agent of [false, true]) {
+        test(`a search that finds only a task to reconsider is counted in the chips All and Decide${agent ? ', where the agent decides too' : ''} (spec 208)`, async ({ page }) => {
+            const more = Array.from({ length: 10 }, (_, i) => reviewItemOf(`T${1000 + i}`, `Projít matriku Lomnice ${1800 + i}`, { human: true }));
+            await setup(page, { review: fakeReview([...items(), ...more]), ...(agent ? { features: [...REVIEW_AGENT_FEATURES, 'waiting.groups'] } : {}) });
+            const chip = (f: string) => ov(page).locator(`.research-overview__waiting-filters > [data-filter="${f}"]`);
+            const field = ov(page).locator('#ov-sec-waiting input[type="search"], #ov-sec-waiting .research-overview__section-search input').first();
+            await field.fill('Lomnice 1805');
+            await expect(ov(page).locator('.research-overview__search-status')).toHaveText('Found 1 of 16');
+            await expect(chip('all')).toHaveText('All 1');
+            await expect(chip('decide')).toContainText('1');
+            await expect(chip('images')).toContainText('0');
+            // Another section picked: the task is still what a click on All would show.
+            await chip('images').click();
+            await expect(chip('all')).toHaveText('All 1');
+            await chip('all').click();
+            await field.fill('nic takového');
+            await expect(chip('all')).toHaveText('All 0');
+        });
+    }
 
     test('the group under Decide after Hypotheses, its counts in the heading and the chip, its band and rows', async ({ page }) => {
         await setup(page);

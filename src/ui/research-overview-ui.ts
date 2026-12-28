@@ -123,7 +123,7 @@ import { importAskDayText } from './waiting-import-ui.js';
 import { changesInDays, diaryDayLabel, localDay, resetDiary, shiftDay } from '../research-diary.js';
 import { keepDiaryFocus, resetDiaryView } from './research-diary-ui.js';
 import { noteLastFollowed } from '../live-last-followed.js';
-import { REVIEW_DECIDED_OPEN_KEY, REVIEW_OPEN_KEY, askReviewDropOf, reviewDecidedOf, reviewDecidedTotal, reviewGroupOf, reviewRowsShown, reviewSearch, reviewTodoCount } from './review-waiting-ui.js';
+import { REVIEW_DECIDED_OPEN_KEY, REVIEW_OPEN_KEY, askReviewDropOf, reviewDecidedOf, reviewDecidedSearch, reviewDecidedTotal, reviewGroupOf, reviewRowsShown, reviewSearch, reviewTodoCount } from './review-waiting-ui.js';
 import { decidedPaged } from '../research-decided-pages.js';
 import { arrangeOverviewColumns, beginOverviewColumns, noteOverviewSectionRows, nodesAfter, resetOverviewColumns } from './overview-columns-ui.js';
 
@@ -1867,6 +1867,10 @@ export const researchOverviewMethods = uiModule({
         const reviewRes = reviewG && reviewHere ? reviewSearch(reviewG.items, toks) : null;
         const decidedOpen = sectionPartOpen(REVIEW_DECIDED_OPEN_KEY, false, searching, view.open, search?.searchOpen);
         const decidedDrawn = reviewHere && decided.length > 0 ? this.reviewDecidedShown(s, decidedOpen, search?.text ?? '', toks) : null;
+        // Beside the rows the search finds tasks to reconsider and what the agent decided: under All and Decide, whatever
+        // section, place or phase is picked (as the chips count the rows).
+        const besideFound = !searching ? 0 : (reviewG ? (reviewRes ?? reviewSearch(reviewG.items, toks)).shown.length : 0)
+            + (decidedDrawn ? decidedDrawn.found : reviewDecidedSearch(decided, toks).length);
         const reviewDrawn = reviewRes && (!searching || reviewRes.shown.length > 0) ? reviewRes : null;
         const reviewLines = (reviewDrawn ? 3 + Math.min(reviewDrawn.shown.length, reviewRowsShown(view.open)) * 3 : 0)
             + (decidedDrawn?.on ? 2 : 0);
@@ -1958,7 +1962,7 @@ export const researchOverviewMethods = uiModule({
             for (const c of all) {
                 const chip = el('button', 'research-overview__filter sel-opt');
                 // Searching: what was found of its kind; nothing found: dashed, in its place, still choosable.
-                const empty = paintSearchChip(chip, c.label, chipCount(res, c.f, c.count), searching);
+                const empty = paintSearchChip(chip, c.label, chipCount(res, c.f, c.count) + (c.f === 'all' || c.f === 'decide' ? besideFound : 0), searching);
                 chip.type = 'button';
                 chip.setAttribute('aria-pressed', String(c.f === 'all' ? filter.length === 0 : filter.includes(c.f)));
                 chip.dataset.filter = c.f;
