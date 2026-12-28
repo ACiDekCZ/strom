@@ -159,7 +159,8 @@ describe('DEVICE_ALLOWS keeps the gateway\'s decisions (spec 157 K2.2, K2.3)', (
     const FEATURES = ['device.houses', 'archives.device'];
     /** The writes whose refusal the app turned into a general error, or into hiding a whole part (K2.3). */
     const ONE_ACTION = /^(?:archives\/|houses|offline|books\/aside|history\/place|history\/plan|history\/kinds|experiments|waiting\/|queue\/|runs\/stop|media\/)/;
-    const example = (route: string): string => route.replace(/<[^>]*>/g, 'X1');
+    // An input's number as it is (`W-N-I12`): the app tells that question by it.
+    const example = (route: string): string => route.replace(/<input>/g, 'I12').replace(/<[^>]*>/g, 'X1');
 
     it('a write the gateway refuses names one action, never drawn on a device; one it carries is drawn', () => {
         const wrong: string[] = [];
