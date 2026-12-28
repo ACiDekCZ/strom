@@ -289,12 +289,15 @@ test.describe('source images from the research', () => {
             await expect(viewer(page).locator('.viewer-excerpt.is-from-research')).toHaveCount(ref === 'S0001' ? 2 : 1);
             await page.evaluate(() => window.Strom.UI.closeSourceViewer());
         }
-        // The browser nearly full: the next load gives space back, S0001 (opened before S0002) first.
-        await page.evaluate(() => {
-            navigator.storage.estimate = async () => ({ usage: 900, quota: 1000 });
-        });
+        // The browser nearly full: the end of an output gives space back, S0001 (opened before S0002) first. That runs
+        // behind the output, and a source opened before it chose keeps its images (another gives way): waited for.
         const asked = ex.asks.length;
-        await page.evaluate(async () => { await (window.Strom.UI as any).researchImagesForOutput([], false); });
+        await page.evaluate(async () => {
+            navigator.storage.estimate = async () => ({ usage: 900, quota: 1000 });
+            const gaveWay = new Promise(resolve => window.addEventListener('research-image-stored', resolve, { once: true }));
+            await (window.Strom.UI as any).researchImagesForOutput([], false);
+            await gaveWay;
+        });
         await openSource(page, 'S0001');
         await expect.poll(() => ex.asks.slice(asked)).toEqual(['S0001/C0001', 'S0001/C0002']);
         await expect(viewer(page).locator('.viewer-excerpt.is-from-research')).toHaveCount(2);

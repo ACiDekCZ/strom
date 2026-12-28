@@ -414,6 +414,15 @@ async function noOverflow(page: Page, root: string): Promise<void> {
     expect(bad).toEqual([]);
 }
 
+/** Found and scrolled to in one step: the dialog drawn again (a read, a write's answer) between the two would leave an element that is gone. */
+async function scrollTo(page: Page, selector: string): Promise<void> {
+    await page.waitForFunction((sel) => {
+        const el = document.querySelector(sel) as (Element & { scrollIntoViewIfNeeded(center?: boolean): void }) | null;
+        el?.scrollIntoViewIfNeeded(true);
+        return !!el;
+    }, selector);
+}
+
 const SIZES = [
     { name: '1440', width: 1440, height: 900 },
     { name: '1024', width: 1024, height: 768 },
@@ -433,7 +442,7 @@ test.describe('the look in German (spec 171 §5, §6)', () => {
                 await modal(page).locator('#hm-set .hm-set-seg [data-mode="planned"]').click();
                 await expect(modal(page).locator('#hm-set .hm-set-warn')).toBeVisible();
                 await noOverflow(page, '#history-modal .modal');
-                await modal(page).locator('#hm-set').scrollIntoViewIfNeeded();
+                await scrollTo(page, '#history-modal #hm-set');
                 await shot(page, `hledani-${size.name}-${theme}`);
                 // Open, the box scrolls by itself: a phone held sideways keeps a row of the list in view.
                 if (size.height <= 500) await expect(modal(page).locator('.hm-region').first()).toBeInViewport({ ratio: 0.6 });
@@ -444,15 +453,15 @@ test.describe('the look in German (spec 171 §5, §6)', () => {
                 // Places with the filter and the long place in the long region.
                 await openManager(page, { tab: 'places' });
                 await expect(pfilter(page)).toBeVisible();
-                await allPlace(page, LONG_PLACE).scrollIntoViewIfNeeded();
+                await scrollTo(page, `#history-modal .hm-group[data-group="all"] .hm-place[data-place="${LONG_PLACE}"]`);
                 await expect(allPlace(page, LONG_PLACE)).toContainText('T0610');
                 await noOverflow(page, '#history-modal .modal');
-                await modal(page).locator('.hm-group[data-group="all"] .hm-group-head').scrollIntoViewIfNeeded();
+                await scrollTo(page, '#history-modal .hm-group[data-group="all"] .hm-group-head');
                 await shot(page, `mista-${size.name}-${theme}`);
 
                 // The card's one row and its menu (a phone: its sheet).
                 await openCard(page);
-                await placesRow(page).scrollIntoViewIfNeeded();
+                await scrollTo(page, '#pm-lifeline-body .pm-lifeline-row[data-place-row="places"]');
                 await expect(placesRow(page)).toContainText(mobile ? '3 von 6' : LONG_PLACE);
                 await noOverflow(page, '#pm-lifeline-body .pm-lifeline-row[data-place-row="places"]');
                 await placesRow(page).locator('[data-hplaces]').click();
