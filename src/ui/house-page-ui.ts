@@ -498,7 +498,8 @@ export const housePageMethods = uiModule({
         const unpassed: HousePageApp['unpassed'] = scope ? {
             region: scope.region?.name ?? '', open: !!page.unpassedOpen, running: !!scope.running,
             rows: houseScopeLeft(scope).map(s => ({ text: s.text, ...(s.lang ? { lang: s.lang } : {}), meta: houseScopeMeta(s, new Date()) })),
-            actionHtml: canEdit && !scope.running ? this.houseActionHtml(house) : '',
+            // Also of a followed tree, as in the header: asking the research changes nothing in the tree.
+            actionHtml: !scope.running ? this.houseActionHtml(house) : '',
         } : undefined;
         const body = buildHousePage(data, house, research, 'app', {
             lang, now: new Date(), research: !!b, state: row?.state ?? null, locationTask: this.houseShownRow(house)?.look === 'location', layers, look: !!b && houseFeature(b.features, 'house.look'),

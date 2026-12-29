@@ -688,6 +688,16 @@ test.describe('The sources not gone through yet (spec 210 §5)', () => {
         await expect(page.locator('#house-request-modal')).toBeVisible();
     });
 
+    test('a followed tree (read-only): the house can still be researched from there, as from the header', async ({ page }) => {
+        await open(page, scope());
+        await page.evaluate(k => {
+            window.Strom.DataManager.housesReadOnly = () => true;
+            window.Strom.UI.closeHousePage();
+            window.Strom.UI.openHousePage(k);
+        }, KEY);
+        await expect(pageWin(page).locator('.hp-unpassed .house-req')).toHaveCount(1);
+    });
+
     test('the house being researched: a sentence, no action', async ({ page }) => {
         await open(page, scope({ running: true }));
         const sec = pageWin(page).locator('.hp-unpassed');
