@@ -12,7 +12,7 @@ import {
     HOUSE_FIND_MAX, housePictureSearch, lookImage, requestHouseManual, requestHousePictureFind, setPrivatePictures,
     HOUSE_MANY_MAX, houseManyFeature, houseManyReply, requestHousesMany,
     houseFamily, houseFamilyCount, houseFamilyFindReply, houseResultDone, houseWindow, linkHouseResident, linkHouseSame, unlinkHouseRow, requestHouseExtend, previewHouseReread, requestHouseReread, settleHouseContradiction, requestHouseFamilyCheck,
-    requestHouseFamilyFind, sanitizeHouseFamily, sanitizeHouseWindow,
+    houseRegionsReply, requestHouseRegions, requestHouseFamilyFind, sanitizeHouseFamily, sanitizeHouseWindow,
 } from '../house-bridge.js';
 import { houseChatLink, houseSearchLink, researchLinkActionOf, researchUrlMark, sanitizeHouseEstimate, sanitizeLiveHouses, sanitizeLiveStatus } from '../research-link.js';
 
@@ -1045,5 +1045,59 @@ describe('spec 145 T34, T35: a house\'s family off the tree and its window in ti
         expect(await requestHousesMany(BASE, 'extend', ['A0001'], FT)).toMatchObject({ ok: false, code: 'invalid' });
         expect(await requestHousesMany(BASE, 'extend', ['A0001'], ['house', 'house.window'], { dir: 'past' })).toMatchObject({ ok: false, code: 'invalid' });
         expect(calls).toHaveLength(1);
+    });
+});
+
+// ==================== Spec 209: the sources of regions ====================
+
+describe('spec 209: the regions of the houses', () => {
+    const F = ['house', 'house.regions'];
+    const BOHEMIA = { key: 'cz-bohemia', name: 'Čechy', houses: 12, towns: 4, state: 'found', base: 'list', at: '2026-01-03' };
+    const GALICIA = { key: 'pl-galicia', name: 'Halič', houses: 3, towns: 1, state: 'none', base: 'guide' };
+    const REGIONS = { rev: REV, items: [BOHEMIA, GALICIA], unknown: { houses: 2, towns: 1 }, estimate: { minutes: 20, measured: false } };
+    const status = (regions: unknown) => sanitizeLiveHouses({ ...STATUS_HOUSES, regions })!.regions;
+
+    it('reads the regions, drops a bad item and not the block, cuts a long name between characters', () => {
+        expect(status(REGIONS)).toEqual(REGIONS);
+        expect(status({ ...REGIONS, items: [{ ...BOHEMIA, state: 'lost' }, { ...BOHEMIA, key: '' }, null, GALICIA, GALICIA] })!.items).toEqual([GALICIA]);
+        expect(status({ ...REGIONS, items: [{ ...BOHEMIA, name: '🏠'.repeat(90) }] })!.items[0]!.name).toBe('🏠'.repeat(80));
+        expect(status({ ...REGIONS, items: Array.from({ length: 250 }, (_, i) => ({ ...GALICIA, key: `r-${i}` })) })!.items).toHaveLength(200);
+        expect(status({ ...REGIONS, items: [{ ...BOHEMIA, at: 'yesterday', refreshing: true, failed: 'yes' }] })!.items[0])
+            .toEqual({ key: 'cz-bohemia', name: 'Čechy', houses: 12, towns: 4, state: 'found', base: 'list', refreshing: true });
+    });
+
+    it('not said or not readable: no regions, the rest of the state stays; a price only when measured', () => {
+        expect(sanitizeLiveHouses(STATUS_HOUSES)).not.toHaveProperty('regions');
+        expect(sanitizeLiveHouses({ ...STATUS_HOUSES, regions: { items: [] } })).toMatchObject({ rev: REV });
+        expect(status({ items: [] })).toBeUndefined();
+        expect(status({ ...REGIONS, estimate: { minutes: 25, usd: 0.7, measured: false } })!.estimate).toEqual({ minutes: 25, measured: false });
+        expect(status({ ...REGIONS, estimate: { minutes: 25, usd: 0.7, measured: true } })!.estimate).toEqual({ minutes: 25, usd: 0.7, measured: true });
+        expect(status({ ...REGIONS, estimate: undefined })!.estimate).toEqual({ minutes: 20, measured: false });
+    });
+
+    it('a reply: what was queued, what had its task already, the state kept now', () => {
+        expect(houseRegionsReply(200, { queued: ['pl-galicia'], alive: ['cz-bohemia'], regions: REGIONS, head: HEAD, parent: PARENT }, F))
+            .toEqual({ ok: true, queued: ['pl-galicia'], alive: ['cz-bohemia'], regions: REGIONS, head: HEAD, parent: PARENT });
+    });
+
+    it('a refusal: gone regions by their keys, a newer Strom Research, another session, an archive', () => {
+        expect(houseRegionsReply(400, { code: 'house.body', reasonCode: 'region.unknown', regions: ['pl-galicia'] }, F))
+            .toMatchObject({ ok: false, code: 'region-unknown', gone: ['pl-galicia'] });
+        for (const reasonCode of ['tree.newer', 'tree.newer.beta', 'tree.newer.backup']) {
+            expect(houseRegionsReply(423, { code: 'locked', reasonCode }, F), reasonCode).toMatchObject({ code: 'newer', gone: [] });
+        }
+        for (const reasonCode of [undefined, 'tree.newest', 'session']) expect(houseRegionsReply(423, { code: 'locked', reasonCode }, F)).toMatchObject({ code: 'locked' });
+        expect(houseRegionsReply(400, { code: 'house.body' }, F)).toMatchObject({ code: 'invalid' });
+        expect(houseRegionsReply(409, { code: 'house.archive' }, F)).toMatchObject({ code: 'archive' });
+        expect(houseRegionsReply(503, { code: 'research.busy' }, F)).toMatchObject({ code: 'busy' });
+    });
+
+    it('asks only for the keys chosen, and nothing without the feature or a key', async () => {
+        expect(await requestHouseRegions(BASE, ['cz-bohemia'], ['house'])).toMatchObject({ ok: false, code: 'invalid' });
+        expect(await requestHouseRegions(BASE, [], F)).toMatchObject({ ok: false, code: 'invalid' });
+        replies.push({ status: 200, body: { queued: ['pl-galicia'], alive: [], regions: REGIONS, head: HEAD, parent: PARENT } });
+        expect(await requestHouseRegions(BASE, ['pl-galicia', 'pl-galicia'], F)).toMatchObject({ ok: true, queued: ['pl-galicia'] });
+        expect(calls.at(-1)!.url).toContain('/houses/regions');
+        expect(JSON.parse(String(calls.at(-1)!.init?.body))).toEqual({ regions: ['pl-galicia'] });
     });
 });

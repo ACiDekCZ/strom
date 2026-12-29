@@ -14,7 +14,7 @@ import type { HouseId } from './types.js';
 import { BRIDGE_WRITE_MAX_MS, bridgeWrite } from './bridge-write.js';
 import {
     cleanText, houseDeviceAllows, researchHypothesisRef, researchPersonRef, houseSearchLink, HOUSE_REQUEST_WITH_MAX, isResearchHead, sanitizeHouseEstimate, sanitizeLiveHouses, withAppVersion,
-    type HouseFeature, type LiveHouseEstimate, type LiveHouses,
+    HOUSE_REGIONS_MAX, houseRegionKey, sanitizeHouseRegions, type HouseFeature, type LiveHouseEstimate, type LiveHouseRegions, type LiveHouses,
 } from './research-link.js';
 import { writeHeldOfRefusal, type ResearchWriteHeld } from './research-write-held.js';
 import type { ResearchHouseNumber } from './houses.js';
@@ -1425,10 +1425,12 @@ export async function fetchHouse(base: string, keyOrId: string, opts: { timeoutM
  * house's history not researched yet), `window-none` house.window.none (nothing further that way), `row-unknown`
  * house.row.unknown, `row-linked` house.row.linked (the row has its person already; T36: another one, its link undone
  * first), `row-unlinked` house.row.unlinked (T36: the row has no person to unlink), `reread-none` house.reread.none
- * (spec 208: no such contradiction any more); `reread-settled` 409 house.reread.settled (settled meanwhile).
+ * (spec 208: no such contradiction any more); `reread-settled` 409 house.reread.settled (settled meanwhile);
+ * `region-unknown` 400 region.unknown (spec 209: no house of the tree lies in the region any more; nothing written);
+ * `newer` 423 tree.newer… (the research last written by a newer Strom Research: writable after an update).
  */
 export type HouseWriteError = 'invalid' | 'town' | 'town-same' | 'none' | 'picture-none' | 'picture-has' | 'unknown-house' | 'archive' | 'held' | 'locked' | 'busy' | 'full' | 'network' | 'timeout' | 'unknown'
-    | 'reread-none' | 'reread-settled'
+    | 'reread-none' | 'reread-settled' | 'region-unknown' | 'newer'
     | 'family-done' | 'family-recent' | 'person-unknown' | 'unresearched' | 'window-none' | 'row-unknown' | 'row-linked' | 'row-unlinked';
 
 /** A refusal's 400 reasonCode in the app's words (anything else: `invalid`). */
@@ -1436,6 +1438,7 @@ const REASON_400: Readonly<Record<string, HouseWriteError>> = {
     'house.town': 'town', 'house.town.same': 'town-same', 'house.story.none': 'none', 'house.picture.none': 'picture-none',
     'house.picture.has': 'picture-has', 'house.unresearched': 'unresearched', 'house.window.none': 'window-none',
     'house.row.unknown': 'row-unknown', 'house.row.linked': 'row-linked', 'house.row.unlinked': 'row-unlinked', 'house.reread.none': 'reread-none',
+    'region.unknown': 'region-unknown',
 };
 
 export type HouseWriteResult =
@@ -1463,6 +1466,7 @@ export function houseWriteReply(status: number, body: unknown, features: readonl
     if (status === 409 && code === 'house.family.recent') return out('family-recent');
     if (status === 409 && code === 'house.reread.settled') return out('reread-settled');
     if (status === 409 && (code === 'house.archive' || !code)) return out('archive');
+    if (status === 423 && typeof r.reasonCode === 'string' && /^tree\.newer(\.|$)/.test(r.reasonCode)) return out('newer');
     if (status === 423 || code === 'locked') return out('locked');
     if (status === 503 || code === 'research.busy' || code === 'busy') return out('busy');
     if (status === 507 || code === 'disk.full') return out('full');
@@ -1563,6 +1567,42 @@ export async function setHousesAuto(base: string, on: boolean, features: readonl
     if (!res) return { ok: false, code: 'network', status: 0, reason: '', bridgeCode: '' };
     if (res.text === TIMED_OUT) return { ok: false, code: 'timeout', status: 0, reason: '', bridgeCode: '' };
     return housesAutoReply(res.status, jsonOf(res.text), features);
+}
+
+/** What `POST /houses/regions` gave: `gone` = the keys refused as no longer in the tree (`region-unknown`). */
+export type HouseRegionsResult =
+    | { ok: true; queued: string[]; alive: string[]; regions: LiveHouseRegions | null; head: string; parent: string }
+    | { ok: false; code: HouseWriteError; status: number; reason: string; bridgeCode: string; gone: string[]; held?: ResearchWriteHeld };
+
+const regionKeys = (v: unknown): string[] => (Array.isArray(v)
+    ? [...new Set(v.slice(0, HOUSE_REGIONS_MAX).map(houseRegionKey).filter((k): k is string => !!k))] : []);
+
+/** The reply to `POST /houses/regions`, typed: the tasks made, the regions with a live task, the state kept now. */
+export function houseRegionsReply(status: number, body: unknown, features: readonly string[] | null | undefined): HouseRegionsResult {
+    const r = asRecord(body) ?? {};
+    if (status >= 200 && status < 300) {
+        return {
+            ok: true, queued: regionKeys(r.queued), alive: regionKeys(r.alive), regions: sanitizeHouseRegions(r.regions),
+            head: isResearchHead(r.head) ?? '', parent: isResearchHead(r.parent) ?? '',
+        };
+    }
+    const refused = houseWriteReply(status, body, features);
+    if (refused.ok) return { ok: false, code: 'unknown', status, reason: '', bridgeCode: '', gone: [] };
+    return { ...refused, gone: refused.code === 'region-unknown' ? regionKeys(r.regions) : [] };
+}
+
+/**
+ * The sources of regions looked for (`POST <token>/houses/regions {regions}`, feature `house.regions`, spec 209 K5.2):
+ * one task per region on top of the research's queue; no agent starts. Never throws.
+ */
+export async function requestHouseRegions(base: string, keys: readonly string[], features: readonly string[] | null | undefined): Promise<HouseRegionsResult> {
+    const fail = (code: HouseWriteError): HouseRegionsResult => ({ ok: false, code, status: 0, reason: '', bridgeCode: '', gone: [] });
+    const regions = regionKeys(keys);
+    if (!regions.length || !houseFeature(features, 'house.regions')) return fail('invalid');
+    const res = await postWrite(`${base}/houses/regions`, JSON.stringify({ regions }));
+    if (!res) return fail('network');
+    if (res.text === TIMED_OUT) return fail('timeout');
+    return houseRegionsReply(res.status, jsonOf(res.text), features);
 }
 
 /**

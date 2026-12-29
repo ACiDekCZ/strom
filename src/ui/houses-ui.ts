@@ -141,7 +141,7 @@ export function houseManyPreviewError(r: Extract<HouseManyResult, { ok: false }>
     switch (r.code) {
         case 'network': case 'timeout': return M.previewFailed;
         case 'busy': return M.previewBusy;
-        case 'invalid': case 'locked': case 'none': case 'unknown': case 'full': return M.previewRefused;
+        case 'invalid': case 'locked': case 'newer': case 'none': case 'unknown': case 'full': return M.previewRefused;
         default: return null;
     }
 }

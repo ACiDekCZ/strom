@@ -208,7 +208,7 @@ describe('the map of research actions to their marks', () => {
         }
         // spec 145 T34, T35: a house's family checked, found with its checks, its research one holder further – the agent's
         // tasks through the bridge, the AI badge alone; found without checks, a hypothesis rejected, a row linked: nothing.
-        for (const a of ['house-family-check', 'house-family-find', 'house-extend', 'house-reread'] as const) expect(RESEARCH_BRIDGE_MARKS[a], a).toBe('bridgeAgent');
+        for (const a of ['house-family-check', 'house-family-find', 'house-extend', 'house-reread', 'house-regions'] as const) expect(RESEARCH_BRIDGE_MARKS[a], a).toBe('bridgeAgent');
         for (const a of ['house-family-find-plain', 'house-family-reject', 'house-resident-link', 'house-reread-settle'] as const) expect(RESEARCH_BRIDGE_MARKS[a], a).toBe('none');
         // Find people and houses on a photo (spec 188 §5): the agent's task through the bridge, the AI badge alone;
         // writing the photo's frames is the research's code: nothing.
@@ -295,7 +295,7 @@ describe('on a device of the home network (spec 094 §6)', () => {
             'update', 'fixes', 'doctor', 'seal', 'archive', 'finish', 'task', 'new', 'research', 'sync-undo', 'verify',
             'verify-bulk', 'material-sort', 'run-limit', 'read-document', 'devices', 'research-tools', 'tree-settings',
             'load-version', 'direction-new', 'direction-work', 'conflict-agent', 'house-story', 'house-picture', 'house-locate',
-            'house-request-many', 'health-run', 'health-stop', 'audit-decide'] as const) expect(researchDeviceAllows(a)).toBe(false);
+            'house-request-many', 'house-regions', 'health-run', 'health-stop', 'audit-decide'] as const) expect(researchDeviceAllows(a)).toBe(false);
         // A decision only once the gateway announces it in status.device.actions.
         for (const a of ['conflict', 'hypothesis', 'hypotheses', 'sync-undo-this'] as const) expect(researchDeviceAllows(a)).toBe(false);
         expect(deviceAllows('conflict', ['conflict.decide'])).toBe(true);
@@ -431,6 +431,7 @@ describe('on a device of the home network (spec 094 §6)', () => {
         expect(w('houses/extend', '{"house":"h","dir":"past"}')).toBe('house-extend');
         // spec 208 K2: a contradiction read again (its estimate too) and settled by the person, or that taken back.
         expect(w('houses/reread', '{"house":"h","unknown":"u1","from":1790,"to":1810}')).toBe('house-reread');
+        expect(w('houses/regions', '{"regions":["cz-bohemia"]}')).toBe('house-regions');
         expect(w('houses/reread', '{"house":"h","unknown":"u1","settled":true}')).toBe('house-reread-settle');
         expect(w('houses/reread', '{"house":"h","unknown":"u1","settled":false}')).toBe('house-reread-settle');
         expect(w('houses/resident', '{"house":"h","row":"r1","person":"P1"}')).toBe('house-resident-link');
