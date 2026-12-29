@@ -34,7 +34,7 @@ import { activatedElement, runBusy } from './busy.js';
 import {
     startPend, endPend, dropPend, isPend, anyPend, pendAttrs, pendStatusHtml, pendRefusalHtml, clearPendRefusals, type PendRefusal,
 } from './switch-pend.js';
-import { houseRefusalReason, writeRefusedText } from './house-write-said.js';
+import { houseRefusalReason, writeHeldText } from './house-write-said.js';
 
 /** The identity (`data-action`) of "Continue in the research" and its "Open again": a working state follows it. */
 const PEND_GO = 'hk-pend-go';
@@ -702,7 +702,7 @@ export const historyKindsMethods = uiModule({
         if (r.code === 'busy') return h.errBusy;
         // No answer within the limit: the write may have gone through, so not "nothing changed" (§10.3).
         if (r.code === 'timeout') return strings.busy.errTimeout(Math.round(HISTORY_WRITE_TIMEOUT_MS / 1000));
-        return writeRefusedText(r, held => this.researchWriteHeldText(held, false).toast, h.kindsFailed);
+        return writeHeldText(r, held => this.researchWriteHeldText(held, false).toast, h.kindsFailed);
     },
 
     /** The choice's owner (§1.6): this tree's own choice, or the default of the computer's researches. */

@@ -20,7 +20,7 @@ import { activeResearchId, bridgeBase } from './history-ui.js';
 import { HISTORY_STEP_ACTION, satMainForward } from '../windows/window-sat-research.js';
 import { uiModule } from './module.js';
 import type { ToastWorkEnd } from './toast.js';
-import { houseRefusalReason, writeRefusedText } from './house-write-said.js';
+import { houseRefusalReason, writeHeldText, writeRefusedText } from './house-write-said.js';
 
 export const HISTORY_ALIGN_DIALOG_ID = 'history-align-modal';
 
@@ -349,7 +349,7 @@ export const historyAlignMethods = uiModule({
                 this.renderHistoryManageIfOpen();
                 return;
             case 'held':
-                st.error = { text: writeRefusedText(r, held => this.researchWriteHeldText(held, false).toast), retry: false };
+                st.error = { text: writeHeldText(r, held => this.researchWriteHeldText(held, false).toast), retry: false };
                 break;
             default:
                 st.error = { text: writeRefusedText(r, held => this.researchWriteHeldText(held, false).toast), retry: r.code === 'network' };

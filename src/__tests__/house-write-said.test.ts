@@ -7,7 +7,7 @@ import { setLanguage, strings } from '../strings.js';
 import { houseWriteReply } from '../house-bridge.js';
 import { houseMaterialError } from '../ui/house-material-ui.js';
 import { houseRequestRefusal } from '../ui/house-request-ui.js';
-import { houseDiskFullText, houseRefusalReason, writeRefusedText } from '../ui/house-write-said.js';
+import { houseDiskFullText, houseRefusalReason, writeHeldText, writeRefusedText } from '../ui/house-write-said.js';
 import { agentDefaultRefusal } from '../ui/agent-default-view.js';
 import { archiveRevokeReply } from '../research-archives-write.js';
 
@@ -63,6 +63,11 @@ describe('a failed write and a full disk of any other request (the history, a pe
             expect(writeRefusedText({ code: 'held', status: 507, reason: PATH, held: { kind: 'disk', said: PATH } as never }, heldText), lang).toBe(disk);
             expect(writeRefusedText({ code: 'held', status: 409, reason: '', held: { kind: 'seal' } as never }, heldText)).toBe('HELD');
             expect(writeRefusedText({ code: 'invalid', status: 400, reason: 'No such region.' }, heldText)).toBe('No such region.');
+            const sealed = { code: 'held', status: 409, reason: 'Sealed elsewhere.', held: { kind: 'seal' } as never };
+            expect(writeRefusedText(sealed, heldText)).toBe('Sealed elsewhere.');
+            expect(writeHeldText(sealed, heldText)).toBe('HELD');
+            expect(writeHeldText({ code: 'held', status: 507, reason: PATH, held: { kind: 'disk', said: PATH } as never }, heldText), lang).toBe(disk);
+            expect(writeHeldText({ code: 'invalid', status: 400, reason: 'No such region.' }, heldText)).toBe('No such region.');
             expect(writeRefusedText({ code: 'invalid', status: 400, reason: PATH }, heldText)).toBe(failed);
             expect(writeRefusedText({ code: 'network', status: 0, reason: '' }, heldText)).toBe(failed);
 

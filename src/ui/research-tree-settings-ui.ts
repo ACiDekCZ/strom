@@ -58,7 +58,7 @@ import { postRunLimit, runLimitRaise, RUN_LIMIT_MIN, postAgentDefault, postSecon
 import { commandLine } from './research-live-ui.js';
 import { houseStatus, houseFeature, setHousesAuto, setPrivatePictures } from '../house-bridge.js';
 import { housesAutoConfirmOn, housesAutoEstimate, housesAutoSummary } from './houses-auto-view.js';
-import { houseDiskFullText, houseRefusalReason, writeRefusedText } from './house-write-said.js';
+import { houseDiskFullText, houseRefusalReason, writeHeldText, writeRefusedText } from './house-write-said.js';
 
 const SETTINGS_ID = 'research-tree-settings-modal';
 const ASK_ID = 'research-mode-ask-modal';
@@ -1560,7 +1560,7 @@ export const researchTreeSettingsMethods = uiModule({
                 case 'archive': census.gone = true; break;
                 case 'busy': census.note = strings.history.errBusy; break;
                 case 'locked': census.note = W.locked; break;
-                default: census.note = writeRefusedText(r, held => this.researchWriteHeldText(held, false).toast);
+                default: census.note = writeHeldText(r, held => this.researchWriteHeldText(held, false).toast);
             }
         }
         this.renderResearchCensusRow();
@@ -1813,7 +1813,7 @@ export const researchTreeSettingsMethods = uiModule({
         switch (r.code) {
             case 'busy': return strings.history.errBusy;
             case 'locked': return W.locked;
-            default: return writeRefusedText(r, held => this.researchWriteHeldText(held, false).toast);
+            default: return writeHeldText(r, held => this.researchWriteHeldText(held, false).toast);
         }
     },
 
@@ -1897,7 +1897,7 @@ export const researchTreeSettingsMethods = uiModule({
                 case 'busy': sortConfirm.note = { text: strings.history.errBusy }; break;
                 case 'locked': sortConfirm.note = { text: W.locked }; break;
                 case 'network': sortConfirm.note = { text: strings.history.storiesBridgeDown }; break;
-                default: sortConfirm.note = { text: writeRefusedText(r, held => this.researchWriteHeldText(held, false).toast) };
+                default: sortConfirm.note = { text: writeHeldText(r, held => this.researchWriteHeldText(held, false).toast) };
             }
         }
         this.renderResearchIntakeRow();

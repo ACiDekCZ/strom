@@ -33,3 +33,8 @@ export function houseDiskFullText(r: WriteRefusal): string | null {
 export function writeRefusedText(r: WriteRefusal, heldText: (held: ResearchWriteHeld) => string, failed = strings.live.waitingWrite.writeFailed): string {
     return houseDiskFullText(r) ?? (houseRefusalReason(r) || (r.held && heldText(r.held)) || failed);
 }
+
+/** The same where the app's sentence of what holds the write goes before the research's own (the seal, the cloud). */
+export function writeHeldText(r: WriteRefusal, heldText: (held: ResearchWriteHeld) => string, failed?: string): string {
+    return writeRefusedText(r.held ? { ...r, reason: '' } : r, heldText, failed);
+}

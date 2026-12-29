@@ -21,7 +21,7 @@ import {
 import { uiModule } from './module.js';
 import { undoInToast } from './toast.js';
 import { busyButtonHtml, runBusy, type BusyCtl } from './busy.js';
-import { houseRefusalReason, writeRefusedText } from './house-write-said.js';
+import { houseRefusalReason, writeHeldText } from './house-write-said.js';
 
 /** The picker's writes wait for the bridge's own limit, and a little over it (its end says "did not answer"). */
 const MAP_WRITE_BUSY_MS = HISTORY_WRITE_TIMEOUT_MS + 2000;
@@ -356,7 +356,7 @@ export const historyMapMethods = uiModule({
             if (ctx) void this.readBridgeHistory(ctx.researchId);
             return houseRefusalReason(r) || h.mapErrGone;
         }
-        return writeRefusedText(r, held => this.researchWriteHeldText(held, false).toast);
+        return writeHeldText(r, held => this.researchWriteHeldText(held, false).toast);
     },
 
     /**
