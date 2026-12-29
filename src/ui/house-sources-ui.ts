@@ -49,6 +49,8 @@ interface SourcesLevel {
     said: string;
     /** Why a change did not go: in its row, or over the list ('' id) when the row is gone. */
     err: { id: string; text: string } | null;
+    /** The form alone, over another dialog (a house's request, spec 210 §9): its research, and what it ended with. */
+    over?: { base: string; features: readonly string[]; done: (saved: { id?: string; said: string } | null) => void };
 }
 
 /** How long a change may take: it, the list read again and the change once more. */
@@ -133,6 +135,32 @@ export const houseSourcesMethods = uiModule({
         this.closeHouseSourceForm(true);
     },
 
+    /**
+     * "Add a source" over another dialog, without the regions' window: `list` as it was just read; `done` with the
+     * source added (or the same one shown or restored) and what that means, or only why it cannot be; null: cancelled.
+     */
+    addHouseSourceOver(rid: string, list: HouseSourcesList, base: string, features: readonly string[],
+        done: (saved: { id?: string; said: string } | null) => void): void {
+        if (level) return;
+        level = { rid, region: list.region.key, name: list.region.name, list, readFor: '', reading: false, failed: false, open: null, why: null, writing: false, turn: 0, said: '', err: null,
+            over: { base, features, done } };
+        this.openHouseSourceForm('add', null, '', 'add');
+    },
+
+    /** No region's sources are being looked at or added to. */
+    houseSourcesFree(): boolean {
+        return !level;
+    },
+
+    /** The form over another dialog ended; true: it was one. */
+    houseSourcesOver(saved: { id?: string; said: string } | null): boolean {
+        const over = level?.over;
+        if (!over) return false;
+        this.houseSourcesLeft();
+        over.done(saved);
+        return true;
+    },
+
     /** Esc: the reason being written, then the unfolded source, then back to the regions; not while a change is on its way. */
     houseSourcesEscape(): void {
         if (level?.writing) return;
@@ -144,7 +172,7 @@ export const houseSourcesMethods = uiModule({
     /** The research's status or its loss: the level drawn, the list read again when a list of a region changed. */
     houseSourcesNews(): void {
         const v = level;
-        if (!v) return;
+        if (!v || v.over) return;
         // As the first level: the tree became an archive or another tree is open, and there is nothing to ask any more.
         if (!this.researchHousesShown()) {
             const same = this.historyManageContext()?.researchId === v.rid;
@@ -218,7 +246,7 @@ export const houseSourcesMethods = uiModule({
         this.sayHouseSources();
         const none: HouseSourcesResult = { ok: false, code: 'network', status: 0, reason: '' };
         const r = await runBusy(button, async () => {
-            const { base, features } = this.houseRegionsNow(v.rid);
+            const { base, features } = v.over ?? this.houseRegionsNow(v.rid);
             if (!base) return none;
             const send = (): Promise<HouseSourcesResult> => writeHouseSource(base, { ...change, region: v.region, rev: v.list!.rev } as HouseSourceWrite, features);
             let sent = await send();
@@ -234,6 +262,10 @@ export const houseSourcesMethods = uiModule({
         v.writing = false;
         if (level !== v) return { left: true };
         if (r.ok) { v.failed = false; this.takeHouseSources(r.list); return { r }; }
+        if (v.over && (r.code === 'region' || r.code === 'archive')) {
+            this.houseSourcesOver({ said: r.code === 'region' ? strings.houses.regions.src.err.regionGone(this.houseSourcesName(v.region)) : strings.houses.regions.errClosed });
+            return { left: true };
+        }
         if (r.code === 'region') { this.backToHouseRegions(v.region, strings.houses.regions.src.err.regionGone(this.houseSourcesName(v.region))); return { left: true }; }
         if (r.code === 'archive') { this.houseSourcesClosed(v.rid); return { left: true }; }
         this.takeHouseSources(v.list);
@@ -243,6 +275,11 @@ export const houseSourcesMethods = uiModule({
     /** What a change did, and the list as it is now; the focus on `key`, else on the nearest there is. */
     houseSourcesDone(said: string, ...keys: string[]): void {
         const v = level;
+        if (v?.over) {
+            const id = keys.find(k => k.startsWith('row:'))?.slice(4);
+            this.houseSourcesOver(id ? { id, said } : null);
+            return;
+        }
         const el = dialog();
         if (!v || !el) return;
         v.said = said;

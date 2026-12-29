@@ -8241,6 +8241,29 @@
         .modal.house-req-modal label.confirm-check { display: flex; align-items: flex-start; gap: 8px; margin: 4px 0; font-size: 14px; font-weight: 400; color: var(--text); }
         .house-req-modal label.confirm-check input { flex: none; width: auto; margin: 3px 0 0; }
         .hpf-body .hrq-attach-line { margin: 0; }
+        /* Which sources, and what is searched for (spec 210 §9): .sel-opt rows, under "Chosen sources" the list by kind. */
+        .modal.hpf-modal.house-req-modal:has(.hrq-scope) { max-height: min(810px, 90vh); }
+        .house-req-modal fieldset.hrq-scope { margin: 6px 0 0; padding: 0; border: 0; min-width: 0; display: flex; flex-direction: column; }
+        .house-req-modal fieldset.hrq-scope + .hrq-scope { margin-top: 14px; }
+        .house-req-modal .hrq-scope legend { padding: 0 0 4px; font-size: 13.5px; font-weight: 600; color: var(--text); }
+        .modal.house-req-modal label.sel-opt[data-sel-form="row"] { display: flex; align-items: flex-start; gap: 10px; margin: 0; padding: 8px 4px; font-size: 14px; font-weight: 400; line-height: 1.4; color: var(--text); cursor: pointer; }
+        .house-req-modal .sel-opt[data-sel-form="row"] input { flex: none; width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--primary); }
+        .house-req-modal .sel-opt[data-sel-form="row"] > span { min-width: 0; overflow-wrap: anywhere; }
+        .house-req-modal .sel-opt[data-sel-form="row"] small { display: block; font-size: 12px; font-weight: 400; color: var(--text-faint); }
+        .modal.house-req-modal label.sel-opt[data-sel-form="row"]:has(> input:disabled) { opacity: .55; cursor: default; }
+        .hpf-body .hrq-few { list-style: none; margin: 6px 0 0 32px; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; color: var(--text); }
+        .hrq-few li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .hrq-srcs { margin: 0 0 0 32px; }
+        .hpf-body p.hrq-kind { margin: 10px 0 0; padding-bottom: 4px; border-bottom: 1px solid var(--divider); font-size: 12.5px; font-weight: 600; color: var(--text); }
+        .modal.house-req-modal label.hrq-src { display: flex; gap: 10px; align-items: flex-start; margin: 0; padding: 8px 4px; border-bottom: 1px solid var(--divider); font-weight: 400; cursor: pointer; }
+        .house-req-modal .hrq-src input { flex: none; width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--primary); }
+        .hrq-src-t { display: flex; flex-direction: column; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
+        .hrq-src-text { font-size: 14px; line-height: 1.4; color: var(--text); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+        .hrq-src-meta { font-size: 12px; line-height: 1.4; color: var(--text-faint); }
+        .hpf-body p.hrq-count { font-size: 13px; color: var(--text); margin: 8px 0 0 32px; }
+        .hpf-body p.hrq-sub { font-size: 12.5px; margin: 6px 0 8px 32px; }
+        .hpf-body p.hrq-why { font-size: 13px; color: var(--text); }
+        .hpf-body p[hidden] { display: none; }
         /* A contradiction's source read again (spec 208 K2.4): the source and the years beside each other. */
         .house-reread-modal .hrr-years { display: flex; flex-wrap: wrap; gap: 8px 16px; }
         .modal.house-reread-modal label.hrr-year { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; font-weight: 400; color: var(--text); }
@@ -8253,6 +8276,7 @@
         @media (pointer: coarse) {
             button.house-req, .modal button.house-req { min-height: 36px; }
             .modal.house-req-modal label.hrq-with-item { min-height: 44px; }
+            .modal.house-req-modal label.hrq-src { min-height: 44px; }
             .modal.house-reread-modal .hrr-year input { min-height: 44px; }
         }
         @media (max-width: 640px) {

@@ -10,6 +10,9 @@
  * - "Research now" (queued, the setting on) moves the house's task on top of the queue at once (the AI badge).
  * - A house the research does not know (§3.4): the tree's changes are sent first, or a sentence why it is not known;
  *   a town the research has no place of: "Research with the town" (`town: "add"`, `house.request.town`).
+ * - With `house.request.scope` (spec 210 §9) a request is for the sources not gone through (again) or for all of them
+ *   with the residents (first); "Change scope…" unfolds the choice (`house-scope-view.ts`). The sentence, the estimate
+ *   and the button follow it; nothing has to be chosen but where everything was gone through already.
  * Only houses of the tree (a person of the tree lived there), only with `house.request` in `/status.features`.
  */
 
@@ -19,8 +22,14 @@ import { collectHouses, findHouse, houseContext, houseLabel, houseOfFact, type T
 import { placeKey } from '../places.js';
 import { houseGroupIds } from '../houses-view.js';
 import {
-    HOUSE_WRITE_TIMEOUT_MS, houseFeature, houseQueuePos, houseStatus, requestHouse, type HouseRequestOptions, type HouseRequestResult,
+    HOUSE_READ_TIMEOUT_MS, HOUSE_WRITE_TIMEOUT_MS, fetchHouse, houseCache, houseFeature, houseQueuePos, houseStatus, requestHouse,
+    type HouseRequestOptions, type HouseRequestResult, type HouseScopeInfo,
 } from '../house-bridge.js';
+import { fetchHouseSources } from '../house-sources-bridge.js';
+import {
+    houseScopeArea, houseScopeAsked, houseScopeCountText, houseScopeDefault, houseScopeEstimate, houseScopeHtml, houseScopeOffered, houseScopeReady,
+    houseScopeWhy, type HouseScopeChoice, type HouseScopeWhich,
+} from './house-scope-view.js';
 import {
     HOUSE_REQUEST_WITH_MAX, researchBridgeMark, researchDeviceLinkAllows, researchDeviceState, researchLinkMark,
     type LiveHouseEstimate, type ResearchActionMark, type ResearchBridgeMark,
@@ -153,6 +162,7 @@ export function houseRequestCostText(e: { minutes: number; usd: number | null })
 export function houseRequestRefusal(r: Exclude<HouseRequestResult, { ok: true } | { code: 'link' }>, heldText: () => string, town = ''): string {
     const W = strings.live.waitingWrite;
     const R = strings.houses.req;
+    if (r.code === 'scope') return houseScopeRefusal(r, null);
     const disk = houseDiskFullText(r);
     if (disk) return disk;
     switch (r.code) {
@@ -165,6 +175,16 @@ export function houseRequestRefusal(r: Exclude<HouseRequestResult, { ok: true } 
         case 'network': case 'timeout': return W.failed;
         default: return houseRefusalReason(r) || W.writeFailed;
     }
+}
+
+/** A refused scope in the app's words; the sources gone by their texts while the dialog knows them. */
+function houseScopeRefusal(r: Extract<HouseRequestResult, { code: 'scope' }>, info: HouseScopeInfo | null): string {
+    const S = strings.houses.req.scope;
+    if (r.scope === 'empty') return S.whyNone;
+    if (r.scope === 'nothing') return S.areaNone;
+    if (r.scope !== 'gone') return S[r.scope];
+    const one = r.sources.length === 1 ? info?.sources.find(s => s.id === r.sources[0]) : undefined;
+    return one ? S.gone(one.text) : S.goneMany(r.sources.length || 1);
 }
 
 /**
@@ -186,6 +206,16 @@ interface RequestState {
     phase: HouseRequestPhase;
     /** "On top of the queue" (`house.request.top`, the setting on): ticked at first. */
     top: boolean;
+    /** Which sources and what is searched for (spec 210 §9). */
+    scope: HouseScopeChoice;
+    /** The house's sources as the research said them last; null: not known (the default goes all the same). */
+    info: HouseScopeInfo | null;
+    /** The last reading of them failed. */
+    infoFailed: boolean;
+    /** Something was chosen by a person: a new reading keeps it. */
+    touched: boolean;
+    /** A refused scope (said at once by a reader). */
+    alert: string;
 }
 
 /** "Send to the research and research" waits for the send at most this long (then the house is looked for anyway). */
@@ -197,6 +227,22 @@ export function houseNeighbourText(n: Pick<HouseNeighbour, 'text' | 'overThresho
 }
 
 let req: RequestState | null = null;
+
+/** The dialog drawn anew: the same control has the focus again and the same part is in sight. */
+function keepDialogPlace(modal: HTMLElement): () => void {
+    const el = document.activeElement;
+    const top = modal.querySelector('.hpf-body')?.scrollTop ?? 0;
+    let at = '';
+    if (el instanceof HTMLElement && modal.contains(el)) {
+        const attr = el.id ? null : [...el.attributes].find(a => a.name.startsWith('data-hrq'));
+        at = el.id ? `#${CSS.escape(el.id)}` : attr ? `${el.tagName.toLowerCase()}[${attr.name}="${CSS.escape(attr.value)}"]${el.classList[0] ? `.${CSS.escape(el.classList[0])}` : ''}` : '';
+    }
+    return () => {
+        const body = modal.querySelector('.hpf-body');
+        if (body) body.scrollTop = top;
+        if (at) modal.querySelector<HTMLElement>(at)?.focus({ preventScroll: true });
+    };
+}
 
 /** The family houses of a town as Places lists them (§5): its houses with history and those the research knows. */
 export function townFamilyHouses(all: readonly TreeHouse[], townKey: string, known: (h: TreeHouse) => boolean): TreeHouse[] {
@@ -254,8 +300,23 @@ export const houseRequestMethods = uiModule({
         const r = strings.houses.req;
         const label = action === 'next' ? r.next : action === 'again' ? r.again : r.research;
         const pos = action === 'next' ? houseQueuePos(row, this.houseResearchBridge()?.features) : null;
-        const note = action === 'research' ? r.note.research : action === 'again' ? r.note.again : pos ? r.note.next(pos) : undefined;
+        const note = action === 'research' ? r.note.research : action === 'again' ? this.houseAgainNote(house) : pos ? r.note.next(pos) : undefined;
         return { action, label, html: houseActionLabel(label, action, gate.on, size), ...(note ? { note } : {}) };
+    },
+
+    /** What "Research again…" goes through, from what the research said of the house already (nothing is asked here). */
+    houseAgainNote(house: TreeHouse): string {
+        const b = this.houseResearchBridge();
+        const first = b && this.houseScopeOn() ? houseCache(b.base).get(this.houseRequestKey(house))?.scope?.default : undefined;
+        const N = strings.houses.req.note;
+        return first === 'unpassed' || first === 'none' ? N.againScope(first === 'none') : N.again;
+    },
+
+    /** The request can be for some of the sources only; with the setting off only when the terminal's link carries it. */
+    houseScopeOn(): boolean {
+        const b = this.houseResearchBridge();
+        return !!b && houseFeature(b.features, 'house.request.scope')
+            && (!!houseStatus(this.researchStatusOf(b.researchId))?.on || houseFeature(b.features, 'house.request.scope.link'));
     },
 
     /** The action of a house as a link ('' none): `data-house-act` and the tree's house id. */
@@ -329,7 +390,7 @@ export const houseRequestMethods = uiModule({
         const R = strings.houses.req;
         if (r.ok) {
             const n = houseLabel(house.text);
-            this.showToast(how === 'next' ? R.toastNext(n) : how === 'queue' ? R.toastQueue(n) : R.toastTop(n), 6000);
+            this.showToast(r.kept ? strings.houses.page.unpassedRunning : how === 'next' ? R.toastNext(n) : how === 'queue' ? R.toastQueue(n) : R.toastTop(n), 6000);
             void this.loadHouseStates();
             return;
         }
@@ -365,11 +426,17 @@ export const houseRequestMethods = uiModule({
         const all = collectHouses(DataManager.getData());
         const neighbours = again ? [] : houseNeighbours(house, all, h => this.houseResearchRow(h));
         const active = opener;
-        req = {
-            house, key: this.houseRequestKey(house), again, neighbours, chosen: new Set(houseNeighboursChosen(neighbours)),
+        const b = this.houseResearchBridge();
+        const key = this.houseRequestKey(house);
+        const reads = !unknown && !!b && this.houseScopeOn();
+        const info = reads ? houseCache(b.base).get(key)?.scope ?? null : null;
+        const st: RequestState = req = {
+            scope: houseScopeDefault(null, again), info: null, infoFailed: false, touched: false, alert: '',
+            house, key, again, neighbours, chosen: new Set(houseNeighboursChosen(neighbours)),
             busy: false, note: null, opener: active instanceof HTMLElement ? active : null,
             phase: unknown ? (this.houseTreeUnsent() ? 'unsent' : 'missing') : 'ask', top: true,
         };
+        this.houseRequestTakeScope(st, info);
         document.getElementById(HOUSE_REQUEST_DIALOG_ID)?.remove();
         const overlay = document.createElement('div');
         overlay.className = 'modal-overlay active';
@@ -384,6 +451,99 @@ export const houseRequestMethods = uiModule({
         this.renderHouseRequest();
         // Nothing starts without a click: Cancel has the focus.
         overlay.querySelector<HTMLElement>('[data-hrq="cancel"].secondary')?.focus({ preventScroll: true });
+        // What was read before is drawn at once; the sources as they stand now come after it.
+        if (reads) void this.houseRequestReadScope(st);
+    },
+
+    /** The house's sources read again; the dialog is drawn anew unless it is on its way (or gone). */
+    async houseRequestReadScope(st: RequestState): Promise<void> {
+        const b = this.houseResearchBridge();
+        const r = b ? await fetchHouse(b.base, st.key) : null;
+        if (req !== st) return;
+        st.infoFailed = !r?.ok;
+        if (r?.ok) this.houseRequestTakeScope(st, r.house.scope ?? null);
+        if (!st.busy) this.renderHouseRequest();
+    },
+
+    /** The sources as the research says them: the default anew, or what a person chose with what is gone left out. */
+    houseRequestTakeScope(st: RequestState, info: HouseScopeInfo | null): void {
+        // Open only because nothing was left: not what a person opened, so it closes again when something is.
+        const byItself = houseScopeDefault(st.info, st.again).open;
+        st.info = info;
+        if (info) {
+            st.again = info.default !== 'all';
+            // Neighbours go only with a first research.
+            if (st.again) { st.neighbours = []; st.chosen.clear(); }
+        }
+        const def = houseScopeDefault(info, st.again);
+        if (!st.touched) {
+            st.scope = { ...def, open: def.open || (st.scope.open && !byItself) };
+            return;
+        }
+        const ids = new Set(info ? houseScopeOffered(info).map(s => s.id) : []);
+        st.scope.picked = new Set([...st.scope.picked].filter(id => ids.has(id)));
+        if (info?.default === 'none') {
+            st.scope.open = true;
+            if (st.scope.which === 'unpassed') st.scope.which = null;
+        } else if (!info) st.scope = { ...def, what: st.scope.what };
+    },
+
+    /** The dialog offers the choice of sources: a request of a known house, its scope known to the research. */
+    houseRequestScoped(st: RequestState): boolean {
+        return st.phase === 'ask' && this.houseScopeOn();
+    },
+
+    /** The sentence, the estimate, the count and the button after a tick: nothing else is drawn anew. */
+    houseRequestScopeSays(st: RequestState): void {
+        const modal = document.getElementById(HOUSE_REQUEST_DIALOG_ID);
+        if (!modal || !st.info) return;
+        const say = (id: string, text: string): void => {
+            const el = modal.querySelector<HTMLElement>(`#${id}`);
+            if (el) { el.textContent = text; el.hidden = !text; }
+        };
+        const est = houseScopeEstimate(st.info, st.scope);
+        const area = modal.querySelector('#hrq-area strong');
+        if (area) area.textContent = houseScopeArea(st.info, st.scope, !st.again);
+        say('hrq-cost', est ? houseRequestCostText(est) : '');
+        say('hrq-count', houseScopeCountText(st.info, st.scope));
+        say('hrq-why', houseScopeWhy(st.scope));
+        const go = modal.querySelector<HTMLButtonElement>('#hrq-go');
+        if (go) go.disabled = !houseScopeReady(st.scope);
+        modal.querySelector('.hpf-note[role="alert"]')?.remove();
+    },
+
+    /** "Add a source to the region's list…" (spec 210 §3) over this dialog; the one added is chosen. */
+    async houseRequestAddSource(el: HTMLElement): Promise<void> {
+        const st = req;
+        const b = this.houseResearchBridge();
+        const region = st?.info?.region;
+        if (!st || !b || !region || !this.houseSourcesFree()) return;
+        const r = await runBusy(el, () => fetchHouseSources(b.base, region.key, b.features), { timeoutMs: HOUSE_READ_TIMEOUT_MS + 5000 });
+        if (req !== st) return;
+        if (!r?.ok) {
+            st.alert = strings.houses.regions.src.err.loadFailed;
+            this.renderHouseRequest();
+            return;
+        }
+        this.addHouseSourceOver(b.researchId, r.list, b.base, b.features, saved => {
+            if (req !== st) return;
+            // In the dialog, not a toast: that one lies under it.
+            st.note = saved?.said || null;
+            const back = (): void => { this.renderHouseRequest(); document.querySelector<HTMLElement>(`#${HOUSE_REQUEST_DIALOG_ID} [data-hrq="scope-add"]`)?.focus({ preventScroll: true }); };
+            back();
+            if (!saved?.id) return;
+            void this.houseRequestReadScope(st).then(() => {
+                const id = `${region.key}:${saved.id}`;
+                if (req !== st || !st.info || !houseScopeOffered(st.info).some(s => s.id === id)) return;
+                st.scope.picked.add(id);
+                st.scope.which = 'selected';
+                st.touched = true;
+                this.renderHouseRequest();
+                const row = document.querySelector<HTMLElement>(`#${HOUSE_REQUEST_DIALOG_ID} [data-hrq-src="${CSS.escape(id)}"]`);
+                row?.focus({ preventScroll: true });
+                row?.scrollIntoView({ block: 'nearest' });
+            });
+        });
     },
 
     closeHouseRequest(): void {
@@ -399,6 +559,8 @@ export const houseRequestMethods = uiModule({
         const st = req;
         const b = this.houseResearchBridge();
         if (!modal || !st || !b) return;
+        const keep = keepDialogPlace(modal);
+        const scoped = this.houseRequestScoped(st);
         const r = strings.houses.req;
         const status = this.researchStatusOf(b.researchId);
         const houses = houseStatus(status);
@@ -410,7 +572,8 @@ export const houseRequestMethods = uiModule({
             + `<h2 id="hrq-title">${esc(title)}</h2>`
             + `<button type="button" class="close-btn" data-hrq="cancel" aria-label="${esc(strings.buttons.close)}">&times;</button></div>`;
         const area = (text: string): string => `<p class="hpf-area" id="hrq-area"><strong>${esc(text)}</strong></p>`;
-        const note = st.note ? `<p class="hpf-note" role="status">${esc(st.note)}</p>` : '';
+        const note = (st.alert ? `<p class="hpf-note" role="alert">${esc(st.alert)}</p>` : '')
+            + (st.note ? `<p class="hpf-note" role="status">${esc(st.note)}</p>` : '');
         // Not known, nothing to send (§3.4): a sentence why, Close only.
         if (st.phase === 'missing') {
             modal.innerHTML = head + '<div class="modal-content hpf-body">' + area(r.unknownMissing)
@@ -422,7 +585,11 @@ export const houseRequestMethods = uiModule({
         // The town's frame comes with the house when the research works on no house of it yet (a town it has no place of never).
         const townFramed = st.phase !== 'town'
             && this.houseResearchTownRows(st.house.townKey).some(row => row.state !== 'none' && row.state !== 'held');
-        const cost = houseRequestCostText(houseRequestEstimate(houses?.estimate, 1 + st.chosen.size, townFramed));
+        // Again: shared out over the chosen sources; first (or not known): per house, as before.
+        const est = scoped && st.again && st.info ? houseScopeEstimate(st.info, st.scope)
+            : houseRequestEstimate(houses?.estimate, 1 + st.chosen.size, townFramed);
+        const cost = est ? houseRequestCostText(est) : '';
+        const why = scoped && st.again && st.info ? houseScopeWhy(st.scope) : '';
         const full = st.chosen.size >= HOUSE_REQUEST_WITH_MAX;
         const withHtml = st.neighbours.length && st.phase !== 'town'
             ? `<fieldset class="hrq-with"><legend>${esc(r.neighbours)} <span class="hrq-max">· ${esc(r.max)}</span></legend>`
@@ -443,24 +610,33 @@ export const houseRequestMethods = uiModule({
         const below = st.house.overThreshold ? '' : `<p class="hrq-below">${esc(r.below)}</p>`;
         const intro = st.phase === 'unsent' ? area(r.unknownUnsent) + `<p>${esc(r.unknownUnsentHow)}</p>`
             : st.phase === 'town' ? area(r.townArea(town)) + `<p>${esc(r.townHow)}</p>`
-                : area(st.again ? r.againWhat : r.what);
+                : area(scoped ? houseScopeArea(st.info, st.scope, !st.again) : st.again ? r.againWhat : r.what);
+        const scope = scoped ? houseScopeHtml({
+            info: st.info, choice: st.scope, first: !st.again, touched: st.touched, now: new Date(), failed: st.infoFailed,
+            canAdd: !!st.info?.region && houseFeature(b.features, 'house.sources') && this.houseSourcesFree(), neighbours: st.chosen.size > 0,
+        }) : '';
+        // The setting off: the terminal is given the scope, or (an older research) sets it itself.
+        const carried = on || st.phase !== 'ask' || !houseFeature(b.features, 'house.request.scope') || (!scoped && !st.again) ? ''
+            : `<p>${esc(scoped ? r.scope.terminalScope : r.scope.terminalNoScope)}</p>`;
         // A town the research has no place of, without `house.request.town`: the same sentences, Close only (§3.4).
         const goes = st.phase !== 'town' || canTown;
         const label = st.phase === 'unsent' ? r.goSend : st.phase === 'town' ? r.goTown : st.again ? r.goAgain : r.go;
         const go = goes
-            ? `<button type="button" class="primary" id="hrq-go" data-hrq="go"${st.busy ? ' aria-disabled="true"' : ''}>`
+            ? `<button type="button" class="primary" id="hrq-go" data-hrq="go"${st.busy ? ' aria-disabled="true"' : ''}${why ? ' disabled' : ''}${scoped ? ' aria-describedby="hrq-why"' : ''}>`
                 + `${houseActionLabel(label, st.again ? 'again' : 'research', on)}</button>` : '';
         modal.innerHTML = head
             + '<div class="modal-content hpf-body">'
-            + intro + below
-            + (goes ? `<p class="hpf-cost" id="hrq-cost">${esc(cost)}</p>` : '')
-            + (goes ? withHtml + attach + top + `<p class="hpf-mode">${esc(on ? r.modeQueue : r.modeTerminal)}</p>` : '')
+            + intro + scope + below
+            + (goes ? `<p class="hpf-cost" id="hrq-cost"${cost ? '' : ' hidden'}>${esc(cost)}</p>` : '')
+            + (goes ? withHtml + attach + top + `<p class="hpf-mode">${esc(on ? r.modeQueue : r.modeTerminal)}</p>` + carried : '')
+            + (scoped ? `<p class="hrq-why" id="hrq-why"${why ? '' : ' hidden'}>${esc(why)}</p>` : '')
             + note
             + '</div>'
             + '<div class="buttons hpf-foot">'
             + `<button type="button" class="secondary" data-hrq="cancel">${esc(goes ? strings.buttons.cancel : strings.buttons.close)}</button>`
             + go
             + '</div>';
+        keep();
     },
 
     houseRequestClick(e: MouseEvent): void {
@@ -472,6 +648,18 @@ export const houseRequestMethods = uiModule({
             case 'go': void (st.phase === 'unsent' ? this.houseRequestSendThenGo() : this.houseRequestGo()); return;
             // The material dialog over this one (§7): the request stays open under it.
             case 'attach': this.showHouseMaterialDialog(st.house); return;
+            case 'scope-toggle':
+                if (st.busy) return;
+                if (st.scope.open) {
+                    st.scope = houseScopeDefault(st.info, st.again);
+                    st.touched = false;
+                    st.alert = '';
+                } else st.scope.open = true;
+                this.renderHouseRequest();
+                if (document.activeElement === document.body) document.querySelector<HTMLElement>('#hrq-scope input')?.focus({ preventScroll: true });
+                return;
+            case 'scope-retry': void runBusy(el, () => this.houseRequestReadScope(st), { timeoutMs: HOUSE_READ_TIMEOUT_MS + 5000 }); return;
+            case 'scope-add': void this.houseRequestAddSource(el); return;
             default: return;
         }
     },
@@ -483,6 +671,21 @@ export const houseRequestMethods = uiModule({
         if (!st) return;
         const topBox = target.closest<HTMLInputElement>('input[data-hrq-top]');
         if (topBox) { st.top = topBox.checked; return; }
+        const pick = target.closest<HTMLInputElement>('input[data-hrq-which], input[data-hrq-what], input[data-hrq-src]');
+        if (pick) {
+            st.touched = true;
+            st.alert = '';
+            const { hrqWhich, hrqWhat, hrqSrc } = pick.dataset;
+            if (hrqSrc !== undefined) {
+                if (pick.checked) st.scope.picked.add(hrqSrc); else st.scope.picked.delete(hrqSrc);
+                this.houseRequestScopeSays(st);
+                return;
+            }
+            if (hrqWhich) st.scope.which = hrqWhich as HouseScopeWhich;
+            if (hrqWhat) st.scope.what = hrqWhat === 'people' ? 'people' : 'house';
+            this.renderHouseRequest();
+            return;
+        }
         const box = target.closest<HTMLInputElement>('input[data-hrq-with]');
         if (!box) return;
         const id = box.dataset.hrqWith as HouseId;
@@ -494,7 +697,8 @@ export const houseRequestMethods = uiModule({
 
     /** What the request asks besides its houses: on top or in order (the box), the town added (the town's phase). */
     houseRequestOptions(st: RequestState): HouseRequestOptions {
-        return { top: st.top, ...(st.phase === 'town' ? { town: 'add' as const } : {}) };
+        return { top: st.top, ...(st.phase === 'town' ? { town: 'add' as const } : {}),
+            ...(this.houseScopeOn() ? houseScopeAsked(st.info, st.scope, !st.again) : {}) };
     },
 
     /**
@@ -541,6 +745,7 @@ export const houseRequestMethods = uiModule({
         const st = req;
         const b = this.houseResearchBridge();
         if (!st || st.busy) return;
+        if (st.again && st.info && this.houseRequestScoped(st) && !houseScopeReady(st.scope)) return;
         if (!b) {
             st.note = strings.live.waitingWrite.failed;
             this.renderHouseRequest();
@@ -552,6 +757,7 @@ export const houseRequestMethods = uiModule({
         const send = async (): Promise<HouseRequestResult> => {
             st.busy = true;
             st.note = null;
+            st.alert = '';
             this.renderHouseRequest();
             try {
                 return await requestHouse(b.base, st.key, more, b.features, { tree: b.researchId, scheme: announcedResearchScheme() }, opts);
@@ -582,6 +788,17 @@ export const houseRequestMethods = uiModule({
         if (r.code === 'town' && st.phase !== 'town') {
             st.phase = 'town';
             this.renderHouseRequest();
+            return;
+        }
+        // The scope refused (spec 210 §9): why, what is chosen stays without what is gone, the sources read again.
+        if (r.code === 'scope') {
+            st.alert = houseScopeRefusal(r, st.info);
+            for (const id of r.sources) st.scope.picked.delete(id);
+            this.renderHouseRequest();
+            await this.houseRequestReadScope(st);
+            if (req === st && document.activeElement === document.body) {
+                document.querySelector<HTMLElement>(`#${HOUSE_REQUEST_DIALOG_ID} :is(#hrq-go:not(:disabled), #hrq-scope input, .secondary)`)?.focus({ preventScroll: true });
+            }
             return;
         }
         st.note = houseRequestRefusal(r, () => (r.held ? this.researchWriteHeldText(r.held, false).toast : ''), st.house.ref.town);

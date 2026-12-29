@@ -111,7 +111,7 @@ export const houseSourceFormMethods = uiModule({
         form = null;
         overlayEl()?.remove();
         this.dialogStack = this.dialogStack.filter(d => d !== HOUSE_SOURCE_FORM_ID);
-        if (quiet) return;
+        if (quiet || this.houseSourcesOver(null)) return;
         const host = document.getElementById('house-sources-window');
         const at = (key: string): HTMLElement | null => host?.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]:not(:disabled)`) ?? null;
         (at(st.opener) ?? (st.row ? at(`row:${st.row.id}`) : null) ?? host?.querySelector<HTMLElement>('#house-sources-title'))?.focus({ preventScroll: true });
