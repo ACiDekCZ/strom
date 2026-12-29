@@ -250,11 +250,13 @@ function thousandsGed(): string {
 }
 
 test('3 000 new people (13h): Show all draws at most 100 rows of the list, scrolled to the end the groups after New', async ({ page }) => {
+    test.slow();
     await openApp(page);
     await importJsonAsNewTree(page, 'e2e/fixtures/modrinovi.json', 'Modřínovi');
     await page.locator('#gedcom-input').setInputFiles({ name: 'rodokmen-jilmovi.ged', mimeType: 'text/plain', buffer: Buffer.from(thousandsGed(), 'utf-8') });
     const wizard = page.locator('#merge-modal');
-    await expect(wizard).toBeVisible();
+    // Reading 3 000 people holds the page for about 5 s on a slow CI runner.
+    await expect(wizard).toBeVisible({ timeout: 20_000 });
     await mergeCompare(wizard);
     await expectMergeCount(wizard, 'joined', 1);
     // A pair left to decide (a new child like the tree's own one, so one by one: 134 N2) goes as new.
