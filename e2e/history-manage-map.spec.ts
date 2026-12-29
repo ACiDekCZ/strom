@@ -244,6 +244,34 @@ test.describe('History of places: a place\'s region by hand', () => {
         await expect.poll(() => history.writes.map).toEqual([{ place: 'Lhotka', regions: [{ id: 'cz-bohemia' }] }]);
     });
 
+    for (const width of [390, 1440]) {
+        test(`a refused write at ${width} px: Try again right under its sentence, the list still usable`, async ({ page }) => {
+            const { history } = await setup(page, { width, height: 844 });
+            await page.evaluate(() => window.Strom.UI.setLanguage('de' as never));
+            await openPlaces(page);
+            await place(page, 'Lhotka', 'unassigned').locator('[data-hm="assign"]').click();
+            await option(page, 'cz-bohemia').locator('input').check();
+            const list = picker(page).locator('.hmp-list');
+            history.writeReply = { map: { status: 507, body: { error: 'x', code: 'disk.full' } } };
+            await assignBtn(page).click();
+            const msg = picker(page).locator('.busy-msg.is-err');
+            await expect(msg).toBeVisible();
+            const again = (await msg.getByRole('button').boundingBox())!;
+            const m = (await msg.boundingBox())!;
+            const foot = (await picker(page).locator('.hmp-foot').boundingBox())!;
+            // As high as its lines: the sentence, the link under or beside it, the footer next.
+            expect(m.height).toBeLessThan(90);
+            expect(again.y - m.y).toBeLessThan(50);
+            expect(foot.y - (again.y + again.height)).toBeLessThan(40);
+            // Three rows of regions at least are in sight.
+            const body = (await picker(page).locator('.hmp-body').boundingBox())!;
+            const l = (await list.boundingBox())!;
+            expect(Math.min(l.y + l.height, body.y + body.height) - l.y).toBeGreaterThan(130);
+            expect(await picker(page).locator('.hmp-modal').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+            if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/oblast-de-${width}.png` });
+        });
+    }
+
     test('the research\'s data changes while the picker is open: the regions follow, the choice and its years stay', async ({ page }) => {
         const { history } = await setup(page);
         await openPlaces(page);

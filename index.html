@@ -4132,7 +4132,7 @@
         .hmp-sel-err { flex: 1 1 100%; margin: 0; font-size: 12.5px; color: var(--danger); }
         .hmp-note { margin: 0; font-size: 12px; color: var(--text-faint); text-wrap: pretty; }
         .hmp-search {
-            display: flex; align-items: center; gap: 8px; height: 34px; box-sizing: border-box; margin-top: 4px; padding: 0 10px;
+            flex: none; display: flex; align-items: center; gap: 8px; height: 34px; box-sizing: border-box; margin-top: 4px; padding: 0 10px;
             border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text-faint);
         }
         .hmp-search:focus-within { border-color: var(--primary); }
@@ -24757,8 +24757,9 @@
         .research-hypos-note.is-err, .research-readtask-note.is-err { color: var(--error-text); }
         .research-hypos-note .link-button.research-hypos-retry, .research-readtask-note .research-readtask-retry { margin-left: 8px; }
         @media (pointer: coarse) { .research-hypos-retry, .research-readtask-retry { min-height: 44px; } }
-        /* Above a dialog's footer: the footer's own sides (set from its padding), a gap to the footer. */
-        .busy-msg.busy-msg--foot { margin: 8px 0 10px; padding: 0 var(--foot-pad-r, 24px) 0 var(--foot-pad-l, 24px); }
+        /* Above a dialog's footer: the footer's own sides (set from its padding), a gap to the footer; as high as its
+           text (the whole-row basis would be a height in a dialog of a set height, a phone's bottom sheet). */
+        .busy-msg.busy-msg--foot { flex: none; margin: 8px 0 10px; padding: 0 var(--foot-pad-r, 24px) 0 var(--foot-pad-l, 24px); }
         .busy-msg .hint { flex-basis: 100%; color: var(--text-light); }
         /* A menu dialog's row (2g, 9a): its working words on a line under its description, its end right under it. */
         .menu-option .option-busy {
