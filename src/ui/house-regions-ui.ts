@@ -197,10 +197,12 @@ export const houseRegionsMethods = uiModule({
             list.dataset.drawn = html;
             if (focused) list.querySelector<HTMLElement>(`[data-region="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
         }
-        const say = (id: string, text: string): void => {
+        const say = (id: string, text: string): boolean => {
             const el = overlay.querySelector<HTMLElement>(`#${id}`)!;
-            if (el.textContent !== text) el.textContent = text;
+            const news = el.textContent !== text;
+            if (news) el.textContent = text;
             el.hidden = !text;
+            return news && !!text;
         };
         const names = (keys: Iterable<string>): string => [...keys].map(k => w.names.get(k) ?? k).join(', ');
         const n = w.picked.size;
@@ -211,13 +213,15 @@ export const houseRegionsMethods = uiModule({
         say('house-regions-sum', regions ? regionsCostText(n, regions.estimate) : W.none);
         say('house-regions-queue', n ? W.queue(n, on) : '');
         say('house-regions-off', on ? '' : W.offNote);
-        say('house-regions-meanwhile', [w.changed.size ? W.changed(names(w.changed)) : '', w.gone.size ? W.gone(names(w.gone)) : ''].filter(Boolean).join(' '));
-        say('house-regions-err', up ? w.err : W.down);
+        const meanwhile = say('house-regions-meanwhile', [w.changed.size ? W.changed(names(w.changed)) : '', w.gone.size ? W.gone(names(w.gone)) : ''].filter(Boolean).join(' '));
+        const refused = say('house-regions-err', up ? w.err : W.down);
         const go = overlay.querySelector<HTMLButtonElement>('#house-regions-go')!;
         const off = !n || !up;
         // A disabled button lets the focus go: it stays in the window.
         if (off && document.activeElement === go) overlay.querySelector<HTMLElement>('#house-regions-cancel')?.focus({ preventScroll: true });
         go.disabled = off;
+        // Said under the list: seen in a low window too.
+        if (refused || meanwhile) overlay.querySelector(refused ? '#house-regions-err' : '#house-regions-meanwhile')!.scrollIntoView({ block: 'nearest' });
     },
 
     /** The choice queued: the window closes and the row says so; refused, the window and the choice stay. */
@@ -258,7 +262,6 @@ export const houseRegionsMethods = uiModule({
         else w.err = this.houseRegionsRefusal(r ?? null);
         if (open !== w) return;
         this.renderHouseRegions();
-        overlay.querySelector<HTMLElement>(w.err ? '#house-regions-err' : '#house-regions-meanwhile')?.scrollIntoView({ block: 'nearest' });
     },
 
     /** Why nothing was queued, and that the choice stays; null: no answer. */

@@ -138,9 +138,12 @@ test.describe('Sources for houses: Research for this tree', () => {
         await expect(page.locator('#house-regions-meanwhile')).toHaveText('Queued meanwhile: Moravia. Dropped from the choice; the rest of the choice stays.');
         await expect(box(page, 'cz-moravia')).toBeDisabled();
         await expect(box(page, 'pl-galicia')).toBeChecked();
+        // In a low window the reason is under the list: it comes into view, whole.
+        await page.setViewportSize({ width: 390, height: 640 });
         fake.bridge.down = true;
         await poll(page);
         await expect(page.locator('#house-regions-err')).toHaveText('The research stopped responding. The choice stays; adding works once it runs again.');
+        await expect(page.locator('#house-regions-err')).toBeInViewport({ ratio: 1 });
         await expect(go(page)).toBeDisabled();
         await page.locator('#house-regions-cancel').click();
         await expect(opener(page)).toBeDisabled();
