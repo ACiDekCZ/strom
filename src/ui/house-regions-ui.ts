@@ -2,7 +2,8 @@
  * "Sources for houses" (spec 209 K5.1, K5.2) in "Research for this tree", under House history: a row saying where the
  * research looks for the history of houses, region by region (`/status.houses.regions`), and its window "Find
  * sources…": the regions chosen go to the research's queue (`POST /houses/regions`), one task each. No agent starts and
- * no terminal opens (the AI badge alone). On the computer only; the sources themselves are not edited here.
+ * no terminal opens (the AI badge alone). On the computer only. With `house.sources` (spec 210) the window is "Sources
+ * for houses" and each region leads to the list of its sources, the window's second level (`house-sources-ui.ts`).
  */
 
 import { strings } from '../strings.js';
@@ -15,6 +16,7 @@ import { researchBridgeActionLabel } from './research-open-mark.js';
 import { normalizeModal } from './modal-skeleton.js';
 import { runBusy } from './busy.js';
 import { houseDiskFullText } from './house-write-said.js';
+import { sourceLinkLabel } from './house-sources-view.js';
 import { uiModule } from './module.js';
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -35,11 +37,13 @@ interface RegionsWindow {
     names: Map<string, string>;
     sending: boolean;
     err: string;
+    /** The second level is open: this level's dialog, put aside as it was, with where its list was scrolled. */
+    aside: { modal: HTMLElement; scroll: number } | null;
 }
 
 let open: RegionsWindow | null = null;
 
-interface RegionsNow {
+export interface RegionsNow {
     said: LiveHouses | null;
     regions: LiveHouseRegions | undefined;
     features: readonly string[];
@@ -76,7 +80,7 @@ export const houseRegionsMethods = uiModule({
         return `<div class="research-houses-regions" id="research-houses-regions">
                 <span class="settings-text"><span class="settings-name">${esc(R.title)}</span><span class="settings-desc">${esc(on ? R.desc : R.descOff)}</span></span>
                 <p class="research-houses-regions-st" id="research-houses-regions-st">${esc(status)}</p>
-                <button type="button" class="research-houses-regions-open" id="${OPEN_ID}" aria-haspopup="dialog" aria-describedby="research-houses-regions-st"${off ? ' disabled' : ''}${!up ? ` title="${esc(strings.treeSettings.offWhy)}"` : ''}>${researchBridgeActionLabel(R.open, 'house-regions')}</button>
+                <button type="button" class="research-houses-regions-open" id="${OPEN_ID}" aria-haspopup="dialog" aria-describedby="research-houses-regions-st"${off ? ' disabled' : ''}${!up ? ` title="${esc(strings.treeSettings.offWhy)}"` : ''}>${houseFeature(features, 'house.sources') ? esc(R.open) : researchBridgeActionLabel(R.openOld, 'house-regions')}</button>
             </div>`;
     },
 
@@ -91,11 +95,11 @@ export const houseRegionsMethods = uiModule({
     /** The window "Find sources for houses": the regions without sources ticked, nothing written until its button. */
     showHouseRegions(rid: string): void {
         this.closeHouseRegions();
-        const { regions, up } = this.houseRegionsNow(rid);
+        const { regions, features, up } = this.houseRegionsNow(rid);
         if (!up || !regions?.items.length) { this.renderResearchHousesRow(); return; }
         open = {
             rid, picked: new Set(regionsPreselected(regions.items)), changed: new Set(), gone: new Set(),
-            names: new Map(), sending: false, err: '',
+            names: new Map(), sending: false, err: '', aside: null,
         };
         const W = strings.houses.regions.w;
         const overlay = document.createElement('div');
@@ -104,7 +108,7 @@ export const houseRegionsMethods = uiModule({
         overlay.innerHTML = `
             <div class="modal modal--md house-regions-window" role="dialog" data-dialog-kind="decision" aria-modal="true" aria-labelledby="house-regions-title">
                 <div class="modal-header">
-                    <h2 id="house-regions-title">${esc(W.title)}</h2>
+                    <h2 id="house-regions-title" tabindex="-1">${esc(houseFeature(features, 'house.sources') ? W.title : W.titleOld)}</h2>
                     <button type="button" class="close-btn" id="house-regions-x" aria-label="${esc(strings.buttons.close)}">&times;</button>
                 </div>
                 <p class="house-regions-intro">${esc(W.intro)}</p>
@@ -130,12 +134,18 @@ export const houseRegionsMethods = uiModule({
         normalizeModal(overlay.querySelector('.modal') as HTMLElement);
         // What the button does and costs stays in sight above it, however long the list is.
         overlay.querySelector('.buttons')!.before(overlay.querySelector('#house-regions-foot')!);
-        overlay.addEventListener('mousedown', e => { if (e.target === overlay) this.dismissHouseRegions(); });
+        overlay.addEventListener('mousedown', e => { if (e.target === overlay && !open?.sending) this.closeHouseRegions(); });
         overlay.querySelector('#house-regions-x')!.addEventListener('click', () => this.dismissHouseRegions());
         overlay.querySelector('#house-regions-cancel')!.addEventListener('click', () => this.dismissHouseRegions());
         overlay.querySelector('#house-regions-go')!.addEventListener('click', () => { void this.submitHouseRegions(); });
         // Being sent: the choice stays as it was sent (the boxes keep the focus, so they are not disabled).
         overlay.addEventListener('click', e => { if (open?.sending && (e.target as HTMLElement).closest('.house-regions-row')) e.preventDefault(); });
+        overlay.querySelector('#house-regions-list')!.addEventListener('click', e => {
+            const link = (e.target as HTMLElement).closest<HTMLElement>('[data-sources]');
+            if (!link) return;
+            e.preventDefault();
+            if (open && !open.sending) this.openHouseRegionSources(link.dataset.sources!);
+        });
         overlay.querySelector('#house-regions-list')!.addEventListener('change', e => {
             const box = e.target as HTMLInputElement;
             const key = box.dataset.region;
@@ -149,13 +159,42 @@ export const houseRegionsMethods = uiModule({
         overlay.querySelector<HTMLElement>('#house-regions-cancel')?.focus({ preventScroll: true });
     },
 
-    /** Esc, ×, Cancel: nothing written; not while the choice is being sent. */
+    /** Esc, ×, Cancel: nothing written; not while the choice is being sent. The second level goes back by steps. */
     dismissHouseRegions(): void {
-        if (!open?.sending) this.closeHouseRegions();
+        if (open?.aside) this.houseSourcesEscape();
+        else if (!open?.sending) this.closeHouseRegions();
+    },
+
+    /** The second level (`modal`) in place of the regions, which wait as they are; null: no window to show it in. */
+    showHouseRegionsAside(modal: HTMLElement): { rid: string } | null {
+        const own = document.getElementById(HOUSE_REGIONS_DIALOG_ID)?.querySelector<HTMLElement>('.modal');
+        if (!open || !own || open.aside || open.sending) return null;
+        open.aside = { modal: own, scroll: own.querySelector('.modal-content')?.scrollTop ?? 0 };
+        own.replaceWith(modal);
+        return { rid: open.rid };
+    },
+
+    /** Back on the regions from the sources of `key`: its link has the focus; `err`: what is said there (the title has it). */
+    backToHouseRegions(key: string, err = ''): void {
+        const w = open;
+        const now = document.getElementById(HOUSE_REGIONS_DIALOG_ID)?.querySelector<HTMLElement>('.modal');
+        if (!w?.aside || !now) return;
+        const { modal, scroll } = w.aside;
+        w.aside = null;
+        this.houseSourcesLeft();
+        now.replaceWith(modal);
+        w.err = err;
+        this.renderHouseRegions();
+        const content = modal.querySelector('.modal-content');
+        if (content) content.scrollTop = scroll;
+        const link = err ? null : modal.querySelector<HTMLElement>(`[data-sources="${CSS.escape(key)}"]`);
+        (link ?? modal.querySelector<HTMLElement>('#house-regions-title'))?.focus({ preventScroll: !link });
+        if (err) modal.querySelector('#house-regions-err')?.scrollIntoView({ block: 'nearest' });
     },
 
     closeHouseRegions(): void {
         open = null;
+        this.houseSourcesLeft();
         const overlay = document.getElementById(HOUSE_REGIONS_DIALOG_ID);
         if (!overlay) return;
         overlay.remove();
@@ -178,7 +217,9 @@ export const houseRegionsMethods = uiModule({
             if (same) this.showToast(strings.houses.regions.errClosed, 5000);
             return;
         }
-        const { said, regions, up } = this.houseRegionsNow(w.rid);
+        if (w.aside) { this.houseSourcesNews(); return; }
+        const { said, regions, up, features } = this.houseRegionsNow(w.rid);
+        const lists = houseFeature(features, 'house.sources');
         const W = strings.houses.regions.w;
         const items = (regions?.items ?? []).filter(r => !w.gone.has(r.key));
         for (const r of items) w.names.set(r.key, r.name);
@@ -197,19 +238,23 @@ export const houseRegionsMethods = uiModule({
             const free = regionFree(r);
             const on = w.picked.has(r.key);
             const state = w.changed.has(r.key) ? W.st.changed : regionLongState(r, now);
-            return `<li><label class="house-regions-row${free ? '' : ' is-off'}">`
+            return `<li${lists ? ' class="hrs-li"' : ''}><label class="house-regions-row${free ? '' : ' is-off'}">`
                 + `<input type="checkbox" data-region="${esc(r.key)}" aria-labelledby="hrg-n${i}" aria-describedby="hrg-s${i}${on && r.state === 'found' ? ` hrg-a${i}` : ''}"${on ? ' checked' : ''}${free ? '' : ' disabled'}>`
                 + `<span class="house-regions-text"><span class="house-regions-name" id="hrg-n${i}">${esc(r.name)}</span>`
                 + `<span class="house-regions-state" id="hrg-s${i}">${esc(`${W.houses(r.houses, r.towns)} · ${state}`)}</span>`
-                + `${on && r.state === 'found' ? `<span class="house-regions-again" id="hrg-a${i}">${esc(W.again)}</span>` : ''}</span></label></li>`;
+                + `${on && r.state === 'found' ? `<span class="house-regions-again" id="hrg-a${i}">${esc(W.again)}</span>` : ''}</span></label>`
+                + `${lists ? `<a class="link-button hrs-open" href="#" data-sources="${esc(r.key)}" aria-label="${esc(W.linkAria(r.name))}">${esc(sourceLinkLabel(r.sources))}</a>` : ''}</li>`;
         };
         const list = overlay.querySelector<HTMLElement>('#house-regions-list')!;
         const html = items.map(row).join('');
         if (list.dataset.drawn !== html) {
-            const focused = list.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.region : undefined;
+            const had = list.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset : undefined;
             list.innerHTML = html;
             list.dataset.drawn = html;
-            if (focused) list.querySelector<HTMLElement>(`[data-region="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+            if (had) {
+                const key = CSS.escape(had.region ?? had.sources ?? '');
+                list.querySelector<HTMLElement>(`[data-${had.region ? 'region' : 'sources'}="${key}"]`)?.focus({ preventScroll: true });
+            }
         }
         const say = (id: string, text: string): boolean => {
             const el = overlay.querySelector<HTMLElement>(`#${id}`)!;

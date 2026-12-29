@@ -173,7 +173,7 @@ export const RESEARCH_BRIDGE_ACTIONS = ['verify', 'verify-bulk', 'fact-confirm',
     'places-queue', 'places-check', 'places-unqueue', 'agent-task', 'agent-task-undo', 'agent-task-changes',
     'conflict-decide', 'hypothesis-decide', 'decide-bulk', 'here-pair', 'waiting-check', 'conflict-claim', 'conflict-apply',
     'photo-regions', 'photo-regions-find', 'photo-regions-find-many', 'list-task', 'list-describe',
-    'review-decide', 'review-run', 'hypothesis-move', 'house-regions'] as const;
+    'review-decide', 'review-run', 'hypothesis-move', 'house-regions', 'house-sources'] as const;
 export type ResearchBridgeAction = typeof RESEARCH_BRIDGE_ACTIONS[number];
 
 /**
@@ -187,6 +187,8 @@ export const RESEARCH_BRIDGE_MARKS: Readonly<Record<ResearchBridgeAction, Resear
     verify: 'bridgeAgent', 'verify-bulk': 'bridgeAgent',
     // spec 209 K5.2: the sources of regions looked for by the agent; only tasks in the queue, no terminal.
     'house-regions': 'bridgeAgent',
+    // spec 210: the list of a region's sources read and changed by a person; no task, no agent.
+    'house-sources': 'none',
     'fact-confirm': 'none', 'verify-stop': 'none', 'sources-split': 'none',
     // The agent proposes titles, dates and links for files in the research's background (spec 102 §13).
     'material-sort': 'bridgeAgent',
@@ -449,7 +451,7 @@ const DEVICE_ALLOWS: Readonly<Record<ResearchDeviceAction, DeviceRule>> = {
     // spec 145 T34, T35 (V20): `houses/family`, `houses/extend` and `houses/resident` go through the gateway as
     // `houses/request`; a hypothesis of a house rejected is a hypothesis decided.
     'house-family-check': DEVICE_HOUSES_FEATURE, 'house-family-find': DEVICE_HOUSES_FEATURE, 'house-family-find-plain': DEVICE_HOUSES_FEATURE,
-    'house-extend': DEVICE_HOUSES_FEATURE, 'house-reread': DEVICE_HOUSES_FEATURE, 'house-regions': false, 'house-reread-settle': DEVICE_HOUSES_FEATURE, 'house-resident-link': DEVICE_HOUSES_FEATURE, 'house-family-reject': 'hypothesis.decide',
+    'house-extend': DEVICE_HOUSES_FEATURE, 'house-reread': DEVICE_HOUSES_FEATURE, 'house-regions': false, 'house-sources': false, 'house-reread-settle': DEVICE_HOUSES_FEATURE, 'house-resident-link': DEVICE_HOUSES_FEATURE, 'house-family-reject': 'hypothesis.decide',
     // The places' queue (DEV mista-dohledani §4, §9): only on the computer with the research (a phone sees the states, asks nothing).
     'places-queue': false, 'places-check': false, 'places-unqueue': false,
     // spec 173 §9: a task for the agent and undoing its changes only on the computer with the research (POST /tasks
@@ -649,6 +651,7 @@ export function deviceActionOfBridgeWrite(method: string, path: string, task = f
     if (p === 'houses/reread') return typeof writeBodyField(body, 'settled') === 'boolean' ? 'house-reread-settle' : 'house-reread';
     if (p === 'houses/resident') return 'house-resident-link';
     if (p === 'houses/regions') return 'house-regions';
+    if (p === 'houses/sources') return 'house-sources';
     if (p === 'settings/pictures') return 'settings-pictures';
     if (p === 'archives/route') return 'archives-route';
     if (p === 'archives/common') return 'archives-common';
@@ -738,7 +741,7 @@ const SHOWCASE_ALLOWS: Readonly<Record<ResearchShowcaseAction, ShowcaseShown>> =
     verify: 'hide', 'verify-bulk': 'hide', 'material-sort': 'hide', 'handover-review': 'hide', 'read-document': 'hide',
     open: 'hide', review: 'hide', research: 'hide', new: 'hide', update: 'hide', sessions: 'hide', handover: 'hide', story: 'hide',
     'sync-undo': 'hide', setup: 'hide', finish: 'hide', archive: 'hide', seal: 'hide', experiment: 'hide', doctor: 'hide', ask: 'hide',
-    'history-kinds': 'hide', 'history-align': 'hide', house: 'hide', 'house-story': 'hide', 'house-picture': 'hide', 'house-manual': 'hide', 'house-locate': 'hide', 'house-request-many': 'hide', 'house-next': 'hide', 'house-family-check': 'hide', 'house-family-find': 'hide', 'house-family-find-plain': 'hide', 'house-extend': 'hide', 'house-regions': 'hide', 'house-reread': 'hide', 'house-reread-settle': 'hide', 'house-family-reject': 'hide', 'house-resident-link': 'hide', 'settings-pictures': 'hide', 'places-queue': 'hide', 'places-check': 'hide', 'places-unqueue': 'hide', 'agent-task': 'hide', 'agent-task-undo': 'hide', 'agent-task-changes': 'hide', 'conflict-decide': 'off', 'hypothesis-decide': 'off', 'decide-bulk': 'off', 'here-pair': 'hide', 'waiting-check': 'hide', 'conflict-claim': 'off', 'conflict-apply': 'off', 'photo-regions': 'hide', 'photo-regions-find': 'hide', 'photo-regions-find-many': 'hide', 'list-task': 'hide', 'list-describe': 'hide', 'health-run': 'hide', 'health-stop': 'hide', 'audit-decide': 'hide',
+    'history-kinds': 'hide', 'history-align': 'hide', house: 'hide', 'house-story': 'hide', 'house-picture': 'hide', 'house-manual': 'hide', 'house-locate': 'hide', 'house-request-many': 'hide', 'house-next': 'hide', 'house-family-check': 'hide', 'house-family-find': 'hide', 'house-family-find-plain': 'hide', 'house-extend': 'hide', 'house-regions': 'hide', 'house-sources': 'hide', 'house-reread': 'hide', 'house-reread-settle': 'hide', 'house-family-reject': 'hide', 'house-resident-link': 'hide', 'settings-pictures': 'hide', 'places-queue': 'hide', 'places-check': 'hide', 'places-unqueue': 'hide', 'agent-task': 'hide', 'agent-task-undo': 'hide', 'agent-task-changes': 'hide', 'conflict-decide': 'off', 'hypothesis-decide': 'off', 'decide-bulk': 'off', 'here-pair': 'hide', 'waiting-check': 'hide', 'conflict-claim': 'off', 'conflict-apply': 'off', 'photo-regions': 'hide', 'photo-regions-find': 'hide', 'photo-regions-find-many': 'hide', 'list-task': 'hide', 'list-describe': 'hide', 'health-run': 'hide', 'health-stop': 'hide', 'audit-decide': 'hide',
     'review-decide': 'hide', 'review-run': 'hide', 'hypothesis-move': 'off',
     devices: 'hide', 'research-tools': 'hide',
     'tree-settings': 'hide', 'load-version': 'hide',
@@ -5240,7 +5243,11 @@ export const HOUSE_FEATURES = ['house', 'house.material', 'house.confirm', 'hous
     'house.lookTask', 'house.researched', 'house.reread',
     // spec 209: the regions of the tree's houses and their sources (`/status.houses.regions`, `POST /houses/regions`;
     // a research with an agent, never on a device).
-    'house.regions'] as const;
+    'house.regions',
+    // spec 210: the sources of a region, read and changed by a person (`GET`/`POST /houses/sources`, `sources` of each
+    // region in `/status`), and how much of them a house's research goes through (`scope` of `GET /houses/<ref>` and of
+    // `POST /houses/request`; `…link`: its terminal's link carries it too). A research with an agent, never on a device.
+    'house.sources', 'house.request.scope', 'house.request.scope.link'] as const;
 export type HouseFeature = typeof HOUSE_FEATURES[number];
 
 /**
@@ -5264,6 +5271,7 @@ export function houseDeviceAllows(name: HouseFeature): boolean {
         case 'house.extend': return researchDeviceAllows('house-extend');
         case 'house.reread': return researchDeviceAllows('house-reread-settle');
         case 'house.regions': return researchDeviceAllows('house-regions');
+        case 'house.sources': case 'house.request.scope': case 'house.request.scope.link': return researchDeviceAllows('house-sources');
         case 'house.familyCheck': return researchDeviceAllows('house-family-check');
         case 'house.familyFind': return researchDeviceAllows('house-family-find');
         case 'house.residentLink': case 'house.residentSame': return researchDeviceAllows('house-resident-link');
@@ -5392,6 +5400,8 @@ export interface LiveHouseRegion {
     refreshing?: true;
     /** The last attempt did not finish; what applied applies on. */
     failed?: true;
+    /** spec 210 (`house.sources`): how many sources apply in the region; absent: not said (an older research). */
+    sources?: number;
 }
 
 /** `/status.houses.regions`: a house near a border may count in two regions, so the sum can exceed the houses. */
@@ -5490,6 +5500,7 @@ function sanitizeHouseRegion(value: unknown): LiveHouseRegion | null {
         key, name, houses: houseCount(r.houses), towns: houseCount(r.towns), state: r.state, base: r.base === 'list' ? 'list' : 'guide',
         ...(typeof r.at === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.at) ? { at: r.at } : {}),
         ...(r.refreshing === true ? { refreshing: true as const } : {}), ...(r.failed === true ? { failed: true as const } : {}),
+        ...(typeof r.sources === 'number' && Number.isInteger(r.sources) && r.sources >= 0 && r.sources <= 1000 ? { sources: r.sources } : {}),
     };
 }
 

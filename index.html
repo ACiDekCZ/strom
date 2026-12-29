@@ -38693,6 +38693,68 @@
         .house-regions-note { margin: 6px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--text-light); }
         .house-regions-err { scroll-margin-bottom: 24px; margin: 12px 0 0; font-size: 13px; line-height: 1.45; color: var(--text); overflow-wrap: anywhere; }
         @media (pointer: coarse) { .modal label.house-regions-row { min-height: 44px; } }
+        /* The sources of a region (spec 210 §1–§4): the window's second level, its rows unfold in place. */
+        .modal.house-regions-window[data-level="sources"] { height: min(810px, 90vh); }
+        .house-regions-window .audit-log-heading { flex: 1; }
+        .house-regions-window .audit-log-heading > * { overflow-wrap: anywhere; }
+        .house-regions-window .audit-log-heading > .modal-back { align-self: flex-start; }
+        .house-regions-window h2:focus { outline: none; }
+        .house-regions-window h2:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+        .hrs-li { display: flex; align-items: flex-start; border-bottom: 1px solid var(--divider); }
+        .modal .hrs-li > label.house-regions-row { flex: 1; min-width: 0; border-bottom: 0; }
+        .modal .hrs-open {
+            flex: none; align-self: center; margin-right: 4px; padding: 6px 4px; color: var(--primary);
+            font-size: 13px; font-weight: 600; white-space: nowrap; text-decoration: none;
+        }
+        .modal .hrs-mini {
+            padding: 5px 12px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); color: var(--text);
+            font-size: 13px; font-weight: 600; line-height: 1.35; white-space: normal; cursor: pointer;
+        }
+        .modal .hrs-mini:disabled { opacity: .5; cursor: default; }
+        .hrs-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 16px; }
+        .hrs-head > p { flex: 1 1 300px; }
+        .hrs-group { margin-top: 16px; }
+        .house-regions-window .hrs-group > .archives-group-title { margin-top: 0; }
+        .hrs-n { font-weight: 400; color: var(--text-faint); }
+        .hrs-rows { list-style: none; margin: 0; padding: 0; }
+        .modal .hrs-row {
+            display: grid; grid-template-columns: minmax(0, 1fr) 12px; column-gap: 12px; align-items: start; width: 100%; margin: 0; padding: 10px 8px;
+            border: 0; border-bottom: 1px solid var(--divider); border-radius: 0; background: none; color: var(--text);
+            font: inherit; text-align: left; cursor: pointer;
+        }
+        .modal .hrs-row:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+        .hrs-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+        .hrs-text {
+            font-size: 14px; line-height: 1.4; overflow-wrap: anywhere;
+            display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+        }
+        .hrs-meta { font-size: 12px; line-height: 1.4; color: var(--text-faint); overflow-wrap: anywhere; }
+        .hrs-chev { color: var(--text-light); font-size: 15px; line-height: 1.3; text-align: center; }
+        .modal .hrs-row[aria-expanded="true"] { background: var(--sel-fill); border-bottom-color: transparent; }
+        .hrs-row[aria-expanded="true"] .hrs-chev { transform: rotate(90deg); }
+        .hrs-row[aria-expanded="true"] .hrs-text { display: block; -webkit-line-clamp: unset; }
+        .hrs-detail { padding: 2px 28px 14px 8px; background: var(--sel-fill); box-shadow: inset 0 -2px 0 var(--sel-line); font-size: 13px; }
+        .hrs-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; margin: 0; font-size: 13px; line-height: 1.45; }
+        .hrs-facts dt { color: var(--text-light); }
+        .hrs-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+        .hrs-facts a { color: var(--primary); }
+        .hrs-none {
+            display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 0; padding: 10px 8px;
+            border-bottom: 1px solid var(--divider); font-size: 13px; line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere;
+        }
+        .hrs-none > span { min-width: 0; }
+        .hrs-none .link-button { font-size: 13px; padding: 0; }
+        .hrs-empty { margin: 16px 0 0; font-size: 14px; line-height: 1.5; }
+        .hrs-empty + .hrs-empty { margin-top: 8px; }
+        .hrs-off .hrs-text { color: var(--text-light); }
+        @media (hover: hover) {
+            .modal .hrs-row:not([aria-expanded="true"]):hover, .modal .hrs-mini:not(:disabled):hover { background: var(--hover-bg); }
+            .modal .hrs-open:hover { text-decoration: underline; }
+        }
+        @media (pointer: coarse) {
+            .modal .hrs-row, .modal .hrs-mini, .modal .hrs-open, .hrs-none .link-button { min-height: 44px; }
+            .modal .hrs-open { display: inline-flex; align-items: center; }
+        }
         @media (max-width: 640px) { .house-regions-foot { padding: 8px 16px 10px; } }
         @media (max-height: 500px) {
             .house-regions-foot { padding-top: 4px; padding-bottom: 4px; }
@@ -38807,7 +38869,7 @@
             width: 100%; box-sizing: border-box; margin: 0; padding: 10px 12px; resize: vertical; border: 1px solid var(--border); border-radius: var(--r-md);
             background: var(--surface); color: var(--text); font: inherit; font-size: 13.5px; line-height: 1.5;
         }
-        .handover-modal .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+        .handover-modal .sr-only, .hrs-row .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
         .handover-modal .buttons button[aria-disabled="true"], .handover-body button[aria-disabled="true"] { opacity: 0.55; cursor: default; }
         /* A long name in the button takes the row below the note, never the note's width. */
         .handover-modal .buttons .handover-note { flex: 1 1 200px; min-width: min(200px, 100%); overflow-wrap: anywhere; }

@@ -19,6 +19,15 @@ import {
 import { writeHeldOfRefusal, type ResearchWriteHeld } from './research-write-held.js';
 import type { ResearchHouseNumber } from './houses.js';
 
+/** The kinds of a region's sources (spec 210), in the order the app shows them. */
+export const HOUSE_SOURCE_KINDS = ['address', 'topography', 'cadastre', 'land-registers', 'field-names', 'aerial', 'pictures', 'numbering'] as const;
+export type HouseSourceKind = typeof HOUSE_SOURCE_KINDS[number];
+/** Who goes through a source: the research's agent, or a person by hand. */
+export type HouseSourceWho = 'research' | 'person';
+/** A source's language as the research says it (`en`, `pt-BR`), else undefined. */
+export const houseSourceLang = (v: unknown): string | undefined =>
+    (typeof v === 'string' && /^[a-z]{2,3}(-[A-Za-z]{2})?$/.test(v) ? v : undefined);
+
 /** How long a read may take. */
 export const HOUSE_READ_TIMEOUT_MS = 15_000;
 /** How long a write may take: the research commits it, after what it works on (src/bridge-write.ts). */
@@ -699,11 +708,11 @@ const EXTEND_STATES: readonly HouseExtendState[] = ['queued', 'running', 'waitin
 const WINDOW_EDGES: readonly HouseWindowEdge[] = ['more', 'none'];
 
 const idOf = (v: unknown): string | undefined => (typeof v === 'string' && ID_RE.test(v) ? v : undefined);
-const text = (v: unknown, max = 2000): string | undefined => {
+export const text = (v: unknown, max = 2000): string | undefined => {
     const t = cleanText(v, max);
     return t ? t : undefined;
 };
-const oneOf = <T extends string>(v: unknown, list: readonly T[]): T | undefined => (list.includes(v as T) ? v as T : undefined);
+export const oneOf = <T extends string>(v: unknown, list: readonly T[]): T | undefined => (list.includes(v as T) ? v as T : undefined);
 const keyOf = (v: unknown): HouseId | undefined =>
     typeof v === 'string' && v.includes('|') && v.length <= KEY_MAX && v === v.trim() ? v : undefined;
 /** A list of keys (`keys`, `joined`): valid, without repeats or the house's own key; none = undefined. */
@@ -713,7 +722,7 @@ const keysOf = (v: unknown, own: HouseId): HouseId[] | undefined => {
     return out.length ? out : undefined;
 };
 const count = (v: unknown): number => (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 10_000_000 ? v : 0);
-const isoDay = (v: unknown): string | undefined => (typeof v === 'string' && /^\d{4}(-\d{2}(-\d{2})?)?$/.test(v) ? v : undefined);
+export const isoDay = (v: unknown): string | undefined => (typeof v === 'string' && /^\d{4}(-\d{2}(-\d{2})?)?$/.test(v) ? v : undefined);
 const date = (v: unknown): string | undefined => text(v, 40);
 const httpUrl = (v: unknown): string | undefined => {
     if (typeof v !== 'string' || v.length > 2000) return undefined;
@@ -726,7 +735,7 @@ const httpUrl = (v: unknown): string | undefined => {
 };
 const origin = (v: unknown): HouseOrigin | undefined => oneOf(v, ['research', 'import'] as const);
 
-function list<T>(v: unknown, item: (r: Record<string, unknown>) => T | null): T[] {
+export function list<T>(v: unknown, item: (r: Record<string, unknown>) => T | null): T[] {
     if (!Array.isArray(v)) return [];
     const out: T[] = [];
     for (const x of v.slice(0, MAX_ITEMS)) {
@@ -756,7 +765,7 @@ function sources(v: unknown): HouseSource[] {
     return out;
 }
 
-const opt = <K extends string, V>(k: K, v: V | undefined): { [P in K]?: V } =>
+export const opt = <K extends string, V>(k: K, v: V | undefined): { [P in K]?: V } =>
     (v === undefined ? {} : { [k]: v } as { [P in K]?: V });
 const nonEmpty = <T>(xs: T[]): T[] | undefined => (xs.length ? xs : undefined);
 
@@ -1322,10 +1331,10 @@ export function clearHouseCaches(): void {
 
 // ==================== READ ====================
 
-const TIMED_OUT = '\u0000timeout';
+export const TIMED_OUT = '\u0000timeout';
 const TOO_BIG = '\u0000too-big';
 
-async function request(url: string, init: RequestInit, timeoutMs: number): Promise<{ status: number; text: string } | null> {
+export async function request(url: string, init: RequestInit, timeoutMs: number): Promise<{ status: number; text: string } | null> {
     if (typeof fetch !== 'function') return null;
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
     let late = false;
@@ -1347,13 +1356,13 @@ async function request(url: string, init: RequestInit, timeoutMs: number): Promi
 }
 
 /** A write (`text`: its JSON): as patient as the research is busy, the same one asked again is the one on its way. */
-function postWrite(url: string, text: string): Promise<{ status: number; text: string } | null> {
+export function postWrite(url: string, text: string): Promise<{ status: number; text: string } | null> {
     return bridgeWrite(url, text, () => request(url, {
         method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: text,
     }, HOUSE_WRITE_TIMEOUT_MS));
 }
 
-function jsonOf(t: string): unknown {
+export function jsonOf(t: string): unknown {
     try { return JSON.parse(t); } catch { return null; }
 }
 
@@ -1368,7 +1377,7 @@ export type HousesReadResult =
     | { ok: true; rev: string; houses: HouseListRow[]; cached: boolean }
     | { ok: false; code: HouseReadError; status: number };
 
-function readFailure(res: { status: number; text: string } | null): { ok: false; code: HouseReadError; status: number } | null {
+export function readFailure(res: { status: number; text: string } | null): { ok: false; code: HouseReadError; status: number } | null {
     if (!res) return { ok: false, code: 'network', status: 0 };
     if (res.text === TIMED_OUT) return { ok: false, code: 'timeout', status: 0 };
     if (res.text === TOO_BIG) return { ok: false, code: 'too-big', status: res.status };
