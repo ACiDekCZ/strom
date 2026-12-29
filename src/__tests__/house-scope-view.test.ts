@@ -3,8 +3,10 @@
  * without a choice, the sentence that follows it, the estimate, what is sent, and the four languages' numbers.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { houseRequestBody, sanitizeHouseScope, type HouseScopeInfo } from '../house-bridge.js';
+import { houseFeature, houseRequestBody, sanitizeHouseScope, type HouseScopeInfo } from '../house-bridge.js';
+import { setResearchDeviceState, type HouseFeature } from '../research-link.js';
 import { setLanguage } from '../strings.js';
+import type { HouseId } from '../types.js';
 import {
     houseScopeArea, houseScopeAsked, houseScopeCount, houseScopeCountText, houseScopeDefault, houseScopeEstimate, houseScopeFirst, houseScopeGroups,
     houseScopeHtml, houseScopeLeft, houseScopeReady, houseScopeStateText, houseScopeWhy, type HouseScopeChoice,
@@ -147,5 +149,18 @@ describe('what is sent', () => {
         const opts = { scope: { kind: 'unpassed' as const }, what: 'house' as const };
         expect(houseRequestBody('belokamen|16', [], ['house.request.scope'], opts)).toEqual({ house: 'belokamen|16', ...opts });
         expect(houseRequestBody('belokamen|16', [], [], opts)).toEqual({ house: 'belokamen|16' });
+    });
+});
+
+describe('on a phone or another connected device', () => {
+    afterEach(() => setResearchDeviceState(null));
+    it('the choice of sources is never there, the request itself stays', () => {
+        const features = ['house', 'house.request', 'house.sources', 'house.request.scope', 'house.request.scope.link', 'device.houses'];
+        const can = () => ['house.request', 'house.sources', 'house.request.scope', 'house.request.scope.link'].map(f => houseFeature(features, f as HouseFeature));
+        expect(can()).toEqual([true, true, true, true]);
+        setResearchDeviceState({ origin: 'https://device.test', trees: [], computer: 'Desk', actions: ['agent.bridge'], features });
+        expect(can()).toEqual([true, false, false, false]);
+        const key = 'lhota|9' as HouseId;
+        expect(houseRequestBody(key, [], features, { scope: { kind: 'all' }, what: 'house' })).toEqual({ house: key });
     });
 });
