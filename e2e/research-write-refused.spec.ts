@@ -36,14 +36,20 @@ for (const r of REFUSALS) {
             const ui = window.Strom.UI as unknown as Record<string, (r: unknown) => string | { text: string }>;
             // As the bridge's answer is typed: a disk full is held when the research names that refusal, else `full`.
             const as = status === 507 ? [{ code: 'held', held: { kind: 'disk', said: reason } }, { code: 'full' }] : [{ code: 'unknown' }];
-            return ['historyDetailRefusedText', 'historyMapRefusedText', 'historyPlaceRefusalNote', 'processingRefusal', 'wholeRefusalText', 'archivesRefusalText']
+            return ['historyDetailRefusedText', 'historyMapRefusedText', 'historyPlaceRefusalNote', 'processingRefusal', 'wholeRefusalText', 'archivesRefusalText',
+                'placesRefusalText', 'waitingPlacesRefusalText']
                 .flatMap(name => as.map(o => {
                     const t = ui[name]({ ok: false, status, reason: name === 'archivesRefusalText' && status >= 500 ? '' : reason, bridgeCode: '', ...o });
                     return `${name}: ${typeof t === 'string' ? t : t.text}`;
                 }));
         }, { status: r.status, reason: PATH });
-        expect(said.length).toBeGreaterThanOrEqual(6);
-        for (const s of said) expect(s.replace(/^\w+: /, ''), s).toBe(r.said);
+        expect(said.length).toBeGreaterThanOrEqual(8);
+        for (const s of said) {
+            // The places have their own sentence of a failure.
+            const own = r.status !== 500 ? undefined : s.startsWith('placesRefusalText') ? 'places' : s.startsWith('waitingPlaces') ? 'waiting' : undefined;
+            expect(s, s).not.toContain('/invented/');
+            if (!own) expect(s.replace(/^\w+: /, ''), s).toBe(r.said);
+        }
         // The kinds searched keep their own sentence of a failure.
         expect(await page.evaluate(({ status, reason }) => (window.Strom.UI as unknown as { historyKindsRefusalText(r: unknown): string })
             .historyKindsRefusalText({ ok: false, status, reason, bridgeCode: '', code: 'failed' }), { status: r.status, reason: PATH }))

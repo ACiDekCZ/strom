@@ -8,7 +8,7 @@
 import {
     agentTask, agentTaskChanges, agentTaskBlockedOf, agentTaskChangeCount, agentTaskUndoPreview, undoAgentTask,
     AGENT_TASK_CHANGE_GROUPS, type AgentTask, type AgentTaskBlocked, type AgentTaskChangeGroup, type AgentTaskChanges,
-    type AgentTaskUndoPreview,
+    type AgentTaskError, type AgentTaskUndoPreview,
 } from '../agent-task-bridge.js';
 import { researchNow, researchDeviceAllows, TASK_INSTRUCTION_FEATURE, TASK_UNDO_FEATURE, type LiveQueueItem } from '../research-link.js';
 import { patchResearchAutoState, researchAutoState } from '../research-device.js';
@@ -28,6 +28,7 @@ import { closeImageViewer } from './image-viewer.js';
 import { overviewInWindow } from '../windows/overview-window.js';
 import { uiModule } from './module.js';
 import { researchFactLabel, researchValueText } from './person-research-ui.js';
+import { houseRefusalReason, writeRefusedText } from './house-write-said.js';
 
 /** A group's rows shown before "More (n) ▸" (as the Diary's lists). */
 export const AGENT_TASK_GROUP_SHOWN = 10;
@@ -162,6 +163,14 @@ export function agentTaskChangesPending(commits: AgentTaskChanges['commits'], li
     const at = Date.parse(last.at);
     const synced = Date.parse(link.syncedAt);
     return Number.isFinite(at) && Number.isFinite(synced) && synced < at;
+}
+
+/**
+ * The words of a refused undo, the research's own when they are for a person; "not running" only without its answer
+ * (or a refusal it gave no words for). `failed`: what a failure says, "could not record it" only of a write.
+ */
+export function agentTaskUndoRefusedText(e: Pick<AgentTaskError, 'status' | 'code' | 'text'>, failed = strings.live.waitingWrite.writeFailed): string {
+    return writeRefusedText({ code: e.code, status: e.status, reason: e.text }, () => '', e.status >= 500 || e.text ? failed : strings.agentTask.uRunErr);
 }
 
 /**
@@ -341,7 +350,7 @@ export const agentTaskChangesMethods = uiModule({
                 if (!kept) {
                     dialog.body.replaceChildren();
                     const err = !t.ok ? t.error : !c.ok ? c.error : null;
-                    dialog.error(err?.text || s.uRunErr);
+                    dialog.error(err ? agentTaskUndoRefusedText(err, strings.busy.failed) : s.uRunErr);
                 }
                 return;
             }
@@ -508,7 +517,7 @@ export const agentTaskChangesMethods = uiModule({
                     btn.disabled = false;
                 }
                 if (r.ok) this.openAgentTaskUndo(id, r.value);
-                else this.openAgentTaskUndo(id, { task: id, can: false, reason: r.error.down ? s.uRunErr : r.error.text || s.uRunErr,
+                else this.openAgentTaskUndo(id, { task: id, can: false, reason: agentTaskUndoRefusedText(r.error, strings.busy.failed),
                     counts: { back: 0, out: 0, tasks: 0 }, blocked: [] });
             });
             return;
@@ -546,7 +555,7 @@ export const agentTaskChangesMethods = uiModule({
                 return;
             }
             if (!p.can) {
-                dialog.error(p.reason || s.uRunErr);
+                dialog.error(houseRefusalReason({ reason: p.reason }) || s.uRunErr);
                 go.disabled = true;
                 return;
             }
@@ -578,7 +587,7 @@ export const agentTaskChangesMethods = uiModule({
                 const blocked = agentTaskBlockedOf(r.error);
                 if (blocked.length) draw({ task: id, can: false, counts: { back: 0, out: 0, tasks: 0 }, blocked });
                 else {
-                    dialog.error(r.error.down ? s.uRunErr : r.error.text || s.uRunErr);
+                    dialog.error(agentTaskUndoRefusedText(r.error));
                     if (r.error.code.startsWith('task.undo.')) go.disabled = true;
                 }
                 return;

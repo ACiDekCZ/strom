@@ -31,6 +31,7 @@ import { researchBridgeActionLabel } from './research-open-mark.js';
 import { bridgeBase } from './history-ui.js';
 import { uiModule } from './module.js';
 import type { ToastWorkEnd } from './toast.js';
+import { houseDiskFullText } from './house-write-said.js';
 import { clipWithEllipsis } from '../text-clip.js';
 
 export const SOURCE_SPLIT_DIALOG_ID = 'source-split-modal';
@@ -179,6 +180,11 @@ export const sourceSplitMethods = uiModule({
         const t = strings.sources.split;
         const down = strings.history.storiesBridgeDown;
         const keep = (head: string, state: SplitState | null, archive = false): void => { bridgeCache = { rid, head, state, archive }; };
+        /** Why a write failed, when the app has words for it: no answer, or the research's disk full. */
+        const why = (r: { code: string; status: number }): { reason?: string } => {
+            const reason = r.code === 'network' ? down : houseDiskFullText(r);
+            return reason ? { reason } : {};
+        };
         const read = async (all = false): Promise<SplitReadResult> => {
             const base = bridgeBase(rid);
             if (!base) return { ok: false, error: 'failed', reason: down };
@@ -225,7 +231,7 @@ export const sourceSplitMethods = uiModule({
                     keep(this.researchHeadNow(rid), null, true);
                     return { ok: false, error: 'archive' };
                 }
-                return { ok: false, error: r.code === 'busy' ? 'busy' : 'failed', ...(r.code === 'network' ? { reason: down } : {}) };
+                return { ok: false, error: r.code === 'busy' ? 'busy' : 'failed', ...why(r) };
             },
             undo: async (info) => {
                 const before = this.researchHeadNow(rid);
@@ -239,7 +245,7 @@ export const sourceSplitMethods = uiModule({
                 }
                 if (r.code === 'changed') return { ok: false, error: 'changed', count: r.count, titles: r.titles };
                 if (r.code === 'gone') return { ok: false, error: 'failed', reason: t.errUndoLater };
-                return { ok: false, error: r.code === 'busy' ? 'busy' : 'failed', ...(r.code === 'network' ? { reason: down } : {}) };
+                return { ok: false, error: r.code === 'busy' ? 'busy' : 'failed', ...why(r) };
             },
         };
     },

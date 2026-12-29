@@ -9,6 +9,9 @@ import { houseMaterialError } from '../ui/house-material-ui.js';
 import { houseRequestRefusal } from '../ui/house-request-ui.js';
 import { houseDiskFullText, houseRefusalReason, writeHeldText, writeRefusedText } from '../ui/house-write-said.js';
 import { agentDefaultRefusal } from '../ui/agent-default-view.js';
+import { busyErrFromBridge } from '../ui/busy.js';
+import { agentTaskUndoRefusedText } from '../ui/agent-task-changes-ui.js';
+import { branchRefusedText, waitingRefusedText } from '../ui/phone-research-ui.js';
 import { archiveRevokeReply } from '../research-archives-write.js';
 
 const PATH = 'no permission to use: /invented/research/tasks.jsonl';
@@ -80,5 +83,34 @@ describe('a failed write and a full disk of any other request (the history, a pe
     it('the archives: a failure brings no sentence of the research, a refusal does', () => {
         expect(archiveRevokeReply(500, { error: PATH, code: 'archives.failed' })).toMatchObject({ ok: false, reason: '' });
         expect(archiveRevokeReply(400, { error: 'No such archive here.', code: 'x' })).toMatchObject({ ok: false, reason: 'No such archive here.' });
+    });
+});
+
+describe('the undo of a task, a busy step and the phone', () => {
+    it('the app\'s sentence for 500 and 507 in cs, en, de and pl, the research\'s for a person', () => {
+        for (const lang of ['cs', 'en', 'de', 'pl'] as const) {
+            setLanguage(lang);
+            const disk = strings.houses.regions.errDisk;
+            const undo = (status: number, text: string): string => agentTaskUndoRefusedText({ status, code: 'x', text });
+            expect(undo(500, PATH), lang).toBe(strings.live.waitingWrite.writeFailed);
+            // "Not running" only without an answer.
+            expect(undo(500, PATH), lang).not.toBe(undo(0, ''));
+            expect(undo(507, PATH), lang).toBe(disk);
+            expect(undo(409, 'A send is not saved yet.')).toBe('A send is not saved yet.');
+
+            const step = (status: number, reason: string) => busyErrFromBridge({ status, reason }).text;
+            expect(step(500, PATH), lang).toBe(strings.busy.failed);
+            expect(step(507, PATH), lang).toBe(disk);
+            expect(step(400, PATH), lang).toBe(strings.busy.failed);
+            expect(step(400, 'No such place.')).toBe(strings.busy.errRefused('No such place.'));
+
+            const branch = (code: string, status: number, reason: string, extra = {}) =>
+                branchRefusedText({ ok: false, code, status, errorCode: '', retryAfter: null, reason, ...extra } as never);
+            expect(branch('failed', 500, PATH), lang).toBe(strings.live.dirNotSaved);
+            expect(branch('held', 507, PATH, { held: { kind: 'disk', said: PATH } }), lang).toBe(disk);
+            expect(branch('held', 409, '', { held: { kind: 'seal', said: 'Sealed.' } })).toBe('Sealed.');
+            expect(branch('unknown', 400, 'No such line.')).toBe(strings.live.dirNotSavedSaid('No such line.'));
+            expect(waitingRefusedText({ ok: false, code: 'held', status: 507, reason: '', held: { kind: 'disk', said: PATH } } as never), lang).toBe(disk);
+        }
     });
 });

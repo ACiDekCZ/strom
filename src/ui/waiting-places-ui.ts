@@ -46,6 +46,7 @@ import { runBusy, type BusyCtl } from './busy.js';
 import { helpMark } from './help-mark.js';
 import type { ToastWorkEnd } from './toast.js';
 import { guardEdit } from './browse-mode-ui.js';
+import { houseRefusalReason, writeRefusedText } from './house-write-said.js';
 
 const MODAL_ID = 'waiting-places-modal';
 /** How long the toasts with Undo stand. */
@@ -811,8 +812,8 @@ export const waitingPlacesMethods = uiModule({
             case 'busy': text = res.holding ? W.errBusyHolding(W.busyHolding[res.holding]) : W.errBusy; break;
             case 'locked': text = W.errLocked; break;
             case 'network': text = r.errNetwork; break;
-            case 'archive': text = res.reason || r.errArchive; break;
-            default: text = res.reason || W.errFailed;
+            case 'archive': text = houseRefusalReason(res) || r.errArchive; break;
+            default: text = writeRefusedText(res, held => this.researchWriteHeldText(held, false).toast, W.errFailed);
         }
         return text;
     },

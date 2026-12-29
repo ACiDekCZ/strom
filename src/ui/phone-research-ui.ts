@@ -75,6 +75,7 @@ import { deviceDrafts } from '../device/device-photos.js';
 import type { TreeId, ViewMode } from '../types.js';
 import { holdRedrawWhileScrolled } from './press-hold.js';
 import { holdScrollPlace } from './scroll-place.js';
+import { houseDiskFullText, houseRefusalReason, writeRefusedText } from './house-write-said.js';
 
 export const PHONE_RESEARCH_ID = 'phone-research';
 export const PHONE_DOCK_ID = 'phone-dock';
@@ -752,8 +753,10 @@ function hypoChoiceText(p: { variant?: string; abandon?: true } | undefined): st
 }
 
 /** What a refused write of a task says at its row. */
-function waitingRefusedText(r: WaitingWriteRefused | WaitingRetryRefused): string {
+export function waitingRefusedText(r: WaitingWriteRefused | WaitingRetryRefused): string {
     const W = strings.live.waitingWrite;
+    const disk = houseDiskFullText(r);
+    if (disk) return disk;
     switch (r.code) {
         case 'busy': return W.busy;
         case 'locked': return W.locked;
@@ -772,15 +775,18 @@ function waitingRefusedText(r: WaitingWriteRefused | WaitingRetryRefused): strin
 }
 
 /** What a refused answer to a branch says at its row (as the overview's directions say it). */
-function branchRefusedText(r: DirectionWriteRefused): string {
+export function branchRefusedText(r: DirectionWriteRefused): string {
     const L = strings.live;
+    const disk = houseDiskFullText(r);
+    if (disk) return disk;
+    const said = houseRefusalReason(r);
     switch (r.code) {
         case 'busy': return L.dirBusy;
         case 'network': return L.dirBridgeDown;
-        case 'held': return r.held?.said || (r.reason ? L.dirNotSavedSaid(r.reason) : L.dirNotSaved);
+        case 'held': return r.held?.said || (said ? L.dirNotSavedSaid(said) : L.dirNotSaved);
         default: {
             const why = directionRefusedWhy(r);
-            return why ? `${L.dirNotSaved} ${why}` : r.reason ? L.dirNotSavedSaid(r.reason) : L.dirNotSaved;
+            return why ? `${L.dirNotSaved} ${why}` : said ? L.dirNotSavedSaid(said) : L.dirNotSaved;
         }
     }
 }
@@ -2635,7 +2641,7 @@ export const phoneResearchMethods = uiModule({
             if (key !== 'rv:all') reviewGone.add(`${treeId}|${key.slice(3)}`);
         } else {
             waitingProblems.set(key, res.errorCode === 'review.agentless' ? k.agentless : res.errorCode === 'review.changed' ? k.errChanged
-                : res.errorCode === 'queue.doing' ? k.errDoing : res.reason || strings.live.waitingWrite.failed);
+                : res.errorCode === 'queue.doing' ? k.errDoing : writeRefusedText(res, held => this.researchWriteHeldText(held, false).toast, strings.live.waitingWrite.failed));
         }
         this.renderPhoneResearch();
         if (res.ok || res.errorCode === 'review.none' || res.errorCode === 'review.changed') void this.refreshPhoneResearch();

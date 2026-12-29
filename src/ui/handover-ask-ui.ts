@@ -24,6 +24,7 @@ import { handoverAskLine, nameOf } from './handover-ask-words.js';
 import { spinEl } from './busy.js';
 import { uiModule } from './module.js';
 import { itemKey } from './waiting-images-ui.js';
+import { writeRefusedText } from './house-write-said.js';
 import { overviewChanged } from '../windows/overview-window.js';
 
 type SameAsk = Extract<HandoverAsk, { kind: 'same' }>;
@@ -147,7 +148,7 @@ export const handoverAskMethods = uiModule({
         } else if (result.code === 'network') {
             say(t.moveUnsure);
             void this.handoverSameFindOut(s, id, a);
-        } else say(result.reason || strings.live.waitingWrite.writeFailed);
+        } else say(writeRefusedText(result, held => this.researchWriteHeldText(held, false).toast));
         this.researchStatusAfterWrite(s);
         this.handoverAsksDrawn(s);
     },

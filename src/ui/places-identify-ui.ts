@@ -43,6 +43,7 @@ import { uiModule } from './module.js';
 import { helpMark } from './help-mark.js';
 import { runBusy, type BusyCtl, type BusyEnd } from './busy.js';
 import type { ToastWorkEnd } from './toast.js';
+import { houseRefusalReason, writeRefusedText } from './house-write-said.js';
 
 /** How long the toasts of the research's steps stand. */
 const TOAST_MS = 6000;
@@ -808,11 +809,11 @@ export const placesIdentifyMethods = uiModule({
         switch (res.code) {
             case 'busy': text = r.errBusy; break;
             case 'locked': text = r.errLocked; break;
-            case 'archive': text = res.reason || r.errArchive; break;
+            case 'archive': text = houseRefusalReason(res) || r.errArchive; break;
             case 'network': text = r.errNetwork; break;
             case 'later': text = r.errUndoLater; break;
             case 'changed': text = r.errChanged; void this.refreshPlacesLive(0, true); break;
-            default: text = res.reason || r.errFailed;
+            default: text = writeRefusedText(res, held => this.researchWriteHeldText(held, false).toast, r.errFailed);
         }
         return text;
     },

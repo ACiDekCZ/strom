@@ -17,6 +17,7 @@
 import { strings } from '../strings.js';
 import { showToast, showProgressToast, type LongOpts, type ProgressToastHandle, type ToastHandle } from './toast.js';
 import { setResearchOpenLabel } from './research-open-mark.js';
+import { houseDiskFullText, houseRefusalReason } from './house-write-said.js';
 import { TreeSilentError } from '../research-tree-wait.js';
 import { watchBridgeWrites, withinLimit, type BridgeWriteWatch } from '../bridge-write.js';
 
@@ -756,7 +757,11 @@ export function busyErrFromBridge(err: unknown, opts: { timeoutMs?: number; brid
     const code = (err as { code?: unknown } | null)?.code;
     if (status === 409 || status === 423 || status === 503 || code === 'busy') return { ok: false, kind: 'busy', text: b.errBusy };
     const why = (err as { reason?: unknown; why?: unknown } | null);
-    const reason = typeof why?.reason === 'string' ? why.reason : typeof why?.why === 'string' ? why.why : '';
+    const disk = opts.bridge !== false && typeof status === 'number' ? houseDiskFullText({ status }) : null;
+    if (disk) return { ok: false, kind: 'error', text: disk };
+    const own = typeof why?.reason === 'string' ? why.reason : typeof why?.why === 'string' ? why.why : '';
+    // A failure's sentence, or one with a path of the computer, is not for a person.
+    const reason = houseRefusalReason({ reason: own, ...(typeof status === 'number' ? { status } : {}) });
     if (typeof status === 'number' && status >= 400 && status < 500 && reason) return { ok: false, kind: 'error', text: b.errRefused(reason) };
     return { ok: false, kind: 'error', text: reason ? b.errRefused(reason) : b.failed };
 }
