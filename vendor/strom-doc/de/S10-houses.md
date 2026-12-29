@@ -1214,8 +1214,11 @@ Ausgangspunkt: die Aufgabe prüft, berichtigt und ergänzt sie.
 
 - **Ein Gebiet** ist ein Raum mit gemeinsamen Quellen (Böhmen, Mähren, Sachsen, Galizien), kein heutiger
   Verwaltungsbezirk. Die Forschung bestimmt es aus dem Eintrag des Ortes (Staat, Region, Bezirk, Namen, Archiv der
-  Matriken), dann aus der Ortskarte der Forschung, zuletzt aus dem Punkt. Ein Ort an der Grenze kann zu zwei Gebieten
-  gehören.
+  Matriken), dann aus der Ortskarte der Forschung, zuletzt aus dem Punkt. Lag der Bezirk des
+  Ortes in zwei Ländern, entscheidet zwischen ihnen die Ortskarte, dann der Punkt; zu zwei Gebieten gehört ein Ort nur
+  dort, wo keines von beiden entscheidet.
+- **Dasselbe Gebiet unter mehreren Namen:** seine Listen werden von selbst verbunden, keine Quelle geht verloren. Was
+  nicht sicher ist, bleibt getrennt; `strom house sources` zeigt es mit dem Befehl zum Verbinden.
 - **Ein Ort ohne bestimmte Lage** gehört zu keinem Gebiet und wartet auf keine Aufgabe. Für ihn gilt die allgemeine
   Liste, bei einem unsicheren die Quellen aller möglichen Gebiete, und der Agent soll seine Lage zuerst bestimmen. Die
   Zuordnung kommt dann von selbst.
@@ -1265,7 +1268,7 @@ Ausgangspunkt: die Aufgabe prüft, berichtigt und ergänzt sie.
   Wort des Menschen in der Liste. **Nur Methodik:** in die Liste kommt nur eine Quelle, die der Agent geöffnet hat;
   andere kennzeichnet er zum Durchgehen von Hand.
 
-<!-- zdroj: research:10c035ac src/core/houseregions.ts raiseRegions, refreshDue (REFRESH_DAYS 30), askRegions, regionEstimate (REGION_MINUTES 20) · src/core/regionsources.ts REGION_KIND_SAID, markRegionSource (FAILED_DAYS 7), addRegionGap · src/core/sourceregion.ts placeRegions · src/core/houses.ts houseChain, regionsTried · src/core/queue.ts houseOrder · src/commands/house.ts house sources, find · assets/method/house.md house-region, house-region-refresh · assets/housesources.json · app:d07eb0e0 src/ui/house-regions-ui.ts, src/ui/houses-regions-view.ts, strings houses.regions · dirigent:spec/209 -->
+<!-- zdroj: research:90400e5b src/core/sourceregion.ts ofTwo, sameRegions · src/core/regionsources.ts listsApart · research:10c035ac src/core/houseregions.ts raiseRegions, refreshDue (REFRESH_DAYS 30), askRegions, regionEstimate (REGION_MINUTES 20) · src/core/regionsources.ts REGION_KIND_SAID, markRegionSource (FAILED_DAYS 7), addRegionGap · src/core/sourceregion.ts placeRegions · src/core/houses.ts houseChain, regionsTried · src/core/queue.ts houseOrder · src/commands/house.ts house sources, find · assets/method/house.md house-region, house-region-refresh · assets/housesources.json · app:d07eb0e0 src/ui/house-regions-ui.ts, src/ui/houses-regions-view.ts, strings houses.regions · dirigent:spec/209 -->
 
 <a id="S10.6"></a>
 ## S10.6 Wie der Agent ein Haus erforscht
@@ -1352,8 +1355,9 @@ Region. Nur öffentliche Quellen und in der Forschung erlaubte Archive ([R9](R9-
     GFDL, Free Art License, OGL; nicht NC, ND, „alle Rechte vorbehalten“).
 - **Bedienung:** Terminal: `strom house sources <Haus>`, `--town <Ort>`, `--look`.
 - **Topografien nach Land** (Forschung neuer als 1.47.0): die Forschung bestimmt das Land der Gemeinde aus deren Eintrag
-  (Staat, Region, Bezirk, Namen, Archiv der Matriken); erst wenn der Eintrag nichts sagt, aus der Ortskarte der
-  Forschung und aus dem Punkt. Ist es unsicher, nennt sie die Quellen aller möglichen Länder und bei jeder das Land.
+  (Staat, Region, Bezirk, Namen, Archiv der Matriken); wenn der Eintrag nichts sagt oder der Bezirk in zwei
+  Ländern lag, entscheidet die Ortskarte der Forschung, dann der Punkt. Ist es unsicher, nennt sie die Quellen aller
+  möglichen Länder und bei jeder das Land.
   - **Böhmen:** Schaller (1785–1791), Sommer (1833–1849), Sedláčeks Místopisný slovník (1908);
   - **Mähren:** Wolný, Die Markgrafschaft Mähren (1835–1842); Vlastivěda moravská, Místopis (nur die öffentlichen Bände
     1897–1926, etwa 17 Gerichtsbezirke);
@@ -1375,7 +1379,7 @@ Region. Nur öffentliche Quellen und in der Forschung erlaubte Archive ([R9](R9-
 
 <!-- zdroj: research:src/core/housesources.ts, assets/housesources.json (cz, at, by; town, house, special, look) · assets/maplayers.json (cz-ortho, cz-ortho-1950, CC BY 4.0) · assets/method/house.md (Prameny, never out) · src/commands/house.ts notToday 416–419 (HOUSE_RECENT 100, --person), material --witness --witness-consent 809–830, notFree 344 · src/core/houses.ts freeLicence 875 · commity 3c9e4853, c96eb4e8, 648b7f1b · nálezy: ochrana dnešních lidí hlídaná jen částečně (spec 030 K1.4a, K6.7), licence materiálu nehlídá kód (K8.5), robots.txt přes strom net web --check neověřeno -->
 
-<!-- zdroj: research:b23897aa src/core/housesources.ts landsOf, assets/housesources.json · 1e9a0fa8, 6b6e0afc (reliéf jako vodítko) · dirigent:spec/208 -->
+<!-- zdroj: research:90400e5b src/core/sourceregion.ts ofTwo · b23897aa src/core/housesources.ts landsOf, assets/housesources.json · 1e9a0fa8, 6b6e0afc (reliéf jako vodítko) · dirigent:spec/208 -->
 
 <a id="S10.6.2"></a>
 ### S10.6.2 Übernommene Angaben mit Quelle im Web

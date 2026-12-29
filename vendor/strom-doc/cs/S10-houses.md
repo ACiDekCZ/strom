@@ -1033,8 +1033,11 @@ Odkud se dá čerpat historie domů, zjistí výzkum sám, jednou pro každé ú
 domy. Funguje pro každou zemi. Prameny dodané se Stromem jsou jen výchozí vodítko: úkol je ověří, opraví a doplní.
 
 - **Území** je oblast se společnými prameny (Čechy, Morava, Sasko, Halič), ne dnešní kraj. Výzkum ho určí ze záznamu
-  obce (stát, kraj, okres, názvy, archiv matrik), pak z mapy míst výzkumu, naposled z bodu. Obec na hranici může patřit
-  do dvou území.
+  obce (stát, kraj, okres, názvy, archiv matrik), pak z mapy míst výzkumu, naposled z bodu. Když okres
+  obce ležel ve dvou zemích, rozhodne mezi nimi mapa míst, pak bod; do dvou území patří obec jen tam, kde to nerozhodne
+  ani jedno.
+- **Totéž území pod více názvy:** jeho seznamy se spojí samy a žádný pramen se neztratí. Co není jisté, zůstane zvlášť;
+  ukáže to `strom house sources` s příkazem ke spojení.
 - **Obec bez určeného místa** do žádného území nepatří a na žádný úkol nečeká. Platí pro ni obecný seznam, u nejisté
   prameny všech možných území, a agent má její místo nejdřív určit. Do území se pak zařadí sama.
 - **Úkol „Prameny pro historii domů“** s názvem území vznikne se zapnutou Historií domů, jednou pro každé území, kde se domy
@@ -1074,7 +1077,7 @@ domy. Funguje pro každou zemi. Prameny dodané se Stromem jsou jen výchozí vo
 - **Hlídá kód:** určení území, jeden úkol na území, čekání, důvody a lhůty obnovy, slovo člověka v seznamu. **Jen
   metodika:** do seznamu jde jen pramen, který agent otevřel; ostatní označí k ručnímu projití.
 
-<!-- zdroj: research:10c035ac src/core/houseregions.ts raiseRegions, refreshDue (REFRESH_DAYS 30), askRegions, regionEstimate (REGION_MINUTES 20) · src/core/regionsources.ts REGION_KIND_SAID, markRegionSource (FAILED_DAYS 7), addRegionGap · src/core/sourceregion.ts placeRegions · src/core/houses.ts houseChain, regionsTried · src/core/queue.ts houseOrder · src/commands/house.ts house sources, find · assets/method/house.md house-region, house-region-refresh · assets/housesources.json · app:d07eb0e0 src/ui/house-regions-ui.ts, src/ui/houses-regions-view.ts, strings houses.regions · dirigent:spec/209 -->
+<!-- zdroj: research:90400e5b src/core/sourceregion.ts ofTwo, sameRegions · src/core/regionsources.ts listsApart · research:10c035ac src/core/houseregions.ts raiseRegions, refreshDue (REFRESH_DAYS 30), askRegions, regionEstimate (REGION_MINUTES 20) · src/core/regionsources.ts REGION_KIND_SAID, markRegionSource (FAILED_DAYS 7), addRegionGap · src/core/sourceregion.ts placeRegions · src/core/houses.ts houseChain, regionsTried · src/core/queue.ts houseOrder · src/commands/house.ts house sources, find · assets/method/house.md house-region, house-region-refresh · assets/housesources.json · app:d07eb0e0 src/ui/house-regions-ui.ts, src/ui/houses-regions-view.ts, strings houses.regions · dirigent:spec/209 -->
 
 <a id="S10.6"></a>
 ## S10.6 Jak agent zkoumá dům
@@ -1152,8 +1155,8 @@ povolené ve výzkumu ([R9](R9-archives.md)).
     License, OGL; ne NC, ND, „všechna práva vyhrazena“).
 - **Ovládání:** terminál: `strom house sources <dům>`, `--town <obec>`, `--look`.
 - **Topografie podle země** (výzkum novější než 1.47.0): výzkum určí zemi obce z jejího záznamu (stát, kraj, okres,
-  názvy, archiv matrik); teprve když záznam nic neříká, z mapy míst výzkumu a z bodu. U nejisté dá prameny všech
-  možných zemí a u každého zemi uvede.
+  názvy, archiv matrik); když záznam nic neříká nebo okres ležel ve dvou zemích, rozhodne mapa míst výzkumu, pak bod.
+  U nejisté dá prameny všech možných zemí a u každého zemi uvede.
   - **Čechy:** Schaller (1785–1791), Sommer (1833–1849), Sedláčkův Místopisný slovník (1908);
   - **Morava:** Wolný, Die Markgrafschaft Mähren (1835–1842); Vlastivěda moravská, Místopis (jen veřejné svazky
     1897–1926, asi 17 soudních okresů);
@@ -1172,7 +1175,7 @@ povolené ve výzkumu ([R9](R9-archives.md)).
 
 <!-- zdroj: research:src/core/housesources.ts, assets/housesources.json (cz, at, by; town, house, special, look) · assets/maplayers.json (cz-ortho, cz-ortho-1950, CC BY 4.0) · assets/method/house.md (Prameny, never out) · src/commands/house.ts notToday 416–419 (HOUSE_RECENT 100, --person), material --witness --witness-consent 809–830, notFree 344 · src/core/houses.ts freeLicence 875 · commity 3c9e4853, c96eb4e8, 648b7f1b · nálezy: ochrana dnešních lidí hlídaná jen částečně (spec 030 K1.4a, K6.7), licence materiálu nehlídá kód (K8.5), robots.txt přes strom net web --check neověřeno -->
 
-<!-- zdroj: research:b23897aa src/core/housesources.ts landsOf, assets/housesources.json · 1e9a0fa8, 6b6e0afc (reliéf jako vodítko) · dirigent:spec/208 -->
+<!-- zdroj: research:90400e5b src/core/sourceregion.ts ofTwo · b23897aa src/core/housesources.ts landsOf, assets/housesources.json · 1e9a0fa8, 6b6e0afc (reliéf jako vodítko) · dirigent:spec/208 -->
 
 <a id="S10.6.2"></a>
 ### S10.6.2 Převzaté údaje s pramenem na webu
