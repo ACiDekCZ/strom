@@ -326,6 +326,9 @@ test.describe('changes per person after a send the research took nothing from', 
         expect(['written', 'inSync']).toContain(await state());
         await expect(page.locator('#research-sync-send')).toHaveCount(0);
 
+        // The kept copy of the research's version read first: read only after the patch, it settles the tree at once
+        // (the copy has all of it), and "not taken" is never seen.
+        await page.evaluate(() => window.Strom.UI.researchChangesReady());
         // As the app before left it: sent again with nothing to take, the send not known as the same state.
         await page.evaluate(() => {
             const tm = window.Strom.TreeManager as any;
