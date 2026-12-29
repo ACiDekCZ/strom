@@ -58,7 +58,7 @@ import { postRunLimit, runLimitRaise, RUN_LIMIT_MIN, postAgentDefault, postSecon
 import { commandLine } from './research-live-ui.js';
 import { houseStatus, houseFeature, setHousesAuto, setPrivatePictures } from '../house-bridge.js';
 import { housesAutoConfirmOn, housesAutoEstimate, housesAutoSummary } from './houses-auto-view.js';
-import { houseDiskFullText, houseRefusalReason } from './house-write-said.js';
+import { houseDiskFullText, houseRefusalReason, writeRefusedText } from './house-write-said.js';
 
 const SETTINGS_ID = 'research-tree-settings-modal';
 const ASK_ID = 'research-mode-ask-modal';
@@ -1205,7 +1205,7 @@ export const researchTreeSettingsMethods = uiModule({
         } else if (r.code === 'network') {
             runsMax.note = { text: strings.history.storiesBridgeDown };
         } else {
-            runsMax.note = { text: r.reason || (r.held ? this.researchWriteHeldText(r.held, false).toast : strings.live.waitingWrite.writeFailed) };
+            runsMax.note = { text: writeRefusedText(r, held => this.researchWriteHeldText(held, false).toast) };
         }
         this.renderResearchRunsRow(true);
     },
@@ -1289,7 +1289,7 @@ export const researchTreeSettingsMethods = uiModule({
         } else if (r.code === 'busy') {
             stories.note = { text: h.errBusy };
         } else {
-            stories.note = { text: r.reason || (r.held ? this.researchWriteHeldText(r.held, false).toast : strings.live.waitingWrite.writeFailed) };
+            stories.note = { text: writeRefusedText(r, held => this.researchWriteHeldText(held, false).toast) };
         }
         this.renderResearchStoriesRow();
     },
@@ -1559,10 +1559,8 @@ export const researchTreeSettingsMethods = uiModule({
             switch (r.code) {
                 case 'archive': census.gone = true; break;
                 case 'busy': census.note = strings.history.errBusy; break;
-                case 'held': census.note = this.researchWriteHeldText(r.held!, false).toast; break;
                 case 'locked': census.note = W.locked; break;
-                case 'full': census.note = r.reason || W.fileFull; break;
-                default: census.note = r.reason || W.writeFailed;
+                default: census.note = writeRefusedText(r, held => this.researchWriteHeldText(held, false).toast);
             }
         }
         this.renderResearchCensusRow();
@@ -1810,14 +1808,12 @@ export const researchTreeSettingsMethods = uiModule({
     },
 
     /** Why a setting of processing was not written. */
-    processingRefusal(r: { code?: string; reason?: string; held?: ResearchWriteHeld }): string {
+    processingRefusal(r: { code?: string; status?: number; reason?: string; held?: ResearchWriteHeld }): string {
         const W = strings.live.waitingWrite;
         switch (r.code) {
             case 'busy': return strings.history.errBusy;
-            case 'held': return this.researchWriteHeldText(r.held!, false).toast;
             case 'locked': return W.locked;
-            case 'full': return r.reason || W.fileFull;
-            default: return r.reason || W.writeFailed;
+            default: return writeRefusedText(r, held => this.researchWriteHeldText(held, false).toast);
         }
     },
 
@@ -1899,11 +1895,9 @@ export const researchTreeSettingsMethods = uiModule({
                 case 'raise': sortConfirm.note = raiseNote(r.raiseReason, r.command, processingOn(ctx!.features)); break;
                 case 'archive': sortConfirm.gone = true; break;
                 case 'busy': sortConfirm.note = { text: strings.history.errBusy }; break;
-                case 'held': sortConfirm.note = { text: this.researchWriteHeldText(r.held!, false).toast }; break;
                 case 'locked': sortConfirm.note = { text: W.locked }; break;
-                case 'full': sortConfirm.note = { text: r.reason || W.fileFull }; break;
                 case 'network': sortConfirm.note = { text: strings.history.storiesBridgeDown }; break;
-                default: sortConfirm.note = { text: r.reason || W.writeFailed };
+                default: sortConfirm.note = { text: writeRefusedText(r, held => this.researchWriteHeldText(held, false).toast) };
             }
         }
         this.renderResearchIntakeRow();
@@ -1943,7 +1937,7 @@ export const researchTreeSettingsMethods = uiModule({
                 case 'archive': runConfirm.gone = true; break;
                 case 'busy': runConfirm.note = { text: strings.history.errBusy }; break;
                 case 'network': runConfirm.note = { text: strings.history.storiesBridgeDown }; break;
-                default: runConfirm.note = { text: r.reason || W.writeFailed };
+                default: runConfirm.note = { text: writeRefusedText(r, held => this.researchWriteHeldText(held, false).toast) };
             }
         }
         this.renderResearchIntakeRow();
@@ -2070,7 +2064,7 @@ export const researchTreeSettingsMethods = uiModule({
         } else if (res.code === 'busy') {
             hypos.note = { text: strings.history.errBusy, retry };
         } else {
-            hypos.note = { text: res.reason || (res.held ? this.researchWriteHeldText(res.held, false).toast : strings.live.waitingWrite.writeFailed), retry };
+            hypos.note = { text: writeRefusedText(res, held => this.researchWriteHeldText(held, false).toast), retry };
         }
         this.renderResearchHypothesesRow();
     },
@@ -2145,7 +2139,7 @@ export const researchTreeSettingsMethods = uiModule({
             readTask.note = {
                 kind: 'text',
                 text: res.code === 'busy' ? strings.history.errBusy
-                    : res.reason || (res.held ? this.researchWriteHeldText(res.held, false).toast : strings.live.waitingWrite.writeFailed),
+                    : writeRefusedText(res, held => this.researchWriteHeldText(held, false).toast),
                 retry: true,
             };
         }
@@ -2358,10 +2352,8 @@ export const researchTreeSettingsMethods = uiModule({
             case 'changed': return T.whole.changed;
             case 'busy': return T.booksBusyErr;
             case 'locked': return W.locked;
-            case 'held': return res.reason || this.researchWriteHeldText(res.held!, false).toast;
-            case 'full': return res.reason || W.fileFull;
             case 'network': return strings.history.storiesBridgeDown;
-            default: return res.reason || W.writeFailed;
+            default: return writeRefusedText(res, held => this.researchWriteHeldText(held, false).toast);
         }
     },
 
@@ -2548,9 +2540,7 @@ export const researchTreeSettingsMethods = uiModule({
                 case 'busy': books.note = { kind: 'text', text: strings.treeSettings.booksBusyErr, retry: true }; break;
                 case 'invalid': books.note = { kind: 'text', text: strings.treeSettings.minTasksInvalid }; break;
                 case 'locked': books.note = { kind: 'text', text: W.locked }; break;
-                case 'held': books.note = { kind: 'text', text: res.reason || this.researchWriteHeldText(res.held!, false).toast }; break;
-                case 'full': books.note = { kind: 'text', text: res.reason || W.fileFull }; break;
-                default: books.note = { kind: 'text', text: res.reason || W.writeFailed };
+                default: books.note = { kind: 'text', text: writeRefusedText(res, held => this.researchWriteHeldText(held, false).toast) };
             }
         }
         books.focusId = from;

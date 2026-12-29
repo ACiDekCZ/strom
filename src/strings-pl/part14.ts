@@ -562,6 +562,8 @@ export const plPart14: Pick<StringsType, 'houses'> = {
         errFamilyRecent: 'Wiersz pochodzi z ostatnich 100 lat; badanie nie bada jego rodziny.',
         errUnresearched: 'Historia domu nie jest jeszcze zbadana.',
         errWindowNone: 'W tym kierunku nie ma już czego szukać.',
+        pointStays: 'Położenie zostaje w drzewie.',
+        pointStaysDue: 'Położenie zostaje w drzewie i trafi do badania przy następnym wysłaniu.',
         errStoryNone: 'W badaniu nie ma jeszcze nic o tym domu; opowieść powstaje z jego badania.',
         answerDone: 'Pytanie jest już załatwione.',
         answerOff: 'Badanie nie działa: pytanie będzie można otworzyć, gdy zacznie działać.',

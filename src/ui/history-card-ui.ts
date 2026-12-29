@@ -36,6 +36,7 @@ import type { Source } from '../types.js';
 import type { PersonHistoryView, HistoryHideScope } from './history-ui.js';
 import { uiModule } from './module.js';
 import { guardEdit } from './browse-mode-ui.js';
+import { writeRefusedText } from './house-write-said.js';
 
 /** A year group of the layer, ready to go between the person's rows. */
 export interface LifelineHistoryGroupHtml {
@@ -677,7 +678,7 @@ export const historyCardMethods = uiModule({
         } else if (r.code === 'busy') {
             findNotes.set(region, { text: h.errBusy });
         } else {
-            findNotes.set(region, { text: r.reason || (r.held ? this.researchWriteHeldText(r.held, false).toast : strings.live.waitingWrite.writeFailed) });
+            findNotes.set(region, { text: writeRefusedText(r, held => this.researchWriteHeldText(held, false).toast) });
         }
     },
 

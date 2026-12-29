@@ -31,6 +31,7 @@ import { historyKindSvg } from '../history-symbols.js';
 import { rowBusyAttrs, rowDotsInner, type Drawn } from './history-manage-ui.js';
 import { uiModule } from './module.js';
 import type { ToastWorkEnd } from './toast.js';
+import { writeRefusedText } from './house-write-said.js';
 
 /** Persons shown in "who sees it" before "n more ›". */
 const WHO_FIRST = 6;
@@ -905,7 +906,7 @@ export const historyDetailMethods = uiModule({
         if (r.code === 'busy') return h.errBusy;
         if (r.code === 'retracted') return h.errRetracted;
         if (r.code === 'gone') return h.errGone;
-        return r.reason || (r.held ? this.researchWriteHeldText(r.held, false).toast : strings.live.waitingWrite.writeFailed);
+        return writeRefusedText(r, held => this.researchWriteHeldText(held, false).toast);
     },
 
     /** A refused delete (§3.7): busy and retracted under the row, gone a toast and a fresh read, the rest the bridge's sentence. */
@@ -920,7 +921,7 @@ export const historyDetailMethods = uiModule({
             this.showToast(h.errGone, 5000);
             void this.readBridgeHistory(rid);
         } else {
-            const text = r.reason || (r.held ? this.researchWriteHeldText(r.held, false).toast : strings.live.waitingWrite.writeFailed);
+            const text = writeRefusedText(r, held => this.researchWriteHeldText(held, false).toast);
             this.showToast(text, 5000);
         }
         this.renderHistoryManage();

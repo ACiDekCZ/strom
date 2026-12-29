@@ -19,6 +19,7 @@ import { formatFlexDate } from '../dates.js';
 import { uiModule } from './module.js';
 import { onBridgeStatus, lastBridgeStatus } from './research-sync-ui.js';
 import { bridgeBase } from './history-ui.js';
+import { writeRefusedText } from './house-write-said.js';
 import {
     postSourceConfirm, sourceConfirmAction, sourceConfirmOffer, sourceConfirmRef, sourceReadState,
     type SourceConfirmAction, type SourceConfirmOffer, type SourceReadState,
@@ -208,9 +209,8 @@ export const sourceConfirmMethods = uiModule({
                                 : res.code === 'archive' ? wait(c.archive)
                                     : res.code === 'busy' ? say(strings.history.errBusy)
                                         : res.code === 'locked' ? say(c.locked)
-                                            : res.code === 'held' && res.held ? say(this.researchWriteHeldText(res.held, false).toast)
-                                                : res.code === 'network' ? say(strings.history.storiesBridgeDown)
-                                                    : say(strings.live.waitingWrite.writeFailed);
+                                            : res.code === 'network' ? say(strings.history.storiesBridgeDown)
+                                                : say(writeRefusedText({ ...res, reason: '' }, held => this.researchWriteHeldText(held, false).toast));
             notes.set(key, note);
         }
         if (DataManager.getCurrentTreeId() === treeId && this.sourceViewerId === sourceId) this.refreshSourceReadBy();

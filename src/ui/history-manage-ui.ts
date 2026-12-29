@@ -47,6 +47,7 @@ import { busyButtonHtml, busySpinHtml, runBusy } from './busy.js';
 import { guardEdit } from './browse-mode-ui.js';
 import { PICK_HIDDEN, PICK_DELETED, hiddenPickId, pickedIn, pickBoxHtml, type PickPool } from './history-pick-ui.js';
 import { onResearchCameUp } from './research-came-up.js';
+import { writeRefusedText } from './house-write-said.js';
 
 // Spec 172 §6 (171 U4): switched on from the mark, the open window takes in the research's tasks "last known" made
 // live, "Searching ▾" and the actions of planning without being opened again (its status reads the history anew).
@@ -624,7 +625,7 @@ export const historyManageMethods = uiModule({
             refused = { text: note.text, ...(note.link ? { alt: { label: note.link.label, run: note.link.run, ...(note.link.mark ? { mark: note.link.mark } : {}) } } : {}) };
         } else {
             const text = r.code === 'busy' ? h.errBusy
-                : r.reason || (r.held ? this.researchWriteHeldText(r.held, false).toast : strings.live.waitingWrite.writeFailed);
+                : writeRefusedText(r, held => this.researchWriteHeldText(held, false).toast);
             refused = { text, retry: () => void this.historyManageSetWrite(body) };
         }
         await endPend(key, refused);
@@ -1814,7 +1815,7 @@ export const historyManageMethods = uiModule({
             const ctx = this.historyManageContext();
             if (ctx) void this.readBridgeHistory(ctx.researchId);
         } else {
-            const text = r.reason || (r.held ? this.researchWriteHeldText(r.held, false).toast : strings.live.waitingWrite.writeFailed);
+            const text = writeRefusedText(r, held => this.researchWriteHeldText(held, false).toast);
             this.showToast(text, 5000);
         }
         this.renderHistoryManage();
@@ -1991,7 +1992,7 @@ export const historyManageMethods = uiModule({
                 return;
             }
             if (r.code !== 'gone' && r.code !== 'undone') {
-                this.showToast(r.code === 'busy' ? h.errBusy : r.reason || strings.live.waitingWrite.writeFailed, 5000);
+                this.showToast(r.code === 'busy' ? h.errBusy : writeRefusedText(r, held => this.researchWriteHeldText(held, false).toast), 5000);
                 this.renderHistoryManage();
                 return;
             }

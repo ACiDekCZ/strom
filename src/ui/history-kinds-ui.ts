@@ -34,6 +34,7 @@ import { activatedElement, runBusy } from './busy.js';
 import {
     startPend, endPend, dropPend, isPend, anyPend, pendAttrs, pendStatusHtml, pendRefusalHtml, clearPendRefusals, type PendRefusal,
 } from './switch-pend.js';
+import { houseRefusalReason, writeRefusedText } from './house-write-said.js';
 
 /** The identity (`data-action`) of "Continue in the research" and its "Open again": a working state follows it. */
 const PEND_GO = 'hk-pend-go';
@@ -679,8 +680,9 @@ export const historyKindsMethods = uiModule({
 
     /** A refused write's sentence at its switch (6.1): the research's reason as "Unchanged: …", and Try again. */
     historyKindsRefusal(rid: string, r: HistoryKindsRefusal, body: HistoryKindsBody, offKind?: HistoryKind, what?: string): PendRefusal {
-        const text = r.code === 'busy' || r.code === 'held' || r.code === 'failed' || !r.reason
-            ? this.historyKindsRefusalText(r) : strings.busy.notChanged(r.reason);
+        const own = houseRefusalReason(r);
+        const text = r.code === 'busy' || r.code === 'held' || r.code === 'failed' || !own
+            ? this.historyKindsRefusalText(r) : strings.busy.notChanged(own);
         const retry = (): void => {
             if (offKind) {
                 // What is searched now, without the kind (it was confirmed already).
@@ -700,9 +702,7 @@ export const historyKindsMethods = uiModule({
         if (r.code === 'busy') return h.errBusy;
         // No answer within the limit: the write may have gone through, so not "nothing changed" (§10.3).
         if (r.code === 'timeout') return strings.busy.errTimeout(Math.round(HISTORY_WRITE_TIMEOUT_MS / 1000));
-        if (r.code === 'held' && r.held) return this.researchWriteHeldText(r.held, false).toast;
-        if (r.code === 'failed') return h.kindsFailed;
-        return r.reason || h.kindsFailed;
+        return writeRefusedText(r, held => this.researchWriteHeldText(held, false).toast, h.kindsFailed);
     },
 
     /** The choice's owner (§1.6): this tree's own choice, or the default of the computer's researches. */

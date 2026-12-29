@@ -13,6 +13,7 @@
 import { SettingsManager } from '../settings.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { DataManager } from '../data.js';
+import { TreeManager } from '../tree-manager.js';
 import type { HouseId, HouseUserData } from '../types.js';
 import { collectHouses, houseTitle, type TreeHouse } from '../houses.js';
 import {
@@ -48,6 +49,8 @@ import { HOUSE_ADD_ID } from './house-add-ui.js';
 import { HOUSE_SAME_ID } from './house-same-ui.js';
 import { researchActionLabel, researchBridgeActionLabel } from './research-open-mark.js';
 import { runBusy } from './busy.js';
+import { researchSendMode } from './research-sync-ui.js';
+import { joinSaid } from '../research-write-held.js';
 import { WEB_PICTURE_PARALLEL, WEB_PICTURE_TIMEOUT_MS, embedWebPictures, webPictureSources } from '../web-pictures.js';
 import { keepRedrawFocus } from './redraw-focus.js';
 import { mountHouseMap, resetHouseMapState } from './house-map-ui.js';
@@ -1313,6 +1316,13 @@ export const housePageMethods = uiModule({
         }
     },
 
+    /** The open tree has a point of this house its research was not told: it goes with the next send. */
+    housePointDue(id: HouseId): boolean {
+        const treeId = DataManager.getCurrentTreeId();
+        const link = treeId ? TreeManager.getTreeMetadata(treeId)?.research : undefined;
+        return !!treeId && !!link && researchSendMode(link) !== 'off' && this.researchToldRows(treeId).some(d => d.key === `~h|${id}|location`);
+    },
+
     /**
      * The point of the house (§4): a moved point (`manual`) or the research's
      * point confirmed (`confirmed`) into the tree (one undo step), and to the
@@ -1335,7 +1345,10 @@ export const housePageMethods = uiModule({
             : { house: row.key as HouseId, what: 'location' as const };
         const r: HouseWriteResult = await confirmHouse(b.base, body, b.features);
         if (!r.ok) {
-            this.showToast(houseMaterialError(r, () => (r.held ? this.researchWriteHeldText(r.held, false).toast : '')), 6000);
+            const why = houseMaterialError(r, () => (r.held ? this.researchWriteHeldText(r.held, false).toast : ''));
+            // The point is in the tree all the same: said, with where it goes next (a write held says so itself).
+            const waits = r.held && r.held.kind !== 'disk';
+            this.showToast(waits ? why : joinSaid(why, this.housePointDue(house.id) ? strings.houses.pointStaysDue : strings.houses.pointStays), waits ? 6000 : 8000);
             return;
         }
         if (r.house) read.set(r.house.key, { rev: this.houseStatesRev(), house: r.house });

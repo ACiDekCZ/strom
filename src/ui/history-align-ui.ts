@@ -20,6 +20,7 @@ import { activeResearchId, bridgeBase } from './history-ui.js';
 import { HISTORY_STEP_ACTION, satMainForward } from '../windows/window-sat-research.js';
 import { uiModule } from './module.js';
 import type { ToastWorkEnd } from './toast.js';
+import { houseRefusalReason, writeRefusedText } from './house-write-said.js';
 
 export const HISTORY_ALIGN_DIALOG_ID = 'history-align-modal';
 
@@ -146,7 +147,7 @@ export const historyAlignMethods = uiModule({
             this.renderHistoryManageIfOpen();
             return;
         } else {
-            st.readError = r.code === 'busy' ? strings.history.errBusy : (r.reason || strings.live.waitingWrite.writeFailed);
+            st.readError = r.code === 'busy' ? strings.history.errBusy : (houseRefusalReason(r) || strings.busy.failed);
         }
         this.renderHistoryAlign();
     },
@@ -348,10 +349,10 @@ export const historyAlignMethods = uiModule({
                 this.renderHistoryManageIfOpen();
                 return;
             case 'held':
-                st.error = { text: r.held ? this.researchWriteHeldText(r.held, false).toast : strings.live.waitingWrite.writeFailed, retry: false };
+                st.error = { text: writeRefusedText(r, held => this.researchWriteHeldText(held, false).toast), retry: false };
                 break;
             default:
-                st.error = { text: r.reason || strings.live.waitingWrite.writeFailed, retry: r.code === 'network' };
+                st.error = { text: writeRefusedText(r, held => this.researchWriteHeldText(held, false).toast), retry: r.code === 'network' };
         }
         this.renderHistoryAlign();
         const focus = st.link ? '[data-hal="terminal"]' : st.error?.retry ? '[data-hal="retry"]' : '[data-hal="go"]';
@@ -372,7 +373,7 @@ export const historyAlignMethods = uiModule({
             end = { ok: true, text: h.tAlignUndone };
         } else {
             end = r.code === 'undone' ? { ok: true, text: h.tAlignUndone }
-                : { ok: false, text: r.code === 'busy' ? h.errBusy : r.reason || strings.live.waitingWrite.writeFailed, whole: true };
+                : { ok: false, text: r.code === 'busy' ? h.errBusy : writeRefusedText(r, held => this.researchWriteHeldText(held, false).toast), whole: true };
             void this.readBridgeHistory(rid);
         }
         this.historyAlignNotePreview(rid, null);

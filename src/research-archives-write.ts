@@ -29,7 +29,7 @@ export type ArchivesWriteError =
 export interface ArchivesWriteRefusal {
     ok: false;
     code: ArchivesWriteError;
-    /** The research's own sentence ('' when it said none). */
+    /** The research's own sentence ('' when it said none, or when it failed: a technical one, not for a person). */
     reason: string;
     item?: ArchiveItem;
     /** `raise`: the command that allows the milder way on the research's computer. */
@@ -53,7 +53,7 @@ function refusalOf(status: number, body: unknown): ArchivesWriteRefusal {
     const r = rec(body);
     const code = typeof r.code === 'string' ? r.code : '';
     const out = (c: ArchivesWriteError, item?: ArchiveItem | null): ArchivesWriteRefusal =>
-        ({ ok: false, code: c, reason: bridgeSentence(body), ...(item ? { item } : {}) });
+        ({ ok: false, code: c, reason: status >= 500 ? '' : bridgeSentence(body), ...(item ? { item } : {}) });
     if (code === 'archives.raise') {
         const command = commandOf(r.command);
         return { ...out('raise'), ...(command ? { command } : {}) };

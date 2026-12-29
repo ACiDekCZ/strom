@@ -3,8 +3,8 @@ import { fakeBridge, openResearch, poll, BRIDGE } from './research-bridge.js';
 
 /**
  * A request about houses the research could not write (500 with a technical sentence and a path; 507, its disk full):
- * every place says the app's own words, no path and nothing of unsent edits; what was typed and chosen stays, a
- * switch is as the research says. A fake bridge with invented data.
+ * every place says the app's own words, no path and nothing of unsent edits (but a house's point, which is one); what
+ * was typed and chosen stays, a switch is as the research says. A fake bridge with invented data.
  */
 
 const KEY = 'belokamen|16';
@@ -13,6 +13,7 @@ const FEATURES = ['house', 'house.material', 'house.auto', 'house.request', 'hou
 const PATH = 'no permission to use: /invented/research/tasks.jsonl';
 const FAILED = 'The research could not record it.';
 const DISK = 'Nothing was written: the disk of the research is full.';
+const POINT_DUE = 'The location stays in the tree and goes to the research with the next send.';
 const REFUSALS = [
     { name: '500', status: 500, code: 'house.failed', said: FAILED },
     { name: '507', status: 507, code: 'disk.full', said: DISK },
@@ -119,12 +120,20 @@ for (const refusal of REFUSALS) {
             for (const [path, step] of steps) {
                 refused.posts.length = 0;
                 await page.evaluate(step as (k: string) => Promise<void>, KEY);
-                expect(await told(), path).toEqual([refusal.said]);
+                // The point is in the tree all the same and waits for a send: said.
+                expect(await told(), path).toEqual([path === '/houses/confirm' ? `${refusal.said} ${POINT_DUE}` : refusal.said]);
                 expect(refused.posts).toEqual([path]);
             }
             await expect(said(page, refusal.said).first()).toBeVisible();
             await plain(page);
-            // The point stays in the tree.
+            // Nothing is ever sent from this tree: the point stays in it, no send is promised.
+            await page.evaluate(() => {
+                const tm = window.Strom.TreeManager;
+                tm.patchResearchLink(tm.getActiveTreeId()!, { sendMode: 'off' });
+            });
+            await page.evaluate(steps.at(-1)![1] as (k: string) => Promise<void>, KEY);
+            expect(await told()).toEqual([`${refusal.said} The location stays in the tree.`]);
+            // It is there.
             expect(await page.evaluate(k => window.Strom.DataManager.getData().houses?.[k]?.location, KEY)).toMatchObject({ lat: 49.6, lng: 15.2, how: 'manual' });
 
             await page.evaluate(k => {

@@ -20,6 +20,7 @@ import { HISTORY_MANAGE_DIALOG_ID } from './history-ui.js';
 import type { Drawn } from './history-manage-ui.js';
 import { uiModule } from './module.js';
 import type { ToastWorkEnd } from './toast.js';
+import { writeRefusedText } from './house-write-said.js';
 
 /** The Hidden tab's selection key. */
 export const PICK_HIDDEN = 'tab:hidden';
@@ -369,7 +370,7 @@ export const historyPickMethods = uiModule({
                     continue;
                 }
                 if (r.code === 'invalid') {
-                    if (pick) pick.msg = { text: r.reason || strings.live.waitingWrite.writeFailed, error: true };
+                    if (pick) pick.msg = { text: writeRefusedText(r, held => this.researchWriteHeldText(held, false).toast), error: true };
                     return false;
                 }
                 // Busy, held or no answer: the rest waits in the queue like any hiding.

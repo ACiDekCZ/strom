@@ -55,6 +55,7 @@ import { uiModule } from './module.js';
 import { applyPend, endPend, isPend, pendStatusEl, startPend } from './switch-pend.js';
 import { guardEdit } from './browse-mode-ui.js';
 import { onResearchCameUp } from './research-came-up.js';
+import { houseRefusalReason, writeRefusedText } from './house-write-said.js';
 
 // Spec 172 §6 (M1): switched on from the card's mark, the open card drops its row "… once it runs" (the research's
 // status reads a missing or older copy anew, and the card follows that read too).
@@ -841,8 +842,8 @@ export const historyMethods = uiModule({
         }
         this.historyChanged();
         if (r.ok) return { ok: true, head: r.head, parent: r.parent };
-        const { held, ...refusal } = r;
-        return { ...refusal, reason: r.reason || (held ? this.researchWriteHeldText(held, false).toast : '') };
+        const { held: _held, ...refusal } = r;
+        return { ...refusal, reason: writeRefusedText(r, h => this.researchWriteHeldText(h, false).toast, '') };
     },
 
     // ─── Settings (§1) ─────────────────────────────────────────────────────
@@ -1151,11 +1152,12 @@ export const historyMethods = uiModule({
                     : h.toastSwitchOff(which === 'regions' ? h.switchRegions : h.switchPlaces), 4000);
             }
         } else {
-            const text = r.reason || (r.held ? this.researchWriteHeldText(r.held, false).toast : strings.live.waitingWrite.writeFailed);
+            const text = writeRefusedText(r, held => this.researchWriteHeldText(held, false).toast);
             if (which === 'history') offError = { researchId: rid, text, ...(r.link ? { link: r.link } : {}) };
             else if (opts.onRefused) {
                 const link = r.link;
-                opts.onRefused(r.reason ? strings.busy.notChanged(r.reason) : text, link
+                const own = houseRefusalReason(r);
+                opts.onRefused(own ? strings.busy.notChanged(own) : text, link
                     ? { label: h.switchOff, run: () => this.launchResearchLink(link, 'terminal'), mark: researchUrlMark(link) ?? 'terminal' } : undefined);
             } else {
                 const link = r.link;

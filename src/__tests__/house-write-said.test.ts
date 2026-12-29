@@ -7,7 +7,9 @@ import { setLanguage, strings } from '../strings.js';
 import { houseWriteReply } from '../house-bridge.js';
 import { houseMaterialError } from '../ui/house-material-ui.js';
 import { houseRequestRefusal } from '../ui/house-request-ui.js';
-import { houseDiskFullText, houseRefusalReason } from '../ui/house-write-said.js';
+import { houseDiskFullText, houseRefusalReason, writeRefusedText } from '../ui/house-write-said.js';
+import { agentDefaultRefusal } from '../ui/agent-default-view.js';
+import { archiveRevokeReply } from '../research-archives-write.js';
 
 const PATH = 'no permission to use: /invented/research/tasks.jsonl';
 const refused = (status: number, code: string, features: string[] = []) => {
@@ -44,5 +46,34 @@ describe('a failed write and a full disk of a request about houses', () => {
         }
         expect(houseRefusalReason({ status: 500, reason: 'Not written.' })).toBe('');
         expect(houseDiskFullText({ code: 'unknown', status: 500 })).toBeNull();
+    });
+});
+
+describe('a failed write and a full disk of any other request (the history, a person\'s research, the settings)', () => {
+    const heldText = (): string => 'HELD';
+
+    it('the app\'s sentence in cs, en, de and pl; a sentence for a person and what holds the write stay', () => {
+        for (const lang of ['cs', 'en', 'de', 'pl'] as const) {
+            setLanguage(lang);
+            const failed = strings.live.waitingWrite.writeFailed;
+            const disk = strings.houses.regions.errDisk;
+            expect(writeRefusedText({ code: 'unknown', status: 500, reason: PATH }, heldText), lang).toBe(failed);
+            expect(writeRefusedText({ code: 'unknown', status: 500, reason: 'Not written.' }, heldText, 'own')).toBe('own');
+            expect(writeRefusedText({ code: 'full', status: 507, reason: PATH }, heldText), lang).toBe(disk);
+            expect(writeRefusedText({ code: 'held', status: 507, reason: PATH, held: { kind: 'disk', said: PATH } as never }, heldText), lang).toBe(disk);
+            expect(writeRefusedText({ code: 'held', status: 409, reason: '', held: { kind: 'seal' } as never }, heldText)).toBe('HELD');
+            expect(writeRefusedText({ code: 'invalid', status: 400, reason: 'No such region.' }, heldText)).toBe('No such region.');
+            expect(writeRefusedText({ code: 'invalid', status: 400, reason: PATH }, heldText)).toBe(failed);
+            expect(writeRefusedText({ code: 'network', status: 0, reason: '' }, heldText)).toBe(failed);
+
+            const agent = (code: string, status: number) => agentDefaultRefusal({ ok: false, code, status, errorCode: '', retryAfter: null, reason: PATH } as never, 'Codex', '');
+            expect(agent('failed', 500), lang).toMatchObject({ text: failed });
+            expect(agent('full', 507), lang).toMatchObject({ text: disk });
+        }
+    });
+
+    it('the archives: a failure brings no sentence of the research, a refusal does', () => {
+        expect(archiveRevokeReply(500, { error: PATH, code: 'archives.failed' })).toMatchObject({ ok: false, reason: '' });
+        expect(archiveRevokeReply(400, { error: 'No such archive here.', code: 'x' })).toMatchObject({ ok: false, reason: 'No such archive here.' });
     });
 });

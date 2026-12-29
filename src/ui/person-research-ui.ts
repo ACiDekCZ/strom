@@ -52,6 +52,7 @@ import { researchClaimValue } from '../research-claim.js';
 import { conflictKeepOffered, conflictKeepOutcome, keepConflict, type KeepDone, type RetractResult } from '../source-retract.js';
 import { personResearchArgs, satMainForward } from '../windows/window-sat-research.js';
 import { holdScrollPlace } from './scroll-place.js';
+import { writeRefusedText } from './house-write-said.js';
 
 const DIALOG_ID = 'person-research-modal';
 
@@ -1003,7 +1004,7 @@ export const personResearchMethods = uiModule({
             if (res.link) hypoOffer.link = res.link;
         } else {
             hypoOffer.note = res.code === 'busy' ? strings.history.errBusy
-                : res.reason || (res.held ? this.researchWriteHeldText(res.held, false).toast : strings.live.waitingWrite.writeFailed);
+                : writeRefusedText(res, held => this.researchWriteHeldText(held, false).toast);
         }
         this.redrawResearchHypothesesOffer();
     },

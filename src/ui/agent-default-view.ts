@@ -9,6 +9,7 @@ import { strings } from '../strings.js';
 import { choiceModelOf, choiceModelText, choiceThoroughText, choiceWhyText } from '../choice-text.js';
 import { runAgent, runAgentChoosable, runChoiceWithAgent, type AgentDefaultChange, type RunChoice, type RunChoices } from '../run-choices.js';
 import type { DirectionWriteRefused } from '../research-directions-write.js';
+import { houseDiskFullText, houseRefusalReason } from './house-write-said.js';
 
 /** The rows of the box that write: the three choices and "Only for this tree". */
 export type AgentDefaultRow = 'agent' | 'model' | 'effort' | 'scope';
@@ -115,7 +116,8 @@ export function agentDefaultRefusal(r: DirectionWriteRefused, agentName: string,
     if (r.code === 'archive') return { away: true };
     if (r.code === 'busy') return { away: false, text: h.errBusy, retry: true };
     if (r.code === 'network') return { away: false, text: h.storiesBridgeDown, retry: false };
-    if (r.reason) return { away: false, text: r.reason, retry: false };
+    const said = houseDiskFullText(r) ?? houseRefusalReason(r);
+    if (said) return { away: false, text: said, retry: false };
     if (r.agentWhy) return { away: false, text: strings.research.agentCannotPick(agentName, choiceWhyText(r.agentWhy.why, r.agentWhy.resets)), retry: false };
     if (r.errorCode === 'settings.agent.device') return { away: false, text: strings.research.agentOnPc(pc), retry: false };
     return { away: false, text: strings.live.waitingWrite.writeFailed, retry: false };

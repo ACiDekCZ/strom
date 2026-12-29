@@ -23,6 +23,7 @@ import { researchBridgeAgentLabel } from './research-open-mark.js';
 import { uiModule } from './module.js';
 import { runBusy } from './busy.js';
 import { onResearchCameUp } from './research-came-up.js';
+import { writeRefusedText } from './house-write-said.js';
 
 /** Places whose history is asked again and not answered yet (B192). */
 const placeAgainAsking = new Set<string>();
@@ -315,7 +316,7 @@ export const historyPlaceMethods = uiModule({
         if (r.code === 'off') return this.historyOffNote(r, 'places');
         if (r.code === 'archive') return { text: h.findArchive(r.reason) };
         if (r.code === 'busy') return { text: h.errBusy };
-        return { text: r.reason || (r.held ? this.researchWriteHeldText(r.held, false).toast : strings.live.waitingWrite.writeFailed) };
+        return { text: writeRefusedText(r, held => this.researchWriteHeldText(held, false).toast) };
     },
 
     /** §6a.6: a place's history again — the terminal decides; the bridge's link opens it (nothing starts here). */

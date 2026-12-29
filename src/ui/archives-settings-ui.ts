@@ -31,6 +31,7 @@ import { normalizeModal } from './modal-skeleton.js';
 import { lastBridgeStatus } from './research-sync-ui.js';
 import { liveSession, researchSession } from './research-ui.js';
 import { anyPend, clearPendRefusals, endPend, setPendRefusal, startPend, type PendRefusal } from './switch-pend.js';
+import { writeRefusedText } from './house-write-said.js';
 
 const SETTINGS_ID = 'research-tree-settings-modal';
 
@@ -308,8 +309,7 @@ export const archivesSettingsMethods = uiModule({
             case 'network': return t.refusedDown;
             case 'busy': return strings.treeSettings.booksBusyErr;
             case 'locked': return W.locked;
-            case 'full': return res.reason || W.fileFull;
-            default: return res.reason || W.writeFailed;
+            default: return writeRefusedText(res, () => '');
         }
     },
 

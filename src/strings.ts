@@ -18653,6 +18653,9 @@ const stringsEN = {
         errFamilyRecent: 'The row is from the last 100 years; the research does not look into its family.',
         errUnresearched: 'The history of the house is not researched yet.',
         errWindowNone: 'There is nothing further to look for that way.',
+        /** After a refusal of a house's point (`why` before it): it is in the tree all the same; `Due`: a send takes it along. */
+        pointStays: 'The location stays in the tree.',
+        pointStaysDue: 'The location stays in the tree and goes to the research with the next send.',
         errStoryNone: 'Nothing of this house is in the research yet; its story is written from its research.',
         // "Answer" of a house's question (spec 030 §14) that cannot open the question in the research overview.
         answerDone: 'The question has already been dealt with.',
@@ -36752,6 +36755,8 @@ const stringsCZ: StringsType = {
         errFamilyRecent: 'Řádek je z posledních 100 let; jeho rodinu výzkum nezkoumá.',
         errUnresearched: 'Historie domu zatím není prozkoumaná.',
         errWindowNone: 'Tím směrem už není co hledat.',
+        pointStays: 'Poloha zůstala ve stromu.',
+        pointStaysDue: 'Poloha zůstala ve stromu a odejde do výzkumu s příštím odesláním.',
         errStoryNone: 'Ve výzkumu zatím o domě nic není; vyprávění se píše z jeho výzkumu.',
         answerDone: 'Dotaz už je vyřízený.',
         answerOff: 'Výzkum neběží: dotaz půjde otevřít, až poběží.',
@@ -54750,6 +54755,8 @@ const stringsDE: StringsType = {
         errFamilyRecent: 'Die Zeile stammt aus den letzten 100 Jahren; ihre Familie untersucht die Forschung nicht.',
         errUnresearched: 'Die Geschichte des Hauses ist noch nicht erforscht.',
         errWindowNone: 'In dieser Richtung gibt es nichts mehr zu suchen.',
+        pointStays: 'Die Lage bleibt im Stammbaum.',
+        pointStaysDue: 'Die Lage bleibt im Stammbaum und geht mit dem nächsten Senden an die Forschung.',
         errStoryNone: 'In der Forschung steht noch nichts über dieses Haus; die Erzählung entsteht aus seiner Erforschung.',
         answerDone: 'Die Frage ist bereits erledigt.',
         answerOff: 'Die Forschung läuft nicht: Die Frage lässt sich öffnen, sobald sie läuft.',
