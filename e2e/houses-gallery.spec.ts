@@ -438,6 +438,37 @@ test('the family pages\' file: the gallery from the index of houses and a house 
     await expect(page.locator('section.sp-page--house:visible h1.pp-name')).toContainText(no);
 });
 
+test('the family pages\' file: an enlargement closed, a link clicked the very moment it is gone leads where it says; closed twice at once, the gallery stays', async ({ page }) => {
+    const url = await galleryFile(page, 'en');
+    await page.goto(`${url}#galerie-domu`);
+    const gal = page.locator('section#galerie-domu');
+    const lb = page.locator('.pp-lb.sp-lb-on');
+    await gal.locator('.pp-gal-thumb').first().click();
+    await expect(lb).toBeVisible();
+    // Two Escapes in one go: one Back only.
+    await page.evaluate(() => { for (let i = 0; i < 2; i++) window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
+    await expect(lb).toHaveCount(0);
+    await expect(gal).toBeVisible();
+    await gal.locator('.pp-gal-thumb').first().click();
+    await expect(lb).toBeVisible();
+    // The enlargement covers the page: the earliest click that reaches a link is the one as it goes.
+    await page.evaluate(() => {
+        const box = document.querySelector('.pp-lb.sp-lb-on')!;
+        const a = document.createElement('a');
+        a.href = '#rejstrik-domy';
+        document.querySelector('section#galerie-domu')!.appendChild(a);
+        new MutationObserver((_, o) => {
+            if (box.classList.contains('sp-lb-on')) return;
+            o.disconnect();
+            a.click();
+        }).observe(box, { attributes: true });
+    });
+    await page.keyboard.press('Escape');
+    await expect(page.locator('section#rejstrik-domy .hg-ixline')).toBeVisible();
+    await expect(lb).toHaveCount(0);
+    expect(new URL(page.url()).hash).toBe('#rejstrik-domy');
+});
+
 for (const [w, h] of [[1440, 900], [1024, 768], [390, 844]] as const) {
     test(`the family pages' gallery in German at ${w}×${h}, light, dark and print: nothing overflows`, async ({ page }) => {
         await page.setViewportSize({ width: w, height: h });
@@ -454,6 +485,8 @@ for (const [w, h] of [[1440, 900], [1024, 768], [390, 844]] as const) {
             expect(await overflow(page)).toBe(0);
             await snap(page, `strany-zvetseni-${w}-${scheme}`);
             await page.keyboard.press('Escape');
+            // Closed first: closing is the browser's Back, and an address changed before it lands is taken back by it.
+            await expect(page.locator('.pp-lb.sp-lb-on')).toHaveCount(0);
             await page.goto(`${url}#rejstrik-domy`);
             await expect(page.locator('section#rejstrik-domy .hg-ixline')).toBeVisible();
             expect(await overflow(page)).toBe(0);
