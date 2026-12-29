@@ -19,6 +19,7 @@ import { safeHttpUrl } from './validation.js';
 export const SOURCE_TEXT_MAX = 1000;
 export const SOURCE_YEARS_MAX = 100;
 export const SOURCE_URL_MAX = 2000;
+export const SOURCE_WHY_MAX = 500;
 const SOURCES_MAX = 1000;
 
 export interface RegionSourceRow {

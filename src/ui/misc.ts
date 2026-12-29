@@ -1484,6 +1484,10 @@ export const miscMethods = uiModule({
                         this.dismissHouseRegions();
                         return;
                     }
+                    if (currentDialog === 'house-source-form-modal') {
+                        this.closeHouseSourceForm();
+                        return;
+                    }
                     if (currentDialog === 'house-reread-modal') {
                         this.closeHouseReread();
                         return;

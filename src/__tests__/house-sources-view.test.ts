@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initLanguage, setLanguage } from '../strings.js';
-import type { HouseSourcesList, RegionSourceRow } from '../house-sources-bridge.js';
-import { sourceFacts, sourceGroups, sourceKindLabel, sourceLinkLabel, sourceMeta, sourcesNotes } from '../ui/house-sources-view.js';
+import { SOURCE_FIELD_ERRORS, type HouseSourcesList, type RegionSourceRow } from '../house-sources-bridge.js';
+import {
+    houseSourceFieldErrors, sourceErrorField, sourceFacts, sourceFieldErrorText, sourceGroups, sourceKindLabel, sourceLinkLabel, sourceMeta, sourceName, sourcesNotes, type SourceFields,
+} from '../ui/house-sources-view.js';
 
 /** What the list of a region's sources says (spec 210 §1, §2), with invented data. */
 
@@ -94,4 +96,36 @@ it('what is said over the list: the default, an empty one, one being put togethe
     expect(sourcesNotes(list([], state('none', 'list')))).toMatchObject({ empty: false });
     expect(sourcesNotes(list([], state('running', 'guide')))).toMatchObject({ building: true, empty: false });
     expect(sourcesNotes(list([src('a')], { building: true }))).toMatchObject({ building: true, default: false });
+});
+
+describe('a source written by a person', () => {
+    const f = (over: Partial<SourceFields> = {}): SourceFields => ({ kind: 'aerial', text: 'Photos', url: 'https://example.org/a', years: '', who: 'research', ...over });
+
+    it('what is wrong, as the research refuses it', () => {
+        expect(houseSourceFieldErrors(f())).toEqual({});
+        expect(houseSourceFieldErrors(f({ kind: '', text: ' ' }))).toEqual({ kind: 'kind.missing', text: 'text.empty' });
+        const url = (u: string, who: SourceFields['who'] = 'research'): unknown => houseSourceFieldErrors(f({ url: u, who })).url;
+        expect(['', 'www.example.org', 'ftp://example.org', 'https://', 'https://jan:x@example.org', 'https://@example.org', `https://example.org/${'a'.repeat(2000)}`].map(u => url(u)))
+            .toEqual(['url.missing', 'url.scheme', 'url.scheme', 'url.scheme', 'url.login', 'url.login', 'url.long']);
+        expect(url('', 'person')).toBeUndefined();
+        expect(url('https://example.org/@name')).toBeUndefined();
+        expect(houseSourceFieldErrors(f({ text: 'a'.repeat(1000), years: 'b'.repeat(100) }))).toEqual({});
+        expect(houseSourceFieldErrors(f({ text: 'a'.repeat(1001), years: 'b'.repeat(101) }))).toEqual({ text: 'text.long', years: 'years.long' });
+    });
+
+    it('the address and years alone: neither the kind, the text nor an address is asked for', () => {
+        expect(houseSourceFieldErrors(f({ kind: '', text: '', url: '' }), true)).toEqual({});
+        expect(houseSourceFieldErrors(f({ url: 'x' }), true)).toEqual({ url: 'url.scheme' });
+    });
+
+    it('each refusal has its field and its words', () => {
+        expect(SOURCE_FIELD_ERRORS.map(sourceErrorField)).toEqual(['kind', 'text', 'text', 'url', 'url', 'url', 'url', 'years', null]);
+        expect(sourceFieldErrorText('text.long', 'a'.repeat(1001))).toBe('The text is 1 character longer than fits (1000 at most).');
+    });
+
+    it('a long text named by its beginning, never cut inside a character', () => {
+        expect(sourceName('Short')).toBe('Short');
+        const named = sourceName('🏠'.repeat(300));
+        expect(named).toBe(`${'🏠'.repeat(117)}…`);
+    });
 });

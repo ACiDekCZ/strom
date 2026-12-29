@@ -5,9 +5,12 @@
  */
 
 import { strings } from '../strings.js';
-import type { HouseSourceKind } from '../house-bridge.js';
+import type { HouseSourceKind, HouseSourceWho } from '../house-bridge.js';
 import { HOUSE_SOURCE_KINDS } from '../house-bridge.js';
-import type { HouseSourcesList, RegionSourceRow } from '../house-sources-bridge.js';
+import {
+    SOURCE_TEXT_MAX, SOURCE_URL_MAX, SOURCE_YEARS_MAX, type HouseSourceFieldError, type HouseSourcesList, type RegionSourceRow,
+} from '../house-sources-bridge.js';
+import { safeHttpUrl } from '../validation.js';
 import { regionDay } from './houses-regions-view.js';
 
 /** The kinds in the order of the groups; "Other" (no kind) comes after them. */
@@ -89,4 +92,62 @@ export function sourcesNotes(list: HouseSourcesList): { building: boolean; defau
 export function sourceLinkLabel(sources: number | undefined): string {
     const W = strings.houses.regions.w;
     return sources === undefined ? W.linkNone : W.link(sources);
+}
+
+/** What of a source its row lets a person do: one own whole, a supplied or found one its address and years. */
+export function sourceActs(row: RegionSourceRow): ('edit' | 'fix' | 'drop' | 'restore' | 'delete')[] {
+    const { can } = row;
+    if (row.dropped) return ['restore', ...(can.delete ? ['delete' as const] : [])];
+    return [
+        ...(can.text ? ['edit' as const] : can.url || can.years ? ['fix' as const] : []),
+        ...(can.drop ? ['drop' as const] : []), ...(can.delete ? ['delete' as const] : []),
+    ];
+}
+
+/** A source named in a sentence: its text, a long one by its beginning. */
+export function sourceName(text: string): string {
+    const chars = [...text];
+    return chars.length > 120 ? `${chars.slice(0, 117).join('').trimEnd()}…` : text;
+}
+
+export interface SourceFields { kind: HouseSourceKind | ''; text: string; url: string; years: string; who: HouseSourceWho }
+export type SourceField = 'kind' | 'text' | 'url' | 'years';
+
+/** The field a refusal of the research is about. */
+export const sourceErrorField = (e: HouseSourceFieldError): SourceField | null =>
+    (e === 'source.readonly' ? null : e.slice(0, e.indexOf('.')) as SourceField);
+
+/** What is wrong with the fields before they are sent, as the research would refuse them; `fix`: the address and years alone. */
+export function houseSourceFieldErrors(f: SourceFields, fix = false): Partial<Record<SourceField, HouseSourceFieldError>> {
+    const url = f.url.trim(), text = f.text.trim();
+    const wrongUrl = (): HouseSourceFieldError | undefined => {
+        if (!url) return !fix && f.who === 'research' ? 'url.missing' : undefined;
+        if (url.length > SOURCE_URL_MAX) return 'url.long';
+        if (!/^https?:\/\//i.test(url)) return 'url.scheme';
+        if (/^https?:\/\/[^/?#]*@/i.test(url)) return 'url.login';
+        return safeHttpUrl(url) ? undefined : 'url.scheme';
+    };
+    const all: [SourceField, HouseSourceFieldError | undefined | false][] = [
+        ['kind', !fix && !f.kind && 'kind.missing'],
+        ['text', !fix && (!text ? 'text.empty' : text.length > SOURCE_TEXT_MAX && 'text.long')],
+        ['url', wrongUrl()],
+        ['years', f.years.trim().length > SOURCE_YEARS_MAX && 'years.long'],
+    ];
+    return Object.fromEntries(all.filter(([, e]) => e));
+}
+
+/** Why a field cannot be taken, in the app's words. */
+export function sourceFieldErrorText(e: HouseSourceFieldError, text: string): string {
+    const F = strings.houses.regions.src.form;
+    switch (e) {
+        case 'kind.missing': return F.errKind;
+        case 'text.empty': return F.errText;
+        case 'text.long': return F.errLong(Math.max(1, text.trim().length - SOURCE_TEXT_MAX));
+        case 'url.scheme': return F.errUrl;
+        case 'url.login': return F.errUrlLogin;
+        case 'url.missing': return F.errUrlMissing;
+        case 'url.long': return F.errUrlLong;
+        case 'years.long': return F.errYearsLong;
+        default: return strings.live.waitingWrite.writeFailed;
+    }
 }

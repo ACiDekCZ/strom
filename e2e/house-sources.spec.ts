@@ -33,6 +33,30 @@ const listOf = (f: Fake, key = 'cz-bohemia') => {
     };
 };
 
+/** A change made in the fake's list, as the research makes it. */
+function apply(f: Fake, c: Record<string, unknown>): { status: number; body: unknown } {
+    if (c.op !== 'add' && c.rev !== listOf(f).rev) return { status: 409, body: { code: 'source.changed', rev: listOf(f).rev } };
+    const at = f.sources.findIndex(s => s.id === c.id);
+    let row: Src | undefined;
+    if (c.op === 'add') {
+        row = { id: `n${f.rev}`, kind: c.kind, text: c.text as string, ...(c.url ? { url: c.url } : {}), ...(c.years ? { years: c.years } : {}), who: c.who, origin: 'person', addedAt: '2026-11-20', can: OWN };
+        f.sources = [...f.sources, row];
+    } else if (at < 0) return { status: 404, body: { code: 'source.gone' } };
+    else if (c.op === 'delete') f.sources = f.sources.filter(s => s.id !== c.id);
+    else {
+        const was = f.sources[at]!;
+        const { region: _r, op: _o, id: _i, rev: _v, why, ...set } = c;
+        row = c.op === 'drop' ? { ...was, dropped: { at: '2026-11-20', by: 'person', ...(why ? { why } : {}) } }
+            : c.op === 'restore' ? { ...was, dropped: undefined }
+                : c.op === 'supplied-url' ? { ...was, url: was.suppliedUrl, suppliedUrl: undefined }
+                    : { ...was, ...set, ...(set.url ? { invalid: undefined } : {}) };
+        f.sources = f.sources.map(s => (s.id === c.id ? row! : s));
+    }
+    f.rev++;
+    const list = listOf(f);
+    return { status: 200, body: { rev: list.rev, ...(row ? { row } : {}), list, head: 'a'.repeat(40), parent: 'b'.repeat(40) } };
+}
+
 async function setup(page: Page, features = FEATURES): Promise<Fake> {
     await page.clock.setFixedTime(new Date('2026-11-20T10:30:00Z'));
     const bridge = await fakeBridge(page, { features, statusExtra: { houses: houses('r1') } });
@@ -45,8 +69,11 @@ async function setup(page: Page, features = FEATURES): Promise<Fake> {
             fake.reads++;
             await (bad ? json(bad.status, bad.body) : json(200, listOf(fake, new URL(route.request().url()).searchParams.get('region')!)));
         } else {
-            fake.posts.push(JSON.parse(route.request().postData() ?? 'null') as Record<string, unknown>);
-            await json(bad?.status ?? 500, bad?.body ?? {});
+            const change = JSON.parse(route.request().postData() ?? 'null') as Record<string, unknown>;
+            fake.posts.push(change);
+            if (bad) { await json(bad.status, bad.body); return; }
+            const said = apply(fake, change);
+            await json(said.status, said.body);
         }
     });
     await openResearch(page);
@@ -178,5 +205,237 @@ test.describe('The sources of a region', () => {
         await expect(page.locator('#house-regions-title')).toHaveText('Find sources for houses');
         await expect(win(page).locator('.hrs-open, .hrs-li')).toHaveCount(0);
         expect(fake.reads).toBe(0);
+    });
+});
+
+const act = (page: Page, name: string) => win(page).locator('.hrs-detail').getByRole('button', { name, exact: true });
+const form = (page: Page) => page.locator('#house-source-form-modal');
+const said = (page: Page) => page.locator('#house-sources-said');
+const bohemia = async (page: Page, fake: Fake) => { void fake; await opener(page).click(); await link(page, 'cz-bohemia').click(); await expect(row(page, 's1')).toBeVisible(); };
+
+test.describe('The sources of a region changed by a person', () => {
+    test('excluded with a reason, restored, an own one added: the focus and the words follow', { tag: '@smoke' }, async ({ page }) => {
+        const fake = await setup(page);
+        await bohemia(page, fake);
+        await row(page, 's1').click();
+        await act(page, 'Exclude…').click();
+        const why = win(page).getByLabel('Why (optional)');
+        await expect(why).toBeFocused();
+        // Esc gives it up, its button has the focus.
+        await why.press('Escape');
+        await expect(act(page, 'Exclude…')).toBeFocused();
+        await act(page, 'Exclude…').press('Enter');
+        await why.fill('covers other places');
+        await why.press('Enter');
+        await expect(said(page)).toHaveText('Source excluded.');
+        await expect(row(page, 's1')).toContainText('excluded by a person on 20 Nov · “covers other places”');
+        await expect(group(page, 'Topographies').locator('h3')).toBeFocused();
+        await expect(group(page, 'Topographies').locator('.hrs-none')).toContainText('the only source is excluded (below)');
+
+        await row(page, 's1').click();
+        await act(page, 'Restore').click();
+        await expect(said(page)).toHaveText('Source restored. Finished houses do not reopen by themselves; Research again takes it for each house among the sources not gone through.');
+        await expect(row(page, 's1')).toBeFocused();
+
+        await group(page, 'Aerial photos').getByRole('button', { name: 'Add a source…' }).click();
+        await expect(form(page).locator('h2')).toHaveText('Add a source · Bohemia');
+        await expect(form(page).locator('#hsf-kind')).toHaveValue('aerial');
+        await expect(form(page).locator('#hsf-text')).toBeFocused();
+        await form(page).locator('#hsf-text').fill('Aerial photos of the model district');
+        await expect(form(page).locator('#hsf-count')).toHaveText('35 / 1000');
+        await form(page).locator('#hsf-url').fill('www.example.org/aerial');
+        await expect(form(page).getByRole('radio', { name: /The research/ })).toBeChecked();
+        await form(page).getByRole('button', { name: 'Save source' }).click();
+        await expect(form(page).locator('#hsf-e-url')).toHaveText('The address must start with http:// or https://.');
+        await expect(form(page).locator('#hsf-url')).toBeFocused();
+        await form(page).locator('#hsf-url').fill('https://example.org/aerial');
+        await expect(form(page).locator('#hsf-e-url')).toBeHidden();
+        await form(page).getByRole('button', { name: 'Save source' }).click();
+        await expect(form(page)).toHaveCount(0);
+        await expect(said(page)).toContainText('Source added to Aerial photos. Finished houses do not reopen by themselves');
+        const added = group(page, 'Aerial photos').locator('.hrs-row');
+        await expect(added).toBeFocused();
+        await expect(added).toHaveAttribute('aria-expanded', 'false');
+        await page.keyboard.press('Escape');
+        await expect(link(page, 'cz-bohemia')).toBeFocused();
+        expect(fake.posts).toEqual([
+            { region: 'cz-bohemia', op: 'drop', id: 's1', why: 'covers other places', rev: '0000000000000001' },
+            { region: 'cz-bohemia', op: 'restore', id: 's1', rev: '0000000000000002' },
+            { region: 'cz-bohemia', op: 'add', kind: 'aerial', text: 'Aerial photos of the model district', url: 'https://example.org/aerial', who: 'research', rev: '0000000000000003' },
+        ]);
+    });
+
+    test('nothing written: every field that is needed says so; without an address a person goes through it', async ({ page }) => {
+        const fake = await setup(page);
+        await bohemia(page, fake);
+        await page.locator('#house-sources-add').click();
+        const f = form(page);
+        await expect(f.locator('#hsf-kind')).toBeFocused();
+        await expect(f.locator('#hsf-kind option')).toHaveCount(9);
+        await f.locator('#hsf-go').click();
+        await expect(f.locator('.ferr:visible')).toHaveText(['The kind is missing: one of the list is needed.', 'The text is missing: what the source holds.']);
+        await expect(f.locator('#hsf-kind')).toBeFocused();
+        await f.locator('#hsf-kind').selectOption('land-registers');
+        await f.locator('#hsf-text').fill('x'.repeat(1003));
+        await f.getByRole('radio', { name: /The research/ }).check();
+        await f.locator('#hsf-go').click();
+        await expect(f.locator('.ferr:visible')).toHaveText(['The text is 3 characters longer than fits (1000 at most).', 'A source the research goes through needs an address.']);
+        await f.getByRole('radio', { name: /A person by hand/ }).check();
+        await f.locator('#hsf-text').fill('Ledger of the model estate');
+        await f.locator('#hsf-go').click();
+        await expect(said(page)).toHaveText('Source added to Land registers. A person goes through it by hand, not the agent; what is found in it can be attached at the house with Attach material.');
+        expect(fake.posts).toHaveLength(1);
+    });
+
+    test('an own source changed: only what changed goes; a supplied one its address and years, back to the supplied address', async ({ page }) => {
+        const fake = await setup(page);
+        fake.sources = [{ ...TOPO, suppliedUrl: 'https://example.org/first' }, LAND, { ...NAMES, invalid: { since: '2026-11-01', why: 'it stopped answering' } }];
+        await bohemia(page, fake);
+        await row(page, 's2').click();
+        await act(page, 'Edit…').click();
+        await form(page).locator('#hsf-years').fill('1652–1800');
+        await form(page).locator('#hsf-go').click();
+        await expect(said(page)).toHaveText('Source saved.');
+        await expect(row(page, 's2')).toBeFocused();
+        await expect(row(page, 's2')).toContainText('1652–1800');
+
+        await row(page, 's1').click();
+        await expect(act(page, 'Edit…')).toHaveCount(0);
+        await act(page, 'Correct address and years…').click();
+        await expect(form(page).locator('select, textarea, [type="radio"]')).toHaveCount(0);
+        await expect(form(page)).toContainText('The text of a supplied or found source cannot be changed');
+        await form(page).getByRole('button', { name: 'Use the supplied address' }).click();
+        await expect(form(page).locator('#hsf-url')).toHaveValue('https://example.org/first');
+        await form(page).locator('#hsf-go').click();
+        await expect(form(page)).toHaveCount(0);
+
+        await row(page, 's3').click();
+        await expect(win(page).locator('.hrs-detail')).toContainText('With a new address it applies again.');
+        await act(page, 'Correct address and years…').click();
+        await expect(form(page)).toContainText('Invalid since 1 Nov: it stopped answering. With a new address it applies again.');
+        await form(page).locator('#hsf-url').fill('https://example.org/names');
+        await form(page).locator('#hsf-go').click();
+        await expect(group(page, 'Local names').locator('[data-source="s3"]')).toBeFocused();
+        expect(fake.posts.map(({ region: _r, rev: _v, ...p }) => p)).toEqual([
+            { op: 'edit', id: 's2', years: '1652–1800' }, { op: 'supplied-url', id: 's1' }, { op: 'fix', id: 's3', url: 'https://example.org/names' },
+        ]);
+    });
+
+    test('an own source deleted only after the question; a supplied one cannot be', async ({ page }) => {
+        const fake = await setup(page);
+        await bohemia(page, fake);
+        await row(page, 's1').click();
+        await expect(act(page, 'Delete…')).toHaveCount(0);
+        await row(page, 's2').click();
+        await act(page, 'Delete…').click();
+        const ask = page.locator('#confirmation-modal');
+        await expect(ask).toContainText('Land register of the Model reeveship disappears from the list of Bohemia.');
+        await ask.getByRole('button', { name: 'Cancel' }).click();
+        await expect(act(page, 'Delete…')).toBeFocused();
+        expect(fake.posts).toEqual([]);
+        await act(page, 'Delete…').click();
+        await ask.getByRole('button', { name: 'Delete', exact: true }).click();
+        await expect(said(page)).toHaveText('Source deleted.');
+        await expect(row(page, 's2')).toHaveCount(0);
+        await expect(group(page, 'Land registers').locator('h3')).toBeFocused();
+    });
+
+    test('the list changed meanwhile: made once more over the new one; changed again, said in the row', async ({ page }) => {
+        const fake = await setup(page);
+        await bohemia(page, fake);
+        fake.rev = 7;
+        await row(page, 's3').click();
+        await act(page, 'Exclude…').click();
+        await act(page, 'Exclude').click();
+        await expect(said(page)).toHaveText('Source excluded.');
+        expect(fake.posts.map(p => p.rev)).toEqual(['0000000000000001', '0000000000000007']);
+
+        const changed = { status: 409, body: { code: 'source.changed' } };
+        await row(page, 's1').click();
+        await act(page, 'Exclude…').click();
+        await win(page).getByLabel('Why (optional)').fill('kept');
+        // The reads between the writes answer; both writes are refused.
+        await page.route(u => u.pathname.endsWith('/houses/sources'), async route => {
+            if (route.request().method() !== 'POST') { await route.fallback(); return; }
+            await route.fulfill({ status: changed.status, contentType: 'application/json', body: JSON.stringify(changed.body) });
+        });
+        await act(page, 'Exclude').click();
+        await expect(win(page).locator('.hrs-detail [role="alert"]')).toHaveText('The source has changed meanwhile. The list is loaded again.');
+        await expect(win(page).getByLabel('Why (optional)')).toHaveValue('kept');
+    });
+
+    test('refused: what is written stays with the reason; gone, it becomes a new source; the same one is shown or restored', async ({ page }) => {
+        const fake = await setup(page);
+        await bohemia(page, fake);
+        await row(page, 's2').click();
+        await act(page, 'Edit…').click();
+        const f = form(page);
+        await f.locator('#hsf-text').fill('Land register, corrected');
+        const err = f.locator('#hsf-err');
+        for (const [status, body, text] of [
+            [423, { code: 'locked' }, 'Another session holds the research and it takes no write now. The source being written stays; it can be saved once that session ends.'],
+            [503, { code: 'research.busy' }, 'The research is busy right now; not recorded. It works again in a moment. The source being written stays; it can be tried again in a moment.'],
+            [500, { code: 'house.failed', error: 'EACCES /some/path' }, 'The source being written stays; it can be tried again in a moment.'],
+        ] as const) {
+            fake.fail.push({ status, body });
+            await f.locator('#hsf-go').click();
+            await expect(err).toContainText(text);
+            await expect(err).not.toContainText('/some/path');
+            await expect(f.locator('#hsf-text')).toHaveValue('Land register, corrected');
+            await expect(f.locator('#hsf-go')).toBeEnabled();
+        }
+
+        fake.sources = fake.sources.filter(s => s.id !== 's2');
+        await f.locator('#hsf-go').click();
+        await expect(err).toHaveText('The source has meanwhile gone from the list. The edit stays; it can be saved as a new source.');
+        await expect(f.locator('h2')).toHaveText('Add a source · Bohemia');
+        await expect(f.locator('#hsf-text')).toHaveValue('Land register, corrected');
+        await expect(f.locator('#hsf-kind')).toHaveValue('land-registers');
+
+        fake.fail.push({ status: 409, body: { code: 'source.duplicate', id: 's4', dropped: true } });
+        await f.locator('#hsf-go').click();
+        await expect(f.locator('#hsf-e-text')).toContainText('The same source is among the excluded: Postcards of other towns (excluded 3 Nov)');
+        await f.getByRole('button', { name: 'Restore it' }).click();
+        await expect(f).toHaveCount(0);
+        await expect(row(page, 's4')).toBeFocused();
+        await expect(said(page)).toContainText('Source restored.');
+
+        await page.locator('#house-sources-add').click();
+        await f.locator('#hsf-kind').selectOption('field-names');
+        await f.locator('#hsf-text').fill('Field names by municipality');
+        fake.fail.push({ status: 409, body: { code: 'source.duplicate', id: 's3', dropped: false } });
+        await f.locator('#hsf-go').click();
+        await f.getByRole('button', { name: 'Show it' }).click();
+        await expect(row(page, 's3')).toBeFocused();
+        await expect(row(page, 's3')).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    test('the research gone: the actions rest with why, the reason and the source being written stay', async ({ page }) => {
+        const fake = await setup(page);
+        await bohemia(page, fake);
+        await row(page, 's1').click();
+        await act(page, 'Exclude…').click();
+        const why = win(page).getByLabel('Why (optional)');
+        await why.fill('half a rea');
+        fake.bridge.down = true;
+        await poll(page);
+        await expect(page.locator('#house-sources-down')).toBeVisible();
+        await expect(why).toHaveValue('half a rea');
+        await expect(why).toBeFocused();
+        await expect(act(page, 'Exclude')).toBeDisabled();
+        await expect(page.locator('#house-sources-add')).toBeDisabled();
+        await expect(page.locator('#house-sources-add')).toHaveAttribute('title', 'Editing works once the research runs.');
+        fake.bridge.down = false;
+        await poll(page);
+        await expect(act(page, 'Exclude')).toBeEnabled();
+        await expect(why).toHaveValue('half a rea');
+
+        await page.locator('#house-sources-add').click();
+        await form(page).locator('#hsf-kind').selectOption('address');
+        await form(page).locator('#hsf-text').fill('Address points');
+        fake.bridge.down = true;
+        await form(page).locator('#hsf-go').click();
+        await expect(form(page).locator('#hsf-err')).toContainText('The source being written stays; it can be saved once the research runs.');
+        await expect(form(page).locator('#hsf-text')).toHaveValue('Address points');
     });
 });

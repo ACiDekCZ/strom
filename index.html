@@ -38744,6 +38744,15 @@
         }
         .hrs-none > span { min-width: 0; }
         .hrs-none .link-button { font-size: 13px; padding: 0; }
+        .hrs-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+        .hrs-why { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-top: 12px; }
+        .modal .hrs-why label { flex: 1 1 220px; display: flex; flex-direction: column; margin: 0; }
+        .modal .hrs-why input { margin-top: 6px; padding: 6px 10px; }
+        .hrs-detail > .house-regions-note { margin-top: 8px; }
+        .house-regions-window .hrs-group > h3:focus:not(:focus-visible) { outline: none; }
+        .house-regions-err:empty { display: none; }
+        .ferr { margin: 6px 0 0; font-size: 13px; line-height: 1.45; color: var(--text); overflow-wrap: anywhere; }
+        .ferr .link-button { font-size: inherit; padding: 0; }
         .hrs-empty { margin: 16px 0 0; font-size: 14px; line-height: 1.5; }
         .hrs-empty + .hrs-empty { margin-top: 8px; }
         .hrs-off .hrs-text { color: var(--text-light); }
@@ -38752,9 +38761,35 @@
             .modal .hrs-open:hover { text-decoration: underline; }
         }
         @media (pointer: coarse) {
-            .modal .hrs-row, .modal .hrs-mini, .modal .hrs-open, .hrs-none .link-button { min-height: 44px; }
+            .modal .hrs-row, .modal .hrs-mini, .modal .hrs-open, .hrs-none .link-button, .house-source-form .link-button, .modal .hrs-why input, .modal .hsf-whos label.hsf-who { min-height: 44px; }
             .modal .hrs-open { display: inline-flex; align-items: center; }
         }
+        /* spec 210 §3: a source written by a person. */
+        .house-source-form .audit-log-heading { flex: 1; min-width: 0; }
+        .house-source-form .audit-log-heading > * { overflow-wrap: anywhere; }
+        .house-source-form .hsf-l { margin: 14px 0 0; font-size: 12px; font-weight: 500; color: var(--text-light); }
+        .house-source-form .modal-content > .hsf-l:first-child { margin-top: 0; }
+        .modal.house-source-form .modal-content > label { margin-top: 14px; }
+        .modal.house-source-form .modal-content > label:first-child { margin-top: 0; }
+        .modal.house-source-form textarea { display: block; min-height: 84px; font-family: inherit; line-height: 1.4; }
+        .modal.house-source-form [aria-invalid="true"] { border-color: var(--danger); }
+        .fhint { display: flex; justify-content: space-between; gap: 12px; margin-top: 4px; font-size: 12px; line-height: 1.4; color: var(--text-faint); }
+        .hsf-count { flex: none; white-space: nowrap; }
+        .fro { margin: 0; padding: 2px 0; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+        .frow { display: flex; flex-wrap: wrap; gap: 14px 16px; margin-top: 14px; }
+        .frow > div { flex: 1 1 180px; min-width: 0; }
+        .modal .frow label { margin-top: 0; }
+        .frow .link-button { margin-top: 6px; padding: 0; font-size: 13px; }
+        .hsf-whos { margin: 14px 0 0; padding: 0; border: 0; min-width: 0; }
+        .hsf-whos legend { padding: 0 0 2px; font-size: 12px; font-weight: 500; color: var(--text-light); }
+        .modal .hsf-whos label.hsf-who { display: flex; align-items: flex-start; gap: 10px; margin: 0; padding: 6px 0; font-size: 14px; font-weight: 400; line-height: 1.4; color: var(--text); }
+        .hsf-who input { flex: none; width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--primary); }
+        .hsf-who small { display: block; font-size: 12px; color: var(--text-faint); }
+        .fsum { margin: 16px 0 0; font-size: 13px; line-height: 1.5; color: var(--text-light); overflow-wrap: anywhere; }
+        .fsum + .fsum { margin-top: 6px; }
+        .hsf-err { flex: none; padding: 10px 24px 0; font-size: 13px; line-height: 1.45; color: var(--text); overflow-wrap: anywhere; }
+        .hsf-err:empty { display: none; }
+        @media (max-width: 640px) { .hsf-err { padding: 8px 16px 0; } }
         @media (max-width: 640px) { .house-regions-foot { padding: 8px 16px 10px; } }
         @media (max-height: 500px) {
             .house-regions-foot { padding-top: 4px; padding-bottom: 4px; }
