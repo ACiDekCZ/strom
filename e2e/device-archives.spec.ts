@@ -214,6 +214,15 @@ test.describe('a phone', () => {
         expect((await rows(page).first().boundingBox())!.height).toBeGreaterThanOrEqual(44);
         await nothingToSign(page);
         await tidy(page);
+        // The states narrow the list here too (spec 211 K4.7): only reading.
+        const state = (s: string) => win(page).locator(`.state-filter [data-state-filter="${s}"]`);
+        const hand = Number(await state('hand').locator('.hd-chip-n').textContent());
+        await state('hand').tap();
+        await expect(rows(page)).toHaveCount(hand);
+        expect(hand).toBeLessThan(15);
+        await tidy(page);
+        await state('').tap();
+        await expect(rows(page)).toHaveCount(15);
         await row(page, 'lhotka').tap();
         await expect(page.locator('#research-archives-title')).toHaveText('Ukázkový archiv Lhotka');
         await expect(win(page)).toContainText('in Chrome on the computer Pracovna');

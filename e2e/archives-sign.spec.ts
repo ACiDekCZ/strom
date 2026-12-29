@@ -306,7 +306,7 @@ test.describe('Archives: a signature', () => {
         expect(posts(b)).toHaveLength(1);
     });
 
-    test('a signature paused by the archive\'s refusal; one lapsed is said only in the detail', async ({ page }) => {
+    test('a signature paused by the archive\'s refusal; one lapsed is told in the detail', async ({ page }) => {
         const b = await setup(page, { over: { signable: undefined, paused: { at: '2026-12-26T09:05:00Z', answer: '403', signedAt: '2026-12-20T08:00:00Z' } } });
         await expect(win(page)).toContainText(/The signature of .* is paused/);
         await expect(row(page)).toHaveCount(0);
@@ -317,7 +317,8 @@ test.describe('Archives: a signature', () => {
             ? { ...i, paused: undefined, signable: true, lapsed: { at: '2026-12-26T09:05:00Z', signedAt: '2026-12-20T08:00:00Z', quoteAtSign: 'The old wording.', sourceAtSign: 'https://example.org/old-terms' } } : i)) };
         b.archives!.status = { ...b.archives!.status, rev: 'l1' };
         await poll(page);
-        await expect(win(page).locator('[data-archive="dfg-viewer"]')).not.toContainText(/signature/);
+        // The row says it does not apply now, no more (spec 211 K4.3).
+        await expect(win(page).locator('[data-archive="dfg-viewer"] .archives-row-who')).toHaveText(/^signature not valid since /);
         await win(page).locator('[data-archive="dfg-viewer"]').click();
         await expect(win(page)).toContainText(/The signature of .* stopped applying on .*: the archive changed its terms/);
         await expect(win(page)).toContainText('The old wording.');

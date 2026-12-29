@@ -12,12 +12,13 @@
 import { getCurrentLanguage, joinAnd, strings, type Language } from '../strings.js';
 import { timeOfDay } from '../format.js';
 import {
-    archiveByCommon, archiveChosen, archiveRefusal, archiveRoutesShown, archiveSignRowShown, archiveTime, archivesCommonShown, archivesMatch, archivesOrder,
-    type ArchiveHold, type ArchiveItem, type ArchiveKept, type ArchiveRoute, type ArchiveRouteNow, type ArchiveSaid, type ArchiveSigned, type ArchivesCommon, type ArchivesList,
+    ROUTE_STATES, archiveByCommon, archiveChosen, archiveRefusal, archiveRoutesShown, archiveSignRowShown, archiveTime, archivesCommonShown, archivesMatch, archivesOrder, routeStateOf,
+    type ArchiveHold, type ArchiveItem, type ArchiveKept, type ArchiveRoute, type ArchiveRouteNow, type ArchiveSaid, type ArchiveSigned, type ArchivesCommon, type ArchivesList, type RouteState,
 } from '../research-archives.js';
 import { researchLinkMark } from '../research-link.js';
 import { MODAL_BACK_CHEVRON } from './modal-back.js';
 import { researchActionLabel } from './research-open-mark.js';
+import { stateChips, stateFilterEmptyHtml, stateFilterHtml } from './state-filter.js';
 import { anyPend, isPend, pendAttrs, pendRefusalHtml, pendStatusHtml } from './switch-pend.js';
 
 function esc(text: string): string {
@@ -156,6 +157,7 @@ export function archiveWho(item: ArchiveItem, common: ArchivesCommon | null, lan
     if (item.signed) return t.whoSigned(archiveDay(item.signed.at, lang));
     if (item.route === 'signed') return '';
     if (item.paused) return t.whoPaused(archiveDay(item.paused.at, lang));
+    if (item.lapsed) return t.whoLapsed(archiveDay(item.lapsed.at, lang));
     if (archiveRefusal(item)) return t.whoRefused;
     if (notYet(item)) return t.whoUnfinished;
     if (item.route === 'none' && !item.kept) return t.whoTerms;
@@ -203,12 +205,19 @@ function groupHtml(title: string, items: ArchiveItem[], v: ArchivesView): string
         + `<ul class="archives-rows">${items.map(i => rowHtml(i, v)).join('')}</ul></section>`;
 }
 
-/** The rows: those the research uses, then the others (none used: one list of all); the search narrows both. */
-export function archivesRowsHtml(v: ArchivesView, query: string): string {
+/** The states of the list as chips (spec 211 K4), '' while there is nothing to choose between. */
+function archivesFilterHtml(items: readonly ArchiveItem[], picked: RouteState | ''): string {
+    const f = T().filter;
+    return stateFilterHtml({ chips: stateChips(items, routeStateOf, ROUTE_STATES), total: items.length, picked, title: f.title, all: f.all, label: s => f.state[s] });
+}
+
+/** The rows: those the research uses, then the others (none used: one list of all); the search and the state narrow both. */
+export function archivesRowsHtml(v: ArchivesView, query: string, picked: RouteState | '' = ''): string {
     const t = T();
     if (!v.list) return '';
-    const shown = archivesOrder(v.list.items.filter(i => archivesMatch(i, query)), v.lang);
+    const shown = archivesOrder(v.list.items.filter(i => (!picked || routeStateOf(i) === picked) && archivesMatch(i, query)), v.lang);
     const q = query.trim();
+    if (shown.length === 0 && picked) return stateFilterEmptyHtml(t.filter.empty(t.filter.state[picked], q), t.filter.clear);
     if (shown.length === 0) {
         return `${q ? `<p class="archives-p">${esc(t.searchNone(q))}</p>` : ''}<p class="archives-p archives-p--soft">${esc(t.searchMore)}</p>`;
     }
@@ -251,7 +260,7 @@ function stateHtml(v: ArchivesView): string {
 }
 
 /** The body of the window showing the list. */
-export function archivesListHtml(v: ArchivesView, query: string): string {
+export function archivesListHtml(v: ArchivesView, query: string, picked: RouteState | '' = ''): string {
     const t = T();
     if (!v.list) {
         return stateHtml(v) || `<p class="archives-state" role="status"><i class="busy-spin" aria-hidden="true"></i> ${esc(strings.busy.generic)}</p>`;
@@ -259,8 +268,8 @@ export function archivesListHtml(v: ArchivesView, query: string): string {
     const empty = v.list.items.some(i => i.used) ? '' : `<p class="archives-p">${esc(t.empty)}</p>`;
     return stateHtml(v) + empty + archivesCommonHtml(v)
         + `<div class="archives-find"><input type="search" id="archives-search" value="${esc(query)}" placeholder="${esc(t.search)}" aria-label="${esc(t.search)}"`
-        + ` autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search"></div>`
-        + `<div id="archives-rows">${archivesRowsHtml(v, query)}</div>`;
+        + ` autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search">${archivesFilterHtml(v.list.items, picked)}</div>`
+        + `<div id="archives-rows">${archivesRowsHtml(v, query, picked)}</div>`;
 }
 
 // ==================== THE DETAIL ====================

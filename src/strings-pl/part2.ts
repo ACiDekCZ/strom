@@ -912,6 +912,14 @@ export const plPart2: Pick<StringsType, 'crop' | 'portrait' | 'importImages' | '
             whoCommon: 'wybór dla archiwów bez decyzji',
             whoRefused: 'archiwum odmówiło dostępu',
             routeOther: 'Droga nieznana w tej wersji aplikacji',
+            filter: {
+                title: 'Według stanu',
+                all: 'Wszystkie',
+                state: { agent: 'Sam agent', browser: 'Przez przeglądarkę', signed: 'Podpisane', hand: 'Ręcznie', ask: 'Czeka na decyzję', none: 'Niedozwolone' },
+                /** `q`: the search beside it ('' none). */
+                empty: (s: string, q: string) => q ? `Stan „${s}”: żadne archiwum nie pasuje do „${q}”.` : `Stan „${s}”: brak archiwów.`,
+                clear: 'Wyczyść filtr',
+            },
             searchNone: (q: string) => `Żadne archiwum nie pasuje do „${q}”.`,
             searchMore: 'Archiwa przybywają z nowymi wersjami badania i z pracą agenta: gdy agent trafi na nowe archiwum, pojawi się tutaj.',
             done: 'Gotowe',
@@ -1049,6 +1057,7 @@ export const plPart2: Pick<StringsType, 'crop' | 'portrait' | 'importImages' | '
             revoked: (d: string, t: string) => `Odwołano ${d} o ${t}. Skany są znów tylko ręcznie.`,
             whoSigned: (d: string) => `podpisano ${d}`,
             whoPaused: (d: string) => `podpis wstrzymany ${d}`,
+            whoLapsed: (d: string) => `podpis nie obowiązuje od ${d}`,
             pausedSub: (d: string) => `Podpis z ${d} jest wstrzymany`,
             lapsed: (d1: string, d2: string) => `Podpis z ${d1} przestał obowiązywać ${d2}: archiwum zmieniło warunki. Skany są znów tylko ręcznie.`,
             lapsedNew: 'Co nowego',

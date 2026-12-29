@@ -211,8 +211,8 @@ describe('the detail', () => {
         expect(t).toContain(strings.treeSettings.archives.lapsed('20. 12. 2026', '25. 12. 2026'));
         expect(t.indexOf(strings.treeSettings.archives.lapsedNew)).toBeGreaterThan(-1);
         expect(t.indexOf('Staré znění.')).toBeGreaterThan(t.indexOf(strings.treeSettings.archives.lapsedNew));
-        // Only the detail says it: the row is as any other.
-        expect(archiveWho(lapsed, 'auto', 'cs')).toBe(archiveWho(item('dfg-viewer'), 'auto', 'cs'));
+        // The row says it does not apply now (spec 211 K4.3): the state "Signed" holds it too.
+        expect(archiveWho(lapsed, 'auto', 'cs')).toBe('podpis neplatí od 25. 12. 2026');
 
         const refused = (until: string): string => detail(item('lhotka', { route: 'manual', refused: { at: iso(12, 27, 9, 0), answer: '429', until } }));
         expect(refused(iso(12, 27, 18, 0))).toContain('Odmítnutí je dočasné: platí do 27. 12. 2026 18:00.');

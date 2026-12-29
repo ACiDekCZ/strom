@@ -40,6 +40,8 @@ const keptArchive = (host: string): ReturnType<typeof samples>['list']['items'][
 const group = (page: Page) => page.locator('#research-archives-group');
 const win = (page: Page) => page.locator('#research-archives-modal');
 const rows = (page: Page) => win(page).locator('.archives-row');
+const chip = (page: Page, state: string) => win(page).locator(`.state-filter [data-state-filter="${state}"]`);
+const chips = (page: Page) => win(page).locator('.state-filter .hd-chip');
 
 async function openWindow(page: Page): Promise<void> {
     await openSettings(page);
@@ -370,6 +372,114 @@ test.describe('Archives: the choices written to the research (spec 206 §2, §3)
         expect(b.archives!.posts).toHaveLength(1);
     });
 });
+
+test.describe('The list by state (spec 211 K4)', () => {
+    test('counts, no state at zero; with the search; nothing left and the filter cleared; closed it forgets', async ({ page }) => {
+        const b = await setup(page);
+        await openWindow(page);
+        await expect(chips(page)).toHaveText(['All 8', 'By the agent 2', 'By hand 5', 'Not allowed 1']);
+        await expect(chip(page, '')).toHaveAttribute('aria-pressed', 'true');
+        await chip(page, 'hand').click();
+        await expect(chip(page, 'hand')).toHaveAttribute('aria-pressed', 'true');
+        await expect(chip(page, 'hand')).toBeFocused();
+        await expect(rows(page)).toHaveCount(5);
+        await expect(win(page).locator('.archives-group-title')).toHaveText(['Used by this research · 3', 'Other archives · 2']);
+        await page.locator('#archives-search').fill('trebon');
+        await expect(rows(page)).toHaveCount(1);
+        await chip(page, 'agent').click();
+        await expect(rows(page)).toHaveCount(0);
+        await expect(page.locator('#archives-rows')).toHaveText('State “By the agent”: no archive matches “trebon”. Clear filter');
+        await page.locator('#archives-rows .link-button').click();
+        await expect(chip(page, '')).toBeFocused();
+        await expect(page.locator('#archives-search')).toHaveValue('trebon');
+        await expect(rows(page)).toHaveCount(1);
+        await chip(page, 'hand').click();
+        await page.locator('#research-archives-done').click();
+        await page.locator('#research-archives-open').click();
+        await expect(chip(page, '')).toHaveAttribute('aria-pressed', 'true');
+        await expect(rows(page)).toHaveCount(8);
+        expect(b.archives!.posts ?? []).toEqual([]);
+    });
+
+    test('back from a detail: the filter, the search and the scroll as left; a way changed counts at once', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 500 });
+        await setup(page);
+        await openWindow(page);
+        await page.locator('#archives-search').fill('archiv');
+        await chip(page, 'hand').click();
+        const n = await rows(page).count();
+        expect(n).toBeGreaterThan(1);
+        await rows(page).last().scrollIntoViewIfNeeded();
+        const scroll = () => win(page).locator('.modal-content').evaluate(el => el.scrollTop);
+        const at = await scroll();
+        expect(at).toBeGreaterThan(0);
+        await rows(page).last().click();
+        await expect(page.locator('#archives-back')).toBeVisible();
+        await page.locator('#research-archives-done').click();
+        await expect(rows(page)).toHaveCount(n);
+        await expect(page.locator('#archives-search')).toHaveValue('archiv');
+        expect(await scroll()).toBe(at);
+
+        await page.locator('#archives-search').fill('');
+        await chip(page, 'agent').click();
+        await win(page).locator('[data-archive="lhotka"]').click();
+        await win(page).locator('input[name="archives-route"][value="manual"]').click();
+        await expect(win(page).locator('.research-readtask-note.is-ok')).toBeVisible();
+        await page.locator('#research-archives-done').click();
+        await expect(chips(page)).toHaveText(['All 8', 'By the agent 1', 'By hand 6', 'Not allowed 1']);
+        await expect(rows(page)).toHaveCount(1);
+        await expect(chip(page, 'agent')).toBeFocused();
+    });
+
+    test('what the research says changed while a state is picked: it emptied, its chip is gone', async ({ page }) => {
+        const b = await setup(page);
+        const { list } = samples();
+        const signed = list.items.find(i => i.key === 'dfg-viewer')!;
+        Object.assign(signed, { route: 'signed', signed: { at: '2026-12-27T10:22:00Z' }, signable: undefined });
+        b.archives!.list = list;
+        await openWindow(page);
+        await chip(page, 'signed').click();
+        await expect(rows(page)).toHaveCount(1);
+        b.archives!.list = samples().list;
+        b.archives!.status = { ...b.archives!.status, rev: 'next1' };
+        await poll(page);
+        await expect(page.locator('#archives-rows')).toHaveText('State “Signed”: no archive. Clear filter');
+        await expect(chip(page, 'signed')).toHaveCount(0);
+    });
+});
+
+for (const lang of ['cs', 'en', 'de', 'pl'] as const) {
+    test(`the states with counts of three digits fit in ${lang}`, async ({ page }) => {
+        const b = await setup(page);
+        const { list } = samples();
+        const by = [{ route: 'direct' }, { route: 'browser' }, { route: 'signed', signed: { at: '2026-12-27T10:22:00Z' } }, {}, { route: 'ask' }, { route: 'none' }];
+        list.items = by.flatMap((o, k) => Array.from({ length: k === 2 ? 40 : 65 }, (_, i) =>
+            Object.assign(keptArchive(`a${k}-${i}.example`), { name: `Landesarchiv Hinterwaldhausenberg ${k}/${i}`, kept: undefined, used: i < 2 }, o)));
+        list.items.push(...Array.from({ length: 35 }, (_, i) => Object.assign(keptArchive(`h${i}.example`), { kept: undefined })));
+        b.archives!.list = list;
+        await page.evaluate(l => window.Strom.UI.setLanguage(l), lang);
+        await openWindow(page);
+        for (const [w, h] of [[1440, 900], [1024, 768], [390, 844]] as const) {
+            await page.setViewportSize({ width: w, height: h });
+            await expect(chips(page)).toHaveCount(7);
+            const boxes = await chips(page).evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, over: e.scrollWidth > e.clientWidth + 1 }; }));
+            const box = (await win(page).locator('.state-filter').boundingBox())!;
+            for (const [i, x] of boxes.entries()) {
+                expect(x.over).toBe(false);
+                expect(x.r).toBeLessThanOrEqual(box.x + box.width + 0.5);
+                for (const y of boxes.slice(i + 1)) expect(x.r <= y.l || y.r <= x.l || x.b <= y.t || y.b <= x.t).toBe(true);
+            }
+            if (process.env.STROM_SHOTS_DIR) {
+                for (const theme of ['light', 'dark']) {
+                    await page.evaluate(t => document.documentElement.setAttribute('data-theme', t), theme);
+                    await chip(page, 'hand').click();
+                    await page.screenshot({ path: `${process.env.STROM_SHOTS_DIR}/filtr-${w}-${lang}-${theme}.png` });
+                    await chip(page, '').click();
+                }
+            }
+        }
+    });
+}
 
 for (const [w, h] of [[1440, 900], [1024, 768], [390, 844], [844, 390]] as const) {
     test(`nothing overflows in German at ${w} × ${h}`, async ({ page }) => {

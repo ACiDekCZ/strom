@@ -484,6 +484,23 @@ export function archiveRefusal(item: Pick<ArchiveItem, 'refused' | 'paused'>): A
     return item.refused ?? item.paused ?? null;
 }
 
+/** The states a list of archives (or of sources that name their website's way) is filtered by, in the order of the choices. */
+export const ROUTE_STATES = ['agent', 'browser', 'signed', 'hand', 'ask', 'none'] as const;
+export type RouteState = typeof ROUTE_STATES[number];
+
+/**
+ * The one state something is in by what applies now, not by its default way (spec 211 K4.1, K4.3). A signature counts
+ * as signed also while paused or lapsed, never as by hand; without a finished downloader no agent gets anything, so it
+ * is by hand. Null: a way this version does not know, in no state (never guessed).
+ */
+export function routeStateOf(item: { route: ArchiveRouteNow; signed?: unknown; paused?: unknown; lapsed?: unknown; unfinished?: unknown }): RouteState | null {
+    if (item.route === 'signed' || item.paused || item.lapsed) return 'signed';
+    if (item.route === 'other') return null;
+    if (item.route === 'none') return 'none';
+    if (item.route === 'manual' || item.unfinished) return 'hand';
+    return item.route === 'browser' || item.route === 'ask' ? item.route : 'agent';
+}
+
 /** The ways from the mildest: a device may only move down this list (a way not in it is of no known strictness). */
 const STRICTNESS: readonly ArchiveRouteNow[] = ['direct', 'slow', 'browser', 'ask', 'manual'];
 

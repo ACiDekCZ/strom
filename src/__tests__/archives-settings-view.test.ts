@@ -265,3 +265,49 @@ describe('kept stricter, not written yet', () => {
         expect('back' in again.kept!).toBe(false);
     });
 });
+
+describe('the list by state (spec 211 K4)', () => {
+    const base = (over: Record<string, unknown>): Record<string, unknown> => ({ ...fixture.list.items.find(i => i.key === 'dfg-viewer')!, signable: undefined, ...over });
+    const at = '2026-12-27T10:22:00Z';
+    const items = sanitizeArchivesList({ ...fixture.list, items: [
+        base({ key: 'a1', name: 'A1', route: 'direct' }), base({ key: 'a2', name: 'A2', route: 'slow' }), base({ key: 'b1', name: 'B1', route: 'browser' }),
+        base({ key: 's1', name: 'S1', route: 'signed', signed: { at } }), base({ key: 's2', name: 'S2', paused: { at, answer: '403', signedAt: at } }),
+        base({ key: 's3', name: 'S3', lapsed: { at, signedAt: at } }), base({ key: 'h1', name: 'H1' }), base({ key: 'h2', name: 'H2', refused: { at, answer: '403' } }),
+        base({ key: 'h3', name: 'H3', route: 'slow', unfinished: { connector: 'x', title: 'X' } }), base({ key: 'q1', name: 'Q1', route: 'ask' }),
+        base({ key: 'n1', name: 'N1', route: 'none' }), base({ key: 'o1', name: 'O1', route: 'teleport' }),
+    ] })!;
+    const names = (html: string): string[] => [...html.matchAll(/archives-row-title">([^<]*)</g)].map(m => m[1]);
+    const chips = (html: string): string[] => [...html.matchAll(/data-state-filter="[^"]*" aria-pressed="[^"]*">([^<]*)<span class="hd-chip-n">(\d+)/g)].map(m => m[1] + m[2]);
+
+    it('each archive in one state, by what applies now; an unknown way only under All', () => {
+        setLanguage('cs');
+        const v = view({ list: items });
+        expect(chips(archivesListHtml(v, ''))).toEqual(['Vše 12', 'Agent sám 2', 'Přes prohlížeč 1', 'Podepsané 3', 'Ručně 3', 'Čeká na rozhodnutí 1', 'Zakázané 1']);
+        const of = Object.fromEntries((['agent', 'browser', 'signed', 'hand', 'ask', 'none'] as const).map(s => [s, names(archivesRowsHtml(v, '', s))]));
+        expect(of).toEqual({ agent: ['A1', 'A2'], browser: ['B1'], signed: ['S1', 'S2', 'S3'], hand: ['H1', 'H2', 'H3'], ask: ['Q1'], none: ['N1'] });
+        const signed = text(archivesRowsHtml(v, '', 'signed'));
+        expect(signed).toContain('podpis pozastaven 27. 12. 2026');
+        expect(signed).toContain('podpis neplatí od 27. 12. 2026');
+    });
+
+    it('no chip of a state nothing is in: no word of a signature; one state alone has no filter', () => {
+        setLanguage('cs');
+        const html = archivesListHtml(view(), '');
+        expect(chips(html)).toEqual(['Vše 8', 'Agent sám 2', 'Ručně 5', 'Zakázané 1']);
+        expect(html).not.toMatch(/podp[ie]s/i);
+        const alone = { ...items, items: items.items.filter(i => i.key.startsWith('a')) };
+        expect(archivesListHtml(view({ list: alone }), '')).not.toContain('data-state-filter');
+        // The picked state emptied: it has no chip, the list says so with the way back.
+        const gone = archivesListHtml(view({ list: alone }), '', 'hand');
+        expect(chips(gone)).toEqual(['Vše 2', 'Agent sám 2']);
+        expect(text(gone)).toContain('Stav „Ručně“: žádný archiv. Zrušit filtr');
+    });
+
+    it('the search and the state together; the counts stay of the whole list', () => {
+        setLanguage('cs');
+        const html = archivesListHtml(view({ list: items }), 's2', 'signed');
+        expect(names(html)).toEqual(['S2']);
+        expect(chips(html)[3]).toBe('Podepsané 3');
+        expect(text(archivesRowsHtml(view({ list: items }), '<b>', 'hand'))).toContain('Stav „Ručně“: „&lt;b&gt;“ neodpovídá žádný archiv. Zrušit filtr');
+    });
+});

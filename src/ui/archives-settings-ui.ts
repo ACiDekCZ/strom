@@ -11,7 +11,7 @@ import { getCurrentLanguage, strings } from '../strings.js';
 import { uiModule } from './module.js';
 import {
     archiveChosen, archiveRoutesShown, archivesCommonShown, archivesOn, fetchArchives, keepArchives, keptArchives,
-    type ArchiveItem, type ArchiveRoute, type ArchivesCommon, type ArchivesList,
+    type ArchiveItem, type ArchiveRoute, type ArchivesCommon, type ArchivesList, type RouteState,
 } from '../research-archives.js';
 import { browserWithoutByHand, byHandHosts, byHandMatters, notOfferedHostsOf } from '../research-archives-by-hand.js';
 import { postArchiveRoute, postArchivesCommon, type ArchivesWriteRefusal } from '../research-archives-write.js';
@@ -38,6 +38,8 @@ const SETTINGS_ID = 'research-tree-settings-modal';
 const view: {
     rid: string;
     query: string;
+    /** The state the list is narrowed to ('' All); it lasts as long as the window. */
+    filter: RouteState | '';
     /** The archive whose detail is shown (its key); '' the list. */
     key: string;
     /** The list's scroll, for the way back. */
@@ -57,7 +59,7 @@ const view: {
     readOnly?: boolean;
     /** Where the focus belongs after the next redraw. */
     focus?: string;
-} = { rid: '', query: '', key: '', scroll: 0, reading: 0 };
+} = { rid: '', query: '', filter: '', key: '', scroll: 0, reading: 0 };
 let readNo = 0;
 /** The list read for the archives by hand only: the research's `archives.rev` it was last read for, and when. */
 const byHandRead = new Map<string, { rev: string; at: number }>();
@@ -117,7 +119,7 @@ export const archivesSettingsMethods = uiModule({
         opener = from;
         document.getElementById(ARCHIVES_WINDOW_ID)?.remove();
         this.dialogStack = this.dialogStack.filter(d => d !== ARCHIVES_WINDOW_ID);
-        Object.assign(view, { rid, query: '', key: '', scroll: 0, reading: 0, readFor: undefined, failed: undefined, drawn: undefined, ok: undefined, unsure: undefined, readOnly: undefined, focus: undefined });
+        Object.assign(view, { rid, query: '', filter: '', key: '', scroll: 0, reading: 0, readFor: undefined, failed: undefined, drawn: undefined, ok: undefined, unsure: undefined, readOnly: undefined, focus: undefined });
         clearPendRefusals(ARCHIVES_PEND);
         this.leaveArchiveSign();
         this.forgetArchivesSignable();
@@ -393,13 +395,14 @@ export const archivesSettingsMethods = uiModule({
         if (!item) view.key = '';
         const sign = this.archiveSignPage(item);
         const headHtml = sign?.head ?? archivesHeadHtml(item, v);
-        const html = sign ? sign.body : item ? archiveDetailHtml(item, v) : archivesListHtml(v, view.query);
+        const html = sign ? sign.body : item ? archiveDetailHtml(item, v) : archivesListHtml(v, view.query, view.filter);
         const drawn = picture(headHtml + html + (sign?.foot ?? ''));
         if (view.drawn === drawn) return;
         const active = overlay!.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
         const row = active?.dataset.archive;
         const focus = active && overlay!.querySelector('.modal')?.contains(active) ? (row ? `[data-archive="${CSS.escape(row)}"]`
             : active.id ? `#${active.id}`
+                : active.dataset.stateFilter !== undefined ? `[data-state-filter="${active.dataset.stateFilter}"]`
                 : active.dataset.common ? `[data-common="${active.dataset.common}"]`
                     : active.dataset.pendRetry !== undefined ? '[data-pend-retry]'
                         : active instanceof HTMLInputElement && active.type === 'radio' ? `input[name="${active.name}"][value="${active.value}"]` : '') : '';
@@ -436,10 +439,13 @@ export const archivesSettingsMethods = uiModule({
         body.querySelector<HTMLInputElement>('#archives-search')?.addEventListener('input', (e) => {
             view.query = (e.currentTarget as HTMLInputElement).value;
             const rows = body.querySelector<HTMLElement>('#archives-rows');
-            if (rows) rows.innerHTML = archivesRowsHtml(this.archivesView(), view.query);
-            view.drawn = picture(archivesHeadHtml(null, this.archivesView()) + archivesListHtml(this.archivesView(), view.query));
+            if (rows) rows.innerHTML = archivesRowsHtml(this.archivesView(), view.query, view.filter);
+            view.drawn = picture(archivesHeadHtml(null, this.archivesView()) + archivesListHtml(this.archivesView(), view.query, view.filter));
         });
+        // The chips over the rows, and "Clear filter" where the filter left none.
+        body.querySelector('.state-filter')?.addEventListener('click', (e) => this.pickArchivesFilter(e.target as HTMLElement));
         body.querySelector('#archives-rows')?.addEventListener('click', (e) => {
+            this.pickArchivesFilter(e.target as HTMLElement);
             const key = (e.target as HTMLElement).closest<HTMLElement>('[data-archive]')?.dataset.archive;
             if (key) this.openArchiveDetail(key);
         });
@@ -477,6 +483,15 @@ export const archivesSettingsMethods = uiModule({
         }
     },
 
+    /** A state picked (or the filter cleared); the search's text stays. */
+    pickArchivesFilter(on: HTMLElement): void {
+        const chip = on.closest<HTMLElement>('[data-state-filter]');
+        if (!chip || chip.dataset.stateFilter === view.filter) return;
+        view.filter = chip.dataset.stateFilter as RouteState | '';
+        view.focus = `[data-state-filter="${view.filter}"]`;
+        this.renderResearchArchives();
+    },
+
     /** The detail of an archive, or ('') back to the list, where it was left. */
     openArchiveDetail(key: string): void {
         const overlay = document.getElementById(ARCHIVES_WINDOW_ID);
@@ -492,6 +507,9 @@ export const archivesSettingsMethods = uiModule({
         this.renderResearchArchives();
         if (box) box.scrollTop = view.key ? 0 : view.scroll;
         const target = view.key ? '#research-archives-title' : `[data-archive="${CSS.escape(from)}"]`;
-        overlay.querySelector<HTMLElement>(target)?.focus({ preventScroll: true });
+        // Its state changed in the detail and the filter left it out: the state picked, or the search when that emptied.
+        (overlay.querySelector<HTMLElement>(target) ?? overlay.querySelector<HTMLElement>('[data-state-filter][aria-pressed="true"]')
+            ?? overlay.querySelector<HTMLElement>('#archives-search'))
+            ?.focus({ preventScroll: true });
     },
 });
