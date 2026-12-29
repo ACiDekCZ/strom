@@ -104,7 +104,7 @@ export function houseScopeGroups(info: HouseScopeInfo): { kind?: HouseSourceKind
 }
 
 /** How a source stands with the house; one a person goes through, also why (when the research says it). */
-export function houseScopeStateText(s: Pick<HouseScopeSource, 'state' | 'at' | 'who' | 'route' | 'sign' | 'why'>, now: Date): string {
+export function houseScopeStateText(s: Pick<HouseScopeSource, 'state' | 'at' | 'who' | 'route' | 'sign' | 'why' | 'covers'>, now: Date): string {
     const S = strings.houses.req.scope.st;
     if (s.who === 'person') {
         const how = sourceRouteText(s);

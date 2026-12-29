@@ -329,7 +329,7 @@ function atSignOf(r: Record<string, unknown>): Pick<ArchiveSigned, 'quoteAtSign'
 }
 
 /** What a signature covers, unknown words left out; the images always belong to it. Not said: nothing here. */
-function coversOf(r: Record<string, unknown>): { covers?: SignCover[] } {
+export function coversOf(r: Record<string, unknown>): { covers?: SignCover[] } {
     const said = Array.isArray(r.covers) ? r.covers : null;
     return said ? { covers: SIGN_COVERS.filter(c => c === 'images' || said.includes(c)) } : {};
 }

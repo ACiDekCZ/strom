@@ -3019,7 +3019,7 @@ const stringsEN = {
             /** spec 211: how a source is gone through now, and why by hand (a source of houses, a task that waits). */
             source: {
                 task: (why: string) => `By hand: ${why}.`,
-                state: { agent: 'the agent goes through it', browser: 'the agent goes through it in the browser', signed: 'the agent goes through it in the browser, signed', hand: 'a person goes through it by hand', ask: 'awaiting a decision', none: 'not allowed', paused: 'by hand, the signature is paused', lapsed: 'by hand, the signature stopped applying' },
+                state: { agent: 'the agent goes through it', browser: 'the agent goes through it in the browser', signed: 'the agent goes through it in the browser, signed', signedImages: 'by hand, the signature covers only images', hand: 'a person goes through it by hand', ask: 'awaiting a decision', none: 'not allowed', paused: 'by hand, the signature is paused', lapsed: 'by hand, the signature stopped applying' },
                 handBecause: (why: string) => `by hand: ${why}`,
                 noneBecause: (why: string) => `not allowed: ${why}`,
                 why: {
@@ -21849,7 +21849,7 @@ const stringsCZ: StringsType = {
             /** spec 211: how a source is gone through now, and why by hand (a source of houses, a task that waits). */
             source: {
                 task: (why: string) => `Ručně: ${why}.`,
-                state: { agent: 'projde agent', browser: 'projde agent přes prohlížeč', signed: 'projde agent přes prohlížeč, podepsáno', hand: 'projde ručně člověk', ask: 'čeká na rozhodnutí', none: 'zakázané', paused: 'ručně, podpis je pozastavený', lapsed: 'ručně, podpis přestal platit' },
+                state: { agent: 'projde agent', browser: 'projde agent přes prohlížeč', signed: 'projde agent přes prohlížeč, podepsáno', signedImages: 'ručně, podpis platí jen na snímky', hand: 'projde ručně člověk', ask: 'čeká na rozhodnutí', none: 'zakázané', paused: 'ručně, podpis je pozastavený', lapsed: 'ručně, podpis přestal platit' },
                 handBecause: (why: string) => `ručně: ${why}`,
                 noneBecause: (why: string) => `zakázané: ${why}`,
                 why: {
@@ -40150,7 +40150,7 @@ const stringsDE: StringsType = {
             /** spec 211: how a source is gone through now, and why by hand (a source of houses, a task that waits). */
             source: {
                 task: (why: string) => `Von Hand: ${why}.`,
-                state: { agent: 'geht der Agent durch', browser: 'geht der Agent im Browser durch', signed: 'geht der Agent im Browser durch, unterschrieben', hand: 'geht ein Mensch von Hand durch', ask: 'wartet auf eine Entscheidung', none: 'nicht erlaubt', paused: 'von Hand, die Unterschrift ist ausgesetzt', lapsed: 'von Hand, die Unterschrift gilt nicht mehr' },
+                state: { agent: 'geht der Agent durch', browser: 'geht der Agent im Browser durch', signed: 'geht der Agent im Browser durch, unterschrieben', signedImages: 'von Hand, die Unterschrift gilt nur für Bilder', hand: 'geht ein Mensch von Hand durch', ask: 'wartet auf eine Entscheidung', none: 'nicht erlaubt', paused: 'von Hand, die Unterschrift ist ausgesetzt', lapsed: 'von Hand, die Unterschrift gilt nicht mehr' },
                 handBecause: (why: string) => `von Hand: ${why}`,
                 noneBecause: (why: string) => `nicht erlaubt: ${why}`,
                 why: {

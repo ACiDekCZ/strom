@@ -91,9 +91,13 @@ describe('what a signature covers', () => {
         const step = { page: 'step', checked: false } as const;
         expect(text(archiveSignBodyHtml(item({}), step, 'cs', true))).toContain(A().scope.allowed);
         expect(text(archiveSignBodyHtml(item({}), step, 'cs'))).toContain(A().sAllowed);
-        const wait = { page: 'wait', slow: false } as const;
+        const wait = { page: 'wait', slow: false, before: true } as const;
         expect(text(archiveSignBodyHtml(signed(), wait, 'cs', true))).toContain(A().scope.old.wait);
         expect(text(archiveSignBodyHtml(item({}), wait, 'cs', true))).toContain(A().waitText(item({}).name));
+        // Signed for the first time, the tasks still being taken over: no word of a signature from before.
+        const first = text(archiveSignBodyHtml(signed({ covers: ALL }), { ...wait, before: false }, 'cs', true));
+        expect(first).not.toContain(A().scope.old.wait);
+        expect(first).toContain(A().waitTitle);
         expect(text(archiveSignBodyHtml(signed(), { page: 'end', why: 'no-answer' }, 'cs', true))).toContain(A().scope.old.noAnswer);
         expect(text(archiveSignBodyHtml(signed(), { page: 'end', why: 'not-opened' }, 'cs', true))).toContain(A().scope.old.notApplied);
         expect(text(archiveSignBodyHtml(signed(), { page: 'end', why: 'down' }, 'cs', true))).toContain(A().scope.old.down);
@@ -169,6 +173,28 @@ describe('how a source is gone through', () => {
         expect(sanitizeSourceRoute({ route: 'browser', why: 'terms', sign: 'paused' })).toEqual({ route: 'browser' });
         expect(sanitizeSourceRoute({ route: 'manual', why: 'moon', sign: 'x', archive: 'lhotka' })).toEqual({ route: 'manual', archive: 'lhotka' });
         expect(sourceRouteText({})).toBe('');
+        expect(sanitizeSourceRoute({ route: 'signed', covers: ['pages', 'moon', 'search'] })).toEqual({ route: 'signed', covers: ALL });
+        expect(sanitizeSourceRoute({ route: 'signed' })).toEqual({ route: 'signed' });
+        expect(sanitizeSourceRoute({ route: 'browser', covers: ['images'] })).toEqual({ route: 'browser' });
+    });
+
+    it('signed for images alone: a person goes through it, in every language, still among the signed ones', () => {
+        for (const lang of LANGS) {
+            setLanguage(lang);
+            const by = A().source.state.signedImages;
+            expect(by).not.toBe(A().source.state.signed);
+            // By what the signature covers, or (a research that does not say it) by who goes through it.
+            const said = row('a', { who: 'person', route: 'signed', covers: ['images'] });
+            const unsaid = row('b', { who: 'person', route: 'signed' });
+            for (const r of [said, unsaid]) {
+                expect(sourceMeta(r, NOW)).toContain(by);
+                expect(sourceFacts(r, NOW).map(f => f.text)).toContain(by);
+                expect(sourceState(r)).toBe('signed');
+                expect(houseScopeStateText({ ...r, state: 'new' }, NOW)).toBe(strings.houses.page.unpassedHow(by));
+            }
+            expect(sourceRouteText({ route: 'signed', covers: ['images'] })).toBe(by);
+            for (const r of [row('c', { route: 'signed' }), row('d', { route: 'signed', covers: ALL })]) expect(sourceRouteText(r)).toBe(A().source.state.signed);
+        }
     });
 
     it('the filter: each source in one state, only the states there are, their counts give the whole', () => {

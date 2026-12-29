@@ -1071,7 +1071,7 @@ export const plPart2: Pick<StringsType, 'crop' | 'portrait' | 'importImages' | '
             /** spec 211: how a source is gone through now, and why by hand (a source of houses, a task that waits). */
             source: {
                 task: (why: string) => `Ręcznie: ${why}.`,
-                state: { agent: 'przejrzy agent', browser: 'przejrzy agent przez przeglądarkę', signed: 'przejrzy agent przez przeglądarkę, podpisane', hand: 'przejrzy ręcznie człowiek', ask: 'czeka na decyzję', none: 'zabronione', paused: 'ręcznie, podpis jest wstrzymany', lapsed: 'ręcznie, podpis przestał obowiązywać' },
+                state: { agent: 'przejrzy agent', browser: 'przejrzy agent przez przeglądarkę', signed: 'przejrzy agent przez przeglądarkę, podpisane', signedImages: 'ręcznie, podpis obejmuje tylko skany', hand: 'przejrzy ręcznie człowiek', ask: 'czeka na decyzję', none: 'zabronione', paused: 'ręcznie, podpis jest wstrzymany', lapsed: 'ręcznie, podpis przestał obowiązywać' },
                 handBecause: (why: string) => `ręcznie: ${why}`,
                 noneBecause: (why: string) => `zabronione: ${why}`,
                 why: {

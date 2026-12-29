@@ -5,7 +5,7 @@
  * older one says nothing of it and the screens stay as they were. A word this version does not know is left out.
  */
 
-import { routeStateOf, type RouteState } from './research-archives.js';
+import { coversOf, routeStateOf, type RouteState, type SignCover } from './research-archives.js';
 
 /** `/status.features`: the wider scope of a signature, and the real state of the sources. */
 export const SIGN_SCOPE_FEATURE = 'archives.sign.scope';
@@ -27,6 +27,8 @@ export interface SourceRouteInfo {
     sign?: 'paused' | 'lapsed';
     /** Only with `manual` and `none`. */
     why?: HandWhy;
+    /** Only with `signed`: what the signature covers; not said, `who` of the source decides. */
+    covers?: SignCover[];
     /** The key of its archive in the list of archives. */
     archive?: string;
 }
@@ -42,7 +44,7 @@ export function sanitizeSourceRoute(r: Record<string, unknown>): SourceRouteInfo
     const sign = route === 'manual' && (r.sign === 'paused' || r.sign === 'lapsed') ? r.sign : undefined;
     const why = route === 'manual' || route === 'none' ? handWhyOf(r.why) : undefined;
     const archive = archiveKey(r.archive);
-    return { route, ...(sign ? { sign } : {}), ...(why ? { why } : {}), ...(archive ? { archive } : {}) };
+    return { route, ...(sign ? { sign } : {}), ...(why ? { why } : {}), ...(route === 'signed' ? coversOf(r) : {}), ...(archive ? { archive } : {}) };
 }
 
 /** Why a waiting task stays with a person (`waiting[].byHand`); undefined: not said, or not in a word this version knows. */
@@ -57,6 +59,11 @@ export function sanitizeByHand(value: unknown): WaitingByHand | undefined {
     if (!r || !why || why === 'source') return undefined;
     const archive = archiveKey(r.archive);
     return { why, ...(archive ? { archive } : {}) };
+}
+
+/** Signed, but for images alone: searching and opening pages stay with a person, so the source does too. */
+export function signedImagesOnly(s: SourceRouteInfo & { who?: 'research' | 'person' }): boolean {
+    return s.route === 'signed' && (s.who === 'person' || (!!s.covers && !s.covers.includes('search') && !s.covers.includes('pages')));
 }
 
 /** The state a source is filtered by (the same states and rules as the archives); null: the research does not say. */

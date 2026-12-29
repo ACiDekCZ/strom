@@ -5,13 +5,14 @@
  */
 
 import { strings } from '../strings.js';
-import type { SourceRouteInfo, WaitingByHand } from '../source-route.js';
+import { signedImagesOnly, type SourceRouteInfo, type WaitingByHand } from '../source-route.js';
 
 /** '' when the research does not say how it is gone through (an older one). */
-export function sourceRouteText(s: SourceRouteInfo): string {
+export function sourceRouteText(s: SourceRouteInfo & { who?: 'research' | 'person' }): string {
     const T = strings.treeSettings.archives.source;
     if (!s.route) return '';
     if (s.sign) return T.state[s.sign];
+    if (signedImagesOnly(s)) return T.state.signedImages;
     const why = s.why ? T.why[s.why] : '';
     switch (s.route) {
         case 'manual': return why ? T.handBecause(why) : T.state.hand;

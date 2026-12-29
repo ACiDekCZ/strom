@@ -450,7 +450,17 @@ test.describe('Archives: what a signature covers (spec 211)', () => {
         Object.assign(b.archives!, { covers: ALL, requeued: 0, returned: 0 });
         await sign(page);
         await expect(waiting(page)).toContainText('Until then nothing applies');
+        // Signed, the research still taking the tasks over: the list says so already, the wait names no signature from before.
+        const read = page.waitForResponse(r => /\/archives$/.test(new URL(r.url()).pathname));
         answerArchiveSign(b, 'signed');
+        const done = b.archives!.status;
+        b.archives!.status = { ...done, sign: { ...(done.sign as object), state: 'waiting' } };
+        await read;
+        // Two more questions of the wait: the list just read is drawn.
+        for (let i = 0; i < 2; i++) await page.waitForResponse(r => /\/status$/.test(new URL(r.url()).pathname));
+        await expect(waiting(page)).toBeVisible();
+        await expect(waiting(page)).not.toContainText('signature from before');
+        b.archives!.status = done;
         await expect(page.locator('#archives-revoke')).toBeVisible();
         await expect(note(page)).toHaveCount(0);
         await page.locator('#archives-revoke').click();

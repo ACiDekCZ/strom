@@ -288,7 +288,7 @@ describe('the step and the wait', () => {
             expect(foot(true)).toContain('research-open-mark');
             expect(foot(true)).not.toContain('primary');
             expect(foot(true).indexOf('archives-sign-cancel')).toBeLessThan(foot(true).indexOf('archives-sign-go'));
-            const wait = { page: 'wait', slow: false } as const;
+            const wait = { page: 'wait', slow: false, before: false } as const;
             expect(archiveSignHeadHtml(two, wait)).not.toContain('archives-sign-back');
             expect(text(archiveSignBodyHtml(two, wait, lang))).toContain(a.waitTitle);
             expect(archiveSignFootHtml(two, wait)).not.toContain('archives-sign-go');
@@ -300,7 +300,7 @@ describe('the step and the wait', () => {
 
     it('a name from the research is only text', () => {
         const bad = item('dfg-viewer', { name: '<img src=x>' });
-        for (const s of [{ page: 'step', checked: true }, { page: 'wait', slow: true }, { page: 'end', why: 'down' }] as const) {
+        for (const s of [{ page: 'step', checked: true }, { page: 'wait', slow: true, before: false }, { page: 'end', why: 'down' }] as const) {
             expect(archiveSignHeadHtml(bad, s) + archiveSignBodyHtml(bad, s, 'en')).not.toContain('<img');
         }
     });

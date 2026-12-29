@@ -32,8 +32,8 @@ export function archiveSignPendKey(key: string): string {
 /** What is shown of a signature being given: the step with what it means, the wait, or how the wait ended without one. */
 export type ArchiveSignPage =
     | { page: 'step'; checked: boolean }
-    /** `slow`: nothing says yet that the research's window opened. */
-    | { page: 'wait'; slow: boolean }
+    /** `slow`: nothing says yet that the research's window opened. `before`: the archive was signed when the question was asked. */
+    | { page: 'wait'; slow: boolean; before: boolean }
     | { page: 'end'; why: 'no-answer' | 'not-opened' | 'down' };
 
 /** Most AI programs named in a sentence (the quotation above it has them all). */
@@ -70,12 +70,15 @@ export function archiveSignStepHtml(item: ArchiveItem, o: { lang: Language; chec
         + (isPend(pend) ? `<div class="archives-write">${pendStatusHtml(pend)}</div>` : pendRefusalHtml(pend));
 }
 
-/** The wait for the answer in the research's window. */
-export function archiveSignWaitHtml(item: ArchiveItem, slow: boolean): string {
+/**
+ * The wait for the answer in the research's window. The list may say `signed` before the wait ends (the research is
+ * still taking the tasks over): that is the new signature, not one from before.
+ */
+export function archiveSignWaitHtml(item: ArchiveItem, slow: boolean, before: boolean): string {
     const t = T();
     const pend = archiveSignPendKey(item.key);
     return `<div class="archives-sign-wait" role="status"><p class="archives-now"><i class="busy-spin" aria-hidden="true"></i> ${esc(t.waitTitle)}</p>`
-        + p(item.route === 'signed' ? t.scope.old.wait : t.waitText(item.name)) + p(t.waitCancelNote, 'archives-note')
+        + p(before && item.route === 'signed' ? t.scope.old.wait : t.waitText(item.name)) + p(t.waitCancelNote, 'archives-note')
         + (slow ? p(`${strings.busy.notOpened} ${strings.busy.notOpenedHint}`, 'archives-note') : '') + '</div>'
         + (isPend(pend) ? `<div class="archives-write">${pendStatusHtml(pend)}</div>` : pendRefusalHtml(pend));
 }
@@ -92,7 +95,7 @@ export function archiveSignEndHtml(item: ArchiveItem, why: 'no-answer' | 'not-op
 
 export function archiveSignBodyHtml(item: ArchiveItem, s: ArchiveSignPage, lang: Language, scope = false): string {
     return s.page === 'step' ? archiveSignStepHtml(item, { lang, checked: s.checked, scope })
-        : s.page === 'wait' ? archiveSignWaitHtml(item, s.slow) : archiveSignEndHtml(item, s.why);
+        : s.page === 'wait' ? archiveSignWaitHtml(item, s.slow, s.before) : archiveSignEndHtml(item, s.why);
 }
 
 /** The header: the way back to the archive (while the question waits only "Cancel" leads out), the title, the archive. */

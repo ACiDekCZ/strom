@@ -180,6 +180,7 @@ export const archivesSignMethods = uiModule({
             this.renderResearchArchives();
             return;
         }
+        const before = keptArchives(rid)?.list.items.find(i => i.key === key)?.route === 'signed';
         startPend(pend, { label: strings.treeSettings.rtBusy, redraw: () => this.renderResearchArchives() });
         this.renderResearchArchives();
         const res = await postArchiveSign(base, key);
@@ -205,14 +206,14 @@ export const archivesSignMethods = uiModule({
         if (!url) return;
         g.req = res.req;
         g.since = Date.now();
-        g.shown = { page: 'wait', slow: false };
+        g.shown = { page: 'wait', slow: false, before };
         this.showArchiveSignPage();
         void this.launchResearchLink(url, 'terminal', null, {
             quiet: true,
             proof: (st) => st.archives?.sign?.req === res.req && (st.archives.sign.opened === true || st.archives.sign.state !== 'waiting'),
         }).then(how => {
             if (how !== 'limit' || giving !== g || g.shown.page !== 'wait') return;
-            g.shown = { page: 'wait', slow: true };
+            g.shown = { ...g.shown, slow: true };
             this.renderResearchArchives();
         });
         void this.watchArchiveSign(res.req);
@@ -259,7 +260,7 @@ export const archivesSignMethods = uiModule({
         switch (said.state) {
             case 'waiting':
                 if (said.opened && g.shown.page === 'wait' && g.shown.slow) {
-                    g.shown = { page: 'wait', slow: false };
+                    g.shown = { ...g.shown, slow: false };
                     this.renderResearchArchives();
                 }
                 return;
