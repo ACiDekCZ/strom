@@ -335,7 +335,8 @@ test.describe('The house page', () => {
         const row = person.locator('.pp-houses .pp-house');
         await expect(row).toHaveText('Bělokamen House čp. 16 › 1850');
         // The years stay together when a long town wraps the row on a phone ("1850–" / "1912" read apart).
-        expect(await row.locator('.pp-house-y').evaluate(el => getComputedStyle(el).whiteSpace)).toBe('nowrap');
+        // (Asked again while the page redraws: a row just taken out has no style.)
+        await expect(row.locator('.pp-house-y')).toHaveCSS('white-space', 'nowrap');
         await row.locator(`[data-pp-house="${KEY}"]`).click();
         const win = pageWin(page);
         await expect(win.locator('#hp-title')).toHaveText('Bělokamen čp. 16');
