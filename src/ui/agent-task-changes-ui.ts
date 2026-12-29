@@ -29,6 +29,7 @@ import { overviewInWindow } from '../windows/overview-window.js';
 import { uiModule } from './module.js';
 import { researchFactLabel, researchValueText } from './person-research-ui.js';
 import { houseRefusalReason, writeRefusedText } from './house-write-said.js';
+import { writeHeldOfCode } from '../research-write-held.js';
 
 /** A group's rows shown before "More (n) ▸" (as the Diary's lists). */
 export const AGENT_TASK_GROUP_SHOWN = 10;
@@ -167,9 +168,15 @@ export function agentTaskChangesPending(commits: AgentTaskChanges['commits'], li
 
 /**
  * The words of a refused undo, the research's own when they are for a person; "not running" only without its answer
- * (or a refusal it gave no words for). `failed`: what a failure says, "could not record it" only of a write.
+ * (or a refusal it gave no words for). What holds the write (the seal, the cloud) is in the app's words: the
+ * research's `text` is English there, and no edit waits unsent because of an undo. `failed`: what a failure says,
+ * "could not record it" only of a write.
  */
-export function agentTaskUndoRefusedText(e: Pick<AgentTaskError, 'status' | 'code' | 'text'>, failed = strings.live.waitingWrite.writeFailed): string {
+export function agentTaskUndoRefusedText(e: Pick<AgentTaskError, 'status' | 'code' | 'text' | 'params'>, failed = strings.live.waitingWrite.writeFailed): string {
+    const held = writeHeldOfCode(e.code, '', e.params);
+    if (held?.kind === 'seal') return strings.sync.held.aheadSeal;
+    if (held?.kind === 'cloud') return strings.sync.held.aheadCloud(held.n ?? 0);
+    if (e.status === 423 && !e.text) return strings.live.waitingWrite.locked;
     return writeRefusedText({ code: e.code, status: e.status, reason: e.text }, () => '', e.status >= 500 || e.text ? failed : strings.agentTask.uRunErr);
 }
 

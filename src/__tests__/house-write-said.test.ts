@@ -13,6 +13,9 @@ import { busyErrFromBridge } from '../ui/busy.js';
 import { agentTaskUndoRefusedText } from '../ui/agent-task-changes-ui.js';
 import { branchRefusedText, waitingRefusedText } from '../ui/phone-research-ui.js';
 import { archiveRevokeReply } from '../research-archives-write.js';
+import { decideReply } from '../research-decide.js';
+import { reviewRefusal } from '../research-review-write.js';
+import { experimentsOffReply } from '../history-bridge.js';
 
 const PATH = 'no permission to use: /invented/research/tasks.jsonl';
 const refused = (status: number, code: string, features: string[] = []) => {
@@ -86,6 +89,31 @@ describe('a failed write and a full disk of any other request (the history, a pe
     });
 });
 
+describe('a busy research (503) is said as busy, never as a failed write', () => {
+    it('whatever the request, as its answer is typed', () => {
+        const body = { error: 'the research is being written: try again in a moment', code: 'research.busy', retry: 5 };
+        const heldText = (): string => 'HELD';
+        for (const lang of ['cs', 'en', 'de', 'pl'] as const) {
+            setLanguage(lang);
+            const replies = {
+                // The handover's question and a house's family.
+                decide: decideReply('hypothesis', 'H0001', 503, body),
+                // The phone's review.
+                review: reviewRefusal(503, body),
+                // The history switched off.
+                off: experimentsOffReply(503, body, [], ''),
+            };
+            for (const [name, r] of Object.entries(replies)) {
+                expect(r, name).toMatchObject({ ok: false, status: 503 });
+                expect(writeRefusedText(r as never, heldText), `${name} ${lang}`).toBe(strings.history.errBusy);
+                expect(writeHeldText(r as never, heldText), `${name} ${lang}`).toBe(strings.history.errBusy);
+            }
+        }
+        // A 409 the app types as busy keeps the research's sentence.
+        expect(writeRefusedText({ code: 'busy', status: 409, reason: 'Decided meanwhile.' }, heldText)).toBe('Decided meanwhile.');
+    });
+});
+
 describe('the undo of a task, a busy step and the phone', () => {
     it('the app\'s sentence for 500 and 507 in cs, en, de and pl, the research\'s for a person', () => {
         for (const lang of ['cs', 'en', 'de', 'pl'] as const) {
@@ -97,6 +125,17 @@ describe('the undo of a task, a busy step and the phone', () => {
             expect(undo(500, PATH), lang).not.toBe(undo(0, ''));
             expect(undo(507, PATH), lang).toBe(disk);
             expect(undo(409, 'A send is not saved yet.')).toBe('A send is not saved yet.');
+            // Busy: nothing failed, it can be tried again (the preview and the write).
+            for (const failed of [undefined, strings.busy.failed]) {
+                expect(agentTaskUndoRefusedText({ status: 503, code: 'research.busy', text: 'the research is being written: try again in a moment' }, failed), lang)
+                    .toBe(strings.history.errBusy);
+            }
+            // The seal and the cloud in the app's language, with the research's English `text` or without one.
+            for (const text of ['sealed on another computer', '']) {
+                expect(agentTaskUndoRefusedText({ status: 409, code: 'seal.foreign', text }), lang).toBe(strings.sync.held.aheadSeal);
+                expect(agentTaskUndoRefusedText({ status: 409, code: 'tree.not-downloaded', text, params: { n: 3 } }), lang).toBe(strings.sync.held.aheadCloud(3));
+            }
+            expect(undo(423, ''), lang).toBe(strings.live.waitingWrite.locked);
 
             const step = (status: number, reason: string) => busyErrFromBridge({ status, reason }).text;
             expect(step(500, PATH), lang).toBe(strings.busy.failed);

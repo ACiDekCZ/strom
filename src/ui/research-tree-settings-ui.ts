@@ -1468,7 +1468,7 @@ export const researchTreeSettingsMethods = uiModule({
             delete houses.picWant;
             const W = strings.live.waitingWrite;
             houses.picNote = houseDiskFullText(r) ?? (r.code === 'held' && r.held ? this.researchWriteHeldText(r.held, false).toast
-                : r.code === 'locked' ? W.locked : houseRefusalReason(r) || strings.houses.portrait.privateSettingErr);
+                : r.code === 'locked' ? W.locked : writeRefusedText(r, () => '', strings.houses.portrait.privateSettingErr));
         }
         this.renderResearchHousesRow();
     },

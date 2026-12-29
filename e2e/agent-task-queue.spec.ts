@@ -315,6 +315,33 @@ test.describe('What the task changed and undoing it (spec 173 U4 §6–§7)', ()
         await expect(changes(page)).toBeVisible();
     });
 
+    test('undo refused: a busy research says so and it goes again, the seal and the cloud in the app\'s language', async ({ page }) => {
+        const { tasks } = await setup(page, { lang: 'cs' });
+        await openChanges(page, 'T0900');
+        await changes(page).locator('.mdlg-changes-undo').click();
+        const u = undoDialog(page);
+        const go = u.getByRole('button', { name: 'Vrátit změny' });
+        const refusals = [
+            { status: 503, body: { error: 'research.busy', code: 'research.busy', text: 'the research is being written: try again in a moment', retry: 5 },
+                said: 'Výzkum je teď zaneprázdněný. Za chvíli to půjde znovu.' },
+            { status: 409, body: { error: 'Strom je zapečetěný.', code: 'seal.foreign', text: 'the tree is sealed on another computer' },
+                said: 'Strom je zapečetěný na jiném počítači: zapsat do něj tady půjde, až se převezme na tomto počítači.' },
+            { status: 409, body: { error: 'Soubory nejsou stažené.', code: 'tree.not-downloaded', text: '3 files are not downloaded', params: { n: 3 } },
+                said: 'Ze složky v cloudu ještě nejsou stažené soubory stromu (3): do té doby se nic nezapíše.' },
+        ];
+        for (const [i, r] of refusals.entries()) {
+            tasks.undoReply = r;
+            await go.click();
+            await expect.poll(() => tasks.undos.length).toBe(i + 1);
+            await expect(u.locator('.mdlg-error')).toHaveText(r.said);
+            await expect(go).toBeEnabled();
+        }
+        tasks.undoReply = undefined;
+        await go.click();
+        await expect(u).toHaveCount(0);
+        await expect(changes(page).locator('.mdlg-changes-undone')).toBeVisible();
+    });
+
     test('the research off: undo greyed with its sentence', async ({ page }) => {
         const { bridge } = await setup(page);
         await openChanges(page, 'T0900');

@@ -27,10 +27,12 @@ export function houseDiskFullText(r: WriteRefusal): string | null {
 }
 
 /**
- * The sentence of a refused write that has no words of its own for its code: the full disk, the research's sentence
- * for a person, what holds the write (`heldText`), else `failed` ("The research could not record it.").
+ * The sentence of a refused write that has no words of its own for its code: the full disk, a busy research (503:
+ * nothing failed, it can be tried again), the research's sentence for a person, what holds the write (`heldText`),
+ * else `failed` ("The research could not record it.").
  */
 export function writeRefusedText(r: WriteRefusal, heldText: (held: ResearchWriteHeld) => string, failed = strings.live.waitingWrite.writeFailed): string {
+    if (r.status === 503) return strings.history.errBusy;
     return houseDiskFullText(r) ?? (houseRefusalReason(r) || (r.held && heldText(r.held)) || failed);
 }
 
