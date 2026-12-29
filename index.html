@@ -38684,10 +38684,20 @@
         .house-regions-name { color: var(--text); font-size: 14px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
         .house-regions-state { font-size: 12px; line-height: 1.4; color: var(--text-faint); overflow-wrap: anywhere; }
         .house-regions-again { font-size: 12px; line-height: 1.4; color: var(--text-light); margin-top: 2px; }
-        .house-regions-sum { margin: 14px 0 0; font-size: 14px; line-height: 1.5; }
+        .house-regions-foot { flex: none; padding: 10px 24px 12px; }
+        .house-regions-sum { margin: 0; font-size: 14px; line-height: 1.5; }
+        /* The list never gives way to the foot: in a window too low for both, the whole dialog scrolls. */
+        .modal.house-regions-window:has(> .modal-content) { overflow-y: auto; }
+        .house-regions-window > .modal-content { min-height: 110px; }
         .house-regions-note { margin: 6px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--text-light); }
         .house-regions-err { scroll-margin-bottom: 24px; margin: 12px 0 0; font-size: 13px; line-height: 1.45; color: var(--text); overflow-wrap: anywhere; }
         @media (pointer: coarse) { .modal label.house-regions-row { min-height: 44px; } }
+        @media (max-width: 640px) { .house-regions-foot { padding: 8px 16px 10px; } }
+        @media (max-height: 500px) {
+            .house-regions-foot { padding-top: 4px; padding-bottom: 4px; }
+            .house-regions-foot .house-regions-sum { font-size: 13px; line-height: 1.4; }
+            .house-regions-foot .house-regions-note { margin-top: 2px; line-height: 1.35; }
+        }
         .research-hypos-host:empty { display: none; }
         .research-hypos { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--divider, var(--border)); }
         .research-hypos legend { float: left; width: 100%; }

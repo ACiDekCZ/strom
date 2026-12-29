@@ -429,6 +429,7 @@ export const plPart14: Pick<StringsType, 'houses'> = {
         regions: {
             title: 'Źródła do historii domów',
             desc: 'Gdzie badanie szuka historii domów. Ustala je samo, raz dla każdej krainy (Czechy, Morawy, Saksonia…); nic nie trzeba ustawiać.',
+            descOff: 'Gdzie badanie szuka historii domów, według krain (Czechy, Morawy, Saksonia…). Przy wyłączonej Historii domów nie ustala źródeł samo; krainę można dodać do kolejki tutaj.',
             open: 'Ustal źródła…',
             item: (name: string, state: string) => `${name} ${state}`,
             short: {
@@ -439,6 +440,8 @@ export const plPart14: Pick<StringsType, 'houses'> = {
                 + [found ? `${found} ustalone` : '', line ? `${line} w kolejce lub w toku` : '', dflt ? `${dflt} na razie domyślne` : ''].filter(Boolean).join(', '),
             stateUnknown: 'Stan pokaże się, gdy badanie będzie działać.',
             allUnknown: 'Żaden dom nie należy jeszcze do krainy: miejscowości nie mają położenia ani powiatu. Przypiszą się same, gdy miejsce zostanie ustalone.',
+            errDisk: 'Zapis się nie udał: dysk badania jest pełny.',
+            errClosed: 'Nic nie dodano do kolejki: badanie nie przyjmuje zadań.',
             errNewer: 'Zapis się nie udał: badanie zapisała ostatnio nowsza wersja Strom Research. Dodać będzie można po aktualizacji Strom Research.',
             w: {
                 title: 'Ustal źródła do historii domów',

@@ -1412,7 +1412,7 @@ export const researchTreeSettingsMethods = uiModule({
             ${atRest && said!.look !== undefined ? `<p class="research-stories-note research-houses-look" id="research-houses-look"><span>${esc(said!.look ? a.lookOn : a.lookOff)}</span></p>` : ''}
             ${note ? `<p class="research-stories-note research-houses-note" id="research-houses-note"><span>${esc(note)}</span></p>` : ''}
             ${this.researchPrivatePicturesHtml(said, last?.features ?? ctx?.features ?? [], up)}
-            ${this.researchHouseRegionsHtml(rid)}`;
+            ${this.researchHouseRegionsHtml(rid, on)}`;
         host.querySelector('#research-houses-regions-open')?.addEventListener('click', () => this.showHouseRegions(rid));
         host.querySelector<HTMLInputElement>('#research-houses-private')?.addEventListener('change', (e) => {
             void this.setResearchPrivatePictures((e.target as HTMLInputElement).checked);

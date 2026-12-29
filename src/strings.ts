@@ -18517,6 +18517,7 @@ const stringsEN = {
         regions: {
             title: 'Sources for houses',
             desc: 'Where the research looks for the history of houses. It finds them itself, once per region (Bohemia, Moravia, Saxony…); nothing needs setting.',
+            descOff: 'Where the research looks for the history of houses, by region (Bohemia, Moravia, Saxony…). With House history off it does not find the sources itself; a region can be queued here.',
             open: 'Find sources…',
             item: (name: string, state: string) => `${name} ${state}`,
             short: {
@@ -18527,6 +18528,8 @@ const stringsEN = {
                 + [found ? `${found} found` : '', line ? `${line} in line` : '', dflt ? `${dflt} default for now` : ''].filter(Boolean).join(', '),
             stateUnknown: 'The state shows once the research is running.',
             allUnknown: 'No house belongs to a region yet: the towns have neither a location nor a district. They are sorted in by themselves once the place is identified.',
+            errDisk: 'Nothing was written: the disk of the research is full.',
+            errClosed: 'Nothing was queued: the research takes no tasks.',
             errNewer: 'Nothing was written: the research was last written by a newer version of Strom Research. Adding works after updating Strom Research.',
             w: {
                 title: 'Find sources for houses',
@@ -36611,6 +36614,7 @@ const stringsCZ: StringsType = {
         regions: {
             title: 'Prameny k domům',
             desc: 'Kde výzkum hledá historii domů. Zjišťuje je sám, jednou pro každé území (Čechy, Morava, Sasko…); nastavovat se nic nemusí.',
+            descOff: 'Kde výzkum hledá historii domů, podle území (Čechy, Morava, Sasko…). Při vypnuté Historii domů prameny sám nezjišťuje; území jde zařadit do fronty tady.',
             open: 'Zjistit prameny…',
             item: (name: string, state: string) => `${name} ${state}`,
             short: {
@@ -36621,6 +36625,8 @@ const stringsCZ: StringsType = {
                 + [found ? `${found} zjištěno` : '', line ? `${line} na řadě` : '', dflt ? `${dflt} zatím výchozí` : ''].filter(Boolean).join(', '),
             stateUnknown: 'Stav se ukáže, až výzkum poběží.',
             allUnknown: 'Domy zatím do žádného území nepatří: obce jsou bez polohy i okresu. Zařadí se samy, až bude místo určené.',
+            errDisk: 'Zápis se ve výzkumu nepovedl: na jeho disku není místo.',
+            errClosed: 'Do fronty se nic nezařadilo: výzkum úkoly nepřijímá.',
             errNewer: 'Zápis se nepovedl: výzkum naposledy zapsala novější verze Strom Research. Zařadit půjde po aktualizaci Strom Research.',
             w: {
                 title: 'Zjistit prameny k domům',
@@ -54606,6 +54612,7 @@ const stringsDE: StringsType = {
         regions: {
             title: 'Quellen zu Häusern',
             desc: 'Wo die Forschung die Geschichte der Häuser sucht. Die Quellen ermittelt sie selbst, einmal je Gebiet (Böhmen, Mähren, Sachsen …); einzustellen ist nichts.',
+            descOff: 'Wo die Forschung die Geschichte der Häuser sucht, nach Gebiet (Böhmen, Mähren, Sachsen …). Ist die Hausgeschichte aus, ermittelt sie die Quellen nicht selbst; ein Gebiet lässt sich hier einreihen.',
             open: 'Quellen ermitteln…',
             item: (name: string, state: string) => `${name} ${state}`,
             short: {
@@ -54616,6 +54623,8 @@ const stringsDE: StringsType = {
                 + [found ? `${found} ermittelt` : '', line ? `${line} an der Reihe` : '', dflt ? `${dflt} vorerst Standard` : ''].filter(Boolean).join(', '),
             stateUnknown: 'Der Stand zeigt sich, sobald die Forschung läuft.',
             allUnknown: 'Noch gehört kein Haus zu einem Gebiet: die Orte haben weder Lage noch Bezirk. Die Zuordnung kommt von selbst, sobald der Ort bestimmt ist.',
+            errDisk: 'Nichts geschrieben: der Datenträger der Forschung ist voll.',
+            errClosed: 'Nichts eingereiht: die Forschung nimmt keine Aufträge an.',
             errNewer: 'Nichts geschrieben: die Forschung wurde zuletzt von einer neueren Version von Strom Research geschrieben. Einreihen geht nach der Aktualisierung von Strom Research.',
             w: {
                 title: 'Quellen zu Häusern ermitteln',

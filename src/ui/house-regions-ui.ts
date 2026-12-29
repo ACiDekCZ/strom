@@ -63,8 +63,9 @@ export const houseRegionsMethods = uiModule({
     /**
      * The row at the end of House history, whether that is on or off; '' when there is nothing to say: an older
      * research, a device, a tree without a house in a town. The research off: its last known state, the button inactive.
+     * `on`: House history as its switch shows it; off, the research finds no sources by itself.
      */
-    researchHouseRegionsHtml(rid: string): string {
+    researchHouseRegionsHtml(rid: string, on: boolean): string {
         const { regions, features, up } = this.houseRegionsNow(rid);
         if (!houseFeature(features, 'house.regions') || researchDeviceState()) return '';
         if (regions ? !regions.items.length && !regions.unknown.houses : up) return '';
@@ -72,7 +73,7 @@ export const houseRegionsMethods = uiModule({
         const status = regions ? regionsRowStatus(regions, new Date()) : R.stateUnknown;
         const off = !up || !regions?.items.length;
         return `<div class="research-houses-regions" id="research-houses-regions">
-                <span class="settings-text"><span class="settings-name">${esc(R.title)}</span><span class="settings-desc">${esc(R.desc)}</span></span>
+                <span class="settings-text"><span class="settings-name">${esc(R.title)}</span><span class="settings-desc">${esc(on ? R.desc : R.descOff)}</span></span>
                 <p class="research-houses-regions-st" id="research-houses-regions-st">${esc(status)}</p>
                 <button type="button" class="research-houses-regions-open" id="${OPEN_ID}" aria-haspopup="dialog" aria-describedby="research-houses-regions-st"${off ? ' disabled' : ''}${!up ? ` title="${esc(strings.treeSettings.offWhy)}"` : ''}>${researchBridgeActionLabel(R.open, 'house-regions')}</button>
             </div>`;
@@ -80,7 +81,8 @@ export const houseRegionsMethods = uiModule({
 
     /** The bridge was asked: up, or gone (its status listeners hear only of an answer). */
     houseRegionsBridgeChanged(): void {
-        if (open) { this.renderHouseRegions(); return; }
+        if (open) this.renderHouseRegions();
+        // The row under the open window too: closing the window must not leave its button active.
         const button = document.getElementById(OPEN_ID) as HTMLButtonElement | null;
         if (button && !button.disabled) this.renderResearchHousesRow();
     },
@@ -110,11 +112,13 @@ export const houseRegionsMethods = uiModule({
                 <h3 class="archives-group-title" id="house-regions-list-title">${esc(W.list)}</h3>
                 <ul class="house-regions-list" id="house-regions-list" aria-labelledby="house-regions-list-title"></ul>
                 <p class="house-regions-note" id="house-regions-unknown" hidden></p>
-                <p class="house-regions-sum" id="house-regions-sum" aria-live="polite"></p>
-                <p class="house-regions-note" id="house-regions-queue" hidden></p>
                 <p class="house-regions-note" id="house-regions-off" hidden>${esc(W.offNote)}</p>
                 <p class="house-regions-err" id="house-regions-meanwhile" role="status" hidden></p>
                 <p class="house-regions-err" id="house-regions-err" role="alert" hidden></p>
+                <div class="house-regions-foot" id="house-regions-foot">
+                    <p class="house-regions-sum" id="house-regions-sum" aria-live="polite"></p>
+                    <p class="house-regions-note" id="house-regions-queue" hidden></p>
+                </div>
                 <div class="buttons">
                     <button type="button" class="secondary" id="house-regions-cancel" data-dismiss>${esc(strings.buttons.cancel)}</button>
                     <button type="button" class="primary" id="house-regions-go">${researchBridgeActionLabel(W.go, 'house-regions')}</button>
@@ -123,6 +127,8 @@ export const houseRegionsMethods = uiModule({
         document.body.appendChild(overlay);
         this.pushDialog(HOUSE_REGIONS_DIALOG_ID);
         normalizeModal(overlay.querySelector('.modal') as HTMLElement);
+        // What the button does and costs stays in sight above it, however long the list is.
+        overlay.querySelector('.buttons')!.before(overlay.querySelector('#house-regions-foot')!);
         overlay.addEventListener('mousedown', e => { if (e.target === overlay) this.dismissHouseRegions(); });
         overlay.querySelector('#house-regions-x')!.addEventListener('click', () => this.dismissHouseRegions());
         overlay.querySelector('#house-regions-cancel')!.addEventListener('click', () => this.dismissHouseRegions());
@@ -153,8 +159,9 @@ export const houseRegionsMethods = uiModule({
         if (!overlay) return;
         overlay.remove();
         this.dialogStack = this.dialogStack.filter(d => d !== HOUSE_REGIONS_DIALOG_ID);
-        // The row is drawn anew with each status: the button there now.
-        document.getElementById(OPEN_ID)?.focus({ preventScroll: true });
+        // The row is drawn anew with each status: the button there now (inactive without the research: the dialog's ×).
+        const opener = document.getElementById(OPEN_ID) as HTMLButtonElement | null;
+        (opener && !opener.disabled ? opener : document.getElementById('research-tree-settings-x'))?.focus({ preventScroll: true });
     },
 
     /** The window by the research's last status: a picked region whose task came to be meanwhile leaves the choice. */
@@ -162,8 +169,14 @@ export const houseRegionsMethods = uiModule({
         const overlay = document.getElementById(HOUSE_REGIONS_DIALOG_ID);
         const w = open;
         if (!overlay || !w || w.sending) return;
-        // The tree became an archive, or its research waits for an agent: nothing to ask any more.
-        if (!this.researchHousesShown()) { this.closeHouseRegions(); return; }
+        // The tree became an archive, or its research waits for an agent: nothing to ask any more, and said so (not
+        // when only another tree was opened).
+        if (!this.researchHousesShown()) {
+            const same = this.historyManageContext()?.researchId === w.rid;
+            this.closeHouseRegions();
+            if (same) this.showToast(strings.houses.regions.errClosed, 5000);
+            return;
+        }
         const { said, regions, up } = this.houseRegionsNow(w.rid);
         const W = strings.houses.regions.w;
         const items = (regions?.items ?? []).filter(r => !w.gone.has(r.key));
@@ -256,6 +269,7 @@ export const houseRegionsMethods = uiModule({
         if (r?.code === 'archive') {
             if (open === w) this.closeHouseRegions();
             this.researchHousesGone(w.rid);
+            this.showToast(strings.houses.regions.errClosed, 5000);
             return;
         }
         if (r?.gone.length) for (const key of r.gone) { w.picked.delete(key); w.gone.add(key); }
@@ -264,17 +278,21 @@ export const houseRegionsMethods = uiModule({
         this.renderHouseRegions();
     },
 
-    /** Why nothing was queued, and that the choice stays; null: no answer. */
+    /**
+     * Why nothing was queued, and that the choice stays; null: no answer. Always the app's own words: the bridge's
+     * sentence of a failed write is technical (a path), and the app's of a full disk speaks of unsent edits.
+     */
     houseRegionsRefusal(r: Extract<HouseRegionsResult, { ok: false }> | null): string {
         const L = strings.live.waitingWrite;
-        const { w: W, errNewer } = strings.houses.regions;
+        const { w: W, errNewer, errDisk } = strings.houses.regions;
         switch (r?.code) {
             case undefined: case 'network': case 'timeout': return `${L.failed} ${W.keptRetry}`;
             case 'busy': return `${L.busy} ${W.kept}`;
             case 'locked': return `${L.locked} ${W.kept}`;
             case 'newer': return `${errNewer} ${W.kept}`;
-            case 'held': return `${r!.held ? this.researchWriteHeldText(r!.held, false).toast : L.writeFailed} ${W.kept}`;
-            default: return `${r!.reason || L.writeFailed} ${W.kept}`;
+            case 'full': return `${errDisk} ${W.kept}`;
+            case 'held': return `${r!.held?.kind === 'disk' ? errDisk : r!.held ? this.researchWriteHeldText(r!.held, false).toast : L.writeFailed} ${W.kept}`;
+            default: return `${L.writeFailed} ${W.kept}`;
         }
     },
 });

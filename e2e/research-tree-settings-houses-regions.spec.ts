@@ -173,5 +173,89 @@ test.describe('Sources for houses: Research for this tree', () => {
         await go(page).click();
         await expect(win(page)).toHaveCount(0);
         await expect(row(page)).toHaveCount(0);
+        await expect(page.locator('.toast').filter({ hasText: 'Nothing was queued: the research takes no tasks.' })).toBeVisible();
+    });
+
+    test('the tree an archive by its status, the window open: it closes and says that nothing was queued', async ({ page }) => {
+        const fake = await setup(page, houses(true, regions('r1', [BOHEMIA, MORAVIA])));
+        await opener(page).click();
+        fake.bridge.features = FEATURES.filter(f => f !== 'house.auto');
+        await poll(page);
+        await expect(win(page)).toHaveCount(0);
+        await expect(page.locator('.toast').filter({ hasText: 'Nothing was queued: the research takes no tasks.' })).toBeVisible();
+        expect(fake.posts).toEqual([]);
+    });
+
+    test('the research gone under the open window: the button of the row rests at once', async ({ page }) => {
+        const fake = await setup(page, houses(true, regions('r1', [BOHEMIA, MORAVIA])));
+        await opener(page).click();
+        fake.bridge.down = true;
+        await poll(page);
+        await expect(page.locator('#house-regions-err')).toContainText('The research stopped responding.');
+        // No waiting: read in the same step as the close.
+        expect(await page.evaluate(() => {
+            document.getElementById('house-regions-cancel')!.click();
+            return {
+                off: (document.getElementById('research-houses-regions-open') as HTMLButtonElement).disabled,
+                focus: document.activeElement?.id,
+            };
+        })).toEqual({ off: true, focus: 'research-tree-settings-x' });
+    });
+
+    test('a failed write and a full disk: the app\'s own words, no path of the research, nothing of unsent edits', async ({ page }) => {
+        const fake = await setup(page, houses(true, regions('r1', [BOHEMIA, MORAVIA])));
+        await opener(page).click();
+        const err = page.locator('#house-regions-err');
+        const path = 'no permission to use: /invented/research/tasks.jsonl';
+        fake.replies.push({ status: 500, body: { error: path, code: 'house.failed' } });
+        await go(page).click();
+        await expect(err).toHaveText('The research could not record it. The choice stays.');
+        for (const code of ['disk.full', 'x']) {
+            await box(page, 'cz-moravia').uncheck();
+            await box(page, 'cz-moravia').check();
+            await expect(err).toBeHidden();
+            fake.replies.push({ status: 507, body: { error: path, code } });
+            await go(page).click();
+            await expect(err).toHaveText('Nothing was written: the disk of the research is full. The choice stays.');
+        }
+        await expect(box(page, 'cz-moravia')).toBeChecked();
+    });
+
+    test('house history off: the row does not say that the research finds the sources by itself', async ({ page }) => {
+        const fake = await setup(page, houses(false, regions('r1', [BOHEMIA, MORAVIA])));
+        const desc = row(page).locator('.settings-desc');
+        await expect(desc).toContainText('With House history off it does not find the sources itself');
+        await expect(desc).not.toContainText('nothing needs setting');
+        fake.bridge.statusExtra!.houses = { ...houses(true, regions('r1', [BOHEMIA, MORAVIA])), rev: 'h2' };
+        await poll(page);
+        await expect(desc).toContainText('It finds them itself, once per region');
+    });
+
+    test('a long list: the tasks, the time and that nothing starts stand above the buttons, the list scrolls', async ({ page }) => {
+        const many = Array.from({ length: 13 }, (_, i): Region => ({ ...MORAVIA, key: `xx-r${i}`, name: `Invented region number ${i + 1}` }));
+        await setup(page, houses(true, { ...regions('r1', many, { houses: 2, towns: 1 }), estimate: { minutes: 20, usd: 0.5, measured: true } }));
+        await opener(page).click();
+        for (const [width, height] of [[1440, 900], [1024, 768], [390, 844], [390, 640], [844, 390]] as const) {
+            await page.setViewportSize({ width, height });
+            const at = `${width}×${height}`;
+            for (const id of ['sum', 'queue', 'go', 'cancel']) await expect(page.locator(`#house-regions-${id}`), `${at} ${id}`).toBeInViewport({ ratio: 1 });
+            await expect(page.locator('#house-regions-sum')).toContainText('13 tasks');
+            const m = await win(page).evaluate(el => {
+                const body = el.querySelector('.modal-content')!;
+                const modal = el.querySelector('.modal')!;
+                return { seen: body.clientHeight, scrolls: body.scrollHeight > body.clientHeight, over: modal.scrollWidth - modal.clientWidth, top: body.scrollTop };
+            });
+            expect(m, at).toMatchObject({ scrolls: true, over: 0, top: 0 });
+            // At least one whole region beside the texts.
+            expect(m.seen, at).toBeGreaterThanOrEqual(100);
+            await box(page, 'xx-r12').scrollIntoViewIfNeeded();
+            await expect(box(page, 'xx-r12'), at).toBeInViewport({ ratio: 1 });
+            await win(page).locator('.modal-content').evaluate(el => { el.scrollTop = 0; });
+        }
+        // Too low for both: the list stays, the dialog scrolls down to its buttons.
+        await page.setViewportSize({ width: 390, height: 400 });
+        expect(await win(page).locator('.modal-content').evaluate(el => el.clientHeight)).toBeGreaterThanOrEqual(100);
+        await go(page).scrollIntoViewIfNeeded();
+        await expect(go(page)).toBeInViewport({ ratio: 1 });
     });
 });

@@ -86,6 +86,20 @@ describe('four languages', () => {
         expect(regionDay(undefined, NOW)).toBe('');
     });
 
+    it('the row with house history off does not promise the sources found by themselves (N5)', () => {
+        const own: Record<string, [RegExp, RegExp]> = {
+            cs: [/Zjišťuje je sám/, /sám nezjišťuje/], en: [/finds them itself/, /does not find the sources itself/],
+            de: [/ermittelt sie selbst/, /nicht selbst/], pl: [/Ustala je samo/, /nie ustala źródeł samo/],
+        };
+        for (const [lang, [on, off]] of Object.entries(own)) {
+            at(lang as Language);
+            const R = strings.houses.regions;
+            expect(R.desc, lang).toMatch(on);
+            expect(R.descOff, lang).toMatch(off);
+            expect(R.descOff, lang).not.toMatch(on);
+        }
+    });
+
     it('counts 1, 2, 5 and 22 in their forms', () => {
         const want: Record<string, { houses: string[]; tasks: string[] }> = {
             cs: { houses: ['1 dům', '2 domy ve 2 obcích', '5 domů v 5 obcích', '22 domů ve 22 obcích'], tasks: ['1 úkol', '2 úkoly', '5 úkolů', '22 úkolů'] },
