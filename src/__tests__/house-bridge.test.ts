@@ -1097,7 +1097,7 @@ describe('spec 209: the regions of the houses', () => {
         expect(await requestHouseRegions(BASE, [], F)).toMatchObject({ ok: false, code: 'invalid' });
         replies.push({ status: 200, body: { queued: ['pl-galicia'], alive: [], regions: REGIONS, head: HEAD, parent: PARENT } });
         expect(await requestHouseRegions(BASE, ['pl-galicia', 'pl-galicia'], F)).toMatchObject({ ok: true, queued: ['pl-galicia'] });
-        expect(calls.at(-1)!.url).toContain('/houses/regions');
-        expect(JSON.parse(String(calls.at(-1)!.init?.body))).toEqual({ regions: ['pl-galicia'] });
+        expect(calls[calls.length - 1]!.url).toContain('/houses/regions');
+        expect(JSON.parse(String(calls[calls.length - 1]!.init?.body))).toEqual({ regions: ['pl-galicia'] });
     });
 });

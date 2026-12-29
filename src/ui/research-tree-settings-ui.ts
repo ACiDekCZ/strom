@@ -669,6 +669,7 @@ export const researchTreeSettingsMethods = uiModule({
                 if (rid !== stories.rid) return;
                 this.renderResearchStoriesRow();
                 this.renderResearchCensusRow();
+                this.renderHouseRegions();
                 this.renderResearchIntakeRow();
                 this.renderResearchHypothesesRow();
                 this.renderHandoverDecideRow();
@@ -1361,6 +1362,13 @@ export const researchTreeSettingsMethods = uiModule({
         return houseFeature(features, 'house.auto');
     },
 
+    /** The research said meanwhile that its tree is an archive: the houses' rows go. */
+    researchHousesGone(rid: string): void {
+        if (houses.rid !== rid) return;
+        houses.gone = true;
+        this.renderResearchHousesRow();
+    },
+
     /**
      * Spec 030 §6 (K6.1): "House history" under Census records — only with `house.auto` (not in an archive nor a
      * research waiting for its agent, like census records). Off: the estimate of what the setting gives the agent
@@ -1403,7 +1411,9 @@ export const researchTreeSettingsMethods = uiModule({
                 ? `<button type="button" class="link-button research-houses-open" id="research-houses-open">${esc(a.housesLink)}</button>` : ''}</p>` : ''}
             ${atRest && said!.look !== undefined ? `<p class="research-stories-note research-houses-look" id="research-houses-look"><span>${esc(said!.look ? a.lookOn : a.lookOff)}</span></p>` : ''}
             ${note ? `<p class="research-stories-note research-houses-note" id="research-houses-note"><span>${esc(note)}</span></p>` : ''}
-            ${this.researchPrivatePicturesHtml(said, last?.features ?? ctx?.features ?? [], up)}`;
+            ${this.researchPrivatePicturesHtml(said, last?.features ?? ctx?.features ?? [], up)}
+            ${this.researchHouseRegionsHtml(rid)}`;
+        host.querySelector('#research-houses-regions-open')?.addEventListener('click', () => this.showHouseRegions(rid));
         host.querySelector<HTMLInputElement>('#research-houses-private')?.addEventListener('change', (e) => {
             void this.setResearchPrivatePictures((e.target as HTMLInputElement).checked);
         });

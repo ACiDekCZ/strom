@@ -38660,6 +38660,34 @@
         }
         .research-houses-st .link-button { font-size: 13px; }
         @media (pointer: coarse) { .research-houses-st .link-button { min-height: 44px; } }
+        /* "Sources for houses" (spec 209): the row at the end of House history and its window. */
+        .research-houses-regions { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 4px 0 2px; }
+        .research-houses-regions-st { margin: 0; font-size: 13px; line-height: 1.45; color: var(--text); overflow-wrap: anywhere; }
+        .modal .research-houses-regions-open {
+            padding: 5px 12px; border: 1px solid var(--border); border-radius: var(--r-md);
+            background: var(--surface); color: var(--text); font-size: 13px; font-weight: 600;
+        }
+        @media (hover: hover) { .modal .research-houses-regions-open:not(:disabled):hover { background: var(--hover-bg); } }
+        .modal .research-houses-regions-open:disabled { opacity: .5; cursor: default; }
+        @media (pointer: coarse) { .modal .research-houses-regions-open { min-height: 44px; } }
+        .house-regions-intro { margin: 0; font-size: 14px; line-height: 1.5; }
+        .house-regions-window .archives-group-title { margin-top: 16px; }
+        .house-regions-list { list-style: none; margin: 0; padding: 0; }
+        .modal label.house-regions-row {
+            display: flex; gap: 10px; align-items: flex-start; margin: 0; padding: 10px 8px;
+            border-bottom: 1px solid var(--divider); font-weight: 400; cursor: pointer;
+        }
+        .modal .house-regions-row input { flex: none; width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--primary); }
+        .modal label.house-regions-row.is-off { cursor: default; }
+        .house-regions-row.is-off .house-regions-name { color: var(--text-light); }
+        .house-regions-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+        .house-regions-name { font-size: 14px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+        .house-regions-state { font-size: 12px; line-height: 1.4; color: var(--text-faint); overflow-wrap: anywhere; }
+        .house-regions-again { font-size: 12px; line-height: 1.4; color: var(--text-light); margin-top: 2px; }
+        .house-regions-sum { margin: 14px 0 0; font-size: 14px; line-height: 1.5; }
+        .house-regions-note { margin: 6px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--text-light); }
+        .house-regions-err { margin: 12px 0 0; font-size: 13px; line-height: 1.45; color: var(--text); overflow-wrap: anywhere; }
+        @media (pointer: coarse) { .modal label.house-regions-row { min-height: 44px; } }
         .research-hypos-host:empty { display: none; }
         .research-hypos { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--divider, var(--border)); }
         .research-hypos legend { float: left; width: 100%; }

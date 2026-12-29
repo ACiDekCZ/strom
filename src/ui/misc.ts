@@ -1480,6 +1480,10 @@ export const miscMethods = uiModule({
                         this.closeHouseRequest();
                         return;
                     }
+                    if (currentDialog === 'research-house-regions-modal') {
+                        this.dismissHouseRegions();
+                        return;
+                    }
                     if (currentDialog === 'house-reread-modal') {
                         this.closeHouseReread();
                         return;

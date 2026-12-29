@@ -3984,6 +3984,8 @@ export const researchSyncMethods = uiModule({
         this.surnameSuggestBridgeChanged();
         // The archives' group and window (spec 206): the last known state once the bridge is gone, the fresh one when it is back.
         this.archivesBridgeChanged();
+        // The sources of houses (spec 209): their row and window know the bridge is gone, or back.
+        this.houseRegionsBridgeChanged();
         // Kinds of history in Settings (spec 035 §5): the Search column follows the bridge, up or gone.
         this.historyKindsBridgeChanged();
         // The Research overview open without following: drawn from what the bridge says now (spec 057 §7.2).

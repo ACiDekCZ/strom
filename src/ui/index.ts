@@ -225,6 +225,7 @@ import { houseStateMethods } from './house-state-ui.js';
 import { houseMaterialMethods } from './house-material-ui.js';
 import { houseRequestMethods } from './house-request-ui.js';
 import { houseRereadMethods } from './house-reread-ui.js';
+import { houseRegionsMethods } from './house-regions-ui.js';
 import { housePageMethods, setHouseFamilyAdd } from './house-page-ui.js';
 import { houseAddMethods } from './house-add-ui.js';
 import { houseSameMethods } from './house-same-ui.js';
@@ -1481,10 +1482,13 @@ export interface UIClass extends HouseMaterialMethods {}
 Object.assign(UIClass.prototype, houseMaterialMethods);
 type HouseRequestMethods = typeof houseRequestMethods;
 type HouseRereadMethods = typeof houseRereadMethods;
+type HouseRegionsMethods = typeof houseRegionsMethods;
 export interface UIClass extends HouseRequestMethods {}
 export interface UIClass extends HouseRereadMethods {}
+export interface UIClass extends HouseRegionsMethods {}
 Object.assign(UIClass.prototype, houseRequestMethods);
 Object.assign(UIClass.prototype, houseRereadMethods);
+Object.assign(UIClass.prototype, houseRegionsMethods);
 type HousePageMethods = typeof housePageMethods;
 export interface UIClass extends HousePageMethods {}
 Object.assign(UIClass.prototype, housePageMethods);
