@@ -7,6 +7,7 @@
 import type { LiveDirection } from './research-link.js';
 import { directionRetryHelps, type DirectionWriteRefused } from './research-directions-write.js';
 import { strings } from './strings.js';
+import { heldSentence, houseDiskFullText, houseRefusalReason } from './ui/house-write-said.js';
 
 /** The kinds the form creates. */
 export type FormKind = 'ancestors' | 'descendants' | 'question';
@@ -96,8 +97,8 @@ export interface FormProblem {
     text: string;
     tone: 'warn' | 'danger';
     retry: boolean;
-    /** The research's own sentence ('' none): an Undo that failed says it after its own. */
-    said: string;
+    /** What an Undo that failed says in its toast (`directionUndoRefused`). */
+    undo: { text: string; final: boolean };
 }
 
 /**
@@ -135,6 +136,18 @@ export function switchKindTexts(t: { question: string; known: string; moved: str
 }
 
 /**
+ * What a refused Undo of a direction's change says in its toast: the change stays, and why when it is known.
+ * `final`: a reason another try does not change (no Try again).
+ */
+export function directionUndoRefused(r: DirectionWriteRefused): { text: string; final: boolean } {
+    const L = strings.live;
+    const own = houseDiskFullText(r) ?? (r.held ? heldSentence(r.held) : '');
+    if (own) return { text: `${L.dirUndoFailed} ${own}`, final: true };
+    const said = houseRefusalReason(r);
+    return said ? { text: L.dirUndoFailedSaid(said), final: true } : { text: L.dirUndoFailed, final: false };
+}
+
+/**
  * What a refused create or edit says in the form: a busy research (amber,
  * Try again), why by the research's code in the app's language, else its own sentence when it gave one ("The research did
  * not create the direction: “…”" for a new one), else the panel's sentence.
@@ -142,12 +155,13 @@ export function switchKindTexts(t: { question: string; known: string; moved: str
  */
 export function formProblem(r: DirectionWriteRefused, mode: 'new' | 'edit', panelText: (r: DirectionWriteRefused) => string): FormProblem {
     const retry = directionRetryHelps(r);
-    const said = r.code === 'held' ? r.held?.said || r.reason : r.reason;
-    if (r.code === 'busy') return { text: strings.live.dirBusy, tone: 'warn', retry, said };
+    const undo = directionUndoRefused(r);
+    const said = r.code === 'held' || houseDiskFullText(r) ? '' : houseRefusalReason(r);
+    if (r.code === 'busy') return { text: strings.live.dirBusy, tone: 'warn', retry, undo };
     const why = directionRefusedWhy(r);
-    if (mode === 'new' && why) return { text: `${strings.live.dirNotCreated} ${why}`, tone: 'danger', retry, said };
-    if (mode === 'new' && r.reason && r.code !== 'held') return { text: strings.live.dirRefused(r.reason), tone: 'danger', retry, said };
-    return { text: panelText(r), tone: 'danger', retry, said };
+    if (mode === 'new' && why) return { text: `${strings.live.dirNotCreated} ${why}`, tone: 'danger', retry, undo };
+    if (mode === 'new' && said) return { text: strings.live.dirRefused(said), tone: 'danger', retry, undo };
+    return { text: panelText(r), tone: 'danger', retry, undo };
 }
 
 /** The limits an edit writes: only what changed, `null` = no limit any more. Null: nothing changed. */

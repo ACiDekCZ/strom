@@ -61,12 +61,12 @@ describe('direction form', () => {
         const busy = directionRefusal(503, {});
         const none: DirectionWriteRefused = { ok: false, code: 'network', status: 0, errorCode: '', retryAfter: null, reason: '' };
         const failed = directionRefusal(500, {});
-        const said = directionRefusal(500, { error: 'internal', text: 'Strom se právě zapisuje.' });
+        const said = directionRefusal(409, { error: 'internal', text: 'Strom se právě zapisuje.' });
         expect([busy, none, failed, said].map(directionRetryHelps)).toEqual([true, true, false, false]);
         expect(formProblem(busy, 'edit', panel)).toMatchObject({ text: strings.live.dirBusy, tone: 'warn', retry: true });
-        expect(formProblem(failed, 'edit', panel)).toEqual({ text: 'The change to the direction was not saved.', tone: 'danger', retry: false, said: '' });
+        expect(formProblem(failed, 'edit', panel)).toEqual({ text: 'The change to the direction was not saved.', tone: 'danger', retry: false, undo: { text: strings.live.dirUndoFailed, final: false } });
         expect(formProblem(said, 'edit', panel)).toEqual({
-            text: 'The change to the direction was not saved: “Strom se právě zapisuje.”', tone: 'danger', retry: false, said: 'Strom se právě zapisuje.',
+            text: 'The change to the direction was not saved: “Strom se právě zapisuje.”', tone: 'danger', retry: false, undo: { text: strings.live.dirUndoFailedSaid('Strom se právě zapisuje.'), final: true },
         });
     });
 });

@@ -26,6 +26,8 @@ import { autoGrow } from './autogrow.js';
 import { redrawViewerList, viewerListOpen } from './image-viewer.js';
 import { showToast } from './toast.js';
 import { uiModule } from './module.js';
+import { heldSentence, houseDiskFullText, houseRefusalReason } from './house-write-said.js';
+import { writeHeldOfCode } from '../research-write-held.js';
 
 /** Whether a task for the agent is offered: not at all (null), greyed while the research is off, or on. */
 export type AgentTaskGate = null | 'offRun' | 'on';
@@ -116,12 +118,19 @@ export function agentTaskWhereText(status: Pick<LiveStatus, 'queue' | 'working' 
     return agentTaskAgentWorking(status) ? s.whereBusy : s.whereIdle;
 }
 
-/** A refusal's sentence: the research's own (its language), else by its kind; the bridge not reached: "while it runs". */
+/**
+ * A refusal's sentence: the bridge not reached "while it runs", a busy research, a full disk, the seal and the cloud in
+ * the app's words (the research's `text` is English there), the research's own when it is for a person, else by its kind.
+ */
 export function agentTaskRefusalText(err: AgentTaskError): string {
     if (err.down) return strings.agentTask.offRun;
-    if (err.text) return err.text;
     const m = strings.materials;
-    return err.status === 423 || err.status === 503 || err.code === 'research.busy' || err.code === 'locked' ? m.errBusyResearch : m.errGeneric;
+    if (err.status === 503 || err.code === 'research.busy') return m.errBusyResearch;
+    const held = writeHeldOfCode(err.code, '', err.params);
+    const own = houseDiskFullText(err) ?? (held ? heldSentence(held) : houseRefusalReason({ status: err.status, reason: err.text }));
+    if (own) return own;
+    if (err.status === 423 || err.code === 'locked') return m.errBusyResearch;
+    return err.status >= 500 ? strings.live.waitingWrite.writeFailed : m.errGeneric;
 }
 
 /** `task.material {ids}`: the materials the research no longer takes (hidden or deleted since). */

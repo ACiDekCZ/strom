@@ -16,6 +16,12 @@ import { archiveRevokeReply } from '../research-archives-write.js';
 import { decideReply } from '../research-decide.js';
 import { reviewRefusal } from '../research-review-write.js';
 import { experimentsOffReply } from '../history-bridge.js';
+import { directionRefusal } from '../research-directions-write.js';
+import { directionUndoRefused, formProblem } from '../direction-form.js';
+import { directionRefusedText } from '../ui/research-directions-ui.js';
+import { agentTaskRefusalText } from '../ui/agent-task-ui.js';
+import { asideRefusalText } from '../research-aside.js';
+import { importAskOutcomeOf } from '../research-import-ask.js';
 
 const PATH = 'no permission to use: /invented/research/tasks.jsonl';
 const refused = (status: number, code: string, features: string[] = []) => {
@@ -150,6 +156,61 @@ describe('the undo of a task, a busy step and the phone', () => {
             expect(branch('held', 409, '', { held: { kind: 'seal', said: 'Sealed.' } })).toBe('Sealed.');
             expect(branch('unknown', 400, 'No such line.')).toBe(strings.live.dirNotSavedSaid('No such line.'));
             expect(waitingRefusedText({ ok: false, code: 'held', status: 507, reason: '', held: { kind: 'disk', said: PATH } } as never), lang).toBe(disk);
+        }
+    });
+});
+
+describe('a refused write of a line, a file set aside, a question of Awaiting action and a new task for the agent', () => {
+    const PERSON = 'The line ended meanwhile.';
+    const line = (status: number, code: string, text = PATH, error = code) => directionRefusal(status, { code, error, text, ...(code === 'tree.not-downloaded' ? { params: { n: 3 } } : {}) });
+    /** Every place's sentence of a refusal. */
+    const places = (r: ReturnType<typeof line>): Record<string, string> => {
+        const aside = strings.live.aside;
+        const ask = importAskOutcomeOf(r, { ...strings.live.importAsk, down: 'down' });
+        return {
+            changed: directionRefusedText(r), created: directionRefusedText(r, true),
+            form: formProblem(r, 'new', x => directionRefusedText(x, true)).text, undo: directionUndoRefused(r).text,
+            aside: asideRefusalText(r, undefined, aside, 'busy', 'down'), ask: ask.ok || ask.gone ? '' : ask.text,
+        };
+    };
+
+    it('a failure and a full disk in the app\'s words, the seal and the cloud in the language of the app or the research', () => {
+        for (const lang of ['cs', 'en', 'de', 'pl'] as const) {
+            setLanguage(lang);
+            const L = strings.live;
+            const none = { changed: L.dirNotSaved, created: L.dirNotCreated, form: L.dirNotCreated, undo: L.dirUndoFailed, aside: L.aside.notSaved, ask: L.importAsk.notSaved };
+            expect(places(line(500, 'x.failed')), lang).toEqual(none);
+            expect(places(line(400, 'x.other')), `${lang}: a path`).toEqual(none);
+            const all = (t: string) => ({ changed: t, created: t, form: t, undo: `${L.dirUndoFailed} ${t}`, aside: t, ask: t });
+            for (const code of ['disk.full', 'x']) expect(places(line(507, code)), lang).toEqual(all(strings.houses.regions.errDisk));
+            // The research's sentence is `error`, `text` is English.
+            expect(places(line(409, 'seal.foreign', 'English.', 'Zapečetěno jinde.')), lang).toEqual(all('Zapečetěno jinde.'));
+            expect(places(line(409, 'seal.foreign', 'English.', '')), lang).toEqual(all(strings.sync.held.aheadSeal));
+            expect(places(line(409, 'tree.not-downloaded', 'English.', PATH)), lang).toEqual(all(strings.sync.held.aheadCloud(3)));
+            // A sentence for a person stays, a busy research says so.
+            expect(places(line(409, 'x.other', PERSON)), lang).toEqual({
+                changed: L.dirNotSavedSaid(PERSON), created: L.dirNotCreatedSaid(PERSON), form: L.dirRefused(PERSON), undo: L.dirUndoFailedSaid(PERSON),
+                aside: L.aside.notSavedSaid(PERSON), ask: L.importAsk.notSavedSaid(PERSON),
+            });
+            expect(places(line(503, 'research.busy')), lang).toEqual({
+                changed: L.dirBusy, created: L.dirBusy, form: L.dirBusy, undo: L.dirUndoFailed, aside: 'busy', ask: L.importAsk.busy(null),
+            });
+        }
+    });
+
+    it('a new task for the agent', () => {
+        for (const lang of ['cs', 'en', 'de', 'pl'] as const) {
+            setLanguage(lang);
+            const say = (status: number, code: string, text = PATH, params?: Record<string, unknown>) => agentTaskRefusalText({ status, code, text, ...(params ? { params } : {}) });
+            expect(say(500, 'task.failed'), lang).toBe(strings.live.waitingWrite.writeFailed);
+            expect(say(507, 'disk.full'), lang).toBe(strings.houses.regions.errDisk);
+            expect(say(507, 'x'), lang).toBe(strings.houses.regions.errDisk);
+            expect(say(409, 'seal.foreign', 'Sealed on another computer.'), lang).toBe(strings.sync.held.aheadSeal);
+            expect(say(409, 'tree.not-downloaded', 'Not here.', { n: 2 }), lang).toBe(strings.sync.held.aheadCloud(2));
+            expect(say(503, 'research.busy', 'Busy.'), lang).toBe(strings.materials.errBusyResearch);
+            expect(say(423, 'locked', ''), lang).toBe(strings.materials.errBusyResearch);
+            expect(say(400, 'task.body'), lang).toBe(strings.materials.errGeneric);
+            expect(say(400, 'task.material', 'Material I0003 is hidden.'), lang).toBe('Material I0003 is hidden.');
         }
     });
 });

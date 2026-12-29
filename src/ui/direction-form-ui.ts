@@ -28,7 +28,7 @@ import type { PersonMenuAction } from './context-menu.js';
 import {
     BEFORE_MAX, BEFORE_MIN, FORM_KINDS, FormKind, FormProblem, GENERATIONS_MAX, autoDirectionName, changedLimits,
     createdToastText, directionMoveAsk, directionMoveAsked, directionMoveOffer, DirectionMoveOffer, findDuplicateDirection,
-    formProblem, moveTasksSent, newPrimary, NewPrimary, parseBeforeYear, switchKindTexts,
+    directionUndoRefused, formProblem, moveTasksSent, newPrimary, NewPrimary, parseBeforeYear, switchKindTexts,
 } from '../direction-form.js';
 import { LiveSession, el, researchSession } from './research-ui.js';
 import { directionGlyph, directionRefusedText, markFreshDirection } from './research-directions-ui.js';
@@ -938,7 +938,7 @@ export const directionFormMethods = uiModule({
         }
         const view = this.directionsView(s);
         if (!view.canWrite) {
-            f.problem = { text: view.down ? L.dirBridgeDown : L.dirArchive, tone: 'danger', retry: false, said: '' };
+            f.problem = { text: view.down ? L.dirBridgeDown : L.dirArchive, tone: 'danger', retry: false, undo: { text: strings.live.dirUndoFailed, final: false } };
             this.renderDirectionForm();
             return;
         }
@@ -1023,7 +1023,7 @@ export const directionFormMethods = uiModule({
                 this.renderDirectionForm();
                 return;
             }
-            f.problem = formProblem(r, 'new', directionRefusedText);
+            f.problem = formProblem(r, 'new', x => directionRefusedText(x, true));
             this.renderDirectionForm();
             q<HTMLElement>(f.root, '#direction-form-submit').focus();
             return;
@@ -1103,9 +1103,9 @@ export const directionFormMethods = uiModule({
             return { ok: true, text: L.dirMoveUndone(r.back > 0 ? r.back : moved, wider) };
         }
         if (r.code === 'conflict' && r.errorCode === 'gather.none') return { ok: false, text: L.dirMoveNone, whole: true, retry: false };
-        const said = r.code === 'held' ? r.held?.said || r.reason : r.reason;
-        // The research's own words: another try does not change them (no Try again).
-        return said ? { ok: false, text: L.dirUndoFailedSaid(said), whole: true, retry: false } : { ok: false, text: L.dirUndoFailed, whole: true };
+        // A reason known: another try does not change it (no Try again).
+        const no = directionUndoRefused(r);
+        return { ok: false, text: no.text, whole: true, ...(no.final ? { retry: false } : {}) };
     },
 
     /** Save an edit: only what changed; the research's sentence about tasks moved (or Saved) with Undo. */
@@ -1192,8 +1192,8 @@ export const directionFormMethods = uiModule({
                             const res = await this.writeDirectionEdit(next, back, true);
                             if (res === true) return { ok: true, text: strings.busy.undone };
                             if (!res) return undefined;
-                            // The research's own words: another try does not change them (no Try again).
-                            return { ok: false, text: res.said ? L.dirUndoFailedSaid(res.said) : L.dirUndoFailed, whole: true, ...(res.said ? { retry: false } : {}) };
+                            // A reason known: another try does not change it (no Try again).
+                            return { ok: false, text: res.undo.text, whole: true, ...(res.undo.final ? { retry: false } : {}) };
                         },
                     },
                 } : {}),

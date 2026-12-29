@@ -16,6 +16,7 @@
 import { LiveBookAside, LiveWaiting, asideFileName, imageNumber, sanitizeBooksAside } from './research-link.js';
 import { researchBridgeWrite, type BridgeWriteResult, type DirectionWriteRefused } from './research-directions-write.js';
 import type { strings } from './strings.js';
+import { heldSentence, houseDiskFullText, houseRefusalReason } from './ui/house-write-said.js';
 
 /** An answer to a file set aside. */
 export type AsideDo = 'discard' | 'take' | 'image';
@@ -61,14 +62,16 @@ export type AsideOutcome =
     | { ok: false; gone: true }
     | { ok: false; gone?: false; text: string; retry: boolean; tone: 'warn' | 'danger' };
 
-/** The sentence of a refused answer (busy, not running, the number taken, the bin only, the research's own words). */
+/** The sentence of a refused answer (busy, not running, the number taken, the bin only, a full disk, what holds the write, the research's words when they are for a person). */
 export function asideRefusalText(r: DirectionWriteRefused, image: number | undefined, T: AsideTexts, busy: string, down: string): string {
     if (r.code === 'busy') return busy;
     if (r.code === 'network') return down;
     if (r.errorCode === 'aside.taken' && image !== undefined) return T.taken(image);
     if (r.errorCode === 'aside.same') return T.sameOnly;
-    if (r.code === 'held' && r.held?.said) return r.held.said;
-    return r.reason ? T.notSavedSaid(r.reason) : T.notSaved;
+    const own = houseDiskFullText(r) ?? (r.held ? heldSentence(r.held) : '');
+    if (own) return own;
+    const said = houseRefusalReason(r);
+    return said ? T.notSavedSaid(said) : T.notSaved;
 }
 
 /** A refused answer as its outcome (404: gone). */

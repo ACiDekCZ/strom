@@ -13,6 +13,7 @@
 
 import { isImportAskId, importAskDay, waitingImportSamples, type LiveWaiting, type WaitingImportSample } from './research-link.js';
 import { researchBridgeWrite, type BridgeWriteResult, type DirectionWriteRefused } from './research-directions-write.js';
+import { heldSentence, houseDiskFullText, houseRefusalReason } from './ui/house-write-said.js';
 
 /** The answer: from a family tree (import), or written by hand (own). */
 export type ImportAskDo = 'import' | 'own';
@@ -117,13 +118,13 @@ export type ImportAskOutcome<T> =
     | { ok: false; gone: true }
     | { ok: false; gone?: false; text: string; retry: boolean; tone: 'warn' | 'danger' };
 
-/** A refusal as its outcome: 404 gone; 503 busy with when to try again; a research that does not answer; its own words. */
+/** A refusal as its outcome: 404 gone; 503 busy with when to try again; a research that does not answer; a full disk, what holds the write; its words when they are for a person. */
 export function importAskOutcomeOf(r: DirectionWriteRefused, T: ImportAskTexts): ImportAskOutcome<never> {
     if (r.code === 'none') return { ok: false, gone: true };
+    const said = houseRefusalReason(r);
     const text = r.code === 'busy' ? T.busy(r.retryAfter)
         : r.code === 'network' ? T.down
-            : r.code === 'held' && r.held?.said ? r.held.said
-                : r.reason ? T.notSavedSaid(r.reason) : T.notSaved;
+            : houseDiskFullText(r) ?? (r.held ? heldSentence(r.held) : said ? T.notSavedSaid(said) : T.notSaved);
     return { ok: false, text, retry: r.code === 'busy' || r.code === 'network' || r.code === 'failed', tone: r.code === 'busy' ? 'warn' : 'danger' };
 }
 

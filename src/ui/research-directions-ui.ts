@@ -36,7 +36,8 @@ import {
     DirectionStateDo, DirectionWriteRefused, createDirection, directionRetryHelps, fetchClosedSuggestions, setDirectionState, setSuggestion,
     writeDirectionOrder,
 } from '../research-directions-write.js';
-import { directionRefusedWhy } from '../direction-form.js';
+import { directionRefusedWhy, directionUndoRefused } from '../direction-form.js';
+import { heldSentence, houseDiskFullText, houseRefusalReason } from './house-write-said.js';
 import {
     type ClosedSuggestion, type LineSuggestion, sanitizeClosedSuggestions, suggestionAria, suggestionEstimate, suggestionName, suggestionPeopleTitle, suggestionWhy, withoutSuggestion,
     dropWaitingOfSuggestion,
@@ -479,15 +480,19 @@ export function directionRefusedText(r: DirectionWriteRefused, created = false):
     const L = strings.live;
     // A task handed over (spec 201): its own whole sentence.
     if (r.errorCode === TASK_HANDED_CODE) return taskHandedText(r.handed, getCurrentLanguage());
+    // A failed write (500) comes with a technical sentence, often a path: the app says its own.
+    const disk = houseDiskFullText(r);
+    if (disk) return disk;
     const why = directionRefusedWhy(r);
+    const said = houseRefusalReason(r);
     const not = (): string => why ? `${created ? L.dirNotCreated : L.dirNotSaved} ${why}` : created
-        ? (r.reason ? L.dirNotCreatedSaid(r.reason) : L.dirNotCreated)
-        : (r.reason ? L.dirNotSavedSaid(r.reason) : L.dirNotSaved);
+        ? (said ? L.dirNotCreatedSaid(said) : L.dirNotCreated)
+        : (said ? L.dirNotSavedSaid(said) : L.dirNotSaved);
     switch (r.code) {
         case 'busy': return L.dirBusy;
         case 'archive': return L.dirArchive;
         case 'network': return L.dirBridgeDown;
-        case 'held': return r.held?.said || not();
+        case 'held': return r.held ? heldSentence(r.held) : not();
         default: return not();
     }
 }
@@ -1535,8 +1540,8 @@ export const researchDirectionsMethods = uiModule({
         if (!r.ok) {
             if (r.code === 'none') said(L.sugGone, true);
             else {
-                const why = r.code === 'held' ? r.held?.said || r.reason : r.reason;
-                said(why ? L.dirUndoFailedSaid(why) : L.dirUndoFailed, !!why);
+                const no = directionUndoRefused(r);
+                said(no.text, no.final);
             }
             return false;
         }
@@ -2295,11 +2300,11 @@ export const researchDirectionsMethods = uiModule({
             if (r.code === 'archive') archiveSaid = s.bridge.base;
             if (opts.undo) {
                 // Undo lives in a toast: its failure is said in one too (the change stays).
-                const said = r.code === 'held' ? r.held?.said || r.reason : r.reason;
+                const no = directionUndoRefused(r);
                 this.redrawDirections();
                 // The toast's Undo working in it (§4): its end is said there.
-                if (opts.undoFailed) opts.undoFailed(said ? L.dirUndoFailedSaid(said) : L.dirUndoFailed, !!said);
-                else this.showToast(said ? L.dirUndoFailedSaid(said) : L.dirUndoFailed, 8000, { kind: 'direction', alert: true });
+                if (opts.undoFailed) opts.undoFailed(no.text, no.final);
+                else this.showToast(no.text, 8000, { kind: 'direction', alert: true });
                 return false;
             }
             rowProblems.set(d.id, {

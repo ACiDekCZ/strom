@@ -36,6 +36,16 @@ export function writeRefusedText(r: WriteRefusal, heldText: (held: ResearchWrite
     return houseDiskFullText(r) ?? (houseRefusalReason(r) || (r.held && heldText(r.held)) || failed);
 }
 
+/**
+ * What holds a write, where nothing waits unsent because of it: the full disk in the app's words, the seal and the cloud
+ * in the research's sentence (its language) when it is for a person, else the app's.
+ */
+export function heldSentence(held: ResearchWriteHeld): string {
+    if (held.kind === 'disk') return strings.houses.regions.errDisk;
+    return houseRefusalReason({ reason: held.said })
+        || (held.kind === 'seal' ? strings.sync.held.aheadSeal : strings.sync.held.aheadCloud(held.n ?? 0));
+}
+
 /** The same where the app's sentence of what holds the write goes before the research's own (the seal, the cloud). */
 export function writeHeldText(r: WriteRefusal, heldText: (held: ResearchWriteHeld) => string, failed?: string): string {
     return writeRefusedText(r.held ? { ...r, reason: '' } : r, heldText, failed);
