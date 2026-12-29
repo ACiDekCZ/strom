@@ -58,6 +58,7 @@ import { postRunLimit, runLimitRaise, RUN_LIMIT_MIN, postAgentDefault, postSecon
 import { commandLine } from './research-live-ui.js';
 import { houseStatus, houseFeature, setHousesAuto, setPrivatePictures } from '../house-bridge.js';
 import { housesAutoConfirmOn, housesAutoEstimate, housesAutoSummary } from './houses-auto-view.js';
+import { houseDiskFullText, houseRefusalReason } from './house-write-said.js';
 
 const SETTINGS_ID = 'research-tree-settings-modal';
 const ASK_ID = 'research-mode-ask-modal';
@@ -1466,8 +1467,8 @@ export const researchTreeSettingsMethods = uiModule({
         else {
             delete houses.picWant;
             const W = strings.live.waitingWrite;
-            houses.picNote = r.code === 'held' && r.held ? this.researchWriteHeldText(r.held, false).toast
-                : r.code === 'locked' ? W.locked : r.reason || strings.houses.portrait.privateSettingErr;
+            houses.picNote = houseDiskFullText(r) ?? (r.code === 'held' && r.held ? this.researchWriteHeldText(r.held, false).toast
+                : r.code === 'locked' ? W.locked : houseRefusalReason(r) || strings.houses.portrait.privateSettingErr);
         }
         this.renderResearchHousesRow();
     },
@@ -1523,10 +1524,9 @@ export const researchTreeSettingsMethods = uiModule({
             switch (r.code) {
                 case 'archive': houses.gone = true; break;
                 case 'busy': houses.note = strings.history.errBusy; break;
-                case 'held': houses.note = this.researchWriteHeldText(r.held!, false).toast; break;
+                case 'held': houses.note = houseDiskFullText(r) ?? this.researchWriteHeldText(r.held!, false).toast; break;
                 case 'locked': houses.note = W.locked; break;
-                case 'full': houses.note = r.reason || W.fileFull; break;
-                default: houses.note = r.reason || W.writeFailed;
+                default: houses.note = houseDiskFullText(r) ?? (houseRefusalReason(r) || W.writeFailed);
             }
         }
         this.renderResearchHousesRow();

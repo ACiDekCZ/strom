@@ -44,6 +44,7 @@ import { requestHouseMapMove } from './house-map-ui.js';
 import { houseUsd, houseWorkDuration } from './houses-auto-view.js';
 import { researchBridgeActionLabel, researchBridgeAgentLabel } from './research-open-mark.js';
 import { houseRequestCostText } from './house-request-ui.js';
+import { houseMaterialError } from './house-material-ui.js';
 import { imgSrcAttr } from '../image-src.js';
 import { autoPortraitNeed } from '../house-portrait-auto.js';
 import { createAutoPortraitQueue } from '../house-portrait-queue.js';
@@ -2310,7 +2311,7 @@ export const housesMethods = uiModule({
             if (DataManager.setHousesUserData(changes, houseTitle(h))) this.refreshHousesWindow();
             if (send && ctx.base) {
                 void confirmHouse(ctx.base, { house: h.id, what: 'notSame', ...(pick.research?.id ? { id: pick.research.id } : {}) }, ctx.features)
-                    .then(r => { if (!r.ok) this.showToast(s.splitSendFailed(r.reason || r.code)); });
+                    .then(r => { if (!r.ok) this.showToast(s.splitSendFailed(houseMaterialError(r, () => (r.held ? this.researchWriteHeldText(r.held, false).toast : ''))), 6000); });
             }
         };
         go.focus();

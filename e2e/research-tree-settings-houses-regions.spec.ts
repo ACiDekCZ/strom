@@ -91,7 +91,7 @@ test.describe('Sources for houses: Research for this tree', () => {
         await expect(box(page, 'de-saxony')).toBeDisabled();
         await expect(box(page, 'de-saxony')).toHaveAccessibleDescription('3 houses in 1 town · queued · cannot be asked twice');
         await expect(box(page, 'cz-silesia')).toBeDisabled();
-        await expect(page.locator('#house-regions-queue')).toContainText('researched further with the current sources');
+        await expect(page.locator('#house-regions-queue')).toHaveText('The task goes to the top of the research queue and waits for its next run; nothing starts right away. Houses of this region wait until the task is finished.');
         await expect(page.locator('#house-regions-off')).toBeHidden();
         await box(page, 'cz-moravia').uncheck();
         await expect(page.locator('#house-regions-sum')).toHaveText('Nothing chosen.');
@@ -101,6 +101,35 @@ test.describe('Sources for houses: Research for this tree', () => {
         await expect(page.locator('#research-tree-settings-modal')).toBeVisible();
         await expect(opener(page)).toBeFocused();
         expect(fake.posts).toEqual([]);
+    });
+
+    test('which houses wait follows the choice: no sources found, all found, both; de fits, on a phone too', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await setup(page, houses(true, regions('r1', [BOHEMIA, { ...MORAVIA, name: 'Mähren und Schlesisches Grenzland' }, GALICIA])));
+        await page.evaluate(() => { window.Strom.UI.closeResearchTreeSettings?.(); window.Strom.UI.setLanguage('de'); });
+        await page.evaluate(() => window.Strom.UI.showResearchTreeSettings(window.Strom.TreeManager.getActiveTreeId()!));
+        await opener(page).click();
+        const queue = page.locator('#house-regions-queue');
+        const fits = async (name: string): Promise<void> => {
+            for (const [width, height] of [[1440, 900], [1024, 768], [390, 844]] as const) {
+                await page.setViewportSize({ width, height });
+                expect(await win(page).evaluate(el => [el, ...el.querySelectorAll<HTMLElement>('*')]
+                    .filter(e => e.clientWidth && getComputedStyle(e).display !== 'inline' && e.scrollWidth > e.clientWidth + 1).map(e => e.id || e.className)), `${name} ${width}`).toEqual([]);
+                for (const colorScheme of process.env.STROM_SHOTS ? ['dark', 'light'] as const : []) {
+                    await page.emulateMedia({ colorScheme });
+                    await win(page).screenshot({ path: `${process.env.STROM_SHOTS}/${name}-${width}-${colorScheme}.png` });
+                }
+            }
+        };
+        await expect(queue).toContainText('Die Häuser dieser Gebiete warten, bis die Aufträge fertig sind.');
+        await fits('ceka');
+        await box(page, 'cz-bohemia').check();
+        await expect(queue).toContainText('Häuser in Gebieten mit ermittelten Quellen werden derweil weiter erforscht; Häuser der übrigen gewählten Gebiete warten');
+        await fits('smiseny');
+        await box(page, 'cz-moravia').uncheck();
+        await box(page, 'pl-galicia').uncheck();
+        await expect(queue).toContainText('Die Häuser werden derweil mit den bisherigen Quellen weiter erforscht.');
+        await fits('zjisteno');
     });
 
     test('refused: the choice stays with the reason; a region gone from the tree leaves the list', async ({ page }) => {

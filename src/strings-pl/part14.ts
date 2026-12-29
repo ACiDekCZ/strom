@@ -173,7 +173,7 @@ export const plPart14: Pick<StringsType, 'houses'> = {
         splitSend: 'Wysłać do badania odpowiedź „to nie ten sam dom”',
         splitSendSub: 'przy zmianie numeracji zaproponowanej przez badanie',
         splitBtn: 'Oddziel',
-        splitSendFailed: (reason: string) => `Odpowiedź nie dotarła do badania: ${reason}`,
+        splitSendFailed: (reason: string) => `Odpowiedź nie dotarła do badania. ${reason}`,
         terms: 'Pojęcia',
         glossary: [
             { term: 'domy przodków', text: 'domy, w których mieszkała osoba w środku drzewa lub jej bezpośredni przodek; gdy w środku jest ktoś inny, do wyboru są też domy przodków osoby domyślnej drzewa' },
@@ -459,8 +459,10 @@ export const plPart14: Pick<StringsType, 'houses'> = {
                 again: 'Zostanie ustalone ponownie: dotychczasowa lista nadal obowiązuje, zadanie ją uzupełni i poprawi.',
                 cost: (n: number, dur: string, usd: string | null) => `${nPl(n, 'zadanie', 'zadania', 'zadań')}${n > 1 ? ', jedno na krainę' : ''} · około ${dur} pracy agenta${usd ? ` (≈\u00a0${usd}\u00a0USD)` : ''} · korzysta z subskrypcji AI`,
                 none: 'Nic nie wybrano.',
-                queue: (n: number, on: boolean) => (n === 1 ? 'Zadanie trafi na początek kolejki badania i poczeka na jego następne uruchomienie; nic nie rusza od razu.' : 'Zadania trafią na początek kolejki badania i poczekają na jego następne uruchomienie; nic nie rusza od razu.')
-                    + (on ? ' Domy są w tym czasie badane dalej z dotychczasowymi źródłami.' : ''),
+                queue: (n: number, on: boolean, waiting: number) => (n === 1 ? 'Zadanie trafi na początek kolejki badania i poczeka na jego następne uruchomienie; nic nie rusza od razu.' : 'Zadania trafią na początek kolejki badania i poczekają na jego następne uruchomienie; nic nie rusza od razu.')
+                    + (!on ? '' : !waiting ? ' Domy są w tym czasie badane dalej z dotychczasowymi źródłami.'
+                        : waiting < n ? ' Domy krain z ustalonymi źródłami są w tym czasie badane dalej; domy pozostałych wybranych krain poczekają na zakończenie ich zadania.'
+                        : n === 1 ? ' Domy tej krainy poczekają na zakończenie zadania.' : ' Domy tych krain poczekają na zakończenie zadań.'),
                 offNote: 'Historia domów jest wyłączona: źródła zostaną tylko przygotowane, domy nie będą badane.',
                 unknown: (h: number, t: number) => `${h > 1 ? `${nPl(h, 'dom', 'domy', 'domów')} ${townsInPl(t)}` : '1 dom'} nie ${plPl(h, 'należy', 'należą', 'należy')} jeszcze do żadnej krainy (miejscowość bez położenia i powiatu). ${h === 1 ? 'Przypisze się sam' : 'Przypiszą się same'}, gdy miejsce zostanie ustalone.`,
                 go: 'Dodaj do kolejki',

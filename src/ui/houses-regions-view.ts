@@ -55,6 +55,11 @@ export function regionsPreselected(items: readonly LiveHouseRegion[]): string[] 
     return items.filter(i => i.state === 'none' && regionFree(i)).map(i => i.key);
 }
 
+/** How many of the regions chosen have no sources found yet: the research keeps their houses until the task is done. */
+export function regionsWaiting(items: readonly LiveHouseRegion[], picked: ReadonlySet<string>): number {
+    return items.filter(i => picked.has(i.key) && i.state !== 'found').length;
+}
+
 /** The sum under the list: the tasks, the time, the price only once measured. */
 export function regionsCostText(n: number, estimate: LiveHouseRegions['estimate']): string {
     const W = strings.houses.regions.w;

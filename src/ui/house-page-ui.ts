@@ -43,6 +43,7 @@ import { PERSON_PAGE_CSS } from '../person-page-css.js';
 import { appFontFaceCss, POSTER_SERIF_FACES } from '../poster-fonts.js';
 import { houseStateHtml, withRevealed } from './house-state-ui.js';
 import { houseMaterialError } from './house-material-ui.js';
+import { houseDiskFullText, houseRefusalReason } from './house-write-said.js';
 import { HOUSE_ADD_ID } from './house-add-ui.js';
 import { HOUSE_SAME_ID } from './house-same-ui.js';
 import { researchActionLabel, researchBridgeActionLabel } from './research-open-mark.js';
@@ -992,7 +993,7 @@ export const housePageMethods = uiModule({
         }
         if (!result.ok && result.code !== 'hypothesis.decided') {
             familyRejected.delete(hyp);
-            this.showToast(result.code === 'network' ? W.failed : result.reason || W.writeFailed, 6000);
+            this.showToast(result.code === 'network' ? W.failed : houseDiskFullText(result) ?? (houseRefusalReason(result) || W.writeFailed), 6000);
         }
         if (result.ok) this.researchDecideLoadEnd(result.head);
         // The house's detail read again (its hypothesis abandoned now).

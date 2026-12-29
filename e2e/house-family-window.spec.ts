@@ -242,6 +242,21 @@ test.describe('Maybe family (spec 145 T34 §2)', () => {
         expect(fake.tunnelled[0]!.b).toMatchObject({ abandon: true });
         expect(fake.posts).toEqual([]);
     });
+
+    test('Reject the research could not write (500, 507): the row is back, the app\'s own words, no path', async ({ page }) => {
+        const fake = await setup(page);
+        await openPage(page);
+        const label = people(page).locator('tr#hp-row-r1 .hp-ext-rl');
+        await nameBtn(page, 'r1').click();
+        for (const [status, said] of [[500, 'The research could not record it.'], [507, 'Nothing was written: the disk of the research is full.']] as const) {
+            fake.bridge.here!.onTunnel = () => ({ status, body: { error: 'no permission to use: /invented/research/h.jsonl', code: status === 507 ? 'disk.full' : 'device.failed' } });
+            await people(page).locator('#hp-dt-r1 [data-hp-act="family-reject"]').click();
+            await expect(label).toHaveText('· outside the tree ›');
+            await expect(toast(page, said)).toBeVisible({ timeout: 15_000 });
+            await expect(label).toHaveText('· maybe family ›');
+            await expect(page.locator('body')).not.toContainText('/invented/');
+        }
+    });
 });
 
 test.describe('Reject without the pairing (1221): paired first in the row\'s detail, as a hypothesis\' card', () => {

@@ -10,10 +10,11 @@ import type { LiveHouseRegion, LiveHouseRegions, LiveHouses } from '../research-
 import { researchDeviceState } from '../research-link.js';
 import { HOUSE_WRITE_TIMEOUT_MS, houseFeature, houseStatus, requestHouseRegions, type HouseRegionsResult } from '../house-bridge.js';
 import { lastBridgeStatus } from './research-sync-ui.js';
-import { regionFree, regionLongState, regionsCostText, regionsPreselected, regionsRowStatus } from './houses-regions-view.js';
+import { regionFree, regionLongState, regionsCostText, regionsPreselected, regionsWaiting, regionsRowStatus } from './houses-regions-view.js';
 import { researchBridgeActionLabel } from './research-open-mark.js';
 import { normalizeModal } from './modal-skeleton.js';
 import { runBusy } from './busy.js';
+import { houseDiskFullText } from './house-write-said.js';
 import { uiModule } from './module.js';
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -224,7 +225,7 @@ export const houseRegionsMethods = uiModule({
         say('house-regions-found', items.length > 0 && items.every(r => r.state === 'found') ? W.allFound : '');
         say('house-regions-unknown', unknown?.houses ? W.unknown(unknown.houses, unknown.towns) : '');
         say('house-regions-sum', regions ? regionsCostText(n, regions.estimate) : W.none);
-        say('house-regions-queue', n ? W.queue(n, on) : '');
+        say('house-regions-queue', n ? W.queue(n, on, regionsWaiting(items, w.picked)) : '');
         say('house-regions-off', on ? '' : W.offNote);
         const meanwhile = say('house-regions-meanwhile', [w.changed.size ? W.changed(names(w.changed)) : '', w.gone.size ? W.gone(names(w.gone)) : ''].filter(Boolean).join(' '));
         const refused = say('house-regions-err', up ? w.err : W.down);
@@ -284,14 +285,15 @@ export const houseRegionsMethods = uiModule({
      */
     houseRegionsRefusal(r: Extract<HouseRegionsResult, { ok: false }> | null): string {
         const L = strings.live.waitingWrite;
-        const { w: W, errNewer, errDisk } = strings.houses.regions;
+        const { w: W, errNewer } = strings.houses.regions;
+        const disk = r && houseDiskFullText(r);
+        if (disk) return `${disk} ${W.kept}`;
         switch (r?.code) {
             case undefined: case 'network': case 'timeout': return `${L.failed} ${W.keptRetry}`;
             case 'busy': return `${L.busy} ${W.kept}`;
             case 'locked': return `${L.locked} ${W.kept}`;
             case 'newer': return `${errNewer} ${W.kept}`;
-            case 'full': return `${errDisk} ${W.kept}`;
-            case 'held': return `${r!.held?.kind === 'disk' ? errDisk : r!.held ? this.researchWriteHeldText(r!.held, false).toast : L.writeFailed} ${W.kept}`;
+            case 'held': return `${r!.held ? this.researchWriteHeldText(r!.held, false).toast : L.writeFailed} ${W.kept}`;
             default: return `${L.writeFailed} ${W.kept}`;
         }
     },

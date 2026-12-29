@@ -21,6 +21,7 @@ import type { PhotoRegion } from '../types.js';
 import { researchActionLabel } from './research-open-mark.js';
 import { showToast } from './toast.js';
 import { uiModule } from './module.js';
+import { houseDiskFullText, houseRefusalReason } from './house-write-said.js';
 import type { HouseMenuItem } from './houses-ui.js';
 import { giftFileHouseResearch } from '../gift-file-research.js';
 
@@ -42,10 +43,12 @@ export function houseMaterialRequest(house: string, f: { memory: string; witness
     return body.memory || body.name ? body : null;
 }
 
-/** The sentence of a refused write (the same as other bridge writes where they have one). */
+/** The sentence of a refused write (the same as other bridge writes where they have one); a failure in the app's words. */
 export function houseMaterialError(r: Extract<HouseWriteResult, { ok: false }>, heldText: () => string, town = ''): string {
     const s = strings.houses;
     const W = strings.live.waitingWrite;
+    const disk = houseDiskFullText(r);
+    if (disk) return disk;
     switch (r.code) {
         case 'town': return s.errTown;
         // A house or town outside the research: the app's own words, never the bridge's sentence (spec 145 T31 §3.4).
@@ -56,9 +59,8 @@ export function houseMaterialError(r: Extract<HouseWriteResult, { ok: false }>, 
         case 'held': return heldText();
         case 'locked': return W.locked;
         case 'busy': return W.busy;
-        case 'full': return W.fileFull;
         case 'network': case 'timeout': return W.failed;
-        default: return r.reason || W.writeFailed;
+        default: return houseRefusalReason(r) || W.writeFailed;
     }
 }
 

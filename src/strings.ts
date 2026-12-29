@@ -18233,7 +18233,7 @@ const stringsEN = {
         splitSend: 'Send the research the answer “not the same house”',
         splitSendSub: 'for a renumbering proposed by the research',
         splitBtn: 'Separate',
-        splitSendFailed: (reason: string) => `The answer did not reach the research: ${reason}`,
+        splitSendFailed: (reason: string) => `The answer did not reach the research. ${reason}`,
         terms: 'Terms',
         glossary: [
             { term: 'ancestors’ houses', text: 'houses where the person in the tree’s centre or a direct ancestor lived; with another person in the centre, also those of the tree’s default person' },
@@ -18547,8 +18547,11 @@ const stringsEN = {
                 again: 'Found again: the current list stays valid; the task completes and corrects it.',
                 cost: (n: number, dur: string, usd: string | null) => `${nEn(n, 'task', 'tasks')}${n > 1 ? ', one per region' : ''} · about ${dur} of agent work${usd ? ` (≈\u00a0${usd}\u00a0USD)` : ''} · uses the AI subscription`,
                 none: 'Nothing chosen.',
-                queue: (n: number, on: boolean) => (n === 1 ? 'The task goes to the top of the research queue and waits for its next run; nothing starts right away.' : 'The tasks go to the top of the research queue and wait for its next run; nothing starts right away.')
-                    + (on ? ' Houses are meanwhile researched further with the current sources.' : ''),
+                // `waiting`: how many of the regions chosen have no sources found yet; their houses wait for the task.
+                queue: (n: number, on: boolean, waiting: number) => (n === 1 ? 'The task goes to the top of the research queue and waits for its next run; nothing starts right away.' : 'The tasks go to the top of the research queue and wait for its next run; nothing starts right away.')
+                    + (!on ? '' : !waiting ? ' Houses are meanwhile researched further with the current sources.'
+                        : waiting < n ? ' Houses of the regions with sources found are meanwhile researched further; houses of the other regions chosen wait until their task is finished.'
+                        : n === 1 ? ' Houses of this region wait until the task is finished.' : ' Houses of these regions wait until the tasks are finished.'),
                 offNote: 'House history is off: the sources are only prepared, houses are not researched.',
                 unknown: (h: number, t: number) => `${h > 1 ? `${nEn(h, 'house', 'houses')} in ${nEn(t, 'town', 'towns')}` : '1 house'} ${h === 1 ? 'belongs' : 'belong'} to no region yet (town without location or district). ${h === 1 ? 'It is sorted in by itself' : 'They are sorted in by themselves'} once the place is identified.`,
                 go: 'Add to queue',
@@ -36358,7 +36361,7 @@ const stringsCZ: StringsType = {
         splitSend: 'Výzkumu poslat odpověď „není to tentýž dům“',
         splitSendSub: 'u návrhu přečíslování od výzkumu',
         splitBtn: 'Oddělit',
-        splitSendFailed: (reason: string) => `Odpověď se do výzkumu nedostala: ${reason}`,
+        splitSendFailed: (reason: string) => `Odpověď se do výzkumu nedostala. ${reason}`,
         terms: 'Pojmy',
         glossary: [
             { term: 'domy předků', text: 'domy, kde žila osoba ve středu stromu nebo její přímý předek; je-li ve středu někdo jiný, na výběr jsou i domy předků výchozí osoby stromu' },
@@ -36644,8 +36647,10 @@ const stringsCZ: StringsType = {
                 again: 'Zjistí se znovu: dosavadní seznam platí dál, úkol ho doplní a opraví.',
                 cost: (n: number, dur: string, usd: string | null) => `${nCs(n, 'úkol', 'úkoly', 'úkolů')}${n > 1 ? ', jeden na území' : ''} · asi ${dur} práce agenta${usd ? ` (≈\u00a0${usd}\u00a0USD)` : ''} · čerpá předplatné AI`,
                 none: 'Nic není vybráno.',
-                queue: (n: number, on: boolean) => (n === 1 ? 'Úkol půjde na začátek fronty výzkumu a počká na jeho další běh; hned se nic nespustí.' : 'Úkoly půjdou na začátek fronty výzkumu a počkají na jeho další běh; hned se nic nespustí.')
-                    + (on ? ' Domy se mezitím zkoumají dál s dosavadními prameny.' : ''),
+                queue: (n: number, on: boolean, waiting: number) => (n === 1 ? 'Úkol půjde na začátek fronty výzkumu a počká na jeho další běh; hned se nic nespustí.' : 'Úkoly půjdou na začátek fronty výzkumu a počkají na jeho další běh; hned se nic nespustí.')
+                    + (!on ? '' : !waiting ? ' Domy se mezitím zkoumají dál s dosavadními prameny.'
+                        : waiting < n ? ' Domy území se zjištěnými prameny se mezitím zkoumají dál; domy ostatních vybraných území počkají, až jejich úkol doběhne.'
+                        : n === 1 ? ' Domy tohoto území počkají, až úkol doběhne.' : ' Domy těchto území počkají, až úkoly doběhnou.'),
                 offNote: 'Historie domů je vypnutá: prameny se jen připraví, domy se zkoumat nezačnou.',
                 unknown: (h: number, t: number) => h === 1
                     ? '1 dům zatím do žádného území nepatří (obec bez polohy i okresu). Zařadí se sám, až bude místo určené.'
@@ -54353,7 +54358,7 @@ const stringsDE: StringsType = {
         splitSend: 'Der Forschung die Antwort „nicht dasselbe Haus“ senden',
         splitSendSub: 'bei einer von der Forschung vorgeschlagenen Umnummerierung',
         splitBtn: 'Trennen',
-        splitSendFailed: (reason: string) => `Die Antwort hat die Forschung nicht erreicht: ${reason}`,
+        splitSendFailed: (reason: string) => `Die Antwort hat die Forschung nicht erreicht. ${reason}`,
         terms: 'Begriffe',
         glossary: [
             { term: 'Häuser der Vorfahren', text: 'Häuser, in denen die Person in der Mitte des Stammbaums oder ein direkter Vorfahre lebte; steht jemand anderes in der Mitte, auch die der Standardperson des Stammbaums' },
@@ -54642,8 +54647,10 @@ const stringsDE: StringsType = {
                 again: 'Wird neu ermittelt: die bisherige Liste gilt weiter, der Auftrag ergänzt und berichtigt sie.',
                 cost: (n: number, dur: string, usd: string | null) => `${nDe(n, 'Auftrag', 'Aufträge')}${n > 1 ? ', einer je Gebiet' : ''} · etwa ${dur} Arbeit des Agenten${usd ? ` (≈\u00a0${usd}\u00a0USD)` : ''} · verbraucht das KI-Abo`,
                 none: 'Nichts ausgewählt.',
-                queue: (n: number, on: boolean) => (n === 1 ? 'Der Auftrag kommt an den Anfang der Warteschlange und wartet auf den nächsten Lauf der Forschung; sofort startet nichts.' : 'Die Aufträge kommen an den Anfang der Warteschlange und warten auf den nächsten Lauf der Forschung; sofort startet nichts.')
-                    + (on ? ' Die Häuser werden derweil mit den bisherigen Quellen weiter erforscht.' : ''),
+                queue: (n: number, on: boolean, waiting: number) => (n === 1 ? 'Der Auftrag kommt an den Anfang der Warteschlange und wartet auf den nächsten Lauf der Forschung; sofort startet nichts.' : 'Die Aufträge kommen an den Anfang der Warteschlange und warten auf den nächsten Lauf der Forschung; sofort startet nichts.')
+                    + (!on ? '' : !waiting ? ' Die Häuser werden derweil mit den bisherigen Quellen weiter erforscht.'
+                        : waiting < n ? ' Häuser in Gebieten mit ermittelten Quellen werden derweil weiter erforscht; Häuser der übrigen gewählten Gebiete warten, bis deren Auftrag fertig ist.'
+                        : n === 1 ? ' Die Häuser dieses Gebiets warten, bis der Auftrag fertig ist.' : ' Die Häuser dieser Gebiete warten, bis die Aufträge fertig sind.'),
                 offNote: 'Die Hausgeschichte ist aus: die Quellen werden nur vorbereitet, Häuser werden nicht erforscht.',
                 unknown: (h: number, t: number) => `${h > 1 ? `${nDe(h, 'Haus', 'Häuser')} in ${nDe(t, 'Ort', 'Orten')}` : '1 Haus'} ${h === 1 ? 'gehört' : 'gehören'} noch zu keinem Gebiet (Ort ohne Lage und Bezirk). Die Zuordnung kommt von selbst, sobald der Ort bestimmt ist.`,
                 go: 'In die Warteschlange',

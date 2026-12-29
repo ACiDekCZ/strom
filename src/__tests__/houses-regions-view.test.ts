@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initLanguage, setLanguage, strings, type Language } from '../strings.js';
 import type { LiveHouseRegion, LiveHouseRegions } from '../research-link.js';
-import { regionDay, regionFree, regionLongState, regionShortState, regionsCostText, regionsPreselected, regionsRowStatus } from '../ui/houses-regions-view.js';
+import { regionDay, regionFree, regionLongState, regionShortState, regionsCostText, regionsPreselected, regionsRowStatus, regionsWaiting } from '../ui/houses-regions-view.js';
 
 const NOW = new Date(2026, 11, 29, 12, 0, 0);
 const region = (over: Partial<LiveHouseRegion> = {}): LiveHouseRegion => ({ key: 'cz-bohemia', name: 'Čechy', houses: 12, towns: 4, state: 'found', base: 'list', at: '2026-01-03', ...over });
@@ -65,14 +65,36 @@ describe('the window', () => {
 
     it('with house history off it does not say that houses are researched meanwhile', () => {
         const W = strings.houses.regions.w;
-        expect(W.queue(1, true)).toBe('Úkol půjde na začátek fronty výzkumu a počká na jeho další běh; hned se nic nespustí. Domy se mezitím zkoumají dál s dosavadními prameny.');
-        expect(W.queue(2, false)).toBe('Úkoly půjdou na začátek fronty výzkumu a počkají na jeho další běh; hned se nic nespustí.');
+        expect(W.queue(1, true, 0)).toBe('Úkol půjde na začátek fronty výzkumu a počká na jeho další běh; hned se nic nespustí. Domy se mezitím zkoumají dál s dosavadními prameny.');
+        expect(W.queue(2, false, 2)).toBe('Úkoly půjdou na začátek fronty výzkumu a počkají na jeho další běh; hned se nic nespustí.');
         expect(W.gone('Halič')).toBe('Mezitím už ve stromu není: Halič. Zbytek výběru zůstal.');
     });
 });
 
 describe('four languages', () => {
     const at = (lang: Language): void => { setLanguage(lang); };
+
+    it('the houses of a region without sources wait for its task, those of one with them do not; both said when mixed', () => {
+        const items = [region(), region({ key: 'f', failed: true }), none('a', 'A', 'list'), { ...none('b', 'B', 'guide'), failed: true as const }];
+        const say = (...keys: string[]): string => strings.houses.regions.w.queue(keys.length, true, regionsWaiting(items, new Set(keys)));
+        const own: Record<string, [string, string, string, string]> = {
+            cs: ['Domy se mezitím zkoumají dál s dosavadními prameny.', 'Domy tohoto území počkají, až úkol doběhne.', 'Domy těchto území počkají, až úkoly doběhnou.',
+                'Domy území se zjištěnými prameny se mezitím zkoumají dál; domy ostatních vybraných území počkají, až jejich úkol doběhne.'],
+            en: ['Houses are meanwhile researched further with the current sources.', 'Houses of this region wait until the task is finished.', 'Houses of these regions wait until the tasks are finished.',
+                'Houses of the regions with sources found are meanwhile researched further; houses of the other regions chosen wait until their task is finished.'],
+            de: ['Die Häuser werden derweil mit den bisherigen Quellen weiter erforscht.', 'Die Häuser dieses Gebiets warten, bis der Auftrag fertig ist.', 'Die Häuser dieser Gebiete warten, bis die Aufträge fertig sind.',
+                'Häuser in Gebieten mit ermittelten Quellen werden derweil weiter erforscht; Häuser der übrigen gewählten Gebiete warten, bis deren Auftrag fertig ist.'],
+            pl: ['Domy są w tym czasie badane dalej z dotychczasowymi źródłami.', 'Domy tej krainy poczekają na zakończenie zadania.', 'Domy tych krain poczekają na zakończenie zadań.',
+                'Domy krain z ustalonymi źródłami są w tym czasie badane dalej; domy pozostałych wybranych krain poczekają na zakończenie ich zadania.'],
+        };
+        for (const [lang, [found, one, more, mixed]] of Object.entries(own)) {
+            at(lang as Language);
+            for (const keys of [['cz-bohemia'], ['cz-bohemia', 'f']]) expect(say(...keys).endsWith(`. ${found}`), lang).toBe(true);
+            expect(say('a').endsWith(`. ${one}`), lang).toBe(true);
+            expect(say('a', 'b').endsWith(`. ${more}`), lang).toBe(true);
+            expect(say('cz-bohemia', 'a', 'b').endsWith(`. ${mixed}`), lang).toBe(true);
+        }
+    });
 
     it('the day: the year only when it is not this one', () => {
         const days: Record<string, [string, string]> = {

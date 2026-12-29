@@ -32,6 +32,7 @@ import { researchActionLabel, researchBridgeActionLabel } from './research-open-
 import { houseUsd, houseWorkDuration } from './houses-auto-view.js';
 import { houseStateHtml, type HouseStateOf } from './house-state-ui.js';
 import { runBusy } from './busy.js';
+import { houseDiskFullText, houseRefusalReason } from './house-write-said.js';
 import { uiModule } from './module.js';
 import { guardEdit } from './browse-mode-ui.js';
 
@@ -145,12 +146,15 @@ export function houseRequestCostText(e: { minutes: number; usd: number | null })
 }
 
 /**
- * The sentence of a refused request (the bridge's words when it gave them). A house or town outside the research is
- * always said in the app's own words (spec 145 T31 §3.4), never the bridge's sentence; `town`: the house's town.
+ * The sentence of a refused request: the bridge's words when it gave them for a person, a failed write in the app's.
+ * A house or town outside the research is always said in the app's own words (spec 145 T31 §3.4), never the bridge's
+ * sentence; `town`: the house's town.
  */
 export function houseRequestRefusal(r: Exclude<HouseRequestResult, { ok: true } | { code: 'link' }>, heldText: () => string, town = ''): string {
     const W = strings.live.waitingWrite;
     const R = strings.houses.req;
+    const disk = houseDiskFullText(r);
+    if (disk) return disk;
     switch (r.code) {
         case 'unknown-house': return R.unknownToast;
         case 'town': return R.townToast(town);
@@ -158,9 +162,8 @@ export function houseRequestRefusal(r: Exclude<HouseRequestResult, { ok: true } 
         case 'held': return heldText();
         case 'locked': return W.locked;
         case 'busy': return W.busy;
-        case 'full': return W.fileFull;
         case 'network': case 'timeout': return W.failed;
-        default: return r.reason || W.writeFailed;
+        default: return houseRefusalReason(r) || W.writeFailed;
     }
 }
 
