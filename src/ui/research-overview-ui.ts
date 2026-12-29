@@ -62,6 +62,7 @@ import {
     groupTitleMoreEl, waitingOnMoreEl, waitingGainEl, waitingGroupTagEl, waitingOrderLabel, waitingSideEl, waitingSinceEl, watchWaitingOrderStorage,
 } from './waiting-order-ui.js';
 import { browserGroupNote, browserNote } from '../research-browser.js';
+import { byHandText } from './source-route-text.js';
 import { closeDecideBatchRuns } from '../research-decide-bulk.js';
 import { uiModule } from './module.js';
 import { LiveChangeItem, LiveFold, LiveSession, appendChangeText, el, taskCodeEl, ensureLiveTicker, liveDuration, liveSection, liveSession, nowHelpTopic, timeEl, appendAllHidden, noteWaitingShown, waitingChip, waitingNewChip, liveState, pausedText, appendWorkingHold, workingHoldEl, workingSavingEl, workingSinceEl, workingRunSinceEl, runOnceTagEl, waitsOnUser, appendLinkedText, newWaitingView, waitingKindLabel, appendFollowNote, holdFollowNoteIn, markWaitingFocus, waitingWhyEl, overviewViewing, OverviewViewing, lightsGroup, markOverviewLit, researchSession, researchTableLive, researchHere, periodChangeItems, sectionAwayRow, LiveSectionParts, overviewViewingForWindows, setOverviewViewingForWindows } from './research-ui.js';
@@ -3415,6 +3416,8 @@ export const researchOverviewMethods = uiModule({
         const bNote = views && !w.retry && !browserNotedInHead.has(key) ? browserNote(s.browser, w, s.waiting, this.overviewBrowserContext(mode)) : null;
         const bNoteEl = bNote ? this.browserNoteEl(bNote, s.researchId) : null;
         if (bNoteEl) detail.appendChild(bNoteEl);
+        // Why a person does it (spec 211 K1.6), unless another line of the item says why it waits.
+        if (this.waitingByHandShown(w) && !bNoteEl) detail.appendChild(el('p', 'research-overview__waiting-hint waiting-by-hand', byHandText(w.byHand!)));
         // Its button there too with the Deliver block, or without actions of its kind; else among the actions below.
         const retryEl = heldTask ? null : this.waitingRetryEl(s, w, mode, deliver || !views);
         if (retryEl) detail.appendChild(retryEl);
@@ -3567,6 +3570,11 @@ export const researchOverviewMethods = uiModule({
             box.appendChild(row);
         }
         return box.childElementCount > 0 ? box : null;
+    },
+
+    /** The line why a person does it: not where another one says why the item waits. */
+    waitingByHandShown(w: LiveWaiting): boolean {
+        return !!w.byHand && w.kind !== 'handed' && !waitingRetryReason(w, getCurrentLanguage());
     },
 
     /**

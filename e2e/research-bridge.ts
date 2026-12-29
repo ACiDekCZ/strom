@@ -148,9 +148,9 @@ export interface FakeBridge {
         /**
          * A signature (spec 206 §4–§6): `/archives/sign` makes the question `status.sign` (`waiting`) or calls it off,
          * `/archives/revoke` puts the archive back by hand; `answerArchiveSign()` is the person's answer in the
-         * research's window. `signReq`: the id of the next question; `cancelState`: how a cancelled one stands.
+         * research's window (`covers` what it is for). `returned`: the tasks a revoked one gives back to a person. `signReq`: the id of the next question; `cancelState`: how a cancelled one stands.
          */
-        signReq?: string; cancelState?: string;
+        signReq?: string; cancelState?: string; covers?: string[]; returned?: number;
     };
     /**
      * The books of the tasks (spec 105, `books` in `features`): `/status.books` (`books`; the part `books` of the light
@@ -4140,7 +4140,7 @@ export async function fakeBridge(page: Page, init: Partial<FakeBridge> = {}): Pr
                     const { signed: _signed, ...rest } = was;
                     const item = { ...rest, route: 'manual', by: 'strom', signable: true };
                     a.list = { ...a.list, rev, items: items.map(i => (i === was ? item : i)) };
-                    answer = { item, requeued: 0, rev };
+                    answer = { item, requeued: 0, rev, ...(a.returned !== undefined ? { returned: a.returned } : {}) };
                 } else if (body.do === 'start') {
                     if (!was.signable) return json(409, { error: 'Nothing to sign.', code: 'archives.sign.none', item: was });
                     sign = { req: a.signReq ?? `e2e-sign-${a.posts.length}`, key: body.key, state: 'waiting', at: new Date().toISOString() };
@@ -4646,11 +4646,11 @@ export function answerArchiveSign(b: FakeBridge, state: 'signed' | 'declined' | 
             if (i.key !== sign.key) return i;
             const { signable: _signable, ...rest } = i;
             const reason = i.reason as { kind?: string; quote?: string; url?: string; checked?: string };
-            return { ...rest, route: 'signed', by: 'person', signed: { at, quoteAtSign: reason.quote, sourceAtSign: reason.kind === 'robots' ? 'robots.txt' : reason.kind === 'terms' ? reason.url : '', checkedAtSign: reason.checked } };
+            return { ...rest, route: 'signed', by: 'person', signed: { at, ...(a.covers ? { covers: a.covers } : {}), quoteAtSign: reason.quote, sourceAtSign: reason.kind === 'robots' ? 'robots.txt' : reason.kind === 'terms' ? reason.url : '', checkedAtSign: reason.checked } };
         }) };
         a.status = { ...a.status, rev: `signed-${at}` };
     }
-    a.status = { ...a.status, sign: { ...sign, state, at } };
+    a.status = { ...a.status, sign: { ...sign, state, at, ...(state === 'signed' && a.requeued !== undefined ? { requeued: a.requeued } : {}) } };
 }
 export const links = (page: Page) => page.evaluate(() => (window.Strom.UI as unknown as { __links: string[] }).__links);
 

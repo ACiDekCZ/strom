@@ -45,6 +45,7 @@ import { clipText, graphemes } from './text-clip.js';
 import type { DeviceClient } from './device-client.js';
 import { tidyNameFormKinds } from './name-forms.js';
 import { ARCHIVES_FEATURE, sanitizeArchivesStatus, type LiveArchives } from './research-archives.js';
+import { sanitizeByHand, type WaitingByHand } from './source-route.js';
 import { HANDOVER_FEATURE, sanitizeHandoverAsk, sanitizeHandoverLogAccept, sanitizeLiveHandover, type HandoverAsk, type HandoverLogAccept, type LiveHandover } from './task-handover.js';
 import { DIRECTIONS_SUGGEST_FEATURE, sanitizeSuggest, type LiveSuggest } from './research-suggest.js';
 
@@ -4272,6 +4273,8 @@ export interface LiveWaiting {
     gain?: WaitingGain;
     /** The task can go back to the agent from the app (spec 089; only with `waiting.retry`, only at a task). */
     retry?: WaitingRetry;
+    /** Why the task stays with a person (spec 211 §5); absent: the research does not say, its text stands alone. */
+    byHand?: WaitingByHand;
     /** The task asks to take back facts or records: Yes / No beside the answer (only with `task.takeBack`, only at a task). */
     takeBack?: WaitingTakeBack;
 }
@@ -7621,6 +7624,7 @@ export function sanitizeWaiting(value: unknown, groups = false, branches = false
             ...(audit ? waitingAuditField(r) : {}),
             ...(gain ? waitingGainField(r) : {}),
             ...(retry ? waitingRetryField(r) : {}),
+            ...waitingByHandField(r),
             ...(takeBack ? waitingTakeBackField(r) : {}),
             ...(r.kind === 'transcript' ? waitingProposalSource(r) : {}),
             // A growing branch's question names its branch in its own sense; a decision of no task has nothing to say here.
@@ -7778,6 +7782,12 @@ function waitingRetryField(r: Record<string, unknown>): Partial<LiveWaiting> {
     if (!researchTaskRef(r.id)) return {};
     const retry = sanitizeWaitingRetry(r.retry);
     return retry ? { retry } : {};
+}
+
+/** Why a task is a person's (`waiting.byHand`): only at a task ("T…"), only in a word this version knows. */
+function waitingByHandField(r: Record<string, unknown>): Partial<LiveWaiting> {
+    const byHand = researchTaskRef(r.id) ? sanitizeByHand(r.byHand) : undefined;
+    return byHand ? { byHand } : {};
 }
 
 /** What a task asks to take back (`task.takeBack`): its `wait`, only at a task ("T…"), only a well-formed one. */

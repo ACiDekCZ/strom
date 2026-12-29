@@ -12,7 +12,7 @@
 import { getCurrentLanguage, joinAnd, strings, type Language } from '../strings.js';
 import { timeOfDay } from '../format.js';
 import {
-    ROUTE_STATES, archiveByCommon, archiveChosen, archiveRefusal, archiveRoutesShown, archiveSignRowShown, archiveTime, archivesCommonShown, archivesMatch, archivesOrder, routeStateOf,
+    ROUTE_STATES, archiveByCommon, archiveChosen, archiveRefusal, archiveRoutesShown, archiveSignRowShown, archiveTime, archivesCommonShown, archivesMatch, archivesOrder, signCoversAll, routeStateOf,
     type ArchiveHold, type ArchiveItem, type ArchiveKept, type ArchiveRoute, type ArchiveRouteNow, type ArchiveSaid, type ArchiveSigned, type ArchivesCommon, type ArchivesList, type RouteState,
 } from '../research-archives.js';
 import { researchLinkMark } from '../research-link.js';
@@ -55,8 +55,10 @@ export interface ArchivesView {
     signable?: ReadonlySet<string>;
     /** The research's window can be opened from here to return an archive to its usual treatment (its link is on offer). */
     back?: boolean;
-    /** What has just happened to the signature of an archive (`key`), said in its detail. */
-    note?: { key: string; kind: 'declined' | 'revoked' | 'changed'; at: number } | null;
+    /** What has just happened to the signature of an archive (`key`), said in its detail; `n`: the tasks that went back by it. */
+    note?: { key: string; kind: 'declined' | 'revoked' | 'changed' | 'signed'; at: number; n?: number } | null;
+    /** The research tells what a signature covers (`archives.sign.scope`); without it the detail speaks of images as before. */
+    scope?: boolean;
 }
 
 /** A choice: of an archive's way (`key` the archive), or for the archives without a decision (`key` ''). */
@@ -453,11 +455,11 @@ function signNoteHtml(item: ArchiveItem, v: ArchivesView): string {
     const t = T();
     if (v.note?.key !== item.key) return '';
     const [day, time] = [archiveDay(v.note.at, v.lang), timeOfDay(v.note.at, v.lang)];
-    if (v.note.kind !== 'revoked') {
+    if (v.note.kind === 'declined' || v.note.kind === 'changed') {
         return `<p class="archives-p archives-sign-note" role="status">${esc(v.note.kind === 'declined' ? t.declined(day, time) : t.signChanged)}</p>`;
     }
     return `<p class="research-stories-note research-readtask-note is-ok archives-sign-note" role="status"><span class="research-readtask-ok" aria-hidden="true">✓</span>`
-        + `<span>${esc(t.revoked(day, time))}</span></p>`;
+        + `<span>${esc(v.note.kind === 'signed' ? t.scope.requeued(v.note.n ?? 0) : [t.revoked(day, time), v.note.n ? t.scope.returned(v.note.n) : ''].filter(Boolean).join(' '))}</span></p>`;
 }
 
 /** What the archive said on the day of the signature: word for word, its source, the page of its terms as a link. */
@@ -474,6 +476,30 @@ function atSignHtml(at: Omit<ArchiveSigned, 'at'>, item: ArchiveItem, v: Archive
     }, v.lang));
 }
 
+/** What a signature allows; one for the images alone also says what a person still does (spec 211 K2.2). */
+function allowedHtml(item: ArchiveItem, v: ArchivesView): string {
+    const t = T();
+    const w = elsewhere(v);
+    const all = !!v.scope && signCoversAll(item.signed);
+    const text = all ? (w === null ? t.scope.allowed : t.scope.allowedDevice(w)) : w === null ? t.sAllowed : t.sAllowedDevice(w);
+    return archiveSectionHtml('allowed', t.allowedHead, `<p class="archives-p">${esc(text)}</p>`
+        + (v.scope && !all ? `<p class="archives-p">${esc(t.scope.imagesOnly)}</p>` : ''));
+}
+
+/** What a signature that does not apply now covered ('' nothing to say). */
+function coveredText(item: ArchiveItem, v: ArchivesView): string {
+    const was = item.paused ?? item.lapsed;
+    if (!v.scope || !was) return '';
+    return signCoversAll(was) ? T().scope.covered : T().scope.coveredImages;
+}
+
+/** The last row: the page of a signature (`archiveSignRowShown`). */
+function ownRiskHtml(item: ArchiveItem, v: ArchivesView): string {
+    const t = T();
+    if (!archiveSignRowShown(item, { signable: !v.failed && !!v.signable?.has(item.key), up: v.up, device: !!v.device, scope: v.scope })) return '';
+    return `<button type="button" class="link-button archives-own-risk" id="archives-own-risk">${esc(v.scope ? `${t.signTitle}…` : t.ownRisk)}</button>`;
+}
+
 /** A signed archive: what applies, whether it runs now, what is allowed, the wording then, and the way to take it back. */
 function signedDetailHtml(item: ArchiveItem, v: ArchivesView): string {
     const t = T();
@@ -486,14 +512,14 @@ function signedDetailHtml(item: ArchiveItem, v: ArchivesView): string {
     // A research that does not run cannot take it back; one that would not take it at all has no button.
     const revoke = v.revoke === false || (v.up && !v.write) ? ''
         : `<section class="archives-sec archives-revoke"><button type="button" class="secondary" id="archives-revoke"${v.up ? pendAttrs(pend) : ' disabled'}>${esc(t.revoke)}</button>`
-            + `<p class="archives-note">${esc(v.up ? t.revokeNote : t.revokeDown)}</p>${busy}</section>`;
+            + `<p class="archives-note">${esc(!v.up ? t.revokeDown : v.scope && signCoversAll(item.signed) ? t.revokeNoteAll : t.revokeNote)}</p>${busy}</section>`;
     return (v.up ? stateHtml(v) : '')
         + archiveSectionHtml('now', t.hNow, `<p class="archives-now">${esc(archiveRouteText(item))}</p>`
             + (line ? `<p class="archives-note">${esc(line)}</p>` : '') + signNoteHtml(item, v)
             + unfinishedHtml(item) + (idle ? `<p class="archives-p">${esc(idle)}</p>` : '')
             + (item.browser === 'agent-cannot' ? '' : `<p class="archives-p">${esc(t.multiFiles)}</p>`))
-        + archiveSectionHtml('allowed', t.allowedHead, `<p class="archives-p">${esc(w === null ? t.sAllowed : t.sAllowedDevice(w))}</p>`)
-        + (item.signed ? atSignHtml(item.signed, item, v) : '') + revoke;
+        + allowedHtml(item, v)
+        + (item.signed ? atSignHtml(item.signed, item, v) : '') + revoke + ownRiskHtml(item, v);
 }
 
 /** The body of the window showing one archive. */
@@ -506,16 +532,15 @@ export function archiveDetailHtml(item: ArchiveItem, v: ArchivesView): string {
     const why = item.route === 'other' ? '' : `<p class="archives-p">${esc(archiveWhyText(item))}</p>${keptBackHtml(item, v)}`;
     const said = [item.reason, ...item.reason.more ?? []].map(s => archiveSaidHtml(s, v.lang)).join('');
     const tiles = archiveRouteTilesHtml(item, v);
-    const own = archiveSignRowShown(item, { signable: !v.failed && !!v.signable?.has(item.key), up: v.up, device: !!v.device });
     return (v.up ? stateHtml(v) : '')
         + archiveSectionHtml('now', t.hNow, `<p class="archives-now">${esc(archiveRouteText(item))}</p>`
             + (line ? `<p class="archives-note">${esc(line)}</p>` : '') + signNoteHtml(item, v)
-            + (refused || lapsed ? `<p class="archives-p">${esc(refused || lapsed)}</p>` : '') + unfinishedHtml(item))
+            + (refused || lapsed ? `<p class="archives-p">${esc([refused || lapsed, coveredText(item, v)].filter(Boolean).join(' '))}</p>` : '') + unfinishedHtml(item))
         // The archive changed its terms: the new words by themselves, beside those of the day of the signature.
         + (item.lapsed ? archiveSectionHtml('why', t.hWhy, why) + (said ? archiveSectionHtml('new', t.lapsedNew, said) : '') + atSignHtml(item.lapsed, item, v)
             : why || said ? archiveSectionHtml('why', t.hWhy, why + said) : '')
         + (tiles ? archiveSectionHtml('route', t.hRoute, (v.up ? '' : `<p class="archives-note">${esc(t.downDetail)}</p>`) + tiles) : writeNoteHtml(item.key, archiveChosen(item), v) + howHtml(item))
-        + (own ? `<button type="button" class="link-button archives-own-risk" id="archives-own-risk">${esc(t.ownRisk)}</button>` : '');
+        + ownRiskHtml(item, v);
 }
 
 /** The window's header: the list's title and its line, or the way back, the archive's name and its websites. */

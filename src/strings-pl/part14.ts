@@ -900,6 +900,7 @@ export const plPart14: Pick<StringsType, 'houses'> = {
             unpassedTitle: (name: string) => (name ? `Jeszcze nieprzejrzane źródła krainy ${name}` : 'Jeszcze nieprzejrzane źródła'),
             unpassedRunning: 'Dom jest właśnie badany; ponownie zbadać będzie można, gdy badanie się skończy.',
             unpassedPerson: 'przejrzy ręcznie człowiek; to, co się znajdzie, można dołączyć do domu',
+            /** `how`: how it stands and why (spec 211). */ unpassedHow: (how: string) => `${how}; to, co się znajdzie, można dołączyć do domu`,
             reread: 'Przeczytaj ponownie…',
             rereadWhat: 'Ponownie czytane jest tylko to źródło i tylko podane lata. Historia domu się nie zmienia; to, co się znajdzie, zostanie zapisane pod sprzecznością.',
             rereadSource: 'Źródło',

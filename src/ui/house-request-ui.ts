@@ -572,7 +572,9 @@ export const houseRequestMethods = uiModule({
             + `<h2 id="hrq-title">${esc(title)}</h2>`
             + `<button type="button" class="close-btn" data-hrq="cancel" aria-label="${esc(strings.buttons.close)}">&times;</button></div>`;
         const area = (text: string): string => `<p class="hpf-area" id="hrq-area"><strong>${esc(text)}</strong></p>`;
-        const note = (st.alert ? `<p class="hpf-note" role="alert">${esc(st.alert)}</p>` : '')
+        // The first line may say the very same once the sources were read again (nothing left): once is enough.
+        const said = scoped && st.phase === 'ask' ? houseScopeArea(st.info, st.scope, !st.again) : '';
+        const note = (st.alert && st.alert !== said ? `<p class="hpf-note" role="alert">${esc(st.alert)}</p>` : '')
             + (st.note ? `<p class="hpf-note" role="status">${esc(st.note)}</p>` : '');
         // Not known, nothing to send (§3.4): a sentence why, Close only.
         if (st.phase === 'missing') {

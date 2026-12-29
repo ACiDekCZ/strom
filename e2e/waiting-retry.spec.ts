@@ -411,3 +411,14 @@ test.describe('Retry with the agent in the overview\'s own window (spec 089 §1.
         await popup.close();
     });
 });
+
+test('why a person does a task (spec 211): one line in its detail, not where another says why it waits', async ({ page }) => {
+    await follow(page, { width: 1440, height: 900 }, b => {
+        b.waiting = b.waiting.map(w => (w.id === 'T0430' || w.id === 'T0412' ? { ...w, byHand: { why: 'terms' } } : w));
+    });
+    await openOverview(page);
+    await openItem(page, 'T0430');
+    await expect(page.locator('#research-overview .waiting-by-hand')).toHaveText(/^By hand: /);
+    await openItem(page, 'T0412');
+    await expect(page.locator('#research-overview .waiting-by-hand')).toHaveCount(0);
+});

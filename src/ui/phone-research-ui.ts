@@ -17,6 +17,7 @@
  * is imported.
  */
 
+import { byHandText } from './source-route-text.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { uiModule } from './module.js';
 import { MQ_PHONE_BAR } from '../breakpoints.js';
@@ -1068,7 +1069,7 @@ interface WaitingRowData {
     person?: string;
     personName?: string;
     meta: string;
-    /** The quiet sentence of what is decided on the computer (a conflict). */
+    /** The quiet sentence of what is decided on the computer (a conflict), or why a person does the task. */
     note?: string;
     acts: WaitingAct[];
     busy: boolean;
@@ -1266,6 +1267,7 @@ export function phoneWaitingRowData(item: DeviceGlanceWaiting, here: WaitingHere
         ...(person ? { person, personName: o.g.people[person].name } : {}),
         meta,
         ...(kind === 'conflict' && !o.left ? { note: (sides?.conflict?.values ? conflictSidesSaid(sides.conflict, sides.conflict.values) : phoneComputerOnlyNote('conflict', o.pc)) ?? undefined } : {}),
+        ...(kind === 'task' && phase === 'todo' && item.byHand && !item.retry && !here?.answered && !decided && !o.ask ? { note: byHandText(item.byHand) } : {}),
         acts,
         busy: waitingWriting.has(item.id),
         locked: !!o.locked,

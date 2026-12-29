@@ -12,6 +12,7 @@ import {
     HOUSE_READ_TIMEOUT_MS, HOUSE_SOURCE_KINDS, TIMED_OUT, houseFeature, houseSourceLang, houseWriteReply, jsonOf, oneOf, opt, postWrite, readFailure,
     request, text, type HouseReadError, type HouseSourceKind, type HouseSourceWho, type HouseWriteError,
 } from './house-bridge.js';
+import { sanitizeSourceRoute, type SourceRouteInfo } from './source-route.js';
 import type { ResearchWriteHeld } from './research-write-held.js';
 import { safeHttpUrl } from './validation.js';
 
@@ -22,7 +23,8 @@ export const SOURCE_URL_MAX = 2000;
 export const SOURCE_WHY_MAX = 500;
 const SOURCES_MAX = 1000;
 
-export interface RegionSourceRow {
+/** What applies to it now (`route`, `sign`, `why`, `archive`) comes only from a research with `archives.sign.scope`. */
+export interface RegionSourceRow extends SourceRouteInfo {
     id: string;
     /** Absent only with some of the supplied ones ("Other"). */
     kind?: HouseSourceKind;
@@ -84,7 +86,7 @@ export function sanitizeHouseSource(value: unknown): RegionSourceRow | null {
     return {
         id, ...opt('kind', oneOf(r.kind, HOUSE_SOURCE_KINDS)), text: words, ...opt('lang', houseSourceLang(r.lang)),
         ...(url ? { url } : opt('where', text(r.where, SOURCE_TEXT_MAX * 2))), ...opt('years', text(r.years, SOURCE_YEARS_MAX)),
-        who: r.who === 'person' ? 'person' : 'research', origin,
+        who: r.who === 'person' ? 'person' : 'research', origin, ...sanitizeSourceRoute(r),
         ...opt('addedAt', day(r.addedAt)), ...opt('openedAt', day(r.openedAt)),
         ...(invalid ? { invalid: { since: day(invalid.since) ?? '', why: cleanText(invalid.why, SOURCE_TEXT_MAX) } } : {}),
         ...(dropped ? { dropped: { at: day(dropped.at) ?? '', ...opt('why', text(dropped.why, SOURCE_TEXT_MAX)) } } : {}),

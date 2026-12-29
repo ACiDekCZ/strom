@@ -179,6 +179,30 @@ test.describe('Which sources a house is researched for', () => {
         expect(fake.requests[1]).toMatchObject({ scope: { kind: 'selected', sources: ['kraj:s2'] } });
     });
 
+    test('a signed one is chosen and counted, one by hand is not offered; gone back to a person meanwhile, the house is read again (spec 211)', async ({ page }) => {
+        const own = { who: 'person', unpassed: undefined, route: 'manual' };
+        const mine = src(4, 'new', { ...own, text: 'Zápisky spolku', why: 'paid' });
+        const fake = await setup(page, scope('unpassed', [src(1, 'new', { route: 'signed' }), src(2, 'new', { route: 'direct' }), mine]));
+        await open(page);
+        await link(page).click();
+        await win(page).locator('[data-hrq-which="selected"]').check();
+        await expect(win(page).locator('[data-hrq-src="kraj:s1"]')).toBeChecked();
+        await expect(win(page).locator('[data-hrq-src="kraj:s1"]')).toBeEnabled();
+        await expect(win(page).locator('[data-hrq-src]')).toHaveCount(2);
+        await expect(page.locator('#hrq-count')).toContainText('2 of 2 chosen');
+        await expect(win(page)).toContainText('Sources gone through by hand (1)');
+        fake.answers.push({ status: 400, body: { code: 'scope.person', error: 'scope.person', sources: ['kraj:s1'] } });
+        fake.scope = scope('unpassed', [src(1, 'new', { ...own, sign: 'paused' }), src(2, 'new', { route: 'direct' }), mine]);
+        const reads = fake.reads;
+        await go(page).click();
+        await expect(win(page).locator('[role="alert"]')).toBeVisible();
+        await expect.poll(() => fake.reads).toBe(reads + 1);
+        await expect(win(page).locator('[data-hrq-src="kraj:s1"]:checked')).toHaveCount(0);
+        await go(page).click();
+        await expect(win(page)).toHaveCount(0);
+        expect(fake.requests[1]).toMatchObject({ scope: { kind: 'selected', sources: ['kraj:s2'] } });
+    });
+
     test('nothing left by now: the sources read again and the choice open', async ({ page }) => {
         const fake = await setup(page, scope('unpassed', SOME));
         await open(page);
@@ -186,8 +210,10 @@ test.describe('Which sources a house is researched for', () => {
         fake.answers.push({ status: 409, body: { code: 'scope.nothing', error: 'scope.nothing' } });
         fake.scope = scope('none', [src(1, 'passed')]);
         await go(page).click();
-        await expect(win(page).locator('[role="alert"]')).toContainText('none are new');
         await expect(win(page).locator('[data-hrq-which]')).toHaveCount(2);
+        // Said once: the first line says it now (spec 210, finding 6).
+        await expect(area(page)).toContainText('none are new');
+        await expect(win(page).locator('[role="alert"]')).toHaveCount(0);
         await expect(go(page)).toBeDisabled();
         // Something new by the next opening: the choice drawn from what was read before is not left open.
         await page.evaluate(() => window.Strom.UI.closeHouseRequest());

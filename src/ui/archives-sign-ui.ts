@@ -22,6 +22,8 @@ import { archiveSignBodyHtml, archiveSignFootHtml, archiveSignHeadHtml, archiveS
 import { ARCHIVES_PEND, archiveRevokePendKey, type ArchivesView } from './archives-settings-view.js';
 import { ARCHIVES_WINDOW_ID } from './archives-window-id.js';
 import { bridgeBase } from './history-ui.js';
+import { lastBridgeStatus } from './research-sync-ui.js';
+import { signScopeOn } from '../source-route.js';
 import { anyPend, clearPendRefusals, endPend, setPendRefusal, startPend, type PendRefusal } from './switch-pend.js';
 
 /** The longest wait for the answer; the research ends its question by itself after the same time. */
@@ -46,17 +48,28 @@ let note: NonNullable<ArchivesView['note']> | null = null;
 /** The archives the running research said can be signed, of the last fresh read. */
 let signable: { rid: string; keys: Set<string> } = { rid: '', keys: new Set() };
 
+/** The research says what a signature covers; not running, what its last known list said. */
+function signScopeHere(rid: string): boolean {
+    return signScopeOn(lastBridgeStatus(rid)?.features)
+        || !!keptArchives(rid)?.list.items.some(i => i.signed?.covers || i.paused?.covers || i.lapsed?.covers);
+}
+
 const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
 
 export const archivesSignMethods = uiModule({
     /** What the detail needs to know of signatures. */
-    archivesSignView(rid: string): Pick<ArchivesView, 'signable' | 'note'> {
+    archivesSignView(rid: string): Pick<ArchivesView, 'signable' | 'note' | 'scope'> {
         // Signed again since, from another window too: "taken back, by hand only" no longer holds (it is set only while not signed).
         if (note?.kind === 'revoked') {
             const { key } = note;
             if (keptArchives(rid)?.list.items.find(i => i.key === key)?.route === 'signed') note = null;
         }
-        return { signable: signable.rid === rid ? signable.keys : new Set<string>(), note };
+        // "Tasks went back to the queue" holds only while the signature does.
+        if (note?.kind === 'signed') {
+            const { key } = note;
+            if (keptArchives(rid)?.list.items.find(i => i.key === key)?.route !== 'signed') note = null;
+        }
+        return { signable: signable.rid === rid ? signable.keys : new Set<string>(), note, scope: signScopeHere(rid) };
     },
 
     /** A fresh list, straight from the research: which archives can be signed now. */
@@ -89,7 +102,7 @@ export const archivesSignMethods = uiModule({
         if (!giving || !item || giving.key !== item.key) return null;
         return {
             head: archiveSignHeadHtml(item, giving.shown),
-            body: archiveSignBodyHtml(item, giving.shown, getCurrentLanguage()),
+            body: archiveSignBodyHtml(item, giving.shown, getCurrentLanguage(), signScopeHere(giving.rid)),
             foot: archiveSignFootHtml(item, giving.shown),
         };
     },
@@ -253,6 +266,7 @@ export const archivesSignMethods = uiModule({
             case 'declined': void this.finishArchiveSign(Date.parse(said.at) || Date.now()); return;
             case 'timeout': this.endArchiveSign('no-answer'); return;
             case 'not-opened': this.endArchiveSign('not-opened'); return;
+            case 'signed': void this.finishArchiveSign(undefined, said.requeued); return;
             default: void this.finishArchiveSign();
         }
     },
@@ -265,8 +279,8 @@ export const archivesSignMethods = uiModule({
         this.showArchiveSignPage();
     },
 
-    /** The question ended: the archive's detail as the list says it now (`declinedAt`: answered no there). */
-    async finishArchiveSign(declinedAt?: number): Promise<void> {
+    /** The question ended: the archive's detail as the list says it now (`declinedAt`: answered no there; `requeued`: the tasks a signature gave back to the agent). */
+    async finishArchiveSign(declinedAt?: number, requeued = 0): Promise<void> {
         const g = giving;
         if (!g) return;
         const base = bridgeBase(g.rid);
@@ -274,7 +288,8 @@ export const archivesSignMethods = uiModule({
         if (giving !== g) return;
         if (read?.ok) this.takeArchivesList(g.rid, read.list);
         giving = null;
-        note = declinedAt === undefined ? null : { key: g.key, kind: 'declined', at: declinedAt };
+        note = declinedAt !== undefined ? { key: g.key, kind: 'declined', at: declinedAt }
+            : requeued > 0 ? { key: g.key, kind: 'signed', at: Date.now(), n: requeued } : null;
         clearPendRefusals(ARCHIVES_PEND);
         this.showArchiveSignPage();
         if (!read?.ok) void this.readResearchArchives();
@@ -323,7 +338,7 @@ export const archivesSignMethods = uiModule({
         }
         await endPend(pend, refusal);
         if (this.archivesWindowResearch() !== rid) return;
-        if (!refusal && keptArchives(rid)?.list.items.find(i => i.key === key)?.route !== 'signed') note = { key, kind: 'revoked', at: Date.now() };
+        if (!refusal && keptArchives(rid)?.list.items.find(i => i.key === key)?.route !== 'signed') note = { key, kind: 'revoked', at: Date.now(), ...(res.ok && res.returned ? { n: res.returned } : {}) };
         // Taken back: what applies now is at the top, whatever part was in view. Refused: the reason stands at the button.
         if (refusal) this.renderResearchArchives();
         else this.showArchiveSignPage();

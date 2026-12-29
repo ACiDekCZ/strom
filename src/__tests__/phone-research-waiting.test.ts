@@ -9,7 +9,7 @@ import {
 } from '../ui/phone-research-ui';
 import handover from './fixtures/task-handover.json';
 import { sanitizeHandoverAsk } from '../task-handover';
-import type { DeviceGlance, DeviceGlanceWaiting } from '../device/device-research-data';
+import { sanitizeGlance, type DeviceGlance, type DeviceGlanceWaiting } from '../device/device-research-data';
 
 const NOW = Date.parse('2026-11-25T14:40:00Z');
 
@@ -141,5 +141,25 @@ describe('the day a request went out (spec 149)', () => {
         expect(row(sent('2026-11-20T12:00:00.000Z'), true).acts.map(a => a.do)).toEqual(['answer', 'unsent', 'sent-day']);
         expect(row(sent('2026-11-20T12:00:00.000Z'), false).acts.map(a => a.do)).toEqual(['answer', 'unsent']);
         expect(row(item('T1', { do: ['sent', 'answer'] }), true).acts.map(a => a.do)).toEqual(['answer', 'sent']);
+    });
+});
+
+describe('why a person does a task (spec 211 K1.6)', () => {
+    const row = (o: Partial<DeviceGlanceWaiting>) => phoneWaitingRowData(item('T1', o), undefined, {
+        g: { people: {} } as unknown as DeviceGlance, lang: 'en', now: NOW, seen: null, pc: 'PC', allows: () => true,
+    }).note;
+
+    it('its quiet line while it is to do; none when it can go back to the agent, once sent, or not said', () => {
+        const byHand = { why: 'login' as const };
+        expect(row({ byHand })).toMatch(/^By hand: /);
+        expect(row({ byHand, retry: { can: true, says: '' } })).toBeUndefined();
+        expect(row({ byHand, phase: 'sent' })).toBeUndefined();
+        expect(row({})).toBeUndefined();
+    });
+
+    it('read from the glance, a word not known left out', () => {
+        const glance = (byHand: unknown) => sanitizeGlance({ head: 'a1', tree: { id: 't', name: 'T', persons: 1, families: 0 }, waiting: { n: 1, items: [{ ...item('T1'), byHand }] } })!.waiting.items[0]!;
+        expect(glance({ why: 'paid', archive: 'lhotka' }).byHand).toEqual({ why: 'paid', archive: 'lhotka' });
+        expect(glance({ why: 'moon' })).not.toHaveProperty('byHand');
     });
 });

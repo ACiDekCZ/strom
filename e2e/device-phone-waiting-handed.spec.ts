@@ -181,3 +181,15 @@ test.describe('an answer being written (en)', () => {
         await expect(form.locator('.phone-answer__send')).toHaveAttribute('aria-disabled', 'false');
     });
 });
+
+test.describe('why a person does a task (spec 211)', () => {
+    test.use({ locale: 'de-DE', timezoneId: 'UTC' });
+
+    test('its quiet line in the row, nothing runs over; an older research says none', async ({ page }) => {
+        gw.waiting = [{ ...letter('T0043', 'Dopis farnímu úřadu'), byHand: { why: 'human-check' } }, letter('T0044', 'Dopis obecnímu úřadu')];
+        await paired(page);
+        await expect(row(page, 'T0043').locator('.phone-wait__note')).toHaveText(/^Von Hand: /);
+        await expect(row(page, 'T0044').locator('.phone-wait__note')).toBeHidden();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+    });
+});

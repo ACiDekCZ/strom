@@ -422,3 +422,80 @@ for (const [w, h] of [[1440, 900], [1024, 768], [390, 844], [844, 390]] as const
         await fits('signed');
     });
 }
+
+test.describe('Archives: what a signature covers (spec 211)', () => {
+    const FEATURES = ['status.parts', 'archives.app', 'archives.sign.scope'];
+    const ALL = ['search', 'pages', 'images'];
+
+    test('one for images made wider: the wait names the old one, the tasks that went back; taken back, those a person has again', async ({ page }) => {
+        const b = await setup(page, { features: FEATURES, over: { route: 'signed', by: 'person', signable: true, signed: { at: '2026-12-26T09:05:00Z', covers: ['images'] } } });
+        await expect(win(page)).toContainText('The signature covers only images: searching and opening pages are still done by a person.');
+        await expect(row(page)).toHaveText('Through the browser at own risk…');
+        Object.assign(b.archives!, { covers: ALL, requeued: 3, returned: 2 });
+        await sign(page);
+        await expect(waiting(page)).toContainText('Until then the signature from before applies, only for images.');
+        answerArchiveSign(b, 'signed');
+        await expect(note(page)).toContainText('3 tasks done by hand returned to the queue for the agent (in all researches on this computer).');
+        await expect(win(page)).toContainText('only what a task needs: searching, opening a page and saving the image');
+        await expect(win(page)).not.toContainText('covers only images');
+        await expect(row(page)).toHaveCount(0);
+        await expect(win(page)).toContainText('searching, opening pages and images are then by hand only again');
+        await page.locator('#archives-revoke').click();
+        await expect(note(page)).toContainText('2 tasks returned to a person (in all researches on this computer).');
+        await expect(row(page)).toBeVisible();
+    });
+
+    test('nothing moved: not a word of tasks; declined, the old one stays', async ({ page }) => {
+        const b = await setup(page, { features: FEATURES });
+        Object.assign(b.archives!, { covers: ALL, requeued: 0, returned: 0 });
+        await sign(page);
+        await expect(waiting(page)).toContainText('Until then nothing applies');
+        answerArchiveSign(b, 'signed');
+        await expect(page.locator('#archives-revoke')).toBeVisible();
+        await expect(note(page)).toHaveCount(0);
+        await page.locator('#archives-revoke').click();
+        await expect(note(page)).toContainText('Revoked on');
+        await expect(win(page)).not.toContainText(/tasks? returned/);
+    });
+
+    test('a research without the wider scope: the signed archive as before', async ({ page }) => {
+        await setup(page, { over: { route: 'signed', by: 'person', signable: true, signed: { at: '2026-12-26T09:05:00Z' } } });
+        await expect(page.locator('#archives-revoke')).toBeVisible();
+        await expect(win(page)).not.toContainText('covers only images');
+        await expect(row(page)).toHaveCount(0);
+    });
+
+    for (const lang of ['cs', 'en', 'de', 'pl'] as const) {
+        test(`every state of a signature fits in ${lang}`, async ({ page }) => {
+            const name = 'Landesarchiv-Hinterwaldhausenberg';
+            const b = await setup(page, { features: FEATURES, over: { name } });
+            const base = samples().list.items.find(i => i.key === 'dfg-viewer')!;
+            await page.evaluate(l => window.Strom.UI.setLanguage(l), lang);
+            const at = '2026-12-26T09:05:00Z';
+            const was = { at, signedAt: '2026-12-20T08:00:00Z' };
+            for (const [n, [what, over]] of Object.entries({
+                nový: { route: 'signed', by: 'person', signable: undefined, signed: { at, covers: ALL } },
+                starý: { route: 'signed', by: 'person', signable: true, signed: { at, covers: ['images'] } },
+                pozastavený: { signable: undefined, paused: { ...was, answer: '403', covers: ALL } },
+                propadlý: { signable: true, lapsed: { ...was, covers: ['images'] } },
+            }).entries()) {
+                b.archives!.list = { ...b.archives!.list, rev: `next${n}`, items: (b.archives!.list.items as Record<string, unknown>[]).map(i => (i.key === 'dfg-viewer' ? { ...base, name, ...over } : i)) };
+                b.archives!.status = { ...b.archives!.status, rev: `next${n}` };
+                await poll(page);
+                await expect(page.locator('#archives-revoke')).toHaveCount(what === 'nový' || what === 'starý' ? 1 : 0);
+                await expect(row(page)).toHaveCount(what === 'starý' || what === 'propadlý' ? 1 : 0);
+                for (const [w, h] of [[1440, 900], [1024, 768], [390, 844]] as const) {
+                    await page.setViewportSize({ width: w, height: h });
+                    expect(await win(page).evaluate(el => [...el.querySelectorAll<HTMLElement>('.modal, .modal *')]
+                        .filter(e => e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0 && getComputedStyle(e).display !== 'inline')
+                        .map(e => `${e.className} ${e.scrollWidth}>${e.clientWidth}`)), `${what} ${w}`).toEqual([]);
+                    if (!process.env.STROM_SHOTS_DIR) continue;
+                    for (const theme of ['light', 'dark']) {
+                        await page.evaluate(t => document.documentElement.setAttribute('data-theme', t), theme);
+                        await page.screenshot({ path: `${process.env.STROM_SHOTS_DIR}/archiv-${what}-${w}-${lang}-${theme}.png` });
+                    }
+                }
+            }
+        });
+    }
+});

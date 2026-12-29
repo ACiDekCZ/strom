@@ -18,12 +18,14 @@ import {
 } from '../house-sources-bridge.js';
 import { regionShortState } from './houses-regions-view.js';
 import {
-    sourceActs, sourceApplies, sourceFacts, sourceGroups, sourceKindLabel, sourceMeta, sourceName, sourcesNotes, type SourceGroup,
+    sourceActs, sourceApplies, sourceFacts, sourceGroupsIn, sourceKindLabel, sourceMeta, sourceName, sourceStateLabel, sourcesFilterHtml, sourcesNotes, type SourceGroup,
+    type SourceState,
 } from './house-sources-view.js';
 import { houseDiskFullText } from './house-write-said.js';
 import { runBusy } from './busy.js';
 import { MODAL_BACK_CHEVRON } from './modal-back.js';
 import { attachScrollHint } from './modal-skeleton.js';
+import { stateFilterEmptyHtml } from './state-filter.js';
 import { uiModule } from './module.js';
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -41,6 +43,8 @@ interface SourcesLevel {
     open: string | null;
     /** The reason being written in the unfolded row; null: the source is not being excluded. */
     why: string | null;
+    /** The state the list is narrowed to ('' all); it goes with the level. */
+    filter: SourceState | '';
     /** A change is on its way: the list is neither read nor drawn under it. */
     writing: boolean;
     /** Goes up with each reading and change: a reading that began before a change is not taken. */
@@ -103,7 +107,7 @@ export const houseSourcesMethods = uiModule({
             <div class="buttons"><button type="button" class="primary" id="house-sources-done">${esc(S.backList)}</button></div>`;
         const shown = this.showHouseRegionsAside(modal);
         if (!shown) return;
-        level = { rid: shown.rid, region: key, name: '', list: null, readFor: '', reading: false, failed: false, open: null, why: null, writing: false, turn: 0, said: '', err: null };
+        level = { rid: shown.rid, region: key, name: '', list: null, readFor: '', reading: false, failed: false, open: null, why: null, filter: '', writing: false, turn: 0, said: '', err: null };
         attachScrollHint(modal.querySelector('.modal-content')!, true);
         const back = (): void => this.backToHouseRegions(key);
         modal.querySelector('#house-sources-back')!.addEventListener('click', back);
@@ -112,6 +116,7 @@ export const houseSourcesMethods = uiModule({
         modal.querySelector('.modal-content')!.addEventListener('click', e => {
             const el = (e.target as HTMLElement).closest<HTMLElement>('button');
             if (el?.dataset.source) this.toggleHouseSource(el.dataset.source);
+            else if (el?.dataset.stateFilter !== undefined) this.pickHouseSourcesFilter(el.dataset.stateFilter as SourceState | '');
             else if (el?.dataset.act) this.houseSourceAct(el.dataset.act, el);
         });
         modal.querySelector('.modal-content')!.addEventListener('input', e => {
@@ -142,7 +147,7 @@ export const houseSourcesMethods = uiModule({
     addHouseSourceOver(rid: string, list: HouseSourcesList, base: string, features: readonly string[],
         done: (saved: { id?: string; said: string } | null) => void): void {
         if (level) return;
-        level = { rid, region: list.region.key, name: list.region.name, list, readFor: '', reading: false, failed: false, open: null, why: null, writing: false, turn: 0, said: '', err: null,
+        level = { rid, region: list.region.key, name: list.region.name, list, readFor: '', reading: false, failed: false, open: null, why: null, filter: '', writing: false, turn: 0, said: '', err: null,
             over: { base, features, done } };
         this.openHouseSourceForm('add', null, '', 'add');
     },
@@ -284,6 +289,8 @@ export const houseSourcesMethods = uiModule({
         if (!v || !el) return;
         v.said = said;
         v.err = null;
+        // One source alone to be shown (added, changed) that the picked state would hide: all are shown again.
+        if (v.filter && keys.length === 1 && keys[0]!.startsWith('row:') && !this.houseSourceShown(keys[0]!.slice(4))) v.filter = '';
         this.renderHouseRegionSources();
         for (const key of keys) {
             const at = el.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`);
@@ -292,7 +299,30 @@ export const houseSourcesMethods = uiModule({
             at.scrollIntoView({ block: 'nearest' });
             return;
         }
-        el.querySelector<HTMLElement>('#house-sources-title')?.focus({ preventScroll: true });
+        (el.querySelector<HTMLElement>('.state-filter [aria-pressed="true"]') ?? el.querySelector<HTMLElement>('#house-sources-title'))?.focus({ preventScroll: true });
+    },
+
+    /** The source is in the list as it is narrowed now. */
+    houseSourceShown(id: string): boolean {
+        if (!level?.list) return false;
+        const { groups, off } = sourceGroupsIn(level.list, level.filter, level.open);
+        return off.some(s => s.id === id) || groups.some(g => g.rows.some(s => s.id === id));
+    },
+
+    /** The list narrowed to one state ('' all): an unfolded source folds, the choices stay where they are in sight. */
+    pickHouseSourcesFilter(state: SourceState | ''): void {
+        const v = level;
+        const el = dialog();
+        if (!v || !el || v.writing || v.filter === state) return;
+        const scroller = el.querySelector<HTMLElement>('.modal-content')!;
+        const top = scroller.scrollTop;
+        this.openHouseSource(null);
+        v.filter = state;
+        this.renderHouseRegionSources();
+        scroller.scrollTop = top;
+        const chip = el.querySelector<HTMLElement>('.state-filter [aria-pressed="true"]') ?? el.querySelector<HTMLElement>('#house-sources-title');
+        chip?.focus({ preventScroll: true });
+        chip?.scrollIntoView({ block: 'nearest' });
     },
 
     /** §6: what comes of a source added or restored for the houses finished already. */
@@ -352,7 +382,7 @@ export const houseSourcesMethods = uiModule({
     houseSourceNeighbours(row: RegionSourceRow): string[] {
         const list = level?.list;
         if (!list) return [];
-        const { groups, off } = sourceGroups(list);
+        const { groups, off } = sourceGroupsIn(list, level!.filter, row.id);
         const rows = sourceApplies(row) ? groups.find(g => g.kind === row.kind)?.rows ?? [] : off;
         const i = rows.findIndex(s => s.id === row.id);
         return [...[rows[i + 1], rows[i - 1]].filter(s => !!s).map(s => `row:${s!.id}`), `group:${sourceApplies(row) ? row.kind ?? 'other' : 'off'}`];
@@ -369,17 +399,18 @@ export const houseSourcesMethods = uiModule({
     },
 
     async restoreHouseSource(row: RegionSourceRow, button: HTMLElement): Promise<void> {
+        const near = level?.filter ? this.houseSourceNeighbours(row) : [];
         const out = await this.sendHouseSource({ op: 'restore', id: row.id }, button);
         if (out.left) return;
         if (!out.r.ok) { this.houseSourceFailed(row.id, out.r); return; }
-        this.houseSourceRestored(row.id);
+        this.houseSourceRestored(row.id, ...near);
     },
 
-    /** A source back in the list: folded, with the focus. */
-    houseSourceRestored(id: string): void {
+    /** A source back in the list: folded, with the focus (`near`: where it goes when the picked state hides it). */
+    houseSourceRestored(id: string, ...near: string[]): void {
         this.openHouseSource(null);
         const row = level?.list?.sources.find(s => s.id === id);
-        this.houseSourcesDone(strings.houses.regions.src.drop.restored + this.houseSourceAfter(row), `row:${id}`);
+        this.houseSourcesDone(strings.houses.regions.src.drop.restored + this.houseSourceAfter(row), `row:${id}`, ...near);
     },
 
     async deleteHouseSource(row: RegionSourceRow): Promise<void> {
@@ -423,7 +454,8 @@ export const houseSourcesMethods = uiModule({
         this.openHouseSource(level.open === id ? null : id);
         this.renderHouseRegionSources();
         const row = dialog()?.querySelector<HTMLElement>(`[data-key="row:${CSS.escape(id)}"]`);
-        row?.focus({ preventScroll: true });
+        // Folded, one the picked state hides is gone.
+        (row ?? dialog()?.querySelector<HTMLElement>('.state-filter [aria-pressed="true"]'))?.focus({ preventScroll: true });
         row?.closest('li')?.scrollIntoView({ block: 'nearest' });
     },
 
@@ -484,6 +516,7 @@ export const houseSourcesMethods = uiModule({
         const scroller = host.closest<HTMLElement>('.modal-content')!;
         const had = host.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
         const key = had?.dataset.key;
+        const state = had?.dataset.stateFilter;
         const top = scroller.getBoundingClientRect().top;
         // What the sight holds on to: the focused element, else the first row in sight.
         const held = had?.closest<HTMLElement>('li')?.querySelector<HTMLElement>('[data-source]')
@@ -497,7 +530,7 @@ export const houseSourcesMethods = uiModule({
         if (why) why.value = level?.why ?? '';
         const row = anchor && at(anchor.key);
         if (row) scroller.scrollTop += row.getBoundingClientRect().top - anchor.y;
-        const back = key ? at(key) : null;
+        const back = key ? at(key) : state !== undefined ? host.querySelector<HTMLElement>(`[data-state-filter="${state}"]`) : null;
         back?.focus({ preventScroll: true });
         if (caret && back instanceof HTMLInputElement) back.setSelectionRange(caret[0], caret[1]);
     },
@@ -507,7 +540,11 @@ export const houseSourcesMethods = uiModule({
         if (sourcesNotes(list).empty) {
             return `<p class="hrs-empty">${esc(S.emptyGuide(this.houseSourcesName(list.region.key)))}</p><p class="hrs-empty">${esc(S.emptyHow)}</p>`;
         }
-        const { groups, off: apart } = sourceGroups(list);
+        const picked = level?.filter ?? '';
+        const { groups, off: apart } = sourceGroupsIn(list, picked, level?.open);
+        const A = strings.treeSettings.archives;
+        const none = picked && !groups.length && !apart.length
+            ? stateFilterEmptyHtml(A.source.filter.empty(sourceStateLabel(picked)), A.filter.clear) : '';
         const title = (text: string, n: number, id: string): string =>
             `<h3 class="archives-group-title" id="${id}" tabindex="-1" data-key="group:${id.slice('hrs-k-'.length)}">${esc(text)}${n ? ` <span class="hrs-n">· ${n}</span>` : ''}</h3>`;
         const rows = (all: RegionSourceRow[], id: string, cls = ''): string =>
@@ -518,7 +555,7 @@ export const houseSourcesMethods = uiModule({
             return `<div class="hrs-group">${title(sourceKindLabel(g.kind), g.rows.length, id)}`
                 + `${g.none ? `<p class="hrs-none"><span>${esc(g.none.text)}</span>${add}</p>` : rows(g.rows, id)}</div>`;
         };
-        return groups.map(group).join('') + (apart.length
+        return sourcesFilterHtml(list, picked) + none + groups.map(group).join('') + (apart.length
             ? `<div class="hrs-group">${title(S.dropped, apart.length, 'hrs-k-off')}<p class="house-regions-note">${esc(S.droppedNote)}</p>${rows(apart, 'hrs-k-off', ' class="hrs-off"')}</div>` : '');
     },
 

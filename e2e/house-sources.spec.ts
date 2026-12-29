@@ -439,3 +439,98 @@ test.describe('The sources of a region changed by a person', () => {
         await expect(form(page).locator('#hsf-text')).toHaveValue('Address points');
     });
 });
+
+/** One source of every way the research goes through it, and each reason of a person's one (spec 211 §3, §4). */
+const WAYS: Src[] = [
+    { ...TOPO, route: 'direct' }, { ...LAND, id: 'w2', route: 'slow' }, { ...NAMES, id: 'w3', route: 'browser' }, { ...NAMES, id: 'w4', text: 'Signed maps', route: 'signed' },
+    ...['terms', 'setting', 'source', 'place', 'login', 'paid', 'human-check', 'panorama', 'refused', 'browser'].map(why => ({ ...NAMES, id: `h-${why}`, text: `By ${why}`, route: 'manual', why })),
+    { ...NAMES, id: 'w5', text: 'Paused', route: 'manual', sign: 'paused' }, { ...NAMES, id: 'w6', text: 'Lapsed', route: 'manual', sign: 'lapsed' }, { ...OUT, route: 'direct' },
+];
+
+test.describe('The sources by how they are gone through (spec 211)', () => {
+    const chips = (page: Page) => win(page).locator('.state-filter [data-state-filter]');
+    const chip = (page: Page, state: string) => win(page).locator(`.state-filter [data-state-filter="${state}"]`);
+    const rows = (page: Page) => win(page).locator('[data-source]');
+    const start = async (page: Page, sources: Src[] = WAYS): Promise<Fake> => {
+        const fake = await setup(page);
+        fake.sources = structuredClone(sources);
+        await opener(page).click();
+        await link(page, 'cz-bohemia').click();
+        await expect(rows(page).first()).toBeVisible();
+        return fake;
+    };
+
+    test('narrowed by a state: only what is there, the rest of the kinds away; the unfolded source stays; Clear filter', async ({ page }) => {
+        const fake = await start(page);
+        await expect(chips(page)).toHaveText(['All 17', 'Agent goes through 2', 'Through the browser 1', /^Signed \d/, /^By hand \d+/, 'Excluded 1']);
+        const n = await chips(page).locator('.hd-chip-n').allTextContents();
+        expect(n.slice(1).reduce((a, x) => a + Number(x), 0)).toBe(17);
+        await expect(row(page, 'h-login')).toContainText('by hand: the website requires signing in');
+        await chip(page, 'browser').click();
+        await expect(rows(page)).toHaveCount(1);
+        await expect(chip(page, 'browser')).toBeFocused();
+        await expect(win(page).locator('.hrs-group')).toHaveCount(1);
+        await row(page, 'w3').click();
+        await expect(win(page).locator('.hrs-facts')).toContainText('the agent goes through it in the browser');
+        // Its website signed meanwhile: the list read again, the one unfolded stays until it is folded.
+        fake.sources = fake.sources.map(s => (s.id === 'w3' ? { ...s, route: 'signed' } : s));
+        fake.rev++;
+        await news(page, fake, 'r2');
+        await expect(win(page).locator('.hrs-facts')).toContainText('signed');
+        await expect(row(page, 'w3')).toBeVisible();
+        await row(page, 'w3').click();
+        await expect(rows(page)).toHaveCount(0);
+        await win(page).locator('button.link-button[data-state-filter=""]').click();
+        await expect(rows(page)).toHaveCount(17);
+    });
+
+    test('awaiting a decision and not allowed only when there are such', async ({ page }) => {
+        const fake = await start(page);
+        await expect(chip(page, 'ask')).toHaveCount(0);
+        await expect(chip(page, 'none')).toHaveCount(0);
+        fake.sources = [...fake.sources, { ...NAMES, id: 'q1', route: 'ask' }, { ...NAMES, id: 'q2', route: 'none', why: 'terms' }];
+        fake.rev++;
+        await news(page, fake, 'r2');
+        await expect(chip(page, 'ask')).toContainText('1');
+        await expect(chip(page, 'none')).toContainText('1');
+    });
+
+    test('an older research: no filter, who goes through it as before', async ({ page }) => {
+        await start(page, [TOPO, LAND, NAMES, OUT]);
+        await expect(chips(page)).toHaveCount(0);
+        await expect(rows(page)).toHaveCount(4);
+        await expect(row(page, 's2')).toContainText('a person');
+    });
+
+    for (const lang of ['cs', 'en', 'de', 'pl'] as const) {
+        test(`the filter and every reason fit in ${lang}`, async ({ page }) => {
+            const long = 'Grundbuch-der-Herrschaft-Hinterwaldhausen';
+            const fake = await setup(page);
+            fake.sources = structuredClone([...WAYS, { ...NAMES, id: 'q1', text: long, route: 'ask' }, { ...NAMES, id: 'q2', route: 'none', why: 'terms' }]);
+            await page.evaluate(l => window.Strom.UI.setLanguage(l), lang);
+            await opener(page).click();
+            await link(page, 'cz-bohemia').click();
+            await row(page, 'h-human-check').click();
+            for (const [w, h] of [[1440, 900], [1024, 768], [390, 844]] as const) {
+                await page.setViewportSize({ width: w, height: h });
+                await expect(chips(page)).toHaveCount(8);
+                const boxes = await chips(page).evaluateAll(els => els.map(e => { const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, over: e.scrollWidth > e.clientWidth + 1 }; }));
+                const box = (await win(page).locator('.state-filter').boundingBox())!;
+                for (const [i, x] of boxes.entries()) {
+                    expect(x.over).toBe(false);
+                    expect(x.r).toBeLessThanOrEqual(box.x + box.width + 0.5);
+                    for (const y of boxes.slice(i + 1)) expect(x.r <= y.l || y.r <= x.l || x.b <= y.t || y.b <= x.t).toBe(true);
+                }
+                expect(await win(page).evaluate(el => [...el.querySelectorAll<HTMLElement>('.modal, .modal *')]
+                    .filter(e => e.scrollWidth > e.clientWidth + 1 && e.clientWidth > 0 && getComputedStyle(e).display !== 'inline' && getComputedStyle(e).textOverflow !== 'ellipsis' && !e.classList.contains('sr-only'))
+                    .map(e => `${e.className} ${e.scrollWidth}>${e.clientWidth}`)), String(w)).toEqual([]);
+                if (!process.env.STROM_SHOTS_DIR) continue;
+                for (const theme of ['light', 'dark']) {
+                    await page.evaluate(t => document.documentElement.setAttribute('data-theme', t), theme);
+                    await win(page).locator('.state-filter').scrollIntoViewIfNeeded();
+                    await page.screenshot({ path: `${process.env.STROM_SHOTS_DIR}/prameny-${w}-${lang}-${theme}.png` });
+                }
+            }
+        });
+    }
+});

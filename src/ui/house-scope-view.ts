@@ -9,6 +9,7 @@ import type { HouseRequestOptions, HouseScopeInfo, HouseScopeSource, HouseSource
 import { SOURCE_KIND_ORDER, sourceKindLabel } from './house-sources-view.js';
 import { houseWorkDuration } from './houses-auto-view.js';
 import { regionDay } from './houses-regions-view.js';
+import { sourceRouteText } from './source-route-text.js';
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
@@ -102,10 +103,13 @@ export function houseScopeGroups(info: HouseScopeInfo): { kind?: HouseSourceKind
     ].filter(g => g.rows.length);
 }
 
-/** How a source stands with the house. */
-export function houseScopeStateText(s: Pick<HouseScopeSource, 'state' | 'at' | 'who'>, now: Date): string {
+/** How a source stands with the house; one a person goes through, also why (when the research says it). */
+export function houseScopeStateText(s: Pick<HouseScopeSource, 'state' | 'at' | 'who' | 'route' | 'sign' | 'why'>, now: Date): string {
     const S = strings.houses.req.scope.st;
-    if (s.who === 'person') return strings.houses.page.unpassedPerson;
+    if (s.who === 'person') {
+        const how = sourceRouteText(s);
+        return how ? strings.houses.page.unpassedHow(how) : strings.houses.page.unpassedPerson;
+    }
     if (s.state === 'new' || s.state === 'unknown') return S[s.state];
     return S[s.state](regionDay(s.at, now));
 }

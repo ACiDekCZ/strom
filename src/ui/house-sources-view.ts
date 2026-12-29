@@ -12,6 +12,10 @@ import {
 } from '../house-sources-bridge.js';
 import { safeHttpUrl } from '../validation.js';
 import { regionDay } from './houses-regions-view.js';
+import { ROUTE_STATES, type RouteState } from '../research-archives.js';
+import { sourceRouteState } from '../source-route.js';
+import { sourceRouteText } from './source-route-text.js';
+import { stateChips, stateFilterHtml } from './state-filter.js';
 
 /** The kinds in the order of the groups; "Other" (no kind) comes after them. */
 export const SOURCE_KIND_ORDER: readonly HouseSourceKind[] = HOUSE_SOURCE_KINDS;
@@ -22,6 +26,38 @@ export function sourceKindLabel(kind: HouseSourceKind | undefined): string {
 
 /** Whether the research uses it: not excluded, and it answers. */
 export const sourceApplies = (row: RegionSourceRow): boolean => !row.dropped && !row.invalid;
+
+/** The states the list is filtered by (spec 211 K4.4): those of the archives, and what the research does not use. */
+export const SOURCE_STATES = [...ROUTE_STATES, 'dropped'] as const;
+export type SourceState = RouteState | 'dropped';
+
+/** The one state of a source; null: the research did not say it. */
+export const sourceState = (row: RegionSourceRow): SourceState | null => (sourceApplies(row) ? sourceRouteState(row) : 'dropped');
+
+export function sourceStateLabel(state: SourceState): string {
+    const A = strings.treeSettings.archives;
+    return state === 'dropped' ? A.source.filter.dropped : state === 'agent' ? A.source.filter.agent : A.filter.state[state];
+}
+
+/** The chips over the list; '' for an older research, which does not say the states. */
+export function sourcesFilterHtml(list: HouseSourcesList, picked: SourceState | ''): string {
+    if (!list.sources.some(s => s.route)) return '';
+    const F = strings.treeSettings.archives.filter;
+    return stateFilterHtml({
+        chips: stateChips(list.sources, sourceState, SOURCE_STATES), total: list.sources.length, picked, title: F.title, all: F.all, label: sourceStateLabel,
+    });
+}
+
+/** The list narrowed to one state: only the kinds that have something in it; `open`: the unfolded source stays in sight. */
+export function sourceGroupsIn(list: HouseSourcesList, picked: SourceState | '', open: string | null = null): { groups: SourceGroup[]; off: RegionSourceRow[] } {
+    const all = sourceGroups(list);
+    if (!picked) return all;
+    const shown = (r: RegionSourceRow): boolean => sourceState(r) === picked || r.id === open;
+    return {
+        groups: all.groups.map(g => ({ kind: g.kind, rows: g.rows.filter(shown) })).filter(g => g.rows.length > 0),
+        off: all.off.filter(shown),
+    };
+}
 
 export interface SourceGroup {
     kind: HouseSourceKind | undefined;
@@ -52,7 +88,7 @@ export function sourceMeta(row: RegionSourceRow, now: Date): string {
     const S = strings.houses.regions.src;
     if (row.dropped) return S.droppedMeta(regionDay(row.dropped.at, now), row.dropped.why ?? '');
     if (row.invalid) return S.invalidMeta(regionDay(row.invalid.since, now), row.invalid.why);
-    return [row.years, S.who[row.who], S.origin[row.origin]].filter(Boolean).join(' · ');
+    return [row.years, sourceRouteText(row) || S.who[row.who], S.origin[row.origin]].filter(Boolean).join(' · ');
 }
 
 export interface SourceFact { label: string; text: string; href?: string; lang?: string }
@@ -64,7 +100,9 @@ export function sourceFacts(row: RegionSourceRow, now: Date): SourceFact[] {
     if (row.url) facts.push({ label: f.where, text: row.url, href: row.url });
     else if (row.where) facts.push({ label: f.where, text: row.where, ...(row.lang ? { lang: row.lang } : {}) });
     facts.push({ label: f.years, text: row.years ?? f.noYears });
-    facts.push({ label: f.who, text: row.who === 'person' ? f.whoPerson : f.whoResearch });
+    const how = sourceRouteText(row);
+    if (how) facts.push({ label: strings.treeSettings.archives.source.label, text: how });
+    else facts.push({ label: f.who, text: row.who === 'person' ? f.whoPerson : f.whoResearch });
     facts.push({
         label: f.origin,
         text: row.origin === 'supplied' ? f.suppliedNote : row.origin === 'found' ? f.foundNote : f.added(regionDay(row.addedAt, now)),

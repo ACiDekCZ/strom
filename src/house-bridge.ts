@@ -18,6 +18,7 @@ import {
 } from './research-link.js';
 import { writeHeldOfRefusal, type ResearchWriteHeld } from './research-write-held.js';
 import type { ResearchHouseNumber } from './houses.js';
+import { sanitizeSourceRoute, type SourceRouteInfo } from './source-route.js';
 
 /** The kinds of a region's sources (spec 210), in the order the app shows them. */
 export const HOUSE_SOURCE_KINDS = ['address', 'topography', 'cadastre', 'land-registers', 'field-names', 'aerial', 'pictures', 'numbering'] as const;
@@ -693,7 +694,8 @@ export interface HouseResearch {
 export const HOUSE_SCOPE_STATES = ['new', 'partial', 'failed', 'left', 'passed', 'unknown'] as const;
 export type HouseScopeState = typeof HOUSE_SCOPE_STATES[number];
 
-export interface HouseScopeSource {
+/** What applies to it now (`route`, `sign`, `why`, `archive`) comes only from a research with `archives.sign.scope`. */
+export interface HouseScopeSource extends SourceRouteInfo {
     /** Its id with the house (not the id in the region's list). */
     id: string;
     kind?: HouseSourceKind;
@@ -1247,7 +1249,7 @@ export function sanitizeHouseScope(value: unknown): HouseScopeInfo | undefined {
         seen.add(id);
         return {
             id, ...opt('kind', oneOf(s.kind, HOUSE_SOURCE_KINDS)), text: words, ...opt('lang', houseSourceLang(s.lang)), ...opt('years', text(s.years, 200)),
-            who: s.who === 'person' ? 'person' : 'research', state,
+            who: s.who === 'person' ? 'person' : 'research', state, ...sanitizeSourceRoute(s),
             ...(s.unpassed === true && s.who !== 'person' ? { unpassed: true as const } : {}), ...opt('at', isoDay(s.at)),
         };
     }).filter((s): s is HouseScopeSource => !!s);

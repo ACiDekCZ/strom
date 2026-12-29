@@ -375,7 +375,7 @@ test.describe('what a device changes', () => {
     });
 
     test('a signed archive: said, the page of its terms a link, taken back by one tap; never one to sign', async ({ page }) => {
-        research(BOTH);
+        research([...BOTH, 'archives.sign.scope']);
         const signed = r.list.items.find(i => i.route === 'signed')!;
         signed.signed = { ...signed.signed as object, quoteAtSign: 'Words of that day.', sourceAtSign: 'https://podepsana.example/terms-2026' };
         // Even a bridge that would offer one: not on a device.
@@ -385,6 +385,8 @@ test.describe('what a device changes', () => {
         await expect(win(page)).toContainText(/Signed on .* on the computer Pracovna/);
         await expect(win(page).locator('a[href="https://podepsana.example/terms-2026"]')).toHaveCount(1);
         await tidy(page);
+        // What it covers is said here too, without a way to a wider one (spec 211).
+        await expect(win(page)).toContainText('The signature covers only images');
         await page.locator('#archives-revoke').tap();
         await expect(page.locator('#archives-revoke')).toHaveCount(0);
         expect(writes()).toEqual([{ p: 'archives/revoke', b: { key: 'zalhoti' } }]);

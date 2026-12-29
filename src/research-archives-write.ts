@@ -105,7 +105,8 @@ export async function postArchivesCommon(base: string, value: ArchivesCommon): P
 export type ArchiveSignResult = { ok: true; req: string; host: string } | ArchivesWriteRefusal;
 /** `state`: how the question stands now (a signature given meanwhile stays one). */
 export type ArchiveSignCancelResult = { ok: true; state: ArchiveSignState | null } | ArchivesWriteRefusal;
-export type ArchiveRevokeResult = { ok: true; item: ArchiveItem | null } | ArchivesWriteRefusal;
+/** `returned`: how many tasks went back to a person, over all the researches of the computer. */
+export type ArchiveRevokeResult = { ok: true; item: ArchiveItem | null; returned: number } | ArchivesWriteRefusal;
 
 /** The reply to `POST /archives/sign {key, do: 'start'}`, typed. */
 export function archiveSignReply(status: number, body: unknown): ArchiveSignResult {
@@ -126,7 +127,8 @@ export function archiveSignCancelReply(status: number, body: unknown): ArchiveSi
 /** The reply to `POST /archives/revoke`, typed. */
 export function archiveRevokeReply(status: number, body: unknown): ArchiveRevokeResult {
     if (status < 200 || status >= 300) return refusalOf(status, body);
-    return { ok: true, item: sanitizeArchiveItem(rec(body).item) };
+    const r = rec(body);
+    return { ok: true, item: sanitizeArchiveItem(r.item), returned: count(r.returned) ?? 0 };
 }
 
 /** Ask for the question of a signature: nothing is signed by this, the person answers in the research's window. */

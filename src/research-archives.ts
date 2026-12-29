@@ -52,6 +52,22 @@ export interface LiveArchiveSign {
     at: string;
     /** The research's window has shown the question. */
     opened?: true;
+    /** With `signed`: how many tasks of a person went back to the agent, over all the researches of the computer. */
+    requeued?: number;
+}
+
+/** What a signature lets the agent's browser do, in the order it is said (spec 211 K2.2). */
+export const SIGN_COVERS = ['search', 'pages', 'images'] as const;
+export type SignCover = typeof SIGN_COVERS[number];
+
+/** What a signature covers; one that does not say it was given for the images alone. */
+export function signCovers(s: { covers?: SignCover[] } | null | undefined): readonly SignCover[] {
+    return s?.covers ?? ['images'];
+}
+
+/** The signature covers all that one given now would. */
+export function signCoversAll(s: { covers?: SignCover[] } | null | undefined): boolean {
+    return signCovers(s).length === SIGN_COVERS.length;
 }
 
 export type ArchiveReasonKind = 'terms' | 'robots' | 'letter' | 'unknown';
@@ -96,6 +112,8 @@ export interface ArchiveSigned {
     /** …or the address of the page of terms, which the bridge sends in the same field. */
     urlAtSign?: string;
     checkedAtSign?: string;
+    /** Absent: the images alone (`signCovers`). */
+    covers?: SignCover[];
 }
 
 /** A signature stopped by the archive's refusal: when it refused, its answer, when it was signed. */
@@ -103,6 +121,7 @@ export interface ArchivePaused {
     at: string;
     answer: string;
     signedAt?: string;
+    covers?: SignCover[];
 }
 
 /** A signature that ended because the archive changed its terms: since when, and what they said when it was signed. */
@@ -114,6 +133,7 @@ export interface ArchiveLapsed {
     sourceAtSign?: string;
     /** …or the address of the page of terms, which the bridge sends in the same field. */
     urlAtSign?: string;
+    covers?: SignCover[];
 }
 
 /** What holds an archive stricter now: a research's record of it, a downloader, the archive's own website, else a setting. */
@@ -308,12 +328,18 @@ function atSignOf(r: Record<string, unknown>): Pick<ArchiveSigned, 'quoteAtSign'
     return { ...(quote ? { quoteAtSign: quote } : {}), ...(source ? { sourceAtSign: source } : {}), ...(url ? { urlAtSign: url } : {}) };
 }
 
+/** What a signature covers, unknown words left out; the images always belong to it. Not said: nothing here. */
+function coversOf(r: Record<string, unknown>): { covers?: SignCover[] } {
+    const said = Array.isArray(r.covers) ? r.covers : null;
+    return said ? { covers: SIGN_COVERS.filter(c => c === 'images' || said.includes(c)) } : {};
+}
+
 function signedOf(value: unknown): ArchiveSigned | null {
     const r = rec(value);
     const at = moment(r?.at);
     if (!r || !at) return null;
     const checked = moment(r.checkedAtSign);
-    return { at, ...atSignOf(r), ...(checked ? { checkedAtSign: checked } : {}) };
+    return { at, ...atSignOf(r), ...(checked ? { checkedAtSign: checked } : {}), ...coversOf(r) };
 }
 
 function pausedOf(value: unknown): ArchivePaused | null {
@@ -321,7 +347,7 @@ function pausedOf(value: unknown): ArchivePaused | null {
     const at = moment(r?.at);
     if (!r || !at) return null;
     const signedAt = moment(r.signedAt);
-    return { at, answer: line(r.answer, 200), ...(signedAt ? { signedAt } : {}) };
+    return { at, answer: line(r.answer, 200), ...(signedAt ? { signedAt } : {}), ...coversOf(r) };
 }
 
 function lapsedOf(value: unknown): ArchiveLapsed | null {
@@ -329,7 +355,7 @@ function lapsedOf(value: unknown): ArchiveLapsed | null {
     const at = moment(r?.at);
     if (!r || !at) return null;
     const signedAt = moment(r.signedAt);
-    return { at, ...(signedAt ? { signedAt } : {}), ...atSignOf(r) };
+    return { at, ...(signedAt ? { signedAt } : {}), ...atSignOf(r), ...coversOf(r) };
 }
 
 /** The key of an archive as the research names it, else ''. */
@@ -349,7 +375,8 @@ export function sanitizeArchiveSign(value: unknown): LiveArchiveSign | null {
     const key = keyOf(r?.key);
     const state = ARCHIVE_SIGN_STATES.find(s => s === r?.state);
     if (!r || !req || !key || !state) return null;
-    return { req, key, state, at: moment(r.at), ...(r.opened === true ? { opened: true as const } : {}) };
+    const requeued = state === 'signed' ? count(r.requeued) : 0;
+    return { req, key, state, at: moment(r.at), ...(r.opened === true ? { opened: true as const } : {}), ...(requeued ? { requeued } : {}) };
 }
 
 /** From the mildest; a level this version does not know is never taken for a milder one. */
@@ -416,7 +443,7 @@ export function sanitizeArchiveItem(value: unknown): ArchiveItem | null {
         reason: reasonOf(r.reason),
         used: r.used === true,
         waiting: { n: count(waiting?.n), ...(firstId ? { first: { id: firstId, title: line(first!.title, MAX_TITLE) } } : {}) },
-        ...(r.signable === true && !closed && route !== 'signed' ? { signable: true as const } : {}),
+        ...(r.signable === true && !closed && (route !== 'signed' || (!!signed && !signCoversAll(signed))) ? { signable: true as const } : {}),
         ...(route === 'signed' ? (signed ? { signed } : {}) : refused ? { refused } : paused ? { paused } : lapsed ? { lapsed } : {}),
         ...(held ? { kept: held } : {}), ...(unfinished ? { unfinished: { title: unfinished } } : {}),
     };
@@ -542,10 +569,12 @@ export function archiveByCommon(item: ArchiveItem, common: ArchivesCommon | null
 /**
  * The row of the way at one's own risk, the last of an archive's detail: only where the running research has just
  * said the archive can be signed (`signable` of a fresh read, never of the last known state), on its own computer.
- * Offered nowhere else in the app.
+ * Offered nowhere else in the app. A signature that applies has it only where it covers less than one given now
+ * (`scope`: the research has the wider one, `archives.sign.scope`).
  */
-export function archiveSignRowShown(item: ArchiveItem, ctx: { signable: boolean; up: boolean; device: boolean }): boolean {
-    return ctx.signable && ctx.up && !ctx.device && item.route !== 'signed' && item.route !== 'none' && item.route !== 'other'
+export function archiveSignRowShown(item: ArchiveItem, ctx: { signable: boolean; up: boolean; device: boolean; scope?: boolean }): boolean {
+    return ctx.signable && ctx.up && !ctx.device && (item.route !== 'signed' || (!!ctx.scope && !!item.signed && !signCoversAll(item.signed)))
+        && item.route !== 'none' && item.route !== 'other'
         && item.reason.kind !== 'unknown';
 }
 

@@ -46,7 +46,9 @@ describe('what the research says of signatures', () => {
         // A signature without the way is none; a signed way without details stays signed.
         expect(item('dfg-viewer', { signed: signedRaw }).signed).toBeUndefined();
         expect(signed({ signed: undefined })).toMatchObject({ route: 'signed' });
-        expect(signed({ signable: true }).signable).toBeUndefined();
+        // Only one that covers less than a new one may be signed again (spec 211).
+        expect(signed({ signable: true }).signable).toBe(true);
+        expect(signed({ signable: true, signed: { ...signedRaw, covers: ['search', 'pages', 'images'] } }).signable).toBeUndefined();
         expect(item('dfg-viewer', { paused: { at: iso(12, 26, 9, 0), answer: '403', signedAt: signedRaw.at } }).paused).toMatchObject({ answer: '403' });
         expect(item('dfg-viewer', { paused: { answer: '403' } }).paused).toBeUndefined();
         expect(item('lhotka', { refused: { at: iso(12, 26, 9, 0), answer: '429', until: iso(12, 27, 18, 0) } }).refused).toMatchObject({ until: iso(12, 27, 18, 0) });
@@ -91,7 +93,7 @@ describe('the writes', () => {
         expect(archiveSignReply(202, { req: REQ })).toMatchObject({ ok: false });
         expect(archiveSignReply(202, { host: 'dfg-viewer.de', req: '<x>' })).toMatchObject({ ok: false });
         expect(archiveSignCancelReply(200, { state: 'odd' })).toEqual({ ok: true, state: null });
-        expect(archiveRevokeReply(200, {})).toEqual({ ok: true, item: null });
+        expect(archiveRevokeReply(200, {})).toEqual({ ok: true, item: null, returned: 0 });
     });
 
     it('refused: the item of a 409, the command of a 403, only on the computer', () => {
@@ -244,6 +246,7 @@ describe('the last row', () => {
         expect(archiveSignRowShown(i, { ...ctx, device: true })).toBe(false);
         for (const k of ['familysearch', 'podlesi']) expect(archiveSignRowShown(item(k), ctx), k).toBe(false);
         expect(archiveSignRowShown(signed(), ctx)).toBe(false);
+        expect(archiveSignRowShown(signed(), { ...ctx, scope: true })).toBe(true);
     });
 });
 

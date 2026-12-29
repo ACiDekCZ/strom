@@ -22,6 +22,7 @@
  * (checked by `device-research-imports.test.ts`).
  */
 
+import { sanitizeByHand, type WaitingByHand } from '../source-route.js';
 import { handoverCan, HANDOVER_FEATURE, sanitizeLiveHandover, type LiveHandover } from '../task-handover.js';
 import { deviceFetch } from './gateway-client';
 import { deviceConnection, onDeviceConnection, onDeviceEvent } from './device-connection';
@@ -209,6 +210,8 @@ export interface DeviceGlanceWaiting {
     line?: string;
     branch?: string;
     retry?: { can: boolean; until?: string; says: string };
+    /** Why a person does it (spec 211 K1.6), when the research says so. */
+    byHand?: WaitingByHand;
     hypothesis?: DeviceHypothesis;
     /** A task asking to take back facts or records (its `wait`, `task.takeBack`): the IDs and the words of Yes and No. */
     takeBack?: WaitingTakeBack;
@@ -497,6 +500,7 @@ function cleanWaiting(v: unknown): DeviceGlanceWaiting | null {
     const retry = asRecord(r.retry);
     const until = time(retry?.until);
     const hypothesis = cleanHypothesis(r.hypothesis);
+    const byHand = sanitizeByHand(r.byHand);
     const takeBack = researchTaskRef(itemId) ? sanitizeWaitingTakeBack(r.wait) : null;
     return {
         id: itemId,
@@ -512,6 +516,7 @@ function cleanWaiting(v: unknown): DeviceGlanceWaiting | null {
         ...(line ? { line } : {}),
         ...(branch ? { branch } : {}),
         ...(retry && typeof retry.can === 'boolean' ? { retry: { can: retry.can, ...(until ? { until } : {}), says: text(retry.says) } } : {}),
+        ...(byHand ? { byHand } : {}),
         ...(hypothesis ? { hypothesis } : {}),
         ...(takeBack ? { takeBack } : {}),
         do: [...new Set(list(r.do, WAITING_DO.length * 2).map((d) => oneOf(d, WAITING_DO)).filter((d): d is DeviceWaitingDo => !!d))],

@@ -55,13 +55,13 @@ export function archiveNope(item: Pick<ArchiveItem, 'name' | 'reason'>, lang: La
 const p = (text: string, cls = 'archives-p'): string => `<p class="${cls}">${esc(text)}</p>`;
 
 /** What the archive says, what it does not want, what is allowed, what may happen, and the box to tick. */
-export function archiveSignStepHtml(item: ArchiveItem, o: { lang: Language; checked: boolean }): string {
+export function archiveSignStepHtml(item: ArchiveItem, o: { lang: Language; checked: boolean; scope?: boolean }): string {
     const t = T();
     const said = [item.reason, ...item.reason.more ?? []].map(s => archiveSaidHtml(s, o.lang)).join('');
     const pend = archiveSignPendKey(item.key);
     return archiveSectionHtml('says', t.sH1, said)
         + archiveSectionHtml('nope', t.sH2, p(archiveNope(item, o.lang)))
-        + archiveSectionHtml('allowed', t.sH3, p(t.sAllowed))
+        + archiveSectionHtml('allowed', t.sH3, p(o.scope ? t.scope.allowed : t.sAllowed))
         + archiveSectionHtml('risk', t.sH4, p(t.sRisk))
         + archiveSectionHtml('person', t.sH5, p(t.sPerson))
         + archiveSectionHtml('refuse', t.sH6, p(t.sRefuse))
@@ -75,7 +75,7 @@ export function archiveSignWaitHtml(item: ArchiveItem, slow: boolean): string {
     const t = T();
     const pend = archiveSignPendKey(item.key);
     return `<div class="archives-sign-wait" role="status"><p class="archives-now"><i class="busy-spin" aria-hidden="true"></i> ${esc(t.waitTitle)}</p>`
-        + p(t.waitText(item.name)) + p(t.waitCancelNote, 'archives-note')
+        + p(item.route === 'signed' ? t.scope.old.wait : t.waitText(item.name)) + p(t.waitCancelNote, 'archives-note')
         + (slow ? p(`${strings.busy.notOpened} ${strings.busy.notOpenedHint}`, 'archives-note') : '') + '</div>'
         + (isPend(pend) ? `<div class="archives-write">${pendStatusHtml(pend)}</div>` : pendRefusalHtml(pend));
 }
@@ -83,13 +83,15 @@ export function archiveSignWaitHtml(item: ArchiveItem, slow: boolean): string {
 /** The wait ended without an answer: what holds, and why. */
 export function archiveSignEndHtml(item: ArchiveItem, why: 'no-answer' | 'not-opened' | 'down'): string {
     const t = T();
-    const text = why === 'no-answer' ? p(t.noAnswer(item.name)) : why === 'down' ? p(t.researchDown(item.name))
-        : `<p class="archives-now">${esc(strings.busy.notOpened)}</p>` + p(t.notApplied(item.name)) + p(strings.busy.notOpenedHint, 'archives-note');
+    // A signature from before holds until a wider one is given.
+    const old = item.route === 'signed' ? t.scope.old : null;
+    const text = why === 'no-answer' ? p(old?.noAnswer ?? t.noAnswer(item.name)) : why === 'down' ? p(old?.down ?? t.researchDown(item.name))
+        : `<p class="archives-now">${esc(strings.busy.notOpened)}</p>` + p(old?.notApplied ?? t.notApplied(item.name)) + p(strings.busy.notOpenedHint, 'archives-note');
     return `<div class="archives-sign-end" role="status" data-end="${why}">${text}</div>`;
 }
 
-export function archiveSignBodyHtml(item: ArchiveItem, s: ArchiveSignPage, lang: Language): string {
-    return s.page === 'step' ? archiveSignStepHtml(item, { lang, checked: s.checked })
+export function archiveSignBodyHtml(item: ArchiveItem, s: ArchiveSignPage, lang: Language, scope = false): string {
+    return s.page === 'step' ? archiveSignStepHtml(item, { lang, checked: s.checked, scope })
         : s.page === 'wait' ? archiveSignWaitHtml(item, s.slow) : archiveSignEndHtml(item, s.why);
 }
 
