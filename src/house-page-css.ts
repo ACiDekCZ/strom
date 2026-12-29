@@ -225,6 +225,11 @@ export const HOUSE_PAGE_CSS = `
 .hp .hp-look-unk-t { flex: 1 1 260px; min-width: 0; font-size: 14px; color: var(--text-light); }
 .hp .hp-ql-s { flex: 1 1 100%; font-size: 12.5px; color: var(--text-faint); }
 
+/* the sources not gone through yet (spec 210) */
+.hp .hpp-t { flex: 1 1 260px; min-width: 0; font-size: 14px; line-height: 1.45; }
+.hp .hp-unpassed .hp-reveal { margin-top: 4px; }
+.hp .hp-unpassed .hp-note { margin-top: 12px; }
+
 /* sources and materials */
 .hp .hp-srcs { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
 .hp .hp-sr { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-md, 6px); min-width: 0; overflow-wrap: anywhere; font-size: 14px; }

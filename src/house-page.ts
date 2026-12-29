@@ -64,6 +64,12 @@ export type ScreenshotOs = 'mac' | 'win' | 'other' | 'touch';
 
 /** What the window adds to the page in the app (none in the file). */
 export interface HousePageApp {
+    /**
+     * The sources of the region not gone through for the house yet (spec 210 §5), drawn after what was searched:
+     * `rows` in their order, `open` all of them shown, `actionHtml` the house's action under them ('' none),
+     * `running` the house is being researched (a sentence instead of the action). Absent: an older research.
+     */
+    unpassed?: { region: string; rows: { text: string; lang?: string; meta: string }[]; open: boolean; actionHtml: string; running: boolean };
     /** The symbols of the lists that highlight the house (spec 191 §6), after its heading; '' none. */
     alertSymsHtml?: string;
     /** The research's state of the house with its action (§2), drawn by the window; '' none. */
@@ -1738,13 +1744,25 @@ function unknownHtml(c: Ctx): string {
     return section('unknown', c.P.sec.unknown, `<div class="hp-ql">${list.map(u => unknownRow(c, u)).join('')}</div>`);
 }
 
+/** The sources not gone through yet: the first three, the rest on request; the house's action under them (never a source's). */
+function unpassedHtml(c: Ctx, u: NonNullable<HousePageApp['unpassed']>): string {
+    const SHOWN = 3;
+    const rows = (u.open ? u.rows : u.rows.slice(0, SHOWN)).map((s, i) =>
+        `<div class="hp-ql-i"${i === SHOWN ? ' tabindex="-1"' : ''}><span class="hpp-t"${s.lang ? ` lang="${esc(s.lang)}"` : ''}>${esc(s.text)}</span><span class="hp-ql-s">${esc(s.meta)}</span></div>`).join('');
+    const more = !u.open && u.rows.length > SHOWN
+        ? `<button type="button" class="hp-reveal" data-hp-act="unpassed-more">${esc(c.H.loadMore(u.rows.length - SHOWN))}</button>` : '';
+    const act = u.running ? `<p class="hp-note">${esc(c.P.unpassedRunning)}</p>` : u.actionHtml ? `<div class="hp-acts">${u.actionHtml}</div>` : '';
+    return `<div class="hp-unpassed"><h3 class="hp-h3">${esc(c.P.unpassedTitle(u.region))}</h3><div class="hp-ql">${rows}</div>${more}${act}</div>`;
+}
+
 function passedHtml(c: Ctx): string {
     const r = c.research;
     if (!r) return '';
     const seen = new Set<string>();
     const passed = [...r.passed, ...(r.town?.passed ?? [])].filter(p => !seen.has(p.id) && seen.add(p.id));
     const archive = [...r.archiveOnly, ...(r.town?.archiveOnly ?? [])].filter(a => !seen.has(a.id) && seen.add(a.id));
-    if (!passed.length && !archive.length) return '';
+    const left = c.app && c.opts.app?.unpassed?.rows.length ? unpassedHtml(c, c.opts.app.unpassed) : '';
+    if (!passed.length && !archive.length && !left) return '';
     // What was read of a source and "nothing in evidence in what was read" stand in the research's own text (spec 208 K1).
     const passedRows = passed.map(p => {
         const sub = [p.found === false && !p.range ? c.P.foundNothing : '', p.at ? c.P.searched(dayText(p.at, c.lang) || p.at) : '']
@@ -1757,6 +1775,7 @@ function passedHtml(c: Ctx): string {
         + `<span class="hp-ql-s">${esc([a.archive, a.fond, a.signature].filter(Boolean).join(', '))}</span></div>`).join('');
     return section('passed', c.P.sec.passed,
         (passedRows ? `<div class="hp-ql">${passedRows}</div>` : '')
+        + left
         + (archiveRows ? `<h3 class="hp-h3">${esc(c.P.sec.archiveOnly)}</h3><div class="hp-ql">${archiveRows}</div>` : ''));
 }
 

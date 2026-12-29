@@ -657,6 +657,50 @@ test.describe('The house page\'s building', () => {
     });
 });
 
+test.describe('The sources not gone through yet (spec 210 §5)', () => {
+    const scope = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
+        region: { key: 'hanacko', name: 'Hanácko' }, default: 'unpassed',
+        counts: { new: 4, partial: 0, failed: 0, left: 0, passed: 1, unknown: 0, person: 1 },
+        sources: [
+            ...[1, 2, 3, 4].map(n => ({ id: `hanacko:${n}`, kind: 'cadastre', text: `Mapa ${n}`, years: '1833', who: 'research', state: 'new', unpassed: true })),
+            { id: 'hanacko:5', kind: 'topography', text: 'Prošlá kronika', who: 'research', state: 'passed', at: '2027-02-20' },
+            { id: 'hanacko:6', text: 'Zápisky spolku', who: 'person', state: 'new' },
+        ],
+        estimate: { base: { minutes: 10 }, perSource: { minutes: 5 }, measured: false }, ...over,
+    });
+    const open = async (page: Page, sent: Record<string, unknown>, features = [...FEATURES, 'house.request', 'house.request.scope']): Promise<void> => {
+        await setup(page, { features, extra: { scope: sent } });
+        await page.evaluate(k => window.Strom.UI.openHousePage(k), KEY);
+        await expect(pageWin(page).locator('#hp-sec-passed')).toBeVisible();
+    };
+
+    test('three of them, the rest on request with the focus on the next one; the house\'s action opens its dialog', async ({ page }) => {
+        await open(page, scope());
+        const sec = pageWin(page).locator('.hp-unpassed');
+        await expect(sec.locator('h3')).toHaveText('Sources of Hanácko not gone through yet');
+        await expect(sec.locator('.hpp-t')).toHaveText(['Mapa 1', 'Mapa 2', 'Mapa 3']);
+        await sec.locator('.hp-reveal').click();
+        await expect(sec.locator('.hpp-t')).toHaveText(['Mapa 1', 'Mapa 2', 'Mapa 3', 'Mapa 4', 'Zápisky spolku']);
+        await expect(sec.locator('.hp-ql-i').nth(3)).toBeFocused();
+        await expect(sec.locator('.hp-ql-i').last()).toContainText('a person goes through it by hand');
+        await expect(sec.locator('.house-req')).toHaveCount(1);
+        await sec.locator('.house-req').click();
+        await expect(page.locator('#house-request-modal')).toBeVisible();
+    });
+
+    test('the house being researched: a sentence, no action', async ({ page }) => {
+        await open(page, scope({ running: true }));
+        const sec = pageWin(page).locator('.hp-unpassed');
+        await expect(sec).toContainText('The house is being researched;');
+        await expect(sec.locator('.house-req')).toHaveCount(0);
+    });
+
+    test('a research without the scope keeps the page', async ({ page }) => {
+        await open(page, scope(), [...FEATURES, 'house.request']);
+        await expect(pageWin(page).locator('.hp-unpassed')).toHaveCount(0);
+    });
+});
+
 test.describe('The house page on a phone', () => {
     test.use({ viewport: { width: 390, height: 844 } });
 

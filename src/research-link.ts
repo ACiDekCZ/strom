@@ -1164,6 +1164,14 @@ export interface ResearchLinkParams {
      * (spec 145 T31 §3.4, the research's `town=add`).
      */
     houseTown?: 'add';
+    /**
+     * `house` with `do=search` (spec 210 §9): which of the house's sources – `scope`, or `sources`, the chosen ones by
+     * their ids, never both – and whether its people are searched for too. The research writes them into its own link
+     * (`house.request.scope.link`); the app only passes it on.
+     */
+    houseScope?: 'unpassed' | 'all';
+    houseSources?: string[];
+    houseWhat?: 'house' | 'people';
     /** `fixes`: one tree fix by its id ("street-places"); without it the list of fixes. */
     fix?: string;
     /** `fixes`: ask to undo what the fix fixed (only with `fix`); the research asks in its terminal. */
@@ -1548,7 +1556,15 @@ export function researchSchemeUrl(action: ResearchLinkAction, p: ResearchLinkPar
             const withPart = keys.length ? `&with=${keys.map(k => encodeURIComponent(k!)).join(',')}` : '';
             // spec 145 T31 §3.4: only the one value the research takes.
             if (p.houseTown !== undefined && p.houseTown !== 'add') return null;
-            return `${base}&house=${encodeURIComponent(house)}&do=search${withPart}${p.houseTown ? '&town=add' : ''}`;
+            // spec 210: which of its sources and whether its people – fixed words and ids only.
+            const sources = p.houseSources ?? [];
+            if (p.houseSources && (!sources.length || sources.length > 200 || p.houseScope !== undefined
+                || sources.some(s => typeof s !== 'string' || !/^[\p{L}\p{N}][\p{L}\p{M}\p{N}:._-]{0,199}$/u.test(s)))) return null;
+            if (p.houseScope !== undefined && p.houseScope !== 'unpassed' && p.houseScope !== 'all') return null;
+            if (p.houseWhat !== undefined && p.houseWhat !== 'house' && p.houseWhat !== 'people') return null;
+            const of = `${p.houseScope ? `&scope=${p.houseScope}` : ''}${sources.length ? `&sources=${sources.map(s => encodeURIComponent(s)).join(',')}` : ''}`
+                + `${p.houseWhat ? `&what=${p.houseWhat}` : ''}`;
+            return `${base}&house=${encodeURIComponent(house)}&do=search${withPart}${p.houseTown ? '&town=add' : ''}${of}`;
         }
         case 'history-kinds': {
             // spec 035: a fixed scope and kinds from the fixed list (or inherit) — nothing else.
@@ -1717,6 +1733,19 @@ export function houseSearchLink(tree: string, house: string, more: readonly stri
 }
 
 /**
+ * Whether `said` is the link `own` (`houseSearchLink`'s) with nothing but the sources and the people it is for added
+ * to it (spec 210 §9): the same research, tree, house and houses with it, and only words the research knows.
+ */
+export function houseScopedLinkIs(said: string, own: string): boolean {
+    if (!researchLinkActionOf(said)) return false;
+    const a = new URL(said);
+    const b = new URL(own);
+    if (a.protocol !== b.protocol || a.host !== b.host) return false;
+    for (const k of ['scope', 'sources', 'what']) a.searchParams.delete(k);
+    return [...a.searchParams].length === [...b.searchParams].length && [...b.searchParams].every(([k, v]) => a.searchParams.get(k) === v);
+}
+
+/**
  * The link that talks a house over with the agent (spec 145 T2,
  * `strom-research://house?tree=…&house=<key>&do=chat`): the research's terminal
  * says what happens and its cost, on a yes the agent's chat about the house
@@ -1737,7 +1766,7 @@ const LINK_QUERY_PARAMS: Partial<Record<ResearchLinkAction, Readonly<Record<stri
     archive: { host: 'host', do: 'archiveDo', req: 'signReq' },
     experiment: { name: 'experiment', do: 'experimentDo' },
     history: { place: 'place', do: 'historyDo' },
-    house: { house: 'house', do: 'houseDo', with: 'houseWith', town: 'houseTown' },
+    house: { house: 'house', do: 'houseDo', with: 'houseWith', town: 'houseTown', scope: 'houseScope', sources: 'houseSources', what: 'houseWhat' },
     'history-kinds': { scope: 'kindsScope', kinds: 'kinds', inherit: 'inherit' },
     hypothesis: { id: 'hypothesis', do: 'hypothesisDo', variant: 'variant' },
     hypotheses: { do: 'hypothesesDo', ids: 'ids', decide: 'decide' },
@@ -1757,7 +1786,7 @@ const LINK_QUERY_PARAMS: Partial<Record<ResearchLinkAction, Readonly<Record<stri
 };
 
 /** Parameters given as a comma-separated list in the link. */
-const LINK_LIST_PARAMS: ReadonlySet<string> = new Set(['ids', 'workTasks', 'houseWith']);
+const LINK_LIST_PARAMS: ReadonlySet<string> = new Set(['ids', 'workTasks', 'houseWith', 'houseSources']);
 
 /** A link's query as a set of words (order aside); null when a word comes twice. */
 function linkQueryOf(u: URL): Map<string, string> | null {

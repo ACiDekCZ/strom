@@ -380,6 +380,41 @@ describe('part 2: a request of a house', () => {
         expect(other.ok === false && other.code === 'link' && other.estimate).toBeNull();
     });
 
+    it('a scope (spec 210): sent only to a research that knows it, its link taken only when the rest is the app\'s own', async () => {
+        const F = [...F2, 'house.request.scope'];
+        const own = houseSearchLink(TREE, 'belokamen|16', [])!;
+        const link = (l: string): void => { replies.push({ status: 403, body: { error: 'house.link', code: 'house.link', link: l } }); };
+        const ask = async (l: string, features = F): Promise<unknown> => {
+            link(l);
+            const r = await requestHouse(BASE, 'belokamen|16', [], features, CHECK, { scope: { kind: 'selected', sources: ['hanacko:1', 'hanacko:č-2'] }, what: 'house' });
+            return r.ok === false && r.code === 'link' ? r.link : r;
+        };
+        const scoped = `${own}&sources=hanacko%3A1,hanacko%3A%C4%8D-2&what=house`;
+        expect(await ask(scoped)).toBe(scoped);
+        expect(JSON.parse(calls[calls.length - 1]!.init!.body as string)).toEqual({ house: 'belokamen|16', scope: { kind: 'selected', sources: ['hanacko:1', 'hanacko:č-2'] }, what: 'house' });
+        expect(await ask(`${own}&scope=unpassed&what=people`)).toBe(`${own}&scope=unpassed&what=people`);
+        // Another house, both ways of a choice at once, an unknown word, a research without the scope: the app's own.
+        expect(await ask(`${houseSearchLink(TREE, 'belokamen|17', [])!}&scope=all`)).toBe(own);
+        expect(await ask(`${own}&scope=all&sources=a`)).toBe(own);
+        expect(await ask(`${own}&scope=some`)).toBe(own);
+        expect(await ask(scoped, F2)).toBe(own);
+        expect(JSON.parse(calls[calls.length - 1]!.init!.body as string)).toEqual({ house: 'belokamen|16' });
+    });
+
+    it('a scope refused: which way, with the sources that are gone', async () => {
+        const F = [...F2, 'house.request.scope'];
+        const ask = async (status: number, body: object): Promise<unknown> => {
+            replies.push({ status, body });
+            return requestHouse(BASE, 'belokamen|16', [], F, CHECK, { scope: { kind: 'unpassed' }, what: 'house' });
+        };
+        expect(await ask(409, { error: 'scope.gone', code: 'scope.gone', sources: ['hanacko:1', 5] })).toMatchObject({ code: 'scope', scope: 'gone', sources: ['hanacko:1'] });
+        expect(await ask(400, { error: 'scope.empty', code: 'scope.empty' })).toMatchObject({ code: 'scope', scope: 'empty' });
+        expect(await ask(409, { error: 'scope.nothing', code: 'scope.nothing' })).toMatchObject({ code: 'scope', scope: 'nothing' });
+        expect(await ask(400, { error: 'house.body', code: 'house.body', reasonCode: 'scope.person', sources: ['x'] })).toMatchObject({ code: 'scope', scope: 'person', sources: ['x'] });
+        expect(await ask(400, { error: 'house.body', code: 'house.body', reasonCode: 'scope.long' })).toMatchObject({ code: 'scope', scope: 'long' });
+        expect(await ask(400, { error: 'house.body', code: 'house.body' })).toMatchObject({ code: 'invalid' });
+    });
+
     it('the setting on: 200 queued with the house row, its task and the town\'s frame task', async () => {
         replies.push({
             status: 200,

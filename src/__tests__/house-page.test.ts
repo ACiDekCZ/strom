@@ -45,6 +45,45 @@ function dataWithSources(): StromData {
     return data;
 }
 
+describe('house page — the sources not gone through yet (spec 210 §5)', () => {
+    const rows = Array.from({ length: 5 }, (_, i) => ({ text: `Pramen <${i + 1}>`, ...(i ? {} : { lang: 'cs' }), meta: '1833 · new' }));
+    const page = (unpassed: object, mode: 'app' | 'file' = 'app', research: HouseResearch = fullResearch()): string => {
+        const data = dataWithSources();
+        const app = { unpassed: { region: 'Hanácko', rows, open: false, running: false, actionHtml: '<button class="house-req">Again</button>', ...unpassed } };
+        return buildHousePage(data, houseOf(data, HOUSE_ID), research, mode, { ...opts, app: { stateHtml: '', materialActionsHtml: '', canEdit: true, ...app } as never });
+    };
+
+    it('the first three after what was searched, the rest on request, the house\'s action under them', () => {
+        const html = page({});
+        const at = html.indexOf('hp-unpassed');
+        expect(at).toBeGreaterThan(html.indexOf('Indikační skica 1840'));
+        expect(at).toBeLessThan(html.indexOf('Oblastní archiv Brodek'));
+        expect(html).toContain('Sources of Hanácko not gone through yet');
+        expect(html.match(/class="hpp-t"/g)).toHaveLength(3);
+        expect(html).toContain('<span class="hpp-t" lang="cs">Pramen &lt;1&gt;</span>');
+        expect(html).toContain('data-hp-act="unpassed-more"');
+        expect(html).toContain('<div class="hp-acts"><button class="house-req">');
+        const all = page({ open: true });
+        expect(all.match(/class="hpp-t"/g)).toHaveLength(5);
+        expect(all).not.toContain('unpassed-more');
+    });
+
+    it('while the house is researched a sentence, no action', () => {
+        const html = page({ running: true });
+        expect(html).toContain('The house is being researched;');
+        expect(html).not.toContain('class="house-req"');
+    });
+
+    it('shown also when nothing was searched yet; none left, or a saved file: as before', () => {
+        const r = fullResearch();
+        r.passed = [];
+        r.archiveOnly = [];
+        expect(page({}, 'app', r)).toContain('hp-unpassed');
+        expect(page({ rows: [] }, 'app', r)).not.toContain('hp-sec-passed');
+        expect(page({}, 'file')).not.toContain('hp-unpassed');
+    });
+});
+
 describe('house page — app', () => {
     it('shows the sections with content, in order, and leaves out the empty ones', () => {
         const data = dataWithSources();

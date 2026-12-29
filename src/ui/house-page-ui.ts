@@ -43,6 +43,7 @@ import { HOUSES_GALLERY_ID } from './houses-gallery-ui.js';
 import { PERSON_PAGE_CSS } from '../person-page-css.js';
 import { appFontFaceCss, POSTER_SERIF_FACES } from '../poster-fonts.js';
 import { houseStateHtml, withRevealed } from './house-state-ui.js';
+import { houseScopeLeft, houseScopeMeta } from './house-scope-view.js';
 import { houseMaterialError } from './house-material-ui.js';
 import { writeRefusedText } from './house-write-said.js';
 import { HOUSE_ADD_ID } from './house-add-ui.js';
@@ -110,6 +111,8 @@ interface PageState {
     onPaste: (e: ClipboardEvent) => void;
     /** The row off the tree whose detail is open (spec 145 T34 §2): one at a time, kept over a redraw. */
     openRow?: string;
+    /** All the sources not gone through yet are shown (spec 210 §5), not the first three only. */
+    unpassedOpen?: boolean;
 }
 
 let page: PageState | null = null;
@@ -490,6 +493,13 @@ export const housePageMethods = uiModule({
             ? { canExtend: canEdit && houseFeature(b.features, 'house.extend') && agentOk('house-extend') } : undefined;
         const contradiction: HousePageApp['contradiction'] = b && canEdit && houseFeature(b.features, 'house.reread')
             ? { reread: agentOk('house-reread'), settle: true } : undefined;
+        // The sources not gone through for the house yet (spec 210 §5): of a researched house, as the research says them.
+        const scope = b && houseFeature(b.features, 'house.request.scope') && research?.scope?.default !== 'all' ? research?.scope : undefined;
+        const unpassed: HousePageApp['unpassed'] = scope ? {
+            region: scope.region?.name ?? '', open: !!page.unpassedOpen, running: !!scope.running,
+            rows: houseScopeLeft(scope).map(s => ({ text: s.text, ...(s.lang ? { lang: s.lang } : {}), meta: houseScopeMeta(s, new Date()) })),
+            actionHtml: canEdit && !scope.running ? this.houseActionHtml(house) : '',
+        } : undefined;
         const body = buildHousePage(data, house, research, 'app', {
             lang, now: new Date(), research: !!b, state: row?.state ?? null, locationTask: this.houseShownRow(house)?.look === 'location', layers, look: !!b && houseFeature(b.features, 'house.look'),
             ...(galleryLink ? { galleryLinkHtml: galleryLink } : {}),
@@ -507,6 +517,7 @@ export const housePageMethods = uiModule({
                 ...(family ? { family, ...(page.openRow ? { openRow: page.openRow } : {}) } : {}),
                 ...(houseWin ? { window: houseWin } : {}),
                 ...(contradiction ? { contradiction } : {}),
+                ...(unpassed ? { unpassed } : {}),
             },
             ...(b && !researchDeviceState() ? { storedPicture: (sha: string) => this.houseStoredPicture(b.base, sha) }
                 : !b && giftFileHasHousePictures() ? { storedPicture: giftFileHousePicture } : {}),
@@ -1241,6 +1252,14 @@ export const housePageMethods = uiModule({
         if (act === 'gallery') {
             // The house gallery of the house's town, at its tile (spec 145 T29 §6); back to this page from it.
             this.openHousesGallery({ town: house.townKey, house: house.id, parent: HOUSE_PAGE_ID });
+            return;
+        }
+        if (act === 'unpassed-more') {
+            // The button goes: the focus to the first source it uncovered.
+            const shown = el.parentElement?.querySelectorAll('.hp-ql-i').length ?? 0;
+            if (page) page.unpassedOpen = true;
+            this.refreshHousePage();
+            overlayEl()?.querySelectorAll<HTMLElement>('.hp-unpassed .hp-ql-i')[shown]?.focus();
             return;
         }
         if (act === 'materials') {

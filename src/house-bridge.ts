@@ -13,7 +13,7 @@
 import type { HouseId } from './types.js';
 import { BRIDGE_WRITE_MAX_MS, bridgeWrite } from './bridge-write.js';
 import {
-    cleanText, houseDeviceAllows, researchHypothesisRef, researchPersonRef, houseSearchLink, HOUSE_REQUEST_WITH_MAX, isResearchHead, sanitizeHouseEstimate, sanitizeLiveHouses, withAppVersion,
+    cleanText, houseDeviceAllows, researchHypothesisRef, researchPersonRef, houseScopedLinkIs, houseSearchLink, HOUSE_REQUEST_WITH_MAX, isResearchHead, sanitizeHouseEstimate, sanitizeLiveHouses, withAppVersion,
     HOUSE_REGIONS_MAX, houseRegionKey, sanitizeHouseRegions, type HouseFeature, type LiveHouseEstimate, type LiveHouseRegions, type LiveHouses,
 } from './research-link.js';
 import { writeHeldOfRefusal, type ResearchWriteHeld } from './research-write-held.js';
@@ -684,8 +684,44 @@ export interface HouseResearch {
     window?: HouseWindow;
     /** spec 145 T34 (`house.family`): its open hypotheses of the family (`summary.family` of the detail). */
     family?: number;
+    /** spec 210 (`house.request.scope`): what of its sources it may be researched for. */
+    scope?: HouseScopeInfo;
     rev?: string;
 }
+
+/** How a source stands with a house: gone through, read in part, not opened, not reached, or how much was read is not known. */
+export const HOUSE_SCOPE_STATES = ['new', 'partial', 'failed', 'left', 'passed', 'unknown'] as const;
+export type HouseScopeState = typeof HOUSE_SCOPE_STATES[number];
+
+export interface HouseScopeSource {
+    /** Its id with the house (not the id in the region's list). */
+    id: string;
+    kind?: HouseSourceKind;
+    text: string;
+    lang?: string;
+    years?: string;
+    who: HouseSourceWho;
+    state: HouseScopeState;
+    /** "Only sources not gone through" takes it. */
+    unpassed?: true;
+    at?: string;
+}
+
+/** The sources of a house's region as they stand with the house, and what a session of them takes (spec 210 §9). */
+export interface HouseScopeInfo {
+    region?: { key: string; name: string };
+    /** Not researched yet; something is left; everything is gone through. */
+    default: 'all' | 'unpassed' | 'none';
+    counts: { new: number; partial: number; failed: number; left: number; passed: number; unknown: number; person: number };
+    sources: HouseScopeSource[];
+    estimate: { base: HouseScopeCost; perSource: HouseScopeCost; measured: boolean };
+    /** The house is being researched. */
+    running?: true;
+}
+export interface HouseScopeCost { minutes: number; usd?: number }
+
+/** At most this many sources of one house. */
+export const HOUSE_SCOPE_MAX = 200;
 
 // ==================== SANITIZING ====================
 
@@ -1180,6 +1216,49 @@ export function sanitizeHouseStory(v: unknown): HouseStory | undefined {
 }
 
 /** One house's whole result, checked (the detail itself or `{house: …}` of a write's reply); null: none. */
+const scopeCost = (v: unknown): HouseScopeCost | null => {
+    const r = asRecord(v);
+    const n = (x: unknown): number | undefined => (typeof x === 'number' && Number.isFinite(x) && x >= 0 && x <= 100_000 ? x : undefined);
+    const minutes = n(r?.minutes);
+    return minutes === undefined ? null : { minutes, ...opt('usd', n(r?.usd)) };
+};
+
+/** The scope of a house, checked: a bad source is dropped, not the rest; undefined: none (the dialog stays as before). */
+export function sanitizeHouseScope(value: unknown): HouseScopeInfo | undefined {
+    const r = asRecord(value);
+    const first = oneOf(r?.default, ['all', 'unpassed', 'none'] as const);
+    const counts = asRecord(r?.counts);
+    const estimate = asRecord(r?.estimate);
+    const base = scopeCost(estimate?.base);
+    const perSource = scopeCost(estimate?.perSource);
+    if (!r || !first || !counts || !base || !perSource || !Array.isArray(r.sources)) return undefined;
+    const n = (k: string): number => { const v = counts[k]; return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 100_000 ? v : 0; };
+    const region = asRecord(r.region);
+    const key = houseRegionKey(region?.key);
+    const name = text(region?.name, 80);
+    const seen = new Set<string>();
+    const sources = r.sources.slice(0, HOUSE_SCOPE_MAX).map((v): HouseScopeSource | null => {
+        const s = asRecord(v);
+        const id = typeof s?.id === 'string' && /^[^\s\u0000-\u001f]{1,400}$/u.test(s.id) ? s.id : null;
+        // The research's limit counts characters, a cut here UTF-16 units: a text within it is never cut.
+        const words = text(s?.text, 2000);
+        const state = oneOf(s?.state, HOUSE_SCOPE_STATES);
+        if (!s || !id || !words || !state || seen.has(id)) return null;
+        seen.add(id);
+        return {
+            id, ...opt('kind', oneOf(s.kind, HOUSE_SOURCE_KINDS)), text: words, ...opt('lang', houseSourceLang(s.lang)), ...opt('years', text(s.years, 200)),
+            who: s.who === 'person' ? 'person' : 'research', state,
+            ...(s.unpassed === true && s.who !== 'person' ? { unpassed: true as const } : {}), ...opt('at', isoDay(s.at)),
+        };
+    }).filter((s): s is HouseScopeSource => !!s);
+    return {
+        ...(key && name ? { region: { key, name } } : {}), default: first,
+        counts: { new: n('new'), partial: n('partial'), failed: n('failed'), left: n('left'), passed: n('passed'), unknown: n('unknown'), person: n('person') },
+        sources, estimate: { base, perSource, measured: estimate?.measured === true },
+        ...(r.running === true ? { running: true as const } : {}),
+    };
+}
+
 export function sanitizeHouseResearch(value: unknown): HouseResearch | null {
     const outer = asRecord(value);
     const r = outer && asRecord(outer.house) && !keyOf(outer.key) ? asRecord(outer.house)! : outer;
@@ -1244,6 +1323,7 @@ export function sanitizeHouseResearch(value: unknown): HouseResearch | null {
         ...opt('pictureSearch', pictureSearch(asRecord(r.summary)?.pictureSearch)),
         ...opt('window', sanitizeHouseWindow(r.window)),
         ...opt('family', familyCount(asRecord(r.summary)?.family)),
+        ...opt('scope', sanitizeHouseScope(r.scope)),
         ...opt('rev', typeof outer?.rev === 'string' && outer.rev.length <= 80 ? outer.rev : typeof r.rev === 'string' && r.rev.length <= 80 ? r.rev : undefined),
     };
 }
@@ -1620,7 +1700,13 @@ export async function requestHouseRegions(base: string, keys: readonly string[],
  * terminal says the estimate and asks — no task is made until its yes), or a refusal as any house write.
  */
 export type HouseRequestResult =
-    | { ok: true; state: 'queued'; house: HouseListRow | null; task: string; town?: string; head: string; parent: string }
+    /** `kept`: the house is being researched and its task stayed as it was (spec 210). */
+    | { ok: true; state: 'queued'; house: HouseListRow | null; task: string; town?: string; kept?: true; head: string; parent: string }
+    /**
+     * The scope refused (spec 210 §9): `gone` chosen sources no longer on the house's list, `empty` none chosen,
+     * `nothing` nothing is left, `person` gone through by hand only, `long` too many of them for the terminal's link.
+     */
+    | { ok: false; code: 'scope'; scope: 'gone' | 'empty' | 'nothing' | 'person' | 'long'; sources: string[]; status: number; reason: string; bridgeCode: string; held?: undefined }
     | { ok: false; code: 'link'; status: number; reason: string; bridgeCode: string; link: string; estimate: LiveHouseEstimate | null }
     | { ok: false; code: HouseWriteError; status: number; reason: string; bridgeCode: string; held?: ResearchWriteHeld };
 
@@ -1643,12 +1729,12 @@ export function houseRequestWith(house: string, more: readonly string[]): HouseI
 
 /** The reply to `POST /houses/request`, typed; `link` is the research's own only when it is the one the app would build. */
 export function houseRequestReply(status: number, body: unknown, features: readonly string[] | null | undefined,
-    sent: { house: HouseId; with: HouseId[]; town?: 'add' }, check: HouseLinkCheck): HouseRequestResult {
+    sent: { house: HouseId; with: HouseId[]; town?: 'add'; scoped?: boolean }, check: HouseLinkCheck): HouseRequestResult {
     const r = asRecord(body) ?? {};
     if (status >= 200 && status < 300) {
         const task = idOf(r.task) ?? '';
         return {
-            ok: true, state: 'queued', house: sanitizeHouseRow(r.house), task, ...opt('town', idOf(r.town)),
+            ok: true, state: 'queued', house: sanitizeHouseRow(r.house), task, ...opt('town', idOf(r.town)), ...(r.kept === true ? { kept: true as const } : {}),
             head: isResearchHead(r.head) ?? '', parent: isResearchHead(r.parent) ?? '',
         };
     }
@@ -1656,13 +1742,26 @@ export function houseRequestReply(status: number, body: unknown, features: reado
     if (status === 403 && code === 'house.link') {
         const own = houseSearchLink(check.tree, sent.house, sent.with, check.scheme, sent.town);
         const said = typeof r.link === 'string' ? r.link : '';
-        const link = own && said === own ? said : own ?? '';
+        // With a scope the research's own link carries it (spec 210): taken only when all the rest is the app's.
+        const link = own && (said === own || (sent.scoped && houseScopedLinkIs(said, own))) ? said : own ?? '';
         const reason = cleanText(typeof r.text === 'string' && r.text ? r.text : r.error, 400);
         return { ok: false, code: 'link', status, reason, bridgeCode: code, link, estimate: sanitizeHouseEstimate(r.estimate) };
+    }
+    const scope = SCOPE_REFUSED[status === 400 && typeof r.reasonCode === 'string' && r.reasonCode ? r.reasonCode : code];
+    if (scope && (status === 400 || status === 409)) {
+        const sources = Array.isArray(r.sources) ? r.sources.filter((s): s is string => typeof s === 'string').slice(0, HOUSE_SCOPE_MAX) : [];
+        return { ok: false, code: 'scope', scope, sources, status, reason: '', bridgeCode: code };
     }
     const refused = houseWriteReply(status, body, features);
     return refused.ok ? { ok: false, code: 'unknown', status, reason: '', bridgeCode: code } : refused;
 }
+
+const SCOPE_REFUSED: Readonly<Record<string, 'gone' | 'empty' | 'nothing' | 'person' | 'long' | undefined>> = {
+    'scope.gone': 'gone', 'scope.empty': 'empty', 'scope.nothing': 'nothing', 'scope.person': 'person', 'scope.long': 'long',
+};
+
+/** Which of a house's sources a request is for: what is left, everything again, or the chosen ones. */
+export type HouseRequestScope = { kind: 'unpassed' } | { kind: 'all' } | { kind: 'selected'; sources: string[] };
 
 /** What a request of one house asks besides its houses (spec 145 T31 §3.2, §3.4). */
 export interface HouseRequestOptions {
@@ -1670,15 +1769,23 @@ export interface HouseRequestOptions {
     top?: boolean;
     /** `add`: the town, not yet a place of the research, added first; sent only with `house.request.town`. */
     town?: 'add';
+    /**
+     * Which sources, and whether the people are searched for too (spec 210 §9); sent only with `house.request.scope`.
+     * With that feature one of them always goes: without both the research goes through everything, as for an older app.
+     */
+    scope?: HouseRequestScope;
+    what?: 'house' | 'people';
 }
 
 /** The body of `POST /houses/request` for one house: `top` and `town` only when the research says it takes them. */
 export function houseRequestBody(key: HouseId, withKeys: readonly HouseId[], features: readonly string[] | null | undefined,
-    opts: HouseRequestOptions = {}): { house: HouseId; with?: HouseId[]; top?: boolean; town?: 'add' } {
+    opts: HouseRequestOptions = {}): { house: HouseId; with?: HouseId[] } & HouseRequestOptions {
+    const scoped = houseFeature(features, 'house.request.scope');
     return {
         house: key, ...(withKeys.length ? { with: [...withKeys] } : {}),
         ...(typeof opts.top === 'boolean' && houseFeature(features, 'house.request.top') ? { top: opts.top } : {}),
         ...(opts.town === 'add' && houseFeature(features, 'house.request.town') ? { town: 'add' as const } : {}),
+        ...(scoped && opts.scope ? { scope: opts.scope } : {}), ...(scoped && opts.what ? { what: opts.what } : {}),
     };
 }
 
@@ -1697,7 +1804,7 @@ export async function requestHouse(base: string, house: string, more: readonly s
     const res = await postWrite(`${base}/houses/request`, JSON.stringify(body));
     if (!res) return { ok: false, code: 'network', status: 0, reason: '', bridgeCode: '' };
     if (res.text === TIMED_OUT) return { ok: false, code: 'timeout', status: 0, reason: '', bridgeCode: '' };
-    const reply = houseRequestReply(res.status, jsonOf(res.text), features, { house: key, with: withKeys, ...(body.town ? { town: body.town } : {}) }, check);
+    const reply = houseRequestReply(res.status, jsonOf(res.text), features, { house: key, with: withKeys, ...(body.town ? { town: body.town } : {}), scoped: !!(body.scope || body.what) }, check);
     // The town's frame asked for with it: the queue names its task by the town.
     if (reply.ok && reply.town && reply.house) houseCache(base).townTasks.set(reply.town, reply.house.place.name);
     return reply;
