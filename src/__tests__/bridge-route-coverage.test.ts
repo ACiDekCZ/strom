@@ -158,9 +158,9 @@ describe('DEVICE_ALLOWS keeps the gateway\'s decisions (spec 157 K2.2, K2.3)', (
     const ACTIONS = [DEVICE_AGENT_START, DEVICE_AGENT_BRIDGE, 'conflict.decide', 'hypothesis.decide', 'sync.undo'];
     const FEATURES = ['device.houses', 'archives.device'];
     /** The writes whose refusal the app turned into a general error, or into hiding a whole part (K2.3). */
-    const ONE_ACTION = /^(?:archives\/|houses|offline|books\/aside|history\/place|history\/plan|history\/kinds|experiments|waiting\/|queue\/|runs\/stop|media\/|read(?:$|\/)|sources\/(?:read$|<source>\/read\/))/;
-    /** What the gateway carries and the app still keeps on the computer: a file read goes by `PUT media`, which it does not (K3.6). */
-    const APP_KEEPS = new Set(['read-document']);
+    const ONE_ACTION = /^(?:archives\/|houses|offline|books\/aside|history\/place|history\/plan|history\/kinds|experiments|waiting\/|queue\/|runs\/stop|media\/|places\/identify|history\/align|read(?:$|\/)|sources\/(?:read$|<source>\/read\/))/;
+    /** What the gateway carries and the app still keeps on the computer: a file read goes by `PUT media`, which it does not (K3.6); the history aligned with the kinds searched, a setting of the computer. */
+    const APP_KEEPS = new Set(['read-document', 'history-align']);
     // An input's number as it is (`W-N-I12`): the app tells that question by it.
     const example = (route: string): string => route.replace(/<input>/g, 'I12').replace(/<[^>]*>/g, 'X1');
 
@@ -198,6 +198,20 @@ describe('DEVICE_ALLOWS keeps the gateway\'s decisions (spec 157 K2.2, K2.3)', (
         for (const a of APP_KEEPS) named.add(a);
         const ungated = [...named].filter(a => !ui.includes(`researchDeviceAllows('${a}')`));
         expect(ungated).toEqual([]);
+    });
+
+    it('whatever a gateway announces: the seal, an archive\'s signature and permission, pairing and a research taken over stay the computer\'s', () => {
+        const all = [...ACTIONS, 'media.put', 'waiting.check', 'waiting.answer.edit', 'waiting.answer.whole', 'conflict.claims', 'conflict.apply', 'decide.bulk'];
+        for (const a of ['seal', 'archive', 'archives-sign', 'here-pair', 'devices', 'load-version', 'setup', 'update', 'waiting-import', 'media-send'] as const) {
+            expect(deviceAllows(a, all, FEATURES), a).toBe(false);
+        }
+    });
+
+    it('places go through the gateway as a request (K3.7), each step its own action', () => {
+        const of = (b: object) => deviceActionOfBridgeWrite('POST', 'places/identify', false, JSON.stringify(b));
+        expect([of({ do: 'queue', forms: ['X'] }), of({ do: 'queue', forms: ['X'], check: true }), of({ do: 'cancel', forms: ['X'] })])
+            .toEqual(['places-queue', 'places-check', 'places-unqueue']);
+        expect(deviceActionOfBridgeWrite('POST', 'places/run', false, '{}')).toBeNull();
     });
 
     it('reading a source again is apart from reading a new file (K3.5, K3.6): it needs the bridge\'s agent, no file', () => {

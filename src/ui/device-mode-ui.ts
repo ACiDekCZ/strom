@@ -134,6 +134,8 @@ export const deviceModeMethods = uiModule({
         if (on) watchPhoneViewport(() => this.phoneViewportChanged());
         this.refreshDeviceOffline();
         this.refreshDeviceSwitcherLine();
+        // Settings opened before the device was known: the waiting originals say where they go from (spec 157 K3.6).
+        if (on && document.getElementById('media-queue-row')) void this.renderOriginalsQueueRow();
         // The cards deciding through the gateway follow it (away: where it is decided instead).
         const away = on && deviceAwayNow();
         if (on && away !== lastAway) {

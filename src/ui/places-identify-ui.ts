@@ -34,7 +34,8 @@ import {
     type PlacesStepsScreen,
 } from '../places-dialog.js';
 import { placeAliasMap, placeVariantGroups } from '../place-groups.js';
-import { researchBridgeMark, researchLinkMark } from '../research-link.js';
+import { researchBridgeMark, researchDeviceAllows, researchLinkMark } from '../research-link.js';
+import { researchDevice } from './research-ui.js';
 import { researchActionLabel, researchBridgeActionLabel, researchLinkFlags } from './research-open-mark.js';
 import type { PlacesResearchAccess } from '../places-bridge.js';
 import type { PlaceTurn } from '../place-identity.js';
@@ -695,6 +696,12 @@ export const placesIdentifyMethods = uiModule({
         if (!res.ok) {
             if (ctl) ctl.end(this.placesRefusalEnd(res, () => void this.sendPlacesIdentify(body, keys, check)));
             else this.showPlacesRefusal(res);
+            // A gateway that keeps these steps on the computer: they go from what is drawn, step 2 says where they are.
+            if (this.placesStepsRefused()) {
+                if (placesView.selecting) this.setPlacesSelecting(false);
+                this.redrawPlacesKeepingSearch();
+                this.placesLiveChanged();
+            }
             return false;
         }
         const skippedForms = new Set(res.skipped.map(s => s.form));
@@ -789,12 +796,17 @@ export const placesIdentifyMethods = uiModule({
         this.showToast(text, TOAST_MS, link ? { action: { label: r.runNow, run: () => this.launchPlacesLink(link), ...researchLinkFlags(link) } } : {});
     },
 
+    /** On a paired device: the gateway refused these steps as the computer's (an older research, spec 157 K3.7). */
+    placesStepsRefused(): boolean {
+        return researchDevice() && (!researchDeviceAllows('places-queue') || !researchDeviceAllows('places-check'));
+    },
+
     /** Why a step did not go, as the end of its element's working state (§4): the sentence, Try again where it helps. */
     placesRefusalEnd(res: PlacesWriteRefusal, retry: () => void): Extract<BusyEnd, { ok: false }> {
         const r = strings.places.research;
         const text = this.placesRefusalText(res);
         const link = res.code === 'link' ? res.link : undefined;
-        const again = res.code === 'busy' || res.code === 'network' || res.code === 'locked' || res.code === 'unknown';
+        const again = !this.placesStepsRefused() && (res.code === 'busy' || res.code === 'network' || res.code === 'locked' || res.code === 'unknown');
         return {
             ok: false, kind: res.code === 'busy' ? 'busy' : res.code === 'network' ? 'offline' : 'error', text,
             ...(again ? { retry } : {}),
@@ -804,6 +816,7 @@ export const placesIdentifyMethods = uiModule({
 
     /** The words of a refused step (a place changed meanwhile reads the places again). */
     placesRefusalText(res: PlacesWriteRefusal): string {
+        if (this.placesStepsRefused()) return strings.device.onlyComputer;
         const r = strings.places.research;
         let text: string;
         switch (res.code) {

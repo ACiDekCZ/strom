@@ -248,6 +248,16 @@ describe('who may ask the research', () => {
         // Running: ok, whatever is stored.
         expect(placesResearchAccess({ ...env, bridgeLocal: true, bridgeStored: true })).toBe('ok');
     });
+
+    it('a paired device asks through its gateway at any width (spec 157 K3.7); what the gateway refuses is on the computer', () => {
+        const device = { hasResearch: true, bridgeLocal: true, bridgeStored: true, features: [PLACES_IDENTIFY_FEATURE], device: true };
+        for (const phoneLayout of [true, false]) {
+            expect(placesResearchAccess({ ...device, phoneLayout })).toBe('ok');
+            expect(placesResearchAccess({ ...device, phoneLayout, refused: true })).toBe('phone');
+            expect(placesResearchAccess({ ...device, phoneLayout, features: [] })).toBe('old');
+            expect(placesResearchAccess({ ...device, phoneLayout, bridgeLocal: false })).toBe('off');
+        }
+    });
 });
 
 describe('a busy research says what holds it (1219)', () => {

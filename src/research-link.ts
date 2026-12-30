@@ -453,8 +453,9 @@ const DEVICE_ALLOWS: Readonly<Record<ResearchDeviceAction, DeviceRule>> = {
     // `houses/request`; a hypothesis of a house rejected is a hypothesis decided.
     'house-family-check': DEVICE_HOUSES_FEATURE, 'house-family-find': DEVICE_HOUSES_FEATURE, 'house-family-find-plain': DEVICE_HOUSES_FEATURE,
     'house-extend': DEVICE_HOUSES_FEATURE, 'house-reread': DEVICE_HOUSES_FEATURE, 'house-regions': false, 'house-sources': false, 'house-reread-settle': DEVICE_HOUSES_FEATURE, 'house-resident-link': DEVICE_HOUSES_FEATURE, 'house-family-reject': 'hypothesis.decide',
-    // The places' queue (DEV mista-dohledani §4, §9): only on the computer with the research (a phone sees the states, asks nothing).
-    'places-queue': false, 'places-check': false, 'places-unqueue': false,
+    // The places' queue (DEV mista-dohledani §4, §9; spec 157 K3.7): a place put there, checked or taken out goes through
+    // the gateway (a request, no agent started by it); a gateway that refuses one hides the steps (placesResearchContext).
+    'places-queue': true, 'places-check': true, 'places-unqueue': true,
     // spec 173 §9: a task for the agent and undoing its changes only on the computer with the research (POST /tasks
     // and …/undo are the computer's, 403 device.computer-only); what it changed is read on a device too.
     'agent-task': false, 'agent-task-undo': false, 'agent-task-changes': true,
@@ -667,6 +668,11 @@ export function deviceActionOfBridgeWrite(method: string, path: string, task = f
     if (p === 'history/place') return 'history-place';
     if (p === 'history/plan') return 'history-plan';
     if (p === 'history/kinds') return 'history-kinds';
+    // The history aligned with the kinds searched, a setting of the computer (as `history-kinds`), and its undoing.
+    if (p === 'history/align' || p === 'history/align/undo') return 'history-align';
+    if (p === 'places/identify') {
+        return writeBodyField(body, 'do') === 'cancel' ? 'places-unqueue' : writeBodyField(body, 'check') === true ? 'places-check' : 'places-queue';
+    }
     if (p === 'experiments') {
         // spec 171 §5: the way of searching and the places' history by itself, each its own setting.
         if (writeBodyField(body, 'historyMode') !== undefined) return 'history-mode';

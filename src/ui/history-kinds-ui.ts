@@ -400,7 +400,7 @@ export const historyKindsMethods = uiModule({
     historyKindsNotesHtml(rid: string, searched: { kinds: HistoryKind[] }, p: KindsPage, ids = true): string {
         const h = strings.history;
         const features = this.historyKindsStatusOf(rid)?.features ?? [];
-        const align = features.includes(HISTORY_ALIGN_FEATURE);
+        const align = features.includes(HISTORY_ALIGN_FEATURE) && researchDeviceAllows('history-align');
         let html = '';
         const off = p.off.filter(k => !searched.kinds.includes(k));
         if (off.length) {
@@ -506,7 +506,7 @@ export const historyKindsMethods = uiModule({
         const p = page(rid);
         const on = searched.kinds;
         const sum = on.length === HISTORY_KINDS.length ? h.kindsAll : on.length ? h.kindsSum(on.length) : h.kindsNone;
-        const align = (status.features ?? []).includes(HISTORY_ALIGN_FEATURE);
+        const align = (status.features ?? []).includes(HISTORY_ALIGN_FEATURE) && researchDeviceAllows('history-align');
         if (manageOpen && align) this.historyAlignBadgeLoad(rid, status);
         const pv = previews.get(rid)?.preview;
         const n = pv ? alignHideCount(pv) : 0;

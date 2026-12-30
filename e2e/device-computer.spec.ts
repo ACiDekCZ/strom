@@ -5,7 +5,7 @@ import { startDeviceGateway, fakeGlance, type FakeGateway, type TunnelReply } fr
 /**
  * What a paired device does as the computer does (spec 157, U4a), through the fake gateway: the research's pictures
  * of a house come through the tunnel (K3.4); a source is read again from its original after its question (K3.5); a
- * person's originals are not sent from here, and those that wait stay (K3.6).
+ * person's originals are not sent from here, and those that wait stay (K3.6); places are looked up from a phone (K3.7).
  * Invented data only (the Pýchavkovi of Mlýnky, the computer Pracovna).
  */
 
@@ -170,7 +170,57 @@ test.describe('a phone (en)', () => {
         await expect(row).toContainText('krest.jpg');
         await expect(row.locator('.media-queue-device')).toContainText('sent from the app on the computer with the research');
         await expect(row.locator('.media-queue-send')).toHaveCount(0);
+        // Drawn before the device was known: the sentence comes once it is.
+        await row.locator('.media-queue-device').evaluate(e => e.remove());
+        await page.evaluate(() => window.Strom.UI.refreshDeviceModeUi());
+        await expect(row.locator('.media-queue-device')).toHaveCount(1);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         expect(gw.tunnelled.filter(r => r.m === 'PUT' || r.p.startsWith('media/'))).toEqual([]);
+    });
+
+    const PLACES = { rev: 'p1', places: {}, forms: {}, queue: { queued: 0, running: 0 }, counts: { offMap: 1, placed: 0, proposed: 0, unlocated: 0 } };
+    const openPlaces = async (page: Page) => {
+        await page.evaluate(() => window.Strom.UI.showPlacesManager());
+        await expect(page.locator('#places-modal')).toBeVisible();
+    };
+
+    test('a place is looked up from a phone through the gateway, once (K3.7); its line fits', async ({ page }) => {
+        // Its queue, as the research tells it after each step.
+        let queued = false;
+        research({
+            features: ['places.identify'],
+            more: req => req.p.split('?')[0] === 'places' ? { s: 200, body: { ...PLACES, rev: `p-${queued}`, forms: queued ? { 'Mlýnky': { state: 'queued' } } : {}, queue: { queued: queued ? 1 : 0, running: 0 } } }
+                : req.p === 'places/identify' ? (queued = !queued, { s: 200, body: { queued: queued ? 1 : 0, tasks: [], skipped: [], queue: { queued: queued ? 1 : 0, running: 0 } } }) : undefined,
+        });
+        await paired(page);
+        await openPlaces(page);
+        const look = page.locator('#places-modal .place-look.is-research').first();
+        await expect(look).toBeVisible();
+        expect(writes()).toEqual([]);
+        await look.click();
+        await expect.poll(writes).toEqual(['POST places/identify']);
+        await expect(page.locator('#places-modal .place-row[data-state="queued"]')).toHaveCount(1);
+        expect(writes()).toEqual(['POST places/identify']);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+        expect(await page.locator('#places-modal .modal-content').evaluate(c => c.scrollWidth - c.clientWidth)).toBeLessThanOrEqual(0);
+        // Undo takes it out of the queue again: one more request, nothing twice.
+        await page.locator('.toast').getByText('Undo', { exact: true }).click();
+        await expect(page.locator('#places-modal .place-row[data-state="queued"]')).toHaveCount(0);
+        expect(writes()).toEqual(['POST places/identify', 'POST places/identify']);
+    });
+
+    test('a gateway that keeps places on the computer: after its refusal no step, the sentence of the computer', async ({ page }) => {
+        research({
+            features: ['places.identify'],
+            more: req => req.p.split('?')[0] === 'places' ? { s: 200, body: PLACES }
+                : req.p === 'places/identify' ? { s: 403, body: { code: 'device.computer-only' } } : undefined,
+        });
+        await paired(page);
+        await openPlaces(page);
+        await page.locator('#places-modal .place-look.is-research').first().click();
+        await expect.poll(writes).toEqual(['POST places/identify']);
+        await expect(page.locator('#places-modal .place-look')).toHaveCount(0);
+        await expect(page.locator('.toast').first()).toContainText('Only on the computer with the research.');
+        await expect(page.locator('#places-modal')).toContainText('Look up and check work on the computer');
     });
 });
