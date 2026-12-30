@@ -37,7 +37,8 @@ function research(waiting: Record<string, unknown>[] = items()): void {
     replies = [];
     gw.trees = [{ id: TREE, name: NAME, archive: false }];
     gw.computer = { name: '127.0.0.1', label: 'Pracovna' };
-    gw.features = ['waiting.groups', 'conflict.decide'];
+    gw.features = ['waiting.groups'];
+    gw.actions = ['conflict.decide'];
     gw.waiting = waiting;
     gw.glance = () => fakeGlance({ id: TREE, name: NAME }, { people: PEOPLE });
     gw.onTunnel = (req): TunnelReply | undefined => {
