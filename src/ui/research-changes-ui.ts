@@ -212,7 +212,7 @@ function kindsLine(labels: readonly string[]): string {
 export function sourceKindsText(kinds: readonly SourceChangeKind[]): string {
     const c = strings.changes;
     const label: Record<SourceChangeKind, string> = {
-        added: c.kindSourceAdded, deleted: c.kindSourceDeleted, title: c.kindTitle, transcript: c.kindTranscript, page: c.kindPage,
+        added: c.kindSourceAdded, deleted: c.kindSourceDeleted, title: c.kindTitle, transcript: c.kindTranscript, page: c.kindPage, note: c.kindNote,
         excerptAdded: c.kindExcerptAdded, excerptRemoved: c.kindExcerptRemoved, attachment: c.kindSourceAttachment, doc: c.kindSourceDoc, other: c.kindOther,
     };
     return kindsLine(kinds.map(k => label[k]));

@@ -27704,6 +27704,8 @@
         .research-load-table tr:not(.is-first) td { border-top-color: transparent; }
         .research-load-table tr[hidden] { display: none; }
         .research-load-who { font-weight: 600; white-space: nowrap; }
+        /* A source's title is as long as it is: it wraps. */
+        .research-load-who--source { white-space: normal; overflow-wrap: anywhere; min-width: 90px; max-width: 220px; }
         .research-load-field { color: var(--text-light); }
         .research-load-here { color: var(--text-light); text-decoration: line-through; }
         .research-load-there { font-weight: 600; }

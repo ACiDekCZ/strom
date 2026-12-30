@@ -347,11 +347,11 @@ export function diffByPerson(base: StromData, current: StromData): PersonChange[
 // ==================== CHANGES BEYOND PEOPLE ====================
 
 /** `doc`: the source's evidence files (its `attachment` told so to a research with `material.links`, spec 102 §10). */
-export type SourceChangeKind = 'added' | 'deleted' | 'title' | 'transcript' | 'page' | 'excerptAdded' | 'excerptRemoved' | 'attachment' | 'doc' | 'other';
+export type SourceChangeKind = 'added' | 'deleted' | 'title' | 'transcript' | 'page' | 'note' | 'excerptAdded' | 'excerptRemoved' | 'attachment' | 'doc' | 'other';
 export type CoupleChangeKind = 'childOrder' | 'mainMarriage' | 'marriageEvidence' | 'singleParent'
     | 'photo' | 'photoRemoved' | 'attachment' | 'attachmentRemoved' | 'attachmentEdited';
 
-const SOURCE_KIND_ORDER: SourceChangeKind[] = ['added', 'deleted', 'title', 'transcript', 'page', 'excerptAdded', 'excerptRemoved', 'attachment', 'doc', 'other'];
+const SOURCE_KIND_ORDER: SourceChangeKind[] = ['added', 'deleted', 'title', 'transcript', 'page', 'note', 'excerptAdded', 'excerptRemoved', 'attachment', 'doc', 'other'];
 const COUPLE_KIND_ORDER: CoupleChangeKind[] = ['childOrder', 'mainMarriage', 'marriageEvidence', 'singleParent',
     'photo', 'photoRemoved', 'attachment', 'attachmentRemoved', 'attachmentEdited'];
 /** A couple's kinds that are its own files (its photo): a write with `media.app` names them itself. */
@@ -528,14 +528,15 @@ export function diffOther(base: StromData | null, current: StromData): OtherChan
             if (differs(a.transcript ?? '', b.transcript ?? '')) kinds.add('transcript');
             // Where the entry stands (spec 075: the call number, folio and image beside the rest of the location).
             if (sourcePlaceDiffers(a, b)) kinds.add('page');
+            if (differs(a.note ?? '', b.note ?? '')) kinds.add('note');
             const ea = new Map((a.excerpts ?? []).map(e => [e.id, e]));
             const eb = new Map((b.excerpts ?? []).map(e => [e.id, e]));
             if ([...eb.keys()].some(id => !ea.has(id))) kinds.add('excerptAdded');
             if ([...ea.keys()].some(id => !eb.has(id))) kinds.add('excerptRemoved');
             // Anything else of the entry (the archive, the date, a re-cropped excerpt, the reading…).
             // Not the user's: the record it was in a loaded file, its author and tags as written there, whom it came from.
-            const { title: _t1, transcript: _r1, reference: _p1, callNumber: _c1, folio: _f1, image: _i1, imageDerived: _d1, excerpts: ex1, originalIds: _o1, gedcomAuthor: _a1, gedcomText: _x1, gedcomExtra: _g1, handedFrom: _h1, ...restA } = a;
-            const { title: _t2, transcript: _r2, reference: _p2, callNumber: _c2, folio: _f2, image: _i2, imageDerived: _d2, excerpts: ex2, originalIds: _o2, gedcomAuthor: _a2, gedcomText: _x2, gedcomExtra: _g2, handedFrom: _h2, ...restB } = b;
+            const { title: _t1, transcript: _r1, reference: _p1, callNumber: _c1, folio: _f1, image: _i1, imageDerived: _d1, excerpts: ex1, originalIds: _o1, gedcomAuthor: _a1, gedcomText: _x1, gedcomExtra: _g1, handedFrom: _h1, note: _n1, ...restA } = a;
+            const { title: _t2, transcript: _r2, reference: _p2, callNumber: _c2, folio: _f2, image: _i2, imageDerived: _d2, excerpts: ex2, originalIds: _o2, gedcomAuthor: _a2, gedcomText: _x2, gedcomExtra: _g2, handedFrom: _h2, note: _n2, ...restB } = b;
             const sameExcerpts = (ex1 ?? []).filter(e => eb.has(e.id)).every(e => !differs(e, eb.get(e.id)));
             if (differs(restA, restB) || !sameExcerpts) kinds.add('other');
         }
@@ -1565,4 +1566,63 @@ export function diffValues(here: StromData, there: StromData, opts: { parents?: 
         if (more?.folio) numbersAdded.folio++;
     }
     return { rows, addedPersons: added.length, addedFacts, filled, numbersAdded };
+}
+
+/** A source's own text the research's version would put another one over (or take away). */
+export type SourceValueField = 'title' | 'repository' | 'place' | 'url' | 'recordDate' | 'transcript' | 'note' | 'source';
+
+/** One such text; `field` 'source': the whole source, cited by nobody here, is not in the research's version. */
+export interface SourceValueChange {
+    sourceId: string;
+    /** The source's title here. */
+    title: string;
+    field: SourceValueField;
+    here: string;
+    there: string;
+}
+
+const SOURCE_VALUE_FIELDS = ['title', 'repository', 'url', 'recordDate', 'transcript', 'note'] as const;
+
+/**
+ * The sources' own texts here that loading the research's version (`there`,
+ * stabilized to this tree's ids) replaces or removes — a note edited here is
+ * the source's change, never one of the citations (those are diffValues'
+ * rows, with the place of an entry cited). For the dialog only: what loads
+ * quietly does not depend on it. A source without the research's number is read under another id when
+ * its text changed: then the one entry there citing the same. Pure.
+ */
+export function diffSourceValues(here: StromData, there: StromData): SourceValueChange[] {
+    const hs = (here.sources ?? {}) as Record<string, Source>;
+    const ts = (there.sources ?? {}) as Record<string, Source>;
+    const rows: SourceValueChange[] = [];
+    /** The entries only there, by what a citation of them cites; null: more than one says the same. */
+    const onlyThere = new Map<string, Source | null>();
+    for (const [id, t] of Object.entries(ts)) {
+        if (!t || hs[id]) continue;
+        const key = citedKey(id, ts);
+        onlyThere.set(key, onlyThere.has(key) ? null : t);
+    }
+    const cited = new Set<string>();
+    for (const p of Object.values(here.persons)) for (const id of personCites(p)) cited.add(id);
+    for (const u of Object.values(here.partnerships)) for (const id of coupleCites(u)) cited.add(id);
+    const sources = Object.values(hs).filter(Boolean).sort((a, b) => str(a.title).localeCompare(str(b.title)));
+    for (const h of sources) {
+        const title = str(h.title) || str(h.refn) || h.id;
+        const key = citedKey(h.id, hs);
+        const t = ts[h.id] ?? onlyThere.get(key);
+        if (!t) {
+            // One cited has its row at each citation; two entries the same there: nothing said to go.
+            if (!cited.has(h.id) && !onlyThere.has(key)) rows.push({ sourceId: h.id, title, field: 'source', here: title, there: '' });
+            continue;
+        }
+        for (const field of SOURCE_VALUE_FIELDS) {
+            const [a, b] = [str(h[field]), str(t[field])];
+            if (a && a !== b) rows.push({ sourceId: h.id, title, field, here: a, there: b });
+        }
+        const place = sourcePlaceKey(h).trim();
+        if (place && !cited.has(h.id) && sourcePlaceDiffers(h, t) && !placeNumberAdded(h, t)) {
+            rows.push({ sourceId: h.id, title, field: 'place', here: place, there: sourcePlaceKey(t).trim() });
+        }
+    }
+    return rows;
 }

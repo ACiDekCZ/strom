@@ -375,3 +375,36 @@ test.describe('loading the research version: a census the research writes as EVE
         expect(await janEvents()).toEqual(['census', 'occupation']);
     });
 });
+
+test.describe('loading the research version: a source\'s note (N4, N5)', () => {
+    const CITED = ['1 BIRT', '2 DATE 1866', '2 SOUR @S0001@'];
+    const noted = (ged: string, note: string): string => ged.replace('1 REFN S0001', `1 NOTE ${note}\n1 REFN S0001`);
+    for (const width of [1440, 390]) {
+        test(`${width} px: a note here the version replaces is a row of its source, no citation gone, not "nothing"`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 900 });
+            await page.clock.install();
+            // The note as sent from here and taken; then undone in the research (sync undo): the old one under a new head.
+            await openResearch(page, { ged: noted(researchGed(undefined, CITED), 'Folio torn, read by lamp') });
+            const bridge = await fakeBridge(page, { accepts: ACCEPTS });
+            await poll(page);
+            bridge.head = NEW_HEAD;
+            bridge.treeGed = noted(researchGed(NEW_HEAD, CITED), 'Folio torn');
+            await poll(page);
+            await page.evaluate(() => { void window.Strom.UI.researchLoadNewer(); });
+            await expect(dialog(page)).toBeVisible();
+            const rows = dialog(page).locator('tbody tr');
+            await expect(rows).toHaveCount(1);
+            await expect(rows.locator('.research-load-who')).toHaveText('Oddací matrika Čapkov');
+            await expect(rows.locator('.research-load-field')).toHaveText('Source note');
+            await expect(rows.locator('del')).toHaveText('Folio torn, read by lamp');
+            await expect(rows.locator('ins')).toHaveText('Folio torn');
+            await expect(dialog(page).locator('thead th').first()).toHaveText('Source');
+            await expect(dialog(page).locator('.research-load-nothing')).toHaveCount(0);
+            await expect(dialog(page)).toContainText('A backup is saved before loading');
+            expect(await dialog(page).locator('.modal').evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
+            await dialog(page).locator('#research-load-ok').click();
+            await expect.poll(() => head(page)).toBe(NEW_HEAD);
+            expect(await page.evaluate(() => (Object.values(window.Strom.DataManager.getData().sources ?? {}) as any[]).find(s => s.refn === 'S0001').note)).toBe('Folio torn');
+        });
+    }
+});

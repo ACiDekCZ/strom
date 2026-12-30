@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { diffValues } from '../research-changes.js';
+import { diffSourceValues, diffValues } from '../research-changes.js';
 import { StromData, Person, PersonId } from '../types.js';
 
 function person(id: string, first: string, extra: Partial<Person> = {}): Person {
@@ -134,5 +134,36 @@ describe('values the research version would overwrite', () => {
         // Without the age there, the line is the user's note.
         const noAge = tree([person('a', 'Ida', { notes: 'Kmotr z Voss' })]);
         expect(diffValues(here, noAge).rows.map(r => r.field)).toEqual(['notes']);
+    });
+});
+
+describe('the sources\' own texts the research version replaces (N4, N5)', () => {
+    const src = (extra: Record<string, unknown> = {}, id = 's1') => ({ [id]: { id, title: 'Baptisms Voss', repository: 'Bergen archive', refn: 'S0001', ...extra } });
+    const cited = (sources: Record<string, never>, id = 's1') => tree([person('a', 'Ida', { birthSourceIds: [id] })], sources);
+    const note = { sourceId: 's1', title: 'Baptisms Voss', field: 'note' };
+
+    it('a note edited, added or taken off here: a row of the source, never a citation gone', () => {
+        const [here, there] = [cited(src({ note: 'Mine' }) as never), cited(src({ note: 'Theirs' }) as never)];
+        expect(diffValues(here, there).rows).toEqual([]);
+        expect(diffSourceValues(here, there)).toEqual([{ ...note, here: 'Mine', there: 'Theirs' }]);
+        expect(diffSourceValues(here, cited(src() as never))).toEqual([{ ...note, here: 'Mine', there: '' }]);
+        // A note only there replaces nothing.
+        expect(diffSourceValues(cited(src() as never), there)).toEqual([]);
+        expect(diffSourceValues(here, structuredClone(here))).toEqual([]);
+    });
+
+    it('a source without the research\'s number, read under another id as its note differs: still only the note', () => {
+        const here = cited(src({ refn: undefined, note: 'Mine' }) as never);
+        const there = cited(src({ refn: undefined, note: 'Theirs' }, 's9') as never, 's9');
+        expect(diffValues(here, there).rows).toEqual([]);
+        expect(diffSourceValues(here, there)).toEqual([{ ...note, here: 'Mine', there: 'Theirs' }]);
+    });
+
+    it('its title and transcript too; one cited by nobody and not there goes whole, one cited has its citation row', () => {
+        expect(diffSourceValues(cited(src({ transcript: 'x' }) as never), cited(src({ title: 'Voss', transcript: 'y' }) as never)).map(r => r.field)).toEqual(['title', 'transcript']);
+        const none = tree([person('a', 'Ida')]);
+        expect(diffSourceValues(tree([person('a', 'Ida')], src() as never), none)).toEqual([{ ...note, field: 'source', here: 'Baptisms Voss', there: '' }]);
+        expect(diffSourceValues(cited(src() as never), none)).toEqual([]);
+        expect(diffValues(cited(src() as never), none).rows.map(r => r.field)).toEqual(['citation']);
     });
 });

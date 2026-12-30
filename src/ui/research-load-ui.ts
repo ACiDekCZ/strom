@@ -13,7 +13,7 @@
 import { strings } from '../strings.js';
 import { StromData, LifeEventType } from '../types.js';
 import { isGender } from '../model-values.js';
-import { diffValues, ValueChange } from '../research-changes.js';
+import { diffSourceValues, diffValues, SourceValueChange, SourceValueField, ValueChange } from '../research-changes.js';
 import { formatFlexDate } from '../dates.js';
 import { diffLines } from '../line-diff.js';
 import { DataManager } from '../data.js';
@@ -79,8 +79,8 @@ function fieldLabel(row: ValueChange): string {
  * struck through read as if everything went, when the research only added a
  * paragraph). Null: not a note on both sides (its usual "here → there").
  */
-function noteDiffHtml(row: ValueChange): string | null {
-    if (row.field !== 'notes' || !row.here || !row.there) return null;
+function noteDiffHtml(row: { field: string; here: string; there: string }): string | null {
+    if ((row.field !== 'notes' && row.field !== 'note' && row.field !== 'transcript') || !row.here || !row.there) return null;
     const lines = diffLines(row.here, row.there).map(part => {
         const text = esc(part.text);
         if (part.op === 'del') return `<del class="research-load-line research-load-line--del">${text}</del>`;
@@ -88,6 +88,15 @@ function noteDiffHtml(row: ValueChange): string | null {
         return `<span class="research-load-line research-load-line--same">${text}</span>`;
     });
     return `<div class="research-load-note">${lines.join('')}</div>`;
+}
+
+/** A source's own text as its row names it: "Source note", "Source · Title", "Source" for the whole one. */
+function sourceFieldLabel(field: SourceValueField): string {
+    const s = strings.sources;
+    if (field === 'note') return strings.sync.nwWhat.sourceNote;
+    if (field === 'source') return s.factRowLabel;
+    const of = { title: s.fieldTitle, repository: s.fieldRepository, place: s.fieldReference, url: s.fieldUrl, recordDate: s.fieldRecordDate, transcript: s.fieldTranscript }[field];
+    return `${s.factRowLabel} · ${of}`;
 }
 
 function valueText(row: ValueChange, value: string): string {
@@ -182,6 +191,18 @@ export const researchLoadMethods = uiModule({
             + `<td class="research-load-field" colspan="2">${esc(h.text)}${h.inApp ? ` <span class="research-load-inapp">${esc(strings.research.hypoInApp)}</span>` : ''}</td>`
             + '</tr>');
         const rows = [...hypoRows, ...diff.rows.map((r, i) => row(r, i === 0 || diff.rows[i - 1].personId !== r.personId || diff.rows[i - 1].name !== r.name))];
+        // The sources' own texts it replaces (a note edited here): under the source's title, after the people.
+        const sourceRow = (r: SourceValueChange, first: boolean): string => {
+            const text = (v: string): string => !v ? '–' : r.field === 'recordDate' ? formatFlexDate(v) || v : v;
+            return `<tr${first ? ' class="is-first"' : ''}>`
+                + `<td class="research-load-who research-load-who--source">${first ? esc(r.title) : ''}</td>`
+                + `<td class="research-load-field">${esc(sourceFieldLabel(r.field))}</td>`
+                + `<td class="research-load-change">${noteDiffHtml(r)
+                    ?? `<span class="research-load-here">${esc(text(r.here))}</span> <span aria-hidden="true">→</span> <span class="research-load-there">${esc(r.field === 'source' ? s.fieldPersonGone : text(r.there))}</span>`}</td>`
+                + '</tr>';
+        };
+        const ofSources = diffSourceValues(here, there);
+        rows.push(...ofSources.map((r, i) => sourceRow(r, i === 0 || ofSources[i - 1].sourceId !== r.sourceId)));
         const more = Math.max(0, rows.length - ROWS_SHOWN);
         // After a decision: Later or Load, never a copy.
         const overwrite = !decided && (!!opts.off || (opts.notWritten ?? 0) > 0);
@@ -213,12 +234,12 @@ export const researchLoadMethods = uiModule({
                     ${rows.length ? `
                     <div class="research-load-table-wrap" id="research-load-table-wrap">
                         <table class="research-load-table">
-                            <thead><tr><th>${esc(s.loadColPerson(people))}</th><th>${esc(s.loadColField)}</th><th>${esc(s.loadColChange)}</th></tr></thead>
+                            <thead><tr><th>${esc(people ? s.loadColPerson(people) : strings.sources.factRowLabel)}</th><th>${esc(s.loadColField)}</th><th>${esc(s.loadColChange)}</th></tr></thead>
                             <tbody>${rows.map((r, i) => i < ROWS_SHOWN ? r : r.replace('<tr', '<tr data-more hidden')).join('')}</tbody>
                         </table>
                     </div>
                     ${more ? `<button type="button" class="link-button research-load-more" id="research-load-more" aria-expanded="false" data-more-label="${esc(s.loadMore(more))}">${esc(s.loadMore(more))}</button>` : ''}`
-                    : `<p class="research-load-nothing">${esc(s.nothingOverwritten)}</p>`}
+                    : opts.notWritten ? '' : `<p class="research-load-nothing">${esc(s.nothingOverwritten)}</p>`}
                     <div id="research-load-returns">${returning(opts.images?.checked ?? true)}</div>
                     ${numbers.map(n => `<p class="research-load-numbers">${esc(n)}</p>`).join('')}
                     ${added ? `<p class="research-load-added">${esc(added)}</p>` : ''}

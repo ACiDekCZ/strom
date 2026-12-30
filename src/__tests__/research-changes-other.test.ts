@@ -6,6 +6,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { diffByPerson, diffOther, baseCopy, markOlderCopy, otherRowCount, previewInexact, previewNothing, stillNotWritten, NotWrittenItem, OtherChanges, sendCounts } from '../research-changes.js';
+import { sourceKindsText } from '../ui/research-changes-ui.js';
 import { researchAutoState } from '../research-device.js';
 import { getStringsForLang } from '../strings.js';
 import { normalizeSingleParents } from '../single-parent.js';
@@ -78,6 +79,15 @@ describe('changes beyond the people', () => {
         const o = diffOther(base, cur)!;
         expect(o.sources.find(s => s.sourceId === 's1')!.kinds).toEqual(['title', 'transcript', 'page', 'excerptAdded', 'excerptRemoved']);
         expect(o.sources.find(s => s.sourceId === 's2')!.kinds).toEqual(['other']);
+    });
+
+    it('N3: a source\'s note is named as the note, not as "other"', () => {
+        const base = baseCopy(tree());
+        const cur = copyOf(tree());
+        cur.sources!.s1.note = 'Folio torn';
+        const kinds = diffOther(base, cur)!.sources.map(s => s.kinds);
+        expect(kinds).toEqual([['note']]);
+        expect(sourceKindsText(kinds[0])).toBe(getStringsForLang('en').changes.kindNote);
     });
 
     it('who cites a source: people, else only a couple, else nobody', () => {
