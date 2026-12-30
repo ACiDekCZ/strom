@@ -6438,7 +6438,8 @@ export interface LiveBooksSettings {
 
 /** `/status.books`: the settings, the books something waits for or that are offered (at most 100) and how many more. */
 export interface LiveBooks {
-    settings: LiveBooksSettings;
+    /** null on a device: the gateway leaves the settings out, they are the computer's (what waits is there all the same). */
+    settings: LiveBooksSettings | null;
     list: LiveBook[];
     more: number;
     /** Files of the books' inbox folders set aside, newest first (only with `inbox.aside`; absent: none). */
@@ -6675,11 +6676,11 @@ export function sanitizeWholeArchives(value: unknown): LiveWholeArchive[] {
     return out;
 }
 
-/** `/status.books`, or null when it is not one (no valid settings); `aside` only with `inbox.aside`, the whole book only with `books.whole`. */
+/** `/status.books`, or null when it is not one (no valid settings; a device is told none); `aside` only with `inbox.aside`, the whole book only with `books.whole`. */
 export function sanitizeBooks(value: unknown, aside = false, whole = false): LiveBooks | null {
     const r = asRecord(value);
     const settings = sanitizeBooksSettings(r?.settings);
-    if (!r || !settings) return null;
+    if (!r || !settings && !(r.settings === undefined && researchDevicePage())) return null;
     const list: LiveBook[] = [];
     const seen = new Set<string>();
     for (const raw of Array.isArray(r.list) ? r.list : []) {

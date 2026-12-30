@@ -2278,7 +2278,8 @@ export const researchTreeSettingsMethods = uiModule({
         const ctx = this.historyManageContext();
         const last = (ctx?.researchId === rid ? ctx.lastStatus : this.researchStatusOf(rid)) ?? lastBridgeStatus(rid);
         const features = ctx?.researchId === rid ? ctx.features : last?.features ?? [];
-        if (books.gone || !booksOn({ features, books: last?.books })) {
+        const said = last?.books?.settings;
+        if (books.gone || !said || !booksOn({ features, books: last?.books })) {
             host.innerHTML = '';
             return;
         }
@@ -2291,7 +2292,6 @@ export const researchTreeSettingsMethods = uiModule({
         const was = host.querySelector<HTMLDetailsElement>('#research-books-group');
         if (was) books.open = was.open;
         const up = this.researchBridgeUp(rid);
-        const said = last!.books!.settings;
         if (books.want && sameBooksSettings(said, books.want)) delete books.want;
         const settings = books.want ?? said;
         const note: BooksSettingNote | undefined = books.busy ? { kind: 'busy' }

@@ -2288,10 +2288,13 @@ export const researchOverviewMethods = uiModule({
         box.appendChild(head);
         if (open) {
             const text = el('p', 'research-overview__urgent-text', `${B.urgentText} `);
-            const settings = el('button', 'link-button research-overview__urgent-settings', B.urgentSettings);
-            settings.type = 'button';
-            settings.onclick = () => this.openBooksSettings();
-            text.appendChild(settings);
+            // (The books' settings are the computer's: a device is told none.)
+            if (s.books?.settings) {
+                const settings = el('button', 'link-button research-overview__urgent-settings', B.urgentSettings);
+                settings.type = 'button';
+                settings.onclick = () => this.openBooksSettings();
+                text.appendChild(settings);
+            }
             box.appendChild(text);
             for (const b of list) box.appendChild(this.overviewUrgentBookRow(s, b));
             const more = s.books?.more ?? 0;
@@ -2356,11 +2359,13 @@ export const researchOverviewMethods = uiModule({
             const whole = bookWholeText(b);
             if (whole) {
                 const dd = el('dd', '', `${whole} `);
-                const settings = el('button', 'link-button research-overview__book-whole-settings', B.urgentSettings);
-                settings.type = 'button';
-                settings.dataset.archive = b.whole!.host;
-                settings.onclick = () => this.openBooksSettings();
-                dd.appendChild(settings);
+                if (s.books?.settings) {
+                    const settings = el('button', 'link-button research-overview__book-whole-settings', B.urgentSettings);
+                    settings.type = 'button';
+                    settings.dataset.archive = b.whole!.host;
+                    settings.onclick = () => this.openBooksSettings();
+                    dd.appendChild(settings);
+                }
                 dl.append(el('dt', '', B.detailWhole), dd);
             }
             row.appendChild(dl);

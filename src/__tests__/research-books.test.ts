@@ -7,7 +7,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
-    BOOKS_FEATURE, booksOn, sanitizeBooks, sanitizeBook, sanitizeBooksSettings, sanitizeLiveStatus, sanitizeQueue, sanitizeWaiting,
+    BOOKS_FEATURE, INBOX_ASIDE_FEATURE, booksOn, sanitizeBooks, sanitizeBook, sanitizeBooksSettings, sanitizeLiveStatus, sanitizeQueue, sanitizeWaiting, setResearchDevicePage,
     researchSchemeUrl, researchLinkMark, researchUrlMark, type LiveBook, type LiveBooks,
 } from '../research-link.js';
 import {
@@ -132,7 +132,7 @@ describe('the part `books` of the light status', () => {
         const light = (revs: Record<string, string>) => ({ tree: { id: TREE, name: 'Lhotští' }, head: 'h1', links: [], features, parts: revs });
         const first = sanitizeLiveStatus(await completeStatus(URL_POLL, light({ books: 'b00c000000000001' }), readPart))!;
         expect(reads).toEqual(['/status/books']);
-        expect(first.books?.settings.minTasks).toBe(5);
+        expect(first.books?.settings?.minTasks).toBe(5);
         reads = [];
         const same = sanitizeLiveStatus(await completeStatus(URL_POLL, light({ books: 'b00c000000000001' }), readPart))!;
         expect(reads).toEqual([]);
@@ -144,6 +144,33 @@ describe('the part `books` of the light status', () => {
         // A research waiting for its agent says no part `books`: none.
         const none = sanitizeLiveStatus(await completeStatus(URL_POLL, light({}), readPart))!;
         expect(none.books).toBeUndefined();
+    });
+});
+
+describe('the books on a device (157 K3.2)', () => {
+    afterEach(() => setResearchDevicePage(false));
+    // What the gateway passes on: the books without `settings`, which are the computer's.
+    const told = (): Record<string, unknown> => {
+        const { settings: _computers, ...rest } = rawBooks();
+        return { ...rest, aside: [{ file: '3.jpg.other-than-M0001', name: '3.jpg', recordset: 'B0002', image: 3, kind: 'other', media: 'M0001', at: '2026-12-30T10:00:00.000Z' }] };
+    };
+    const status = () => sanitizeLiveStatus({
+        tree: { id: TREE, name: 'Lhotští' }, head: 'h1', links: [], features: [BOOKS_FEATURE, INBOX_ASIDE_FEATURE], waiting: [], books: told(),
+    })!;
+
+    it('the books and a file set aside are there without the settings', () => {
+        setResearchDevicePage(true);
+        const s = status();
+        expect(s.books?.settings).toBeNull();
+        expect(s.books?.list).toHaveLength(2);
+        expect(s.waiting?.map(w => w.id)).toContain('aside:B0002/3.jpg.other-than-M0001');
+    });
+
+    it('settings said but not valid are refused on a device too; on the computer none at all are', () => {
+        expect(sanitizeBooks(told())).toBeNull();
+        setResearchDevicePage(true);
+        expect(sanitizeBooks({ ...told(), settings: { minTasks: 'x' } })).toBeNull();
+        expect(sanitizeBooks({ ...told(), settings: null })).toBeNull();
     });
 });
 
