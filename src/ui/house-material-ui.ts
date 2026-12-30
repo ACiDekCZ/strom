@@ -14,7 +14,6 @@ import { formatPlaceDate } from '../place-identity.js';
 import { fetchHouse, houseFeature, sendHouseMaterial, type HouseMaterial, type HouseMaterialBody, type HouseResearch, type HouseWriteResult } from '../house-bridge.js';
 import { houseChatLink, houseImportLink, researchLinkMark } from '../research-link.js';
 import { announcedResearchScheme } from '../research-device.js';
-import { researchDeviceState } from '../research-link.js';
 import { materialThumbs } from '../material-thumbs.js';
 import { regionFocus } from '../photo-regions.js';
 import type { PhotoRegion } from '../types.js';
@@ -249,10 +248,9 @@ export const houseMaterialMethods = uiModule({
     /**
      * The photos' previews among a house's materials can be had (spec 145 T15): on a computer with the research's
      * materials, through the shared queue of previews (the Materials window's: its cache, the research's preview or
-     * one made here); the queue told the research and the tree. A device of the home network keeps the ▣.
+     * one made here); the queue told the research and the tree. On a device through its gateway's tunnel (spec 157 K3.4).
      */
     houseMaterialThumbsOn(): boolean {
-        if (researchDeviceState()) return false;
         const mc = this.materialsContext();
         if (!mc?.base || !mc.caps.bridgeUp) return false;
         materialThumbs().setEnv({ treeId: mc.treeId, base: mc.base, thumb: mc.caps.thumb, thumbKinds: !!mc.caps.thumbKinds, bridgeUp: mc.caps.bridgeUp });

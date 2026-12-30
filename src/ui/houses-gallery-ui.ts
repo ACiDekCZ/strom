@@ -21,7 +21,6 @@ import { galleryFileCount, galleryFileModel, galleryItemOf, galleryModel, galler
 import { buildHousesGalleryDocument, galleryArticleHtml, galleryTocItems, housesGalleryFileName } from '../houses-gallery-html.js';
 import { houseFilePortrait, housePortraitCredit, housePortraitSourceUrl } from '../house-page.js';
 import { fetchThumb } from '../materials.js';
-import { researchDeviceState } from '../research-link.js';
 import { giftFileHasHousePictures, giftFileHousePicture } from '../gift-file-research.js';
 import { loadBookHouseResearch } from '../book-house-research.js';
 import { bridgeStoredPictureDeps, houseStoredPictureShas, loadHouseStoredPictures } from '../house-stored-pictures.js';
@@ -528,7 +527,7 @@ export const housesGalleryMethods = uiModule({
         const data = DataManager.getData();
         const research = this.housePageResearch(house, true, () => houseViewerRedraw());
         const b = this.houseResearchBridge();
-        const live = !!b && !researchDeviceState();
+        const live = !!b;
         return houseGalleryExtras(data, house, research, {
             lang: getCurrentLanguage(), mode: 'app', skipSha,
             ...(live ? { stored: (sha: string) => this.houseStoredPicture(b!.base, sha), material: (sha: string) => this.houseStoredPicture(b!.base, sha), pending: true }
@@ -542,7 +541,7 @@ export const housesGalleryMethods = uiModule({
      */
     housesGalleryResearchPicture(sha: string, index: number): string | null {
         const b = this.houseResearchBridge();
-        if (!b || researchDeviceState()) return null;
+        if (!b) return null;
         if (zoomPictures.base !== b.base) {
             for (const url of zoomPictures.urls.values()) if (url) URL.revokeObjectURL(url);
             zoomPictures.base = b.base;
@@ -700,10 +699,10 @@ export const housesGalleryMethods = uiModule({
             // its stored pictures put in, the outputs' choices of web photos and of the location.
             const houses = model.towns.flatMap(t => t.items).map(i => this.treeHouseOf(i.id)).filter((h): h is TreeHouse => !!h);
             const b = this.houseResearchBridge();
-            const research = b && !researchDeviceState() ? (await loadBookHouseResearch(b.base, houses)).research
+            const research = b ? (await loadBookHouseResearch(b.base, houses)).research
                 : new Map(houses.map(h => [h.id, this.houseResearchRead(h)] as const).filter((e): e is [HouseId, HouseResearch] => !!e[1]));
             const webPhotos = SettingsManager.isOutputWebPhotos();
-            const shas = webPhotos && b && !researchDeviceState() ? houseStoredPictureShas(research.values()) : [];
+            const shas = webPhotos && b ? houseStoredPictureShas(research.values()) : [];
             const stored = shas.length ? await loadHouseStoredPictures(shas, bridgeStoredPictureDeps(b!.base)) : new Map<string, string>();
             const giftStored = !b && webPhotos && giftFileHasHousePictures();
             // The houses and names the outputs show (N1 of the 1219 check), each with the picture a file shows.

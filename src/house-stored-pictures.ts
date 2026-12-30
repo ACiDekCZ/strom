@@ -7,8 +7,8 @@
  * WEB_PICTURE_EDGE_PX (800 px) on its longer side, as the web pictures put in a file are; when the file does not
  * come (an old research, gone from the computer), its preview of 512 px (`?thumb=512`, the largest the bridge
  * makes). A picture that does not come at all is left out: its caption with the link to its source stays.
- * Only with "Web photos in outputs" on (the outputs' switch of the houses' pictures) and never through the gateway
- * (a phone reads no research's files).
+ * Only with "Web photos in outputs" on (the outputs' switch of the houses' pictures). A device reads them through its
+ * gateway's tunnel (spec 157 K3.4).
  */
 
 import type { HouseLookImage, HouseResearch } from './house-bridge.js';

@@ -82,7 +82,6 @@ import { SettingsManager } from '../settings.js';
 import { defaultOutputPrivacy, rememberOutputPrivacy } from '../output-privacy-default.js';
 import { GIFT_DEFAULT_DEPTH, GIFT_DEPTHS, giftCutIds, type GiftDepth } from '../gift-tree.js';
 import { citationMainShown } from '../citation-gates.js';
-import { researchDeviceState } from '../research-link.js';
 import { bridgeStoredPictureDeps, houseStoredPictureShas, loadHouseStoredPictures, storedPictureLookup } from '../house-stored-pictures.js';
 
 type Kind = 'tree' | 'rods' | 'ancestors' | 'descendants' | 'gift' | 'persons' | 'house' | 'family' | 'list';
@@ -2231,11 +2230,11 @@ export const bookUiMethods = uiModule({
 
     /**
      * The research's stored pictures of a set's house pages (spec 145 T14 §8): their files from the bridge (at most
-     * 800 px) with "Web photos in outputs"; null none (no bridge, the gateway, none taken over).
+     * 800 px) with "Web photos in outputs"; null none (no bridge, none taken over).
      */
     async pagesHouseStored(research: ReadonlyMap<HouseId, HouseResearch> | null, webPhotos: boolean): Promise<ReadonlyMap<string, string> | null> {
         const b = this.houseResearchBridge();
-        if (!research || !b || !webPhotos || researchDeviceState()) return null;
+        if (!research || !b || !webPhotos) return null;
         const shas = houseStoredPictureShas(research.values());
         if (!shas.length) return null;
         const got = await loadHouseStoredPictures(shas, bridgeStoredPictureDeps(b.base));
@@ -2290,7 +2289,7 @@ export const bookUiMethods = uiModule({
         }
         // The pictures the research took over and keeps of the chapter's houses (spec 145 T14 §8): their files from
         // the bridge (at most 800 px) with "Web photos in outputs", whether the book embeds the web pictures or not.
-        if (options.parts.houses && b && bookHouseRead && SettingsManager.isOutputWebPhotos() && !researchDeviceState()) {
+        if (options.parts.houses && b && bookHouseRead && SettingsManager.isOutputWebPhotos()) {
             const shas = houseStoredPictureShas(bookHouseRead.research.values());
             if (shas.length) bookHouseStored = await loadHouseStoredPictures(shas, bridgeStoredPictureDeps(b.base));
         }

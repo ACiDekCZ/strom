@@ -86,7 +86,6 @@ import { listDisplayName, listKind } from '../person-lists.js';
 import { listKindIcon } from './list-kind-icon.js';
 import { citationMainShown } from '../citation-gates.js';
 import { bridgeStoredPictureDeps, houseStoredPictureShas, loadHouseStoredPictures } from '../house-stored-pictures.js';
-import { researchDeviceState } from '../research-link.js';
 import {
     giftBatchActive, giftBatchDefaultSalutation, giftBatchRows, giftBatchRowSettings, giftBatchSalutation, giftOwnDiff, giftOwnParts,
     type GiftOwnSettings, type GiftRecipientRow,
@@ -898,11 +897,11 @@ export const giftTreeMethods = uiModule({
 
     /**
      * The pictures the research took over and keeps of the package's houses (spec 145 T14 §8): their files from the
-     * bridge (at most 800 px); none through the gateway or without the bridge.
+     * bridge (at most 800 px); none without the bridge.
      */
     async giftHouseStored(research: ReadonlyMap<HouseId, HouseResearch>): Promise<ReadonlyMap<string, string>> {
         const b = this.houseResearchBridge();
-        if (!b || researchDeviceState()) return new Map();
+        if (!b) return new Map();
         return loadHouseStoredPictures(houseStoredPictureShas(research.values()), bridgeStoredPictureDeps(b.base));
     },
 

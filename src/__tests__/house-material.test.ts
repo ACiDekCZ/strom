@@ -169,18 +169,22 @@ describe('a photo among the house materials: its preview instead of ▣ (spec 14
         expect(fake.env).toEqual({ treeId: 't1', base: 'http://127.0.0.1:7777', thumb: true, thumbKinds: false, bridgeUp: true });
     });
 
-    it('the window: the research not running, a device of the home network, a preview that failed: ▣ and nothing asked', () => {
+    it('the window: the research not running, no research, a preview that failed: ▣ and nothing asked', () => {
         fake.ready.set(SHA, 'blob:nahled-3');
-        for (const [mc, device] of [[{ ...MC, caps: { thumb: true, bridgeUp: false } }, false], [null, false], [MC, true]] as const) {
-            fake.device = device;
+        for (const mc of [{ ...MC, caps: { thumb: true, bridgeUp: false } }, null]) {
             const html = detail(mc);
             expect(html).toContain('<span class="ic" aria-hidden="true">▣</span>');
             expect(html).not.toContain('<img');
         }
-        fake.device = false;
         fake.ready.clear();
         fake.failed.add(SHA);
         expect(detail(MC)).toContain('<span class="ic" aria-hidden="true">▣</span>');
+    });
+
+    it('the window on a device of the home network: the photo\'s preview as on the computer, through the gateway (spec 157 K3.4)', () => {
+        fake.device = true;
+        fake.ready.set(SHA, 'blob:nahled-4');
+        expect(detail(MC)).toContain('blob:nahled-4');
     });
 
     it('the ▣ waiting: the queue asked once for its file (128 px); the picture put in its place, ▣ kept when none comes', () => {

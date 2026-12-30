@@ -31,7 +31,6 @@ import {
 import { cachedMaterialList, fileUrl } from '../materials.js';
 import { housePanoramaLinks, housePersonPoint, houseWantsPortrait, pictureSrc } from '../house-page.js';
 import type { TreeHouse } from '../houses.js';
-import { researchDeviceState } from '../research-link.js';
 import { WEB_PICTURE_TIMEOUT_MS } from '../web-pictures.js';
 import { houseAlsoResearchOffered } from '../portrait-editor-model.js';
 import { openPortraitEditor, PASTE_FIELDS, pastedImage, type PortraitSnapshotInput, type PortraitSnapshotResult, type SnapshotPick } from './portrait-editor.js';
@@ -213,8 +212,8 @@ export const housePortraitMethods = uiModule({
 
     /**
      * What the house's picker offers now (§2): the research's pictures of the house and its materials, the
-     * research's ones counted while its bridge does not run, the take-over (D5). On a device through the gateway
-     * the research's media do not come: nothing but the device's own photo.
+     * research's ones counted while its bridge does not run, the take-over (D5). On a device the
+     * research's media come through its gateway (spec 157 K3.4).
      */
     housePortraitPickerModel(houseId: HouseId): HousePortraitCandidates | null {
         const house = this.treeHouseOf(houseId);
@@ -234,7 +233,7 @@ export const housePortraitMethods = uiModule({
         const canTake = !!b && houseFeature(b.features, 'house.takePicture') && !DataManager.housesReadOnly()
             && !housePicture(b.features, row);
         return housePortraitCandidates({
-            offered: !researchDeviceState() && (!!b || files.length > 0),
+            offered: !!b || files.length > 0,
             images: research?.look?.images ?? [],
             files,
             bridgeUp: !!b && !!mc?.caps.bridgeUp && !!mc.base,

@@ -159,6 +159,8 @@ export interface FakeGateway {
     agent: { start?: boolean; bridge?: boolean } | null;
     /** More features the default GET status says (e.g. `fixes.list`). */
     features: string[];
+    /** More of the default GET status (e.g. `accepts`, `readAgain`). */
+    statusExtra: Record<string, unknown>;
     /** How POST device/agent answers when `agentSteps` is empty (default `ask`). */
     agentScenario: FakeAgentStep;
     /** How the next POSTs device/agent answer, one per request (first first); empty: `agentScenario`. */
@@ -350,6 +352,7 @@ export async function startDeviceGateway(opts: { appPath?: string } = {}): Promi
         finds: null,
         agent: null,
         features: [],
+        statusExtra: {},
         agentScenario: 'ask',
         agentSteps: [],
         agentAsk: null,
@@ -497,7 +500,7 @@ export async function startDeviceGateway(opts: { appPath?: string } = {}): Promi
                     ...(gw.moves ? ['hypothesis.decide'] : [])];
                 reply = { s: 200, body: { ...STATUS, features, tree: { id: r.tree, name: tree?.name ?? 'Pýchavkovi z Mlýnků' },
                     device: { id: device.id, name: device.name, kind: device.kind, actions, others: gw.others },
-                    ...(gw.handover ? { handover: gw.handover } : {}) } };
+                    ...(gw.handover ? { handover: gw.handover } : {}), ...gw.statusExtra } };
             }
             else if (r.p === 'glance' && r.m === 'GET' && gw.glance) {
                 const body = typeof gw.glance === 'function' ? (gw.glance as (tree: string) => unknown)(r.tree) : gw.glance;

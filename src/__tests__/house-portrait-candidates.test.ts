@@ -91,7 +91,7 @@ describe('housePortraitCandidates', () => {
         expect(housePortraitShown(c).map(x => x.bridge)).toEqual([false]);
     });
 
-    it('offers nothing on a device through the gateway', () => {
+    it('offers nothing without a research', () => {
         const c = housePortraitCandidates(input({ offered: false, images: [taken], canTake: true }));
         expect(c).toEqual({ research: [], materials: [], researchOnly: 0, take: false });
     });

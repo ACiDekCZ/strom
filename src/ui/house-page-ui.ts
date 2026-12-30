@@ -21,7 +21,7 @@ import {
     requestHouseFamilyFind, requestHouseStory, type HouseExtendDir, type HouseFamilyFindResult, type HouseHolder, type HouseListRow, type HouseResearch, type HouseResident, type HouseStoryWriteResult, type HouseWriteResult,
 } from '../house-bridge.js';
 import {
-    houseImportLink, researchBridgeMark, researchDeviceState, researchHypothesisRef, researchLinkMark, type ResearchStoryDo,
+    houseImportLink, researchBridgeMark, researchHypothesisRef, researchLinkMark, type ResearchStoryDo,
 } from '../research-link.js';
 import type { PersonId } from '../types.js';
 import { houseStoryTarget } from './story-compare-ui.js';
@@ -513,14 +513,14 @@ export const housePageMethods = uiModule({
                 ...(b ? { lookTake: this.houseLookTake(b.features, row, canEdit) } : {}),
                 ...(b ? { portraitFind: this.houseLookFind(b.features, row) } : {}),
                 ...((street) => street ? { street } : {})(this.houseStreetOffer(house)),
-                ...(b && !researchDeviceState() ? { materialThumb: (sha: string) => this.houseStoredPicture(b.base, sha, 128) } : {}),
+                ...(b ? { materialThumb: (sha: string) => this.houseStoredPicture(b.base, sha, 128) } : {}),
                 materialFocus: (m) => { const f = this.houseMaterialFrame(house.id, m); return f ? regionFocus(f) : null; },
                 ...(family ? { family, ...(page.openRow ? { openRow: page.openRow } : {}) } : {}),
                 ...(houseWin ? { window: houseWin } : {}),
                 ...(contradiction ? { contradiction } : {}),
                 ...(unpassed ? { unpassed } : {}),
             },
-            ...(b && !researchDeviceState() ? { storedPicture: (sha: string) => this.houseStoredPicture(b.base, sha) }
+            ...(b ? { storedPicture: (sha: string) => this.houseStoredPicture(b.base, sha) }
                 : !b && giftFileHasHousePictures() ? { storedPicture: giftFileHousePicture } : {}),
         });
         if (portraitOnly) {
@@ -661,7 +661,7 @@ export const housePageMethods = uiModule({
         const src = user.portraitSource;
         const b = this.houseResearchBridge();
         const whole = user.photo
-            ?? (src?.from.kind === 'research' && b && !researchDeviceState() ? fileUrl(b.base, src.from.sha) : null);
+            ?? (src?.from.kind === 'research' && b ? fileUrl(b.base, src.from.sha) : null);
         const [portrait, wholeLabel] = strings.houses.portrait.zoomSwitch.split(' · ');
         const url = housePortraitSourceUrl(src);
         const text = housePortraitCredit(src, getCurrentLanguage());
@@ -1526,7 +1526,7 @@ export const housePageMethods = uiModule({
             const webPhotos = choice.webPhotos ?? SettingsManager.isOutputWebPhotos();
             // The research's stored picture of the house (§8, D6): put in from the bridge (at most 800 px) with the
             // web pictures, whether they are embedded or not; the research off: its caption with the link alone.
-            const shas = webPhotos && b && !researchDeviceState() ? houseStoredPictureShas([research]) : [];
+            const shas = webPhotos && b ? houseStoredPictureShas([research]) : [];
             const readStored = (): Promise<Map<string, string>> => loadHouseStoredPictures(shas, bridgeStoredPictureDeps(b!.base));
             const stored = !shas.length ? new Map<string, string>()
                 : btn ? await runBusy(btn, readStored, { label: strings.busy.saving, kind: 'network', timeoutMs: WEB_PICTURE_TIMEOUT_MS * 2 + 3000 }) ?? new Map<string, string>()

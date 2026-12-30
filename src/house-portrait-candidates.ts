@@ -58,8 +58,8 @@ export interface HousePortraitCandidate {
 
 export interface HousePortraitCandidatesInput {
     /**
-     * The research's pictures are offered at all: false without a research, and on a device through the gateway
-     * (the research's media do not go through it) — then only "From this device…".
+     * The research's pictures are offered at all: false without a research (on a device they come through its
+     * gateway, spec 157 K3.4) — then only "From this device…".
      */
     offered: boolean;
     /** The house's look as the research has it (`look.images`). */

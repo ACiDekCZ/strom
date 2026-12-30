@@ -51,7 +51,7 @@ import { createAutoPortraitQueue } from '../house-portrait-queue.js';
 import { fetchThumb, fileUrl } from '../materials.js';
 import { fetchPicture } from './house-portrait-ui.js';
 import { compressPhoto, defaultPortraitCrop } from '../photo.js';
-import { researchBridgeMark, researchDeviceState } from '../research-link.js';
+import { researchBridgeMark } from '../research-link.js';
 import { houseWalkHouses, type HousePageSectionKey } from '../house-page.js';
 import { districtText } from '../places-dialog.js';
 import { shownName } from '../person-name.js';
@@ -1071,11 +1071,11 @@ export const housesMethods = uiModule({
     /**
      * The houses' automatic portraits (spec 145 T14 §3, D2), after the research's houses were read: each house whose
      * stored picture should make its portrait goes to the background queue (one at a time, at most 5 a minute).
-     * Never where the tree cannot change, in a window of its own or on a device (no media through the gateway).
+     * Never where the tree cannot change, in a window of its own; on a device the picture comes through its gateway (spec 157 K3.4).
      */
     queueAutoPortraits(): void {
         const b = this.houseResearchBridge();
-        if (!b || !houseFeature(b.features, 'house.picture') || researchDeviceState() || DataManager.housesReadOnly()) return;
+        if (!b || !houseFeature(b.features, 'house.picture') || DataManager.housesReadOnly()) return;
         const data = DataManager.getData();
         for (const h of collectHouses(data)) {
             const pic = housePicture(b.features, this.houseResearchRow(h));
@@ -1093,7 +1093,7 @@ export const housesMethods = uiModule({
      */
     async makeAutoPortrait(id: HouseId, sha: string): Promise<void> {
         const b = this.houseResearchBridge();
-        if (!b || researchDeviceState()) return;
+        if (!b) return;
         const fresh = (): { house: TreeHouse; file: string; pic: HousePicture } | null => {
             const house = collectHouses(DataManager.getData()).find(h => h.id === id);
             const pic = house ? housePicture(b.features, this.houseResearchRow(house)) : undefined;
