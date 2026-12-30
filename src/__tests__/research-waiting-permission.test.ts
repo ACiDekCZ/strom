@@ -71,6 +71,28 @@ describe('the waiting item of an archive', () => {
     });
 });
 
+describe('a website that is a catalogue only (B100, floor.catalog)', () => {
+    const what = 'katalog.example.org: jen katalog bez snímků – doplnit adresy knih v jejich archivu (2)';
+    const on = 'B0001, B0002 · ve výzkumu mají jen adresu záznamu v katalogu';
+    const catalog = {
+        id: 'floor:katalog.example.org', kind: 'permission', host: 'katalog.example.org', what, on, at: '2026-12-30T10:00:00Z',
+        section: 'decide', phase: 'todo', group: { key: 'host:katalog.example.org', name: 'katalog.example.org', kind: 'web' },
+        floor: { level: 'ask', list: 'unknown', unknown: true, catalog: true, books: ['B0001', 'B0002'] }, actions: [],
+    };
+
+    it('says the research\'s own words, whole, under the group of its website', () => {
+        const [w] = sanitizeWaiting([catalog], true);
+        expect(w).toMatchObject({ kind: 'permission', host: 'katalog.example.org', what, on, section: 'decide', group: { key: 'host:katalog.example.org', name: 'katalog.example.org', kind: 'web' } });
+        expect(w).not.toHaveProperty('byHand');
+        expect(w).not.toHaveProperty('floor');
+    });
+
+    it('an older research names the group by its repository, the item stays the same', () => {
+        const [w] = sanitizeWaiting([{ ...catalog, floor: undefined, group: { key: 'repo:R0007', name: 'Katalog Čapkov', kind: 'archive' } }], true);
+        expect(w).toMatchObject({ what, on, group: { key: 'repo:R0007', kind: 'archive' } });
+    });
+});
+
 describe('the remembered list', () => {
     afterEach(() => vi.unstubAllGlobals());
 
