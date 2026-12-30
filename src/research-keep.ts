@@ -10,6 +10,7 @@
 import type { StromData } from './types.js';
 import { keepHouses } from './houses.js';
 import { keepImports } from './import-origin.js';
+import { keepSourceNotes } from './source-note-keep.js';
 import { keepTableViews } from './table-views-data.js';
 import {
     keepContacts, keepEventShares, keepLineageOverrides, keepMarriageOrder, keepMarriedSurname, keepNameFormKinds,
@@ -22,9 +23,13 @@ import {
  * researchHasTitles), the surname after marriage, the order of marriages,
  * the surname groups, the lineage corrections, the imports, the saved views,
  * the shared events, the contacts, the houses and the kinds of name forms.
- * `features`: the research's. Neither input is changed.
+ * `features`: the research's. `notesBase`: the research's version the tree
+ * builds on while a source's note may be edited here and not sent (UI
+ * researchNotesBase); such a note is kept (keepSourceNotes). Neither input is
+ * changed.
  */
-export function keepTreeOwn(next: StromData, previous: StromData, features: readonly string[] | null | undefined, hasTitles: boolean): StromData {
+export function keepTreeOwn(next: StromData, previous: StromData, features: readonly string[] | null | undefined, hasTitles: boolean,
+    notesBase?: StromData | null): StromData {
     let data = keepTitles(next, previous, features, hasTitles);
     data = keepMarriedSurname(data, previous, features);
     data = keepMarriageOrder(data, previous, features);
@@ -35,5 +40,5 @@ export function keepTreeOwn(next: StromData, previous: StromData, features: read
     data = keepEventShares(data, previous, features);
     data = keepContacts(data, previous, features);
     data = keepHouses(data, previous, () => personsPrevToNext(data, previous));
-    return keepNameFormKinds(data, previous);
+    return keepSourceNotes(keepNameFormKinds(data, previous), previous, notesBase);
 }

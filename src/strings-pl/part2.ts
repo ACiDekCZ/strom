@@ -578,6 +578,7 @@ export const plPart2: Pick<StringsType, 'crop' | 'portrait' | 'importImages' | '
             story: 'Opowieść',
             sourceAuthor: 'Autor źródła',
             sourceArchive: 'Archiwum źródła',
+            sourceNote: 'Notatka źródła',
             media: (fields: string[]) => fields.length ? `Dane załącznika (${fields.join(', ')})` : 'Dane załącznika',
             field: { title: 'tytuł', kind: 'rodzaj', date: 'data', note: 'notatka' } as Record<string, string>,
         },

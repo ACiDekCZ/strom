@@ -55,6 +55,8 @@ export interface Version {
     familyConflicts?: string[];
     /** The links the research announces (default: with `conflict`). */
     links?: string[];
+    /** The note of the source S0001 (lines by \n). */
+    sourceNote?: string;
     /** The research is an archive (its file says so). */
     archive?: boolean;
     /** Jan's parents' family (default F0001, Josef and Anna's); another one comes with `records`. */
@@ -106,6 +108,7 @@ export function conflictGed(v: Version = {}): string {
         ...(v.wedding || v.weddingPlace ? ['1 MARR', ...(v.wedding ? [`2 DATE ${v.wedding}`] : []), ...(v.weddingPlace ? [`2 PLAC ${v.weddingPlace}`] : [])] : []),
         ...(v.records ?? []),
         '0 @S0001@ SOUR', '1 TITL Oddací matrika Čáslav', '1 PAGE fol. 41', '1 REFN S0001', '1 TEXT Josef Fíšek a Anna', '1 _STROM_READ research',
+        ...(v.sourceNote ? v.sourceNote.split('\n').map((l, i) => i ? `2 CONT ${l}` : `1 NOTE ${l}`) : []),
         '0 TRLR',
     ].join('\n');
 }

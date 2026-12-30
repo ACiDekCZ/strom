@@ -7,7 +7,7 @@
  * matches the tree's tie (another path moved the base) is not used.
  */
 
-import { askErrorCode, contentFingerprint, researchLinkMark } from '../research-link.js';
+import { askErrorCode, contentFingerprint, fingerprintLike, researchLinkMark } from '../research-link.js';
 import { askErrorPassed, commonAskCode } from './help-ask-ui.js';
 import { researchActionLabel } from './research-open-mark.js';
 import { canvasBusy } from './canvas-busy.js';
@@ -358,7 +358,7 @@ export function nwReason(item: NotWrittenItem, removedHere = false): string {
 /**
  * What a not-written change is about by its kind (spec 195 §3), for the
  * research's `gone` and `pick`: a story (`story.changed`, `story.gone`), a
- * source's author or archive, an attachment's details (`media.edit`: those
+ * source's author, archive or note, an attachment's details (`media.edit`: those
  * of title, kind, date, note it named in `params.fields`, else none named).
  * '' for any other kind or code: the row as before.
  */
@@ -370,6 +370,7 @@ export function nwWhatText(item: NotWrittenItem): string {
         case 'story.changed': case 'story.gone': return w.story;
         case 'source.author': return w.sourceAuthor;
         case 'source.archive': return w.sourceArchive;
+        case 'source.note': return w.sourceNote;
         case 'media.edit': {
             const named = (item.params?.fields ?? '').split(',').map(f => f.trim())
                 .filter((f, i, all) => Object.prototype.hasOwnProperty.call(w.field, f) && all.indexOf(f) === i);
@@ -937,6 +938,38 @@ export const researchChangesMethods = uiModule({
         if (lost.length && (lostMemo?.of !== base || lostMemo.keys !== lost.join('\n'))) lostMemo = { of: base, keys: lost.join('\n'), base: withoutFiles(base, lost) };
         return { treeId, base: lost.length ? lostMemo!.base : base,
             key: `${undone ? 'u' : 'c'}:${fps.current}${told ? `:${told}` : ''}${lost.length ? `:lost ${lostMemo!.keys}` : ''}` };
+    },
+
+    /**
+     * The research's version the open tree builds on, while a source's note edited here may be unsent; null: nothing
+     * unsent, or not known. A tree sent as it is and written there has none, whatever the research took of it (an
+     * older one takes no note, 0 changes): the note is not kept over its version, so it is never sent again and again.
+     */
+    researchNotesBaseNow(): StromData | null {
+        const sent = this.researchSyncLink()?.link.sent;
+        const base = this.researchChangesBase();
+        if (!base || base === 'same') return null;
+        return sent?.state === 'written' && sent.fingerprint === contentFingerprint(DataManager.getData()) ? null : base.base;
+    },
+
+    /** The same of any tree (`data`: as it is now), waiting for the kept copy to be read. */
+    async researchNotesBase(treeId: TreeId, data: StromData): Promise<StromData | null> {
+        if (isBridgelessWindow()) return null;
+        if (DataManager.getCurrentTreeId() === treeId && this.researchSyncLink()?.treeId === treeId) {
+            await this.researchChangesReady();
+            if (DataManager.getCurrentTreeId() === treeId) return this.researchNotesBaseNow();
+        }
+        const link = TreeManager.getTreeMetadata(treeId)?.research;
+        if (!link || fingerprintLike(data, link.fingerprint) === link.fingerprint) return null;
+        const written = link.sent?.state === 'written' ? link.sent.fingerprint : '';
+        if (written && written === contentFingerprint(data)) return null;
+        const fp = storedFp(treeId);
+        if (link.sent?.state === 'undone' && fp === link.sent.fingerprint) {
+            let prevFp = '';
+            try { prevFp = localStorage.getItem(FP_PREV_KEY + treeId) ?? ''; } catch { /* not trusted */ }
+            return prevFp ? loadResearchPrevCopy(treeId, prevFp) : null;
+        }
+        return fp && (fp === link.fingerprint || fp === written) ? loadResearchCopy(treeId, fp) : null;
     },
 
     /** The files of the research's version `base` that the open tree lacks though nobody took them off. */

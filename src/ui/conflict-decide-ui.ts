@@ -1765,12 +1765,12 @@ export const conflictDecideMethods = uiModule({
         return got;
     },
 
-    /** The research's version as a load puts it over this tree: titles it never got kept, this tree's ids. */
+    /** The research's version as a load puts it over this tree: titles it never got and unsent notes of sources kept, this tree's ids. */
     researchVersionAsLoaded(data: StromData): StromData {
         const link = this.researchSyncLink()?.link;
         const here = DataManager.getData();
         const features = link ? this.researchStatusOf(link.id)?.features : null;
-        return stabilizeIds(keepTreeOwn(data, here, features, researchHasTitles(link, features)), here);
+        return stabilizeIds(keepTreeOwn(data, here, features, researchHasTitles(link, features), this.researchNotesBaseNow()), here);
     },
 
     /** A card's notice action: try the same side again, send the tree, load the research's version, decide in the research. */

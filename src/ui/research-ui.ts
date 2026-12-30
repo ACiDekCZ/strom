@@ -79,6 +79,7 @@ import {
 } from '../research-link.js';
 import type { HealthStatus } from '../research-health-ai.js';
 import { keepTreeOwn } from '../research-keep.js';
+import { keepSourceNotes, withResearchNotes } from '../source-note-keep.js';
 import { syncMergeHold } from '../merge/research-hold.js';
 import { uiModule } from './module.js';
 import { fileLooksLikeShowcase, showcaseLangParam } from '../showcase-download.js';
@@ -3481,6 +3482,8 @@ export const researchUiMethods = uiModule({
         let askLoad = false;
         /** The research's version as it came, before the titles it never got were kept (B18-1). */
         const research = data;
+        /** That version without the notes of sources edited here and not sent: a new copy, or loading without the changes here. */
+        let plain = data;
         const features = source.treeId ? this.researchStatusOf(source.treeId)?.features : null;
         const knowsTitles = !!features?.includes(TITLES_FEATURE);
         /** Media the archive gave at its last return with them (spec 108 §5): those it took away since are not kept. */
@@ -3496,7 +3499,9 @@ export const researchUiMethods = uiModule({
                 // knows them never got (B18-1): never asked about, never lost. The surname after marriage
                 // likewise, from a research that does not keep a name's kind, and the surname-variant groups
                 // from a version that carries none.
-                data = keepTreeOwn(data, previous, features, researchHasTitles(existing.research, features));
+                plain = keepTreeOwn(data, previous, features, researchHasTitles(existing.research, features));
+                // A source's note edited here and not sent yet stays too (no dialog of a load names it), until it is sent.
+                data = keepSourceNotes(plain, previous, await this.researchNotesBase(existing.id, previous));
             }
             action = decideResearchOpen(existing.research, previous ? fingerprintLike(previous, existing.research?.fingerprint) : null);
             // The app's images stay (carryOverMedia); those of people or sources
@@ -3583,12 +3588,14 @@ export const researchUiMethods = uiModule({
                     return null;
                 }
                 asCopy = choice === 'copy';
+                // Loaded without the changes here, as chosen: the notes too.
+                data = plain;
                 if (incomingImageBytes(data) > 0) includeImages = this.choiceCheckboxChecked;
             } else if (action === 'ask') {
                 const backup = TreeManager.isAutoBackupEnabled(existing.id);
                 const ownMedia = countImages(previous);
                 // What was deleted here and the research keeps or still asks about: named, it comes back with the load.
-                const kept = edited && DataManager.getCurrentTreeId() === existing.id ? stabilizeIds(data, previous) : null;
+                const kept = edited && DataManager.getCurrentTreeId() === existing.id ? stabilizeIds(plain, previous) : null;
                 const message = edited
                     ? [strings.research.editedMessage(existing.name, backup),
                         // Values the user has where a conflict is open there: said, by name (finding 37).
@@ -3615,6 +3622,7 @@ export const researchUiMethods = uiModule({
                 );
                 if (choice === null) return null;
                 asCopy = choice === 'copy';
+                if (edited) data = plain;
                 if (incomingImageBytes(data) > 0) includeImages = this.choiceCheckboxChecked;
             } else {
                 askLoad = true;
@@ -3650,6 +3658,7 @@ export const researchUiMethods = uiModule({
                 if (bytes > 0) includeImages = answer.images;
             }
         }
+        if (asCopy) data = plain;
         // Images stay out when the user said so (the setting, or the checkbox).
         if (!includeImages) data = stripMedia(data);
         if (opts.taken) opts.taken.images = includeImages;
@@ -3707,7 +3716,7 @@ export const researchUiMethods = uiModule({
         if (source.treeId) {
             const head = opts.head || source.head;
             const loaded = DataManager.getCurrentTreeId() === treeId ? DataManager.getData() : data;
-            const { base, titlesIn } = researchTitlesBase(loaded, research, knowsTitles, existing?.research?.titlesIn);
+            const { base, titlesIn } = researchTitlesBase(withResearchNotes(loaded, data, research), research, knowsTitles, existing?.research?.titlesIn);
             TreeManager.setResearchLink(treeId, {
                 id: source.treeId,
                 fingerprint: contentFingerprint(base),
@@ -5879,7 +5888,7 @@ export const researchUiMethods = uiModule({
         const features = this.researchStatusOf(s.researchId)?.features;
         const knowsTitles = !!features?.includes(TITLES_FEATURE);
         const link = TreeManager.getTreeMetadata(s.treeId)?.research;
-        const known = previous ? keepTreeOwn(data, previous, features, researchHasTitles(link, features)) : data;
+        const known = previous ? keepTreeOwn(data, previous, features, researchHasTitles(link, features), await this.researchNotesBase(s.treeId, previous)) : data;
         const mediaBase = researchMediaBaseOf(s.treeId, { treeId: s.researchId, name: null, date: null, ...(appMedia ? { appMedia: true as const } : {}) });
         const carry = previous ? carryOverMedia(stabilizeIds(known, previous), previous, mediaBase) : null;
         const kept = carry ? carry.data : data;
@@ -5897,7 +5906,7 @@ export const researchUiMethods = uiModule({
         s.preparing = false;
         // Titles kept that the research never got: its version without them is the base, they go with the next send.
         const loaded = active ? DataManager.getData() : stable;
-        const { base, titlesIn } = researchTitlesBase(loaded, data, knowsTitles, link?.titlesIn);
+        const { base, titlesIn } = researchTitlesBase(withResearchNotes(loaded, known, data), data, knowsTitles, link?.titlesIn);
         TreeManager.setResearchLink(s.treeId, {
             id: s.researchId,
             fingerprint: contentFingerprint(base),

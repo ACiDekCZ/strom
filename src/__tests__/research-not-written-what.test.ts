@@ -1,7 +1,7 @@
 /**
  * What a not-written change is about (spec 195 §3): the research's new kinds
  * with `gone` / `pick` — a story (`story.changed`, `story.gone`), a source's
- * author (`source.author`) and archive (`source.archive`), an attachment's
+ * author (`source.author`), archive (`source.archive`) and note (`source.note`), an attachment's
  * details (`media.edit`, `params.fields`) — name it in the row before the
  * reason, in four languages; the reason itself keeps its meaning (`gone`:
  * nothing deleted, only noted; `pick`: choose in the research). Any other
@@ -41,18 +41,20 @@ const answer = {
         { kind: 'media.edit', why: 'report', code: 'gone', params: { person: 'P0003', record: 'I0043', fields: 'note' } },
         { kind: 'media.edit', why: 'report', code: 'gone', params: { person: 'P0003', record: 'I0044' } },
         { kind: 'some.futureKind', why: 'report', code: 'gone', params: { person: 'P0003' } },
+        { kind: 'source.note', why: 'pick', code: 'pick', params: { source: 'S0001' } },
+        { kind: 'source.note', why: 'report', code: 'gone', params: { source: 'S0001', note: '2' } },
     ],
 };
 
 /** The words per language: each kind, the fields of a file. */
 const words = {
-    en: { story: 'Story', author: 'Source author', archive: 'Source archive',
+    en: { story: 'Story', author: 'Source author', archive: 'Source archive', sourceNote: 'Source note',
         two: 'Attachment details (title, date)', one: 'Attachment detail (note)', none: 'Attachment details' },
-    cs: { story: 'Vyprávění', author: 'Autor pramene', archive: 'Archiv pramene',
+    cs: { story: 'Vyprávění', author: 'Autor pramene', archive: 'Archiv pramene', sourceNote: 'Poznámka pramene',
         two: 'Údaje přílohy (název, datum)', one: 'Údaj přílohy (poznámka)', none: 'Údaje přílohy' },
-    de: { story: 'Erzählung', author: 'Autor der Quelle', archive: 'Archiv der Quelle',
+    de: { story: 'Erzählung', author: 'Autor der Quelle', archive: 'Archiv der Quelle', sourceNote: 'Notiz zur Quelle',
         two: 'Angaben des Anhangs (Titel, Datum)', one: 'Angabe des Anhangs (Notiz)', none: 'Angaben des Anhangs' },
-    pl: { story: 'Opowieść', author: 'Autor źródła', archive: 'Archiwum źródła',
+    pl: { story: 'Opowieść', author: 'Autor źródła', archive: 'Archiwum źródła', sourceNote: 'Notatka źródła',
         two: 'Dane załącznika (tytuł, data)', one: 'Dane załącznika (notatka)', none: 'Dane załącznika' },
 } as const;
 
@@ -69,7 +71,8 @@ describe('a not-written change says what it is about by its kind (spec 195 §3)'
         const all = items();
         expect(all.map(n => [n.kind, n.code])).toEqual([
             ['story.changed', 'pick'], ['story.gone', 'gone'], ['source.author', 'pick'], ['source.author', 'gone'], ['source.archive', 'gone'],
-            ['media.edit', 'gone'], ['media.edit', 'gone'], ['media.edit', 'gone'], ['some.futureKind', 'gone']]);
+            ['media.edit', 'gone'], ['media.edit', 'gone'], ['media.edit', 'gone'], ['some.futureKind', 'gone'],
+            ['source.note', 'pick'], ['source.note', 'gone']]);
         expect(all[5].params).toMatchObject({ fields: 'title,date', record: 'I0042' });
     });
 
@@ -79,15 +82,16 @@ describe('a not-written change says what it is about by its kind (spec 195 §3)'
             const s = getStringsForLang(lang).sync;
             const w = words[lang];
             const parts = rows();
-            expect(parts.map(p => p.fact), lang).toEqual([w.story, w.story, w.author, w.author, w.archive, w.two, w.one, w.none, '']);
+            expect(parts.map(p => p.fact), lang).toEqual([w.story, w.story, w.author, w.author, w.archive, w.two, w.one, w.none, '', w.sourceNote, w.sourceNote]);
             // The person, the couple, the source as before.
             expect(parts[0].who?.personId).toBe('p3');
             expect(parts[1].who?.personId).toBe('p2');
             expect(parts[2].source).toEqual({ id: 's1', title: 'Matrika N 1850–1860' });
             expect(parts[4].source).toEqual({ id: 's1', title: 'Matrika N 1850–1860' });
+            expect(parts[10].source).toEqual({ id: 's1', title: 'Matrika N 1850–1860' });
             // gone: nothing deleted, only noted; pick: choose in the research — unchanged by the kind.
             const why = items().map(n => ui.nwReason(n));
-            expect(why, lang).toEqual([s.notWrittenPick, s.nw.gone, s.notWrittenPick, s.nw.gone, s.nw.gone, s.nw.gone, s.nw.gone, s.nw.gone, s.nw.gone]);
+            expect(why, lang).toEqual([s.notWrittenPick, s.nw.gone, s.notWrittenPick, s.nw.gone, s.nw.gone, s.nw.gone, s.nw.gone, s.nw.gone, s.nw.gone, s.notWrittenPick, s.nw.gone]);
         }
     });
 
