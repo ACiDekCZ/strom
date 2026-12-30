@@ -462,7 +462,7 @@ export const housePageMethods = uiModule({
         const story = research?.story;
         const storyHere = story?.status === 'draft' && research?.id ? this.deviceStoryOf({ house: research.id }) : null;
         const storyApprove = storyHere
-            ? `<button type="button" class="hp-mini hp-mini--primary" data-hp-act="story-approve">${esc(strings.deviceStory.approveOpen)}</button>`
+            ? `<button type="button" class="hp-mini hp-mini--primary" data-hp-act="story-approve-here">${esc(strings.deviceStory.approveOpen)}</button>`
             : story?.status === 'draft' && this.houseStoryUrl(research, 'final')
             ? `<button type="button" class="hp-mini hp-mini--primary" data-hp-act="story-approve">${researchActionLabel(strings.research.approveStory, researchLinkMark('story'))}</button>` : '';
         const storyCompare = story?.status === 'final' && story.draft
@@ -1277,11 +1277,15 @@ export const housePageMethods = uiModule({
         // The street view (spec 145 T28 §1, §3): Paste snapshot…, the view from above large.
         if (act === 'street-paste') { await this.pasteHouseStreet(house.id); return; }
         if (act === 'top-zoom') { this.zoomHouseTopView(house, el); return; }
-        if (act === 'story-approve') {
+        // On a paired device: approved here from its whole text, never through a terminal.
+        if (act === 'story-approve-here') {
             const research = this.housePageResearch(house);
             const here = research?.id ? this.deviceStoryOf({ house: research.id }) : null;
-            if (here) { void this.openDeviceStory(here, 'final', { from: el }); return; }
-            const url = this.houseStoryUrl(research, 'final');
+            if (here) void this.openDeviceStory(here, 'final', { from: el });
+            return;
+        }
+        if (act === 'story-approve') {
+            const url = this.houseStoryUrl(this.housePageResearch(house), 'final');
             if (url) this.launchResearchLink(url);
             return;
         }
