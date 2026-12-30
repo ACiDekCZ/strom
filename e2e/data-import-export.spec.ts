@@ -1,4 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
+import * as fs from 'fs';
+import * as path from 'path';
 import { readFileSync } from 'fs';
 import {
     openApp, createFirstPerson, card, cardAction, addRelation, fillPerson,
@@ -271,6 +273,40 @@ test('GEDCOM import: rich summary + bulk media attach by file name', async ({ pa
         return !!jan?.photo && (jan.photo.startsWith('data:image') || jan.photo.startsWith('\u0000sm:'));
     });
     expect(hasPhoto).toBe(true);
+});
+
+test('GEDCOM import: pictures at citations come from a picked folder to their sources, two that fit are not guessed (spec 214)', async ({ page }, testInfo) => {
+    await openApp(page);
+    await createFirstPerson(page, 'Seed', 'Person');
+    await page.locator('#gedcom-input').setInputFiles('test/fixtures/gedcom/paf-citation-media.ged');
+    const dialog = page.locator('#merge-modal');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator('#gedcom-stat-detail')).toContainText('Transcripts at citations: 1. They are not shown in Strom; the export “Back to PAF” returns them.');
+    const text = dialog.locator('#gedcom-media-text');
+    await expect(text).toHaveText(/^The file references 4 external media files: 1 on people, 3 at source citations \(/);
+
+    // foto/zk_n.jpg and its copy elsewhere (the folder decides), zk_z.jpg twice (nothing decides), no zk_s.jpg.
+    const root = testInfo.outputPath('disk');
+    for (const f of ['foto/portret.jpg', 'foto/zk_n.jpg', 'kopie/zk_n.jpg', 'a/zk_z.jpg', 'b/zk_z.jpg']) {
+        fs.mkdirSync(path.join(root, path.dirname(f)), { recursive: true });
+        fs.copyFileSync('e2e/fixtures/avatar.png', path.join(root, f));
+    }
+    await expect(dialog.locator('#gedcom-media-folder-btn')).toBeVisible();
+    await page.locator('#gedcom-media-folder').setInputFiles(root);
+    await expect(page.locator('.toast').last()).toContainText('Attached 2 of 4 referenced files: 1 portrait, 0 attachments, 1 source image.');
+    await expect(text).toHaveText(/^The file references 2 external media files: 0 on people, 2 at source citations \(.*Not attached, because several files fit: zk_z\.jpg \(1\)\.$/s);
+
+    // The one file chosen by hand settles it.
+    await page.locator('#gedcom-media-input').setInputFiles(path.join(root, 'a/zk_z.jpg'));
+    await expect(text).toHaveText(/^The file references 1 external media file: 0 on people, 1 at source citations \([^:]*$/);
+
+    await mergeCreateNewTree(page, dialog);
+    const sources = await page.evaluate(() => {
+        const data = window.Strom.DataManager.getData();
+        const media = Object.values((data as unknown as { media?: Record<string, { places?: { sourceId?: string }[] }> }).media ?? {});
+        return Object.values(data.sources ?? {}).map(s => [s.note ?? '', media.filter(m => m.places?.some(p => p.sourceId === s.id)).length]);
+    });
+    expect(sources.sort()).toEqual([['', 0], ['DA, sig. 1, sn. 052', 1], ['DA, sig. 2, sn. 14', 1]]);
 });
 
 test('GEDCOM import: photos referenced by URL download directly (MyHeritage)', async ({ page }) => {

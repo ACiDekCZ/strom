@@ -123,7 +123,7 @@ import { lastMarriageSurnameIndex } from './married-suggestion';
 import { researchClaimValue } from './research-claim';
 import { addEmails, isContactAddressLabel, isContactResidence } from './person-contact.js';
 import {
-    addGedcomExtra, addOriginalIds, CITE_TAG, gedcomHtmlText, joinedBlock, NOTED_TAG, notedBlock, notedStructures, type ExtraHolder, withoutCiteLines, mediaDateValue, cleanImportOrigin, cleanOriginalIdLine, cleanOriginalIds, factPartOf, ID_ENTRIES_MAX, ID_LINES_MAX,
+    addGedcomExtra, addOriginalIds, CITE_NO_QUAY, CITE_TAG, citeNoteText, joinCiteNote, mediaFileName, gedcomHtmlText, joinedBlock, NOTED_TAG, notedBlock, notedStructures, type ExtraHolder, withoutCiteLines, mediaDateValue, cleanImportOrigin, cleanOriginalIdLine, cleanOriginalIds, factPartOf, ID_ENTRIES_MAX, ID_LINES_MAX,
     IMPORT_TAG, markFactImported, markTreeImported, XID_TAG,
     JOINED_TAG, joinedEventKey, type JoinedMarks, ORIGINAL_ID_TAGS, parseImportMark as readImportMark, sanitizeImports, validExtraBlock,
     factValueSignature,
@@ -1532,6 +1532,8 @@ interface CitationSlot {
     dataText?: string[];
     /** Its EVEN (with ROLE) as written, levels from the citation's (EVEN = 1). */
     even?: string[];
+    /** The lines of the file its NOTEs and OBJEs start at, in the file's order. */
+    own?: { tag: 'NOTE' | 'OBJE'; line: number; ref?: string }[];
     /** `_STROM_MAIN Y` under it: the fact's main citation (spec 095). */
     main?: boolean;
 }
@@ -1539,6 +1541,8 @@ interface CitationSlot {
 /** Raw GEDCOM source record (0 @Sx@ SOUR). */
 interface RawSource {
     id: string;
+    /** The pictures of the citation this entry is (`OBJE` under it; another program's file). */
+    citeMedia?: RawMedia[];
     /** 1 _STROM_IMPORT: the import the record came from (app files only). */
     importMark?: string;
     title: string;
@@ -2049,6 +2053,8 @@ export interface ParsedGedcom {
     stromImports?: Record<string, string>[];
     /** `0 @O1@ OBJE` media records, by xref: what `1 OBJE @O1@` links point at. */
     mediaRecords?: Map<string, RawMedia>;
+    /** What the citations of another program's file say that does not come in (spec 214 K2.1). */
+    citedLeft?: { texts: number; notes: number; media: number };
 }
 
 /** The file's own header: the program that wrote it and when. */
@@ -2111,6 +2117,8 @@ export interface ExternalMediaRef {
     personId?: PersonId;
     /** …or the couple whose photo it is (a family's picture, spec 107). */
     partnershipId?: PartnershipId;
+    /** …or the source entry a citation's picture belongs to (spec 214). */
+    sourceId?: string;
     /** Basename of the referenced file (matching key for bulk attach). */
     fileName: string;
     /** Full FILE value as written in the GEDCOM. */
@@ -2120,6 +2128,8 @@ export interface ExternalMediaRef {
     isUrl?: boolean;
     /** Platform marked this as the person's primary portrait. */
     primary?: boolean;
+    /** Several of the picked files could be it (matchGedcomMediaFiles): none was taken. */
+    ambiguous?: boolean;
     /** The picture's date as the file wrote it (`_DATE`), for the photo or attachment it becomes. */
     date?: string;
 }
@@ -2171,6 +2181,10 @@ export interface GedcomConversionResult {
          * record with no file, a record no person or source takes.
          */
         skippedMedia: number;
+        /** Citations' transcripts (`DATA` > `TEXT`) left out: the app shows none of them (spec 214 K2.1). */
+        citationTexts: number;
+        /** Notes of citations the app does not read (under a place …), left out. */
+        citationNotes: number;
         /** Another program's own level-1 tags kept for "Back to {prog}" (spec 066 G8). */
         keptTags: number;
         /** Their tags, most frequent first ("_FOO, _BAR"). Empty when none. */
@@ -3332,6 +3346,8 @@ export function* parseGedcomSteps(content: string): Generator<GedcomStep, Parsed
     let inCiteData = false;
     /** The citation's unread lines being kept: its DATA > TEXT, its EVEN (see CitationSlot). */
     let citeKeep: 'text' | 'even' | null = null;
+    /** What citations say that does not come in: transcripts (DATA > TEXT), notes and pictures of citations read nowhere. */
+    const citedLeft = { texts: 0, notes: 0, media: 0 };
 
     let currentRecord: GedcomIndividual | GedcomFamily | null = null;
     let currentType: 'INDI' | 'FAM' | 'SOUR' | null = null;
@@ -3970,6 +3986,17 @@ export function* parseGedcomSteps(content: string): Generator<GedcomStep, Parsed
             if (level === citeLevel + 1) citeKeep = tag === 'EVEN' ? 'even' : null;
             else if (level === citeLevel + 2 && inCiteData) citeKeep = tag === 'TEXT' ? 'text' : null;
             const c = currentCitation as CitationSlot | null;
+            if (!stromResearch) {
+                if (level === citeLevel + 2 && inCiteData && tag === 'TEXT') citedLeft.texts++;
+                if (level === citeLevel + 1 && (tag === 'NOTE' || tag === 'OBJE')) {
+                    // A pointer: to a shared note or a media record.
+                    const ref = /^\s*\d+\s+\S+\s+(@[^@\s]+@)\s*$/.exec(lines[rec.src])?.[1];
+                    if (c && c.id === citeRef && c.line === citeLine) (c.own ??= []).push({ tag, line: rec.src, ...(ref ? { ref } : {}) });
+                    // A citation where Strom reads none (under a place): its note and picture go with it.
+                    else if (tag === 'OBJE') citedLeft.media++;
+                    else if (value) citedLeft.notes++;
+                }
+            }
             if (citeKeep && !stromResearch && c && c.id === citeRef && c.line === citeLine) {
                 const kept = lines[rec.src].trimStart().replace(/^\d+/, String(level - citeLevel));
                 if (citeKeep === 'text') (c.dataText ??= []).push(kept);
@@ -5751,11 +5778,24 @@ export function* parseGedcomSteps(content: string): Generator<GedcomStep, Parsed
         }
         return out;
     };
+    /** Where each shared note record starts in the file (found when a citation points at one). */
+    let noteLines: Map<string, number> | null = null;
+    const noteRecordLines = (): Map<string, number> => {
+        if (noteLines) return noteLines;
+        noteLines = new Map();
+        for (let i = 0; i < lines.length; i++) {
+            const id = /^\s*0\s+(@[^@\s]+@)\s+S?NOTE(?:\s|$)/.exec(lines[i])?.[1];
+            if (id) noteLines.set(id, i);
+        }
+        return noteLines;
+    };
     /** A link to media record `ref` (at line `linkLine`) as a picture written in place; null when it cannot be kept. */
     const linkedMediaBlock = (ref: string, linkLine: number): string[] | null => {
         const start = mediaRecordLines.get(ref);
         if (start === undefined) return null;
-        const block = ['1 OBJE', ...linesBelow(start).map(l => l.replace(/^\d+/, n => String(Number(n) + 1))), ...linesBelow(linkLine)];
+        const top = parseInt(lines[linkLine].trim(), 10);
+        const block = ['1 OBJE', ...linesBelow(start).map(l => l.replace(/^\d+/, n => String(Number(n) + 1))),
+            ...linesBelow(linkLine).map(l => l.replace(/^\d+/, n => String(Number(n) - top + 1)))];
         if (!validExtraBlock(block) || block.some(l => DATA_URL_IN_LINE.test(l) || /^\d+ @|\s@[^@\s]+@|^\d+ _STROM_/.test(l))) return null;
         return block;
     };
@@ -5810,24 +5850,82 @@ export function* parseGedcomSteps(content: string): Generator<GedcomStep, Parsed
     /** Each citation's QUAY and the source it cites now (the record, or a page's source of its own). */
     const citedQuay: { c: CitationSlot; target: string; quay: number | undefined }[] = [];
     /** A citation's unread lines as a kept block (CITE_TAG): none, or `1 _STROM_CITE` and its lines a level deeper. */
-    const citeBlock = (c: CitationSlot): string[] => {
-        const body = [...(c.dataText?.length ? ['1 DATA', ...c.dataText] : []), ...(c.even ?? [])];
+    const citeBlock = (c: CitationSlot, own: readonly string[], noQuay: boolean): string[] => {
+        const body = [...(c.dataText?.length ? ['1 DATA', ...c.dataText] : []), ...(c.even ?? []), ...own, ...(noQuay ? [`1 ${CITE_NO_QUAY}`] : [])];
         const block = body.length ? [`1 ${CITE_TAG}`, ...body.map(l => l.replace(/^\d+/, n => String(Number(n) + 1)))] : [];
         return validExtraBlock(block) ? block : [];
     };
+    /** Line `at` of the file and those below it, as written, levels from 1. */
+    const linesFrom = (at: number): string[] => {
+        const top = parseInt(lines[at].trim(), 10);
+        const out = [lines[at].trimStart()];
+        for (let i = at + 1; i < lines.length; i++) {
+            const l = lines[i].trimStart();
+            if (!l.trim()) continue;
+            if (!(parseInt(l, 10) > top)) break;
+            out.push(l);
+        }
+        return out.map(l => l.replace(/^\d+/, n => String(Number(n) - top + 1)));
+    };
+    /**
+     * What a citation has of its own (spec 214): its notes as text, its
+     * pictures, and the lines of both for "Back to {prog}" – a pointer to a
+     * shared note or a media record as that record's lines in place, a
+     * picture inside the file not (it goes back as the entry's file).
+     */
+    const citedOwn = (c: CitationSlot): { note: string; media: RawMedia[]; lines: string[] } => {
+        const out = { note: '', media: [] as RawMedia[], lines: [] as string[] };
+        const notes: string[] = [];
+        for (const { tag, line, ref } of c.own ?? []) {
+            if (tag === 'NOTE') {
+                const at = ref ? noteRecordLines().get(ref) : line;
+                if (at === undefined) continue;
+                const [head, ...below] = linesFrom(at);
+                // Of a shared record only its text (its ids are the record's); of a note in place all but pointers.
+                const written = [ref ? head.replace(/^1\s+@[^@\s]+@\s+S?NOTE/, '1 NOTE') : head,
+                    ...below.filter(l => /^2\s+CON[CT]\b/.test(l) || (!ref && !/\s@[^@\s]+@\s*$/.test(l)))];
+                notes.push(...written);
+                out.lines.push(...written);
+                continue;
+            }
+            if (ref) {
+                out.media.push({ ref, title: '', form: '', file: '', stromKind: '' });
+                out.lines.push(...(linkedMediaBlock(ref, line) ?? []));
+                continue;
+            }
+            const written = linesFrom(line);
+            const m: RawMedia = { title: '', form: '', file: '', stromKind: '' };
+            readInPlaceMedia(m, written);
+            out.media.push(m);
+            if (!written.some(l => DATA_URL_IN_LINE.test(l) || /\s@[^@\s]+@\s*$|^\d+ _STROM_/.test(l))) out.lines.push(...written);
+        }
+        out.note = citeNoteText(notes);
+        return out;
+    };
+    /** The entries' notes from their citations: added once all are told apart (an entry's copy of the record's note has none of them). */
+    const citedNotes = new Map<string, string>();
     for (const c of citations) {
         const src = sources.get(c.id);
         if (!src || c.list[c.index] !== c.id) continue;
+        const said = citedOwn(c);
+        /** This citation is the entry `id`: its note and pictures are the entry's. */
+        const give = (id: string): void => {
+            if (said.note) citedNotes.set(id, said.note);
+            if (said.media.length) sources.get(id)!.citeMedia = said.media;
+        };
         // A citation without a page cites the record's own page, if it has one (not another citation's).
         const page = c.page || recordPage.get(c.id) || '';
         const date = c.date ?? '';
-        const quay = c.quay ?? recordQuality.get(c.id);
-        const block = citeBlock(c);
-        const kept = block.join('\n');
+        // A note or a picture of another family tree without a QUAY: processed work, not an original record (0).
+        const noQuay = (c.quay ?? recordQuality.get(c.id)) === undefined && !!(said.note || said.media.length);
+        const quay = noQuay ? 0 : c.quay ?? recordQuality.get(c.id);
+        const block = citeBlock(c, said.lines, noQuay);
+        const kept = [block.join('\n'), said.note, ...said.media.map(m => m.ref ?? m.file)].join('\u0001');
         if (page === ownPage(src)) {
             if (!ownCite.has(c.id)) {
                 ownCite.set(c.id, { date, quay, kept });
                 if (block.length) (src.extras ??= []).push({ tag: CITE_TAG, lines: block, quiet: true });
+                give(c.id);
             }
             const own = ownCite.get(c.id)!;
             if (own.date === date && own.kept === kept) { citedQuay.push({ c, target: c.id, quay }); continue; }
@@ -5855,9 +5953,14 @@ export function* parseGedcomSteps(content: string): Generator<GedcomStep, Parsed
                 ...(src.author !== undefined ? { author: src.author } : {}),
                 ...(block.length ? { extras: [{ tag: CITE_TAG, lines: block, quiet: true }] } : {}),
             });
+            give(derived);
         }
         c.list[c.index] = derived;
         citedQuay.push({ c, target: derived, quay });
+    }
+    for (const [id, note] of citedNotes) {
+        const src = sources.get(id)!;
+        src.note = joinCiteNote(src.note, note);
     }
     // The record's own date: that of its own citations, else (a citation read
     // elsewhere, e.g. under a name) the first one seen, as before.
@@ -5938,6 +6041,7 @@ export function* parseGedcomSteps(content: string): Generator<GedcomStep, Parsed
         },
         ...((stromApp || stromResearch) && headImports.length > 0 ? { stromImports: headImports } : {}),
         ...(mediaRecords.size > 0 ? { mediaRecords } : {}),
+        ...(citedLeft.texts || citedLeft.notes || citedLeft.media ? { citedLeft } : {}),
         ...(citationQuay.size > 0 ? { citationQuay } : {}),
         ...(citationMain.size > 0 ? { citationMain } : {}),
     };
@@ -6139,6 +6243,8 @@ export function* convertToStromSteps(gedcom: ParsedGedcom, options: GedcomConver
     // Build the source catalog and a GEDCOM-id -> new-id map for citations.
     const sourceIdMap = new Map<string, string>();
     const sources: Record<string, Source> = {};
+    /** The files the citations' pictures point at (after the persons' and the couples' in the offer). */
+    const citedFiles: ExternalMediaRef[] = [];
     for (const [gedId, raw] of gedSources) {
         const newId = generateSourceId();
         sourceIdMap.set(gedId, newId);
@@ -6207,8 +6313,22 @@ export function* convertToStromSteps(gedcom: ParsedGedcom, options: GedcomConver
             }
             (src.excerpts ??= []).push(exc);
         }
+        // The pictures of the citation the entry is (spec 214): inside the file, files of the entry; a path or
+        // an address is offered with the persons' (its lines are kept for "Back to {prog}" with the citation's).
+        for (const link of raw.citeMedia ?? []) {
+            const media = linkedMedia(link);
+            if (!media?.file) { skipMedia(); continue; }
+            if (isImageFile(media.file)) { laterFiles.push({ media: link, place: () => ({ sourceId: newId }) }); continue; }
+            citedFiles.push({
+                sourceId: newId, fileName: mediaFileName(media.file), filePath: media.file,
+                ...(media.title ? { title: media.title } : {}),
+                ...(/^https?:\/\//i.test(media.file) ? { isUrl: true } : {}),
+                ...(media.date ? { date: media.date } : {}),
+            });
+        }
         sources[newId] = src;
     }
+    for (let i = gedcom.citedLeft?.media ?? 0; i > 0; i--) skipMedia();
     /**
      * Map raw @Sx@ refs to catalog ids, dropping any that don't resolve and
      * repeats (one entry cited by both BIRT and DEAT lands on the person twice).
@@ -7821,7 +7941,7 @@ export function* convertToStromSteps(gedcom: ParsedGedcom, options: GedcomConver
     if (origin) givePortraitsRecords(data, typeof data.researchAsOf === 'string');
 
     const result: GedcomConversionResult = {
-        externalMedia,
+        externalMedia: [...externalMedia, ...citedFiles],
         data,
         ...(importId ? { importId } : {}),
         // A protected file (spec 151 §13): said at the import, never a source of changes.
@@ -7842,6 +7962,8 @@ export function* convertToStromSteps(gedcom: ParsedGedcom, options: GedcomConver
                 .map(([tag, n]) => ({ tag, count: n, example: droppedExamples.get(tag) ?? '' })),
             unknownSexPersons,
             skippedMedia,
+            citationTexts: gedcom.citedLeft?.texts ?? 0,
+            citationNotes: gedcom.citedLeft?.notes ?? 0,
             keptTags: [...keptTags.values()].reduce((a, b) => a + b, 0),
             keptTagSummary: [...keptTags.entries()].sort((a, b) => b[1] - a[1]).map(([tag]) => tag).join(', '),
             sharedConverted: sharConversion.events,

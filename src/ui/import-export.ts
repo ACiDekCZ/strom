@@ -58,7 +58,7 @@ import {
 } from '../ged-parser.js';
 import { createSha256 } from '../sha256.js';
 import { localIsoDay } from '../import-origin.js';
-import { attachGedcomMediaFile, gedcomMediaAttachedText, GedcomMediaAttached, GedcomMediaTarget } from '../ged-media-attach.js';
+import { attachGedcomMediaFile, gedcomMediaAttachedText, GedcomMediaAttached, GedcomMediaTarget, matchGedcomMediaFiles } from '../ged-media-attach.js';
 import { importProgramName } from '../import-next.js';
 
 /**
@@ -1004,6 +1004,14 @@ export const importExportMethods = uiModule({
             // What was not carried over: what the number means, before the list it names.
             const lost = stats.droppedTagSummary
                 ? [strings.gedcom.unsupportedHint, `${strings.gedcom.skippedTags}: ${stats.droppedTagSummary}`] : [];
+            // What the citations say that does not come in (spec 214 K2.1).
+            const backProg = stats.citationTexts > 0
+                ? this.gedcomResult.data.imports?.find(r => r.id === this.gedcomResult?.importId) : undefined;
+            const cited = [
+                ...(stats.citationTexts > 0
+                    ? [strings.gedcom.citationTexts(stats.citationTexts, backProg ? importProgramName(backProg) : undefined)] : []),
+                ...(stats.citationNotes > 0 ? [strings.gedcom.citationNotes(stats.citationNotes)] : []),
+            ];
             // Another program's own tags, kept for the way back (spec 066 G8):
             // a line of their own after what was not carried over, never in
             // the "Unsupported" count.
@@ -1022,8 +1030,8 @@ export const importExportMethods = uiModule({
             ];
             // Nothing lost and nothing to say about people: said out loud —
             // silence reads as "who knows what got lost".
-            const all = lost.length === 0 && people.length === 0 && stats.unsupportedTags === 0 ? [strings.gedcom.allImported] : [];
-            const parts = lost.length > 0 ? [...lost, ...kept, ...people] : [...all, ...people, ...kept];
+            const all = lost.length === 0 && cited.length === 0 && people.length === 0 && stats.unsupportedTags === 0 ? [strings.gedcom.allImported] : [];
+            const parts = lost.length > 0 ? [...lost, ...cited, ...kept, ...people] : [...all, ...cited, ...people, ...kept];
             // One line each: the people of unknown sex were imported, and next to
             // "Skipped records" on the same line they read as skipped people.
             detailEl.replaceChildren(...parts.map(text => {
@@ -1052,22 +1060,32 @@ export const importExportMethods = uiModule({
         if (mediaRow) mediaRow.style.display = pending > 0 && this.gedcomImportImages !== false ? '' : 'none';
         // Couples' photos among them (spec 107): the sentence says how many are whose.
         const onCouples = this.gedcomResult.externalMedia.filter(r => r.partnershipId).length;
+        const atSources = this.gedcomResult.externalMedia.filter(r => r.sourceId).length;
         if (mediaText && pending > 0) {
-            mediaText.textContent = onCouples > 0
-                ? strings.gedcom.externalMediaSplit(pending, pending - onCouples, onCouples)
+            const text = onCouples + atSources > 0
+                ? strings.gedcom.externalMediaSplit(pending, pending - onCouples - atSources, onCouples, atSources)
                 : strings.gedcom.externalMedia(pending);
+            // Those several of the picked files could be stay in the offer, named (never guessed).
+            const unsure = [...new Set(this.gedcomResult.externalMedia.filter(r => r.ambiguous).map(r => r.fileName))];
+            mediaText.textContent = unsure.length === 0 ? text
+                : `${text} ${strings.gedcom.mediaAmbiguous(unsure.length, unsure.slice(0, 3).join(', ') + (unsure.length > 3 ? '…' : ''))}`;
         }
+        // A whole folder only where the browser can pick one (not on most phones).
+        const folderBtn = document.getElementById('gedcom-media-folder-btn');
+        if (folderBtn) folderBtn.style.display = 'webkitdirectory' in document.createElement('input') ? '' : 'none';
         // Platform exports (MyHeritage) reference photos by URL — offer a
         // direct download (their CDN allows cross-origin GET).
         const downloadBtn = document.getElementById('gedcom-media-download');
-        const urlRefs = this.gedcomResult.externalMedia.filter(r => r.isUrl).length;
+        // (A citation's address is only shown: its file is attached from the disk.)
+        const urlRefs = this.gedcomResult.externalMedia.filter(r => r.isUrl && !r.sourceId).length;
         if (downloadBtn) downloadBtn.style.display = urlRefs > 0 ? '' : 'none';
     },
 
     /**
      * Bulk-attach user-picked files to the freshly converted GEDCOM data by
-     * matching file names against the OBJE FILE references. Images become the
-     * person's photo (first one) or image attachments; PDFs become documents.
+     * matching their names (a folder's also by the path) against the OBJE FILE
+     * references. Images become the person's photo (first one) or image
+     * attachments, a citation's the source's files; PDFs become documents.
      * Mutates the in-memory conversion result — every import path (new tree /
      * merge / insert) then carries the media along.
      */
@@ -1076,23 +1094,33 @@ export const importExportMethods = uiModule({
         openFilePicker(document.getElementById('gedcom-media-input') as HTMLInputElement | null);
     },
 
-    async attachGedcomMedia(files: FileList | null): Promise<void> {
+    /** "Choose folder…": the same with a whole folder (its files with their paths in it). */
+    pickGedcomMediaFolder(): void {
+        openFilePicker(document.getElementById('gedcom-media-folder') as HTMLInputElement | null);
+    },
+
+    async attachGedcomMedia(files: FileList | null, folder = false): Promise<void> {
         // The button that opened the dialog carries the attaching (each image compressed): "Loading <name>… k of n".
-        const origin = takePickOrigin(document.getElementById('gedcom-media-input') as HTMLInputElement | null);
+        const input = document.getElementById(folder ? 'gedcom-media-folder' : 'gedcom-media-input') as HTMLInputElement | null;
+        const origin = takePickOrigin(input);
         if (!this.gedcomResult || !files || files.length === 0) return;
-        const byName = new Map<string, File>();
-        for (const f of Array.from(files)) byName.set(f.name.toLowerCase(), f);
+        const picked = Array.from(files);
+        // The same folder or files again (after a file was put there): the input says so only when emptied.
+        if (input) input.value = '';
 
         const refs = this.gedcomResult.externalMedia;
+        const match = matchGedcomMediaFiles(refs.map(r => r.filePath), picked.map(f => ({ name: f.name, path: f.webkitRelativePath })));
+        refs.forEach((r, i) => { if (match.ambiguous.includes(i)) r.ambiguous = true; else delete r.ambiguous; });
         const total = refs.length;
         const became = new Map<GedcomMediaAttached, number>();
         const remaining: typeof refs = [];
 
         const attachAll = async (step: (text: string) => void): Promise<void> => {
-            const todo = refs.filter(r => byName.has(r.fileName.toLowerCase())).length;
+            const todo = match.files.size;
             let k = 0;
-            for (const ref of refs) {
-                const file = byName.get(ref.fileName.toLowerCase());
+            for (const [i, ref] of refs.entries()) {
+                const at = match.files.get(i);
+                const file = at === undefined ? undefined : picked[at];
                 if (file) step(`${strings.busy.loadingFile(file.name)} ${strings.busy.kOfN(++k, todo)}`);
                 const kind = file ? await this.attachFileToGedcomRef(ref, file) : null;
                 if (!kind) {
@@ -1115,7 +1143,7 @@ export const importExportMethods = uiModule({
         if (matched > 0) this.gedcomImportImages = true;
         this.showToast(matched > 0
             ? gedcomMediaAttachedText(became, total)
-            : strings.gedcom.mediaNoMatch);
+            : match.ambiguous.length > 0 ? strings.gedcom.mediaAmbiguousNone : strings.gedcom.mediaNoMatch);
         this.showGedcomResultDialog();   // refresh tiles + media row
     },
 
@@ -1134,7 +1162,7 @@ export const importExportMethods = uiModule({
     async downloadGedcomMedia(): Promise<void> {
         if (!this.gedcomResult) return;
         const refs = this.gedcomResult.externalMedia;
-        const urlRefs = refs.filter(r => r.isUrl);
+        const urlRefs = refs.filter(r => r.isUrl && !r.sourceId);
         if (urlRefs.length === 0) return;
 
         const btn = document.getElementById('gedcom-media-download') as HTMLButtonElement | null;

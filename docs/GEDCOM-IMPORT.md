@@ -568,7 +568,22 @@ Two limits of the model to plan around:
   another program it is kept as written (with its `CONC` / `CONT`), and so is
   the citation's `EVEN` with its `ROLE`: "Back to {program}" writes them under
   that citation again, with or without a `PAGE`; other exports leave them out.
-  The same page cited with another such text is a source entry of its own.
+  The same page cited with another such text is a source entry of its own. The
+  summary after the import says how many such transcripts the file has.
+- **A note and a picture under a citation of another program's file belong to
+  that entry.** `3 NOTE` (in place or a link to a note record) goes to the end of
+  the source's note, word for word, after a blank line when the record has a
+  note too. `3 OBJE` with a path is offered with the other files to attach, and
+  the file becomes the source's document; a picture inside the file is that at
+  once. The same record cited with another note, transcript or picture is a
+  source entry of its own; the same citation at more facts is one entry. An
+  entry with such a note or picture and no `QUAY` gets the lowest reliability
+  (0): it is another family tree's word, not checked. "Back to {program}" writes
+  the citation's lines as they were (paths included, no `QUAY` the file did not
+  have); a note changed in the app is written on the source record instead.
+  Under a place or a note, where Strom reads no citation, such notes and
+  pictures are only counted in the summary. A Strom Research file has its
+  notes and pictures on the source record; these lines are not read there.
 
 Strom writes all of the above back on export: `TEXT`, `REFN`, the excerpts as
 `OBJE` (unless the export leaves attachments out) and `DATA` / `DATE` on every
@@ -613,7 +628,13 @@ when marked `2 _STROM_KIND photo`, otherwise as an attached document. Only
 `data:image/jpeg|png|webp|gif;base64,` is accepted for a portrait, and those
 plus `data:application/pdf;base64,` for a document; any other embedded type is
 skipped and reported (`OBJE` in the summary). A `FILE` that is a path or a URL
-is offered for matching against files the user picks.
+is offered for matching against files the user picks: single files, or a whole
+folder with its subfolders. A file is matched by its name (letter case and the
+form of accented letters do not matter); of several files with that name the one
+whose folders agree with the path the furthest from its end is taken. Nothing is
+guessed: when several files fit equally, or one file fits several different paths
+equally, none is attached and the names are listed. The path is only
+compared and shown, never opened.
 
 Two sub-lines of a document's `OBJE` are read as well: `2 NOTE` (with `CONT` /
 `CONC`) becomes the document's note, and `2 _SOUR @Sx@` links the document to

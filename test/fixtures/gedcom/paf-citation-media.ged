@@ -1,0 +1,52 @@
+0 HEAD
+1 SOUR PAF
+2 VERS 5.2.18.0
+1 GEDC
+2 VERS 5.5
+1 CHAR UTF-8
+0 @I1@ INDI
+1 NAME Hromoslav /Zkouška/
+1 SEX M
+1 OBJE
+2 FORM jpg
+2 FILE F:\foto\portret.jpg
+2 _PRIM Y
+2 _TYPE PHOTO
+1 BIRT
+2 DATE 26 DEC 1743
+2 PLAC Hrbolcov
+2 SOUR @S1@
+3 NOTE DA, sig. 1, sn. 052
+3 DATA
+4 TEXT Datum narozeni: 26. prosinec 1743
+5 CONT Dite: Hromoslavus
+3 OBJE
+4 FORM jpg
+4 FILE F:\foto\zk_n.jpg
+4 TITL
+4 _PRIM N
+4 _TYPE PHOTO
+1 DEAT
+2 DATE 6 FEB 1827
+2 SOUR @S1@
+3 NOTE DA, sig. 2, sn. 14
+3 OBJE
+4 FORM jpg
+4 FILE F:\foto\zk_z.jpg
+1 FAMS @F1@
+0 @I2@ INDI
+1 NAME Drnka /Zkoušková/
+1 SEX F
+1 FAMS @F1@
+0 @F1@ FAM
+1 HUSB @I1@
+1 WIFE @I2@
+1 MARR
+2 DATE 1770
+2 SOUR @S1@
+3 OBJE
+4 FORM jpg
+4 FILE F:\foto\zk_s.jpg
+0 @S1@ SOUR
+1 TITL Matrika Hrbolcov
+0 TRLR

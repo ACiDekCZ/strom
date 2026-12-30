@@ -498,12 +498,20 @@ export function validExtraBlock(block: readonly string[]): boolean {
 
 /**
  * A citation's own lines Strom does not read (`DATA` > `TEXT` with its
- * `CONC` / `CONT`, `EVEN` > `ROLE`), kept on the source entry the citation
- * became among its kept tags as one `1 _STROM_CITE` block: the citation's
- * lines one level deeper (`2 DATA` / `3 TEXT …`, `2 EVEN BIRT` / `3 ROLE CHIL`).
+ * `CONC` / `CONT`, `EVEN` > `ROLE`) or reads into the entry itself (its
+ * `NOTE` into the entry's note, its `OBJE` as a file of the entry), kept on
+ * the source entry the citation became among its kept tags as one
+ * `1 _STROM_CITE` block: the citation's lines one level deeper (`2 DATA` /
+ * `3 TEXT …`, `2 EVEN BIRT` / `3 ROLE CHIL`, `2 NOTE …`, `2 OBJE` / `3 FILE …`).
  * "Back to {prog}" writes them under that citation, not on the record.
  */
 export const CITE_TAG = '_STROM_CITE';
+/**
+ * Strom's own line in that block: `2 _STROM_QUAY N` – the citation gave no
+ * QUAY and the entry's 0 is the import's (a note or a picture of another
+ * family tree is no original record), so none goes back.
+ */
+export const CITE_NO_QUAY = '_STROM_QUAY N';
 
 /** The kept lines without the citation's own (CITE_TAG). */
 export function withoutCiteLines(lines: readonly string[]): string[] {
@@ -513,7 +521,82 @@ export function withoutCiteLines(lines: readonly string[]): string[] {
 /** The citation's own kept lines of one import's entry, at the citation's level 1 and deeper (none: []). */
 export function citeLines(lines: readonly string[]): string[] {
     const block = extraBlocks(lines).find(b => b[0] === `1 ${CITE_TAG}`);
-    return block ? block.slice(1).map(l => l.replace(/^(\d+)/, (_, n: string) => String(Number(n) - 1))) : [];
+    return block ? block.slice(1).filter(l => l !== `2 ${CITE_NO_QUAY}`).map(l => l.replace(/^(\d+)/, (_, n: string) => String(Number(n) - 1))) : [];
+}
+
+/** Did the citation give no QUAY, the entry's 0 being the import's (CITE_NO_QUAY)? */
+export function citeGaveNoQuay(lines: readonly string[]): boolean {
+    return extraBlocks(lines).some(b => b[0] === `1 ${CITE_TAG}` && b.includes(`2 ${CITE_NO_QUAY}`));
+}
+
+/** The value of a line as the import reads it: `@@` is one `@`, only a CONC keeps its leading space. */
+const citeValue = (line: string): string => {
+    const conc = /^\d+\s+CONC (.*)$/.exec(line);
+    return (conc ? conc[1].trimEnd() : line.replace(/^\d+\s+\S+/, '').trim()).replace(/@@/g, '@');
+};
+
+/** The text of a citation's NOTEs, of its lines at the citation's level 1 and deeper (several: one after another). */
+export function citeNoteText(cite: readonly string[]): string {
+    const notes: string[] = [];
+    let inNote = false;
+    for (const line of cite) {
+        const [, level, tag] = /^(\d+)\s+(\S+)/.exec(line) ?? [];
+        if (level === '1') {
+            inNote = tag === 'NOTE';
+            if (inNote) notes.push(citeValue(line));
+        } else if (inNote && level === '2' && (tag === 'CONT' || tag === 'CONC')) {
+            notes[notes.length - 1] += (tag === 'CONT' ? '\n' : '') + citeValue(line);
+        }
+    }
+    return notes.map(n => n.trim()).filter(Boolean).join('\n');
+}
+
+/** A citation's lines without its NOTEs. */
+export function withoutCiteNotes(cite: readonly string[]): string[] {
+    let inNote = false;
+    return cite.filter(line => {
+        if (line.startsWith('1 ')) inNote = /^1\s+NOTE\b/.test(line);
+        return !inNote;
+    });
+}
+
+/** An entry's note with its citation's note after the record's own, a blank line between. */
+export function joinCiteNote(note: string, cite: string): string {
+    return note && cite ? `${note}\n\n${cite}` : note || cite;
+}
+
+/** The entry's note without its citation's (joinCiteNote); null when the note does not have it any more. */
+export function noteWithoutCite(note: string | undefined, cite: string): string | null {
+    const text = note ?? '';
+    if (!cite) return null;
+    if (text === cite) return '';
+    for (let at = text.lastIndexOf(cite); at >= 0; at = at > 0 ? text.lastIndexOf(cite, at - 1) : -1) {
+        const before = text.slice(0, at);
+        const after = text.slice(at + cite.length);
+        if ((before && !before.endsWith('\n\n')) || (after && !after.startsWith('\n'))) continue;
+        return before ? before.slice(0, -2) + after : after.replace(/^\n+/, '');
+    }
+    return null;
+}
+
+/** The last name of a path or an address another program wrote (`F:\\foto\\a.jpg`, `https://…/a.jpg?x`). */
+export function mediaFileName(path: string): string {
+    const clean = /^https?:\/\//i.test(path) ? path.split(/[?#]/)[0] : path;
+    return clean.split(/[\\/]/).pop() || path;
+}
+
+/** The names of the files a citation's pictures point at, of its lines at the citation's level 1 and deeper. */
+export function citeFileNames(cite: readonly string[]): string[] {
+    const files: string[] = [];
+    let inMedia = false;
+    let inFile = false;
+    for (const line of cite) {
+        const [, level, tag] = /^(\d+)\s+(\S+)/.exec(line) ?? [];
+        if (level === '1') { inMedia = tag === 'OBJE'; inFile = false; }
+        else if (inMedia && level === '2') { inFile = tag === 'FILE'; if (inFile) files.push(citeValue(line)); }
+        else if (inFile && level === '3' && tag === 'CONC') files[files.length - 1] += citeValue(line);
+    }
+    return files.map(mediaFileName);
 }
 
 /**

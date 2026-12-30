@@ -21584,6 +21584,8 @@
             padding: 10px 12px; margin-bottom: 14px; font-size: 13px;
         }
         .gedcom-media-row button { margin: 0; }
+        /* A file name of another program (no space to break at) stays in the row. */
+        #gedcom-media-text { min-width: 0; overflow-wrap: anywhere; }
         .import-images-row { margin: 4px 0 12px; }
         .modal label.import-images-check {
             display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text); margin: 0;
@@ -47330,8 +47332,11 @@
                     <span id="gedcom-media-text"></span>
                     <button type="button" id="gedcom-media-download" onclick="window.Strom.UI.downloadGedcomMedia()" data-i18n="gedcom.downloadMedia" style="display:none;"></button>
                     <button type="button" class="secondary" onclick="window.Strom.UI.pickGedcomMedia()" data-i18n="gedcom.attachMedia"></button>
+                    <button type="button" id="gedcom-media-folder-btn" class="secondary" onclick="window.Strom.UI.pickGedcomMediaFolder()" data-i18n="gedcom.attachFolder"></button>
                     <input type="file" id="gedcom-media-input" multiple accept="image/*,.pdf" style="display:none;"
                         onchange="window.Strom.UI.attachGedcomMedia(this.files)">
+                    <input type="file" id="gedcom-media-folder" webkitdirectory multiple style="display:none;"
+                        onchange="window.Strom.UI.attachGedcomMedia(this.files, true)">
                 </div>
             </div>
             </div>

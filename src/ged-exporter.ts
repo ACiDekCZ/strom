@@ -46,7 +46,7 @@ import { applyContentOptions, ContentOptions, privacyFileMode, type PrivacyMark 
 import { gedcomHouseLat, gedcomHouseLong, gedcomHouseRecords, gedcomHouseSpan } from './ged-houses.js';
 import { CROPS_MARK, gedcomCropLines, gedcomHeldCropLines, gedcomListItems, gedcomNoErrItems, gedcomViewItems, type GedcomRefsOut, LIST_RECORD, LISTS_MARK, NOTERR_RECORD, NOTERRS_MARK, VIEW_RECORD, VIEWS_MARK, workingCopySha } from './ged-lists.js';
 import { lineageOverridesOf } from './lineage.js';
-import { citeLines, ExtraHolder, FactHolder, factImportTags, gedcomHtmlText, importedValueOf, IMPORT_TAG, joinedEventKey, joinedNoteBack, type JoinedRecord, joinedRecords, mediaDateValue, notedBack, NotedStructure, notedStructures, withoutCiteLines, withoutJoinedNotes, withoutNotedLines, XID_TAG } from './import-origin.js';
+import { citeFileNames, citeGaveNoQuay, citeLines, citeNoteText, ExtraHolder, FactHolder, factImportTags, gedcomHtmlText, importedValueOf, IMPORT_TAG, joinedEventKey, joinedNoteBack, type JoinedRecord, joinedRecords, mediaDateValue, notedBack, noteWithoutCite, withoutCiteNotes, NotedStructure, notedStructures, withoutCiteLines, withoutJoinedNotes, withoutNotedLines, XID_TAG } from './import-origin.js';
 import { CONFIRMED_TAG, EID_TAG, factResearchEid, factVerifyInfo } from './verify.js';
 import { importProgramName } from './import-next.js';
 import { composePage, hasEntryFields } from './source-location.js';
@@ -1190,10 +1190,18 @@ function citedSourceIds(data: StromData): Set<string> {
     return out;
 }
 
+/** The lines its citation had in one of the `imports` (see CITE_TAG), levels from 1 under the citation. */
+const citedLinesOf = (s: Source | undefined, imports: ReadonlySet<string>): string[] =>
+    (imports.size ? s?.gedcomExtra ?? [] : []).filter(e => imports.has(e.from)).map(e => citeLines(e.lines)).find(l => l.length) ?? [];
+
+/** The entry's note without the one its citation gave it (spec 214); null: none came from it, or it was changed since. */
+const noteOfRecord = (s: Source, imports: ReadonlySet<string>): string | null =>
+    noteWithoutCite(s.note, citeNoteText(citedLinesOf(s, imports)));
+
 /** What a source record says itself, apart from the page and the entry's date (the citation's). */
-const sameSourceRecord = (a: Source, b: Source): boolean =>
+const sameSourceRecord = (a: Source, b: Source, note: (s: Source) => string): boolean =>
     a.title === b.title && (a.repository ?? '') === (b.repository ?? '') && (a.url ?? '') === (b.url ?? '')
-    && (a.note ?? '') === (b.note ?? '') && (!a.transcript || !b.transcript || a.transcript === b.transcript);
+    && note(a) === note(b) && (!a.transcript || !b.transcript || a.transcript === b.transcript);
 
 /**
  * The records' ids of "Back to {prog}" (spec 066 K3.2). A record's entry is
@@ -1250,6 +1258,8 @@ function backToXrefs(data: StromData, backTo: string | undefined): BackXrefs {
     // The sources one record became, cited somewhere: one group per record
     // while they say the same of it (a title edited here makes a record of its own).
     const cited = citedSourceIds(data);
+    // (Each without its citation's note: that one goes back under the citation.)
+    const recordNote = (s: Source): string => noteOfRecord(s, out.imports) ?? s.note ?? '';
     const groups = new Map<string, Source[][]>();
     for (const src of Object.values(data.sources ?? {}) as Source[]) {
         if (!src) continue;
@@ -1261,7 +1271,7 @@ function backToXrefs(data: StromData, backTo: string | undefined): BackXrefs {
         const key = entry.xref.toUpperCase();
         const list = groups.get(key) ?? [];
         groups.set(key, list);
-        const group = list.find(g => sameSourceRecord(g[0], src) && g.every(m => sameSourceRecord(m, src)));
+        const group = list.find(g => g.every(m => sameSourceRecord(m, src, recordNote)));
         if (group) group.push(src);
         else list.push([src]);
     }
@@ -1570,14 +1580,15 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
     }
     /**
      * "Back to {prog}": what the citation said that Strom does not read
-     * (DATA > TEXT, EVEN > ROLE, see CITE_TAG), as written, at levels from 1
-     * under the citation; split into its DATA's lines and the rest.
+     * (DATA > TEXT, EVEN > ROLE, see CITE_TAG) and its note and pictures, as
+     * written, at levels from 1 under the citation; split into its DATA's
+     * lines and the rest. A note changed in the app goes with the record.
      */
     const keptCiteLines = (src: Source | undefined): { data: string[]; rest: string[] } => {
         const out = { data: [] as string[], rest: [] as string[] };
-        const entry = back.imports.size ? src?.gedcomExtra?.find(e => back.imports.has(e.from) && citeLines(e.lines).length) : undefined;
+        const cite = citedLinesOf(src, back.imports);
         let inData = false;
-        for (const line of entry ? citeLines(entry.lines) : []) {
+        for (const line of src && noteOfRecord(src, back.imports) === null ? withoutCiteNotes(cite) : cite) {
             const level = Number(line.split(' ', 1)[0]);
             if (level === 1) { inData = line === '1 DATA'; if (inData) continue; }
             (inData ? out.data : out.rest).push(line);
@@ -1606,7 +1617,9 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
             lines.push(...kept.data.map(at));
         }
         const quay = cited ? citationQuality(cited.holder, cited.field, srcId, data.sources) : src?.quality;
-        if (quay !== undefined) lines.push(`${level + 1} QUAY ${quay}`);
+        // (The 0 the import gave a citation without one stays Strom's.)
+        const importsZero = quay === 0 && (src?.gedcomExtra ?? []).some(e => back.imports.has(e.from) && citeGaveNoQuay(e.lines));
+        if (quay !== undefined && !importsZero) lines.push(`${level + 1} QUAY ${quay}`);
         if (main) lines.push(`${level + 1} _STROM_MAIN Y`);
         lines.push(...kept.rest.map(at));
     };
@@ -2700,10 +2713,14 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
     // ==================== SOURCES ====================
     // Page attachments by id: an excerpt cut from one says where on its original it lies.
     const attachmentById = new Map<string, Attachment>(allMedia(data).map(a => [a.id, a] as const));
+    const citedIds = back.imports.size ? citedSourceIds(data) : null;
+    /** "Back to {prog}": is the file a picture of the entry's citation, whose path goes back as written (spec 214)? */
+    const citedPicture = (att: Attachment, sourceId: string): boolean =>
+        !!citedIds?.has(sourceId) && citeFileNames(citedLinesOf(data.sources?.[sourceId], back.imports)).includes(att.name);
     /** The files of each source record, by its xref (the sources written as one record share it). */
     const mediaBySource = new Map<string, Attachment[]>();
     for (const att of treeMedia(data)) {
-        for (const ref of new Set(mediaSourceIds(att).map(id => sourceIdMap.get(id)).filter((r): r is string => !!r))) {
+        for (const ref of new Set(mediaSourceIds(att).filter(id => !citedPicture(att, id)).map(id => sourceIdMap.get(id)).filter((r): r is string => !!r))) {
             const list = mediaBySource.get(ref);
             if (list) list.push(att);
             else mediaBySource.set(ref, [att]);
@@ -2728,6 +2745,9 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
             const transcript = members.find(m => m.transcript)?.transcript;
             if (transcript && !source.transcript) source = { ...source, transcript };
         }
+        // "Back to {prog}": its citation's note goes under the citation (see pushCitation).
+        const ownNote = citedIds?.has(sourceId) ? noteOfRecord(source, back.imports) : null;
+        if (ownNote !== null) source = { ...source, note: ownNote || undefined };
         lines.push(`0 ${gedcomId} SOUR`);
         pushRecordImport(source.importId);
         // Its xref in the file it came from, so the file read again knows the record
