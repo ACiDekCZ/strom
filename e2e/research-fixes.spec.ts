@@ -201,9 +201,13 @@ test.describe('tree fixes of the research', () => {
             await expect(modal(page)).toBeVisible({ timeout: 200 });
         }).toPass();
         const btn = row(page, 'places-normalize').locator('.research-fix-action');
-        const box = await btn.boundingBox();
-        expect(box!.height).toBeGreaterThanOrEqual(40);
-        const title = await row(page, 'places-normalize').locator('.research-fix-title').boundingBox();
-        expect(box!.y).toBeGreaterThan(title!.y);
+        // The list may be drawn again meanwhile (no box for a moment): measured once it stands.
+        await expect(async () => {
+            const box = await btn.boundingBox({ timeout: 1_000 });
+            const title = await row(page, 'places-normalize').locator('.research-fix-title').boundingBox({ timeout: 1_000 });
+            expect(box && title).toBeTruthy();
+            expect(box!.height).toBeGreaterThanOrEqual(40);
+            expect(box!.y).toBeGreaterThan(title!.y);
+        }).toPass({ timeout: 10_000 });
     });
 });

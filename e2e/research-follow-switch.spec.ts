@@ -296,7 +296,9 @@ test.describe('switching trees follows the research where an agent works', () =>
         await expect.poll(() => liveTree(page)).toBe(ids[N_TREE]);
         const panel = page.locator('#live-panel');
         const title = panel.locator('.live-panel-head .live-panel-title');
-        const fits = () => title.evaluate((t) => t.scrollWidth <= t.clientWidth + 1 && t.scrollHeight <= t.clientHeight + 1);
+        // A re-render between finding the title and measuring it leaves a detached one, all sizes 0: asked again.
+        const fits = () => title.evaluate((t) => t.isConnected && t.clientWidth > 0
+            ? t.scrollWidth <= t.clientWidth + 1 && t.scrollHeight <= t.clientHeight + 1 : 'redrawn');
         const LONG30 = 'Novákovi a Svobodovi z Kolína';
         for (const name of [N_TREE, LONG30]) {
             await page.evaluate(({ id, name }) => window.Strom.TreeManager.renameTree(id as never, name), { id: ids[N_TREE], name });
@@ -305,7 +307,7 @@ test.describe('switching trees follows the research where an agent works', () =>
                     await page.setViewportSize({ width, height: 900 });
                     await page.evaluate((l) => { window.Strom.UI.setLanguage(l as never); window.Strom.UI.renderLivePanel(); }, lang);
                     await expect(title).toHaveText(name);
-                    expect(await fits(), `${name} ${lang} ${width}`).toBe(true);
+                    await expect.poll(fits, { message: `${name} ${lang} ${width}` }).toBe(true);
                     // The buttons stay in the head, inside the panel.
                     // Measured when shown: a re-render under load replaces the buttons (no box for a moment).
                     const buttons = panel.locator('.live-panel-head button');
@@ -328,8 +330,8 @@ test.describe('switching trees follows the research where an agent works', () =>
         // A really long name: cut, the whole name on hover.
         const LONG = 'Novákovi, Svobodovi, Dvořákovi a Procházkovi z Kolína, Kutné Hory a Čáslavi 1700–1950';
         await page.evaluate(({ id, name }) => { window.Strom.TreeManager.renameTree(id as never, name); window.Strom.UI.renderLivePanel(); }, { id: ids[N_TREE], name: LONG });
-        expect(await fits()).toBe(false);
         await expect(title).toHaveAttribute('title', LONG);
+        await expect.poll(fits).toBe(false);
     });
 
     test('a bridge that does not answer: passive, the panel says it is not running, no dialog', async ({ page }) => {
