@@ -10,7 +10,7 @@ import { DataManager } from '../data.js';
 import { strings } from '../strings.js';
 import { TreeManager } from '../tree-manager.js';
 import { isPhoneBar } from '../breakpoints.js';
-import { parseLiveBridge } from '../research-link.js';
+import { parseLiveBridge, placesStepsRefused } from '../research-link.js';
 import { announcedResearchScheme, isBridgelessWindow, storedResearchBridge } from '../research-device.js';
 import { placesResearchAccess, type PlacesLinkCheck, type PlacesResearchAccess } from '../places-bridge.js';
 import { relayedPlacesLink, satResearchForward } from '../windows/window-sat-research.js';
@@ -68,7 +68,7 @@ export const placesResearchMethods = uiModule({
         const access = placesResearchAccess({
             hasResearch: !!researchId, bridgeLocal: up && (viaMain || !!base), features, phoneLayout: isPhoneBar(),
             bridgeStored: !viaMain && !!base, researchHere: researchHere(), device: researchDevice(),
-            refused: this.placesStepsRefused(),
+            refused: placesStepsRefused(),
         });
         const mainClosed = viaMain && access === 'ok' && !satResearchForward()?.mainOpen();
         const stepAccess: PlacesResearchAccess = mainClosed ? 'elsewhere' : access;

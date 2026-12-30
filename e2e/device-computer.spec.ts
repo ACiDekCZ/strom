@@ -180,8 +180,11 @@ test.describe('a phone (en)', () => {
 
     const PLACES = { rev: 'p1', places: {}, forms: {}, queue: { queued: 0, running: 0 }, counts: { offMap: 1, placed: 0, proposed: 0, unlocated: 0 } };
     const openPlaces = async (page: Page) => {
-        await page.evaluate(() => window.Strom.UI.showPlacesManager());
-        await expect(page.locator('#places-modal')).toBeVisible();
+        // Its places are those of the tree drawn: right after the data come nothing is drawn yet, and it does not open.
+        await expect(async () => {
+            await page.evaluate(() => { if (!document.getElementById('places-modal')) window.Strom.UI.showPlacesManager(); });
+            await expect(page.locator('#places-modal')).toBeVisible({ timeout: 500 });
+        }).toPass({ timeout: 15000 });
     };
 
     test('a place is looked up from a phone through the gateway, once (K3.7); its line fits', async ({ page }) => {

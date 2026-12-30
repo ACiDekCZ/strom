@@ -695,6 +695,11 @@ export function deviceActionOfBridgeWrite(method: string, path: string, task = f
     return null;
 }
 
+/** On a paired device: the gateway refused to look places up or check them (an older research, spec 157 K3.7). */
+export function placesStepsRefused(): boolean {
+    return deviceState !== null && (!researchDeviceAllows('places-queue') || !researchDeviceAllows('places-check'));
+}
+
 /** The gateway refused `action` here as the computer's only: it is not drawn on this device any more (spec 094 §4). */
 export function noteResearchDeviceRefused(action: ResearchDeviceAction): void {
     if (deviceState) refusedOnDevice.add(action);
