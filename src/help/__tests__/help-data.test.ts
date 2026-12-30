@@ -2,7 +2,7 @@ import { deflateRawSync } from 'node:zlib';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { convertHelp, embedHelp } from '../help-convert.js';
 import {
-    findRule, getChapter, getHelpLoaded, hasHelpData, helpDocInfo, helpLangOf, loadHelp, ruleExists, setEmbeddedHelp,
+    findRule, getChapter, getHelpLoaded, hasHelpData, helpDocInfo, helpLangOf, loadHelp, nearestRule, ruleExists, setEmbeddedHelp,
 } from '../help-data.js';
 import type { EmbeddedHelp, HelpBundle } from '../help-types.js';
 import { readHelpSources, VENDOR_DIR, vendorPin } from './help-sources.js';
@@ -52,6 +52,7 @@ describe('help data', () => {
         expect(ruleExists('cs', 'R5.3')).toBe(true);
         expect(ruleExists('cs', 'R9.99')).toBe(false);
         expect(ruleExists('cs', 'nonsense')).toBe(false);
+        expect(['R5.3', 'R5.3.99', 'R5.99.1', 'R99.1'].map(n => nearestRule('cs', n))).toEqual(['R5.3', 'R5.3', 'R5', null]);
     });
 
     it('reads English for a language the help does not have', async () => {

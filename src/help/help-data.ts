@@ -136,6 +136,14 @@ export function findRule(lang: string, id: string): { chapter: HelpChapter; bloc
     return loaded.get(helpLangOf(lang))?.numbers.get(id.trim().toLowerCase()) ?? null;
 }
 
+/** The number itself when a loaded language has it, else the nearest rule or chapter above it ('R8.3.8' → 'R8.3'); null: none. */
+export function nearestRule(lang: string, id: string): string | null {
+    for (let n = id; n; n = n.includes('.') ? n.slice(0, n.lastIndexOf('.')) : '') {
+        if (ruleExists(lang, n)) return n;
+    }
+    return null;
+}
+
 /** Whether a loaded language has the number (chapter or rule). */
 export function ruleExists(lang: string, id: string): boolean {
     return findRule(lang, id) !== null;

@@ -14,7 +14,7 @@
 
 import {
     cleanText, isResearchHead, researchPersonRef, researchSchemeUrl, withAppVersion, type ResearchExperiment, type ResearchHypothesesDecide,
-    sanitizeBooksSettings, sanitizeWholeArchive, researchTaskRef, researchBookRef, type LiveWholeArchive, sanitizeCensus, sanitizeIntakeSetting, sanitizeRegionsSetting, sanitizeSortSetting, type LiveRegionsSetting, type LiveBooksSettings, type LiveCensus, type LiveIntakeSetting,
+    sanitizeBooksSettings, sanitizeWholeArchive, researchTaskRef, researchBookRef, type LiveWholeArchive, sanitizeCensus, sanitizeIntakeSetting, sanitizeReadTogether, type LiveReadTogether, sanitizeRegionsSetting, sanitizeSortSetting, type LiveRegionsSetting, type LiveBooksSettings, type LiveCensus, type LiveIntakeSetting,
     type LiveSortSetting, type SortConfirm, sanitizeQueue, type HistoryMode, type LiveQueueItem,
 } from './research-link.js';
 import { BRIDGE_WRITE_MAX_MS, bridgeWrite } from './bridge-write.js';
@@ -1178,6 +1178,24 @@ export function regionsAutoReply(status: number, body: unknown, features: readon
 export async function postBridgeRegionsAuto(base: string, auto: boolean, features: readonly string[] | null | undefined): Promise<RegionsAutoWriteResult> {
     const res = await postWrite(base, '/settings/regions', { auto });
     return res ? regionsAutoReply(res.status, res.body, features) : { ok: false, code: 'network', status: 0, reason: '', bridgeCode: '' };
+}
+
+// ==================== MORE QUESTIONS IN ONE READING (spec 212) ====================
+
+export type ReadTogetherWriteResult =
+    | { ok: true; readTogether: LiveReadTogether | null; head: string; parent: string }
+    | Extract<RegionsAutoWriteResult, { ok: false }>;
+
+/** The reply to `POST /settings/read-together`: the setting kept now (null: not said validly); its refusals as `/settings/regions`'s. */
+export function readTogetherReply(status: number, body: unknown, features: readonly string[] | null | undefined): ReadTogetherWriteResult {
+    const r = regionsAutoReply(status, body, features);
+    return r.ok ? { ok: true, readTogether: sanitizeReadTogether(asRecord(body)?.readTogether), head: r.head, parent: r.parent } : r;
+}
+
+/** Questions of other waiting tasks asked in one reading, or not (`POST <token>/settings/read-together {"on": bool}`), at once, no terminal. */
+export async function postBridgeReadTogether(base: string, on: boolean, features: readonly string[] | null | undefined): Promise<ReadTogetherWriteResult> {
+    const res = await postWrite(base, '/settings/read-together', { on });
+    return res ? readTogetherReply(res.status, res.body, features) : { ok: false, code: 'network', status: 0, reason: '', bridgeCode: '' };
 }
 
 // ==================== SORTING WITHOUT ASKING (spec 102 U8) ====================

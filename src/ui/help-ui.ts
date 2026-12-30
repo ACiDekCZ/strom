@@ -26,7 +26,7 @@ import { clipWithEllipsis, graphemes } from '../text-clip.js';
 import { appendResearchOpenLabel, researchMarkOptions } from './research-open-mark.js';
 import type { HelpAskState } from './help-ask-ui.js';
 import { isPhoneBar } from '../breakpoints.js';
-import { findRule, hasHelpData, helpDocInfo, helpLangOf, loadHelp } from '../help/help-data.js';
+import { findRule, hasHelpData, helpDocInfo, helpLangOf, loadHelp, nearestRule } from '../help/help-data.js';
 import {
     buildHelpIndex, helpGlossaryRows, helpTermLabel, searchHelp, type HelpSearchIndex, type HelpSeg,
 } from '../help/help-search.js';
@@ -1261,6 +1261,18 @@ export async function openHelp(target?: string, opener?: HTMLElement | null): Pr
         else if (w.scr === 'art') w.col.querySelector<HTMLElement>('.help-h1')?.focus({ preventScroll: true });
         else w.closeBtn.focus({ preventScroll: true });
     }
+}
+
+/** openHelp for a rule the embedded help may not have yet (HELP_LINKS_NEAR): then the nearest one above it. */
+export async function openHelpNear(target: string, opener?: HTMLElement | null): Promise<void> {
+    if (!hasHelpData()) return;
+    const lang = helpLangOf(getCurrentLanguage());
+    try {
+        await loadHelp(lang);
+    } catch {
+        return;
+    }
+    await openHelp(nearestRule(lang, target) ?? undefined, opener);
 }
 
 /** Close the help (its history goes with it; the next open starts over). */

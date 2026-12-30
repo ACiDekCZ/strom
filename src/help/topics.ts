@@ -45,3 +45,11 @@ export const HELP_LINKS = {
     importNext: 'S6',
     mergeUndoResearch: 'S2.6', // the undo of a merge already sent to the research (merge-history-ui.ts, 11c)
 } as const;
+
+/**
+ * Links to a rule newer than the pinned help may be, opened with openHelpNear: until the rule is there, the
+ * nearest rule above it opens (help-topics.test.ts checks there is one). In the pin: move it to HELP_LINKS.
+ */
+export const HELP_LINKS_NEAR = {
+    readTogether: 'R8.3.8',  // Research for this tree → More questions in one reading (research-tree-settings-ui.ts)
+} as const;

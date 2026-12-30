@@ -1,6 +1,6 @@
 {
  "source": {"repo": "strom-research", "commit": "c5dff028", "from": "test/fixtures/app-routes.json + test/unit/app-routes.test.ts (DEVICE, COMPUTER, GATEWAY, TO_COME)"},
- "note": "The handover rows (spec 201) are proposed by the app from docs/ZADANI_VYZKUM_predani-ukolu-aplikace.md §5; the research confirmed them (task.handover.device, its commit 13dd80ed). houses/reread (spec 208) from the research's commit eb089ff6 (TO_COME). houses/regions (spec 209) from the research's commit 10c035ac: asked on the computer only. houses/sources (spec 210) from docs/ZADANI_VYZKUM_domy-prameny-v-aplikaci.md §1: the gateway refuses both the read and the write.",
+ "note": "The handover rows (spec 201) are proposed by the app from docs/ZADANI_VYZKUM_predani-ukolu-aplikace.md §5; the research confirmed them (task.handover.device, its commit 13dd80ed). houses/reread (spec 208) from the research's commit eb089ff6 (TO_COME). houses/regions (spec 209) from the research's commit 10c035ac: asked on the computer only. houses/sources (spec 210) from docs/ZADANI_VYZKUM_domy-prameny-v-aplikaci.md §1: the gateway refuses both the read and the write. settings/read-together (spec 212) from docs/ZADANI_VYZKUM_vic-otazek.md §1: a paired phone only turns it off.",
  "routes": [
   {"method": "GET", "route": "status", "device": "device"},
   {"method": "GET", "route": "status/<part>", "device": "device"},
@@ -277,6 +277,8 @@
   {"method": "GET", "route": "readers", "device": "device"},
   {"method": "POST", "route": "settings/second-reader", "body": {"mode": "off"}, "device": "device"},
   {"method": "POST", "route": "settings/second-reader", "body": {"mode": "smart"}, "device": "computer"},
+  {"method": "POST", "route": "settings/read-together", "body": {"on": false}, "device": "device"},
+  {"method": "POST", "route": "settings/read-together", "body": {"on": true}, "device": "computer"},
   {"method": "POST", "route": "lists/task", "body": {}, "device": "computer"},
   {"method": "POST", "route": "waiting/W-D", "body": {"do": "keep"}, "device": "computer"},
   {"method": "POST", "route": "waiting/W-D", "body": {"do": "take"}, "device": "computer"},

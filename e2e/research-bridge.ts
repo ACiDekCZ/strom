@@ -199,6 +199,8 @@ export interface FakeBridge {
      * `replies` answer instead (a refusal).
      */
     regionsAuto?: FakeIntake & { regions?: unknown };
+    /** More questions in one reading (with `settings.readTogether` in `features`, spec 212). */
+    together?: FakeReadTogether;
     /**
      * Sorting with the agent without asking (spec 102 U8, `sort.confirm` in `features`): `/status.sort` (`sort`, sent
      * as it is; unset: not said), every `POST /settings/sort` body (`posts`). `{"confirm": "ask"}` is written;
@@ -919,6 +921,18 @@ export function fakeSortConfirm(confirm: 'ask' | 'no'): FakeSortConfirm {
 /** A research that proposes frames on the photos its agent processes (`auto`) or not (off, the default). */
 export function fakeRegionsAuto(auto: boolean): FakeIntake & { regions?: unknown } {
     return { regions: { auto }, posts: [], replies: [] };
+}
+
+/** A research that asks more questions in one reading (`on`) or not (off, the default); `tried` false: not tried with its reader. */
+export function fakeReadTogether(on: boolean, tried = true): FakeReadTogether {
+    return { readTogether: { on, max: 4, tried }, posts: [], replies: [] };
+}
+
+/** `/status.readTogether` as it is said, every `POST /settings/read-together` body, the replies to give instead (in turn). */
+export interface FakeReadTogether {
+    readTogether?: { on: boolean; max: number; tried: boolean };
+    posts: unknown[];
+    replies: { status: number; body: unknown }[];
 }
 
 /** A research that sorts closed batches by itself (`auto`) or not (off, the default). */
@@ -3763,6 +3777,7 @@ function statusBody(b: FakeBridge, light: boolean): Record<string, unknown> {
         ...(b.census ? { census: b.census.census } : {}),
         ...(b.intake?.intake !== undefined ? { intake: b.intake.intake } : {}),
         ...(b.regionsAuto?.regions !== undefined ? { regions: b.regionsAuto.regions } : {}),
+        ...(b.together?.readTogether ? { readTogether: b.together.readTogether } : {}),
         ...(b.sortConfirm?.sort !== undefined ? { sort: b.sortConfirm.sort } : {}),
         ...(b.runConfirm?.confirm !== undefined ? { work: { gate: null, minutes: 60, confirm: b.runConfirm.confirm } } : {}),
         ...(b.live ? { live: { idleMinutes: b.live.idleMinutes, idleChoices: b.live.idleChoices ?? [0, 120] } } : {}),
@@ -4281,6 +4296,21 @@ export async function fakeBridge(page: Page, init: Partial<FakeBridge> = {}): Pr
             const was = (b.regionsAuto.regions as { auto?: unknown } | undefined)?.auto;
             b.regionsAuto.regions = { auto: r.auto };
             return json(200, { regions: b.regionsAuto.regions, ...(was === r.auto ? { head: b.head, parent: b.head } : commitWrite(b)) });
+        }
+        // More questions in one reading (spec 212): `{"on": bool}` exactly.
+        if (b.together?.readTogether && method === 'POST' && /\/settings\/read-together$/.test(url.pathname) && b.features?.includes('settings.readTogether')) {
+            let body: unknown = null;
+            try { body = JSON.parse(route.request().postData() ?? ''); } catch { /* not JSON */ }
+            b.together.posts.push(body);
+            const said = b.together.replies.shift();
+            if (said) return json(said.status, said.body);
+            const r = body && typeof body === 'object' ? body as Record<string, unknown> : null;
+            if (!r || Object.keys(r).length !== 1 || typeof r.on !== 'boolean') {
+                return json(400, { error: 'Not a body /settings/read-together takes.', code: 'settings.together.body' });
+            }
+            const was = b.together.readTogether.on;
+            b.together.readTogether = { ...b.together.readTogether, on: r.on };
+            return json(200, { readTogether: b.together.readTogether, ...(was === r.on ? { head: b.head, parent: b.head } : commitWrite(b)) });
         }
         // Sorting with the agent without asking (spec 102 U8): only `ask` is written; `no` is the terminal's.
         if (b.sortConfirm && method === 'POST' && /\/settings\/sort$/.test(url.pathname) && b.features?.includes('sort.confirm')) {

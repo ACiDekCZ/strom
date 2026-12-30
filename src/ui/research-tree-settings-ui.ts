@@ -16,12 +16,12 @@ import { TreeManager } from '../tree-manager.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { TreeId, ResearchTranscripts, ResearchSendMode, StromData } from '../types.js';
 import {
-    researchSchemeUrl, TERMINAL_CHOICE_FEATURE, STORIES_HISTORY_FEATURE, HYPOTHESES_DECIDE_FEATURE, TASK_REVIEW_AGENT_FEATURE, CENSUS_FEATURE, INTAKE_AUTO_FEATURE, SORT_CONFIRM_FEATURE, SORT_CONFIRM_APP_FEATURE, RUN_CONFIRM_FEATURE, REGIONS_AUTO_FEATURE,
+    researchSchemeUrl, TERMINAL_CHOICE_FEATURE, STORIES_HISTORY_FEATURE, HYPOTHESES_DECIDE_FEATURE, TASK_REVIEW_AGENT_FEATURE, CENSUS_FEATURE, INTAKE_AUTO_FEATURE, SORT_CONFIRM_FEATURE, SORT_CONFIRM_APP_FEATURE, RUN_CONFIRM_FEATURE, REGIONS_AUTO_FEATURE, READ_TOGETHER_FEATURE,
     confirmSwitchLocked, researchDeviceAllows, researchLinkMark, researchUrlMark,
     booksOn, BOOKS_MIN_TASKS_DEFAULT, BOOKS_SAME_BOOK_DEFAULT, BOOKS_FIX_FEATURE, type ResearchHypothesesDecide, type LiveBooksSettings, type SortConfirm,
     type LiveBooks, type LiveWholeArchive, type LiveHouses, researchDeviceState,
 } from '../research-link.js';
-import { postBridgeStories, postBridgeHypotheses, postBridgeReadTask, postBridgeBooks, postBridgeCensus, postBridgeIntake, postBridgeSortConfirm, postBridgeRunConfirm, postBridgeRegionsAuto,
+import { postBridgeStories, postBridgeHypotheses, postBridgeReadTask, postBridgeBooks, postBridgeCensus, postBridgeIntake, postBridgeSortConfirm, postBridgeRunConfirm, postBridgeRegionsAuto, postBridgeReadTogether,
     type BooksSettingBody, type ConfirmRaiseReason, postBridgeBooksWhole, postBridgeBooksFixPreview, postBridgeBooksFixApply, postBridgeBooksFixUndo,
     type WholeHave, type WholeWriteRefusal } from '../history-bridge.js';
 import { booksSettingHtml, booksMinTasksInput, type BooksSettingNote, type WholeArchiveRow, type WholeChoice, type WholeFixView } from './books-setting-view.js';
@@ -45,6 +45,8 @@ import { sourceReadingHash, unverifiedOlderSources, newTieSendMode } from '../re
 import type { ResearchWriteHeld } from '../research-write-held.js';
 import { MATERIAL_SORT_WHAT_FEATURE, MATERIAL_SAVE_REGIONS_FEATURE } from '../materials.js';
 import { whenSegmentHtml } from './when-segment.js';
+import { openHelpNear } from './help-ui.js';
+import { HELP_LINKS_NEAR } from '../help/topics.js';
 import { uiModule } from './module.js';
 import { normalizeModal } from './modal-skeleton.js';
 import { el, readTree, researchHere, liveSession } from './research-ui.js';
@@ -103,6 +105,12 @@ const intake: { rid: string; note?: string; want?: boolean; busy?: boolean; send
  * `intake` and with its parts; its value `/status.regions.auto`, written with `POST /settings/regions`.
  */
 const regionsAuto: { rid: string; note?: string; want?: boolean; busy?: boolean; sending?: boolean; gone?: boolean } = { rid: '' };
+
+/**
+ * "More questions in one reading" (spec 212 K2.4–K2.6), its own row under the second reader: the same parts as
+ * `census`; its value `/status.readTogether.on`, written with `POST /settings/read-together`.
+ */
+const together: { rid: string; note?: string; want?: boolean; busy?: boolean; sending?: boolean; gone?: boolean } = { rid: '' };
 
 /**
  * "Sort with the agent without asking" (spec 102 U8), in the same group as `intake`: the same parts, the sentence
@@ -171,6 +179,7 @@ const HYPOS_PEND = 'tree:hypos';
 const READ_TASK_PEND = 'tree:readtask';
 const STORIES_PEND = 'tree:stories';
 const CENSUS_PEND = 'tree:census';
+const TOGETHER_PEND = 'tree:together';
 const HOUSES_PEND = 'tree:houses';
 const RUNS_PEND = 'tree:runs';
 
@@ -467,6 +476,7 @@ export const researchTreeSettingsMethods = uiModule({
                 <p class="browser-live" role="status" aria-live="polite"></p>`}
                 ${archive || agentAway ? '' : `
                 <div class="research-second-host" id="research-second-host"></div>
+                <div class="research-together-host" id="research-together-host"></div>
                 <fieldset class="research-transcripts">
                     <legend>${esc(t.transcripts)}</legend>
                     ${option('lead', t.guide, t.guideDesc, true)}
@@ -516,6 +526,9 @@ export const researchTreeSettingsMethods = uiModule({
         delete second.sending; delete second.want; delete second.changed; delete second.stale; delete second.gone;
         clearPendRefusals(SECOND_PEND);
         this.renderResearchSecondReader();
+        together.rid = link.id;
+        delete together.note; delete together.want; delete together.busy; delete together.sending; delete together.gone;
+        this.renderResearchTogetherRow();
         // The most agents at once (spec 126 U10 §5): the last row of the agent's box.
         runsMax.rid = link.id;
         runsMax.away = agentAway;
@@ -678,6 +691,7 @@ export const researchTreeSettingsMethods = uiModule({
                 this.renderResearchBooksRow();
                 this.renderResearchAgentRows();
                 this.renderResearchSecondReader();
+                this.renderResearchTogetherRow();
                 this.renderResearchRunsRow();
                 this.renderOffLineSettings();
             });
@@ -1068,6 +1082,83 @@ export const researchTreeSettingsMethods = uiModule({
         }
         delete second.sending;
         this.renderResearchSecondReader(true);
+    },
+
+    /**
+     * Spec 212 K2.4–K2.6: "More questions in one reading" under the second reader — only with `settings.readTogether`
+     * and the research's `/status.readTogether` (not in an archive nor a research waiting for its agent); the switch
+     * follows it; without the bridge inactive. On a device only its state and switching off. The help's link stands
+     * outside the label, so it never switches. No mark: the write goes through the bridge, no terminal.
+     */
+    renderResearchTogetherRow(): void {
+        const host = document.querySelector<HTMLElement>(`#${SETTINGS_ID} #research-together-host`);
+        if (!host) return;
+        const rid = together.rid;
+        const ctx = this.historyManageContext();
+        const last = (ctx?.researchId === rid ? ctx.lastStatus : this.researchStatusOf(rid)) ?? lastBridgeStatus(rid);
+        const features = ctx?.researchId === rid ? ctx.features : last?.features ?? [];
+        const said = last?.readTogether;
+        if (!rid || together.gone || !features.includes(READ_TOGETHER_FEATURE) || (!said && together.want === undefined) || this.researchAgentlessFor(rid)) {
+            host.innerHTML = '';
+            return;
+        }
+        const h = strings.history;
+        const up = this.researchBridgeUp(rid);
+        if (together.want !== undefined && said?.on === together.want) delete together.want;
+        const on = together.sending ?? together.want ?? said?.on === true;
+        const pend = !!together.busy;
+        const locked = !pend && inDeviceMode() && !on;
+        const note = !up ? '' : together.note ?? (locked ? h.confirmComputerOnly : '');
+        const focusId = ['research-together-on', 'research-together-help'].find(id => document.activeElement?.id === id);
+        host.innerHTML = `
+            <div class="research-together">
+                <label class="settings-checkbox research-together-row"${pend ? pendAttrs(TOGETHER_PEND).replace(' aria-disabled="true"', '') : ''}>
+                    <input type="checkbox" id="research-together-on"${on ? ' checked' : ''}${!up || locked ? ' disabled' : pend ? ' aria-disabled="true"' : ''}>
+                    <span class="settings-text">
+                        <span class="settings-name">${esc(h.togetherTitle)}</span>
+                        <span class="settings-desc">${esc(h.togetherDesc)}</span>${said?.tried === false ? `
+                        <span class="settings-desc research-together-untried">${esc(h.togetherUntried)}</span>` : ''}${pend ? pendStatusHtml(TOGETHER_PEND) : ''}
+                    </span>
+                </label>
+                ${note ? `<p class="research-stories-note research-together-note" id="research-together-note"><span>${esc(note)}</span></p>` : ''}
+                <button type="button" class="link-button research-together-help" id="research-together-help" aria-haspopup="dialog">${esc(h.togetherHelp)}</button>
+            </div>`;
+        const input = host.querySelector<HTMLInputElement>('#research-together-on');
+        // Locked while on its way: a click changes nothing (the row drawn again as it stands).
+        input?.addEventListener('change', () => {
+            if (together.busy) { this.renderResearchTogetherRow(); return; }
+            void this.setResearchTogether(input.checked);
+        });
+        const help = host.querySelector<HTMLButtonElement>('#research-together-help');
+        help?.addEventListener('click', () => { void openHelpNear(HELP_LINKS_NEAR.readTogether, help); });
+        if (focusId) host.querySelector<HTMLElement>(`#${focusId}`)?.focus({ preventScroll: true });
+    },
+
+    /**
+     * Spec 212: `POST /settings/read-together {on}` at once, both ways; a refusal says why under the row and the
+     * switch goes back as the research keeps it (an archive: the row goes).
+     */
+    async setResearchTogether(on: boolean): Promise<void> {
+        const rid = together.rid;
+        const ctx = this.historyManageContext();
+        const base = ctx?.researchId === rid ? ctx.base : null;
+        if (!base || together.busy) { this.renderResearchTogetherRow(); return; }
+        together.busy = true;
+        together.sending = on;
+        delete together.note;
+        startPend(TOGETHER_PEND, { redraw: () => this.renderResearchTogetherRow() });
+        this.renderResearchTogetherRow();
+        const r = await postBridgeReadTogether(base, on, ctx!.features);
+        const now = r.ok ? r.readTogether?.on ?? on : null;
+        if (now !== null) this.noteReadTogether(rid, now);
+        if (together.rid !== rid) { dropPend(TOGETHER_PEND); return; }
+        await endPend(TOGETHER_PEND);
+        delete together.busy;
+        delete together.sending;
+        if (now !== null) together.want = now;
+        else if (!r.ok && r.code === 'archive') together.gone = true;
+        else if (!r.ok) together.note = this.processingRefusal(r);
+        this.renderResearchTogetherRow();
     },
 
     /**

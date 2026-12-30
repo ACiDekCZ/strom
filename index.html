@@ -38837,6 +38837,14 @@
         .research-second-host:empty { display: none; }
         .research-second { margin: 0 0 16px; padding: 4px 0 16px; border-bottom: 1px solid var(--divider); gap: 0; }
         .research-second legend { float: left; width: 100%; }
+        /* More questions in one reading (spec 212): its row under the second reader. */
+        .research-together-host:empty { display: none; }
+        .research-together { margin: 0 0 16px; padding: 0 0 14px; border-bottom: 1px solid var(--divider); }
+        .modal .settings-checkbox.research-together-row { padding: 4px 0; margin: 0; }
+        .research-together-untried { margin-top: 4px; }
+        .research-together-note { margin-top: 4px; }
+        .modal .research-together-help { margin-top: 4px; padding-left: 0; padding-right: 0; }
+        @media (pointer: coarse) { .modal .research-together-help { min-height: 44px; } }
         .research-second__desc { clear: both; margin: 0 0 8px; font-size: 13px; line-height: 1.45; color: var(--text-light); }
         .research-second__device { margin: 0 0 8px; font-size: 12.5px; line-height: 1.45; color: var(--text-light); }
         .research-second__opts { display: flex; flex-direction: column; border-top: 1px solid var(--divider); }

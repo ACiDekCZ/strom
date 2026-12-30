@@ -5019,6 +5019,11 @@ export interface LiveStatus {
      */
     regions?: LiveRegionsSetting;
     /**
+     * `readTogether` (with `settings.readTogether` in `features`, spec 212): more questions in one reading. Absent:
+     * not said (an archive, a research waiting for its agent, an older research) — then no switch is offered.
+     */
+    readTogether?: LiveReadTogether;
+    /**
      * `sort` (with `sort.confirm` in `features`, spec 102 U8): whether Sort with the agent asks for the cost each
      * time (`ask`) or not (`no`, set only by a person in the research's terminal). Absent: not said (an archive, a
      * research waiting for its agent, an older research) — then no switch is offered and the dialog asks.
@@ -5619,6 +5624,24 @@ export interface LiveRegionsSetting {
 export function sanitizeRegionsSetting(value: unknown): LiveRegionsSetting | null {
     const r = asRecord(value);
     return r && typeof r.auto === 'boolean' ? { auto: r.auto } : null;
+}
+/**
+ * `/status.features` (spec 212 K2.4): the agent reading a book asks the reader the questions of other waiting tasks
+ * about it too, if the setting says so — `/status.readTogether` and `POST /settings/read-together {on}` (off by
+ * default; only a person turns it on, on the computer; a paired phone only off).
+ */
+export const READ_TOGETHER_FEATURE = 'settings.readTogether';
+
+/** `/status.readTogether`: more questions in one reading (`on`); `tried` false: not tried with the reader the research uses now. */
+export interface LiveReadTogether {
+    on: boolean;
+    tried: boolean;
+}
+
+/** `/status.readTogether` (or the `readTogether` of its write's reply), checked: `on` a boolean, else null (not said). */
+export function sanitizeReadTogether(value: unknown): LiveReadTogether | null {
+    const r = asRecord(value);
+    return r && typeof r.on === 'boolean' ? { on: r.on, tried: r.tried !== false } : null;
 }
 /**
  * `/status.features` (spec 102 U8, Strom Research 1.37): `/status.sort.confirm` and `POST /settings/sort {confirm}`.
@@ -8389,6 +8412,7 @@ export function sanitizeLiveStatus(value: unknown): LiveStatus | null {
         ...(features?.includes('house') ? { houses: sanitizeLiveHouses(r.houses) } : {}),
         ...(features?.includes(INTAKE_AUTO_FEATURE) && sanitizeIntakeSetting(r.intake) ? { intake: sanitizeIntakeSetting(r.intake)! } : {}),
         ...(features?.includes(REGIONS_AUTO_FEATURE) && sanitizeRegionsSetting(r.regions) ? { regions: sanitizeRegionsSetting(r.regions)! } : {}),
+        ...(features?.includes(READ_TOGETHER_FEATURE) && sanitizeReadTogether(r.readTogether) ? { readTogether: sanitizeReadTogether(r.readTogether)! } : {}),
         ...(features?.includes(SORT_CONFIRM_FEATURE) && sanitizeSortSetting(r.sort) ? { sort: sanitizeSortSetting(r.sort)! } : {}),
         ...(features?.includes(QUEUE_PAGE_FEATURE) && sanitizeQueueCounts(r.queueCounts) ? { queueCounts: sanitizeQueueCounts(r.queueCounts, !!features?.includes(TASK_REVIEW_FEATURE))! } : {}),
         ...(features?.includes(TASK_REVIEW_FEATURE) && sanitizeLiveReview(r.review) ? { review: sanitizeLiveReview(r.review, features.includes(TASK_REVIEW_AGENT_FEATURE))! } : {}),

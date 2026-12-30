@@ -789,6 +789,13 @@ export const researchSyncMethods = uiModule({
         runtime.set(researchId, { ...rt, status });
     },
 
+    /** `POST /settings/read-together` written (spec 212): the new value in the last status until the next one says it. */
+    noteReadTogether(researchId: string, on: boolean): void {
+        const rt = runtime.get(researchId);
+        if (!rt?.status) return;
+        runtime.set(researchId, { ...rt, status: { ...rt.status, readTogether: { tried: true, ...rt.status.readTogether, on } } });
+    },
+
     /**
      * `POST /settings/agent` written (spec 181, 1212): the research's new offer (`work.choices`) put at once into the
      * followed session's `work`, the last status and the overview's own window (no commit, so no event may follow),
