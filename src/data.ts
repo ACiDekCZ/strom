@@ -144,6 +144,7 @@ import { foldName } from './godparents.js';
 import { normalizeSha256 } from './sha256.js';
 import { startupPerson } from './default-person.js';
 import { expandedData } from './image-expand.js';
+import { sameStoredCopy } from './stored-copy.js';
 import { jsonFileWithImages } from './image-stream.js';
 import { internImages, onImagesInterned, treeImages } from './image-intern.js';
 import { restoreWindowImages } from './embedded-images.js';
@@ -1170,27 +1171,30 @@ class DataManagerClass {
     }
 
     /**
-     * Check if there is an existing tree from the same export
+     * The stored tree of this file holds something the file does not
+     * (stored-copy.ts): "Start again from the file" would lose it. `changedAt`:
+     * when it was edited, null when that is not known. Null when nothing
+     * would be lost. A copy that cannot be read now (locked) counts as
+     * changed when it was ever edited.
      */
-    /**
-     * The stored tree of this file was changed after the file was made (its
-     * `changedAt` later than the export): "Update storage" would replace those
-     * changes. Null when not, or not known.
-     */
-    async storedNewerThanEmbedded(): Promise<{ changedAt: string; exportedAt: string } | null> {
+    async storedCopyChanged(): Promise<{ changedAt: string | null } | null> {
         const envelope = this.embeddedEnvelope;
-        if (!envelope) return null;
-        const tree = TreeManager.findTreeByExportId(envelope.exportId);
-        const changed = Date.parse(tree?.changedAt ?? '');
-        const exported = Date.parse(envelope.exportedAt ?? '');
-        if (!tree?.changedAt || !Number.isFinite(changed) || !Number.isFinite(exported) || changed <= exported) return null;
-        // Saved from this file and not changed since: nothing newer (its time is the save's, not an edit's).
+        const tree = envelope && TreeManager.findTreeByExportId(envelope.exportId);
+        if (!tree) return null;
+        const edited = Date.parse(tree.changedAt ?? '');
+        // A tree saved from this file was edited after it, whatever the clocks of the two devices say. The tree the
+        // file was made of may have its last edit before the file: then the file is only a part of it.
+        const known = Number.isFinite(edited) && (tree.sourceExportId === envelope.exportId || edited > Date.parse(envelope.exportedAt ?? ''));
+        const changed = { changedAt: known ? tree.changedAt! : null };
         const stored = await TreeManager.getTreeData(tree.id);
-        const content = (d: StromData): string => JSON.stringify([d.persons, d.partnerships, d.sources ?? null, d.places ?? null]);
-        if (!stored || content(migrateData(stored)) === content(this.viewMode ? this.data : migrateData(structuredClone(envelope.data)))) return null;
-        return { changedAt: tree.changedAt, exportedAt: envelope.exportedAt };
+        if (!stored) return known ? changed : null;
+        const file = this.viewMode ? this.data : migrateData(structuredClone(envelope.data));
+        return await sameStoredCopy(migrateData(stored), file) ? null : changed;
     }
 
+    /**
+     * Check if there is an existing tree from the same export
+     */
     getExistingTreeFromExport(): { id: TreeId; name: string } | null {
         if (!this.embeddedEnvelope) return null;
         const tree = TreeManager.findTreeByExportId(this.embeddedEnvelope.exportId);

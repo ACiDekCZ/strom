@@ -11978,6 +11978,13 @@
         .buttons.vertical button {
             width: 100%;
         }
+        /* The stored copy or the file: each choice with what it does under it */
+        .existing-choices.buttons { align-items: stretch; gap: 14px; }
+        .existing-choice { display: flex; flex-direction: column; gap: 6px; }
+        .existing-choice .option-desc { margin: 0; text-align: center; }
+        .existing-choices .existing-again + .option-desc { margin-top: -6px; }
+        .existing-choices .existing-again { background: transparent; border: none; color: var(--primary-dark); font-weight: 500; }
+        @media (hover: hover) { .existing-choices .existing-again:hover { background: var(--hover-bg); } }
 
         /* ==================== ZOOM CONTROLS ==================== */
         /* Zoom + minimap: one panel set into the canvas's bottom-right corner
@@ -48350,15 +48357,24 @@
     <div class="modal-overlay" id="existing-export-modal">
         <div class="modal modal--sm" role="dialog" aria-labelledby="existing-export-title" data-dialog-kind="decision" aria-modal="true">
             <div class="modal-header">
-                <h2 id="existing-export-title" data-i18n="viewMode.existingTitle">Tree already exists</h2>
+                <h2 id="existing-export-title" data-i18n="viewMode.existingTitle">This tree is already saved in the browser</h2>
             </div>
-            <p class="modal-description" data-i18n="viewMode.existingMessage">A tree from this export is already in your storage.</p>
             <p id="existing-export-tree-name" class="existing-tree-name"></p>
-            <p id="existing-export-newer" class="warning-message" hidden></p>
-            <div class="buttons">
-                <button class="secondary" onclick="window.Strom.UI.viewStoredVersion()" data-i18n="viewMode.viewStored">View stored version</button>
-                <button class="secondary" data-dismiss onclick="window.Strom.UI.viewEmbeddedVersion()" data-i18n="viewMode.viewEmbedded">View embedded version</button>
-                <button class="primary" id="existing-export-update" onclick="window.Strom.UI.updateStoredVersion()" data-i18n="viewMode.updateStored">Update storage</button>
+            <p class="modal-description" data-i18n="viewMode.existingMessage"></p>
+            <p id="existing-export-changed" class="modal-description" hidden></p>
+            <div class="buttons vertical existing-choices">
+                <div class="existing-choice">
+                    <button class="primary" aria-describedby="existing-export-stored-desc" onclick="window.Strom.UI.viewStoredVersion()" data-i18n="viewMode.viewStored"></button>
+                    <p id="existing-export-stored-desc" class="option-desc" data-i18n="viewMode.viewStoredDesc"></p>
+                </div>
+                <div class="existing-choice">
+                    <button class="secondary" data-dismiss aria-describedby="existing-export-file-desc" onclick="window.Strom.UI.viewEmbeddedVersion()" data-i18n="viewMode.viewEmbedded"></button>
+                    <p id="existing-export-file-desc" class="option-desc" data-i18n="viewMode.viewEmbeddedDesc"></p>
+                </div>
+                <div class="existing-choice">
+                    <button class="existing-again" id="existing-export-again" aria-describedby="existing-export-again-desc" onclick="window.Strom.UI.updateStoredVersion()" data-i18n="viewMode.startAgain"></button>
+                    <p id="existing-export-again-desc" class="option-desc" data-i18n="viewMode.startAgainDesc"></p>
+                </div>
             </div>
         </div>
     </div>

@@ -92,7 +92,7 @@ test('a saved copy of the app opened as a file with no network has every languag
     await expect(page.locator('body')).not.toHaveClass(/browse-mode/);
     const second = await save('copy-of-copy.html');
     await page.goto(pathToFileURL(second).href);
-    await page.getByRole('button', { name: 'View embedded version' }).click();
+    await page.getByRole('button', { name: 'View the tree from the file' }).click();
     await expect(card(page, 'Jan')).toBeVisible();
     await setLanguage(page, 'pl');
     const parts = await page.evaluate(() => ['strom-lang-cs', 'strom-lang-de', 'strom-lang-pl', 'strom-help-data']

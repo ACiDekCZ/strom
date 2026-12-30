@@ -394,7 +394,7 @@ test('reopening an exported HTML file offers the stored tree instead of adding a
 
     // Staying in the file's view and clicking Edit again
     // re-offers the stored tree instead of importing a second copy.
-    await existing.getByRole('button', { name: 'View embedded version' }).click();
+    await existing.getByRole('button', { name: 'View the tree from the file' }).click();
     await expect(existing).toBeHidden();
     await expect(page.locator('body')).toHaveClass(/browse-mode/);
     await page.locator('#vw-edit-btn').click();
@@ -402,23 +402,23 @@ test('reopening an exported HTML file offers the stored tree instead of adding a
     expect(await storedTrees()).toBe(1);
 
     // Keep working with the stored version: no second copy appears.
-    await existing.getByRole('button', { name: 'View stored version' }).click();
+    await existing.getByRole('button', { name: 'Continue in the saved copy' }).click();
     await expect(existing).toBeHidden();
     await expect(page.locator('body')).not.toHaveClass(/browse-mode/);
     await expect(card(page, 'Jan')).toBeVisible();
     expect(await storedTrees()).toBe(1);
 
-    // Third open, choosing to update storage instead: still one tree.
+    // Third open, choosing to start again from the file: still one tree.
     await page.goto(fileUrl);
     await expect(existing).toBeVisible();
-    await existing.getByRole('button', { name: 'Update storage' }).click();
+    await existing.getByRole('button', { name: 'Start again from the file…' }).click();
     await expect(existing).toBeHidden();
     await expect(page.locator('body')).not.toHaveClass(/browse-mode/);
     await expect(card(page, 'Marie')).toBeVisible();
     expect(await storedTrees()).toBe(1);
 });
 
-test('reopening an exported HTML file after editing the stored tree: Update storage says so, asks, and keeps a backup (N1)', async ({ page }, testInfo) => {
+test('reopening an exported HTML file after editing the saved copy: the dialog says so, starting again asks and keeps a backup (N1)', async ({ page }, testInfo) => {
     await openApp(page);
     await createFirstPerson(page, 'Jan', 'Novak');
     await page.evaluate(() => window.Strom.UI.showExportDialog());
@@ -441,8 +441,8 @@ test('reopening an exported HTML file after editing the stored tree: Update stor
     await page.goto(fileUrl);
     const existing = page.locator('#existing-export-modal');
     await expect(existing).toBeVisible();
-    await expect(existing.locator('#existing-export-newer')).toBeHidden();
-    await existing.getByRole('button', { name: 'View stored version' }).click();
+    await expect(existing.locator('#existing-export-changed')).toBeHidden();
+    await existing.getByRole('button', { name: 'Continue in the saved copy' }).click();
     // Edited after the file was made.
     await page.waitForTimeout(50);
     await addRelation(page, 'Jan', 'partner', 'Marie', 'Novak', 'female');
@@ -450,20 +450,20 @@ test('reopening an exported HTML file after editing the stored tree: Update stor
 
     await page.goto(fileUrl);
     await expect(existing).toBeVisible();
-    await expect(existing.locator('#existing-export-newer')).toContainText('was changed');
-    await existing.getByRole('button', { name: 'Update storage' }).click();
+    await expect(existing.locator('#existing-export-changed')).toContainText('The copy was edited');
+    await existing.getByRole('button', { name: 'Start again from the file…' }).click();
     const confirm = page.locator('#confirmation-modal');
-    await expect(confirm).toContainText('replaces those changes');
+    await expect(confirm).toContainText('its edits disappear');
     await confirm.locator('#confirm-cancel-btn').click();
     // Nothing replaced.
     await page.goto(fileUrl);
     await expect(existing).toBeVisible();
-    await existing.getByRole('button', { name: 'View stored version' }).click();
+    await existing.getByRole('button', { name: 'Continue in the saved copy' }).click();
     await expect(card(page, 'Marie')).toBeVisible();
 
     // Replaced, asked: the stored tree's state before is in a backup.
     await page.goto(fileUrl);
-    await existing.getByRole('button', { name: 'Update storage' }).click();
+    await existing.getByRole('button', { name: 'Start again from the file…' }).click();
     await confirm.locator('#confirm-ok-btn').click();
     await expect(page.locator('body')).not.toHaveClass(/browse-mode/);
     await expect(card(page, 'Jan')).toBeVisible();

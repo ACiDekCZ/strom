@@ -139,16 +139,16 @@ for (const on of [true, false]) {
         await page.goto(url);
         const existing = page.locator('#existing-export-modal');
         await expect(existing).toBeVisible();
-        await expect(existing.locator('#existing-export-newer')).toContainText('was changed');
+        await expect(existing.locator('#existing-export-changed')).toContainText('The copy was edited');
         expect(await stored()).toEqual(kept);
         // The file's own state, then Edit: asked again, nothing written.
-        await existing.getByRole('button', { name: 'View embedded version' }).click();
+        await existing.getByRole('button', { name: 'View the tree from the file' }).click();
         await expect(page.locator('body')).toHaveClass(/\bbrowse-mode\b/);
         await expect(card(page, 'Pozdni')).toHaveCount(0);
         await page.locator('#vw-edit-btn').click();
         await expect(existing).toBeVisible();
         expect(await stored()).toEqual(kept);
-        await existing.getByRole('button', { name: 'View stored version' }).click();
+        await existing.getByRole('button', { name: 'Continue in the saved copy' }).click();
         await expect(card(page, 'Pozdni')).toBeVisible();
         expect(await stored()).toEqual(kept);
         await expectNoBars(page);

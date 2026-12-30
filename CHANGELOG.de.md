@@ -11,7 +11,7 @@
 - **WebP-, GIF- und BMP-Bilder als Anhänge**: *Anhänge* einer Person nehmen auch Bilder dieser Typen an. Gespeichert werden sie als JPEG; von einem animierten GIF bleibt ein Standbild.
 - **Bilder, die auf das Speichern von Hand warten**: eine Karte unter *Jetzt* in der Übersicht der Forschung, auch auf dem Telefon, sagt, bei welchen Archiven Bilder auf das Speichern von Hand warten und welcher eine Schritt genügt, damit der Agent sie selbst speichert. *Ausblenden* blendet sie auf allen Geräten aus, *Wieder anzeigen* holt sie zurück.
 - Kleinere Verbesserungen bei Häusern: die Zahl der nicht erforschten Häuser ist in jeder Ansicht und im Dialog gleich. Eine gespeicherte Hausseite, ein Buch und ein Geschenk lassen einen schon geklärten Widerspruch weg.
-- Korrekturen: eine bearbeitete, noch nicht gesendete Notiz zur Quelle geht beim Laden der Version der Forschung nicht mehr verloren. Ein Scan, den die Forschung hat, aber nicht lesen kann, sagt den Grund, statt als fehlend zu gelten. Ein Import, der nur Hinweise findet, öffnet den Bericht der Stammbaum-Prüfung nicht mehr.
+- Korrekturen: eine bearbeitete, noch nicht gesendete Notiz zur Quelle geht beim Laden der Version der Forschung nicht mehr verloren. Ein Scan, den die Forschung hat, aber nicht lesen kann, sagt den Grund, statt als fehlend zu gelten. Ein Import, der nur Hinweise findet, öffnet den Bericht der Stammbaum-Prüfung nicht mehr. Eine erneut geöffnete Datei behauptet nicht mehr, dass der im Browser gespeicherte Stammbaum geändert wurde, wenn nichts bearbeitet wurde, und das Fenster sagt bei jeder Auswahl, was sie bewirkt.
 
 ## 3.43.0
 

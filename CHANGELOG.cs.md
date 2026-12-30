@@ -11,7 +11,7 @@
 - **Přílohy WebP, GIF a BMP**: *Přílohy* osoby přijmou i obrázky těchto typů. Ukládají se jako JPEG; z animovaného GIFu zůstane jeden snímek.
 - **Snímky čekající na ruční uložení**: karta v části *Teď* v přehledu výzkumu, i na telefonu, říká, u kterých archivů čekají snímky na ruční uložení a který jeden krok by stačil, aby je agent ukládal sám. *Skrýt* ji schová na všech zařízeních, *Znovu ukázat* ji vrátí.
 - Drobná vylepšení u domů: počet neprozkoumaných domů je stejný ve všech pohledech i v dialogu. Uložená stránka domu, kniha a Dárek vynechají už vyřešený rozpor.
-- Opravy: upravená a ještě neodeslaná poznámka pramene se při načtení verze výzkumu už neztratí. Sken, který výzkum má, ale nejde přečíst, říká proč, místo aby se hlásil jako chybějící. Import, který najde jen stopy, už neotevírá zprávu kontroly stromu.
+- Opravy: upravená a ještě neodeslaná poznámka pramene se při načtení verze výzkumu už neztratí. Sken, který výzkum má, ale nejde přečíst, říká proč, místo aby se hlásil jako chybějící. Import, který najde jen stopy, už neotevírá zprávu kontroly stromu. Soubor otevřený znovu už netvrdí, že se strom uložený v prohlížeči změnil, když se nic neupravilo, a okno u každé volby říká, co udělá.
 
 ## 3.43.0
 

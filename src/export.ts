@@ -106,7 +106,7 @@ export const EXPORT_DYNAMIC_CONTAINER_IDS: readonly string[] = [
     'relationships-content', 'default-person-picker',
     // Lists and summaries
     'about-stats-row', 'about-stats-total-row', 'snapshots-list', 'anniversaries-list',
-    'audit-log-list', 'export-modal-tree-name', 'existing-export-tree-name',
+    'audit-log-list', 'export-modal-tree-name', 'existing-export-tree-name', 'existing-export-changed',
     // Wizards, merge and share dialogs
     'family-wizard-anchor', 'wiz-parents', 'wiz-partner', 'wiz-siblings', 'wiz-children',
     'merge-route', 'merge-progress', 'merge-task-title', 'merge-task-state', 'merge-step-body', 'merge-answer', 'merge-next-why',

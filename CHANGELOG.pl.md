@@ -13,7 +13,7 @@ Lista zmian po polsku zaczyna się od wersji 3.21.0; starsze wersje są opisane 
 - **Obrazy WebP, GIF i BMP jako załączniki**: *Załączniki* osoby przyjmują także obrazy tych typów. Są zapisywane jako JPEG; z animowanego GIF-a zostaje jeden nieruchomy obraz.
 - **Skany czekające na ręczne zapisanie**: karta w części *Teraz* w przeglądzie badania, także na telefonie, podaje, przy których archiwach skany czekają na ręczne zapisanie i który jeden krok wystarczy, by agent zapisywał je sam. *Ukryj* chowa ją na wszystkich urządzeniach, *Pokaż ponownie* ją przywraca.
 - Drobne ulepszenia przy domach: liczba niezbadanych domów jest taka sama w każdym widoku i w oknie dialogowym. Zapisana strona domu, księga i Prezent pomijają rozstrzygniętą już sprzeczność.
-- Poprawki: zmieniona i jeszcze niewysłana notatka źródła nie ginie już przy wczytaniu wersji badania. Skan, który badanie ma, ale którego nie da się odczytać, podaje powód, zamiast uchodzić za brakujący. Import, który znajduje tylko wskazówki, nie otwiera już raportu kontroli drzewa.
+- Poprawki: zmieniona i jeszcze niewysłana notatka źródła nie ginie już przy wczytaniu wersji badania. Skan, który badanie ma, ale którego nie da się odczytać, podaje powód, zamiast uchodzić za brakujący. Import, który znajduje tylko wskazówki, nie otwiera już raportu kontroli drzewa. Ponownie otwarty plik nie twierdzi już, że drzewo zapisane w przeglądarce się zmieniło, gdy nic nie edytowano, a okno przy każdej opcji mówi, co ona robi.
 
 ## 3.43.0
 

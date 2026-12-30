@@ -11,7 +11,7 @@ English · [Čeština](CHANGELOG.cs.md) · [Deutsch](CHANGELOG.de.md) · [Polski
 - **WebP, GIF and BMP images as attachments**: *Attachments* of a person take images of these types too. They are kept as JPEG; an animated GIF leaves one still image.
 - **Images waiting to be saved by hand**: a card under *Now* in the research overview, on a phone too, says at which archives images wait to be saved by hand and which one step would let the agent save them itself. *Hide* puts the card away on all devices, *Show again* brings it back.
 - Smaller improvements for houses: the number of unresearched houses is the same in every view and in the dialog. A saved page of a house, a book and a Gift leave out a contradiction already settled.
-- Fixes: an edited note of a source not sent yet is no longer lost when the research version loads. A scan the research has but cannot read says why instead of being called missing. An import with nothing but leads no longer opens the tree check report.
+- Fixes: an edited note of a source not sent yet is no longer lost when the research version loads. A scan the research has but cannot read says why instead of being called missing. An import with nothing but leads no longer opens the tree check report. A file opened again no longer claims that the tree saved in the browser was changed when nothing was edited, and its window says what each choice does.
 
 ## 3.43.0
 

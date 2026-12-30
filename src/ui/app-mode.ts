@@ -47,6 +47,11 @@ function formatDateTime(iso: string): string {
     const t = Date.parse(iso);
     return Number.isFinite(t) ? new Date(t).toLocaleString(getCurrentLanguage(), { dateStyle: 'short', timeStyle: 'short' }) : '';
 }
+
+/** "The copy was edited 27.12.26 18:08.", or that it differs when the time of the edit is not known. */
+function storedCopyChangedText(changedAt: string | null): string {
+    return changedAt ? strings.viewMode.copyEdited(formatDateTime(changedAt)) : strings.viewMode.copyDiffers;
+}
 import { AppExporter } from '../export.js';
 import { SettingsManager } from '../settings.js';
 import { PRIVACY_ORDER, type PrivacyMode } from '../privacy.js';
@@ -123,15 +128,13 @@ export const appModeMethods = uiModule({
                 nameEl.textContent = `"${existingTree.name}"`;
             }
         }
-        // Changed here after the file was made: said, and Update storage is no longer the default.
-        const newer = await DataManager.storedNewerThanEmbedded();
-        const note = document.getElementById('existing-export-newer');
+        // Edited here since: said, so it is clear what starting again from the file would cost.
+        const changed = await DataManager.storedCopyChanged();
+        const note = document.getElementById('existing-export-changed');
         if (note) {
-            note.textContent = newer ? strings.viewMode.storedNewer(formatDateTime(newer.changedAt), formatDateTime(newer.exportedAt)) : '';
-            note.hidden = !newer;
+            note.textContent = changed ? storedCopyChangedText(changed.changedAt) : '';
+            note.hidden = !changed;
         }
-        const update = document.getElementById('existing-export-update');
-        if (update) update.className = newer ? 'danger' : 'primary';
         document.getElementById('existing-export-modal')?.classList.add('active');
     },
 
@@ -173,15 +176,16 @@ export const appModeMethods = uiModule({
      */
     async updateStoredVersion(): Promise<void> {
         this.closeExistingExportDialog();
-        // The stored tree has newer changes: replacing them is asked (a backup is kept).
-        const newer = await DataManager.storedNewerThanEmbedded();
-        if (newer && !await this.showConfirm(
-            strings.viewMode.storedNewerConfirm(formatDateTime(newer.changedAt), formatDateTime(newer.exportedAt)),
-            strings.viewMode.storedNewerTitle, { confirmLabel: strings.viewMode.updateStored, variant: 'danger' })) return;
+        // Unlocked first: an encrypted copy can be compared only then.
         if (!await this.ensureLocalUnlocked()) return;
+        // The stored copy has changes of its own: losing them is asked (a backup is kept, importFromViewMode).
+        const changed = await DataManager.storedCopyChanged();
+        if (changed && !await this.showConfirm(
+            `${storedCopyChangedText(changed.changedAt)} ${strings.viewMode.startAgainConfirm}`,
+            strings.viewMode.startAgainTitle, { confirmLabel: strings.viewMode.startAgainOk, variant: 'danger' })) return;
         await busyToast(strings.busy.saving, () => DataManager.importFromViewMode('update'));
         this.hideViewModeBanner();
-        this.showToast(strings.viewMode.updateSuccess);
+        this.showToast(strings.viewMode.startAgainDone);
         await TreeRenderer.renderAsync();
         ZoomPan.centerOnFocusWithContext();
     },
