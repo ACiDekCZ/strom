@@ -261,7 +261,8 @@ describe('research dialogs that need the bridge address, in a satellite window',
             const { readExcerptLoadArgs } = mainWin.sat;
             const ok = { treeId: TREE, sourceRef: 'S77', clip: 'C0001' };
             expect(readExcerptLoadArgs(ok)).toEqual(ok);
-            for (const bad of [null, [], { ...ok, sourceRef: '../S77' }, { ...ok, clip: 'a/b' }, { ...ok, treeId: '' }, { ...ok, base: BRIDGE }]) {
+            expect(readExcerptLoadArgs({ ...ok, reason: true })).toEqual({ ...ok, reason: true });
+            for (const bad of [null, [], { ...ok, sourceRef: '../S77' }, { ...ok, clip: 'a/b' }, { ...ok, treeId: '' }, { ...ok, base: BRIDGE }, { ...ok, reason: 'x' }]) {
                 expect(readExcerptLoadArgs(bad)).toBeNull();
             }
             const fetched = vi.fn(async () => new Response(JSON.stringify({ excerpts: [], missing: ['C0001'] }), { status: 200 }));

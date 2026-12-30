@@ -839,8 +839,31 @@ export async function loadResearchImage(
     return kept ?? image;
 }
 
-/** What a window of its own asks the main window to load: one excerpt of its tree's source. */
-export interface ExcerptLoadArgs { treeId: string; sourceRef: string; clip: string }
+/**
+ * Why the research has no image for an excerpt its file marks `missing` (the file says the same of a scan that is
+ * not there and of one that cannot be read): the bridge's answer, remembered until the research's next version.
+ * Only asked, nothing is stored; null: no reason (not reached, or the image is there by now).
+ */
+export async function askExcerptReason(
+    treeId: string, base: string, head: string | undefined, sourceRef: string, clip: string, signal?: AbortSignal,
+    opts: { timeoutMs?: number; fetchImpl?: FetchLike; retryDelayMs?: number } = {},
+): Promise<ExcerptReason | null> {
+    const res = await fetchExcerpt(base, sourceRef, clip, signal, opts);
+    return res.ok ? null : keepExcerptReason(treeId, head, sourceRef, clip, res.error);
+}
+
+/** A reason an excerpt has no image, as askExcerptReason tells it. */
+export type ExcerptReason = 'missingScan' | UnreadableError;
+
+/** The answer as a reason, remembered; null for any other. */
+export function keepExcerptReason(treeId: string, head: string | undefined, sourceRef: string, clip: string, answer: unknown): ExcerptReason | null {
+    if (answer !== 'missingScan' && !isUnreadable(answer)) return null;
+    rememberImageError(treeId, head, sourceRef, clip, answer);
+    return answer;
+}
+
+/** What a window of its own asks the main window to load: one excerpt of its tree's source (`reason`: only why it has none). */
+export interface ExcerptLoadArgs { treeId: string; sourceRef: string; clip: string; reason?: true }
 
 /** The main window's answer: the image is in the store, its research does not run ('off'), or why it did not come. */
 export type ExcerptLoadAnswer = 'stored' | 'off' | LoadError;

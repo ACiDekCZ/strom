@@ -29,8 +29,8 @@ import { isOutsideImage } from '../media-pool.js';
 import { missingImageKeys, type OutputExcerpts } from '../output-research-images.js';
 import { barHtml } from './prog-bar.js';
 import {
-    EXCERPT_TIMEOUT_MS, ExcerptLoadAnswer, ExcerptLoadArgs, RESEARCH_IMAGE_EVENT, HeldImageMode, LoadError, LoadErrorKind, MissingList, QueueSnapshot, ResearchImageQueue, UnreadableError,
-    fetchMissingList, formatImageBytes, hasResearchImages, heldImageMode, knownImageError, loadErrorKind,
+    askExcerptReason, EXCERPT_TIMEOUT_MS, ExcerptLoadAnswer, ExcerptLoadArgs, RESEARCH_IMAGE_EVENT, HeldImageMode, LoadError, LoadErrorKind, MissingList, QueueSnapshot, ResearchImageQueue, UnreadableError,
+    fetchMissingList, formatImageBytes, hasResearchImages, heldImageMode, keepExcerptReason, knownImageError, loadErrorKind,
     holdResearchImages, loadResearchImage, loadResearchImageElsewhere, pendingClips, primeResearchImages, pruneDeliveredImages, recheckStoredImages, removeResearchImages,
     researchImagesPrimed, researchImagesTotal, setReloadableTree, shownExcerpts, sourceRefOf, storedImagesOf,
     touchResearchImages, type StoredResearchImage,
@@ -79,6 +79,8 @@ const viewerErrors = new Map<string, LoadError>();
 /** "Remove from the app" in this opening: no load by itself until it is opened again. */
 let viewerSuppressed = false;
 let viewerAutoTried = false;
+/** The research was asked why the open source's scan is missing (once per opening). */
+let viewerReasonAsked = false;
 /** What the viewer's block was drawn for (viewerKey). */
 let viewerDrawn = '';
 const viewerKey = (mode: HeldImageMode): string => `${mode}|${satMainClosed()}`;
@@ -148,6 +150,8 @@ export const researchImagesMethods = uiModule({
         if (env.treeId !== a.treeId) return 'failed';
         if (env.mode !== 'fetch') return 'off';
         try {
+            // Only why there is none (a scan marked missing): nothing is stored.
+            if (a.reason) return await askExcerptReason(a.treeId, env.base, env.head, a.sourceRef, a.clip) ?? 'failed';
             const result = await loadResearchImage(a.treeId, env.base, env.head, a.sourceRef, a.clip);
             return typeof result === 'object' && 'key' in result ? 'stored' : result;
         } catch {
@@ -292,6 +296,7 @@ export const researchImagesMethods = uiModule({
         if (viewer !== 'fetch') {
             // Once it runs again, the open source loads by itself; the answer to a load on its way is not waited for.
             viewerAutoTried = false;
+            viewerReasonAsked = false;
             if (viewerRun?.viaMain) {
                 viewerRun.abort.abort();
                 viewerRun = null;
@@ -316,6 +321,7 @@ export const researchImagesMethods = uiModule({
         viewerErrors.clear();
         viewerSuppressed = false;
         viewerAutoTried = false;
+        viewerReasonAsked = false;
     },
 
     researchImagesViewerClosed(): void {
@@ -367,7 +373,13 @@ export const researchImagesMethods = uiModule({
             <div class="viewer-image-held${cls}"><span class="viewer-image-held-mark" aria-hidden="true"></span>
                 <span class="viewer-image-held-text" role="note">${text}</span>${extra}</div>`;
         if (src.imageHeld === 'missing' || !ref || !src.heldClips?.length) {
-            return src.imageHeld === 'missing' ? row(esc(r.errMissingScan)) : row(esc(r.held[heldReasonKey(src.imageHeld)]));
+            if (src.imageHeld === 'missing') {
+                // The file says "missing" of an unreadable scan too: what the bridge said of its excerpts, each once.
+                const said = new Set((ref && treeId ? src.heldClips ?? [] : []).map(c => knownImageError(treeId!, env.head, ref!, c))
+                    .filter((e): e is UnreadableError => typeof e === 'string' && e in r.errUnreadable).map(e => r.errUnreadable[e]));
+                return said.size ? [...said].map(t => row(esc(t))).join('') : row(esc(r.errMissingScan));
+            }
+            return row(esc(r.held[heldReasonKey(src.imageHeld)]));
         }
         const chunks: string[] = [];
         // A source gone from the research (now, or remembered until its next version).
@@ -467,6 +479,42 @@ export const researchImagesMethods = uiModule({
             });
         });
         this.maybeAutoLoadViewerImages(src);
+        void this.askViewerMissingReason(src);
+    },
+
+    /** A source marked "missing" just opened: the running research is asked once why (it may be there, only unreadable). */
+    async askViewerMissingReason(src: Source): Promise<void> {
+        if (src.imageHeld !== 'missing' || viewerReasonAsked || viewerOpenedFor !== src.id) return;
+        const env = this.researchImagesEnv();
+        const ref = sourceRefOf(src);
+        const { treeId } = env;
+        if (!ref || !treeId || env.viewer !== 'fetch') return;
+        const clips = (src.heldClips ?? []).filter(c => !knownImageError(treeId, env.head, ref, c));
+        if (!clips.length) return;
+        viewerReasonAsked = true;
+        const main = env.viaMain ? satMainForward() : null;
+        let unreadable = false;
+        for (const clip of clips) {
+            const why = await (main
+                ? main.ask(EXCERPT_LOAD_ACTION, { treeId, sourceRef: ref, clip, reason: true }, EXCERPT_TIMEOUT_MS + MAIN_WAIT_EXTRA_MS)
+                    .then(a => keepExcerptReason(treeId, env.head, ref, clip, a))
+                : askExcerptReason(treeId, env.base, env.head, ref, clip)).catch(() => null);
+            if (why && why !== 'missingScan') unreadable = true;
+            if (this.sourceViewerId !== src.id) break;
+        }
+        if (!unreadable) return;
+        if (this.sourceViewerId === src.id) this.renderSourceViewer();
+        this.refreshHeldReasons();
+    },
+
+    /** The Sources window's reasons beside the rows, after the bridge told one. */
+    refreshHeldReasons(): void {
+        document.querySelectorAll<HTMLElement>('#sources-list .source-row').forEach(row => {
+            const tag = row.querySelector('.source-held-reason');
+            const id = row.querySelector<HTMLElement>('.source-row-open')?.dataset.sourceId;
+            const src = id ? DataManager.getData().sources?.[id] : undefined;
+            if (tag && src) tag.outerHTML = this.sourceHeldTagHtml(src);
+        });
     },
 
     maybeAutoLoadViewerImages(src: Source): void {
@@ -562,8 +610,11 @@ export const researchImagesMethods = uiModule({
         if (src.imageHeld === 'missing' || pendingClips(treeId, src, env.head).length === 0) {
             const ref = sourceRefOf(src);
             const known = ref && treeId ? (src.heldClips ?? []).map(c => knownImageError(treeId, env.head, ref, c)) : [];
-            const why = src.imageHeld === 'missing' || known.includes('missingScan') ? strings.researchImages.metaMissingScan
-                : known.some(k => k && k !== 'revoked') ? strings.researchImages.metaUnreadable : '';
+            const unreadable = known.some(k => k && k !== 'revoked' && k !== 'missingScan');
+            // The file says "missing" of an unreadable scan too: the bridge's word of it goes first.
+            const why = src.imageHeld === 'missing' && unreadable ? strings.researchImages.metaUnreadable
+                : src.imageHeld === 'missing' || known.includes('missingScan') ? strings.researchImages.metaMissingScan
+                : unreadable ? strings.researchImages.metaUnreadable : '';
             return why ? `<span class="source-meta source-held-reason"> — ${esc(why)}</span>` : '';
         }
         return `<span class="source-held-tag" title="${esc(strings.researchImages.held[heldReasonKey(src.imageHeld)])}">${esc(strings.researchImages.heldTag)}</span>`;

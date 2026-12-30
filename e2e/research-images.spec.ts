@@ -86,6 +86,29 @@ test.describe('source images from the research', () => {
         await expect(viewer(page).locator('.viewer-excerpt.is-from-research')).toHaveCount(2);
     });
 
+    test('N1: a scan the file marks missing: the bridge is asked why, a damaged one is said as damaged, here and in Sources', async ({ page }) => {
+        const { ex } = await setup(page, { ged: heldGed().replace('1 _STROM_IMG_OMITTED limit', '1 _STROM_IMG_OMITTED missing') });
+        ex.unreadable = new Map([['C0003', 'damaged']]);
+        await openSource(page, 'S0002');
+        await expect(viewer(page).locator('.viewer-image-held-text')).toHaveText('The scan is in the research, but its file is damaged and cannot be read.');
+        expect(ex.asks).toEqual(['S0002/C0003']);
+        await page.evaluate(() => window.Strom.UI.closeSourceViewer());
+        await page.evaluate(() => window.Strom.UI.showSourcesDialog());
+        await expect(page.locator('#sources-list .source-held-reason')).toHaveText(' — scan cannot be read in the research');
+        // Known until the research's next version: not asked again.
+        await openSource(page, 'S0002');
+        await expect(viewer(page).locator('.viewer-image-held-text')).toContainText('is damaged');
+        expect(ex.asks).toHaveLength(1);
+    });
+
+    test('N1: a scan really not there stays missing', async ({ page }) => {
+        const { ex } = await setup(page, { ged: heldGed().replace('1 _STROM_IMG_OMITTED limit', '1 _STROM_IMG_OMITTED missing') });
+        ex.missing = ['C0003'];
+        await openSource(page, 'S0002');
+        await expect.poll(() => ex.asks).toEqual(['S0002/C0003']);
+        await expect(viewer(page).locator('.viewer-image-held-text')).toHaveText('The scan of this image is missing in the research.');
+    });
+
     test('Sources: the excerpts total holds the images from the research', async ({ page }) => {
         await setup(page);
         await openSource(page, 'S0001');

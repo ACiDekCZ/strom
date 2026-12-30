@@ -18,7 +18,7 @@ export function heldGed(): string {
     ].join('\n'));
 }
 
-export interface ExcerptBridge { asks: string[]; refuse: Map<string, { status: number; body: unknown }>; hold?: Promise<void>; distinct?: boolean }
+export interface ExcerptBridge { asks: string[]; refuse: Map<string, { status: number; body: unknown }>; hold?: Promise<void>; distinct?: boolean; missing?: string[]; unreadable?: Map<string, string> }
 
 /** `GET /excerpt/<S…>?clip=` and `GET /excerpts?missing=1` on the fake bridge. */
 export async function serveExcerpts(page: Page, b: FakeBridge): Promise<ExcerptBridge> {
@@ -42,6 +42,12 @@ export async function serveExcerpts(page: Page, b: FakeBridge): Promise<ExcerptB
         if (ex.hold) await ex.hold;
         const refusal = ex.refuse.get(clip);
         if (refusal) return route.fulfill({ status: refusal.status, headers: cors, body: JSON.stringify(refusal.body) });
+        const why = ex.unreadable?.get(clip);
+        if (why || ex.missing?.includes(clip)) {
+            return route.fulfill({ status: 200, headers: cors, body: JSON.stringify({
+                source: ref, excerpts: [], missing: [clip], ...(why ? { unreadable: [{ clip, why }] } : {}),
+            }) });
+        }
         return route.fulfill({ status: 200, headers: cors, body: JSON.stringify({
             excerpts: [{ clip, sha: 'a'.repeat(64), region: { x: 0.1, y: 0.2, w: 0.5, h: 0.3 }, width: 1, height: 1, mime: 'image/png', bytes: 70, dataUrl: ex.distinct ? clipPng(clip) : PNG }],
             missing: [],

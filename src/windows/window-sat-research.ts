@@ -519,11 +519,11 @@ export const EXCERPT_LOAD_ACTION = 'excerpt-load';
 /** `excerpt-load`'s arguments as they came (null: malformed). */
 export function readExcerptLoadArgs(raw: unknown): ExcerptLoadArgs | null {
     const a = argsObject(raw);
-    if (!a || Object.keys(a).some(k => k !== 'treeId' && k !== 'sourceRef' && k !== 'clip')) return null;
-    if (!idOf(a.treeId)) return null;
+    if (!a || Object.keys(a).some(k => k !== 'treeId' && k !== 'sourceRef' && k !== 'clip' && k !== 'reason')) return null;
+    if (!idOf(a.treeId) || (a.reason !== undefined && a.reason !== true)) return null;
     if (typeof a.sourceRef !== 'string' || !/^S\d+$/.test(a.sourceRef)) return null;
     if (typeof a.clip !== 'string' || !/^[A-Za-z0-9-]{1,32}$/.test(a.clip)) return null;
-    return { treeId: a.treeId, sourceRef: a.sourceRef, clip: a.clip };
+    return { treeId: a.treeId, sourceRef: a.sourceRef, clip: a.clip, ...(a.reason ? { reason: true as const } : {}) };
 }
 
 /** A research dialog of a satellite opened in the main window (with its bridge), the main window coming forward. */
