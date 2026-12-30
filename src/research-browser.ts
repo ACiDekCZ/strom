@@ -171,6 +171,8 @@ export function browserNote(info: BrowserInfo | null | undefined, w: LiveWaiting
     if (!info || ctx.agentAway || !waitingForImages(w)) return null;
     const a = browserArchiveOf(info, w, all);
     if (!a) return null;
+    // A research that says the step itself (`browser.fix`): only at its archives (never where it would not help).
+    if (info.fixKnown && !info.fix?.archives.some(x => sameHost(x.host, a.host))) return null;
     const b = strings.research.browser;
     const name = browserArchiveName(a, w);
     if (info.state === 'agent-without-browser') return { kind: 'agent', text: b.waitAgent, host: a.host, name };
@@ -198,4 +200,35 @@ export function browserGroupNote(info: BrowserInfo | null | undefined, items: re
     }
     for (const { note, n } of byHost.values()) if (n >= 2) return note;
     return null;
+}
+
+/** The one card in Now (spec 156 K3.2): images wait for a person's hand and the step after which the agent saves them itself. */
+export interface BrowserFixCard {
+    text: string;
+    /** What a hide gives back. */
+    key: string;
+    /** "Claude in Chrome ↗" (a computer only). */
+    extUrl?: string;
+    /** "Permission…" for each archive (a computer with the research's links). */
+    permits: { host: string; name: string }[];
+    /** "The extension and permissions are set up on a computer." (a phone). */
+    phoneHint: boolean;
+}
+
+/** The card, or null: an older research, no step that would help, or a card hidden by a person. */
+export function browserFixCard(info: Pick<BrowserInfo, 'fix'> | null | undefined, ctx: BrowserNoteContext): BrowserFixCard | null {
+    const fix = info?.fix;
+    if (!fix || fix.dismissed || ctx.agentAway) return null;
+    const names = fix.archives.map(a => ({ host: a.host, name: browserArchiveName({ ...a, permitted: false }) }));
+    const permits = fix.kind === 'permit' && !ctx.phone && ctx.links ? names : [];
+    const b = strings.research.browser;
+    // Several archives with their own buttons are named there, one name only once.
+    const which = permits.length > 1 ? b.fixArchives(names.length) : names.map(n => n.name).join(', ');
+    return {
+        text: b.fixCard(which, fix.images, fix.tasks, fix.kind, names.length, shortAgentName(fix.agent ?? '')),
+        key: fix.key,
+        ...(fix.url && !ctx.phone ? { extUrl: fix.url } : {}),
+        permits,
+        phoneHint: ctx.phone,
+    };
 }

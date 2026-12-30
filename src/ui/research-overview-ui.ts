@@ -4200,6 +4200,8 @@ export const researchOverviewMethods = uiModule({
         });
         // First in Now: the other trees where an agent works or something waits (spec 011).
         this.appendResearchElsewhere(host, 'overview');
+        const fixCard = this.browserFixCardEl(s, this.overviewBrowserContext(mode));
+        if (fixCard) host.appendChild(fixCard);
         const list = el('ul', 'live-panel-list live-working research-overview__now');
         host.appendChild(list);
         // A direction's run on its way (spec 126 U10 §1): its row first, "Starting… · Name (G0002)".
@@ -4443,6 +4445,8 @@ export const researchOverviewMethods = uiModule({
             help: nowHelpTopic(s),
         });
         this.appendResearchElsewhere(host, 'overview');
+        const fixCard = this.browserFixCardEl(s, this.overviewBrowserContext(mode));
+        if (fixCard) host.appendChild(fixCard);
         const list = el('ul', 'live-panel-list live-working research-overview__now research-overview__runs');
         host.appendChild(list);
         // The starts not yet named by a run of the bridge, where their runs come.

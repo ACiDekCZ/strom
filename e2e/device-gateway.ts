@@ -534,6 +534,13 @@ export async function startDeviceGateway(opts: { appPath?: string } = {}): Promi
                 gw.devices = gw.devices.filter(d => d.id !== device.id);
                 reply = { s: 200, body: { unpaired: true } };
             }
+            else if (r.p === 'browser/fix' && r.m === 'POST' && gw.features.includes('browser.fix')) {
+                // The card of the agent's browser hidden or shown (spec 156 K3.3), kept in the status said.
+                const browser = gw.statusExtra.browser as { fix?: Record<string, unknown> };
+                const { dismissed: _was, ...fix } = browser.fix ?? {};
+                browser.fix = { ...fix, ...((jsonOf(r.b) as { do?: string } | null)?.do === 'show' ? {} : { dismissed: true }) };
+                reply = { s: 200, body: { browser: { fix: browser.fix } } };
+            }
             else if (gw.review && (r.p === 'review/run' || r.p === 'review/stop')) reply = { s: 403, body: { code: 'device.computer-only', action: r.p === 'review/stop' ? 'review.stop' : 'review.run' } };
             else if (gw.review && /^review(\/undo|\/decided)?$/.test(r.p)) {
                 const a = answerReview(gw.review, gw.features, r.m, r.p, jsonOf(r.b), commitHere, new URLSearchParams(r.q ?? {}));

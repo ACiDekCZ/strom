@@ -5233,7 +5233,34 @@ export type BrowserState = 'ready' | 'no-extension' | 'agent-without-browser';
 /** An archive the agent reaches only through the browser, and whether the research may download from it there. */
 export interface BrowserArchive { host: string; title?: string; permitted: boolean }
 /** `/status.browser`, checked: `url` only for `no-extension` (the extension's store page). */
-export interface BrowserInfo { state: BrowserState; url?: string; archives: BrowserArchive[] }
+export interface BrowserInfo {
+    state: BrowserState;
+    url?: string;
+    archives: BrowserArchive[];
+    /** The research says the step itself (`browser.fix`): without one nothing is advised. */
+    fixKnown?: true;
+    fix?: BrowserFix;
+}
+/** `/status.features`: the bridge says the one step after which the agent saves the waiting images itself (spec 156). */
+export const BROWSER_FIX_FEATURE = 'browser.fix';
+/** Install the extension, permit "through the browser", or Claude Code instead of an agent whose browser nobody watches. */
+export type BrowserFixKind = 'install-extension' | 'permit' | 'other-agent';
+/** `/status.browser.fix`, checked. */
+export interface BrowserFix {
+    kind: BrowserFixKind;
+    /** `install-extension`: the extension's store page. */
+    url?: string;
+    /** `other-agent`: the agent chosen now (its name, else its id). */
+    agent?: string;
+    /** The archives whose images wait. */
+    archives: { host: string; title?: string }[];
+    images: number;
+    tasks: number;
+    /** What a hide gives back. */
+    key: string;
+    /** Its card was hidden by a person (the note at a task stays). */
+    dismissed?: true;
+}
 /** Most archives of `browser.archives` kept. */
 export const MAX_BROWSER_ARCHIVES = 20;
 
@@ -8568,7 +8595,35 @@ export function sanitizeBrowser(status: unknown): BrowserInfo | null {
         const title = cleanText(o.title, 120);
         archives.push({ host, ...(title ? { title } : {}), permitted: o.permitted === true });
     }
-    return { state, ...(browserStoreUrl(b.url) ? { url: browserStoreUrl(b.url)! } : {}), archives };
+    const known = features.includes(BROWSER_FIX_FEATURE);
+    const fix = known ? sanitizeBrowserFix(b.fix, r.agent) : null;
+    return { state, ...(browserStoreUrl(b.url) ? { url: browserStoreUrl(b.url)! } : {}), archives, ...(known ? { fixKnown: true as const } : {}), ...(fix ? { fix } : {}) };
+}
+
+/** The step of `/status.browser.fix` (spec 156 K2), null when none or not one the app knows; `agent`: the status's own. */
+function sanitizeBrowserFix(value: unknown, agent: unknown): BrowserFix | null {
+    const r = asRecord(value);
+    const kind = r?.kind;
+    if (!r || (kind !== 'install-extension' && kind !== 'permit' && kind !== 'other-agent')) return null;
+    if (typeof r.key !== 'string' || !r.key || r.key.length > 6000) return null;
+    const archives: BrowserFix['archives'] = [];
+    for (const a of Array.isArray(r.archives) ? r.archives : []) {
+        if (archives.length >= MAX_BROWSER_ARCHIVES) break;
+        const o = asRecord(a);
+        const host = o ? researchArchiveHost(o.host) : null;
+        if (!o || !host) continue;
+        const title = cleanText(o.title, 120);
+        archives.push({ host, ...(title ? { title } : {}) });
+    }
+    if (archives.length === 0) return null;
+    const count = (v: unknown): number => (typeof v === 'number' && Number.isInteger(v) && v > 0 ? v : 0);
+    const url = kind === 'install-extension' ? browserStoreUrl(r.url) : null;
+    const chosen = asRecord(agent);
+    const name = kind !== 'other-agent' ? '' : (chosen?.id === r.agent && cleanText(chosen?.name, 120)) || cleanText(r.agent, 120);
+    return {
+        kind, ...(url ? { url } : {}), ...(name ? { agent: name } : {}), archives, images: count(r.images), tasks: count(r.tasks),
+        key: r.key, ...(r.dismissed === true ? { dismissed: true as const } : {}),
+    };
 }
 
 /** The extension's store page: https on chromewebstore.google.com only, else null. */

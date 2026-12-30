@@ -6,6 +6,7 @@
  * windows/window-start.ts.
  */
 
+import { readBrowserFixAnswer } from '../browser-fix-bridge.js';
 import { DataManager } from '../data.js';
 import { storedResearchBridge } from '../research-device.js';
 import { TreeManager } from '../tree-manager.js';
@@ -642,6 +643,10 @@ export const overviewWindowMethods = uiModule({
                 // Tasks to reconsider (spec 194 U4): a decision, its Undo, the agent's run, its estimate or Stop through
                 // this window's bridge; the outcome to the window, which says it (its toasts, its rows).
                 return this.reviewWindowWrite(s, a.args);
+            case 'browser-fix': {
+                if (!s || s.ended || !s.bridge?.base) return Promise.resolve(readBrowserFixAnswer(null));
+                return this.browserFixPost(s, a.args);
+            }
             case 'review-decided': {
                 // A page of what the agent decided (B097), read from this window's bridge as the docked overview reads it.
                 if (!s || !decidedPaged(s)) return Promise.resolve(readDecidedPage(null));

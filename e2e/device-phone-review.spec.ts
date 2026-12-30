@@ -393,3 +393,41 @@ test.describe('A child\'s move on a phone (en)', () => {
         await expect(row.locator('.phone-wait__text')).toHaveText('Move Václav Pálenský as hypothesis H0012 – B says');
     });
 });
+
+test.describe('Images waiting for a person\'s hand on a phone (spec 156 K3.4)', () => {
+    test.use({ locale: 'en-US', timezoneId: 'UTC' });
+    const key = 'permit:a.archiv.example';
+    const archives = [{ host: 'a.archiv.example', title: 'Archiv A ve Smyšlenově' }];
+    const browser = (fix: boolean) => ({ state: 'ready', archives: [{ ...archives[0], permitted: false }], ...(fix ? { fix: { kind: 'permit', archives, images: 2, tasks: 1, key } } : {}) });
+    const box = (page: Page) => screen(page).locator('.phone-browser-fix');
+
+    test('the text and that it is set up on a computer, no link; Hide and Show again go to the research', async ({ page }) => {
+        research(gw, { features: ['waiting.groups', 'browser.state', 'browser.fix'] });
+        gw.statusExtra = { browser: browser(true) };
+        await pairedOnScreen(page, gw);
+        await expect(box(page).locator('.phone-browser-fix__text')).toHaveText('Archiv A ve Smyšlenově: images wait to be saved by hand (2 images, 1 task). The agent would save them itself with the permission “through the browser” for this archive.');
+        await expect(box(page).locator('.phone-browser-fix__hint')).toHaveText('The extension and permissions are set up on a computer.');
+        await expect(box(page).locator('a')).toHaveCount(0);
+        const hide = box(page).getByRole('button', { name: 'Hide' });
+        expect((await hide.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+        await hide.click();
+        await expect(box(page)).toHaveCount(0);
+        await toast(page).getByRole('button', { name: 'Show again' }).click();
+        await expect(box(page)).toHaveCount(1);
+        const asked = gw.tunnelled.filter(r => r.p === 'browser/fix').map(r => bodyOf(r.b));
+        expect(asked).toEqual([{ key }, { do: 'show' }]);
+    });
+
+    test('no step (Codex), or an older research: nothing', async ({ page }) => {
+        research(gw, { features: ['waiting.groups', 'browser.state'] });
+        gw.statusExtra = { browser: browser(true) };
+        await pairedOnScreen(page, gw);
+        await expect(waitRow(page, MOVE_ID)).toBeVisible();
+        await expect(box(page)).toHaveCount(0);
+        gw.features = ['waiting.groups', 'browser.state', 'browser.fix'];
+        gw.statusExtra = { browser: browser(false) };
+        await page.reload();
+        await expect(waitRow(page, MOVE_ID)).toBeVisible({ timeout: 15000 });
+        await expect(box(page)).toHaveCount(0);
+    });
+});

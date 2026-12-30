@@ -10,6 +10,7 @@
  * the filters stay here.
  */
 
+import { readBrowserFixAnswer, type BrowserFixAnswer, type BrowserFixAsk } from '../browser-fix-bridge.js';
 import type { PersonId, ResearchHypothesis } from '../types.js';
 import type { LiveDirection, LiveStatus, LiveWaiting } from '../research-link.js';
 import { cleanText, liveAnswered, researchSchemeUrl, researchTaskRef, RESEARCH_LINK_ACTIONS, type ResearchConflictTake, type ResearchLinkAction, type ResearchLinkParams } from '../research-link.js';
@@ -492,6 +493,10 @@ export function overviewWindowOverrides(port: OverviewWindowPort, read: () => Ov
         async reviewEstimateAsk(_s: LiveSession): Promise<[number, number] | null> {
             const r = await port.ask('review', { do: 'dry' }, OVERVIEW_ANSWER_WAIT_MS);
             return Array.isArray(r) && r.length === 2 && r.every(n => typeof n === 'number' && Number.isFinite(n)) ? [r[0] as number, r[1] as number] : null;
+        },
+        // The card of the agent's browser (spec 156 K3.3): hidden or shown again by the main window through its bridge.
+        async browserFixPost(_s: LiveSession, ask: BrowserFixAsk): Promise<BrowserFixAnswer> {
+            return readBrowserFixAnswer(await port.ask('browser-fix', ask, OVERVIEW_ANSWER_WAIT_MS));
         },
         // A page of what the agent decided (B097): read by the main window from its bridge, checked here.
         async reviewDecidedPage(_s: LiveSession, ask: DecidedAsk, from: number, count: number): Promise<DecidedPageResult> {

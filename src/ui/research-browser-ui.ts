@@ -10,9 +10,11 @@ import { strings } from '../strings.js';
 import { isPhoneBar } from '../breakpoints.js';
 import { researchSchemeUrl, researchLinkMark, type BrowserInfo, type LiveStatus } from '../research-link.js';
 import { announcedResearchScheme } from '../research-device.js';
-import { browserRow, shortAgentName, type BrowserNote, type BrowserRow } from '../research-browser.js';
+import { browserFixCard, browserRow, shortAgentName, type BrowserNote, type BrowserRow } from '../research-browser.js';
+import { browserWithFixAsked, postBrowserFix, type BrowserFixAnswer, type BrowserFixAsk } from '../browser-fix-bridge.js';
 import { uiModule } from './module.js';
-import { el } from './research-ui.js';
+import { el, researchSession, type LiveSession } from './research-ui.js';
+import { writeRefusedText } from './house-write-said.js';
 import { onBridgeStatus } from './research-sync-ui.js';
 import { setResearchActionLabel, researchOpenSrText } from './research-open-mark.js';
 import { reserveBusySlot } from './busy.js';
@@ -21,6 +23,8 @@ import { reserveBusySlot } from './busy.js';
 const CHANGED_MS = 4000;
 const changedTimers = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
 let listening = false;
+/** Researches whose card is being hidden or shown now. */
+const fixAsking = new Set<string>();
 
 /** What a status says of the agent: its name and whether the research waits for one. */
 function agentOf(status: LiveStatus): { name: string; away: boolean } {
@@ -164,6 +168,77 @@ export const researchBrowserMethods = uiModule({
             if (link) p.appendChild(link);
         }
         return p;
+    },
+
+    /** The card in Now (spec 156 K3.2): the step after which the agent saves the waiting images itself, and Hide. */
+    browserFixCardEl(s: LiveSession, ctx: { phone: boolean; links: boolean }): HTMLElement | null {
+        const card = browserFixCard(s.browser, ctx);
+        if (!card) return null;
+        const b = strings.research.browser;
+        const box = el('div', 'browser-fix-card');
+        box.appendChild(el('p', 'browser-fix-card__text', card.text));
+        if (card.phoneHint) box.appendChild(el('p', 'browser-hint', b.phoneHint));
+        const acts = el('div', 'browser-fix-card__acts');
+        if (card.extUrl) acts.appendChild(this.browserExtLink(card.extUrl));
+        if (card.permits.length === 1) {
+            const link = this.browserPermitLink(s.researchId, card.permits[0].host, card.permits[0].name);
+            if (link) acts.appendChild(link);
+        } else if (card.permits.length > 1) {
+            const list = el('ul', 'browser-nopermit-list');
+            for (const a of card.permits) {
+                const li = el('li', 'browser-nopermit-item');
+                li.appendChild(el('span', 'browser-archive', a.name));
+                const link = this.browserPermitLink(s.researchId, a.host, a.name);
+                if (link) li.appendChild(link);
+                list.appendChild(li);
+            }
+            box.appendChild(list);
+        }
+        const hide = el('button', 'link-button browser-fix-card__hide', b.fixHide);
+        hide.type = 'button';
+        // The overview's own window has no bridge address (the main window writes): the connection decides.
+        hide.disabled = s.lostSince !== null || !!s.ended || fixAsking.has(s.researchId);
+        hide.onclick = () => { void this.browserFixAsk(s, { key: card.key }); };
+        acts.appendChild(hide);
+        box.appendChild(acts);
+        return box;
+    },
+
+    /** The bridge's write (the overview's own window asks the main window for it: `browser-fix`). */
+    async browserFixPost(s: LiveSession, ask: BrowserFixAsk): Promise<BrowserFixAnswer> {
+        const r = await postBrowserFix(s.bridge.base, ask);
+        if (r.ok) s.browser = browserWithFixAsked(s.browser, ask);
+        // Said by the next status: the card hidden, or the step as it is now (409 browser.fix.stale).
+        this.researchStatusAfterWrite(s);
+        return r;
+    },
+
+    /** The card hidden (its toast shows it again) or shown again; the research remembers it. */
+    async browserFixAsk(s: LiveSession, ask: BrowserFixAsk): Promise<void> {
+        if (fixAsking.has(s.researchId)) return;
+        fixAsking.add(s.researchId);
+        this.renderResearchOverview();
+        let r: BrowserFixAnswer;
+        try {
+            r = await this.browserFixPost(s, ask);
+        } finally {
+            fixAsking.delete(s.researchId);
+        }
+        const now = researchSession();
+        const t = now?.researchId === s.researchId ? now : s;
+        if (r.ok) t.browser = browserWithFixAsked(t.browser, ask);
+        this.renderResearchOverview();
+        this.browserFixSaid(r, ask, () => { void this.browserFixAsk(t, { do: 'show' }); });
+    },
+
+    /** What a hide says: that it holds, with "Show again"; a refusal its reason (a step changed meanwhile: nothing, it is drawn anew). */
+    browserFixSaid(r: BrowserFixAnswer, ask: BrowserFixAsk, again: () => void): void {
+        const b = strings.research.browser;
+        if (r.ok) {
+            if ('key' in ask) this.showToast(b.fixHidden, 8000, { action: { label: b.fixShow, run: again } });
+        } else if (r.errorCode !== 'browser.fix.stale') {
+            this.showToast(writeRefusedText(r, held => this.researchWriteHeldText(held, false).toast, strings.live.waitingWrite.failed), 6000);
+        }
     },
 
     /** Keep every agent/browser box on screen up with its research's status (one listener for all). */

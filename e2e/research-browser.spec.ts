@@ -212,7 +212,7 @@ const GED = [
 ].join('\n');
 const ARCHIVE = { key: 'repo:R0077', kind: 'archive', name: LONG.replace(/ \(.*$/, '') };
 
-interface Bridge { waiting: Record<string, unknown>[]; features: string[]; browser?: Record<string, unknown> }
+interface Bridge { waiting: Record<string, unknown>[]; features: string[]; browser?: Record<string, unknown>; fixPosts: Record<string, unknown>[]; fixReply?: { status: number; body: unknown } }
 
 function waiting(): Record<string, unknown>[] {
     const at = new Date(Date.now() - 2 * 86_400_000).toISOString();
@@ -238,7 +238,7 @@ async function follow(page: Page, size: { width: number; height: number }, setup
         sessionStorage.setItem('seeded', '1');
         localStorage.setItem('strom-research-links', JSON.stringify({ actions: links, at: new Date().toISOString() }));
     }, LINKS);
-    const bridge: Bridge = { waiting: waiting(), features: ['waiting.groups', 'waiting.answer', FEATURE] };
+    const bridge: Bridge = { waiting: waiting(), features: ['waiting.groups', 'waiting.answer', FEATURE], fixPosts: [] };
     setup(bridge);
     const status = () => ({
         tree: { id: UUID, name: 'Hruskovi' }, head: 'h1', persons: 1, working: [], waiting: bridge.waiting, links: LINKS,
@@ -256,6 +256,14 @@ async function follow(page: Page, size: { width: number; height: number }, setup
         if (path.endsWith('/tree.ged')) return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/plain; charset=utf-8' }, body: GED });
         if (path.endsWith('/events')) {
             return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/event-stream' }, body: `event: hello\ndata: ${JSON.stringify(status())}\n\n` });
+        }
+        if (path.endsWith('/browser/fix') && req.method() === 'POST') {
+            const body = JSON.parse(req.postData() || '{}') as Record<string, unknown>;
+            bridge.fixPosts.push(body);
+            if (bridge.fixReply) return route.fulfill(json(bridge.fixReply.status, bridge.fixReply.body));
+            const { dismissed: _was, ...fix } = bridge.browser!.fix as Record<string, unknown>;
+            bridge.browser = { ...bridge.browser, fix: { ...fix, ...(body.do === 'show' ? {} : { dismissed: true }) } };
+            return route.fulfill(json(200, { browser: { fix: bridge.browser.fix } }));
         }
         return route.fulfill({ status: 404, headers: cors, body: '' });
     });
@@ -370,6 +378,89 @@ test.describe('Waiting for images from a browser-only archive', () => {
         await expect(note).toHaveCount(1);
         await expect(note.locator('.waiting-browser-note__text')).toContainText(ARCHIVE.name);
         await expect(note.locator('button.browser-permit')).toHaveCount(1);
+    });
+});
+
+test.describe('The card of the step that would help (browser.fix, spec 156 U3)', () => {
+    const FIX = 'browser.fix';
+    const HOST = unpermitted.archives[0].host;
+    const permitFix = { kind: 'permit', archives: [{ host: HOST, title: LONG }], images: 3, tasks: 2, key: `permit:${HOST}` };
+    const card = (page: Page) => page.locator('#research-overview .browser-fix-card');
+
+    test('one card in Now with its step; Hide goes to the research, Show again too; the note at the task stays', async ({ page }) => {
+        const bridge = await follow(page, { width: 1440, height: 900 }, (b) => { b.features.push(FIX); b.browser = { ...unpermitted, fix: permitFix }; });
+        const ov = await openOverview(page);
+        await expect(card(page)).toHaveCount(1);
+        await expect(card(page).locator('.browser-fix-card__text')).toHaveText(`${ARCHIVE.name}: images wait to be saved by hand (3 images, 2 tasks). The agent would save them itself with the permission “through the browser” for this archive.`);
+        await expect(card(page).locator('button.browser-permit .research-open-mark')).toHaveCount(1);
+        await card(page).locator('button.browser-permit').click();
+        expect(await links(page)).toEqual([`strom-research://archive?tree=${UUID}&host=${HOST}`]);
+        await card(page).getByRole('button', { name: 'Hide' }).click();
+        await expect(card(page)).toHaveCount(0);
+        expect(bridge.fixPosts).toEqual([{ key: permitFix.key }]);
+        await expect(groupHead(ov).locator('.waiting-browser-note')).toHaveCount(1);
+        await page.evaluate(() => window.Strom.UI.pollResearchBridge());
+        await expect(card(page)).toHaveCount(0);
+        await page.locator('body > .toast').getByRole('button', { name: 'Show again' }).click();
+        await expect(card(page)).toHaveCount(1);
+        expect(bridge.fixPosts.at(-1)).toEqual({ do: 'show' });
+    });
+
+    test('several archives: named each with its Permission…; a step changed meanwhile: the new one, no message', async ({ page }) => {
+        const second = { host: 'b.archiv.example', title: 'Archiv B ve Smyšlenově' };
+        const bridge = await follow(page, { width: 1440, height: 900 }, (b) => {
+            b.features.push(FIX);
+            b.browser = { ...unpermitted, fix: { ...permitFix, archives: [...permitFix.archives, second], key: 'permit:two' } };
+        });
+        await openOverview(page);
+        await expect(card(page)).toHaveCount(1);
+        await expect(card(page).locator('.browser-fix-card__text')).toContainText('2 archives: images wait');
+        await expect(card(page).locator('.browser-nopermit-item')).toHaveCount(2);
+        expect(await spills(card(page))).toEqual([]);
+        const now = { kind: 'install-extension', url: STORE, archives: [second], images: 1, tasks: 1, key: 'install-extension:b.archiv.example' };
+        bridge.fixReply = { status: 409, body: { error: 'the step is another now', code: 'browser.fix.stale', fix: now } };
+        bridge.browser = { state: 'no-extension', url: STORE, archives: unpermitted.archives, fix: now };
+        await card(page).getByRole('button', { name: 'Hide' }).click();
+        await expect(card(page).locator('.browser-fix-card__text')).toHaveText('Archiv B ve Smyšlenově: images wait to be saved by hand (1 image, 1 task). The agent would save them itself with the Claude in Chrome extension installed.');
+        await expect(card(page).locator('a.browser-ext-link')).toHaveAttribute('href', STORE);
+        await expect(page.locator('body > .toast.show')).toHaveCount(0);
+    });
+
+    test('Codex (no step): no card and no note; an older research: its note only', async ({ page }) => {
+        const bridge = await follow(page, { width: 1440, height: 900 }, (b) => { b.features.push(FIX); b.browser = { state: 'agent-without-browser', archives: unpermitted.archives }; });
+        const ov = await openOverview(page);
+        await expect(groupHead(ov)).toHaveCount(1);
+        await expect(card(page)).toHaveCount(0);
+        await expect(ov.locator('.waiting-browser-note')).toHaveCount(0);
+        bridge.features = bridge.features.filter(f => f !== FIX);
+        bridge.browser = { ...bridge.browser, fix: permitFix };
+        await page.evaluate(() => window.Strom.UI.pollResearchBridge());
+        await expect(ov.locator('.waiting-browser-note')).toHaveCount(1);
+        await expect(card(page)).toHaveCount(0);
+    });
+});
+
+test.describe('A website that is a catalogue only (B100)', () => {
+    test('the research\'s own sentence under its website, Answer leads to its question', async ({ page }) => {
+        const what = 'katalog.example.org: jen katalog bez snímků – doplnit adresy knih v jejich archivu (2)';
+        const on = 'B0001, B0002 · ve výzkumu mají jen adresu záznamu v katalogu';
+        await follow(page, { width: 1440, height: 900 }, (b) => {
+            b.waiting = [{
+                id: 'floor:katalog.example.org', kind: 'permission', host: 'katalog.example.org', what, on, at: new Date().toISOString(), section: 'decide', phase: 'todo',
+                group: { key: 'host:katalog.example.org', name: 'katalog.example.org', kind: 'web' },
+                floor: { level: 'ask', list: 'unknown', unknown: true, catalog: true, books: ['B0001', 'B0002'] }, actions: [],
+            }];
+        });
+        const ov = await openOverview(page);
+        const item = ov.locator('.research-overview__waiting-item[data-id="permission:katalog.example.org"]');
+        await expect(item).toContainText(what);
+        await expect(ov.locator('.research-overview__waiting-grouphead')).toContainText('katalog.example.org');
+        await item.locator('.research-overview__waiting-row').click();
+        const detail = item.locator('.research-overview__waiting-detail');
+        await expect(detail).toContainText(on);
+        await expect(detail.locator('.waiting-by-hand, .waiting-browser-note')).toHaveCount(0);
+        await detail.getByRole('button', { name: /^Answer/ }).click();
+        expect(await links(page)).toEqual([`strom-research://archive?tree=${UUID}&host=katalog.example.org`]);
     });
 });
 

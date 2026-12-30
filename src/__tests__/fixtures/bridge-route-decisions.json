@@ -137,6 +137,8 @@
   {"method": "GET", "route": "quality", "device": "device"},
   {"method": "POST", "route": "quality/dismiss", "body": {}, "device": "device"},
   {"method": "POST", "route": "quality/dismiss", "body": {"do": "undo"}, "device": "device"},
+  {"method": "POST", "route": "browser/fix", "body": {}, "device": "device"},
+  {"method": "POST", "route": "browser/fix", "body": {"do": "show"}, "device": "device"},
   {"method": "POST", "route": "duplicates", "body": {}, "device": "device"},
   {"method": "GET", "route": "surnames", "device": "device"},
   {"method": "GET", "route": "fixes", "device": "device"},

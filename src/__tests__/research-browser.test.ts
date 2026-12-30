@@ -1,7 +1,8 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { sanitizeBrowser, sanitizeLiveStatus, BROWSER_STATE_FEATURE, type BrowserInfo, type LiveWaiting } from '../research-link.js';
-import { browserRow, browserNote, browserGroupNote, browserArchiveName, browserArchiveOf, shortAgentName } from '../research-browser.js';
+import { browserFixCard, browserRow, browserNote, browserGroupNote, browserArchiveName, browserArchiveOf, shortAgentName } from '../research-browser.js';
 import { strings, setLanguage } from '../strings.js';
+import { browserWithFixAsked, readBrowserFixAnswer, readBrowserFixAsk } from '../browser-fix-bridge.js';
 
 /** The agent's browser (spec 048 §11): what the bridge says, the Browser row and the note at images waiting. */
 
@@ -202,5 +203,75 @@ describe('browserNote', () => {
             expect(strings.research.browser.waitPermit('Archiv X')).toContain('Archiv X');
             expect(strings.research.browser.waitPermitPhone('Archiv X')).toContain('Archiv X');
         }
+    });
+});
+
+describe('the step the research advises (browser.fix, spec 156 U3)', () => {
+    afterEach(() => setLanguage('en'));
+    const A = { host: 'a.archiv.example', title: 'Archiv A ve Smyšlenově (Digitální badatelna)' };
+    const B = { host: 'b.archiv.example', title: 'Archiv B ve Smyšlenově' };
+    const said = (fix: unknown, o: { features?: string[]; state?: string; agent?: unknown } = {}): BrowserInfo | null => sanitizeBrowser({
+        ...status({ state: o.state ?? 'no-extension', url: STORE, archives: [A, B].map(a => ({ ...a, permitted: false })), fix }, { agent: o.agent ?? { id: 'grok', name: 'Grok Build' } }),
+        features: [...FEATURES, ...(o.features ?? ['browser.fix'])],
+    });
+    const install = { kind: 'install-extension', url: STORE, archives: [A], images: 2, tasks: 1, key: 'install-extension:a.archiv.example' };
+    const pc = { phone: false, links: true };
+    const task = (url: string): LiveWaiting => ({ id: 'T0001', what: 'Uložit snímky', on: '', at: '', kind: 'images', section: 'images', url } as LiveWaiting);
+
+    it('is read only by its feature; an unknown step, no archive or no key is none', () => {
+        expect(said(install, { features: [] })).not.toHaveProperty('fix');
+        expect(said(install, { features: [] })).not.toHaveProperty('fixKnown');
+        expect(said(install)!.fix).toEqual({ ...install });
+        for (const bad of [{ ...install, kind: 'hooks' }, { ...install, archives: [{ host: 'not a host' }] }, { ...install, key: '' }, null]) expect(said(bad)!.fix).toBeUndefined();
+        expect(said({ ...install, url: 'https://evil.example/x' })!.fix!.url).toBeUndefined();
+    });
+
+    it('one card with its step, in the four languages; hidden or without a step none', () => {
+        expect(browserFixCard(said(install), pc)).toEqual({
+            text: 'Archiv A ve Smyšlenově: images wait to be saved by hand (2 images, 1 task). The agent would save them itself with the Claude in Chrome extension installed.',
+            key: install.key, extUrl: STORE, permits: [], phoneHint: false,
+        });
+        const permit = { kind: 'permit', archives: [A, B], images: 5, tasks: 2, key: 'permit:a.archiv.example,b.archiv.example' };
+        const two = browserFixCard(said(permit, { state: 'ready' }), pc)!;
+        expect(two.text).toBe('2 archives: images wait to be saved by hand (5 images, 2 tasks). The agent would save them itself with the permission “through the browser” for these archives.');
+        expect(two.permits.map(p => p.name)).toEqual(['Archiv A ve Smyšlenově', 'Archiv B ve Smyšlenově']);
+        const other = { kind: 'other-agent', agent: 'grok', archives: [A], images: 0, tasks: 1, key: 'other-agent:a.archiv.example' };
+        setLanguage('cs');
+        expect(browserFixCard(said(other), pc)!.text).toBe('Archiv A ve Smyšlenově: snímky čekají na ruční uložení (1 úkol). Agent by je uložil sám s Claude Code a rozšířením Claude in Chrome (prohlížeč agenta Grok Build strom nehlídá).');
+        setLanguage('de');
+        expect(browserFixCard(said(install), pc)!.text).toBe('Archiv A ve Smyšlenově: Bilder warten auf das Speichern von Hand (2 Bilder, 1 Aufgabe). Mit der installierten Erweiterung Claude in Chrome würde der Agent sie selbst speichern.');
+        setLanguage('pl');
+        expect(browserFixCard(said(permit, { state: 'ready' }), pc)!.text).toBe('2 archiwa: skany czekają na ręczne zapisanie (5 skanów, 2 zadania). Za zgodą „przez przeglądarkę” dla tych archiwów agent zapisałby je sam.');
+        expect(browserFixCard(said({ ...install, dismissed: true }), pc)).toBeNull();
+        expect(browserFixCard(said(undefined), pc)).toBeNull();
+    });
+
+    it('a phone: the names and the hint, no link', () => {
+        const permit = { kind: 'permit', archives: [A, B], images: 5, tasks: 2, key: 'permit:x' };
+        expect(browserFixCard(said(permit, { state: 'ready' }), { phone: true, links: false })).toMatchObject({ permits: [], phoneHint: true, text: expect.stringContaining('Archiv A ve Smyšlenově, Archiv B ve Smyšlenově: ') });
+        expect(browserFixCard(said(install), { phone: true, links: false })).not.toHaveProperty('extUrl');
+    });
+
+    it('the note at a task only where the step helps (Codex: nothing); an older research as before; hidden, the note stays', () => {
+        const here = task('https://a.archiv.example/kniha/1');
+        const there = task('https://b.archiv.example/kniha/1');
+        expect(browserNote(said(install), here, [], pc)?.kind).toBe('noExt');
+        expect(browserNote(said({ ...install, dismissed: true }), here, [], pc)?.kind).toBe('noExt');
+        expect(browserNote(said(install), there, [], pc)).toBeNull();
+        expect(browserNote(said(undefined, { state: 'agent-without-browser', agent: { id: 'codex', name: 'Codex' } }), here, [], pc)).toBeNull();
+        expect(browserNote(said(undefined, { state: 'agent-without-browser', features: [] }), here, [], pc)?.kind).toBe('agent');
+    });
+
+    it('a hide and its Show again are asked by the key and kept until the next status; between windows checked', () => {
+        const info = said(install)!;
+        const hidden = browserWithFixAsked(info, { key: install.key });
+        expect(hidden.fix!.dismissed).toBe(true);
+        expect(browserWithFixAsked(hidden, { do: 'show' }).fix).not.toHaveProperty('dismissed');
+        expect(browserWithFixAsked(info, { key: 'permit:x' })).toBe(info);
+        expect(readBrowserFixAsk({ key: 'permit:x', more: 1 })).toEqual({ key: 'permit:x' });
+        expect(readBrowserFixAsk({ do: 'show' })).toEqual({ do: 'show' });
+        for (const bad of [null, {}, { key: '' }, { do: 'hide' }, { key: 5 }]) expect(readBrowserFixAsk(bad)).toBeNull();
+        expect(readBrowserFixAnswer(undefined)).toMatchObject({ ok: false, code: 'network' });
+        expect(readBrowserFixAnswer({ ok: true })).toMatchObject({ ok: true });
     });
 });

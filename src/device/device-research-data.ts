@@ -30,6 +30,7 @@ import { chosenTreeId, deviceTreeIdOk, findsSeenAt, loadResearchState, saveResea
 import {
     TASK_TAKE_BACK_FEATURE, WAITING_ANSWER_EDIT_FEATURE, WAITING_ANSWER_WHOLE_FEATURE, noteResearchDeviceActions, researchTaskRef, sanitizeQueue, sanitizeWaitingTakeBack,
     sanitizeLiveReview, sanitizeReviewItems, type LiveAnswered, type LiveReview, type ReviewItem, type WaitingTakeBack,
+    BROWSER_FIX_FEATURE, BROWSER_STATE_FEATURE, sanitizeBrowser, type BrowserInfo,
     HYPOTHESIS_MOVE_FEATURE, TASK_REVIEW_AGENT_FEATURE, TASK_REVIEW_DECIDED_FEATURE, TASK_REVIEW_FEATURE, WAITING_GROUPS_FEATURE, sanitizeAccepts, sanitizeWaiting, type LiveWaiting,
 } from '../research-link.js';
 import { childMoveOfWaiting, type ChildMove } from '../child-move.js';
@@ -75,6 +76,8 @@ export interface DeviceResearchFeatures {
     reviewAgent?: boolean;
     /** All the agent decided itself, by pages and searched (`task.review.decided`, B097). */
     reviewDecided?: boolean;
+    /** The step after which the agent saves the waiting images itself (`browser.fix`, spec 156 K3.4). */
+    browserFix?: boolean;
     /** Its archives (spec 206 §7): read and made stricter from here, or seen only on its computer (`computer`). */
     archives?: 'here' | 'computer';
     /** The research has no agent now (its `accepts`: an archive, or waiting for an agent to be chosen). */
@@ -106,6 +109,7 @@ export function deviceResearchFeatures(statusOrFeatures: unknown): DeviceResearc
         ...(has.has(TASK_REVIEW_FEATURE) && has.has(TASK_REVIEW_AGENT_FEATURE) ? { reviewAgent: true } : {}),
         ...(has.has(TASK_REVIEW_FEATURE) && has.has(TASK_REVIEW_DECIDED_FEATURE) ? { reviewDecided: true } : {}),
         ...(handoverCan([...has], true).one ? { handover: true, handovers: [...has].filter(f => f.startsWith('task.handover')) } : {}),
+        ...(has.has(BROWSER_STATE_FEATURE) && has.has(BROWSER_FIX_FEATURE) ? { browserFix: true } : {}),
         ...(agentless ? { agentless: true } : {}),
     };
 }
@@ -685,6 +689,12 @@ export async function readDeviceResearchFeatures(treeId: string, signal?: AbortS
     const device = asRecord(asRecord(status)?.device);
     if (device) noteResearchDeviceActions(device.actions, device.others, asRecord(status)?.features);
     return deviceResearchFeatures(status);
+}
+
+/** The agent's browser as the research says it now (its light `/status`); undefined: not answered (what is shown stays). */
+export async function readDeviceBrowser(treeId: string, signal?: AbortSignal | null): Promise<BrowserInfo | null | undefined> {
+    const status = await readJson('status?parts=1', treeId, signal);
+    return status ? sanitizeBrowser(status) : undefined;
 }
 
 /** A tree's glance (feature `glance`). */

@@ -24,7 +24,7 @@ import { MQ_PHONE_BAR } from '../breakpoints.js';
 import { chosenTreeId, chooseTree, computerLabelOf, findsSeenAt, markFindsSeen, pairingNow } from '../device/device-store.js';
 import { retryDeviceConnection } from '../device/device-connection.js';
 import {
-    heldResearchState, readAnsweredQueue, readDeviceResearch, readDeviceResearchFeatures, readFinds, readWaitingParts, watchDeviceResearch,
+    heldResearchState, readAnsweredQueue, readDeviceBrowser, readDeviceResearch, readDeviceResearchFeatures, readFinds, readWaitingParts, watchDeviceResearch,
     type DeviceAnsweredTask,
     type DeviceFindGroup, type DeviceFindLine, type DeviceFinds,
     type DeviceGlance, type DeviceGlanceLine, type DeviceGlanceNow, type DeviceGlanceWaiting, type DeviceResearchFeatures, type DeviceResearchState,
@@ -65,6 +65,9 @@ import { handedFileOf, handedFileTitle, noteHandedTakenBackHere, onePerHandedFil
 import { postDecide, postHypothesisMove, type HypothesisMoveBody } from '../research-decide.js';
 import { conflictSidesSaid, waitingConflictPersonName } from '../conflict-devices.js';
 import { conflictChoices, conflictRemoves, conflictValueSaid } from '../conflict-words.js';
+import { browserWithFixAsked, postBrowserFix, type BrowserFixAnswer, type BrowserFixAsk } from '../browser-fix-bridge.js';
+import { browserFixCard } from '../research-browser.js';
+import type { BrowserInfo } from '../research-link.js';
 import { postReview, undoReview, type ReviewDecided, type ReviewDo, type ReviewWriteResult } from '../research-review-write.js';
 import { childMoveRefusedText, type ChildMove } from '../child-move.js';
 import { TASK_REVIEW_DECIDED_FEATURE, reviewPersonCount, reviewWaitsForPerson, type LiveReview, type ReviewDecidedItem, type ReviewItem } from '../research-link.js';
@@ -149,6 +152,9 @@ let waitingMoves: { tree: string; moves: Map<string, ChildMove> } | null = null;
 /** The conflicts waiting that are decided by a side, with both values (B091); null: not read. */
 let waitingConflicts: { tree: string; items: Map<string, LiveWaiting> } | null = null;
 /** The tasks handed over (spec 201), to whom and since when (the status's waiting part); null: not read. */
+/** The agent's browser as the shown tree's research said it last (`browser.fix`, spec 156), and its card being hidden or shown. */
+let phoneBrowser: { tree: string; info: BrowserInfo | null } | null = null;
+let browserFixAsking = false;
 let waitingHanded: { tree: string; items: Map<string, LiveWaiting>; asks: Map<string, LiveWaiting>; handover?: LiveHandover } | null = null;
 /** The answer open on the screen: told when its task is handed over meanwhile. */
 let phoneAnswerOpen: { tree: string; form: WaitingAnswerForm } | null = null;
@@ -1916,6 +1922,7 @@ export const phoneResearchMethods = uiModule({
             else if (act === 'review-all' || act === 'review-all-go' || act === 'review-all-cancel') this.phoneReviewAllDo(act);
             else if (act === 'waiting-agent' && at?.dataset.id && at.dataset.do) this.phoneWaitingAgent(at.dataset.id, at.dataset.do as PhoneWaitingAgent, at);
             else if ((act === 'answered-edit' || act === 'answered-undo') && at?.dataset.id) this.phoneAnsweredDo(at.dataset.id, act === 'answered-edit' ? 'edit' : 'undo');
+            else if (act === 'browser-fix-hide') void this.phoneBrowserFixAsk({ key: at?.dataset.fixKey ?? '' });
             else if (act === 'queue-work') this.phoneStartQueueWork(at ?? null);
             else if (act === 'agent-retry') this.phoneAgentRetry();
             else if (act === 'agent-close') this.phoneAgentClose();
@@ -2092,6 +2099,28 @@ export const phoneResearchMethods = uiModule({
         const startRow = phoneStartRow(start, computerName());
         if (startRow) rows.push(phoneStartRowKeyed(startRow, away));
         if (g?.day) rows.push(quietRow('day', r.dayLine(g.day.persons, g.day.sources, g.day.saves), 'phone-sec__day'));
+        // Images wait for a person's hand (spec 156 K3.4): only the text, that it is set up on the computer, and Hide.
+        const fix = phoneBrowser?.tree === treeId ? browserFixCard(phoneBrowser.info, { phone: true, links: false }) : null;
+        if (fix) {
+            rows.push({
+                key: 'browser-fix',
+                make: () => {
+                    const box = document.createElement('div');
+                    box.className = 'phone-browser-fix';
+                    box.innerHTML = '<p class="phone-browser-fix__text"></p><p class="phone-browser-fix__hint"></p>'
+                        + '<button type="button" class="phone-wait__btn is-link" data-act="browser-fix-hide"></button>';
+                    return box;
+                },
+                fill: (box) => {
+                    setText(box.querySelector('.phone-browser-fix__text'), fix.text);
+                    setText(box.querySelector('.phone-browser-fix__hint'), strings.research.browser.phoneHint);
+                    const b = box.querySelector<HTMLButtonElement>('button')!;
+                    setText(b, strings.research.browser.fixHide);
+                    b.dataset.fixKey = fix.key;
+                    b.disabled = away || browserFixAsking;
+                },
+            });
+        }
         // "Work on the queue…" under Now (§2 point 6, §10): AI + the terminal, as on the computer; grey without it.
         const queueLink = phoneAgentLink(treeId, 'work', { workDo: 'loop' });
         if (phoneQueueWorkOffered(g ?? null, start, queueLink)) {
@@ -2755,6 +2784,25 @@ export const phoneResearchMethods = uiModule({
             return { refused: k.deviceRefused };
         }
         return { refused: writeRefusedText(res, held => this.researchWriteHeldText(held, false).toast, strings.live.waitingWrite.failed) };
+    },
+
+    /** The card of the agent's browser hidden or shown again (spec 156 K3.3): the research remembers it for every device. */
+    async phoneBrowserFixAsk(ask: BrowserFixAsk): Promise<void> {
+        const treeId = phoneResearchTreeId();
+        if (!treeId || browserFixAsking) return;
+        browserFixAsking = true;
+        this.renderPhoneResearch();
+        let r: BrowserFixAnswer;
+        try {
+            r = await postBrowserFix(deviceBridgeBase(treeId), ask);
+        } finally {
+            browserFixAsking = false;
+        }
+        if (phoneResearchTreeId() !== treeId) return;
+        if (r.ok && phoneBrowser?.tree === treeId) phoneBrowser = { tree: treeId, info: browserWithFixAsked(phoneBrowser.info, ask) };
+        this.renderPhoneResearch();
+        this.browserFixSaid(r, ask, () => { void this.phoneBrowserFixAsk({ do: 'show' }); });
+        if (!r.ok) void this.refreshPhoneResearch();
     },
 
     async phoneWaitingWrite(item: DeviceGlanceWaiting, write: (base: string) => Promise<{ ok: boolean; none?: boolean; text?: string }>,
@@ -3548,7 +3596,7 @@ export const phoneResearchMethods = uiModule({
         reading = ctl;
         try {
             if (!features) features = await readDeviceResearchFeatures(treeId, ctl?.signal ?? null);
-            const [state, answered, parts] = await Promise.all([
+            const [state, answered, parts, browser] = await Promise.all([
                 readDeviceResearch(treeId, {
                     features, lang: getCurrentLanguage(), findsSince: findsWindowSince(findsWindow.get(treeId) ?? null), signal: ctl?.signal ?? null,
                 }),
@@ -3556,6 +3604,7 @@ export const phoneResearchMethods = uiModule({
                 features.answerEdit ? readAnsweredQueue(treeId, ctl?.signal ?? null).catch(() => null) : Promise.resolve(null),
                 // A child's move and a conflict waiting: their families and values from the status's waiting part; a failed read keeps them.
                 features.waitingGroups ? readWaitingParts(treeId, ctl?.signal ?? null).catch(() => null) : Promise.resolve(null),
+                features.browserFix ? readDeviceBrowser(treeId, ctl?.signal ?? null).catch(() => undefined) : Promise.resolve(null),
             ]);
             if (reading !== ctl || phoneResearchTreeId() !== treeId) return;
             if (parts) {
@@ -3569,6 +3618,7 @@ export const phoneResearchMethods = uiModule({
                 waitingConflicts = null;
                 waitingHanded = null;
             }
+            if (browser !== undefined) phoneBrowser = { tree: treeId, info: browser };
             if (answered) answeredQueue = { tree: treeId, tasks: answered };
             else if (!features.answerEdit) answeredQueue = null;
             // Finds newer than all shown, read while the screen ran with Finds out of view: "n new ↓" (§4 point 4).

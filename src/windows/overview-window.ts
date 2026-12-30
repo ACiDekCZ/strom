@@ -22,6 +22,7 @@
  *   so the UI asks here without importing the windows' start.
  */
 
+import { readBrowserFixAsk, type BrowserFixAsk } from '../browser-fix-bridge.js';
 import type { WaitingScope } from '../research-waiting.js';
 import type { TreeId } from '../types.js';
 import { overviewSectionKey, type OverviewSectionKey } from './window-role.js';
@@ -593,6 +594,8 @@ export type OverviewAction =
      * written by the main window through its bridge and answered with the bridge's outcome.
      */
     | { action: 'review'; args: ReviewWindowWrite }
+    /** The card of the agent's browser hidden or shown again (spec 156 K3.3), written by the main window and answered (`BrowserFixAnswer`). */
+    | { action: 'browser-fix'; args: BrowserFixAsk }
     /**
      * A page of what the agent decided of them (B097): read by the main window from its bridge and answered
      * (`DecidedPageResult`). `q`: the words searched ('' = none), `dids`: only what the agent did so (none: anything).
@@ -616,7 +619,7 @@ export const OVERVIEW_ACTION_IDS = [
     'waiting-answer', 'waiting-answer-edit', 'queue-answer', 'queue-answer-whole', 'waiting-sent', 'waiting-unsent', 'waiting-group-sent', 'waiting-scope', 'waiting-retry', 'waiting-agent-retry', 'waiting-group-agent-retry', 'waiting-file', 'waiting-audit', 'waiting-aside',
     'waiting-import', 'waiting-deleted', 'waiting-missing', 'hypothesis-ask', 'hypotheses-accept', 'answer-task', 'waiting-decide', 'waiting-proposal', 'research-link',
     'queue-list', 'queue-order', 'queue-bulk', 'diary-read', 'log-read', 'diary-search', 'section-focus', 'show-branch', 'agent-task', 'agent-task-changes',
-    'review', 'review-decided', 'work-state',
+    'review', 'review-decided', 'browser-fix', 'work-state',
 ] as const satisfies readonly OverviewActionId[];
 
 /** Actions whose result shows in the main window: the overview window asks it to the front after them. */
@@ -925,6 +928,10 @@ export function readOverviewAction(action: unknown, args: unknown): OverviewActi
             if (typeof a.q !== 'string' || !a.q.trim() || a.q.length > 200) return null;
             const lang = typeof a.lang === 'string' && /^[a-z]{2}$/.test(a.lang) ? a.lang : '';
             return { action, args: { way: a.way, q: a.q, lang } };
+        }
+        case 'browser-fix': {
+            const ask = readBrowserFixAsk(args);
+            return ask ? { action, args: ask } : null;
         }
         case 'review-decided': {
             if (typeof a.q !== 'string' || !Array.isArray(a.dids) || !pageFrom(a.from) || !pageCount(a.count)) return null;

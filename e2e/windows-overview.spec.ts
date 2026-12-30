@@ -45,7 +45,7 @@ interface Bridge {
 const DESKTOP = { width: 1440, height: 900 };
 
 /** The main window follows a research whose bridge answers (routed for every page of the context). */
-async function follow(page: Page, opts: { features?: string[]; waiting?: Record<string, unknown>[] } = {}): Promise<Bridge> {
+async function follow(page: Page, opts: { features?: string[]; waiting?: Record<string, unknown>[]; browser?: Record<string, unknown> } = {}): Promise<Bridge> {
     await page.setViewportSize(DESKTOP);
     await page.context().addInitScript((links) => {
         localStorage.setItem('strom-research-links', JSON.stringify({ actions: links, at: new Date().toISOString() }));
@@ -61,7 +61,7 @@ async function follow(page: Page, opts: { features?: string[]; waiting?: Record<
     const status = () => ({
         tree: { id: UUID, name: 'Březinovi' }, head: 'h1', persons: 2, links: LINKS, queue: [],
         working: [{ who: 'agent-matriky', since: new Date(Date.now() - 12 * 60_000).toISOString(), task: 'Sčítání 1910', person: 'P0002' }],
-        waiting: bridge.waiting, features: opts.features ?? ['waiting.groups', 'waiting.answer'],
+        waiting: bridge.waiting, features: opts.features ?? ['waiting.groups', 'waiting.answer'], ...(opts.browser ? { browser: opts.browser } : {}),
     });
     const json = (s: number, body: unknown) => ({ status: s, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify(body) });
     // On the context: a window that asked the bridge would be answered (and seen by the test).
@@ -75,6 +75,13 @@ async function follow(page: Page, opts: { features?: string[]; waiting?: Record<
         if (path.endsWith('/tree.ged')) return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/plain; charset=utf-8' }, body: GED });
         if (path.endsWith('/events')) {
             return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/event-stream' }, body: `event: hello\ndata: ${JSON.stringify(status())}\n\n` });
+        }
+        if (path.endsWith('/browser/fix') && opts.browser && req.method() === 'POST') {
+            const body = JSON.parse(req.postData() || '{}') as Record<string, unknown>;
+            bridge.writes.push({ path: 'browser/fix', body });
+            const { dismissed: _was, ...fix } = opts.browser.fix as Record<string, unknown>;
+            opts.browser.fix = { ...fix, ...(body.do === 'show' ? {} : { dismissed: true }) };
+            return route.fulfill(json(200, { browser: { fix: opts.browser.fix } }));
         }
         const write = /\/waiting\/(T\d+)$/.exec(path);
         if (write && req.method() === 'POST') {
@@ -270,6 +277,26 @@ test.describe('the Research overview in a window of its own', () => {
         // No overview of its own in the main window.
         await expect(mainOverview(page)).toBeHidden();
         await popup.close();
+    });
+
+    test('the card of the agent\'s browser (spec 156 U3): hidden and shown again from the window, written by the main window', async ({ page }) => {
+        const outside = bridgeRequestsOutsideMain(page);
+        const key = 'permit:a.archiv.example';
+        const archives = [{ host: 'a.archiv.example', title: 'Archiv A ve Smyšlenově' }];
+        const bridge = await follow(page, {
+            features: ['waiting.groups', 'waiting.answer', 'browser.state', 'browser.fix'],
+            browser: { state: 'ready', archives: [{ ...archives[0], permitted: false }], fix: { kind: 'permit', archives, images: 2, tasks: 1, key } },
+        });
+        const popup = await openFromMenu(page);
+        const fix = popup.locator('.browser-fix-card');
+        await expect(fix.locator('.browser-fix-card__text')).toContainText('Archiv A ve Smyšlenově: images wait to be saved by hand (2 images, 1 task).');
+        await fix.getByRole('button', { name: 'Hide' }).click();
+        await expect(fix).toHaveCount(0);
+        expect(bridge.writes).toEqual([{ path: 'browser/fix', body: { key } }]);
+        await popup.locator('body > .toast').getByRole('button', { name: 'Show again' }).click();
+        await expect(fix).toHaveCount(1);
+        expect(bridge.writes.at(-1)).toEqual({ path: 'browser/fix', body: { do: 'show' } });
+        expect(outside).toEqual([]);
     });
 
     test('from the ⧉ menu: one column at 900; Stop ends following in the main window and the window shows the research without following', async ({ page }) => {

@@ -4816,6 +4816,15 @@ const stringsEN = {
             waitNoExtPhone: 'With the Claude in Chrome extension on a computer the agent would save the images itself.',
             waitPermit: (archive: string) => `With the permission “through the browser” for ${archive} the agent saves the images itself.`,
             waitPermitPhone: (archive: string) => `With the permission “through the browser” for ${archive} the agent saves the images itself. Permission is given in the research on a computer.`,
+            /** The card in Now (spec 156 K3.2); `which`: the archives' names, or how many. */
+            fixArchives: (n: number) => nEn(n, 'archive', 'archives'),
+            fixCard: (which: string, images: number, tasks: number, step: 'install-extension' | 'permit' | 'other-agent', archives: number, agent: string) =>
+                `${which}: images wait to be saved by hand (${[images ? nEn(images, 'image', 'images') : '', nEn(tasks, 'task', 'tasks')].filter(Boolean).join(', ')}). The agent would save them itself ${step === 'install-extension' ? 'with the Claude in Chrome extension installed'
+                    : step === 'permit' ? `with the permission “through the browser” for ${archives === 1 ? 'this archive' : 'these archives'}`
+                    : `with Claude Code and the Claude in Chrome extension${agent ? ` (strom does not watch the browser of ${agent})` : ''}`}.`,
+            fixHide: 'Hide',
+            fixShow: 'Show again',
+            fixHidden: 'Hidden until images wait in another archive or the step changes.',
         },
         sendNoTree: (name: string) => `The research “${name}” is not in the app. Open it from the research first (strom app).`,
         sendNothing: (tree: string) => `“${tree}” has not changed since it was last loaded from the research — there is nothing to send.`,
@@ -23691,6 +23700,14 @@ const stringsCZ: StringsType = {
             waitNoExtPhone: 'S rozšířením Claude in Chrome na počítači by snímky uložil agent sám.',
             waitPermit: (archive: string) => `Se svolením „přes prohlížeč“ pro ${archive} uloží agent snímky sám.`,
             waitPermitPhone: (archive: string) => `Se svolením „přes prohlížeč“ pro ${archive} uloží agent snímky sám. Svolení se dává ve výzkumu na počítači.`,
+            fixArchives: (n: number) => nCs(n, 'archiv', 'archivy', 'archivů'),
+            fixCard: (which: string, images: number, tasks: number, step: 'install-extension' | 'permit' | 'other-agent', archives: number, agent: string) =>
+                `${which}: snímky čekají na ruční uložení (${[images ? nCs(images, 'snímek', 'snímky', 'snímků') : '', nCs(tasks, 'úkol', 'úkoly', 'úkolů')].filter(Boolean).join(', ')}). Agent by je uložil sám ${step === 'install-extension' ? 's nainstalovaným rozšířením Claude in Chrome'
+                    : step === 'permit' ? `se svolením „přes prohlížeč“ pro ${archives === 1 ? 'tento archiv' : 'tyto archivy'}`
+                    : `s Claude Code a rozšířením Claude in Chrome${agent ? ` (prohlížeč agenta ${agent} strom nehlídá)` : ''}`}.`,
+            fixHide: 'Skrýt',
+            fixShow: 'Znovu ukázat',
+            fixHidden: 'Skryto, dokud nebudou čekat snímky z dalšího archivu nebo se krok nezmění.',
         },
         sendNoTree: (name: string) => `Výzkum „${name}“ v aplikaci není — nejdřív je potřeba ho otevřít z výzkumu (strom app).`,
         sendNothing: (tree: string) => `Strom „${tree}“ se od posledního načtení z výzkumu nezměnil — není co poslat.`,
@@ -42070,6 +42087,14 @@ const stringsDE: StringsType = {
             waitNoExtPhone: 'Mit der Erweiterung Claude in Chrome am Computer würde der Agent die Bilder selbst speichern.',
             waitPermit: (archive: string) => `Mit der Erlaubnis „über den Browser“ für ${archive} speichert der Agent die Bilder selbst.`,
             waitPermitPhone: (archive: string) => `Mit der Erlaubnis „über den Browser“ für ${archive} speichert der Agent die Bilder selbst. Die Erlaubnis wird in der Forschung am Computer erteilt.`,
+            fixArchives: (n: number) => nDe(n, 'Archiv', 'Archive'),
+            fixCard: (which: string, images: number, tasks: number, step: 'install-extension' | 'permit' | 'other-agent', archives: number, agent: string) =>
+                `${which}: Bilder warten auf das Speichern von Hand (${[images ? nDe(images, 'Bild', 'Bilder') : '', nDe(tasks, 'Aufgabe', 'Aufgaben')].filter(Boolean).join(', ')}). ${step === 'install-extension' ? 'Mit der installierten Erweiterung Claude in Chrome'
+                    : step === 'permit' ? `Mit der Erlaubnis „über den Browser“ für ${archives === 1 ? 'dieses Archiv' : 'diese Archive'}`
+                    : 'Mit Claude Code und der Erweiterung Claude in Chrome'} würde der Agent sie selbst speichern${step === 'other-agent' && agent ? ` (den Browser des Agenten ${agent} überwacht Strom nicht)` : ''}.`,
+            fixHide: 'Ausblenden',
+            fixShow: 'Wieder anzeigen',
+            fixHidden: 'Ausgeblendet, bis Bilder in einem weiteren Archiv warten oder sich der Schritt ändert.',
         },
         sendNoTree: (name: string) => `Die Forschung „${name}“ ist nicht in der App — zuerst aus der Forschung öffnen (strom app).`,
         sendNothing: (tree: string) => `„${tree}“ wurde seit dem letzten Laden aus der Forschung nicht geändert — es gibt nichts zu senden.`,

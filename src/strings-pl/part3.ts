@@ -1338,6 +1338,14 @@ export const plPart3: Pick<StringsType, 'deletedThings' | 'changes' | 'researchO
             waitNoExtPhone: 'Z rozszerzeniem Claude in Chrome na komputerze agent zapisałby skany sam.',
             waitPermit: (archive: string) => `Za zgodą „przez przeglądarkę” dla ${archive} agent zapisze skany sam.`,
             waitPermitPhone: (archive: string) => `Za zgodą „przez przeglądarkę” dla ${archive} agent zapisze skany sam. Zgodę daje się w badaniach na komputerze.`,
+            fixArchives: (n: number) => nPl(n, 'archiwum', 'archiwa', 'archiwów'),
+            fixCard: (which: string, images: number, tasks: number, step: 'install-extension' | 'permit' | 'other-agent', archives: number, agent: string) =>
+                `${which}: skany czekają na ręczne zapisanie (${[images ? nPl(images, 'skan', 'skany', 'skanów') : '', nPl(tasks, 'zadanie', 'zadania', 'zadań')].filter(Boolean).join(', ')}). ${step === 'install-extension' ? 'Z zainstalowanym rozszerzeniem Claude in Chrome'
+                    : step === 'permit' ? `Za zgodą „przez przeglądarkę” dla ${archives === 1 ? 'tego archiwum' : 'tych archiwów'}`
+                    : 'Z Claude Code i rozszerzeniem Claude in Chrome'} agent zapisałby je sam${step === 'other-agent' && agent ? ` (przeglądarki agenta ${agent} Strom nie śledzi)` : ''}.`,
+            fixHide: 'Ukryj',
+            fixShow: 'Pokaż ponownie',
+            fixHidden: 'Ukryte, dopóki nie zaczną czekać skany z kolejnego archiwum lub krok się nie zmieni.',
         },
         sendNoTree: (name: string) => `Badania „${name}” nie ma w aplikacji – najpierw trzeba je otworzyć z badania (strom app).`,
         sendNothing: (tree: string) => `Drzewo „${tree}” nie zmieniło się od ostatniego wczytania z badania – nie ma czego wysłać.`,
