@@ -365,29 +365,29 @@ test.describe('Handed-over tasks by the keyboard', () => {
         // About a person who may be living: made only once that is confirmed.
         const sure = d.getByRole('checkbox', { name: /^Hand over anyway/ });
         await expect(sure).toBeVisible();
-        expect(await inside(page, '#handover-modal')).toBe(true);
+        await expect.poll(() => inside(page, '#handover-modal')).toBe(true);
         await tabTo(page, sure, '#handover-modal');
         await page.keyboard.press('Space');
         await expect(sure).toBeFocused();
         await ready(page, '#handover-create');
-        expect(await inside(page, '#handover-modal')).toBe(true);
+        await expect.poll(() => inside(page, '#handover-modal')).toBe(true);
         await tabTo(page, page.locator('#handover-create'), '#handover-modal');
         await page.keyboard.press('Enter');
         await expect(page.locator('#handover-letter')).toBeVisible({ timeout: 15_000 });
-        expect(await inside(page, '#handover-modal')).toBe(true);
+        await expect.poll(() => inside(page, '#handover-modal')).toBe(true);
         await page.keyboard.press('Escape');
         await expect(page.locator('#handover-modal')).toHaveCount(0);
-        expect(await inside(page, '#research-overview')).toBe(true);
+        await expect.poll(() => inside(page, '#research-overview')).toBe(true);
 
         await page.locator('#research-overview .live-queue-more[data-task="T0042"], #research-overview .live-queue-row[data-task="T0042"] .live-queue-more').first().focus();
         await page.keyboard.press('Enter');
         await page.locator('#live-task-menu [data-action="handover-take-back"]').focus();
         await page.keyboard.press('Enter');
         await expect(page.locator('#handover-back-modal')).toBeVisible();
-        expect(await inside(page, '#handover-back-modal')).toBe(true);
+        await expect.poll(() => inside(page, '#handover-back-modal')).toBe(true);
         await page.keyboard.press('Escape');
         await expect(page.locator('#handover-back-modal')).toHaveCount(0);
-        expect(await inside(page, '#research-overview')).toBe(true);
+        await expect.poll(() => inside(page, '#research-overview')).toBe(true);
     });
 
     test('returned at the recipient', async ({ page }) => {
@@ -397,14 +397,14 @@ test.describe('Handed-over tasks by the keyboard', () => {
         await page.keyboard.press('Enter');
         await expect(page.getByRole('dialog', { name: /^Return the result/ })).toBeVisible();
         await ready(page, '#handover-return-do');
-        expect(await inside(page, '#handover-return-modal')).toBe(true);
+        await expect.poll(() => inside(page, '#handover-return-modal')).toBe(true);
         await tabTo(page, page.locator('#handover-return-do'), '#handover-return-modal');
         await page.keyboard.press('Enter');
         await expect(page.locator('#handover-return-letter')).toBeVisible({ timeout: 15_000 });
-        expect(await inside(page, '#handover-return-modal')).toBe(true);
+        await expect.poll(() => inside(page, '#handover-return-modal')).toBe(true);
         await page.keyboard.press('Escape');
         await expect(page.locator('#handover-return-modal')).toHaveCount(0);
-        expect(await inside(page, '#research-overview')).toBe(true);
+        await expect.poll(() => inside(page, '#research-overview')).toBe(true);
     });
 
     test('a task file opened', async ({ page }) => {
