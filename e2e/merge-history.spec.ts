@@ -1,5 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { openApp, closeImportReport, importJsonAsNewTree, mergeCompare, mergeCurrentStep, mergeDone, mergeWrite, openTreeActions, reloadApp } from './helpers.js';
+import { openApp, importJsonAsNewTree, mergeCompare, mergeCurrentStep, mergeDone, mergeWrite, openTreeActions, reloadApp } from './helpers.js';
 
 /**
  * The tree's merges after the write (spec 134 §9, §10): Merge history… in
@@ -163,13 +163,13 @@ test('Open the list: step 6 read from the record after a reload, and in a copy e
     const file = testInfo.outputPath('modrinovi-export.json');
     await (await download).saveAs(file);
     await importJsonAsNewTree(page, file, 'Modřínovi kopie');
-    // The merged Jilms bring a lead (a wife with her husband's surname, no father): the import's report first.
-    await closeImportReport(page);
+    // The merged Jilms bring only a lead (a wife with her husband's surname, no father): no report opens for it (spec 196 K4.1).
     // The Jilms came without a link to the Modříns: the import says the file holds two families.
     const families = page.locator('#confirmation-modal');
     await expect(families).toContainText('2 families that nothing connects');
     await families.getByRole('button', { name: 'Close' }).click();
     await expect.poll(() => page.evaluate(() => window.Strom.TreeManager.getTreeMetadata(window.Strom.TreeManager.getActiveTreeId())?.name)).toBe('Modřínovi kopie');
+    await expect(page.locator('#tree-health-modal')).toBeHidden();
     const h2 = await openHistory(page);
     await expect(h2.locator('#merge-history-title')).toHaveText('Merge history · Modřínovi kopie');
     await h2.locator('.merge-hist-row button[data-act="open"]').click();

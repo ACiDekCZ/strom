@@ -44,14 +44,15 @@ async function view(page: Page): Promise<void> {
 }
 
 /** The research's file taken in again (the viewer closed first, as a person would). */
-async function takeFile(page: Page, file: string): Promise<void> {
+async function takeFile(page: Page, file: string, says = 'Nothing here will be overwritten.'): Promise<void> {
     if (await page.locator('#source-viewer-modal').isVisible()) {
         await page.locator('#source-viewer-modal').locator('.close-btn').click();
         await expect(page.locator('#source-viewer-modal')).toBeHidden();
     }
     await dropFile(page, 'tree-strom.ged', file);
-    // "Nothing here will be overwritten": the app wrote nothing of its own into the tree.
-    await expect(page.locator('#research-load-modal')).toContainText('Nothing here will be overwritten.');
+    // "Nothing here will be overwritten": the app wrote nothing of its own into the tree. (`says`: a text of a source
+    // the file words otherwise is listed as what the load replaces.)
+    await expect(page.locator('#research-load-modal')).toContainText(says);
     await acceptLoad(page);
     await expect(page.locator('#research-load-modal')).toBeHidden();
 }
@@ -160,7 +161,7 @@ test.describe('Confirming the research\'s transcript in the source viewer', () =
 
         // The research's file with the new wording: the action is back for it.
         bridge.treeGed = ged('research', undefined, NEW_TXT).replace('1 TEXT Josef Fíšek a Anna', '1 TEXT Josef Fíšek a Anna z Čapkova');
-        await takeFile(page, bridge.treeGed);
+        await takeFile(page, bridge.treeGed, 'Transcript of the entry');
         await expect.poll(async () => (await source(page)).readMark).toBe(NEW_TXT);
         await view(page);
         await expect(note(page)).toHaveCount(0);

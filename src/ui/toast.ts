@@ -173,8 +173,9 @@ function fillToast(toast: HTMLElement, message: string, opts: ToastOptions, onAc
         }
         toast.appendChild(actions);
         // Three actions (an output's "Try again · Continue without N photos · Cancel", spec 116 §8) do not fit
-        // beside the sentence: the group goes under it, so the sentence keeps the toast's width.
-        if (acts.length >= 3 || opts.actionsBelow) toast.classList.add('toast--actions-below');
+        // beside the sentence: the group goes under it, so the sentence keeps the toast's width. Nor do two beside
+        // a title and the × (a send that failed: "Try again · Export GEDCOM"): the sentence was a letter a line.
+        if (acts.length >= 3 || opts.actionsBelow || (acts.length === 2 && opts.title && opts.closable)) toast.classList.add('toast--actions-below');
     }
     if (opts.closable) {
         const close = document.createElement('button');

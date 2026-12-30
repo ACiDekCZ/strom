@@ -61,7 +61,14 @@ async function edited(page: Page): Promise<void> {
     await expect(page.locator('#device-boot')).toHaveCount(0, { timeout: 20000 });
     await expect(page.locator('#phone-research')).toBeVisible({ timeout: 15000 });
     await page.locator('#bb-view-family').click();
-    await page.waitForFunction(() => Object.keys(window.Strom.DataManager.getData().persons).length > 0);
+    // Loaded whole: its people are drawn before its tie to the research is written, and edits wait for that (nothing
+    // could be sent before it).
+    await page.waitForFunction(() => {
+        const tm = window.Strom.TreeManager;
+        return Object.keys(window.Strom.DataManager.getData().persons).length > 0
+            && !!tm.getTreeMetadata(tm.getActiveTreeId()!)?.research?.fingerprint;
+    });
+    await expect(page.locator('.toast--progress')).toHaveCount(0, { timeout: 15000 });
     // What the research takes is known and it answers: a send goes straight to it.
     await expect.poll(() => page.evaluate(id => window.Strom.UI.researchSyncCapable(id) && window.Strom.UI.researchBridgeUp(id), PYCH), { timeout: 15000 }).toBe(true);
     await page.evaluate(() => {
@@ -70,9 +77,23 @@ async function edited(page: Page): Promise<void> {
         dm.updatePerson(jan.id, { firstName: 'Jan Nepomuk' });
     });
 }
+/** The sentence of a failed send keeps the toast's width, its actions under it, all on the screen (a wide font too). */
+async function sentenceKeepsWidth(page: Page): Promise<void> {
+    await page.addStyleTag({ content: '.toast, .toast button { font-family: Verdana, "DejaVu Sans", sans-serif !important; }' });
+    const at = await failed(page).evaluate(t => {
+        const r = (e: Element) => e.getBoundingClientRect();
+        const body = r(t.querySelector('.toast-body')!);
+        return { toast: r(t).width, top: r(t).top, body: body.width, bodyBottom: body.bottom, actionsTop: r(t.querySelector('.toast-actions')!).top };
+    });
+    expect(at.top).toBeGreaterThanOrEqual(0);
+    expect(at.body).toBeGreaterThan(at.toast * 0.6);
+    expect(at.actionsTop).toBeGreaterThanOrEqual(at.bodyBottom);
+}
 const send = (page: Page) => page.evaluate(() => { void window.Strom.UI.researchSendNow({ previewed: true }); });
 
 test.describe('a long send from a device (en)', () => {
+    // The waits inside (a send of 9.5 s, the research asked for up to 25 s) take most of the usual 30 s.
+    test.describe.configure({ timeout: 60_000 });
     test.use({ locale: 'en-US', timezoneId: 'UTC', viewport: { width: 390, height: 844 } });
 
     test('answered after more than 8 s: taken as written, no failure said', async ({ page }) => {
@@ -105,6 +126,7 @@ test.describe('a long send from a device (en)', () => {
         await edited(page);
         await send(page);
         await expect(page.locator('.toast', { hasText: "didn't answer in time" })).toBeVisible({ timeout: 30000 });
+        await sentenceKeepsWidth(page);
         gw.unreachable = false;
         await failed(page).getByRole('button', { name: 'Try again' }).click();
         await expect.poll(() => sentState(page), { timeout: 15000 }).toBe('written');
