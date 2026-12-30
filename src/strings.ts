@@ -36497,7 +36497,7 @@ const stringsCZ: StringsType = {
         sortOldest: 'Nejstarší',
         sortPeople: 'Nejvíc osob',
         sortResearched: 'Naposledy prozkoumané',
-        count: (n: number, t: number) => `${nCs(n, 'dům', 'domy', 'domů')} v ${t} ${plural('cs', t, 'obci', 'obcích', 'obcích')}`,
+        count: (n: number, t: number) => `${nCs(n, 'dům', 'domy', 'domů')} ${townsInCs(t)}`,
         townMeta: (withHistory: number, numbers: number, persons: number) =>
             `${nCs(withHistory, 'dům s historií', 'domy s historií', 'domů s historií')} · ${nCs(numbers, 'číslo domu', 'čísla domů', 'čísel domů')} · ${nCs(persons, 'osoba', 'osoby', 'osob')}`,
         townMetaShort: (withHistory: number, numbers: number) => `${withHistory} s historií · ${nCs(numbers, 'číslo', 'čísla', 'čísel')}`,

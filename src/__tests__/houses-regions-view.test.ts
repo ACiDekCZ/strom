@@ -122,6 +122,14 @@ describe('four languages', () => {
         }
     });
 
+    it('the count of the Houses window says "ve" where the number is read so (cs)', () => {
+        at('cs');
+        const said = (towns: number): string => strings.houses.count(8, towns);
+        expect(said(1)).toBe('8 domů v 1 obci');
+        for (const n of [2, 3, 4, 12, 13, 14, 20, 32, 33, 34]) expect(said(n)).toBe(`8 domů ve ${n} obcích`);
+        for (const n of [5, 8, 10, 11, 15, 19, 50]) expect(said(n)).toBe(`8 domů v ${n} obcích`);
+    });
+
     it('counts 1, 2, 5 and 22 in their forms', () => {
         const want: Record<string, { houses: string[]; tasks: string[] }> = {
             cs: { houses: ['1 dům', '2 domy ve 2 obcích', '5 domů v 5 obcích', '22 domů ve 22 obcích'], tasks: ['1 úkol', '2 úkoly', '5 úkolů', '22 úkolů'] },
