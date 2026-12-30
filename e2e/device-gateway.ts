@@ -142,6 +142,8 @@ export interface FakeGateway {
      * the first one's answer was lost (U9d). Taken one per request.
      */
     replayWrites: string[];
+    /** As `replayWrites`, but the connection is closed without an answer once its handler had it (157 N4). */
+    dropWrites: string[];
     /** Other devices connected now, said in GET status (`device.others`, U9d). */
     others: number;
     /**
@@ -349,6 +351,7 @@ export async function startDeviceGateway(opts: { appPath?: string } = {}): Promi
         mediaRequests: [],
         mediaSteps: [],
         replayWrites: [],
+        dropWrites: [],
         others: 0,
         glance: null,
         finds: null,
@@ -559,6 +562,12 @@ export async function startDeviceGateway(opts: { appPath?: string } = {}): Promi
         if (lost >= 0) {
             gw.replayWrites.splice(lost, 1);
             return json(res, 409, { code: 'device.clock', now, replay: true });
+        }
+        const dropped = r.m !== 'GET' ? gw.dropWrites.indexOf(r.p) : -1;
+        if (dropped >= 0) {
+            gw.dropWrites.splice(dropped, 1);
+            req.socket.destroy();
+            return;
         }
         const bytes = reply.body === undefined || reply.body === null ? null
             : reply.body instanceof Uint8Array ? reply.body

@@ -111,6 +111,12 @@ export const REFUSED_AT_ONCE_MS = 1_000;
  * (TREE_GED_SILENCE_MS, its silence) and as the gateway waits for its bridge, never the 8 s of a quick request.
  */
 export const DEVICE_TREE_TIMEOUT_MS = 120_000;
+/**
+ * A send of the tree (`POST sync`, `POST sync/<I>/again`): the bridge answers once it is written, or after about 20 s
+ * that it is still being written (202), and the whole tree goes up first. No answer by then is no refusal: the page
+ * asks the research what became of it (research-sync-ui askLeftSend).
+ */
+export const DEVICE_SEND_TIMEOUT_MS = 90_000;
 /** The longest Retry-After waited for one repeat of a busy research. */
 const BUSY_WAIT_MAX_MS = 10_000;
 
@@ -482,6 +488,18 @@ export function deviceTreeRequest(m: string, p: string): boolean {
     return (m === 'GET' && (p === 'tree.ged' || p === 'images.ged')) || (m === 'POST' && p === 'images');
 }
 
+/** How long a request of the bridge may take, when longer than a quick one's (null: GATEWAY_TIMEOUT_MS). */
+export function deviceTimeoutOf(m: string, p: string): number | null {
+    if (deviceTreeRequest(m, p)) return DEVICE_TREE_TIMEOUT_MS;
+    return m === 'POST' && /^sync(?:\/[^/]+\/again)?$/.test(p) ? DEVICE_SEND_TIMEOUT_MS : null;
+}
+
+/** A write went and no answer came (too long, cut, unreadable): whether it was done is not known. */
+export function isAnswerLost(e: unknown): boolean {
+    if (e instanceof GatewayError) return ['timeout', 'network', 'device.answer', DEVICE_REPLAY].includes(e.code) || e.status === 504;
+    return (e as { name?: string } | null)?.name === 'AbortError';
+}
+
 /**
  * A bridge request through the tunnel as a `Response`: `path` is the bridge's
  * path without its token (`status`, `/tree.ged`, `waiting/T0001?lang=cs`).
@@ -503,7 +521,7 @@ export async function deviceFetch(path: string, init: RequestInit & { tree?: str
         q,
         h: headersRecord(init.headers),
         ...(await bodyOf(init.body)),
-        ...(deviceTreeRequest(m, p) ? { timeoutMs: DEVICE_TREE_TIMEOUT_MS } : {}),
+        ...(deviceTimeoutOf(m, p) ? { timeoutMs: deviceTimeoutOf(m, p)! } : {}),
         signal: init.signal ?? null,
     });
     const status = answer.s >= 200 && answer.s <= 599 ? answer.s : 502;

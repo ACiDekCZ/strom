@@ -53,7 +53,7 @@ import {
     noteResearchDeviceActions, researchDeviceAllows,
 } from '../research-link.js';
 import { deviceAwayNow, deviceComputerName, inDeviceMode } from './device-mode-ui.js';
-import { isDeviceReplay } from '../device/gateway-client.js';
+import { isAnswerLost } from '../device/gateway-client.js';
 import { SettingsManager } from '../settings.js';
 import { loadResearchCopy } from '../research-copy.js';
 import { foreignSendCheck } from '../research-foreign-send.js';
@@ -185,6 +185,12 @@ const CONFLICT_NOTE_MS = 8000;
 const KEEPALIVE_MAX_CHARS = 60_000;
 /** A send made as the page was left is found in the research's record from this long before it (clocks apart). */
 const LEFT_SEND_SKEW_MS = 60_000;
+/** A device's send without an answer: the research is asked after these waits what became of it (157 N4). */
+const LEFT_SEND_ASKS_MS = [0, 2000, 3000, 5000];
+/** No longer than this altogether (the send's own state on the page lasts SEND_TIMEOUT_MS). */
+const LEFT_SEND_ASKING_MS = 25_000;
+/** So many answers without the send in them: it never came there (the research notes a send before it writes it). */
+const LEFT_SEND_MISSING = 2;
 /** The toolbar keeps a place for the research from this width (index.html has the same breakpoint). */
 const TOOLBAR_MIN_WIDTH = 1180;
 
@@ -1818,6 +1824,44 @@ export const researchSyncMethods = uiModule({
         autoDue.delete(treeId);
     },
 
+    /**
+     * A device's send whose answer did not come (157 N4): the research is asked what became of it, never said to
+     * have failed while it may be written there. `there`: the research has it (written, or being written: settled as
+     * any waiting send); `missing`: it answers and has none; `unsure`: it does not answer — the send stays
+     * remembered, the next answer settles it.
+     */
+    async askLeftSend(treeId: TreeId, researchId: string, left: NonNullable<ResearchAutoState['leftSend']>, again?: string): Promise<'there' | 'missing' | 'unsure'> {
+        let missing = 0;
+        const until = Date.now() + LEFT_SEND_ASKING_MS;
+        for (const wait of LEFT_SEND_ASKS_MS) {
+            if (Date.now() >= until) break;
+            if (wait) await new Promise(resolve => setTimeout(resolve, wait));
+            if (!again) patchResearchAutoState(treeId, { leftSend: left });
+            const askedAt = Date.now();
+            const status = await this.askResearchBridge(researchId, BRIDGE_ANSWER_MS);
+            // Only what the research said to this ask (a slow one's last status is older than the send).
+            if (!status?.sends || (runtime.get(researchId)?.checkedAt ?? 0) < askedAt) continue;
+            if (again ? !!status.sends.find(r => r.intake === again)?.again : this.researchTakeLeftSend(treeId, status, left)) {
+                if (again) this.researchNoteWrittenAgain(treeId, status);
+                else await this.settleResearchSend(treeId, status);
+                return 'there';
+            }
+            if (++missing >= LEFT_SEND_MISSING) {
+                patchResearchAutoState(treeId, { leftSend: undefined });
+                return 'missing';
+            }
+        }
+        return 'unsure';
+    },
+
+    /** The send left without an answer settled from this status; true: the research has it. */
+    researchTakeLeftSend(treeId: TreeId, status: LiveStatus, left: NonNullable<ResearchAutoState['leftSend']>): boolean {
+        // (A look of the page meanwhile may have settled it already.)
+        this.researchSettleLeftSend(treeId, status);
+        const sent = TreeManager.getTreeMetadata(treeId)?.research?.sent;
+        return !!sent && sent.at === left.at && sent.fingerprint === left.fingerprint;
+    },
+
     /** A send waiting in the research (its inbox, or still being written): written, discarded, or still there. */
     async settleResearchSend(treeId: TreeId, status: LiveStatus): Promise<void> {
         // The sources deleted here that a written send of this tree retracted (spec 117 §4; under review: once confirmed there).
@@ -2742,9 +2786,21 @@ export const researchSyncMethods = uiModule({
         const polledHead = runtime.get(link.id)?.status?.head ?? '';
         const hand = !opts.auto && handSend?.treeId === treeId ? handSend : null;
         hand?.ctl.step(strings.busy.sendCheck);
-        const head = (opts.keepalive ? null : await this.askResearchBridge(link.id, PING_TIMEOUT_MS))?.head || polledHead;
+        const headAskedAt = Date.now();
+        const said = opts.keepalive ? null : await this.askResearchBridge(link.id, PING_TIMEOUT_MS);
+        const head = said?.head || polledHead;
         // Another send started while it was asked: one at a time.
         if (sendingTree) return;
+        // A send before without an answer: the research has it after all — settled first, what is newer goes after it (157 N4).
+        const before = opts.keepalive ? undefined : researchAutoState(treeId).leftSend;
+        if (said && before && (runtime.get(link.id)?.checkedAt ?? 0) >= headAskedAt) {
+            const same = before.fingerprint === fps.current;
+            if (this.researchTakeLeftSend(treeId, said, before)) {
+                await this.settleResearchSend(treeId, said);
+                this.refreshResearchSyncUi();
+                return same ? undefined : this.postResearchSendNow(treeId, opts);
+            }
+        }
         // The research had nothing this tree lacks: its write of this copy is this tree's own version.
         const ownBase = !head || head === link.head || (link.sent?.state === 'written' && !!link.sent.ownBase && head === link.sent.replyHead);
         // "Send again" by hand for a send the research took back (`strom sync undo`): the research
@@ -2873,19 +2929,23 @@ export const researchSyncMethods = uiModule({
             if (opts.keepalive) patchResearchAutoState(treeId, { leftSend: undefined });
         } catch (err) {
             if (opts.keepalive) patchResearchAutoState(treeId, { leftSend: undefined });
-            // A device: the gateway took this send already and only its answer was lost (U9d). Never sent again:
-            // remembered as a send left, the research's state read at once (deviceWriteUnsure) says whether it
-            // was written — as after leaving the page; not written, its changes wait as before.
-            if (isDeviceReplay(err)) {
-                if (!again) patchResearchAutoState(treeId, { leftSend: leftSend() });
+            // A device whose answer did not come in time or was cut (the gateway took the send already and only its answer
+            // was lost, U9d): the research may have it, or be writing it still. Never sent again before it says so.
+            const asked = researchDevice() && !opts.keepalive && isAnswerLost(err)
+                ? await this.askLeftSend(treeId, link.id, leftSend(), again?.intake) : null;
+            if (asked === 'there') {
                 sendingTree = null;
+                const sent = TreeManager.getTreeMetadata(treeId)?.research?.sent;
+                if (opts.thenLoad && sent?.state === 'pending') TreeManager.patchResearchLink(treeId, { sent: { ...sent, thenLoad: true } });
                 this.refreshResearchSyncUi();
+                this.scheduleResearchPoll();
                 return;
             }
             console.warn('Sending to the research failed', err);
             sendingTree = null;
             const prev = runtime.get(link.id);
-            runtime.set(link.id, { up: false, checkedAt: Date.now(), status: null, blocked: err instanceof TypeError,
+            // It answers, only that send never came there: running, not down.
+            if (asked !== 'missing') runtime.set(link.id, { up: false, checkedAt: Date.now(), status: null, blocked: err instanceof TypeError,
                 downSince: prev?.downSince || Date.now() });
             if (opts.auto) {
                 autoDue.add(treeId);
@@ -2894,7 +2954,7 @@ export const researchSyncMethods = uiModule({
                 // The research answered before, so it takes sends straight: not the old way through its
                 // terminal, but said what happened, with the way to try again and the file to take (1e).
                 this.refreshResearchSyncUi();
-                const text = err instanceof DOMException && err.name === 'AbortError' ? s.sendNoAnswer : s.sendUnreachable;
+                const text = asked === 'unsure' || (!asked && err instanceof DOMException && err.name === 'AbortError') ? s.sendNoAnswer : s.sendUnreachable;
                 const retry = () => { void this.researchSendTree(treeId, { undoAgain: !!again }); };
                 const alt = { label: strings.research.sendExportGedcom, run: () => { void this.downloadResearchGedcom(treeId); } };
                 if (hand) hand.failed = { ok: false, kind: err instanceof DOMException && err.name === 'AbortError' ? 'timeout' : 'network', text, title: strings.busy.sendFailed, retry, alt };
