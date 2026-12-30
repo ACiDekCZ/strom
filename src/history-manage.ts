@@ -83,7 +83,7 @@ export type ManageAction = 'first' | 'hideAll' | 'skip' | 'delete' | 'map' | 'pl
 
 /**
  * An action of the manager is offered (§0 gates): its feature, and a running bridge unless it can wait in the queue;
- * on a device only what spec 171 §7 allows (planning and the research's settings are the computer's: not drawn).
+ * on a device only what spec 171 §7 allows (planning when its gateway takes it; the research's settings are the computer's: not drawn).
  */
 export function manageCan(env: Pick<ManageEnv, 'features' | 'bridgeUp'>, action: ManageAction): boolean {
     const f = env.features;

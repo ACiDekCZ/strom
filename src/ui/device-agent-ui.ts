@@ -29,7 +29,7 @@ import {
     type ResearchActionMark, type ResearchDeviceAction,
 } from '../research-link.js';
 import {
-    applyDeviceAgentResult, deviceAgentLinkOk, deviceAgentStart, deviceAgentStartOf,
+    applyDeviceAgentResult, deviceAgentKindOf, deviceAgentLinkOk, deviceAgentStart, deviceAgentStartOf,
     type DeviceAgentAsk, type DeviceAgentNext, type DeviceAgentResult,
 } from '../device/device-agent.js';
 import { computerLabelOf, pairingNow } from '../device/device-store.js';
@@ -43,8 +43,8 @@ const SHEET_ID = 'device-agent-sheet';
 
 // ——— the sheet's content (a pure model, unit-tested) ———
 
-/** What a sheet confirms: the queue's work (10.2), a line's run (10.9), a conversation (10.10), other work of the agent. */
-export type DeviceAgentSheetKind = 'queue' | 'line' | 'chat' | 'other';
+/** What a sheet confirms: the queue's work (10.2), a line's run (10.9), a conversation (10.10), the research's terminal without an agent (spec 157 K3.2), other work of the agent. */
+export type DeviceAgentSheetKind = 'queue' | 'line' | 'chat' | 'terminal' | 'other';
 
 /** The queue's choice: automatically (`do=loop`) or only `n` tasks (`do=tasks&n=`). */
 export type DeviceAgentMode = 'loop' | 'tasks';
@@ -53,6 +53,8 @@ export type DeviceAgentMode = 'loop' | 'tasks';
 export interface DeviceAgentSheetInfo {
     /** Default: by the link (`work` the queue, `work&research=` a line, `chat` / `task` / `conflict` a conversation). */
     kind?: DeviceAgentSheetKind;
+    /** A fix its agent reads again: the agent's work, though its link does not say so. */
+    paid?: boolean;
     /** The heading (default: the queue's or a line's own; the research's question for the rest). */
     title?: string;
     /** The line under it (default: the tree and the tasks in the queue; a line's name and its tasks). */
@@ -106,12 +108,13 @@ export interface DeviceAgentSheetModel {
 }
 
 /** The sheet's kind by its link, when the caller does not say it. */
-export function deviceAgentSheetKindOf(link: string): DeviceAgentSheetKind {
+export function deviceAgentSheetKindOf(link: string, paid = false): DeviceAgentSheetKind {
     const m = /^strom-research(?:-[a-z0-9-]{1,32})?:\/\/([a-z-]+)(?:\?(.*))?$/.exec(link.trim());
     if (!m) return 'other';
     const q = new URLSearchParams(m[2] ?? '');
     if (m[1] === 'work') return q.get('research') ? 'line' : 'queue';
     if (m[1] === 'chat' || (m[1] === 'task' && q.get('do') === 'chat') || (m[1] === 'conflict' && q.get('do') === 'agent')) return 'chat';
+    if (deviceAgentKindOf(link, paid).kind === 'terminal') return 'terminal';
     return 'other';
 }
 
@@ -139,7 +142,7 @@ export function deviceAgentOnlyLabel(n: number): string {
 export function deviceAgentSheetModel(info: DeviceAgentSheetInfo, ask: DeviceAgentAsk, pc: string, link: string): DeviceAgentSheetModel {
     const A = strings.deviceAgent;
     const L = strings.live;
-    const kind = info.kind ?? deviceAgentSheetKindOf(link);
+    const kind = info.kind ?? deviceAgentSheetKindOf(link, info.paid);
     const tasks = typeof info.tasks === 'number' && Number.isFinite(info.tasks) && info.tasks >= 0 ? Math.floor(info.tasks) : null;
     const where = (text: string): DeviceAgentSheetRow => ({ icon: 'terminal', text, ...(pc ? { strong: pc } : {}) });
     const rows: DeviceAgentSheetRow[] = [];
@@ -165,13 +168,19 @@ export function deviceAgentSheetModel(info: DeviceAgentSheetInfo, ask: DeviceAge
             sub = info.sub ?? ask.tree;
             rows.push(where(A.whereChat(pc)));
             break;
+        case 'terminal':
+            title = info.title ?? ask.what;
+            sub = info.sub ?? ask.tree;
+            rows.push(where(A.whereTerminal(pc)));
+            break;
         default:
             title = info.title ?? ask.what;
             sub = info.sub ?? ask.tree;
             rows.push(where(A.where(pc)));
             break;
     }
-    rows.push({ icon: 'ai', text: A.cost });
+    // No agent works in it: nothing of the subscription is used (the research's own lines say what it does).
+    if (kind !== 'terminal') rows.push({ icon: 'ai', text: A.cost });
     if (info.gateOff && (kind === 'queue' || kind === 'line')) rows.push({ icon: 'note', text: `${L.queueWorkGateOff.charAt(0).toUpperCase()}${L.queueWorkGateOff.slice(1)}.` });
     for (const note of ask.note) rows.push({ icon: 'note', text: note });
     if (kind === 'queue') rows.push({ icon: 'stop', text: A.stopHow });
@@ -186,8 +195,8 @@ export function deviceAgentSheetModel(info: DeviceAgentSheetInfo, ask: DeviceAge
         held: !!view && (view.blocks || view.noAgent),
         rows,
         back: A.back,
-        primary: kind === 'chat' ? A.openOn(pc) : A.startOn(pc),
-        mark: researchUrlMark(link) ?? 'agent',
+        primary: kind === 'chat' || kind === 'terminal' ? A.openOn(pc) : A.startOn(pc),
+        mark: info.paid ? 'agent' : researchUrlMark(link) ?? 'agent',
     };
 }
 
@@ -335,7 +344,7 @@ export const deviceAgentMethods = uiModule({
         const pc = pcName(ctx);
         const info: DeviceAgentSheetInfo = { ...(ctx.sheet ?? {}) };
         let link = first;
-        const note = (yesSent = false) => ({ link, ...(ctx.label ? { label: ctx.label } : {}), ...(ctx.runsBefore ? { runsBefore: ctx.runsBefore } : {}), yesSent });
+        const note = (yesSent = false) => ({ link, ...(ctx.label ? { label: ctx.label } : {}), ...(ctx.runsBefore ? { runsBefore: ctx.runsBefore } : {}), ...(info.paid ? { paid: true } : {}), yesSent });
         /** Asked without `yes` (once more when the answer was lost on the way). */
         const dry = async (): Promise<{ result: DeviceAgentResult; next: DeviceAgentNext }> => {
             let result = await deviceAgentStart(tree, link);
@@ -417,16 +426,17 @@ export const deviceAgentMethods = uiModule({
         }
         const start = next === 'noted' ? deviceAgentStartOf(tree) : null;
         if (!start) {
-            this.showToast(A.failed, 6000, { closable: true, kind: 'device-agent' });
+            this.showToast(deviceAgentKindOf(link, ctx.sheet?.paid).kind === 'terminal' ? A.notStartedTerminal : A.failed, 6000, { closable: true, kind: 'device-agent' });
             return 'error';
         }
+        const terminal = start.kind === 'terminal';
         const say = (text: string, ms = 6000): void => {
             if (!ctx.quiet) this.showToast(text, ms, { closable: true, kind: 'device-agent' });
         };
         switch (start.state) {
             case 'starting':
             case 'running':
-                say(start.noConfirm ? `${A.startingSub(pc)} ${A.noConfirm(pc)}` : start.kind === 'chat' ? A.whereChat(pc) : A.startingSub(pc));
+                say(terminal ? A.whereTerminal(pc) : start.noConfirm ? `${A.startingSub(pc)} ${A.noConfirm(pc)}` : start.kind === 'chat' ? A.whereChat(pc) : A.startingSub(pc));
                 return 'started';
             case 'waitPc':
                 say(`${A.waitPc(pc)} ${A.waitPcSub}`, 8000);
@@ -434,8 +444,8 @@ export const deviceAgentMethods = uiModule({
             case 'notStarted':
                 say(start.why === 'said' && start.text ? start.text
                     : start.why === 'noTerminal' ? A.noTerminal(pc)
-                    : start.why === 'researchNewer' ? A.researchNewer
-                    : A.down(pc), 8000);
+                    : start.why === 'researchNewer' ? (terminal ? A.nothingNewer : A.researchNewer)
+                    : terminal ? A.nothingDown(pc) : A.down(pc), 8000);
                 return 'notStarted';
         }
     },

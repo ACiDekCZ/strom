@@ -144,7 +144,11 @@ export function researchLinkMark(action: ResearchLinkAction, p: ResearchLinkMark
     // A device of the home network (spec 094 §6): what it draws goes through the bridge, never a terminal — except
     // the agent's work, which the gateway starts in the research's terminal on the computer (K3.15, `agent.start`):
     // the same mark as on the computer.
-    if (deviceState) return own === 'agent' && deviceState.actions.includes(DEVICE_AGENT_START) ? 'agent' : 'none';
+    if (deviceState) {
+        if (own === 'agent') return deviceState.actions.includes(DEVICE_AGENT_START) ? 'agent' : 'none';
+        // A review, a new direction, a free fix, a session ended: the terminal opens on the computer (spec 157 K3.2).
+        return own === 'terminal' && deviceTerminalLink(action) ? 'terminal' : 'none';
+    }
     return own;
 }
 
@@ -408,6 +412,11 @@ export type ResearchDeviceExtra = 'sync-undo-this' | 'waiting-answer' | 'read-do
     // a book's file set aside answered, a branch outside the lines and the tree outside them, a place's history looked up.
     | 'waiting-file' | 'waiting-import' | 'waiting-fix' | 'houses-read' | 'house-request' | 'house-confirm' | 'house-material'
     | 'houses-auto' | 'book-aside' | 'branch-mode' | 'offline-tree' | 'history-place'
+    // Each its own name at the gateway (spec 157 K3.2, K3.8): the things deleted in the app earlier (W-D), the people
+    // missing from a file sent (W-N…), a suggested direction closed or brought back, a story approved or left as it
+    // is, a hypothesis opened again, a support, an objection or a new variant of one; the books' fixes of the
+    // research's settings, the computer's.
+    | 'waiting-deleted' | 'waiting-missing' | 'direction-suggest' | 'story-approve' | 'hypothesis-reopen' | 'hypothesis-argue' | 'books-fix'
     // The history of places (spec 171 O-B): a region's or a place's search planned (the agent's paid work), the
     // tree's way of searching (by itself / only what is planned), the places' history turned on by itself.
     | 'history-plan' | 'history-mode' | 'history-places-self'
@@ -446,6 +455,20 @@ export const DEVICE_MEDIA_TASK = 'media.task';
 export const DEVICE_MEDIA_PERSON = 'media.person';
 export const DEVICE_MEDIA_READ = 'media.read';
 
+/** A write sent twice under one key is done once (`X-Strom-Ask`, spec 157): the gateway names it. */
+export const DEVICE_ASK = 'ask';
+
+/** The rules named by a feature of the research's `/status`; any other name only by `/status.device.actions` (K3.8). */
+const DEVICE_RULE_FEATURES: ReadonlySet<string> = new Set([DEVICE_HOUSES_FEATURE, 'archives.device']);
+
+/**
+ * Links whose terminal the gateway opens on the computer besides the agent's own (spec 157 K3.2), each by its name in
+ * `/status.device.actions`: a person's new direction, a review, a free fix and a fix undone, a session or a run ended.
+ */
+const DEVICE_TERMINAL_LINKS: Readonly<Partial<Record<ResearchLinkAction, string>>> = {
+    research: 'link.research', review: 'link.review', fixes: 'link.fixes', finish: 'link.finish',
+};
+
 const DEVICE_ALLOWS: Readonly<Record<ResearchDeviceAction, DeviceRule>> = {
     // The tree's own things through the bridge: changes sent, an excerpt or an original, the tree, a book's files.
     send: true, excerpt: true, media: true, app: true, live: true, book: true,
@@ -476,12 +499,11 @@ const DEVICE_ALLOWS: Readonly<Record<ResearchDeviceAction, DeviceRule>> = {
     // The places' queue (DEV mista-dohledani §4, §9; spec 157 K3.7): a place put there, checked or taken out goes through
     // the gateway (a request, no agent started by it); a gateway that refuses one hides the steps (placesResearchContext).
     'places-queue': true, 'places-check': true, 'places-unqueue': true,
-    // spec 173 §9: a task for the agent and undoing its changes only on the computer with the research (POST /tasks
-    // and …/undo are the computer's, 403 device.computer-only); what it changed is read on a device too.
-    'agent-task': false, 'agent-task-undo': false, 'agent-task-changes': true,
-    // spec 190 §10: a list's task for the agent (and its description, §8) only on the computer with the research
-    // (POST /lists/task is the computer's, 403 lists.task).
-    'list-task': false, 'list-describe': false,
+    // spec 173 §9, spec 157 question 5: a task for the agent and undoing its changes through the gateway when it says
+    // so, each by its own name; what it changed is read on a device too.
+    'agent-task': 'tasks.add', 'agent-task-undo': 'tasks.undo', 'agent-task-changes': true,
+    // spec 190 §10: a list's task for the agent (and its description, §8) the same (`lists.task`).
+    'list-task': 'lists.task', 'list-describe': 'lists.task',
     // spec 174 U4: decided through the gateway's own paths when it says so; pairing here is the computer's alone.
     'conflict-decide': 'conflict.decide', 'hypothesis-decide': 'hypothesis.decide', 'decide-bulk': 'decide.bulk', 'here-pair': false,
     // spec 175 K1.1: a check of a site answered through the gateway when it says so (`device.actions`: waiting.check).
@@ -511,22 +533,29 @@ const DEVICE_ALLOWS: Readonly<Record<ResearchDeviceAction, DeviceRule>> = {
     // an agent through the bridge, as verifying (spec 157 N2).
     'read-again': DEVICE_AGENT_BRIDGE,
     // The terminal for a person, the research's settings and approvals: only on the computer.
-    open: false, review: false, research: false, new: false, update: false, sessions: false, handover: false,
-    story: false, 'sync-undo': false, setup: false, finish: false, archive: false, seal: false, experiment: false,
+    open: false, new: false, update: false, sessions: false, handover: false,
+    story: false, 'sync-undo': false, setup: false, archive: false, seal: false, experiment: false,
+    // A terminal of the computer opened from a device, by its own name (spec 157 K3.2).
+    review: 'link.review', research: 'link.research', finish: 'link.finish',
     // Asking the agent about Strom (spec 099, state F): never from a device, `agent.start` or not.
     ask: false,
     doctor: false, 'history-kinds': false, 'history-align': false, 'run-limit': false, runs: false,
     // Settings and what the computer alone decides (spec 157, class a; the gateway refuses them): the houses' history
-    // by itself, the tree's mode outside the lines. Not yet a device's (spec 157 P2): taking a research's file over or
-    // keeping one's own, a finding fixed, a book's file set aside, a branch's mode outside the lines, a place's
-    // history looked up.
-    'houses-auto': false, 'offline-tree': false, 'waiting-import': false, 'waiting-fix': false,
-    'book-aside': false, 'branch-mode': false, 'history-place': false,
+    // by itself, the tree's mode outside the lines, the books' fixes.
+    'houses-auto': false, 'offline-tree': false, 'books-fix': false,
+    // Through the gateway, each by its own name (spec 157 K3.2, K3.8): a research's file taken over or one's own kept,
+    // the things deleted earlier, the people missing from a file, a finding fixed, a book's file set aside, a branch's
+    // mode outside the lines, a place's history looked up.
+    'waiting-import': 'waiting.import', 'waiting-deleted': 'waiting.deleted', 'waiting-missing': 'waiting.missing', 'waiting-fix': 'waiting.fix',
+    'book-aside': 'books.aside', 'branch-mode': 'offline.branch', 'history-place': 'history.place',
+    // A story approved in the page (no terminal), a hypothesis opened again, a support, an objection or a variant.
+    'story-approve': 'story.approve', 'hypothesis-reopen': 'hypothesis.reopen', 'hypothesis-argue': 'hypothesis.argue',
     // A file or a book's images answering what waits, and an original, by the device's own way (spec 157 K3.1).
     'waiting-file': DEVICE_MEDIA_TASK, 'media-send': DEVICE_MEDIA_PERSON,
-    // The history of places (spec 171 O-B, §7): paid work planned and the research's settings only on the computer;
-    // hiding, deleting, restoring and a task's place in the queue go through the bridge (no action of their own).
-    'history-plan': false, 'history-mode': false, 'history-places-self': false,
+    // The history of places (spec 171 O-B, §7): the research's settings only on the computer, the work planned (asked
+    // first, its price said) through the gateway when it says so; hiding, deleting, restoring and a task's place in
+    // the queue go through the bridge (no action of their own).
+    'history-plan': 'history.plan', 'history-mode': false, 'history-places-self': false,
     // The AI checks of the tree check and the decisions on their findings (spec 091 Q9): only on the computer.
     'health-run': false, 'health-stop': false, 'audit-decide': false,
     // spec 194 U4 (V8, Q5): tasks to look at again kept, dropped, taken as proposed and undone through the gateway, as
@@ -537,14 +566,15 @@ const DEVICE_ALLOWS: Readonly<Record<ResearchDeviceAction, DeviceRule>> = {
     // milder ways are not drawn: `archiveRoutesShown`).
     'archives-read': 'archives.device', 'archives-route': 'archives.device', 'archives-common': 'archives.device',
     'archives-revoke': 'archives.device', 'archives-sign': false,
-    devices: false, 'research-tools': false, 'tree-settings': false, 'load-version': false, 'direction-new': false,
+    devices: false, 'research-tools': false, 'tree-settings': false, 'load-version': false,
+    'direction-new': 'directions.new', 'direction-suggest': 'directions.suggest',
 };
 
 /** Whether a rule holds by what the gateway announced (`actions`) and the research's features (`features`). */
 function deviceRuleHolds(rule: DeviceRule, actions: readonly string[], features: readonly string[]): boolean {
     if (typeof rule === 'boolean') return rule;
     const named = typeof rule === 'string' ? [rule] : rule;
-    return named.length > 0 && named.every(n => actions.includes(n) || features.includes(n));
+    return named.length > 0 && named.every(n => DEVICE_RULE_FEATURES.has(n) ? features.includes(n) || actions.includes(n) : actions.includes(n));
 }
 
 /** Whether a rule starts the agent's work in the research's terminal (K3.15, `agent.start`). */
@@ -567,11 +597,17 @@ export function researchDeviceAllows(action: ResearchDeviceAction): boolean {
     return deviceState ? deviceAllows(action, deviceState.actions, deviceState.features) && !refusedOnDevice.has(action) : true;
 }
 
+/** Whether the gateway opens the terminal of this link's action on the computer (`link.<action>` announced). */
+function deviceTerminalLink(action: ResearchLinkAction): boolean {
+    const name = DEVICE_TERMINAL_LINKS[action];
+    return name !== undefined && deviceState !== null && deviceState.actions.includes(name);
+}
+
 /**
  * Whether a link of the research is drawn here, by its action and what it asks (`do=`): always outside the device
  * mode; on a device the agent's link (its mark on the computer `agent`) when the gateway announced `agent.start`
- * (K3.15), any other link by what §6 allows — never a link of an `agent.start` action that only asks in the terminal
- * (a fix that is not paid, a task not talked over).
+ * (K3.15), a terminal's link by its own name (`link.<action>`, spec 157 K3.2: a free fix too), any other by what §6
+ * allows — never a link of an `agent.start` action that only asks in the terminal (a task not talked over).
  */
 export function researchDeviceLinkAllows(action: ResearchLinkAction, p: ResearchLinkMarkParams = {}): boolean {
     if (inShowcase()) return researchShowcaseShown(showcaseActionOfLink(action, p)) !== 'hide';
@@ -584,23 +620,38 @@ export function researchDeviceLinkAllows(action: ResearchLinkAction, p: Research
         return deviceState.actions.includes(DEVICE_AGENT_START)
             && (!deviceRuleAgent(rule) || deviceRuleHolds(rule, deviceState.actions, deviceState.features ?? []));
     }
+    if (DEVICE_TERMINAL_LINKS[action]) return deviceTerminalLink(action);
     return !deviceRuleAgent(rule) && deviceAllows(action, deviceState.actions, deviceState.features);
+}
+
+/** What a terminal's link has to name for the gateway to take it; anything else of the action is the computer's. */
+function deviceTerminalLinkWhole(action: ResearchLinkAction, q: URLSearchParams): boolean {
+    switch (action) {
+        case 'research': return !!q.get('person') && ['ancestors', 'descendants'].includes(q.get('direction') ?? '');
+        case 'review': return !!q.get('person') && ['person', 'family', 'line'].includes(q.get('scope') ?? '');
+        case 'fixes': return !!q.get('id');
+        case 'finish': return !!(q.get('session') || q.get('run'));
+        default: return false;
+    }
 }
 
 /**
  * Whether a ready link (`strom-research…://<action>?…`) goes from this device to the computer through the gateway
- * (`POST device/agent`, K3.15): a device whose gateway announced `agent.start`, and a link of the agent's work
- * (false outside the device mode: the computer opens its links itself).
+ * (`POST device/agent`): a link of the agent's work when it announced `agent.start` (K3.15), a terminal's link by its
+ * own name (`link.<action>`, spec 157 K3.2) naming what it is about. False outside the device mode: the computer opens
+ * its links itself.
  */
 export function researchDeviceAgentLink(url: string, extra: Pick<ResearchLinkMarkParams, 'fixPaid'> = {}): boolean {
-    if (!deviceState || !deviceState.actions.includes(DEVICE_AGENT_START)) return false;
+    if (!deviceState) return false;
     const m = /^strom-research(?:-[a-z0-9-]{1,32})?:\/\/([a-z-]+)(?:\?(.*))?$/.exec(url.trim());
     if (!m || !(RESEARCH_LINK_ACTIONS as readonly string[]).includes(m[1])) return false;
     const action = m[1] as ResearchLinkAction;
-    const what = new URLSearchParams(m[2] ?? '').get('do') ?? undefined;
+    const q = new URLSearchParams(m[2] ?? '');
+    const what = q.get('do') ?? undefined;
     // A fix's link does not say it is paid: the app that drew it does (`extra.fixPaid`).
     const p: ResearchLinkMarkParams = { taskDo: what, conflictDo: what, experimentDo: what, fixDo: what, houseDo: what, ...extra };
-    return computerLinkMark(action, p) === 'agent' && researchDeviceLinkAllows(action, p);
+    if (!researchDeviceLinkAllows(action, p)) return false;
+    return computerLinkMark(action, p) === 'agent' || (deviceTerminalLink(action) && deviceTerminalLinkWhole(action, q));
 }
 
 /** Said on the page when the gateway refused an action as the computer's only (its button goes; spec 094 §4). */
@@ -639,7 +690,10 @@ export function deviceActionOfBridgeWrite(method: string, path: string, task: bo
     if (p.startsWith('device/conflict/')) return 'conflict';
     // A child moved after a hypothesis decided (spec 194 U4 V6): the gateway's own path, as the decision.
     if (/^device\/hypothesis\/[^/]+\/move$/.test(p)) return 'hypothesis';
+    if (/^device\/hypothesis\/[^/]+\/reopen$/.test(p)) return 'hypothesis-reopen';
+    if (/^device\/hypothesis\/[^/]+\/(argue|variant)$/.test(p)) return 'hypothesis-argue';
     if (p.startsWith('device/hypothesis/')) return 'hypothesis';
+    if (p.startsWith('device/story/')) return 'story-approve';
     // Tasks to look at again (spec 194 U4): a decision and its undoing carried as the queue's states; the agent's run
     // over them and stopping it are the computer's (the page draws them only there: no action of their own here).
     if (p === 'review' || p === 'review/undo') return 'review-decide';
@@ -647,15 +701,20 @@ export function deviceActionOfBridgeWrite(method: string, path: string, task: bo
     if (p.startsWith('device/sync/')) return 'sync-undo-this';
     if (p.startsWith('waiting/')) {
         const what = writeBodyField(body, 'do');
-        // Things deleted in the app earlier (`waiting.deleted`), people missing from a file sent (`waiting.missing`):
-        // like the question about a send, the computer's.
-        if (what === 'import' || what === 'own' || what === 'each' || p === `waiting/${WAITING_DELETED_ID}` || isMissingAskId(p.slice(8))) return 'waiting-import';
-        // A finding of the tree check fixed, its fix undone, or its keeping undone (the gateway's: the computer's).
+        // Things deleted in the app earlier (`waiting.deleted`), people missing from a file sent (`waiting.missing`).
+        if (p === `waiting/${WAITING_DELETED_ID}`) return 'waiting-deleted';
+        if (isMissingAskId(p.slice(8)) || what === 'each') return 'waiting-missing';
+        if (what === 'import' || what === 'own') return 'waiting-import';
+        // A finding of the tree check fixed, its fix undone, or its keeping undone.
         if (what === 'fix' || what === 'unfix' || what === 'unkeep') return 'waiting-fix';
         return 'waiting-answer';
     }
     // The person's answer changed or taken back until the agent takes it up (spec 185).
     if (/^tasks\/[^/]+\/answer$/.test(p)) return 'waiting-answer-edit';
+    // A task for the agent, its changes undone; a list's task (spec 157 question 5).
+    if (p === 'tasks') return 'agent-task';
+    if (/^tasks\/[^/]+\/undo$/.test(p)) return 'agent-task-undo';
+    if (p === 'lists/task') return 'list-task';
     // A file or a book's images answering what waits; any other file of the tree sent straight (originals, pages).
     if (method === 'PUT' && p.startsWith('media/')) return task === 'read' ? 'read-document' : task ? 'waiting-file' : 'media-send';
     if (p.startsWith('queue/')) {
@@ -686,6 +745,7 @@ export function deviceActionOfBridgeWrite(method: string, path: string, task: bo
     if (p === 'archives/revoke') return 'archives-revoke';
     if (p === 'archives/sign') return 'archives-sign';
     if (p === 'books/aside') return 'book-aside';
+    if (p === 'books/fix') return 'books-fix';
     if (p === 'offline') return 'offline-tree';
     if (p.startsWith('offline/')) return 'branch-mode';
     if (p === 'history/place') return 'history-place';
@@ -702,8 +762,9 @@ export function deviceActionOfBridgeWrite(method: string, path: string, task: bo
         if (writeBodyField(body, 'historyPlaces') !== undefined) return 'history-places-self';
         return 'experiment';
     }
-    // A suggestion closed or brought back (spec 183): the computer's, as a new direction is.
-    if (p.startsWith('directions/suggest')) return 'direction-new';
+    // A suggestion closed or brought back (spec 183); a new direction written or shown before it is.
+    if (p.startsWith('directions/suggest')) return 'direction-suggest';
+    if (p === 'directions' || p === 'directions/preview') return 'direction-new';
     if (p.startsWith('directions/')) return 'direction';
     // An agent through the bridge (K3.15, `agent.bridge`).
     if (/^handover\/files\/[^/]+\/review$/.test(p)) return 'handover-review';
@@ -786,6 +847,7 @@ const SHOWCASE_ALLOWS: Readonly<Record<ResearchShowcaseAction, ShowcaseShown>> =
     'tree-settings': 'hide', 'load-version': 'hide',
     'waiting-defer': 'hide', 'queue-next': 'hide', 'branch-options': 'hide', 'merge-here': 'hide', 'research-follow': 'hide',
     'run-finish': 'hide', 'queue-state': 'hide', 'waiting-file': 'hide', 'waiting-answer-edit': 'hide', 'waiting-answer-whole': 'hide', 'waiting-import': 'hide', 'waiting-fix': 'hide',
+    'waiting-deleted': 'hide', 'waiting-missing': 'hide', 'direction-suggest': 'hide', 'story-approve': 'hide', 'hypothesis-reopen': 'off', 'hypothesis-argue': 'hide', 'books-fix': 'hide',
     'houses-read': 'show', 'house-request': 'hide', 'house-confirm': 'hide', 'house-material': 'hide', 'houses-auto': 'hide',
     'book-aside': 'hide', 'branch-mode': 'hide', 'offline-tree': 'hide', 'history-place': 'hide', 'media-send': 'hide',
     'history-plan': 'hide', 'history-mode': 'hide', 'history-places-self': 'hide',

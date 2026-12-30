@@ -83,7 +83,7 @@ import { syncMergeHold } from '../merge/research-hold.js';
 import { uiModule } from './module.js';
 import { fileLooksLikeShowcase, showcaseLangParam } from '../showcase-download.js';
 import { returnFocusAfterViewer } from './sources.js';
-import { researchDevicePage, researchDeviceState, noteResearchDeviceActions, parseDeviceBridge, researchDeviceAgentLink, researchLinkActionOf, type ResearchLinkMarkParams } from '../research-link.js';
+import { researchDevicePage, researchDeviceState, noteResearchDeviceActions, parseDeviceBridge, researchDeviceAgentLink, researchDeviceLinkAllows, researchLinkActionOf, type ResearchLinkMarkParams } from '../research-link.js';
 import { showcaseQueueActions } from './sample-why.js';
 import { TASK_INSTRUCTION_FEATURE, TASK_REVIEW_FEATURE, reviewPersonCount, type LiveReview, type ReviewDecidedDid, ReviewDecidedItem, type ReviewItem } from '../research-link.js';
 import { noteReviewEvent, syncReview } from '../research-review-write.js';
@@ -3963,6 +3963,15 @@ export const researchUiMethods = uiModule({
         return researchHere() && researchLinksEnabled() && announcedResearchLinks().includes(action);
     },
 
+    /**
+     * A link offered in this page: on the computer as researchLinkAvailable, on a paired device when its gateway takes
+     * it (`researchDeviceLinkAllows`; activeResearchLink then gives its url, asked first on the device).
+     */
+    researchLinkHere(action: ResearchLinkAction, p: ResearchLinkMarkParams = {}): boolean {
+        return this.researchLinkAvailable(action)
+            || (!DataManager.isBrowse() && !inShowcase() && !!researchDeviceState() && researchDeviceLinkAllows(action, p));
+    },
+
     /** Hand a strom-research:// link to the system (the browser asks first). */
     handOverResearchLink(url: string, handoff?: string | null): void {
         // The showcase (spec 143 K4.1): no link leaves it, only why is said.
@@ -4019,7 +4028,7 @@ export const researchUiMethods = uiModule({
         // A device of the home network: the agent's work starts through the gateway (device/agent), its own
         // confirmation and state (device-agent-ui.ts); the computer opens the link as before.
         if (researchDeviceAgentLink(url, fixPaid ? { fixPaid } : {})) {
-            return this.startAgentFromDevice(url, { from: el ?? null, ...(opts.quiet ? { quiet: true } : {}) })
+            return this.startAgentFromDevice(url, { from: el ?? null, ...(opts.quiet ? { quiet: true } : {}), ...(fixPaid ? { sheet: { paid: true } } : {}) })
                 .then(r => r === 'busy' ? 'busy' : 'opened');
         }
         return openResearchBusy(el ?? null, url, { agent: kind === 'agent', ...opts }, {
@@ -4083,8 +4092,8 @@ export const researchUiMethods = uiModule({
     activeResearchLink(action: ResearchLinkAction, params: Omit<ResearchLinkParams, 'tree'> = {},
         extra: Pick<ResearchLinkMarkParams, 'fixPaid'> = {}): string | null {
         if (!this.researchLinkAvailable(action)) {
-            // A device with the agent's start (`agent.start`): the agent's links, started through the gateway
-            // (`extra.fixPaid`: a fix its agent reads again, the only fix a device starts).
+            // A device: the agent's links (`agent.start`) and a terminal's links the gateway names (`link.*`), started
+            // through the gateway (`extra.fixPaid`: a fix its agent reads again).
             const tree = researchDeviceState() ? this.activeResearchId() : null;
             const url = tree ? researchSchemeUrl(action, { tree, ...params }) : null;
             return url && researchDeviceAgentLink(url, extra) ? url : null;
@@ -4451,7 +4460,9 @@ export const researchUiMethods = uiModule({
     takeViewingStatus(v: OverviewViewing, status: LiveStatus, bridge: LiveBridgeUrls): void {
         const first = v.kind !== 'bridge' || v.session.bridge.base !== bridge.base;
         if (first) {
-            v.session = viewingSessionOf(bridge, v.researchId, v.treeId, v.session.name);
+            // Drawn from the stored state until now: what was opened or shown there meanwhile stays so.
+            const { waitingView, overviewShown } = v.session;
+            v.session = Object.assign(viewingSessionOf(bridge, v.researchId, v.treeId, v.session.name), { waitingView, overviewShown });
             v.logHead = '';
             // Pages of the queue read through the bridge redraw the overview when they come.
             resetQueueLists();
@@ -4587,6 +4598,7 @@ export const researchUiMethods = uiModule({
     waitingAnswerWay(w: LiveWaiting): WaitingWay | null {
         return waitingWay(w, {
             link: (a) => this.researchLinkAvailable(a),
+            approve: () => this.deviceStoryOn(),
             story: (x) => {
                 const target = storyWaitingTarget(x);
                 return !!target && !!storyWithDraft(target);
@@ -4615,6 +4627,7 @@ export const researchUiMethods = uiModule({
             const target = storyWaitingTarget(w);
             if (target) this.showStoryCompare(target);
         } else if (way === 'house') this.openHouseStoryWaiting(w);
+        else if (way === 'approve') this.openDeviceStoryWaiting(w);
         else if (way === 'places') this.showWaitingPlaces(w.place ?? w.id);
         else if (way === 'row') this.showOverviewWaitingItem(w.id);
         else if (w.kind === 'hypothesis') {

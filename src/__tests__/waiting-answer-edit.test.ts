@@ -300,7 +300,8 @@ describe('a device', () => {
     it('the edit is its own action, drawn only when the gateway says so', () => {
         expect(deviceActionOfBridgeWrite('POST', 'tasks/T0021/answer')).toBe('waiting-answer-edit');
         expect(deviceActionOfBridgeWrite('POST', 'waiting/T0021', false, { do: 'answer', text: 'x', first: true })).toBe('waiting-answer');
-        expect(deviceActionOfBridgeWrite('POST', 'tasks')).toBeNull();
+        expect(deviceActionOfBridgeWrite('POST', 'tasks')).toBe('agent-task');
+        expect(deviceActionOfBridgeWrite('POST', 'tasks/T0021')).toBeNull();
     });
 
     it('the whole text of an answer is read on a phone only when device.actions says waiting.answer.whole (1219)', () => {

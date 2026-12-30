@@ -308,6 +308,8 @@ export const storyCompareMethods = uiModule({
         if (!foot) return;
         const L = strings.story;
         const urls = this.storyCompareUrls(target);
+        // A paired device: decided here, asked with the text whole (spec 157 K3.2).
+        const here = this.deviceStoryOf(target);
         const sent = choices.get(targetKey(target));
         const choice = sent && sent.draft === story.draft?.text ? sent.how : null;
         const close = `<button type="button" class="secondary" data-compare-close data-dismiss>${esc(strings.buttons.close)}</button>`;
@@ -320,6 +322,10 @@ export const storyCompareMethods = uiModule({
             foot.classList.add('story-compare-foot--note');
             foot.innerHTML = `<div class="story-compare-msg">${esc(L.sentAgain(label(choice)))}</div>`
                 + `<button type="button" class="link-button" data-compare-again>${researchActionLabel(L.openAgain, researchLinkMark('story'))}</button>${close}`;
+        } else if (here) {
+            foot.innerHTML = `${close}<span class="story-compare-gap"></span>`
+                + `<button type="button" class="secondary" data-compare-do="keep">${esc(L.keepOld)}</button>`
+                + `<button type="button" class="primary" data-compare-do="final">${esc(L.takeNew)}</button>`;
         } else if (urls.final && urls.keep) {
             foot.innerHTML = `${close}<span class="story-compare-gap"></span>`
                 + `<button type="button" class="secondary" data-compare-do="keep">${researchActionLabel(L.keepOld, researchLinkMark('story'))}</button>`
@@ -332,6 +338,10 @@ export const storyCompareMethods = uiModule({
         foot.querySelectorAll<HTMLButtonElement>('[data-compare-do]').forEach(b => {
             b.onclick = () => {
                 const how = b.dataset.compareDo as ResearchStoryDo;
+                if (here) {
+                    void this.openDeviceStory(here, how, { from: b, done: () => this.closeStoryCompare() });
+                    return;
+                }
                 const url = urls[how];
                 if (!url) return;
                 // No general "Opening in the research…" here: the footer says

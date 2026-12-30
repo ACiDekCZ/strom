@@ -79,7 +79,7 @@ export const waitingAsideMethods = {
             where.appendChild(btn);
         }
         host.appendChild(where);
-        // A book's file set aside is answered on the computer (spec 157 K2.2: `book-aside`): a sentence, no buttons.
+        // A gateway that does not take the answer (spec 157 K2.2: `book-aside`): a sentence, no buttons.
         if (!researchDeviceAllows('book-aside')) {
             host.appendChild(el('p', 'research-overview__muted research-offline__elsewhere', L.waitBranchElsewhere));
             return;

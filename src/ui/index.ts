@@ -148,6 +148,7 @@ import { deviceOfflineMethods } from './device-offline-ui.js';
 import { deviceAnswersMethods } from './device-answers-ui.js';
 import { deviceProgressMethods } from './device-progress-ui.js';
 import { deviceDecideMethods } from './device-decide-ui.js';
+import { deviceStoryMethods } from './device-story-ui.js';
 import { readDocumentMethods } from './read-document-ui.js';
 import { readProposeMethods } from './read-propose-ui.js';
 import { researchImagesMethods } from './research-images-ui.js';
@@ -1152,6 +1153,9 @@ Object.assign(UIClass.prototype, deviceProgressMethods);
 type DeviceDecideMethods = typeof deviceDecideMethods;
 export interface UIClass extends DeviceDecideMethods {}
 Object.assign(UIClass.prototype, deviceDecideMethods);
+type DeviceStoryMethods = typeof deviceStoryMethods;
+export interface UIClass extends DeviceStoryMethods {}
+Object.assign(UIClass.prototype, deviceStoryMethods);
 
 type ReadDocumentMethods = typeof readDocumentMethods;
 export interface UIClass extends ReadDocumentMethods {}

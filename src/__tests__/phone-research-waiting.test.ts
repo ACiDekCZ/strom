@@ -2,7 +2,8 @@
  * Waiting of a phone's Research screen (spec 094 K3.13 §5): an item's kind, its actions only as its `do` offers
  * them (and in the order of its kind), at most five items with the rest counted, what is new, a sent row's meta.
  */
-import { describe, it, expect, beforeAll } from 'vitest';
+import { afterEach, describe, it, expect, beforeAll } from 'vitest';
+import { setResearchDeviceState } from '../research-link';
 import { setLanguage } from '../strings';
 import {
     PHONE_WAITING_MAX, phoneWaitingActions, phoneWaitingKind, phoneWaitingRowData, phoneWaitingSentMeta, phoneWaitingShown, waitingIsNew,
@@ -45,6 +46,28 @@ describe('what a result handed over left to a person (spec 201 §7)', () => {
     it('whether two people are one is decided on the computer', () => {
         expect(row(SAME, false)).toMatchObject({ acts: [], note: 'It is decided on PC.' });
         expect(row(SAME, false).text).toContain('Marie Ukázková');
+    });
+});
+
+describe('a question of a whole send, answered in the Research overview (spec 157 K3.2)', () => {
+    afterEach(() => setResearchDeviceState(null));
+    const on = (actions: string[]): void => setResearchDeviceState({ origin: 'http://192.168.1.20:47800', trees: ['pychavkovi'], computer: 'PC', actions });
+    const row = (id: string, state = 'live') => phoneWaitingRowData(item(id, { kind: 'conflict', section: 'decide' }), undefined, {
+        g: { people: {}, tree: { state } } as unknown as DeviceGlance, lang: 'en', now: NOW, seen: null, pc: 'PC', allows: () => true,
+    });
+
+    it.each([['W-D', 'waiting.deleted'], ['W-N-I0003', 'waiting.missing'], ['W-S-I0004', 'waiting.import']])('%s opens the overview once the gateway announces %s', (id, name) => {
+        on(['ask', name]);
+        expect(row(id).acts.map(a => [a.do, a.label, a.act])).toEqual([['overview', 'Decide…', 'waiting-open']]);
+        expect(row(id).note).toBeUndefined();
+        expect(row(id, 'archive')).toMatchObject({ acts: [], note: 'It is decided on PC.' });
+        on(['ask']);
+        expect(row(id)).toMatchObject({ acts: [], note: 'It is decided on PC.' });
+    });
+
+    it('a conflict it is not stays as it was', () => {
+        on(['waiting.deleted', 'waiting.missing', 'waiting.import']);
+        expect(row('C0002')).toMatchObject({ acts: [], note: 'It is decided on PC.' });
     });
 });
 

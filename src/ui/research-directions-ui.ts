@@ -292,11 +292,12 @@ export interface DirectionsView {
 /**
  * The suggested directions' actions (spec 183 §7): `write` live, `held` (the bridge does not answer: dimmed,
  * a click says why), `none` (read only: a phone without the bridge, a device without new directions, the
- * overview drawn from the tree). The showcase greys them (`wireSuggestAction`).
+ * overview drawn from the tree). `what`: creating the direction, or closing the suggestion and taking it back (a
+ * gateway names each on its own, spec 157 K3.8). The showcase greys them (`wireSuggestAction`).
  */
-function suggestActs(view: DirectionsView): 'write' | 'held' | 'none' {
+function suggestActs(view: DirectionsView, what: 'direction-new' | 'direction-suggest' = 'direction-new'): 'write' | 'held' | 'none' {
     if (inShowcase()) return 'write';
-    if (view.phoneOnly || view.fromTree || !researchDeviceAllows('direction-new')) return 'none';
+    if (view.phoneOnly || view.fromTree || !researchDeviceAllows(what)) return 'none';
     return view.canWrite ? 'write' : 'held';
 }
 
@@ -960,7 +961,7 @@ export const researchDirectionsMethods = uiModule({
         const { active: listed, inactive: ended } = orderDirections(s.researches, true);
         const rows = pendingOrder ? withPendingOrder(listed, pendingOrder.order) : listed;
         let aside: HTMLElement | undefined;
-        // A new line is the computer's (spec 094 §6): not offered on a device. The showcase: greyed, it says why.
+        // A new line on a device: when its gateway takes it (spec 157 K3.2). The showcase: greyed, it says why.
         const showcase = inShowcase();
         const canNew = (!viewOnly || showcase) && researchDeviceAllows('direction-new');
         const newOff = (add: HTMLElement): HTMLElement => markShowcaseOff(add, researchLinkMark('direction'), L.dirFormNew);
@@ -1106,6 +1107,7 @@ export const researchDirectionsMethods = uiModule({
         if (!sg) return;
         const L = strings.live;
         const acts = suggestActs(view);
+        const canClose = suggestActs(view, 'direction-suggest') === 'write';
         const all = sg.items.length >= 2 && ((view.canWrite && acts === 'write') || inShowcase());
         if (sg.closed === 0) { closedOpen = false; closedRead = null; }
         if (!all && sg.closed === 0) return;
@@ -1117,7 +1119,7 @@ export const researchDirectionsMethods = uiModule({
             this.wireSuggestAction(btn, view, () => this.openSuggestBulk(btn));
             foot.appendChild(btn);
         }
-        if (sg.closed > 0 && (!view.canWrite || acts !== 'write')) {
+        if (sg.closed > 0 && (!view.canWrite || !canClose)) {
             foot.appendChild(el('span', 'research-suggest__closed is-count', L.sugClosed(sg.closed)));
         } else if (sg.closed > 0) {
             const btn = el('button', 'research-suggest__closed');
@@ -1337,7 +1339,9 @@ export const researchDirectionsMethods = uiModule({
         main.appendChild(meta);
 
         // Read only (a phone without the bridge, a device, drawn from the tree): no actions, the third column empty.
-        if (suggestActs(view) === 'none') {
+        const canCreate = suggestActs(view) !== 'none';
+        const canClose = suggestActs(view, 'direction-suggest') !== 'none';
+        if (!canCreate && !canClose) {
             row.classList.add('is-read-only');
             row.appendChild(main);
             return row;
@@ -1347,14 +1351,14 @@ export const researchDirectionsMethods = uiModule({
         const acts = el('div', 'research-direction__actions research-suggest__acts');
         const busyWords = rowBusyStatusEl(busy);
         if (busyWords) acts.appendChild(busyWords);
-        else {
+        else if (canCreate) {
             const create = el('button', 'research-suggest__create', L.sugCreate);
             create.type = 'button';
             create.dataset.do = 'suggest-create';
             acts.appendChild(create);
             this.wireSuggestAction(create, view, () => void this.createFromSuggestion(sg, create));
         }
-        if (!sheet) {
+        if (!sheet && canCreate) {
             const edit = el('button', 'link-button research-suggest__edit', L.sugEditCreate);
             edit.type = 'button';
             edit.dataset.do = 'suggest-edit';
@@ -1378,6 +1382,7 @@ export const researchDirectionsMethods = uiModule({
             row.appendChild(more);
             return row;
         }
+        if (!canClose) return row;
         const close = el('button', 'live-queue-more research-suggest__close');
         close.type = 'button';
         close.dataset.do = 'suggest-close';
@@ -1397,10 +1402,9 @@ export const researchDirectionsMethods = uiModule({
     openSuggestionSheet(s: LiveSession, sg: LineSuggestion, name: string, anchor: HTMLElement): void {
         const L = strings.live;
         const person = personByRefn(sg.person);
-        const rows: { id: string; label: string; run: () => void }[] = [
-            { id: 'suggest-sheet-edit', label: L.sugEditCreate, run: () => this.editFromSuggestion(s, sg, anchor) },
-            { id: 'suggest-sheet-close', label: L.sugCloseItem, run: () => void this.closeSuggestion(sg) },
-        ];
+        const rows: { id: string; label: string; run: () => void }[] = [];
+        if (researchDeviceAllows('direction-new')) rows.push({ id: 'suggest-sheet-edit', label: L.sugEditCreate, run: () => this.editFromSuggestion(s, sg, anchor) });
+        if (researchDeviceAllows('direction-suggest')) rows.push({ id: 'suggest-sheet-close', label: L.sugCloseItem, run: () => void this.closeSuggestion(sg) });
         if (person) rows.push({ id: 'suggest-sheet-show', label: L.dirShow, run: () => this.overviewShowPerson(person.id, 'sheet') });
         const sub = [suggestionWhy(sg), suggestionEstimate(sg)].filter(Boolean).join(' · ');
         this.presentMenuSheet(name, [{ rows }], { ...(sub ? { subtitle: sub } : {}), overlayClass: 'research-suggest-sheet' });

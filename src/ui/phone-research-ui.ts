@@ -123,6 +123,8 @@ export interface PhoneTreeTarget {
     person?: string;
     /** The overview over the screen; 'waiting': with its Waiting open ("n more" of Waiting). */
     overview?: boolean | 'waiting';
+    /** With the overview's Waiting: this item of it open, in view. */
+    waitingItem?: string;
     /** The window "Archives" over the screen. */
     archives?: boolean;
 }
@@ -419,7 +421,8 @@ export function phoneStartRow(start: DeviceAgentStartEntry | null, pc: string): 
                 sub: start.noConfirm ? A.noConfirm(pc) : A.startingSub(pc), why: '', retry: false, close: false,
             };
         case 'running':
-            return start.kind === 'chat' ? { state: 'chat', title: A.chatRow(pc), sub: name, why: '', retry: false, close: true } : null;
+            return start.kind === 'chat' || start.kind === 'terminal'
+                ? { state: 'chat', title: start.kind === 'chat' ? A.chatRow(pc) : A.terminalRow(pc), sub: name, why: '', retry: false, close: true } : null;
         case 'waitPc':
             return { state: 'waitPc', title: A.waitPc(pc), sub: A.waitPcSub, why: '', retry: false, close: false };
         case 'notStarted': {
@@ -428,13 +431,14 @@ export function phoneStartRow(start: DeviceAgentStartEntry | null, pc: string): 
                 return { state: 'notStarted', title, sub: '', why: '', retry: true, close: false };
             }
             const title = start.kind === 'queue' ? A.notStartedTitle : start.kind === 'line' ? A.notStartedLine
-                : start.kind === 'chat' ? A.notStartedChat : A.failed;
+                : start.kind === 'chat' ? A.notStartedChat : start.kind === 'terminal' ? A.notStartedTerminal : A.failed;
+            const terminal = start.kind === 'terminal';
             const why = start.why === 'said' && start.text ? start.text
                 : start.why === 'noTerminal' ? A.noTerminal(pc)
-                : start.why === 'researchNewer' ? A.researchNewer
-                : start.why === 'down' ? A.down(pc)
-                : title === A.failed ? '' : A.failed;
-            return { state: 'notStarted', title, sub: start.kind === 'line' || start.kind === 'chat' ? name : '', why, retry: true, close: false };
+                : start.why === 'researchNewer' ? (terminal ? A.nothingNewer : A.researchNewer)
+                : start.why === 'down' ? (terminal ? A.nothingDown(pc) : A.down(pc))
+                : title === A.failed || terminal ? '' : A.failed;
+            return { state: 'notStarted', title, sub: start.kind === 'line' || start.kind === 'chat' || terminal ? name : '', why, retry: true, close: false };
         }
     }
 }
@@ -1016,15 +1020,24 @@ function phoneWaitingFind(id: string): { item: DeviceGlanceWaiting; here?: Waiti
     return phoneWaitingList(g, treeId).find(x => x.item.id === id) ?? null;
 }
 
-/** What a row of Waiting shows. */
+/**
+ * A question of a whole send (what was deleted here earlier, who is missing, a family tree or not) this device may
+ * answer: it is answered in the Research overview, where its list and preview are (spec 157 K3.2).
+ */
+export function phoneWaitingInOverview(id: string): boolean {
+    if (id === 'W-D') return researchDeviceAllows('waiting-deleted');
+    if (/^W-N-/.test(id)) return researchDeviceAllows('waiting-missing');
+    return /^W-S-I\d/.test(id) && researchDeviceAllows('waiting-import');
+}
+
 /** A button of an item: an action through the bridge (`waiting-do`), or the agent started on the computer (`waiting-agent`). */
 interface WaitingAct {
-    do: DeviceWaitingDo | PhoneWaitingAgent | PhoneWaitingDay | PhoneWaitingMove | PhoneWaitingConflict | PhoneHandedDo;
+    do: DeviceWaitingDo | PhoneWaitingAgent | PhoneWaitingDay | PhoneWaitingMove | PhoneWaitingConflict | PhoneHandedDo | 'overview';
     label: string;
     cls: string;
     /** The label with its mark (trusted markup), for the agent's buttons. */
     html?: string;
-    act?: 'waiting-agent' | 'handed-do';
+    act?: 'waiting-agent' | 'handed-do' | 'waiting-open';
 }
 
 /** A task handed over (spec 201 §10): the reminder's text, waiting on, back to the queue, the recipient's text. */
@@ -1249,6 +1262,8 @@ export function phoneWaitingRowData(item: DeviceGlanceWaiting, here: WaitingHere
     // A conflict's two choices in its row (B091), in the computer's words; "Keep" of the agent's conflicts gives way.
     const sides = kind === 'conflict' && !here?.gone && !decided ? o.conflict : undefined;
     if (sides) acts.splice(0, acts.length, ...conflictChoices(sides).map(({ take, label }): WaitingAct => ({ do: `conflict-${take}`, label, cls: 'is-outline' })));
+    const inOverview = kind === 'conflict' && !sides && !o.left && !here?.gone && !decided && phoneWaitingInOverview(item.id) && o.g.tree.state !== 'archive';
+    if (inOverview) acts.push({ do: 'overview', label: r.waitingDecide, cls: 'is-outline', act: 'waiting-open' });
     // After Back to To do: the day it went out changed (spec 149 K2.1).
     const unsentAt = acts.findIndex(a => a.do === 'unsent');
     if (o.sentDay && unsentAt >= 0) acts.splice(unsentAt + 1, 0, { do: 'sent-day', label: strings.live.waitingWrite.changeSentDay, cls: 'is-link' });
@@ -1267,7 +1282,7 @@ export function phoneWaitingRowData(item: DeviceGlanceWaiting, here: WaitingHere
         text: o.ask ? handoverAskTitle(o.ask) : item.what,
         ...(person ? { person, personName: o.g.people[person].name } : {}),
         meta,
-        ...(kind === 'conflict' && !o.left ? { note: (sides?.conflict?.values ? conflictSidesSaid(sides.conflict, sides.conflict.values) : phoneComputerOnlyNote('conflict', o.pc)) ?? undefined } : {}),
+        ...(kind === 'conflict' && !o.left && !inOverview ? { note: (sides?.conflict?.values ? conflictSidesSaid(sides.conflict, sides.conflict.values) : phoneComputerOnlyNote('conflict', o.pc)) ?? undefined } : {}),
         ...(kind === 'task' && phase === 'todo' && item.byHand && !item.retry && !here?.answered && !decided && !o.ask ? { note: byHandText(item.byHand) } : {}),
         acts,
         busy: waitingWriting.has(item.id),
@@ -1871,6 +1886,7 @@ export const phoneResearchMethods = uiModule({
             else if (act === 'agent-retry') this.phoneAgentRetry();
             else if (act === 'agent-close') this.phoneAgentClose();
             else if (act === 'waiting-person' && at?.dataset.person) void this.phoneOpenTree({ person: at.dataset.person });
+            else if (act === 'waiting-open' && at?.dataset.id) void this.phoneOpenTree({ overview: 'waiting', waitingItem: at.dataset.id });
             else if (act === 'waiting-more') void this.phoneOpenTree({ overview: 'waiting' });
             else if (act === 'dock-pick' && at?.dataset.pick) this.phoneDockPick(at.dataset.pick as 'camera' | 'gallery' | 'file');
             else if (act === 'dock-queue') this.phoneQueueOpen();
@@ -3542,7 +3558,8 @@ export const phoneResearchMethods = uiModule({
             treesOpened.add(treeId);
             if (target.overview) {
                 this.renderPhoneDock();
-                this.openResearchOverview(target.overview === 'waiting' ? { showWaiting: true } : {});
+                if (target.waitingItem) this.showOverviewWaitingItemSoon(target.waitingItem);
+                else this.openResearchOverview(target.overview === 'waiting' ? { showWaiting: true } : {});
                 return true;
             }
             if (target.archives) {

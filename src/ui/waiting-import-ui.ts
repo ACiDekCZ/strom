@@ -13,6 +13,7 @@
 
 import { strings, getCurrentLanguage } from '../strings.js';
 import { LiveWaiting, inShowcase, researchDeviceAllows } from '../research-link.js';
+import { inDeviceMode } from './device-mode-ui.js';
 import {
     answerImportAsk, importAskOutcomeOf, importAskStayParts, readImportAskPreview,
     type ImportAskDo, type ImportAskOutcome, type ImportAskPreview, type ImportAskWritten,
@@ -29,7 +30,7 @@ import type { UIClass } from './index.js';
 type PreviewState =
     | { phase: 'loading' }
     | { phase: 'ok'; preview: ImportAskPreview }
-    | { phase: 'failed'; text: string; retry: boolean };
+    | { phase: 'failed'; text: string; retry: boolean; base: string };
 
 /** The previews, by item (`itemKey`). */
 const previews = new Map<string, PreviewState>();
@@ -78,8 +79,11 @@ export const waitingImportMethods = {
         // What would change: read once the item opens (not in the showcase, which writes nothing).
         const showcase = inShowcase();
         const down = s.ended || s.lostSince !== null;
+        const known = previews.get(key);
+        // Not read while the bridge was not known yet (a page just loaded): read again once it is.
+        const missed = known?.phase === 'failed' && known.retry && known.base !== s.bridge.base;
         if (!showcase) {
-            if (!previews.has(key) && !down) void this.loadImportAskPreview(s, w);
+            if ((!known || missed) && !down) void this.loadImportAskPreview(s, w);
             box.appendChild(this.importAskPreviewEl(s, w, previews.get(key) ?? null));
         }
         const meaning = el('p', 'research-overview__import-meaning');
@@ -93,13 +97,15 @@ export const waitingImportMethods = {
         meaning.appendChild(help);
         box.appendChild(meaning);
         host.appendChild(box);
-        // Taking a branch's files in, or as one's own, is the computer's (spec 157 K2.2: `waiting-import`).
+        // A gateway that does not take the answer (spec 157 K2.2: `waiting-import`): a sentence, no buttons.
         if (!researchDeviceAllows('waiting-import')) {
             host.appendChild(el('p', 'research-overview__muted research-offline__elsewhere', L.waitBranchElsewhere));
             return;
         }
         const actions = el('div', 'research-offline__wait-actions research-overview__import-actions');
         const busy = answering.get(w.id);
+        // On a device nothing is taken in unseen (spec 157 K2.3): the answers wait for what would change.
+        const unseen = inDeviceMode() && previews.get(key)?.phase !== 'ok';
         const add = (label: string, what: ImportAskDo, primary: boolean): void => {
             const btn = el('button', `live-waiting-answer research-overview__waiting-action${primary ? ' is-primary' : ''}`, label);
             btn.type = 'button';
@@ -110,7 +116,7 @@ export const waitingImportMethods = {
             else if (down) {
                 btn.setAttribute('aria-disabled', 'true');
                 btn.title = L.waitBranchDown;
-            } else if (busy && busy !== what) btn.setAttribute('aria-disabled', 'true');
+            } else if (unseen || (busy && busy !== what)) btn.setAttribute('aria-disabled', 'true');
             else btn.onclick = () => this.answerImportAskFrom(btn, s, w, what);
             actions.appendChild(btn);
         };
@@ -167,6 +173,7 @@ export const waitingImportMethods = {
     /** Read the preview (its state drawn at once and when it ends); gone (404): the item goes, a toast says why. */
     async loadImportAskPreview(this: UIClass, s: LiveSession, w: LiveWaiting): Promise<void> {
         const key = itemKey(s, w.id);
+        const base = s.bridge.base;
         previews.set(key, { phase: 'loading' });
         const out = await this.readImportAskItem(s, w);
         if (previews.get(key)?.phase !== 'loading') return;
@@ -175,7 +182,7 @@ export const waitingImportMethods = {
             previews.delete(key);
             this.importAskGone(s, w);
             return;
-        } else previews.set(key, { phase: 'failed', text: out.retry ? out.text : strings.live.importAsk.previewFailed, retry: out.retry });
+        } else previews.set(key, { phase: 'failed', text: out.retry ? out.text : strings.live.importAsk.previewFailed, retry: out.retry, base });
         this.renderResearchOverview();
     },
 

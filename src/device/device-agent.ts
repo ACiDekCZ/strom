@@ -185,11 +185,14 @@ export async function deviceAgentStart(treeId: string, link: string, yes?: strin
 
 // ——— what was started ———
 
-/** What a link starts: the queue's work, a line's run, a conversation in the terminal, other work of the agent. */
-export type DeviceAgentKind = 'queue' | 'line' | 'chat' | 'other';
+/**
+ * What a link starts: the queue's work, a line's run, a conversation in the terminal, the research's terminal without
+ * an agent (a review, a new direction, a free fix, a session asked to end; spec 157 K3.2), other work of the agent.
+ */
+export type DeviceAgentKind = 'queue' | 'line' | 'chat' | 'terminal' | 'other';
 
-/** The kind of an agent's link and the line it holds (`research=G…`). */
-export function deviceAgentKindOf(link: string): { kind: DeviceAgentKind; line?: string } {
+/** The kind of an agent's link and the line it holds (`research=G…`); `paid`: a fix its agent reads again (the link does not say so). */
+export function deviceAgentKindOf(link: string, paid = false): { kind: DeviceAgentKind; line?: string } {
     const m = /^strom-research(?:-[a-z0-9-]{1,32})?:\/\/([a-z-]+)(?:\?(.*))?$/.exec(link.trim());
     if (!m) return { kind: 'other' };
     const q = new URLSearchParams(m[2] ?? '');
@@ -198,8 +201,15 @@ export function deviceAgentKindOf(link: string): { kind: DeviceAgentKind; line?:
         case 'work': return line ? { kind: 'line', line } : { kind: 'queue' };
         case 'chat': return { kind: 'chat', ...(line ? { line } : {}) };
         case 'task': case 'conflict': return { kind: 'chat' };
+        case 'review': case 'research': case 'finish': return { kind: 'terminal' };
+        case 'fixes': return { kind: paid && q.get('do') !== 'undo' ? 'other' : 'terminal' };
         default: return { kind: 'other' };
     }
+}
+
+/** Nothing in the glance proves it: a conversation, or a terminal where no agent works. */
+function noRunKind(kind: DeviceAgentKind): boolean {
+    return kind === 'chat' || kind === 'terminal';
 }
 
 // ——— the start's state per tree ———
@@ -291,10 +301,12 @@ export interface DeviceAgentStartNote {
     link: string;
     label?: string;
     runsBefore?: readonly string[];
+    /** A fix its agent reads again (paid): the agent's work, though the link does not say so. */
+    paid?: boolean;
 }
 
 function entryOf(tree: string, o: DeviceAgentStartNote, state: DeviceAgentStartState, extra: Partial<DeviceAgentStartEntry> = {}): DeviceAgentStartEntry {
-    const { kind, line } = deviceAgentKindOf(o.link);
+    const { kind, line } = deviceAgentKindOf(o.link, o.paid);
     return {
         tree, link: o.link, kind, ...(line ? { line } : {}), ...(o.label ? { label: o.label } : {}),
         state, noConfirm: false, since: Date.now(), runsBefore: [...(o.runsBefore ?? lastRuns.get(tree) ?? [])], ...extra,
@@ -303,11 +315,12 @@ function entryOf(tree: string, o: DeviceAgentStartNote, state: DeviceAgentStartS
 
 /**
  * The terminal opens on the computer (`started`; `noConfirm`: without the question, `run.confirm no`): starting
- * until the glance proves it (30 s at most). A conversation has no run to prove it: it is at the computer at once.
+ * until the glance proves it (30 s at most). A conversation and a terminal without an agent have no run to prove it:
+ * they are at the computer at once.
  */
 export function noteDeviceAgentStarting(tree: string, o: DeviceAgentStartNote & { noConfirm?: boolean }): DeviceAgentStartEntry {
-    const chat = deviceAgentKindOf(o.link).kind === 'chat';
-    const entry = entryOf(tree, o, chat ? 'running' : 'starting', { noConfirm: !!o.noConfirm });
+    const noRun = noRunKind(deviceAgentKindOf(o.link, o.paid).kind);
+    const entry = entryOf(tree, o, noRun ? 'running' : 'starting', { noConfirm: !!o.noConfirm });
     put(entry);
     return entry;
 }
@@ -409,7 +422,7 @@ export function noteDeviceAgentGlance(tree: string, glance: DeviceGlance, device
     lastRuns.set(tree, glance.runs.map(r => r.id));
     const start = starts.get(tree);
     if (!start || start.state === 'notStarted') return;
-    if (start.kind === 'chat' && start.state === 'running') return;
+    if (noRunKind(start.kind) && start.state === 'running') return;
     const proof = deviceAgentProof(start, glance, deviceId);
     if (!proof) {
         // Its run ended (or was stopped), the question at the computer went without a run: the start is over.

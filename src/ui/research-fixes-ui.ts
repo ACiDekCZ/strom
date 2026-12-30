@@ -137,8 +137,8 @@ export const researchFixesMethods = uiModule({
     /** The open tree's list, when the item and the dialog are offered (else null). */
     researchFixesNow(): FixesOfResearch | null {
         const rid = this.fixesResearchId();
-        // A device of the home network: the list when its gateway starts the agent (a paid fix starts from there).
-        const device = researchDevice() && researchDeviceAllows('fixes');
+        // A device of the home network: the list when its gateway opens the terminal of a fix, or starts the agent (a paid one).
+        const device = researchDevice() && (researchDeviceLinkAllows('fixes') || researchDeviceAllows('fixes'));
         if (!rid || !(researchHere() || device)) return null;
         if (!(lastFeatures.get(rid) ?? []).includes(FIXES_LIST_FEATURE)) return null;
         if (!device && !this.researchLinkAvailable('fixes')) return null;
@@ -264,7 +264,7 @@ export const researchFixesMethods = uiModule({
         // A fix that reads images again with the agent costs: the AI label before the mark (not for an undo).
         const p = { fixPaid: !!fix.paid, ...(action === 'undo' ? { fixDo: 'undo' } : {}) };
         const mark = researchLinkMark('fixes', p);
-        // A device starts only a paid fix (not its undo): the others say they are the computer's.
+        // A device: a paid fix is the agent's work, a free one and an undo go by the gateway's `link.fixes`; else said that it is the computer's.
         const here = researchDeviceLinkAllows('fixes', p);
         const button = action && here && !off
             ? `<button type="button" class="secondary research-fix-action" data-fix="${esc(fix.id)}" data-fix-act="${action}">${researchActionLabel(label, mark)}</button>`
@@ -295,7 +295,7 @@ export const researchFixesMethods = uiModule({
         };
         if (researchDeviceAgentLink(url, extra)) {
             // Opened in the research once it started (or waits on the computer); Back or a refusal leaves the row.
-            void this.startAgentFromDevice(url, { from: from ?? null }).then(r => {
+            void this.startAgentFromDevice(url, { from: from ?? null, ...('fixPaid' in extra ? { sheet: { paid: true } } : {}) }).then(r => {
                 if (r !== 'started' && r !== 'waitPc') return;
                 mark();
                 this.fixesChanged();

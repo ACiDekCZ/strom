@@ -34,7 +34,7 @@ type ListState =
     | { phase: 'loading' }
     /** `said`: how many the item said when the list was read (another count: read again). */
     | { phase: 'ok'; preview: DeletedAskPreview; said: number }
-    | { phase: 'failed'; text: string; retry: boolean };
+    | { phase: 'failed'; text: string; retry: boolean; base: string };
 
 /** What a person did with an item's list: the keys picked, every row shown, how far it is scrolled. */
 interface PickState { picked: Set<string>; all: boolean; scroll: number }
@@ -83,9 +83,11 @@ export const waitingDeletedMethods = {
         const key = itemKey(s, w.id);
         const showcase = inShowcase();
         const down = s.ended || s.lostSince !== null;
-        const allowed = researchDeviceAllows('waiting-import');
+        const allowed = researchDeviceAllows('waiting-deleted');
         const known = lists.get(key);
-        if (!showcase && !down && (!known || (known.phase === 'ok' && known.said !== w.deletedAsk.count && !answering.has(key)))) void this.loadDeletedAskList(s, w);
+        // Not read while the bridge was not known yet (a page just loaded): read again once it is.
+        const missed = known?.phase === 'failed' && known.retry && known.base !== s.bridge.base;
+        if (!showcase && !down && (!known || missed || (known.phase === 'ok' && known.said !== w.deletedAsk.count && !answering.has(key)))) void this.loadDeletedAskList(s, w);
         const state = lists.get(key) ?? null;
         const pick = pickOf(key);
         const box = el('div', 'research-overview__deleted-ask');
@@ -231,6 +233,7 @@ export const waitingDeletedMethods = {
     /** Read the list (its state drawn when it ends); gone (404): the item goes, a toast says why. */
     async loadDeletedAskList(this: UIClass, s: LiveSession, w: LiveWaiting): Promise<void> {
         const key = itemKey(s, w.id);
+        const base = s.bridge.base;
         lists.set(key, { phase: 'loading' });
         const out = await this.readDeletedAskItem(s, w);
         if (lists.get(key)?.phase !== 'loading') return;
@@ -242,7 +245,7 @@ export const waitingDeletedMethods = {
         } else if (out.gone) {
             this.deletedAskGone(s, w);
             return;
-        } else lists.set(key, { phase: 'failed', text: out.retry ? out.text : strings.live.deletedAsk.listFailed, retry: out.retry });
+        } else lists.set(key, { phase: 'failed', text: out.retry ? out.text : strings.live.deletedAsk.listFailed, retry: out.retry, base });
         this.renderResearchOverview();
     },
 

@@ -1127,7 +1127,7 @@ export const waitingTaskMethods = uiModule({
         const unavailable = auditResearchUnavailable(s);
         const keeping = waitingAuditState(itemKey(s, w.id))?.phase === 'keeping';
         const actions = el('div', 'waiting-audit__actions');
-        // A fix (its preview, its undo) is the computer's (spec 157 K2.2: `waiting-fix`); Leave as is stays.
+        // A fix (its preview, its undo): on a device when its gateway takes it (spec 157 K3.2: `waiting-fix`); Leave as is stays.
         if (audit.fix !== 'none' && researchDeviceAllows('waiting-fix')) {
             const fix = el('button', 'waiting-audit__btn', A.auditFix);
             fix.type = 'button';
@@ -1655,7 +1655,7 @@ export const waitingTaskMethods = uiModule({
         this.researchStatusAfterWrite(s);
         if (result.ok) {
             const A = strings.live.waitingAudit;
-            // Undo works in the toast (§4): "Undoing…", then its end there; on a device (`unkeep` the computer's) no Undo.
+            // Undo works in the toast (§4): "Undoing…", then its end there; on a device whose gateway does not take `unkeep` no Undo.
             this.showToast(A.auditKept, 8000, researchDeviceAllows('waiting-fix') ? {
                 kind: 'waiting-audit-kept',
                 action: { label: strings.live.waitingWrite.undo, work: { label: strings.busy.reverting }, run: () => this.unkeepWaitingAudit(s, w.id) },

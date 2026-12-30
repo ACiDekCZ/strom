@@ -34,9 +34,9 @@ describe('the waiting item', () => {
         for (const bad of [{ id: 'W-N-1' }, { id: 'W-D' }, { count: 0 }, { count: '3' }, { of: 100 }, { of: undefined }]) expect(read([{ ...ITEM, ...bad }])).toEqual([]);
     });
 
-    it('its id, and its decisions are the computer\'s, not a device\'s', () => {
+    it('its id, and its decisions have their own name on a device', () => {
         expect([ID, 'W-N-I', 'W-N-I1/x', 'W-S-I0123', null].map(isMissingAskId)).toEqual([true, false, false, false, false]);
-        for (const what of ['keep', 'each', 'undo']) expect(deviceActionOfBridgeWrite('POST', `waiting/${ID}`, false, { do: what })).toBe('waiting-import');
+        for (const what of ['keep', 'each', 'undo']) expect(deviceActionOfBridgeWrite('POST', `waiting/${ID}`, false, { do: what })).toBe('waiting-missing');
     });
 });
 

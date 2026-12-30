@@ -21,6 +21,7 @@ import { postBridgePlace, postBridgePlan, HISTORY_WRITE_TIMEOUT_MS, type History
 import { HISTORY_PLACE_DIRECT_FEATURE, researchDeviceAllows, researchLinkMark, researchUrlMark } from '../research-link.js';
 import { researchBridgeAgentLabel } from './research-open-mark.js';
 import { uiModule } from './module.js';
+import { inDeviceMode } from './device-mode-ui.js';
 import { runBusy } from './busy.js';
 import { onResearchCameUp } from './research-came-up.js';
 import { writeRefusedText } from './house-write-said.js';
@@ -103,8 +104,9 @@ export const historyPlaceMethods = uiModule({
     historyPlaceCanFind(key: string): boolean {
         const d = this.historyManageDrawn();
         const place = d?.payload?.places[key];
-        // A place's history looked up is the computer's for now (spec 157 K2.2: `history-place`).
+        // On a device: when its gateway takes it (spec 157 K3.2), and only written from here, never by the terminal's link.
         if (!d?.payload || !historyPlaceOfferable(place) || !researchDeviceAllows('history-place')) return false;
+        if (inDeviceMode() && !d.env.features.includes(HISTORY_PLACE_DIRECT_FEATURE)) return false;
         return manageCan(d.env, 'place') && manageSwitchOn(d.payload, d.env, 'places') && !historyWaiting(d.payload, d.env.treeState);
     },
 
@@ -243,6 +245,12 @@ export const historyPlaceMethods = uiModule({
             return;
         }
         if (r.code === 'link' && r.link) {
+            if (inDeviceMode()) {
+                // The terminal is the computer's: said, nothing opened.
+                st.note = { text: strings.device.onlyComputer };
+                this.renderHistoryPlaceFind();
+                return;
+            }
             if (st.direct) {
                 // The bridge leaves it to the terminal after all: the same confirmation, its button opens the link.
                 st.link = r.link;
@@ -352,7 +360,8 @@ export const historyPlaceMethods = uiModule({
             return;
         }
         if (r.code === 'link' && r.link) {
-            this.launchResearchLink(r.link, 'terminal');
+            if (inDeviceMode()) this.showToast(strings.device.onlyComputer, 6000);
+            else this.launchResearchLink(r.link, 'terminal');
             return;
         }
         const note = this.historyPlaceRefusalNote(r);

@@ -460,7 +460,10 @@ export const housePageMethods = uiModule({
             ? `<button type="button" class="hp-mini house-attach">${esc(H.attach)}</button>` : '';
         // The story's decisions (spec 145 T4): a draft approved in the research, a new version compared here.
         const story = research?.story;
-        const storyApprove = story?.status === 'draft' && this.houseStoryUrl(research, 'final')
+        const storyHere = story?.status === 'draft' && research?.id ? this.deviceStoryOf({ house: research.id }) : null;
+        const storyApprove = storyHere
+            ? `<button type="button" class="hp-mini hp-mini--primary" data-hp-act="story-approve">${esc(strings.deviceStory.approveOpen)}</button>`
+            : story?.status === 'draft' && this.houseStoryUrl(research, 'final')
             ? `<button type="button" class="hp-mini hp-mini--primary" data-hp-act="story-approve">${researchActionLabel(strings.research.approveStory, researchLinkMark('story'))}</button>` : '';
         const storyCompare = story?.status === 'final' && story.draft
             ? `<button type="button" class="hp-mini" data-hp-act="story-compare">${esc(strings.story.compare)}</button>` : '';
@@ -1275,7 +1278,10 @@ export const housePageMethods = uiModule({
         if (act === 'street-paste') { await this.pasteHouseStreet(house.id); return; }
         if (act === 'top-zoom') { this.zoomHouseTopView(house, el); return; }
         if (act === 'story-approve') {
-            const url = this.houseStoryUrl(this.housePageResearch(house), 'final');
+            const research = this.housePageResearch(house);
+            const here = research?.id ? this.deviceStoryOf({ house: research.id }) : null;
+            if (here) { void this.openDeviceStory(here, 'final', { from: el }); return; }
+            const url = this.houseStoryUrl(research, 'final');
             if (url) this.launchResearchLink(url);
             return;
         }

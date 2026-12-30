@@ -1324,6 +1324,14 @@ export const miscMethods = uiModule({
                         this.closePersonSourcesDialog();
                         return;
                     }
+                    if (currentDialog === 'device-story-modal') {
+                        this.closeDeviceStory();
+                        return;
+                    }
+                    if (currentDialog === 'device-hypothesis-modal') {
+                        this.closeDeviceHypothesisForm();
+                        return;
+                    }
                     if (currentDialog === 'story-compare-modal') {
                         this.closeStoryCompare();
                         return;

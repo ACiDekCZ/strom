@@ -2375,7 +2375,7 @@ export const researchTreeSettingsMethods = uiModule({
             const said = books.archives?.find(x => x.host === h);
             if (!said || wholeAgrees(said, w.a) || Date.now() - w.at > WHOLE_WANT_MS) whole.want.delete(h);
         }
-        const fixAllowed = features.includes(BOOKS_FIX_FEATURE) && researchDeviceAllows('waiting-fix');
+        const fixAllowed = features.includes(BOOKS_FIX_FEATURE) && researchDeviceAllows('books-fix');
         const title = (id: string): string => {
             const b = books.list.find(x => x.id === id);
             return b ? bookTitle(b) : '';

@@ -605,10 +605,10 @@ export const researchEdgeUiMethods = uiModule({
         const actions: string[] = [];
         if (ref && !this.activeResearchNoAgent()) {
             const decide = next === 'decide';
-            if (this.researchLinkAvailable('chat')) {
+            if (this.researchLinkHere('chat')) {
                 actions.push(`<button type="button" class="${decide ? 'primary' : 'secondary'} rep-action" data-do="chat">${researchActionLabel(decide ? re.decideInChat : re.chat, researchLinkMark('chat'))}</button>`);
             }
-            if (this.researchLinkAvailable('review')) {
+            if (this.researchLinkHere('review')) {
                 actions.push(`<button type="button" class="secondary rep-action" data-do="review">${researchActionLabel(re.review, researchLinkMark('review'))}</button>`);
             }
             const pausedOrDone = edge.scope === 'paused' || (next === 'held' && edge.tasks.some(t => t.held === 'paused' || t.held === 'done'));

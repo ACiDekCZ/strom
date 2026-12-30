@@ -32,7 +32,7 @@ import {
 } from '../research-hypothesis-wait.js';
 import { formatFlexDate } from '../dates.js';
 import { parseGedcomDate, gedcomTagEventType } from '../ged-parser.js';
-import { HYPOTHESES_DECIDE_FEATURE, TASK_REVIEW_AGENT_FEATURE, inShowcase, researchConflictRef, researchHypothesisRef, researchLinkMark } from '../research-link.js';
+import { HYPOTHESES_DECIDE_FEATURE, TASK_REVIEW_AGENT_FEATURE, inShowcase, researchConflictRef, researchDeviceAllows, researchHypothesisRef, researchLinkMark } from '../research-link.js';
 import { postBridgeHypotheses } from '../history-bridge.js';
 import { announcedResearchScheme } from '../research-device.js';
 import { agentDecidesHere } from './handover-decide-setting-ui.js';
@@ -830,7 +830,12 @@ export const personResearchMethods = uiModule({
             const dis = plan.decided.off ? ' disabled' : '';
             // Changing it here is no main action of the showcase: not drawn there.
             if (!showcase) buttons.push(`<button type="button" class="secondary prh-act" data-hypo-act="change"${dis}>${esc(r.hypoChangeHere)}</button>`);
+            if (plan.decided.reopen && inDeviceMode() && h.id && researchDeviceAllows('hypothesis-reopen')) buttons.push(`<button type="button" class="secondary prh-act" data-hypo-act="reopen"${dis}>${esc(r.hypoReopen)}</button>`);
             if (plan.decided.reopen && !inDeviceMode()) buttons.push(`<button type="button" class="secondary prh-act" data-hypo-act="reopen"${showcaseOffAttrs('hypothesis', r.hypoReopen) || dis}>${researchActionLabel(r.hypoReopen, terminal)}</button>`);
+        }
+        // A support, an objection or a variant of its own: on a paired device, when its gateway takes it (spec 157 K3.8).
+        if (open && hypoId && inDeviceMode() && pick !== 'readonly' && pick !== 'remote' && researchDeviceAllows('hypothesis-argue')) {
+            buttons.push(`<button type="button" class="link-button prh-act-add" data-hypo-act="argue">${esc(strings.deviceHypothesis.addOpen)}</button>`);
         }
         if (buttons.length) underHtml += `
                     <div class="person-research-hypo-actions prh-choices">${buttons.join('')}</div>`;
@@ -1112,9 +1117,10 @@ export const personResearchMethods = uiModule({
         // Ask the research (its terminal) to decide for a version, abandon, leave open or reopen,
         // and wait here for its confirmation (DEV §4).
         const ask = (hypo: string, what: 'decide' | 'abandon' | 'keep-open' | 'reopen', variant?: string): void => {
-            // A device: through its gateway (spec 094 §4, 4.8); reopening is the computer's (not drawn there).
+            // A device: through its gateway (spec 094 §4, 4.8); reopening asks here first (spec 157 K3.2).
             if (inDeviceMode()) {
-                if (what !== 'reopen') void this.deviceDecideHypotheses([hypo], what, variant);
+                if (what === 'reopen') this.openDeviceHypothesisReopen(hypo, hypothesisOf(hypo)?.title ?? hypo);
+                else void this.deviceDecideHypotheses([hypo], what, variant);
                 return;
             }
             const rid = this.activeResearchId();
@@ -1193,6 +1199,9 @@ export const personResearchMethods = uiModule({
                     (what === 'change'
                         ? card?.querySelector<HTMLElement>('.prv-pick:not([disabled]), input[data-hypo-choice]:not([disabled])')
                         : card?.querySelector<HTMLElement>('[data-hypo-act="change"]'))?.focus({ preventScroll: true });
+                } else if (what === 'argue') {
+                    const h = hypothesisOf(hypo);
+                    if (h) this.openDeviceHypothesisAdd(hypo, h.title, h.variants ?? []);
                 } else if (what === 'abandon' || what === 'keep-open' || what === 'reopen') {
                     ask(hypo, what);
                 }

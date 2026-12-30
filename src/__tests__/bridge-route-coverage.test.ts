@@ -15,7 +15,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
-import { deviceActionOfBridgeWrite, deviceAllows, setResearchDeviceState, DEVICE_AGENT_START, DEVICE_AGENT_BRIDGE, DEVICE_MEDIA_PERSON, DEVICE_MEDIA_READ, DEVICE_MEDIA_TASK } from '../research-link.js';
+import { deviceActionOfBridgeWrite, deviceAllows, researchDeviceAgentLink, researchLinkMark, setResearchDeviceState, DEVICE_AGENT_START, DEVICE_AGENT_BRIDGE, DEVICE_MEDIA_PERSON, DEVICE_MEDIA_READ, DEVICE_MEDIA_TASK } from '../research-link.js';
 import decisionsJson from './fixtures/bridge-route-decisions.json';
 
 type Decision = 'device' | 'computer' | 'gateway';
@@ -156,11 +156,22 @@ describe('DEVICE_ALLOWS keeps the gateway\'s decisions (spec 157 K2.2, K2.3)', (
 
     /** Everything a gateway may announce: then only what the app itself keeps on the computer is false. */
     const ACTIONS = [DEVICE_AGENT_START, DEVICE_AGENT_BRIDGE, 'conflict.decide', 'hypothesis.decide', 'sync.undo'];
+    /** The second part of the interface (157 K3.2, K3.8): the page's action and its one name at the gateway. */
+    const SECOND = {
+        'waiting-import': 'waiting.import', 'waiting-deleted': 'waiting.deleted', 'waiting-missing': 'waiting.missing', 'waiting-fix': 'waiting.fix',
+        'book-aside': 'books.aside', 'branch-mode': 'offline.branch', 'history-place': 'history.place', 'history-plan': 'history.plan',
+        'direction-new': 'directions.new', 'direction-suggest': 'directions.suggest', 'agent-task': 'tasks.add', 'agent-task-undo': 'tasks.undo',
+        'list-task': 'lists.task', 'story-approve': 'story.approve', 'hypothesis-reopen': 'hypothesis.reopen', 'hypothesis-argue': 'hypothesis.argue',
+        review: 'link.review', research: 'link.research', finish: 'link.finish',
+    } as const;
+    const SECOND_NAMES = Object.values(SECOND) as string[];
     /** A file from a device, each by its own name (157 K3.8, part two of the interface). */
     const FILES = [DEVICE_MEDIA_TASK, DEVICE_MEDIA_PERSON, DEVICE_MEDIA_READ];
     const FEATURES = ['device.houses', 'archives.device'];
     /** The writes whose refusal the app turned into a general error, or into hiding a whole part (K2.3). */
-    const ONE_ACTION = /^(?:archives\/|houses|offline|books\/aside|history\/place|history\/plan|history\/kinds|experiments|waiting\/|queue\/|runs\/stop|media\/|places\/identify|history\/align|read(?:$|\/)|sources\/(?:read$|<source>\/read\/))/;
+    const ONE_ACTION = /^(?:directions$|directions\/preview|directions\/suggest|tasks$|tasks\/<task>\/undo|lists\/task|books\/fix|archives\/|houses|offline|books\/aside|history\/place|history\/plan|history\/kinds|experiments|waiting\/|queue\/|runs\/stop|media\/|places\/identify|history\/align|read(?:$|\/)|sources\/(?:read$|<source>\/read\/))/;
+    /** The links among them, drawn by `researchDeviceLinkAllows`. */
+    const LINKS = { review: 1, research: 1, finish: 1 };
     /** What the gateway carries and the app still keeps on the computer: the history aligned with the kinds searched, a setting of the computer. */
     const APP_KEEPS = new Set(['history-align']);
     // An input's number as it is (`W-N-I12`): the app tells that question by it.
@@ -178,7 +189,7 @@ describe('DEVICE_ALLOWS keeps the gateway\'s decisions (spec 157 K2.2, K2.3)', (
                 if (!(d.route === 'queue/<task>' && d.device === 'device')) wrong.push(`${d.method} ${d.route} ${JSON.stringify(d.body)}: no action`);
                 continue;
             }
-            const drawn = deviceAllows(action, action === 'read-document' ? [...ACTIONS, ...FILES] : ACTIONS, FEATURES);
+            const drawn = deviceAllows(action, [...ACTIONS, ...SECOND_NAMES, ...(action === 'read-document' ? FILES : [])], FEATURES);
             if (APP_KEEPS.has(action) ? drawn : drawn !== (d.device === 'device')) wrong.push(`${d.method} ${d.route} ${JSON.stringify(d.body)} → ${action}: drawn ${drawn}, decided ${d.device}`);
         }
         expect(wrong).toEqual([]);
@@ -196,6 +207,7 @@ describe('DEVICE_ALLOWS keeps the gateway\'s decisions (spec 157 K2.2, K2.3)', (
             if (action) named.add(action);
         }
         named.add('waiting-file');
+        for (const a of Object.keys(SECOND)) if (!(a in LINKS)) named.add(a);
         expect(named).toContain('media-send');
         for (const a of APP_KEEPS) named.add(a);
         const ungated = [...named].filter(a => !ui.includes(`researchDeviceAllows('${a}')`));
@@ -203,10 +215,47 @@ describe('DEVICE_ALLOWS keeps the gateway\'s decisions (spec 157 K2.2, K2.3)', (
     });
 
     it('whatever a gateway announces: the seal, an archive\'s signature and permission, pairing and a research taken over stay the computer\'s', () => {
-        const all = [...ACTIONS, ...FILES, 'ask', 'media.put', 'waiting.check', 'waiting.answer.edit', 'waiting.answer.whole', 'conflict.claims', 'conflict.apply', 'decide.bulk'];
-        for (const a of ['seal', 'archive', 'archives-sign', 'here-pair', 'devices', 'load-version', 'setup', 'update', 'waiting-import'] as const) {
+        const all = [...ACTIONS, ...FILES, ...SECOND_NAMES, 'link.fixes', 'ask', 'media.put', 'waiting.check', 'waiting.answer.edit', 'waiting.answer.whole', 'conflict.claims', 'conflict.apply', 'decide.bulk',
+            // Names nobody promised: what the app keeps on the computer is no name's.
+            'link.seal', 'link.archive', 'archives.sign', 'seal', 'devices', 'offline', 'review.run', 'houses.scope', 'houses.auto'];
+        for (const a of ['seal', 'archive', 'archives-sign', 'here-pair', 'devices', 'load-version', 'setup', 'update', 'open', 'new', 'sync-undo', 'experiment',
+            'handover', 'runs', 'run-limit', 'review-run', 'offline-tree', 'houses-auto', 'house-sources', 'house-regions', 'settings-pictures',
+            'health-run', 'health-stop', 'audit-decide', 'history-kinds', 'history-mode', 'history-places-self', 'books-fix', 'tree-settings', 'research-tools', 'ask'] as const) {
             expect(deviceAllows(a, all, FEATURES), a).toBe(false);
         }
+    });
+
+    it('each action of the second part is offered by its own name alone, never by another or by a feature (157 K3.8)', () => {
+        for (const [action, name] of Object.entries(SECOND) as [keyof typeof SECOND, string][]) {
+            expect(deviceAllows(action, [name], []), action).toBe(true);
+            expect(deviceAllows(action, [...ACTIONS, ...FILES, ...SECOND_NAMES.filter(n => n !== name)], [...FEATURES, name]), action).toBe(false);
+        }
+    });
+
+    it('a refused write of the second part hides its own action alone', () => {
+        const of = (route: string, body: object = {}) => deviceActionOfBridgeWrite('POST', route, false, JSON.stringify(body));
+        expect([of('waiting/W-D', { do: 'keep' }), of('waiting/W-N-I12', { do: 'keep' }), of('waiting/W-N-I12', { do: 'each' }), of('waiting/W-S-I0001', { do: 'import' }),
+            of('waiting/T0001', { do: 'fix' }), of('directions'), of('directions/preview'), of('directions/suggest/S1', { do: 'close' }), of('directions/order'),
+            of('tasks', { instruction: 'x' }), of('tasks/T0001/undo', { confirm: true }), of('lists/task'), of('books/fix', { do: 'apply' }),
+            of('device/story/P0001', { do: 'final' }), of('device/hypothesis/H0001/reopen'), of('device/hypothesis/H0001/argue', { variant: 'A', for: 'x' }),
+            of('device/hypothesis/H0001/variant', { claim: 'x' }), of('device/hypothesis/H0001', { variant: 'A' })])
+            .toEqual(['waiting-deleted', 'waiting-missing', 'waiting-missing', 'waiting-import', 'waiting-fix', 'direction-new', 'direction-new', 'direction-suggest', 'direction',
+                'agent-task', 'agent-task-undo', 'list-task', 'books-fix', 'story-approve', 'hypothesis-reopen', 'hypothesis-argue', 'hypothesis-argue', 'hypothesis']);
+    });
+
+    it('a terminal of the computer opens from a device only by its link\'s name and naming what it is about', () => {
+        const u = (a: string, q: string) => `strom-research://${a}?tree=t&${q}`;
+        const good = [u('research', 'person=P0001&direction=ancestors'), u('review', 'person=P0001&scope=family'), u('fixes', 'id=x'), u('fixes', 'id=x&do=undo'), u('finish', 'session=N0001'), u('finish', 'run=run-1')];
+        const bad = [u('research', 'person=P0001'), u('research', 'direction=ancestors'), u('review', 'person=P0001'), u('fixes', ''), u('finish', ''),
+            u('seal', ''), u('archive', 'host=x'), u('open', ''), u('story', 'person=P0001&do=final'), u('house', 'house=A0001&do=import'), u('handover', 'do=open')];
+        const on = (actions: string[]) => setResearchDeviceState({ origin: 'http://192.168.1.20:47800', trees: ['t'], computer: 'PC', actions, features: FEATURES });
+        on([...ACTIONS, ...FILES, ...SECOND_NAMES, 'link.fixes']);
+        expect(good.map(l => researchDeviceAgentLink(l))).toEqual(good.map(() => true));
+        expect(bad.filter(l => researchDeviceAgentLink(l))).toEqual([]);
+        expect(researchLinkMark('review')).toBe('terminal');
+        on(ACTIONS);
+        expect(good.filter(l => researchDeviceAgentLink(l))).toEqual([]);
+        expect(researchLinkMark('review')).toBe('none');
     });
 
     it('places go through the gateway as a request (K3.7), each step its own action', () => {

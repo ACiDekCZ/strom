@@ -630,6 +630,9 @@ function sourcesConflictOf(w: LiveWaiting): { person: Person; c: ResearchConflic
     return person && c ? { person, c } : null;
 }
 
+/** How long an item of Awaiting action is waited for by the overview opened with its tree. */
+const ITEM_SOON_MS = 15_000;
+
 export const researchOverviewMethods = uiModule({
     /**
      * The overview opens: a research tree is open, followed or not, on any
@@ -872,6 +875,30 @@ export const researchOverviewMethods = uiModule({
             this.openResearchOverview();
             if (drawnSession()) this.revealOverviewWaitingItem(id);
         }
+    },
+
+    /**
+     * As `showOverviewWaitingItem`, the overview opened together with the tree (a phone's "Decide…"): what waits may
+     * not have been read yet, so the item opens once it is; not when something was touched meanwhile or it closed.
+     */
+    showOverviewWaitingItemSoon(id: string): void {
+        this.showOverviewWaitingItem(id);
+        const here = (): boolean => !!drawnSession()?.waiting.some(x => x.id === id);
+        if (here() || !this.isResearchOverviewOpen()) return;
+        const until = Date.now() + ITEM_SOON_MS;
+        let touched = false;
+        const touch = (): void => { touched = true; };
+        document.addEventListener('pointerdown', touch, { once: true, capture: true });
+        document.addEventListener('keydown', touch, { once: true, capture: true });
+        const timer = setInterval(() => {
+            const open = this.isResearchOverviewOpen();
+            const found = here();
+            if (!found && open && !touched && Date.now() < until) return;
+            clearInterval(timer);
+            document.removeEventListener('pointerdown', touch, { capture: true });
+            document.removeEventListener('keydown', touch, { capture: true });
+            if (found && open && !touched) this.revealOverviewWaitingItem(id);
+        }, 150);
     },
 
     /**
@@ -4330,7 +4357,7 @@ export const researchOverviewMethods = uiModule({
         // A general run alone (no block of runs): its "End now" here, in place of the terminal's Finish (spec 157 K3.3).
         const endNow = run && !w.paused ? this.overviewEndNowButton(run, features, mode) : null;
         if (endNow) row.appendChild(endNow);
-        const finish = mode !== 'sheet' && w.session && !w.paused && !endNow ? this.activeResearchLink('finish', { session: w.session }) : null;
+        const finish = (mode !== 'sheet' || inDeviceMode()) && w.session && !w.paused && !endNow ? this.activeResearchLink('finish', { session: w.session }) : null;
         if (finish) {
             const btn = setResearchActionLabel(el('button', 'link-button research-overview__finish'), L.finishSession, researchLinkMark('finish'));
             btn.type = 'button';
@@ -4662,7 +4689,7 @@ export const researchOverviewMethods = uiModule({
         // to stop after its task. It stands in for the terminal's Finish and stop.
         const endNow = this.overviewEndNowButton(run, s.features, mode);
         if (endNow) row.appendChild(endNow);
-        const finish = mode !== 'sheet' && finishable && !runFinishOn(s.features) ? this.activeResearchLink('finish', { run: run.id }) : null;
+        const finish = (mode !== 'sheet' || inDeviceMode()) && finishable && !runFinishOn(s.features) ? this.activeResearchLink('finish', { run: run.id }) : null;
         if (finish) {
             const btn = setResearchActionLabel(el('button', 'link-button research-overview__finish'), L.finishSession, researchLinkMark('finish'));
             btn.type = 'button';

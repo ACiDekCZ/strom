@@ -293,6 +293,8 @@ export const personSourcesMethods = uiModule({
         const many = (own ? 1 : 0) + couples.length >= 2;
         // A research draft can be approved there (the label changes with the next version).
         const approveUrl = own && !browse ? this.storyApproveUrl(personId) : null;
+        // On a paired device it is approved here, its text asked whole (no terminal, no mark).
+        const approveHere = own?.status === 'draft' && !browse ? this.deviceStoryOf({ personId }) : null;
         // An approved story with a new version waiting: say so and offer the comparison.
         const waiting = own && !browse ? storyWithDraft({ personId }) : null;
         const nvBanner = (story: Story, attrs: string): string =>
@@ -309,7 +311,7 @@ export const personSourcesMethods = uiModule({
             ? ` <span class="story-nv-tag">${esc(s.nvBadge)}</span>`
             : story.status === 'draft' ? ` <span class="story-draft-tag">${esc(s.statusDraft)}</span>` : '';
         const approveBtn = (attrs: string): string =>
-            `<button type="button" class="secondary story-approve" ${attrs}>${researchActionLabel(strings.research.approveStory, researchLinkMark('story'))}</button>`;
+            `<button type="button" class="secondary story-approve" ${attrs}>${this.deviceStoryOn() ? esc(strings.deviceStory.approveOpen) : researchActionLabel(strings.research.approveStory, researchLinkMark('story'))}</button>`;
         const self = shownName(person);
         const chips: { id: string; label: string }[] = [];
 
@@ -320,7 +322,7 @@ export const personSourcesMethods = uiModule({
             const title = own.title?.trim() || (many ? self : '');
             const tag = stateTag(own, !!waiting);
             const actions = (editable ? `<button type="button" class="secondary" id="person-story-edit">${esc(s.edit)}</button>` : '')
-                + (approveUrl ? approveBtn('id="person-story-approve"') : '');
+                + (approveUrl || approveHere ? approveBtn('id="person-story-approve"') : '');
             const headText = title ? `<h3 class="story-reader-title">${esc(title)}${tag}</h3>`
                 : tag ? `<p class="story-ch-tags">${tag.trim()}</p>` : '';
             ownHtml = `<section class="story-reader-own story-reader-ch" id="person-story-ch-own">
@@ -344,7 +346,7 @@ export const personSourcesMethods = uiModule({
             const [chipA, chipB] = coupleChipNames(person, real, shownName);
             chips.push({ id: chId, label: P.chip(chipA, chipB, year !== null ? String(year) : '') });
             // Approving a couple's draft in the research (spec 027 §5.3): the research finds the family by both partners.
-            const coupleApprove = browse ? null : this.coupleStoryApproveUrl(u.id);
+            const coupleApprove = browse ? null : this.coupleStoryApproveUrl(u.id) ?? (st.status === 'draft' ? this.deviceStoryOf({ partnershipId: u.id }) : null);
             const mono = many ? `<span class="story-ch-mono" aria-hidden="true"><span>${esc(personInitials(person.firstName, person.lastName) || '?')}</span>`
                 + (real ? `<span>${esc(personInitials(real.firstName, real.lastName) || '?')}</span>` : '') + `</span>` : '';
             return `<section class="story-reader-couple story-reader-ch${many ? ' story-reader-ch--tint' : ''}" id="${chId}" data-partnership-id="${esc(u.id)}">
@@ -399,12 +401,16 @@ export const personSourcesMethods = uiModule({
         overlay.querySelectorAll<HTMLButtonElement>('.story-reader-couple .story-nv-compare').forEach(btn => {
             btn.addEventListener('click', () => this.showStoryCompare({ partnershipId: btn.dataset.partnershipId as PartnershipId }));
         });
-        (overlay.querySelector('#person-story-approve') as HTMLButtonElement | null)?.addEventListener('click', () => {
-            if (approveUrl) this.launchResearchLink(approveUrl);
+        (overlay.querySelector('#person-story-approve') as HTMLButtonElement | null)?.addEventListener('click', (e) => {
+            if (approveHere) void this.openDeviceStory(approveHere, 'final', { from: e.currentTarget as HTMLElement });
+            else if (approveUrl) this.launchResearchLink(approveUrl);
         });
         overlay.querySelectorAll<HTMLButtonElement>('[data-approve-partnership]').forEach(btn => {
             btn.addEventListener('click', () => {
-                const url = this.coupleStoryApproveUrl(btn.dataset.approvePartnership as PartnershipId);
+                const partnershipId = btn.dataset.approvePartnership as PartnershipId;
+                const here = this.deviceStoryOf({ partnershipId });
+                if (here) { void this.openDeviceStory(here, 'final', { from: btn }); return; }
+                const url = this.coupleStoryApproveUrl(partnershipId);
                 if (url) this.launchResearchLink(url);
             });
         });

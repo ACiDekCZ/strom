@@ -13,8 +13,9 @@
  *   (revoked when the image goes or changes); no service worker.
  */
 
+import { DEVICE_ASK_HEADER, deviceAskFor, forgetDeviceAsks } from './device-ask';
 import { putDeviceMedia } from './device-media';
-import { DEVICE_REPLAY_EVENT, deviceFetch, isDeviceReplay } from './gateway-client';
+import { DEVICE_REPLAY, DEVICE_REPLAY_EVENT, GatewayError, deviceFetch, isDeviceReplay } from './gateway-client';
 import { onDeviceConnection, onDeviceEvent, deviceConnection } from './device-connection';
 import { chosenTreeId, computerLabelOf, pairingNow, type DevicePairing } from './device-store';
 import {
@@ -41,6 +42,7 @@ export function enterDeviceBridge(pairing: DevicePairing, origin: string = locat
 
 /** The device unpaired (or the mode left): the research's code sees no bridge here any more. */
 export function leaveDeviceBridge(): void {
+    forgetDeviceAsks();
     setResearchDeviceState(null);
 }
 
@@ -87,6 +89,25 @@ function carriedBy(headers: HeadersInit | undefined): boolean | 'read' {
     } catch { return false; }
 }
 
+/**
+ * A request through the tunnel, a write of the person under its key (`X-Strom-Ask`, spec 157 K3.8): an answer lost on
+ * the way is asked for once more under the same key (the gateway does it once). Nobody knows whether it was done
+ * (409 `ask.unknown`): the same error as for a write whose answer never came, the page reads the research again.
+ */
+export async function askedFetch(path: string, init: RequestInit & { tree: string }): Promise<Response> {
+    const ask = deviceAskFor(init.method ?? 'GET', path, init.tree, init.headers, init.body);
+    if (!ask) return deviceFetch(path, init);
+    const headers = new Headers(init.headers);
+    headers.set(DEVICE_ASK_HEADER, ask.key);
+    const go = (): Promise<Response> => deviceFetch(path, { ...init, headers });
+    const res = await go().catch((e: unknown) => {
+        if (isDeviceReplay(e)) return go();
+        throw e;
+    });
+    if (await ask.answered(res)) throw new GatewayError(DEVICE_REPLAY, res.status);
+    return res;
+}
+
 /** A request of a device base through the tunnel (its signal respected), else null (not one). */
 export function deviceBridgeRequest(input: RequestInfo | URL, init?: RequestInit): Promise<Response> | null {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
@@ -101,7 +122,7 @@ export function deviceBridgeRequest(input: RequestInfo | URL, init?: RequestInit
         : req && method !== 'GET' && method !== 'HEAD' ? req.arrayBuffer() : Promise.resolve(undefined);
     const onProgress = (init as DeviceRequestInit | undefined)?.onProgress;
     const asked = body.then(b => fileRequest(method, target.path, headers, b, target.treeId, signal, onProgress)
-        ?? deviceFetch(target.path, { method, headers, body: b ?? null, tree: target.treeId, signal }))
+        ?? askedFetch(target.path, { method, headers, body: b ?? null, tree: target.treeId, signal }))
         .then(async res => {
             // Noted before the caller reads its answer: the refused action is then already not drawn.
             if (res.status === 403) await noteComputerOnly(res.clone(), method, target.path, headers, init?.body);

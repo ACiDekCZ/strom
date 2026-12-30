@@ -6,7 +6,7 @@ const cntPl = (n: number, one: string, few: string, many: string): string => `${
 
 export const plPart7: Pick<StringsType, 'cardDensity' | 'fanChart' | 'crossTree' | 'embeddedMode' | 'importFromOffline'
     | 'lock' | 'auditLog' | 'undo' | 'actions' | 'privacy' | 'personSources' | 'story' | 'poster' | 'otherResearch'
-    | 'phone' | 'phoneDevices' | 'device' | 'deviceResearch' | 'deviceAgent' | 'read' | 'researchLive'> = {
+    | 'phone' | 'phoneDevices' | 'device' | 'deviceResearch' | 'deviceStory' | 'deviceHypothesis' | 'deviceAgent' | 'read' | 'researchLive'> = {
     cardDensity: {
         cardShow: 'Na karcie pokazuj',
         cardGroupState: 'Stan osoby',
@@ -972,6 +972,45 @@ export const plPart7: Pick<StringsType, 'cardDensity' | 'fanChart' | 'crossTree'
         archiveRead: 'Archiwum · tylko do odczytu',
         switchNoLoad: 'Przełączenie drzewa na ekranie Badanie nie pobiera drzewa.',
     },
+    deviceStory: {
+        approveOpen: 'Zatwierdź…',
+        open: 'Przeczytaj i zdecyduj',
+        titleDraft: 'Zatwierdzić historię?',
+        titleVersion: 'Nowa wersja historii',
+        titleTake: 'Przyjąć nową wersję?',
+        titleKeep: 'Zostawić zatwierdzoną wersję?',
+        leadDraft: 'Szkic badania. Po zatwierdzeniu jest to historia w drzewie.',
+        leadVersion: 'Nowa wersja czeka obok zatwierdzonej: zastąpi ją albo zostanie odłożona.',
+        leadTake: 'Ta nowa wersja zastąpi zatwierdzoną.',
+        leadKeep: 'Zatwierdzona wersja zostaje, ta nowa zostanie odłożona.',
+        approve: 'Zatwierdź',
+        approved: 'Zatwierdzono w badaniu.',
+        kept: 'Zatwierdzona wersja zostaje.',
+        changed: 'Tekst w badaniu tymczasem się zmienił. Teraz brzmi tak.',
+        gone: 'Przy tej historii nic już nie czeka na zatwierdzenie.',
+        failed: 'Badanie nie odpowiedziało; nic nie zostało zatwierdzone.',
+    },
+    deviceHypothesis: {
+        reopenTitle: 'Przywrócić hipotezę jako otwartą?',
+        reopenLead: 'Decyzja zostanie cofnięta, a hipoteza będzie znów otwarta.',
+        reasonOptional: 'Powód (nieobowiązkowy)',
+        alreadyOpen: 'Hipoteza jest już otwarta.',
+        addOpen: 'Dodaj argument lub wariant…',
+        addTitle: 'Uzupełnij hipotezę',
+        add: 'Dodaj',
+        support: 'Co przemawia za wariantem',
+        objection: 'Co przemawia przeciw wariantowi',
+        variant: 'Nowy wariant',
+        ofVariant: 'Wariant',
+        supportLabel: 'Co za nim przemawia',
+        objectionLabel: 'Co przemawia przeciw niemu',
+        variantLabel: 'Co twierdzi nowy wariant',
+        supportAdded: 'Argument za jest zapisany w badaniu.',
+        objectionAdded: 'Zastrzeżenie jest zapisane w badaniu.',
+        variantAdded: (v: string) => v ? `Wariant ${v} jest zapisany w badaniu.` : 'Nowy wariant jest zapisany w badaniu.',
+        failed: 'Badanie nie odpowiedziało; nic nie zostało zapisane.',
+        refused: (why: string) => `Nic nie zostało zapisane. Badanie: „${why}”`,
+    },
     deviceAgent: {
         startOn: (pc: string) => `Uruchom na komputerze ${pc}`,
         openOn: (pc: string) => `Otwórz na komputerze ${pc}`,
@@ -997,6 +1036,11 @@ export const plPart7: Pick<StringsType, 'cardDensity' | 'fanChart' | 'crossTree'
         queueRunRow: 'Kolejka · agent',
         sortWhere: (pc: string) => `Działa w badaniu na komputerze ${pc}, bez terminala.`,
         chatRow: (pc: string) => `Rozmowa z agentem · na komputerze ${pc}`,
+        whereTerminal: (pc: string) => `Na komputerze ${pc} otworzy się terminal badania i tam zostanie to wykonane.`,
+        terminalRow: (pc: string) => `Terminal badania · na komputerze ${pc}`,
+        notStartedTerminal: 'Terminal badania się nie otworzył',
+        nothingDown: (pc: string) => `Komputer ${pc} jest niedostępny; nic nie zostało uruchomione.`,
+        nothingNewer: 'Badanie zapisała ostatnio nowsza wersja Strom Research; nic nie zostało uruchomione.',
     },
     read: {
         menu: 'Odczytaj dokument…',

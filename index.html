@@ -4785,6 +4785,17 @@
             margin: 0; font-family: var(--font-serif); font-size: 18px; font-weight: 600; line-height: 1.3;
             overflow-wrap: anywhere;
         }
+        /* A story approved and a hypothesis written on a paired device (spec 157 K3.2, K3.8). */
+        .device-story__body { max-height: min(60vh, 560px); overflow-y: auto; overflow-wrap: anywhere; outline: none; }
+        .device-story__lead, .device-hypo__lead { margin: 0 0 12px; font-size: 13px; line-height: 1.45; color: var(--text-light); }
+        .device-story__changed { margin: 0 0 8px; font-size: 14px; font-weight: 600; line-height: 1.45; }
+        .device-story__note { margin: 12px 0 0; font-size: 13px; line-height: 1.45; color: var(--text-light); }
+        .device-hypo__field { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; }
+        .device-hypo__field[hidden] { display: none; }
+        .device-hypo__field label { font-size: 13px; color: var(--text-light); }
+        .device-hypo__field select, .device-hypo__field textarea { width: 100%; min-width: 0; box-sizing: border-box; font: inherit; font-size: 16px; }
+        .device-hypo__field textarea { resize: vertical; }
+        .device-hypo__said { margin: 8px 0 0; font-size: 13px; line-height: 1.45; color: var(--danger); overflow-wrap: anywhere; }
         .device-agent__sub { margin: 2px 0 0; font-size: 12.5px; line-height: 1.4; color: var(--text-light); overflow-wrap: anywhere; }
         .device-agent__sub[hidden] { display: none; }
         .device-agent--sheet .device-agent__body { padding: 0 16px; }

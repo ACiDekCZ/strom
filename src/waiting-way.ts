@@ -12,8 +12,8 @@
 import { ResearchLinkAction, ResearchLinkParams, LiveWaiting, researchConflictRef, researchTaskRef } from './research-link.js';
 import type { DecideMode } from './research-decide.js';
 
-/** In the app: the story's comparison, the house's page, the Places window, the overview's row, the person's card, the two choices in the row. */
-export type WaitingWayHere = 'compare' | 'house' | 'places' | 'row' | 'card' | 'choice';
+/** In the app: the story's comparison, the story approved on a paired device, the house's page, the Places window, the overview's row, the person's card, the two choices in the row. */
+export type WaitingWayHere = 'compare' | 'approve' | 'house' | 'places' | 'row' | 'card' | 'choice';
 /** By a research link: the item itself in the research, never its menu. */
 export interface WaitingWayLink { link: ResearchLinkAction; params: Omit<ResearchLinkParams, 'tree'> }
 export type WaitingWay = WaitingWayHere | WaitingWayLink;
@@ -21,6 +21,8 @@ export type WaitingWay = WaitingWayHere | WaitingWayLink;
 /** What this window can do now (asked only for the kind that needs it). */
 export interface WaitingWayContext {
     link(action: ResearchLinkAction): boolean;
+    /** A story is approved in the page (a paired device whose gateway takes it, spec 157 K3.2). */
+    approve?(): boolean;
     /** The story with its new version is in the tree. */
     story(w: LiveWaiting): boolean;
     house(w: LiveWaiting): boolean;
@@ -47,10 +49,12 @@ const hypothesis: WayOf = (w, c) => (c.link('hypothesis') && /^H\d+$/.test(w.id)
 export const WAITING_WAYS: Record<WaitingKind, WayOf> = {
     story: (w, c) => {
         if (c.story(w)) return 'compare';
+        if (w.person && c.approve?.()) return 'approve';
         return w.person && c.link('story') ? { link: 'story', params: { person: w.person, ...(w.partner ? { partner: w.partner } : {}) } } : null;
     },
     houseStory: (w, c) => {
         if (c.house(w)) return 'house';
+        if (w.house && /^A\d+$/.test(w.house) && c.approve?.()) return 'approve';
         return w.house && /^A\d+$/.test(w.house) && c.link('story') ? { link: 'story', params: { house: w.house } } : null;
     },
     permission: (w, c) => (w.host && c.link('archive') ? { link: 'archive', params: { host: w.host } } : task(w, c)),

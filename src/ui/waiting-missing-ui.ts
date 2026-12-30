@@ -12,6 +12,7 @@
 
 import { strings } from '../strings.js';
 import { LiveWaiting, inShowcase, researchDeviceAllows } from '../research-link.js';
+import { inDeviceMode } from './device-mode-ui.js';
 import { importAskOutcomeOf, type ImportAskOutcome } from '../research-import-ask.js';
 import {
     answerMissingAsk, readMissingAskPreview,
@@ -34,7 +35,7 @@ type ListState =
     | { phase: 'loading' }
     /** `said`: how many the item said when the list was read (another count: read again). */
     | { phase: 'ok'; preview: MissingAskPreview; said: number }
-    | { phase: 'failed'; text: string; retry: boolean };
+    | { phase: 'failed'; text: string; retry: boolean; base: string };
 
 const lists = new Map<string, ListState>();
 /** How an item's list is looked at: every row shown, how far it is scrolled. */
@@ -80,17 +81,21 @@ export const waitingMissingMethods = {
         const showcase = inShowcase();
         const down = s.ended || s.lostSince !== null;
         const known = lists.get(key);
-        if (!showcase && !down && (!known || (known.phase === 'ok' && known.said !== ask.count && !answering.has(key)))) void this.loadMissingAskList(s, w);
+        // Not read while the bridge was not known yet (a page just loaded): read again once it is.
+        const missed = known?.phase === 'failed' && known.retry && known.base !== s.bridge.base;
+        if (!showcase && !down && (!known || missed || (known.phase === 'ok' && known.said !== ask.count && !answering.has(key)))) void this.loadMissingAskList(s, w);
         const box = el('div', 'research-overview__deleted-ask');
         box.appendChild(el('p', 'research-overview__muted', T.lead(importAskDayText(ask.day))));
         if (!showcase) box.appendChild(this.missingAskListEl(s, w, lists.get(key) ?? null));
         host.appendChild(box);
-        if (!researchDeviceAllows('waiting-import')) {
+        if (!researchDeviceAllows('waiting-missing')) {
             host.appendChild(el('p', 'research-overview__muted research-offline__elsewhere', L.waitBranchElsewhere));
             return;
         }
         host.appendChild(el('p', 'research-overview__deleted-rest', T.rest));
         const busy = answering.get(key);
+        // On a device nothing is decided unseen (spec 157 K2.3): the decisions wait for the list.
+        const unseen = inDeviceMode() && lists.get(key)?.phase !== 'ok';
         const actions = el('div', 'research-offline__wait-actions research-overview__import-actions');
         for (const what of ['keep', 'each'] as const) {
             const btn = el('button', `live-waiting-answer research-overview__waiting-action${what === 'keep' ? ' is-primary' : ''}`, T[what]);
@@ -100,7 +105,7 @@ export const waitingMissingMethods = {
             btn.dataset.focusKey = `missing-${what}:${w.id}`;
             if (showcase) markShowcaseOff(btn, 'none');
             else {
-                if (down || busy) btn.setAttribute('aria-disabled', 'true');
+                if (down || busy || unseen) btn.setAttribute('aria-disabled', 'true');
                 if (down) btn.title = L.waitBranchDown;
                 btn.onclick = (e) => {
                     e.stopPropagation();
@@ -168,6 +173,7 @@ export const waitingMissingMethods = {
     /** Read the list (its state drawn when it ends); gone (404): the item goes, a toast says why. */
     async loadMissingAskList(this: UIClass, s: LiveSession, w: LiveWaiting): Promise<void> {
         const key = itemKey(s, w.id);
+        const base = s.bridge.base;
         lists.set(key, { phase: 'loading' });
         const out = await this.readMissingAskItem(s, w);
         if (lists.get(key)?.phase !== 'loading') return;
@@ -175,7 +181,7 @@ export const waitingMissingMethods = {
         else if (out.gone) {
             this.missingAskGone(s, w);
             return;
-        } else lists.set(key, { phase: 'failed', text: out.retry ? out.text : strings.live.missingAsk.listFailed, retry: out.retry });
+        } else lists.set(key, { phase: 'failed', text: out.retry ? out.text : strings.live.missingAsk.listFailed, retry: out.retry, base });
         this.renderResearchOverview();
     },
 

@@ -701,7 +701,7 @@ export const researchOffLineMethods = uiModule({
         // Read only: a phone without the bridge, an archive, a bridge not answering (a narrow window with it acts).
         // Read only still unfolds a branch to its tasks, without their ⋯ and the branch's choices.
         const phone = !canWrite;
-        // A branch's mode is the computer's (spec 157 K2.2: `branch-mode`); its tasks keep their ⋯ on a device.
+        // A branch's mode: on a device when its gateway takes it (spec 157 K3.2: `branch-mode`); its tasks keep their ⋯ on a device.
         const modeWrite = canWrite && researchDeviceAllows('branch-mode');
         const never = b.mode === 'never';
         const open = !never && branchOpen === b.id;

@@ -258,7 +258,8 @@ export const waitingDecideMethods = {
         if (!way || way === 'choice') return null;
         const L = strings.live;
         const label = w.kind === 'conflict' || w.kind === 'hypothesis' || w.kind === 'move' ? strings.research.decide
-            : way === 'row' ? L.aside.panelOpen : way === 'places' ? strings.places.waiting.answer : strings.research.answer;
+            : way === 'row' ? L.aside.panelOpen : way === 'places' ? strings.places.waiting.answer
+            : way === 'approve' ? strings.deviceStory.open : strings.research.answer;
         const btn = el('button', cls);
         btn.type = 'button';
         btn.dataset.action = way === 'row' ? `${w.kind}-open` : way === 'places' ? 'place' : 'answer';

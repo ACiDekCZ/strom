@@ -184,7 +184,7 @@ export const agentTaskMethods = uiModule({
     agentTaskUndoGate(): AgentTaskGate {
         const gate = this.agentTaskGate();
         if (!gate) return null;
-        return this.materialsContext()?.env.features?.includes(TASK_UNDO_FEATURE) ? gate : null;
+        return researchDeviceAllows('agent-task-undo') && this.materialsContext()?.env.features?.includes(TASK_UNDO_FEATURE) ? gate : null;
     },
 
     /**

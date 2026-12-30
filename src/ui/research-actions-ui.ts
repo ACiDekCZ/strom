@@ -20,6 +20,8 @@ import {
     researchBridgeMark, researchDeviceAllows, researchDeviceState, type ResearchDeviceAction,
     inShowcase, showcaseActionMark, showcaseOff, type ResearchShowcaseAction,
 } from '../research-link.js';
+import type { LiveWaiting } from '../research-link.js';
+import type { DeviceStoryRef } from './device-story-ui.js';
 import { archivesOnDevice } from '../research-archives.js';
 import { showcaseOffAttrs } from './sample-why.js';
 import { uiModule } from './module.js';
@@ -34,7 +36,7 @@ import { waitingLineTodoCount, waitingTodoCount } from '../research-waiting.js';
 import { researchOpenMark, researchActionLabel, researchActionMark, researchMarkFlags } from './research-open-mark.js';
 import { researchOpenSvg } from '../history-symbols.js';
 import { overviewInWindow } from '../windows/overview-window.js';
-import { inDeviceMode, thisDeviceId } from './device-mode-ui.js';
+import { deviceComputerName, inDeviceMode, thisDeviceId } from './device-mode-ui.js';
 import { deviceUndoableSend } from './device-progress-ui.js';
 import { deviceDownNow } from './device-offline-ui.js';
 
@@ -1158,9 +1160,9 @@ export const researchActionsMethods = uiModule({
 
     // ==================== PERSON MENU: IN THE RESEARCH ====================
 
-    /** The research's id of a person in the active research tree, when its actions can be offered. */
+    /** The research's id of a person in the active research tree, when its actions can be offered (a paired device too: each by what its gateway takes). */
     personResearchRef(personId: PersonId): string | null {
-        if (!researchHere() || this.activeResearchId() === null) return null;
+        if (!(researchHere() || researchDeviceState()) || this.activeResearchId() === null) return null;
         return researchPersonRef(DataManager.getPerson(personId)?.refn);
     },
 
@@ -1175,8 +1177,8 @@ export const researchActionsMethods = uiModule({
 
     /**
      * The research's actions for the person menu's "Research ›" (after "What
-     * the research knows"): a person of a research tree, on a computer, with
-     * the links announced. Nothing here changes the app, so it is offered on
+     * the research knows"): a person of a research tree, on a computer with
+     * the links announced or on a paired device with those its gateway takes. Nothing here changes the app, so it is offered on
      * locked people and read-only trees too.
      */
     personResearchActions(personId: PersonId): PersonMenuAction[] {
@@ -1186,7 +1188,7 @@ export const researchActionsMethods = uiModule({
         if (!this.personResearchRef(personId) || this.activeResearchNoAgent()) return [];
         const r = strings.research;
         const items: PersonMenuAction[] = [];
-        if (this.researchLinkAvailable('review')) {
+        if (this.researchLinkHere('review')) {
             // Opens "Review again" here first (an app dialog: no mark); its button then opens the research and carries the mark.
             items.push({ action: 'research-review', label: r.reviewAction });
         }
@@ -1198,10 +1200,13 @@ export const researchActionsMethods = uiModule({
         });
         // A research that manages its directions through the bridge: the app's form, no mark (spec 038 §2.9).
         const managed = this.managesDirections();
-        if (managed) {
-            items.push({ action: 'research-ancestors', label: r.findAncestors });
-            items.push({ action: 'research-descendants', label: r.findDescendants });
-        } else if (this.researchLinkAvailable('research')) {
+        // On a device a new direction is the gateway's own right; the bridge's form goes before the terminal's link.
+        const form = managed && researchDeviceAllows('direction-new');
+        const has = (action: string): boolean => managed && !!this.personDirection(personId, action);
+        if (form || has('research-ancestors') || has('research-descendants')) {
+            if (form || has('research-ancestors')) items.push({ action: 'research-ancestors', label: r.findAncestors });
+            if (form || has('research-descendants')) items.push({ action: 'research-descendants', label: r.findDescendants });
+        } else if (this.researchLinkHere('research')) {
             // A new direction: the research's terminal asks and writes its tasks; nothing is paid on the click.
             items.push({ action: 'research-ancestors', label: r.findAncestors, ...marked(r.findAncestors, researchLinkMark('research')) });
             items.push({ action: 'research-descendants', label: r.findDescendants, ...marked(r.findDescendants, researchLinkMark('research')) });
@@ -1216,13 +1221,13 @@ export const researchActionsMethods = uiModule({
                 // Restarting it through the bridge: no mark.
                 const note = r.dirResumeNote(d.state === 'paused' ? r.dirStatePaused : r.dirStateDone);
                 items[i] = { ...items[i], note, ariaLabel: `${items[i].label}, ${note}` };
-            } else if (this.researchLinkAvailable('direction')) {
+            } else if (this.researchLinkHere('direction')) {
                 // Restarting it: the research's terminal asks (its tasks wait for the next session).
                 const note = r.dirResumeNote(d.state === 'paused' ? r.dirStatePaused : r.dirStateDone);
                 items[i] = { ...items[i], note, ...marked(items[i].label, researchLinkMark('direction', {}), note) };
             }
         }
-        if (this.researchLinkAvailable('chat')) {
+        if (this.researchLinkHere('chat')) {
             items.push({ action: 'research-ask', label: r.askAgent, ...marked(r.askAgent, researchLinkMark('chat')) });
         }
         return items;
@@ -1241,13 +1246,13 @@ export const researchActionsMethods = uiModule({
             void this.changeDirectionState(direction, 'resume');
             return;
         }
-        if (direction && !managed && this.researchLinkAvailable('direction')) {
+        if (direction && !managed && this.researchLinkHere('direction')) {
             this.runDirection(direction.id, 'resume');
             return;
         }
         if (action === 'research-review') {
             this.showResearchReviewDialog(personId);
-        } else if (managed && (action === 'research-ancestors' || action === 'research-descendants')) {
+        } else if (managed && researchDeviceAllows('direction-new') && (action === 'research-ancestors' || action === 'research-descendants')) {
             this.openDirectionForm({ mode: 'new', person, kind: action === 'research-ancestors' ? 'ancestors' : 'descendants' });
         } else if (action === 'research-ancestors' || action === 'research-descendants') {
             const direction = action === 'research-ancestors' ? 'ancestors' : 'descendants';
@@ -1294,7 +1299,7 @@ export const researchActionsMethods = uiModule({
                             </span>
                         </label>`).join('')}
                 </div>
-                <p class="research-review-where">${esc(r.reviewWhere)}</p>
+                <p class="research-review-where">${esc(inDeviceMode() ? strings.deviceAgent.whereTerminal(deviceComputerName()) : r.reviewWhere)}</p>
                 ${mayBeLiving(personId) ? `<p class="research-review-living">${esc(r.maybeLiving)}</p>` : ''}
                 <div class="buttons">
                     <button type="button" class="secondary" id="research-review-cancel" data-dismiss>${esc(strings.buttons.cancel)}</button>
@@ -1365,6 +1370,29 @@ export const researchActionsMethods = uiModule({
         const person = this.personResearchRef(u.person1Id);
         const partner = this.personResearchRef(u.person2Id);
         return person && partner ? this.activeResearchLink('story', { person, partner, storyDo: how }) : null;
+    },
+
+    /**
+     * A story to approve in this page (a paired device whose gateway takes it, spec 157 K3.2), or null: the person, the
+     * couple by both partners, the house. No terminal and no mark: `openDeviceStory` asks with the whole text.
+     */
+    deviceStoryOf(target: { personId: PersonId } | { partnershipId: PartnershipId } | { house: string }): DeviceStoryRef | null {
+        if (!this.deviceStoryOn() || this.activeResearchNoAgent()) return null;
+        if ('house' in target) return /^A\d+$/.test(target.house) ? { id: target.house } : null;
+        if ('personId' in target) {
+            const id = this.personResearchRef(target.personId);
+            return id ? { id } : null;
+        }
+        const u = DataManager.getPartnership(target.partnershipId);
+        const id = u ? this.personResearchRef(u.person1Id) : null;
+        const partner = u ? this.personResearchRef(u.person2Id) : null;
+        return id && partner ? { id, partner } : null;
+    },
+
+    /** The story of an item of "Awaiting action" the tree does not show: asked with its text whole, a new version with both choices. */
+    openDeviceStoryWaiting(w: LiveWaiting): void {
+        const id = w.house ?? w.person;
+        if (id) void this.openDeviceStory({ id, ...(!w.house && w.partner ? { partner: w.partner } : {}) }, 'final', { both: true });
     },
 
     // ==================== PERSON SOURCES: FIND A SOURCE ====================

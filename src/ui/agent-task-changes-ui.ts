@@ -494,10 +494,10 @@ export const agentTaskChangesMethods = uiModule({
         return li;
     },
 
-    /** The app runs on the computer with the research (not a device, spec 094/157). */
+    /** The task's changes can be undone here: the computer with the research, or a device whose gateway takes it (spec 157 K3.8). */
     agentTaskOnComputer(): boolean {
         const mc = this.materialsContext();
-        return !!mc?.env.onComputer && researchDeviceAllows('agent-task');
+        return !!mc?.env.onComputer && researchDeviceAllows('agent-task-undo');
     },
 
     /**
