@@ -4,6 +4,8 @@ English · [Čeština](CHANGELOG.cs.md) · [Deutsch](CHANGELOG.de.md) · [Polski
 
 ## 3.43.0
 
+*Released 30 December 2026.*
+
 - **Research houses: only the unresearched, or again in a chosen scope**: *Research the unresearched (N)…* in the *Houses* window and in the ⋯ menu of the bar and of a town counts and requests only houses without a researched history and without its task in the queue. *Research again…* at a house goes only through the sources not gone through; *Change scope…* offers chosen sources or everything again, and the house only or the house and residents. The scope requires Strom Research 1.48 or newer.
 - **Sources for houses by region, own ones too**: the research finds by itself where the history of houses can be drawn from in the region where they stand (Bohemia, Moravia, Saxony…), and uses the list for all its houses. *Research for this tree* → *Sources* → *Sources for houses* leads to the list of each region: an own source can be added, edited and deleted, a supplied one's address and years corrected, any of them excluded and restored. The sources, and the websites in the *Archives* window, can be narrowed by state. Requires Strom Research 1.48 or newer.
 - **When a house is researched, and a contradiction at it**: a house with only its location or look looked up no longer counts as done, not in the filters, the counts, a Gift or a book either. When a finding contradicts what was searched with nothing found, *What is not known* offers *Read again…* – only the one source and the years given – and *Settled*. *What was searched* also says how much of a source was read. The map of a house in Czechia has a new layer *Terrain relief*. Requires Strom Research 1.48 or newer.

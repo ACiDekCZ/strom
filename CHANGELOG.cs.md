@@ -4,6 +4,8 @@
 
 ## 3.43.0
 
+*Vydáno 30. prosince 2026.*
+
 - **Prozkoumat domy: jen neprozkoumané, nebo znovu ve zvoleném rozsahu**: *Prozkoumat neprozkoumané (N)…* v okně *Domy* a v nabídce ⋯ lišty i obce počítá a zadává jen domy bez prozkoumané historie a bez jejího úkolu ve frontě. *Znovu prozkoumat…* u domu projde jen neprošlé prameny; *Změnit rozsah…* nabízí vybrané prameny nebo všechno znovu a jen dům, nebo dům i obyvatele. Rozsah vyžaduje Strom Research 1.48 nebo novější.
 - **Prameny k domům podle území, i vlastní**: výzkum si sám zjistí, odkud se dá čerpat historie domů v území, kde domy stojí (Čechy, Morava, Sasko…), a seznam použije u všech jeho domů. *Výzkum u tohoto stromu* → *Prameny* → *Prameny k domům* vede na seznam každého území: vlastní pramen jde přidat, upravit i smazat, u dodaného opravit adresu a roky, kterýkoli vyřadit a vrátit. Prameny i weby v okně *Archivy* jde zúžit podle stavu. Vyžaduje Strom Research 1.48 nebo novější.
 - **Kdy je dům prozkoumaný a rozpor u něj**: dům, u kterého se dohledala jen poloha nebo podoba, se už nepočítá jako hotový, ani ve filtrech, počtech, Dárku a knize. Když nález odporuje tomu, co se prošlo bez nálezu, nabídne *Co nevíme* *Přečíst znovu…* – jen ten jeden pramen a zadané roky – a *Vyřešeno*. *Co se prošlo* navíc říká, jak velká část pramene se přečetla. Mapa domu v Česku má novou vrstvu *Reliéf terénu*. Vyžaduje Strom Research 1.48 nebo novější.

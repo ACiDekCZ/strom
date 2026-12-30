@@ -6,6 +6,8 @@ Lista zmian po polsku zaczyna się od wersji 3.21.0; starsze wersje są opisane 
 
 ## 3.43.0
 
+*Wydano 30 grudnia 2026.*
+
 - **Badanie domów: tylko niezbadane albo ponownie w wybranym zakresie**: *Zbadaj niezbadane (N)…* w oknie *Domy* i w menu ⋯ paska i miejscowości liczy i zleca tylko domy bez zbadanej historii i bez jej zadania w kolejce. *Zbadaj ponownie…* przy domu przegląda tylko nieprzejrzane źródła; *Zmień zakres…* oferuje wybrane źródła albo wszystko od nowa oraz tylko dom albo dom i mieszkańców. Zakres wymaga Strom Research 1.48 lub nowszego.
 - **Źródła do historii domów według krain, także własne**: badanie samo ustala, skąd można czerpać historię domów w krainie, w której domy stoją (Czechy, Morawy, Saksonia…), i wykorzystuje listę dla wszystkich jej domów. *Badanie dla tego drzewa* → *Źródła* → *Źródła do historii domów* prowadzi do listy każdej krainy: własne źródło można dodać, edytować i usunąć, przy dostarczonym poprawić adres i lata, każde wykluczyć i przywrócić. Źródła oraz strony w oknie *Archiwa* można zawęzić według stanu. Wymaga Strom Research 1.48 lub nowszego.
 - **Kiedy dom jest zbadany i sprzeczność przy nim**: dom, przy którym ustalono tylko położenie albo wygląd, nie liczy się już jako gotowy, także w filtrach, liczbach, Prezencie i księdze. Gdy znalezisko przeczy temu, co przejrzano bez wyniku, *Czego nie wiemy* oferuje *Przeczytaj ponownie…* – tylko to jedno źródło i podane lata – oraz *Rozstrzygnięte*. *Co przeszukano* podaje też, jaka część źródła została przeczytana. Mapa domu w Czechach ma nową warstwę *Rzeźba terenu*. Wymaga Strom Research 1.48 lub nowszego.
