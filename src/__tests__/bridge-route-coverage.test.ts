@@ -158,7 +158,9 @@ describe('DEVICE_ALLOWS keeps the gateway\'s decisions (spec 157 K2.2, K2.3)', (
     const ACTIONS = [DEVICE_AGENT_START, DEVICE_AGENT_BRIDGE, 'conflict.decide', 'hypothesis.decide', 'sync.undo'];
     const FEATURES = ['device.houses', 'archives.device'];
     /** The writes whose refusal the app turned into a general error, or into hiding a whole part (K2.3). */
-    const ONE_ACTION = /^(?:archives\/|houses|offline|books\/aside|history\/place|history\/plan|history\/kinds|experiments|waiting\/|queue\/|runs\/stop|media\/)/;
+    const ONE_ACTION = /^(?:archives\/|houses|offline|books\/aside|history\/place|history\/plan|history\/kinds|experiments|waiting\/|queue\/|runs\/stop|media\/|read(?:$|\/)|sources\/(?:read$|<source>\/read\/))/;
+    /** What the gateway carries and the app still keeps on the computer: a file read goes by `PUT media`, which it does not (K3.6). */
+    const APP_KEEPS = new Set(['read-document']);
     // An input's number as it is (`W-N-I12`): the app tells that question by it.
     const example = (route: string): string => route.replace(/<input>/g, 'I12').replace(/<[^>]*>/g, 'X1');
 
@@ -175,7 +177,7 @@ describe('DEVICE_ALLOWS keeps the gateway\'s decisions (spec 157 K2.2, K2.3)', (
                 continue;
             }
             const drawn = deviceAllows(action, ACTIONS, FEATURES);
-            if (drawn !== (d.device === 'device')) wrong.push(`${d.method} ${d.route} ${JSON.stringify(d.body)} → ${action}: drawn ${drawn}, decided ${d.device}`);
+            if (APP_KEEPS.has(action) ? drawn : drawn !== (d.device === 'device')) wrong.push(`${d.method} ${d.route} ${JSON.stringify(d.body)} → ${action}: drawn ${drawn}, decided ${d.device}`);
         }
         expect(wrong).toEqual([]);
     });
@@ -192,10 +194,18 @@ describe('DEVICE_ALLOWS keeps the gateway\'s decisions (spec 157 K2.2, K2.3)', (
             if (action) named.add(action);
         }
         named.add('waiting-file');
-        // `PUT media` from a device goes by `PUT device/media` (the gateway's own); its refusal hides nothing drawn.
-        named.delete('media-send');
+        expect(named).toContain('media-send');
+        for (const a of APP_KEEPS) named.add(a);
         const ungated = [...named].filter(a => !ui.includes(`researchDeviceAllows('${a}')`));
         expect(ungated).toEqual([]);
+    });
+
+    it('reading a source again is apart from reading a new file (K3.5, K3.6): it needs the bridge\'s agent, no file', () => {
+        for (const r of ['read/X1/again', 'sources/read', 'sources/S1/read/X1/task']) expect(deviceActionOfBridgeWrite('POST', r, false, '{}')).toBe('read-again');
+        expect(deviceActionOfBridgeWrite('POST', 'read', false, '{}')).toBe('read-document');
+        expect(deviceAllows('read-again', ACTIONS, FEATURES)).toBe(true);
+        expect(deviceAllows('read-again', ACTIONS.filter(a => a !== DEVICE_AGENT_BRIDGE), FEATURES)).toBe(false);
+        expect(deviceAllows('read-document', ACTIONS, FEATURES)).toBe(false);
     });
 
     it('a task\'s file through `PUT media` is its own action, apart from answering what waits', () => {

@@ -267,7 +267,7 @@ export const attachmentsMethods = uiModule({
         // A research that takes originals takes TIFF and HEIC too (only the original, no preview).
         const input = document.getElementById('input-attachment') as HTMLInputElement | null;
         const link = this.researchOriginalsLink();
-        if (input) input.accept = link && this.researchMediaAccepts(link.researchId)
+        if (input) input.accept = link && this.researchMediaAccepts(link.researchId) && this.originalsGoFromHere()
             ? 'image/jpeg,image/png,application/pdf,image/tiff,image/heic,image/heif,.tif,.tiff,.heic,.heif'
             : 'image/jpeg,image/png,application/pdf';
         const addBtn = document.getElementById('btn-add-attachment');
@@ -632,7 +632,7 @@ export const attachmentsMethods = uiModule({
             case 'previewOnly': {
                 const why = state.why === 'room' ? m.previewOnlyWhyRoom : state.why === 'encrypted' ? m.previewOnlyWhyEncrypted
                     : state.why === 'off' ? m.previewOnlyWhyOff : state.why === 'older' ? m.previewOnlyWhyOlder
-                    : state.why === 'safari' ? m.safariPreviewOnly : '';
+                    : state.why === 'safari' ? m.safariPreviewOnly : state.why === 'device' ? m.previewOnlyWhyDevice : '';
                 return { line: line('', m.previewOnly, 'is-quiet', why), link: '' };
             }
             case 'inResearch': {
@@ -690,7 +690,7 @@ export const attachmentsMethods = uiModule({
         const link = this.researchOriginalsLink();
         const letters = originalTypeLetters(file.name, file.type);
         const off = !!link && TreeManager.getTreeMetadata(link.treeId)?.research?.sendMedia === false;
-        if (!link || !this.researchMediaAccepts(link.researchId) || off) return false;
+        if (!link || !this.researchMediaAccepts(link.researchId) || off || !this.originalsGoFromHere()) return false;
         const prepared = await this.prepareOriginal(file, file.name);
         if (!prepared) {
             this.showAlert(strings.attachments.readError, 'error');

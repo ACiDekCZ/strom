@@ -23,7 +23,7 @@ import { StorageManager } from '../storage.js';
 import { MediaOriginal, PartnershipId, PersonId, ResearchWriteHeld, StromData, TreeId } from '../types.js';
 import { writeHeldOfCode } from '../research-write-held.js';
 import { storedResearchBridge, researchLinksEnabled, announcedResearchScheme } from '../research-device.js';
-import { parseLiveBridge, withAppVersion, researchSchemeUrl, INTAKE_AUTO_FEATURE } from '../research-link.js';
+import { parseLiveBridge, withAppVersion, researchSchemeUrl, researchDeviceAllows, INTAKE_AUTO_FEATURE } from '../research-link.js';
 import { batchSorting, type BatchSorting } from '../batch.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { runBusy } from './busy.js';
@@ -32,7 +32,7 @@ import {
     QueuedOriginal, Region, queueKey, fitsBudget, exifOrientation, originalTargets, uploadHeaders, mediaReplyId,
     regionToStored, originalsBudget, DEFAULT_MEDIA_MAX_BYTES, takesPortraitOriginals, takesCoupleOriginals,
 } from '../originals.js';
-import { fetchWithTimeout, bridgeFailure, researchReachable } from './research-ui.js';
+import { fetchWithTimeout, bridgeFailure, researchDevice, researchReachable } from './research-ui.js';
 import { uiModule } from './module.js';
 import { shownNameOrEmpty } from '../person-name.js';
 import { unionPhotoCaption } from '../union-photo.js';
@@ -70,7 +70,7 @@ export interface OriginalTarget {
 }
 
 /** Why only the preview is in the tree (the title of "preview only"). */
-export type PreviewOnlyWhy = 'room' | 'encrypted' | 'off' | 'older' | 'safari';
+export type PreviewOnlyWhy = 'room' | 'encrypted' | 'off' | 'older' | 'safari' | 'device';
 
 /**
  * What the app can say about one file's original (the third line of an
@@ -289,6 +289,14 @@ export const originalsMethods = uiModule({
     },
 
     /**
+     * Whether originals go to the research from here. Not from a device of the home network, whose gateway does not
+     * take them (`PUT media/<sha>`, spec 157 K3.6): nothing is queued or sent there, and what already waits stays.
+     */
+    originalsGoFromHere(): boolean {
+        return !researchDevice() || researchDeviceAllows('media-send');
+    },
+
+    /**
      * The original's identity, taken before the file is shrunk — only for a
      * tree linked to a research (any other tree: null, nothing is computed).
      */
@@ -319,6 +327,7 @@ export const originalsMethods = uiModule({
         const accepts = this.researchMediaAccepts(link.researchId);
         const why = (w: PreviewOnlyWhy): void => { previewOnlyWhy.set(original.sha256, w); };
         if (!accepts) { why('older'); return 'notTaken'; }
+        if (!this.originalsGoFromHere()) { why('device'); return 'notTaken'; }
         // The switch is about attachments' originals; material is sent on purpose and goes anyway.
         if (!target.material && TreeManager.getTreeMetadata(link.treeId)?.research?.sendMedia === false) { why('off'); return 'off'; }
         // Safari does not reach the research: a queue would never empty.
@@ -381,12 +390,12 @@ export const originalsMethods = uiModule({
 
     /** A portrait's new file has its original sent to this research (takesPortraitOriginals, spec 108 K2.4). */
     researchTakesPortraitOriginals(researchId: string): boolean {
-        return takesPortraitOriginals(this.researchAcceptsOf(researchId), this.researchStatusOf(researchId)?.features);
+        return this.originalsGoFromHere() && takesPortraitOriginals(this.researchAcceptsOf(researchId), this.researchStatusOf(researchId)?.features);
     },
 
     /** A couple's photo has its original sent to this research (takesCoupleOriginals, spec 108 K2.4). */
     researchTakesCoupleOriginals(researchId: string): boolean {
-        return takesCoupleOriginals(this.researchAcceptsOf(researchId), this.researchStatusOf(researchId)?.features);
+        return this.originalsGoFromHere() && takesCoupleOriginals(this.researchAcceptsOf(researchId), this.researchStatusOf(researchId)?.features);
     },
 
     /**
@@ -430,7 +439,7 @@ export const originalsMethods = uiModule({
             return { kind: 'queued', bytes: queuedSizes.get(key) ?? item.bytes ?? 0, noId: !targets.ready };
         }
         if (sentMap(link.researchId)[hash]) return { kind: 'inResearch' };
-        return { kind: 'previewOnly', why: previewOnlyWhy.get(hash) ?? null };
+        return { kind: 'previewOnly', why: previewOnlyWhy.get(hash) ?? (this.originalsGoFromHere() ? null : 'device') };
     },
 
     /** How "Full quality" opens: here (fetched from the running bridge), in the research (a link), or not at all. */
@@ -569,7 +578,7 @@ export const originalsMethods = uiModule({
     /** Originals waiting 3 days or more, or the space nearly full: worth the ⋯ dot. */
     originalsQueueWarn(): boolean {
         const line = this.originalsQueueLine();
-        return !!line && (line.days >= 3 || line.bytes >= 0.9 * lastBudget);
+        return !!line && this.originalsGoFromHere() && (line.days >= 3 || line.bytes >= 0.9 * lastBudget);
     },
 
     /** The block's second line: the waiting originals with "Show…" (HTML, '' for none). */
@@ -581,8 +590,11 @@ export const originalsMethods = uiModule({
         // On their way: "Sending originals, 2 of 3". Waiting 3 days, or the space nearly full: amber, said why.
         const sendingNow = sendingKey !== null && sendRun;
         const full = line.bytes >= 0.9 * lastBudget;
-        const warn = !sendingNow && (line.days >= 3 || full);
+        // On a device nothing goes: how many wait, and that they go from the computer.
+        const here = this.originalsGoFromHere();
+        const warn = here && !sendingNow && (line.days >= 3 || full);
         const text = sendingNow ? `${q.sendingK(sendRun!.done + 1, sendRun!.total)} · ${q.sentSize(formatBytesShort(sendRun!.bytes))}`
+            : !here ? `${q.summary(line.n, formatBytesShort(line.bytes))} · ${strings.media.previewOnlyWhyDevice}`
             : line.days >= 3 ? `${q.staleTitle(line.days)} · ${q.staleSub(line.n, formatBytesShort(line.bytes))}`
             : full ? `${q.fullTitle} · ${q.fullSub(formatBytesShort(line.bytes), formatBytesShort(lastBudget))}`
             : q.summary(line.n, formatBytesShort(line.bytes));
@@ -650,6 +662,7 @@ export const originalsMethods = uiModule({
         const since = (ms: number): string => new Date(ms).toLocaleDateString(getCurrentLanguage(), { day: 'numeric', month: 'numeric' })
             + ' ' + new Date(ms).toLocaleTimeString(getCurrentLanguage(), { hour: '2-digit', minute: '2-digit' });
         const link = this.researchOriginalsLink();
+        const here = this.originalsGoFromHere();
         const up = !!link && this.researchBridgeUp(link.researchId);
         const sorted = [...records].sort((a, b) => a.addedAt - b.addedAt);
         // A person or source the research has no number for in this tree yet: said on its row (1216).
@@ -669,6 +682,7 @@ export const originalsMethods = uiModule({
             <div class="media-queue-body">
                 ${notReady ? `<p class="media-queue-not-ready" role="status">${esc(q.notReady(notReady))}${notReadyAction ? ` <button type="button" class="link-button media-queue-not-ready-btn" data-action="${notReadyAction.action}">${this.researchSyncActionLabel(notReadyAction.action, notReadyAction.label)}</button>` : ''}</p>` : ''}
                 ${undo ? `<p class="media-queue-undo" role="status">${esc(q.discarded)} <button type="button" class="link-button media-queue-undo-btn">${esc(strings.undo.undo)}</button></p>` : ''}
+                ${here ? '' : `<p class="media-queue-info media-queue-device"><span class="research-not-retroactive-icon" aria-hidden="true">i</span><span>${esc(q.deviceWaits)}</span></p>`}
                 <div class="media-queue-budget${pct >= 90 ? ' is-full' : ''}" role="img" aria-label="${esc(q.budget(formatBytesShort(used), formatBytesShort(budget)))}"><span style="width:${pct}%"></span></div>
                 <p class="media-queue-budget-text">${esc(q.budget(formatBytesShort(used), formatBytesShort(budget)))}</p>
                 <p class="media-queue-info"><span class="research-not-retroactive-icon" aria-hidden="true">i</span><span>${esc(q.browserOnly)}</span></p>
@@ -685,7 +699,7 @@ export const originalsMethods = uiModule({
                 </ul>
                 <div class="media-queue-foot">
                     <button type="button" class="link-button media-queue-discard-all">${esc(q.discardAll)}</button>
-                    ${link ? `<button type="button" class="secondary btn-sm media-queue-send" data-up="${up ? '1' : ''}">${up ? esc(strings.sync.sendNow) : this.researchSyncActionLabel('startResearch', strings.sync.startResearch)}</button>` : ''}
+                    ${link && here ? `<button type="button" class="secondary btn-sm media-queue-send" data-up="${up ? '1' : ''}">${up ? esc(strings.sync.sendNow) : this.researchSyncActionLabel('startResearch', strings.sync.startResearch)}</button>` : ''}
                 </div>
             </div>`;
         row.open = wasOpen;
@@ -874,7 +888,7 @@ export const originalsMethods = uiModule({
     async researchOriginalsKickOnce(wait = false): Promise<void> {
         if (sending) return;
         const link = this.researchOriginalsLink();
-        if (!link || !this.researchMediaAccepts(link.researchId)) return;
+        if (!link || !this.researchMediaAccepts(link.researchId) || !this.originalsGoFromHere()) return;
         // Held by the research: nothing goes by itself (no attempt counted, nothing lost).
         if (this.researchOriginalsHeldNow(link.researchId)) return;
         const bridge = parseLiveBridge(storedResearchBridge(link.researchId)?.base);

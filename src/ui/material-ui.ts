@@ -106,10 +106,10 @@ function typeLetters(file: File): string {
 }
 
 export const materialMethods = uiModule({
-    /** "Send material…" is offered: on a computer, a tree linked to a research that takes originals. */
+    /** "Send material…" is offered: a tree linked to a research that takes originals from here (not from a paired device, K3.6). */
     materialAvailable(): boolean {
         const link = this.researchOriginalsLink();
-        return !!link && !!this.researchMediaAccepts(link.researchId);
+        return !!link && !!this.researchMediaAccepts(link.researchId) && this.originalsGoFromHere();
     },
 
     showMaterialDialog(target: MaterialTarget): void {
