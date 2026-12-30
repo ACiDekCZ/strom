@@ -2,6 +2,17 @@
 
 English · [Čeština](CHANGELOG.cs.md) · [Deutsch](CHANGELOG.de.md) · [Polski](CHANGELOG.pl.md)
 
+## 3.44.0
+
+- **More of the work with the research from a phone and other devices**: a paired phone or tablet offers more of what only the computer with the research could do before. It decides what was deleted or is missing with a preview, goes through everything the agent decided, approves a story, reopens a hypothesis, corrects a finding, looks places up, reads a source again and gives a task to the agent. It also shows the research's pictures of houses. Requires Strom Research 1.49 or newer.
+- **Files from a phone, even when the computer is not reachable**: an answer to a task with a photo or a file, a person's originals and pages to read go to the research straight from the device. When the computer is asleep or away, they wait on the device. An answer goes by itself once the computer takes it; reading is always started by a person. Requires Strom Research 1.49 or newer.
+- **GEDCOM from other programs: notes and images at citations**: a note another program wrote at a citation goes to the note of the source, and an image at a citation is offered under *Attach media files…*. The new *Choose folder…* finds the images by their names in a whole folder at once; when several files fit, it does not guess and names them. The import summary counts the transcripts at citations; Strom does not show them, the export *Back to …* returns them.
+- **A source's note edited in the app goes to the research**: a note of a source changed in the app is written to the research with the next send and can be taken back there with that send. *What will be sent* lists it as *Source note*, and a note the research did not take is named among the changes not written. Requires Strom Research 1.49 or newer.
+- **WebP, GIF and BMP images as attachments**: *Attachments* of a person take images of these types too. They are kept as JPEG; an animated GIF leaves one still image.
+- **Images waiting to be saved by hand**: a card under *Now* in the research overview, on a phone too, says at which archives images wait to be saved by hand and which one step would let the agent save them itself. *Hide* puts the card away on all devices, *Show again* brings it back.
+- Smaller improvements for houses: the number of unresearched houses is the same in every view and in the dialog. A saved page of a house, a book and a Gift leave out a contradiction already settled.
+- Fixes: an edited note of a source not sent yet is no longer lost when the research version loads. A scan the research has but cannot read says why instead of being called missing. An import with nothing but leads no longer opens the tree check report.
+
 ## 3.43.0
 
 *Released 30 December 2026.*

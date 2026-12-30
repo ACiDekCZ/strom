@@ -2,6 +2,17 @@
 
 [English](CHANGELOG.md) · Čeština · [Deutsch](CHANGELOG.de.md) · [Polski](CHANGELOG.pl.md)
 
+## 3.44.0
+
+- **Víc práce s výzkumem z telefonu a dalších zařízení**: spárovaný telefon nebo tablet nabízí víc z toho, co dosud šlo jen na počítači s výzkumem. S náhledem rozhodne o smazaném a chybějícím, projde všechno, co rozhodl agent, schválí příběh, znovu otevře hypotézu, opraví nález, dohledá místa, přečte znovu pramen a zadá úkol agentovi. Ukazuje i obrázky domů z výzkumu. Vyžaduje Strom Research 1.49 nebo novější.
+- **Soubory z telefonu, i když počítač není dostupný**: odpověď na úkol s fotkou nebo souborem, originály osoby i stránky ke čtení jdou do výzkumu přímo ze zařízení. Když počítač spí nebo není dostupný, počkají v zařízení. Odpověď odejde sama, jakmile ji počítač přijme; čtení spouští vždy člověk. Vyžaduje Strom Research 1.49 nebo novější.
+- **GEDCOM z jiných programů: poznámky a snímky u citací**: poznámka, kterou jiný program zapsal u citace, přijde do poznámky pramene a snímek u citace se nabídne v *Napojit soubory médií…*. Nové *Vybrat složku…* najde snímky podle názvu v celé složce najednou; když odpovídá víc souborů, nehádá a vypíše je. Souhrn importu spočítá přepisy u citací; Strom je nezobrazuje, vrátí je export *Zpět do …*.
+- **Poznámka pramene upravená v aplikaci jde do výzkumu**: změněná poznámka pramene se zapíše do výzkumu s příštím odesláním a s ním ji tam jde i vzít zpět. *Co se pošle* ji uvádí jako *Poznámka pramene* a poznámku, kterou výzkum nepřijal, jmenují nezapsané změny. Vyžaduje Strom Research 1.49 nebo novější.
+- **Přílohy WebP, GIF a BMP**: *Přílohy* osoby přijmou i obrázky těchto typů. Ukládají se jako JPEG; z animovaného GIFu zůstane jeden snímek.
+- **Snímky čekající na ruční uložení**: karta v části *Teď* v přehledu výzkumu, i na telefonu, říká, u kterých archivů čekají snímky na ruční uložení a který jeden krok by stačil, aby je agent ukládal sám. *Skrýt* ji schová na všech zařízeních, *Znovu ukázat* ji vrátí.
+- Drobná vylepšení u domů: počet neprozkoumaných domů je stejný ve všech pohledech i v dialogu. Uložená stránka domu, kniha a Dárek vynechají už vyřešený rozpor.
+- Opravy: upravená a ještě neodeslaná poznámka pramene se při načtení verze výzkumu už neztratí. Sken, který výzkum má, ale nejde přečíst, říká proč, místo aby se hlásil jako chybějící. Import, který najde jen stopy, už neotevírá zprávu kontroly stromu.
+
 ## 3.43.0
 
 *Vydáno 30. prosince 2026.*

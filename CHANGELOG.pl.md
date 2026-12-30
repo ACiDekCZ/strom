@@ -4,6 +4,17 @@
 
 Lista zmian po polsku zaczyna się od wersji 3.21.0; starsze wersje są opisane [po angielsku](CHANGELOG.md).
 
+## 3.44.0
+
+- **Więcej pracy z badaniem z telefonu i innych urządzeń**: sparowany telefon lub tablet oferuje więcej z tego, co dotąd było możliwe tylko na komputerze z badaniem. Rozstrzyga z podglądem o usuniętych i brakujących, pokazuje wszystko, co rozstrzygnął agent, zatwierdza opowieść, ponownie otwiera hipotezę, poprawia znalezisko, ustala miejsca, ponownie odczytuje źródło i zleca zadanie agentowi. Pokazuje też obrazy domów z badania. Wymaga Strom Research 1.49 lub nowszego.
+- **Pliki z telefonu, także gdy komputer jest niedostępny**: odpowiedź na zadanie ze zdjęciem lub plikiem, oryginały osoby i strony do odczytania trafiają do badania wprost z urządzenia. Gdy komputer jest uśpiony lub niedostępny, czekają na urządzeniu. Odpowiedź zostaje wysłana sama, gdy komputer ją przyjmie; odczyt zawsze uruchamia człowiek. Wymaga Strom Research 1.49 lub nowszego.
+- **GEDCOM z innych programów: notatki i skany przy cytowaniach**: notatka zapisana przez inny program przy cytowaniu trafia do notatki źródła, a skan przy cytowaniu jest proponowany w *Podłącz pliki multimediów…*. Nowe *Wybierz folder…* znajduje skany według nazw w całym folderze naraz; gdy pasuje kilka plików, nie zgaduje, lecz je wymienia. Podsumowanie importu liczy transkrypcje przy cytowaniach; Strom ich nie wyświetla, zwraca je eksport *Z powrotem do …*.
+- **Notatka źródła zmieniona w aplikacji trafia do badania**: zmieniona notatka źródła zostaje zapisana w badaniu przy następnym wysłaniu i razem z nim można ją tam cofnąć. *Co zostanie wysłane* podaje ją jako *Notatka źródła*, a notatkę, której badanie nie przyjęło, wymieniają niezapisane zmiany. Wymaga Strom Research 1.49 lub nowszego.
+- **Obrazy WebP, GIF i BMP jako załączniki**: *Załączniki* osoby przyjmują także obrazy tych typów. Są zapisywane jako JPEG; z animowanego GIF-a zostaje jeden nieruchomy obraz.
+- **Skany czekające na ręczne zapisanie**: karta w części *Teraz* w przeglądzie badania, także na telefonie, podaje, przy których archiwach skany czekają na ręczne zapisanie i który jeden krok wystarczy, by agent zapisywał je sam. *Ukryj* chowa ją na wszystkich urządzeniach, *Pokaż ponownie* ją przywraca.
+- Drobne ulepszenia przy domach: liczba niezbadanych domów jest taka sama w każdym widoku i w oknie dialogowym. Zapisana strona domu, księga i Prezent pomijają rozstrzygniętą już sprzeczność.
+- Poprawki: zmieniona i jeszcze niewysłana notatka źródła nie ginie już przy wczytaniu wersji badania. Skan, który badanie ma, ale którego nie da się odczytać, podaje powód, zamiast uchodzić za brakujący. Import, który znajduje tylko wskazówki, nie otwiera już raportu kontroli drzewa.
+
 ## 3.43.0
 
 *Wydano 30 grudnia 2026.*
