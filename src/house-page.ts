@@ -1244,7 +1244,7 @@ function holdersTable(c: Ctx): string {
         // research's window nothing was looked for, spec 145 T35 §6).
         if (!h.noYears && lastTo !== null && from !== null && from > lastTo) {
             rows.push(`<tr class="hp-gap"><td class="hp-unk">${esc(P.unknownHolder)}</td><td class="hp-y">${lastTo}–${from}</td>`
-                + `<td class="hp-unk">${c.research?.unknown.length ? `<a href="#${housePageSectionId('unknown')}">${esc(P.seeUnknown)}</a>` : ''}</td></tr>`);
+                + `<td class="hp-unk">${sectionUnknowns(c).length ? `<a href="#${housePageSectionId('unknown')}">${esc(P.seeUnknown)}</a>` : ''}</td></tr>`);
         }
         // Held up to the latest "to" so far (a holder within another's years leaves no false gap, 1221); one
         // without an end held at least from its "from".
@@ -1341,7 +1341,7 @@ export function lookUnknownText(text: string, manual: readonly Pick<HouseManual,
 function lookUnknownRow(c: Ctx, u: HouseUnknown, manual: readonly HouseManual[]): string {
     const answer = c.app && u.question
         ? `<span class="hp-ql-r"><button type="button" class="hp-mini" data-hp-act="answer" data-question="${esc(u.question)}">${esc(c.H.answer)}</button></span>` : '';
-    const note = u.question ? `<span class="hp-ql-s">${esc(c.P.questionNote)}</span>` : '';
+    const note = c.app && u.question ? `<span class="hp-ql-s">${esc(c.P.questionNote)}</span>` : '';
     return `<div class="hp-ql-i"><span class="hp-look-unk-t">${esc(lookUnknownText(u.text, manual))}</span>${answer}${note}</div>`;
 }
 
@@ -1384,7 +1384,7 @@ function unknownRow(c: Ctx, u: HouseUnknown): string {
     if (u.against) return contradictionRow(c, u);
     const answer = c.app && u.question
         ? `<span class="hp-ql-r"><button type="button" class="hp-mini" data-hp-act="answer" data-question="${esc(u.question)}">${esc(c.H.answer)}</button></span>` : '';
-    const note = u.question ? `<span class="hp-ql-s">${esc(c.P.questionNote)}</span>` : '';
+    const note = c.app && u.question ? `<span class="hp-ql-s">${esc(c.P.questionNote)}</span>` : '';
     return `<div class="hp-ql-i"><span class="hp-qt">${esc(u.text)}</span>${answer}${note}</div>`;
 }
 
@@ -1534,7 +1534,7 @@ function lookHtml(c: Ctx): string {
     const lookDone = r.lookTask === true && r.state === 'done';
     const more = check && check.next !== 'none' && !lookDone
         ? `<p class="hp-note hp-look-more">${esc(P.lookMore(check.text.replace(/[.\s]+$/, '')))}${r.lookTask && !c.opts.locationTask && r.state === 'queued' ? ` ${esc(P.lookQueued)}` : ''}</p>` : '';
-    const unknowns = lookUnknowns(r);
+    const unknowns = openUnknowns(c, lookUnknowns(r));
     const notKnown = !look?.text && !images.length && !more
         && (check?.next === 'none' || unknowns.length > 0 || (!!c.opts.look && r.state === 'done'));
     let unknown = '';
@@ -1738,8 +1738,16 @@ function storyHtml(c: Ctx): string {
     return section('story', P.sec.story, body, tag);
 }
 
+/** What of a list is not known as shown: a file, a book and a gift leave out a contradiction a person settled. */
+const openUnknowns = (c: Ctx, list: readonly HouseUnknown[] | undefined): HouseUnknown[] =>
+    (list ?? []).filter(u => !!c.app || !(u.against && u.settled));
+
+/** The items of the section What is not known: the house's (its look's are in The building) and its town's. */
+const sectionUnknowns = (c: Ctx): HouseUnknown[] =>
+    [...openUnknowns(c, c.research?.unknown).filter(u => u.about !== 'look'), ...openUnknowns(c, c.research?.town?.unknown)];
+
 function unknownHtml(c: Ctx): string {
-    const list = [...(c.research?.unknown ?? []).filter(u => u.about !== 'look'), ...(c.research?.town?.unknown ?? [])];
+    const list = sectionUnknowns(c);
     if (!list.length) return '';
     return section('unknown', c.P.sec.unknown, `<div class="hp-ql">${list.map(u => unknownRow(c, u)).join('')}</div>`);
 }
@@ -1864,7 +1872,7 @@ export function buildHousePage(data: StromData, house: TreeHouse, research: Hous
     const c = makeCtx(data, house, research, mode, opts);
     // The story counts as a result only where the page shows it (a draft or a task in the app, the file's filter).
     const story = storyHtml(c);
-    const result = hasResult(research) || !!story;
+    const result = hasResult(research && { ...research, unknown: openUnknowns(c, research.unknown) }) || !!story;
     const location = c.out ? c.out.location : houseShownPoint(data, house, research);
     const townGeo = data.places?.[house.townKey];
     // The app: what outputs do with the location (spec 145 T3, T10): shown, or hidden by hand.

@@ -188,8 +188,8 @@ describe('Houses window: the actions over the view\'s houses (spec 145 T31 §2)'
         const items = barItems();
         expect(items.map(i => i.key)).toEqual(['many-request', 'many-locate', 'find', 'many-story']);
         const M = strings.houses.many;
-        // The view's houses over the threshold: Bělokamen čp. 16 (Hvozdnice čp. 5 is below it).
-        expect(text(items[0])).toBe(M.unresearchedN(1));
+        // The view's houses: Bělokamen čp. 16 over the threshold, Hvozdnice čp. 5 below it.
+        expect(text(items[0])).toBe(M.unresearchedN(2));
         expect(items[0]!.note).toBe('Ancestors’ houses: Radhost Kvitelka · 2 towns');
         // The agent's work through the bridge, no terminal (CLAUDE.md "Marks of research actions"): the AI badge alone.
         for (const i of items) {
@@ -202,7 +202,7 @@ describe('Houses window: the actions over the view\'s houses (spec 145 T31 §2)'
         listeners.get(field)!.get('input')!();
         expect(barItems()[0]!.note).toBe('Ancestors’ houses: Radhost Kvitelka · regardless of the search');
         // A search does not narrow them: the same count.
-        expect(text(barItems()[0])).toBe(M.unresearchedN(1));
+        expect(text(barItems()[0])).toBe(M.unresearchedN(2));
     });
 
     it('a town\'s ⋯ counts the view\'s houses of the town, "only … in the town" under its research; "All houses" every house, no line', () => {
@@ -215,7 +215,7 @@ describe('Houses window: the actions over the view\'s houses (spec 145 T31 §2)'
         expect(req.note).toBe('only ancestors’ houses in the town');
         choose('all');
         const all = townItems('belokamen').find(i => i.key === 'many-request')!;
-        expect(text(all)).toBe(M.unresearchedN(2));
+        expect(text(all)).toBe(M.unresearchedN(3));
         expect(all.note).toBeUndefined();
     });
 
@@ -499,6 +499,48 @@ describe('Houses window: the actions over the view\'s houses (spec 145 T31 §2)'
             expect(barRequest()).toBeUndefined();
             expect(townRequest('belokamen')).toBeUndefined();
             expect(barItems().map(i => i.key)).toContain('many-story');
+        });
+
+        it('one count in every view: all houses never fewer than the ancestors\' alone, those below the threshold with them', () => {
+            // Everything over the threshold researched but one house that is no ancestor's; the ancestors' one left is below it.
+            rows({ 'belokamen|16': DONE });
+            open();
+            const n = (): number => Number(/\d+/.exec(label())![0]);
+            const ancestors = n();
+            expect(ancestors).toBe(1);
+            choose('all');
+            expect(n()).toBeGreaterThan(ancestors);
+            expect(text(barRequest())).toBe(label());
+        });
+
+        it('the dialog says how many unresearched lie below the threshold, so its number and theirs are the button\'s', async () => {
+            rows({});
+            open();
+            expect(label()).toBe(M().unresearchedN(2));
+            sent.replies.push(ok({ houses: ['belokamen|16'], tasks: 1 }), ok({ houses: ['belokamen|16', 'hvozdnice|5'], tasks: 2 }));
+            sent.calls = [];
+            ui.answer = false;
+            let ticked = '';
+            ui.onConfirm = (opts) => { ticked = (opts.onCheck as (id: string, c: boolean) => { message?: string })('below', true)?.message ?? ''; };
+            await ask({ shown: true }, 'request');
+            const [message] = ui.confirms[0] as [string];
+            expect(message).toContain(M().body('request', 1, 1));
+            expect(message).toContain(M().belowMore(1));
+            expect(ticked).toContain(M().body('request', 2, 2));
+            expect(ticked).not.toContain(M().belowMore(1));
+        });
+
+        it('a house of the tree alone the research would leave out (its town no place there) does not count, asked once', async () => {
+            rows({});
+            ui.houseStatesRev = () => 'r1';
+            sent.replies.push(ok({ houses: ['belokamen|16'], tasks: 1, skipped: [{ house: 'hvozdnice|5', reasonCode: 'house.town' }] }));
+            open();
+            await vi.waitFor(() => expect(label()).toBe(M().unresearchedN(1)));
+            expect(text(barRequest())).toBe(M().unresearchedN(1));
+            expect(townRequest('hvozdnice')).toBeUndefined();
+            expect(sent.calls).toEqual([{ kind: 'request', houses: ['belokamen|16', 'hvozdnice|5'], opts: { preview: true } }]);
+            choose('ancestors');
+            expect(sent.calls).toHaveLength(1);
         });
 
         it('K7.1: all over the threshold researched, one below it not: counted, as the dialog then starts with it', () => {

@@ -235,7 +235,7 @@ let state: HousesWindowState | null = null;
  * at a head of its list (`rev`), each window's own: a row
  * does not say whether the task is the history's. `asking`: a preview on its way.
  */
-let historyAsked: { base: string; rev: string; refs: string; make: ReadonlySet<string>; asking: boolean } | null = null;
+let historyAsked: { base: string; rev: string; asked: ReadonlySet<string>; make: ReadonlySet<string>; out: ReadonlySet<string>; asking: boolean } | null = null;
 /** Closes the open ⋯ menu of a house, a town or the bar (the gallery's tiles have it without the window). */
 let closeOpenMenu: (() => void) | null = null;
 
@@ -1412,8 +1412,8 @@ export const housesMethods = uiModule({
 
     /**
      * How many of the houses an action takes (`main` of housesByThreshold) need it (spec 145 T31 §2.2): the research of
-     * those not researched (spec 208 K7.1; none of them over the threshold: those of `extra`, below it, as the dialog then
-     * starts with them), the location of those without a point, a story of those researched without one, a portrait of
+     * those not researched (spec 208 K7.1; those of `extra`, below the threshold, too: a view never counts fewer than a part
+     * of it, and the dialog says how many of them lie below), the location of those without a point, a story of those researched without one, a portrait of
      * those without one. Only what the research can do is counted.
      */
     housesManyCounts(main: readonly TreeHouse[], extra: readonly TreeHouse[] = []): HousesManyCounts {
@@ -1421,7 +1421,7 @@ export const housesMethods = uiModule({
         const b = this.houseResearchBridge();
         if (!b) return out;
         const data = DataManager.getData();
-        if (houseManyFeature(b.features, 'request')) out.request = this.housesUnresearched(main) || this.housesUnresearched(extra);
+        if (houseManyFeature(b.features, 'request')) out.request = this.housesUnresearched([...main, ...extra]);
         if (houseManyFeature(b.features, 'locate')) out.locate = main.filter(h => !this.houseLocated(h)).length;
         if (houseManyFeature(b.features, 'story')) {
             out.story = main.filter(h => {
@@ -1452,12 +1452,15 @@ export const housesMethods = uiModule({
     housesUnresearched(houses: readonly TreeHouse[]): number {
         if (!this.houseStatesRead()) return 0;
         const b = this.houseResearchBridge();
-        const make = historyAsked && historyAsked.base === b?.base ? historyAsked.make : null;
+        const said = historyAsked && historyAsked.base === b?.base ? historyAsked : null;
         const seen = new Set<string>();
         for (const h of houses) {
             const missing = this.houseHistoryMissing(h);
             const row = this.houseResearchRow(h);
-            if (missing ?? (!!row && !!make?.has(row.id ?? row.key))) seen.add(row?.key ?? h.id);
+            // A house of the tree alone: one the research would leave out (its town no place there) does not count.
+            const ref = row ? null : this.houseRequestKey(h);
+            if (!row && (!ref || said?.out.has(ref))) continue;
+            if (missing ?? (!!row && !!said?.make.has(row.id ?? row.key))) seen.add(row?.key ?? h.id);
         }
         return seen.size;
     },
@@ -1472,25 +1475,30 @@ export const housesMethods = uiModule({
     },
 
     /**
-     * Asks the research's preview (nothing written) which of the houses with a task alive it would still make a task of
-     * the history for, once for a head of its list, and draws the button again. The last answer counts until the new one
-     * comes; a refused one: none of them.
+     * Asks the research's preview (nothing written) of the houses its list does not tell: which of those with a task alive
+     * it would still make a task of the history for, and which of the tree's houses it has no row of it would leave out.
+     * Each once for a head of its list; the button is drawn again. The last answer counts until the new one comes; a
+     * refused one: none of those with a task, every one without a row.
      */
-    async askHistoryOfAlive(houses: readonly TreeHouse[]): Promise<void> {
+    async askHistoryOfUnsure(houses: readonly TreeHouse[]): Promise<void> {
         const b = this.houseResearchBridge();
         if (!b || !this.houseStatesRead() || !houseManyFeature(b.features, 'request')) return;
         const rev = this.houseStatesRev();
-        const list = [...new Set(houses.filter(h => this.houseHistoryMissing(h) === null).map(h => {
-            const row = this.houseResearchRow(h)!;
-            return row.id ?? row.key;
-        }))].sort();
-        const refs = list.join('\n');
         const had = historyAsked?.base === b.base ? historyAsked : null;
-        if (!list.length || had?.asking || (had?.rev === rev && had.refs === refs)) return;
-        const mine = { base: b.base, rev, refs, make: had?.make ?? new Set<string>(), asking: true };
+        if (had?.asking) return;
+        const same = had?.rev === rev ? had : null;
+        const list = [...new Set(houses.flatMap(h => {
+            const row = this.houseResearchRow(h);
+            const missing = this.houseHistoryMissing(h);
+            const ref = row ? (missing === null ? row.id ?? row.key : null) : missing ? this.houseRequestKey(h) : null;
+            return ref && !same?.asked.has(ref) ? [ref] : [];
+        }))].sort();
+        if (!list.length) return;
+        const mine = { base: b.base, rev, asked: new Set([...(same?.asked ?? []), ...list]), make: had?.make ?? new Set<string>(), out: had?.out ?? new Set<string>(), asking: true };
         historyAsked = mine;
         const res = await requestHousesMany(b.base, 'request', list, b.features, { preview: true });
-        mine.make = new Set(res.ok ? res.houses : []);
+        mine.make = new Set([...(same?.make ?? []), ...(res.ok ? res.houses : [])]);
+        mine.out = new Set([...(same?.out ?? []), ...(res.ok ? res.skipped.map(s => s.house) : [])]);
         mine.asking = false;
         if (historyAsked === mine && state) this.renderHousesUnresearched(this.housesShownInView());
     },
@@ -1673,10 +1681,9 @@ export const housesMethods = uiModule({
         if (!btn) return;
         const can = houses.length > 0 && !DataManager.housesReadOnly() && !DataManager.isBrowse();
         const off = can && this.housesResearchOff();
-        if (can && !off) void this.askHistoryOfAlive(houses);
-        const { main, extra } = housesByThreshold(houses);
+        if (can && !off) void this.askHistoryOfUnsure(houses);
         const b = can && !off ? this.houseResearchBridge() : null;
-        const n = b && houseManyFeature(b.features, 'request') ? this.housesUnresearched(main) || this.housesUnresearched(extra) : 0;
+        const n = b && houseManyFeature(b.features, 'request') ? this.housesUnresearched(houses) : 0;
         btn.hidden = !off && !n;
         if (btn.hidden) return;
         const M = strings.houses.many;
@@ -1822,7 +1829,9 @@ export const housesMethods = uiModule({
             // A house the research names by its key: its town is the key's first part.
             const towns = new Set((k === p.houses.length ? p.houses : [...p.houses, ...p.alive]).map(r => refTown.get(r) ?? (r.includes('|') ? houseTownKey(r as HouseId) : '')).filter(Boolean)).size || 1;
             const dur = houseWorkDuration(minutesOf(p));
-            return [big(p) ? M.big(k, towns, p.tasks, dur, usdOf(p)) : '', M.body(kind, k, towns), p.alive.length ? M.alive(p.alive.length) : '',
+            // The button counts those below the threshold too: said while they are not taken.
+            const below = kind === 'request' && all && p !== all ? Math.max(0, all.houses.length - p.houses.length) : 0;
+            return [big(p) ? M.big(k, towns, p.tasks, dur, usdOf(p)) : '', M.body(kind, k, towns), below ? M.belowMore(below) : '', p.alive.length ? M.alive(p.alive.length) : '',
                 kind === 'family' && p.links ? M.familyLinks(p.links) : '',
                 kind === 'family' ? (check ? M.familyCheckOn : M.familyPlain) : '',
                 agent() ? M.cost(p.tasks, dur, usdOf(p)) : '', kind === 'request' || !agent() ? '' : M.queueTop].filter(Boolean).join(' ');

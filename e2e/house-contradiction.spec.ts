@@ -43,6 +43,27 @@ test.describe('a contradiction of a house', () => {
         await expect(row(page)).toContainText(TEXT);
     });
 
+    test('the dialog\'s × is as big as the title and level with the first line of the title', async ({ page }) => {
+        await contradictionPage(page, [contradiction('u1', TEXT)]);
+        await openContradictionPage(page);
+        await row(page).locator('[data-hp-act="reread"]').click();
+        await expect(dialog(page)).toBeVisible();
+        for (const width of [1280, 1024, 390]) {
+            await page.setViewportSize({ width, height: 860 });
+            const m = await dialog(page).evaluate(el => {
+                const x = el.querySelector<HTMLElement>('.close-btn')!;
+                const h = el.querySelector<HTMLElement>('h2')!;
+                const box = x.getBoundingClientRect();
+                const line = parseFloat(getComputedStyle(h).lineHeight);
+                return { off: box.top + box.height / 2 - (h.getBoundingClientRect().top + line / 2), size: parseFloat(getComputedStyle(x).fontSize), width: box.width, right: el.scrollWidth - el.clientWidth };
+            });
+            expect(m.size).toBe(24);
+            expect(m.width).toBe(width > 1024 ? 32 : 44);
+            expect(Math.abs(m.off)).toBeLessThanOrEqual(1.5);
+            expect(m.right).toBeLessThanOrEqual(0);
+        }
+    });
+
     test('a refusal is said in the dialog in words, one that settled it meanwhile too; Escape closes only the dialog', async ({ page }) => {
         const fake = await contradictionPage(page, [contradiction('u1', TEXT)]);
         await openContradictionPage(page);

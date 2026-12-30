@@ -269,7 +269,7 @@ test.describe('A town\'s houses at once (spec 145 T18)', () => {
         const menu = page.locator('.houses-menu');
         await expect(menu).toBeVisible();
         const request = menu.locator('[role="menuitem"][data-action="many-request"]');
-        await expect(request).toContainText('Research the unresearched (1)…');
+        await expect(request).toContainText('Research the unresearched (2)…');
         await expect(request.locator('.menu-item-note')).toHaveText('Ancestors’ houses: Josef Fíšek · 1 town');
         await expect(menu.locator('[role="menuitem"]')).toHaveText([/^Research the unresearched/, /^Look up locations of the houses shown/,
             /^Look up portraits of the houses shown/, /^Write stories about the houses shown/, /^Save filter as a list…Not possible as a condition: Ancestors’ houses/]);
@@ -280,6 +280,8 @@ test.describe('A town\'s houses at once (spec 145 T18)', () => {
         await expect(page.locator('#confirm-title')).toHaveText('Research the houses · Ancestors’ houses: Josef Fíšek');
         const msg = page.locator('#confirm-message');
         await expect(msg).toContainText('The research will look into 1 house in 1 town');
+        // Its number and the one below the threshold are the button's.
+        await expect(msg).toContainText('1 more unresearched house is below the threshold');
         const below = page.locator('#confirm-check-below');
         await expect(below).not.toBeChecked();
         await expect(page.locator('label.confirm-check', { has: below }).locator('.confirm-check-label')).toHaveText('Houses below the threshold too (1)');

@@ -1335,9 +1335,35 @@ describe('house page — a contradiction (spec 208 K2)', () => {
     });
 
     it('an output prints the text alone: no button, no reading, no state, nothing of settling (K2.6)', () => {
-        const html = pageOf({ question: 'Q0001', settled: { at: '2026-12-28' }, reread: { offer: true, state: 'running', reads } }, undefined, 'file');
+        const html = pageOf({ question: 'Q0001', reread: { offer: true, state: 'running', reads } }, undefined, 'file');
         expect(html).toContain('Rozpor o držiteli');
         expect(html).not.toMatch(/<button|hp-reread|hp-settled|V zápisech|data-unknown|Q0001/);
+    });
+
+    it('an output leaves a settled contradiction out, the house\'s and its town\'s, and never says a question waits in Awaiting action', () => {
+        const P = getStringsForLang('en').houses.page;
+        const data = dataWithSources();
+        const settled = { id: 'u1', text: 'Rozpor o držiteli', question: null, against: 'p1', source: 'S0003', settled: { at: '2026-12-28' } };
+        const open = { id: 'u2', text: 'Kdo dům postavil', question: 'Q0001' };
+        const look = { id: 'u3', text: 'Jak dům vypadal', question: 'Q0002', about: 'look' as const };
+        const build = (unknown: unknown[], town: unknown[], mode: 'app' | 'file'): string => {
+            const r = fullResearch();
+            r.unknown = unknown as never;
+            if (r.town) r.town.unknown = town as never;
+            return buildHousePage(data, houseOf(data, HOUSE_ID), r, mode, { ...opts, ...(mode === 'app' ? { app: both } : {}) } as never);
+        };
+        const townToo = [{ ...settled, id: 'u4', text: 'Rozpor o obci' }];
+        const file = build([settled, open, look], townToo, 'file');
+        expect(file).not.toMatch(/Rozpor o/);
+        expect(file).toContain('Kdo dům postavil');
+        expect(file).not.toContain(P.questionNote);
+        const app = build([settled, open, look], townToo, 'app');
+        expect(app).toContain('Rozpor o držiteli');
+        expect(app).toContain(P.questionNote);
+        // Nothing else unknown: no empty section and no link to it.
+        const none = build([settled], townToo, 'file');
+        expect(none).not.toContain('hp-sec-unknown');
+        expect(none).not.toContain(P.seeUnknown);
     });
 
     it('the whole saved page and the page of a ZIP or a gift: the text once, nothing of the reading or the task', () => {
