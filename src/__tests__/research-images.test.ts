@@ -11,8 +11,9 @@ import {
     setResearchImageBackend, memoryBackend, ResearchImageBackend, primeResearchImages, loadResearchImage,
     storedImagesOf, shownExcerpts, pendingClips, removeResearchImages, researchImagesTotal, pruneDeliveredImages,
     fetchExcerpt, fetchMissingList, MISSING_LIST_TIMEOUT_MS, heldImageMode, sourceImageState, ResearchImageQueue, resetKnownImageErrors,
-    StoredResearchImage, LoadError, formatImageBytes, hasResearchImages, loadResearchImageElsewhere, imageKey,
+    StoredResearchImage, LoadError, formatImageBytes, hasResearchImages, loadResearchImageElsewhere, imageKey, knownImageError, readExcerptLoadAnswer,
 } from '../research-images.js';
+import { strings } from '../strings.js';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 const BASE = 'http://127.0.0.1:5998/0123456789abcdef0123456789abcdef';
@@ -62,6 +63,25 @@ function bridge(routes: (url: string) => { status: number; body: unknown }, seen
 }
 
 const okExcerpt = (clip: string) => ({ status: 200, body: { source: 'S0001', level: 'normal', missing: [], excerpts: [{ clip, sha: 'a'.repeat(64), region: { x: 0.1, y: 0.2, w: 0.5, h: 0.3 }, width: 1, height: 1, mime: 'image/png', bytes: 70, dataUrl: PNG }] } });
+
+describe('a picture the research has and cannot read (K086)', () => {
+    const answer = (unreadable?: unknown) => bridge(() => ({ status: 200, body: { source: 'S0001', excerpts: [], missing: ['c3fa91b0d22'], ...(unreadable ? { unreadable } : {}) } }));
+    it('says the reason the research gives, not that the scan is missing, and remembers it', async () => {
+        for (const [why, error] of [['kind', 'unreadableKind'], ['damaged', 'unreadableDamaged'], ['slow', 'unreadableSlow'], ['new', 'unreadableDamaged']] as const) {
+            resetKnownImageErrors();
+            const fetchImpl = answer([{ clip: 'other', media: 'M1', why: 'kind' }, { clip: 'c3fa91b0d22', media: 'M2', why }]);
+            expect(await loadResearchImage('t1', BASE, 'h1', 'S0001', 'c3fa91b0d22', undefined, { fetchImpl })).toBe(error);
+            expect(knownImageError('t1', 'h1', 'S0001', 'c3fa91b0d22')).toBe(error);
+            expect(readExcerptLoadAnswer(error)).toBe(error);
+            expect(strings.researchImages.reasons[error]).toBeTruthy();
+        }
+        resetKnownImageErrors();
+    });
+    it('an older research says only that it is missing', async () => {
+        expect(await loadResearchImage('t1', BASE, 'h1', 'S0001', 'c3fa91b0d22', undefined, { fetchImpl: answer() })).toBe('missingScan');
+        resetKnownImageErrors();
+    });
+});
 
 describe('the marker in the research file', () => {
     it('reads the reason and the held marks, and keeps excerpts that came', () => {

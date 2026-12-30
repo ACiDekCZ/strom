@@ -66,11 +66,18 @@ export interface StoredImageInfo {
     at: number;
 }
 
+/**
+ * A picture the research has and cuts no excerpt out of (K086, `unreadable` of /excerpt): nothing on its computer
+ * converts the kind of the file, the file is damaged, or its conversion takes too long.
+ */
+const UNREADABLE = { kind: 'unreadableKind', damaged: 'unreadableDamaged', slow: 'unreadableSlow' } as const;
+export type UnreadableError = (typeof UNREADABLE)[keyof typeof UNREADABLE];
+
 /** Why an excerpt did not load. */
-export type LoadError = 'missingScan' | 'revoked' | { merged: string } | 'failed' | 'timeout';
+export type LoadError = KnownError | { merged: string } | 'failed' | 'timeout';
 
 /** The kind of a LoadError (for grouping in a summary). */
-export type LoadErrorKind = 'missingScan' | 'revoked' | 'merged' | 'failed' | 'timeout';
+export type LoadErrorKind = KnownError | 'merged' | 'failed' | 'timeout';
 
 export function loadErrorKind(err: LoadError): LoadErrorKind {
     return typeof err === 'object' ? 'merged' : err;
@@ -650,10 +657,10 @@ async function freeRows(need: number, recent: number, now: number): Promise<numb
 // ==================== REMEMBERED FAILURES ====================
 
 /**
- * A missing scan or a source gone from the research does not change until the
+ * A missing or unreadable scan or a source gone from the research does not change until the
  * research's next version: remembered per tree with the head it was seen at.
  */
-type KnownError = 'missingScan' | 'revoked';
+export type KnownError = 'missingScan' | 'revoked' | UnreadableError;
 const ERRORS_KEY = 'strom-research-image-errors';
 let knownErrors: Record<string, { head: string; errors: Record<string, KnownError> }> | null = null;
 
@@ -724,6 +731,15 @@ export function excerptFromBridge(item: BridgeExcerpt, clip: string): SourceExce
     return exc;
 }
 
+/** Why the research cannot read the clip's picture, though it has it (null: it does not say so; a reason unknown here: damaged). */
+function unreadableWhy(raw: unknown, clip: string): UnreadableError | null {
+    const item = Array.isArray(raw) ? raw.find(u => u && typeof u === 'object' && (u as { clip?: unknown }).clip === clip) as { why?: unknown } | undefined : undefined;
+    if (!item) return null;
+    return item.why === 'kind' || item.why === 'slow' ? UNREADABLE[item.why] : UNREADABLE.damaged;
+}
+
+const isUnreadable = (err: unknown): err is UnreadableError => (Object.values(UNREADABLE) as unknown[]).includes(err);
+
 const delay = (ms: number, signal?: AbortSignal): Promise<void> => new Promise((resolve) => {
     const t = setTimeout(resolve, ms);
     signal?.addEventListener('abort', () => { clearTimeout(t); resolve(); }, { once: true });
@@ -768,6 +784,9 @@ export async function fetchExcerpt(
                 continue;
             }
             if (res.status === 200 && body) {
+                // First: such a mark is in `missing` too (all an older research says).
+                const unreadable = unreadableWhy(body.unreadable, clip);
+                if (unreadable) return { ok: false, error: unreadable };
                 const missing = Array.isArray(body.missing) ? body.missing : [];
                 if (missing.includes(clip)) return { ok: false, error: 'missingScan' };
                 const items = Array.isArray(body.excerpts) ? body.excerpts as BridgeExcerpt[] : [];
@@ -799,7 +818,7 @@ export async function loadResearchImage(
 ): Promise<StoredResearchImage | LoadError> {
     const res = await fetchExcerpt(base, sourceRef, clip, signal, opts);
     if (!res.ok) {
-        if (res.error === 'missingScan') rememberImageError(treeId, head, sourceRef, clip, 'missingScan');
+        if (res.error === 'missingScan' || isUnreadable(res.error)) rememberImageError(treeId, head, sourceRef, clip, res.error);
         if (res.error === 'revoked') rememberImageError(treeId, head, sourceRef, '*', 'revoked');
         return res.error;
     }
@@ -828,7 +847,7 @@ export type ExcerptLoadAnswer = 'stored' | 'off' | LoadError;
 
 /** The answer as it came in a message (anything else: the loading failed). */
 export function readExcerptLoadAnswer(raw: unknown): ExcerptLoadAnswer {
-    if (raw === 'stored' || raw === 'off' || raw === 'missingScan' || raw === 'revoked' || raw === 'timeout') return raw;
+    if (raw === 'stored' || raw === 'off' || raw === 'missingScan' || raw === 'revoked' || raw === 'timeout' || isUnreadable(raw)) return raw;
     const merged = raw && typeof raw === 'object' ? (raw as { merged?: unknown }).merged : null;
     return typeof merged === 'string' && /^S\d+$/.test(merged) ? { merged } : 'failed';
 }
@@ -843,7 +862,7 @@ export async function loadResearchImageElsewhere(
     const { treeId, sourceRef, clip } = args;
     const answer = readExcerptLoadAnswer(await ask(args));
     if (answer !== 'stored') {
-        if (answer === 'missingScan') rememberImageError(treeId, head, sourceRef, clip, 'missingScan');
+        if (answer === 'missingScan' || isUnreadable(answer)) rememberImageError(treeId, head, sourceRef, clip, answer);
         if (answer === 'revoked') rememberImageError(treeId, head, sourceRef, '*', 'revoked');
         return answer;
     }

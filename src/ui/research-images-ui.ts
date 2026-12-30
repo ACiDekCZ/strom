@@ -29,7 +29,7 @@ import { isOutsideImage } from '../media-pool.js';
 import { missingImageKeys, type OutputExcerpts } from '../output-research-images.js';
 import { barHtml } from './prog-bar.js';
 import {
-    EXCERPT_TIMEOUT_MS, ExcerptLoadAnswer, ExcerptLoadArgs, RESEARCH_IMAGE_EVENT, HeldImageMode, LoadError, LoadErrorKind, MissingList, QueueSnapshot, ResearchImageQueue,
+    EXCERPT_TIMEOUT_MS, ExcerptLoadAnswer, ExcerptLoadArgs, RESEARCH_IMAGE_EVENT, HeldImageMode, LoadError, LoadErrorKind, MissingList, QueueSnapshot, ResearchImageQueue, UnreadableError,
     fetchMissingList, formatImageBytes, hasResearchImages, heldImageMode, knownImageError, loadErrorKind,
     holdResearchImages, loadResearchImage, loadResearchImageElsewhere, pendingClips, primeResearchImages, pruneDeliveredImages, recheckStoredImages, removeResearchImages,
     researchImagesPrimed, researchImagesTotal, setReloadableTree, shownExcerpts, sourceRefOf, storedImagesOf,
@@ -384,12 +384,13 @@ export const researchImagesMethods = uiModule({
         const pending = pendingClips(treeId, src, env.head);
         const inFile = new Set((src.excerpts ?? []).map(e => e.clip));
         const stored = new Set(storedImagesOf(treeId, src).map(s => s.clip));
-        // Scans missing in the research keep their place, dashed, with the reason.
+        // Scans missing in the research, or not readable there, keep their place, dashed, with the reason.
         for (const clip of src.heldClips) {
             if (inFile.has(clip) || stored.has(clip)) continue;
             const err = viewerErrors.get(clip) ?? (treeId ? knownImageError(treeId, env.head, ref, clip) : null);
-            if (err === 'missingScan') {
-                chunks.push(`<div class="viewer-excerpt-slot is-missing"><span class="viewer-excerpt-slot-text">${esc(r.errMissingScan)}</span></div>`);
+            const why = err === 'missingScan' ? r.errMissingScan : typeof err === 'string' && err in r.errUnreadable ? r.errUnreadable[err as UnreadableError] : '';
+            if (why) {
+                chunks.push(`<div class="viewer-excerpt-slot is-missing"><span class="viewer-excerpt-slot-text">${esc(why)}</span></div>`);
             }
         }
         const failed = pending.filter(c => viewerErrors.has(c));
@@ -560,9 +561,10 @@ export const researchImagesMethods = uiModule({
         const env = this.researchImagesEnv();
         if (src.imageHeld === 'missing' || pendingClips(treeId, src, env.head).length === 0) {
             const ref = sourceRefOf(src);
-            const missing = src.imageHeld === 'missing'
-                || (!!ref && !!treeId && (src.heldClips ?? []).some(c => knownImageError(treeId, env.head, ref, c) === 'missingScan'));
-            return missing ? `<span class="source-meta source-held-reason"> — ${esc(strings.researchImages.metaMissingScan)}</span>` : '';
+            const known = ref && treeId ? (src.heldClips ?? []).map(c => knownImageError(treeId, env.head, ref, c)) : [];
+            const why = src.imageHeld === 'missing' || known.includes('missingScan') ? strings.researchImages.metaMissingScan
+                : known.some(k => k && k !== 'revoked') ? strings.researchImages.metaUnreadable : '';
+            return why ? `<span class="source-meta source-held-reason"> — ${esc(why)}</span>` : '';
         }
         return `<span class="source-held-tag" title="${esc(strings.researchImages.held[heldReasonKey(src.imageHeld)])}">${esc(strings.researchImages.heldTag)}</span>`;
     },
