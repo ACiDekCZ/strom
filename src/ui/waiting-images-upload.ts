@@ -14,6 +14,7 @@ import { getCurrentLanguage, strings } from '../strings.js';
 import { MAX_IMAGE_NUMBER, type WaitingInbox } from '../research-link.js';
 import { ImageAssignment, ImagesAssigned, TASK_IMAGE_ACCEPT, assignImages, fileExt, imageRanges, imageSlotOptions } from '../research-waiting.js';
 import { taskHandedText } from '../task-handed.js';
+import { fileRefusalWhy } from '../waiting-file-refusal.js';
 import type { TaskImageResult } from '../research-waiting-write.js';
 import { barEl } from './prog-bar.js';
 
@@ -369,6 +370,10 @@ export class WaitingImagesUpload {
             case 'held':
                 f.state = 'fail';
                 f.said = r.held?.said || undefined;
+                return;
+            case 'file-refused':
+                f.state = 'fail';
+                f.said = fileRefusalWhy(r);
                 return;
             case 'handed':
                 f.state = 'fail';

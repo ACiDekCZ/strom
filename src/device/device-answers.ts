@@ -13,7 +13,8 @@
 import { deviceQueue } from './device-store';
 import { keepWithPhotos, parsePhoto, type DevicePhoto } from './device-photos';
 import { newHandoverAsk } from '../task-handover-bridge';
-import { sendWaitingAnswerWithFiles, type WaitingAnswerSent, type WaitingWriteCode } from '../research-waiting-write';
+import { sendWaitingAnswerWithFiles, type WaitingAnswerSent, type WaitingWriteRefused } from '../research-waiting-write';
+import { fileRefusalOf, type WaitingFileRefusal } from '../waiting-file-refusal';
 
 /** Why a kept answer waits for the person, not for the computer. */
 export type DeviceAnswerHold = 'changed' | 'answered' | 'gone' | 'unsure' | 'file' | 'refused';
@@ -38,6 +39,8 @@ export interface DeviceAnswer {
     /** When it was kept (also tells it from another answer kept for the task later). */
     at: string;
     hold?: DeviceAnswerHold;
+    /** `hold: 'file'`: why the research does not take the file `photos[sent]` (kept as codes, said in the app's language). */
+    refused?: WaitingFileRefusal;
 }
 
 const ANSWER = 'answer:';
@@ -61,14 +64,15 @@ function parseAnswer(v: unknown): DeviceAnswer | null {
     if (!r || !str(r.tree) || !str(r.task) || !str(r.text) || !str(r.askText)) return null;
     const photos = photosOf(r.photos);
     const asks = Array.isArray(r.asks) ? r.asks.filter((a): a is string => typeof a === 'string') : [];
-    // A file that cannot be read back: the answer would go without what it speaks of.
-    if (!photos.length || photos.length !== (r.photos as unknown[]).length || asks.length !== photos.length) return null;
+    // A file that cannot be read back: the answer would go without what it speaks of. None at all: taken out by the person.
+    if (!Array.isArray(r.photos) || photos.length !== r.photos.length || asks.length !== photos.length) return null;
     return {
         tree: str(r.tree), task: str(r.task), what: str(r.what), text: str(r.text), photos, asks, askText: str(r.askText),
         ...(str(r.expect) ? { expect: str(r.expect) } : {}),
         sent: typeof r.sent === 'number' ? Math.min(photos.length, Math.max(0, Math.floor(r.sent))) : 0,
         answerEdit: r.answerEdit === true, at: str(r.at),
         ...(HOLDS.includes(r.hold as DeviceAnswerHold) ? { hold: r.hold as DeviceAnswerHold } : {}),
+        ...(r.refused && typeof r.refused === 'object' && str((r.refused as WaitingFileRefusal).code) ? { refused: r.refused as WaitingFileRefusal } : {}),
     };
 }
 
@@ -134,7 +138,7 @@ export async function releaseDeviceAnswer(tree: string, task: string): Promise<b
     return oneAtATime(async () => {
         const a = await loadDeviceAnswer(tree, task);
         if (!a?.hold || !holdSendable(a.hold)) return false;
-        const { hold, expect, ...rest } = a;
+        const { hold, expect, refused: _refused, ...rest } = a;
         return keepWithPhotos(answerKey(tree, task), {
             ...rest, ...(expect && hold !== 'changed' ? { expect } : {}),
             asks: a.asks.map((x, i) => (i < a.sent ? x : newHandoverAsk())), askText: newHandoverAsk(),
@@ -142,16 +146,39 @@ export async function releaseDeviceAnswer(tree: string, task: string): Promise<b
     });
 }
 
-/** What a refusal does to a kept answer: null = it waits for the computer and goes again. */
-export function answerHoldOf(code: WaitingWriteCode): DeviceAnswerHold | null {
-    switch (code) {
-        case 'network': case 'busy': case 'locked': case 'full': case 'held': case 'failed': case 'unknown': case 'app-only': case 'unpaired':
+/**
+ * The file the research does not take (`hold: 'file'`) replaced by another one, or taken out (null): the rest goes on
+ * from there, the files taken already never again. False: nothing held so any more.
+ */
+export async function changeRefusedFile(tree: string, task: string, file: File | null): Promise<boolean> {
+    return oneAtATime(async () => {
+        const a = await loadDeviceAnswer(tree, task);
+        if (a?.hold !== 'file' || a.sent >= a.photos.length) return false;
+        const { hold: _hold, refused: _refused, ...rest } = a;
+        const swap = <T>(list: readonly T[], by: readonly T[]): T[] => [...list.slice(0, a.sent), ...by, ...list.slice(a.sent + 1)];
+        return keepWithPhotos(answerKey(tree, task), {
+            ...rest,
+            photos: swap(a.photos, file ? keptFiles([file]) : []).map((p, i) => ({ ...p, id: String(i) })),
+            asks: swap(a.asks, file ? [newHandoverAsk()] : []),
+        });
+    });
+}
+
+/** The statuses of a refusal of no known meaning that another try may still pass (an older bridge, a limit). */
+const PASSING = new Set([404, 408, 425, 429]);
+
+/** What a refusal does to a kept answer (`atFile`: of a file, the text not sent): null = it waits for the computer and goes again. */
+export function answerHoldOf(res: Pick<WaitingWriteRefused, 'code' | 'status'>, atFile = false): DeviceAnswerHold | null {
+    if (atFile && fileRefusalOf(res)) return 'file';
+    switch (res.code) {
+        case 'network': case 'busy': case 'locked': case 'full': case 'held': case 'failed': case 'app-only': case 'unpaired':
             return null;
+        // Refused for good without a known reason: never sent over and over.
+        case 'unknown': return res.status >= 400 && res.status < 500 && !PASSING.has(res.status) ? 'refused' : null;
         case 'changed': return 'changed';
         case 'answered': return 'answered';
         case 'none': return 'gone';
         case 'unsure': return 'unsure';
-        case 'too-large': case 'type': case 'no-file': return 'file';
         default: return 'refused';
     }
 }
@@ -199,9 +226,10 @@ export function sendDeviceAnswer(base: string, tree: string, task: string, opts:
             await dropDeviceAnswer(tree, task);
             return { kind: 'saved', sent };
         }
-        const hold = answerHoldOf(sent.res.code);
+        const hold = answerHoldOf(sent.res, sent.atFile);
         if (!hold) return { kind: 'waits', sent };
-        return await keep({ hold }) ? { kind: 'held', hold, sent } : null;
+        const refused = hold === 'file' ? fileRefusalOf(sent.res) : null;
+        return await keep({ hold, ...(refused ? { refused } : {}) }) ? { kind: 'held', hold, sent } : null;
     });
 }
 

@@ -173,6 +173,74 @@ test.describe('an answer with files (en)', () => {
         await expect(page.locator('[data-kept]')).toHaveCount(0);
     });
 
+    const CUT = { s: 422, body: { code: 'media.cut-short', params: { name: 'fol-13.png', kind: 'PNG' } } };
+
+    test('a file the research never takes stops there with why; taken out in the form, the rest goes once (157 N1)', async ({ page }) => {
+        research(FILES, saved);
+        await paired(page);
+        await answerWritten(page);
+        let asked = 0;
+        gw.onMedia = m => (decodeURIComponent(low(m.meta)['x-strom-name'] ?? '').includes('fol-13') || gw.media.length === 1 ? (asked++, CUT) : undefined);
+        const sheet = answerSheet(page);
+        await sheet.getByRole('button', { name: 'Send answer' }).click();
+        await expect(sheet).toContainText('fol-13.png: The PNG file', { timeout: 15000 });
+        await expect(sheet.locator('textarea')).toHaveValue('Found on fol. 12.');
+        await shot(page, 'n1-form-en-390');
+        await online(page);
+        expect(texts()).toHaveLength(0);
+        await sheet.getByRole('button', { name: /fol-13\.png/ }).click();
+        await expect(sheet.getByText('fol-13.png')).toHaveCount(0);
+        await sheet.getByRole('button', { name: 'Send answer' }).click();
+        await expect(sheet).toHaveCount(0, { timeout: 15000 });
+        expect(asked).toBe(1);
+        expect(gw.media).toHaveLength(1);
+        expect(texts()).toHaveLength(1);
+    });
+
+    test('an answer that waited and whose file the research never takes: not sent over and over; the file replaced, all goes once (157 N1)', async ({ page }) => {
+        research(FILES, saved);
+        await paired(page);
+        await answerWritten(page);
+        gw.unreachable = true;
+        await answerSheet(page).getByRole('button', { name: 'Send answer' }).click();
+        await expect(page.locator('.toast', { hasText: 'The answer waits on this device' })).toBeVisible({ timeout: 30000 });
+        let asked = 0;
+        gw.onMedia = () => (gw.media.length === 1 && !asked ? (asked++, CUT) : undefined);
+        await online(page);
+        await expect.poll(() => state(page)).toBe('unreachable');
+        gw.unreachable = false;
+        await online(page);
+        await expect.poll(() => asked, { timeout: 20000 }).toBe(1);
+        await page.evaluate(() => window.Strom.UI.showDeviceWaiting());
+        const kept = list(page).locator('[data-kept="answer"]');
+        await expect(kept).toContainText('fol-13.png: ');
+        await shot(page, 'n1-waits-en-390');
+        const before = gw.mediaRequests.length;
+        await online(page);
+        await page.waitForTimeout(1500);
+        expect(gw.mediaRequests.length).toBe(before);
+        const choice = page.waitForEvent('filechooser');
+        await kept.locator('[data-act="answer-file-new"]').click();
+        await (await choice).setFiles([photo('fol-13-whole.png', 3)]);
+        await expect.poll(() => texts().length, { timeout: 15000 }).toBe(1);
+        expect(gw.media).toHaveLength(2);
+        await expect(page.locator('[data-kept]')).toHaveCount(0);
+    });
+
+    test('an image whose number is missing: said so, the draft stays (157 N2)', async ({ page }) => {
+        research(FILES, saved);
+        await paired(page);
+        await answerWritten(page);
+        gw.onMedia = () => ({ s: 409, body: { code: 'waiting.image-unknown', missing: [31, 32] } });
+        const sheet = answerSheet(page);
+        await sheet.getByRole('button', { name: 'Send answer' }).click();
+        await expect(sheet).toContainText('fol-12.png: The image number is missing', { timeout: 15000 });
+        await expect(sheet).toContainText('31.jpg');
+        await expect(sheet.locator('textarea')).toHaveValue('Found on fol. 12.');
+        await expect(sheet.getByText('fol-13.png')).toBeVisible();
+        expect(texts()).toHaveLength(0);
+    });
+
     test('the page closed while the text is on its way: it goes after the next start under the same key', async ({ page }) => {
         let lost = true;
         research(FILES, req => {
@@ -353,8 +421,16 @@ test.describe('originals and pages to read (en)', () => {
         await page.evaluate(() => window.Strom.UI.showDeviceWaiting());
         await list(page).locator('[data-act="read-open"]').click();
         await expect(page.locator('#read-document-modal .read-page')).toHaveCount(2);
+        // Opened once more with its window open: its pages stay two, never read (and paid for) twice (157 N3).
+        for (let i = 0; i < 2; i++) {
+            await page.evaluate(() => window.Strom.UI.showDeviceWaiting());
+            await list(page).locator('[data-act="read-open"]').click();
+            await page.waitForTimeout(300);
+            await expect(page.locator('#read-document-modal .read-page')).toHaveCount(2);
+        }
         await page.locator('#read-document-modal [data-act="read"]').click();
         await expect.poll(() => gw.tunnelled.filter(r => r.p === 'read' && r.m === 'POST').length, { timeout: 15000 }).toBe(1);
+        expect(gw.media).toHaveLength(2);
         await page.evaluate(() => window.Strom.UI.showDeviceWaiting());
         await expect(page.locator('[data-kept]')).toHaveCount(0);
     });
@@ -407,4 +483,49 @@ test.describe('what waits fits (de)', () => {
             }
         });
     }
+
+    test('a file the research never takes: the form and what waits at 390, 1024 and 1440, light and dark (157 N1, N2)', async ({ page }) => {
+        test.setTimeout(90_000);
+        await page.setViewportSize({ width: 390, height: 844 });
+        research(FILES, saved, 'Geburtsregister der Pfarrei Mlýnky-Oberbedlowitz 1849–1860, Folio 12 bis 14');
+        await paired(page);
+        await answerWritten(page, 'Antworten');
+        const sheet = answerSheet(page);
+        const over = (root: Element): string[] => {
+            const edge = Math.min(root.getBoundingClientRect().right, innerWidth) + 1;
+            return [...root.querySelectorAll<HTMLElement>('*')].filter(el => { const r = el.getBoundingClientRect(); return r.width && getComputedStyle(el).position !== 'absolute' && (r.right > edge || el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0); }).map(el => `${el.tagName}.${el.className}`);
+        };
+        gw.onMedia = () => ({ s: 409, body: { code: 'waiting.image-unknown', missing: [31, 32] } });
+        await sheet.locator('.phone-answer__send').click();
+        await expect(sheet).toContainText('fol-12.png: Die Bildnummer fehlt', { timeout: 15000 });
+        for (const scheme of ['light', 'dark'] as const) {
+            await page.emulateMedia({ colorScheme: scheme });
+            expect(await sheet.evaluate(over)).toEqual([]);
+            await shot(page, `n2-formular-de-390-${scheme}`);
+        }
+        // The same answer kept on the device: its file refused later.
+        gw.unreachable = true;
+        await sheet.locator('.phone-answer__send').click();
+        await expect(sheet).toHaveCount(0, { timeout: 30000 });
+        await online(page);
+        await expect.poll(() => state(page)).toBe('unreachable');
+        gw.unreachable = false;
+        await online(page);
+        await page.evaluate(() => window.Strom.UI.showDeviceWaiting());
+        await expect(list(page).locator('[data-act="answer-file-out"]')).toHaveText('Datei entfernen', { timeout: 20000 });
+        await page.evaluate(() => window.Strom.UI.closeDeviceWaiting());
+        await openTree(page);
+        for (const width of [390, 1024, 1440]) {
+            await page.setViewportSize({ width, height: width < 641 ? 844 : 900 });
+            for (const scheme of ['light', 'dark'] as const) {
+                await page.emulateMedia({ colorScheme: scheme });
+                await page.evaluate(() => window.Strom.UI.showDeviceWaiting());
+                await expect(list(page).locator('[data-kept="answer"]')).toContainText('Die Bildnummer fehlt');
+                expect(await list(page).evaluate(over)).toEqual([]);
+                await page.waitForTimeout(400);
+                await shot(page, `n1-wartet-de-${width}-${scheme}`);
+                await page.evaluate(() => window.Strom.UI.closeDeviceWaiting());
+            }
+        }
+    });
 });

@@ -26,6 +26,7 @@ import { uploadHeaders, mediaReplyId, DEFAULT_MEDIA_MAX_BYTES } from './original
 import { sha256OfBlob } from './sha256.js';
 import { ResearchWriteHeld, writeHeldOfCode } from './research-write-held.js';
 import { noteOwnWrite } from './research-own-writes.js';
+import { parseMediaRefusal, type MediaRefusal } from './media-refusal.js';
 import { sanitizeAuditPreview, type AuditPreview } from './research-audit.js';
 import { hereTunnel } from './research-here.js';
 
@@ -219,7 +220,10 @@ export type WaitingWriteCode =
     | 'handed'
     // spec 157 K3.8: a request sent again under its key whose first try ended midway (409 `ask.unknown`): not known
     // whether it was written — the state is read, never sent under a new key without the person.
-    | 'unsure';
+    | 'unsure'
+    // The research takes files, never this one as it is (422 `media.cut-short`, 404 `media.no-person` …; `media`
+    // says why): sending it again changes nothing (spec 157 N1).
+    | 'file-refused';
 
 export interface WaitingWriteRefused {
     ok: false;
@@ -232,6 +236,8 @@ export interface WaitingWriteRefused {
     reason: string;
     /** `held`: what holds it and the research's sentence in its language (shown as it is). */
     held?: ResearchWriteHeld;
+    /** Why the research does not take the file, by its own code and params (said in the app's language). */
+    media?: MediaRefusal;
     /** `changed`: the item's `at` now (the `expect` of a new try; absent: not said). */
     at?: string;
     /** `image-exists`: the number saved already. */
@@ -337,11 +343,15 @@ function refusal(status: number, body: unknown, retryAfter: string | null | unde
     const r = asRecord(body) ?? {};
     const code = typeof r.code === 'string' ? r.code : '';
     const reason = cleanText(typeof r.text === 'string' && r.text ? r.text : r.error, 400);
+    const media = status >= 400 && status < 500 && code.startsWith('media.') ? parseMediaRefusal(body) : null;
     const out = (c: WaitingWriteCode): WaitingWriteRefused => ({
-        ok: false, code: c, status, retryAfter: c === 'busy' ? retryAfterSeconds(retryAfter) : null, reason,
+        ok: false, code: c, status, retryAfter: c === 'busy' ? retryAfterSeconds(retryAfter) : null, reason, ...(media ? { media } : {}),
     });
     const held = status === 409 || status === 507 ? writeHeldOfCode(code, r.error, r.params) : null;
     if (held) return { ...out('held'), held };
+    // Changed on the way: the same file goes again.
+    if (code === 'media.sha-differs') return out('failed');
+    if (media && status !== 400 && status !== 413 && status !== 415) return out('file-refused');
     const gone = code === 'waiting.none' || code === 'group.none' || code === 'task.none' || code === 'answer.none';
     if (status === 404) return out(gone ? 'none' : 'unknown');
     if (status === 409) {

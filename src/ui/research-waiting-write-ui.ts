@@ -28,6 +28,7 @@ import { herePairingFor } from '../research-here.js';
 import { deviceAwayNow, inDeviceMode } from './device-mode-ui.js';
 import type { WaitingAnswerOutcome, WaitingAnswerSendResult } from './waiting-answer-form.js';
 import { taskHandedText } from '../task-handed.js';
+import { fileRefusalOf, fileRefusalWhy, fileRefusedText } from '../waiting-file-refusal.js';
 import { WaitingPhase, groupRetryFailText, imagesState, waitingPhase, waitingRetryRefusedText } from '../research-waiting.js';
 import type { UploadOutcome } from './waiting-images-upload.js';
 import { imagesSentence, itemKey, takeOwnImages } from './waiting-images-ui.js';
@@ -98,7 +99,7 @@ function focusInRow(id: string): boolean {
 
 /** A refusal another try may mend (the research busy, locked, held or not answering; not one it will never take). */
 function retryHelps(r: WaitingWriteRefused): boolean {
-    return r.code !== 'not-sendable' && r.code !== 'app-only' && r.code !== 'bad-body' && r.code !== 'none' && r.code !== 'handed';
+    return r.code !== 'file-refused' && r.code !== 'not-sendable' && r.code !== 'app-only' && r.code !== 'bad-body' && r.code !== 'none' && r.code !== 'handed';
 }
 
 const states = new WeakMap<LiveSession, WriteState>();
@@ -727,6 +728,8 @@ export const researchWaitingWriteMethods = uiModule({
         const back = st.pending.get(w.id);
         st.pending.set(w.id, { phase: waitingPhase(w), until: Infinity });
         let result: WaitingAnswerResult;
+        /** The file it was refused at (its place from 1; 0: none). */
+        let atFile = 0;
         try {
             const before = await this.waitingHeadBeforeWrite(s);
             // The files first (those an earlier try sent not again), then the text (spec 185 §3, V4): with
@@ -741,11 +744,15 @@ export const researchWaitingWriteMethods = uiModule({
                 { from, maxBytes: s.accepts?.mediaMaxBytes, onFile: (n) => noteAnswerFilesSent(s, w.id, files, n) });
             noteAnswerFilesSent(s, w.id, files, sent.sentFiles);
             result = sent.res;
+            if (sent.atFile) atFile = sent.sentFiles + 1;
             this.takeWaitingWriteHead(s, before, result);
         } finally {
             if (back) st.pending.set(w.id, back);
             else st.pending.delete(w.id);
         }
+        // A file the research does not take for good: which one and why, taken out or replaced in the form (spec 157 N1).
+        const badFile = !result.ok && atFile ? fileRefusalOf(result) : null;
+        if (badFile) return { refused: fileRefusedText(files[atFile - 1]?.name || strings.deviceResearch.file, badFile) };
         const taken = result.ok || result.code === 'none';
         if (taken) {
             st.pending.set(w.id, { phase: waitingPhase(w), gone: true, until: Date.now() + WAITING_SETTLE_MS });
@@ -1099,6 +1106,10 @@ export const researchWaitingWriteMethods = uiModule({
             'too-large': W.fileTooLarge, type: W.fileType, full: W.fileFull, none: W.fileGone, 'no-file': W.fileNotTaken,
             failed: W.writeFailed, 'bad-body': W.badBody, locked: W.locked, busy: W.busy, 'app-only': W.appOnly,
         };
+        const said = (r: WaitingWriteRefused): string => {
+            const bad = why[r.code] && !r.media ? null : fileRefusalOf(r);
+            return bad ? fileRefusalWhy(bad) : r.code === 'handed' ? refusedText(r) : why[r.code] ?? W.fileFailed;
+        };
         const send = (): Promise<WaitingFileResult | null> => this.writeWaitingFile(s, task, file);
         const silent = strings.busy.mainWindowSilent;
         if (!shown || !origin) {
@@ -1113,7 +1124,7 @@ export const researchWaitingWriteMethods = uiModule({
                 else this.showToast(W.fileSent, 4000, { kind: 'waiting-file-sent' });
                 return;
             }
-            this.showToast(result.code === 'handed' ? refusedText(result) : why[result.code] ?? W.fileFailed, 6000, { kind: 'waiting-failed' });
+            this.showToast(said(result), 6000, { kind: 'waiting-failed' });
             return;
         }
         const line = busyStep(origin, `${W.fileSending(file.name)} ${formatBytes(file.size)}`);
@@ -1135,9 +1146,9 @@ export const researchWaitingWriteMethods = uiModule({
                     this.showToast(W.fileSent, 4000, { kind: 'waiting-file-sent' });
                     return;
                 }
-                const text = result.code === 'handed' ? refusedText(result) : why[result.code] ?? W.fileFailed;
+                const text = said(result);
                 // A file the research does not take: another one; a research busy or a failed write: once more.
-                const pick = result.code === 'too-large' || result.code === 'type' || result.code === 'no-file';
+                const pick = !!fileRefusalOf(result);
                 const retry = result.code === 'busy' || result.code === 'locked' || result.code === 'failed';
                 ctl.end({
                     ok: false, kind: 'error', text,

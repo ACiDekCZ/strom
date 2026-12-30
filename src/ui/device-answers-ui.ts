@@ -12,9 +12,10 @@ import { showToast } from './toast.js';
 import { inDeviceMode } from './device-mode-ui.js';
 import { deviceDownNow } from './device-offline-ui.js';
 import { deviceBridgeBase, researchDeviceAllows, researchDeviceState } from '../research-link.js';
-import type { WaitingAnswerSent } from '../research-waiting-write.js';
+import { WAITING_FILE_ACCEPT, waitingFileTaken, type WaitingAnswerSent } from '../research-waiting-write.js';
+import { fileRefusedText } from '../waiting-file-refusal.js';
 import {
-    deviceAnswers, deviceAnswerTasks, deviceReads, dropDeviceAnswer, dropDeviceRead, filesOfKept, holdSendable, keepDeviceAnswer, readAnswersKept,
+    changeRefusedFile, deviceAnswers, deviceAnswerTasks, deviceReads, dropDeviceAnswer, dropDeviceRead, filesOfKept, holdSendable, keepDeviceAnswer, readAnswersKept,
     releaseDeviceAnswer, sendDeviceAnswer, type DeviceAnswer, type DeviceRead,
 } from '../device/device-answers.js';
 
@@ -37,10 +38,15 @@ export function deviceTakesAsk(): boolean {
 export function deviceAnswerRowHtml(a: DeviceAnswer): string {
     const d = strings.device;
     const data = `data-tree="${esc(a.tree)}" data-task="${esc(a.task)}"`;
+    // The file the research does not take: which one and why; taken out or replaced, the rest goes on (spec 157 N1).
+    const bad = a.hold === 'file' ? a.photos[a.sent] : undefined;
+    const why = bad && a.refused ? fileRefusedText(bad.name, a.refused) : d.answerState[a.hold ?? 'auto'];
     return `<div class="device-waiting-row" data-kept="answer"><span class="device-waiting-name">${esc(d.answerRow(a.what || a.task))}</span>`
-        + `<span class="device-waiting-kinds">${esc(`${d.pendingFiles(a.photos.length)} · ${d.answerState[a.hold ?? 'auto']}`)}</span>`
+        + `<span class="device-waiting-kinds">${esc(`${d.pendingFiles(a.photos.length)} · ${why}`)}</span>`
         + '<span class="device-waiting-acts">'
         + (a.hold && holdSendable(a.hold) ? `<button type="button" class="device-waiting-act" data-act="answer-again" ${data}>${esc(d.sendAgain)}</button>` : '')
+        + (bad ? `<button type="button" class="device-waiting-act" data-act="answer-file-out" ${data}>${esc(d.fileTakeOut)}</button>`
+            + `<button type="button" class="device-waiting-act" data-act="answer-file-new" ${data}>${esc(d.fileReplace)}</button>` : '')
         + `<button type="button" class="device-waiting-act is-discard" data-act="answer-discard" ${data}>${esc(strings.batch.discardDevice)}</button></span></div>`;
 }
 
@@ -154,6 +160,8 @@ export const deviceAnswersMethods = uiModule({
         const { act, tree = '', task = '', id = '' } = btn.dataset;
         switch (act) {
             case 'answer-again': void this.sendKeptAgain(tree, task); return true;
+            case 'answer-file-out': void this.changeKeptFile(tree, task, null); return true;
+            case 'answer-file-new': this.replaceKeptFile(tree, task); return true;
             case 'answer-discard': void this.discardKept(() => dropDeviceAnswer(tree, task)); return true;
             case 'read-discard': void this.discardKept(() => dropDeviceRead({ tree, id })); return true;
             case 'read-open': void this.openKeptRead(tree, id); return true;
@@ -165,6 +173,33 @@ export const deviceAnswersMethods = uiModule({
         if (!await releaseDeviceAnswer(tree, task)) return;
         this.deviceKeptChanged();
         await this.deviceAnswersGo(tree, { now: true });
+    },
+
+    /** The file the research does not take replaced (null: taken out): the answer goes on at once. */
+    async changeKeptFile(tree: string, task: string, file: File | null): Promise<void> {
+        if (!await changeRefusedFile(tree, task, file)) return;
+        this.deviceKeptChanged();
+        await this.deviceAnswersGo(tree, { now: true });
+    },
+
+    /** "Replace file…": the device's own choice of a file. */
+    replaceKeptFile(tree: string, task: string): void {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = WAITING_FILE_ACCEPT;
+        input.hidden = true;
+        input.className = 'device-waiting-file';
+        input.addEventListener('change', () => {
+            const file = input.files?.[0];
+            input.remove();
+            if (!file) return;
+            if (waitingFileTaken(file)) void this.changeKeptFile(tree, task, file);
+            else showToast(strings.live.waitingWrite.fileType, 6000, { kind: 'waiting-failed' });
+        });
+        // One at a time: a choice left without a file leaves its field behind.
+        document.querySelectorAll('.device-waiting-file').forEach(el => el.remove());
+        document.body.appendChild(input);
+        input.click();
     },
 
     async discardKept(drop: () => Promise<void>): Promise<void> {

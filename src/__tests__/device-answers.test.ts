@@ -1,9 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { memoryKv, setDeviceKv, type DeviceKv } from '../device/device-store';
 import {
-    answerHoldOf, deviceAnswerKept, deviceAnswers, deviceAnswerTasks, deviceReads, dropDeviceAnswer, dropDeviceRead, filesOfKept, keepDeviceAnswer,
+    answerHoldOf, changeRefusedFile, deviceAnswerKept, deviceAnswers, deviceAnswerTasks, deviceReads, dropDeviceAnswer, dropDeviceRead, filesOfKept, keepDeviceAnswer,
     keepDeviceRead, loadDeviceAnswer, readAnswersKept, releaseDeviceAnswer, sendDeviceAnswer,
 } from '../device/device-answers';
+import { fileRefusedText } from '../waiting-file-refusal';
 import { devicePhotoCount, discardDevicePhotos } from '../device/device-photos';
 
 const TREE = '6a1d2c3e-4b5f-4a6b-8c7d-9e0f1a2b3c4d';
@@ -119,11 +120,71 @@ describe('an answer with files kept on the device (spec 157 K3.8)', () => {
     });
 
     it('what waits for the computer goes again; what the research refuses waits for the person', () => {
-        for (const code of ['network', 'busy', 'locked', 'full', 'held'] as const) expect(answerHoldOf(code)).toBeNull();
-        expect(answerHoldOf('answered')).toBe('answered');
-        expect(answerHoldOf('none')).toBe('gone');
-        expect(answerHoldOf('type')).toBe('file');
-        expect(answerHoldOf('unsure')).toBe('unsure');
+        for (const code of ['network', 'busy', 'locked', 'full', 'held'] as const) expect(answerHoldOf({ code, status: 503 }, true)).toBeNull();
+        expect(answerHoldOf({ code: 'answered', status: 409 })).toBe('answered');
+        expect(answerHoldOf({ code: 'none', status: 404 })).toBe('gone');
+        expect(answerHoldOf({ code: 'type', status: 415 }, true)).toBe('file');
+        expect(answerHoldOf({ code: 'unsure', status: 409 })).toBe('unsure');
+    });
+
+    it('a file the research never takes (422 media.cut-short): not sent over and over, why is kept; taken out, the rest goes once (157 N1)', async () => {
+        await keepDeviceAnswer(A, files(3));
+        steps = [json(200, {}), json(422, { code: 'media.cut-short', params: { kind: 'JPEG' } })];
+        const res = await sendDeviceAnswer(BASE, TREE, 'T0007', { ask: true });
+        expect(res).toMatchObject({ kind: 'held', hold: 'file' });
+        const held = await loadDeviceAnswer(TREE, 'T0007');
+        expect(held).toMatchObject({ sent: 1, hold: 'file', refused: { code: 'file-refused', media: { code: 'media.cut-short' } } });
+        expect(fileRefusedText(held!.photos[1].name, held!.refused!)).toMatch(/^strana-2\.jpg: [A-Z].*\.$/);
+        reqs = [];
+        expect(await sendDeviceAnswer(BASE, TREE, 'T0007', { ask: true })).toBeNull();
+        expect(reqs).toEqual([]);
+        expect(await changeRefusedFile(TREE, 'T0007', null)).toBe(true);
+        expect((await loadDeviceAnswer(TREE, 'T0007'))?.refused).toBeUndefined();
+        expect((await sendDeviceAnswer(BASE, TREE, 'T0007', { ask: true }))?.kind).toBe('saved');
+        expect(puts()).toHaveLength(1);
+        expect(posts()).toHaveLength(1);
+        expect(await devicePhotoCount()).toBe(0);
+    });
+
+    it('the refused file replaced: the new one goes under a key of its own, the one before it never again', async () => {
+        await keepDeviceAnswer(A, files());
+        steps = [json(200, {}), json(422, { code: 'media.cut-short' })];
+        await sendDeviceAnswer(BASE, TREE, 'T0007', { ask: true });
+        const was = puts()[1];
+        reqs = [];
+        const whole = new File([new Uint8Array([9, 9, 9, 9])], 'cela.jpg', { type: 'image/jpeg' });
+        expect(await changeRefusedFile(TREE, 'T0007', whole)).toBe(true);
+        expect((await sendDeviceAnswer(BASE, TREE, 'T0007', { ask: true }))?.kind).toBe('saved');
+        expect(puts()).toHaveLength(1);
+        expect(puts()[0].ask).not.toBe(was.ask);
+        expect(puts()[0].url).not.toBe(was.url);
+        expect(posts()).toHaveLength(1);
+        // Nothing refused any more: nothing to change.
+        expect(await changeRefusedFile(TREE, 'T0007', null)).toBe(false);
+    });
+
+    it('its only file taken out: the text alone still waits and goes', async () => {
+        await keepDeviceAnswer(A, files(1));
+        steps = [json(409, { code: 'waiting.image-unknown', missing: [31, 32] })];
+        await sendDeviceAnswer(BASE, TREE, 'T0007', { ask: true });
+        const held = await loadDeviceAnswer(TREE, 'T0007');
+        expect(held).toMatchObject({ hold: 'file', refused: { code: 'image-unknown', missing: [31, 32] } });
+        reqs = [];
+        expect(await changeRefusedFile(TREE, 'T0007', null)).toBe(true);
+        expect((await deviceAnswers()).map(a => a.photos.length)).toEqual([0]);
+        expect((await sendDeviceAnswer(BASE, TREE, 'T0007', { ask: true }))?.kind).toBe('saved');
+        expect(reqs.map(r => r.m)).toEqual(['POST']);
+    });
+
+    it('what may pass by itself waits as before: busy, a full disk, a file changed on the way', async () => {
+        await keepDeviceAnswer(A, files(1));
+        for (const step of [json(503, { code: 'research.busy' }), json(507, { code: 'disk.full' }), json(409, { code: 'media.sha-differs' })]) {
+            steps = [step];
+            expect((await sendDeviceAnswer(BASE, TREE, 'T0007', { ask: true }))?.kind).toBe('waits');
+        }
+        expect(answerHoldOf({ code: 'unknown', status: 422 }, true)).toBe('refused');
+        expect(answerHoldOf({ code: 'unknown', status: 404 }, true)).toBeNull();
+        expect(answerHoldOf({ code: 'type', status: 415 })).not.toBe('file');
     });
 
     it('the tasks with an answer here are known without the storage once read; another research\'s are not mixed in', async () => {

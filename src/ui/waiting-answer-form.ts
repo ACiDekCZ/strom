@@ -384,6 +384,14 @@ export class WaitingAnswerForm {
         if (this.hintLine.textContent !== text) this.hintLine.textContent = text;
     }
 
+    /** The host took out or replaced the file a send was refused for: that sentence goes. */
+    fileProblemOver(): void {
+        if (this.busy || this.handed || !this.refusal) return;
+        this.refusal = '';
+        this.err = null;
+        this.update();
+    }
+
     /** The task the answer is of. */
     get task(): string {
         return this.opts.task;
@@ -556,6 +564,7 @@ export class WaitingAnswerForm {
                 if (this.busy) return;
                 this.files = this.files.filter((_, j) => j !== i);
                 this.drawFiles();
+                this.fileProblemOver();
                 this.update();
             };
             row.append(name, size, x);

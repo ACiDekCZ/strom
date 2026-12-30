@@ -356,7 +356,9 @@ export async function queueCounts(): Promise<{ photos: number; edits: number }> 
         const entry = await deviceQueue.get(id).catch(() => undefined);
         if (entry === undefined) continue;
         const kept = entry && typeof entry === 'object' ? (entry as { photos?: unknown }).photos : undefined;
-        if (Array.isArray(kept)) photos += kept.length;
+        // An answer whose files were all taken out: its text still waits.
+        if (Array.isArray(kept) && !kept.length && id.startsWith('answer:')) edits++;
+        else if (Array.isArray(kept)) photos += kept.length;
         else if (queueEntryIsPhoto(entry)) photos++;
         else edits++;
     }

@@ -2577,6 +2577,9 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
             fileFailed: 'Nie udało się wysłać pliku, badanie nie odpowiedziało.',
             fileGone: 'Zadanie już nie czeka, plik nie został wysłany.',
             fileNotTaken: 'Do tego zadania nie można dodać pliku.',
+            fileOther: 'Badanie nie przyjmuje tego pliku.',
+            fileNoNumber: (list: string, count: number, eg: number) => `Brakuje numeru skanu, więc nie wiadomo, który to skan. Numer może być w nazwie pliku (na przykład ${eg}.jpg). Zadanie czeka na ${count === 1 ? 'skan' : 'skany'} ${list}.`,
+            fileNoNumberAny: 'Brakuje numeru skanu, więc nie wiadomo, który to skan.',
         },
         // A task's finding (spec 109): its row in "Awaiting action", the fix's preview and its outcome.
         waitingAudit: {

@@ -58,6 +58,7 @@ import {
 import { waitingAsk } from '../research-waiting.js';
 import { handedDaysOf, handedOf, handoverLetter } from '../task-handover-view.js';
 import type { Where } from './handover-give-ui.js';
+import { fileRefusalOf, fileRefusedText } from '../waiting-file-refusal.js';
 import { handoverAskKind, handoverAskLine, handoverAskTitle } from './handover-ask-words.js';
 import { heldReviewHere, type HeldReview } from './handover-held.js';
 import type { HandoverAsk, LiveHandover } from '../task-handover.js';
@@ -2909,7 +2910,26 @@ export const phoneResearchMethods = uiModule({
         const drawFiles = (): void => {
             filesHead.textContent = r.answerFiles(files.length);
             filesHead.hidden = !files.length;
-            filesList.replaceChildren(...files.map(f => node('li', 'phone-answer__file', f.name || r.file)));
+            // Those the research has already stay; the others can be taken out (one it does not take, spec 157 N1).
+            filesList.replaceChildren(...files.map((f, i) => {
+                const name = f.name || r.file;
+                const li = node('li', 'phone-answer__file');
+                li.append(node('span', 'phone-answer__file-name', name));
+                if (i >= sentFiles) {
+                    const out = node('button', 'waiting-answer__file-remove', '×');
+                    out.type = 'button';
+                    out.setAttribute('aria-label', T.fileRemove(name));
+                    out.onclick = () => {
+                        const at = files.indexOf(f);
+                        if (form.sending || at < sentFiles) return;
+                        files.splice(at, 1);
+                        form.fileProblemOver();
+                        drawFiles();
+                    };
+                    li.append(out);
+                }
+                return li;
+            }));
             filesList.hidden = !files.length;
         };
         const pick = (label: string, cls: string, accept: string, capture: boolean): HTMLElement => {
@@ -2977,7 +2997,11 @@ export const phoneResearchMethods = uiModule({
                 const sent = kept ?? await sendWaitingAnswerWithFiles(base, item.id, { text, expect: item.at }, files,
                     { answerEdit: features?.answerEdit === true }, { from: sentFiles, onFile: (n) => { sentFiles = n; } });
                 sentFiles = sent.sentFiles;
+                drawFiles();
                 const res = sent.res;
+                // A file the research does not take for good: which one and why, taken out or replaced here.
+                const badFile = !res.ok && sent.atFile ? fileRefusalOf(res) : null;
+                if (badFile) return { refused: fileRefusedText(files[sentFiles]?.name || r.file, badFile) };
                 if (!res.ok && res.code === 'handed') return { refused: waitingRefusedText(res) };
                 if (!res.ok && sent.atFile) return res.code === 'busy' || res.code === 'locked' ? 'busy' : res.code === 'none' ? 'gone' : 'fail';
                 if (res.ok) {

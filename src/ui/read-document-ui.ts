@@ -933,6 +933,16 @@ export const readDocumentMethods = uiModule({
         this.ensureReadListener();
         // Already open: files dropped on it again join its pages.
         if (st && document.getElementById(DIALOG_ID)) {
+            // Pages kept on this device (spec 157 K3.8) are never joined to those in it: they would be read, and paid
+            // for, twice. The same ones are here already; other pages chosen stay, the kept ones wait on.
+            const fresh = opts.kept && st.phase === 'input' && !st.pages.length && !st.busy;
+            if (fresh) {
+                Object.assign(st, { kept: opts.kept, personId: opts.personId ?? '', note: opts.kept!.note, readers: opts.kept!.readers });
+            } else if (opts.kept) {
+                if (st.kept?.id === opts.kept.id && st.phase === 'error' && !st.busy) this.newReadInput(true);
+                else if (st.kept?.id !== opts.kept.id) this.showToast(strings.device.readOpenBusy, 6000, { kind: 'device-kept' });
+                return;
+            }
             if (opts.files?.length && st.phase === 'input') this.addReadFiles(opts.files);
             return;
         }

@@ -10918,6 +10918,10 @@ const stringsEN = {
             fileFailed: 'The file was not sent: the research did not answer.',
             fileGone: 'The task waits no more; the file was not sent.',
             fileNotTaken: 'This task takes no file.',
+            /** Why a file is not taken, after its name (spec 157 N1, N2); `eg`: a missing number, for a file name. */
+            fileOther: 'The research does not take this file.',
+            fileNoNumber: (list: string, count: number, eg: number) => `The image number is missing, so the research cannot tell which image it is. The number can be in the file name (such as ${eg}.jpg). The task waits for ${count === 1 ? 'image' : 'images'} ${list}.`,
+            fileNoNumberAny: 'The image number is missing, so the research cannot tell which image it is.',
         },
         // A task's finding (spec 109): its row in "Awaiting action", the fix's preview and its outcome.
         waitingAudit: {
@@ -13128,6 +13132,7 @@ const stringsEN = {
         answerHeld: 'An answer waiting on this device was not taken.',
         answerUnsure: 'It is not known whether an answer from this device was saved.',
         readWaits: 'Pages to read wait on this device.',
+        readOpenBusy: 'Another reading is open; the pages wait on this device.',
         pendingShow: 'Show',
         answerRow: (what: string) => `Answer: ${what}`,
         pendingFiles: (n: number) => nEn(n, 'file', 'files'),
@@ -13141,6 +13146,8 @@ const stringsEN = {
             refused: 'the research did not take the answer',
         },
         sendAgain: 'Send again',
+        fileTakeOut: 'Remove file',
+        fileReplace: 'Replace file…',
         readRow: 'Pages to read',
         readState: 'reading starts only from its dialog',
         readOpen: 'Open',
@@ -29635,6 +29642,9 @@ const stringsCZ: StringsType = {
             fileFailed: 'Soubor se nepodařilo odeslat, výzkum neodpověděl.',
             fileGone: 'Úkol už nečeká, soubor se neodeslal.',
             fileNotTaken: 'K tomuto úkolu nejde přidat soubor.',
+            fileOther: 'Výzkum tento soubor nebere.',
+            fileNoNumber: (list: string, count: number, eg: number) => `Chybí číslo snímku, výzkum tak neví, který snímek to je. Číslo může být v názvu souboru (například ${eg}.jpg). Úkol čeká na ${count === 1 ? 'snímek' : 'snímky'} ${list}.`,
+            fileNoNumberAny: 'Chybí číslo snímku, výzkum tak neví, který snímek to je.',
         },
         // A task's finding (spec 109): its row in "Awaiting action", the fix's preview and its outcome.
         waitingAudit: {
@@ -31777,6 +31787,7 @@ const stringsCZ: StringsType = {
         answerHeld: 'Odpověď čekající v zařízení nebyla přijata.',
         answerUnsure: 'Neví se, jestli se odpověď ze zařízení uložila.',
         readWaits: 'Stránky ke čtení čekají v zařízení.',
+        readOpenBusy: 'Je otevřené jiné čtení, stránky dál čekají v zařízení.',
         pendingShow: 'Zobrazit',
         answerRow: (what: string) => `Odpověď: ${what}`,
         pendingFiles: (n: number) => nCs(n, 'soubor', 'soubory', 'souborů'),
@@ -31790,6 +31801,8 @@ const stringsCZ: StringsType = {
             refused: 'výzkum odpověď nepřijal',
         },
         sendAgain: 'Odeslat znovu',
+        fileTakeOut: 'Odebrat soubor',
+        fileReplace: 'Nahradit soubor…',
         readRow: 'Stránky ke čtení',
         readState: 'čtení se spouští jen z jeho okna',
         readOpen: 'Otevřít',
@@ -47976,6 +47989,9 @@ const stringsDE: StringsType = {
             fileFailed: 'Die Datei wurde nicht gesendet: Die Forschung hat nicht geantwortet.',
             fileGone: 'Der Auftrag wartet nicht mehr; die Datei wurde nicht gesendet.',
             fileNotTaken: 'Zu diesem Auftrag lässt sich keine Datei hinzufügen.',
+            fileOther: 'Die Forschung nimmt diese Datei nicht an.',
+            fileNoNumber: (list: string, count: number, eg: number) => `Die Bildnummer fehlt, daher ist unklar, welches Bild es ist. Die Nummer kann im Dateinamen stehen (zum Beispiel ${eg}.jpg). Die Aufgabe wartet auf ${count === 1 ? 'Bild' : 'die Bilder'} ${list}.`,
+            fileNoNumberAny: 'Die Bildnummer fehlt, daher ist unklar, welches Bild es ist.',
         },
         // A task's finding (spec 109): its row in "Awaiting action", the fix's preview and its outcome.
         waitingAudit: {
@@ -50107,6 +50123,7 @@ const stringsDE: StringsType = {
         answerHeld: 'Eine auf diesem Gerät wartende Antwort wurde nicht angenommen.',
         answerUnsure: 'Es ist unklar, ob eine Antwort von diesem Gerät gespeichert wurde.',
         readWaits: 'Seiten zum Lesen warten auf diesem Gerät.',
+        readOpenBusy: 'Ein anderes Lesen ist geöffnet, die Seiten warten weiter auf diesem Gerät.',
         pendingShow: 'Anzeigen',
         answerRow: (what: string) => `Antwort: ${what}`,
         pendingFiles: (n: number) => nDe(n, 'Datei', 'Dateien'),
@@ -50120,6 +50137,8 @@ const stringsDE: StringsType = {
             refused: 'die Forschung hat die Antwort nicht angenommen',
         },
         sendAgain: 'Erneut senden',
+        fileTakeOut: 'Datei entfernen',
+        fileReplace: 'Datei ersetzen…',
         readRow: 'Seiten zum Lesen',
         readState: 'das Lesen startet nur aus seinem Dialog',
         readOpen: 'Öffnen',
