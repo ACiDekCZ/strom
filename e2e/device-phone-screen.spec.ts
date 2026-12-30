@@ -726,7 +726,7 @@ test.describe('Waiting (en)', () => {
 
     test('Answer: the form full screen, sent through the gateway; the row says it was sent', async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 });
-        waitingResearch(gw, fakeWaiting(at), req => (req.p === 'waiting/T0007' && req.m === 'POST' ? { s: 200, body: { task: 'T0007', head: '4d8b0f2a16c3' } } : undefined));
+        waitingResearch(gw, fakeWaiting(at), req => (req.p === 'waiting/T0007' && req.m === 'POST' ? { s: 200, body: { task: 'T0007', head: '4d8b0f2a16c3' } } : undefined), ['media.task']);
         await seeds(page);
         await pairedOnScreen(page, gw);
         await waitRow(page, 'T0007').getByRole('button', { name: 'Answer' }).click();

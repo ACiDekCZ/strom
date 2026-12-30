@@ -2781,6 +2781,7 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
             dropHere: 'Przeciągnij skany tutaj lub wybierz pliki',
             chooseFiles: 'Wybierz pliki',
             takePhoto: 'Zrób zdjęcie',
+            fileAway: 'Zdjęcie lub plik dodaje się tylko na komputerze z badaniem.',
             fromGallery: 'Z galerii',
             addMore: '+ Dodaj kolejne pliki',
             formats: (max: number) => `JPG, PNG, TIFF, HEIC, PDF · maks. ${max} MB na plik`,

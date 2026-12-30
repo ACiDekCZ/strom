@@ -23,7 +23,7 @@ import { StorageManager } from '../storage.js';
 import { MediaOriginal, PartnershipId, PersonId, ResearchWriteHeld, StromData, TreeId } from '../types.js';
 import { writeHeldOfCode } from '../research-write-held.js';
 import { storedResearchBridge, researchLinksEnabled, announcedResearchScheme } from '../research-device.js';
-import { parseLiveBridge, withAppVersion, researchSchemeUrl, researchDeviceAllows, INTAKE_AUTO_FEATURE } from '../research-link.js';
+import { bridgeFileTimeoutMs, parseLiveBridge, withAppVersion, researchSchemeUrl, researchDeviceAllows, INTAKE_AUTO_FEATURE } from '../research-link.js';
 import { batchSorting, type BatchSorting } from '../batch.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { runBusy } from './busy.js';
@@ -1018,7 +1018,7 @@ export const originalsMethods = uiModule({
         }
         const headBefore = await this.researchHeadBeforeWrite(rec.researchId);
         const ctl = typeof AbortController === 'function' ? new AbortController() : null;
-        const timer = ctl ? setTimeout(() => ctl.abort(), Math.max(PUT_MIN_TIMEOUT_MS, rec.bytes / 2000)) : null;
+        const timer = ctl ? setTimeout(() => ctl.abort(), bridgeFileTimeoutMs(url, Math.max(PUT_MIN_TIMEOUT_MS, rec.bytes / 2000))) : null;
         try {
             const send = (): Promise<Response> => fetch(withAppVersion(url), {
                 method: 'PUT',

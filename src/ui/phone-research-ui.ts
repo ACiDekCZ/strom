@@ -2777,7 +2777,9 @@ export const phoneResearchMethods = uiModule({
             return lab;
         };
         const picks = node('div', 'phone-answer__picks');
-        picks.append(pick(T.takePhoto, 'is-wide', 'image/*', true), pick(T.fromGallery, '', 'image/*', false), pick(r.file, '', WAITING_FILE_ACCEPT, false));
+        // Photos and files only where the gateway takes them (spec 157 K3.8); else the form says where they are added.
+        const canFile = !isCheck && researchDeviceAllows('waiting-file');
+        if (canFile) picks.append(pick(T.takePhoto, 'is-wide', 'image/*', true), pick(T.fromGallery, '', 'image/*', false), pick(r.file, '', WAITING_FILE_ACCEPT, false));
         const send = node('button', 'phone-answer__send', T.answerSend);
         send.type = 'button';
         const foot = node('div', 'phone-answer__foot');
@@ -2796,7 +2798,7 @@ export const phoneResearchMethods = uiModule({
             sheet.remove();
         };
         const form: WaitingAnswerForm = new WaitingAnswerForm({
-            treeId, task: item.id, idPrefix: `phone-answer-${item.id}`, buttons: false, check: isCheck,
+            treeId, task: item.id, idPrefix: `phone-answer-${item.id}`, buttons: false, check: isCheck, fileAway: !canFile,
             ...(isCheck ? {} : deviceAnswerTexts(item, features?.answerEdit === true)),
             // A task asking to take back (`task.takeBack`): Yes / No above the field, its words through the gateway.
             ...(!isCheck && features?.takeBack && item.takeBack ? { takeBack: item.takeBack } : {}),
@@ -2870,7 +2872,7 @@ export const phoneResearchMethods = uiModule({
                 form.cancel();
             }
         });
-        body.append(meta, form.root, ...(isCheck ? [] : [filesHead, filesList, picks]));
+        body.append(meta, form.root, ...(canFile ? [filesHead, filesList, picks] : []));
         sheet.append(head, what, body, foot);
         drawFiles();
         document.body.append(sheet);

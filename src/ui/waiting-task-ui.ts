@@ -15,7 +15,7 @@ import { browserNote } from '../research-browser.js';
 import { isHelpOpen } from './help-ui.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { answeredItem, syncHandedForms, taskHandedText } from '../task-handed.js';
-import { LiveWaiting, inShowcase, researchDeviceAllows, researchLinkMark, researchNow, researchTaskRef, type WaitingTakeBack } from '../research-link.js';
+import { LiveWaiting, inShowcase, researchDeviceAllows, researchDevicePage, researchLinkMark, researchNow, researchTaskRef, type WaitingTakeBack } from '../research-link.js';
 import { markShowcaseOff } from './sample-why.js';
 import { WaitActionView, deliverSentence, deliverSteps, deliverWebUrl, imagesState, waitingActions, waitingAsk, waitingDeliver, waitingLetterKind, waitingPhase } from '../research-waiting.js';
 import { bookById } from '../research-books.js';
@@ -461,7 +461,8 @@ export const waitingTaskMethods = uiModule({
         return {
             label, placeholder, hint,
             ...(ask ? { ask } : {}), ...(askTo ? { askTo } : {}), ...(opts.clamp ? { askClamp: true } : {}),
-            ...(file ? { file: { accept: WAITING_FILE_ACCEPT } } : {}),
+            ...(file ? { file: { accept: WAITING_FILE_ACCEPT } }
+                : researchDevicePage() && !researchDeviceAllows('waiting-file') && !!w.actions?.includes('file') ? { fileAway: true } : {}),
         };
     },
 

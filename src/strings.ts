@@ -11097,6 +11097,8 @@ const stringsEN = {
             chooseFiles: 'Choose files',
             /** A device's phone (spec 094 §4, 4.4): the camera, or a picture already taken. */
             takePhoto: 'Take photo',
+            /** A device whose research takes no files from it (spec 157 K3.8). */
+            fileAway: 'A photo or a file is added only on the computer with the research.',
             fromGallery: 'From gallery',
             addMore: '+ Add more files',
             formats: (max: number) => `JPG, PNG, TIFF, HEIC, PDF · up to ${max} MB per file`,
@@ -29707,6 +29709,7 @@ const stringsCZ: StringsType = {
             dropHere: 'Přetáhnout snímky sem nebo vybrat soubory',
             chooseFiles: 'Vybrat soubory',
             takePhoto: 'Vyfotit',
+            fileAway: 'Fotka nebo soubor se přidává jen na počítači s výzkumem.',
             fromGallery: 'Z galerie',
             addMore: '+ Přidat další soubory',
             formats: (max: number) => `JPG, PNG, TIFF, HEIC, PDF · nejvýš ${max} MB na soubor`,
@@ -47953,6 +47956,7 @@ const stringsDE: StringsType = {
             dropHere: 'Bilder hierher ziehen oder Dateien auswählen',
             chooseFiles: 'Dateien auswählen',
             takePhoto: 'Foto aufnehmen',
+            fileAway: 'Ein Foto oder eine Datei wird nur am Computer mit der Forschung hinzugefügt.',
             fromGallery: 'Aus der Galerie',
             addMore: '+ Weitere Dateien hinzufügen',
             formats: (max: number) => `JPG, PNG, TIFF, HEIC, PDF · höchstens ${max} MB pro Datei`,

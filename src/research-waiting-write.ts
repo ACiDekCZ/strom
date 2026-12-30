@@ -19,6 +19,7 @@ import {
     sanitizeWaitingInbox, MAX_IMAGE_NUMBER, WAITING_RETRY_FEATURE, parseDeviceBridge, WAITING_ANSWER_EDIT_FEATURE, WAITING_ANSWER_WHOLE_FEATURE, liveAnswered, DEVICE_AGENT_START,
     type LiveAnswered,
     sanitizeTaskHanded, type TaskHanded,
+    bridgeFileTimeoutMs,
 } from './research-link.js';
 import { waitingPhase, waitingTaskActions, WaitingPhase, fileExt } from './research-waiting.js';
 import { uploadHeaders, mediaReplyId, DEFAULT_MEDIA_MAX_BYTES } from './originals.js';
@@ -802,7 +803,7 @@ export async function putWaitingFile(base: string, task: string, file: Blob & { 
     // The answer's text follows (spec 185 V4): the task keeps waiting for it (only with `waiting.answer.edit`).
     if (opts.follows) headers[ANSWER_FOLLOWS_HEADER] = '1';
     return bridgeRequest(base, `${base}|PUT|media/${sha}|${ref}${opts.follows ? '|follows' : ''}`, `${base}/media/${sha}`, { method: 'PUT', headers, body: file },
-        waitingFileReply, opts.timeoutMs ?? Math.max(FILE_MIN_TIMEOUT_MS, file.size / 2000));
+        waitingFileReply, opts.timeoutMs ?? bridgeFileTimeoutMs(base, Math.max(FILE_MIN_TIMEOUT_MS, file.size / 2000)));
 }
 
 /** The longest answer the research takes (characters). */
@@ -1156,7 +1157,7 @@ export async function uploadTaskImage(base: string, task: string, file: Blob & {
     const running = inFlight.get(key);
     if (running) return running as Promise<TaskImageResult>;
     const job = sendWithProgress(`${base}/media/${sha}`, headers, file,
-        opts.timeoutMs ?? Math.max(FILE_MIN_TIMEOUT_MS, file.size / 2000), opts.onProgress)
+        opts.timeoutMs ?? bridgeFileTimeoutMs(base, Math.max(FILE_MIN_TIMEOUT_MS, file.size / 2000)), opts.onProgress)
         .then(res => res ? taskImageReply(res.status, res.body, res.retryAfter) : noAnswer());
     inFlight.set(key, job);
     void job.finally(() => inFlight.delete(key));
@@ -1171,15 +1172,16 @@ function sendWithProgress(url: string, headers: Record<string, string>, body: Bl
     const parse = (text: string): unknown => {
         try { return JSON.parse(text); } catch { return null; }
     };
-    // A device of the home network (spec 094 §4, 4.4): its bridge is reached through the gateway's tunnel, which only
-    // `fetch` goes through — the file goes whole, its progress said at the end.
+    // A device of the home network (spec 094 §4, 4.4): its bridge is reached through the gateway, which only `fetch`
+    // goes through; the file's own way there says how far it is (`onProgress` of the request, device-bridge.ts).
     if (typeof XMLHttpRequest !== 'function' || parseDeviceBridge(url)) {
         if (typeof fetch !== 'function') return Promise.resolve(null);
         return (async () => {
             const ctl = typeof AbortController === 'function' ? new AbortController() : null;
             const timer = ctl ? setTimeout(() => ctl.abort(), timeoutMs) : null;
             try {
-                const res = await fetch(target, { method: 'PUT', mode: 'cors', credentials: 'omit', cache: 'no-store', headers, body, signal: ctl?.signal });
+                const res = await fetch(target, { method: 'PUT', mode: 'cors', credentials: 'omit', cache: 'no-store', headers, body, signal: ctl?.signal,
+                    ...(onProgress ? { onProgress: (done: number) => onProgress(Math.min(done, body.size), body.size) } : {}) } as RequestInit);
                 let text = '';
                 try { text = await res.text(); } catch { /* the status alone */ }
                 onProgress?.(body.size, body.size);

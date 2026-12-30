@@ -157,6 +157,8 @@ export interface FakeGateway {
      * `agent.start` (start) and `agent.bridge` (bridge); null: a gateway without it (device/agent: 404).
      */
     agent: { start?: boolean; bridge?: boolean } | null;
+    /** More names of the default GET status's device actions (e.g. `ask`, `media.task`, `media.person`, `media.read`). */
+    actions: string[];
     /** More features the default GET status says (e.g. `fixes.list`). */
     features: string[];
     /** More of the default GET status (e.g. `accepts`, `readAgain`). */
@@ -351,6 +353,7 @@ export async function startDeviceGateway(opts: { appPath?: string } = {}): Promi
         glance: null,
         finds: null,
         agent: null,
+        actions: [],
         features: [],
         statusExtra: {},
         agentScenario: 'ask',
@@ -497,7 +500,7 @@ export async function startDeviceGateway(opts: { appPath?: string } = {}): Promi
                 const features = [...STATUS.features, ...(gw.glance ? ['glance'] : []), ...(gw.finds ? ['finds', 'finds.person'] : []),
                     ...(gw.agent ? ['device.agent'] : []), ...gw.features];
                 const actions = ['device.rename', 'device.unpair', ...(gw.agent?.start ? ['agent.start'] : []), ...(gw.agent?.bridge ? ['agent.bridge'] : []),
-                    ...(gw.moves ? ['hypothesis.decide'] : [])];
+                    ...(gw.moves ? ['hypothesis.decide'] : []), ...gw.actions];
                 reply = { s: 200, body: { ...STATUS, features, tree: { id: r.tree, name: tree?.name ?? 'Pýchavkovi z Mlýnků' },
                     device: { id: device.id, name: device.name, kind: device.kind, actions, others: gw.others },
                     ...(gw.handover ? { handover: gw.handover } : {}), ...gw.statusExtra } };

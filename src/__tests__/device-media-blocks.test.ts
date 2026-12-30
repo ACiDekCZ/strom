@@ -121,11 +121,16 @@ describe('PUT /device/media blocks by the research\'s vectors (U9c)', () => {
 describe('the meta block of a file', () => {
     it('keeps only the allowlist, each once, printable ASCII (Unicode percent-encoded)', () => {
         expect(mediaMetaHeaders({
-            'Content-Type': 'image/jpeg', 'X-Strom-App-Version': '3.33.0', 'X-Strom-Read': '1', 'X-Strom-Batch': 'b-mlynky',
+            'Content-Type': 'image/jpeg', 'X-Strom-App-Version': '3.33.0', 'X-Strom-Open': '1', 'X-Strom-Batch': 'b-mlynky',
             'x-strom-path': 'Mlýnky/IMG_2036.jpg', 'X-Strom-Note': 'Křest v Mlýnkách', 'X-Strom-Zip': '1',
         })).toEqual({
             'X-Strom-Batch': 'b-mlynky', 'X-Strom-Path': 'Ml%C3%BDnky/IMG_2036.jpg', 'X-Strom-Note': 'K%C5%99est v Ml%C3%BDnk%C3%A1ch', 'X-Strom-Zip': '1',
         });
+    });
+
+    it('carries what a file is for (a page to read, an answer that follows) and the key of a repeat (157 K3.8)', () => {
+        const h = { 'X-Strom-Read': '1', 'X-Strom-Answer-Follows': '1', 'X-Strom-Ask': 'mlynky-0123456789ab' };
+        expect(mediaMetaHeaders(h)).toEqual(h);
     });
 
     it('cuts a value over 2048 characters never inside a percent-encoded character, and the longest text until the JSON fits 4096', () => {

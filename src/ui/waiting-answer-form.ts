@@ -111,6 +111,8 @@ export interface WaitingAnswerFormOptions {
     askClamp?: boolean;
     /** Files go with the answer (`writes.file`, spec 185 §2): "Add a file" under the field, the files to `send`. */
     file?: { accept: string };
+    /** No file goes with the answer from here (a device whose research takes none, spec 157 K3.8): the quiet sentence where it does. */
+    fileAway?: boolean;
     /** More buttons between Send and Cancel (spec 185 §6). */
     extra?: readonly HTMLElement[];
     /** "Replace with this one" of an answer given meanwhile (409 waiting.answered): the answer kept changed to this text. */
@@ -260,6 +262,9 @@ export class WaitingAnswerForm {
         this.keepDraftLine = node('p', 'waiting-answer__keep-draft', T.answerKeepDraft);
         this.keepDraftLine.hidden = true;
         this.root.appendChild(this.keepDraftLine);
+        if (opts.fileAway && !opts.file && !opts.check && !opts.fixed) {
+            this.root.appendChild(node('p', 'waiting-answer__file-away', strings.live.waitingTask.fileAway));
+        }
         if (opts.file && !opts.check && !opts.fixed) {
             // Files with the answer (spec 185 §2): chosen here, sent by the host before the text.
             const add = node('button', 'link-button waiting-answer__file-add', strings.live.waitingWrite.file);

@@ -13,6 +13,7 @@
  *   (revoked when the image goes or changes); no service worker.
  */
 
+import { putDeviceMedia } from './device-media';
 import { DEVICE_REPLAY_EVENT, deviceFetch, isDeviceReplay } from './gateway-client';
 import { onDeviceConnection, onDeviceEvent, deviceConnection } from './device-connection';
 import { chosenTreeId, computerLabelOf, pairingNow, type DevicePairing } from './device-store';
@@ -57,6 +58,35 @@ function abortError(): Error {
     }
 }
 
+/** A request's init with the plain bytes of a file gone so far (a `PUT media/<sha>` of a device base only). */
+export interface DeviceRequestInit extends RequestInit {
+    onProgress?: (done: number) => void;
+}
+
+/**
+ * A file of the bridge's `PUT media/<sha>` from a device (spec 157 K3.1): by the device's own way, `PUT
+ * /device/media/<sha>` in sealed blocks that go on where they were cut (the tunnel takes no file, 403 media.put).
+ * The headers and the answer are the bridge's. null: not such a request.
+ */
+function fileRequest(method: string, path: string, headers: HeadersInit | undefined, body: unknown, tree: string,
+    signal: AbortSignal | null, onProgress?: (done: number) => void): Promise<Response> | null {
+    const sha = method.toUpperCase() === 'PUT' ? /^media\/([0-9a-f]{64})(?:\?|$)/.exec(path.replace(/^\/+/, ''))?.[1] : undefined;
+    if (!sha || typeof Blob === 'undefined' || !(body instanceof Blob)) return null;
+    // An empty file: the gateway takes a byte at least. An answer, not a lost one (it would wait for ever).
+    if (!body.size) return Promise.resolve(new Response(JSON.stringify({ code: 'media.empty' }), { status: 400 }));
+    const h: Record<string, string> = {};
+    new Headers(headers).forEach((v, k) => { h[k] = v; });
+    return putDeviceMedia({ sha, file: body, headers: h, tree, ...(signal ? { signal } : {}), ...(onProgress ? { onProgress } : {}) });
+}
+
+/** What a file's write carries, for the action it stands for: a task's file, a page to read, or neither. */
+function carriedBy(headers: HeadersInit | undefined): boolean | 'read' {
+    try {
+        const h = new Headers(headers);
+        return h.has('X-Strom-Read') ? 'read' : h.has('X-Strom-Task');
+    } catch { return false; }
+}
+
 /** A request of a device base through the tunnel (its signal respected), else null (not one). */
 export function deviceBridgeRequest(input: RequestInfo | URL, init?: RequestInit): Promise<Response> | null {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
@@ -69,7 +99,9 @@ export function deviceBridgeRequest(input: RequestInfo | URL, init?: RequestInit
     if (signal?.aborted) return Promise.reject(abortError());
     const body = init?.body !== undefined ? Promise.resolve(init.body)
         : req && method !== 'GET' && method !== 'HEAD' ? req.arrayBuffer() : Promise.resolve(undefined);
-    const asked = body.then(b => deviceFetch(target.path, { method, headers, body: b ?? null, tree: target.treeId, signal }))
+    const onProgress = (init as DeviceRequestInit | undefined)?.onProgress;
+    const asked = body.then(b => fileRequest(method, target.path, headers, b, target.treeId, signal, onProgress)
+        ?? deviceFetch(target.path, { method, headers, body: b ?? null, tree: target.treeId, signal }))
         .then(async res => {
             // Noted before the caller reads its answer: the refused action is then already not drawn.
             if (res.status === 403) await noteComputerOnly(res.clone(), method, target.path, headers, init?.body);
@@ -99,9 +131,7 @@ async function noteComputerOnly(res: Response, method: string, path: string, hea
         code = typeof body?.code === 'string' ? body.code : '';
     } catch { /* not JSON: not this refusal */ }
     if (code !== 'device.computer-only') return;
-    let task = false;
-    try { task = new Headers(headers).has('X-Strom-Task'); } catch { /* none */ }
-    const action = deviceActionOfBridgeWrite(method.toUpperCase(), path, task, typeof body === 'string' ? body : undefined);
+    const action = deviceActionOfBridgeWrite(method.toUpperCase(), path, carriedBy(headers), typeof body === 'string' ? body : undefined);
     if (!action) return;
     noteResearchDeviceRefused(action);
     if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(DEVICE_COMPUTER_ONLY_EVENT, { detail: { action } }));
@@ -109,9 +139,7 @@ async function noteComputerOnly(res: Response, method: string, path: string, hea
 
 /** A write met DEVICE_REPLAY: the page is told (it reads the research's state again, one quiet sentence). */
 function noteReplay(method: string, path: string, headers: HeadersInit | undefined): void {
-    let task = false;
-    try { task = new Headers(headers).has('X-Strom-Task'); } catch { /* none */ }
-    const action = deviceActionOfBridgeWrite(method.toUpperCase(), path, task);
+    const action = deviceActionOfBridgeWrite(method.toUpperCase(), path, carriedBy(headers));
     if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(DEVICE_REPLAY_EVENT, { detail: { action, path: path.split('?')[0] } }));
 }
 

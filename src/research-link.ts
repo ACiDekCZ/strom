@@ -356,6 +356,17 @@ export function deviceBridgeBase(treeId: string, origin: string = deviceState?.o
     return `${origin.replace(/\/+$/, '')}${DEVICE_BRIDGE_PATH}${encodeURIComponent(treeId)}`;
 }
 
+/** How long a file sent from a device may take at least: another file of the device goes first (429, its turn awaited), a cut goes on. */
+const DEVICE_FILE_MIN_MS = 10 * 60_000;
+
+/**
+ * How long a file's `PUT` may take: `ms` on the computer; through the gateway longer, as the device's own way waits
+ * for its turn and goes on after a cut (every request of it has its own limit) — here only a last stop.
+ */
+export function bridgeFileTimeoutMs(url: string, ms: number): number {
+    return parseDeviceBridge(url) ? Math.max(DEVICE_FILE_MIN_MS, ms * 10) : ms;
+}
+
 /**
  * A URL of a tree's bridge through the gateway: the tree and the bridge's path
  * after it (`status`, `media/<sha>?thumb=1`). Only in the device mode and at
@@ -426,6 +437,15 @@ type DeviceRule = boolean | string | readonly string[];
 /** The feature of `/status` (only with the devices on) saying the gateway carries the houses (spec 157 K1.1–K1.3). */
 export const DEVICE_HOUSES_FEATURE = 'device.houses';
 
+/**
+ * A file sent from a device by its own way (`PUT device/media`, sealed blocks; spec 157 K3.1), each name in
+ * `/status.device.actions`: to what waits, a person's, a couple's or a source's original, the pages of a document to
+ * read. A research that names none keeps the file on the computer.
+ */
+export const DEVICE_MEDIA_TASK = 'media.task';
+export const DEVICE_MEDIA_PERSON = 'media.person';
+export const DEVICE_MEDIA_READ = 'media.read';
+
 const DEVICE_ALLOWS: Readonly<Record<ResearchDeviceAction, DeviceRule>> = {
     // The tree's own things through the bridge: changes sent, an excerpt or an original, the tree, a book's files.
     send: true, excerpt: true, media: true, app: true, live: true, book: true,
@@ -484,9 +504,9 @@ const DEVICE_ALLOWS: Readonly<Record<ResearchDeviceAction, DeviceRule>> = {
     // spec 188: a person's frames on a photo through the gateway as the file's assignment; finding people and houses
     // on photos is an agent through the bridge, as sorting the files.
     'photo-regions': true, 'photo-regions-find': DEVICE_AGENT_BRIDGE, 'photo-regions-find-many': DEVICE_AGENT_BRIDGE,
-    // Reading a document sends its pages with `PUT media` (X-Strom-Read), which the gateway refuses (403 `media.put`)
-    // until it lets `device/media` through (spec 157 U4/U5): the computer's alone, the device says where it goes (K2.2).
-    'read-document': false,
+    // Reading a document sends its pages by `device/media` (X-Strom-Read) and starts an agent through the bridge: both
+    // have to be named (spec 157 K3.1).
+    'read-document': [DEVICE_MEDIA_READ, DEVICE_AGENT_BRIDGE],
     // Reading again what the research has already (a source from its original, a reading's own pages) sends no file:
     // an agent through the bridge, as verifying (spec 157 N2).
     'read-again': DEVICE_AGENT_BRIDGE,
@@ -497,11 +517,13 @@ const DEVICE_ALLOWS: Readonly<Record<ResearchDeviceAction, DeviceRule>> = {
     ask: false,
     doctor: false, 'history-kinds': false, 'history-align': false, 'run-limit': false, runs: false,
     // Settings and what the computer alone decides (spec 157, class a; the gateway refuses them): the houses' history
-    // by itself, the tree's mode outside the lines. Not yet a device's (spec 157 P2): a file or a book's images
-    // answering what waits, taking a research's file over or keeping one's own, a finding fixed, a book's file set
-    // aside, a branch's mode outside the lines, a place's history looked up.
-    'houses-auto': false, 'offline-tree': false, 'waiting-file': false, 'waiting-import': false, 'waiting-fix': false,
-    'book-aside': false, 'branch-mode': false, 'history-place': false, 'media-send': false,
+    // by itself, the tree's mode outside the lines. Not yet a device's (spec 157 P2): taking a research's file over or
+    // keeping one's own, a finding fixed, a book's file set aside, a branch's mode outside the lines, a place's
+    // history looked up.
+    'houses-auto': false, 'offline-tree': false, 'waiting-import': false, 'waiting-fix': false,
+    'book-aside': false, 'branch-mode': false, 'history-place': false,
+    // A file or a book's images answering what waits, and an original, by the device's own way (spec 157 K3.1).
+    'waiting-file': DEVICE_MEDIA_TASK, 'media-send': DEVICE_MEDIA_PERSON,
     // The history of places (spec 171 O-B, §7): paid work planned and the research's settings only on the computer;
     // hiding, deleting, restoring and a task's place in the queue go through the bridge (no action of their own).
     'history-plan': false, 'history-mode': false, 'history-places-self': false,
@@ -604,11 +626,12 @@ function writeBodyField(body: unknown, key: string): unknown {
 
 /**
  * The action a write of the bridge stands for on a device (what a `403 device.computer-only` of it hides), or null
- * (a read, or a path no action is drawn for). `task`: the write carries a task (a file to what waits). `body`: the
+ * (a read, or a path no action is drawn for). `task`: the write carries a task (a file to what waits); `'read'`: a
+ * page of a document to read. `body`: the
  * write's body (its JSON text or object) — what it asks (`do`, `finish`) names the one action a refusal hides, never
  * a whole part of the page (spec 157 K2.3).
  */
-export function deviceActionOfBridgeWrite(method: string, path: string, task = false, body?: unknown): ResearchDeviceAction | null {
+export function deviceActionOfBridgeWrite(method: string, path: string, task: boolean | 'read' = false, body?: unknown): ResearchDeviceAction | null {
     if (method === 'GET' || method === 'HEAD') return null;
     const p = path.split('?')[0];
     if (p === 'runs/stop') return writeBodyField(body, 'finish') === true ? 'run-finish' : 'run-stop';
@@ -634,7 +657,7 @@ export function deviceActionOfBridgeWrite(method: string, path: string, task = f
     // The person's answer changed or taken back until the agent takes it up (spec 185).
     if (/^tasks\/[^/]+\/answer$/.test(p)) return 'waiting-answer-edit';
     // A file or a book's images answering what waits; any other file of the tree sent straight (originals, pages).
-    if (method === 'PUT' && p.startsWith('media/')) return task ? 'waiting-file' : 'media-send';
+    if (method === 'PUT' && p.startsWith('media/')) return task === 'read' ? 'read-document' : task ? 'waiting-file' : 'media-send';
     if (p.startsWith('queue/')) {
         const what = writeBodyField(body, 'do');
         return what === 'park' || what === 'drop' || what === 'wake' ? 'queue-state' : null;

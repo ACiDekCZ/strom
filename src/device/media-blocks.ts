@@ -42,6 +42,8 @@ export const MEDIA_BATCH_BLOCKS = 8;
 export const MEDIA_META_HEADERS: readonly string[] = [
     'X-Strom-Name', 'X-Strom-Note', 'X-Strom-Person', 'X-Strom-Family', 'X-Strom-Source', 'X-Strom-Region', 'X-Strom-Batch',
     'X-Strom-Path', 'X-Strom-Zip', 'X-Strom-Task', 'X-Strom-Image', 'X-Strom-Replace', 'X-Strom-List-Ref', 'X-Strom-For', 'Prefer',
+    // The second part of spec 157 (each only with its name in `device.actions`): the answer's text follows this file, a page to read, the repeat key.
+    'X-Strom-Answer-Follows', 'X-Strom-Read', 'X-Strom-Ask',
 ];
 const ALLOWED = new Map(MEDIA_META_HEADERS.map(h => [h.toLowerCase(), h]));
 /** Values cut first when the meta block would be over 4096 bytes: free text the file does not depend on. */

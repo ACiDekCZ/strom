@@ -10,7 +10,7 @@
  * `error`/`text` are never shown (the app says it by `code`).
  */
 
-import { cleanText, researchPersonRef, withAppVersion } from './research-link.js';
+import { bridgeFileTimeoutMs, cleanText, researchPersonRef, withAppVersion } from './research-link.js';
 import { clipText } from './text-clip.js';
 import { ResearchWriteHeld, writeHeldOfCode } from './research-write-held.js';
 import type { Source } from './types.js';
@@ -1102,7 +1102,7 @@ export async function putReadPage(base: string, sha: string, file: Blob, opts: {
         ...(opts.name ? { 'X-Strom-Name': encodeURIComponent(opts.name) } : {}),
         ...(opts.person && researchPersonRef(opts.person) ? { 'X-Strom-Person': opts.person } : {}),
     };
-    const r = await call(`${base}/media/${sha}`, { method: 'PUT', headers, body: file }, Math.max(PUT_MIN_TIMEOUT_MS, file.size / 2000));
+    const r = await call(`${base}/media/${sha}`, { method: 'PUT', headers, body: file }, bridgeFileTimeoutMs(base, Math.max(PUT_MIN_TIMEOUT_MS, file.size / 2000)));
     if (!ok(r.status)) return { ok: false, failure: readFailure(r.status, r.body, r.retry) };
     const b = asRecord(r.body);
     const input = b && typeof (b.input ?? b.known) === 'string' ? cleanText(b.input ?? b.known, 20) : '';
