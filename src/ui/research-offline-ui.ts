@@ -604,6 +604,12 @@ function settingsProblem(at: string, r: DirectionWriteRefused, retry: () => void
 }
 
 export const researchOffLineMethods = uiModule({
+    /** The name of the open tree's person by the research's number, '' when not in it (for a screen that loads no tree itself). */
+    researchPersonName(ref: string): string {
+        const p = personByRefn(ref);
+        return p ? shownName(p) : '';
+    },
+
     /**
      * The section "Outside the directions" under the running and paused
      * directions, above the ended ones: its sum and the tree's choice (a

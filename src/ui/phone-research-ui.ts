@@ -73,8 +73,6 @@ import { childMoveRefusedText, type ChildMove } from '../child-move.js';
 import { TASK_REVIEW_DECIDED_FEATURE, reviewPersonCount, reviewWaitsForPerson, type LiveReview, type ReviewDecidedItem, type ReviewItem } from '../research-link.js';
 import { fetchDecidedPage } from '../research-decided-pages.js';
 import { closePhoneDecided, openPhoneDecided, refreshPhoneDecided, type PhoneUndoSaid } from './phone-decided-ui.js';
-import { personByRefn } from './research-offline-ui.js';
-import { shownName } from '../person-name.js';
 import { phoneMoveNames, phoneReviewActs, phoneReviewAll, phoneReviewChangeNote, phoneReviewLeadMeta } from './phone-review.js';
 import { deviceHypothesisBody, type DeviceHypothesisDo } from './device-decide-ui.js';
 import { postRunFinish, postRunStop } from '../research-runs-write.js';
@@ -2751,10 +2749,7 @@ export const phoneResearchMethods = uiModule({
             },
             read: (ask, from, count) => fetchDecidedPage(base, ask, from, count),
             // Those the screen speaks of, else as the tree has them once it is here.
-            person: (ref) => {
-                const p = shownState?.glance?.people[ref]?.name ? null : treesOpened.has(treeId) ? personByRefn(ref) : null;
-                return p ? shownName(p) : shownState?.glance?.people[ref]?.name ?? '';
-            },
+            person: ref => shownState?.glance?.people[ref]?.name || (treesOpened.has(treeId) ? this.researchPersonName(ref) : ''),
             openPerson: ref => void this.phoneOpenTree({ person: ref }),
             undoAllowed: phoneReviewAllowed,
             away: () => away,
