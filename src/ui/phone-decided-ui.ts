@@ -12,8 +12,8 @@ import {
     retryDecidedList, type DecidedList, type DecidedReader,
 } from '../research-decided-pages.js';
 import { busyStatusEl } from './busy.js';
-import { researchDateLabel } from './research-ui.js';
-import { reviewDiffHtml } from './review-waiting-ui.js';
+import { formatFlexDate, instantLocalDay } from '../dates.js';
+import { reviewDiffHtml } from '../review-diff.js';
 import { SectionSearch } from './section-search.js';
 
 export const PHONE_DECIDED_ID = 'phone-decided';
@@ -135,7 +135,7 @@ export function openPhoneDecided(host: PhoneDecidedHost): void {
             close();
             host.openPerson(ref);
         }));
-        const when = researchDateLabel(null, item.at);
+        const when = formatFlexDate(instantLocalDay(item.at) ?? '');
         meta.append(el('span', 'phone-wait__meta-text', ref && when ? `· ${when}` : when), el('span', 'phone-wait__code', item.task));
         row.append(meta);
         if (item.why) row.append(el('p', 'phone-wait__note', strings.materials.quoted(item.why)));

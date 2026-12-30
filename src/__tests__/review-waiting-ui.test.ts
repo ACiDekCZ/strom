@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
+import { reviewDiffHtml } from '../review-diff.js';
 import {
-    REVIEW_ROWS_STEP, applyReviewRunWindowState, readReviewWindowAnswer, resetReviewRows, reviewDiffHtml, reviewGroupOf, reviewRowsShown,
+    REVIEW_ROWS_STEP, applyReviewRunWindowState, readReviewWindowAnswer, resetReviewRows, reviewGroupOf, reviewRowsShown,
     reviewRunWindowState, reviewSearch, reviewTodoCount, reviewMarkedBy, reviewItemsOf, reviewOutOfQueue, reviewDecidedOf, reviewDecidedSearch, reviewRefusedText,
 } from '../ui/review-waiting-ui.js';
 import { noteReviewEvent, onReviewRunDone, readReviewWindowWrite, reviewRunStartsInTerminal, syncReview, type ReviewHolder } from '../research-review-write.js';
