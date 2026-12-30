@@ -9524,6 +9524,12 @@ export function sanitizeSkipped(value: unknown, codes: boolean): SyncReply['skip
             code: codes ? nwCode(x.code) : '', params: codes ? nwParams(x.params) : {}, ...(codes ? skippedAbout(x) : {}) }));
 }
 
+/** `research.link`: the folder that is a link, and where it leads ("/v/tree → /w"), for the refusal's details. */
+function linkedFolder(value: unknown): string {
+    const p = asRecord(value);
+    return [cleanText(p?.folder, 300), cleanText(p?.to, 300)].filter(Boolean).join(' → ');
+}
+
 /**
  * A send's answer, checked. `features`: the research's `/status.features` — what
  * it did not write and what it skipped keep their codes only with
@@ -9551,7 +9557,7 @@ export function sanitizeSyncReply(value: unknown, features?: readonly string[] |
         conflictIds: conflictIds(r.conflicts),
         conflictTakeIds: conflictTakeIds(r.conflicts),
         kept: asCount(r.kept),
-        reason: cleanText(r.reason, 400),
+        reason: cleanText(r.reason, 400) || (r.code === 'research.link' ? linkedFolder(r.params) : ''),
         skipped: sanitizeSkipped(r.skipped, codes),
         code: typeof r.code === 'string' && /^[a-z0-9.-]{1,40}$/.test(r.code) ? r.code : '',
         undoneSince: Array.isArray(r.undoneSince)

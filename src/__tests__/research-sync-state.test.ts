@@ -748,10 +748,10 @@ describe('the numbers a send got (ids, rc.26)', () => {
 
 describe('a send refused, by its code', () => {
     /** The codes a `/sync` refusal carries (Strom Research: said() in core/live.ts). */
-    const CODES = ['tree.large', 'tree.other-research', 'tree.foreign', 'tree.empty', 'adopt.busy', 'send.failed'];
+    const CODES = ['tree.large', 'tree.other-research', 'tree.foreign', 'tree.empty', 'adopt.busy', 'send.failed', 'research.link'];
 
     it('says why in the app\'s language for every code the research sends', () => {
-        for (const lang of ['en', 'cs', 'de'] as const) {
+        for (const lang of ['en', 'cs', 'de', 'pl'] as const) {
             const words = getStringsForLang(lang).sync.refusedCodes;
             for (const code of CODES) {
                 const why = syncRefusalReason(code, words);
@@ -763,6 +763,12 @@ describe('a send refused, by its code', () => {
         expect(syncRefusalReason('tree.foreign', getStringsForLang('cs').sync.refusedCodes)).toBe(
             'tohle nevypadá jako rodokmen tohoto výzkumu; lze ho vyexportovat a načíst ve výzkumu jako jiný rodokmen');
         expect(getStringsForLang('cs').sync.refusedReason('tento strom patří jinému výzkumu')).toBe('Důvod od výzkumu: tento strom patří jinému výzkumu.');
+    });
+
+    it('a folder of the research that is a link leading out of it (`research.link`): the reason, the folder in the details', () => {
+        const reply = sanitizeSyncReply({ ok: false, error: 'Složka /v/tree je odkaz', text: 'The folder /v/tree is a link', code: 'research.link', params: { folder: '/v/tree', to: '/w' } });
+        expect(syncRefusalReason(reply.code, getStringsForLang('en').sync.refusedCodes)).toContain('nothing was saved');
+        expect(reply.reason).toBe('/v/tree → /w');
     });
 
     it('an unknown or missing code says no reason (a newer research): the generic words stand', () => {
