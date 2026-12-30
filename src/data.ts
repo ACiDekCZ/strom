@@ -670,6 +670,8 @@ class DataManagerClass {
     private currentTreeId: TreeId | null = null;
     /** switchTree: the tree being read (null when no switch is under way), and the latest switch's number. */
     private switchingTo: TreeId | null = null;
+    /** A stored tree is being read in place of the open file (isLeavingFile). */
+    private leavingFile = false;
     private switchSeq = 0;
 
     // Undo/redo: deep copy of the data taken at the start of the current mutation.
@@ -1295,7 +1297,7 @@ class DataManagerClass {
      * @returns Number of trees imported
      */
     async importAllEmbeddedTrees(opts: { keepBrowse?: boolean } = {}): Promise<{ imported: number; skipped: number }> {
-        if (!this.viewMode) return { imported: 0, skipped: 0 };
+        if (!this.viewMode || this.leavingFile) return { imported: 0, skipped: 0 };
         // "Save in this browser" from view mode keeps it on the saved tree (spec 153 §7); Edit saves without.
         const keepBrowse = opts.keepBrowse === true && this.browseFromFile;
 
@@ -1348,25 +1350,16 @@ class DataManagerClass {
             await this.removeEmptyDefaultTree();
         }
 
-        // Exit view mode
-        this.viewMode = false;
-        this.browseFromFile = false;
-        this.embeddedEnvelope = null;
-        this.embeddedAllTrees = null;
-        this.activeEmbeddedTreeId = null;
-
         // Switch to the tree shown, else the last imported one
         const trees = TreeManager.getTrees();
         const opened = shownId ?? lastImportedId;
         const target = opened && TreeManager.getTreeMetadata(opened)
             ? opened
             : trees.length > 0 ? trees[trees.length - 1].id : null;
-        // The switch says data-changed and tree-switched itself; no tree to open: said here.
-        if (!target || !await this.switchTree(target)) {
-            window.dispatchEvent(new CustomEvent('strom:data-changed'));
-            window.dispatchEvent(new CustomEvent('strom:tree-switched'));
+        // The file stays shown (read-only) until the saved tree is read, and when it could not be.
+        if (target && await this.switchTree(target, { fromFile: true })) {
+            window.dispatchEvent(new CustomEvent('strom:view-mode-exit'));
         }
-        window.dispatchEvent(new CustomEvent('strom:view-mode-exit'));
 
         return { imported, skipped };
     }
@@ -1415,7 +1408,7 @@ class DataManagerClass {
      */
     async importFromViewMode(action: ViewModeImportAction): Promise<void> {
         this.rollbackEditSession();   // whole-data replacement ends a staged dialog
-        if (!this.embeddedEnvelope || !this.viewMode) return;
+        if (!this.embeddedEnvelope || !this.viewMode || this.leavingFile) return;
 
         const data = this.data;
         const existingTree = TreeManager.findTreeByExportId(this.embeddedEnvelope.exportId);
@@ -1475,19 +1468,19 @@ class DataManagerClass {
     }
 
     /**
-     * Switch to stored version of the tree (exit view mode, load from localStorage)
+     * Switch to stored version of the tree (exit view mode, load from storage).
+     * False: it could not be read, the file stays shown in view mode.
      */
-    async switchToStoredVersion(): Promise<void> {
-        if (!this.embeddedEnvelope) return;
+    async switchToStoredVersion(): Promise<boolean> {
+        if (!this.embeddedEnvelope) return false;
 
         const existingTree = TreeManager.findTreeByExportId(this.embeddedEnvelope.exportId);
-        if (existingTree) {
-            // Exit view mode and switch to stored tree
-            this.viewMode = false;
-            this.browseFromFile = false;
-            this.embeddedEnvelope = null;
-            await this.switchTree(existingTree.id);
-        }
+        return !!existingTree && await this.switchTree(existingTree.id, { fromFile: true });
+    }
+
+    /** A stored tree is being read in place of the open file, which stays shown read-only until then. */
+    isLeavingFile(): boolean {
+        return this.leavingFile;
     }
 
     // ==================== VERSION COMPATIBILITY ====================
@@ -1609,19 +1602,18 @@ class DataManagerClass {
         this.data = this.createEmptyData();
     }
 
+    /** Collaboration: leave embedded view mode and open a local tree (reply-merge flow). */
+    async leaveViewModeToTree(treeId: TreeId): Promise<boolean> {
+        return this.switchTree(treeId, { fromFile: true });
+    }
+
     /**
      * Switch to a different tree
      * @param treeId The tree to switch to
+     * @param opts.fromFile the open file is left with it; a tree that cannot be read leaves the file shown
      * @returns true if successful
      */
-    /** Collaboration: leave embedded view mode and open a local tree (reply-merge flow). */
-    async leaveViewModeToTree(treeId: TreeId): Promise<boolean> {
-        this.viewMode = false;
-        this.browseFromFile = false;
-        return this.switchTree(treeId);
-    }
-
-    async switchTree(treeId: TreeId): Promise<boolean> {
+    async switchTree(treeId: TreeId, opts: { fromFile?: boolean } = {}): Promise<boolean> {
         this.rollbackEditSession();   // whole-data replacement ends a staged dialog
         // The open tree's id and its data change TOGETHER, in one step after
         // the new tree is read: until then both stay the previous tree's.
@@ -1633,6 +1625,11 @@ class DataManagerClass {
         // and is saved there.
         const seq = ++this.switchSeq;
         this.switchingTo = treeId;
+        // View mode of the open file ends in that same step too: ended before
+        // the read, the window held the file's people with no tree id, and an
+        // edit made meanwhile was saved nowhere (1230). A later switch that
+        // takes over leaves the file as well.
+        if (opts.fromFile) this.leavingFile = true;
         let treeData: StromData | null;
         let another = false;
         try {
@@ -1644,17 +1641,35 @@ class DataManagerClass {
             if (treeData) await TreeManager.adoptStoredData(treeId);
             // A later switch took over while this one read: it opens its tree.
             if (seq !== this.switchSeq) return false;
+            if (this.leavingFile && !treeData) {
+                // Locked / wrong key: the UI offers unlocking; no empty stand-in takes the file's place.
+                if (TreeManager.isTreeUnreadable(treeId) && typeof window !== 'undefined') {
+                    window.dispatchEvent(new CustomEvent('strom:tree-unreadable', { detail: { treeId } }));
+                }
+                return false;
+            }
+            const data = treeData ? migrateData(treeData) : this.createEmptyData();
             if (!TreeManager.setActiveTree(treeId)) return false;
+            if (this.leavingFile) {
+                this.viewMode = false;
+                this.browseFromFile = false;
+                this.embeddedEnvelope = null;
+                this.embeddedAllTrees = null;
+                this.activeEmbeddedTreeId = null;
+            }
             this.rollbackEditSession();   // a dialog staged on the previous tree meanwhile
             another = this.currentTreeId !== treeId;
             this.currentTreeId = treeId;
-            this.data = treeData ? migrateData(treeData) : this.createEmptyData();
+            this.data = data;
             // An older sample tree is known by its content (never sent to a research).
             if (treeData) TreeManager.markDemoTree(treeId, this.data);
             // The Manage trees row's import source and merges of an older tree (spec 139 §7.2).
             if (treeData) TreeManager.noteTreeContents(treeId, this.data);
         } finally {
-            if (seq === this.switchSeq) this.switchingTo = null;
+            if (seq === this.switchSeq) {
+                this.switchingTo = null;
+                this.leavingFile = false;
+            }
         }
         if (treeData) {
             this.announceNewerData(treeId, treeData);

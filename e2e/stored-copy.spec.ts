@@ -141,3 +141,33 @@ test('each choice has its description in sight; Esc stays with the file', async 
     await expect(modal).toBeHidden();
     await expect(page.locator('body')).toHaveClass(/\bbrowse-mode\b/);
 });
+
+test('until the saved copy is read the file stays read-only: no edit gets lost', async ({ page }, testInfo) => {
+    const { url } = await savedGift(page, testInfo);
+    await openedAgain(page, url);
+    // Reading the copy waits until the test lets it go.
+    await page.evaluate(() => {
+        const tm = window.Strom.TreeManager;
+        const read = tm.getTreeData.bind(tm);
+        const w = window as unknown as { __reading?: boolean; __letGo: () => void };
+        const gate = new Promise<void>(resolve => { w.__letGo = resolve; });
+        tm.getTreeData = async (id) => { w.__reading = true; await gate; return read(id); };
+    });
+    await page.getByRole('button', { name: 'Continue in the saved copy' }).click();
+    await page.waitForFunction(() => (window as unknown as { __reading?: boolean }).__reading);
+
+    await expect(page.locator('body')).toHaveClass(/\bbrowse-mode\b/);
+    expect(await page.evaluate(() => window.Strom.DataManager.isReadOnly())).toBe(true);
+    await card(page, 'Oskar').click();
+    await expect(page.locator('.context-menu')).toBeVisible();
+    await expect(page.locator('.context-menu').getByText('Edit', { exact: true })).toBeHidden();
+    await page.keyboard.press('Escape');
+    // Edit again meanwhile asks nothing anew.
+    await page.locator('#vw-edit-btn').click();
+    await expect(page.locator('#existing-export-modal')).toBeHidden();
+
+    await page.evaluate(() => (window as unknown as { __letGo: () => void }).__letGo());
+    await copyOpen(page);
+    await page.evaluate(() => window.Strom.DataManager.updatePerson('a' as never, { firstName: 'Emil' }));
+    expect(await openedAgain(page, url)).toMatch(/^The copy was edited .+\.$/);
+});

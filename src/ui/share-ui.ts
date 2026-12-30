@@ -1540,16 +1540,19 @@ export const shareUiMethods = uiModule({
         this.closeShareReplyDialog();
         this.pendingReplyEnvelope = null;
         // The dialog is gone with the choice: the tree read as a progress toast past 120 ms (§1).
-        await busyToast(strings.busy.generic, async () => {
+        const opened = await busyToast(strings.busy.generic, async () => {
             if (imported) {
                 if (DataManager.getCurrentTreeId() !== targetTreeId) {
                     await DataManager.switchTree(targetTreeId);
                 }
-            } else {
-                await DataManager.leaveViewModeToTree(targetTreeId);
-                this.hideViewModeBanner();
+                return true;
             }
+            if (!await DataManager.leaveViewModeToTree(targetTreeId)) return false;
+            this.hideViewModeBanner();
+            return true;
         });
+        // My tree could not be read: the file stays shown, nothing to merge into.
+        if (!opened) return;
         this.updateTreeSwitcher();
         await TreeRenderer.renderAsync();
         // A whole file's own list of the protected houses it changed (spec 179 K5.2), as a packet's.

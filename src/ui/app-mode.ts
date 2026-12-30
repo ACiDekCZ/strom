@@ -150,15 +150,17 @@ export const appModeMethods = uiModule({
      */
     async viewStoredVersion(): Promise<void> {
         this.closeExistingExportDialog();
+        if (DataManager.isLeavingFile()) return;
         // The stored tree may be encrypted: unlock the LOCAL data first.
         if (!await this.ensureLocalUnlocked()) return;
         // The dialog is gone with the choice: the reading as a progress toast past 120 ms (§1).
         await busyToast(strings.busy.generic, async () => {
-            await DataManager.switchToStoredVersion();
+            // Not read (locked with another key): the file stays shown, as it was.
+            if (!await DataManager.switchToStoredVersion()) return;
             this.hideViewModeBanner();
             await TreeRenderer.renderAsync();
+            ZoomPan.centerOnFocusWithContext();
         });
-        ZoomPan.centerOnFocusWithContext();
     },
 
     /**
@@ -176,6 +178,7 @@ export const appModeMethods = uiModule({
      */
     async updateStoredVersion(): Promise<void> {
         this.closeExistingExportDialog();
+        if (DataManager.isLeavingFile()) return;
         // Unlocked first: an encrypted copy can be compared only then.
         if (!await this.ensureLocalUnlocked()) return;
         // The stored copy has changes of its own: losing them is asked (a backup is kept, importFromViewMode).
@@ -217,6 +220,8 @@ export const appModeMethods = uiModule({
      * instead of silently adding another copy (V7).
      */
     async stayWithFile(): Promise<void> {
+        // Its saved tree is being opened already (Edit clicked again meanwhile).
+        if (DataManager.isLeavingFile()) return;
         if (DataManager.getExistingTreeFromExport()) {
             this.showExistingExportDialog();
             return;
@@ -232,12 +237,15 @@ export const appModeMethods = uiModule({
     async importAsNew(opts: { keepBrowse?: boolean; atStart?: boolean } = {}): Promise<void> {
         this.closeImportViewModeDialog();
         this.closeExistingExportDialog();
+        if (DataManager.isLeavingFile()) return;
         // New trees are written encrypted when local encryption is on — the
         // local session must be unlocked (the file's own password never is).
         if (!await this.ensureLocalUnlocked()) return;
 
         // Import all embedded trees (works for single tree too); the dialog is gone: a progress toast past 120 ms (§1).
         const result = await busyToast(strings.busy.importing, () => DataManager.importAllEmbeddedTrees(opts));
+        // The saved tree could not be read (a failed write says so itself): the file stays shown.
+        if (DataManager.isViewMode()) return;
         this.hideViewModeBanner();
         if (opts.atStart) {
             this.updateTreeSwitcher();
@@ -260,6 +268,7 @@ export const appModeMethods = uiModule({
      */
     async importAsCopy(): Promise<void> {
         this.closeImportViewModeDialog();
+        if (DataManager.isLeavingFile()) return;
         if (!await this.ensureLocalUnlocked()) return;
         await busyToast(strings.busy.importing, () => DataManager.importFromViewMode('copy'));
         this.hideViewModeBanner();
