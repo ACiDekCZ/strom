@@ -343,3 +343,20 @@ test('a tree without a shared event: the lead alone', async ({ page }) => {
     const pwd = await openGedcomExport(page);
     await expect(pwd.locator('#export-dialog-hint')).toHaveText('The format for other genealogy programs. Choose what goes into the file.');
 });
+
+test('N2: "Back" in a browser that has the tree only from its research says the file\'s transcripts and paths are not here', async ({ page }) => {
+    await openApp(page);
+    await seedTree(page);
+    const sentence = 'Without transcripts of citations and file paths from the original file';
+    let pwd = await openGedcomExport(page, 'back');
+    await expect(pwd.locator('#export-back-summary li')).toHaveCount(4);
+    await expect(pwd.locator('#export-back-summary')).not.toContainText(sentence);
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => {
+        const tm = window.Strom.TreeManager;
+        tm.setResearchLink(tm.getActiveTreeId()!, { id: 'harrowfield-1', fingerprint: 'x', syncedAt: '2026-10-02T10:00:00Z' });
+    });
+    pwd = await openGedcomExport(page, 'back');
+    await expect(pwd.locator('#export-back-summary li.is-off').last()).toContainText(sentence);
+    expect(await pwd.locator('.modal').evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
+});

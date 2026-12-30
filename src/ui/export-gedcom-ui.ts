@@ -11,7 +11,7 @@ import { StromData } from '../types.js';
 import { CONTENT_PRESETS, ContentOptions, PrivacyMode, countCitations, countLivingPersons, droppedSources } from '../privacy.js';
 import { backSourceRecordCount, firstResearchNoteSource } from '../ged-exporter.js';
 import { importProgramName } from '../import-next.js';
-import { fileImports } from '../import-origin.js';
+import { fileImports, importTextsElsewhere } from '../import-origin.js';
 import { allShareCopies } from '../shared-events.js';
 import { TreeManager } from '../tree-manager.js';
 import { uiModule } from './module.js';
@@ -38,6 +38,8 @@ interface GedcomTreeFacts {
     program: string | null;
     /** The tree has a shared event (copies at two persons or more, spec 085). */
     shared: boolean;
+    /** The file was loaded elsewhere: its lines the research does not carry are not here (importTextsElsewhere). */
+    textsElsewhere: boolean;
 }
 let treeFacts: GedcomTreeFacts | null = null;
 /** What each privacy mode leaves out of the measured tree's sources (sources ticked). */
@@ -138,6 +140,7 @@ export const exportGedcomMethods = uiModule({
         if (treeFacts?.data === data) return treeFacts;
         const imports = fileImports(data.imports);
         const last = imports[imports.length - 1];
+        const treeId = this.exportMeasuredTreeId();
         treeFacts = {
             data,
             sources: Object.keys(data.sources ?? {}).length,
@@ -147,6 +150,7 @@ export const exportGedcomMethods = uiModule({
             example: firstResearchNoteSource(data),
             program: last ? importProgramName(last) : null,
             shared: [...allShareCopies(data).values()].some(copies => copies.length >= 2),
+            textsElsewhere: !!treeId && !!TreeManager.getTreeMetadata(treeId)?.research && importTextsElsewhere(data, last),
         };
         return treeFacts;
     },
@@ -175,6 +179,7 @@ export const exportGedcomMethods = uiModule({
                 [true, facts && (facts.sources > 0 || facts.citations > 0) ? s.sumSources(facts.backSources, facts.citations) : s.sumNoSources],
                 [true, strings.privacy.contentNotes],
                 [false, s.sumNoMedia],
+                ...(facts?.textsElsewhere ? [[false, s.sumNoFileTexts] as [boolean, string]] : []),
             ];
             summary.replaceChildren(...rows.map(([on, text]) => {
                 const li = document.createElement('li');

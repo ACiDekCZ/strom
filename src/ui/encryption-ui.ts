@@ -1099,6 +1099,11 @@ export const encryptionUiMethods = uiModule({
         return exportOtherTree ? exportOtherTree.data : DataManager.getData();
     },
 
+    /** Its id (null: no stored tree). */
+    exportMeasuredTreeId(): TreeId | null {
+        return exportOtherTree ? exportOtherTree.id : DataManager.getCurrentTreeId();
+    },
+
     /**
      * The privacy choice changed (or the dialog opened): the estimate on what
      * remains. Every mode keeps the deceased's sources, citations and

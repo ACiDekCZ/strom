@@ -8,6 +8,7 @@
 import { describe, it, expect } from 'vitest';
 import { applyContentOptions, applyLivingPrivacy, CONTENT_PRESETS, countCitations, countLivingPersons, droppedSources, matchContentPreset } from '../privacy.js';
 import { exportToGedcom, firstResearchNoteSource, researchNoteSource } from '../ged-exporter.js';
+import { importTextsElsewhere } from '../import-origin.js';
 import { strings } from '../strings.js';
 import { Person, StromData } from '../types.js';
 
@@ -187,5 +188,19 @@ describe('research facts marked with a NOTE', () => {
         expect(strings.exportGed.noteText('X')).toBe('Derived by the Strom research (per: X)');
         // Content options alone never add one.
         expect(exportToGedcom(applyContentOptions(researchTree(), CONTENT_PRESETS.back), 'T').content).not.toContain('NOTE Derived');
+    });
+});
+
+describe('the file\'s own lines are only where it was loaded (N2)', () => {
+    const rec = { id: 'I1', program: 'Ancestral Quill', at: '2026-10-01' };
+
+    it('a record that came by the research alone says so; loaded here (encoding) or with a line kept, not', () => {
+        expect(importTextsElsewhere(tree(), rec)).toBe(true);
+        expect(importTextsElsewhere(tree(), { ...rec, encoding: 'utf-8' })).toBe(false);
+        expect(importTextsElsewhere(tree(), undefined)).toBe(false);
+        const kept = tree();
+        (kept.sources as unknown as Record<string, { gedcomExtra?: unknown }>).s1.gedcomExtra = [{ from: 'I1', lines: ['1 OBJE'] }];
+        expect(importTextsElsewhere(kept, rec)).toBe(false);
+        expect(importTextsElsewhere(kept, { ...rec, id: 'I2' })).toBe(true);
     });
 });

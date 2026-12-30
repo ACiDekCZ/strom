@@ -1021,6 +1021,20 @@ export function fileImports<T extends Pick<ImportRecord, 'program'>>(imports: re
     return (imports ?? []).filter(r => !isMergedTreeImport(r));
 }
 
+/**
+ * Whether the file of an import was loaded somewhere else and this tree has
+ * it only through its research: the file's own lines (transcripts of
+ * citations, paths to files: gedcomExtra) stay where it was loaded. A record
+ * read from the research's file carries no encoding; one loaded here does,
+ * and so does any record that kept a line of it. Ask it of a tree with a
+ * research only.
+ */
+export function importTextsElsewhere(data: StromData, rec: ImportRecord | undefined): boolean {
+    if (!rec || rec.encoding) return false;
+    const kept = (x: { gedcomExtra?: GedcomExtra[] } | undefined): boolean => !!x?.gedcomExtra?.some(e => e.from === rec.id);
+    return ![data.persons, data.partnerships, data.sources ?? {}].some(all => Object.values(all).some(kept));
+}
+
 /** The record of an import id, if the tree has it. */
 export function importRecordOf(data: Pick<StromData, 'imports'>, id: string | undefined): ImportRecord | undefined {
     return id ? data.imports?.find(r => r.id === id) : undefined;

@@ -1464,6 +1464,7 @@ export const plPart8: Pick<StringsType, 'history' | 'personPage' | 'familyPages'
         sumSources: (s: number, c: number) => `Źródła i cytaty (${nPl(s, 'źródło', 'źródła', 'źródeł')}, ${nPl(c, 'cytat', 'cytaty', 'cytatów')})`,
         sumNoSources: 'Źródła i cytaty (drzewo jeszcze ich nie ma)',
         sumNoMedia: 'Bez zdjęć i załączników: inne programy nie odczytują ich z pliku',
+        sumNoFileTexts: 'Bez transkrypcji cytatów i ścieżek do plików z pierwotnego pliku: są tylko tam, gdzie ten plik wczytano',
         markResearch: 'Oznacz dane z badań notatką',
         markResearchSub: (ex: string) => `Dane uzupełnione lub poprawione przez badania dostaną notatkę „${ex}”.`,
         noteText: (src: string) => `Wywiedzione przez badania Strom (według: ${src})`,
