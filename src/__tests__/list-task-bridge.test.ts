@@ -142,8 +142,10 @@ describe('the bridge’s research-link entries', () => {
         expect(queueTaskKindOf('LIST')).toBe('list');
         expect(RESEARCH_BRIDGE_MARKS['list-task']).toBe('bridgeAgent');
         expect(RESEARCH_BRIDGE_MARKS['list-describe']).toBe('bridgeAgent');
-        expect(deviceAllows('list-task', ['lists.task'], ['lists.agent'])).toBe(false);
-        expect(deviceAllows('list-describe', ['lists.task'], ['lists.agent'])).toBe(false);
+        expect(deviceAllows('list-task', ['lists.task'], ['lists.agent'])).toBe(true);
+        expect(deviceAllows('list-task', [], ['lists.agent'])).toBe(false);
+        expect(deviceAllows('list-describe', ['lists.task'], ['lists.agent'])).toBe(true);
+        expect(deviceAllows('list-describe', [], ['lists.agent'])).toBe(false);
         expect(researchShowcaseShown('list-task')).toBe('hide');
     });
 });

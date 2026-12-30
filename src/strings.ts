@@ -50139,7 +50139,7 @@ const stringsDE: StringsType = {
         titleTake: 'Neue Fassung übernehmen?',
         titleKeep: 'Freigegebene Fassung behalten?',
         leadDraft: 'Der Entwurf der Forschung. Nach der Freigabe ist er die Geschichte im Baum.',
-        leadVersion: 'Die neue Fassung wartet neben der freigegebenen: Sie ersetzt diese oder wird verworfen.',
+        leadVersion: 'Die neue Fassung wartet neben der freigegebenen: Entweder ersetzt sie diese, oder sie wird zurückgestellt.',
         leadTake: 'Diese neue Fassung ersetzt die freigegebene.',
         leadKeep: 'Die freigegebene Fassung bleibt, diese neue wird verworfen.',
         approve: 'Freigeben',
