@@ -311,7 +311,7 @@ describe('POST /conflict/apply and the state of each answer', () => {
         expect(await answer(503, { code: 'research.busy' }, { 'Retry-After': '2' })).toEqual({ kind: 'retry', error: 'busy' });
         expect(await answer(400, { code: 'conflict.body', error: 'value  is not a date' })).toEqual({ kind: 'refused', reason: 'value is not a date' });
         expect(await answer(403, { code: 'device.computer-only' })).toEqual({ kind: 'refused', reason: '' });
-        expect(await answer(401, { code: 'device.unpaired' })).toBe('unpaired');
+        expect(await answer(401, { code: 'device.unpaired' })).toEqual({ kind: 'retry', error: 'pair' });
         // The research's own refusals (its answer of 20 Dec): a decision without a value, a research only to read —
         // said in the app's words (by reasonCode), never the bridge's English with its CLI command (1220).
         const noValue = await answer(409, { code: 'conflict.no-value', error: 'C0004 chose no date or place of a fact (x): change the fact with strom event edit' });

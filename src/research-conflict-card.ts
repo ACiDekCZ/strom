@@ -501,7 +501,7 @@ export interface FixOffer {
  *   its own words: no value to write (409 conflict.no-value), nothing writable here (403 conflict.readonly, why in `reasonCode`).
  */
 export type FixState = { kind: 'confirm' } | { kind: 'busy' } | { kind: 'done'; to: string; loading: boolean }
-    | { kind: 'changed' } | { kind: 'gone' } | { kind: 'reopened' } | { kind: 'retry'; error: 'busy' | 'net' }
+    | { kind: 'changed' } | { kind: 'gone' } | { kind: 'reopened' } | { kind: 'retry'; error: 'busy' | 'net' | 'pair' }
     | { kind: 'refused'; reason: string; why?: 'noValue' | 'readonly'; reasonCode?: string };
 
 /** The research's answer to a correction (`POST /conflict/apply`), as src/source-retract.ts reads it. */
@@ -586,9 +586,9 @@ export function conflictFixValues(c: ResearchConflict, scope: ConflictScope, per
 /**
  * The state the research's answer to a correction leaves (DEV §Společné): written — done, its version loading;
  * the fact changed meanwhile, the conflict gone or open again, the research busy, no answer (null: no bridge or the
- * send failed), refused with its words; `unpaired` when the research no longer knows this page's pairing.
+ * send failed) or the pairing no longer known there (Try again, with the way to pair again), refused with its words.
  */
-export function conflictFixStateOf(answer: ConflictApplyAnswer | null, to: string): FixState | 'unpaired' {
+export function conflictFixStateOf(answer: ConflictApplyAnswer | null, to: string): FixState {
     if (!answer) return { kind: 'retry', error: 'net' };
     if (answer.ok) return { kind: 'done', to, loading: true };
     switch (answer.code) {
@@ -596,7 +596,7 @@ export function conflictFixStateOf(answer: ConflictApplyAnswer | null, to: strin
         case 'conflict.no-match': case 'conflict.unknown': return { kind: 'gone' };
         case 'conflict.open': return { kind: 'reopened' };
         case 'research.busy': return { kind: 'retry', error: 'busy' };
-        case 'device.unpaired': return 'unpaired';
+        case 'device.unpaired': return { kind: 'retry', error: 'pair' };
     }
     if (answer.status === 0) return { kind: 'retry', error: 'net' };
     if (answer.status === 503) return { kind: 'retry', error: 'busy' };

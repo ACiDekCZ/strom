@@ -131,6 +131,7 @@ export const plPart15: Pick<StringsType, 'health'> = {
         compareStepsGone: (n: number) => `${nPl(n, 'krok zniknął', 'kroki zniknęły', 'kroków zniknęło')}`,
         compareSame: 'bez zmian',
         importClean: 'Kontrola drzewa nie znalazła w imporcie nic do sprawdzenia.',
+        importTraces: (n: number) => `Kontrola drzewa nie znalazła w imporcie nic do sprawdzenia, tylko ${n === 1 ? '1 wskazówkę' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? `${n} wskazówki` : `${n} wskazówek`}.`,
         backToMerge: '‹ Wróć do scalania',
         readOnly: 'Drzewo tylko do odczytu: raport można przeczytać, bez decyzji i uruchamiania.',
         dlgPersons: (n: number) => nPl(n, 'osoba', 'osoby', 'osób'),

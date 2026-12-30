@@ -805,13 +805,16 @@ export const conflictDecideMethods = uiModule({
                             <button type="button" class="secondary prs-cancel" data-fix-cancel data-focus="fix-cancel">${esc(strings.buttons.cancel)}</button>
                             <button type="button" class="prc-send prc-send--retry" data-fix-retry data-focus="fix-retry">${esc(k.retry)}</button>
                         </div>`;
+        // The pairing no longer holds: the way to pair again (the marks from the one map: through the bridge, none).
+        const pairRow = `
+                        <p class="prc-fix-pair"><button type="button" class="link-button" data-fix-pair data-focus="fix-pair">${researchBridgeActionLabel(k.fixPairAgain, 'here-pair')}</button></p>`;
         let body: string;
         switch (state.kind) {
             case 'done': body = line('', k.fixDone(sent?.what ?? researchFactLabel(c.fact), state.to)) + (state.loading ? line('info', k.fixLoading, true) : ''); break;
             case 'changed': body = line('warn', k.fixChanged); break;
             case 'gone': body = line('info', k.claimsGone); break;
             case 'reopened': body = line('info', k.fixReopened); break;
-            case 'retry': body = (state.error === 'busy' ? line('warn', k.decideBusy) : line('error', k.fixNet)) + retryRow; break;
+            case 'retry': body = (state.error === 'busy' ? line('warn', k.decideBusy) : state.error === 'pair' ? line('warn', k.fixPairLost) + pairRow : line('error', k.fixNet)) + retryRow; break;
             default: body = line('error', k.notPossible(conflictFixRefusedText(state, k)));
         }
         const block = `
@@ -931,6 +934,10 @@ export const conflictDecideMethods = uiModule({
             if (!cancel.disabled) this.cancelResearchConflictFix(conflictId);
             return true;
         }
+        if (target.closest('[data-fix-pair]')) {
+            void this.pairResearchConflictFix(personId, conflictId);
+            return true;
+        }
         const send = target.closest<HTMLButtonElement>('[data-fix-do], [data-fix-retry]');
         if (send) {
             if (!send.disabled && send.getAttribute('aria-disabled') !== 'true') void this.applyResearchConflictFix(personId, conflictId);
@@ -972,6 +979,15 @@ export const conflictDecideMethods = uiModule({
         return true;
     },
 
+    /** Pair this page again after the research forgot it, then send the correction confirmed before (as an open card does). */
+    async pairResearchConflictFix(personId: PersonId, conflictId: string): Promise<void> {
+        const key = stateKey(conflictId);
+        const state = fixStates.get(key);
+        if (state?.kind !== 'retry' || !await this.researchPairHereDialog()) return;
+        // Cancelled, sent or closed meanwhile: nothing goes by itself.
+        if (fixStates.get(key) === state) await this.applyResearchConflictFix(personId, conflictId);
+    },
+
     /** The offer's control in sight (a refusal or Try again said by a toast otherwise). */
     researchConflictFixInSight(conflictId: string): boolean {
         return this.researchConflictFixHost(conflictId) !== null;
@@ -998,13 +1014,6 @@ export const conflictDecideMethods = uiModule({
         const next = conflictFixStateOf(answer, offer.to);
         // The dialog closed meanwhile: its states are forgotten (a write done still loads).
         const open = fixStates.get(key) === busy;
-        if (next === 'unpaired') {
-            fixStates.delete(key);
-            fixOffers.delete(key);
-            this.setResearchConflictPairStep(conflictId, { step: 'lost' });
-            this.refreshResearchConflictFixes();
-            return;
-        }
         if (open) {
             fixStates.set(key, next);
             if (next.kind !== 'retry') fixOffers.delete(key);

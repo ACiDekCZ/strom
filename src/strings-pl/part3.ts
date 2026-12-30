@@ -2158,6 +2158,8 @@ export const plPart3: Pick<StringsType, 'deletedThings' | 'changes' | 'researchO
         fixChanged: 'Dane osoby zmieniły się w międzyczasie w badaniu; nic nie poprawiono.',
         fixReopened: 'Sprzeczność jest w badaniu znowu otwarta.',
         fixNet: 'Badanie nie odpowiedziało; nic nie poprawiono.',
+        fixPairLost: 'Sparowanie z badaniem już nie obowiązuje; nic nie poprawiono.',
+        fixPairAgain: 'Sparuj ponownie',
         fixErrToast: 'Nie udało się poprawić danych',
         fixInResearch: 'Popraw w badaniu',
         fixDown: 'Badanie teraz nie działa; poprawia się w terminalu.',

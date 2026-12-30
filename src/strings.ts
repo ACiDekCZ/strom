@@ -5643,6 +5643,9 @@ const stringsEN = {
         fixChanged: "The person's fact changed in the research meanwhile; nothing was corrected.",
         fixReopened: 'The conflict is open again in the research.',
         fixNet: 'The research did not answer; nothing was corrected.',
+        /** The research no longer knows this page's pairing: nothing corrected, with the way to pair again. */
+        fixPairLost: 'The pairing with the research no longer holds; nothing was corrected.',
+        fixPairAgain: 'Pair again',
         fixErrToast: 'The fact could not be corrected',
         fixInResearch: 'Correct in the research',
         fixDown: 'The research is not running; this is corrected in the terminal.',
@@ -17932,6 +17935,8 @@ const stringsEN = {
         compareStepsGone: (n: number) => `${nEn(n, 'step', 'steps')} gone`,
         compareSame: 'no change',
         importClean: 'The tree check found nothing to review in the import.',
+        /** An import with nothing but leads (spec 196 K4.1): no window, the toast says how many. */
+        importTraces: (n: number) => `The tree check found nothing to review in the import, only ${n} ${n === 1 ? 'lead' : 'leads'}.`,
         backToMerge: '‹ Back to the merge',
         readOnly: 'The tree is read-only: the report can be read, not decided on or started.',
         dlgPersons: (n: number) => nEn(n, 'person', 'people'),
@@ -18594,6 +18599,8 @@ const stringsEN = {
             big: (n: number, m: number, t: number, dur: string, usd: string | null) =>
                 `A big job: ${nEn(n, 'house', 'houses')} in ${nEn(m, 'town', 'towns')}, ${nEn(t, 'new research session', 'new research sessions')}, about ${dur} of the agent’s work${usd ? ` (≈ ${usd} USD)` : ''}.`,
             below: (n: number) => `Houses below the threshold too (${n})`,
+            /** The unresearched houses below the threshold, counted by the button, while the dialog does not take them. */
+            belowMore: (n: number) => `${n === 1 ? '1 more unresearched house is' : `${n} more unresearched houses are`} below the threshold of the automatic House history.`,
             belowHint: (n: number, t: number, dur: string, usd: string | null) =>
                 `The research does not take them by itself. With them ${nEn(n, 'house', 'houses')}, ${nEn(t, 'session', 'sessions')}, about ${dur}${usd ? ` (≈ ${usd} USD)` : ''}.`,
             topBigHint: 'This much work on top of the queue would push the research’s other tasks back.',
@@ -24501,6 +24508,8 @@ const stringsCZ: StringsType = {
         fixChanged: 'Údaj osoby se ve výzkumu mezitím změnil; nic se neopravilo.',
         fixReopened: 'Rozpor je ve výzkumu znovu otevřený.',
         fixNet: 'Výzkum neodpověděl, nic se neopravilo.',
+        fixPairLost: 'Spárování s výzkumem už neplatí, nic se neopravilo.',
+        fixPairAgain: 'Spárovat znovu',
         fixErrToast: 'Údaj se nepodařilo opravit',
         fixInResearch: 'Opravit ve výzkumu',
         fixDown: 'Výzkum teď neběží; opraví se v terminálu.',
@@ -36376,6 +36385,7 @@ const stringsCZ: StringsType = {
         compareStepsGone: (n: number) => `${nCs(n, 'krok zmizel', 'kroky zmizely', 'kroků zmizelo')}`,
         compareSame: 'beze změny',
         importClean: 'Kontrola stromu nenašla v importu nic k ověření.',
+        importTraces: (n: number) => `Kontrola stromu nenašla v importu nic k ověření, jen ${n === 1 ? '1 stopu' : n < 5 ? `${n} stopy` : `${n} stop`}.`,
         backToMerge: '‹ Zpět ke sloučení',
         readOnly: 'Strom je jen pro čtení: zprávu jde přečíst, rozhodovat a spouštět ne.',
         dlgPersons: (n: number) => nCs(n, 'osoba', 'osoby', 'osob'),
@@ -37003,6 +37013,7 @@ const stringsCZ: StringsType = {
             big: (n: number, m: number, t: number, dur: string, usd: string | null) =>
                 `Velká práce: ${nCs(n, 'dům', 'domy', 'domů')} ${townsInCs(m)}, ${nCs(t, 'nové sezení', 'nová sezení', 'nových sezení')} výzkumu, zhruba ${dur} práce agenta${usd ? ` (≈ ${usd} USD)` : ''}.`,
             below: (n: number) => `I domy pod prahem (${n})`,
+            belowMore: (n: number) => `${nCs(n, 'další neprozkoumaný dům je', 'další neprozkoumané domy jsou', 'dalších neprozkoumaných domů je')} pod prahem automatické Historie domů.`,
             belowHint: (n: number, t: number, dur: string, usd: string | null) =>
                 `Výzkum je sám nezpracuje. S nimi ${nCs(n, 'dům', 'domy', 'domů')}, ${nCs(t, 'sezení', 'sezení', 'sezení')}, zhruba ${dur}${usd ? ` (≈ ${usd} USD)` : ''}.`,
             topBigHint: 'Tolik práce by na vršku fronty odsunulo ostatní úkoly výzkumu.',
@@ -42875,6 +42886,8 @@ const stringsDE: StringsType = {
         fixChanged: 'Die Angabe der Person hat sich in der Forschung inzwischen geändert; nichts wurde korrigiert.',
         fixReopened: 'Der Widerspruch ist in der Forschung wieder offen.',
         fixNet: 'Die Forschung hat nicht geantwortet; nichts wurde korrigiert.',
+        fixPairLost: 'Die Kopplung mit der Forschung gilt nicht mehr; nichts wurde korrigiert.',
+        fixPairAgain: 'Neu koppeln',
         fixErrToast: 'Die Angabe ließ sich nicht korrigieren',
         fixInResearch: 'In der Forschung korrigieren',
         fixDown: 'Die Forschung läuft gerade nicht; korrigiert wird im Terminal.',
@@ -54674,6 +54687,7 @@ const stringsDE: StringsType = {
         compareStepsGone: (n: number) => `${nDe(n, 'Schritt', 'Schritte')} entfallen`,
         compareSame: 'keine Änderung',
         importClean: 'Die Stammbaum-Prüfung fand im Import nichts zu prüfen.',
+        importTraces: (n: number) => `Die Stammbaum-Prüfung fand im Import nichts zu prüfen, nur ${n} ${n === 1 ? 'Hinweis' : 'Hinweise'}.`,
         backToMerge: '‹ Zurück zur Zusammenführung',
         readOnly: 'Der Stammbaum ist schreibgeschützt: Der Bericht lässt sich lesen, aber nichts entscheiden oder starten.',
         dlgPersons: (n: number) => nDe(n, 'Person', 'Personen'),
@@ -55302,6 +55316,7 @@ const stringsDE: StringsType = {
             big: (n: number, m: number, t: number, dur: string, usd: string | null) =>
                 `Viel Arbeit: ${nDe(n, 'Haus', 'Häuser')} in ${nDe(m, 'Ort', 'Orten')}, ${nDe(t, 'neue Forschungssitzung', 'neue Forschungssitzungen')}, etwa ${dur} Arbeit des Agenten${usd ? ` (≈ ${usd} USD)` : ''}.`,
             below: (n: number) => `Auch Häuser unter der Schwelle (${n})`,
+            belowMore: (n: number) => `${n === 1 ? '1 weiteres nicht erforschtes Haus liegt' : `${n} weitere nicht erforschte Häuser liegen`} unter der Schwelle der automatischen Hausgeschichte.`,
             belowHint: (n: number, t: number, dur: string, usd: string | null) =>
                 `Die Forschung nimmt sie nicht von selbst. Mit ihnen ${nDe(n, 'Haus', 'Häuser')}, ${nDe(t, 'Sitzung', 'Sitzungen')}, etwa ${usd ? `${dur} (≈ ${usd} USD)` : dur.replace(/\.$/, '')}.`,
             topBigHint: 'So viel Arbeit an der Spitze der Warteschlange würde die anderen Aufgaben der Forschung zurückdrängen.',

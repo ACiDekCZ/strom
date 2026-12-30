@@ -431,10 +431,11 @@ export const treeHealthMethods = uiModule({
         const report = withAi ? { ...built, ai: [...withAi.types] } : followed ? { ...built, ai: [...followed.types], aiRun: followed.id } : built;
         if (!shown) stored = active && !browse && DataManager.storeHealthReport(treeId as TreeId, report);
 
-        // After an import that brought nothing to review: a toast, the report a click away (D1).
+        // After an import that brought nothing to review (traces alone are nothing to review, spec 196 K4.1): a toast,
+        // the report a click away (D1).
         const e = report.errors;
-        if (opts.quietWhenClean && e.errors + e.warnings + e.traces === 0) {
-            cleanImportToast = this.showToast(strings.health.importClean, 8000, {
+        if (opts.quietWhenClean && e.errors + e.warnings === 0) {
+            cleanImportToast = this.showToast(e.traces ? strings.health.importTraces(e.traces) : strings.health.importClean, 8000, {
                 kind: 'tree-health', closable: true,
                 action: { label: strings.health.report, run: () => void this.openTreeHealthReport({ ...opts, quietWhenClean: false, onClose: undefined }) },
             });

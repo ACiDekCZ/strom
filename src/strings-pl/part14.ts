@@ -390,6 +390,7 @@ export const plPart14: Pick<StringsType, 'houses'> = {
             big: (n: number, m: number, t: number, dur: string, usd: string | null) =>
                 `Duża praca: ${nPl(n, 'dom', 'domy', 'domów')} ${townsInPl(m)}, ${nPl(t, 'nowa sesja', 'nowe sesje', 'nowych sesji')} badania, około ${dur} pracy agenta${usd ? ` (≈ ${usd} USD)` : ''}.`,
             below: (n: number) => `Także domy poniżej progu (${n})`,
+            belowMore: (n: number) => `${n === 1 ? '1 kolejny niezbadany dom jest' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? `${n} kolejne niezbadane domy są` : `${n} kolejnych niezbadanych domów jest`} poniżej progu automatycznej Historii domów.`,
             belowHint: (n: number, t: number, dur: string, usd: string | null) =>
                 `Badanie nie bierze ich samo. Z nimi ${nPl(n, 'dom', 'domy', 'domów')}, ${nPl(t, 'sesja', 'sesje', 'sesji')}, około ${dur}${usd ? ` (≈ ${usd} USD)` : ''}.`,
             topBigHint: 'Tyle pracy na początku kolejki odsunęłoby pozostałe zadania badania.',

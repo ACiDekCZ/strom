@@ -730,6 +730,21 @@ test.describe('tree check: after an import', () => {
         await expect(section(page, 'findings')).not.toContainText(/AI check did not run/);
     });
 
+    test('only leads (a wife of the same surname without a father, spec 196 K4.1): no window, the toast says how many', async ({ page }) => {
+        const person = (id: string, firstName: string, gender: string) => ({ id, firstName, lastName: 'Novak', gender, isPlaceholder: false,
+            parentIds: [], childIds: [], partnerships: ['u1'], birthDate: '1950' });
+        await importJson(page, {
+            version: 11,
+            persons: { p1: person('p1', 'Jan', 'male'), p2: person('p2', 'Anna', 'female') },
+            partnerships: { u1: { id: 'u1', person1Id: 'p1', person2Id: 'p2', childIds: [], status: 'married' } },
+        }, 'leads.json');
+        const toast = page.locator('.toast', { hasText: 'The tree check found nothing to review in the import, only 1 lead.' });
+        await expect(toast).toBeVisible();
+        await expect(report(page)).toHaveCount(0);
+        await toast.getByRole('button', { name: 'Report ›' }).click();
+        await expect(report(page).locator('#health-errors')).toContainText('no father in the tree');
+    });
+
     test('nothing found: no window, a toast with Report ›', async ({ page }) => {
         await importJson(page, {
             version: 11,

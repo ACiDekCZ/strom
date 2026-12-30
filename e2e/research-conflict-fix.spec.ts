@@ -1,5 +1,5 @@
 import { test, expect, Locator, Page } from '@playwright/test';
-import { NEW_HEAD, UUID, links } from './research-bridge.js';
+import { HERE_CODE, NEW_HEAD, UUID, links } from './research-bridge.js';
 import { setupConflict, openKnows, janBirth, DECIDE_FEATURES, LINKS, Version, Reply } from './research-conflict.js';
 
 /**
@@ -139,6 +139,33 @@ test.describe('the offer to correct the person\'s fact', () => {
         await expect(stateLine(page)).toHaveText('Not possible: the research is sealed with another computer\'s key; nothing was corrected.');
         await expect(stateLine(page)).toHaveClass(/prc-line--error/);
         expect(decide.asks.map(a => a.id)).toEqual(['apply']);
+    });
+
+    test('the pairing no longer holds: said at the decided conflict, Try again, and "Pair again" sends the correction once paired', async ({ page }) => {
+        const { bridge, decide } = await setupConflict(page, { opened: DECIDED, features: FIX_FEATURES });
+        await openKnows(page);
+        decide.replies.push({ status: 401, body: { code: 'device.unpaired', error: 'Unpaired.' } });
+        decide.replies.push({ status: 401, body: { code: 'device.unpaired', error: 'Unpaired.' } });
+        await offerOf(page).click();
+        await doFix(page).click();
+        await expect(stateLine(page)).toHaveText('The pairing with the research no longer holds; nothing was corrected.');
+        const retry = row(page).locator('[data-fix-retry]');
+        await expect(retry).toBeFocused();
+        await retry.click();
+        await expect.poll(() => decide.asks.length).toBe(2);
+        await expect(stateLine(page)).toHaveText('The pairing with the research no longer holds; nothing was corrected.');
+        const again = row(page).locator('[data-fix-pair]');
+        await expect(again).toHaveText('Pair again');
+        await expect(again.locator('.research-open-mark, .research-ai-badge')).toHaveCount(0);
+        const starts = bridge.here!.starts;
+        await again.click();
+        const code = page.locator('#prompt-input');
+        await expect(code).toBeVisible();
+        expect(bridge.here!.starts).toBe(starts + 1);
+        await code.fill(HERE_CODE);
+        await code.press('Enter');
+        await expect.poll(() => decide.asks.map(a => a.id)).toEqual(['apply', 'apply', 'apply']);
+        await expect(stateLine(page)).not.toHaveText(/no longer holds/);
     });
 
     test('gone: said, no offer', async ({ page }) => {
