@@ -452,8 +452,10 @@ export function addHouses(c: HousesCtx): { mill: string; other: string } {
     item("holder", "--name", name("jan"), "--person", c.P.jan!, "--since", "1863", "--until", "1894", "--how", "inheritance", "--certainty", "high", ...fol(7));
     // the lease within Jan's holding: the app counts a gap from the latest end so far, no "not known 1885–1894"
     item("holder", "--name", T.lessee, "--since", "1875", "--until", "1885", "--how", "other", "--certainty", "medium", ...fol(9));
-    item("holder", "--name", name("vaclav"), "--person", c.P.vaclav!, "--since", "1894", "--until", "1932", "--how", "inheritance", "--certainty", "high", ...fol(12));
-    const last = item("holder", "--name", name("josef"), "--person", c.P.josef!, "--since", "1932", "--until", "1950", "--how", "inheritance", "--certainty", "medium", ...fol(18));
+    // a holder of the last hundred years only with their death by the source (research 1.49, spec 210: who may be living is
+    // never written of a house by an agent): Václav died in 1931, Josef in 1967 (family-data.ts)
+    item("holder", "--name", name("vaclav"), "--person", c.P.vaclav!, "--since", "1894", "--until", "1932", "--how", "inheritance", "--certainty", "high", "--died", "1931", ...fol(12));
+    const last = item("holder", "--name", name("josef"), "--person", c.P.josef!, "--since", "1932", "--until", "1950", "--how", "inheritance", "--certainty", "medium", "--died", "1967", ...fol(18));
     told.push(row(last));
     item("resident", "--name", name("jan"), "--person", c.P.jan!, "--role", "retired", "--since", "1894", "--until", "1902", ...pag(96));
     rows.kin = row(item("resident", "--name", T.kin.name, "--role", "lodger", "--since", "1866", "--until", "1871", ...pag(41)));

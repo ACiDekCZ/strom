@@ -37,6 +37,11 @@ and drawn by these scripts (no real records, no photographs, no generated images
   the agent links to the family on a record (hypotheses, "maybe family"). A person's run adds the maid strom finds by the
   family's surname, the check of the three (up, down, refuted), the refuted one rejected by the person and the window
   of the research ("Researched 1801–1950", further back offered). Test: `node --test tools/ukazka/demo-houses.test.ts`.
+- What waits for a person (`demo-decide.ts`, called by `build-demo.ts`): a task of the person's own instruction, done
+  (the occupation of the mill's holders after the land register, with the overview of what it changed), a task strom
+  itself marks to look at again (its fact proven meanwhile), a conflict of parents (the person's copy from the app has
+  a child under other parents). The conflict of sources and the hypotheses are in `build-demo.ts`. Nothing of it is
+  decided for the person. Test: `node --test tools/ukazka/demo-decide.test.ts`.
 - In a sample, the family of the shots (`build-family.ts`, all 57 people with their portraits, register pages and
   sources) comes into the research as the app sends it: `family-ged.ts` writes it as a GEDCOM with the research's IDs
   (the people it already has), `strom sync … --apply` takes the rest; `build-ukazka.ts` fails when a person of the

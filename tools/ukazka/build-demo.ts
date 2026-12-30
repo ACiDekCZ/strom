@@ -504,6 +504,13 @@ if (process.env.SHOWCASE_LINES === "1") {
   });
 }
 
+// What a person decides and what an agent did on their word (demo-decide.ts): a task of the person's own instruction with
+// the overview of its changes, a task strom marks to look at again, a conflict of parents.
+{
+  const { addDecisions } = await import("./demo-decide.ts");
+  addDecisions({ lang, strom, id, at, P, research: G1, cwd, home, from: 14.6 });
+}
+
 // strom query (research 1.32): the Horáks of house 12 as millers, births before 1800, stories of the mill
 // (demo-query.ts, Czech only; SHOWCASE_QUERY=1, off by default: shots made on request, prefix fb-query-)
 if (process.env.SHOWCASE_QUERY === "1") {

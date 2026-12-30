@@ -155,6 +155,8 @@ for (const lang of LANGS) {
     const { calls } = run(lang, false);
     const years = (c: { args: string[] }) => [Number(c.args[c.args.indexOf("--since") + 1]), Number(c.args[c.args.indexOf("--until") + 1])];
     const holders = calls.filter((c) => c.args.slice(0, 3).join(" ") === "house add holder");
+    // research 1.49 (spec 210): a holder of the last hundred years only with their death, else strom refuses the row
+    for (const c of holders.filter((x) => Number(x.args[x.args.indexOf("--until") + 1]) >= 1926)) assert.match(c.args[c.args.indexOf("--died") + 1] ?? "", /^19\d\d$/u, c.args.join(" "));
     const jan = holders.find((c) => c.args.includes("X_jan"))!;
     const lease = holders.filter((c) => !c.args.includes("--person") && c !== holders[0]);
     assert.equal(lease.length, 1);
