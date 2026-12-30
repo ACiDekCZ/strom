@@ -73,6 +73,7 @@ import { deviceHypothesisBody, type DeviceHypothesisDo } from './device-decide-u
 import { postRunFinish, postRunStop } from '../research-runs-write.js';
 import { formatLiveClock, formatWaitingSince } from '../live-time.js';
 import { deviceDrafts } from '../device/device-photos.js';
+import { deviceAnswerKept, deviceAnswers } from '../device/device-answers.js';
 import type { TreeId, ViewMode } from '../types.js';
 import { holdRedrawWhileScrolled } from './press-hold.js';
 import { holdScrollPlace } from './scroll-place.js';
@@ -1298,7 +1299,8 @@ function fillTaskCode(row: HTMLElement, id: string): void {
     code.title = ref ? strings.live.waitingTask.taskNo : '';
 }
 
-function fillWaitingRow(row: HTMLElement, d: WaitingRowData): void {
+/** `kept`: what waits on this device for the task (instead of the row's note). */
+function fillWaitingRow(row: HTMLElement, d: WaitingRowData, kept = ''): void {
     row.dataset.id = d.id;
     const [tag, fresh] = Array.from(row.querySelectorAll<HTMLElement>('.phone-wait__tag'));
     setText(tag, d.tag);
@@ -1313,8 +1315,8 @@ function fillWaitingRow(row: HTMLElement, d: WaitingRowData): void {
     setText(row.querySelector('.phone-wait__meta-text'), d.person && d.meta ? `· ${d.meta}` : d.meta);
     fillTaskCode(row, d.several ? '' : d.id);
     const note = row.querySelector<HTMLElement>('.phone-wait__note')!;
-    setText(note, d.note ?? '');
-    note.hidden = !d.note;
+    setText(note, kept || (d.note ?? ''));
+    note.hidden = !kept && !d.note;
     const acts = row.querySelector<HTMLElement>('.phone-wait__acts')!;
     const sig = d.acts.map(a => `${a.do}:${a.label}`).join('|');
     if (acts.dataset.sig !== sig) {
@@ -2123,7 +2125,7 @@ export const phoneResearchMethods = uiModule({
                     ...(item.kind === 'handed' ? { held: heldReviewHere(treeId, handedTasksOf(item.id, handedFileOf(handedAll, waitingHanded?.handover, item))) } : {}),
                     left: !archive && !!features?.handover && waitingHanded?.tree === treeId && !!leftFileOf(waitingHanded.asks.get(item.id)),
                     ...(waitingHanded?.tree === treeId && waitingHanded.asks.has(item.id) ? { ask: waitingHanded.asks.get(item.id)!.handoverAsk! } : {}),
-                })),
+                }), deviceAnswerKept(treeId, item.id) ? strings.device.answerWaits : ''),
             });
         }
         // The leading item stays when none of its tasks fits on the screen ("n more" leads to them).
@@ -2411,7 +2413,9 @@ export const phoneResearchMethods = uiModule({
         const kind = phoneWaitingKind(item);
         const L = strings.live;
         if (d === 'answer') {
-            this.openPhoneWaitingAnswer(item);
+            // An answer with its files waits here already: where it is sent or discarded.
+            if (deviceAnswerKept(phoneResearchTreeId() ?? '', item.id)) void this.showDeviceWaiting();
+            else this.openPhoneWaitingAnswer(item);
             return;
         }
         if (d === 'decide') {
@@ -2818,7 +2822,12 @@ export const phoneResearchMethods = uiModule({
                 }
                 // The files first (each once), then the answer: an answer never goes without what it speaks of; with
                 // `waiting.answer.edit` each file says its text follows and the answer goes first (spec 185 V4).
-                const sent = await sendWaitingAnswerWithFiles(base, item.id, { text, expect: item.at }, files,
+                // They wait on this device first (spec 157 K3.8): the computer away or the page closed loses nothing.
+                const kept = await this.sendAnswerKept({
+                    tree: treeId, task: item.id, what: item.what, text, expect: item.at, answerEdit: features?.answerEdit === true, sent: sentFiles,
+                }, files);
+                if (kept === 'kept' || kept && 'refused' in kept) return kept;
+                const sent = kept ?? await sendWaitingAnswerWithFiles(base, item.id, { text, expect: item.at }, files,
                     { answerEdit: features?.answerEdit === true }, { from: sentFiles, onFile: (n) => { sentFiles = n; } });
                 sentFiles = sent.sentFiles;
                 const res = sent.res;
@@ -3375,8 +3384,11 @@ export const phoneResearchMethods = uiModule({
             this.renderPhoneQueue();
             return;
         }
-        void deviceDrafts()
-            .then(ds => { heldHanded = ds.filter(d => d.handedAt).reduce((n, d) => n + d.photos.length, 0); })
+        void Promise.all([deviceDrafts(), deviceAnswers()])
+            .then(([ds, as]) => {
+                // Those that go by themselves: an answer the research did not take waits for the person (its row says so).
+                heldHanded = [...ds.filter(d => d.handedAt), ...as.filter(a => !a.hold)].reduce((n, d) => n + d.photos.length, 0);
+            })
             .catch(() => undefined)
             .then(() => this.renderPhoneQueue());
     },
@@ -3465,6 +3477,7 @@ export const phoneResearchMethods = uiModule({
             if (state.glance) noteDeviceAgentGlance(treeId, state.glance, pairingNow()?.deviceId ?? null);
             // Photos handed over here for this research go now that it answers (§6 point 4; no tree needed).
             if (phoneResearchShown()) void this.batchResumeDevicePhotos({ screen: treeId }).then(() => this.phoneQueueChanged());
+            void this.deviceAnswersGo(treeId);
         } catch {
             if (reading !== ctl) return;
             readFailed = true;

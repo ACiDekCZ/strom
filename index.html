@@ -27244,6 +27244,15 @@
         .device-waiting-row { display: flex; flex-direction: column; gap: 2px; padding: 10px 0; border-bottom: 1px solid var(--border); min-width: 0; }
         .device-waiting-name { font-size: 15px; font-weight: 500; color: var(--text); overflow-wrap: anywhere; }
         .device-waiting-kinds { font-size: 12.5px; color: var(--text-faint); overflow-wrap: anywhere; }
+        .device-waiting-acts { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 4px; }
+        .device-waiting .device-waiting-act {
+            padding: 4px 0; border: 0; background: none; color: var(--primary-dark); font: inherit; font-size: 13.5px; font-weight: 500;
+            cursor: pointer; border-radius: var(--r-md); text-align: left;
+        }
+        .device-waiting .device-waiting-act.is-discard { color: var(--error-text); }
+        @media (hover: hover) { .device-waiting-act:hover { text-decoration: underline; } }
+        .device-waiting-act:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+        @media (pointer: coarse) { .device-waiting .device-waiting-act { min-height: 44px; } }
         .device-waiting-actions { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
         .device-waiting-save { min-height: 40px; padding: 8px 14px; border-radius: var(--r-md); }
         .device-waiting-discard {
@@ -27306,6 +27315,7 @@
             border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg); color: var(--text);
             font: inherit; font-size: 15px; text-align: left; cursor: pointer;
         }
+        .device-conn .device-conn-home[hidden] { display: none; }
         .device-conn-chev { color: var(--text-light); font-size: 18px; line-height: 1; }
         .device-conn-quiet, .device-conn-ask { margin: 0; font-size: 13px; line-height: 1.45; color: var(--text-light); overflow-wrap: anywhere; }
         .device-conn-ask { font-size: 15px; color: var(--text); }

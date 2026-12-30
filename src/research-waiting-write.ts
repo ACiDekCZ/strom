@@ -216,7 +216,10 @@ export type WaitingWriteCode =
     // `answer.changed`, `at`), it cannot be taken back (409 `answer.no-undo`).
     | 'answered' | 'taken' | 'answer-changed' | 'no-undo'
     // spec 201: the task is handed over to another person or computer (409 `task.handed`, `handed`); nothing written.
-    | 'handed';
+    | 'handed'
+    // spec 157 K3.8: a request sent again under its key whose first try ended midway (409 `ask.unknown`): not known
+    // whether it was written — the state is read, never sent under a new key without the person.
+    | 'unsure';
 
 export interface WaitingWriteRefused {
     ok: false;
@@ -342,6 +345,7 @@ function refusal(status: number, body: unknown, retryAfter: string | null | unde
     const gone = code === 'waiting.none' || code === 'group.none' || code === 'task.none' || code === 'answer.none';
     if (status === 404) return out(gone ? 'none' : 'unknown');
     if (status === 409) {
+        if (code === 'ask.unknown') return out('unsure');
         if (code === 'task.handed') return { ...out('handed'), handed: handedOf(r) };
         if (code === 'waiting.answered') {
             const answer = liveAnswered(r.answer);
@@ -772,6 +776,8 @@ export function getGroupNote(base: string, key: string, opts: { timeoutMs?: numb
 
 /** A task's file followed by the answer's text (spec 185 V4): the task waits for the text, the file is the answer's. */
 export const ANSWER_FOLLOWS_HEADER = 'X-Strom-Answer-Follows';
+/** The key of a request sent again (spec 157 K3.8, the gateway's `ask`): the same try keeps its own, it is written once. */
+export const ASK_HEADER = 'X-Strom-Ask';
 
 /**
  * How an answer goes (spec 185 §3, V4): `first` — the task goes first in the queue; `follows` — a file before the text
@@ -789,7 +795,7 @@ export function answerSendPlan(writes: Pick<WaitingWrites, 'answerEdit'>, opts: 
  * `maxBytes`: the research's limit (`accepts.media.max`).
  */
 export async function putWaitingFile(base: string, task: string, file: Blob & { name?: string },
-    opts: { maxBytes?: number | null; timeoutMs?: number; follows?: boolean } = {}): Promise<WaitingFileResult> {
+    opts: { maxBytes?: number | null; timeoutMs?: number; follows?: boolean; ask?: string } = {}): Promise<WaitingFileResult> {
     const ref = researchTaskRef(task);
     if (!ref || ref !== task) return notSent();
     if (file.size > (opts.maxBytes ?? DEFAULT_MEDIA_MAX_BYTES)) return { ok: false, code: 'too-large', status: 0, retryAfter: null, reason: '' };
@@ -802,6 +808,7 @@ export async function putWaitingFile(base: string, task: string, file: Blob & { 
     const headers = uploadHeaders({ mimeType: file.type, name: file.name || 'file' }, { task: ref });
     // The answer's text follows (spec 185 V4): the task keeps waiting for it (only with `waiting.answer.edit`).
     if (opts.follows) headers[ANSWER_FOLLOWS_HEADER] = '1';
+    if (opts.ask) headers[ASK_HEADER] = opts.ask;
     return bridgeRequest(base, `${base}|PUT|media/${sha}|${ref}${opts.follows ? '|follows' : ''}`, `${base}/media/${sha}`, { method: 'PUT', headers, body: file },
         waitingFileReply, opts.timeoutMs ?? bridgeFileTimeoutMs(base, Math.max(FILE_MIN_TIMEOUT_MS, file.size / 2000)));
 }
@@ -826,7 +833,7 @@ export function waitingAnswerText(text: string): string | null {
  * `changed`, nothing written). The same answer twice: 404 `none` (taken as done); with `waiting.answer.edit` a task
  * answered already and not taken up yet: 409 `answered` with that answer.
  */
-export function answerWaiting(base: string, task: string, answer: { text: string; expect?: string; first?: boolean }, opts: { timeoutMs?: number } = {}): Promise<WaitingAnswerResult> {
+export function answerWaiting(base: string, task: string, answer: { text: string; expect?: string; first?: boolean }, opts: { timeoutMs?: number; ask?: string } = {}): Promise<WaitingAnswerResult> {
     const ref = researchTaskRef(task);
     const text = waitingAnswerText(answer.text);
     if (!ref || ref !== task || !text) return Promise.resolve(notSent());
@@ -834,7 +841,8 @@ export function answerWaiting(base: string, task: string, answer: { text: string
     // `first` (spec 185, `waiting.answer.edit` only — an older research refuses it): the task first in the queue.
     const body = JSON.stringify({ do: 'answer', text, ...(expect ? { expect } : {}), ...(answer.first === true ? { first: true } : {}) });
     return bridgeRequest(base, `${base}|POST|waiting/${ref}|answer|${body}`, `${base}/waiting/${encodeURIComponent(ref)}`,
-        { method: 'POST', headers: JSON_TEXT, body }, waitingAnswerReply, opts.timeoutMs ?? WAITING_WRITE_TIMEOUT_MS);
+        { method: 'POST', headers: opts.ask ? { ...JSON_TEXT, [ASK_HEADER]: opts.ask } : JSON_TEXT, body }, waitingAnswerReply,
+        opts.timeoutMs ?? WAITING_WRITE_TIMEOUT_MS);
 }
 
 /** An answer with its files sent (sendWaitingAnswerWithFiles): the outcome, and how many files went (counted from `from`). */
@@ -844,26 +852,29 @@ export interface WaitingAnswerSent {
     sentFiles: number;
     /** The refusal came from a file (the text was not sent). */
     atFile?: true;
+    /** Stopped between two files by the caller (discarded meanwhile): nothing more was sent. */
+    stopped?: true;
 }
 
 /**
  * An answer and its files (spec 185 §3, V4): the files first (each once; `from` = those an earlier try sent), then
  * the text — an answer never goes without what it speaks of. With `waiting.answer.edit` each file says the text
  * follows (the task keeps waiting for it) and the answer goes first in the queue; an older research hands the task
- * back with its file, so its "none" for the text after a file sent counts as saved.
+ * back with its file, so its "none" for the text after a file sent counts as saved. `asks` (one per file) and
+ * `askText`: the keys of a try that may go again (spec 157 K3.8); `onFile` answering false ends it there.
  */
 export async function sendWaitingAnswerWithFiles(base: string, task: string, answer: { text: string; expect?: string },
     files: readonly (Blob & { name?: string })[], writes: Pick<WaitingWrites, 'answerEdit'>,
-    opts: { from?: number; maxBytes?: number | null; onFile?: (sent: number) => void } = {}): Promise<WaitingAnswerSent> {
+    opts: { from?: number; maxBytes?: number | null; onFile?: (sent: number) => void | Promise<boolean>; asks?: readonly string[]; askText?: string } = {}): Promise<WaitingAnswerSent> {
     let sentFiles = Math.max(0, opts.from ?? 0);
     const plan = answerSendPlan(writes, { file: files.length > sentFiles, text: !!waitingAnswerText(answer.text) });
     while (sentFiles < files.length) {
-        const res = await putWaitingFile(base, task, files[sentFiles], { maxBytes: opts.maxBytes, follows: plan.follows });
+        const res = await putWaitingFile(base, task, files[sentFiles], { maxBytes: opts.maxBytes, follows: plan.follows, ask: opts.asks?.[sentFiles] });
         if (!res.ok) return { res, sentFiles, atFile: true };
         sentFiles++;
-        opts.onFile?.(sentFiles);
+        if (await opts.onFile?.(sentFiles) === false) return { res: notSent(), sentFiles, stopped: true };
     }
-    const res = await answerWaiting(base, task, { ...answer, first: plan.first });
+    const res = await answerWaiting(base, task, { ...answer, first: plan.first }, { ask: opts.askText });
     if (!res.ok && res.code === 'none' && sentFiles > 0 && writes.answerEdit !== true) {
         return { res: { ok: true, task, head: '' }, sentFiles };
     }

@@ -1144,19 +1144,22 @@ function startReply(r: CallReply): ReadReply<ReadStarted> {
     const s = ok(r.status) ? started(r.body) : null;
     if (s) return { ok: true, value: s };
     const failure = readFailure(ok(r.status) ? 500 : r.status, r.body, r.retry);
-    return { ok: false, failure: r.late && failure.kind === 'down' ? { ...failure, late: true } : failure };
+    // A start sent again whose first try ended midway (409 `ask.unknown`): it may run already, waited for the same way.
+    return { ok: false, failure: r.late && failure.kind === 'down' || failure.code === 'ask.unknown' ? { ...failure, late: true } : failure };
 }
 
 const postJson = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
-/** Start reading (`POST read`). */
-export async function startRead(base: string, req: ReadRequest): Promise<ReadReply<ReadStarted>> {
+/** Start reading (`POST read`). `ask`: its key (spec 157 K3.8), a start sent again under it is one reading. */
+export async function startRead(base: string, req: ReadRequest, opts: { ask?: string } = {}): Promise<ReadReply<ReadStarted>> {
     const body: Record<string, unknown> = { files: req.files, readers: req.readers, lang: req.lang };
     if (req.person && researchPersonRef(req.person)) body.person = req.person;
     const note = req.note === undefined ? undefined : clipText(req.note.trim(), 500);
     if (note) body.note = note;
     putWith(body, req.with, req.readers);
-    const r = await call(`${base}/read`, postJson(body), jsonTimeoutMs());
+    const init = postJson(body);
+    if (opts.ask) init.headers = { ...(init.headers as Record<string, string>), 'X-Strom-Ask': opts.ask };
+    const r = await call(`${base}/read`, init, jsonTimeoutMs());
     return startReply(r);
 }
 

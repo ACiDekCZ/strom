@@ -35,6 +35,8 @@ import {
 
 /** How a send went: taken (or taken already), refused for now, or the item is no longer answered here. */
 export type WaitingAnswerOutcome =
+    /** Kept on this device with its files (spec 157 K3.8): it goes by itself; the form is over, the task still waits. */
+    | 'kept'
     /** The research took the answer (200). */
     | 'saved'
     /** The item is gone (404: answered already, or done elsewhere). */
@@ -490,7 +492,7 @@ export class WaitingAnswerForm {
             outcome = 'fail';
         }
         this.busy = false;
-        if (outcome === 'saved' || outcome === 'gone') {
+        if (outcome === 'saved' || outcome === 'gone' || outcome === 'kept') {
             this.finished = true;
             this.err = null;
             this.files = [];
@@ -499,7 +501,7 @@ export class WaitingAnswerForm {
             this.err = outcome === 'busy' || outcome === 'fail' || outcome === 'unpaired' ? outcome : null;
         }
         this.update();
-        if (outcome === 'saved' || outcome === 'gone' || outcome === 'no-answer') this.opts.done?.(outcome);
+        if (outcome === 'saved' || outcome === 'gone' || outcome === 'kept' || outcome === 'no-answer') this.opts.done?.(outcome);
         return outcome;
     }
 

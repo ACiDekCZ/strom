@@ -1681,6 +1681,8 @@ export const researchSyncMethods = uiModule({
         if (status) void this.researchOriginalsKick();
         // A device: photos handed over whose batch a reload or the computer away cut go again by themselves.
         if (status) void this.batchResumeDevicePhotos();
+        // Answers with files kept on the device go the same way (spec 157 K3.8).
+        if (status) void this.deviceAnswersGo(researchId);
         // A tree just imported or linked: its places not on the map, offered once (spec 034 U5 point 7).
         if (status) void this.maybeOfferPlaces();
         // A photo's "Find people and houses" waiting or running (spec 188 §5): its file read again, no timer of its own.

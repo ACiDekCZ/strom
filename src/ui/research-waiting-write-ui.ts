@@ -198,7 +198,7 @@ export const researchWaitingWriteMethods = uiModule({
         // The showcase (spec 143 K4.1): only "Answer" is drawn (greyed, it writes nothing); no other write.
         if (inShowcase()) return { ...NO_WAITING_WRITES, answer: waitingWrites({ features: s.features, accepts: s.accepts }).answer };
         const can = { ...waitingWrites({ features: s.features, accepts: s.accepts }), check: this.waitingCheckMode(s) !== null };
-        // A task's file or a book's images (`PUT media` with the task) stay the computer's (spec 157 K2.2): the rest is drawn.
+        // A task's file or a book's images (`PUT media` with the task) where the gateway takes them (`media.task`, spec 157 K3.1): else the rest is drawn.
         return researchDeviceAllows('waiting-file') ? can : { ...can, file: false, images: false };
     },
 
@@ -732,7 +732,12 @@ export const researchWaitingWriteMethods = uiModule({
             // The files first (those an earlier try sent not again), then the text (spec 185 §3, V4): with
             // `waiting.answer.edit` each file says its text follows and the answer goes first in the queue.
             const from = answerFilesSent(s, w.id, files);
-            const sent = await sendWaitingAnswerWithFiles(s.bridge.base, task, { text, expect: expect ?? w.at }, files, writes,
+            // On a device they wait there first (spec 157 K3.8): the computer away or the page closed loses nothing.
+            const kept = await this.sendAnswerKept({ tree: s.researchId, task, what: w.what, text, expect: expect ?? w.at, answerEdit: writes.answerEdit === true, sent: from },
+                files, s.accepts?.mediaMaxBytes);
+            if (kept === 'kept') st.answerFiles.delete(w.id);
+            if (kept === 'kept' || kept && 'refused' in kept) return kept;
+            const sent = kept ?? await sendWaitingAnswerWithFiles(s.bridge.base, task, { text, expect: expect ?? w.at }, files, writes,
                 { from, maxBytes: s.accepts?.mediaMaxBytes, onFile: (n) => noteAnswerFilesSent(s, w.id, files, n) });
             noteAnswerFilesSent(s, w.id, files, sent.sentFiles);
             result = sent.res;

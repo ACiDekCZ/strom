@@ -175,6 +175,7 @@ export const deviceConnMethods = uiModule({
         return this.deviceConnPcHtml()
             + this.deviceConnMeHtml()
             + home
+            + `<button type="button" class="device-conn-home device-conn-waiting" data-act="waiting" hidden><span></span><span class="device-conn-chev" aria-hidden="true">›</span></button>`
             + `<p class="device-conn-quiet">${esc(d.notHere)}</p>`
             + '<p class="device-conn-err" role="alert" hidden></p>'
             + (sheet && canUnpair ? `<button type="button" class="secondary device-conn-off" data-act="disconnect">${esc(d.disconnect)}</button>` : '');
@@ -226,6 +227,13 @@ export const deviceConnMethods = uiModule({
         const sheet = host.classList.contains('device-conn--sheet');
         this.deviceConnTitle(d.connTitle);
         host.innerHTML = this.deviceConnMainHtml(sheet);
+        // What waits on this device is reachable with the computer connected too (the quiet line is only without it).
+        void queueCounts().then(n => {
+            const row = host.querySelector<HTMLElement>('.device-conn-waiting');
+            if (!row || n.photos + n.edits === 0) return;
+            row.firstElementChild!.textContent = d.pending(n.photos, n.edits);
+            row.hidden = false;
+        });
         const buttons = host.closest('.modal')?.querySelector<HTMLElement>('.device-conn-buttons');
         if (buttons) {
             const canUnpair = researchDeviceState()?.actions.includes('device.unpair') ?? false;
@@ -252,6 +260,9 @@ export const deviceConnMethods = uiModule({
         else if (act === 'home') {
             this.closeDeviceConnection();
             void this.showDeviceHomeHow();
+        } else if (act === 'waiting') {
+            this.closeDeviceConnection();
+            void this.showDeviceWaiting();
         } else if (act === 'disconnect') void this.showDeviceDisconnect();
         else if (act === 'disconnect-cancel') this.renderDeviceConnMain();
         else if (act === 'disconnect-ok') void this.disconnectThisDevice();

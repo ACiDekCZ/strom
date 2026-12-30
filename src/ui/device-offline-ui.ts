@@ -22,6 +22,7 @@ import { TreeRenderer } from '../renderer.js';
 import { isPhoneToolbar } from './search.js';
 import { showToast } from './toast.js';
 import { inDeviceMode, deviceComputerName } from './device-mode-ui.js';
+import { phoneResearchTreeId } from './phone-research-ui.js';
 import { saveDevicePhotos } from './device-photos-ui.js';
 import { changeKindsText } from './research-changes-ui.js';
 import {
@@ -223,6 +224,8 @@ export const deviceOfflineMethods = uiModule({
         }
         const d = strings.device;
         showToast(photos + edits > 0 ? d.back(photos, edits) : d.backNone, 5000, { kind: 'device-back' });
+        const tree = ctx?.link.id ?? phoneResearchTreeId();
+        if (tree) void this.deviceAnswersGo(tree, { now: true });
         this.showDeviceHomeLine();
         void this.pollResearchBridge({ reschedule: true });
     },
@@ -277,8 +280,8 @@ export const deviceOfflineMethods = uiModule({
         const d = strings.device;
         const drafts = await deviceDrafts();
         const waiting = await this.deviceWaitingCounts();
+        const keptRows = await this.deviceKeptRowsHtml();
         if (this.deviceWaitingHost() !== host) return;
-        const pc = deviceComputerName();
         const note = waiting.photos + waiting.edits === 0 ? d.pendingNone
             : down === 'unpaired' ? d.pendingStay
             : down ? this.deviceWaitingNote(drafts, waiting.edits) : '';
@@ -296,12 +299,14 @@ export const deviceOfflineMethods = uiModule({
         const changes = this.researchSyncLink() ? this.researchChangesShown() ?? [] : [];
         const rows = changes.map(ch => '<div class="device-waiting-row">'
             + `<span class="device-waiting-name">${esc(ch.name)}</span>`
-            + `<span class="device-waiting-kinds">${esc(changeKindsText(ch.kinds, ch))}</span></div>`).join('');
+            + `<span class="device-waiting-kinds">${esc(changeKindsText(ch.kinds, ch))}</span></div>`).join('') + keptRows;
         const any = waiting.photos + waiting.edits > 0;
+        // One answer or set of pages alone has its own Discard…: no second one for "all".
+        const own = !drafts.length && !waiting.edits && keptRows.split('data-kept=').length === 2;
         const actions = any
             ? '<div class="device-waiting-actions">'
                 + (waiting.photos > 0 ? `<button type="button" class="secondary device-waiting-save" data-act="save">${esc(d.savePhotos)}</button>` : '')
-                + `<button type="button" class="device-waiting-discard" data-act="discard">${esc(strings.batch.discardDevice)}</button>`
+                + (own ? '' : `<button type="button" class="device-waiting-discard" data-act="discard">${esc(strings.batch.discardDevice)}</button>`)
                 + '</div>'
             : '';
         host.innerHTML = (note ? `<p class="device-waiting-note">${esc(note)}</p>` : '')
@@ -316,6 +321,8 @@ export const deviceOfflineMethods = uiModule({
      * Add materials…; edits go by themselves only with sending by itself on, else with Send.
      */
     deviceWaitingNote(drafts: readonly DeviceBatchDraft[], edits: number): string {
+        // Answers and pages to read say it in their own rows.
+        if (!drafts.length && !edits) return '';
         const d = strings.device;
         const pc = deviceComputerName();
         const going = this.batchRunTree();
@@ -343,6 +350,7 @@ export const deviceOfflineMethods = uiModule({
         const btn = (e.target as Element | null)?.closest<HTMLButtonElement>('[data-act]');
         if (!btn || btn.disabled) return;
         const act = btn.dataset.act;
+        if (this.deviceKeptClick(btn)) return;
         if (act === 'close') this.closeDeviceWaiting();
         else if (act === 'save') void saveDevicePhotos();
         else if (act === 'discard') void this.askDiscardDeviceWaiting();
@@ -377,7 +385,7 @@ export const deviceOfflineMethods = uiModule({
             return 0;
         }
         this.closeDeviceWaiting();
-        void this.renderDeviceQline();
+        this.deviceKeptChanged();
         this.refreshResearchSyncUi();
         return gone;
     },

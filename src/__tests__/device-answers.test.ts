@@ -1,0 +1,158 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { memoryKv, setDeviceKv, type DeviceKv } from '../device/device-store';
+import {
+    answerHoldOf, deviceAnswerKept, deviceAnswers, deviceAnswerTasks, deviceReads, dropDeviceAnswer, dropDeviceRead, filesOfKept, keepDeviceAnswer,
+    keepDeviceRead, loadDeviceAnswer, readAnswersKept, releaseDeviceAnswer, sendDeviceAnswer,
+} from '../device/device-answers';
+import { devicePhotoCount, discardDevicePhotos } from '../device/device-photos';
+
+const TREE = '6a1d2c3e-4b5f-4a6b-8c7d-9e0f1a2b3c4d';
+const BASE = 'https://pracovna.test/__device/tree';
+const A = { tree: TREE, task: 'T0007', what: 'Křest Jana Pýchavky', text: 'Fol. 12.', expect: '2026-11-25T10:30:00Z', answerEdit: true, sent: 0 };
+const files = (n = 2): File[] => Array.from({ length: n }, (_, i) => new File([new Uint8Array([1, 2, i])], `strana-${i + 1}.jpg`, { type: 'image/jpeg' }));
+
+interface Req { m: string; url: string; ask: string | null; body: unknown }
+let reqs: Req[];
+let steps: (Response | 'down')[];
+const json = (s: number, body: unknown): Response => new Response(JSON.stringify(body), { status: s, headers: { 'Content-Type': 'application/json' } });
+
+let kv: DeviceKv;
+beforeEach(() => {
+    kv = memoryKv();
+    setDeviceKv(kv);
+    reqs = [];
+    steps = [];
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+        reqs.push({ m: init.method ?? 'GET', url: String(url), ask: new Headers(init.headers).get('X-Strom-Ask'), body: init.body });
+        const step = steps.shift();
+        if (step === 'down') throw new TypeError('Failed to fetch');
+        return step ?? json(200, { id: 'I0001', task: 'T0007', head: '4d8b0f2a16c3' });
+    });
+});
+afterEach(() => {
+    vi.unstubAllGlobals();
+    setDeviceKv(null);
+});
+
+const puts = () => reqs.filter(r => r.m === 'PUT');
+const posts = () => reqs.filter(r => r.m === 'POST');
+
+describe('an answer with files kept on the device (spec 157 K3.8)', () => {
+    it('taken: the files, then the text, each under its own key; nothing stays', async () => {
+        expect(await keepDeviceAnswer(A, files())).toBe(true);
+        expect(await devicePhotoCount()).toBe(2);
+        const res = await sendDeviceAnswer(BASE, TREE, 'T0007', { ask: true });
+        expect(res?.kind).toBe('saved');
+        expect(puts()).toHaveLength(2);
+        expect(posts()).toHaveLength(1);
+        const asks = reqs.map(r => r.ask);
+        expect(asks.every(a => /^[\w-]{16,64}$/.test(a ?? ''))).toBe(true);
+        expect(new Set(asks).size).toBe(3);
+        expect(await deviceAnswers()).toEqual([]);
+        expect(await devicePhotoCount()).toBe(0);
+    });
+
+    it('a gateway that announces no `ask` gets no key', async () => {
+        await keepDeviceAnswer(A, files());
+        await sendDeviceAnswer(BASE, TREE, 'T0007', { ask: false });
+        expect(reqs.map(r => r.ask)).toEqual([null, null, null]);
+    });
+
+    it('the computer away at the second file: the first is not sent again, the second goes under the same key', async () => {
+        await keepDeviceAnswer(A, files());
+        steps = [json(200, { id: 'I0001' }), 'down'];
+        expect((await sendDeviceAnswer(BASE, TREE, 'T0007', { ask: true }))?.kind).toBe('waits');
+        expect((await loadDeviceAnswer(TREE, 'T0007'))?.sent).toBe(1);
+        const lost = puts()[1];
+        reqs = [];
+        expect((await sendDeviceAnswer(BASE, TREE, 'T0007', { ask: true }))?.kind).toBe('saved');
+        expect(puts()).toHaveLength(1);
+        expect(puts()[0]).toMatchObject({ url: lost.url, ask: lost.ask });
+    });
+
+    it('the answer to the text lost: the text goes again under the same key, no file does', async () => {
+        await keepDeviceAnswer(A, files());
+        steps = [json(200, {}), json(200, {}), 'down'];
+        expect((await sendDeviceAnswer(BASE, TREE, 'T0007', { ask: true }))?.kind).toBe('waits');
+        const first = posts()[0].ask;
+        reqs = [];
+        expect((await sendDeviceAnswer(BASE, TREE, 'T0007', { ask: true }))?.kind).toBe('saved');
+        expect(puts()).toHaveLength(0);
+        expect(posts().map(r => r.ask)).toEqual([first]);
+    });
+
+    it('two sendings at once write it once', async () => {
+        await keepDeviceAnswer(A, files(1));
+        const [a, b] = await Promise.all([1, 2].map(() => sendDeviceAnswer(BASE, TREE, 'T0007', { ask: true })));
+        expect([a?.kind, b]).toEqual(['saved', null]);
+        expect(posts()).toHaveLength(1);
+    });
+
+    it('not known whether it was written (409 ask.unknown): held, never sent by itself; Send again is the person\'s, under a new key', async () => {
+        await keepDeviceAnswer(A, files(1));
+        steps = [json(200, {}), json(409, { code: 'ask.unknown' })];
+        const res = await sendDeviceAnswer(BASE, TREE, 'T0007', { ask: true });
+        expect(res).toMatchObject({ kind: 'held', hold: 'unsure' });
+        const was = posts()[0].ask;
+        reqs = [];
+        expect(await sendDeviceAnswer(BASE, TREE, 'T0007', { ask: true })).toBeNull();
+        expect(reqs).toEqual([]);
+        expect(await releaseDeviceAnswer(TREE, 'T0007')).toBe(true);
+        expect((await sendDeviceAnswer(BASE, TREE, 'T0007', { ask: true }))?.kind).toBe('saved');
+        expect(puts()).toHaveLength(0);
+        expect(posts()[0].ask).not.toBe(was);
+    });
+
+    it('discarded while it goes: the text is not sent, nothing comes back', async () => {
+        await keepDeviceAnswer(A, files());
+        const sending = sendDeviceAnswer(BASE, TREE, 'T0007', { ask: true });
+        await dropDeviceAnswer(TREE, 'T0007');
+        expect(await sending).toBeNull();
+        expect(posts()).toHaveLength(0);
+        expect(await deviceAnswers()).toEqual([]);
+    });
+
+    it('a storage that takes nothing: said, nothing half kept', async () => {
+        setDeviceKv({ ...kv, put: async () => { throw new DOMException('full', 'QuotaExceededError'); } });
+        expect(await keepDeviceAnswer(A, files())).toBe(false);
+        expect(await deviceAnswers()).toEqual([]);
+    });
+
+    it('what waits for the computer goes again; what the research refuses waits for the person', () => {
+        for (const code of ['network', 'busy', 'locked', 'full', 'held'] as const) expect(answerHoldOf(code)).toBeNull();
+        expect(answerHoldOf('answered')).toBe('answered');
+        expect(answerHoldOf('none')).toBe('gone');
+        expect(answerHoldOf('type')).toBe('file');
+        expect(answerHoldOf('unsure')).toBe('unsure');
+    });
+
+    it('the tasks with an answer here are known without the storage once read; another research\'s are not mixed in', async () => {
+        await keepDeviceAnswer(A, files(1));
+        expect(await readAnswersKept()).toBe(true);
+        expect(await readAnswersKept()).toBe(false);
+        expect(deviceAnswerKept(TREE, 'T0007')).toBe(true);
+        expect(deviceAnswerKept(TREE, 'T0008')).toBe(false);
+        expect([...await deviceAnswerTasks('jiny')]).toEqual([]);
+        await discardDevicePhotos();
+        expect(await readAnswersKept()).toBe(true);
+        expect(deviceAnswerKept(TREE, 'T0007')).toBe(false);
+    });
+});
+
+describe('pages to read kept on the device', () => {
+    const R = { tree: TREE, person: 'p1', note: '', readers: 1 as const, asked: '["a"]' };
+
+    it('the key stays for the same request, another request has its own; one record', async () => {
+        const one = await keepDeviceRead(null, R, files());
+        expect(one.kept).toBe(true);
+        const again = await keepDeviceRead(one.read, R, files());
+        expect(again.read.ask).toBe(one.read.ask);
+        const other = await keepDeviceRead(again.read, { ...R, asked: '["b"]' }, files(1));
+        expect(other.read.ask).not.toBe(one.read.ask);
+        const kept = await deviceReads();
+        expect(kept).toHaveLength(1);
+        expect(filesOfKept(kept[0].photos).map(f => [f.name, f.type])).toEqual([['strana-1.jpg', 'image/jpeg']]);
+        await dropDeviceRead(kept[0]);
+        expect(await deviceReads()).toEqual([]);
+    });
+});

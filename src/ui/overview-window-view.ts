@@ -145,7 +145,7 @@ const CONFLICT_PERSON_WAIT_MS = 5 * 60_000;
 /** Conflicts whose decision from this window waits for the main window's outcome. */
 const deciding = new Set<string>();
 
-const ANSWER_OUTCOMES: ReadonlySet<string> = new Set<WaitingAnswerOutcome>(['saved', 'gone', 'changed', 'no-answer', 'busy', 'fail', 'skipped', 'unpaired', 'answered']);
+const ANSWER_OUTCOMES: ReadonlySet<string> = new Set<WaitingAnswerOutcome>(['saved', 'kept', 'gone', 'changed', 'no-answer', 'busy', 'fail', 'skipped', 'unpaired', 'answered']);
 
 /** An answer's outcome as the main window sent it (an answer given meanwhile checked as the research's own); else failed. */
 function answerOutcomeOf(r: unknown): WaitingAnswerSendResult {

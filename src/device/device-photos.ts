@@ -44,7 +44,7 @@ export interface DeviceBatchDraft {
 
 const PREFIX = 'batch:';
 
-function parsePhoto(v: unknown): DevicePhoto | null {
+export function parsePhoto(v: unknown): DevicePhoto | null {
     const r = v && typeof v === 'object' ? v as Record<string, unknown> : null;
     if (!r || typeof r.id !== 'string' || typeof Blob === 'undefined') return null;
     const type = typeof r.type === 'string' ? r.type : '';
@@ -92,14 +92,7 @@ export async function loadDeviceDraft(treeId: string): Promise<DeviceBatchDraft 
 export async function saveDeviceDraft(draft: DeviceBatchDraft): Promise<void> {
     try {
         if (draft.photos.length === 0) await deviceQueue.delete(PREFIX + draft.treeId);
-        else {
-            try {
-                await deviceQueue.put(PREFIX + draft.treeId, { ...draft, photos: draft.photos.map(p => ({ ...p })) });
-            } catch {
-                // No Blob in this storage (a private window): the bytes go instead.
-                await deviceQueue.put(PREFIX + draft.treeId, { ...draft, photos: await Promise.all(draft.photos.map(photoAsBytes)) });
-            }
-        }
+        else await keepWithPhotos(PREFIX + draft.treeId, draft);
     } catch { /* no storage: the batch lives as long as the page */ }
 }
 
@@ -122,15 +115,42 @@ export async function deviceDrafts(): Promise<DeviceBatchDraft[]> {
     return out;
 }
 
-/** How many photos wait on the device. */
+/**
+ * An entry with files kept in the queue (a batch, an answer with its files, pages to read); false when
+ * the storage took it neither with its files nor with their bytes (full, or none).
+ */
+export async function keepWithPhotos<T extends { photos: readonly DevicePhoto[] }>(id: string, entry: T): Promise<boolean> {
+    try {
+        await deviceQueue.put(id, { ...entry, photos: entry.photos.map(p => ({ ...p })) });
+        return true;
+    } catch { /* no Blob in this storage (a private window): the bytes go instead */ }
+    try {
+        await deviceQueue.put(id, { ...entry, photos: await Promise.all(entry.photos.map(photoAsBytes)) });
+        return true;
+    } catch { return false; }
+}
+
+/** The files of every entry waiting on the device: the batches, the answers' and the pages to read. */
+async function filesWaiting(): Promise<{ id: string; photos: DevicePhoto[] }[]> {
+    const out: { id: string; photos: DevicePhoto[] }[] = [];
+    for (const id of await deviceQueue.ids().catch(() => [] as string[])) {
+        const e = await deviceQueue.get(id).catch(() => undefined);
+        const kept = e && typeof e === 'object' ? (e as { photos?: unknown }).photos : undefined;
+        const photos = Array.isArray(kept) ? kept.map(parsePhoto).filter((p): p is DevicePhoto => !!p) : [];
+        if (photos.length) out.push({ id, photos });
+    }
+    return out;
+}
+
+/** How many photos (and files) wait on the device. */
 export async function devicePhotoCount(): Promise<number> {
-    return (await deviceDrafts()).reduce((n, d) => n + d.photos.length, 0);
+    return (await filesWaiting()).reduce((n, d) => n + d.photos.length, 0);
 }
 
 /** Every photo waiting on the device forgotten (Discard…): how many went. */
 export async function discardDevicePhotos(): Promise<number> {
-    const drafts = await deviceDrafts();
-    for (const d of drafts) await dropDeviceDraft(d.treeId);
+    const drafts = await filesWaiting();
+    for (const d of drafts) await deviceQueue.delete(d.id).catch(() => undefined);
     return drafts.reduce((n, d) => n + d.photos.length, 0);
 }
 
@@ -151,7 +171,7 @@ export function uniqueName(name: string, taken: Set<string>): string {
  * one ZIP (each name once). Null when nothing waits.
  */
 export async function devicePhotosFile(): Promise<{ name: string; blob: Blob } | null> {
-    const photos = (await deviceDrafts()).flatMap(d => d.photos);
+    const photos = (await filesWaiting()).flatMap(d => d.photos);
     if (photos.length === 0) return null;
     if (photos.length === 1) return { name: photos[0].name, blob: photos[0].blob };
     const taken = new Set<string>();
