@@ -116,19 +116,20 @@ export const readSourceMethods = uiModule({
     readSourceAgainView(src: Source): SourceAgainView {
         const none: SourceAgainView = { refn: '', offered: false, running: null, after: null, phone: false };
         const refn = readSourceId(src.refn?.trim());
-        if (!researchHere()) {
+        const device = !!researchDeviceState();
+        if (!researchHere() && !device) {
             // The bridge is on the computer: the research's file alone says the source could be read again there.
             const phone = !!refn && !this.sourceViewerReadOnly && !!this.researchSyncLink() && researchLinksEnabled()
                 && !this.activeResearchAgentless() && readSourceAgainCandidate(src);
             return { ...none, refn: phone ? refn : '', phone };
         }
-        // A device of the research (spec 157 K2.2): no action, the phone's sentence where it works.
-        if (researchDeviceState() && !researchDeviceAllows('read-document')) {
+        // A device whose gateway does not let the agent work (spec 157 K2.2): no action, the phone's sentence where it works.
+        if (device && !researchDeviceAllows('read-again')) {
             const phone = !!refn && !this.sourceViewerReadOnly && !this.activeResearchAgentless() && readSourceAgainCandidate(src);
             return { ...none, refn: phone ? refn : '', phone };
         }
         const link = this.researchOriginalsLink();
-        if (!refn || !link || this.sourceViewerReadOnly || !this.readDocumentAccepts()) return none;
+        if (!refn || !link || this.sourceViewerReadOnly || !this.readAgainAccepts()) return none;
         const up = this.researchBridgeUp(link.researchId);
         const running = up ? this.readSourceRunning(refn) : null;
         const offered = up && !running && !this.readSourceAgainHeld(refn)
@@ -184,7 +185,7 @@ export const readSourceMethods = uiModule({
         // Accept / Keep need this window's address of it, so they are not offered here (the state stays, and nothing
         // says the research is not running); its result and "Read again…" open in the main window.
         const up = this.researchBridgeUp(rid) && bridgeHereOrMain(true, this.readBridgeBase(rid)) !== 'main';
-        return { rid, key, refn, state, proposal, features, up, phone: !researchHere() };
+        return { rid, key, refn, state, proposal, features, up, phone: !researchHere() && !(researchDeviceState() && researchDeviceAllows('read-again')) };
     },
 
     /** §2: the row under the links (and §3 the proposal under it); '' when the research says nothing of the source. */

@@ -184,7 +184,7 @@ export const readProposeMethods = uiModule({
     /** The second reader is offered: one reader read it and the research has two. */
     readSecondOffered(): boolean {
         const res = readDialogState()?.result;
-        return !!res && res.readers.ran === 1 && (this.readDocumentAccepts()?.readers ?? 1) >= 2;
+        return !!res && res.readers.ran === 1 && (this.readAgainAccepts()?.readers ?? 1) >= 2;
     },
 
     /** Why the button does not write now ('' = it does). */

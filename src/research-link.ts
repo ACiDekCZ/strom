@@ -389,7 +389,7 @@ export function parseDeviceBridge(raw: unknown): { treeId: string; base: string;
  * research, a newer version loaded, a new direction or the agent's work on one,
  * a conflict left to the agent.
  */
-export type ResearchDeviceExtra = 'sync-undo-this' | 'waiting-answer' | 'read-document' | 'devices' | 'research-tools'
+export type ResearchDeviceExtra = 'sync-undo-this' | 'waiting-answer' | 'read-document' | 'read-again' | 'devices' | 'research-tools'
     | 'tree-settings' | 'load-version' | 'direction-new' | 'direction-work' | 'conflict-agent'
     // One write each, so a refusal hides only it (spec 157 K2.3): a file or a book's images answering what waits, a
     // research's file taken over or one's own kept, a finding of the tree check fixed from What waits; the houses read,
@@ -486,6 +486,9 @@ const DEVICE_ALLOWS: Readonly<Record<ResearchDeviceAction, DeviceRule>> = {
     // Reading a document sends its pages with `PUT media` (X-Strom-Read), which the gateway refuses (403 `media.put`)
     // until it lets `device/media` through (spec 157 U4/U5): the computer's alone, the device says where it goes (K2.2).
     'read-document': false,
+    // Reading again what the research has already (a source from its original, a reading's own pages) sends no file:
+    // an agent through the bridge, as verifying (spec 157 N2).
+    'read-again': DEVICE_AGENT_BRIDGE,
     // The terminal for a person, the research's settings and approvals: only on the computer.
     open: false, review: false, research: false, new: false, update: false, sessions: false, handover: false,
     story: false, 'sync-undo': false, setup: false, finish: false, archive: false, seal: false, experiment: false,
@@ -679,7 +682,8 @@ export function deviceActionOfBridgeWrite(method: string, path: string, task = f
     if (p === 'verify/bulk') return 'verify-bulk';
     if (p === 'material/sort' || p.startsWith('material/sort/')) return 'material-sort';
     if (p === 'material/regions/find') return 'photo-regions-find';
-    if (p === 'read' || p.startsWith('read/') || p === 'sources/read' || /^sources\/[^/]+\/read\//.test(p)) return 'read-document';
+    if (p === 'read') return 'read-document';
+    if (p.startsWith('read/') || p === 'sources/read' || /^sources\/[^/]+\/read\//.test(p)) return 'read-again';
     if (p === 'sync') return 'send';
     if (p.startsWith('media/')) return 'media';
     return null;
@@ -739,7 +743,7 @@ const SHOWCASE_ALLOWS: Readonly<Record<ResearchShowcaseAction, ShowcaseShown>> =
     excerpt: 'hide', media: 'hide', app: 'hide', live: 'hide', book: 'hide', direction: 'hide', hypotheses: 'hide',
     'sync-undo-this': 'hide', 'fact-confirm': 'hide', 'verify-stop': 'hide', 'sources-split': 'hide', 'run-stop': 'hide',
     'run-limit': 'hide', runs: 'hide', task: 'hide', places: 'hide', history: 'hide', fixes: 'hide', 'direction-work': 'hide',
-    verify: 'hide', 'verify-bulk': 'hide', 'material-sort': 'hide', 'handover-review': 'hide', 'read-document': 'hide',
+    verify: 'hide', 'verify-bulk': 'hide', 'material-sort': 'hide', 'handover-review': 'hide', 'read-document': 'hide', 'read-again': 'hide',
     open: 'hide', review: 'hide', research: 'hide', new: 'hide', update: 'hide', sessions: 'hide', handover: 'hide', story: 'hide',
     'sync-undo': 'hide', setup: 'hide', finish: 'hide', archive: 'hide', seal: 'hide', experiment: 'hide', doctor: 'hide', ask: 'hide',
     'history-kinds': 'hide', 'history-align': 'hide', house: 'hide', 'house-story': 'hide', 'house-picture': 'hide', 'house-manual': 'hide', 'house-locate': 'hide', 'house-request-many': 'hide', 'house-next': 'hide', 'house-family-check': 'hide', 'house-family-find': 'hide', 'house-family-find-plain': 'hide', 'house-extend': 'hide', 'house-regions': 'hide', 'house-sources': 'hide', 'house-reread': 'hide', 'house-reread-settle': 'hide', 'house-family-reject': 'hide', 'house-resident-link': 'hide', 'settings-pictures': 'hide', 'places-queue': 'hide', 'places-check': 'hide', 'places-unqueue': 'hide', 'agent-task': 'hide', 'agent-task-undo': 'hide', 'agent-task-changes': 'hide', 'conflict-decide': 'off', 'hypothesis-decide': 'off', 'decide-bulk': 'off', 'here-pair': 'hide', 'waiting-check': 'hide', 'conflict-claim': 'off', 'conflict-apply': 'off', 'photo-regions': 'hide', 'photo-regions-find': 'hide', 'photo-regions-find-many': 'hide', 'list-task': 'hide', 'list-describe': 'hide', 'health-run': 'hide', 'health-stop': 'hide', 'audit-decide': 'hide',

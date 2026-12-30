@@ -49,7 +49,7 @@ import {
 import { resultPlaces, lineMarksHtml, checkHtml, placePopHtml, sortPlaces, sortedCounts, type ResultMarks, type ShownPlace } from './read-result-view.js';
 import { gedcomTagEventType } from '../ged-parser.js';
 import { formatBytesShort } from './originals-ui.js';
-import { bridgeFailure, researchHere } from './research-ui.js';
+import { bridgeFailure, researchDevice, researchHere } from './research-ui.js';
 import { onBridgeStatus } from './research-sync-ui.js';
 import { onResearchCameUp } from './research-came-up.js';
 import { uiModule } from './module.js';
@@ -603,11 +603,23 @@ export const readDocumentMethods = uiModule({
      * bridge not answering.
      */
     readDocumentAccepts(): ReadAccepts | null {
+        // A device of the research (spec 157 K2.2): reading is the computer's until the gateway takes its pages.
+        return researchDeviceAllows('read-document') ? this.readAcceptsNow() : null;
+    },
+
+    /**
+     * As readDocumentAccepts, for reading again what the research has already (a source from its original, a
+     * reading's own pages): no file is sent, so a device whose gateway lets the bridge's agent work asks it too
+     * (spec 157 N2).
+     */
+    readAgainAccepts(): ReadAccepts | null {
+        return researchDeviceAllows('read-again') ? this.readAcceptsNow() : null;
+    },
+
+    readAcceptsNow(): ReadAccepts | null {
         this.ensureReadListener();
         const link = this.researchOriginalsLink();
-        if (!link || !researchHere() || bridgeFailure(null) === 'safari') return null;
-        // A device of the research (spec 157 K2.2): reading is the computer's until the gateway takes its pages.
-        if (!researchDeviceAllows('read-document')) return null;
+        if (!link || !(researchHere() || researchDevice()) || bridgeFailure(null) === 'safari') return null;
         if (this.activeResearchArchive() || this.activeResearchAgentAway() || this.activeResearchDemo()) return null;
         return this.researchStatusOf(link.researchId)?.accepts?.read ?? null;
     },
@@ -923,7 +935,7 @@ export const readDocumentMethods = uiModule({
             // Not listed live any more (an older reading of the history): as the history said it.
             ? this.readsOfResearch(link.researchId).find(r => r.id === readId) ?? (opts.read?.id === readId ? opts.read : null)
             : opts.files?.length || opts.personId || opts.again ? null : this.readRunningNow() ?? this.readUnopenedNow();
-        if (!target && !readId && !this.readDocumentAccepts() && !this.readOffOffered()) return;
+        if (!target && !readId && !(opts.again ? this.readAgainAccepts() : this.readDocumentAccepts()) && !this.readOffOffered()) return;
         st = {
             phase: 'input', pages: [], personId: opts.personId ?? '', note: '', readers: storedReaders(), readId: '',
             sending: null, sawChecking: false, startedAt: Date.now(), error: null, result: results.get(readId) ?? null,
@@ -1956,7 +1968,7 @@ export const readDocumentMethods = uiModule({
         const facts: VerdictFacts = { partial, why: verdictWhy(res.doc.why, t.whyText), illegible: ill, source, disagree };
         // Bold counts marked in the plain sentence, then escaped as a whole.
         const html = esc(composeVerdict(facts, t, x => `\u0001${x.replace(/ /g, '\u00a0')}\u0002`, x => `\u0001${x}\u0002`)).replace(/\u0001/g, '<strong>').replace(/\u0002/g, '</strong>');
-        const photo = partial && !isSource
+        const photo = partial && !isSource && researchDeviceAllows('read-document')
             ? ` ${esc(t.advice[whyKey] ?? t.advice.other)} <button type="button" class="read-link" data-act="insert-other">${esc(t.betterPhoto)}</button>` : '';
         return html + photo;
     },
@@ -2534,7 +2546,7 @@ export const readDocumentMethods = uiModule({
             ...(s.decided ? { decided: s.decided } : {}),
             ...(s.openTask ? { openTask: s.openTask } : {}),
             confirmed: !!src && !!this.sourceConfirmState(src).conf,
-            computer: researchHere(),
+            computer: researchHere() || (researchDevice() && researchDeviceAllows('read-again')),
             counts: this.readSourceCounts(res),
             canOpenTask: this.researchLinkAvailable('task'),
             // Uncertain places to hand over (spec 059 P8): only a research that says it takes them.
@@ -2655,7 +2667,7 @@ export const readDocumentMethods = uiModule({
             const confirmed = src ? !!this.sourceConfirmState(src).conf ? t.keepConfirm : '' : '';
             const failed = this.readSourceFailed(res);
             if (!this.readSourceChanges(res) || st?.cmp) {
-                const again = st?.readId ? `<button type="button" class="secondary" data-act="again">${researchBridgeAgentLabel(t.readAgain)}</button>` : '';
+                const again = st?.readId && researchDeviceAllows('read-again') ? `<button type="button" class="secondary" data-act="again">${researchBridgeAgentLabel(t.readAgain)}</button>` : '';
                 return `${note([t.fNc1, confirmed], t.fNc1)}${again}<button type="button" class="primary" data-act="close">${esc(t.close)}</button>`;
             }
             // A difference opens its task in the research (terminal); nothing is proposed nor read anew here.
@@ -3300,7 +3312,7 @@ export const readDocumentMethods = uiModule({
             `<button type="button" class="${primary ? 'primary' : 'secondary'}" data-act="${act}">${researchActionLabel(label, marks[act] ?? 'none')}</button>`;
         const close = btn('close', t.close, kind === 'limit' || kind === 'cancelled' || kind === 'source-again');
         // A reading started in the research is not read again from here.
-        const own = this.readLiveOf(s.readId)?.from !== 'research';
+        const own = this.readLiveOf(s.readId)?.from !== 'research' && researchDeviceAllows('read-again');
         switch (kind) {
             case 'source': {
                 const hasText = !!DataManager.getData().sources?.[s.sourceId]?.transcript?.trim();
@@ -3324,7 +3336,7 @@ export const readDocumentMethods = uiModule({
                 const seal = this.researchSealAction(s.error?.failure?.held)[0];
                 return `<span class="batch-foot-note"></span>${btn('close', t.close, !seal)}${seal ? btn('seal', seal.label, true) : ''}`;
             }
-            case 'unreadable': return `<span class="batch-foot-note"></span>${btn('close', t.close)}${btn('insert-other', t.insertOther, true)}`;
+            case 'unreadable': return `<span class="batch-foot-note"></span>${btn('close', t.close)}${researchDeviceAllows('read-document') ? btn('insert-other', t.insertOther, true) : ''}`;
             // Waiting for the reading the bridge may have taken: no second start offered until it most likely did not.
             case 'late': return `<span class="batch-foot-note"></span>${s.late?.gone ? `${btn('close', t.close)}${btn('retry', t.retry, true)}` : btn('close', t.close, true)}`;
             default: return `<span class="batch-foot-note"></span>${close}`;
@@ -3639,12 +3651,13 @@ export const readDocumentMethods = uiModule({
         document.querySelector<HTMLElement>(`#${DIALOG_ID} select[data-at="${at}"][data-field="model"]`)?.focus();
     },
 
-    /** "Read again": the readers chosen first when the research offers a choice (spec 059), else read again at once. */
+    /** "Read again": the readers chosen first when the research offers a choice (spec 059), else read again at once
+     * (a device always asks first: the agent starts on the computer). */
     readAgainInput(): void {
         const s = st;
-        if (!s?.readId) return;
+        if (!s?.readId || !researchDeviceAllows('read-again')) return;
         if (this.readSourceAgainNow()) { this.readSourceAgainInput(); return; }
-        if (!this.readChoicesNow()) { void this.readDocumentAgain(); return; }
+        if (!this.readChoicesNow() && !researchDevice()) { void this.readDocumentAgain(); return; }
         s.mode = 'again';
         s.phase = 'input';
         s.error = null;

@@ -293,7 +293,7 @@ describe('on a device of the home network (spec 094 §6)', () => {
             'sources-split', 'run-stop', 'waiting-answer'] as const) expect(researchDeviceAllows(a)).toBe(true);
         for (const a of ['open', 'chat', 'work', 'places', 'history', 'story', 'review', 'sessions', 'experiment', 'setup',
             'update', 'fixes', 'doctor', 'seal', 'archive', 'finish', 'task', 'new', 'research', 'sync-undo', 'verify',
-            'verify-bulk', 'material-sort', 'run-limit', 'read-document', 'devices', 'research-tools', 'tree-settings',
+            'verify-bulk', 'material-sort', 'run-limit', 'read-document', 'read-again', 'media-send', 'devices', 'research-tools', 'tree-settings',
             'load-version', 'direction-new', 'direction-work', 'conflict-agent', 'house-story', 'house-picture', 'house-locate',
             'house-request-many', 'house-regions', 'house-sources', 'health-run', 'health-stop', 'audit-decide'] as const) expect(researchDeviceAllows(a)).toBe(false);
         // A decision only once the gateway announces it in status.device.actions.
@@ -495,7 +495,7 @@ describe('on a device of the home network (spec 094 §6)', () => {
     it('with agent.bridge draws the bridge\'s agent with the AI badge alone (K3.15)', () => {
         device([DEVICE_AGENT_BRIDGE]);
         for (const a of RESEARCH_BRIDGE_ACTIONS) expect(researchBridgeMark(a)).toBe(RESEARCH_BRIDGE_MARKS[a]);
-        for (const a of ['verify', 'verify-bulk', 'material-sort'] as const) expect(researchDeviceAllows(a)).toBe(true);
+        for (const a of ['verify', 'verify-bulk', 'material-sort', 'read-again'] as const) expect(researchDeviceAllows(a)).toBe(true);
         // Reading a document sends its pages with PUT media, which the gateway refuses until U4/U5 (spec 157 K2.2):
         // never offered on a device, whatever it announces.
         expect(researchDeviceAllows('read-document')).toBe(false);
@@ -513,9 +513,9 @@ describe('on a device of the home network (spec 094 §6)', () => {
         expect(deviceActionOfBridgeWrite('POST', 'verify/bulk')).toBe('verify-bulk');
         expect(deviceActionOfBridgeWrite('POST', 'material/sort')).toBe('material-sort');
         expect(deviceActionOfBridgeWrite('POST', 'read')).toBe('read-document');
-        expect(deviceActionOfBridgeWrite('POST', 'read/D0004/again')).toBe('read-document');
-        expect(deviceActionOfBridgeWrite('POST', 'sources/read')).toBe('read-document');
-        expect(deviceActionOfBridgeWrite('POST', 'sources/S0002/read/D0004/task')).toBe('read-document');
+        expect(deviceActionOfBridgeWrite('POST', 'read/D0004/again')).toBe('read-again');
+        expect(deviceActionOfBridgeWrite('POST', 'sources/read')).toBe('read-again');
+        expect(deviceActionOfBridgeWrite('POST', 'sources/S0002/read/D0004/task')).toBe('read-again');
         noteResearchDeviceRefused('verify');
         expect(researchDeviceAllows('verify')).toBe(false);
         expect(researchDeviceAllows('verify-bulk')).toBe(true);
