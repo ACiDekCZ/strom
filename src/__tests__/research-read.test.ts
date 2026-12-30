@@ -437,6 +437,10 @@ describe('the files a reading takes', () => {
         expect(readFileMime({ name: 'IMG_1.HEIC', type: '' })).toBe('image/heic');
         expect(readFileKind({ name: 'scan.pdf', type: 'application/pdf' })).toBe('PDF');
         expect(readFileKind({ name: 'x.odt', type: '' })).toBe('ODT');
+        expect(['a.GIF', 'a.bmp', 'a.webp'].map(name => readFileMime({ name, type: '' }))).toEqual(['image/gif', 'image/bmp', 'image/webp']);
+        expect([readFileKind({ name: 'a', type: 'image/gif' }), readFileKind({ name: 'a', type: 'image/bmp' })]).toEqual(['GIF', 'BMP']);
+        // Offered only by what the research says it reads: an older one refuses them as before.
+        expect(readFileRefusals([{ name: 'a.gif', type: '', size: 10 }, { name: 'a.bmp', type: '', size: 10 }], { types: ['image/jpeg', 'image/png'], max: 100, pages: 5 })).toEqual([{ kind: 'type', type: 'GIF' }, { kind: 'type', type: 'BMP' }]);
     });
 
     it('usual time: 3 minutes for one reader, 4 for two', () => {

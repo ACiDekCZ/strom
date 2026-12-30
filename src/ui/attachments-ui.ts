@@ -36,6 +36,9 @@ import { mediaPersonIds, personMedia as shownPersonMedia } from '../media.js';
 import { shownName } from '../person-name.js';
 import { standInState, waitingTileHtml } from './image-slot.js';
 
+/** What the tree takes by itself, as the file picker is told. */
+const TREE_FILES = [...ATTACHMENT_IMAGE_TYPES, 'application/pdf'].join(',');
+
 /** Kinds the app cannot preview: only the original, for a research that takes it. */
 const ORIGINAL_ONLY_TYPES = ['image/tiff', 'image/heic', 'image/heif'];
 
@@ -268,8 +271,8 @@ export const attachmentsMethods = uiModule({
         const input = document.getElementById('input-attachment') as HTMLInputElement | null;
         const link = this.researchOriginalsLink();
         if (input) input.accept = link && this.researchMediaAccepts(link.researchId) && this.originalsGoFromHere()
-            ? 'image/jpeg,image/png,application/pdf,image/tiff,image/heic,image/heif,.tif,.tiff,.heic,.heif'
-            : 'image/jpeg,image/png,application/pdf';
+            ? `${TREE_FILES},image/tiff,image/heic,image/heif,.tif,.tiff,.heic,.heif`
+            : TREE_FILES;
         const addBtn = document.getElementById('btn-add-attachment');
         if (addBtn) addBtn.style.display = locked ? 'none' : '';
         // A research that does not take originals yet: one quiet line by the heading.

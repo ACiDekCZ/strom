@@ -1309,13 +1309,13 @@ export type ReadFileRefusal = { kind: 'type'; type: string } | { kind: 'size'; m
 export function readFileMime(file: { type: string; name: string }): string {
     if (file.type) return file.type.toLowerCase();
     const ext = /\.([a-z0-9]{1,5})$/i.exec(file.name)?.[1]?.toLowerCase() ?? '';
-    return ({ jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', heic: 'image/heic', heif: 'image/heif', pdf: 'application/pdf', tif: 'image/tiff', tiff: 'image/tiff', webp: 'image/webp' } as Record<string, string>)[ext] ?? '';
+    return ({ jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', heic: 'image/heic', heif: 'image/heif', pdf: 'application/pdf', tif: 'image/tiff', tiff: 'image/tiff', webp: 'image/webp', gif: 'image/gif', bmp: 'image/bmp' } as Record<string, string>)[ext] ?? '';
 }
 
 /** The short name of a file's kind ("JPEG", "PDF"). */
 export function readFileKind(file: { type: string; name: string }): string {
     const mime = readFileMime(file);
-    const known: Record<string, string> = { 'image/jpeg': 'JPEG', 'image/png': 'PNG', 'image/heic': 'HEIC', 'image/heif': 'HEIF', 'application/pdf': 'PDF', 'image/tiff': 'TIFF', 'image/webp': 'WEBP' };
+    const known: Record<string, string> = { 'image/jpeg': 'JPEG', 'image/png': 'PNG', 'image/heic': 'HEIC', 'image/heif': 'HEIF', 'application/pdf': 'PDF', 'image/tiff': 'TIFF', 'image/webp': 'WEBP', 'image/gif': 'GIF', 'image/bmp': 'BMP' };
     return known[mime] ?? (/\.([a-z0-9]{1,5})$/i.exec(file.name)?.[1]?.toUpperCase() ?? (mime.split('/')[1]?.toUpperCase() || '?'));
 }
 

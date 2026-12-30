@@ -2057,7 +2057,7 @@ const stringsEN = {
         partAttachments: (n: number, size: string) => `${nEn(n, 'attachment', 'attachments')} ${size}`,
         partExcerpts: (n: number, size: string) => `${nEn(n, 'excerpt', 'excerpts')} from sources ${size}`,
         pdfTooLarge: 'PDF is too large (max 2 MB).',
-        unsupportedType: 'Unsupported file type. Use JPG, PNG or PDF.',
+        unsupportedType: 'Unsupported file type. Use JPG, PNG, WebP, GIF, BMP or PDF.',
         readError: 'Could not read the file.',
         /** After a file is added its row opens (spec 178 §13): title, kind from the file, note; Skip / Done. */
         skip: 'Skip',
@@ -21055,7 +21055,7 @@ const stringsCZ: StringsType = {
         partAttachments: (n: number, size: string) => `${nCs(n, 'příloha', 'přílohy', 'příloh')} ${size}`,
         partExcerpts: (n: number, size: string) => `${nCs(n, 'výřez', 'výřezy', 'výřezů')} z pramenů ${size}`,
         pdfTooLarge: 'PDF je příliš velké (max 2 MB).',
-        unsupportedType: 'Nepodporovaný typ souboru. Podporované jsou JPG, PNG a PDF.',
+        unsupportedType: 'Nepodporovaný typ souboru. Podporované jsou JPG, PNG, WebP, GIF, BMP a PDF.',
         readError: 'Soubor se nepodařilo načíst.',
         /** After a file is added its row opens (spec 178 §13): title, kind from the file, note; Skip / Done. */
         skip: 'Přeskočit',
@@ -39466,7 +39466,7 @@ const stringsDE: StringsType = {
         partAttachments: (n: number, size: string) => `${nDe(n, 'Anhang', 'Anhänge')} ${size}`,
         partExcerpts: (n: number, size: string) => `${nDe(n, 'Ausschnitt', 'Ausschnitte')} aus Quellen ${size}`,
         pdfTooLarge: 'PDF ist zu groß (max. 2 MB).',
-        unsupportedType: 'Nicht unterstützter Dateityp. Erlaubt sind JPG, PNG oder PDF.',
+        unsupportedType: 'Nicht unterstützter Dateityp. Erlaubt sind JPG, PNG, WebP, GIF, BMP oder PDF.',
         readError: 'Die Datei konnte nicht gelesen werden.',
         /** After a file is added its row opens (spec 178 §13): title, kind from the file, note; Skip / Done. */
         skip: 'Überspringen',

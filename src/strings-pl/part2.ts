@@ -151,7 +151,7 @@ export const plPart2: Pick<StringsType, 'crop' | 'portrait' | 'importImages' | '
         partAttachments: (n: number, size: string) => `${nPl(n, 'załącznik', 'załączniki', 'załączników')} ${size}`,
         partExcerpts: (n: number, size: string) => `${nPl(n, 'wycinek', 'wycinki', 'wycinków')} ze źródeł ${size}`,
         pdfTooLarge: 'Plik PDF jest za duży (maks. 2 MB).',
-        unsupportedType: 'Nieobsługiwany typ pliku. Obsługiwane są JPG, PNG i PDF.',
+        unsupportedType: 'Nieobsługiwany typ pliku. Obsługiwane są JPG, PNG, WebP, GIF, BMP i PDF.',
         readError: 'Nie udało się wczytać pliku.',
         /** After a file is added its row opens (spec 178 §13): title, kind from the file, note; Skip / Done. */
         skip: 'Pomiń',

@@ -21,7 +21,8 @@ export const MAX_PDF_BYTES = 2 * 1024 * 1024;
 /** Total attachment volume beyond which the UI warns about email size. */
 export const ATTACHMENT_WARN_BYTES = 10 * 1024 * 1024;
 
-export const ATTACHMENT_IMAGE_TYPES = ['image/jpeg', 'image/png'];
+/** Images the browser decodes, kept in the tree as a JPEG (compressImageAttachment). */
+export const ATTACHMENT_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/bmp'];
 
 /**
  * Whether a file of the tree was downscaled when it was added, told by the
@@ -65,6 +66,9 @@ export async function compressImageBlob(blob: Blob): Promise<CompressedImage> {
         canvas.height = height;
         const ctx = canvas.getContext('2d');
         if (!ctx) throw new Error('Canvas 2D context unavailable');
+        // A JPEG has no transparency: white under it, not black (writing on a transparent picture stays readable).
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, width, height);
         ctx.drawImage(bitmap, 0, 0, width, height);
         return { dataUrl: canvas.toDataURL('image/jpeg', ATTACHMENT_QUALITY), width, height, sourceWidth: bitmap.width, sourceHeight: bitmap.height };
     } finally {

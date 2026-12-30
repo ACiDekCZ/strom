@@ -156,6 +156,7 @@ describe('Also keep in the tree', () => {
         expect(alsoTreeEligible({ type: 'image/jpeg', size: 100 })).toBe(true);
         expect(alsoTreeEligible({ type: 'image/png', size: 2 * 1024 * 1024 })).toBe(true);
         expect(alsoTreeEligible({ type: 'application/pdf', size: 2 * 1024 * 1024 + 1 })).toBe(false);
+        for (const type of ['image/webp', 'image/gif', 'image/bmp']) expect(alsoTreeEligible({ type, size: 100 }), type).toBe(true);
         expect(alsoTreeEligible({ type: 'image/tiff', size: 100 })).toBe(false);
         expect(alsoTreeEligible({ type: 'text/plain', size: 10 })).toBe(false);
     });

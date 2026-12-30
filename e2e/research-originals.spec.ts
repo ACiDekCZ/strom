@@ -266,7 +266,7 @@ test.describe('originals go to the research', () => {
         await page.evaluate(() => window.Strom.UI.toggleAdvancedFields(true));
         await cardAction(page, 'Jan', 'edit');
         const modal = personModal(page);
-        await expect(modal.locator('#input-attachment')).toHaveAttribute('accept', 'image/jpeg,image/png,application/pdf');
+        await expect(modal.locator('#input-attachment')).toHaveAttribute('accept', 'image/jpeg,image/png,image/webp,image/gif,image/bmp,application/pdf');
         await modal.locator('#input-attachment').setInputFiles({ name: 'matrika-1846.tif', mimeType: 'image/tiff', buffer: Buffer.from('II*\0xxxx') });
         await expect(page.locator('#confirmation-modal')).toContainText('Unsupported');
         expect(await janAttachment(page)).toBeNull();
