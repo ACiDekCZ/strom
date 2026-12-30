@@ -734,7 +734,7 @@ test.describe('attachments beyond one image', () => {
         await expect(modal).toBeVisible();
 
         await modal.locator('#input-attachment').setInputFiles({ name: 'poznamky.txt', mimeType: 'text/plain', buffer: Buffer.from('Jan') });
-        await expect(confirmDlg(page).locator('#confirm-message')).toHaveText('Unsupported file type. Use JPG, PNG or PDF.');
+        await expect(confirmDlg(page).locator('#confirm-message')).toHaveText('Unsupported file type. Use JPG, PNG, WebP, GIF, BMP or PDF.');
         await confirmDlg(page).locator('#confirm-ok-btn').click();
         await expect(list.locator('.attachment-row')).toHaveCount(2);
         expect(filesOf(await getData(page), 'j')).toHaveLength(2);
@@ -750,7 +750,7 @@ test.describe('attachments beyond one image', () => {
         }, jpeg);
         await cardAction(page, 'Jan', 'edit');
         await personModal(page).locator('#attachments-list .attachment-thumb').click();
-        await expect(confirmDlg(page).locator('#confirm-message')).toHaveText('Unsupported file type. Use JPG, PNG or PDF.');
+        await expect(confirmDlg(page).locator('#confirm-message')).toHaveText('Unsupported file type. Use JPG, PNG, WebP, GIF, BMP or PDF.');
         await confirmDlg(page).locator('#confirm-ok-btn').click();
         expect(await page.evaluate(() => (window as any).__opened.length)).toBe(0);
     });
