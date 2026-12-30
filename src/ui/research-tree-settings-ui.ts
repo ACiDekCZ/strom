@@ -45,8 +45,8 @@ import { sourceReadingHash, unverifiedOlderSources, newTieSendMode } from '../re
 import type { ResearchWriteHeld } from '../research-write-held.js';
 import { MATERIAL_SORT_WHAT_FEATURE, MATERIAL_SAVE_REGIONS_FEATURE } from '../materials.js';
 import { whenSegmentHtml } from './when-segment.js';
-import { openHelpNear } from './help-ui.js';
-import { HELP_LINKS_NEAR } from '../help/topics.js';
+import { openHelp } from './help-ui.js';
+import { HELP_LINKS } from '../help/topics.js';
 import { uiModule } from './module.js';
 import { normalizeModal } from './modal-skeleton.js';
 import { el, readTree, researchHere, liveSession } from './research-ui.js';
@@ -1130,7 +1130,7 @@ export const researchTreeSettingsMethods = uiModule({
             void this.setResearchTogether(input.checked);
         });
         const help = host.querySelector<HTMLButtonElement>('#research-together-help');
-        help?.addEventListener('click', () => { void openHelpNear(HELP_LINKS_NEAR.readTogether, help); });
+        help?.addEventListener('click', () => { void openHelp(HELP_LINKS.readTogether, help); });
         if (focusId) host.querySelector<HTMLElement>(`#${focusId}`)?.focus({ preventScroll: true });
     },
 

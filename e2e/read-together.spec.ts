@@ -90,8 +90,7 @@ test.describe('More questions in one reading', () => {
         await help(page).click();
         const win = page.locator('#help-overlay');
         await expect(win).toBeVisible();
-        // R8.3.8, or R8.3 above it until the pinned help has it; never the "no such number" notice of the first screen.
-        await expect(win.locator('.help-rule.is-target[data-rule^="R8.3"]')).toBeInViewport();
+        await expect(win.locator('.help-rule.is-target[data-rule="R8.3.8"]')).toBeInViewport();
         await page.keyboard.press('Escape');
         await expect(win).toHaveCount(0);
         await expect(help(page)).toBeFocused();
