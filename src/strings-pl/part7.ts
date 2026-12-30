@@ -1087,6 +1087,7 @@ export const plPart7: Pick<StringsType, 'cardDensity' | 'fanChart' | 'crossTree'
         errType: (type: string) => `Nie do odczytu: format ${type} nie jest obsługiwany.`,
         errSize: (x: number, max: number) => `Nie do odczytu: ${String(x).replace('.', ',')} MB, najwyżej ${max} MB.`,
         errPages: (n: number) => `Najwyżej ${nPl(n, 'strona', 'strony', 'stron')}.`,
+        errUnreadable: 'Pliku nie można już odczytać na tym urządzeniu.',
         asMaterial: 'Można go wysłać jako materiał.',
         remove: 'Usuń',
         removeSr: (name: string) => `Usuń ${name}`,

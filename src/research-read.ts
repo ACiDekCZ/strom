@@ -1301,7 +1301,9 @@ export async function cancelRead(base: string, id: string): Promise<ReadReply<Re
 // ==================== The files a reading takes ====================
 
 /** Why a file is not taken for reading (it stays in the list, with its reason). */
-export type ReadFileRefusal = { kind: 'type'; type: string } | { kind: 'size'; mb: number; maxMb: number } | { kind: 'pages'; pages: number };
+export type ReadFileRefusal = { kind: 'type'; type: string } | { kind: 'size'; mb: number; maxMb: number } | { kind: 'pages'; pages: number }
+    /** Its bytes can no longer be read (a photo deleted or moved after it was chosen). */
+    | { kind: 'unreadable' };
 
 /** A file's MIME, from its type or its name (a HEIC often comes without a type). */
 export function readFileMime(file: { type: string; name: string }): string {

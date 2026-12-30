@@ -25,7 +25,7 @@ import { sha256OfBlob, normalizeSha256 } from '../sha256.js';
 import { safeHttpUrl } from '../validation.js';
 import { originalTargets } from '../originals.js';
 import { parseLiveBridge, researchDeviceAllows, researchSchemeUrl, researchLinkMark, LiveStatus, type ResearchActionMark } from '../research-link.js';
-import { inDeviceMode } from './device-mode-ui.js';
+import { deviceAwayNow, deviceComputerName, inDeviceMode } from './device-mode-ui.js';
 import { deviceTakesAsk } from './device-answers-ui.js';
 import { dropDeviceRead, keepDeviceRead, type DeviceRead } from '../device/device-answers.js';
 import { storedResearchBridge, announcedResearchScheme, researchLinksEnabled } from '../research-device.js';
@@ -228,6 +228,8 @@ export interface DialogState {
     late: LateStart | null;
     /** The pages kept on this device until the reading starts (spec 157 K3.8). */
     kept?: DeviceRead;
+    /** They really were kept (its storage may refuse). */
+    keptHere?: boolean;
     /** The place chosen in the result's text or its "To check" list ('' none, spec 059 P7). */
     focus?: string;
     /** A source read again that the research did not compare: the entry compared in the app and its differences (state only, nothing saved). */
@@ -937,7 +939,7 @@ export const readDocumentMethods = uiModule({
             // for, twice. The same ones are here already; other pages chosen stay, the kept ones wait on.
             const fresh = opts.kept && st.phase === 'input' && !st.pages.length && !st.busy;
             if (fresh) {
-                Object.assign(st, { kept: opts.kept, personId: opts.personId ?? '', note: opts.kept!.note, readers: opts.kept!.readers });
+                Object.assign(st, { kept: opts.kept, keptHere: true, personId: opts.personId ?? '', note: opts.kept!.note, readers: opts.kept!.readers });
             } else if (opts.kept) {
                 if (st.kept?.id === opts.kept.id && st.phase === 'error' && !st.busy) this.newReadInput(true);
                 else if (st.kept?.id !== opts.kept.id) this.showToast(strings.device.readOpenBusy, 6000, { kind: 'device-kept' });
@@ -959,7 +961,7 @@ export const readDocumentMethods = uiModule({
             notice: '', picker: null, busy: false, entry: 0, line: -1, page: 1, second: false,
             sourceId: sourceRead ? opts.sourceId ?? '' : '', entryId: sourceRead ? source?.readingEntry ?? '' : opts.entryId ?? '',
             mode: opts.again ? 'source' : 'document', with: null, refineOpen: false, agentDown: {}, sentWith: null, choicesKey: '',
-            srcAgain: opts.again ?? null, reader: 1, late: null, ...(opts.kept ? { kept: opts.kept } : {}),
+            srcAgain: opts.again ?? null, reader: 1, late: null, ...(opts.kept ? { kept: opts.kept, keptHere: true } : {}),
         };
         howOpen.clear();
         detailsOpen = false;
@@ -1558,7 +1560,8 @@ export const readDocumentMethods = uiModule({
                 : `<span class="read-tile"><strong>${esc(p.kind)}</strong><small>${esc(t.noPreview)}</small></span>`;
             if (refusal) {
                 const why = refusal.kind === 'type' ? `${t.errType(refusal.type)} ${t.asMaterial}`
-                    : refusal.kind === 'size' ? t.errSize(refusal.mb, refusal.maxMb) : t.errPages(refusal.pages);
+                    : refusal.kind === 'size' ? t.errSize(refusal.mb, refusal.maxMb)
+                    : refusal.kind === 'unreadable' ? t.errUnreadable : t.errPages(refusal.pages);
                 return `
                     <li class="read-page is-refused" data-key="${p.key}">
                         <span class="read-grip" aria-hidden="true"></span>
@@ -3277,7 +3280,11 @@ export const readDocumentMethods = uiModule({
         let title = '';
         let text = '';
         switch (err.kind) {
-            case 'down': title = t.notRunning; text = t.notRunningSub; break;
+            case 'down':
+                title = this.readComputerAway() ? strings.device.downNoTime(deviceComputerName()) : t.notRunning;
+                // A device keeps the pages of a reading tried, the window closed or not (spec 157 K3.8).
+                text = s.kept && s.keptHere ? strings.device.readWaits : s.pages.length || !inDeviceMode() ? t.notRunningSub : '';
+                break;
             case 'not-ready': {
                 const why = err.failure?.why ?? accepts?.why ?? 'other';
                 title = t.notReady(whyReason({ ...(accepts ?? { ready: false, readers: 1, types: [], max: 0, pages: 0, langs: [] }), why, resets: err.failure?.resets ?? accepts?.resets ?? '' }));
@@ -3340,6 +3347,12 @@ export const readDocumentMethods = uiModule({
                     + (update ? btn('update-research', t.updateResearch, true) : '');
             }
             case 'down':
+                // A device opens no research on the computer: the reading tried goes once more, with the same key.
+                if (inDeviceMode()) {
+                    return `<span class="batch-foot-note"></span>${s.error?.failure
+                        ? `${btn('close', t.close)}<button type="button" class="primary" data-act="retry">${researchBridgeAgentLabel(t.retry)}</button>`
+                        : btn('close', t.close, true)}`;
+                }
                 return `<span class="batch-foot-note"></span>${this.batchAvailable() && s.pages.length ? btn('as-material', t.addMaterials) : ''}`
                     + btn('close', t.close) + btn('open-research', t.openResearch, true);
             case 'not-ready': return `<span class="batch-foot-note"></span>${btn('close', t.close)}${btn('open-research', t.openResearch, true)}`;
@@ -3745,10 +3758,11 @@ export const readDocumentMethods = uiModule({
         const readWithThese = this.readWithNow();
         // On a device the pages wait there until the reading starts (spec 157 K3.8); the start keeps its key.
         if (inDeviceMode()) {
-            for (const p of pages) if (!p.sha) p.sha = await sha256OfBlob(p.file);
+            for (const p of pages) if (!await this.readPageHashed(s, p)) return;
             const asked = JSON.stringify([pages.map(p => p.sha), s.readers, lang, refn ?? '', s.note, readWithThese ?? null]);
             const { read, kept } = await keepDeviceRead(s.kept ?? null, { tree: link.researchId, person: s.personId, note: s.note, readers: s.readers, asked }, pages.map(p => p.file));
             s.kept = read;
+            s.keptHere = kept;
             if (kept) this.deviceKeptChanged();
         }
         for (let i = 0; i < pages.length; i++) {
@@ -3756,7 +3770,7 @@ export const readDocumentMethods = uiModule({
             const p = pages[i];
             s.sending = { k: i + 1, n: pages.length };
             this.renderReadDialog();
-            if (!p.sha) p.sha = await sha256OfBlob(p.file);
+            if (!await this.readPageHashed(s, p)) return;
             const reply = await putReadPage(base, p.sha, p.file, { name: p.file.name, person: refn, mime: p.mime });
             if (st !== s) return;
             if (!reply.ok) {
@@ -3806,17 +3820,39 @@ export const readDocumentMethods = uiModule({
         this.readStarted(link.researchId, reply.value.read, reply.value.state, pages.length, pages[0]?.file.name ?? '', pages.map(p => p.sha).join(','));
     },
 
+    /** The device's computer does not answer (a computer's own research: never). */
+    readComputerAway(): boolean {
+        return inDeviceMode() && (deviceAwayNow() || st?.error?.failure?.status === 0);
+    },
+
+    /** A page's hash known; false: its file can no longer be read, it stays in the list with the reason and nothing is sent. */
+    async readPageHashed(s: DialogState, p: Page): Promise<boolean> {
+        if (p.sha) return true;
+        try {
+            p.sha = await sha256OfBlob(p.file);
+            return true;
+        } catch {
+            p.refused = { kind: 'unreadable' };
+        }
+        s.busy = false;
+        s.sending = null;
+        s.phase = 'input';
+        if (st === s) this.renderReadDialog();
+        return false;
+    },
+
     /** The pages kept on this device go: the reading started, or the research does not take one of them (the dialog has them). */
     readKeptOver(s: DialogState): void {
         const kept = s.kept;
         if (!kept) return;
         delete s.kept;
+        delete s.keptHere;
         void dropDeviceRead(kept).then(() => this.deviceKeptChanged());
     },
 
     /** The reading did not start and its pages wait on this device: said beside the dialog's reason. */
     readKeptSaid(s: DialogState): void {
-        if (s.kept) this.showToast(strings.device.readWaits, 6000, { kind: 'device-kept' });
+        if (s.kept && s.keptHere) this.showToast(strings.device.readWaits, 6000, { kind: 'device-kept' });
     },
 
     /** "Read" at a source: `POST sources/read` (its excerpt alone or the whole entry), then its progress. */

@@ -411,6 +411,13 @@ test.describe('originals and pages to read (en)', () => {
         gw.unreachable = true;
         await page.locator('#read-document-modal [data-act="read"]').click();
         await expect(page.locator('.toast', { hasText: 'Pages to read wait on this device.' })).toBeVisible({ timeout: 30000 });
+        // The window says what is so on a device: the computer away, the pages kept; nothing of the computer's research to open.
+        const dialog = page.locator('#read-document-modal');
+        await expect(dialog).toContainText('is not reachable.');
+        await expect(dialog).toContainText('Pages to read wait on this device.');
+        await expect(dialog).not.toContainText('while this window is open');
+        await expect(dialog.locator('[data-act="open-research"]')).toHaveCount(0);
+        await expect(dialog.locator('[data-act="retry"]')).toBeVisible();
         gw.unreachable = false;
         await page.reload();
         await openTree(page);
@@ -433,6 +440,51 @@ test.describe('originals and pages to read (en)', () => {
         expect(gw.media).toHaveLength(2);
         await page.evaluate(() => window.Strom.UI.showDeviceWaiting());
         await expect(page.locator('[data-kept]')).toHaveCount(0);
+    });
+
+    test('the computer away, then Try again: the reading starts once with its key', async ({ page }) => {
+        research(FILES, req => (req.p === 'read' && req.m === 'POST' ? { s: 202, body: { id: READ_ID } } : undefined));
+        await paired(page, false);
+        await openTree(page);
+        await chosenPages(page);
+        gw.unreachable = true;
+        await page.locator('#read-document-modal [data-act="read"]').click();
+        const retry = page.locator('#read-document-modal [data-act="retry"]');
+        await expect(retry).toBeVisible({ timeout: 30000 });
+        // Back before the connection knows it: the window's own button sends, or the pages are in its input again.
+        gw.unreachable = false;
+        await page.locator('#read-document-modal').locator('[data-act="retry"], [data-act="read"]').first().click();
+        await expect.poll(() => gw.tunnelled.filter(r => r.p === 'read' && r.m === 'POST').length, { timeout: 30000 }).toBe(1);
+        expect(gw.media).toHaveLength(2);
+        await page.evaluate(() => window.Strom.UI.showDeviceWaiting());
+        await expect(page.locator('[data-kept]')).toHaveCount(0);
+    });
+
+    test('a page that can no longer be read: said at the page, nothing sent, the rest can be read', async ({ page }) => {
+        research(FILES, req => (req.p === 'read' && req.m === 'POST' ? { s: 202, body: { id: READ_ID } } : undefined));
+        await paired(page, false);
+        await openTree(page);
+        await chosenPages(page);
+        // As a photo deleted after it was chosen: its bytes are refused by the browser.
+        await page.evaluate(() => {
+            const gone = (f: Blob): boolean => (f as File).name === 'zapis-1.png';
+            const read = Blob.prototype.arrayBuffer;
+            Blob.prototype.arrayBuffer = function (this: Blob): Promise<ArrayBuffer> {
+                return gone(this) ? Promise.reject(new DOMException('gone', 'NotReadableError')) : read.call(this);
+            };
+            const slice = Blob.prototype.slice;
+            Blob.prototype.slice = function (this: Blob, ...a: [number?, number?, string?]): Blob {
+                if (gone(this)) throw new DOMException('gone', 'NotReadableError');
+                return slice.apply(this, a);
+            };
+        });
+        const dialog = page.locator('#read-document-modal');
+        await dialog.locator('[data-act="read"]').click();
+        await expect(dialog.locator('.read-page.is-refused .read-page-why')).toHaveText('The file can no longer be read on this device.');
+        expect(gw.media).toEqual([]);
+        await dialog.locator('[data-act="read"]').click();
+        await expect.poll(() => gw.tunnelled.filter(r => r.p === 'read' && r.m === 'POST').length, { timeout: 15000 }).toBe(1);
+        expect(gw.media).toHaveLength(1);
     });
 
     test('a research that announces no pages: reading a new file is not offered', async ({ page }) => {
@@ -527,5 +579,45 @@ test.describe('what waits fits (de)', () => {
                 await page.evaluate(() => window.Strom.UI.closeDeviceWaiting());
             }
         }
+    });
+
+    test('the reading window with the computer away and with a page no longer readable, light and dark (157 K3.8)', async ({ page }) => {
+        test.setTimeout(90_000);
+        await page.setViewportSize({ width: 390, height: 844 });
+        research(FILES, undefined);
+        await paired(page, false);
+        await openTree(page);
+        const dialog = page.locator('#read-document-modal');
+        const each = async (name: string): Promise<void> => {
+            for (const width of [390, 1024, 1440]) {
+                await page.setViewportSize({ width, height: width < 641 ? 844 : 900 });
+                for (const scheme of ['light', 'dark'] as const) {
+                    await page.emulateMedia({ colorScheme: scheme });
+                    await page.waitForTimeout(400);
+                    expect(await dialog.evaluate(root => [...root.querySelectorAll<HTMLElement>('*')].filter(el => {
+                        const r = el.getBoundingClientRect();
+                        return r.width > 1 && getComputedStyle(el).position !== 'absolute' && r.right > innerWidth + 1;
+                    }).map(el => el.className))).toEqual([]);
+                    await shot(page, `${name}-de-${width}-${scheme}`);
+                }
+            }
+        };
+        await expect.poll(() => page.evaluate(() => window.Strom.UI.readDocumentAccepts()?.ready), { timeout: 15000 }).toBe(true);
+        await page.evaluate(() => window.Strom.UI.showReadDocumentDialog({}));
+        await page.setInputFiles('#read-input', [photo('geburtsregister-mlynky-oberbedlowitz-folio-12.png', 7), photo('fol-13.png', 8)]);
+        await page.evaluate(() => {
+            const read = Blob.prototype.arrayBuffer;
+            Blob.prototype.arrayBuffer = function (this: Blob): Promise<ArrayBuffer> {
+                return (this as File).name?.startsWith('geburts') ? Promise.reject(new DOMException('gone', 'NotReadableError')) : read.call(this);
+            };
+        });
+        await dialog.locator('[data-act="read"]').click();
+        await expect(dialog.locator('.read-page-why')).toHaveText('Die Datei lässt sich auf diesem Gerät nicht mehr lesen.');
+        await each('cteni-soubor');
+        gw.unreachable = true;
+        await dialog.locator('[data-act="read"]').click();
+        await expect(dialog).toContainText('Seiten zum Lesen warten auf diesem Gerät.', { timeout: 30000 });
+        await expect(dialog.locator('[data-act="retry"]')).toBeVisible();
+        await each('cteni-nedostupny');
     });
 });
