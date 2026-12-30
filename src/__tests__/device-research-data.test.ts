@@ -139,6 +139,9 @@ describe('device research data: features', () => {
         expect(deviceResearchFeatures({ features: ['glance'], accepts: { mode: 'research' } }).agentless).toBeUndefined();
         // A list alone says no accepts.
         expect(deviceResearchFeatures(['glance', 'task.review'])).toEqual({ ...base, review: true });
+        // The list of all the agent decided (B097): only with the tasks to reconsider themselves.
+        expect(deviceResearchFeatures(['glance', 'task.review', 'task.review.decided'])).toEqual({ ...base, review: true, reviewDecided: true });
+        expect(deviceResearchFeatures(['glance', 'task.review.decided'])).toEqual(base);
     });
 });
 

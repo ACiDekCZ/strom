@@ -535,8 +535,8 @@ export async function startDeviceGateway(opts: { appPath?: string } = {}): Promi
                 reply = { s: 200, body: { unpaired: true } };
             }
             else if (gw.review && (r.p === 'review/run' || r.p === 'review/stop')) reply = { s: 403, body: { code: 'device.computer-only', action: r.p === 'review/stop' ? 'review.stop' : 'review.run' } };
-            else if (gw.review && /^review(\/undo)?$/.test(r.p)) {
-                const a = answerReview(gw.review, gw.features, r.m, r.p, jsonOf(r.b), commitHere);
+            else if (gw.review && /^review(\/undo|\/decided)?$/.test(r.p)) {
+                const a = answerReview(gw.review, gw.features, r.m, r.p, jsonOf(r.b), commitHere, new URLSearchParams(r.q ?? {}));
                 if (a) reply = { s: a.status, body: a.body };
             }
             else if (gw.moves && /^device\/hypothesis\/H\d+\/move$/.test(r.p)) {

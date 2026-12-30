@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { seedResearchPromoSeen, seedWhatsNewSeen } from './helpers.js';
 import { startDeviceGateway, fakeGlance, type FakeGateway, type TunnelReply } from './device-gateway.js';
 import {
-    MOVE_OFFER, fakeMoves, fakeReview, moveRefusal, reviewItemOf, reviewProposalOf, reviewRefusal, waitingMoveOf, waitingMovedOf,
+    MOVE_OFFER, fakeMoves, fakeReview, moveRefusal, reviewDecidedOf, reviewItemOf, reviewProposalOf, reviewRefusal, waitingMoveOf, waitingMovedOf,
 } from './research-bridge.js';
 
 /**
@@ -219,6 +219,94 @@ test.describe('Tasks to reconsider on a phone (en)', () => {
         await expect(lead(page)).toHaveCount(0);
         await expect(waitSec(page).locator('.rvw-prow')).toHaveCount(0);
         await expect(waitRow(page, MOVE_ID).locator('.phone-wait__btn')).toHaveCount(0);
+    });
+
+    /** 45 tasks the agent decided, the newest first; the first can be taken back. */
+    const decidedTasks = (): Record<string, unknown>[] => Array.from({ length: 45 }, (_, i) => reviewDecidedOf(`T${500 + i}`,
+        i === 30 ? 'Projít sčítání Lhotka 1880' : `Hledat zápis ${i + 1} v matrice Mlýnky`, i % 3 === 0 ? 'dropped' : 'kept', `Důvod ${i + 1}`,
+        { at: new Date(T - (i + 1) * 3_600_000).toISOString(), ...(i < 2 ? { undo: `rv-mq3k2a-${1000 + i}` } : {}), ...(i === 0 ? { persons: ['P0003'] } : {}) }));
+    const DECIDED = [...ALL_FEATURES, 'task.review.agent', 'task.review.decided'];
+    const decidedRowOf = (page: Page) => waitSec(page).locator('[data-act="decided-open"]');
+    const sheet = (page: Page) => page.locator('#phone-decided');
+
+    test('all the agent decided (task.review.decided, B097): how many under what waits, searched and narrowed by the research, twenty more at a time', async ({ page }) => {
+        research(gw, { features: DECIDED });
+        gw.review = fakeReview(tasks(), { decides: 'agent', decided: decidedTasks(), paged: { asked: [] } });
+        await pairedOnScreen(page, gw);
+        await expect(decidedRowOf(page)).toHaveText('Decided by the agent · 45');
+        // None of them waits: the section counts as before, and nothing of the list is read yet.
+        await expect(waitSec(page).locator('.phone-sec__title')).toHaveText('Waiting · 3');
+        expect(gw.review.paged!.asked).toEqual([]);
+        await decidedRowOf(page).click();
+        const rows = sheet(page).locator('.phone-wait');
+        await expect(rows).toHaveCount(20);
+        await expect(rows.first()).toContainText('Václav Pálenský');
+        await expect(rows.first().locator('.phone-wait__tag')).toHaveText('dropped');
+        await shot(page, 'decided-phone-390');
+        await sheet(page).getByRole('button', { name: '20 more ›' }).click();
+        await expect(rows).toHaveCount(40);
+        await sheet(page).getByRole('button', { name: '5 more ›' }).click();
+        await expect(rows).toHaveCount(45);
+        await expect(sheet(page).locator('.phone-decided__foot button')).toHaveCount(0);
+        // The switches, then the search: both asked of the research.
+        await sheet(page).locator('[data-did="dropped"]').click();
+        await expect(sheet(page).locator('[data-did="dropped"]')).toHaveAttribute('aria-pressed', 'true');
+        await expect(rows).toHaveCount(15);
+        await sheet(page).locator('[data-did="all"]').click();
+        await sheet(page).getByRole('searchbox').fill('lhotka');
+        await expect(rows).toHaveCount(1);
+        await expect(rows.first()).toContainText('Projít sčítání Lhotka 1880');
+        await expect(sheet(page).locator('.research-overview__search-status')).toHaveText('Found 1 of 45');
+        expect(gw.review.paged!.asked.at(-1)).toBe('count=20&q=lhotka');
+        await sheet(page).getByRole('searchbox').fill('nikde');
+        await expect(sheet(page).locator('.phone-decided__foot')).toHaveText('No decision matches.');
+        await sheet(page).getByRole('button', { name: 'Close' }).click();
+        await expect(sheet(page)).toHaveCount(0);
+        await expect(decidedRowOf(page)).toBeFocused();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    });
+
+    test('Undo of what the agent decided goes through the gateway without a mark; one too late loses its Undo, one refused says why', async ({ page }) => {
+        research(gw, { features: DECIDED });
+        gw.review = fakeReview(tasks(), { decides: 'agent', decided: decidedTasks(), paged: { asked: [] } });
+        await pairedOnScreen(page, gw);
+        await decidedRowOf(page).click();
+        const row = (id: string) => sheet(page).locator(`.phone-wait[data-id="${id}"]`);
+        await expect(sheet(page).locator('.phone-wait__acts button')).toHaveCount(2);
+        await expect(sheet(page).locator('.ai-badge, .research-open-mark')).toHaveCount(0);
+        gw.review.replies.push(reviewRefusal(503, 'research.busy'));
+        await row('T501').getByRole('button', { name: 'Undo: T501' }).click();
+        await expect(row('T501').locator('.phone-wait__problem')).toBeVisible();
+        await row('T500').getByRole('button', { name: 'Undo: T500' }).click();
+        await expect(row('T500')).toHaveCount(0);
+        await expect(toast(page)).toHaveText("The agent's decision on task T500 was taken back; it awaits a person's decision.");
+        expect(gw.review.undos.at(-1)).toEqual({ undo: 'rv-mq3k2a-1000' });
+        gw.review.undoLate = true;
+        await row('T501').getByRole('button', { name: 'Undo: T501' }).click();
+        await expect(row('T501').locator('.phone-wait__acts')).toHaveCount(0);
+        await expect(row('T501')).toContainText('Undo is no longer possible');
+    });
+
+    test('nothing marked and nothing waiting: the list is still there, its count read from it; not asked of an older research', async ({ page }) => {
+        research(gw, { features: DECIDED, waiting: [] });
+        gw.review = fakeReview([], { decides: 'agent', decided: decidedTasks(), paged: { asked: [] } });
+        const glance = gw.glance as () => Record<string, unknown>;
+        // As the research says it: without a marked task and a run the glance has no `review`.
+        gw.glance = () => ({ ...glance(), review: undefined });
+        await pairedOnScreen(page, gw);
+        await expect(waitSec(page)).toHaveClass(/is-none/);
+        await expect(decidedRowOf(page)).toHaveText('Decided by the agent · 45');
+        await decidedRowOf(page).click();
+        await expect(sheet(page).locator('.phone-wait')).toHaveCount(20);
+        await page.keyboard.press('Escape');
+        await expect(sheet(page)).toHaveCount(0);
+        gw.features = [...ALL_FEATURES, 'task.review.agent'];
+        gw.review.paged!.asked.length = 0;
+        await page.reload();
+        await expect(screen(page)).toBeVisible({ timeout: 15000 });
+        await expect(waitSec(page).locator('.phone-sec__quiet')).toBeVisible();
+        await expect(decidedRowOf(page)).toHaveCount(0);
+        expect(gw.review.paged!.asked).toEqual([]);
     });
 
     test('an older research (no task.review, no hypothesis.move): nothing new; the move\'s item as the research says it', async ({ page }) => {

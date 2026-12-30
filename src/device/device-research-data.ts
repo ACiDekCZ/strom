@@ -30,7 +30,7 @@ import { chosenTreeId, deviceTreeIdOk, findsSeenAt, loadResearchState, saveResea
 import {
     TASK_TAKE_BACK_FEATURE, WAITING_ANSWER_EDIT_FEATURE, WAITING_ANSWER_WHOLE_FEATURE, noteResearchDeviceActions, researchTaskRef, sanitizeQueue, sanitizeWaitingTakeBack,
     sanitizeLiveReview, sanitizeReviewItems, type LiveAnswered, type LiveReview, type ReviewItem, type WaitingTakeBack,
-    HYPOTHESIS_MOVE_FEATURE, TASK_REVIEW_AGENT_FEATURE, TASK_REVIEW_FEATURE, WAITING_GROUPS_FEATURE, sanitizeAccepts, sanitizeWaiting, type LiveWaiting,
+    HYPOTHESIS_MOVE_FEATURE, TASK_REVIEW_AGENT_FEATURE, TASK_REVIEW_DECIDED_FEATURE, TASK_REVIEW_FEATURE, WAITING_GROUPS_FEATURE, sanitizeAccepts, sanitizeWaiting, type LiveWaiting,
 } from '../research-link.js';
 import { childMoveOfWaiting, type ChildMove } from '../child-move.js';
 import { WAITING_SENT_DAY_FEATURE } from '../research-waiting-write.js';
@@ -73,6 +73,8 @@ export interface DeviceResearchFeatures {
     handovers?: string[];
     /** The agent may decide them itself: only those that wait for a person are shown (`task.review.agent`, spec 194 K6.6). */
     reviewAgent?: boolean;
+    /** All the agent decided itself, by pages and searched (`task.review.decided`, B097). */
+    reviewDecided?: boolean;
     /** Its archives (spec 206 §7): read and made stricter from here, or seen only on its computer (`computer`). */
     archives?: 'here' | 'computer';
     /** The research has no agent now (its `accepts`: an archive, or waiting for an agent to be chosen). */
@@ -102,6 +104,7 @@ export function deviceResearchFeatures(statusOrFeatures: unknown): DeviceResearc
         ...(has.has(WAITING_GROUPS_FEATURE) ? { waitingGroups: true } : {}),
         ...(has.has(TASK_REVIEW_FEATURE) ? { review: true } : {}),
         ...(has.has(TASK_REVIEW_FEATURE) && has.has(TASK_REVIEW_AGENT_FEATURE) ? { reviewAgent: true } : {}),
+        ...(has.has(TASK_REVIEW_FEATURE) && has.has(TASK_REVIEW_DECIDED_FEATURE) ? { reviewDecided: true } : {}),
         ...(handoverCan([...has], true).one ? { handover: true, handovers: [...has].filter(f => f.startsWith('task.handover')) } : {}),
         ...(agentless ? { agentless: true } : {}),
     };

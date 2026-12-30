@@ -65,9 +65,13 @@ import { handedFileOf, handedFileTitle, noteHandedTakenBackHere, onePerHandedFil
 import { postDecide, postHypothesisMove, type HypothesisMoveBody } from '../research-decide.js';
 import { conflictSidesSaid, waitingConflictPersonName } from '../conflict-devices.js';
 import { conflictChoices, conflictRemoves, conflictValueSaid } from '../conflict-words.js';
-import { postReview, type ReviewDecided, type ReviewDo, type ReviewWriteResult } from '../research-review-write.js';
+import { postReview, undoReview, type ReviewDecided, type ReviewDo, type ReviewWriteResult } from '../research-review-write.js';
 import { childMoveRefusedText, type ChildMove } from '../child-move.js';
-import { reviewPersonCount, reviewWaitsForPerson, type ReviewItem } from '../research-link.js';
+import { TASK_REVIEW_DECIDED_FEATURE, reviewPersonCount, reviewWaitsForPerson, type LiveReview, type ReviewDecidedItem, type ReviewItem } from '../research-link.js';
+import { fetchDecidedPage } from '../research-decided-pages.js';
+import { closePhoneDecided, openPhoneDecided, refreshPhoneDecided, type PhoneUndoSaid } from './phone-decided-ui.js';
+import { personByRefn } from './research-offline-ui.js';
+import { shownName } from '../person-name.js';
 import { phoneMoveNames, phoneReviewActs, phoneReviewAll, phoneReviewChangeNote, phoneReviewLeadMeta } from './phone-review.js';
 import { deviceHypothesisBody, type DeviceHypothesisDo } from './device-decide-ui.js';
 import { postRunFinish, postRunStop } from '../research-runs-write.js';
@@ -152,6 +156,8 @@ let phoneAnswerOpen: { tree: string; form: WaitingAnswerForm } | null = null;
 let moveAsking: string | null = null;
 /** Tasks to look at again decided here (`tree|T…`): their rows go before the research says it. */
 const reviewGone = new Set<string>();
+/** What the agent decided itself, where the glance does not say it (no task marked, no run): read from the list. */
+let decidedSaid: { tree: string; decided: NonNullable<LiveReview['decided']> } | null = null;
 /** "All as proposed" asked under the leading item (its tree): the sentence, Do and Cancel. */
 let reviewAllAsking: string | null = null;
 /** What the gateway refused on this device as the computer's only (a move, a task's decision, a conflict): their buttons go. */
@@ -1372,6 +1378,34 @@ function phoneReviewShown(g: DeviceGlance | null | undefined, treeId: string): {
     return count > 0 ? { count, items } : null;
 }
 
+/** All the agent decided itself (B097): the glance's count, else the one read; null: none, an older research, an archive. */
+function phoneDecidedOf(g: DeviceGlance | null | undefined, treeId: string): NonNullable<LiveReview['decided']> | null {
+    if (!g || !features?.reviewDecided || g.tree.state === 'archive') return null;
+    const d = g.review?.decided?.total !== undefined ? g.review.decided : decidedSaid?.tree === treeId ? decidedSaid.decided : null;
+    return d && (d.total ?? 0) > 0 ? d : null;
+}
+
+/** "Decided by the agent · n ›" under what waits: none of it waits, so it counts nowhere. */
+function decidedRow(n: number): KeyedRow {
+    return {
+        key: 'decided',
+        make: () => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'phone-wait-more phone-wait-more--decided';
+            b.dataset.act = 'decided-open';
+            b.setAttribute('aria-haspopup', 'dialog');
+            b.innerHTML = `<span class="phone-wait-more__text"></span>${CHEVRON}`;
+            return b;
+        },
+        fill: (b) => {
+            setText(b.querySelector('.phone-wait-more__text'), `${strings.research.reconsider.decided.group} · ${n}`);
+            if (away) b.setAttribute('aria-disabled', 'true');
+            else b.removeAttribute('aria-disabled');
+        },
+    };
+}
+
 /** Tasks to look at again may be decided here: the gateway lets this device and has not refused it. */
 function phoneReviewAllowed(): boolean {
     return researchDeviceAllows('review-decide') && !phoneComputerOnly.has('review');
@@ -1888,6 +1922,7 @@ export const phoneResearchMethods = uiModule({
             else if (act === 'waiting-person' && at?.dataset.person) void this.phoneOpenTree({ person: at.dataset.person });
             else if (act === 'waiting-open' && at?.dataset.id) void this.phoneOpenTree({ overview: 'waiting', waitingItem: at.dataset.id });
             else if (act === 'waiting-more') void this.phoneOpenTree({ overview: 'waiting' });
+            else if (act === 'decided-open') this.phoneDecidedOpen();
             else if (act === 'dock-pick' && at?.dataset.pick) this.phoneDockPick(at.dataset.pick as 'camera' | 'gallery' | 'file');
             else if (act === 'dock-queue') this.phoneQueueOpen();
         });
@@ -1980,6 +2015,7 @@ export const phoneResearchMethods = uiModule({
         if (now) this.appendPhoneNow(now, state);
         const waiting = sectionEl(screen, 'waiting');
         if (waiting) this.appendPhoneWaiting(waiting, state);
+        refreshPhoneDecided();
         const answered = sectionEl(screen, 'answered');
         if (answered) this.appendPhoneAnswered(answered);
         const finds = sectionEl(screen, 'finds');
@@ -2098,10 +2134,11 @@ export const phoneResearchMethods = uiModule({
         const n = Math.max(0, (g?.waiting.n ?? 0) - (g ? phoneWaitingHidden(g, treeId) : 0)) + (review?.count ?? 0);
         setText(el.head, r.waitingTitle(n));
         el.sec.dataset.count = String(n);
+        const decided = phoneDecidedOf(g, treeId);
         const none = !n && !list.length;
         el.sec.classList.toggle('is-none', none);
         if (none) {
-            syncRows(el.body, [quietRow('none', r.waitingNone)]);
+            syncRows(el.body, [quietRow('none', r.waitingNone), ...(decided ? [decidedRow(decided.total!)] : [])]);
             return;
         }
         type Entry = { item: DeviceGlanceWaiting; here?: WaitingHere; task?: undefined } | { task: ReviewItem; item?: undefined };
@@ -2160,6 +2197,7 @@ export const phoneResearchMethods = uiModule({
                 fill: (b: HTMLElement) => setText(b.querySelector('.phone-wait-more__text'), r.waitingMore(shown.more)),
             });
         }
+        if (decided) rows.push(decidedRow(decided.total!));
         syncRows(el.body, rows);
     },
 
@@ -2667,6 +2705,56 @@ export const phoneResearchMethods = uiModule({
         }
         this.renderPhoneResearch();
         if (res.ok || res.errorCode === 'review.none' || res.errorCode === 'review.changed') void this.refreshPhoneResearch();
+    },
+
+    /** All the agent decided itself (B097), in a sheet over the screen: searched, twenty at a time, Undo through the gateway. */
+    phoneDecidedOpen(): void {
+        const treeId = phoneResearchTreeId();
+        if (!treeId || !phoneDecidedOf(shownState?.glance, treeId)) return;
+        const base = deviceBridgeBase(treeId);
+        openPhoneDecided({
+            session: () => {
+                const decided = phoneDecidedOf(shownState?.glance, treeId);
+                return {
+                    researchId: treeId, features: [TASK_REVIEW_DECIDED_FEATURE],
+                    review: { rev: '', count: 0, human: 0, proposed: 0, ...(decided ? { decided } : {}) },
+                };
+            },
+            read: (ask, from, count) => fetchDecidedPage(base, ask, from, count),
+            // Those the screen speaks of, else as the tree has them once it is here.
+            person: (ref) => {
+                const p = shownState?.glance?.people[ref]?.name ? null : treesOpened.has(treeId) ? personByRefn(ref) : null;
+                return p ? shownName(p) : shownState?.glance?.people[ref]?.name ?? '';
+            },
+            openPerson: ref => void this.phoneOpenTree({ person: ref }),
+            undoAllowed: phoneReviewAllowed,
+            away: () => away,
+            undo: item => this.phoneDecidedUndo(treeId, item),
+        });
+    },
+
+    /** What the agent decided taken back: the task waits for a person again, the screen is read anew. */
+    async phoneDecidedUndo(treeId: string, item: ReviewDecidedItem): Promise<PhoneUndoSaid> {
+        const k = strings.research.reconsider;
+        const res = await undoReview(deviceBridgeBase(treeId), item.undo!);
+        if (phoneResearchTreeId() !== treeId) return 'done';
+        if (res.ok) {
+            // Decided here before, it waits again.
+            reviewGone.delete(`${treeId}|${item.task}`);
+            this.showToast(k.decided.undone(item.task), 6000);
+            void this.refreshPhoneResearch();
+            return 'done';
+        }
+        if (res.errorCode === 'review.undo-late' || res.errorCode === 'review.undo-none') {
+            this.showToast(k.undoLate, 6000);
+            void this.refreshPhoneResearch();
+            return 'late';
+        }
+        if (res.errorCode === 'device.computer-only' || res.status === 403) {
+            phoneComputerOnly.add('review');
+            return { refused: k.deviceRefused };
+        }
+        return { refused: writeRefusedText(res, held => this.researchWriteHeldText(held, false).toast, strings.live.waitingWrite.failed) };
     },
 
     async phoneWaitingWrite(item: DeviceGlanceWaiting, write: (base: string) => Promise<{ ok: boolean; none?: boolean; text?: string }>,
@@ -3488,6 +3576,12 @@ export const phoneResearchMethods = uiModule({
             if (came && !findsInView) findsCame += came;
             if (phoneResearchShown()) readWhileShown = true;
             shownState = state.glance || state.finds ? state : shownState;
+            if (features.reviewDecided && state.glance && state.glance.tree.state !== 'archive' && state.glance.review?.decided?.total === undefined) {
+                // The glance says nothing of the tasks to look at again when none is marked: how many from the list itself.
+                const page = await fetchDecidedPage(deviceBridgeBase(treeId), { dids: [], q: '' }, 0, 1);
+                if (reading !== ctl || phoneResearchTreeId() !== treeId) return;
+                if (page.ok) decidedSaid = { tree: treeId, decided: { rev: page.rev, listRev: page.rev, count: Math.min(100, page.all), undoable: 0, total: page.all } };
+            }
             readFailed = false;
             // A start from here proved (or ended) by what the research says now (D15).
             if (state.glance) noteDeviceAgentGlance(treeId, state.glance, pairingNow()?.deviceId ?? null);
@@ -3516,6 +3610,7 @@ export const phoneResearchMethods = uiModule({
         await chooseTree(researchId);
         // The event stream is of the chosen tree.
         retryDeviceConnection();
+        closePhoneDecided();
         screenTreeId = researchId;
         features = null;
         shownState = null;
@@ -3656,6 +3751,8 @@ export function resetPhoneResearchForTests(): void {
     phoneAnswerOpen = null;
     moveAsking = null;
     reviewGone.clear();
+    decidedSaid = null;
+    closePhoneDecided();
     reviewAllAsking = null;
     phoneComputerOnly.clear();
     waitingWriting.clear();

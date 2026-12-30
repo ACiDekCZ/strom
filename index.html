@@ -27117,6 +27117,15 @@
         }
         .phone-wait-more:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
         @media (hover: hover) { .phone-wait-more:hover { background: var(--hover-bg); } }
+        .phone-wait-more[aria-disabled="true"] { opacity: 0.5; cursor: default; }
+        /* Decided by the agent (B097): a sheet over the screen, its search and switches on top, the rows under them. */
+        .phone-decided__tools { flex: none; padding: 8px 16px; border-bottom: 1px solid var(--divider); min-width: 0; }
+        .phone-decided__chips .research-overview__filters { margin: 6px 0 2px; }
+        .phone-decided__body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+        .phone-decided__rows { margin: 0; padding: 0; list-style: none; }
+        .phone-decided__row:first-child { border-top: 0; }
+        .phone-decided__foot { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 4px 16px 0; }
+        .phone-decided__foot > .phone-sec__quiet { padding: 8px 0 0; }
         /* Answered (spec 185 §7): a queued task holding the answer, as in the Queue — the tag, the line, the answer
            indented (no frame), Edit answer · Take back, the confirmation under them; every button 44px on the screen. */
         .phone-answered .phone-wait__tags[hidden], .phone-answered__undo:empty { display: none; }
