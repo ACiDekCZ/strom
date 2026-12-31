@@ -4867,14 +4867,20 @@ export const researchUiMethods = uiModule({
                 if (DataManager.getCurrentTreeId() !== treeId) return;
                 const link = TreeManager.getTreeMetadata(treeId)?.research;
                 // The research's version as kept for its changes: with the images that came.
-                if (link?.fingerprint && (knownNow()?.fp ?? fingerprintLike(DataManager.getData(), link.fingerprint)) === link.fingerprint) {
+                const linkFp = link?.fingerprint;
+                const inStep = (fp: string): boolean => !!linkFp && fp === linkFp;
+                if (linkFp && !(phone && isCurrentFingerprint(linkFp))) {
+                    if (inStep(knownNow()?.fp ?? fingerprintLike(DataManager.getData(), linkFp))) this.researchKeepCopy(treeId, DataManager.getData());
+                } else if (linkFp) {
                     const data = DataManager.getData();
                     const rev = DataManager.getContentRevision();
-                    if (!phone) this.researchKeepCopy(treeId, data);
-                    else void inParts(baseCopySteps(data)).then(copied => {
-                        // An edit or a newer version meanwhile: that one's own copy stands (or the next load's).
-                        if (DataManager.getData() === data && DataManager.getContentRevision() === rev) this.researchKeepCopy(treeId, data, undefined, copied);
-                    });
+                    // An edit or a newer version meanwhile: that one's own copy stands (or the next load's).
+                    const same = (): boolean => DataManager.getData() === data && DataManager.getContentRevision() === rev;
+                    void (async () => {
+                        if (!inStep(knownNow()?.fp ?? await inParts(contentFingerprintSteps(data))) || !same()) return;
+                        const copied = await inParts(baseCopySteps(data));
+                        if (same()) this.researchKeepCopy(treeId, data, undefined, copied);
+                    })();
                 }
                 if (appMedia) {
                     patchResearchAutoState(treeId, { mediaBase: { research: appMedia.researchId,
