@@ -337,3 +337,27 @@ test('an image the bridge does not have: a change comes without the whole file, 
     })).toBe(true);
     expect(sent).toEqual([]);
 });
+
+test('an edit made while a version is being loaded in parts is never loaded over: asked about, as one made before', async ({ page }) => {
+    await opened(page, false);
+    version = 1;
+    // The edit comes at the last moment before the tree is replaced.
+    await page.evaluate(() => {
+        const dm = window.Strom.DataManager as unknown as { snapshotNow(...a: unknown[]): unknown } & typeof window.Strom.DataManager;
+        const real = dm.snapshotNow;
+        dm.snapshotNow = function (...a: unknown[]) {
+            dm.snapshotNow = real;
+            const p = Object.values(dm.getData().persons).find(x => x.refn === 'P0003')!;
+            dm.updatePerson(p.id, { firstName: 'Klouzek Strakoš' });
+            return real.apply(dm, a);
+        };
+        (window as unknown as { __edited: () => boolean }).__edited = () => Object.values(dm.getData().persons).some(p => p.firstName === 'Klouzek Strakoš');
+    });
+    await page.evaluate(() => { void (window.Strom.UI as unknown as { startFollowLive(w: string): unknown }).startFollowLive('menu'); });
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __edited(): boolean }).__edited()), { timeout: 15000 }).toBe(true);
+    // The question of an edited tree, the edit in place behind it.
+    await expect(page.getByRole('dialog').filter({ hasText: /changes|edited/i }).first()).toBeVisible({ timeout: 15000 });
+    await page.waitForTimeout(QUIET_MS);
+    expect(await page.evaluate(() => (window as unknown as { __edited(): boolean }).__edited())).toBe(true);
+    expect(await occupation(page)).toBe('version 0');
+});

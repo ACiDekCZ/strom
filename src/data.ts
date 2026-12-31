@@ -6945,14 +6945,14 @@ class DataManagerClass {
      * Load new data, replacing existing data in current tree
      * @param opts.tiedAfter The tie to its research comes only after: until then its files are not known, the lists stay as read
      */
-    loadStromData(newData: StromData, opts: { researchVersion?: boolean; tiedAfter?: boolean } = {}): void {
+    loadStromData(newData: StromData, opts: { researchVersion?: boolean; tiedAfter?: boolean; migrated?: boolean } = {}): void {
         this.rollbackEditSession();   // whole-data replacement ends a staged dialog
         // Undo choke point (see clearData) — an accidental import-over is
         // now one Ctrl+Z away instead of silently corrupting the stack.
         // Images still on their way into the data replaced go nowhere (spec 116).
         this.imagesReplaced(this.currentTreeId);
         this.beginMutation();
-        this.data = migrateData(newData);
+        this.data = opts.migrated ? newData : migrateData(newData);
         if (opts.researchVersion) this.pendingTold = 'kept';
         this.listsAsRead = !!opts.tiedAfter;
         try { this.commitMutation(strings.undo.loadedData, true); } finally { this.listsAsRead = false; }
