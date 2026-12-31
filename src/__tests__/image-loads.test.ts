@@ -280,6 +280,48 @@ function chain(n: number): { data: StromData; pending: PendingImage[]; store: Ma
     return { data: { persons, partnerships: {} } as unknown as StromData, pending, store };
 }
 
+describe('where a write is prepared (a phone): images that came go into the tree several answers at a time (spec 160)', () => {
+    /** A load by answers of two images; `writes`: how many images each write took. */
+    const run = async (n: number, o: { writeBytes: number; fault?: (n: number) => Error | null; prepare?: boolean }) => {
+        const { data, pending, store } = chain(n);
+        const b = bridge(store, o.fault ? { fault: o.fault } : {});
+        const writes: number[] = [];
+        const prepared: number[] = [];
+        const failed: number[] = [];
+        const q = startImageLoad({
+            treeId: 'tree-a', url: URL_IMAGES, pending, firstBatch: 2, batch: 2, writeBytes: o.writeBytes, concurrency: 1,
+            onDone: r => failed.push(r.failed),
+            deps: {
+                fetch: b.deps, currentTreeId: () => 'tree-a', store: () => {}, emit: () => {},
+                write: (_id, fills) => { writes.push(fills.length); return applyImageFills(data, fills); },
+                ...(o.prepare === false ? {} : { prepare: async (_id: string, fills: readonly ImageFill[]) => { prepared.push(fills.length); } }),
+            },
+        } as Parameters<typeof startImageLoad>[0])!;
+        await q.whenIdle();
+        return { writes, prepared, failed, came: Object.values(data.persons).filter(p => p.photo).length, asks: b.asks.length };
+    };
+    const one = jpeg(10, 10, 1000).length;
+
+    it('the first two answers at once, then as many as the limit says, the rest at the end: none is left out', async () => {
+        const r = await run(17, { writeBytes: 6 * one });
+        expect(r.writes).toEqual([2, 2, 6, 6, 1]);
+        expect(r.prepared).toEqual(r.writes);
+        expect(r.came).toBe(17);
+        expect(r.failed).toEqual([0]);
+    });
+
+    it('the last answer does not come: those that came before it are in the tree all the same', async () => {
+        const r = await run(10, { writeBytes: 100 * one, fault: n => n >= 4 ? new Error('gone') : null });
+        expect(r.came).toBe(8);
+        expect(r.failed).toEqual([2]);
+    });
+
+    it('elsewhere (a computer) every answer goes in by itself, as before', async () => {
+        const r = await run(8, { writeBytes: 100 * one, prepare: false });
+        expect(r.writes).toEqual([2, 2, 2, 2]);
+    });
+});
+
 describe('the view of the tree while images come (U4d1)', () => {
     it('withWaitingImages: each image on its way where it goes, as its stand-in with its own size; the data untouched', () => {
         const { data, pending } = takePendingImages(readPending(), null, refsOf(SLIM));

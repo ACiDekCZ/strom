@@ -62,6 +62,16 @@ export const IMAGE_FIRST_BATCH = 30;
  */
 export const IMAGE_STORE_CHARS = 16 * 1024 * 1024;
 
+/**
+ * Where a write is prepared first (deps.prepare: a phone), images that came
+ * go into the tree this many bytes at a time: every write costs several
+ * passes over the whole tree (its fingerprint, its size, its store), so a
+ * large tree with a write per answer took a few photos a second (spec 160).
+ * The first answers (IMAGE_SINGLE_WRITES) go in one by one: the screen fills.
+ */
+export const IMAGE_WRITE_BYTES = 6 * 1024 * 1024;
+export const IMAGE_SINGLE_WRITES = 2;
+
 /** Event: images came into the open tree. Detail: ImagesArrivedDetail. */
 export const IMAGES_ARRIVED_EVENT = 'strom:images-arrived';
 /** Event: the state of the load changed. Detail: ImageLoadSnapshot. */
@@ -827,6 +837,8 @@ export interface ImageLoadOptions {
     concurrency?: number;
     /** Image bytes asked at once, as far as their sizes are known (IMAGE_ASK_BYTES). */
     askBytes?: number;
+    /** Images go into the tree this many bytes at a time where a write is prepared (IMAGE_WRITE_BYTES). */
+    writeBytes?: number;
     /** Store after this many characters of images came (IMAGE_STORE_CHARS). */
     storeChars?: number;
     /**
@@ -858,6 +870,8 @@ export class ImageLoadQueue {
     private readonly ctl: AbortController | null = typeof AbortController === 'function' ? new AbortController() : null;
     private aborted = false;
     private unstored = false;
+    /** Images that came and wait for the next write into the tree (putGathered): by hash, their values and bytes. */
+    private gathered: { values: Map<string, string>; images: Map<string, ArrivedImage> } = { values: new Map(), images: new Map() };
     /** Characters of the images written and not stored yet. */
     private unstoredChars = 0;
     /** A store of the images that came, still landing. */
@@ -1255,7 +1269,7 @@ export class ImageLoadQueue {
             this.batches++;
             this.running++;
             for (const s of shas) this.inFlight.add(s);
-            void this.runBatch(shas).finally(() => {
+            void this.runBatch(shas).then(() => this.putGathered()).finally(() => {
                 this.running--;
                 for (const s of shas) this.inFlight.delete(s);
                 this.pump();
@@ -1329,6 +1343,26 @@ export class ImageLoadQueue {
             const url = this.arrived.get(sha);
             if (url !== undefined) values.set(sha, url);
         }
+        for (const [sha, url] of values) this.gathered.values.set(sha, url);
+        for (const [sha, img] of got.images) this.gathered.images.set(sha, img);
+        // At once: a new file of the tree (missingNow) may take long.
+        await this.putGathered();
+        return missing;
+    }
+
+    /** Is it time to put the images that came into the tree: enough of them, nothing more to come now, or one was asked for by itself. */
+    private gatheredDue(): boolean {
+        if (!this.o.deps.prepare || !this.waiting.length || this.batches <= IMAGE_SINGLE_WRITES || (this.o.onDemand && !this.allWanted)) return true;
+        let bytes = 0;
+        for (const img of this.gathered.images.values()) bytes += img.bytes.byteLength;
+        return bytes >= (this.o.writeBytes ?? IMAGE_WRITE_BYTES);
+    }
+
+    /** The images that came and are in no place yet go into the tree in one write, once it is time (gatheredDue). */
+    private async putGathered(): Promise<void> {
+        if (this.aborted || !this.gathered.values.size || !this.gatheredDue()) return;
+        const { values, images } = this.gathered;
+        this.gathered = { values: new Map(), images: new Map() };
         // A version of the tree is being put in place: they go in with it, or once it is over (cameFor, resume).
         while (this.held()) {
             await writesFree();
@@ -1340,29 +1374,28 @@ export class ImageLoadQueue {
         const fillsNow = (): ImageFill[] => [...values].flatMap(([sha, url]) => (this.bySha.get(sha) ?? [])
             .map(k => this.items.get(k)).filter((it): it is Item => it?.state === 'pending' || it?.state === 'remote').map(entry => ({ entry, url })));
         let fills = fillsNow();
-        if (!fills.length) return missing;
-        if (this.o.deps.prepare) {
-            // One batch at a time: the next is prepared over the tree with this one in it.
-            const before = this.writing;
-            let landed!: () => void;
-            this.writing = new Promise<void>(resolve => { landed = resolve; });
-            try {
-                await before;
-                if (this.current()) await this.o.deps.prepare(this.treeId, fills);
-                while (this.current() && writesHeld()) await writesFree();
-                if (!this.current()) {
-                    this.abort();
-                    return;
-                }
-                fills = fillsNow();
-                this.putIn(fills, values, got.images);
-            } finally {
-                landed();
-            }
-            return missing;
+        if (!fills.length) return;
+        if (!this.o.deps.prepare) {
+            this.putIn(fills, values, images);
+            return;
         }
-        this.putIn(fills, values, got.images);
-        return missing;
+        // One write at a time: the next is prepared over the tree with this one in it.
+        const before = this.writing;
+        let landed!: () => void;
+        this.writing = new Promise<void>(resolve => { landed = resolve; });
+        try {
+            await before;
+            if (this.current()) await this.o.deps.prepare(this.treeId, fills);
+            while (this.current() && writesHeld()) await writesFree();
+            if (!this.current()) {
+                this.abort();
+                return;
+            }
+            fills = fillsNow();
+            this.putIn(fills, values, images);
+        } finally {
+            landed();
+        }
     }
 
     /**
@@ -1465,6 +1498,10 @@ export class ImageLoadQueue {
         for (const [sha, url] of this.arrived) {
             const ref = map.get(url);
             if (ref !== undefined) this.arrived.set(sha, ref);
+        }
+        for (const [sha, url] of this.gathered.values) {
+            const ref = map.get(url);
+            if (ref !== undefined) this.gathered.values.set(sha, ref);
         }
     }
 
