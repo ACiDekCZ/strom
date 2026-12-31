@@ -18,6 +18,7 @@
  */
 
 import { layoutKey } from './window-layout.js';
+import { WindowRemotePhotos, type RemotePhotosState } from './remote-photos.js';
 import { findPoolSource, type PoolSource } from './window-images.js';
 import { noteOwnImages, noteImageMeta } from '../image-meta.js';
 import { treeImages } from '../image-intern.js';
@@ -162,6 +163,9 @@ export class SatelliteClient {
     readonly requestedTreeId: TreeId | null;
     private readonly bus: WindowBus;
     private readonly data: SatelliteDataTarget;
+    /** The photos of a very large tree that stay in its research (spec 160 K5.2). */
+    private readonly remotePhotos = new WindowRemotePhotos(() => DataManager.getData(),
+        (treeId, keys) => { this.bus.post({ type: 'photos-want', windowId: this.windowId, treeId, keys }); });
     private readonly storage: Pick<Storage, 'getItem' | 'setItem'> | null;
     private readonly locks: LocksLike | null | undefined;
     private readonly closeSelf: () => void;
@@ -380,6 +384,13 @@ export class SatelliteClient {
             b.on('tree', m => this.onTree(m)),
             b.on('patch', m => this.onPatch(m)),
             b.on('edit-result', m => this.onEditResult(m)),
+            b.on('photos-remote', m => {
+                if (this.mainId && m.from !== this.mainId) return;
+                const remote = m.remote && typeof m.remote === 'object' ? m.remote as RemotePhotosState : null;
+                if (remote) setPoolBlobSource(wanted => this.readPooled(wanted));
+                this.remotePhotos.told(m.treeId, remote);
+                if (m.treeId === this._treeId) this.emit('data', { treeId: m.treeId, revision: this._revision, source: 'patch' });
+            }),
             b.on('images', m => this.imageWaiters.get(m.reqId)?.(m.blobs && typeof m.blobs === 'object' ? m.blobs : {})),
             b.on('select', m => this.onSelect(m)),
             b.on('main-bye', m => { if (m.from === this.mainId) this.mainId = null; }),
@@ -751,6 +762,7 @@ export class SatelliteClient {
         this._mainFocus = m.focus ?? null;
         this.data.loadFromWindow(m.treeId, m.data ?? m.json);
         this._treeId = m.treeId;
+        this.remotePhotos.apply(m.treeId);
         this._treeName = m.name;
         this._revision = m.revision;
         const afterConflict = this.conflictPending;
@@ -775,6 +787,7 @@ export class SatelliteClient {
     private applyPatch(m: MessageOf<'patch'>): void {
         this.heldPatch = null;
         this.data.loadFromWindow(m.treeId, m.data ?? m.json);
+        this.remotePhotos.apply(m.treeId);
         this._revision = m.revision;
         this.emit('data', { treeId: m.treeId, revision: m.revision, source: 'patch' });
     }

@@ -832,6 +832,8 @@ export interface ImageLoadOptions {
      * each is asked for when wanted, none by itself.
      */
     onDemand?: boolean;
+    /** Those wanted are asked for by someone else (another window's load): the images come with the tree's next data. */
+    askElsewhere?(keys: FieldKey[]): void;
 }
 
 /** The images of one load of a tree: their evidence and the asking. */
@@ -950,6 +952,22 @@ export class ImageLoadQueue {
         this.ask([...this.items.values()].filter(it => it.state === 'remote' && it.reason === 'offline'));
     }
 
+    /** What a load asked elsewhere knows of it: `asked` are on their way, `offline` stay while the research is away. No new ask. */
+    markAsked(asked: readonly FieldKey[], offline: readonly FieldKey[]): void {
+        if (this.aborted) return;
+        for (const k of asked) {
+            const it = this.items.get(k);
+            if (it?.state === 'remote') it.state = 'pending';
+        }
+        for (const k of offline) {
+            const it = this.items.get(k);
+            if (!it || it.state === 'loaded') continue;
+            it.state = 'remote';
+            it.reason = 'offline';
+        }
+        this.emitState();
+    }
+
     private ask(items: readonly Item[]): void {
         if (this.aborted) return;
         const shas = new Set(items.filter(it => it.state === 'remote').map(it => it.ref.sha));
@@ -961,6 +979,11 @@ export class ImageLoadQueue {
                 it.state = 'pending';
                 delete it.reason;
             }
+        }
+        if (this.o.askElsewhere) {
+            this.emitState();
+            this.o.askElsewhere([...shas].flatMap(sha => this.bySha.get(sha) ?? []));
+            return;
         }
         // The bridge may have started anew since: one more new file of the tree may be asked for.
         if (!this.running && !this.waiting.length) {

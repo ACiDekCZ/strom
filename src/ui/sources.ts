@@ -568,6 +568,8 @@ export const sourcesMethods = uiModule({
         this.sourceViewerReadOnly = !!opts.readOnly;
         this.sourceViewerUncited = false;
         this.researchImagesViewerOpened(sourceId);
+        // Opened: its crops that stay in the research are asked for now (spec 160 K5.2), drawn as they come (researchImagesViewerOpened).
+        imageLoads.want(imageLoads.waitingExcerpts(sourceId).map(w => w.key));
         this.renderSourceViewer();
         if (!browseRedrawHooked && typeof window !== 'undefined') {
             browseRedrawHooked = true;

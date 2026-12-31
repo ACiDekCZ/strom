@@ -108,6 +108,10 @@ export type WindowMessageBody =
     | { type: 'patch'; treeId: TreeId; revision: number; data?: unknown; json?: string; imageMeta?: Record<string, unknown>; images?: true }
     /** sat → main: the pooled images `ids` as Blobs, for a window that does not reach the main window's pool (spec 135). */
     | { type: 'images-req'; windowId: string; reqId: string; ids: string[] }
+    /** main → all: the photos of the tree that stay in its research (remote-photos.ts RemotePhotosState; null: none does). */
+    | { type: 'photos-remote'; to?: string; treeId: TreeId; remote: unknown }
+    /** sat → main: photos in the research opened here (their places in the tree). */
+    | { type: 'photos-want'; windowId: string; treeId: TreeId; keys: string[] }
     /** main → sat: the answer to `images-req` (null: not in the pool, or not readable now). */
     | { type: 'images'; to: string; reqId: string; blobs: Record<string, Blob | null> }
     /** sat → main: an edit made on the copy of revision `baseRevision`; `json` = the whole data after it. */
@@ -219,7 +223,7 @@ export interface ChannelLike {
 }
 
 const TYPES = new Set<string>(['hello', 'init', 'tree', 'patch', 'edit', 'edit-result', 'select', 'send-mode', 'undo', 'redo', 'status',
-    'focus-req', 'focused', 'research-action', 'research-action-result', 'research-menu-req', 'research-menu', 'research-state', 'agent-state', 'agent-state-req', 'fan-rod-colors', 'view', 'spawn', 'seen', 'bye', 'remember', 'remember-result', 'main-bye', 'taking-over', 'link', 'show-on-map', 'close', 'images-req', 'images']);
+    'focus-req', 'focused', 'research-action', 'research-action-result', 'research-menu-req', 'research-menu', 'research-state', 'agent-state', 'agent-state-req', 'fan-rod-colors', 'view', 'spawn', 'seen', 'bye', 'remember', 'remember-result', 'main-bye', 'taking-over', 'link', 'show-on-map', 'close', 'images-req', 'images', 'photos-remote', 'photos-want']);
 
 function isWindowMessage(data: unknown): data is WindowMessage {
     if (!data || typeof data !== 'object') return false;

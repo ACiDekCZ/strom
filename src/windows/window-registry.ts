@@ -15,12 +15,12 @@
  */
 
 import { publishPoolSource, holdSatelliteImages } from './window-images.js';
-import { loadImageBlobs } from '../media-pool.js';
 import { imageMetaFor } from '../image-meta.js';
 import { DataManager } from '../data.js';
 import { expandedData } from '../image-expand.js';
 import { treeImages, onImagesInterned } from '../image-intern.js';
-import { IMAGES_ARRIVED_EVENT } from '../image-loads.js';
+import { IMAGES_ARRIVED_EVENT, imageLoads, type FieldKey } from '../image-loads.js';
+import { blobsForWindow, remotePhotosOf, watchRemotePhotos } from './remote-photos.js';
 import { TreeManager } from '../tree-manager.js';
 import type { TreeId } from '../types.js';
 import { WindowBus, answerWhenFocused, FOCUS_WAIT_MS, type MessageOf, type WindowMessageBody, type WindowBounds, type WindowStatus, type EditRefusal } from './window-bus.js';
@@ -325,7 +325,7 @@ export class WindowRegistry {
         this.geometry = opts.geometry ?? currentGeometry;
         this.screens = opts.screens ?? screensNow;
         // Pooled images' bytes for the satellites (they keep no storage, no key); what they hold of the pool, for its cleanup.
-        publishPoolSource({ blobs: ids => loadImageBlobs(ids), hold: holdSatelliteImages });
+        publishPoolSource({ blobs: ids => blobsForWindow(ids), hold: holdSatelliteImages });
     }
 
     /** This main window's id (the `from` of its messages). */
@@ -342,6 +342,9 @@ export class WindowRegistry {
         this.unsubscribe.push(
             b.on('hello', m => this.onHello(m)),
             b.on('images-req', m => this.onImagesRequest(m)),
+            b.on('photos-want', m => {
+                if (m.treeId === this.host.treeId() && Array.isArray(m.keys)) imageLoads.want(m.keys.filter((k): k is FieldKey => typeof k === 'string'));
+            }),
             b.on('edit', m => this.onEdit(m)),
             b.on('undo', () => { this.host.undo(); this.sync(); }),
             b.on('redo', () => { this.host.redo(); this.sync(); }),
@@ -379,6 +382,7 @@ export class WindowRegistry {
             window.addEventListener(IMAGES_ARRIVED_EVENT, sync);
             window.addEventListener('pagehide', bye);
             window.addEventListener('pageshow', back);
+            this.unsubscribe.push(watchRemotePhotos(() => { if (this.anyConnected()) this.sendRemotePhotos(); }));
             this.unsubscribe.push(() => {
                 window.removeEventListener('pageshow', back);
                 window.removeEventListener('strom:data-changed', sync);
@@ -828,7 +832,15 @@ export class WindowRegistry {
         const revision = this.rev;
         const focus = this.focusField();
         this.send(withOutgoing(this.outgoing([this.entries.get(to)]), o => ({ type: 'tree', to, treeId, name, revision, ...o, ...focus })));
+        if (remotePhotosOf(treeId)) this.sendRemotePhotos(to);
         if (!this.lastSent) this.lastSent = { treeId, withData: true };
+    }
+
+    /** The photos that stay in the research, after the tree they are of. */
+    private sendRemotePhotos(to?: string): void {
+        const treeId = this.host.treeId();
+        if (!treeId || this.host.locked()) return;
+        this.send({ type: 'photos-remote', ...(to ? { to } : {}), treeId, remote: remotePhotosOf(treeId) });
     }
 
     /** A message to the other windows, after the ones still waiting (send): at once when none waits. */
@@ -872,8 +884,8 @@ export class WindowRegistry {
     private onImagesRequest(m: MessageOf<'images-req'>): void {
         const to = m.windowId || m.from;
         if (typeof m.reqId !== 'string' || !Array.isArray(m.ids)) return;
-        const ids = m.ids.filter((id): id is string => typeof id === 'string' && /^[pe]:[0-9a-f]{40}$/.test(id)).slice(0, IMAGES_PER_REQUEST);
-        void loadImageBlobs(ids).catch(() => new Map<string, Blob | null>()).then((blobs) => {
+        const ids = m.ids.filter((id): id is string => typeof id === 'string' && /^(?:[pe]:[0-9a-f]{40}|s:[0-9a-f]{64})$/.test(id)).slice(0, IMAGES_PER_REQUEST);
+        void blobsForWindow(ids).catch(() => new Map<string, Blob | null>()).then((blobs) => {
             this.send({ type: 'images', to, reqId: m.reqId, blobs: Object.fromEntries(ids.map(id => [id, blobs.get(id) ?? null])) });
         });
     }
