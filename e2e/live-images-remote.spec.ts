@@ -156,6 +156,8 @@ test.describe('the photos of a very large tree stay in its research (160 U10)', 
         const says = page.getByText('The photo is in the research; it will appear once connected.');
         // Asked three more times first (IMAGE_RETRY_MS).
         await expect(says.first()).toBeVisible({ timeout: 15_000 });
+        // Nothing beside it to say: no empty panel.
+        await expect(page.locator('#image-viewer-panel')).toBeHidden();
         expect(await photoOf(page, 'P0002')).toBeNull();
         bridge.gone = false;
         await expect.poll(() => photoOf(page, 'P0002'), { timeout: 20_000 }).toBe(imgs[1].url);

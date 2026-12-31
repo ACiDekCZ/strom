@@ -738,6 +738,7 @@ function openRemoteImage(sha: string, close?: () => void, original?: ViewerOrigi
     openViewerList({
         count: 1,
         index: 0,
+        bare: true,
         show: (_i, slots) => {
             const state = imageLoads.openState(key) ?? 'failed';
             shown = state;
@@ -809,7 +810,7 @@ export function closeImageViewer(): void {
     if (list) {
         list = null;
         listToken++;
-        ov.classList.remove('is-list', 'is-card');
+        ov.classList.remove('is-list', 'is-bare', 'is-card');
         ov.style.removeProperty('--iv-sheet');
         const panel = el('image-viewer-panel');
         if (panel) panel.innerHTML = '';
@@ -861,6 +862,8 @@ export interface ViewerSlots {
 export interface ViewerList {
     count: number;
     index: number;
+    /** Nothing is said beside the image: no panel. */
+    bare?: boolean;
     show: (index: number, slots: ViewerSlots) => void;
     /** The list's own keys (F2 edits a material's title); true: handled. */
     key?: (e: KeyboardEvent) => boolean;
@@ -1119,6 +1122,7 @@ export function openViewerList(opts: ViewerList, close?: () => void): void {
     lastTap = null;
     renderMediaBar(undefined);
     ov.classList.add('is-list', 'active');
+    ov.classList.toggle('is-bare', !!opts.bare);
     drawListItem();
     document.addEventListener('keydown', onKey, true);
     ov.focus({ preventScroll: true });

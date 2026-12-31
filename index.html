@@ -41182,6 +41182,9 @@
            side (300 px on a tablet and a phone held sideways, a bottom sheet on a phone). */
         .image-viewer-pos, .image-viewer-nav, .image-viewer-panel, .image-viewer-note { display: none; }
         #attachment-overlay.is-list { --iv-panel: 340px; }
+        /* A list with nothing to say beside the image (one waited for, spec 160 K5.2): no panel. */
+        #attachment-overlay.is-list.is-bare { --iv-panel: 0px; }
+        #attachment-overlay.is-list.is-bare .image-viewer-panel { display: none; }
         #attachment-overlay.is-list .image-viewer-stage { right: var(--iv-panel); }
         #attachment-overlay.is-list .image-viewer-tools { right: calc(var(--iv-panel) + 12px); }
         #attachment-overlay.is-list .image-viewer-hint { left: calc((100% - var(--iv-panel)) / 2); }
