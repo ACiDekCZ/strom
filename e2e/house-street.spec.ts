@@ -188,12 +188,24 @@ for (const size of [DESKTOP, PHONE]) {
             const abroad = await openHousePage(page, ABROAD);
             await expect(abroad.locator('.hps-links a')).toHaveText(['Google ↗']);
             await page.evaluate(() => window.Strom.UI.closeHousePage());
-            // A tree followed live: no row, a paste nothing.
+            // A tree followed live (spec 145 T38): the links and the way out, a paste nothing.
             await page.evaluate(() => { const dm = window.Strom.DataManager; dm.setLiveTree(dm.getCurrentTreeId()); });
             const ro = await openHousePage(page);
-            await expect(ro.locator('.hps')).toHaveCount(0);
+            await expect(ro.locator('.hps-links a')).toHaveText(['Mapy.com ↗', 'Google ↗']);
+            await expect(ro.locator('[data-hp-act="street-paste"], .hps-steps')).toHaveCount(0);
+            await expect(ro.locator('.hps-followed')).toContainText('A snapshot can be pasted after following ends.');
+            if (phone) await noSideScroll(page);
             await pasteImage(page, '#house-page-modal .pp-body');
             await expect(editor(page)).toHaveCount(0);
+            // Followed by the seed alone: the app's own end is stood in for.
+            await page.evaluate(() => { (window.Strom.UI as unknown as { stopLiveFollow(): void }).stopLiveFollow = () => window.Strom.DataManager.setLiveTree(null); });
+            await ro.locator('.hps-followed').getByRole('button', { name: 'End following' }).click();
+            await expect(ro.locator('[data-hp-act="street-paste"]')).toBeVisible();
+            await expect(ro.locator('.hps-followed')).toHaveCount(0);
+            // A locked tree: the links alone.
+            await page.evaluate(() => { const S = window.Strom; S.UI.toggleTreeLock(S.TreeManager.getActiveTreeId()!); (S.UI as unknown as { refreshHousePage(): void }).refreshHousePage(); });
+            await expect(ro.locator('.hps-links a')).toHaveCount(2);
+            await expect(ro.locator('[data-hp-act="street-paste"], .hps-followed')).toHaveCount(0);
         });
 
         test('Go through the town\'s houses: without a research, Skip, a paste, Save and next, the summary', async ({ page }) => {

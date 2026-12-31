@@ -611,12 +611,16 @@ export const housePageMethods = uiModule({
      * The street view offered on the house's page (spec 145 T28 §2, §6, with or without a research, O2): a tree that
      * can be changed and a house with a point. The steps open on a house without a portrait or with the view from
      * above alone, else folded ("How it works": a street snapshot or another photo, which a paste then replaces).
-     * Undefined: no row (N4, a house without a point).
+     * A tree that cannot be changed: the links alone (T38). Undefined: no row (a house without a point).
      */
     houseStreetOffer(house: TreeHouse): HousePageApp['street'] {
-        if (!this.housePortraitCanEdit(house.id)) return undefined;
         const data = DataManager.getData();
         if (!houseShownPoint(data, house, this.housePageResearch(house) ?? this.houseResearchRead(house))) return undefined;
+        if (!this.housePortraitCanEdit(house.id)) {
+            // One followed live that would stay read-only after following ends (locked, newer) offers no way out.
+            const followed = DataManager.isLiveFollowing() && !DataManager.isReadOnly() && !DataManager.isTreeLocked({ exceptFollow: true });
+            return { how: 'closed', os: screenshotOs(), linksOnly: followed ? 'followed' : 'readOnly' };
+        }
         const user = data.houses?.[house.id];
         const how = !user?.portrait || user.portraitSource?.view === 'map' ? 'open' : 'closed';
         return { how, os: screenshotOs(), ...(how === 'closed' && page?.id === house.id && page.streetHowOpen ? { howOpen: true } : {}) };
@@ -1275,6 +1279,12 @@ export const housePageMethods = uiModule({
         if (act === 'portrait-pick') { this.pickHousePortrait(house.id, { anchor: el }); return; }
         if (act === 'take-picture') { await this.askHousePicture(house.id, el); return; }
         // The street view (spec 145 T28 §1, §3): Paste snapshot…, the view from above large.
+        if (act === 'stop-following') {
+            this.stopLiveFollow();
+            this.refreshHousePage();
+            overlayEl()?.querySelector<HTMLElement>('[data-hp-act="street-paste"]')?.focus();
+            return;
+        }
         if (act === 'street-paste') { await this.pasteHouseStreet(house.id); return; }
         if (act === 'top-zoom') { this.zoomHouseTopView(house, el); return; }
         // On a paired device: approved here from its whole text, never through a terminal.

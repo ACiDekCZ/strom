@@ -97,6 +97,7 @@ export const plPart14: Pick<StringsType, 'houses'> = {
             streetHow: 'Jak to zrobić?',
             streetPaste: 'Wklej zrzut…',
             streetSaved: 'Zrzut z ulicy zapisany jako portret domu.',
+            streetFollowed: 'Drzewo jest śledzone na żywo i jest tylko do odczytu. Zrzut można wkleić po zakończeniu śledzenia.',
             streetNoPoint: { before: 'Widok z ulicy można otworzyć po ustaleniu położenia domu w ', link: 'sekcji Mapa', after: '.' },
             streetSteps: {
                 mac: ['Otworzyć widok z ulicy (nowe okno).', 'Obrócić widok na dom.', 'Zrobić wycinek ekranu do schowka: {k:⌘⇧⌃4}.',

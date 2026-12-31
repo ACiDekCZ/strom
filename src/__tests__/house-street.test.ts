@@ -211,13 +211,21 @@ describe('the street view (§2, §6)', () => {
         expect(screenshotOs({ coarse: false, platform: 'Linux x86_64' })).toBe('other');
     });
 
-    it('on the page: the row under the facts in a tree that can change, the sentence without a point, nothing read-only or in the file', () => {
+    it('on the page: the row under the facts in a tree that can change, the sentence without a point, the links alone read-only, nothing in the file', () => {
         const data = houseTree();
         const street = { how: 'open', os: 'mac' };
         const page = hero(buildHousePage(data, houseOf(data, HOUSE_ID), null, 'app', { ...opts, app: app({ street }) }));
         expect(page).toContain('<div class="hps" data-hps="open"><p class="hps-links">');
         expect(page).toContain('<button type="button" class="hp-mini" data-hp-act="street-paste">Paste snapshot…</button>');
-        expect(hero(buildHousePage(data, houseOf(data, HOUSE_ID), null, 'app', { ...opts, app: app({ street, canEdit: false }) }))).not.toContain('hps');
+        expect(hero(buildHousePage(data, houseOf(data, HOUSE_ID), null, 'app', { ...opts, app: app({ canEdit: false }) }))).not.toContain('hps');
+        // A tree that cannot be changed: the links alone; one followed live says when a snapshot can be pasted (T38).
+        const links = (linksOnly: string) => hero(buildHousePage(data, houseOf(data, HOUSE_ID), null, 'app', { ...opts, app: app({ street: { ...street, linksOnly }, canEdit: false }) }));
+        for (const how of ['readOnly', 'followed']) {
+            expect(links(how)).toContain('<div class="hps" data-hps="links"><p class="hps-links">');
+            expect(links(how)).not.toMatch(/street-paste|hps-steps/);
+        }
+        expect(links('readOnly')).not.toContain('stop-following');
+        expect(links('followed')).toContain('data-hp-act="stop-following">End following</button>');
         expect(hero(buildHousePageDocument(data, houseOf(data, HOUSE_ID), null, opts))).not.toContain('hps');
         // No point: the muted sentence to the Map section (N5), only when the page has one (the town's point).
         const none = houseTree();

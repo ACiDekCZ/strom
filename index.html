@@ -37662,6 +37662,10 @@
         .hg-by-name { margin-bottom: 4px; font-family: var(--font-serif); font-size: 15px; color: var(--text); }
         /* What a house's enlargement adds (spec 145 T32): the street view's links and the pictures' links, as the house page's row. */
         .mv-body .hg-x { font-size: 13px; color: var(--text-light); }
+        /* The way out of following live under the street view's links (house-page.ts); not in house-page-css.ts, the saved files have no such line. */
+        .hp .hps-followed { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-light); }
+        .hp .hps-followed .link-button { display: inline; min-height: 0; padding: 0; font-size: inherit; line-height: inherit; }
+        @media (pointer: coarse) { .hp .hps-followed .link-button { padding-block: 12px; margin-block: -12px; } }
         .mv-body .hg-x .hps-links, .mv-body .hg-x .hg-x-links { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
         .mv-body .hg-x .hg-x-paste { margin: 8px 0; }
         .mv-body .hg-x .hps-l { margin-right: 2px; }

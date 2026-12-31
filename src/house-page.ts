@@ -115,8 +115,10 @@ export interface HousePageApp {
      * the steps open (no portrait, or only the view from above) or folded under "How it works"; `os` the system whose
      * steps are shown; `howOpen` the folded steps opened by a person (kept over a redraw). Absent: no row (a house
      * without a point gets the sentence pointing to the Map section where the tree can be changed).
+     * `linksOnly` (spec 145 T38): a tree that cannot be changed, the links alone; 'followed' also says that a snapshot
+     * can be pasted once following ends, with "End following".
      */
-    street?: { how: 'open' | 'closed'; os: ScreenshotOs; howOpen?: boolean };
+    street?: { how: 'open' | 'closed'; os: ScreenshotOs; howOpen?: boolean; linksOnly?: 'followed' | 'readOnly' };
     /** A photo among House materials by its SHA-256: the app's blob URL of its small preview (128 px); null while it comes. */
     materialThumb?: (sha: string) => string | null;
     /** A photo among House materials with the house's frame (spec 188 §8): the frame's centre "x% y%" its preview aims at; null: none. */
@@ -1669,14 +1671,20 @@ export function houseStreetStepsHtml(os: ScreenshotOs, how: 'open' | 'closed', l
 /**
  * The street view under the header's facts (spec 145 T28 §2, N1): the row of links, the steps and "Paste
  * snapshot…" in the app with `opts.app.street` (a tree that can be changed, a house with a point); a house without a
- * point there the muted sentence pointing to the Map section (N5, only when the page has it). Neither in a tree that
- * cannot be changed (N4) nor in the file.
+ * point there the muted sentence pointing to the Map section (N5, only when the page has it). In a tree that cannot
+ * be changed the links alone, in one followed live with the way out (T38). Nothing of it in the file.
  */
 function houseStreetHtml(c: Ctx): string {
     const app = c.app ? c.opts.app : undefined;
-    if (!app?.canEdit) return '';
+    if (!app?.canEdit && !app?.street?.linksOnly) return '';
     const PT = c.H.portrait;
     const links = app.street ? housePanoramaLinks(c.data, c.house, c.research, c.lang) : [];
+    if (app.street?.linksOnly) {
+        if (!links.length) return '';
+        const followed = app.street.linksOnly === 'followed' ? `<p class="hps-followed">${esc(PT.streetFollowed)} `
+            + `<button type="button" class="link-button" data-hp-act="stop-following">${esc(getStringsForLang(c.lang).research.stop)}</button></p>` : '';
+        return `<div class="hps" data-hps="links">${houseStreetLinksHtml(links, c.lang)}${followed}</div>`;
+    }
     if (app.street && links.length) {
         const { how, os, howOpen } = app.street;
         return `<div class="hps" data-hps="${how}">${houseStreetLinksHtml(links, c.lang)}`

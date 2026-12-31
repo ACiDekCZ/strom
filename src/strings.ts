@@ -18338,6 +18338,7 @@ const stringsEN = {
             streetHow: 'How it works',
             streetPaste: 'Paste snapshot…',
             streetSaved: 'Street snapshot saved as the house portrait.',
+            streetFollowed: 'The tree is followed live and is read-only. A snapshot can be pasted after following ends.',
             streetNoPoint: { before: 'Street view opens once the house’s location is set in the ', link: 'Map section', after: '.' },
             streetSteps: {
                 mac: ['Open the street view (new window).', 'Turn to the house.', 'Capture the area to the clipboard: {k:⌘⇧⌃4}.',
@@ -36822,6 +36823,7 @@ const stringsCZ: StringsType = {
             streetHow: 'Jak na to?',
             streetPaste: 'Vložit snímek…',
             streetSaved: 'Snímek z ulice uložen jako portrét domu.',
+            streetFollowed: 'Strom se sleduje živě a je jen pro čtení. Snímek jde vložit po ukončení sledování.',
             streetNoPoint: { before: 'Pohled z ulice půjde otevřít po určení polohy domu v ', link: 'oddílu Mapa', after: '.' },
             streetSteps: {
                 mac: ['Otevřít pohled z ulice (nové okno).', 'Natočit na dům.', 'Vyfotit výřez obrazovky do schránky: {k:⌘⇧⌃4}.',
@@ -55171,6 +55173,7 @@ const stringsDE: StringsType = {
             streetHow: 'Wie geht das?',
             streetPaste: 'Bild einfügen…',
             streetSaved: 'Straßenbild als Hausporträt gespeichert.',
+            streetFollowed: 'Der Stammbaum wird live verfolgt und ist schreibgeschützt. Ein Bild lässt sich nach dem Beenden der Verfolgung einfügen.',
             streetNoPoint: { before: 'Die Straßenansicht lässt sich öffnen, sobald der Standort des Hauses im ', link: 'Abschnitt Karte', after: ' bestimmt ist.' },
             streetSteps: {
                 mac: ['Straßenansicht öffnen (neues Fenster).', 'Zum Haus drehen.', 'Bildschirmausschnitt in die Zwischenablage: {k:⌘⇧⌃4}.',
