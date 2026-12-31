@@ -40,7 +40,9 @@ import { peopleListsOf } from './list-kinds.js';
 import { collectHouses, houseNamedTitle, houseOfId, houseTitle, type TreeHouse } from './houses.js';
 import { protectForOutput } from './output-privacy.js';
 import { withPinnedRulesKept } from './lists-out.js';
-import { keepNamedTexts, keepUntouchedTexts } from './living-texts.js';
+import { keepNamedTexts, keepUntouchedTexts, restorePlaces, restoreSharedTexts, restoreTexts, sharedAs, type Protections } from './living-texts.js';
+import { placeSpots, shownHouse } from './living-places.js';
+import { SharedBack, type SharedAs, type Untaken } from './shared-place-keys.js';
 import { shownNameOrEmpty } from './person-name.js';
 import { sameImageSync, sameWithImages } from './image-equal.js';
 import { PERSON_FIELDS, changedSinceShare, fieldText, resolveShareField, treeBacks } from './merge/plan-rules.js';
@@ -417,13 +419,19 @@ function houseShownName(houses: readonly TreeHouse[], id: string, named: boolean
 function heldBackHouses(base: StromData, current: StromData, pb: StromData, pc: StromData): HeldBackChange[] {
     const out: HeldBackChange[] = [];
     let houses: TreeHouse[] | null = null;
+    let own: TreeHouse[] | null = null;
+    // The copy may name the house (so its id) otherwise: a living person's name in its address (B078).
+    const idIn = (copy: StromData, id: HouseId): HouseId => {
+        const h = houseOfId(own ??= collectHouses(current), id);
+        return h ? shownHouse(copy, h).id : id;
+    };
     for (const id of new Set([...Object.keys(base.houses ?? {}), ...Object.keys(current.houses ?? {})])) {
         const raw = changedHouseKeys(base.houses?.[id], current.houses?.[id]);
         if (!raw.length) continue;
-        const carried = new Set(changedHouseKeys(pb.houses?.[id], pc.houses?.[id]));
+        const carried = new Set(changedHouseKeys(pb.houses?.[idIn(pb, id)], pc.houses?.[idIn(pc, id)]));
         const fields = raw.filter(f => !carried.has(f));
         if (!fields.length) continue;
-        const name = houseShownName(houses ??= collectHouses(pc), id, false);
+        const name = houseShownName(houses ??= collectHouses(pc), idIn(pc, id), false);
         out.push({ id, kind: 'house', ...(name ? { name } : {}), fields });
     }
     return out;
@@ -587,8 +595,9 @@ function applyChanges<T extends { id: string }>(
     return out;
 }
 
-/** Reconstruct the full "incoming" tree by applying a packet onto its baseline. */
-export function applyChangePacket(base: StromData, packet: ChangePacket): StromData {
+/** Reconstruct the full "incoming" tree by applying a packet onto its baseline; `untaken`: what it cannot tell the place of. */
+export function applyChangePacket(base: StromData, incoming: ChangePacket, untaken?: Untaken[]): StromData {
+    const packet = withOwnPlaces(base, incoming, sharedProtections(base), null, untaken);
     const out: StromData = {
         version: STROM_DATA_VERSION,
         persons: applyChanges(base.persons as Record<string, Person>, packet.persons) as Record<PersonId, Person>,
@@ -754,9 +763,10 @@ function diffPersonFields(before: Person, after: Person): string[] {
  * Accept would do — including fields the packet cannot touch (never shared)
  * staying as they are. `base` is the recipient's stored baseline, if any.
  */
-export function summarizeChangePacket(current: StromData, packet: ChangePacket, base?: StromData | null): PacketSummary {
-    const kept: KeptByTree[] = [];
-    const after = applyPacketOntoData(current, packet, base, kept);
+export function summarizeChangePacket(current: StromData, incoming: ChangePacket, base?: StromData | null): PacketSummary {
+    const kept: KeptByTree[] = [], protections = sharedProtections(current);
+    const packet = withOwnPlaces(current, incoming, protections, base, kept);
+    const after = applyOwnPacket(current, packet, protections, base, kept);
     const curPersons = current.persons as Record<string, Person>;
     const newPersons: { id: string; name: string }[] = [];
     const modifiedPersons: ModifiedPersonSummary[] = [];
@@ -864,7 +874,13 @@ export function summarizeChangePacket(current: StromData, packet: ChangePacket, 
  * conservative: fields the packet holds overwrite, nothing is ever deleted
  * and id lists only grow.
  */
-export function applyPacketOntoData(current: StromData, packet: ChangePacket, base?: StromData | null, kept?: KeptByTree[]): StromData {
+export function applyPacketOntoData(current: StromData, incoming: ChangePacket, base?: StromData | null, kept?: KeptByTree[]): StromData {
+    const protections = sharedProtections(current);
+    return applyOwnPacket(current, withOwnPlaces(current, incoming, protections, base, kept), protections, base, kept);
+}
+
+/** applyPacketOntoData of a packet already under the tree's own places (withOwnPlaces); `protections` of `current`. */
+function applyOwnPacket(current: StromData, packet: ChangePacket, protections: Protections, base?: StromData | null, kept?: KeptByTree[]): StromData {
     const out: StromData = structuredClone(current);
     out.persons = applyThreeWay(
         out.persons as Record<string, Person>, packet.persons,
@@ -933,13 +949,95 @@ export function applyPacketOntoData(current: StromData, packet: ChangePacket, ba
     for (const k of keepNamedTexts(current, out, {
         persons: byIds(packet.persons.changedBase), partnerships: byIds(packet.partnerships.changedBase),
         sources: byIds(packet.sources.changedBase), media: byIds(packet.media?.changedBase),
-    }, sharedProtections(current))) kept?.push(k);
+    }, protections)) kept?.push(k);
 
     reconcileRelations(out);
     // A packet of an older app carries its files on its persons (data v23).
     moveLegacyAttachments(out);
     pruneMedia(out);
     return out;
+}
+
+/**
+ * A packet under the tree's own places (shared-place-keys.ts): a share that shortened a living person's name in a
+ * place's text (B078) sends the locations, the houses, the frames of the files and the rules of the lists back keyed
+ * by the shortened one. What may be of several places is left out and told in `untaken`. `base`: the share as it was,
+ * whose places the tree may have changed since. The packet itself when it speaks of no place.
+ */
+function withOwnPlaces(tree: StromData, packet: ChangePacket, protections: Protections, base?: StromData | null, untaken?: (Untaken | KeptByTree)[]): ChangePacket {
+    const { places, houses, media, personLists } = packet;
+    const files = media && [...media.added, ...media.changed].some(m => m.regions?.some(r => r.houseId || r.suggestHouseId));
+    const lists = personLists && [...personLists.added, ...personLists.changed].some(l => l.rule || l.custom || l.customUnknown);
+    const located = places && (Object.keys(places.changed).length || places.removedKeys.length);
+    const heldHouse = packetHeldBack(packet).some(h => h.kind === 'house');
+    if (!located && !houses && !files && !lists && !heldHouse) return packet;
+
+    const own = placeSpots(tree);
+    const asShared = (data: StromData, spots: SharedAs['own'], ways: Protections): SharedAs => {
+        const out = { own: spots, shown: [] as SharedAs['own'][], copies: [] as StromData[] };
+        for (const way of ways) {
+            if (way.before) continue;
+            const copy = way();
+            out.copies.push(copy);
+            out.shown.push(placeSpots(copy));
+            // A whole name goes in every way of protection: nothing changed by the first, nothing by the others.
+            if (out.copies.length === 1 && !placesWrittenOtherwise(data, spots, copy, out.shown[0]!)) break;
+        }
+        return out;
+    };
+    const shared = [asShared(tree, own, protections)];
+    if (base) {
+        const was = placeSpots(base), now = new Map(own.map(s => [s.ref, s]));
+        if (was.some(s => { const n = now.get(s.ref); return n?.key !== s.key || n.house !== s.house; })) shared.push(asShared(base, was, sharedProtections(base)));
+    }
+    const back = new SharedBack(tree, shared);
+    const next: ChangePacket = { ...packet };
+    if (places) {
+        const changed: Record<string, PlaceGeo> = {}, removedKeys: string[] = [];
+        for (const [key, geo] of Object.entries(places.changed)) {
+            const to = back.location(key, geo);
+            if (to?.geo) changed[to.key] = to.geo;
+        }
+        for (const key of places.removedKeys) {
+            const to = back.location(key, undefined);
+            if (to) removedKeys.push(to.key);
+        }
+        next.places = { changed, removedKeys };
+    }
+    if (houses) {
+        const was = new Map((houses.changedBase ?? []).map(h => [h.id, h]));
+        const entries = (list: readonly HouseEntry[]): HouseEntry[] => list.flatMap(h => {
+            const to = back.house(h.id, h, was.get(h.id));
+            return to ? [{ ...to.entry, id: to.id }] : [];
+        });
+        next.houses = {
+            ...houses, added: entries(houses.added), changed: entries(houses.changed),
+            removedIds: houses.removedIds.flatMap(id => back.house(id, {}, was.get(id))?.id ?? []),
+            // As it was shared: the change of one not taken is told by the lines above.
+            ...(houses.changedBase ? { changedBase: houses.changedBase.flatMap(h => {
+                const id = back.houseId(h.id);
+                return id ? entries([h]) : [];
+            }) } : {}),
+        };
+    }
+    if (media && files) next.media = { ...media, added: media.added.map(m => back.file(m)), changed: media.changed.map(m => back.file(m)),
+        ...(media.changedBase ? { changedBase: media.changedBase.map(m => back.file(m)) } : {}) };
+    if (personLists && lists) next.personLists = { ...personLists, added: personLists.added.map(l => back.list(l)), changed: personLists.changed.map(l => back.list(l)),
+        ...(personLists.changedBase ? { changedBase: personLists.changedBase.map(l => back.list(l)) } : {}) };
+    if (heldHouse) next.heldBack = packetHeldBack(packet).map(h => h.kind === 'house' ? { ...h, id: back.houseId(h.id) ?? h.id } : h);
+    untaken?.push(...back.untaken);
+    return next;
+}
+
+/** Whether a protected copy wrote a place, a house or a word about a house otherwise than the tree has it. */
+function placesWrittenOtherwise(data: StromData, own: SharedAs['own'], copy: StromData, shown: SharedAs['own']): boolean {
+    const byRef = new Map(own.map(s => [s.ref, s]));
+    if (shown.some(s => { const o = byRef.get(s.ref); return o && (o.key !== s.key || o.house !== s.house); })) return true;
+    return Object.entries(copy.houses ?? {}).some(([id, h]) => {
+        const mine = data.houses?.[id as HouseId];
+        return !mine || (!!h.name && h.name !== mine.name)
+            || (['portraitSource', 'topViewSource'] as const).some(f => h[f]?.credit !== undefined && h[f]!.credit !== mine[f]?.credit);
+    });
 }
 
 const byIds = <T extends { id: string }>(list: readonly T[] | undefined): Record<string, T> =>
@@ -951,10 +1049,37 @@ const byIds = <T extends { id: string }>(list: readonly T[] | undefined): Record
  * a share of a part was cut from. Each also as the versions before 3.42 wrote
  * the texts: a share sent then comes back with those.
  */
-export function sharedProtections(data: StromData, mode: PrivacyMode | null = null, whole?: StromData): (() => StromData)[] {
+export function sharedProtections(data: StromData, mode: PrivacyMode | null = null, whole?: StromData): Protections {
     const modes = mode ? [mode] : PRIVACY_ORDER.filter(m => m !== 'full');
-    return [false, true].flatMap(textsBefore => modes.flatMap(m => m === 'full' ? []
-        : [() => protectForOutput(data, m, 'sharePacket', { ...(whole ? { whole } : {}), ...(textsBefore ? { textsBefore } : {}) })]));
+    return [false, true].flatMap(before => modes.flatMap(m => {
+        if (m === 'full') return [];
+        let made: StromData | null = null;
+        return [Object.assign(() => made ??= protectForOutput(data, m, 'sharePacket', { ...(whole ? { whole } : {}), ...(before ? { textsBefore: true } : {}) }), { before })];
+    }));
+}
+
+/**
+ * A reply to a share (a whole file, a packet put together) in the words of
+ * the tree `tree`: the texts the relative did not touch and everything by a
+ * place are the tree's own again, never offered as a change. `base`: the
+ * share's baseline (null: none), its texts going back with the reply's. A
+ * baseline may be the tree itself (an owner's change file) or the protected
+ * copy as it was sent (the share), so the way back is by the tree as it is
+ * now, the baseline says what was sent. Mutates `incoming` and `base`.
+ */
+export function restoreReply(incoming: StromData, base: StromData | null, tree: StromData, privacy: PrivacyMode | null): SharedBack | null {
+    if (privacy === 'full') return null;
+    if (!base) return restoreSharedTexts(incoming, tree, sharedProtections(tree, privacy));
+    // A share of a part protected the living of the whole tree.
+    const part = Object.keys(tree.persons).some(id => !base.persons[id as PersonId]);
+    const ofBase = [...sharedProtections(base, privacy), ...(part ? sharedProtections(base, privacy, tree) : [])];
+    const ofTree = sharedProtections(tree, privacy);
+    restoreTexts(incoming, base, ofBase);
+    // What was sent, before its texts go back.
+    const spots = placeSpots(base), sent = sharedAs(base, ofBase);
+    const was: SharedAs = { own: sent.own, shown: [...sent.shown, spots], copies: [...sent.copies, structuredClone(base)] };
+    restoreTexts(incoming, tree, ofTree, base);
+    return restorePlaces(incoming, tree, [sharedAs(tree, ofTree), was]);
 }
 
 /** The file's own content of a record (its picture), as a share's smaller copy must not replace it. */
@@ -1081,7 +1206,7 @@ export function shareReplySummary(tree: StromData, incoming: StromData, base: St
     }
     for (const h of protection.heldBack ?? []) {
         if (h.kind === 'house') out.heldHouses++;
-        else out.heldBack++;
+        else if (h.kind !== 'place') out.heldBack++;
     }
     return out;
 }

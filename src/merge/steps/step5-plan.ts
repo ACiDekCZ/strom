@@ -24,6 +24,7 @@ import { strings } from '../../strings.js';
 import type { MergeState } from '../types.js';
 import type { HeldBackEntry, PartnershipId, PersonId, StromData } from '../../types.js';
 import { collectHouses, houseNamedTitle, houseOfId } from '../../houses.js';
+import { forEachPlaceFact, placeKey } from '../../places.js';
 import { yearOf } from '../../dates.js';
 import { isGender } from '../../model-values.js';
 import { inferBirthUpperBounds, isLivingPerson } from '../../privacy.js';
@@ -294,10 +295,12 @@ export function planList(plan: MergePlan, state: MergeState, offLinks: readonly 
     // What the tree does not take over (K1.6), the reply's changes of the protected living too (1210 C8).
     const dropped = plan.notTaken.filter(d => d.count > 0);
     const heldAll = (plan.source.heldBack ?? []).filter(h => h.fields.length);
-    const held = heldAll.filter((h): h is Extract<HeldBackEntry, { id: PersonId }> => h.kind !== 'house' && !!(tree.persons[h.id as PersonId] || source.persons[h.id as PersonId]));
+    const held = heldAll.filter((h): h is Extract<HeldBackEntry, { id: PersonId }> => h.kind !== 'house' && h.kind !== 'place' && !!(tree.persons[h.id as PersonId] || source.persons[h.id as PersonId]));
     // The tree's protected houses the reply changed (spec 179 K5.2): a line without a box, named as the tree names them.
     const heldHouses = heldAll.filter(h => h.kind === 'house');
-    if (dropped.length || held.length || heldHouses.length) {
+    // The tree's places written alike in the share (B078): whose location the reply changed cannot be told.
+    const heldPlaces = heldAll.filter(h => h.kind === 'place');
+    if (dropped.length || held.length || heldHouses.length || heldPlaces.length) {
         const labels = strings.labels as unknown as Record<string, string>;
         const fieldsText = (fields: readonly string[]): string =>
             fields.map(f => f === 'fieldOther' ? strings.shareDiff.fieldOther : (labels[f] ?? f)).join(', ');
@@ -314,12 +317,19 @@ export function planList(plan: MergePlan, state: MergeState, offLinks: readonly 
             const text = W.heldHouseItem(fieldsText(h.fields));
             return { key: `hh:${h.id}`, on: false, can: false, name, years: '', text, find: fold(`${name} ${text}`) };
         });
+        const names = new Map<string, string>();
+        if (heldPlaces.length) forEachPlaceFact(tree, f => { if (f.place) names.set(placeKey(f.place), f.place); });
+        const placeLines = heldPlaces.map((h): PlanLine => {
+            const name = names.get(h.id) ?? h.id, text = W.heldPlaceItem(fieldsText(h.fields));
+            return { key: `hp:${h.id}`, on: false, can: false, name, years: '', text, find: fold(`${name} ${text}`) };
+        });
         const summary = [
             ...dropped.map(d => `${d.tag} ${d.count.toLocaleString()}×`),
             ...(held.length ? [`${W.heldBackLabel} ${held.length.toLocaleString()}`] : []),
             ...(heldHouses.length ? [`${W.heldHousesLabel} ${heldHouses.length.toLocaleString()}`] : []),
+            ...(heldPlaces.length ? [`${W.heldPlacesLabel} ${heldPlaces.length.toLocaleString()}`] : []),
         ].join(' · ');
-        add('notTaken', W.gNotTaken, dropped.length + held.length + heldHouses.length, summary, [...heldLines, ...houseLines, ...dropped.map(d => {
+        add('notTaken', W.gNotTaken, dropped.length + held.length + heldHouses.length + heldPlaces.length, summary, [...heldLines, ...houseLines, ...placeLines, ...dropped.map(d => {
             const name = W.notTakenItem(d.label ? `${d.tag} – ${d.label}` : d.tag, d.count, d.example);
             return { key: `x:${d.tag}`, on: false, can: false, name, years: '', text: '', find: fold(name) };
         })]);

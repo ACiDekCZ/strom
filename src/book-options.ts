@@ -13,6 +13,7 @@ import { PrivacyMode, countLivingAmong, livingPersonIds, namedAsLiving, omitLivi
 import { getStringsForLang } from './strings.js';
 import { yearOf } from './dates.js';
 import { shownNameOrEmpty } from './person-name.js';
+import { shownHouse, shownPlace } from './living-places.js';
 import { livingNames } from './gift-research-trace.js';
 import { listDisplayName, personListsOf } from './person-lists.js';
 import { LineageIndex, buildLineages, otherFamilyRods, rodLabels, selection } from './lineage.js';
@@ -471,8 +472,10 @@ export function autoBookTitle(
         case 'list': return listOutputTitle(data, spec.listId, env.shown, lang) ?? getStringsForLang(lang).familyPages.selPersons;
         case 'house': {
             // The town, the house and its name after the farm (spec 030 §8): "Bělokamen čp. 16 · U Prouzalů".
-            const house = findHouse(data, spec.place, spec.house);
-            return house ? houseNamedTitle(house) : `${spec.place} ${spec.house}`.trim() || B.title;
+            const house = findHouse(data, shownPlace(data, spec.place), shownPlace(data, spec.house));
+            // A living person's name in the address: as the output's protected tree (`shown`) writes it (B078).
+            const shown = env.shown ?? data;
+            return house ? houseNamedTitle(shownHouse(shown, house)) : `${shownPlace(shown, spec.place)} ${shownPlace(shown, spec.house)}`.trim() || B.title;
         }
     }
 }

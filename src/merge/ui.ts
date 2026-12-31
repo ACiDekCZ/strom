@@ -240,6 +240,8 @@ class MergerUIClass {
             replyHeldBack?: { id: PersonId; fields: string[] }[];
             /** The tree's protected houses the reply changed (spec 179 K5.2, PlanSource.heldBack). */
             replyHeldHouses?: { kind: 'house'; id: string; fields: string[] }[];
+            /** The tree's places whose location the reply changed under words several places were shared with (B078). */
+            replyHeldPlaces?: { kind: 'place'; id: string; fields: string[] }[];
             /** A reply to a share whose protection is not known (K5.3). */
             replyUnknownPrivacy?: boolean;
             /** A reply to a share: the tree as it was shared (its baseline), for scope s) (spec 179 §5). */
@@ -269,6 +271,7 @@ class MergerUIClass {
         const held: HeldBackEntry[] = [
             ...(opts.replyHeldBack ?? []).map(h => ({ id: h.id, fields: [...h.fields] })),
             ...(opts.replyHeldHouses ?? []).map(h => ({ kind: 'house' as const, id: h.id, fields: [...h.fields] })),
+            ...(opts.replyHeldPlaces ?? []).map(h => ({ kind: 'place' as const, id: h.id, fields: [...h.fields] })),
         ];
         this.replyHeldBack = held.length ? held : null;
         this.replyUnknownPrivacy = !!opts.replyUnknownPrivacy;

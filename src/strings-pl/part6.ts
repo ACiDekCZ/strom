@@ -453,6 +453,8 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         heldBackItem: (fields: string) => `chroniona osoba żyjąca, zmienione w odpowiedzi: ${fields}`,
         heldHousesLabel: 'chronione domy',
         heldHouseItem: (fields: string) => `chroniony dom, zmienione w odpowiedzi: ${fields}`,
+        heldPlacesLabel: 'miejsca zapisane w udostępnieniu tak samo',
+        heldPlaceItem: (fields: string) => `${fields}: zmienione w odpowiedzi, w udostępnieniu zapisane tak jak inne miejsce`,
         joinedWith: (x: string) => `połączono z ${x}`,
         backupFailed: 'Kopia się nie udała, więc nic nie zapisano.',
         storageFull: (mb: number | null) => mb === null ? 'Pamięć przeglądarki jest prawie pełna.' : `Pamięć przeglądarki jest prawie pełna (zostało ${numPl(mb)} MB).`,

@@ -38,6 +38,7 @@ import type { FanStyle } from './fan-colors.js';
 import { collectHouses, houseLabel, withResearchNumbers, type TreeHouse } from './houses.js';
 import type { HouseResearch } from './house-bridge.js';
 import { houseOutputFilter, housePrivacyContext, houseStoryForOutput } from './house-privacy.js';
+import { keepShownPlaces, shownHouse } from './living-places.js';
 import { bookHouseAnchor, housesChapterHtml, type BookHouseChapterEntry } from './book-houses.js';
 import type { HouseMapShot } from './house-map-shot.js';
 import {
@@ -490,7 +491,11 @@ export function* buildFamilyBookSteps(data: StromData, options: BookBuildOptions
         for (const u of Object.values(t.partnerships)) if (u.story?.draft) coupleDrafts.set(u.id, u.story.draft);
     });
     // Without the photos and clippings the people's own images and documents stay for the Materials (spec 166 C33).
-    if (!parts.media) tree = parts.materials ? stripPhotosKeepFiles(tree) : stripMedia(tree);
+    if (!parts.media) {
+        const shown = tree;
+        tree = parts.materials ? stripPhotosKeepFiles(tree) : stripMedia(tree);
+        keepShownPlaces(shown, tree);
+    }
 
     // Research controls (compare a new version, approve a draft): on the screen only, never in a saved file.
     // Both are the research's story links (keep, final, approve): the mark of their group (RESEARCH_LINK_MARKS).
@@ -535,19 +540,20 @@ export function* buildFamilyBookSteps(data: StromData, options: BookBuildOptions
 
     // A house as outputs show it (spec 030 §10): judged on the data before protection, named from the protected tree.
     const hctx = parts.houses || parts.houseIndex ? housePrivacyContext(data, now) : null;
-    const houseEntry = (house: TreeHouse): BookHouseChapterEntry => {
-        const research = env.houseResearch?.(house) ?? null;
-        const out = houseOutputFilter(house, research, data, now, hctx ?? undefined, omit ? { omitLiving: true } : {});
+    const houseEntry = (own: TreeHouse): BookHouseChapterEntry => {
+        const house = shownHouse(tree, own);
+        const research = env.houseResearch?.(own) ?? null;
+        const out = houseOutputFilter(own, research, data, now, hctx ?? undefined, omit ? { omitLiving: true } : {});
         return {
             house, research,
             name: tree.houses?.[house.id]?.name?.trim() ?? '',
-            numbers: research ? withResearchNumbers(house, research.numbers, data.houses?.[house.id]) : house.numbers,
+            numbers: research ? withResearchNumbers(house, research.numbers, tree.houses?.[house.id]) : house.numbers,
             out,
             // Its story (spec 145 T4; a draft as the story, T8); one with a living person only by the book's option.
             story: hctx ? houseStoryForOutput(research, opts.houseStoriesLiving === false ? hctx : null) : null,
             // Its location with the cut of today's map (spec 145 T3): only where outputs may show it and the book does.
             ...(out.location && bookHouseMaps(opts)
-                ? { map: { point: out.location, sure: out.locationSure ?? 'assumed', shot: env.houseMapShot?.(house) ?? null } } : {}),
+                ? { map: { point: out.location, sure: out.locationSure ?? 'assumed', shot: env.houseMapShot?.(own) ?? null } } : {}),
         };
     };
     // The Houses chapter's houses, known before the chapters: a person's story links to the story of a house they

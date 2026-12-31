@@ -487,3 +487,82 @@ test('179: a reply\'s fixes of people already in the tree are merged under scope
         return { bohuslav: persons.bohuslav.birthDate, otakar: persons.otakar.notes };
     })).toEqual({ bohuslav: '1901-03-12', otakar: 'Pracoval na dráze.' });
 });
+
+/**
+ * B078: Otakar and Bohuslav were born at places named by a living person each;
+ * the share writes both "dům R. K., Tábor". The relative moves that place and
+ * renames the house there: nobody can tell which of the two it is, so the tree
+ * keeps its own of each, and the preview and the merge say so.
+ */
+const [DUM_RADIM, DUM_RUT] = ['dům Radim Klenovec, Tábor', 'dům Rút Klenovcová, Tábor'];
+const FAMILY_ALIKE = {
+    ...FAMILY,
+    otakar: { ...FAMILY.otakar, birthPlace: DUM_RADIM, birthAddress: 'čp. 7' },
+    bohuslav: { ...FAMILY.bohuslav, birthPlace: DUM_RUT, birthAddress: 'čp. 7' },
+    rut: { firstName: 'Rút', lastName: 'Klenovcová', gender: 'female' as const, birthDate: '1990-02-03', parents: ['radim', 'alena'] },
+};
+const ownPlaces = (page: Page) => page.evaluate(() => {
+    const d = window.Strom.DataManager.getData();
+    return { otakar: d.persons['otakar' as never]['birthPlace' as never], bohuslav: d.persons['bohuslav' as never]['birthPlace' as never], places: d.places, houses: d.houses };
+});
+
+test('B078: a place moved under words two places were shared with is told, each keeps its own (packet and whole file)', async ({ page, browser }, testInfo) => {
+    await openApp(page);
+    await seedTree(page, FAMILY_ALIKE, 'Klenovcovi', 'radim');
+    await page.evaluate(() => {
+        const DM = window.Strom.DataManager;
+        DM.setPlaceGeos(new Map([['dum radim klenovec tabor', { lat: 49.41, lon: 14.67, origin: 'hand' }]]) as never);
+        DM.setPlaceGeos(new Map([['dum rut klenovcova tabor', { lat: 49.52, lon: 14.71, origin: 'hand' }]]) as never);
+        DM.setHouseUserData('dum radim klenovec tabor|7' as never, { name: 'Na Vršku' } as never, 'x');
+        DM.setHouseUserData('dum rut klenovcova tabor|7' as never, { name: 'Na Potoce' } as never, 'x');
+    });
+    await waitForPersist(page, 'Na Potoce');
+    const before = await ownPlaces(page);
+    expect(Object.keys(before.places ?? {})).toHaveLength(2);
+    expect(Object.keys(before.houses ?? {})).toHaveLength(2);
+    await page.evaluate(() => window.Strom.UI.showShareDialog());
+    const shared = await createShareFile(page, testInfo, 'share-alike.html');
+
+    const ctx = await browser.newContext();
+    const rel = await ctx.newPage();
+    await openFileAsApp(rel, shared);
+    await rel.locator('#share-welcome-modal').getByRole('button', { name: 'Add what I know' }).click();
+    await expect(rel.locator('#collab-bar')).toBeVisible();
+    expect(await rel.evaluate(() => window.Strom.DataManager.getData().persons['otakar' as never]['birthPlace' as never])).toBe('dům R. K., Tábor');
+    await rel.evaluate(() => {
+        const DM = window.Strom.DataManager;
+        DM.setPlaceGeos(new Map([['dum r k tabor', { lat: 1, lon: 2, origin: 'hand' }]]) as never);
+        DM.updatePerson('otakar' as never, { notes: 'Pracoval na dráze.' });
+    });
+    await waitForPersist(rel, 'Pracoval na dráze.');
+    await rel.locator('#collab-bar .collab-send').click();
+    const whole = await createShareFile(rel, testInfo, 'reply-alike.html');
+    await rel.locator('#collab-bar .collab-send').click();
+    const packet = await createShareFile(rel, testInfo, 'reply-alike.strom-changes.json', { scope: 'changes' });
+    await ctx.close();
+
+    // The whole file: step 5 lists both places as not taken over.
+    await page.locator('#html-input').setInputFiles(whole);
+    await page.locator('#share-reply-modal').getByRole('button', { name: 'Review and merge' }).click();
+    const wizard = page.locator('#merge-modal');
+    await expect(wizard).toBeVisible();
+    await mergeCompare(wizard);
+    await mergeToStep5(wizard);
+    await mergeDetail(wizard);
+    await expect(wizard.locator('.merge-s5-gh[data-group="notTaken"] .merge-s5-gsum')).toHaveText('places written alike in the share 2');
+    await wizard.locator('[data-toggle="notTaken"]').click();
+    const rows = wizard.locator('.merge-s5-row[data-key^="hp:"]');
+    await expect(rows.locator('.merge-s5-name')).toHaveText([DUM_RADIM, DUM_RUT]);
+    await expect(rows.first().locator('.merge-s5-text')).toHaveText('Location: changed in the reply, written in the share as another place');
+    await mergeWrite(wizard, 'tree');
+    await mergeDone(wizard);
+    expect(await ownPlaces(page)).toEqual(before);
+
+    // The change packet: the same two in the preview, Accept keeps them.
+    await openApp(page);
+    await page.locator('#file-input').setInputFiles(packet);
+    const preview = page.locator('#share-packet-modal');
+    await expect(preview).toBeVisible();
+    await expect(preview.locator('.share-packet-decide li')).toHaveCount(2);
+    await expect(preview.locator('.share-packet-decide li').first()).toContainText(DUM_RADIM);
+});

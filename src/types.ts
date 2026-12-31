@@ -2379,10 +2379,11 @@ export interface PlaceRecord {
 
 // ==================== MERGE HISTORY (spec 134 §0.3) ====================
 
-/** What a reply changed of the tree's protected (PlanSource.heldBack): a person (`kind` missing in records of 3.38 betas), or a house. */
+/** What a reply changed of the tree's protected (PlanSource.heldBack): a person (`kind` missing in records of 3.38 betas), a house, or a place no one can tell from another as the share wrote it (its key). */
 export type HeldBackEntry =
     | { kind?: 'person'; id: PersonId; fields: string[] }
-    | { kind: 'house'; id: HouseId; fields: string[] };
+    | { kind: 'house'; id: HouseId; fields: string[] }
+    | { kind: 'place'; id: string; fields: string[] };
 
 /** Where a merge's people came from (spec 134 §0.2): the plan's source, kept in the merge's record. */
 export interface PlanSource {

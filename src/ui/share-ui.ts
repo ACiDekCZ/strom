@@ -27,6 +27,7 @@ import { bindPrivacyBlock, privacyBlockHtml, privacyBlockMode } from './privacy-
 import { EmbeddedDataEnvelope, HouseId, PersonId, SharePhotos, ShareRecord, StromData, TreeId } from '../types.js';
 import type { BackPacket, OwnerChangeResult, ShareChoice } from '../share-owner.js';
 import type { PacketSummary } from '../share-diff.js';
+import type { SharedBack, Untaken } from '../shared-place-keys.js';
 import { formatTreeSize } from '../format.js';
 import { uiModule } from './module.js';
 import { activatedElement, busyLocal, busyToast, runHeavy } from './busy.js';
@@ -1409,9 +1410,10 @@ export const shareUiMethods = uiModule({
         const el = activatedElement();
         const { applyChangePacket } = await import('../share-diff.js');
         if (this.pendingChangePacket !== packet) return;
-        const incoming = applyChangePacket(base, packet);
+        const untaken: Untaken[] = [];
+        const incoming = applyChangePacket(base, packet, untaken);
         const { packetHeldBack } = await import('../share-diff.js');
-        const protection = await this.replyProtection(this.pendingChangePacketTarget?.baseKey ?? packet.baseExportId, incoming, packetHeldBack(packet));
+        const protection = await this.replyProtection(this.pendingChangePacketTarget?.baseKey ?? packet.baseExportId, incoming, packetHeldBack(packet), untaken);
         if (this.pendingChangePacket !== packet) return;
         await runHeavy(el?.isConnected ? el : null, () => {
             this.closeChangePacketPreview();
@@ -1570,19 +1572,19 @@ export const shareUiMethods = uiModule({
      * reply changed (K5.2, `replyHeldHouses`): not taken over. Whenever the
      * share's baseline is here (K5.1), a whole returned file as a packet.
      */
-    async replyProtection(baseExportId: string | undefined, incoming: StromData, packetHeld: readonly HeldBackChange[] = []): Promise<{
+    async replyProtection(baseExportId: string | undefined, incoming: StromData, packetHeld: readonly HeldBackChange[] = [], untaken: readonly Untaken[] = []): Promise<{
         replyProtected: PersonId[]; replyHeldBack: { id: PersonId; fields: string[] }[];
-        replyHeldHouses: { kind: 'house'; id: HouseId; fields: string[] }[]; replyUnknownPrivacy: boolean; replyBase: StromData | null;
+        replyHeldHouses: { kind: 'house'; id: HouseId; fields: string[] }[]; replyHeldPlaces: { kind: 'place'; id: string; fields: string[] }[]; replyUnknownPrivacy: boolean; replyBase: StromData | null;
         replyShareDate: number | null;
     }> {
-        if (!baseExportId) return { replyProtected: [], replyHeldBack: [], replyHeldHouses: [], replyUnknownPrivacy: false, replyBase: null, replyShareDate: null };
+        if (!baseExportId) return { replyProtected: [], replyHeldBack: [], replyHeldHouses: [], replyHeldPlaces: [], replyUnknownPrivacy: false, replyBase: null, replyShareDate: null };
         const { getBaselinePrivacy, getBaselineSavedAt, loadBaseline } = await import('../share-baselines.js');
         const { changedDetailKeys, heldHouseFields } = await import('../share-diff.js');
         const tree = DataManager.getData();
         const privacy = await getBaselinePrivacy(baseExportId);
         const replyProtected = replyProtectedIds(tree, incoming, privacy);
         const base = await loadBaseline(baseExportId);
-        await this.restoreReplyTexts(incoming, base, tree, privacy);
+        const back = await this.restoreReplyTexts(incoming, base, tree, privacy);
         const held = new Map<PersonId, Set<string>>();
         for (const id of replyProtected) {
             const before = base?.persons[id], now = incoming.persons[id];
@@ -1599,15 +1601,24 @@ export const shareUiMethods = uiModule({
         // The protected houses: what the reply changed of what the share did not carry, and the packet's own list.
         const houses = base ? heldHouseFields(tree, base, incoming.houses) : new Map<string, Set<string>>();
         for (const h of packetHeld) {
-            if (h.kind !== 'house' || !tree.houses?.[h.id]) continue;
-            const set = houses.get(h.id) ?? new Set<string>();
+            // The sender names the house as the share wrote it.
+            const id = h.kind === 'house' ? back?.houseId(h.id) ?? h.id : '';
+            if (!id || !tree.houses?.[id as HouseId]) continue;
+            const set = houses.get(id) ?? new Set<string>();
             for (const f of h.fields) if (f === 'houseName' || f === 'location') set.add(f);
-            if (set.size) houses.set(h.id, set);
+            if (set.size) houses.set(id, set);
+        }
+        // What was changed under words several places were shared with (B078): the tree's own stays, said.
+        const places = new Set<string>();
+        for (const u of [...untaken, ...(back?.untaken ?? [])]) {
+            if (u.kind === 'place') places.add(u.id);
+            else if (u.kind === 'house') houses.set(u.id, (houses.get(u.id) ?? new Set<string>()).add(u.field));
         }
         return {
             replyProtected,
             replyHeldBack: [...held].map(([id, f]) => ({ id, fields: [...f] })),
-            replyHeldHouses: [...houses].map(([id, f]) => ({ kind: 'house' as const, id, fields: ['houseName', 'location'].filter(k => f.has(k)) })),
+            replyHeldHouses: [...houses].map(([id, f]) => ({ kind: 'house' as const, id, fields: ['houseName', 'location', 'moreInfo'].filter(k => f.has(k)) })),
+            replyHeldPlaces: [...places].map(id => ({ kind: 'place' as const, id, fields: ['location'] })),
             replyUnknownPrivacy: privacy === null,
             // The share as it was shared: the merge's scope s) takes what the reply changed against it (spec 179 §5).
             replyBase: base,
@@ -1618,18 +1629,13 @@ export const shareUiMethods = uiModule({
     /**
      * A reply's texts the sender did not touch, back as the tree shared them
      * (B078: the share shortened the names of the living in them), so they
-     * are neither counted nor offered. Mutates `incoming`; without the
-     * share's baseline judged by the tree as it is now.
+     * are neither counted nor offered. Mutates `incoming` and `base`; without the
+     * share's baseline judged by the tree as it is now. Returns the way back
+     * of the places: what it does not take is told there.
      */
-    async restoreReplyTexts(incoming: StromData, base: StromData | null, tree: StromData, privacy: PrivacyMode | null): Promise<void> {
-        if (privacy === 'full') return;
-        const { sharedProtections } = await import('../share-diff.js');
-        const { restoreSharedTexts } = await import('../living-texts.js');
-        // A share of a part protected the living of the whole tree.
-        const part = !!base && Object.keys(tree.persons).some(id => !base.persons[id as PersonId]);
-        restoreSharedTexts(incoming, base ?? tree, [
-            ...sharedProtections(base ?? tree, privacy), ...(part ? sharedProtections(base!, privacy, tree) : []),
-        ]);
+    async restoreReplyTexts(incoming: StromData, base: StromData | null, tree: StromData, privacy: PrivacyMode | null): Promise<SharedBack | null> {
+        const { restoreReply } = await import('../share-diff.js');
+        return restoreReply(incoming, base, tree, privacy);
     },
 
     /** Reply → import as a completely new tree (fallback). */

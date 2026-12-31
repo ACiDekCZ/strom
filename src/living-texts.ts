@@ -23,6 +23,9 @@
  * - words of a record (a transcript, a translation, a citation, a source's
  *   title, an excerpt's caption): only the whole names and the number, in
  *   square brackets ("[J. L.]"), so an edit of the record's words shows;
+ * - a place, an address and a house's name ("at Jitka Lhotáková's"): only the
+ *   whole names, as a place is its own key and may be called as someone short;
+ *   its key goes with it (living-places.ts). An age as written is a text;
  * - a date written in words ("after the wedding of Jitka Lhotáková") is a text
  *   as a note is; a value the app reads as a date is none and stays.
  * What describes a living person without the name stays as it is.
@@ -32,17 +35,22 @@
  * `keepNamedTexts`).
  */
 
-import type { LifeEvent, Partnership, Person, PersonId, Story, StromData } from './types.js';
+import type { CoupleEvent, LifeEvent, Partnership, Person, PersonId, Story, StromData } from './types.js';
 import { GIVENS_MAX, hiddenPeople, scrubNames, type CutOutside, type NameHit, type NameRef, type NameRules } from './gift-research-trace.js';
 import { parseFlexDate } from './dates.js';
 import { formsOfName, isInitial, nameFinder, namesOf, partnerSurnames, shortNamesOf, surnameFits, type ShortName } from './living-names.js';
 import { NAME_GAP, foldWord, wordSigns, wordsAt, wordsOf, type NameToken } from './name-words.js';
 import { sourceTranslationStart } from './source-translation.js';
+import { factValue, factValueSignature } from './import-origin.js';
+import { forEachPlaceFact } from './places.js';
+import { houseContext } from './houses.js';
+import { keyScrub, movePlaces, placeMoves, placeSpots, setShownPlaces } from './living-places.js';
+import { SharedBack, type SharedAs } from './shared-place-keys.js';
 
 // ─── The names in a text ────────────────────────────────────────────────────
 
-/** The scrubbers of the tree's own texts: `free` for what someone wrote, `record` for the words of a record. */
-export interface TextScrub { free: (text: string) => string; record: (text: string) => string }
+/** The scrubbers of the tree's own texts: `free` for what someone wrote, `record` for the words of a record, `place` for a place or an address. */
+export interface TextScrub { free: (text: string) => string; record: (text: string) => string; place: (text: string) => string }
 
 /** A word written whole in capitals. */
 const inCapitals = (raw: string): boolean => /^(?:\p{Lu}\p{M}*){2,}$/u.test(raw);
@@ -173,21 +181,32 @@ export function livingTextScrub(data: StromData, source: StromData, omittedLabel
         find: (tokens, i, text) => wholeAt(tokens, i, text) ?? shortAt(tokens, i, text) ?? nicknameAt(tokens, i, text),
     };
     const record: NameRules = { ...more, formsOf, find: wholeAt, write: to => `[${to}]` };
-    const through = (rules: NameRules) => (text: string): string => {
+    const through = (rules: NameRules, numbers = refs) => (text: string): string => {
         if (!text) return text;
         if (!built) build();
-        return signs.in(text) ? scrubNames(text, rules, refs) : text;
+        return signs.in(text) ? scrubNames(text, rules, numbers) : text;
     };
-    return { free: through(free), record: through(record) };
+    // A place says no number of a person by itself ("P12" is a plot): only beside a name.
+    const placeRules: NameRules = { ...more, formsOf, oneStop: true, find: wholeAt };
+    const named = through(placeRules, new Map()), numbered = through(placeRules);
+    const places = new Map<string, string>();
+    const place = (text: string): string => {
+        // The versions before 3.42 (and the first ones after) sent the places as they are.
+        if (!text || before) return text;
+        let now = places.get(text);
+        if (now === undefined) places.set(text, now = named(text) === text ? text : numbered(text));
+        return now;
+    };
+    return { free: through(free), record: through(record), place };
 }
 
 // ─── The texts of a tree ────────────────────────────────────────────────────
 
 /**
  * What a text is: someone's own words, a record's words, a source's note (its translation is the record's), a list
- * of texts, a date's field (a text only when it holds words the app reads no date from).
+ * of texts, a date's field (a text only when it holds words the app reads no date from), a place or an address.
  */
-type TextKind = 'free' | 'record' | 'sourceNote' | 'list' | 'date';
+type TextKind = 'free' | 'record' | 'sourceNote' | 'list' | 'date' | 'place';
 
 /** A record holding texts: its key (stable across the copies of a tree), whose it is, its text fields. */
 interface TextHolder {
@@ -197,14 +216,17 @@ interface TextHolder {
     fields: Readonly<Record<string, TextKind>>;
 }
 
-const PERSON_TEXTS = { notes: 'free', question: 'free', deathCause: 'free', photoOriginalName: 'free', birthDate: 'date', deathDate: 'date', photoDate: 'date' } as const;
-const COUPLE_TEXTS = { note: 'free', photoOriginalName: 'free', startDate: 'date', endDate: 'date', photoDate: 'date' } as const;
+const PERSON_TEXTS = { notes: 'free', question: 'free', deathCause: 'free', photoOriginalName: 'free', birthDate: 'date', deathDate: 'date', photoDate: 'date',
+    birthPlace: 'place', birthAddress: 'place', birthAge: 'free', deathPlace: 'place', deathAddress: 'place', deathAge: 'free' } as const;
+const COUPLE_TEXTS = { note: 'free', photoOriginalName: 'free', startDate: 'date', endDate: 'date', photoDate: 'date',
+    startPlace: 'place', endPlace: 'place', address: 'place' } as const;
 // gedcomValue / gedcomType: the first line of the note as the file wrote it, so they change as the note does.
-const EVENT_TEXTS = { note: 'free', customLabel: 'free', cause: 'free', gedcomValue: 'free', gedcomType: 'free', date: 'date' } as const;
+const EVENT_TEXTS = { note: 'free', customLabel: 'free', cause: 'free', gedcomValue: 'free', gedcomType: 'free', date: 'date',
+    place: 'place', address: 'place', age: 'free' } as const;
 const WITNESS_TEXTS = { name: 'free', note: 'free' } as const;
 const STORY_TEXTS = { title: 'free', text: 'free', note: 'free', facts: 'list' } as const;
 // gedcomAuthor: a line of the note.
-const SOURCE_TEXTS = { title: 'record', reference: 'record', transcript: 'record', note: 'sourceNote', gedcomAuthor: 'free', recordDate: 'date' } as const;
+const SOURCE_TEXTS = { title: 'record', reference: 'record', transcript: 'record', repository: 'record', callNumber: 'record', folio: 'record', note: 'sourceNote', gedcomAuthor: 'free', recordDate: 'date' } as const;
 const EXCERPT_TEXTS = { caption: 'record' } as const;
 const FILE_TEXTS = { title: 'free', note: 'free', name: 'free', date: 'date' } as const;
 
@@ -241,9 +263,14 @@ function* textHolders(data: TextTree): Iterable<TextHolder> {
     const witnesses = function* (key: string, of: TextHolder['of'], list: LifeEvent['participants']): Iterable<TextHolder> {
         for (const w of list ?? []) yield { key: `${key}/w:${w.id}`, of, obj: bag(w), fields: WITNESS_TEXTS };
     };
+    // The ages of a couple by the person: each a text of its own.
+    const ages = function* (key: string, of: TextHolder['of'], by: Record<string, string> | undefined): Iterable<TextHolder> {
+        if (by) yield { key: `${key}/ages`, of, obj: by, fields: Object.fromEntries(Object.keys(by).map(id => [id, 'free' as const])) };
+    };
     const events = function* (key: string, of: TextHolder['of'], list: Person['events'] | Partnership['events']): Iterable<TextHolder> {
         for (const ev of list ?? []) {
             yield { key: `${key}/e:${ev.id}`, of, obj: bag(ev), fields: EVENT_TEXTS };
+            yield* ages(`${key}/e:${ev.id}`, of, (ev as CoupleEvent).ages);
             yield* witnesses(`${key}/e:${ev.id}`, of, (ev as LifeEvent).participants);
         }
     };
@@ -260,6 +287,7 @@ function* textHolders(data: TextTree): Iterable<TextHolder> {
         yield { key, of, obj: bag(c), fields: COUPLE_TEXTS };
         yield* story(key, of, c.story);
         yield* events(key, of, c.events);
+        yield* ages(key, of, c.ages);
         yield* witnesses(key, of, c.participants);
     }
     for (const s of Object.values(data.sources ?? {})) {
@@ -271,9 +299,30 @@ function* textHolders(data: TextTree): Iterable<TextHolder> {
 
 function scrubKind(kind: TextKind, text: string, scrub: TextScrub): string {
     if (kind === 'record') return scrub.record(text);
+    if (kind === 'place') return scrub.place(text);
     if (kind !== 'sourceNote') return scrub.free(text);
     const at = sourceTranslationStart(text);
     return at === null ? scrub.free(text) : scrub.free(text.slice(0, at)) + scrub.record(text.slice(at));
+}
+
+/**
+ * What moves the keys of the places and the houses once the texts of `data` are written (living-places.ts); null
+ * when no place, address or house of the copy names a protected one. Read before the texts are.
+ */
+function placesToMove(data: StromData, source: StromData, scrub: TextScrub): (() => void) | null {
+    const texts = new Map<string, { place: string; house?: string }>();
+    const read = (tree: StromData): void => forEachPlaceFact(tree, f => {
+        if (f.place || f.house) texts.set(`${f.place ?? ''}${LIST_SEP}${f.house ?? ''}`, { place: f.place ?? '', ...(f.house ? { house: f.house } : {}) });
+    });
+    read(source);
+    read(data);
+    const changes = (text: string | undefined): boolean => !!text && scrub.place(text) !== text;
+    const keyed = JSON.stringify([data.places, data.placeRefs, data.placeAliases, data.placesMissed, data.placeRecords, data.tableViews, data.qualityDismissed,
+        Object.entries(data.houses ?? {}).map(([id, h]) => [id, h.name, h.merged, h.split, h.portraitSource?.credit, h.topViewSource?.credit]),
+        (data.personLists ?? []).map(l => [l.rule, l.custom, l.customUnknown])]);
+    if (![...texts.values()].some(t => changes(t.place) || changes(t.house)) && keyScrub(scrub.place)(keyed) === keyed) return null;
+    const before = placeSpots(data), ctx = houseContext(source);
+    return () => movePlaces(data, placeMoves(before, placeSpots(data), scrub.place, texts.values(), ctx));
 }
 
 /**
@@ -285,6 +334,21 @@ function scrubKind(kind: TextKind, text: string, scrub: TextScrub): string {
 export function protectTexts(data: StromData, source: StromData, omittedLabel: string, outside?: () => CutOutside, before = false): void {
     const scrub = livingTextScrub(data, source, omittedLabel, outside?.(), before);
     if (!scrub) return;
+    setShownPlaces(data, scrub.place);
+    // The marks that hold now hold after too: a fact's value as a file or a person said it.
+    const facts = [...Object.values(data.persons), ...Object.values(data.partnerships)];
+    const holding: (() => void)[] = [];
+    const follow = (o: { value?: string }, now: () => string): void => {
+        if (!o.value) return;
+        const held = o.value === now();
+        holding.push(() => { o.value = held ? now() : scrub.free(o.value!); });
+    };
+    for (const x of facts) {
+        for (const [key, v] of Object.entries(x.importedValues ?? {})) follow(v, () => factValue(x, key));
+        for (const [fact, c] of Object.entries(x.confirmed ?? {})) follow(c, () => factValueSignature(x, fact));
+        for (const [fact, v] of Object.entries(x.researchVerify ?? {})) follow(v, () => factValueSignature(x, fact));
+    }
+    const moves = placesToMove(data, source, scrub);
     for (const h of textHolders(data)) {
         for (const [field, kind] of Object.entries(h.fields)) {
             const was = readText(h, field);
@@ -293,14 +357,23 @@ export function protectTexts(data: StromData, source: StromData, omittedLabel: s
             if (now !== was) writeText(h, field, now);
         }
     }
+    moves?.();
+    for (const f of holding) f();
     // What stands beside the texts for the way back to another program and for the marks of a fact: the same words
     // as the texts, so a mark that held still holds; the other program's own lines go when they name someone.
     const named = (lines: readonly string[]): boolean => lines.some(l => { const plain = l.replace(/\//g, ''); return scrub.free(plain) !== plain; });
-    for (const x of [...Object.values(data.persons), ...Object.values(data.partnerships)]) {
-        for (const v of Object.values(x.importedValues ?? {})) v.value = scrub.free(v.value);
-        for (const c of Object.values(x.confirmed ?? {})) if (c.value) c.value = scrub.free(c.value);
+    for (const x of facts) {
+        for (const ev of (x.events ?? []) as LifeEvent[]) {
+            const was = ev.gedcomAddress;
+            if (!was) continue;
+            const value = scrub.place(was.value);
+            if (value !== was.value || scrub.place(was.lines.join('\n')) !== was.lines.join('\n') || named(was.lines)) delete ev.gedcomAddress;
+        }
+        // Where the research starts to look for the person's birth: a place too.
+        const est = (x as Person).research?.edge?.est;
+        if (est?.place) est.place = scrub.place(est.place);
+        if (est?.basis) est.basis = scrub.free(est.basis);
         for (const v of Object.values(x.researchVerify ?? {})) {
-            if (v.value) v.value = scrub.free(v.value);
             if (v.txtValue) v.txtValue = scrub.free(v.txtValue);
             if (v.checked?.why) v.checked.why = scrub.free(v.checked.why);
             if (v.checked?.date && isDateInWords(v.checked.date)) v.checked.date = scrub.free(v.checked.date);
@@ -342,14 +415,22 @@ function textMap(data: TextTree): TextMap {
  */
 export function keepUntouchedTexts(base: StromData, current: StromData, protectedBase: StromData, protectedCurrent: StromData): void {
     const now = textMap(protectedCurrent), before = textMap(protectedBase), raw = textMap(base);
+    const back: { h: TextHolder; field: string; text: string }[] = [];
     for (const [key, cur] of textMap(current)) {
         const b = before.get(key), c = now.get(key);
-        if (b && c && b.text !== c.text && raw.get(key)?.text === cur.text) writeText(c.h, c.field, b.text);
+        if (b && c && b.text !== c.text && raw.get(key)?.text === cur.text) back.push({ h: c.h, field: c.field, text: b.text });
     }
+    const shown = back.some(w => w.h.fields[w.field] === 'place') ? placeSpots(protectedCurrent) : null;
+    for (const w of back) writeText(w.h, w.field, w.text);
+    if (!shown) return;
+    // The keys go with the texts; of two places written alike since, each has what the base's copy says of it, its location as it is now.
+    const { houses, media, personLists, placeRefs, placeAliases, placesMissed, placeRecords } = protectedBase;
+    const tree: StromData = { ...protectedCurrent, places: current.places, houses, media, personLists, placeRefs, placeAliases, placesMissed, placeRecords };
+    new SharedBack(tree, [{ own: placeSpots(protectedCurrent), shown: [shown], copies: [] }]).whole(protectedCurrent);
 }
 
 /** The tree protected in each of the ways a share may have been, worked out when first needed. */
-export type Protections = readonly (() => StromData)[];
+export type Protections = readonly ((() => StromData) & { before?: boolean })[];
 
 /** What the protections write in place of a tree's text. */
 function writtenAs(protections: Protections): (key: string, text: string) => boolean {
@@ -358,23 +439,52 @@ function writtenAs(protections: Protections): (key: string, text: string) => boo
 }
 
 /**
- * The texts of a returned share the relative did not touch, back as the tree
- * shared them: one that says what the share wrote of the original (a name of
- * a living person shortened) takes the original's words, so nothing offers it
- * as a change. Mutates `incoming`; `original` is the tree as it was shared,
- * `protections` that tree protected as the share was.
+ * The texts of a returned share the relative did not touch, back as
+ * `original` has them: one that says what the share wrote of it (a name of a
+ * living person shortened) takes the original's words, so nothing offers it
+ * as a change. `protections`: the original protected as the share was.
+ * `base`: the share as it was sent; its same text goes back with it, so the
+ * two still compare as unchanged, and one the relative rewrote stays there
+ * as it was sent. Mutates `incoming` and `base`.
  */
-export function restoreSharedTexts(incoming: StromData, original: StromData, protections: Protections): void {
+export function restoreTexts(incoming: StromData, original: StromData, protections: Protections, base?: StromData): void {
     const shared = writtenAs(protections);
-    const own = textMap(original);
+    const own = textMap(original), sent = base && textMap(base);
     for (const [key, t] of textMap(incoming)) {
         const was = own.get(key);
-        if (was?.text && t.text && was.text !== t.text && shared(key, t.text)) writeText(t.h, t.field, was.text);
+        if (!was?.text || !t.text || was.text === t.text || !shared(key, t.text)) continue;
+        const b = sent?.get(key);
+        // What the relative wrote themselves, though it reads as the share would.
+        if (sent && b?.text !== t.text) continue;
+        writeText(t.h, t.field, was.text);
+        if (b) writeText(b.h, b.field, was.text);
     }
 }
 
+/**
+ * restoreTexts with the locations, the houses, the frames and the lists by a
+ * place (shared-place-keys.ts), all as `original` has them. Returns their way
+ * back: what it does not take is told there.
+ */
+export function restoreSharedTexts(incoming: StromData, original: StromData, protections: Protections): SharedBack {
+    restoreTexts(incoming, original, protections);
+    return restorePlaces(incoming, original, [sharedAs(original, protections)]);
+}
+
+/** A tree's places as a share of it wrote them; the versions before wrote them as they are. */
+export function sharedAs(original: StromData, protections: Protections): SharedAs {
+    const copies = protections.filter(p => !p.before).map(p => p());
+    return { own: placeSpots(original), shown: copies.map(placeSpots), copies };
+}
+
+export function restorePlaces(incoming: StromData, tree: StromData, shared: readonly SharedAs[]): SharedBack {
+    const back = new SharedBack(tree, shared);
+    back.whole(incoming);
+    return back;
+}
+
 /** A text kept as the tree has it: whose (a person of the tree), or which source or file; both texts. */
-export interface KeptText { id?: PersonId; name?: string; field: 'notes' | 'question' | 'moreInfo'; tree: string; theirs: string }
+export interface KeptText { id?: PersonId; name?: string; field: 'notes' | 'question' | 'moreInfo' | 'birthPlace' | 'deathPlace'; tree: string; theirs: string }
 
 /**
  * Accept of a change packet over the tree's texts: `out` is the tree after
@@ -402,7 +512,7 @@ export function keepNamedTexts(current: StromData, out: StromData, shared: TextT
         if (untouched || asShared(key, theirs.text)) continue;
         const { person, source, file } = own.h.of;
         const name = source ? current.sources?.[source]?.title : file ? current.media?.[file]?.title || current.media?.[file]?.name : undefined;
-        const field = own.field === 'note' || own.field === 'notes' ? 'notes' : own.field === 'question' ? 'question' : 'moreInfo';
+        const field = own.field === 'birthPlace' || own.field === 'deathPlace' ? own.field : own.field === 'note' || own.field === 'notes' ? 'notes' : own.field === 'question' ? 'question' : 'moreInfo';
         kept.push({ ...(person ? { id: person } : {}), ...(name ? { name } : {}), field, tree: own.text, theirs: theirs.text });
     }
     return kept;

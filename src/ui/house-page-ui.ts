@@ -27,7 +27,7 @@ import type { PersonId } from '../types.js';
 import { houseStoryTarget } from './story-compare-ui.js';
 import { announcedResearchScheme } from '../research-device.js';
 import {
-    buildHousePage, buildHousePageDocument, housePageFileName, housePageSectionId, housePageSections, housePortraitCredit, housePortraitSourceUrl,
+    buildHousePage, buildHousePageDocument, housePageFileName, housePageNames, housePageSectionId, housePageSections, housePortraitCredit, housePortraitSourceUrl,
     houseShownPoint, houseWantsPortrait, type HousePageApp, type HousePageSectionKey,
 } from '../house-page.js';
 import { screenshotOs } from './misc.js';
@@ -1542,8 +1542,11 @@ export const housePageMethods = uiModule({
                 : btn ? await runBusy(btn, readStored, { label: strings.busy.saving, kind: 'network', timeoutMs: WEB_PICTURE_TIMEOUT_MS * 2 + 3000 }) ?? new Map<string, string>()
                     : await readStored();
             const storedPicture = storedPictureLookup(stored);
+            // The protection of the living (spec 151 §7), as the dialog chose: the file and its name from one protected tree.
+            const privacyMode = choice.privacy ?? SettingsManager.getOutputPrivacy();
+            const names = housePageNames(data, { privacyMode, now, lang });
             let html = buildHousePageDocument(data, house, research, {
-                lang, now, research: !!b, state: b ? this.houseResearchRow(house)?.state ?? null : null,
+                lang, now, names, research: !!b, state: b ? this.houseResearchRow(house)?.state ?? null : null,
                 look: !!b && houseFeature(b.features, 'house.look'),
                 layers,
                 fontCss: appFontFaceCss([...POSTER_SERIF_FACES]),
@@ -1551,8 +1554,8 @@ export const housePageMethods = uiModule({
                 // Web photos in outputs (spec 145 T8, the dialog from Settings → Data): the pictures from the web or the links only.
                 webPhotos,
                 ...(storedPicture ? { storedPicture } : {}),
-                // The protection of the living (spec 151 §7) and the location (spec 145 T10), as the dialog chose.
-                privacyMode: choice.privacy ?? SettingsManager.getOutputPrivacy(),
+                // The location (spec 145 T10), as the dialog chose.
+                privacyMode,
                 location: showLocation,
             });
             // Embed in file (1129): the web pictures downloaded and put in; one that does not come stays from the web.
@@ -1563,7 +1566,7 @@ export const housePageMethods = uiModule({
                 const limit = WEB_PICTURE_TIMEOUT_MS * Math.ceil(pictures / WEB_PICTURE_PARALLEL) + 3000;
                 html = (btn ? await runBusy(btn, embed, { label: strings.busy.saving, kind: 'network', timeoutMs: limit }) : await embed()) ?? built;
             }
-            const name = housePageFileName(house);
+            const name = housePageFileName(house, names);
             const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');

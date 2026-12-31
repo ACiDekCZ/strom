@@ -37,6 +37,7 @@ import { listOutputTitle } from './book-options.js';
 import { sortRods } from './rods-overview.js';
 import { PERSON_PAGE_DEFAULT_PRIVACY, ProtectedPersonPageTree, dataUrlImageSize, personPageFileName, protectPersonPageTree, protectedHouseOutputs, type PersonPageOptions } from './person-page.js';
 import { housePageTitle } from './house-page.js';
+import { shownPlace } from './living-places.js';
 import { galleryOutputModel } from './houses-gallery.js';
 import { ImageChoice, ImageRegistry, RegistryImageKind, SHRINK_CLIP_PX, SHRINK_PHOTO_PX } from './image-registry.js';
 import { poolIdOf, standInOf } from './image-ref.js';
@@ -484,8 +485,10 @@ function nameOf(tree: StromData, id: PersonId): string {
 
 /** A house's title in the (protected) tree: "Bělokamen čp. 16 · U Prouzalů" (spec 030 §8). */
 function autoHouseTitle(tree: StromData, spec: { place: string; house: string }): string {
-    const house = findHouse(tree, spec.place, spec.house);
-    return house ? houseNamedTitle(house) : `${spec.place} ${spec.house}`.trim();
+    // The choice is by the tree's own address, a living person's name in it as the protected tree writes it (B078).
+    const place = shownPlace(tree, spec.place), address = shownPlace(tree, spec.house);
+    const house = findHouse(tree, place, address);
+    return house ? houseNamedTitle(house) : `${place} ${address}`.trim();
 }
 
 /** "Fíšek Josef": a person's sort key in the search and the index of people (plain text). */

@@ -42,6 +42,7 @@ import {
 } from './house-privacy.js';
 import { type PrivacyMode } from './privacy.js';
 import { protectForOutput } from './output-privacy.js';
+import { shownHouse, shownPlace } from './living-places.js';
 import { getStringsForLang, joinAnd, type Language } from './strings.js';
 import { formatFlexDate, yearOf } from './dates.js';
 import { shownName } from './person-name.js';
@@ -273,6 +274,8 @@ interface Ctx {
     names: StromData;
     data: StromData;
     house: TreeHouse;
+    /** The house as the page writes it (a living person's name in its address, B078); what is kept with it is under `house`. */
+    shown: TreeHouse;
     research: HouseResearch | null;
     /** The file's filter (null in the app). */
     out: HouseOutput | null;
@@ -536,10 +539,10 @@ function makeCtx(data: StromData, house: TreeHouse, research: HouseResearch | nu
     const out = app ? null : houseOutputFilter(house, research, data, opts.now, pctx, choice);
     const recentHouse = !!out && (out.persons.some(p => p.recent || p.living) || !!out.livingLeft
         || house.facts.some(f => f.year !== undefined && f.year >= pctx.from));
+    const names = app ? data : opts.names ?? houseFileNames(data, opts.privacyMode, pctx, opts.now.getFullYear(), S.privacy.recentPerson);
     return {
         mode, app, lang: opts.lang, H: S.houses, P: S.houses.page,
-        names: app ? data : opts.names ?? houseFileNames(data, opts.privacyMode, pctx, opts.now.getFullYear(), S.privacy.recentPerson),
-        data, house, research, out, opts, personOfRef: pctx.personOfRef, recentHouse, recentFrom: app ? null : pctx.from, privacy: pctx,
+        names, data, house, shown: app ? house : shownHouse(names, house), research, out, opts, personOfRef: pctx.personOfRef, recentHouse, recentFrom: app ? null : pctx.from, privacy: pctx,
     };
 }
 
@@ -554,6 +557,12 @@ function houseFileNames(data: StromData, mode: PrivacyMode | undefined, pctx: Ho
     return protectForOutput(data, mode ?? 'initials', 'housePage', {
         year, recentNamed: { isRecent: (id) => pctx.recent(id), label: recentLabel },
     });
+}
+
+/** The protected tree a saved house page names people, the house and its town from. */
+export function housePageNames(data: StromData, opts: Pick<HousePageOptions, 'privacy' | 'privacyMode' | 'now' | 'lang'>): StromData {
+    return houseFileNames(data, opts.privacyMode, opts.privacy ?? housePrivacyContext(data, opts.now), opts.now.getFullYear(),
+        getStringsForLang(opts.lang).privacy.recentPerson);
 }
 
 /** The house's facts the page shows (the file's filtered). */
@@ -575,7 +584,7 @@ function hasResult(r: HouseResearch | null): boolean {
 
 function shownHouseName(c: Ctx): string {
     const name = c.data.houses?.[c.house.id]?.name ?? c.house.name ?? c.research?.name ?? '';
-    return c.out && c.recentHouse ? '' : name.trim();
+    return c.out && c.recentHouse ? '' : (c.app ? name : shownPlace(c.names, name)).trim();
 }
 
 /** The research's place record of the town, when the research names one. */
@@ -626,7 +635,7 @@ function heroHtml(c: Ctx): string {
     const rec = townRecord(c);
     const district = jurisdiction(rec, 'district');
     const parish = jurisdiction(rec, 'parish');
-    const facts: [string, string][] = [[P.factTown, esc(district ? `${house.ref.town} (${district})` : house.ref.town)]];
+    const facts: [string, string][] = [[P.factTown, esc(district ? `${c.shown.ref.town} (${district})` : c.shown.ref.town)]];
     if (parish) facts.push([P.factParish, esc(parish)]);
     const persons = c.out ? c.out.persons.length : house.persons;
     const tree = P.treeLine(periodText(c), generationsShown(c), persons);
@@ -639,7 +648,7 @@ function heroHtml(c: Ctx): string {
         ? `<p class="hp-out">${esc(c.H.hiddenSummary(hidden.events, byHand))}</p>` : '';
     const syms = c.app ? c.opts.app?.alertSymsHtml ?? '' : '';
     const main = `<p class="pp-kicker">${esc(P.kicker)}</p>`
-        + `<h1 class="pp-name">${esc(houseTitle(house))}${syms ? `<span class="hp-name-syms">${syms}</span>` : ''}</h1>${nameLine}`
+        + `<h1 class="pp-name">${esc(houseTitle(c.shown))}${syms ? `<span class="hp-name-syms">${syms}</span>` : ''}</h1>${nameLine}`
         + `<dl class="pp-facts">${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}</dl>${outLine}${privatePortraitLinkHtml(c)}`
         + houseStreetHtml(c);
     const portrait = housePortraitHtml(c);
@@ -806,7 +815,7 @@ function topViewHtml(c: Ctx): string {
 function housePortraitLightbox(c: Ctx): string {
     const shown = c.app ? null : shownPortrait(c);
     if (!shown) return '';
-    const name = houseTitle(c.house);
+    const name = houseTitle(c.shown);
     const credit = housePortraitCredit(shown.source, c.lang);
     const url = housePortraitSourceUrl(shown.source);
     const cap = esc(credit || name) + (url ? ` · <a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(c.H.portrait.source(hostOf(url)))}</a>` : '');
@@ -856,7 +865,7 @@ interface NumberRow {
 function numberText(c: Ctx, number: string): string {
     const n = number.trim();
     if (!/^\d+[a-z]?$/i.test(n)) return n;
-    const prefix = /^(\D*?)\s*\d/.exec(c.house.text)?.[1] ?? '';
+    const prefix = /^(\D*?)\s*\d/.exec(c.shown.text)?.[1] ?? '';
     return prefix ? `${prefix} ${n}` : n;
 }
 
@@ -864,7 +873,7 @@ function numberText(c: Ctx, number: string): string {
 function numberRows(c: Ctx): NumberRow[] {
     const rows: NumberRow[] = [];
     const byKey = new Map<string, NumberRow>();
-    for (const n of c.house.numbers) {
+    for (const n of c.shown.numbers) {
         if (n.source === 'research') continue;
         const key = houseKey(n.house);
         if (byKey.has(key)) continue;
@@ -1878,7 +1887,7 @@ export function buildHousePage(data: StromData, house: TreeHouse, research: Hous
     // The app: what outputs do with the location (spec 145 T3, T10): shown, or hidden by hand.
     const forOutputs = c.app && location ? houseOutputFilter(house, research, data, opts.now, c.privacy).hidden.locationBy : null;
     const map = mapHtml({
-        mode, lang: opts.lang, house, research, location, layers: opts.layers ?? [],
+        mode, lang: opts.lang, house: c.shown, research, location, layers: opts.layers ?? [],
         town: townGeo ? { lat: townGeo.lat, lng: townGeo.lon } : null,
         how: c.out ? undefined : data.houses?.[house.id]?.location?.how,
         canEdit: !!opts.app?.canEdit, hasResearch: !!opts.research,
@@ -1891,7 +1900,7 @@ export function buildHousePage(data: StromData, house: TreeHouse, research: Hous
             map ? section('map', c.P.sec.map, map) : '', unknownHtml(c), passedHtml(c), sourcesHtml(c)]
         : [heroHtml(c), summaryHtml(c), numbersHtml(c), timelineHtml(c), treeResidentsHtml(c), portraitFindSection(c),
             map ? section('map', c.P.sec.map, map) : '', noResultHtml(c)];
-    return `<article class="pp hp" data-house="${esc(house.id)}" lang="${esc(opts.lang)}">${parts.join('')}${footerHtml(c)}</article>`;
+    return `<article class="pp hp" data-house="${esc(c.shown.id)}" lang="${esc(opts.lang)}">${parts.join('')}${footerHtml(c)}</article>`;
 }
 
 /** The sections on the page, in order (the contents: In brief first). */
@@ -1918,13 +1927,15 @@ export function housePageTitle(data: StromData, house: TreeHouse, lang: Language
 
 /** The whole saved file (K7.1): self-contained, the light page with its contents. */
 export function buildHousePageDocument(data: StromData, house: TreeHouse, research: HouseResearch | null, opts: HousePageOptions & { fontCss?: string }): string {
-    const body = buildHousePage(data, house, research, 'file', { ...opts, app: undefined });
-    const title = houseTitle(house);
+    const names = opts.names ?? housePageNames(data, opts);
+    const body = buildHousePage(data, house, research, 'file', { ...opts, names, app: undefined });
+    const title = houseTitle(shownHouse(names, house));
     return personPageDocumentShell(opts.lang, title, body, opts.fontCss ?? '', tocNavHtml(housePageSections(body, opts.lang), opts.lang),
         { css: HOUSE_PAGE_FILE_TOKENS + HOUSE_PAGE_CSS });
 }
 
-/** "belokamen-cp-16.html". */
-export function housePageFileName(house: TreeHouse): string {
+/** "belokamen-cp-16.html"; `names`: the tree the file names people from (housePageNames). */
+export function housePageFileName(tree: TreeHouse, names?: StromData): string {
+    const house = names ? shownHouse(names, tree) : tree;
     return `${asciiSlug(`${house.ref.town} ${house.text}`) || 'house'}.html`;
 }

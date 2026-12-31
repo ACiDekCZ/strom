@@ -57,6 +57,7 @@
  * cut stays its own: a disjoint partition cannot hold a woman in two lineages.
  */
 
+import { shownPlace } from './living-places.js';
 import { LineageOverrides, Partnership, PartnershipId, Person, PersonId, StromData } from './types.js';
 import {
     masculineFormInTree,
@@ -2063,7 +2064,8 @@ export function selection(source: StromData | LineageIndex, spec: SelectionSpec)
         case 'house': {
             // The house's family across generations (spec 030 §8): everyone with a record there (born,
             // married, died, lived there), by birth; the spouses who married in beside them; their families.
-            const house = findHouse(data, spec.place, spec.house);
+            // A protected copy writes a living person's name in the address its way (B078); the choice is by the tree's own.
+            const house = findHouse(data, shownPlace(data, spec.place), shownPlace(data, spec.house));
             if (!house) return makeSelection(data, [], [], []);
             const memberIds = sortByBirth(data, house.personIds.filter(id => data.persons[id] && !data.persons[id].isPlaceholder));
             return makeSelection(data, memberIds, unionsOfMembers(data, memberIds));

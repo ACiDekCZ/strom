@@ -38,6 +38,7 @@ import {
 } from './privacy.js';
 import { livingNames, protectResearchRefs, type CutOutside } from './gift-research-trace.js';
 import { protectTexts } from './living-texts.js';
+import { keepShownPlaces } from './living-places.js';
 import { lineNamesOfCut } from './lineage.js';
 import { dropItemLists } from './list-kinds.js';
 import { withoutHandedFrom } from './handed-from.js';
@@ -281,6 +282,7 @@ export function protectForOutput(data: StromData, mode: PrivacyMode, kind: Outpu
         // The tree's own texts too: a deceased's note names the living as the output does (B078).
         protectTexts(out, data, S.giftTree.trace.omitted, outside, opts.textsBefore);
     }
+    const texted = out;
     // 2c. A gift, a share and an output protecting the living carry a list as a finished fixed one: no brief, no
     // proposed people (spec 190 N2); the backup and an unprotected file of the tree keep both.
     if (AGENT_WORK_OUT.has(kind) || applied !== 'full') dropListAgentWork(out);
@@ -299,6 +301,7 @@ export function protectForOutput(data: StromData, mode: PrivacyMode, kind: Outpu
         const mark = found && keepFull ? (livingNow().size ? { ...found, living: livingNow().size } : null) : found;
         if (mark) (out as StromData & { privacy?: unknown })[PRIVACY_MARK_FIELD] = privacyMarkJson(mark);
     }
+    if (out !== texted) keepShownPlaces(texted, out);
     return out;
 }
 
