@@ -38,6 +38,46 @@ const LONG_NAME = 28;
 const TITLE_LETTERS = 12;
 /** The text gets smaller by these steps until it fits; after the last one the story loses lines. */
 const FIT_STEPS = [1, 0.94, 0.88, 0.82, 0.76, 0.7];
+/** Texts whose longest word is made to fit its line before it may be cut. */
+const WORDS = '.sst-kicker, .sst-places, .sst-story, .sst-sentence, .sst-birth-dot span, .sst-photo-title, .sst-under, .sst-house-label, .sst-house-town, '
+    + '.sst-house-title, .sst-house-place, .sst-house-old, .sst-family-name, .sst-born-here';
+
+const lineCount = (el: HTMLElement): number => Math.round(el.offsetHeight / (parseFloat(getComputedStyle(el).lineHeight) || 1));
+const wide = (el: HTMLElement): boolean => el.scrollWidth > el.clientWidth + 1;
+
+/** Make a text smaller until `fits`, at most to `least` of its size; false: it does not fit even so. */
+function shrink(el: HTMLElement, least: number, fits: () => boolean): boolean {
+    el.style.removeProperty('font-size');
+    if (fits()) return true;
+    const size = parseFloat(getComputedStyle(el).fontSize);
+    for (let k = 95; k >= least * 100; k -= 5) {
+        el.style.fontSize = `${(size * k / 100).toFixed(2)}px`;
+        if (fits()) return true;
+    }
+    return false;
+}
+
+/** No word cut while it can be smaller; one too long even so is cut at its full size. */
+function fitWords(root: Element): void {
+    for (const el of root.querySelectorAll<HTMLElement>(WORDS)) {
+        el.classList.remove('is-cut');
+        if (shrink(el, 0.5, () => !wide(el))) continue;
+        el.style.removeProperty('font-size');
+        el.classList.add('is-cut');
+    }
+}
+
+/** A house's number on one line, smaller where it must be; a long street on two, broken between words, the number whole. */
+function fitNumber(root: Element): void {
+    for (const el of root.querySelectorAll<HTMLElement>('.sst-house-number, .sst-house-no')) {
+        el.classList.remove('is-two', 'is-cut');
+        if (shrink(el, el.classList.contains('sst-house-no') ? 0.7 : 0.5, () => !wide(el))) continue;
+        el.classList.add('is-two');
+        if (shrink(el, 0.25, () => !wide(el) && lineCount(el) <= 2)) continue;
+        el.classList.add('is-cut');
+        shrink(el, 0.25, () => !wide(el) && lineCount(el) <= 2);
+    }
+}
 
 const line = (cls: string, text: string | undefined, tag = 'div'): string => (text ? `<${tag} class="${cls}">${escapeHtml(text)}</${tag}>` : '');
 
@@ -83,6 +123,22 @@ export function timelineHtml(points: readonly TimelinePoint[]): string {
         + `<b>${escapeHtml(p.year)}</b><i></i><span>${escapeHtml(p.what === 'children' ? words.children(p.children ?? 0) : words[p.what])}</span></div>`).join('')}</div>`;
 }
 
+/**
+ * A house's number: words that do not break, the one with the number together with a short word before it ("čp. 16").
+ * A line breaks only between them, and only once it cannot be made small enough for one (fitNumber).
+ */
+function numberHtml(cls: string, number: string, name = ''): string {
+    const words = [...number.split(/\s+/), ...name.split(/\s+/)].filter(Boolean);
+    const parts: string[] = [];
+    for (const w of words) {
+        const last = parts[parts.length - 1];
+        if (/\d/.test(w) && last && /^\p{L}{1,4}\.$/u.test(last)) parts[parts.length - 1] = `${last} ${w}`;
+        else parts.push(w);
+    }
+    if (parts.length < 2) return line(cls, parts[0]);
+    return `<div class="${cls}">${parts.map(p => `<span class="sst-w${/\d/.test(p) ? ' is-no' : ''}">${escapeHtml(p)}</span>`).join(' ')}</div>`;
+}
+
 /** The detail as HTML; '' for one this version does not draw, so no place is kept for it. */
 function extraHtml(extra: PersonExtra | undefined, stop: PersonStop, fine: boolean): string {
     const pic = (src: string): string => imgSrcAttr(fine ? src : previewSource(src));
@@ -93,7 +149,7 @@ function extraHtml(extra: PersonExtra | undefined, stop: PersonStop, fine: boole
         case 'house':
             return `<div class="sst-house-line">${extra.picture ? `<img ${pic(extra.picture.src)} alt="" decoding="async">` : ''}<div>`
                 + line('sst-house-label', strings.slideshow.livedIn(stop.sex))
-                + line('sst-house-no', [extra.number, extra.houseName].filter(Boolean).join(' '))
+                + numberHtml('sst-house-no', extra.number, extra.houseName)
                 + `${line('sst-house-town', extra.town)}</div></div>`;
         case 'birthMap': return birthMapHtml(extra);
         case 'registerEntry': return `<img class="sst-entry" ${pic(extra.src)} alt="" decoding="async">`;
@@ -173,7 +229,7 @@ function houseView(stop: HouseStop, lang: Language): StopView {
     const picture = pic ? `<div class="sst-extra sst-house-picture" data-extra="picture"><img ${imgSrcAttr(pic.src)} alt="" decoding="async">${line('sst-house-credit', pic.credit)}</div>` : '';
     const families = familiesHtml(stop);
     const told = stop.story ? line('sst-story', stop.story) : line('sst-born-here', stop.bornHere?.length ? s.bornHere(joinAnd(lang, [...stop.bornHere])) : '');
-    const text = line('sst-house-number', stop.number) + line('sst-house-title', stop.houseName) + line('sst-house-place', stop.town)
+    const text = numberHtml('sst-house-number', stop.number) + line('sst-house-title', stop.houseName) + line('sst-house-place', stop.town)
         + line('sst-house-old', stop.olderNumbers.length ? s.formerly(stop.olderNumbers.join(', ')) : '')
         + (families || line('sst-family-years', stop.period ? s.records(stop.period.from, stop.period.to) : ''))
         + told;
@@ -399,6 +455,7 @@ export class SlideshowStage {
         const box = photo.move.parentElement!;
         const region = box.parentElement!;
         const caption = region.querySelector<HTMLElement>('.sst-caption')!;
+        fitWords(caption);
         const css = getComputedStyle(region);
         const most = parseFloat(css.getPropertyValue('--most-high')) || 100;
         const height = Math.min(region.clientHeight - caption.offsetHeight - (parseFloat(css.rowGap) || 0), window.innerHeight * most / 100);
@@ -509,17 +566,18 @@ export class SlideshowStage {
         const band = region.querySelector<HTMLElement>(':scope > .sst-extra');
         const box = band && getComputedStyle(band).position === 'absolute' ? region.querySelector<HTMLElement>('.sst-text')! : region;
         const over = (): boolean => Math.max(box.offsetHeight, box.scrollHeight) > region.clientHeight + 1 || box.scrollWidth > box.clientWidth + 1;
-        const lines = (el: HTMLElement): number => Math.round(el.offsetHeight / (parseFloat(getComputedStyle(el).lineHeight) || 1));
         for (const step of FIT_STEPS) {
             slide.style.setProperty('--fit', String(step));
             slide.style.setProperty('--name-fit', '1');
-            for (let k = 1; name && k > 0.45 && (lines(name) > 2 || name.scrollWidth > name.clientWidth + 1); k -= 0.08) {
+            for (let k = 1; name && k > 0.45 && (lineCount(name) > 2 || name.scrollWidth > name.clientWidth + 1); k -= 0.08) {
                 slide.style.setProperty('--name-fit', k.toFixed(2));
             }
+            fitWords(slide);
+            fitNumber(slide);
             if (!over()) return;
         }
         if (!story) return;
-        for (let n = lines(story) - 1; n > 0 && over(); n--) story.style.setProperty('-webkit-line-clamp', String(n));
+        for (let n = lineCount(story) - 1; n > 0 && over(); n--) story.style.setProperty('-webkit-line-clamp', String(n));
     }
 
     clear(): void {

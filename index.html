@@ -21148,7 +21148,7 @@
         .sst-text > * { max-width: 100%; flex-shrink: 0; }
         .sst-kicker {
             font-size: calc(max(12px, 2.2 * var(--u)) * var(--fit, 1)); font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
-            color: var(--text-faint); line-height: 1.3; overflow-wrap: anywhere;
+            color: var(--text-faint); line-height: 1.3;
         }
         .sst-person-name, .sst-title {
             width: 100%; font-family: var(--font-serif); font-weight: 600; line-height: 1.06; text-wrap: balance;
@@ -21159,12 +21159,12 @@
             font-family: var(--font-serif); font-size: calc(max(20px, 4.6 * var(--u)) * var(--fit, 1)); line-height: 1.15;
             font-variant-numeric: lining-nums tabular-nums; white-space: nowrap;
         }
-        .sst-places { font-size: calc(max(14px, 2.6 * var(--u)) * var(--fit, 1)); line-height: 1.35; color: var(--text-light); overflow-wrap: anywhere; text-wrap: balance; }
+        .sst-places { font-size: calc(max(14px, 2.6 * var(--u)) * var(--fit, 1)); line-height: 1.35; color: var(--text-light); text-wrap: balance; }
         .sst-places span { display: inline-block; max-width: 100%; }
         .sst-places i, .sst-more-title i { font-style: normal; }
         .sst-places.is-apart i { visibility: hidden; }
         .sst-rule { width: max(32px, 6 * var(--u)); height: 1px; margin: calc(.6 * var(--u)) 0; background: var(--line-color); }
-        .sst-story, .sst-sentence { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; font-family: var(--font-serif); overflow-wrap: anywhere; }
+        .sst-story, .sst-sentence { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; font-family: var(--font-serif); }
         .sst-sentence { font-size: calc(max(16px, 3.3 * var(--u)) * var(--fit, 1)); line-height: 1.35; text-wrap: balance; }
         .sst-story { max-width: min(100%, max(560px, 78 * var(--u))); font-size: calc(max(15px, 2.9 * var(--u)) * var(--fit, 1)); line-height: 1.42; color: var(--text-light); text-wrap: pretty; }
 
@@ -21205,7 +21205,7 @@
         .sst-birth-map svg { width: 100%; height: 100%; }
         .sst-birth-dot { position: absolute; right: max(6px, .8 * var(--u)); display: flex; align-items: center; height: 0; }
         .sst-birth-dot i { --d: max(9px, 1.4 * var(--u)); flex: none; width: var(--d); height: var(--d); margin-left: calc(var(--d) / -2); border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 max(2px, .3 * var(--u)) var(--bg); }
-        .sst-birth-dot span { min-width: 0; margin-left: max(6px, .8 * var(--u)); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; text-align: left; font-size: max(12px, 2.1 * var(--u)); font-weight: 500; line-height: 1.15; color: var(--text); }
+        .sst-birth-dot span { min-width: 0; margin-left: max(6px, .8 * var(--u)); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; text-align: left; font-size: max(12px, 2.1 * var(--u)); font-weight: 500; line-height: 1.15; color: var(--text); }
         .sst-entry { display: block; min-width: 0; max-width: min(100%, 110 * var(--u)); max-height: max(min(64px, 14vh), 12 * var(--u)); border-radius: var(--r-sm); }
         .sst-life { --year-h: calc(max(13px, 2.5 * var(--u)) * 1.2); --gap: max(4px, .6 * var(--u)); --dot: max(6px, 1 * var(--u)); position: relative; width: calc(80 * var(--u)); max-width: 100%; display: grid; }
         .sst-life::before { content: ''; position: absolute; left: 0; right: 0; top: calc(var(--year-h) + var(--gap) + var(--dot) / 2); border-top: 1px solid var(--line-color); }
@@ -21215,7 +21215,7 @@
         .sst-life-point span { max-width: 100%; font-size: max(12px, 2.1 * var(--u)); line-height: 1.2; color: var(--text-light); overflow-wrap: break-word; hyphens: auto; }
         .sst-house-line { display: flex; align-items: center; gap: calc(2.4 * var(--u)); min-width: 0; text-align: left; }
         .sst-house-line img { flex: none; height: var(--h); max-width: calc(var(--h) * 1.6); object-fit: cover; border-radius: var(--r-md); }
-        .sst-house-line > div { min-width: 0; overflow-wrap: anywhere; }
+        .sst-house-line > div { min-width: 0; }
         .sst-house-label { font-size: max(12px, 2.1 * var(--u)); color: var(--text-faint); }
         .sst-house-no { font-family: var(--font-serif); font-weight: 600; font-size: max(17px, 3.2 * var(--u)); line-height: 1.25; }
         .sst-house-town { font-size: max(13px, 2.5 * var(--u)); color: var(--text-light); }
@@ -21238,10 +21238,10 @@
         .sst-face-name.is-in { opacity: 1; }
         .sst-caption { flex: none; width: 100%; min-height: max(40px, 7 * var(--u)); display: flex; flex-direction: column; align-items: center; gap: calc(.3 * var(--u)); text-align: center; }
         .sst-caption-line { max-width: 100%; display: flex; align-items: last baseline; justify-content: center; gap: max(10px, 1.4 * var(--u)); font-family: var(--font-serif); line-height: 1.25; }
-        .sst-photo-title { min-width: 0; font-size: max(18px, 3.8 * var(--u)); font-weight: 600; overflow-wrap: anywhere; text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+        .sst-photo-title { min-width: 0; font-size: max(18px, 3.8 * var(--u)); font-weight: 600; text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
         .sst-photo-date { flex: 0 0 auto; max-width: 45%; font-size: max(16px, 3.2 * var(--u)); color: var(--text-light); font-variant-numeric: lining-nums tabular-nums; }
         .sst-photo-date:first-child { max-width: 100%; }
-        .sst-under { max-width: 100%; font-size: max(13px, 2.4 * var(--u)); line-height: 1.3; color: var(--text-light); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+        .sst-under { max-width: 100%; font-size: max(13px, 2.4 * var(--u)); line-height: 1.3; color: var(--text-light); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
         /* A house: its text over the map (slideshow-map.ts), which is no part of the slide and flies under it. */
         body.slideshow-houses .slideshow-overlay { background-color: var(--bg) !important; }
         body.slideshow-houses #tree-container { visibility: hidden; }
@@ -21289,20 +21289,26 @@
         .sst-house-stop { position: absolute; inset: 0; }
         .sst-house-stop.has-no-map { background: var(--bg); }
         .sst-house .sst-text { width: auto; max-width: calc(64 * var(--u)); margin-right: auto; align-items: flex-start; text-align: left; gap: calc(1.2 * var(--u) * var(--fit, 1)); }
-        .sst-house-number { font-family: var(--font-serif); font-weight: 600; font-size: calc(max(40px, 9.6 * var(--u)) * var(--fit, 1)); line-height: 1; overflow-wrap: anywhere; }
-        .sst-house-title { font-family: var(--font-serif); font-size: calc(max(22px, 4.6 * var(--u)) * var(--fit, 1) * var(--name-fit, 1)); line-height: 1.1; overflow-wrap: anywhere; }
-        .sst-house-place { font-size: calc(max(15px, 2.8 * var(--u)) * var(--fit, 1)); line-height: 1.25; color: var(--text-light); overflow-wrap: anywhere; }
-        .sst-house-old { font-size: calc(max(13px, 2.3 * var(--u)) * var(--fit, 1)); line-height: 1.25; color: var(--text-faint); overflow-wrap: anywhere; }
+        /* A house's number is never cut (SlideshowStage.fitNumber): smaller first, then a long street on two lines, broken only between words. */
+        .sst-house-number, .sst-house-no { white-space: nowrap; }
+        .sst-house-number.is-two, .sst-house-no.is-two { white-space: normal; text-wrap: balance; }
+        .sst-w { white-space: nowrap; }
+        .is-cut { overflow-wrap: anywhere; }
+        .is-cut .sst-w:not(.is-no) { white-space: normal; }
+        .sst-house-number { font-family: var(--font-serif); font-weight: 600; font-size: calc(max(40px, 9.6 * var(--u)) * var(--fit, 1)); line-height: 1; }
+        .sst-house-title { font-family: var(--font-serif); font-size: calc(max(22px, 4.6 * var(--u)) * var(--fit, 1) * var(--name-fit, 1)); line-height: 1.1; }
+        .sst-house-place { font-size: calc(max(15px, 2.8 * var(--u)) * var(--fit, 1)); line-height: 1.25; color: var(--text-light); }
+        .sst-house-old { font-size: calc(max(13px, 2.3 * var(--u)) * var(--fit, 1)); line-height: 1.25; color: var(--text-faint); }
         .sst-families { display: flex; flex-direction: column; align-items: flex-start; gap: calc(max(10px, 1.8 * var(--u)) * var(--fit, 1)); margin-top: calc(max(14px, 2.6 * var(--u)) * var(--fit, 1)); --axis: max(133px, 34 * var(--u)); }
         .sst-family { display: flex; flex-direction: column; gap: 3px; min-width: 0; max-width: 100%; }
         .sst-family-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 max(8px, 1.2 * var(--u)); line-height: 1.2; }
-        .sst-family-name { font-family: var(--font-serif); font-size: calc(max(17px, 3.2 * var(--u)) * var(--fit, 1)); overflow-wrap: anywhere; }
+        .sst-family-name { font-family: var(--font-serif); font-size: calc(max(17px, 3.2 * var(--u)) * var(--fit, 1)); }
         .sst-family-years, .sst-more-families { font-size: calc(max(13px, 2.3 * var(--u)) * var(--fit, 1)); color: var(--text-light); font-variant-numeric: lining-nums tabular-nums; }
         .sst-axis { position: relative; width: var(--axis); height: max(12px, 2.2 * var(--u)); }
         .sst-axis::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px dotted var(--line-color); }
         .sst-axis i { --w: max(2px, .35 * var(--u)); position: absolute; top: 0; bottom: 0; width: var(--w); margin-left: calc(var(--w) / -2); background: var(--text); }
         .sst-axis-years { display: flex; justify-content: space-between; width: var(--axis); margin-top: calc(-.8 * var(--u)); font-size: max(11px, 1.8 * var(--u)); color: var(--text-faint); font-variant-numeric: lining-nums tabular-nums; }
-        .sst-born-here { font-size: calc(max(14px, 2.5 * var(--u)) * var(--fit, 1)); line-height: 1.35; color: var(--text-light); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+        .sst-born-here { font-size: calc(max(14px, 2.5 * var(--u)) * var(--fit, 1)); line-height: 1.35; color: var(--text-light); display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
         .sst-house .sst-story, .sst-born-here { margin-top: calc(1.2 * var(--u)); }
         .sst-house-picture { position: absolute; right: 5vw; top: 47%; transform: translateY(-50%); width: min(60 * var(--u), 40vw, var(--most-w, 100vw)); aspect-ratio: 3 / 2; border-radius: var(--r-lg); box-shadow: var(--shadow-lg); overflow: hidden; background: var(--bg); }
         .sst-house-picture > img { width: 100%; height: 100%; object-fit: cover; }

@@ -98,6 +98,12 @@ describe('a stop of a house', () => {
         ({ kind: 'house', id: 'h1', number: 'No. 16', town: 'Hollowmere', olderNumbers: [], families: [], moreFamilies: 0, ...o }) as unknown as SlideshowStop;
     const view = (o: object = {}) => stopView(house(o), { lang: 'en', portrait: 'none' })!;
 
+    it('the number is one piece with the short word before it; a street breaks only between its words (145 T38)', () => {
+        expect(view({ number: 'čp. 12' }).html).toContain('<div class="sst-house-number">čp. 12</div>');
+        expect(view({ number: 'Dlouhá ulice 318' }).html).toContain('<div class="sst-house-number"><span class="sst-w">Dlouhá</span> <span class="sst-w">ulice</span> <span class="sst-w is-no">318</span></div>');
+        expect(view({ number: 'Ulice čp. 318/4' }).html).toContain('<span class="sst-w">Ulice</span> <span class="sst-w is-no">čp. 318/4</span>');
+    });
+
     it('writes only the lines there is something for', () => {
         const bare = view();
         expect(bare.html).toContain('No. 16');

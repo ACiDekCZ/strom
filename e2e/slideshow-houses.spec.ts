@@ -8,6 +8,7 @@
 
 import { test, expect, Page } from '@playwright/test';
 import { openApp, seedSetting } from './helpers';
+import { collectHouses } from '../src/houses';
 
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 const NOW = new Date('2026-11-16T10:30:00Z');
@@ -210,6 +211,45 @@ for (const [w, h] of [[1920, 1080], [390, 844], [844, 390], [1024, 768]] as cons
             await page.clock.runFor(5000);
             expect(await outside(page)).toEqual([]);
             await page.keyboard.press('ArrowRight');
+        }
+    });
+}
+
+for (const [w, h] of [[1920, 1080], [1280, 720], [390, 844]] as const) {
+    test(`a house's number is never cut, smaller first at ${w}×${h} (145 T38)`, async ({ page }) => {
+        await page.setViewportSize({ width: w, height: h });
+        await open(page);
+        // A wide font, as on a computer without the app's own one.
+        for (const wideFont of [false, true]) {
+            if (wideFont) await page.addStyleTag({ content: '.sst-house-number { font-family: Verdana, "DejaVu Sans", sans-serif !important; }' });
+            for (const [no, most] of [['čp. 12', 1], ['Kvítková 318', 1], ['Nábřeží Zvonkohrajských kvítkařů a bublinkovníků 1318/24', 2]] as const) {
+                const data = await page.evaluate(no => {
+                    const dm = window.Strom.DataManager;
+                    const p = Object.values(dm.getData().persons).find(x => x.firstName === 'Vendelín')!;
+                    dm.updatePerson(p.id, { birthAddress: no, deathAddress: no } as never);
+                    return JSON.parse(JSON.stringify(dm.getData()));
+                }, no);
+                const house = collectHouses(data).find(x => x.ref.town === 'Bělokamen')!;
+                await show(page, [house.id]);
+                await page.clock.runFor(5000);
+                await expect(number(page)).toContainText(no.split(' ').pop()!);
+                const got = await number(page).evaluate(el => {
+                    const css = getComputedStyle(el);
+                    const whole = el.querySelector('.is-no') ?? el;
+                    const range = document.createRange();
+                    range.selectNodeContents(whole);
+                    const tops = new Set([...range.getClientRects()].map(r => Math.round(r.top)));
+                    return { lines: Math.round(el.offsetHeight / parseFloat(css.lineHeight)), numberLines: tops.size, wide: el.scrollWidth - el.clientWidth, cut: el.classList.contains('is-cut'), size: el.style.fontSize };
+                });
+                expect(got.lines, no).toBeLessThanOrEqual(most);
+                expect(got, no).toMatchObject({ numberLines: 1, cut: false });
+                expect(got.wide, no).toBeLessThanOrEqual(1);
+                // A short number keeps its size.
+                if (no === 'čp. 12') expect(got.size).toBe('');
+                expect(await outside(page)).toEqual([]);
+                await page.keyboard.press('Escape');
+                await expect(page.locator('body')).not.toHaveClass(/slideshow-mode/);
+            }
         }
     });
 }
