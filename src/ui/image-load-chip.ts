@@ -108,7 +108,8 @@ export class ImageLoadChipModel {
         const before = this.last;
         const sameLoad = !!before && before.treeId === s.treeId && before.seq === s.seq;
         this.last = s;
-        if (s.phase === 'idle' || s.treeId === null || s.treeId !== this.deps.currentTreeId()) {
+        // Photos that stay in the research until opened (spec 160 K5.2): no count of them.
+        if (s.phase === 'idle' || s.treeId === null || s.treeId !== this.deps.currentTreeId() || s.quiet) {
             this.hide();
             this.closeFailed();
             return;

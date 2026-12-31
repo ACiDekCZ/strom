@@ -679,6 +679,7 @@ export const researchSyncMethods = uiModule({
             fpCache = null;
             mediaFpCache = null;
             this.researchNoteTreeSwitch();
+            this.researchShowRemotePhotos();
             this.refreshResearchSyncUi();
             void this.pollResearchBridge();
         });
@@ -701,6 +702,7 @@ export const researchSyncMethods = uiModule({
         document.addEventListener('mousedown', (e) => {
             if (note && !(e.target as Element | null)?.closest?.('#research-sync-pill')) this.closeResearchSyncNote();
         }, true);
+        this.researchShowRemotePhotos();
         void this.pollResearchBridge();
         this.researchAutoArm();
     },
@@ -1708,6 +1710,8 @@ export const researchSyncMethods = uiModule({
         if (status && opts.reschedule !== false) void this.researchAutoCheck();
         // Files the tree lacks though nobody took them off are had again (1222).
         if (status) void this.researchCheckFiles(ctx.treeId, ctx.link);
+        // Photos that stay in the research are to be had again (spec 160 K5.2).
+        if (status) this.researchPhotosReached(ctx.treeId, researchId);
         // Originals waiting for it go while it answers.
         if (status) void this.researchOriginalsKick();
         // A device: photos handed over whose batch a reload or the computer away cut go again by themselves.

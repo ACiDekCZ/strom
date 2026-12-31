@@ -49,7 +49,7 @@ import { guardEdit } from './browse-mode-ui.js';
 import { countLivingPersons } from '../privacy.js';
 import { TreeManager } from '../tree-manager.js';
 import { TreeRenderer } from '../renderer.js';
-import { holdImageWrites, imageLoads, notesOf, pendingFromNotes, startImageLoad, withCameImages, withFilledImages, type ImageWritesHold, type ImageFill, takePendingImages, windowEmit, withArrivedImages, type PendingImage } from '../image-loads.js';
+import { holdImageWrites, imageLoads, notesOf, pendingFromNotes, startImageLoad, withCameImages, withFilledImages, withWaitingImages, type ImageLoadQueue, type ImageWritesHold, type ImageFill, takePendingImages, windowEmit, withArrivedImages, type PendingImage } from '../image-loads.js';
 import { ZoomPan } from '../zoom.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { researchHypothesisLogLine } from '../research-hypotheses.js';
@@ -153,6 +153,9 @@ import { parseDeepLink } from '../deep-link.js';
 import { followNotice, researchNameBeside, FOLLOW_NOTICE_MS, FOLLOW_HIGHLIGHT_MS, FollowTreeRef } from '../research-follow.js';
 import { SettingsManager } from '../settings.js';
 import { countImages, stripMedia } from '../attachments.js';
+import { photosStayInResearch } from '../remote-photos.js';
+import { setRemoteThumbSource } from '../remote-thumbs.js';
+import { refillRemoteThumbs } from '../image-src.js';
 import { exportToGedcom, countFamilies, type GedcomMediaCounts, type GedcomMediaRef } from '../ged-exporter.js';
 import { NO_CITATION_FEATURES, researchCitationsOut, type ResearchCitationsOut } from '../citation-gates.js';
 import { safeFileName } from '../filenames.js';
@@ -4949,6 +4952,11 @@ export const researchUiMethods = uiModule({
         DataManager.noteImageLoadStart(treeId, o.history);
         // A phone: the tree's fingerprint with a batch in it worked out in parts before the batch goes in (spec 160 K6.1).
         const phone = this.liveOnPhone();
+        // A very large tree (spec 160 K5.2): its photos stay in the research, each comes as it is opened.
+        const onDemand = this.researchPhotosStay(treeId, researchId, waiting);
+        const running = imageLoads.current();
+        /** Opened photos on their way as a newer version takes over: still wanted. */
+        const opened = onDemand && running?.treeId === treeId ? running.entries().filter(e => e.state === 'pending').map(e => e.key) : [];
         const inParts = <T>(steps: Generator<unknown, T, void>): Promise<T> =>
             runInParts(steps, { sliceMs: LIVE_SLICE_MS, pause: async () => { await paintPause(); await inputRests(LIVE_INPUT_WAIT_MS); } });
         /** The open tree at a revision and its fingerprint; `next`: the one with the batch about to go in, `keys` of it. */
@@ -4964,10 +4972,11 @@ export const researchUiMethods = uiModule({
             const next = await inParts(contentFingerprintSteps(filled.data));
             known = { data, rev, fp, next, keys: filled.written.length };
         };
-        const q = startImageLoad({
+        const q: ImageLoadQueue | null = startImageLoad({
             treeId,
             url: o.url,
             pending: waiting,
+            ...(onDemand ? { onDemand: true } : {}),
             ...(o.failedBefore ? { failedBefore: o.failedBefore } : {}),
             ...(o.absentBefore ? { absentBefore: o.absentBefore } : {}),
             // The cards on screen first, then around the focus (K1.6); a pan or a zoom orders them anew (TreeRenderer).
@@ -4975,7 +4984,7 @@ export const researchUiMethods = uiModule({
             deps: {
                 fetch: imageDeps,
                 // "Missing" said by a bridge that lost its images (an update of the research): the file made anew first.
-                renew: signal => renewTreeImages(treeUrlOfImages(o.url), treeAsksAppMedia((researchId ? this.researchStatusOf(researchId)?.features : undefined), SettingsManager.isImportImages()), signal),
+                renew: signal => renewTreeImages(treeUrlOfImages(q?.url ?? o.url), treeAsksAppMedia((researchId ? this.researchStatusOf(researchId)?.features : undefined), SettingsManager.isImportImages()), signal),
                 currentTreeId: () => DataManager.getCurrentTreeId(),
                 ...(phone ? { rest: () => inputRests(LIVE_INPUT_WAIT_MS), prepare } : {}),
                 write: (id, fills) => {
@@ -4999,7 +5008,12 @@ export const researchUiMethods = uiModule({
                         ? (ready?.next && ready.keys === written.length ? ready.next : contentFingerprint(DataManager.getData())) : null;
                     known = after ? { data: DataManager.getData(), rev: DataManager.getContentRevision(), fp: after } : null;
                     // Images coming are no change: the tree in step with the research stays so, and the load stays undoable.
-                    if (inStep && linkFp) TreeManager.patchResearchLink(id as TreeId, { fingerprint: current ? after! : fingerprintLike(DataManager.getData(), linkFp) });
+                    if (inStep && linkFp) {
+                        const fingerprint = current ? after! : fingerprintLike(DataManager.getData(), linkFp);
+                        // The file it was loaded from stays the one it holds: a reload does not take the tree whole again for an opened photo.
+                        const etag = link?.treeEtag?.fingerprint === linkFp ? { treeEtag: { ...link.treeEtag, fingerprint } } : {};
+                        TreeManager.patchResearchLink(id as TreeId, { fingerprint, ...etag });
+                    }
                     if (followSent) this.researchFollowFingerprint(id as TreeId, before!, after!);
                     // The research's version kept for the changes takes them too: never counted as made here.
                     this.researchCopyTakeImages(id as TreeId, fills, after && (inStep || followSent) ? { from: before!, to: after } : null);
@@ -5020,6 +5034,14 @@ export const researchUiMethods = uiModule({
             },
             onDone: ({ arrived, failed }) => {
                 if (DataManager.getCurrentTreeId() !== treeId) return;
+                // Photos that stay in the research: the version kept for its changes and the base of its files name them as
+                // they are; one that was opened is in both by its write.
+                if (onDemand) {
+                    if (arrived.size) this.researchSettleImages(treeId);
+                    if (appMedia && failed > 0) noteResearchMediaMissed(treeId, appMedia.researchId);
+                    o.onDone?.({ treeId, failed });
+                    return;
+                }
                 const link = TreeManager.getTreeMetadata(treeId)?.research;
                 // The research's version as kept for its changes: with the images that came.
                 const linkFp = link?.fingerprint;
@@ -5055,6 +5077,78 @@ export const researchUiMethods = uiModule({
         });
         // Noted with the tree at once: a page closed before they came asks for them at the next connect (I1).
         if (q) TreeManager.setPendingImages(treeId, q.notes(!SettingsManager.isEncryptionEnabled()));
+        if (!q || !onDemand) {
+            setRemoteThumbSource(null);
+            return;
+        }
+        setRemoteThumbSource({
+            url: () => (imageLoads.current() === q ? q.url : ''),
+            deps: imageDeps,
+            refOf: sha => { const s = q.stateOfSha(sha); return s && s.state !== 'loaded' ? s.entry.ref : null; },
+            renew: async () => !await q.renewFile(),
+        });
+        if (opened.length) q.want(opened);
+        refillRemoteThumbs();
+    },
+
+    /** Do the photos of the open tree stay in its research (`waiting`: those it lacks)? */
+    researchPhotosStay(treeId: TreeId, researchId: string | null | undefined, waiting: readonly PendingImage[]): boolean {
+        const { photos, attachments, excerpts, bytes } = countImages(withWaitingImages(DataManager.getData(), waiting));
+        return photosStayInResearch({ count: photos + attachments + excerpts, bytes, phone: this.liveOnPhone(),
+            features: researchId ? this.researchStatusOf(researchId)?.features : null,
+            encrypted: SettingsManager.isEncryptionEnabled(), keepAll: !!TreeManager.getTreeMetadata(treeId)?.keepAllPhotos });
+    },
+
+    /**
+     * The open tree is one whose photos stay in the research and the research
+     * was not reached yet: its places show the small pictures kept here (spec
+     * 160 K5.4). Nothing is asked; the research's answer goes on from here
+     * (researchPhotosReached).
+     */
+    researchShowRemotePhotos(): void {
+        const treeId = DataManager.getCurrentTreeId();
+        const meta = treeId ? TreeManager.getTreeMetadata(treeId) : null;
+        if (!treeId || !meta?.research || !meta.pendingImages || imageLoads.current()?.treeId === treeId) return;
+        const waiting = pendingFromNotes(DataManager.getData(), meta.pendingImages);
+        if (!waiting.length || !this.researchPhotosStay(treeId, meta.research.id, waiting)) return;
+        this.researchLoadImagesLater(treeId, meta.research.id, waiting, { url: '', history: 'all' }, null);
+    },
+
+    /** The research of the open tree answered: the photos that stay in it are asked of it there. */
+    researchPhotosReached(treeId: TreeId, researchId: string): void {
+        const load = imageLoads.current();
+        if (DataManager.getCurrentTreeId() !== treeId || load?.treeId !== treeId || !load.isOnDemand()) return;
+        const bridge = parseLiveBridge(storedResearchBridge(researchId)?.base);
+        if (bridge) this.researchResumePendingImages(treeId, researchId, imagesUrlOf(bridge.ged));
+    },
+
+    /** Settings: "Save all photos on this device", offered only for a tree whose photos stay in its research without it. */
+    syncKeepPhotosRow(): void {
+        const row = document.getElementById('keep-photos-row');
+        if (!row) return;
+        const treeId = DataManager.getCurrentTreeId();
+        const meta = treeId ? TreeManager.getTreeMetadata(treeId) : null;
+        const on = !!meta?.keepAllPhotos;
+        const load = imageLoads.current();
+        const waiting = !treeId ? [] : load?.treeId === treeId ? load.notIn() : pendingFromNotes(DataManager.getData(), meta?.pendingImages);
+        row.hidden = !treeId || !meta?.research || !(on || this.researchPhotosStay(treeId, meta.research.id, waiting));
+        const toggle = document.getElementById('keep-photos-toggle') as HTMLInputElement | null;
+        if (toggle) toggle.checked = on;
+    },
+
+    toggleKeepAllPhotos(on: boolean): void {
+        const treeId = DataManager.getCurrentTreeId();
+        if (treeId) this.researchKeepAllPhotos(treeId, on);
+    },
+
+    /** "Keep all photos on this device" (K5.3): on, all that are missing are loaded; off, those here stay. */
+    researchKeepAllPhotos(treeId: TreeId, on: boolean): void {
+        TreeManager.setKeepAllPhotos(treeId, on);
+        const load = imageLoads.current();
+        if (DataManager.getCurrentTreeId() !== treeId || load?.treeId !== treeId) return;
+        const researchId = TreeManager.getTreeMetadata(treeId)?.research?.id;
+        const waiting = load.notIn();
+        if (researchId && waiting.length && load.url) this.researchLoadImagesLater(treeId, researchId, waiting, { url: load.url, history: 'all' }, null);
     },
 
     /**
@@ -5064,7 +5158,20 @@ export const researchUiMethods = uiModule({
      * unless a load of the tree runs already. What no longer waits is let go.
      */
     researchResumePendingImages(treeId: TreeId, researchId: string, imagesUrl: string): void {
-        if (DataManager.getCurrentTreeId() !== treeId || imageLoads.current()?.treeId === treeId) return;
+        if (DataManager.getCurrentTreeId() !== treeId) return;
+        const load = imageLoads.current();
+        if (load?.treeId === treeId) {
+            if (!load.isOnDemand()) return;
+            const left = load.notIn();
+            if (this.researchPhotosStay(treeId, researchId, left)) {
+                load.reachAt(imagesUrl);
+                refillRemoteThumbs();
+            } else if (left.length) {
+                // The research gives no small pictures, or all photos are to be kept here: loaded as those of any tree.
+                this.researchLoadImagesLater(treeId, researchId, left, { url: imagesUrl, history: 'all' }, null);
+            }
+            return;
+        }
         const notes = TreeManager.getTreeMetadata(treeId)?.pendingImages;
         if (!notes) return;
         const waiting = pendingFromNotes(DataManager.getData(), notes);

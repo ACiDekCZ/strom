@@ -3425,6 +3425,8 @@ export interface TreeMetadata {
      * connect to the research asks for. Gone once they came.
      */
     pendingImages?: import('./image-loads.js').PendingImageNotes;
+    /** "Keep all photos on this device" (spec 160 K5.3): the photos of a very large tree are loaded here whole, as those of any other. */
+    keepAllPhotos?: true;
     /**
      * The files the tree has from its research or gave to it (research-files.ts):
      * one missing in the tree without a step that took it off was never stored

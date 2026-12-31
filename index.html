@@ -3185,7 +3185,7 @@
         }
         .settings-row + .settings-row { border-top: 1px solid var(--divider); }
         /* View mode's row (spec 153 §8) heads the tree group where it is offered; without it the minimap's row does. */
-        #view-mode-tree-row[hidden] { display: none; }
+        #view-mode-tree-row[hidden], #keep-photos-row[hidden] { display: none; }
         #view-mode-tree-row[hidden] + .settings-row { border-top: none; }
         /* A phone (also held sideways) never shows the minimap (src/ui/minimap.ts): its switch is left out. */
         @media (max-width: 640px), (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
@@ -46302,6 +46302,14 @@
                         <span class="settings-text">
                             <span class="settings-name" data-i18n="fanChart.kekuleHint"></span>
                             <span class="settings-desc" data-i18n="fanChart.kekuleSettingDesc"></span>
+                        </span>
+                    </label>
+                    <!-- Only for a very large tree whose photos stay in its research (spec 160 K5.3) -->
+                    <label class="settings-checkbox settings-row" id="keep-photos-row" hidden>
+                        <input type="checkbox" id="keep-photos-toggle" onchange="window.Strom.UI.toggleKeepAllPhotos(this.checked)">
+                        <span class="settings-text">
+                            <span class="settings-name" data-i18n="photos.keepAll"></span>
+                            <span class="settings-desc" data-i18n="photos.keepAllHint"></span>
                         </span>
                     </label>
                     <div class="research-edge-settings" id="research-edge-settings" hidden></div>

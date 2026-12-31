@@ -150,6 +150,9 @@ export const plPart10: Pick<StringsType, 'busy' | 'photos'> = {
         detailViewOnly: 'Drzewo można w tym czasie przeglądać.',
         someFailed: (n: number) => `Niektóre zdjęcia nie zostały wczytane (${n}).`,
         whyMissing: 'Badanie nie ma tych zdjęć.',
+        keepAll: 'Zapisz wszystkie zdjęcia na tym urządzeniu',
+        keepAllHint: 'Drzewo ma dużo zdjęć: tutaj są tylko małe podglądy, a całe zdjęcie wczytuje się po otwarciu. Po włączeniu pobierane są wszystkie zdjęcia.',
+        inResearch: 'Zdjęcie jest w badaniu, pojawi się po połączeniu.',
         waiting: 'Oczekiwanie na zdjęcia',
         continueWithout: (n: number) => `Kontynuuj bez ${n} ${plPl(n, 'zdjęcia', 'zdjęć', 'zdjęć')}`,
         out: {

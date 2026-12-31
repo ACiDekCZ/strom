@@ -363,6 +363,7 @@ export const miscMethods = uiModule({
         if (!modal.classList.contains('active')) forgetCardTypeCopy();
         // View mode for the open tree (spec 153 §8): its state and the tree's name.
         this.syncBrowseSettingRow();
+        this.syncKeepPhotosRow();
 
         // Set current theme selection
         const currentTheme = SettingsManager.getTheme();

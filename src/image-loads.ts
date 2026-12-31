@@ -858,6 +858,8 @@ export class ImageLoadQueue {
     private readonly askedAnew = new Set<string>();
     /** onDemand: all of them are wanted now (an output, a copy) — how many asked so. */
     private allWanted = 0;
+    /** Where the bridge is, once it moved (reachAt). */
+    private at: string | null = null;
 
     constructor(private readonly o: ImageLoadOptions, seq: number) {
         this.treeId = o.treeId;
@@ -882,6 +884,19 @@ export class ImageLoadQueue {
         this.pump();
         // Nothing asked by itself: the load is over as it begins.
         if (this.o.onDemand) this.settle();
+    }
+
+    /** The research's bridge now (`<token>/images`; '' while it cannot be reached). */
+    get url(): string {
+        return this.at ?? this.o.url;
+    }
+
+    /** The bridge is at `url` now (a tree opened before its research answered, a bridge started again). True: at another address than before. */
+    reachAt(url: string): boolean {
+        const moved = this.url !== url;
+        this.at = url;
+        if (moved) this.renewal = null;
+        return moved;
     }
 
     /** The images stay in the research until wanted. */
@@ -1176,7 +1191,7 @@ export class ImageLoadQueue {
 
     private pump(): void {
         if (this.aborted || writesHeld()) return;
-        const concurrency = this.o.concurrency ?? imageConcurrency(this.o.url, this.o.deps.fetch);
+        const concurrency = this.o.concurrency ?? imageConcurrency(this.url, this.o.deps.fetch);
         while (this.running < concurrency && this.waiting.length) {
             // A store still landing and as much come again: no more asked until it landed (memory).
             if (this.storing && this.unstoredChars >= this.storeChars()) return;
@@ -1226,6 +1241,8 @@ export class ImageLoadQueue {
             if (it && !this.arrived.has(sha)) refs.push(it.ref);
         }
         if (!refs.length && !shas.some(s => this.bySha.has(s))) return;
+        // Not joined yet: said at once, nothing is asked of the page's own address.
+        if (refs.length && !this.url) return void this.fail(shas, 'offline');
         if (this.o.deps.rest) {
             await this.o.deps.rest();
             if (this.aborted) return;
@@ -1233,7 +1250,7 @@ export class ImageLoadQueue {
         let got: Awaited<ReturnType<typeof fetchImageBatch>>;
         try {
             // Those that came in the load before are here already.
-            got = !refs.length ? { images: new Map(), missing: [], more: [] } : await fetchImageBatch(this.o.url, refs, this.o.deps.fetch, this.ctl?.signal);
+            got = !refs.length ? { images: new Map(), missing: [], more: [] } : await fetchImageBatch(this.url, refs, this.o.deps.fetch, this.ctl?.signal);
         } catch (err) {
             if (this.aborted) return;
             this.fail(refs.map(r => r.sha), err instanceof ImageBatchFailed ? err.reason : 'offline');
@@ -1411,6 +1428,8 @@ export class ImageLoadQueue {
         // A single photo that was opened: it is still in the research, and is asked for again when opened again.
         const back = this.o.onDemand && !this.allWanted && reason !== 'missing';
         for (const sha of shas) {
+            // Answered: wanted again from here on (also by a listener of the state below), it is asked anew.
+            this.inFlight.delete(sha);
             for (const k of this.bySha.get(sha) ?? []) {
                 const it = this.items.get(k);
                 if (it && it.state === 'pending') {

@@ -17027,6 +17027,11 @@ const stringsEN = {
         /** The notice once the photos that did not load are known (§7): the title, and why when the research lacks them. */
         someFailed: (n: number) => `Some photos did not load (${n}).`,
         whyMissing: 'The research does not have these photos.',
+        /** The setting of a tree whose photos stay in its research (spec 160 K5.3). */
+        keepAll: 'Save all photos on this device',
+        keepAllHint: 'The tree has many photos: only small previews are kept here and the full photo loads when opened. When on, all photos are downloaded.',
+        /** An opened photo of such a tree while the research cannot be reached (K5.4). */
+        inResearch: 'The photo is in the research; it will appear once connected.',
         /** An output waiting for the tree's photos (§8): the step of its progress toast and of its element. */
         waiting: 'Waiting for photos',
         /** The choice after some did not load: the output made without them. */
@@ -35567,6 +35572,9 @@ const stringsCZ: StringsType = {
         detailViewOnly: 'Strom se mezitím dá prohlížet.',
         someFailed: (n: number) => `Některé fotky se nenačetly (${n}).`,
         whyMissing: 'Výzkum tyto fotky nemá.',
+        keepAll: 'Uložit všechny fotky do tohoto zařízení',
+        keepAllHint: 'Strom má hodně fotek: tady jsou jen malé náhledy a celá fotka se načte při otevření. Po zapnutí se stáhnou všechny fotky.',
+        inResearch: 'Fotka je ve výzkumu, zobrazí se po připojení.',
         waiting: 'Čeká se na fotky',
         continueWithout: (n: number) => `Pokračovat bez ${n} ${plural('cs', n, 'fotky', 'fotek', 'fotek')}`,
         out: {
@@ -53908,6 +53916,9 @@ const stringsDE: StringsType = {
         detailViewOnly: 'Der Stammbaum kann inzwischen angesehen werden.',
         someFailed: (n: number) => `Einige Fotos wurden nicht geladen (${n}).`,
         whyMissing: 'Die Forschung hat diese Fotos nicht.',
+        keepAll: 'Alle Fotos auf diesem Gerät speichern',
+        keepAllHint: 'Der Stammbaum hat viele Fotos: Hier liegen nur kleine Vorschauen, das ganze Foto wird beim Öffnen geladen. Eingeschaltet werden alle Fotos heruntergeladen.',
+        inResearch: 'Das Foto liegt in der Forschung und erscheint, sobald die Verbindung steht.',
         waiting: 'Warten auf Fotos',
         continueWithout: (n: number) => `Ohne ${n} ${plural('de', n, 'Foto', 'Fotos')} fortfahren`,
         out: {

@@ -411,6 +411,15 @@ class TreeManagerClass {
         this.storePendingImages(id, notes);
     }
 
+    /** "Keep all photos on this device" of a tree joined to its research (spec 160 K5.3). */
+    setKeepAllPhotos(id: TreeId, on: boolean): void {
+        const tree = this.index.trees.find(t => t.id === id);
+        if (!tree || !!tree.keepAllPhotos === on) return;
+        if (on) tree.keepAllPhotos = true;
+        else delete tree.keepAllPhotos;
+        this.saveIndex();
+    }
+
     private storePendingImages(id: TreeId, notes: PendingImageNotes | null): void {
         const tree = this.index.trees.find(t => t.id === id);
         if (!tree) return;
