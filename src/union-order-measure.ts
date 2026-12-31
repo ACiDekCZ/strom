@@ -15,6 +15,12 @@ const PILL_FACE = '600 10px "Instrument Sans"';
 
 const pillCache = new Map<string, PillMetrics>();
 const tabCache = new Map<string, number>();
+/**
+ * The same in the fallback font, read only until the pill font is in (the
+ * view is laid out again then): without it every card of the first drawing
+ * measured its tabs anew, a layout of the page each.
+ */
+const fallbackTabCache = new Map<string, number>();
 let pending: Promise<void> | null = null;
 let settled = false;
 
@@ -631,12 +637,13 @@ export function tabsFormClass(form: TabsForm): string {
  */
 export function measureTabRows(rows: Iterable<readonly BranchTab[]>, form: TabsForm = 'full'): Map<string, number> {
     const out = new Map<string, number>();
+    const cache = fontsReady() ? tabCache : fallbackTabCache;
     const todo: Array<{ key: string; kinds: readonly BranchTab[] }> = [];
     for (const kinds of rows) {
         const key = rowKey(kinds, form);
         if (out.has(key)) continue;
         if (kinds.length === 0) { out.set(key, 0); continue; }
-        const hit = tabCache.get(key);
+        const hit = cache.get(key);
         if (hit !== undefined) out.set(key, hit);
         else {
             // Estimate: 7px padding and a 1px border a side, the glyph and the word (the letter).
@@ -657,12 +664,11 @@ export function measureTabRows(rows: Iterable<readonly BranchTab[]>, form: TabsF
         return row;
     });
     document.body.appendChild(host);
-    const cache = fontsReady();
     todo.forEach((t, i) => {
         const w = els[i].getBoundingClientRect().width;
         if (!w) return;
         out.set(t.key, w);
-        if (cache) tabCache.set(t.key, w);
+        cache.set(t.key, w);
     });
     host.remove();
     return out;

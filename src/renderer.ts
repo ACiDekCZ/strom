@@ -109,6 +109,7 @@ import {
 import { BulkFamily, bulkAddedKeys, bulkBroughtInByParent, bulkKeysShown, bulkNewIds, bulkParents, bulkStepWhole, collectBulkFamily } from './bulk-family.js';
 import { partnerIdsShownInPlace, selectSubgraph } from './layout/pipeline/1-select-subgraph.js';
 import { measureUnionOrderPills, applyUnionOrderGlyphLift, measureTabRows, rowKey, unionOrderPillKey, unionOrderPillPartsHtml, pillFontsPending, branchTabRestHtml, tabsForm, tabsFormClass, bubblePlacement, bubbleBox, touchBubbleBox, touchBubbleBounds, touchBubbleSide, bubbleOpensBelow, BUBBLE_WINDOW_MARGIN, BUBBLE_LOW_WINDOW_NAMES, BUBBLE_LOW_WINDOW_HEIGHT, bubbleNameCounts, bubbleNamesToFit } from './union-order-measure.js';
+import { yieldToPage } from './heavy-work.js';
 import { prepareBubble, showBubble, hideBubble, closeOpenBubble, openBubble, openBubbleOwner } from './bubble-layer.js';
 import { LiveDiff, diffLive, liveChangeCount, realPeople } from './live-diff.js';
 import { playLiveScene } from './live-scene.js';
@@ -249,6 +250,8 @@ export const CHILDREN_GLOW_MS = 1600;
 const CHILDREN_BUBBLE_CLOSE_MS = 150;
 /** §5: the margin the new children keep from the tree's edges and from the controls over it. */
 const ZOOM_FIT_MARGIN = 24;
+/** A tree of this many people is first drawn in tasks of its own (renderInternal). */
+const FIRST_DRAW_IN_TASKS = 300;
 
 /** The view before a change of the children shown (TreeRenderer.captureChildrenScene). */
 interface ChildrenScene {
@@ -776,6 +779,8 @@ class TreeRendererClass {
     private dropIdsCache: { connections: unknown; ids: Set<PersonId> } | null = null;
     /** Incremented per render; stale async renders bail out (see renderInternal). */
     private renderSeq = 0;
+    /** Something was drawn since the page opened (the first drawing is cut into tasks). */
+    private drawnOnce = false;
     /** Signature of the last places datalist, to skip rebuilding it unchanged. */
     private placesDatalistSig: string | null = null;
     private placesDatalistQueued = false;
@@ -918,6 +923,17 @@ class TreeRendererClass {
         // go, so no frame ever shows the canvas empty (spec 055).
         const allTrees = STANDALONE_VIEWS.includes(this.viewMode) ? null : await this.getAllTreesForCrossTreeMatching();
         if (seq !== this.renderSeq) return;
+
+        // The first drawing of a page (nothing drawn yet, so nothing to keep on
+        // the screen): in tasks of its own, the page answers between them.
+        // Later ones run in one go, no frame shows the canvas empty.
+        // A small tree is not cut; a hidden page, whose timers wait, neither.
+        const firstDraw = !liveLoad && !this.printing && !this.drawnOnce && !document.hidden
+            && DataManager.getAllPersons().length >= FIRST_DRAW_IN_TASKS;
+        if (firstDraw) {
+            await yieldToPage();
+            if (seq !== this.renderSeq) return;
+        }
 
         // A live load: the tree as it stands now, for matching the cards and the scene.
         let live: LiveRender | null = null;
@@ -1112,6 +1128,13 @@ class TreeRendererClass {
             this.customWrapped = false;
         }
 
+        if (firstDraw) {
+            await yieldToPage();
+            if (seq !== this.renderSeq) return;
+        }
+
+        this.drawnOnce = true;
+
         // Apply layout result
         this.positions = result.positions;
         this.connections = result.connections;
@@ -1194,8 +1217,9 @@ class TreeRendererClass {
         if (leftFan) getUI().placeLivePanel?.();
         // Refresh the overview minimap for the new layout.
         getUI().updateMinimap?.();
-        // Rebuild the sticky generation-label overlay for the new layout.
-        getUI().updateGenLabels?.();
+        // Rebuild the sticky generation-label overlay for the new layout (the
+        // first drawing is centred next, which places the labels: not twice).
+        getUI().updateGenLabels?.(firstDraw);
         // "Linked in the view only · n" over the view, the open list in step.
         getUI().updateViewLinksIndicator?.();
         // The selection's pill: "N of M in the tree" counts the cards drawn now (K1.13 §1.1)
@@ -5757,6 +5781,7 @@ class TreeRendererClass {
         const orderBadges = unionOrderBadges(DataManager.getData(),
             { positions: this.positions, spouseLines: this.spouseLines }, DataManager.getData(), this.focusPersonId);
         const orderSlots = this.unionOrderSlots(orderBadges, partnershipChildIds, signalCtx);
+        this.measureCardTabs(partnershipChildIds);
         const shownHere = this.shownHereIds();
         // The ⇄ pills of all the cards in one matching pass (findCrossTreeMatches below reads the cache).
         this.prepareCrossTreePills(this.positions.keys(), allTrees);
@@ -9482,6 +9507,20 @@ class TreeRendererClass {
         const border = id === this.focusPersonId ? 2 : 1;
         const badge = signal && SettingsManager.getCardDensity() === 'compact' ? 8 : 0;
         return this.config.cardWidth - 2 * (border + EDGE_INSET) - badge;
+    }
+
+    /**
+     * The rows of tabs of all the cards measured in one round before the
+     * cards go in (tabsForm then only reads them): a row first met midway
+     * laid out all the cards put in by then.
+     */
+    private measureCardTabs(unionChildIds: ReadonlySet<PersonId>): void {
+        const showHidden = this.viewMode !== 'descendants';
+        const rows = [...this.positions.keys()]
+            .map(id => branchTabsInOrder(showHidden ? this.relativesTabs(id, unionChildIds) : [], lineLinkTabs(this.lineLinks.get(id))))
+            .filter(kinds => kinds.length > 1);
+        measureTabRows(rows);
+        measureTabRows(rows, 'short');
     }
 
     /**

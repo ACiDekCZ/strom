@@ -19,7 +19,8 @@ import { PersonId, LayoutConfig } from '../../types.js';
 import { spouseLineOffset, personCardHeight } from '../../layout-config.js';
 import { computeGenerationBands, roomBelowExtra } from './bands.js';
 import { findChainExtraPartner } from './6-constraints.js';
-import { connectionSegments, layoutSegments, LineViolation, LINE_EPS, SegmentIndex } from './line-geometry.js';
+import { layoutSegments, LineViolation, LINE_EPS, SegmentIndex } from './line-geometry.js';
+import { LineConflicts, LiveLine } from './line-conflicts.js';
 import {
     FamilyBlockModel,
     LayoutModel,
@@ -430,18 +431,20 @@ export function omitUnroutableDrops(
     relane: () => void
 ): OmittedEdge[] {
     const check = () => {
-        const index = new SegmentIndex(layoutSegments({ connections, spouseLines }));
-        return { index, violations: index.violations() };
+        return new SegmentIndex(layoutSegments({ connections, spouseLines })).violations();
     };
-    let { index, violations } = check();
+    let violations = check();
     const omitted: OmittedEdge[] = [];
     const { line, distance } = violations.length > 0
         ? focusRelations(model, focusPersonId)
         : { line: new Set<PersonId>(), distance: new Map<PersonId, number>() };
     const initial = violations.length;
-    for (let round = 0; round < initial && violations.length > 0; round++) {
-        const pick = bestOmission(connections, index, violations, line, distance);
+    const conflicts = initial > 0 ? new LineConflicts(connections, spouseLines) : null;
+    const scores = new Map<LiveLine, ScoredOmission | null>();
+    for (let round = 0; conflicts && round < initial && conflicts.total > 0; round++) {
+        const pick = bestOmission(conflicts, scores, line, distance);
         if ((globalThis as unknown as { __OMIT_DEBUG?: boolean }).__OMIT_DEBUG) {
+            violations = check();
             console.log(`[omit] round ${round}: ${violations.length} violations`,
                 violations.slice(0, 8).map(v => `${v.type} ${v.detail}`),
                 pick ? `→ omit ${pick.conn.unionId} → ${pick.childId ?? 'whole line'}` : '→ nothing helps');
@@ -464,20 +467,28 @@ export function omitUnroutableDrops(
         }
         // In place: the lane bookkeeping (relane) knows the line by its object
         const rest = childId === null ? null : withoutDrop(conn, childId);
-        if (rest) Object.assign(conn, rest); else connections.splice(connections.indexOf(conn), 1);
-        ({ index, violations } = check());
+        const live = conflicts.lines.get(String(conn.unionId))!;
+        if (rest) {
+            Object.assign(conn, rest);
+            conflicts.update(live);
+        } else {
+            connections.splice(connections.indexOf(conn), 1);
+            conflicts.drop(live);
+            scores.delete(live);
+        }
     }
 
     if (omitted.length > 0) {
+        violations = check();
         // The lanes without the omitted lines (fewer lanes where they forced
         // some); kept only when they add no violation
         const before = violations.length;
         const saved = connections.map(cloneConnection);
         relane();
-        violations = check().violations;
+        violations = check();
         if (violations.length > before) {
             connections.splice(0, connections.length, ...saved);
-            violations = check().violations;
+            violations = check();
         }
     }
 
@@ -504,52 +515,25 @@ export function sharedLaneOverlaps(connections: readonly Connection[]): string[]
     return found;
 }
 
-/** The candidate to leave out next, or null when none removes a violation. */
+/**
+ * The candidate to leave out next, or null when none removes a violation.
+ * `scores` keeps each line's best drop between the rounds; only the lines the
+ * last omission changed something near are scored again.
+ */
 function bestOmission(
-    connections: Connection[],
-    index: SegmentIndex,
-    violations: LineViolation[],
+    conflicts: LineConflicts,
+    scores: Map<LiveLine, ScoredOmission | null>,
     focusLine: ReadonlySet<PersonId>,
     distance: ReadonlyMap<PersonId, number>
 ): OmitCandidate | null {
-    const byUnion = new Map<string, Connection>();
-    for (const conn of connections) byUnion.set(String(conn.unionId), conn);
-
-    // Violations each line is in, and the candidates
-    const involved = new Map<string, number>();
-    const candidates = new Map<string, OmitCandidate>();
-    const add = (conn: Connection, childId: PersonId) => {
-        const key = `${conn.unionId}\u0000${childId}`;
-        if (!candidates.has(key)) candidates.set(key, { conn, childId });
-    };
-    for (const v of violations) {
-        const owners = new Set<string>();
-        for (const seg of [v.a, v.b]) {
-            if (seg.kind === 'spouse') continue;
-            const conn = byUnion.get(seg.owner);
-            if (!conn) continue;
-            owners.add(seg.owner);
-            if (seg.kind === 'drop' && seg.childId) add(conn, seg.childId);
-            else for (const drop of conn.drops) add(conn, drop.personId);
-        }
-        for (const owner of owners) involved.set(owner, (involved.get(owner) ?? 0) + 1);
-    }
-
     let best: ScoredOmission | null = null;
-    for (const c of candidates.values()) {
-        const owner = String(c.conn.unionId);
-        const rest = withoutDrop(c.conn, c.childId!);
-        let after = 0;
-        if (rest) for (const seg of connectionSegments(rest)) after += index.countViolationsWith(seg, owner);
-        const score = (involved.get(owner) ?? 0) - after;
-        if (score <= 0) continue;
-        const entry = {
-            c, score,
-            onLine: focusLine.has(c.childId!),
-            dist: distance.get(c.childId!) ?? Number.MAX_SAFE_INTEGER,
-            single: c.conn.drops.length === 1
-        };
-        if (!best || betterOmission(entry, best)) best = entry;
+    for (const live of conflicts.lines.values()) {
+        if (live.changed) {
+            scores.set(live, live.count > 0 ? bestDrop(conflicts, live, focusLine, distance) : null);
+            live.changed = false;
+        }
+        const entry = scores.get(live);
+        if (entry && (!best || betterOmission(entry, best))) best = entry;
     }
     if (best && !best.onLine) return best.c;
 
@@ -559,14 +543,45 @@ function bestOmission(
     // violations cleared, by union id. It is taken over a single drop on the
     // focus's line only when none of its own drops is on that line.
     let whole: { conn: Connection; onLine: number; drops: number; score: number } | null = null;
-    for (const [owner, count] of involved) {
-        const conn = byUnion.get(owner)!;
-        if (conn.drops.length < 2) continue; // the same as its one drop
+    for (const { conn, count } of conflicts.lines.values()) {
+        if (count === 0 || conn.drops.length < 2) continue; // one drop: the same as that drop
         const entry = { conn, onLine: conn.drops.filter(d => focusLine.has(d.personId)).length, drops: conn.drops.length, score: count };
         if (!whole || betterWholeLine(entry, whole)) whole = entry;
     }
     if (whole && (!best || whole.onLine === 0)) return { conn: whole.conn, childId: null };
     return best?.c ?? null;
+}
+
+/**
+ * The best drop of one line to leave out, or null when none removes a
+ * violation: the drops in a violation, or every drop when the stem, the
+ * connector or the bus is in one.
+ */
+function bestDrop(
+    conflicts: LineConflicts,
+    live: LiveLine,
+    focusLine: ReadonlySet<PersonId>,
+    distance: ReadonlyMap<PersonId, number>
+): ScoredOmission | null {
+    const { conn } = live;
+    const shared = live.segments.some(s => s.seg.kind !== 'drop' && s.hits.size > 0);
+    const children = new Set<PersonId>();
+    if (shared) for (const drop of conn.drops) children.add(drop.personId);
+    else for (const s of live.segments) if (s.hits.size > 0 && s.seg.childId) children.add(s.seg.childId);
+
+    let best: ScoredOmission | null = null;
+    for (const childId of children) {
+        const score = conflicts.cleared(live, childId, withoutDrop(conn, childId));
+        if (score <= 0) continue;
+        const entry = {
+            c: { conn, childId }, score,
+            onLine: focusLine.has(childId),
+            dist: distance.get(childId) ?? Number.MAX_SAFE_INTEGER,
+            single: conn.drops.length === 1
+        };
+        if (!best || betterOmission(entry, best)) best = entry;
+    }
+    return best;
 }
 
 function betterWholeLine(
@@ -1252,11 +1267,18 @@ function spaceLanes(
     const gapBetween = (i: number, j: number) => Math.max(fp[i][0], fp[j][0]) - Math.min(fp[i][1], fp[j][1]);
     const near = (i: number, j: number) => gapBetween(i, j) < config.cardWidth;
     const pos = new Array<number>(n).fill(-1);
+    // Only the lines near a line (those overlapping it among them) decide where
+    // it stands: a wide gap holds hundreds of lines, few of them near.
+    const nearTo = fp.map((_, i) => {
+        const list: number[] = [];
+        for (let j = 0; j < n; j++) if (j !== i && (near(i, j) || overlap(i, j))) list.push(j);
+        return list;
+    });
 
     // Can line i stand at height p, given the lines already placed?
     const fits = (i: number, p: number): boolean => {
-        for (let j = 0; j < n; j++) {
-            if (j === i || pos[j] < 0) continue;
+        for (const j of nearTo[i]) {
+            if (pos[j] < 0) continue;
             if (overlap(i, j)) {
                 if (lane[j] === lane[i]) continue;   // a knot left on one lane
                 if (lane[j] < lane[i] ? p < pos[j] + step : p > pos[j] - step) return false;
@@ -1270,7 +1292,7 @@ function spaceLanes(
     const order = [...Array(n).keys()].sort((a, b) => lane[a] - lane[b] || a - b);
     for (const i of order) {
         let p = 0;
-        for (let j = 0; j < n; j++) {
+        for (const j of nearTo[i]) {
             if (pos[j] >= 0 && overlap(i, j) && lane[j] < lane[i]) p = Math.max(p, pos[j] + step);
         }
         while (p < maxPos && !fits(i, p)) p++;
@@ -1281,8 +1303,8 @@ function spaceLanes(
     const bridged = (a: number, c: number): boolean => {
         if (pos[a] !== pos[c] || overlap(a, c)) return false;
         const [l, r] = fp[a][1] < fp[c][0] ? [fp[a][1], fp[c][0]] : [fp[c][1], fp[a][0]];
-        for (let b = 0; b < n; b++) {
-            if (b === a || b === c || pos[b] === pos[a]) continue;
+        for (const b of nearTo[a]) {
+            if (b === c || pos[b] === pos[a]) continue;
             if (fp[b][0] < r - EPS && fp[b][1] > l + EPS && near(a, b) && near(c, b)) return true;
         }
         return false;
@@ -1292,16 +1314,19 @@ function spaceLanes(
         return [...Array(n).keys()].filter(b => b !== a && b !== c && pos[b] !== pos[a] &&
             fp[b][0] < r - EPS && fp[b][1] > l + EPS);
     };
+    // The lines a line can be bridged with: those with a line near both
+    const bridgeable = nearTo.map((list, i) =>
+        [...new Set(list.flatMap(b => nearTo[b]))].filter(c => c !== i && !overlap(i, c)).sort((x, y) => x - y));
     // Does line i, at its height, form a bridged pair or stand between one?
     const bridgesAt = (i: number): boolean => {
-        for (let j = 0; j < n; j++) if (j !== i && bridged(i, j)) return true;
-        const around = [...Array(n).keys()].filter(j => j !== i && pos[j] >= 0 && near(i, j));
+        for (const j of bridgeable[i]) if (bridged(i, j)) return true;
+        const around = nearTo[i].filter(j => pos[j] >= 0 && near(i, j));
         for (const a of around) for (const c of around) if (a < c && bridged(a, c)) return true;
         return false;
     };
     for (let a = 0; a < n; a++) {
-        for (let c = 0; c < n; c++) {
-            if (a === c || !bridged(a, c)) continue;
+        for (const c of bridgeable[a]) {
+            if (!bridged(a, c)) continue;
             // a first, then c; a line that cannot move anywhere stays
             for (const m of [a, c]) {
                 const from = pos[m];

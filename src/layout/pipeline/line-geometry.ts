@@ -14,8 +14,8 @@
  * omitted, see omitUnroutableDrops), by the built-in validation, and by the
  * test geometry audit (which adds the line-through-card check).
  *
- * The pairs are found through a uniform grid over the segments' boxes, so a
- * layout costs about O(S · k) (k = segments sharing a cell), not O(S²).
+ * The pairs are found by place (SegmentGrid), so a layout costs about
+ * O(S · k) (k = segments sharing a cell or a row), not O(S²).
  */
 
 import { PersonId } from '../../types.js';
@@ -164,95 +164,137 @@ export function segmentPairViolation(a: LineSegment, b: LineSegment): { type: Li
     return null;
 }
 
+/** Whether two segments violate each other: segmentPairViolation without its text. */
+export function segmentsViolate(a: LineSegment, b: LineSegment): boolean {
+    if (a.owner === b.owner) return false;
+    const aH = isHorizontal(a), bH = isHorizontal(b);
+    if (aH && bH) {
+        return Math.abs(a.y1 - b.y1) <= LINE_EPS
+            && Math.min(Math.max(a.x1, a.x2), Math.max(b.x1, b.x2)) - Math.max(Math.min(a.x1, a.x2), Math.min(b.x1, b.x2)) > LINE_EPS;
+    }
+    if (!aH && !bH && isVertical(a) && isVertical(b)) {
+        return Math.abs(a.x1 - b.x1) <= LINE_EPS
+            && Math.min(Math.max(a.y1, a.y2), Math.max(b.y1, b.y2)) - Math.max(Math.min(a.y1, a.y2), Math.min(b.y1, b.y2)) > LINE_EPS;
+    }
+    const h = aH ? a : b, v = aH ? b : a;
+    const hL = Math.min(h.x1, h.x2), hR = Math.max(h.x1, h.x2);
+    const vT = Math.min(v.y1, v.y2), vB = Math.max(v.y1, v.y2);
+    const xInside = v.x1 > hL + LINE_EPS && v.x1 < hR - LINE_EPS;
+    const yInside = h.y1 > vT + LINE_EPS && h.y1 < vB - LINE_EPS;
+    return (xInside && h.y1 >= vT - LINE_EPS && h.y1 <= vB + LINE_EPS)
+        || (yInside && v.x1 >= hL - LINE_EPS && v.x1 <= hR + LINE_EPS);
+}
+
 /** Grid cell size (px): a band's buses and drops share a row or two of cells. */
 const CELL = 128;
-const CELL_BIAS = 1 << 20;
+/** A horizontal run over more cells than this is kept by its row only. */
+const LONG_CELLS = 8;
+/** Height of a row of long runs (px): one bus lane. */
+const ROW = 8;
 
-const cellKey = (cx: number, cy: number): number => (cx + CELL_BIAS) * (1 << 22) + (cy + CELL_BIAS);
+const cellOf = (v: number): number => Math.floor(v / CELL);
 
-interface Box { minCX: number; maxCX: number; minCY: number; maxCY: number; minX: number; minY: number }
+/** What the grid needs to know of a segment. */
+export type SegmentBox = Pick<LineSegment, 'x1' | 'y1' | 'x2' | 'y2'>;
 
-function boxOf(s: LineSegment): Box {
-    const minX = Math.min(s.x1, s.x2) - LINE_EPS, maxX = Math.max(s.x1, s.x2) + LINE_EPS;
-    const minY = Math.min(s.y1, s.y2) - LINE_EPS, maxY = Math.max(s.y1, s.y2) + LINE_EPS;
-    return {
-        minCX: Math.floor(minX / CELL), maxCX: Math.floor(maxX / CELL),
-        minCY: Math.floor(minY / CELL), maxCY: Math.floor(maxY / CELL),
-        minX, minY
-    };
+interface GridEntry { seg: LineSegment; stamp: number }
+
+/**
+ * Segments by place, to find the few that may meet a given one. Short ones
+ * are in a uniform grid over their boxes; a long horizontal run (a bus across
+ * a wide tree spans hundreds of cells) is only in the row of its Y.
+ */
+export class SegmentGrid<T extends GridEntry> {
+    /** By the cell's row, then its column. */
+    private readonly cells = new Map<number, Map<number, T[]>>();
+    private readonly rows = new Map<number, T[]>();
+    private round = 0;
+
+    add(entry: T): void {
+        this.eachHome(entry.seg, (lists, key) => {
+            const list = lists.get(key);
+            if (list) list.push(entry); else lists.set(key, [entry]);
+        });
+    }
+
+    remove(entry: T): void {
+        this.eachHome(entry.seg, (lists, key) => {
+            const list = lists.get(key)!;
+            list[list.indexOf(entry)] = list[list.length - 1];
+            list.pop();
+        });
+    }
+
+    /** Visits once every segment whose box may meet the given one's (within LINE_EPS). */
+    near(seg: SegmentBox, visit: (entry: T) => void): void {
+        const round = ++this.round;
+        const see = (list: T[] | undefined): void => {
+            if (!list) return;
+            for (const entry of list) {
+                if (entry.stamp === round) continue;
+                entry.stamp = round;
+                visit(entry);
+            }
+        };
+        const minX = cellOf(Math.min(seg.x1, seg.x2) - LINE_EPS), maxX = cellOf(Math.max(seg.x1, seg.x2) + LINE_EPS);
+        const top = Math.min(seg.y1, seg.y2) - LINE_EPS, bottom = Math.max(seg.y1, seg.y2) + LINE_EPS;
+        for (let cy = cellOf(top); cy <= cellOf(bottom); cy++) {
+            const row = this.cells.get(cy);
+            if (!row) continue;
+            if (maxX - minX < row.size) for (let cx = minX; cx <= maxX; cx++) see(row.get(cx));
+            // A run longer than the row is full: its cells in use, not the empty ones
+            else for (const [cx, list] of row) if (cx >= minX && cx <= maxX) see(list);
+        }
+        if (this.rows.size === 0) return;
+        for (let row = Math.floor(top / ROW); row <= Math.floor(bottom / ROW); row++) see(this.rows.get(row));
+    }
+
+    private eachHome(seg: LineSegment, visit: (lists: Map<number, T[]>, key: number) => void): void {
+        const minX = cellOf(Math.min(seg.x1, seg.x2) - LINE_EPS), maxX = cellOf(Math.max(seg.x1, seg.x2) + LINE_EPS);
+        const minY = cellOf(Math.min(seg.y1, seg.y2) - LINE_EPS), maxY = cellOf(Math.max(seg.y1, seg.y2) + LINE_EPS);
+        if (maxX - minX > LONG_CELLS && isHorizontal(seg)) {
+            const from = Math.floor((Math.min(seg.y1, seg.y2) - LINE_EPS) / ROW), to = Math.floor((Math.max(seg.y1, seg.y2) + LINE_EPS) / ROW);
+            for (let row = from; row <= to; row++) visit(this.rows, row);
+            return;
+        }
+        for (let cy = minY; cy <= maxY; cy++) {
+            let row = this.cells.get(cy);
+            if (!row) this.cells.set(cy, row = new Map());
+            for (let cx = minX; cx <= maxX; cx++) visit(row, cx);
+        }
+    }
 }
 
 /**
- * The segments of a layout in a uniform grid: the segments that may touch
- * a given one, without testing every pair.
+ * The segments of a layout by place: the segments that may touch a given
+ * one, without testing every pair.
  */
 export class SegmentIndex {
     readonly segments: readonly LineSegment[];
-    private readonly boxes: Box[];
-    private readonly cells = new Map<number, number[]>();
-    private stamp: Int32Array;
-    private round = 0;
+    private readonly grid = new SegmentGrid<GridEntry & { i: number }>();
+    private readonly pairs: Array<[number, number]> = [];
 
     constructor(segments: readonly LineSegment[]) {
         this.segments = segments;
-        this.boxes = segments.map(boxOf);
-        this.stamp = new Int32Array(segments.length);
-        this.boxes.forEach((b, i) => {
-            for (let cx = b.minCX; cx <= b.maxCX; cx++) {
-                for (let cy = b.minCY; cy <= b.maxCY; cy++) {
-                    const k = cellKey(cx, cy);
-                    const list = this.cells.get(k);
-                    if (list) list.push(i); else this.cells.set(k, [i]);
-                }
-            }
+        segments.forEach((seg, j) => {
+            this.grid.near(seg, other => { if (segmentsViolate(other.seg, seg)) this.pairs.push([other.i, j]); });
+            this.grid.add({ seg, i: j, stamp: 0 });
         });
+        this.pairs.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
     }
 
     /** Every violation between two indexed segments, in segment order. */
     violations(): LineViolation[] {
-        const found: Array<{ i: number; j: number; v: { type: LineViolationType; detail: string } }> = [];
-        const segs = this.segments;
-        for (const [k, list] of this.cells) {
-            if (list.length < 2) continue;
-            const cx = Math.floor(k / (1 << 22)) - CELL_BIAS;
-            const cy = (k % (1 << 22)) - CELL_BIAS;
-            for (let p = 0; p < list.length; p++) {
-                const i = list[p];
-                for (let q = p + 1; q < list.length; q++) {
-                    const j = list[q];
-                    if (segs[i].owner === segs[j].owner) continue;
-                    // Test a pair once: in the cell of its boxes' common corner
-                    const bi = this.boxes[i], bj = this.boxes[j];
-                    if (Math.floor(Math.max(bi.minX, bj.minX) / CELL) !== cx
-                        || Math.floor(Math.max(bi.minY, bj.minY) / CELL) !== cy) continue;
-                    const [lo, hi] = i < j ? [i, j] : [j, i];
-                    const v = segmentPairViolation(segs[lo], segs[hi]);
-                    if (v) found.push({ i: lo, j: hi, v });
-                }
-            }
-        }
-        found.sort((x, y) => x.i - y.i || x.j - y.j);
-        return found.map(f => ({ type: f.v.type, a: segs[f.i], b: segs[f.j], detail: f.v.detail }));
+        return this.pairs.map(([i, j]) => {
+            const a = this.segments[i], b = this.segments[j];
+            return { ...segmentPairViolation(a, b)!, a, b };
+        });
     }
 
     /** How many indexed segments (not of `skipOwner`) the given segment violates. */
     countViolationsWith(seg: LineSegment, skipOwner: string): number {
-        const b = boxOf(seg);
-        if (++this.round === 0x7fffffff) { this.stamp.fill(0); this.round = 1; }
         let n = 0;
-        for (let cx = b.minCX; cx <= b.maxCX; cx++) {
-            for (let cy = b.minCY; cy <= b.maxCY; cy++) {
-                const list = this.cells.get(cellKey(cx, cy));
-                if (!list) continue;
-                for (const i of list) {
-                    if (this.stamp[i] === this.round) continue;
-                    this.stamp[i] = this.round;
-                    const other = this.segments[i];
-                    if (other.owner === skipOwner) continue;
-                    if (segmentPairViolation(other, seg)) n++;
-                }
-            }
-        }
+        this.grid.near(seg, other => { if (other.seg.owner !== skipOwner && segmentsViolate(other.seg, seg)) n++; });
         return n;
     }
 }

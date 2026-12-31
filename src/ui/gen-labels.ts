@@ -125,8 +125,12 @@ export const genLabelsMethods = uiModule({
         window.addEventListener('resize', () => this.positionGenLabels());
     },
 
-    /** Rebuild the label rows after a layout change, then project them. */
-    updateGenLabels(): void {
+    /**
+     * Rebuild the label rows after a layout change, then project them:
+     * now, or before the next frame is painted (`beforeFrame`: the view is
+     * about to be centred, and measuring in between lays out every card once more).
+     */
+    updateGenLabels(beforeFrame = false): void {
         const overlay = document.getElementById('gen-labels');
         if (!overlay) return;
 
@@ -156,7 +160,8 @@ export const genLabelsMethods = uiModule({
             this.genLabelEls.push({ row, text, arrow, band });
         }
 
-        this.positionGenLabels();
+        if (beforeFrame) requestAnimationFrame(() => this.positionGenLabels());
+        else this.positionGenLabels();
     },
 
     /** Project each band's world Y to the current screen Y (O(bands)). */
