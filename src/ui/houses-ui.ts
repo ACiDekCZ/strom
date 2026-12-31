@@ -46,7 +46,7 @@ import { researchBridgeActionLabel, researchBridgeAgentLabel } from './research-
 import { houseRequestCostText } from './house-request-ui.js';
 import { houseMaterialError } from './house-material-ui.js';
 import { imgSrcAttr } from '../image-src.js';
-import { autoPortraitNeed } from '../house-portrait-auto.js';
+import { autoPortraitNeed, autoPortraitSource } from '../house-portrait-auto.js';
 import { createAutoPortraitQueue } from '../house-portrait-queue.js';
 import { fetchThumb, fileUrl } from '../materials.js';
 import { fetchPicture } from './house-portrait-ui.js';
@@ -829,7 +829,8 @@ export const housesMethods = uiModule({
         }
         // The column of the houses' portraits (spec 145 T14 §7): when a house of the list has one, every row has it.
         const data = DataManager.getData();
-        state.pics = result.groups.some(g => g.houses.some(h => !!data.houses?.[h.id]?.portrait) || g.more.some(h => !!data.houses?.[h.id]?.portrait));
+        const shownOf = this.housesShownOf();
+        state.pics = result.groups.some(g => g.houses.some(h => !!shownOf(h)?.portrait) || g.more.some(h => !!shownOf(h)?.portrait));
         document.querySelector('#houses-modal .houses-modal')?.classList.toggle('houses-pics', state.pics);
         // "Gallery" at the heading (spec 145 T29 §3): when a house of the window has a portrait.
         const galleryBtn = document.getElementById('houses-head-gallery');
@@ -870,7 +871,7 @@ export const housesMethods = uiModule({
         // The towns with a house picture: their "Gallery" (spec 145 T29 §3), in one pass over the window's houses
         // (asking `collectHouses` for each town took seconds in a big tree, 1214).
         const withPortrait = new Set<string>();
-        for (const h of state.houses) if (data.houses?.[h.id]?.portrait) withPortrait.add(h.townKey);
+        for (const h of state.houses) if (shownOf(h)?.portrait) withPortrait.add(h.townKey);
         // "Go through the town's houses (N)" (spec 145 T28 §4, T31 §2.1: the view's houses): counted in one pass, the
         // research read only from what is already here (no reading for a drawing of the list).
         const walkCount = new Map<string, number>();
@@ -1095,11 +1096,11 @@ export const housesMethods = uiModule({
     async makeAutoPortrait(id: HouseId, sha: string): Promise<void> {
         const b = this.houseResearchBridge();
         if (!b) return;
-        const fresh = (): { house: TreeHouse; file: string; pic: HousePicture } | null => {
+        const fresh = (): { house: TreeHouse; pic: HousePicture } | null => {
             const house = collectHouses(DataManager.getData()).find(h => h.id === id);
             const pic = house ? housePicture(b.features, this.houseResearchRow(house)) : undefined;
             if (!house || !pic || pic.sha !== sha || DataManager.housesReadOnly()) return null;
-            return autoPortraitNeed(DataManager.getData().houses?.[id], { picture: pic }, true) ? { house, file: pic.file, pic } : null;
+            return autoPortraitNeed(DataManager.getData().houses?.[id], { picture: pic }, true) ? { house, pic } : null;
         };
         const first = fresh();
         if (!first) return;
@@ -1131,19 +1132,11 @@ export const housesMethods = uiModule({
         await treeWritesFree();
         const now = fresh();
         if (!now) return;
-        const pic0 = now.pic;
         const { photo: _photo, portraitOff: _off, ...user } = DataManager.getData().houses?.[id] ?? {};
         const written = DataManager.setHouseUserDataQuiet(id, {
             ...user,
             portrait,
-            portraitSource: {
-                ...crop, by: 'auto', from: { kind: 'research', file: now.file, sha },
-                ...(im?.credit ? { credit: im.credit } : {}), ...(im?.license && !(pic0.private || im.private) ? { license: im.license } : {}),
-                ...(im?.url ? { source: im.url } : {}),
-                // spec 145 T15: a view from the map and a picture for private use keep their kind in the tree (outputs offline).
-                ...(pic0.kind === 'map' || im?.kind === 'map' ? { view: 'map' as const } : {}),
-                ...(pic0.private || im?.private ? { private: true as const } : {}),
-            },
+            portraitSource: { ...autoPortraitSource({ ...now.pic, sha }, im), ...crop },
         }, strings.houses.portrait.autoLog(houseTitle(now.house)));
         if (written) this.housePortraitAutoCame(id);
     },
@@ -1151,14 +1144,14 @@ export const housesMethods = uiModule({
     /**
      * A17: a small house beside the number. With `house.picture` (spec 145 T14 §7) only for a house without a
      * portrait in the tree whose research keeps a photo of it (`summary.picture`: the portrait removed, the tree
-     * read-only, the automatic one not made yet), "Photo of the house in the research"; an older research by
+     * read-only, the automatic one not made yet) and whose picture cannot be shown in its place (spec 145 T38), "Photo of the house in the research"; an older research by
      * `summary.lookImage` as before; none known: nothing.
      */
     houseLookImageHtml(h: TreeHouse): string {
         const b = this.houseResearchBridge();
         if (!b || !(houseFeature(b.features, 'house.lookImage') || houseFeature(b.features, 'house.picture'))) return '';
         // The research's list: read by the list's drawing (renderHousesList, redrawHouseRow), once, not for each row.
-        if (!houseLookLamp(b.features, this.houseResearchRow(h), DataManager.getData().houses?.[h.id])) return '';
+        if (!houseLookLamp(b.features, this.houseResearchRow(h), this.housesShownOf()(h))) return '';
         const label = this.escapeHtml(houseFeature(b.features, 'house.picture') ? strings.houses.portrait.housePhoto : strings.houses.lookImage);
         return `<span class="house-look-img" role="img" aria-label="${label}" title="${label}"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false">`
             + '<path d="M2.5 7.5 8 3l5.5 4.5M4 6.5V13h8V6.5M6.75 13V9.75h2.5V13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
@@ -1174,12 +1167,13 @@ export const housesMethods = uiModule({
         if (!state) return;
         // A first portrait, or one removed (perhaps the last of the list): the list decides its column again; so does
         // a town's "Gallery" (spec 145 T29 §3) that comes or goes.
-        const data = DataManager.getData();
-        const townKey = state.byId.get(id)?.townKey;
-        const townPic = !!townKey && state.houses.some(h => h.townKey === townKey && !!data.houses?.[h.id]?.portrait);
+        const shownOf = this.housesShownOf();
+        const house = state.byId.get(id);
+        const townKey = house?.townKey;
+        const townPic = !!townKey && state.houses.some(h => h.townKey === townKey && !!shownOf(h)?.portrait);
         const drawn = !!townKey && !!document.querySelector(`#houses-list .house-town[data-town="${CSS.escape(townKey)}"] .house-town-gal`);
         const townShown = !!townKey && !!document.querySelector(`#houses-list .house-town[data-town="${CSS.escape(townKey)}"]`);
-        if (!!data.houses?.[id]?.portrait !== state.pics || (townShown && townPic !== drawn)) {
+        if (!!(house ? shownOf(house) : DataManager.getData().houses?.[id])?.portrait !== state.pics || (townShown && townPic !== drawn)) {
             const content = document.getElementById('houses-list')?.closest('.modal-content');
             const top = content?.scrollTop ?? 0;
             this.renderHousesList();
@@ -1190,11 +1184,11 @@ export const housesMethods = uiModule({
     },
 
     /**
-     * The row's picture (spec 145 T14 §7) in the list's column of portraits: the house's portrait, else an empty
-     * place keeping the column. Not a control of its own: a click on it is a click on the row.
+     * The row's picture (spec 145 T14 §7) in the list's column of portraits: the house's portrait (or the research's
+     * picture until it has one, T38), else an empty place keeping the column. Not a control of its own: a click on it is a click on the row.
      */
     housePicHtml(h: TreeHouse): string {
-        const src = DataManager.getData().houses?.[h.id]?.portrait;
+        const src = this.housesShownOf()(h)?.portrait;
         if (!src) return '<span class="house-pic" aria-hidden="true"></span>';
         const label = this.escapeHtml(strings.houses.portrait.thumb);
         return `<span class="house-pic" title="${label}"><img ${imgSrcAttr(src)} alt="${label}" loading="lazy" decoding="async"></span>`;
@@ -1527,7 +1521,7 @@ export const housesMethods = uiModule({
         // tree that cannot be changed too.
         const data = DataManager.getData();
         const gallery: HouseMenuItem[] = isMobile()
-            && this.houseTownAll(townKey).some(h => !!data.houses?.[h.id]?.portrait)
+            && this.houseTownAll(townKey).some((shownOf => h => !!shownOf(h)?.portrait)(this.housesShownOf()))
             ? [{ key: 'gallery', label: strings.houses.gallery.title, run: () => this.openHousesGallery({ town: townKey, parent: MODAL_ID }) }]
             : [];
         return [...gallery, ...this.houseTownWorkItems(townKey, opener, inView, walkN)];

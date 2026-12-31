@@ -71,6 +71,8 @@ export interface GalleryModelOptions {
     lang?: string;
     /** The research's results, for the walk's houses with a point; none: `walkN` 0. */
     researchOf?: (house: TreeHouse) => HouseResearch | null | undefined;
+    /** A house as the app shows it, with the research's picture until it has a portrait (spec 145 T38); none: as the tree says. */
+    shownOf?: (house: TreeHouse) => HouseUserData | undefined;
 }
 
 function itemOf(h: TreeHouse, user: HouseUserData | undefined, src: string, source: HousePortraitSource | undefined): GalleryItem {
@@ -102,7 +104,7 @@ export function galleryModel(data: StromData, houses: readonly TreeHouse[], opts
     for (const g of groups) {
         const items: GalleryItem[] = [];
         for (const h of [...g.houses, ...g.more]) {
-            const user = data.houses?.[h.id];
+            const user = opts.shownOf ? opts.shownOf(h) : data.houses?.[h.id];
             if (!user?.portrait) continue;
             items.push(itemOf(h, user, user.portrait, user.portraitSource));
         }
@@ -114,8 +116,7 @@ export function galleryModel(data: StromData, houses: readonly TreeHouse[], opts
 }
 
 /** A house's item for the viewer outside the gallery (the map's house bubble, 1219): null without a portrait. */
-export function galleryItemOf(data: StromData, house: TreeHouse): GalleryItem | null {
-    const user = data.houses?.[house.id];
+export function galleryItemOf(user: HouseUserData | undefined, house: TreeHouse): GalleryItem | null {
     return user?.portrait ? itemOf(house, user, user.portrait, user.portraitSource) : null;
 }
 

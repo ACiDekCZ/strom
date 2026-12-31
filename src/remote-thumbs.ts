@@ -12,6 +12,11 @@
  *
  * Asked for only as places come on screen: a few at a time, those asked for
  * last first, and none that went off screen before its turn.
+ *
+ * The same queue brings the pictures of houses without a portrait of their
+ * own (setHouseThumbSource, spec 145 T38): one by one from the bridge's
+ * previews of its files (`/images` knows only the files of the tree), and
+ * never kept here.
  */
 
 import { remoteThumbSha } from './image-ref.js';
@@ -39,6 +44,16 @@ export interface RemoteThumbSource {
     renew?(): Promise<boolean>;
 }
 
+/** What a house's picture asked for gave: the picture; `later` the bridge is busy; `down` no answer; `none` it cannot be had. */
+export type HouseThumbAnswer = Blob | 'later' | 'down' | 'none';
+
+/** Where the pictures of houses without a portrait come from: the research of the open tree. */
+export interface HouseThumbSource {
+    /** A picture of a house in the research has this hash. */
+    has(sha: string): boolean;
+    fetch(sha: string): Promise<HouseThumbAnswer>;
+}
+
 interface StoredThumb {
     mime: string;
     bytes: ArrayBuffer;
@@ -53,6 +68,7 @@ interface Wanted {
 }
 
 let source: RemoteThumbSource | null = null;
+let houses: HouseThumbSource | null = null;
 let queue: Wanted[] = [];
 const waiting = new Map<string, Wanted>();
 let running = 0;
@@ -69,9 +85,15 @@ export function setRemoteThumbSource(s: RemoteThumbSource | null): void {
     absent.clear();
 }
 
+/** The pictures of houses without a portrait are asked of `s` from now on (null: none). */
+export function setHouseThumbSource(s: HouseThumbSource | null): void {
+    houses = s;
+}
+
 /** Diagnostics, tests: nothing asked or waited for any more. */
 export function resetRemoteThumbs(): void {
     setRemoteThumbSource(null);
+    setHouseThumbSource(null);
     if (timer) clearTimeout(timer);
     timer = null;
     for (const w of waiting.values()) for (const fn of w.done) fn(null);
@@ -105,7 +127,7 @@ export async function loadRemoteThumbs(keys: readonly string[], wanted: () => bo
 }
 
 function ask(sha: string, wanted: () => boolean): Promise<Blob | null> {
-    if (!source?.url() || absent.has(sha)) return Promise.resolve(null);
+    if ((!source?.url() || absent.has(sha)) && !houses?.has(sha)) return Promise.resolve(null);
     return new Promise((resolve) => {
         const known = waiting.get(sha);
         if (known) {
@@ -142,7 +164,19 @@ function pump(): void {
         // Those that came on screen last first.
         while (queue.length && batch.length < REMOTE_THUMB_BATCH) {
             const w = queue.pop()!;
-            const ref = url && w.wanted() ? from!.refOf(w.sha) : null;
+            const wanted = w.wanted();
+            const ref = url && wanted && !absent.has(w.sha) ? from!.refOf(w.sha) : null;
+            if (!ref && wanted && houses?.has(w.sha)) {
+                // A house's picture goes alone; the photos gathered before it first.
+                if (batch.length) { queue.push(w); break; }
+                running++;
+                void askHouse(houses, w).finally(() => {
+                    running--;
+                    pump();
+                });
+                if (running >= REMOTE_THUMB_ASKS) return;
+                continue;
+            }
             if (!ref) {
                 finish(w, null);
                 continue;
@@ -157,6 +191,16 @@ function pump(): void {
             pump();
         });
     }
+}
+
+async function askHouse(from: HouseThumbSource, w: Wanted): Promise<void> {
+    const got = await from.fetch(w.sha).catch(() => 'down' as const);
+    if (got === 'later' && w.tries++ < MORE_TIMES) {
+        queue.unshift(w);
+        await new Promise(resolve => setTimeout(resolve, MORE_MS));
+        return;
+    }
+    finish(w, typeof got === 'string' ? null : got);
 }
 
 async function askBatch(from: RemoteThumbSource, url: string, batch: readonly Wanted[], refs: readonly ImageRef[]): Promise<void> {

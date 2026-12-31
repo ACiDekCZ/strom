@@ -30,7 +30,8 @@ import type { HouseResearch } from '../house-bridge.js';
 import { closeImageViewer, type ViewerSlots } from './image-viewer.js';
 import { houseViewerHouseIndex, houseViewerOpen, houseViewerRedraw, houseViewerReset, openHouseViewer, type HouseViewerHouse } from './house-viewer-list.js';
 import { houseGalleryExtras, type GalleryExtras } from '../houses-gallery-extras.js';
-import { startImageHydrator } from '../image-src.js';
+import { remoteThumbSha } from '../image-ref.js';
+import { imageUrl, imageUrlNow, startImageHydrator } from '../image-src.js';
 import { poolRefIds } from '../image-expand.js';
 import { withImagesWhole } from '../page-images.js';
 import { appFontFaceCss, POSTER_SERIF_FACES } from '../poster-fonts.js';
@@ -210,6 +211,7 @@ export const housesGalleryMethods = uiModule({
         return galleryModel(data, collectHouses(data), {
             ...(gal?.town ? { town: gal.town } : {}),
             sort: this.housesWindowSort(), ...(doneOf ? { doneOf } : {}), lang: getCurrentLanguage(),
+            shownOf: this.housesShownOf(),
             ...(walk && editable ? { researchOf: this.houseWalkResearchOf() } : {}),
         });
     },
@@ -313,7 +315,7 @@ export const housesGalleryMethods = uiModule({
     },
 
     /** A house's portrait changed (saved, removed, made by itself): the open gallery adds or drops its tile (§9). */
-    housesGalleryPortraitChanged(_id: HouseId): void {
+    housesGalleryPortraitChanged(_id?: HouseId): void {
         if (overlayEl()) this.housesGalleryRefresh();
     },
 
@@ -464,14 +466,14 @@ export const housesGalleryMethods = uiModule({
      * The portrait changed meanwhile (a snapshot pasted, Undo): the picture drawn again, closed without one.
      */
     zoomHousePortraitAlone(house: TreeHouse): boolean {
-        const it = galleryItemOf(DataManager.getData(), house);
+        const it = galleryItemOf(this.housesShownOf()(house), house);
         if (!it) return false;
         if (it.src.startsWith('\u0000')) startImageHydrator(document);
         const houses = (item: GalleryItem): HouseViewerHouse[] => this.housesGalleryViewerHouses([item], id => this.openHouse(id));
         let shown = it;
         const changed = (): void => {
             const now = this.treeHouseOf(house.id);
-            const next = now ? galleryItemOf(DataManager.getData(), now) : null;
+            const next = now ? galleryItemOf(this.housesShownOf()(now), now) : null;
             if (!next) { closeImageViewer(); return; }
             if (itemsKey([next]) === itemsKey([shown])) return;
             shown = next;
@@ -486,22 +488,33 @@ export const housesGalleryMethods = uiModule({
     housesGalleryViewerHouses(items: readonly GalleryItem[], openPage: (id: HouseId) => void): HouseViewerHouse[] {
         const lang = getCurrentLanguage();
         return items.map((it, hi) => {
+            const shown = () => { const h = this.treeHouseOf(it.id); return h ? this.housesShownOf()(h) : DataManager.getData().houses?.[it.id]; };
             const zoom = () => {
-                const user = DataManager.getData().houses?.[it.id];
+                const user = shown();
                 return { user, z: galleryZoomSource(user, 'app', user?.portrait ? dataUrlImageSize(user.portrait)?.w ?? null : null) };
             };
-            const src = DataManager.getData().houses?.[it.id]?.portraitSource;
             return {
                 item: it,
                 image: (slots: ViewerSlots) => {
                     const { z } = zoom();
                     const research = z?.research ? this.housesGalleryResearchPicture(z.research.sha, hi) : null;
+                    if (remoteThumbSha(it.src)) {
+                        // The research's picture in place of a portrait (spec 145 T38): from its address in this window.
+                        const at = imageUrlNow(it.src);
+                        if (research || at) { slots.image(research ?? at, at || null); return; }
+                        slots.wait('loading');
+                        void imageUrl(it.src).then(url => {
+                            if (url && houseViewerOpen() && houseViewerHouseIndex() === hi) houseViewerRedraw(true);
+                        });
+                        return;
+                    }
                     if (research) slots.image(research, it.src);
                     else if (z && z.src !== it.src) slots.image(z.src, it.src);
                     else slots.image(it.src);
                 },
-                credit: housePortraitCredit(src, lang),
-                creditUrl: housePortraitSourceUrl(src),
+                // Of the research's picture known only once the house is read (the panel drawn again then).
+                get credit() { return housePortraitCredit(shown()?.portraitSource, lang); },
+                get creditUrl() { return housePortraitSourceUrl(shown()?.portraitSource); },
                 extras: () => {
                     const { z } = zoom();
                     return this.housesGalleryExtras(it.id, z?.research?.sha ?? null);

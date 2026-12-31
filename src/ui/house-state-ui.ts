@@ -14,7 +14,13 @@ import { houseGroupIds, type HouseDoneOf, type HouseFamilyOf } from '../houses-v
 import { placeKey } from '../places.js';
 import { formatPlaceDate } from '../place-identity.js';
 import { formatFlexDate } from '../dates.js';
-import { fetchHouse, fetchHouses, houseCache, houseFamilyCount, houseLookLamp, houseFeature, houseHistoryDone, houseLocateNotFound, housePointState, houseRowIndex, houseStatus, type HouseListRow, type HousePointState, type HouseResearch, type HouseState, type HouseWork } from '../house-bridge.js';
+import { refillRemoteThumbs } from '../image-src.js';
+import { setHouseThumbSource } from '../remote-thumbs.js';
+import { houseShownWithPicture } from '../house-portrait-auto.js';
+import { fetchThumb } from '../materials.js';
+import { dataUrlBlob } from '../media-pool.js';
+import { compressPhoto } from '../photo.js';
+import { fetchHouse, fetchHouses, houseCache, houseFamilyCount, houseLookLamp, houseFeature, houseHistoryDone, houseLocateNotFound, housePicture, housePointState, houseRowIndex, houseStatus, type HouseListRow, type HousePointState, type HouseResearch, type HouseState, type HouseWork } from '../house-bridge.js';
 import { houseOutputFilter } from '../house-privacy.js';
 import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
@@ -253,6 +259,9 @@ let listening = false;
 /** What the list read says of the tree's houses, for the rules of lists (spec 202); `key` is a new one only when they say something else. */
 let facts: { list: ReadHouses; index: LineageIndex; storyKnown: boolean; round: number; said: string; value: HouseFacts } | null = null;
 let factsRound = 0;
+/** Pictures of houses the research or the browser cannot show (`base|sha`): their houses stay as before (spec 145 T38). */
+const noPicture = new Set<string>();
+let noPictureTimer: ReturnType<typeof setTimeout> | undefined;
 /** The facts the lists were last drawn with. */
 let factsDrawn = '';
 /** Something was drawn without them since (the bridge down): once known again the lists are drawn again, though they say the same. */
@@ -293,6 +302,8 @@ export const houseStateMethods = uiModule({
                 if (!b || b.researchId.toLowerCase() !== rid.toLowerCase()) return;
                 // Rows taken into the tree waiting for the tree's send go to the research (spec 145 T34 §3).
                 void this.flushHouseLinks();
+                // The research answers again: the pictures that did not come meanwhile.
+                refillRemoteThumbs();
                 const rev = houseStatus(status)?.rev;
                 if (rev && list?.base === b.base && list.rev === rev) {
                     if (pointsWanted === b.base && this.retryMapHouses()) this.readHousePoints();
@@ -322,7 +333,11 @@ export const houseStateMethods = uiModule({
         list = { base, rev: r.rev, rows: r.houses, byKey: houseRowIndex(r.houses) };
         // What was said under a key an older research gave moves to the house's key (research 1219).
         if (changed) this.moveOldHouseKeys(r.houses);
-        if (changed) this.houseStatesChanged();
+        this.housePicturesFrom(base, r.houses);
+        if (changed) {
+            this.houseStatesChanged();
+            this.housesGalleryPortraitChanged();
+        }
         // The houses' automatic portraits from the research's stored pictures (spec 145 T14 §3).
         this.queueAutoPortraits();
     },
@@ -661,6 +676,61 @@ export const houseStateMethods = uiModule({
             if (row) return row;
         }
         return null;
+    },
+
+    /**
+     * The pictures the research of `base` keeps of its houses are asked for as a house without a portrait comes on
+     * screen (spec 145 T38), through the queue of small pictures: the preview cut to its middle square as the
+     * automatic portrait is. One the bridge or the browser cannot give leaves the house as before.
+     */
+    housePicturesFrom(base: string, rows: readonly HouseListRow[]): void {
+        const shas = new Set(rows.flatMap(r => r.summary.picture ? [r.summary.picture.sha.toLowerCase()] : []));
+        setHouseThumbSource(!shas.size ? null : {
+            has: sha => shas.has(sha) && !noPicture.has(`${base}|${sha}`),
+            fetch: async (sha) => {
+                const got = await fetchThumb(base, sha, 512);
+                if (!got.ok && got.error.kind === 'busy') return 'later';
+                if (!got.ok && got.error.status === 0) return 'down';
+                try {
+                    if (got.ok) {
+                        const cut = await compressPhoto(new File([got.value], 'house.jpg', { type: got.value.type || 'image/jpeg' }), { house: true });
+                        const blob = dataUrlBlob(cut);
+                        if (blob) return blob;
+                    }
+                } catch { /* not an image the browser reads */ }
+                noPicture.add(`${base}|${sha}`);
+                // The little house again in the picture's place.
+                clearTimeout(noPictureTimer);
+                noPictureTimer = setTimeout(() => {
+                    this.refreshHousesWindow();
+                    this.refreshHousePage();
+                    this.refreshMapHouses();
+                    this.housesGalleryPortraitChanged();
+                }, 200);
+                return 'none';
+            },
+        });
+        refillRemoteThumbs();
+    },
+
+    /**
+     * The houses as the app's screens show them (spec 145 T38), for one drawing: what the tree says, a house without a
+     * portrait with the picture its research keeps (houseShownWithPicture). Only to show: never for a save, a send, an
+     * output or a count of what is missing.
+     */
+    housesShownOf(): (h: Pick<TreeHouse, 'id' | 'townKey' | 'numbers'>) => HouseUserData | undefined {
+        const users = DataManager.getData().houses;
+        const b = this.houseResearchBridge();
+        const read = b && list?.base === b.base && houseFeature(b.features, 'house.picture') ? list : null;
+        return h => {
+            const user = users?.[h.id];
+            if (!b || !read || user?.portrait || user?.portraitOff) return user;
+            const row = houseGroupIds(h).map(id => read.byKey.get(id)).find(r => !!r);
+            const picture = housePicture(b.features, row);
+            const sha = picture?.sha.toLowerCase();
+            if (!row || !sha || noPicture.has(`${b.base}|${sha}`)) return user;
+            return houseShownWithPicture(user, picture, houseCache(b.base).get(row.key)?.look?.images.find(i => i.sha?.toLowerCase() === sha));
+        };
     },
 
     /**

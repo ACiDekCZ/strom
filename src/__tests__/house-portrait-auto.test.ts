@@ -5,10 +5,11 @@
  */
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { autoPortraitNeed, housePictureRefusal } from '../house-portrait-auto.js';
+import { autoPortraitNeed, autoPortraitSource, housePictureRefusal, houseShownWithPicture } from '../house-portrait-auto.js';
 import {
     clearHouseCaches, houseCache, houseLookLamp, housePicture, housePictureReply, requestHousePicture, sanitizeHouseResearch, sanitizeHouseRow,
 } from '../house-bridge.js';
+import { remoteThumbAddr } from '../image-ref.js';
 import { HOUSE_FEATURES } from '../research-link.js';
 import { setLanguage, strings } from '../strings.js';
 import type { HouseUserData } from '../types.js';
@@ -55,6 +56,29 @@ describe('autoPortraitNeed (D1–D4)', () => {
     it('D4: a portrait removed by hand does not come back', () => {
         expect(autoPortraitNeed({ portraitOff: true }, { picture: PICTURE })).toBe(false);
         expect(autoPortraitNeed({ ...auto(SHA2), portraitOff: true }, { picture: PICTURE })).toBe(false);
+    });
+});
+
+describe('the research\'s picture shown until the house has a portrait (T38)', () => {
+    it('a house without a portrait shows it, with the rest of what the tree says; the tree\'s record stays as it was', () => {
+        const user: HouseUserData = { name: 'U Fíšků' };
+        const shown = houseShownWithPicture(user, PICTURE)!;
+        expect(shown).toMatchObject({ name: 'U Fíšků', portrait: remoteThumbAddr(SHA), portraitSource: { by: 'auto', from: { kind: 'research', file: 'I0007', sha: SHA } } });
+        expect(user).toEqual({ name: 'U Fíšků' });
+        expect(houseShownWithPicture(undefined, PICTURE)?.portrait).toBe(remoteThumbAddr(SHA));
+    });
+
+    it('a portrait of the tree goes first, one removed by hand stays away, no picture changes nothing', () => {
+        for (const user of [auto(SHA2), { portraitOff: true } as HouseUserData]) expect(houseShownWithPicture(user, PICTURE)).toBe(user);
+        expect(houseShownWithPicture(undefined, null)).toBeUndefined();
+    });
+
+    it('its source is the automatic portrait\'s: author, licence and link once read, no licence of a private one, a view from the map', () => {
+        const image = { url: 'https://example.org/a', credit: 'Archiv', license: 'CC BY 4.0', house: true } as never;
+        expect(autoPortraitSource(PICTURE, image)).toMatchObject({ credit: 'Archiv', license: 'CC BY 4.0', source: 'https://example.org/a' });
+        const priv = autoPortraitSource({ ...PICTURE, private: true, kind: 'map' }, image);
+        expect(priv).toMatchObject({ private: true, view: 'map' });
+        expect(priv).not.toHaveProperty('license');
     });
 });
 

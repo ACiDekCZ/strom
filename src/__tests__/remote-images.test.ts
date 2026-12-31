@@ -33,7 +33,7 @@ vi.mock('../storage.js', () => ({
 
 import { applyImageFills, awaitTreeImages, imageLoads, imagesToAwait, resetImageLoads, startImageLoad, type PendingImage } from '../image-loads.js';
 import { sha256Hex, fetchImageBatch, fetchThumbBatch, isPendingImageUrl, pendingImageUrl, type ImageFetchDeps, type ImageRef } from '../research-image-refs.js';
-import { REMOTE_THUMB_PREFIX, dropUnneededRemoteThumbs, loadRemoteThumb, resetRemoteThumbs, setRemoteThumbSource } from '../remote-thumbs.js';
+import { REMOTE_THUMB_PREFIX, dropUnneededRemoteThumbs, loadRemoteThumb, resetRemoteThumbs, setHouseThumbSource, setRemoteThumbSource } from '../remote-thumbs.js';
 import { isPoolRef, poolIdOf, poolKeyOf, remoteThumbAddr, remoteThumbSha } from '../image-ref.js';
 import { imageBlob, imageUrl, imageUrlWhileShown, imgSrcAttr } from '../image-src.js';
 import { packImagesAnswer, unpackImagesAnswer } from '../images-answer-binary.js';
@@ -225,5 +225,35 @@ describe('small pictures are only shown', () => {
         expect([...media.keys()].every(k => k.startsWith(REMOTE_THUMB_PREFIX))).toBe(true);
         expect(await dropUnneededRemoteThumbs(new Set([t.pending[0].ref.sha]))).toBe(98);
         expect([...media.keys()]).toEqual([REMOTE_THUMB_PREFIX + t.pending[0].ref.sha]);
+    });
+
+    it('a house\'s picture comes one by one through the same queue, busy asked again, and is never kept (145 T38)', async () => {
+        const [a, b, gone, none] = ['a', 'b', 'c', 'd'].map(x => x.repeat(64));
+        const asks: string[] = [];
+        let busy = true, running = 0, most = 0;
+        setHouseThumbSource({
+            has: s => s !== none,
+            fetch: async s => {
+                asks.push(s);
+                most = Math.max(most, ++running);
+                await new Promise(r => setTimeout(r, 1));
+                running--;
+                if (s === b && busy) { busy = false; return 'later'; }
+                return s === gone ? 'none' : new Blob([s]);
+            },
+        });
+        // The tree's own source gone does not take the houses' away.
+        setRemoteThumbSource(null);
+        const got = await Promise.all([a, b, gone, none].map(s => loadRemoteThumb(`s:${s}`)));
+        expect(got.map(Boolean)).toEqual([true, true, false, false]);
+        expect(asks.filter(s => s === b)).toHaveLength(2);
+        expect(asks).not.toContain(none);
+        expect(most).toBeLessThanOrEqual(2);
+        await settle();
+        expect(media.size).toBe(0);
+        // One that went off screen before its turn is not asked for.
+        const before = asks.length;
+        expect(await loadRemoteThumb(`s:${a}`, () => false)).toBeNull();
+        expect(asks).toHaveLength(before);
     });
 });

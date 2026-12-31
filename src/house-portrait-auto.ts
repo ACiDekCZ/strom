@@ -9,8 +9,9 @@
  * the caller asks `canWrite`.
  */
 
-import type { HouseUserData } from './types.js';
-import type { HousePicture, HouseWriteError } from './house-bridge.js';
+import type { HousePortraitSource, HouseUserData } from './types.js';
+import type { HouseLookImage, HousePicture, HouseWriteError } from './house-bridge.js';
+import { remoteThumbAddr } from './image-ref.js';
 import { strings } from './strings.js';
 
 /** What `autoPortraitNeed` reads of a house's research: its stored picture (`housePicture`, the feature checked). */
@@ -34,6 +35,31 @@ export function autoPortraitNeed(houseUser: HouseUserData | null | undefined, su
     if (src?.view === 'street') return false;
     if (src?.by !== 'auto') return false;
     return !(src.from.kind === 'research' && src.from.sha === picture.sha);
+}
+
+/**
+ * A house as the app shows it (spec 145 T38): one without a portrait whose picture the research keeps shows that
+ * picture at once, as its automatic portrait will (its source from `image`, the picture's record in the house's look,
+ * once read). A portrait of the tree goes first, one removed by hand (`portraitOff`) stays away. The portrait it gives
+ * is an address only to show (remoteThumbAddr): for the app's screens, never for a save, a send or an output.
+ */
+export function houseShownWithPicture(houseUser: HouseUserData | undefined, picture: HousePicture | null | undefined,
+    image?: HouseLookImage | null): HouseUserData | undefined {
+    if (!picture || houseUser?.portrait || houseUser?.portraitOff) return houseUser;
+    return { ...houseUser, portrait: remoteThumbAddr(picture.sha.toLowerCase()), portraitSource: autoPortraitSource(picture, image) };
+}
+
+/** The source of an automatic portrait made from the research's stored picture, without its crop. */
+export function autoPortraitSource(picture: HousePicture, image?: HouseLookImage | null): HousePortraitSource {
+    const priv = !!(picture.private || image?.private);
+    return {
+        region: { x: 0, y: 0, w: 1, h: 1 }, by: 'auto', from: { kind: 'research', file: picture.file, sha: picture.sha },
+        ...(image?.credit ? { credit: image.credit } : {}), ...(image?.license && !priv ? { license: image.license } : {}),
+        ...(image?.url ? { source: image.url } : {}),
+        // spec 145 T15: a view from the map and a picture for private use keep their kind in the tree (outputs offline).
+        ...(picture.kind === 'map' || image?.kind === 'map' ? { view: 'map' as const } : {}),
+        ...(priv ? { private: true as const } : {}),
+    };
 }
 
 /**

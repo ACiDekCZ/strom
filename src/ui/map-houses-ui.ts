@@ -328,7 +328,7 @@ export const mapHousesMethods = uiModule({
         container.querySelector('.map-house-preview')?.remove();
         const canvas = container.querySelector<HTMLElement>('.map-canvas');
         const house = pill.dataset.house ? this.mapTreeHouse(pill.dataset.house) : null;
-        const portrait = house ? DataManager.getData().houses?.[house.id]?.portrait : undefined;
+        const portrait = house ? this.housesShownOf()(house)?.portrait : undefined;
         if (!canvas || !portrait || pill.classList.contains('is-open')) return;
         const box = canvas.getBoundingClientRect(), p = pill.getBoundingClientRect();
         const W = HOUSE_PREVIEW_W, H = HOUSE_PREVIEW_H, gap = TOWN_PANEL_GAP;
@@ -374,7 +374,7 @@ export const mapHousesMethods = uiModule({
         const paste = this.houseStreetPasteOffered(house)
             ? `<button type="button" class="map-popup-street-paste" data-street-paste="${esc(house.id)}">${esc(H.portrait.streetPaste)}</button>` : '';
         // The house's portrait (1219): a strip under the heading; a click opens it large in the gallery's viewer.
-        const portrait = data.houses?.[house.id]?.portrait;
+        const portrait = this.housesShownOf()(house)?.portrait;
         const picture = portrait
             ? `<button type="button" class="map-popup-portrait" data-house="${esc(house.id)}" aria-label="${esc(H.gallery.zoom(houseTitle(house)))}">`
                 + `<img ${imgSrcAttr(portrait)} alt="" decoding="async"></button>` : '';

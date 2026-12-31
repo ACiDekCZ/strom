@@ -35,8 +35,8 @@ import { housePortraitShown, pictureHost } from '../house-portrait-candidates.js
 import { fetchThumb, fileUrl } from '../materials.js';
 import { openImageViewer } from './image-viewer.js';
 import { regionFocus } from '../photo-regions.js';
-import { isPoolRef } from '../image-ref.js';
-import { startImageHydrator } from '../image-src.js';
+import { poolKeyOf, remoteThumbSha } from '../image-ref.js';
+import { imageUrlNow, startImageHydrator } from '../image-src.js';
 import { HOUSE_PAGE_CSS } from '../house-page-css.js';
 import { HOUSES_GALLERY_CSS } from '../houses-gallery-css.js';
 import { HOUSES_GALLERY_ID } from './houses-gallery-ui.js';
@@ -472,10 +472,11 @@ export const housePageMethods = uiModule({
             ? `<button type="button" class="pp-act" data-hp-act="materials">${esc(P.showInMaterials)}</button>` : '';
         // The house's portrait (spec 145 T14 §1): "Add house portrait…" in the header where there is something to cut it from.
         const portraitEdit = this.housePortraitCanEdit(house.id);
-        const user = data.houses?.[house.id];
+        // Without one: the research's picture until it has it (spec 145 T38), only shown.
+        const user = this.housesShownOf()(house);
         const pickModel = portraitEdit && !user?.portrait ? this.housePortraitPickerModel(house.id) : null;
         const portraitPick = !!pickModel && (housePortraitShown(pickModel).length > 0 || pickModel.researchOnly > 0);
-        if (user?.portrait && isPoolRef(user.portrait)) startImageHydrator(document);
+        if (user?.portrait && poolKeyOf(user.portrait)) startImageHydrator(document);
         // "House gallery ›" under the portrait (spec 145 T29 §6): not on a page opened from the gallery.
         const galleryLink = user?.portrait && page.parent !== HOUSES_GALLERY_ID
             ? `<button type="button" class="pp-act pp-portrait-link hp-gal-link" data-hp-act="gallery">${esc(strings.houses.gallery.houseLink)}</button>` : '';
@@ -504,7 +505,8 @@ export const housePageMethods = uiModule({
             // Also of a followed tree, as in the header: asking the research changes nothing in the tree.
             actionHtml: !scope.running ? this.houseActionHtml(house) : '',
         } : undefined;
-        const body = buildHousePage(data, house, research, 'app', {
+        const shownData = user === data.houses?.[house.id] ? data : { ...data, houses: { ...data.houses, [house.id]: user! } };
+        const body = buildHousePage(shownData, house, research, 'app', {
             lang, now: new Date(), research: !!b, state: row?.state ?? null, locationTask: this.houseShownRow(house)?.look === 'location', layers, look: !!b && houseFeature(b.features, 'house.look'),
             ...(galleryLink ? { galleryLinkHtml: galleryLink } : {}),
             app: {
@@ -663,8 +665,10 @@ export const housePageMethods = uiModule({
      * own photo the tree keeps, else the research's file over the bridge) and the picture's source in its corner.
      */
     zoomHousePortrait(house: TreeHouse, el: HTMLElement): void {
-        const user = DataManager.getData().houses?.[house.id];
-        if (!user?.portrait) return;
+        const user = this.housesShownOf()(house);
+        // The research's picture in place of a portrait: from its address in this window (none yet: nothing to enlarge).
+        const portrait0 = user?.portrait && remoteThumbSha(user.portrait) ? imageUrlNow(user.portrait) : user?.portrait;
+        if (!user || !portrait0) return;
         const src = user.portraitSource;
         const b = this.houseResearchBridge();
         const whole = user.photo
@@ -672,7 +676,7 @@ export const housePageMethods = uiModule({
         const [portrait, wholeLabel] = strings.houses.portrait.zoomSwitch.split(' · ');
         const url = housePortraitSourceUrl(src);
         const text = housePortraitCredit(src, getCurrentLanguage());
-        openImageViewer(user.portrait, () => { if (el.isConnected) el.focus({ preventScroll: true }); }, undefined, whole, {
+        openImageViewer(portrait0, () => { if (el.isConnected) el.focus({ preventScroll: true }); }, undefined, whole, {
             labels: { portrait: portrait ?? strings.personPage.portrait, whole: wholeLabel ?? strings.personPage.wholePhoto },
             credit: text || url ? { text, ...(url ? { url, linkText: strings.houses.portrait.source(pictureHost(url)) } : {}) } : null,
         });

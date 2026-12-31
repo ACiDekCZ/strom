@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import type { HouseId, HousePortraitSource, PersonId, StromData } from '../types.js';
 import type { TreeHouse } from '../houses.js';
 import { collectHouses } from '../houses.js';
-import { POOL_REF } from '../image-ref.js';
+import { POOL_REF, remoteThumbAddr } from '../image-ref.js';
 import { galleryFileCount, galleryFileModel, galleryModel, galleryOutputModel, galleryZoomSource } from '../houses-gallery.js';
 import { buildPageSet } from '../family-pages.js';
 import { buildPageSetHtml } from '../family-pages-html.js';
@@ -68,6 +68,18 @@ describe('the app\'s gallery (§1, §4)', () => {
         expect(lom.all).toBe(5);
         expect(lom.missing).toBe(2);
         expect(m.towns[1].items[0]).toMatchObject({ view: 'street', privateUse: true });
+    });
+
+    it('a house shown with the research\'s picture has its tile; the walk and the output read the tree alone (T38)', () => {
+        const { houses, data, id } = windowTree();
+        const twelve = id('Lomnava', 12);
+        const shownOf = (h: TreeHouse) => h.id === twelve ? { ...data.houses![twelve], portrait: remoteThumbAddr('a'.repeat(64)) } : data.houses?.[h.id];
+        const plain = galleryModel(data, houses, { lang: 'cs' }).towns[0];
+        const lom = galleryModel(data, houses, { lang: 'cs', shownOf }).towns[0];
+        expect(lom.items.map(i => i.id)).toContain(twelve);
+        expect(lom.missing).toBe(plain.missing - 1);
+        expect(lom.walkN).toBe(plain.walkN);
+        expect(data.houses![twelve]).not.toHaveProperty('portrait');
     });
 
     it('the window\'s sort orders the houses ("oldest")', () => {
