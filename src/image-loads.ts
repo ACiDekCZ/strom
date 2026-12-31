@@ -43,7 +43,13 @@ export type { ImageFailReason } from './research-image-refs.js';
  */
 export type FieldKey = string;
 
-export type ImageLoadState = 'pending' | 'loaded' | 'failed';
+/**
+ * `remote`: the image stays in the research (a very large tree, spec 160
+ * K5.2): the tree waits for it like for one on its way, its small picture is
+ * shown meanwhile (remote-thumbs.ts), and it is asked for only when wanted
+ * (ImageLoadQueue.want, wantAll).
+ */
+export type ImageLoadState = 'pending' | 'loaded' | 'failed' | 'remote';
 
 /** The first batch asked (the images on screen come quickly). */
 export const IMAGE_FIRST_BATCH = 30;
@@ -143,7 +149,7 @@ export interface ImageLoadSnapshot {
     phase: ImageLoadPhase;
     /** Came. */
     done: number;
-    /** In the evidence of this load (came, to come, failed). */
+    /** In the evidence of this load (came, to come, failed); those that stay in the research are apart (`remote`). */
     total: number;
     /** Did not come. */
     failed: number;
@@ -153,6 +159,10 @@ export interface ImageLoadSnapshot {
     reasons: ImageFailReason[];
     /** Of those not in: how many did not come in the load before either (ImageLoadOptions.failedBefore) — no news. */
     known?: number;
+    /** Images that stay in the research until wanted. */
+    remote?: number;
+    /** Only single images are asked for, as they are opened: no count of the tree's photos is shown. */
+    quiet?: true;
 }
 
 // ==================== TAKING THE STAND-INS OUT ====================
@@ -806,6 +816,11 @@ export interface ImageLoadOptions {
     askBytes?: number;
     /** Store after this many characters of images came (IMAGE_STORE_CHARS). */
     storeChars?: number;
+    /**
+     * The images stay in the research (a very large tree, spec 160 K5.2):
+     * each is asked for when wanted, none by itself.
+     */
+    onDemand?: boolean;
 }
 
 /** The images of one load of a tree: their evidence and the asking. */
@@ -841,6 +856,8 @@ export class ImageLoadQueue {
     private renewal: Promise<ImageFailReason | null> | null = null;
     /** Hashes asked again after that file: missing once more, they are. */
     private readonly askedAnew = new Set<string>();
+    /** onDemand: all of them are wanted now (an output, a copy) — how many asked so. */
+    private allWanted = 0;
 
     constructor(private readonly o: ImageLoadOptions, seq: number) {
         this.treeId = o.treeId;
@@ -850,19 +867,90 @@ export class ImageLoadQueue {
         let order = 0;
         for (const p of o.pending) {
             if (this.items.has(p.key)) continue;
-            this.items.set(p.key, { ...p, state: 'pending', order: order++ });
+            this.items.set(p.key, { ...p, state: o.onDemand && !o.came?.has(p.ref.sha) ? 'remote' : 'pending', order: order++ });
             const keys = this.bySha.get(p.ref.sha) ?? this.bySha.set(p.ref.sha, []).get(p.ref.sha)!;
             keys.push(p.key);
         }
         for (const [sha, url] of o.came ?? []) this.arrived.set(sha, url);
         if (o.priority) this.rankBy(o.priority);
-        this.waiting = this.sorted([...this.bySha.keys()]);
+        this.waiting = this.sorted([...this.bySha.keys()].filter(sha => this.waitsNow(sha)));
     }
 
     /** Begin asking (call once the tree with its stand-ins taken out is the open one). */
     start(): void {
         this.emitState();
         this.pump();
+        // Nothing asked by itself: the load is over as it begins.
+        if (this.o.onDemand) this.settle();
+    }
+
+    /** The images stay in the research until wanted. */
+    isOnDemand(): boolean {
+        return !!this.o.onDemand;
+    }
+
+    /**
+     * Images that stay in the research are wanted now (a photo opened, a file
+     * read): asked for before the others. `keys`: their places.
+     */
+    want(keys: readonly FieldKey[]): void {
+        this.ask(keys.map(k => this.items.get(k)).filter((it): it is Item => !!it));
+    }
+
+    /**
+     * Every image is wanted (an output, a copy, the tree let go of its
+     * research), or those `only` takes. Ends with releaseAll.
+     */
+    wantAll(only?: (e: ImageLoadEntry) => boolean): void {
+        this.allWanted++;
+        this.ask([...this.items.values()].filter(it => !only || only(this.publicEntry(it))));
+        this.emitState();
+    }
+
+    /** The output is over: what did not come (or was not asked yet) stays in the research again. */
+    releaseAll(): void {
+        if (!this.allWanted || --this.allWanted > 0 || this.aborted) return;
+        for (const it of this.items.values()) {
+            if (it.state !== 'pending' && !(it.state === 'failed' && it.reason !== 'missing')) continue;
+            it.state = 'remote';
+        }
+        this.waiting = [];
+        this.emitState();
+        this.settle();
+    }
+
+    private ask(items: readonly Item[]): void {
+        if (this.aborted) return;
+        const shas = new Set(items.filter(it => it.state === 'remote').map(it => it.ref.sha));
+        if (!shas.size) return;
+        for (const sha of shas) {
+            for (const k of this.bySha.get(sha) ?? []) {
+                const it = this.items.get(k);
+                if (it?.state !== 'remote') continue;
+                it.state = 'pending';
+                delete it.reason;
+            }
+        }
+        // The bridge may have started anew since: one more new file of the tree may be asked for.
+        if (!this.running && !this.waiting.length) {
+            this.renewal = null;
+            this.askedAnew.clear();
+        }
+        this.roundOpen = true;
+        this.waiting = [...[...shas].filter(sha => !this.inFlight.has(sha)), ...this.waiting.filter(sha => !shas.has(sha))];
+        this.emitState();
+        this.pump();
+    }
+
+    private waitsNow(sha: string): boolean {
+        return (this.bySha.get(sha) ?? []).some(k => this.items.get(k)?.state === 'pending');
+    }
+
+    /** The bridge makes the tree's file anew (deps.renew), at most once a round: it knows the images of its last file only. */
+    renewFile(): Promise<ImageFailReason | null> {
+        const renew = this.o.deps.renew;
+        if (!renew) return Promise.resolve(null);
+        return this.renewal ??= renew(this.ctl?.signal).then(() => null, (err: unknown) => (err instanceof ImageBatchFailed ? err.reason : 'offline'));
     }
 
     /** The people whose images are wanted first, in order (the cards on screen, then around the focus): the queue is ordered anew. */
@@ -967,7 +1055,7 @@ export class ImageLoadQueue {
         const keys = this.bySha.get(sha.toLowerCase()) ?? this.bySha.get(sha);
         if (!keys?.length) return null;
         const items = keys.map(k => this.items.get(k)).filter((it): it is Item => !!it);
-        const it = items.find(i => i.state === 'pending') ?? items.find(i => i.state === 'failed') ?? items[0];
+        const it = items.find(i => i.state === 'pending') ?? items.find(i => i.state === 'failed') ?? items.find(i => i.state === 'remote') ?? items[0];
         return it ? { state: it.state, entry: this.publicEntry(it) } : null;
     }
 
@@ -1008,9 +1096,13 @@ export class ImageLoadQueue {
     }
 
     snapshot(): ImageLoadSnapshot {
-        let done = 0, failed = 0, left = 0, known = 0;
+        let done = 0, failed = 0, left = 0, known = 0, remote = 0;
         const reasons = new Set<ImageFailReason>();
         for (const it of this.items.values()) {
+            if (it.state === 'remote') {
+                remote++;
+                continue;
+            }
             if (it.state !== 'loaded' && this.known.has(it.ref.sha)) known++;
             if (it.state === 'loaded') done++;
             else if (it.state === 'failed') {
@@ -1018,13 +1110,15 @@ export class ImageLoadQueue {
                 if (it.reason) reasons.add(it.reason);
             } else left++;
         }
-        const total = this.items.size;
+        const total = this.items.size - remote;
         return {
             treeId: this.treeId, seq: this.seq,
             phase: this.aborted || total === 0 ? 'idle' : left > 0 ? 'running' : 'done',
             done, total, failed, left,
             reasons: REASON_ORDER.filter(r => reasons.has(r)),
             ...(known ? { known } : {}),
+            ...(remote ? { remote } : {}),
+            ...(this.o.onDemand && !this.allWanted ? { quiet: true as const } : {}),
         };
     }
 
@@ -1176,7 +1270,7 @@ export class ImageLoadQueue {
             }
         }
         const fillsNow = (): ImageFill[] => [...values].flatMap(([sha, url]) => (this.bySha.get(sha) ?? [])
-            .map(k => this.items.get(k)).filter((it): it is Item => it?.state === 'pending').map(entry => ({ entry, url })));
+            .map(k => this.items.get(k)).filter((it): it is Item => it?.state === 'pending' || it?.state === 'remote').map(entry => ({ entry, url })));
         let fills = fillsNow();
         if (!fills.length) return missing;
         if (this.o.deps.prepare) {
@@ -1216,8 +1310,7 @@ export class ImageLoadQueue {
         if (renew) for (const s of gone) this.absent.add(s);
         this.fail(gone, 'missing');
         if (!renew || !again.length) return;
-        this.renewal ??= renew(this.ctl?.signal).then(() => null, (err: unknown) => (err instanceof ImageBatchFailed ? err.reason : 'offline'));
-        const failed = await this.renewal;
+        const failed = await this.renewFile();
         if (this.aborted) return;
         if (failed) return void this.fail(again, failed);
         for (const s of again) {
@@ -1307,13 +1400,21 @@ export class ImageLoadQueue {
         }
     }
 
-    private fail(shas: readonly string[], reason: ImageFailReason): void {
-        if (!shas.length) return;
+    private fail(asked: readonly string[], reason: ImageFailReason): void {
+        if (!asked.length) return;
+        let shas = asked;
+        // The research cannot be reached: the rest of a very large tree is not tried one ask after another.
+        if (this.o.onDemand && reason === 'offline') {
+            shas = [...asked, ...this.waiting];
+            this.waiting = [];
+        }
+        // A single photo that was opened: it is still in the research, and is asked for again when opened again.
+        const back = this.o.onDemand && !this.allWanted && reason !== 'missing';
         for (const sha of shas) {
             for (const k of this.bySha.get(sha) ?? []) {
                 const it = this.items.get(k);
                 if (it && it.state === 'pending') {
-                    it.state = 'failed';
+                    it.state = back ? 'remote' : 'failed';
                     it.reason = reason;
                 }
             }
@@ -1502,7 +1603,15 @@ export const imageLoads = {
     /** The image of `key` is not in yet: on its way, or did not come (it still counts as the tree's image). */
     onItsWay(key: FieldKey): boolean {
         const s = currentLoad?.stateOf(key);
-        return s === 'pending' || s === 'failed';
+        return s === 'pending' || s === 'failed' || s === 'remote';
+    },
+    /** The image of `key` stays in the research (its small picture is shown). */
+    isRemote(key: FieldKey): boolean {
+        return currentLoad?.stateOf(key) === 'remote';
+    },
+    /** Images that stay in the research are wanted now (opened, edited, read): `keys` their places. */
+    want(keys: readonly FieldKey[]): void {
+        currentLoad?.want(keys);
     },
     /** The state of a stand-in's image (pendingImageOf(url).sha) in the current load; null when not waited for. */
     stateOfSha(sha: string): { state: ImageLoadState; entry: ImageLoadEntry } | null {
@@ -1569,6 +1678,8 @@ export interface AwaitImagesOptions {
     signal?: AbortSignal;
     /** The tree the output is made of (none: any); the photos of another tree are not waited for. */
     treeId?: string | null;
+    /** Of a very large tree, whose images stay in the research: those the output needs (none given: all). */
+    only?(e: ImageLoadEntry): boolean;
 }
 
 /** What the wait shows (the app's progress toast; a test's record). */
@@ -1582,11 +1693,12 @@ export interface AwaitImagesView {
 }
 
 /** Has an output of tree `treeId` (none: any) photos to wait for: some still on their way, or not loaded? */
-export function imagesToAwait(treeId?: string | null): boolean {
+export function imagesToAwait(treeId?: string | null, only?: AwaitImagesOptions['only']): boolean {
     const q = currentLoad;
     if (!q || q.isAborted() || (treeId != null && q.treeId !== treeId)) return false;
     const s = q.snapshot();
-    return s.total > 0 && (s.left > 0 || s.failed > 0);
+    if (s.left > 0 || s.failed > 0) return true;
+    return !!s.remote && (!only || q.entries().some(e => e.state === 'remote' && only(e)));
 }
 
 /**
@@ -1601,7 +1713,7 @@ export function imagesToAwait(treeId?: string | null): boolean {
  */
 export async function awaitTreeImages(o: AwaitImagesOptions, view: AwaitImagesView): Promise<AwaitImagesResult> {
     let q = currentLoad;
-    if (!q || !imagesToAwait(o.treeId)) return 'ready';
+    if (!q || !imagesToAwait(o.treeId, o.only)) return 'ready';
     if (o.signal?.aborted) return 'cancelled';
     let cancelled = false;
     let wake: (() => void) | null = null;
@@ -1611,6 +1723,8 @@ export async function awaitTreeImages(o: AwaitImagesOptions, view: AwaitImagesVi
     };
     o.signal?.addEventListener('abort', cancel, { once: true });
     let counting = false;
+    /** The loads whose images all were wanted for this (a very large tree). */
+    const wanted = new Set<ImageLoadQueue>();
     const off = onImageLoadState(s => {
         if (counting && !cancelled && q && s.treeId === q.treeId && s.seq === q.seq && s.phase === 'running') view.waiting(o.title, s, cancel);
     });
@@ -1624,6 +1738,10 @@ export async function awaitTreeImages(o: AwaitImagesOptions, view: AwaitImagesVi
                     continue;
                 }
                 return load.holdsOpenTree() ? 'ready' : 'cancelled';
+            }
+            if (load.isOnDemand() && !wanted.has(load)) {
+                wanted.add(load);
+                load.wantAll(o.only);
             }
             const s = load.snapshot();
             if (s.left > 0) {
@@ -1651,6 +1769,7 @@ export async function awaitTreeImages(o: AwaitImagesOptions, view: AwaitImagesVi
     } finally {
         off();
         o.signal?.removeEventListener('abort', cancel);
+        for (const load of wanted) load.releaseAll();
         view.close();
     }
 }

@@ -17,7 +17,7 @@ import { isPendingImageUrl, pendingImageOf } from '../research-image-refs.js';
 import { sharedPhaseDelay } from '../card-signals.js';
 import { iconSvg } from '../icons.js';
 import { strings } from '../strings.js';
-import { isPoolRef, poolKeyOf, previewRef } from '../image-ref.js';
+import { isPoolRef, poolKeyOf, previewRef, remoteThumbAddr, remoteThumbSha } from '../image-ref.js';
 import { imageMetaOf } from '../image-meta.js';
 import { imgSrcAttr, imageUrl, imageUrlNow, setImageSource, showsImage } from '../image-src.js';
 
@@ -30,6 +30,18 @@ export function smallPhoto(photo: string): string;
 export function smallPhoto(photo: string | undefined): string | undefined;
 export function smallPhoto(photo: string | undefined): string | undefined {
     return photo ? previewRef(photo, isPoolRef(photo) ? imageMetaOf(photo) : null) : photo;
+}
+
+/**
+ * What a small place shows for the field `key` that holds `value`: the
+ * value's small copy, or the small picture of an image that stays in the
+ * research (spec 160 K5.2). For display only: the address is no image of the
+ * tree (remoteThumbAddr).
+ */
+export function shownPhoto(key: FieldKey, value: string | undefined): string | undefined {
+    if (value && !isPendingImageUrl(value)) return smallPhoto(value);
+    const e = imageLoads.entryOf(key);
+    return e?.state === 'remote' ? remoteThumbAddr(e.ref.sha) : undefined;
 }
 
 /**
@@ -145,7 +157,7 @@ export function imgGlyphHtml(kind: 'image' | 'image-off', note?: string, size = 
  * and is `aria-hidden` (a picture of the row).
  */
 export function smallPortraitHtml(cls: string, photo: string | undefined, initials: string, state: ImgState, failedTitle?: string, attrs = ''): string {
-    const real = photo && (/^data:image\//.test(photo) || isPoolRef(photo)) && !isPendingImageUrl(photo) ? smallPhoto(photo) : '';
+    const real = photo && (/^data:image\//.test(photo) || isPoolRef(photo) || remoteThumbSha(photo)) && !isPendingImageUrl(photo) ? smallPhoto(photo) : '';
     if (real && state === 'refresh') {
         return `<span class="${cls} img-slot-pic"${attrs}${imgStateAttr('refresh')} aria-hidden="true"><img ${imgSrcAttr(real)} alt="" decoding="async"></span>`;
     }
@@ -167,7 +179,8 @@ export function pageImageWait(src: string, key?: string): { state: ImgState; w?:
     if (pend) {
         const s = imageLoads.stateOfSha(pend.sha);
         const ref = s?.entry.ref;
-        return { state: s?.state === 'pending' ? 'loading' : 'failed', ...(ref?.width && ref.height ? { w: ref.width, h: ref.height } : {}) };
+        // One that stays in the research is drawn as an image: its small picture (image-src.ts displayAddress).
+        return { state: s?.state === 'remote' ? 'none' : s?.state === 'pending' ? 'loading' : 'failed', ...(ref?.width && ref.height ? { w: ref.width, h: ref.height } : {}) };
     }
     return { state: key ? imgStateOf(key as FieldKey, true) : 'none' };
 }
@@ -180,12 +193,14 @@ export const TILE_NOTE_MIN_PX = 64;
 /**
  * The state of a stand-in of the shown data (imageLoads.view: a file, a
  * crop, a portrait on its way): 'loading' while it comes, 'failed' once it
- * did not; 'none' for any other value (an image, nothing).
+ * did not; 'none' for any other value (an image, nothing) and for one that
+ * stays in the research (its small picture is drawn as an image is).
  */
 export function standInState(url: unknown): ImgState {
     const pend = pendingImageOf(url);
     if (!pend) return 'none';
-    return imageLoads.stateOfSha(pend.sha)?.state === 'pending' ? 'loading' : 'failed';
+    const state = imageLoads.stateOfSha(pend.sha)?.state;
+    return state === 'remote' ? 'none' : state === 'pending' ? 'loading' : 'failed';
 }
 
 /** A tile's glyph when its image did not come: the struck-through picture, "Not loaded" under it from 64 px up. */

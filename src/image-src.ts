@@ -28,8 +28,10 @@
  */
 
 import { loadImageBlobs, dataUrlBlob } from './media-pool.js';
-import { POOL_REF, poolIdOf, isPoolRef, poolKeyOf, poolKeyParts, IMAGE_PLACEHOLDER, POOL_REF_ATTR, imageAddrAttr, THUMB_SUFFIX } from './image-ref.js';
+import { POOL_REF, poolIdOf, isPoolRef, poolKeyOf, poolKeyParts, IMAGE_PLACEHOLDER, POOL_REF_ATTR, imageAddrAttr, THUMB_SUFFIX, remoteThumbAddr, remoteThumbSha } from './image-ref.js';
 import { loadPreviewBlobs } from './image-thumb.js';
+import { loadRemoteThumb, loadRemoteThumbs } from './remote-thumbs.js';
+import { pendingImageOf } from './research-image-refs.js';
 import { jpegWithOrientation } from './exif-orientation.js';
 import { onImagesInterned } from './image-intern.js';
 
@@ -59,7 +61,7 @@ function shown(blob: Blob | null | undefined): Blob | null {
 }
 
 /** A pool key as `data-pool-ref` carries it: the id, a turned image's with `@oN`, a preview's with `@t`. */
-const ID = /^[pe]:[0-9a-f]+(?:@o[2-8]|@t)?$/;
+const ID = /^(?:[pe]:[0-9a-f]+(?:@o[2-8]|@t)?|s:[0-9a-f]{64})$/;
 
 /**
  * An element inside a host with this attribute shows a preview's image
@@ -235,7 +237,15 @@ export function setPoolBlobSource(source: PoolBlobSource | null): void {
 }
 
 /** The Blobs of pool keys, read in one transaction (a turned key's from its image's bytes). */
-async function loadKeyed(keys: readonly string[]): Promise<Map<string, Blob | null>> {
+async function loadKeyed(all: readonly string[]): Promise<Map<string, Blob | null>> {
+    // Small pictures of images that stay in the research: read (or asked for) by the main window.
+    const remote = all.filter(k => remoteThumbSha(k));
+    if (remote.length) {
+        const keys = all.filter(k => !remoteThumbSha(k));
+        const [rest, thumbs] = await Promise.all([keys.length ? loadKeyed(keys) : new Map<string, Blob | null>(), (blobSource ?? loadRemoteThumbs)(remote)]);
+        return new Map([...rest, ...remote.map(k => [k, shown(thumbs.get(k))] as [string, Blob | null])]);
+    }
+    const keys = all;
     const parts = keys.map(poolKeyParts);
     const source = blobSource ?? loadImageBlobs;
     const whole = [...new Set(parts.filter(p => !p.thumb).map(p => p.id))];
@@ -257,7 +267,18 @@ function flushQueue(): void {
     const batch = queue;
     queue = null;
     if (!batch) return;
+    // A small picture asked of the research waits for no other image, and none waits for it.
+    for (const [id, w] of blobSource ? [] : batch) {
+        if (!remoteThumbSha(id)) continue;
+        batch.delete(id);
+        void loadRemoteThumb(id, () => onScreen(id)).catch(() => null).then((blob) => {
+            inflight.delete(id);
+            const pic = shown(blob);
+            w.resolve(pic ? remember(id, pic) : '');
+        });
+    }
     const ids = [...batch.keys()];
+    if (!ids.length) return;
     loadKeyed(ids).then((blobs) => {
         for (const id of ids) {
             inflight.delete(id);
@@ -313,7 +334,19 @@ export function imageUrlNow(value: string): string {
 export async function imageBlob(value: string): Promise<Blob | null> {
     const key = poolKeyOf(value);
     if (!key) return dataUrlBlob(value);
+    // A small picture of an image in the research is no image to hand on.
+    if (remoteThumbSha(key)) return null;
     return (await loadKeyed([key])).get(key) ?? null;
+}
+
+/**
+ * What an element shows for a value of the tree's data: the stand-in of an
+ * image the tree waits for (the shown data, imageLoads.view) is shown by its
+ * small picture from the research (spec 160 K5.2); any other value as it is.
+ */
+function displayAddress(value: string): string {
+    const pend = pendingImageOf(value);
+    return pend ? remoteThumbAddr(pend.sha) : value;
 }
 
 // ---- HTML text ----
@@ -324,7 +357,8 @@ export async function imageBlob(value: string): Promise<Blob | null> {
  * `data-pool-ref="<id>"`, which the hydrator fills while the element is on
  * screen (starting it when there is a document).
  */
-export function imgSrcAttr(value: string): string {
+export function imgSrcAttr(given: string): string {
+    const value = displayAddress(given);
     if (poolKeyOf(value) && typeof document !== 'undefined') startImageHydrator(document);
     return imageAddrAttr(value);
 }
@@ -336,7 +370,8 @@ export function imgSrcAttr(value: string): string {
  * src (href), a reference as `data-pool-ref` with its object URL when at
  * hand, else the placeholder until the hydrator puts it in.
  */
-export function setImageSource(el: Element, value: string): void {
+export function setImageSource(el: Element, given: string): void {
+    const value = displayAddress(given);
     const attr = addressAttr(el);
     const id = poolKeyOf(value);
     if (!id) {
@@ -351,8 +386,9 @@ export function setImageSource(el: Element, value: string): void {
 }
 
 /** Whether an element shows `value` already (a reference: by its id, whatever object URL it has now). */
-export function showsImage(el: Element | null | undefined, value: string): boolean {
+export function showsImage(el: Element | null | undefined, given: string): boolean {
     if (!el) return false;
+    const value = displayAddress(given);
     const id = poolKeyOf(value);
     if (id) return el.getAttribute(POOL_REF_ATTR) === id;
     return !el.hasAttribute(POOL_REF_ATTR) && el.getAttribute(addressAttr(el)) === value;
@@ -381,10 +417,18 @@ export function builtHtml(el: Element): string {
 // ---- the hydrator ----
 
 interface Hydrator {
+    /** Small pictures of the research not in yet, on screen now: asked for again. */
+    refill(): void;
     stop(): void;
 }
 
 const hydrators = new WeakMap<Document, Hydrator>();
+const refills = new Set<() => void>();
+
+/** The research can be asked again (joined, back online): the small pictures on screen that did not come are asked for. */
+export function refillRemoteThumbs(): void {
+    for (const fn of [...refills]) fn();
+}
 
 /** The attribute that carries an element's address (SVG <image>: href). */
 function addressAttr(el: Element): string {
@@ -564,8 +608,17 @@ export function startImageHydrator(doc: Document): void {
     };
     doc.addEventListener('error', onError, true);
 
+    const refill = (): void => {
+        for (const el of visible) {
+            if (remoteThumbSha(el.getAttribute(POOL_REF_ATTR)) && el.getAttribute(addressAttr(el)) === IMAGE_PLACEHOLDER) fill(el);
+        }
+    };
+    refills.add(refill);
+
     hydrators.set(doc, {
+        refill,
         stop() {
+            refills.delete(refill);
             mo.disconnect();
             io.disconnect();
             off();

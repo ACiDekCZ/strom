@@ -9,7 +9,7 @@
  * came).
  *
  *     "SIMG1\n" · u32 (LE) length of the head · head (UTF-8 JSON
- *     {images: [{sha, mime, len}], missing, more}) · the images' bytes in
+ *     {images: [{sha, mime, len, thumb?}], missing, more}) · the images' bytes in
  *     that order
  *
  * Only inside the app (a Response the tunnel hands its caller with
@@ -28,12 +28,19 @@ export interface AnswerImage {
     sha: string;
     mime: string;
     bytes: Uint8Array;
+    /** Not the image itself but its small copy, this many px on its shorter side (asked with `thumb`). */
+    thumb?: number;
 }
 
 export interface BinaryImagesAnswer {
     images: AnswerImage[];
     missing: string[];
     more: string[];
+}
+
+/** A small copy is told from the image itself all the way: anything there but nothing marks it. */
+export function thumbOf(v: unknown): { thumb?: number } {
+    return v === undefined || v === null || v === false ? {} : { thumb: typeof v === 'number' ? v : 0 };
 }
 
 const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every(x => typeof x === 'string');
@@ -52,9 +59,9 @@ export function packImagesAnswer(body: Uint8Array): Uint8Array | null {
     }
     const b = parsed as { images?: unknown; missing?: unknown; more?: unknown } | null;
     if (!b || typeof b !== 'object' || !Array.isArray(b.images) || !strings(b.missing ?? []) || !strings(b.more ?? [])) return null;
-    const list: { sha: string; mime: string; bytes: Uint8Array }[] = [];
+    const list: AnswerImage[] = [];
     for (const img of b.images as unknown[]) {
-        const i = img as { sha?: unknown; mime?: unknown; data?: unknown } | null;
+        const i = img as { sha?: unknown; mime?: unknown; data?: unknown; thumb?: unknown } | null;
         if (!i || typeof i.sha !== 'string' || typeof i.mime !== 'string' || typeof i.data !== 'string') return null;
         let bytes = canonicalBase64Bytes(i.data);
         if (!bytes) {
@@ -64,10 +71,10 @@ export function packImagesAnswer(body: Uint8Array): Uint8Array | null {
                 return null;
             }
         }
-        list.push({ sha: i.sha, mime: i.mime, bytes });
+        list.push({ sha: i.sha, mime: i.mime, bytes, ...thumbOf(i.thumb) });
     }
     const head = new TextEncoder().encode(JSON.stringify({
-        images: list.map(i => ({ sha: i.sha, mime: i.mime, len: i.bytes.byteLength })),
+        images: list.map(i => ({ sha: i.sha, mime: i.mime, len: i.bytes.byteLength, ...thumbOf(i.thumb) })),
         missing: b.missing ?? [],
         more: b.more ?? [],
     }));
@@ -108,10 +115,10 @@ export function unpackImagesAnswer(buf: ArrayBuffer): BinaryImagesAnswer | null 
     const images: AnswerImage[] = [];
     let at = start + headLen;
     for (const img of h.images as unknown[]) {
-        const i = img as { sha?: unknown; mime?: unknown; len?: unknown } | null;
+        const i = img as { sha?: unknown; mime?: unknown; len?: unknown; thumb?: unknown } | null;
         if (!i || typeof i.sha !== 'string' || typeof i.mime !== 'string' || typeof i.len !== 'number' || !(i.len >= 0)) return null;
         if (at + i.len > all.length) return null;
-        images.push({ sha: i.sha, mime: i.mime, bytes: new Uint8Array(buf.slice(at, at + i.len)) });
+        images.push({ sha: i.sha, mime: i.mime, bytes: new Uint8Array(buf.slice(at, at + i.len)), ...thumbOf(i.thumb) });
         at += i.len;
     }
     if (at !== all.length) return null;

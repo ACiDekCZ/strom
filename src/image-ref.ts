@@ -40,8 +40,31 @@ export function looksLikePoolRef(value: unknown): value is string {
  */
 const KEY = /^\u0000sm:([pe]:[0-9a-f]{40}(?:@o[2-8]|@t)?)$/;
 
-/** The pool key an address names (pool id, pool id + `@oN`, pool id + `@t`), or null for any other value. */
+/**
+ * The small picture of an image that stays in the research (spec 160 K5.2):
+ * the key and the address it is shown by, by the hash of the original. Only
+ * for showing: no reference of the pool (poolIdOf gives null), so nothing
+ * that stores, sends or exports an image ever takes it for one, and no
+ * reader of an image's bytes gives it (image-src.ts imageBlob).
+ */
+const REMOTE_KEY = /^\u0000sm:(s:[0-9a-f]{64})$/;
+const REMOTE_LENGTH = POOL_REF.length + 2 + 64;
+
+/** The address to show the image of hash `sha` by while it stays in the research. */
+export function remoteThumbAddr(sha: string): string {
+    return `${POOL_REF}s:${sha.toLowerCase()}`;
+}
+
+/** The hash of the original a key or an address of its small picture names; null for any other value. */
+export function remoteThumbSha(value: unknown): string | null {
+    if (typeof value !== 'string') return null;
+    const key = value.startsWith(POOL_REF) ? value.slice(POOL_REF.length) : value;
+    return /^s:[0-9a-f]{64}$/.test(key) ? key.slice(2) : null;
+}
+
+/** The pool key an address names (pool id, pool id + `@oN`, pool id + `@t`, `s:` + hash: remoteThumbAddr), or null for any other value. */
 export function poolKeyOf(value: unknown): string | null {
+    if (typeof value === 'string' && value.length === REMOTE_LENGTH && value.startsWith(POOL_REF)) return REMOTE_KEY.exec(value)?.[1] ?? null;
     if (typeof value !== 'string' || (value.length !== 46 && value.length !== 48 && value.length !== 49) || !value.startsWith(POOL_REF)) return null;
     const m = KEY.exec(value);
     return m ? m[1] : null;

@@ -36,7 +36,7 @@
 
 import { base64ToBytes, bytesToBase64, canonicalBase64Bytes } from './base64.js';
 import { rememberImageSha, forgetImageBytes } from './known-image-bytes.js';
-import { IMAGES_BINARY_TYPE, unpackImagesAnswer, type AnswerImage } from './images-answer-binary.js';
+import { IMAGES_BINARY_TYPE, thumbOf, unpackImagesAnswer, type AnswerImage } from './images-answer-binary.js';
 import { sha256Bytes } from './sha256.js';
 import { imageMetaOf } from './image-meta.js';
 import { isPoolRef, poolIdOf } from './image-ref.js';
@@ -363,7 +363,7 @@ function dataUrlBytes(url: string): Uint8Array | null {
 }
 
 /** An image of an answer: its base64 as the bridge sent it, or its bytes (an answer opened as bytes, images-answer-binary.ts). */
-type AnsweredImage = { sha: string; mime: string; data: string; bytes?: undefined } | (AnswerImage & { data?: undefined });
+type AnsweredImage = { sha: string; mime: string; data: string; bytes?: undefined; thumb?: number } | (AnswerImage & { data?: undefined });
 
 interface ImagesAnswer {
     images: AnsweredImage[];
@@ -400,7 +400,7 @@ class ImagesTimedOut extends ImagesNotResolved {
     }
 }
 
-async function askImagesOnce(url: string, shas: string[], deps: ImageFetchDeps, signal?: AbortSignal): Promise<ImagesAnswer> {
+async function askImagesOnce(url: string, shas: string[], deps: ImageFetchDeps, signal?: AbortSignal, thumb?: number): Promise<ImagesAnswer> {
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
     let timedOut = false;
     const timer = ctl ? setTimeout(() => { timedOut = true; ctl.abort(); }, IMAGE_ANSWER_MS) : null;
@@ -408,7 +408,7 @@ async function askImagesOnce(url: string, shas: string[], deps: ImageFetchDeps, 
     if (signal?.aborted) throw abortError();
     signal?.addEventListener('abort', stop);
     try {
-        return await askImagesAnswer(url, shas, deps, ctl);
+        return await askImagesAnswer(url, shas, deps, ctl, thumb);
     } catch (err) {
         if (timedOut && !signal?.aborted) throw new ImagesTimedOut();
         throw err;
@@ -418,7 +418,7 @@ async function askImagesOnce(url: string, shas: string[], deps: ImageFetchDeps, 
     }
 }
 
-async function askImagesAnswer(url: string, shas: string[], deps: ImageFetchDeps, ctl: AbortController | null): Promise<ImagesAnswer> {
+async function askImagesAnswer(url: string, shas: string[], deps: ImageFetchDeps, ctl: AbortController | null, thumb?: number): Promise<ImagesAnswer> {
     const res = await deps.fetch(deps.address ? deps.address(url) : url, {
         method: 'POST',
         mode: 'cors',
@@ -426,7 +426,7 @@ async function askImagesAnswer(url: string, shas: string[], deps: ImageFetchDeps
         cache: 'no-store',
         // text/plain keeps it a simple request (the bridge reads the body as JSON).
         headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-        body: JSON.stringify({ images: shas }),
+        body: JSON.stringify({ images: shas, ...(thumb ? { thumb } : {}) }),
         ...(ctl ? { signal: ctl.signal } : {}),
     });
     if (res.status >= 500) throw new ImagesNotResolved(`HTTP ${res.status}`, true);
@@ -484,6 +484,8 @@ export function arrivedImageUrl(img: ArrivedImage): string {
  */
 async function checkedImage(img: AnsweredImage, ref: ImageRef, deps: ImageFetchDeps, sealed = false): Promise<ArrivedImage | { wrongType: true } | null> {
     const sha = ref.sha;
+    // A small copy never stands for the image itself (spec 160 K5.2), whatever channel it came through.
+    if (thumbOf(img.thumb).thumb !== undefined) return null;
     const mime = img.mime.toLowerCase();
     if (mime !== ref.mime || !SAFE_IMAGE_MIME.test(mime)) return { wrongType: true };
     let bytes: Uint8Array | null = img.bytes ?? null;
@@ -563,6 +565,58 @@ export async function fetchImagesByHash(url: string, refs: readonly ImageRef[], 
     }
     if (failed) throw failed;
     return out;
+}
+
+/** The size of the small pictures asked for (px, the shorter side): as the app's own previews (PREVIEW_PX). */
+export const REMOTE_THUMB_PX = 256;
+/** Most small pictures one ask names. */
+export const REMOTE_THUMB_BATCH = 60;
+
+/** A small picture of an image that stays in the research; `whole`: the image itself, small already (checked against its hash). */
+export interface RemoteThumb {
+    sha: string;
+    mime: string;
+    bytes: Uint8Array;
+    whole: boolean;
+}
+
+/** Bytes that begin as a JPEG file does. */
+const isJpeg = (b: Uint8Array): boolean => b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+
+/**
+ * Small pictures of the images `refs` (≤ REMOTE_THUMB_BATCH) from a bridge
+ * with `ged.imageThumbs`: only for showing, never an image of the tree. The
+ * hash named is the original's, so a small copy is not checked against it;
+ * it must be a JPEG. One sent whole (small already) is checked as any image.
+ * Asked once: `more` and a network error are the caller's (remote-thumbs.ts).
+ */
+export async function fetchThumbBatch(url: string, refs: readonly ImageRef[], deps: ImageFetchDeps, signal?: AbortSignal): Promise<{ thumbs: RemoteThumb[]; missing: string[]; more: string[] }> {
+    const wanted = new Map(refs.map(r => [r.sha, r]));
+    const answer = await askImagesOnce(url, [...wanted.keys()], deps, signal, REMOTE_THUMB_PX);
+    const thumbs: RemoteThumb[] = [];
+    const missing = answer.missing.filter(s => wanted.has(s));
+    for (const img of answer.images) {
+        const sha = img.sha.toLowerCase();
+        const ref = wanted.get(sha);
+        if (!ref || !wanted.delete(sha)) continue;
+        if (thumbOf(img.thumb).thumb === undefined) {
+            const got = await checkedImage(img, ref, deps, !!deps.sealed?.(url));
+            if (got && !('wrongType' in got)) thumbs.push({ sha, mime: got.mime, bytes: got.bytes, whole: true });
+            else missing.push(sha);
+            continue;
+        }
+        let bytes: Uint8Array | null = img.bytes ?? null;
+        if (img.data !== undefined) {
+            try {
+                bytes = base64ToBytes(img.data);
+            } catch {
+                bytes = null;
+            }
+        }
+        if (bytes && img.mime.toLowerCase() === 'image/jpeg' && isJpeg(bytes)) thumbs.push({ sha, mime: 'image/jpeg', bytes, whole: false });
+        else missing.push(sha);
+    }
+    return { thumbs, missing, more: answer.more.filter(s => wanted.has(s)) };
 }
 
 /** Why an image could not be had: the bridge is not reachable (or refuses), it did not answer in time, or it lacks the image. */

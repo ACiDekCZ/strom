@@ -12,6 +12,7 @@
 
 import { handedFromAt, handedFromHtml } from './handed-from-ui.js';
 import { imgSrcAttr, setImageSource } from '../image-src.js';
+import { remoteThumbAddr } from '../image-ref.js';
 import { researchActionLabel } from './research-open-mark.js';
 import { researchLinkMark, researchSourceRef } from '../research-link.js';
 import { rememberDeletedSource, sourceRetractEditMode, sourceRetractOffered } from '../source-retract.js';
@@ -40,7 +41,7 @@ import { dataUrlByteSize } from '../photo.js';
 import { totalExcerptBytes } from '../attachments.js';
 import { excerptFromDataUrl, excerptImageUrl } from '../excerpts.js';
 import { shownExcerpts } from '../research-images.js';
-import { imageLoads, type FieldKey } from '../image-loads.js';
+import { imageLoads, type FieldKey, type ImageLoadState } from '../image-loads.js';
 import { isPendingImageUrl, type ImageRef } from '../research-image-refs.js';
 import { imgGlyphHtml, imgStateAttr, waitingTileHtml } from './image-slot.js';
 import { openCropEditor, compressWholeImage, CropRegion } from './crop-editor.js';
@@ -121,7 +122,7 @@ export function qualityLabel(q: number | undefined): string {
 }
 
 /** A crop of a source on its way after the tree, or one that did not come (imageLoads.waitingExcerpts). */
-export interface WaitingExcerpt { key: FieldKey; state: 'pending' | 'failed' | 'loaded'; ref: ImageRef; record: SourceExcerpt }
+export interface WaitingExcerpt { key: FieldKey; state: ImageLoadState; ref: ImageRef; record: SourceExcerpt }
 
 /** The ratio of an image of the research (`_WIDTH/_HEIGHT`) for its place while it comes (spec 116 §1.4). */
 export function refRatioStyle(ref: Pick<ImageRef, 'width' | 'height'>): string {
@@ -136,6 +137,10 @@ export function refRatioStyle(ref: Pick<ImageRef, 'width' | 'height'>): string {
  */
 export function waitingExcerptHtml(w: WaitingExcerpt, cls: string): string {
     const ph = strings.photos;
+    // It stays in the research (spec 160 K5.2): its small picture, no veil.
+    if (w.state === 'remote') {
+        return `<div class="${cls} excerpt-wait is-remote"${refRatioStyle(w.ref)}><img ${imgSrcAttr(remoteThumbAddr(w.ref.sha))} alt="${esc(w.record.caption ?? '')}"></div>`;
+    }
     const loading = w.state === 'pending';
     const box = `<div class="${cls} excerpt-wait"${imgStateAttr(loading ? 'loading' : 'failed')}${refRatioStyle(w.ref)} role="img"`
         + ` aria-label="${esc(loading ? ph.ariaLoading : ph.ariaFailed)}">`
@@ -156,6 +161,7 @@ export function sourceThumbHtml(src: Source, kind: 'chip' | 'row' | 'picker'): s
     if (first) return `<img class="source-${kind}-thumb" data-thumb-source="${esc(src.id)}" alt="">`;
     // Its crop is on its way after the tree, or did not come (spec 116 §5): small, so no glyph while it comes.
     const waiting = imageLoads.waitingExcerpts(src.id)[0];
+    if (waiting?.state === 'remote') return `<img class="source-${kind}-thumb" ${imgSrcAttr(remoteThumbAddr(waiting.ref.sha))} alt="">`;
     if (waiting) {
         return waitingTileHtml(waiting.state === 'pending' ? 'loading' : 'failed',
             { tag: 'span', cls: `source-${kind}-thumb is-waiting`, px: 0, glyph: kind === 'chip' ? 11 : 12, attrs: ' aria-hidden="true"' });
