@@ -10,8 +10,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import { parseGedcom, convertToStrom } from '../ged-parser.js';
 import {
-    applyImageFills, awaitTreeImages, imageLoads, imagesToAwait, personsByNearness, resetImageLoads, startImageLoad,
-    takePendingImages, withArrivedImages, withWaitingImages, type AwaitImagesChoice, type AwaitImagesView,
+    applyImageFills, awaitTreeImages, holdImageWrites, imageLoads, imagesToAwait, personsByNearness, resetImageLoads, startImageLoad,
+    takePendingImages, withArrivedImages, withCameImages, withWaitingImages, type AwaitImagesChoice, type AwaitImagesView,
     IMAGES_ARRIVED_EVENT, IMAGES_STATE_EVENT, IMAGE_FIRST_BATCH,
     type ImageFill, type ImageLoadDeps, type ImageLoadSnapshot, type ImagesArrivedDetail, type PendingImage,
 } from '../image-loads.js';
@@ -238,6 +238,8 @@ function load(o: {
     const writes: ImageFill[][] = [];
     let stores = 0;
     const done: { failed: number }[] = [];
+    /** Everything the load says came, for the base of the research's files. */
+    let told = 0;
     const deps: ImageLoadDeps = {
         fetch: o.fetch,
         currentTreeId: o.tree ?? (() => 'tree-a'),
@@ -250,12 +252,12 @@ function load(o: {
     };
     const q = startImageLoad({
         treeId: 'tree-a', url: URL_IMAGES, pending: o.pending, deps, priority: o.priority,
-        onDone: r => done.push({ failed: r.failed }),
+        onDone: r => { told = r.arrived.size; done.push({ failed: r.failed }); },
         ...(o.firstBatch ? { firstBatch: o.firstBatch } : {}), ...(o.batch ? { batch: o.batch } : {}),
     })!;
     const states = (): ImageLoadSnapshot[] => events.filter(e => e.type === IMAGES_STATE_EVENT).map(e => e.detail as ImageLoadSnapshot);
     const arrived = (): ImagesArrivedDetail[] => events.filter(e => e.type === IMAGES_ARRIVED_EVENT).map(e => e.detail as ImagesArrivedDetail);
-    return { q, writes, stores: () => stores, done, states, arrived };
+    return { q, writes, stores: () => stores, done, told: () => told, states, arrived };
 }
 
 /** `n` people, each with a portrait on its way; person i is the child of person i-1. */
@@ -522,6 +524,81 @@ function storingLoad(o: { pending: PendingImage[]; data: StromData; fetch: Image
     return { q: q!, stores: () => stores, most: () => most, done, land: () => { for (const l of landing.splice(0)) l(); }, landing: () => landing.length };
 }
 
+describe('a version of the research read against the tree while its images come', () => {
+    it('the writes held: nothing goes into the tree and nothing more is asked; released, all go in', async () => {
+        const { data, pending, store } = chain(6);
+        const b = bridge(store, { hold: true });
+        const l = load({ pending, data, fetch: b.deps, firstBatch: 2, batch: 2 });
+        const photos = holdImageWrites();
+        try {
+            const asks = b.asks.length;
+            b.release();
+            await vi.waitFor(() => expect(l.q.came().size).toBe(2 * asks));
+            expect(l.writes).toEqual([]);
+            expect(b.asks.length).toBe(asks);
+            // A question stands: the images go on; then held again.
+            photos.release();
+            await vi.waitFor(() => expect(l.writes.flat().length).toBe(2 * asks));
+            photos.again();
+        } finally {
+            photos.release();
+        }
+        const free = setInterval(() => b.release(), 1);
+        await l.q.whenIdle();
+        clearInterval(free);
+        expect(l.writes.flat().length).toBe(6);
+        expect(b.asks.flat().length).toBe(6);
+    });
+
+    it.each(['before', 'after'] as const)('images that came %s the version was matched: in the tree once, not asked again, all told at the end', async when => {
+        const { data, pending, store } = chain(6);
+        const b = bridge(store, { hold: true });
+        const l = load({ pending, data, fetch: b.deps, firstBatch: 2, batch: 2 });
+        await vi.waitFor(() => expect(b.asks.length).toBeGreaterThan(0));
+        const photos = holdImageWrites();
+        // The version matched before anything came: every image still waits in it.
+        const early = withCameImages({ data, pending: [...pending] }, imageLoads.cameFor('tree-a'));
+        expect(early.pending.length).toBe(6);
+        const asked = b.asks.flat();
+        b.release();
+        await vi.waitFor(() => expect(l.q.came().size).toBe(asked.length));
+        const late = withCameImages({ data, pending: [...pending] }, imageLoads.cameFor('tree-a'));
+        expect(late.pending.length).toBe(6 - asked.length);
+        expect(Object.values(late.data.persons).filter(p => p.photo).length).toBe(asked.length);
+        expect(Object.values(data.persons).some(p => p.photo)).toBe(false);
+        expect(imageLoads.cameFor('tree-b').size).toBe(0);
+        // Put in place: the load before ends, the version's own takes what came.
+        imageLoads.onDataReplaced('tree-a');
+        const again = bridge(store);
+        // Those come before it was matched are in it already; the others go in from what came.
+        const put = when === 'before' ? late : early;
+        const next = load({ pending: put.pending, data: put.data, fetch: again.deps, firstBatch: 2, batch: 2 });
+        photos.release();
+        await next.q.whenIdle();
+        expect(next.writes.flat().length).toBe(put.pending.length);
+        expect(Object.values(put.data.persons).filter(p => p.photo).length).toBe(6);
+        expect(next.told()).toBe(6);
+        expect(next.done).toEqual([{ failed: 0 }]);
+        expect(again.asks.flat().filter(s => asked.includes(s))).toEqual([]);
+        expect(l.writes).toEqual([]);
+    });
+
+    it('the bridge gone for the rest: those here already go in all the same', async () => {
+        const { data, pending, store } = chain(2);
+        const photos = holdImageWrites();
+        const first = pending[0].ref.sha;
+        const q = startImageLoad({ treeId: 'tree-a', url: URL_IMAGES, pending, came: new Map([[first, store.get(first)!]]), deps: {
+            fetch: bridge(store, { fault: () => new TypeError('gone') }).deps, currentTreeId: () => 'tree-a',
+            write: (_id, fills) => applyImageFills(data, fills), store: () => {}, emit: () => {},
+        } })!;
+        photos.release();
+        await q.whenIdle();
+        expect(q.stateOf(pending[0].key)).toBe('loaded');
+        expect(q.stateOf(pending[1].key)).toBe('failed');
+        expect(data.persons[toPersonId('p0')].photo).toBe(store.get(first));
+    });
+});
+
 describe('the images stored a part at a time: never all of them in memory (a phone, a big research)', () => {
     it('a store after each part that came, the whole images in memory never more than about one part', async () => {
         const { data, pending, store } = chain(40);
@@ -762,6 +839,21 @@ describe('DataManager: images coming are no edit', () => {
         expect(TreeManager.saveTreeData).toHaveBeenCalledTimes(1);
         // Another tree: nothing written.
         expect(DataManager.applyImageArrivals('other' as TreeId, () => 1)).toBeNull();
+    });
+
+    it('the revision of edits stands while images come and are stored; an edit moves it', () => {
+        const edits = DataManager.getEditRevision();
+        const content = DataManager.getContentRevision();
+        DataManager.applyImageArrivals(TREE, d => { d.persons[toPersonId('p0')].photo = dataUrlOf(PORTRAIT); return 1; });
+        DataManager.storeArrivedImages(TREE);
+        expect(DataManager.getContentRevision()).toBeGreaterThan(content);
+        expect(DataManager.getEditRevision()).toBe(edits);
+        DataManager.updatePerson(toPersonId('p0'), { firstName: 'Bedřiška' });
+        expect(DataManager.getEditRevision()).toBeGreaterThan(edits);
+        // A photo the person puts in is an edit too.
+        const named = DataManager.getEditRevision();
+        DataManager.updatePerson(toPersonId('p0'), { photo: dataUrlOf(OLD_PORTRAIT) });
+        expect(DataManager.getEditRevision()).toBeGreaterThan(named);
     });
 
     it('the open tree replaced as a whole (a new load of it): its images on their way go nowhere', () => {

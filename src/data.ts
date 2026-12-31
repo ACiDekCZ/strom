@@ -1858,6 +1858,7 @@ class DataManagerClass {
         const out = apply(this.data);
         this.revision++;
         this.contentRevision++;
+        this.ownWrites++;
         return out;
     }
 
@@ -1902,6 +1903,7 @@ class DataManagerClass {
         if (n > 0 && [...map.keys()].some(k => k.charCodeAt(0) === 0)) {
             this.revision++;
             this.contentRevision++;
+            this.ownWrites++;
             this.notifySaved();
         }
     }
@@ -1954,7 +1956,7 @@ class DataManagerClass {
             this.imagesUnstored = true;
             return Promise.resolve();
         }
-        this.save('content');
+        this.saveOwnWrite();
         return TreeManager.flush(treeId);
     }
 
@@ -1985,6 +1987,25 @@ class DataManagerClass {
      * satellite window's edit could conflict with.
      */
     private contentRevision = 0;
+
+    /**
+     * How many steps of the content revision were the app's own writes of
+     * images that came for the tree (put in, stored, taken as references):
+     * nothing a person changed.
+     */
+    private ownWrites = 0;
+
+    /** Store the images that came by themselves: a save, never an edit. */
+    private saveOwnWrite(): void {
+        const before = this.contentRevision;
+        this.save('content');
+        this.ownWrites += this.contentRevision - before;
+    }
+
+    /** The content revision without the images that came by themselves: moves when the tree was edited (or replaced). */
+    getEditRevision(): number {
+        return this.contentRevision - this.ownWrites;
+    }
 
     /** Current data revision (see `revision`). */
     getRevision(): number {
@@ -2465,7 +2486,9 @@ class DataManagerClass {
         const rev = this.revision;
         this.commitBatch(description, false);
         // Nothing changed in the dialog (no save of its own): the images that came are stored.
-        if (unstored && this.revision === rev) this.save('content');
+        if (unstored && this.revision === rev) {
+            this.saveOwnWrite();
+        }
         this.windowSink?.sessionEnded();
     }
 
@@ -2484,7 +2507,9 @@ class DataManagerClass {
         this.imagesUnstored = false;
         if (this.currentTreeId !== s.treeId || JSON.stringify(this.data) === JSON.stringify(s.before)) {
             // Images that came meanwhile are in both: stored now (the session held the save).
-            if (unstored && this.currentTreeId === s.treeId) this.save('content');
+            if (unstored && this.currentTreeId === s.treeId) {
+                this.saveOwnWrite();
+            }
             this.windowSink?.sessionEnded();
             return false;
         }

@@ -314,6 +314,23 @@ export function withArrivedImages(data: StromData, arrived: ReadonlyMap<string, 
     return out;
 }
 
+/**
+ * A version about to be put in place (takePendingImages) with the images
+ * that came for the tree while it was read (`came`, imageLoads.cameFor):
+ * they are in it at once — never out of the tree for a moment, never asked
+ * again. `pending`: what still waits.
+ */
+export function withCameImages(taken: { data: StromData; pending: PendingImage[] }, came: ReadonlyMap<string, string>): { data: StromData; pending: PendingImage[] } {
+    const fills = taken.pending.flatMap(entry => {
+        const url = came.get(entry.ref.sha);
+        return url ? [{ entry, url }] : [];
+    });
+    if (!fills.length) return taken;
+    const { data, written } = withFilledImages(taken.data, fills);
+    const here = new Set(written);
+    return { data, pending: taken.pending.filter(p => !here.has(p.key)) };
+}
+
 /** `data` with images put in (applyImageFills), itself left as it is: only the records written are fresh copies. */
 export function withFilledImages(data: StromData, fills: readonly ImageFill[]): { data: StromData; written: FieldKey[] } {
     const out: StromData = { ...data };
@@ -737,6 +754,8 @@ export interface ImageLoadOptions {
     priority?: readonly string[];
     /** The hashes that did not come in the load before (a newer version of the same tree): asked, and no news when they fail again. */
     failedBefore?: ReadonlySet<string>;
+    /** Images that came in the load before of the same tree (hash → image) and may not be in it: put in, not asked again. */
+    came?: ReadonlyMap<string, string>;
     /** Every image came or failed (once per round; again after a retry). */
     onDone?(o: { arrived: ReadonlyMap<string, string>; failed: number }): void;
     firstBatch?: number;
@@ -787,6 +806,7 @@ export class ImageLoadQueue {
             const keys = this.bySha.get(p.ref.sha) ?? this.bySha.set(p.ref.sha, []).get(p.ref.sha)!;
             keys.push(p.key);
         }
+        for (const [sha, url] of o.came ?? []) this.arrived.set(sha, url);
         if (o.priority) this.rankBy(o.priority);
         this.waiting = this.sorted([...this.bySha.keys()]);
     }
@@ -911,6 +931,16 @@ export class ImageLoadQueue {
         return out;
     }
 
+    /** Every image that came, by its hash (also one not in the tree yet: a load of a version holds the writes). */
+    came(): ReadonlyMap<string, string> {
+        return this.arrived;
+    }
+
+    /** The writes were held (holdImageWrites) and go again: asking goes on. */
+    resume(): void {
+        this.pump();
+    }
+
     /** The images put into the tree so far, each where it went (for other copies of the data: I3, I5). */
     fillsWritten(): ImageFill[] {
         const out: ImageFill[] = [];
@@ -995,7 +1025,7 @@ export class ImageLoadQueue {
     }
 
     private pump(): void {
-        if (this.aborted) return;
+        if (this.aborted || writesHeld()) return;
         const concurrency = this.o.concurrency ?? imageConcurrency(this.o.url, this.o.deps.fetch);
         while (this.running < concurrency && this.waiting.length) {
             // A store still landing and as much come again: no more asked until it landed (memory).
@@ -1043,23 +1073,23 @@ export class ImageLoadQueue {
         for (const sha of shas) {
             const k = this.bySha.get(sha)?.[0];
             const it = k ? this.items.get(k) : undefined;
-            if (it) refs.push(it.ref);
+            if (it && !this.arrived.has(sha)) refs.push(it.ref);
         }
-        if (!refs.length) return;
+        if (!refs.length && !shas.some(s => this.bySha.has(s))) return;
         if (this.o.deps.rest) {
             await this.o.deps.rest();
             if (this.aborted) return;
         }
-        let got;
+        let got: Awaited<ReturnType<typeof fetchImageBatch>>;
         try {
-            got = await fetchImageBatch(this.o.url, refs, this.o.deps.fetch, this.ctl?.signal);
+            // Those that came in the load before are here already.
+            got = !refs.length ? { images: new Map(), missing: [], more: [] } : await fetchImageBatch(this.o.url, refs, this.o.deps.fetch, this.ctl?.signal);
         } catch (err) {
-            if (this.aborted || !(err instanceof ImageBatchFailed)) {
-                if (!this.aborted) this.fail(shas, 'offline');
-                return;
-            }
-            this.fail(shas, err.reason);
-            return;
+            if (this.aborted) return;
+            this.fail(refs.map(r => r.sha), err instanceof ImageBatchFailed ? err.reason : 'offline');
+            // Those here already go in all the same.
+            if (refs.length === shas.length) return;
+            got = { images: new Map(), missing: [], more: [] };
         }
         // Another tree open, another load: nothing of this goes anywhere.
         if (!this.current()) {
@@ -1075,6 +1105,20 @@ export class ImageLoadQueue {
             this.abort();
             return;
         }
+        for (const [sha, url] of values) this.arrived.set(sha, url);
+        if (values.size) this.o.deps.arrived?.(values);
+        for (const sha of shas) {
+            const url = this.arrived.get(sha);
+            if (url !== undefined) values.set(sha, url);
+        }
+        // A version of the tree is being put in place: they go in with it, or once it is over (cameFor, resume).
+        while (writesHeld()) {
+            await writesFree();
+            if (!this.current()) {
+                this.abort();
+                return;
+            }
+        }
         const fillsNow = (): ImageFill[] => [...values].flatMap(([sha, url]) => (this.bySha.get(sha) ?? [])
             .map(k => this.items.get(k)).filter((it): it is Item => it?.state === 'pending').map(entry => ({ entry, url })));
         let fills = fillsNow();
@@ -1087,6 +1131,7 @@ export class ImageLoadQueue {
             try {
                 await before;
                 if (this.current()) await this.o.deps.prepare(this.treeId, fills);
+                while (this.current() && writesHeld()) await writesFree();
                 if (!this.current()) {
                     this.abort();
                     return;
@@ -1116,14 +1161,13 @@ export class ImageLoadQueue {
                 this.drop(entry.key);
             }
         }
-        for (const [sha, url] of values) this.arrived.set(sha, url);
-        this.o.deps.arrived?.(values);
         if (keys.length) {
             this.unstored = true;
             // As many characters as their data URLs (a reference is short): the tree is stored as often as before.
             for (const { entry } of fills) {
+                if (!written.has(entry.key)) continue;
                 const img = images.get(entry.ref.sha);
-                if (written.has(entry.key) && img) this.unstoredChars += 'data:;base64,'.length + img.mime.length + 4 * Math.ceil(img.bytes.byteLength / 3);
+                this.unstoredChars += 'data:;base64,'.length + (img?.mime ?? entry.ref.mime).length + 4 * Math.ceil((img ? img.bytes.byteLength : entry.ref.bytes ?? 0) / 3);
             }
             this.o.deps.emit(IMAGES_ARRIVED_EVENT, this.arrivedDetail(keys));
         }
@@ -1246,6 +1290,51 @@ export class ImageLoadQueue {
 
 let currentLoad: ImageLoadQueue | null = null;
 let loadSeq = 0;
+/** What came for a tree whose data were just replaced (hash → image): for the load that follows of the same tree. */
+let cameBefore: { treeId: string; images: ReadonlyMap<string, string> } | null = null;
+/** How many loads of a version hold the writes of images now, and who waits for the last of them. */
+let writeHolds = 0;
+let freeWaiters: (() => void)[] = [];
+
+const writesHeld = (): boolean => writeHolds > 0;
+const writesFree = (): Promise<void> => new Promise(resolve => { freeWaiters.push(resolve); });
+
+/** The images' writes held (holdImageWrites). */
+export interface ImageWritesHold {
+    /** The writes go again (nothing when released already). */
+    release(): void;
+    /** Held again after a release (a question asked on the way). */
+    again(): void;
+}
+
+/**
+ * Images on their way write nothing into the tree until this is released:
+ * a research's version is being read against the tree in parts, and the tree
+ * must stand still under it. What comes meanwhile waits, goes in with the
+ * version (cameFor) or after it; nothing more is asked.
+ */
+export function holdImageWrites(): ImageWritesHold {
+    let held = false;
+    const hold: ImageWritesHold = {
+        release(): void {
+            if (!held) return;
+            held = false;
+            if (--writeHolds > 0) return;
+            cameBefore = null;
+            const list = freeWaiters;
+            freeWaiters = [];
+            for (const fn of list) fn();
+            currentLoad?.resume();
+        },
+        again(): void {
+            if (held) return;
+            held = true;
+            writeHolds++;
+        },
+    };
+    hold.again();
+    return hold;
+}
 const stateListeners = new Set<(s: ImageLoadSnapshot) => void>();
 
 function tellState(s: ImageLoadSnapshot): void {
@@ -1264,9 +1353,10 @@ export function onImageLoadState(fn: (s: ImageLoadSnapshot) => void): () => void
  * waits.
  */
 export function startImageLoad(o: ImageLoadOptions): ImageLoadQueue | null {
+    const came = imageLoads.cameFor(o.treeId);
     resetImageLoads();
     if (!o.pending.length) return null;
-    const q = new ImageLoadQueue(o, ++loadSeq);
+    const q = new ImageLoadQueue({ ...o, ...(came.size && !o.came ? { came } : {}) }, ++loadSeq);
     currentLoad = q;
     q.start();
     return q;
@@ -1274,6 +1364,7 @@ export function startImageLoad(o: ImageLoadOptions): ImageLoadQueue | null {
 
 /** Stop the current load and forget its evidence (another load of the research, tests). */
 export function resetImageLoads(): void {
+    cameBefore = null;
     const q = currentLoad;
     if (!q) return;
     currentLoad = null;
@@ -1288,6 +1379,11 @@ export const imageLoads = {
     /** The current load (null when none). */
     current(): ImageLoadQueue | null {
         return currentLoad;
+    },
+    /** The images that came for tree `treeId` in its load now, or in the one its data's replacement just ended (hash → image). */
+    cameFor(treeId: string): ReadonlyMap<string, string> {
+        if (currentLoad?.treeId === treeId) return currentLoad.came();
+        return cameBefore?.treeId === treeId ? cameBefore.images : new Map();
     },
     /** The state of the image of `key` in the open tree; null when it is not waited for. */
     stateOf(key: FieldKey): ImageLoadState | null {
@@ -1356,10 +1452,15 @@ export const imageLoads = {
     },
     /** The data of tree `treeId` were replaced as a whole (a load, an import): its images on their way go nowhere. */
     onDataReplaced(treeId: string | null): void {
-        if (currentLoad && currentLoad.treeId === treeId) resetImageLoads();
+        if (!currentLoad || currentLoad.treeId !== treeId) return;
+        const images = currentLoad.came();
+        resetImageLoads();
+        // Kept only for the load of a version under way: its own load of images follows in the same step.
+        if (writesHeld()) cameBefore = { treeId, images };
     },
     /** Another tree is open now: a load of any other tree stops, its evidence forgotten. */
     onTreeSwitch(treeId: string | null): void {
+        if (cameBefore && cameBefore.treeId !== treeId) cameBefore = null;
         if (currentLoad && currentLoad.treeId !== treeId) resetImageLoads();
     },
     reset: resetImageLoads,

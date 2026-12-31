@@ -39,6 +39,8 @@ function png(shade: number): { sha: string; b64: string; bytes: number } {
 }
 /** The excerpts of the research: the second is never at the bridge, the third comes with version 2. */
 const PHOTOS = [png(40), png(120), png(200)];
+/** The album: many excerpts, said to be big, so a few are asked at a time (`album` of them). */
+const ALBUM = Array.from({ length: 90 }, (_, i) => png(i + (i >= 40 ? 1 : 0)));
 
 /** The research's version `n`: each one gives Bedla another occupation. */
 const ged = (n: number): string => [
@@ -51,6 +53,9 @@ const ged = (n: number): string => [
     ...(photos ? ['0 @S0001@ SOUR', '1 TITL Kronika Lomnice', '1 REFN S0001',
         ...PHOTOS.slice(0, n >= 2 ? 3 : 2).flatMap((p, i) => ['1 OBJE', '2 FORM png', '2 _STROM_KIND excerpt', `2 _STROM_CLIP C000${i + 1}`,
             `2 FILE strom-image:${p.sha}`, '3 _MIME image/png', '3 _WIDTH 1', '3 _HEIGHT 1', `3 _BYTES ${p.bytes}`])] : []),
+    ...(album ? ['0 @S0002@ SOUR', '1 TITL Album z Lomnice', '1 REFN S0002',
+        ...ALBUM.slice(0, album).flatMap((p, i) => ['1 OBJE', '2 FORM png', '2 _STROM_KIND excerpt', `2 _STROM_CLIP C${1001 + i}`,
+            `2 FILE strom-image:${p.sha}`, '3 _MIME image/png', '3 _WIDTH 1', '3 _HEIGHT 1', '3 _BYTES 700000'])] : []),
     '0 TRLR',
 ].join('\n');
 
@@ -61,6 +66,11 @@ let version = 0;
 let slowTree: Promise<void> | null = null;
 /** The research has images, given by their hash. */
 let photos = false;
+/** How many images of the album the research has, and how long an answer with some takes. */
+let album = 0;
+let albumMs = 0;
+/** The hashes given, once per image given. */
+let given: string[] = [];
 /** The hashes asked, one entry per ask. */
 let imagesAsked: string[][] = [];
 let sent: string[] = [];
@@ -80,7 +90,7 @@ async function bridge(req: DeviceRequest): Promise<TunnelReply | undefined> {
         return { s: 200, body: {
             ok: true, tree: { id: TREE, name: NAME }, head: HEADS[version], links: ['send', 'open', 'live', 'app', 'setup', 'chat', 'task'],
             accepts: { mode: 'research', gedcom: true, sync: { auto: 'off' }, sources: true }, inbox: { trees: [], material: 0 }, lastIntake: null, sends,
-            features: photos ? [...FEATURES, 'ged.stale', 'ged.etag', 'ged.imagesByHash'] : FEATURES, caps: {}, working: [], runs: [], runsEnded: [],
+            features: photos || album ? [...FEATURES, 'ged.stale', 'ged.etag', 'ged.imagesByHash'] : FEATURES, caps: {}, working: [], runs: [], runsEnded: [],
             ...(light ? { parts: Object.fromEntries(Object.keys(all).map(k => [k, rev(version)])) } : Object.assign({}, ...Object.values(all))),
             device: { id: gw.devices[0]?.id, name: 'Phone', kind: 'phone', actions: [] },
         } };
@@ -93,13 +103,19 @@ async function bridge(req: DeviceRequest): Promise<TunnelReply | undefined> {
     if (path === 'tree.ged') {
         const n = version;
         if (slowTree) await slowTree;
-        const more = photos ? { ETag: `"${HEADS[n]}-ref"`, 'X-Strom-Head': HEADS[n], 'X-Strom-Images': 'ref' } : {};
+        const more = photos || album ? { ETag: `"${HEADS[n]}-ref"`, 'X-Strom-Head': HEADS[n], 'X-Strom-Images': 'ref' } : {};
         return { s: 200, h: { 'Content-Type': 'text/plain; charset=utf-8', ...more }, body: ged(n) };
     }
     if (path === 'images' && req.m === 'POST') {
         const raw = (req as { b?: unknown }).b;
         const shas = (typeof raw === 'string' ? JSON.parse(raw) : raw as { images: string[] }).images as string[];
         imagesAsked.push(shas);
+        if (album) {
+            if (albumMs) await new Promise(r => setTimeout(r, albumMs));
+            const some = ALBUM.filter(p => shas.includes(p.sha));
+            given.push(...some.map(p => p.sha));
+            return { s: 200, body: { images: some.map(p => ({ sha: p.sha, mime: 'image/png', bytes: p.bytes, data: p.b64 })), missing: [], more: [] } };
+        }
         const have = PHOTOS.filter((p, i) => i !== 1 && shas.includes(p.sha));
         return { s: 200, body: { images: have.map(p => ({ sha: p.sha, mime: 'image/png', bytes: p.bytes, data: p.b64 })), missing: shas.filter(s => !have.some(p => p.sha === s)), more: [] } };
     }
@@ -119,7 +135,7 @@ async function bridge(req: DeviceRequest): Promise<TunnelReply | undefined> {
 
 test.use({ hasTouch: true, isMobile: true, locale: 'en-US', timezoneId: 'UTC', viewport: { width: 390, height: 844 } });
 test.beforeEach(async () => {
-    version = 0; slowTree = null; sent = []; sends = []; photos = false; imagesAsked = [];
+    version = 0; slowTree = null; sent = []; sends = []; photos = false; imagesAsked = []; album = 0; albumMs = 0; given = [];
     gw = await startDeviceGateway();
     gw.trees = [{ id: TREE, name: NAME, archive: false }];
     gw.onTunnel = bridge;
@@ -360,4 +376,118 @@ test('an edit made while a version is being loaded in parts is never loaded over
     await page.waitForTimeout(QUIET_MS);
     expect(await page.evaluate(() => (window as unknown as { __edited(): boolean }).__edited())).toBe(true);
     expect(await occupation(page)).toBe('version 0');
+});
+
+/** The album's excerpts in the tree now. */
+const albumHere = (page: Page): Promise<number> => page.evaluate(() =>
+    Object.values(window.Strom.DataManager.getData().sources ?? {}).filter(s => s.refn === 'S0002').flatMap(s => s.excerpts ?? []).length);
+
+/**
+ * Before the tree is replaced: `batch` waits for the next images to go into the tree (at most a second);
+ * `edit` edits it, the first `times` times. Counted (`__loads`).
+ */
+async function atEachLoad(page: Page, what: 'batch' | 'edit', times = Infinity): Promise<void> {
+    await page.evaluate(([what, times]) => {
+        const dm = window.Strom.DataManager as unknown as { snapshotNow(...a: unknown[]): Promise<unknown> } & typeof window.Strom.DataManager;
+        const real = dm.snapshotNow;
+        const w = window as unknown as { __loads: number };
+        w.__loads = 0;
+        dm.snapshotNow = async function (...a: unknown[]) {
+            const n = ++w.__loads;
+            if (what === 'batch') {
+                await new Promise<void>(done => {
+                    window.addEventListener('strom:images-arrived', () => done(), { once: true });
+                    setTimeout(done, 1000);
+                });
+            } else if (n <= (times as number)) {
+                const p = Object.values(dm.getData().persons).find(x => x.refn === 'P0003')!;
+                dm.updatePerson(p.id, { firstName: `Klouzek ${'I'.repeat(n)}` });
+            }
+            return real.apply(dm, a);
+        };
+    }, [what, times] as const);
+}
+const loads = (page: Page): Promise<number> => page.evaluate(() => (window as unknown as { __loads: number }).__loads);
+
+for (const how of ['by hand', 'by following'] as const) {
+    test(`a version loaded ${how} while photos keep coming: at the first try, no photo lost nor asked twice`, async ({ page }) => {
+        album = ALBUM.length;
+        albumMs = 80;
+        await opened(page, false);
+        await expect.poll(() => albumHere(page), { timeout: 15000 }).toBeGreaterThan(2);
+        await atEachLoad(page, 'batch');
+        version = 1;
+        if (how === 'by hand') {
+            await page.evaluate(() => { void (window.Strom.UI as unknown as { researchLoadNewer(o?: unknown): unknown }).researchLoadNewer(); });
+            await page.getByRole('button', { name: 'Load', exact: true }).click({ timeout: 15000 });
+        } else {
+            await page.evaluate(() => { void (window.Strom.UI as unknown as { startFollowLive(w: string): unknown }).startFollowLive('menu'); });
+        }
+        await expect.poll(() => occupation(page), { timeout: 15000 }).toBe('version 1');
+        // Loaded while the photos were still on their way, not once they ended.
+        expect(given.length).toBeLessThan(ALBUM.length);
+        expect(await loads(page)).toBe(1);
+        const before = new Set(given);
+        await expect.poll(() => albumHere(page), { timeout: 30000 }).toBe(ALBUM.length);
+        expect(new Set(given).size).toBe(ALBUM.length);
+        // At most the one answer on its way when the tree was replaced is asked for again.
+        const twice = given.length - ALBUM.length;
+        expect(twice, `${before.size} given before the load`).toBeLessThanOrEqual(3);
+        // The photos are no change made here.
+        expect(await page.evaluate(() => {
+            const tm = window.Strom.TreeManager;
+            const id = tm.getActiveTreeId()!;
+            return (window.Strom.UI as unknown as { researchSyncFingerprints(t: string, l: unknown): { matchesBase: boolean } }).researchSyncFingerprints(id, tm.getTreeMetadata(id)!.research!).matchesBase;
+        })).toBe(true);
+    });
+}
+
+test('edits that keep coming: the load ends after a few tries, never over an edit', async ({ page }) => {
+    await opened(page, false);
+    await atEachLoad(page, 'edit');
+    version = 1;
+    await page.evaluate(() => {
+        const w = window as unknown as { __end: unknown };
+        w.__end = null;
+        const ui = window.Strom.UI as unknown as { showResearchUpdateConflict(...a: unknown[]): Promise<string> };
+        // Each question about the edit answered: load without the changes made here so far.
+        ui.showResearchUpdateConflict = async () => 'update';
+        void (window.Strom.UI as unknown as { startFollowLive(f: string): Promise<unknown> }).startFollowLive('menu').then(() => { w.__end = true; });
+    });
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __end: unknown }).__end), { timeout: 20000 }).toBe(true);
+    expect(await loads(page)).toBe(4);
+    // The last edit stands, the version is not in place, the photos and edits go on.
+    expect(await page.evaluate(() => Object.values(window.Strom.DataManager.getData().persons).find(p => p.refn === 'P0003')!.firstName)).toBe('Klouzek IIII');
+    expect(await occupation(page)).toBe('version 0');
+    await expect(page.locator('.toast', { hasText: 'The tree stays unchanged.' })).toBeVisible();
+    expect(await page.evaluate(() => window.Strom.DataManager.isLiveFollowing())).toBe(false);
+});
+
+test('closed while photos come, opened again: the rest come', async ({ page }) => {
+    album = ALBUM.length;
+    albumMs = 80;
+    await opened(page, false);
+    await expect.poll(() => albumHere(page), { timeout: 15000 }).toBeGreaterThan(10);
+    await page.reload();
+    await expect(page.locator('#device-boot')).toHaveCount(0, { timeout: 20000 });
+    expect(await albumHere(page)).toBeLessThan(ALBUM.length);
+    await expect.poll(() => albumHere(page), { timeout: 30000 }).toBe(ALBUM.length);
+});
+
+test('the changes seen in the overview are no news back in the tree', async ({ page }) => {
+    await opened(page, true);
+    agentWrites(1);
+    agentWrites(2);
+    await expect(page.locator('#live-panel .live-panel-new')).toContainText('2');
+    await ui(page, 'openResearchOverview');
+    await expect.poll(() => occupation(page), { timeout: 10000 }).toBe('version 2');
+    // One that comes while it is looked at is seen too.
+    agentWrites(3);
+    await expect.poll(() => occupation(page), { timeout: 10000 }).toBe('version 3');
+    await ui(page, 'closeResearchOverview');
+    await expect(page.locator('#live-panel')).toBeVisible();
+    await expect(page.locator('#live-panel .live-panel-new')).toHaveCount(0);
+    // The next one is news again.
+    agentWrites(4);
+    await expect(page.locator('#live-panel .live-panel-new')).toContainText('1');
 });
