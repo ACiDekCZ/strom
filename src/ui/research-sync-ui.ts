@@ -469,6 +469,11 @@ export function personsByResearchRefs(data: StromData, refs: readonly string[]):
     return out;
 }
 
+/** What of the tie fpCache stands for. */
+function fpKeyOf(link: ResearchLink): string {
+    return `${link.fingerprint}|${link.syncedAt}|${link.sent?.at ?? ''}|${link.sent?.state ?? ''}`;
+}
+
 /** The fingerprints of a tree's data against its research link. */
 function fingerprintsOf(data: StromData, link: ResearchLink): { current: string; matchesBase: boolean } {
     return {
@@ -1406,9 +1411,16 @@ export const researchSyncMethods = uiModule({
         return !!rt?.up && Date.now() - rt.checkedAt < FRESH_MS;
     },
 
+    /** The open tree is `data` whose fingerprint `current` is known (worked out before it came): asked next, it is not again. */
+    researchNoteFingerprint(treeId: TreeId, data: StromData, current: string): void {
+        const link = TreeManager.getTreeMetadata(treeId)?.research;
+        if (!link || link.fingerprint !== current || DataManager.getData() !== data || DataManager.getCurrentTreeId() !== treeId) return;
+        fpCache = { treeId, current, matchesBase: researchBaseStands(link), base: fpKeyOf(link), data };
+    },
+
     /** The fingerprints of the active tree now (cached until the next edit). */
     researchSyncFingerprints(treeId: TreeId, link: ResearchLink): { current: string; matchesBase: boolean } {
-        const key = `${link.fingerprint}|${link.syncedAt}|${link.sent?.at ?? ''}|${link.sent?.state ?? ''}`;
+        const key = fpKeyOf(link);
         const data = DataManager.getData();
         if (fpCache && fpCache.treeId === treeId && fpCache.base === key && fpCache.data === data) return fpCache;
         const fps = fingerprintsOf(data, link);

@@ -3,6 +3,7 @@
  * Handles persons, partnerships, and relationships with type safety
  */
 
+import { runToEnd } from './steps.js';
 import { anniversaryCircle, type AnniversaryCircle } from './anniversaries.js';
 import { rewriteStorySources, storySourceIds } from './story-sources.js';
 import { applyImageFills, imageLoads, type FieldKey, type ImageFill } from './image-loads.js';
@@ -375,6 +376,11 @@ function keepValidGedcomDates(record: { gedcomDates?: Record<string, string> }):
  * Exported (not a private method) so that test can call it directly.
  */
 export function migrateData(data: unknown): StromData {
+    return runToEnd(migrateDataSteps(data));
+}
+
+/** migrateData in steps (src/steps.ts): one between its passes and per few hundred people, the same result. */
+export function* migrateDataSteps(data: unknown): Generator<void, StromData, void> {
     // Type guard and migration for older data formats
     if (!data || typeof data !== 'object') {
         return createEmptyData();
@@ -384,7 +390,9 @@ export function migrateData(data: unknown): StromData {
     const partnerships = (d.partnerships || {}) as Record<PartnershipId, Partnership>;
 
     // Migrate partnerships without status field
+    let done = 0;
     for (const partnership of Object.values(partnerships)) {
+        if (++done % 200 === 0) yield;
         if (!partnership.status) {
             partnership.status = 'married';
         }
@@ -404,6 +412,7 @@ export function migrateData(data: unknown): StromData {
     // person with no (or no valid) gender has a sex nobody gave — unknown,
     // never a guess (an older app drew such a person as a man).
     for (const person of Object.values(result.persons)) {
+        if (++done % 200 === 0) yield;
         if (person && typeof person === 'object' && !isGender(person.gender)) person.gender = 'unknown';
         if (person && typeof person === 'object') keepValidGedcomDates(person);
         // The surname after marriage is text or nothing (a crafted or broken
@@ -455,24 +464,31 @@ export function migrateData(data: unknown): StromData {
     // of the same page with another QUAY join their entry, the QUAY going to
     // the citation; then only valid own QUAY of citations still cited stay.
     if ((typeof d.version === 'number' ? d.version : 1) < 19) joinQualityOnlySources(result);
+    yield;
     cleanTreeCitationQuay(result);
+    yield;
     // v20 (spec 085): a person's custom event named only "Census" (an older
     // import's `1 CENS`) is a census; then only valid shares of events shared
     // by two copies or more, valid roles at another's event; nothing is joined.
     if ((typeof d.version === 'number' ? d.version : 1) < 20) convertLegacyCensusEvents(result);
+    yield;
     cleanEventShares(result);
+    yield;
 
     // v24 (spec 102): the tree's files are records with their places; the
     // attachments of a tree of v23 and older move into them (one record per
     // file), then only places that name what is in the tree stay.
     const media = sanitizeMediaRecords(d.media);
     if (media) result.media = media;
+    yield;
     moveLegacyAttachments(result);
+    yield;
 
     // Photos/attachments/excerpts must be image (or PDF) data URLs — anything
     // else (data:text/html…) from a crafted file is dropped before it can be
     // stored or rendered. After the sources are in: excerpts live there.
     stripUnsafeMediaDataUrls(result);
+    yield;
     // v25: every portrait is in a record of the tree's files (a tree of v24
     // and older kept one made from a file only on its person). Once, by the
     // stored version: a record deleted afterwards stays deleted.
@@ -481,10 +497,12 @@ export function migrateData(data: unknown): StromData {
     cleanPortraitSources(result);
     // Spec 168 U3: a crop held without its original only beside its portrait, well-formed.
     cleanHeldPortraitCrops(result);
+    yield;
     // v26 (spec 134 K0.10): the e-mails kept as residences or lines of a note
     // are the people's contact. Every load: a research version may bring
     // such a residence back, and the move changes nothing the second time.
     moveContactsIntoPeople(result);
+    yield;
 
     // Preserve place coordinates. This object is rebuilt field by field, so
     // anything not named here is dropped on EVERY load — tree switch, app
@@ -564,9 +582,11 @@ export function migrateData(data: unknown): StromData {
     // links from them (src/import-origin.ts). Only valid records; marks that
     // name no record, no fact or no parent are dropped. Nothing is added.
     cleanImportOrigin(result, d.imports);
+    yield;
     // v16: the facts confirmed by hand and the research's re-verification of
     // facts (src/verify.ts); only valid entries of existing facts.
     cleanFactVerify(result);
+    yield;
     // v26 (spec 134 §0.3): the merges into the tree, only well-formed records.
     const merges = sanitizeMergeRecords(d.merges);
     if (merges) result.merges = merges;
@@ -594,10 +614,13 @@ export function migrateData(data: unknown): StromData {
 
     // A child with one known parent is kept one way: a family with a "?" stand-in (src/single-parent.ts).
     normalizeSingleParents(result);
+    yield;
     // The places of the files name only what is in the tree (after the people and couples are settled).
     pruneMedia(result);
+    yield;
     // A pooled image's reference only where an image may be (validation.ts dropStrayPoolRefs).
     dropStrayPoolRefs(result);
+    yield;
     // The people of the automatic custom lists as the tree is read (spec 136 K1.8).
     snapshotCustomLists(result);
 

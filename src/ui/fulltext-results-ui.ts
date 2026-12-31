@@ -237,7 +237,7 @@ export const fulltextResultsMethods = uiModule({
         const persons = query ? filterAndSort(query, all, data, true) : [];
         st.houses = [];
         if (query) {
-            const houses = searchHousesOf(data, rev);
+            const houses = searchHousesOf(data, DataManager.getContentRevision());
             if (houses) st.houses = findHousesByQuery(houses.houses, query);
         }
         const ctrl = new AbortController();

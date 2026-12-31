@@ -1864,6 +1864,7 @@ export const phoneResearchMethods = uiModule({
             }
         }
         document.body.classList.remove(PHONE_RESEARCH_ON);
+        this.drawHeldTree();
         // The quiet line over the tree says what the tree shows (its copy, or none).
         if (this.deviceDownKind()) void this.renderDeviceQline();
         if (seenTimer) clearTimeout(seenTimer);

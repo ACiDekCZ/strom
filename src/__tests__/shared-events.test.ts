@@ -15,6 +15,7 @@ const kept = new Map<string, unknown>();
 vi.mock('../share-baselines.js', async (importOriginal) => ({
     ...(await importOriginal<typeof import('../share-baselines.js')>()),
     saveBaseline: vi.fn(async (_t: string, id: string, data: unknown) => { kept.set(id, JSON.parse(JSON.stringify(data))); return true; }),
+    saveBaselineJson: vi.fn(async (_t: string, id: string, json: string) => { kept.set(id, JSON.parse(json)); return true; }),
     loadBaseline: vi.fn(async (id: string) => kept.has(id) ? structuredClone(kept.get(id)) : null),
 }));
 

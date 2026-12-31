@@ -6,6 +6,7 @@
  */
 
 import { bytesToBase64 } from './base64.js';
+import { yieldToPage } from './heavy-work.js';
 import { CryptoSession, type EncryptedData } from './crypto.js';
 
 export interface PackedText {
@@ -30,10 +31,10 @@ export function isSealed(p: PackedText): boolean {
     return p.iv !== undefined;
 }
 
-async function through(bytes: Uint8Array, stream: CompressionStream | DecompressionStream): Promise<Uint8Array> {
+async function through(bytes: Uint8Array | readonly Uint8Array[], stream: CompressionStream | DecompressionStream): Promise<Uint8Array> {
     const writer = stream.writable.getWriter();
     // A failure is told by the reading side; the writing side's own promises only repeat it.
-    writer.write(bytes as BufferSource).catch(() => {});
+    for (const part of bytes instanceof Uint8Array ? [bytes] : bytes) writer.write(part as BufferSource).catch(() => {});
     writer.close().catch(() => {});
     return new Uint8Array(await new Response(stream.readable as ReadableStream<Uint8Array>).arrayBuffer());
 }
@@ -42,19 +43,51 @@ function ownBuffer(bytes: Uint8Array): ArrayBuffer {
     return bytes.byteLength === bytes.buffer.byteLength ? bytes.buffer as ArrayBuffer : bytes.slice().buffer as ArrayBuffer;
 }
 
+/** Characters encoded at once: the page goes on between the pieces of a longer text (spec 160 K6.1). */
+const ENCODE_CHARS = 1024 * 1024;
+
+/** The UTF-8 bytes of `text` in pieces. */
+export async function utf8Pieces(text: string): Promise<Uint8Array[]> {
+    const encoder = new TextEncoder();
+    const out: Uint8Array[] = [];
+    for (let at = 0; at < text.length || at === 0;) {
+        let to = Math.min(text.length, at + ENCODE_CHARS);
+        // Never between the two halves of one character.
+        const last = to < text.length ? text.charCodeAt(to - 1) : 0;
+        if (last >= 0xd800 && last <= 0xdbff) to--;
+        if (at > 0) await yieldToPage();
+        out.push(encoder.encode(text.slice(at, to)));
+        if (to >= text.length) break;
+        at = to;
+    }
+    return out;
+}
+
+/** Pieces of bytes in one. */
+export function joinedBytes(parts: readonly Uint8Array[], before: Uint8Array = new Uint8Array(0)): Uint8Array {
+    if (parts.length === 1 && before.length === 0) return parts[0];
+    const out = new Uint8Array(parts.reduce((n, p) => n + p.length, before.length));
+    out.set(before);
+    let at = before.length;
+    for (const p of parts) { out.set(p, at); at += p.length; }
+    return out;
+}
+
 /** Pack `text`; `encrypted`: with the session's key (throws while it is locked, never packed in the open instead). */
 export async function packText(text: string, encrypted: boolean): Promise<PackedText> {
     if (encrypted && !CryptoSession.isUnlocked()) throw new Error('Encryption enabled but session locked');
-    let bytes: Uint8Array = new TextEncoder().encode(text);
+    const pieces = await utf8Pieces(text);
+    let bytes: Uint8Array | null = null;
     let gz = false;
     if (typeof CompressionStream !== 'undefined') {
         try {
-            bytes = await through(bytes, new CompressionStream('gzip'));
+            bytes = await through(pieces, new CompressionStream('gzip'));
             gz = true;
         } catch {
             // Kept uncompressed.
         }
     }
+    bytes ??= joinedBytes(pieces);
     const base = { v: 1 as const, ...(gz ? { gz: 1 as const } : {}) };
     if (!encrypted) return { ...base, data: ownBuffer(bytes) };
     const sealed = await CryptoSession.encryptBytes(bytes);

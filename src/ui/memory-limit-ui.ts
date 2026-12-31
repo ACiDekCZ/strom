@@ -25,11 +25,12 @@ import { TreeManager } from '../tree-manager.js';
 import type { StromData, TreeId } from '../types.js';
 import { getUI } from '../ui-ref.js';
 import { showToast } from './toast.js';
+import { runInParts } from './in-parts.js';
 import { getWindowRegistry } from '../windows/window-start.js';
 import { getWindowRole } from '../windows/window-role.js';
 import {
     heapLimit, steadyHeap, nearLimitSteady, nearLimitOutput, nearLimitImport,
-    treeImageChars, jsonBytesWithoutImages, type ImageContent,
+    treeImageChars, jsonBytesWithoutImages, jsonBytesWithoutImagesSteps, type ImageContent,
 } from '../memory-limit.js';
 
 /** After the tree is opened: its size measured this long after (the first drawing goes first). */
@@ -47,6 +48,8 @@ const NOTICE_KEY = 'strom-memory-notice';
 let testLimit: number | null = null;
 /** The open tree's JSON without images, as last measured. */
 let measured: { treeId: TreeId | null; bytes: number; at: number } | null = null;
+/** The state of the tree measured in parts last. */
+let measuredRev: { treeId: TreeId | null; rev: number } | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
 /** Trees the notice was shown for (when sessionStorage cannot keep it). */
 const shownHere = new Set<string>();
@@ -87,6 +90,20 @@ function measureNow(): number {
     }
     measured = { treeId, bytes, at: Date.now() };
     return bytes;
+}
+
+/** Measure it ahead in parts, the page let go between them (spec 160 K6.1): the check after finds it done. */
+async function measureInParts(): Promise<void> {
+    const rev = DataManager.getRevision();
+    const treeId = DataManager.getCurrentTreeId();
+    if (measuredRev?.treeId === treeId && measuredRev.rev === rev) return;
+    try {
+        const bytes = await runInParts(jsonBytesWithoutImagesSteps(DataManager.getData()));
+        // Changed meanwhile: the check after a change measures it again.
+        if (DataManager.getRevision() !== rev || DataManager.getCurrentTreeId() !== treeId) return;
+        measuredRev = { treeId, rev };
+        DataManager.derived('json-bytes-without-images', String(rev), () => bytes);
+    } catch { /* the check measures it at once */ }
 }
 
 /** The steady heap H (the open tree measured again when it is not the one measured last). */
@@ -136,7 +153,7 @@ function schedule(delay: number): void {
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => {
         timer = null;
-        const run = (): void => { checkMemoryNotice(); };
+        const run = (): void => { void measureInParts().then(checkMemoryNotice); };
         const idle = (globalThis as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => void }).requestIdleCallback;
         if (idle) idle(run, { timeout: 5000 });
         else run();

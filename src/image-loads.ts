@@ -150,6 +150,8 @@ export interface ImageLoadSnapshot {
     left: number;
     /** Why the failed ones did not come, each once, in the order offline, timeout, missing. */
     reasons: ImageFailReason[];
+    /** Of those not in: how many did not come in the load before either (ImageLoadOptions.failedBefore) — no news. */
+    known?: number;
 }
 
 // ==================== TAKING THE STAND-INS OUT ====================
@@ -312,24 +314,8 @@ export function withArrivedImages(data: StromData, arrived: ReadonlyMap<string, 
     return out;
 }
 
-/**
- * What the app shows of `data` while images are on their way (spec 116 §5):
- * each image of `waiting` the data hold nothing for (a portrait or a
- * couple's photo without an older one, a file or a crop waiting aside) put
- * in place as its stand-in (pendingImageUrl), so a page lists it where it
- * goes and counts it as an image; one that keeps an older image meanwhile
- * keeps it. Only for showing and counting — never stored, never an output.
- * `data` is left as it is (the records written are fresh copies).
- */
-export function withWaitingImages(data: StromData, waiting: readonly PendingImage[]): StromData {
-    const fills: ImageFill[] = [];
-    for (const p of waiting) {
-        if (p.expect !== undefined) continue;
-        // Without the portraits' sources: their place is the data's, not the view's.
-        const { portraits: _aside, ...entry } = p;
-        fills.push({ entry, url: pendingImageUrl(p.ref) });
-    }
-    if (!fills.length) return data;
+/** `data` with images put in (applyImageFills), itself left as it is: only the records written are fresh copies. */
+export function withFilledImages(data: StromData, fills: readonly ImageFill[]): { data: StromData; written: FieldKey[] } {
     const out: StromData = { ...data };
     const persons = new Set<string>(), unions = new Set<string>(), sources = new Set<string>();
     for (const { entry } of fills) {
@@ -337,6 +323,7 @@ export function withWaitingImages(data: StromData, waiting: readonly PendingImag
         if (kind === 'person') persons.add(id);
         else if (kind === 'union') unions.add(id);
         else if (kind === 'excerpt') sources.add(id);
+        for (const a of entry.portraits ?? []) persons.add(a.personId);
     }
     if (persons.size) {
         out.persons = { ...data.persons };
@@ -359,7 +346,29 @@ export function withWaitingImages(data: StromData, waiting: readonly PendingImag
             if (s) out.sources[id] = { ...s };
         }
     }
-    applyImageFills(out, fills);
+    const written = applyImageFills(out, fills);
+    return { data: out, written };
+}
+
+/**
+ * What the app shows of `data` while images are on their way (spec 116 §5):
+ * each image of `waiting` the data hold nothing for (a portrait or a
+ * couple's photo without an older one, a file or a crop waiting aside) put
+ * in place as its stand-in (pendingImageUrl), so a page lists it where it
+ * goes and counts it as an image; one that keeps an older image meanwhile
+ * keeps it. Only for showing and counting — never stored, never an output.
+ * `data` is left as it is (the records written are fresh copies).
+ */
+export function withWaitingImages(data: StromData, waiting: readonly PendingImage[]): StromData {
+    const fills: ImageFill[] = [];
+    for (const p of waiting) {
+        if (p.expect !== undefined) continue;
+        // Without the portraits' sources: their place is the data's, not the view's.
+        const { portraits: _aside, ...entry } = p;
+        fills.push({ entry, url: pendingImageUrl(p.ref) });
+    }
+    if (!fills.length) return data;
+    const out = withFilledImages(data, fills).data;
     // A file's size is the image's, not its stand-in's (the counts of sizes).
     for (const { entry } of fills) {
         const id = entry.key.startsWith('media:') ? entry.key.slice(6) : '';
@@ -401,12 +410,9 @@ export function applyImageFills(data: StromData, fills: readonly ImageFill[]): F
             if (!places.length) continue;
             const record: Attachment = { ...entry.media, places, dataUrl: url, sizeBytes: entry.media.originalOnly ? 0 : dataUrlByteSize(url) };
             // Back in its place among the tree's files (their order is the galleries').
-            const ids = Object.keys(data.media ?? {});
+            const placeOf = new Map(Object.keys(data.media ?? {}).map((mid, i) => [mid, i + 1]));
             let at = 0;
-            for (const before of entry.mediaAfter ?? []) {
-                const i = ids.indexOf(before);
-                if (i >= 0) at = Math.max(at, i + 1);
-            }
+            for (const before of entry.mediaAfter ?? []) at = Math.max(at, placeOf.get(before) ?? 0);
             const list = Object.entries(data.media ?? {});
             list.splice(at, 0, [id, record]);
             data.media = Object.fromEntries(list);
@@ -482,6 +488,11 @@ export function imageTag(url: string): string {
         h = Math.imul(h, 0x01000193);
     }
     return `${url.length.toString(36)}.${(h >>> 0).toString(36)}`;
+}
+
+/** The notes of images a load waits for (ImageLoadQueue.notes), for one that does not begin now. */
+export function notesOf(pending: readonly PendingImage[], records: boolean): PendingImageNotes {
+    return Object.fromEntries(pending.map(p => [p.key, noteOf(p, records)]));
 }
 
 /** The note of an image still to come; `records`: with the file's or crop's record (not when the tree is encrypted). */
@@ -676,6 +687,10 @@ export interface ImageLoadDeps {
     fetch: ImageFetchDeps;
     /** The tree open now. */
     currentTreeId(): string | null;
+    /** Waited for before each batch is asked (a phone: the person's finger rests first, spec 160 K6.1). */
+    rest?(): Promise<unknown>;
+    /** Work that `write` of these images needs, done in parts before it (a phone); the tree may change meanwhile. */
+    prepare?(treeId: string, fills: readonly ImageFill[]): Promise<void>;
     /** Put the images into the open tree `treeId` (applyImageFills on its data, no undo step); the keys written. */
     write(treeId: string, fills: readonly ImageFill[]): FieldKey[];
     /**
@@ -720,6 +735,8 @@ export interface ImageLoadOptions {
     deps: ImageLoadDeps;
     /** People in the order their images are wanted (personsByNearness). */
     priority?: readonly string[];
+    /** The hashes that did not come in the load before (a newer version of the same tree): asked, and no news when they fail again. */
+    failedBefore?: ReadonlySet<string>;
     /** Every image came or failed (once per round; again after a retry). */
     onDone?(o: { arrived: ReadonlyMap<string, string>; failed: number }): void;
     firstBatch?: number;
@@ -750,13 +767,18 @@ export class ImageLoadQueue {
     private unstoredChars = 0;
     /** A store of the images that came, still landing. */
     private storing: Promise<void> | null = null;
+    /** The batch being prepared and written now (deps.prepare). */
+    private writing: Promise<void> = Promise.resolve();
     /** A round (the start, a retry) not yet told done. */
     private roundOpen = true;
     private readonly arrived = new Map<string, string>();
     private idleWaiters: (() => void)[] = [];
+    /** Hashes that failed before (ImageLoadOptions.failedBefore), until the person asks for them. */
+    private known: ReadonlySet<string>;
 
     constructor(private readonly o: ImageLoadOptions, seq: number) {
         this.treeId = o.treeId;
+        this.known = o.failedBefore ?? new Set();
         this.seq = seq;
         let order = 0;
         for (const p of o.pending) {
@@ -794,6 +816,7 @@ export class ImageLoadQueue {
             shas.add(it.ref.sha);
         }
         if (!shas.size) return;
+        this.known = new Set();
         this.roundOpen = true;
         for (const sha of shas) if (!this.inFlight.has(sha) && !this.waiting.includes(sha)) this.waiting.push(sha);
         this.waiting = this.sorted(this.waiting);
@@ -848,6 +871,11 @@ export class ImageLoadQueue {
         return [...this.items.values()].map(it => this.publicEntry(it));
     }
 
+    /** The hashes that did not come (also those of the load before, not answered yet). */
+    failedShas(): Set<string> {
+        return new Set([...this.items.values()].filter(it => it.state === 'failed' || (it.state === 'pending' && this.known.has(it.ref.sha))).map(it => it.ref.sha));
+    }
+
     failedKeys(): FieldKey[] {
         return [...this.items.values()].filter(it => it.state === 'failed').map(it => it.key);
     }
@@ -894,9 +922,10 @@ export class ImageLoadQueue {
     }
 
     snapshot(): ImageLoadSnapshot {
-        let done = 0, failed = 0, left = 0;
+        let done = 0, failed = 0, left = 0, known = 0;
         const reasons = new Set<ImageFailReason>();
         for (const it of this.items.values()) {
+            if (it.state !== 'loaded' && this.known.has(it.ref.sha)) known++;
             if (it.state === 'loaded') done++;
             else if (it.state === 'failed') {
                 failed++;
@@ -909,6 +938,7 @@ export class ImageLoadQueue {
             phase: this.aborted || total === 0 ? 'idle' : left > 0 ? 'running' : 'done',
             done, total, failed, left,
             reasons: REASON_ORDER.filter(r => reasons.has(r)),
+            ...(known ? { known } : {}),
         };
     }
 
@@ -1016,6 +1046,10 @@ export class ImageLoadQueue {
             if (it) refs.push(it.ref);
         }
         if (!refs.length) return;
+        if (this.o.deps.rest) {
+            await this.o.deps.rest();
+            if (this.aborted) return;
+        }
         let got;
         try {
             got = await fetchImageBatch(this.o.url, refs, this.o.deps.fetch, this.ctl?.signal);
@@ -1041,13 +1075,34 @@ export class ImageLoadQueue {
             this.abort();
             return;
         }
-        const fills: ImageFill[] = [];
-        for (const [sha, url] of values) {
-            for (const k of this.bySha.get(sha) ?? []) {
-                const it = this.items.get(k);
-                if (it && it.state === 'pending') fills.push({ entry: it, url });
+        const fillsNow = (): ImageFill[] => [...values].flatMap(([sha, url]) => (this.bySha.get(sha) ?? [])
+            .map(k => this.items.get(k)).filter((it): it is Item => it?.state === 'pending').map(entry => ({ entry, url })));
+        let fills = fillsNow();
+        if (!fills.length) return;
+        if (this.o.deps.prepare) {
+            // One batch at a time: the next is prepared over the tree with this one in it.
+            const before = this.writing;
+            let landed!: () => void;
+            this.writing = new Promise<void>(resolve => { landed = resolve; });
+            try {
+                await before;
+                if (this.current()) await this.o.deps.prepare(this.treeId, fills);
+                if (!this.current()) {
+                    this.abort();
+                    return;
+                }
+                fills = fillsNow();
+                this.putIn(fills, values, got.images);
+            } finally {
+                landed();
             }
+            return;
         }
+        this.putIn(fills, values, got.images);
+    }
+
+    /** The images `values` that came go to their places (`fills`), and the app is told. */
+    private putIn(fills: readonly ImageFill[], values: ReadonlyMap<string, string>, images: ReadonlyMap<string, ArrivedImage>): void {
         if (!fills.length) return;
         const written = new Set(this.o.deps.write(this.treeId, fills));
         const keys: FieldKey[] = [];
@@ -1067,7 +1122,7 @@ export class ImageLoadQueue {
             this.unstored = true;
             // As many characters as their data URLs (a reference is short): the tree is stored as often as before.
             for (const { entry } of fills) {
-                const img = got.images.get(entry.ref.sha);
+                const img = images.get(entry.ref.sha);
                 if (written.has(entry.key) && img) this.unstoredChars += 'data:;base64,'.length + img.mime.length + 4 * Math.ceil(img.bytes.byteLength / 3);
             }
             this.o.deps.emit(IMAGES_ARRIVED_EVENT, this.arrivedDetail(keys));

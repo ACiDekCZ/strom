@@ -1,4 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
+import { createHash } from 'node:crypto';
+import { deflateSync } from 'node:zlib';
 import { seedResearchPromoSeen, seedSetting, seedWhatsNewSeen } from './helpers.js';
 import { startDeviceGateway, type FakeGateway, type TunnelReply } from './device-gateway.js';
 import type { DeviceRequest } from '../src/device/device-crypto';
@@ -19,6 +21,25 @@ const FEATURES = ['device.gateway', 'material.list', 'waiting.groups', 'waiting.
 /** How long nothing may come where nothing is to come. */
 const QUIET_MS = 2500;
 
+/** A one-colour PNG of its own. */
+function png(shade: number): { sha: string; b64: string; bytes: number } {
+    const chunk = (type: string, data: Buffer): Buffer => {
+        const head = Buffer.alloc(4);
+        head.writeUInt32BE(data.length);
+        const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
+        let c = 0xffffffff;
+        for (const b of body) { c ^= b; for (let k = 0; k < 8; k++) c = c & 1 ? (c >>> 1) ^ 0xedb88320 : c >>> 1; }
+        const crc = Buffer.alloc(4);
+        crc.writeUInt32BE((c ^ 0xffffffff) >>> 0);
+        return Buffer.concat([head, body, crc]);
+    };
+    const ihdr = Buffer.from([0, 0, 0, 1, 0, 0, 0, 1, 8, 0, 0, 0, 0]);
+    const file = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(Buffer.from([0, shade]))), chunk('IEND', Buffer.alloc(0))]);
+    return { sha: createHash('sha256').update(file).digest('hex'), b64: file.toString('base64'), bytes: file.length };
+}
+/** The excerpts of the research: the second is never at the bridge, the third comes with version 2. */
+const PHOTOS = [png(40), png(120), png(200)];
+
 /** The research's version `n`: each one gives Bedla another occupation. */
 const ged = (n: number): string => [
     '0 HEAD', '1 SOUR STROM_RESEARCH', '2 NAME Strom Research', '1 DATE 20 NOV 2026', `1 _STROM_TREE ${TREE}`, `1 _STROM_HEAD ${HEADS[n]}`,
@@ -26,7 +47,11 @@ const ged = (n: number): string => [
     '0 @P0001@ INDI', '1 NAME Bedla /Houbička/', '1 SEX M', '1 REFN P0001', '2 TYPE strom-research', `1 OCCU version ${n}`, '1 FAMS @F0001@',
     '0 @P0002@ INDI', '1 NAME Liška /Kořenová/', '1 SEX F', '1 REFN P0002', '2 TYPE strom-research', '1 FAMS @F0001@',
     '0 @P0003@ INDI', '1 NAME Klouzek /Houbička/', '1 SEX M', '1 REFN P0003', '2 TYPE strom-research', '1 FAMC @F0001@',
-    '0 @F0001@ FAM', '1 HUSB @P0001@', '1 WIFE @P0002@', '1 CHIL @P0003@', '0 TRLR',
+    '0 @F0001@ FAM', '1 HUSB @P0001@', '1 WIFE @P0002@', '1 CHIL @P0003@',
+    ...(photos ? ['0 @S0001@ SOUR', '1 TITL Kronika Lomnice', '1 REFN S0001',
+        ...PHOTOS.slice(0, n >= 2 ? 3 : 2).flatMap((p, i) => ['1 OBJE', '2 FORM png', '2 _STROM_KIND excerpt', `2 _STROM_CLIP C000${i + 1}`,
+            `2 FILE strom-image:${p.sha}`, '3 _MIME image/png', '3 _WIDTH 1', '3 _HEIGHT 1', `3 _BYTES ${p.bytes}`])] : []),
+    '0 TRLR',
 ].join('\n');
 
 let gw: FakeGateway;
@@ -34,6 +59,10 @@ let gw: FakeGateway;
 let version = 0;
 /** Holds the next answers with the tree (a slow line). */
 let slowTree: Promise<void> | null = null;
+/** The research has images, given by their hash. */
+let photos = false;
+/** The hashes asked, one entry per ask. */
+let imagesAsked: string[][] = [];
 let sent: string[] = [];
 let sends: Record<string, unknown>[] = [];
 
@@ -51,7 +80,7 @@ async function bridge(req: DeviceRequest): Promise<TunnelReply | undefined> {
         return { s: 200, body: {
             ok: true, tree: { id: TREE, name: NAME }, head: HEADS[version], links: ['send', 'open', 'live', 'app', 'setup', 'chat', 'task'],
             accepts: { mode: 'research', gedcom: true, sync: { auto: 'off' }, sources: true }, inbox: { trees: [], material: 0 }, lastIntake: null, sends,
-            features: FEATURES, caps: {}, working: [], runs: [], runsEnded: [],
+            features: photos ? [...FEATURES, 'ged.stale', 'ged.etag', 'ged.imagesByHash'] : FEATURES, caps: {}, working: [], runs: [], runsEnded: [],
             ...(light ? { parts: Object.fromEntries(Object.keys(all).map(k => [k, rev(version)])) } : Object.assign({}, ...Object.values(all))),
             device: { id: gw.devices[0]?.id, name: 'Phone', kind: 'phone', actions: [] },
         } };
@@ -64,7 +93,15 @@ async function bridge(req: DeviceRequest): Promise<TunnelReply | undefined> {
     if (path === 'tree.ged') {
         const n = version;
         if (slowTree) await slowTree;
-        return { s: 200, h: { 'Content-Type': 'text/plain; charset=utf-8' }, body: ged(n) };
+        const more = photos ? { ETag: `"${HEADS[n]}-ref"`, 'X-Strom-Head': HEADS[n], 'X-Strom-Images': 'ref' } : {};
+        return { s: 200, h: { 'Content-Type': 'text/plain; charset=utf-8', ...more }, body: ged(n) };
+    }
+    if (path === 'images' && req.m === 'POST') {
+        const raw = (req as { b?: unknown }).b;
+        const shas = (typeof raw === 'string' ? JSON.parse(raw) : raw as { images: string[] }).images as string[];
+        imagesAsked.push(shas);
+        const have = PHOTOS.filter((p, i) => i !== 1 && shas.includes(p.sha));
+        return { s: 200, body: { images: have.map(p => ({ sha: p.sha, mime: 'image/png', bytes: p.bytes, data: p.b64 })), missing: shas.filter(s => !have.some(p => p.sha === s)), more: [] } };
     }
     if (path === 'log') return { s: 200, body: { entries: [] } };
     if (path === 'material') return { s: 200, body: { files: [], batches: [], people: {} } };
@@ -82,7 +119,7 @@ async function bridge(req: DeviceRequest): Promise<TunnelReply | undefined> {
 
 test.use({ hasTouch: true, isMobile: true, locale: 'en-US', timezoneId: 'UTC', viewport: { width: 390, height: 844 } });
 test.beforeEach(async () => {
-    version = 0; slowTree = null; sent = []; sends = [];
+    version = 0; slowTree = null; sent = []; sends = []; photos = false; imagesAsked = [];
     gw = await startDeviceGateway();
     gw.trees = [{ id: TREE, name: NAME, archive: false }];
     gw.onTunnel = bridge;
@@ -265,4 +302,38 @@ test('an edit sent over an older tree: goes with the version it was made on, the
         head: tm.getTreeMetadata(tm.getActiveTreeId()!)?.research?.head,
         edited: Object.values(window.Strom.DataManager.getData().persons).some(p => p.firstName === 'Klouzek Strakoš') }; });
     expect(now).toEqual({ head: HEADS[0], edited: true });
+});
+
+test('an image the bridge does not have: a change comes without the whole file, new images after it, the notice once', async ({ page }) => {
+    photos = true;
+    await opened(page, true);
+    const excerpts = (): Promise<number> => page.evaluate(() => Object.values(window.Strom.DataManager.getData().sources ?? {}).flatMap(s => s.excerpts ?? []).length);
+    await expect.poll(excerpts, { timeout: 15000 }).toBe(1);
+    const failed = page.locator('.toast', { hasText: /did not|could not|not load/i });
+    const notices = await failed.count();
+    await ui(page, 'openResearchOverview');
+    await page.waitForTimeout(1500);
+    const before = asked().tree;
+    agentWrites(1);
+    await expect.poll(() => occupation(page), { timeout: 10000 }).toBe('version 1');
+    agentWrites(2);
+    await expect.poll(() => occupation(page), { timeout: 10000 }).toBe('version 2');
+    await expect.poll(excerpts, { timeout: 10000 }).toBe(2);
+    await page.waitForTimeout(QUIET_MS);
+    // One file by its hashes per change, never the file with every image in it.
+    expect(asked().tree).toBe(before + 2);
+    const trees = gw.tunnelled.filter(r => r.p.split('?')[0] === 'tree.ged');
+    expect(trees.every(r => JSON.stringify(r).includes('ref'))).toBe(true);
+    // An image once here is not asked again.
+    expect(imagesAsked.filter(a => a.includes(PHOTOS[0].sha)).length).toBe(1);
+    expect(imagesAsked.filter(a => a.includes(PHOTOS[2].sha)).length).toBe(1);
+    expect(await failed.count()).toBeLessThanOrEqual(Math.max(1, notices));
+    // Nothing of it counts as a change made here (a send of nothing stays nothing).
+    expect(await page.evaluate(() => {
+        const tm = window.Strom.TreeManager;
+        const id = tm.getActiveTreeId()!;
+        const link = tm.getTreeMetadata(id)!.research!;
+        return (window.Strom.UI as unknown as { researchSyncFingerprints(t: string, l: unknown): { matchesBase: boolean } }).researchSyncFingerprints(id, link).matchesBase;
+    })).toBe(true);
+    expect(sent).toEqual([]);
 });

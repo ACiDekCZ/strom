@@ -128,7 +128,7 @@ export const searchMethods = uiModule({
             houses: {
                 of: (data) => {
                     let rev = 0;
-                    try { rev = DataManager.getRevision(); } catch { rev = 0; }
+                    try { rev = DataManager.getContentRevision(); } catch { rev = 0; }
                     return searchHousesOf(data, rev);
                 },
                 open: (id) => this.openHouse(id),

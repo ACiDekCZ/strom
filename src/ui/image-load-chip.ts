@@ -113,11 +113,13 @@ export class ImageLoadChipModel {
             this.closeFailed();
             return;
         }
-        if (!sameLoad) this.closeFailed();
+        // A newer version of the same tree whose missing photos are known: the notice of them stays as it is.
+        const known = s.known ?? 0;
+        if (!sameLoad && !(known && before?.treeId === s.treeId)) this.closeFailed();
         if (s.phase === 'running') {
             this.clearDone();
             // A new round (Try again): the notice goes, the indicator counts the whole tree again.
-            this.closeFailed();
+            if (!known) this.closeFailed();
             if (this.view) this.set(this.runView(s));
             else if (!this.showTimer) {
                 this.showTimer = setTimeout(() => {
@@ -134,7 +136,7 @@ export class ImageLoadChipModel {
         if (s.failed > 0) {
             this.hide();
             // Held back for an output's wait: its own alert asks about them (§8), not a second one.
-            if (roundEnded && !this.held) {
+            if (roundEnded && !this.held && s.failed > known) {
                 this.failedShown = true;
                 this.deps.showFailed(s);
             }
@@ -383,7 +385,7 @@ export function initImageLoadChip(currentTreeId: () => string | null, readOnly: 
                     label: strings.busy.retry,
                     run: () => {
                         const q = imageLoads.current();
-                        if (q && q.seq === s.seq && q.treeId === s.treeId) q.retry(q.failedKeys());
+                        if (q && q.treeId === s.treeId && (q.seq === s.seq || q.snapshot().known)) q.retry(q.failedKeys());
                     },
                 },
             });

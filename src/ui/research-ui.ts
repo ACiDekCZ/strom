@@ -20,6 +20,8 @@
  * The pure logic lives in src/research-link.ts.
  */
 
+import { offerSearchHouses, searchHousesOf, searchHousesSteps, type SearchHouses } from '../house-search.js';
+import { phoneResearchShown } from './phone-research-ui.js';
 import { handedFromDiffers } from '../handed-from.js';
 import { handoverAskKind, handoverAskLine, handoverAskTitle } from './handover-ask-words.js';
 import { byHandHostsOf, waitingWithoutByHand } from '../research-archives-by-hand.js';
@@ -42,12 +44,12 @@ import { queueRowLit } from './queue-row-lit.js';
 import { agentTaskRowFlash, agentTasksDoneOpen, instructionRest, queueInstructionOpen, setAgentTasksDoneOpen, toggleQueueInstruction } from './agent-task-changes-ui.js';
 import { previewEl } from './material-sort-ui.js';
 import { cachedMaterialList, materialFileItem } from '../materials.js';
-import { DataManager, migrateData, storedTreeForExport } from '../data.js';
+import { DataManager, migrateData, migrateDataSteps, storedTreeForExport } from '../data.js';
 import { guardEdit } from './browse-mode-ui.js';
 import { countLivingPersons } from '../privacy.js';
 import { TreeManager } from '../tree-manager.js';
 import { TreeRenderer } from '../renderer.js';
-import { imageLoads, pendingFromNotes, startImageLoad, takePendingImages, windowEmit, withArrivedImages, type PendingImage } from '../image-loads.js';
+import { imageLoads, notesOf, pendingFromNotes, startImageLoad, withFilledImages, type ImageFill, takePendingImages, windowEmit, withArrivedImages, type PendingImage } from '../image-loads.js';
 import { ZoomPan } from '../zoom.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { researchHypothesisLogLine } from '../research-hypotheses.js';
@@ -58,6 +60,7 @@ import type { HelpTopic } from '../help/topics.js';
 import { deletedSourcesToSend } from '../source-retract.js';
 import { StromData, TreeId, PersonId, SourceExcerpt, TreeImagesVariant } from '../types.js';
 import { runToEnd } from '../steps.js';
+import { baseCopySteps } from '../research-changes.js';
 import { paintPause, runInParts } from './in-parts.js';
 import { inputRests } from './quiet-input.js';
 import { parseGedcom, parseGedcomSteps, convertToStrom, convertToStromSteps, decodeGedcomFile, parseGedcomDate } from '../ged-parser.js';
@@ -1275,6 +1278,8 @@ let heldLive: { session: LiveSession; changes: LiveChange[] } | null = null;
  * was not asked for. Taken once the research is looked at (liveLookedAt), all the changes as one.
  */
 let restedLive: { session: LiveSession; changes: LiveChange[]; status: boolean; log: boolean } | null = null;
+/** The tree drawn under the overview or the Research screen of a phone, not drawn again since (holdTreeDraw). */
+let heldDraw: { treeId: TreeId | null; previous: StromData | null } | null = null;
 /** The following whose waiting changes are being read now (liveTakeRested). */
 let takingRested: LiveSession | null = null;
 /** A version read in parts on a phone: work at most this long, then the page is let go... */
@@ -1985,6 +1990,14 @@ export async function fetchResearchTree(url: string, opts: { stale?: boolean; et
     return { text, variant: 'data', etag: treeReplyEtag(get), ...treeReplyHeads(get) };
 }
 
+/** The research's overview or the Research screen is over the whole phone: the tree is not seen. */
+function treeCovered(): boolean {
+    return !!document.querySelector('#research-overview.research-overview--sheet') || phoneResearchShown();
+}
+
+/** A tree file from this many characters on is walked with pauses (fetchRefTree). */
+const LARGE_TREE_FILE = 2_000_000;
+
 /**
  * The file with its images by their hash (`images=ref`) and those images;
  * null when they could not all be had (the caller then takes the file with
@@ -2003,7 +2016,11 @@ async function fetchRefTree(url: string, opts: { stale?: boolean; etag?: string 
     const text = decodeGedcomFile(body);
     const said = treeReplyImages(get);
     const base = { text, etag: treeReplyEtag(get), ...treeReplyHeads(get), ...media };
+    // A large file is walked several times: the page goes on between them (spec 160 K6.1).
+    const breathe = (): Promise<void> => text.length > LARGE_TREE_FILE ? paintPause() : Promise.resolve();
+    await breathe();
     noteFamilyPartners(url, researchFamilyPartners(text));
+    await breathe();
     // The bridge sent the file with its images in it after all: it is complete as it is.
     if (said === 'data') {
         forgetHeldImages();
@@ -2011,8 +2028,10 @@ async function fetchRefTree(url: string, opts: { stale?: boolean; etag?: string 
     }
     if (opts.images === false) return { ...base, variant: 'ref' };
     const refs = findImageRefs(text);
+    await breathe();
     // The tree's files the archive names by their name alone: the very files this browser holds stay (a PDF).
     const files = opts.media ? findNamedFileShas(text) : [];
+    await breathe();
     if (opts.defer) {
         // Only what this browser holds now; the others come after the tree (spec 116).
         const got = await resolveHeldImageRefs({ researchId: readResearchHeader(text).treeId, refs, files }, imageDeps);
@@ -4774,7 +4793,7 @@ export const researchUiMethods = uiModule({
      * `appMedia`: the base of the tree's own files is noted again with the
      * images that came. Once all came or failed, `o.onDone`.
      */
-    researchLoadImagesLater(treeId: TreeId, researchId: string | null | undefined, waiting: readonly PendingImage[], o: { url: string; onDone?(r: { treeId: TreeId; failed: number }): void; history?: 'now' | 'all' },
+    researchLoadImagesLater(treeId: TreeId, researchId: string | null | undefined, waiting: readonly PendingImage[], o: { url: string; onDone?(r: { treeId: TreeId; failed: number }): void; history?: 'now' | 'all'; failedBefore?: ReadonlySet<string> },
         appMedia: { researchId: string; research: StromData; carried: number } | null): void {
         if (!imageLoadsWired) {
             imageLoadsWired = true;
@@ -4782,32 +4801,56 @@ export const researchUiMethods = uiModule({
         }
         // The history from now on takes the images that come (undo, redo never bring the older ones back: I3).
         DataManager.noteImageLoadStart(treeId, o.history);
+        // A phone: the tree's fingerprint with a batch in it worked out in parts before the batch goes in (spec 160 K6.1).
+        const phone = this.liveOnPhone();
+        const inParts = <T>(steps: Generator<unknown, T, void>): Promise<T> =>
+            runInParts(steps, { sliceMs: LIVE_SLICE_MS, pause: async () => { await paintPause(); await inputRests(LIVE_INPUT_WAIT_MS); } });
+        /** The open tree at a revision and its fingerprint; `next`: the one with the batch about to go in, `keys` of it. */
+        let known: { data: StromData; rev: number; fp: string; next?: string; keys?: number } | null = null;
+        const knownNow = (): typeof known => (known && known.data === DataManager.getData() && known.rev === DataManager.getContentRevision() ? known : null);
+        const prepare = async (id: string, fills: readonly ImageFill[]): Promise<void> => {
+            const linkFp = TreeManager.getTreeMetadata(id as TreeId)?.research?.fingerprint;
+            if (!researchAutoState(id).loadBackup?.fingerprint && !(linkFp && isCurrentFingerprint(linkFp))) return;
+            const data = DataManager.getData();
+            const rev = DataManager.getContentRevision();
+            const fp = knownNow()?.fp ?? await inParts(contentFingerprintSteps(data));
+            const filled = withFilledImages(data, fills);
+            const next = await inParts(contentFingerprintSteps(filled.data));
+            known = { data, rev, fp, next, keys: filled.written.length };
+        };
         const q = startImageLoad({
             treeId,
             url: o.url,
             pending: waiting,
+            ...(o.failedBefore ? { failedBefore: o.failedBefore } : {}),
             // The cards on screen first, then around the focus (K1.6); a pan or a zoom orders them anew (TreeRenderer).
             priority: TreeRenderer.imagePriority(),
             deps: {
                 fetch: imageDeps,
                 currentTreeId: () => DataManager.getCurrentTreeId(),
+                ...(phone ? { rest: () => inputRests(LIVE_INPUT_WAIT_MS), prepare } : {}),
                 write: (id, fills) => {
+                    // Changed since it was prepared: worked out here, as on a computer.
+                    const ready = knownNow();
                     const link = TreeManager.getTreeMetadata(id as TreeId)?.research;
                     const linkFp = link?.fingerprint;
                     // Only the fingerprints used, each once (a tree's fingerprint per batch of photos was most of
                     // what the page made while they came, spec 159): the link's in the current format is the content's.
                     const current = !linkFp || isCurrentFingerprint(linkFp);
                     const backupFp = researchAutoState(id).loadBackup?.fingerprint;
-                    const before = backupFp || (linkFp && current) ? contentFingerprint(DataManager.getData()) : null;
+                    const before = backupFp || (linkFp && current) ? ready?.fp ?? contentFingerprint(DataManager.getData()) : null;
                     const inStep = !!linkFp && (current ? before : fingerprintLike(DataManager.getData(), linkFp)) === linkFp;
                     const written = DataManager.writeArrivedImages(id as TreeId, fills) ?? [];
                     if (!written.length) return written;
                     const backup = researchAutoState(id).loadBackup;
                     const followBackup = !!before && backup?.fingerprint === before;
-                    const after = followBackup || (inStep && current) ? contentFingerprint(DataManager.getData()) : null;
+                    const after = followBackup || (inStep && current)
+                        ? (ready?.next && ready.keys === written.length ? ready.next : contentFingerprint(DataManager.getData())) : null;
+                    known = after ? { data: DataManager.getData(), rev: DataManager.getContentRevision(), fp: after } : null;
                     // Images coming are no change: the tree in step with the research stays so, and the load stays undoable.
                     if (inStep && linkFp) TreeManager.patchResearchLink(id as TreeId, { fingerprint: current ? after! : fingerprintLike(DataManager.getData(), linkFp) });
                     if (followBackup && backup) patchResearchAutoState(id, { loadBackup: { ...backup, fingerprint: after! } });
+                    if (phone && after) this.researchNoteFingerprint(id as TreeId, DataManager.getData(), after);
                     // No redraw: the cards take the images in place (strom:images-arrived, TreeRenderer.updateCardImages).
                     return written;
                 },
@@ -4822,8 +4865,14 @@ export const researchUiMethods = uiModule({
                 if (DataManager.getCurrentTreeId() !== treeId) return;
                 const link = TreeManager.getTreeMetadata(treeId)?.research;
                 // The research's version as kept for its changes: with the images that came.
-                if (link?.fingerprint && fingerprintLike(DataManager.getData(), link.fingerprint) === link.fingerprint) {
-                    this.researchKeepCopy(treeId, DataManager.getData());
+                if (link?.fingerprint && (knownNow()?.fp ?? fingerprintLike(DataManager.getData(), link.fingerprint)) === link.fingerprint) {
+                    const data = DataManager.getData();
+                    const rev = DataManager.getContentRevision();
+                    if (!phone) this.researchKeepCopy(treeId, data);
+                    else void inParts(baseCopySteps(data)).then(copied => {
+                        // An edit or a newer version meanwhile: that one's own copy stands (or the next load's).
+                        if (DataManager.getData() === data && DataManager.getContentRevision() === rev) this.researchKeepCopy(treeId, data, undefined, copied);
+                    });
                 }
                 if (appMedia) {
                     patchResearchAutoState(treeId, { mediaBase: { research: appMedia.researchId,
@@ -5722,6 +5771,26 @@ export const researchUiMethods = uiModule({
         return !this.isResearchOverviewOpen() && !this.phoneResearchActive();
     },
 
+    /**
+     * A version that came while the research's overview or the Research screen covers the whole phone: the tree under
+     * it is drawn once that goes (drawHeldTree), not at each version. True: held.
+     */
+    holdTreeDraw(previous: StromData | null | undefined): boolean {
+        if (!this.liveOnPhone() || !treeCovered()) return false;
+        const treeId = DataManager.getCurrentTreeId();
+        // The tree still drawn is the one before the first of them.
+        if (heldDraw?.treeId !== treeId) heldDraw = { treeId, previous: previous ?? null };
+        return true;
+    },
+
+    /** The overview or the Research screen went: the tree it covered drawn as it is now. */
+    drawHeldTree(): void {
+        if (!heldDraw || treeCovered()) return;
+        const held = heldDraw;
+        heldDraw = null;
+        if (held.treeId === DataManager.getCurrentTreeId()) void TreeRenderer.renderLive(held.previous);
+    },
+
     /** The status after an event of the research: asked soon, or (a phone looking elsewhere) once it is looked at. */
     liveEventStatus(s: LiveSession): void {
         if (this.liveRests()) restedOf(s).status = true;
@@ -5977,6 +6046,8 @@ export const researchUiMethods = uiModule({
         let variant: TreeImagesVariant = 'data';
         /** The file came with the tree's own files (spec 108 §5). */
         let appMedia = false;
+        /** Images the version names that are not here (a phone): they come after it, as after a load (spec 116). */
+        let later: { refs: ReadonlyMap<string, ImageRef>; url: string } | null = null;
         // A phone takes the version in short parts, the page let go between them (spec 160 K6.1): a pan of the tree
         // goes first. Left meanwhile, or following ended: nothing of it is put in place (LiveLeft). A computer: at once.
         const phone = this.liveOnPhone();
@@ -5995,11 +6066,14 @@ export const researchUiMethods = uiModule({
             // `prefetched`: the file with the tree's own files an attempt to have them again got (researchRetryMedia).
             const got = prefetched ?? await fetchResearchTree(s.bridge.ged, { byHash: bridgeGivesImagesByHash(s.features), images: takeImages,
                 media: treeAsksAppMedia(s.features, takeImages),
+                // Never the whole file with every photo in it because one is not at the bridge (spec 160 K6.3).
+                ...(phone && !prefetched && DataManager.getCurrentTreeId() === s.treeId ? { defer: true } : {}),
                 ...(stop ? { watch: { signal: stop.signal } } : {}) });
             text = got.text;
             images = got.images;
             variant = got.variant;
             appMedia = !!got.media;
+            if (takeImages && got.pendingImages?.size && got.imagesUrl) later = { refs: got.pendingImages, url: got.imagesUrl };
             if (!takeImages) forgetHeldImages();
             if (bridgeGivesEtag(s.features)) etag = got.etag;
             if (ownHead) fileHead = got.head ?? readResearchHeader(text).head;
@@ -6017,7 +6091,7 @@ export const researchUiMethods = uiModule({
         }
         let data: StromData;
         try {
-            data = (await run(convertToStromSteps(await run(parseGedcomSteps(text)), { images }))).data;
+            data = (await run(convertToStromSteps(await run(parseGedcomSteps(text)), { images, ...(later ? { pendingImages: later.refs } : {}) }))).data;
         } catch {
             return null;
         }
@@ -6039,9 +6113,11 @@ export const researchUiMethods = uiModule({
         let known: StromData;
         let stable: StromData;
         let carried: number;
-        type Tied = ReturnType<typeof researchTitlesBase> & { fingerprint?: string };
+        type Tied = ReturnType<typeof researchTitlesBase> & { fingerprint?: string; copied?: StromData };
         let baseOf: (loaded: StromData) => Tied;
         let ahead: Tied | null = null;
+        let houses: SearchHouses | null = null;
+        let waiting: PendingImage[] = [];
         try {
             // The tree changed here while it was matched in parts (a photo came into it): matched again.
             for (let tries = 0; ; tries++) {
@@ -6056,7 +6132,16 @@ export const researchUiMethods = uiModule({
                 carried = carry?.carried ?? 0;
                 const kept = carry ? carry.data : data;
                 await pause();
-                stable = migrateData(previous && !this.researchKeepsLoneFamilies(s.researchId) ? carryOverUnknownPartners(kept, previous) : kept);
+                let next = previous && !this.researchKeepsLoneFamilies(s.researchId) ? carryOverUnknownPartners(kept, previous) : kept;
+                waiting = [];
+                if (later) {
+                    // A field keeps the image it had until the new one comes.
+                    const out = takePendingImages(next, previous, later.refs);
+                    next = out.data;
+                    waiting = out.pending;
+                }
+                await pause();
+                stable = await run(migrateDataSteps(next));
                 await pause();
                 // The base of the tie worked out ahead: the tree and its tie change together.
                 const tied = known;
@@ -6064,7 +6149,9 @@ export const researchUiMethods = uiModule({
                 if (phone) {
                     const of = baseOf(stable);
                     await pause();
-                    ahead = { ...of, fingerprint: await run(contentFingerprintSteps(of.base)) };
+                    ahead = { ...of, fingerprint: await run(contentFingerprintSteps(of.base)), copied: await run(baseCopySteps(of.base)) };
+                    await pause();
+                    houses = active ? await run(searchHousesSteps(stable)) : null;
                     await pause();
                 }
                 // Following replaces the tree again and again: one backup, before the first time.
@@ -6076,10 +6163,15 @@ export const researchUiMethods = uiModule({
             if (err instanceof LiveLeft) return null;
             throw err;
         }
+        // Read before the tree is replaced: what did not come for the version before is no news for this one.
+        const failedBefore = imageLoads.current()?.treeId === s.treeId ? imageLoads.current()!.failedShas() : undefined;
         if (active) {
+            if (houses) offerSearchHouses({ data: stable, value: houses });
             if (DataManager.replaceWithSourceData(s.treeId, stable, true)) this.refreshSearch();
             // Left while the backup was taken: stored for that tree, as for one not open.
             else if (DataManager.getCurrentTreeId() !== s.treeId) active = false;
+            if (houses && active) searchHousesOf(DataManager.getData(), DataManager.getContentRevision());
+            offerSearchHouses(null);
         }
         if (!active) TreeManager.updateTreeFromImport(s.treeId, stable);
         if (fileHead || head) s.head = fileHead || head;
@@ -6087,7 +6179,7 @@ export const researchUiMethods = uiModule({
         s.preparing = false;
         // Titles kept that the research never got: its version without them is the base, they go with the next send.
         const loaded = active ? DataManager.getData() : stable;
-        const { base, titlesIn, fingerprint } = ahead && loaded === stable ? ahead : baseOf(loaded);
+        const { base, titlesIn, fingerprint, copied } = ahead && loaded === stable ? ahead : baseOf(loaded);
         TreeManager.setResearchLink(s.treeId, {
             id: s.researchId,
             fingerprint: fingerprint ?? contentFingerprint(base),
@@ -6097,7 +6189,9 @@ export const researchUiMethods = uiModule({
             ...(titlesIn ? { titlesIn } : {}),
         }, { agentless: this.researchAgentlessFor(s.researchId, header.mode === 'archive' ? { mode: 'archive' } : undefined) });
         if (!titlesIn) TreeManager.patchResearchLink(s.treeId, { titlesIn: undefined });
-        this.researchKeepCopy(s.treeId, base);
+        // Its fingerprint is known already: the panels asking for it do not work it out again.
+        if (fingerprint && base === loaded) this.researchNoteFingerprint(s.treeId, loaded, fingerprint);
+        this.researchKeepCopy(s.treeId, base, undefined, copied);
         // The merges the load replaced wait for no send any more (K077, keepTreeRecords): their hold goes.
         syncMergeHold(s.treeId, loaded);
         // With the tree's own files (asked only while images are taken): the base of the next return (spec 108 §5).
@@ -6105,9 +6199,18 @@ export const researchUiMethods = uiModule({
         if (appMedia) noteResearchMediaReturn(s.treeId, s.researchId, data, carried, toldAfterVersion(s.treeId, data, previous, loaded, ['file', 'text']) ?? {});
         // Asked with them and they did not come (the file with its images in it): its writes only add.
         else if (treeAsksAppMedia(s.features, takeImages)) this.researchMediaMissed(s.treeId, s.researchId);
-        TreeManager.setResearchFiles(s.treeId, appMedia ? loaded : null);
+        if (waiting.length && later) {
+            const keepTag = (r: { failed: number }): void => {
+                if (etag && r.failed === 0) this.researchKeepTreeEtag(s.treeId, s.researchId, etag, takeImages, variant, appMedia);
+            };
+            // Another tree is open by now: noted, asked for once this one is (researchResumePendingImages).
+            if (!active) TreeManager.setPendingImages(s.treeId, notesOf(waiting, !SettingsManager.isEncryptionEnabled()));
+            else this.researchLoadImagesLater(s.treeId, s.researchId, waiting, { url: later.url, onDone: keepTag, ...(failedBefore?.size ? { failedBefore } : {}) },
+                appMedia ? { researchId: s.researchId, research: data, carried } : null);
+        }
+        TreeManager.setResearchFiles(s.treeId, appMedia ? loaded : null, waiting);
         // The file's tag (one sent with it): a reload while the research stays here keeps this tree (a 304).
-        if (etag) this.researchKeepTreeEtag(s.treeId, s.researchId, etag, takeImages, variant, appMedia);
+        if (etag && !waiting.length) this.researchKeepTreeEtag(s.treeId, s.researchId, etag, takeImages, variant, appMedia);
         return loaded;
     },
 

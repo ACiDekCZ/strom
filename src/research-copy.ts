@@ -9,13 +9,18 @@
 import { moveLegacyAttachments } from './media.js';
 import { StromData } from './types.js';
 import { normalizeSingleParents } from './single-parent.js';
-import { saveBaseline, loadBaseline, deleteBaselinesForTree } from './share-baselines.js';
+import { saveBaseline, saveBaselineJson, loadBaseline, deleteBaselinesForTree } from './share-baselines.js';
 import { baseCopy, markOlderCopy } from './research-changes.js';
 import { unknownSexFromTie } from './research-link.js';
 import { joinQualityOnlySources } from './citation-quality.js';
 import { cleanEventShares } from './shared-events.js';
 import { convertLegacyCensusEvents } from './events.js';
+import { stringifyPooledSteps } from './media-pool.js';
+import { runInParts } from './ui/in-parts.js';
 import { RESEARCH_COPY_FP_KEY, RESEARCH_PREV_COPY_FP_KEY } from './storage-keys.js';
+
+/** No image of a copy goes to the pool (baseCopy keeps their lengths). */
+const NO_IMAGES = new Map<string, string>();
 
 const key = (treeId: string): string => `research-base:${treeId}`;
 /** The copy before the last written send replaced it (a send taken back puts the research there again). */
@@ -36,10 +41,14 @@ function standsFor(base: KeptCopy | null, fp?: string): StromData | null {
     return base;
 }
 
-/** Keep `data` as the research's version of the tree (after a load, a written send, a hand-over), for fingerprint `fp`. */
-export async function saveResearchCopy(treeId: string, data: StromData, fp: string): Promise<void> {
+/**
+ * Keep `data` as the research's version of the tree (after a load, a written send, a hand-over), for fingerprint
+ * `fp`. `copied`: it is such a copy already (baseCopy), not made again.
+ */
+export async function saveResearchCopy(treeId: string, data: StromData, fp: string, copied = false): Promise<void> {
     try {
-        await saveBaseline(key(treeId), key(treeId), { ...baseCopy(data), copyFp: fp } as KeptCopy, Date.now());
+        const copy: KeptCopy = { ...(copied ? data : baseCopy(data)), copyFp: fp };
+        await saveBaselineJson(key(treeId), key(treeId), await runInParts(stringifyPooledSteps(copy, NO_IMAGES)), Date.now());
     } catch (err) {
         console.warn('Keeping the research version failed', err);
     }

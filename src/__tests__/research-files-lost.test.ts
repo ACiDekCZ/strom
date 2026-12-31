@@ -120,7 +120,7 @@ type Page = typeof researchSyncMethods & typeof researchUiMethods;
 function page(): Page {
     return Object.assign(Object.create(null), researchChangesMethods, researchSyncMethods, {
         researchRepairFiles: researchUiMethods.researchRepairFiles, researchRepairFilesNow: researchUiMethods.researchRepairFilesNow,
-        researchLoadImagesLater: researchUiMethods.researchLoadImagesLater,
+        researchLoadImagesLater: researchUiMethods.researchLoadImagesLater, liveOnPhone: () => false,
         researchSyncCapable: () => true, researchBridgeFresh: () => true, researchBridgeKnownDown: () => false, researchWriteHeldNow: () => null,
         askResearchBridge: async () => ({ head }), researchBridgeVersion: () => '1.45.0', researchStatusOf: () => ({ features: FEATURES, head }),
         researchHeld: () => null, researchLinkAvailable: () => false, researchNoteSending: () => undefined, researchConnectionNote: () => null,

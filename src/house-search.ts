@@ -6,9 +6,10 @@
  */
 
 import type { StromData } from './types.js';
-import { collectHouses, findHouse, houseContext, houseOfFact, houseTitle, type TreeHouse } from './houses.js';
+import { collectHousesSteps, findHouse, houseContext, houseOfFact, houseTitle, type TreeHouse } from './houses.js';
 import { normalizeSearchText as normalizeName } from './name-search.js';
 import { houseKey } from './places.js';
+import { runToEnd } from './steps.js';
 import type { DetailMatch } from './search-filter.js';
 
 /** How many houses the group shows. */
@@ -21,13 +22,29 @@ export interface SearchHouses {
 }
 
 let cached: { data: StromData; rev: number; value: SearchHouses } | null = null;
+let offered: { data: StromData; value: SearchHouses } | null = null;
 
-/** The houses of `data` at revision `rev` (read again after a change). */
+/** The houses of `data` at content revision `rev` (DataManager.getContentRevision; read again after a change). */
 export function searchHousesOf(data: StromData, rev: number): SearchHouses {
     if (cached && cached.data === data && cached.rev === rev) return cached.value;
-    const value = { houses: collectHouses(data), ctx: houseContext(data) };
+    const value = offered?.data === data ? offered.value : runToEnd(searchHousesSteps(data));
     cached = { data, rev, value };
     return value;
+}
+
+/** The houses of `data` in steps (src/steps.ts), of a tree about to be the open one. */
+export function* searchHousesSteps(data: StromData): Generator<void, SearchHouses, void> {
+    const houses = yield* collectHousesSteps(data);
+    yield;
+    return { houses, ctx: houseContext(data) };
+}
+
+/**
+ * The houses of a tree about to be the open one, worked out before it is (null: none any more). Taken by the first
+ * reader of that very tree (searchHousesOf); the caller takes them away once the tree is open, before any edit of it.
+ */
+export function offerSearchHouses(next: { data: StromData; value: SearchHouses } | null): void {
+    offered = next;
 }
 
 /** The words a house is found by: its title, name, numbers and "town number" forms. */

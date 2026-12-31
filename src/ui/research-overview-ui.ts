@@ -204,6 +204,8 @@ let openedAt = 0;
 const toggledGroups = new Set<string>();
 /** The change the diary was opened at ("Show the change in the diary"): its group is open. */
 let shownHead = '';
+/** The houses the research knows, as worked out last (knowsHousesNow). */
+let knowsHousesLast: { houses: unknown; of: object | null; language: string; rows: KnowsHouseRow[] } | null = null;
 /** The diary's view Changes opens the group of this change ('' none). */
 export function showChangeHead(head: string): void { shownHead = head; }
 /** Awaiting action's search index (spec 083 §1): built anew when its items change, not at each key. */
@@ -1177,6 +1179,7 @@ export const researchOverviewMethods = uiModule({
             }
             if (root) {
                 root.remove();
+                this.drawHeldTree();
                 hoverCard(null);
                 overviewSearches.reset();
                 resetOverviewColumns();
@@ -5251,10 +5254,16 @@ export const researchOverviewMethods = uiModule({
         this.houseStatesSync();
         const data = DataManager.getData();
         let rev = 0;
-        try { rev = DataManager.getRevision(); } catch { rev = 0; }
+        try { rev = DataManager.getContentRevision(); } catch { rev = 0; }
         const treeHouses = searchHousesOf(data, rev).houses;
         if (treeHouses.length === 0) return [];
-        return knowsHouseRows(treeHouses, h => this.houseResearchRow(h));
+        // The same houses and the same list of the research: the rows drawn last (spec 160 K6.2).
+        const of = this.houseRowsOf();
+        const language = getCurrentLanguage();
+        if (knowsHousesLast && knowsHousesLast.houses === treeHouses && knowsHousesLast.of === of && knowsHousesLast.language === language) return knowsHousesLast.rows;
+        const rows = knowsHouseRows(treeHouses, h => this.houseResearchRow(h));
+        knowsHousesLast = { houses: treeHouses, of, language, rows };
+        return rows;
     },
 
     /**

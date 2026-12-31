@@ -233,9 +233,17 @@ interface PartsState {
     gen: number;
 }
 
+/** The size of a snapshot waiting for its write (nobody changes it): worked out once, in parts (spec 160 K6.1). */
+const snapshotSizes = new WeakMap<StromData, number>();
+async function snapshotBytes(data: StromData): Promise<number> {
+    let n = snapshotSizes.get(data);
+    if (n === undefined) snapshotSizes.set(data, n = await runInParts(estimateJsonBytesSteps(data)));
+    return n;
+}
+
 /** About how many bytes the tree's JSON takes without the images about to go to the pool. */
-function treeJsonBytes(data: StromData, images: ReturnType<typeof treeImages>): number {
-    let n = estimateJsonBytes(data);
+async function treeJsonBytes(data: StromData, images: ReturnType<typeof treeImages>): Promise<number> {
+    let n = await snapshotBytes(data);
     for (const url of images.urls) n -= url.length + 2;
     return Math.max(0, n);
 }
@@ -1644,7 +1652,7 @@ class TreeManagerClass {
             }
             const backedUp = await this.takePreMigrationBackup(id, latest);
             const images = treeImages(latest);
-            if (!pending.single && this.storesInParts(id, latest, images) && await this.backupBeforeParts(id, backedUp)) {
+            if (!pending.single && await this.storesInParts(id, latest, images) && await this.backupBeforeParts(id, backedUp)) {
                 await this.writePartsTree(id, latest, images, pending.base);
             } else if (images.urls.size > 0 || images.refIds.size > 0) {
                 await this.writePooledTree(id, latest, images, pending.base);
@@ -1656,7 +1664,7 @@ class TreeManagerClass {
                 this.updateMetadata(id, latest, sizeBytes);
             } else {
                 // In parts: the snapshot is nobody's else, the page goes on meanwhile (spec 160 K6.1).
-                const sizeBytes = await runInParts(estimateJsonBytesSteps(latest));
+                const sizeBytes = await snapshotBytes(latest);
                 await this.writeTreeRecord(id, latest, pending.base);
                 this.updateMetadata(id, latest, sizeBytes);
             }
@@ -1694,7 +1702,7 @@ class TreeManagerClass {
                 sizeBytes = JSON.stringify(enc).length + Object.values(media).reduce((a, b) => a + b, 0);
             } else {
                 record = { pooled: 1, data: replacePooled(data, ids), media };
-                sizeBytes = await runInParts(estimateJsonBytesSteps(data)) + pooledImageChars(data);
+                sizeBytes = await snapshotBytes(data) + pooledImageChars(data);
             }
             if (imageMeta) record.imageMeta = imageMeta;
             await this.writeTreeRecord(id, record, base);
@@ -1752,7 +1760,7 @@ class TreeManagerClass {
      * (tree-parts.ts). A small tree is decided by its count and the size its
      * last save stored, without measuring it again.
      */
-    private storesInParts(id: TreeId, data: StromData, images: ReturnType<typeof treeImages>): boolean {
+    private async storesInParts(id: TreeId, data: StromData, images: ReturnType<typeof treeImages>): Promise<boolean> {
         if (!storageKeepsParts()) return false;
         const inParts = this.partsTrees.has(id);
         const persons = Object.keys(data.persons ?? {}).length;
@@ -1760,7 +1768,7 @@ class TreeManagerClass {
         if (inParts ? persons >= limits.backPersons : persons > limits.persons) return true;
         const known = this.index.trees.find(t => t.id === id)?.sizeBytes;
         if (!inParts && typeof known === 'number' && known < limits.bytes / 2) return false;
-        return wantsParts(inParts, persons, treeJsonBytes(data, images));
+        return wantsParts(inParts, persons, await treeJsonBytes(data, images));
     }
 
     /**

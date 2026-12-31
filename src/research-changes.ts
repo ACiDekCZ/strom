@@ -17,6 +17,7 @@ import { getStringsForLang, SUPPORTED_LANGUAGES } from './strings.js';
 import { composePage, sourcePlaceDiffers, sourcePlaceKey } from './source-location.js';
 import { gedcomTagEventType } from './ged-parser.js';
 import { imageLengthMark } from './image-meta.js';
+import { runToEnd } from './steps.js';
 
 export type ChangeKind =
     | 'added' | 'deleted' | 'name' | 'gender' | 'birth' | 'death' | 'marriage' | 'event'
@@ -127,6 +128,11 @@ const titledName = (p: Person): string => [p.titleBefore, p.firstName, p.lastNam
  * — small enough to keep beside the tree.
  */
 export function baseCopy(data: StromData): StromData {
+    return runToEnd(baseCopySteps(data));
+}
+
+/** baseCopy in steps (src/steps.ts): one per hundred records, the same copy. Only of data nobody edits meanwhile. */
+export function* baseCopySteps(data: StromData): Generator<void, StromData, void> {
     // A copy kept before places and surname variants were kept stays without them (not known in it), also
     // when it is kept again (retagged, taken back): an empty list there would read as all of them changed.
     const older = (data as BaseCopy).olderCopy === true;
@@ -142,8 +148,25 @@ export function baseCopy(data: StromData): StromData {
             // What it holds of the houses, lists and views: one taken off here is named by it.
             ...(data.houses ? { houses: data.houses } : {}), ...(data.personLists ? { personLists: data.personLists } : {}),
             ...(data.tableViews ? { tableViews: data.tableViews } : {}) };
-    return JSON.parse(JSON.stringify(kept,
-        (_k, v) => typeof v === 'string' ? imageLengthMark(v, 256) ?? v : v)) as StromData;
+    const copied = (v: unknown): unknown => JSON.parse(JSON.stringify(v,
+        (_k, x) => typeof x === 'string' ? imageLengthMark(x, 256) ?? x : x));
+    const out: Record<string, unknown> = {};
+    for (const [name, value] of Object.entries(kept)) {
+        if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+            if (value !== undefined) out[name] = copied(value);
+            continue;
+        }
+        const records: Record<string, unknown> = {};
+        const ids = Object.keys(value);
+        for (let i = 0; i < ids.length; i += 100) {
+            const some: Record<string, unknown> = {};
+            for (const id of ids.slice(i, i + 100)) some[id] = (value as Record<string, unknown>)[id];
+            Object.assign(records, copied(some));
+            yield;
+        }
+        out[name] = records;
+    }
+    return out as unknown as StromData;
 }
 
 /**

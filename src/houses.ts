@@ -16,6 +16,7 @@
 
 import type { HouseId, HousePortraitSource, HouseRowLink, HouseUserData, PersonId, StromData } from './types.js';
 import { yearOf } from './dates.js';
+import { runToEnd } from './steps.js';
 import { isPoolRef } from './image-ref.js';
 import { imageMetaOf, isOwnImage } from './image-meta.js';
 import { isPendingImageUrl } from './research-image-refs.js';
@@ -206,7 +207,12 @@ const most = (m: ReadonlyMap<string, number>): string =>
 
 /** The facts of every house of the tree by its id, before houses joined by hand. */
 function gatherHouses(data: StromData): Map<HouseId, Acc> {
+    return runToEnd(gatherHousesSteps(data));
+}
+
+function* gatherHousesSteps(data: StromData): Generator<void, Map<HouseId, Acc>, void> {
     const ctx = houseContext(data);
+    yield;
     const out = new Map<HouseId, Acc>();
     // The same place and house field are many times in a tree and are always the same house: each is read once.
     const read = new Map<string, Map<string, { ref: HouseRef; id: HouseId } | null>>();
@@ -220,12 +226,16 @@ function gatherHouses(data: StromData): Map<HouseId, Acc> {
         }
         return hit;
     };
-    forEachPlaceFact(data, fact => {
+    const all: PlaceFact[] = [];
+    forEachPlaceFact(data, fact => { all.push(fact); });
+    let done = 0;
+    for (const fact of all) {
+        if (++done % 1000 === 0) yield;
         const at = houseAt(fact.place ?? '', fact.house ?? '');
-        if (!at) return;
+        if (!at) continue;
         const { ref, id } = at;
         const persons = fact.persons.filter(p => data.persons[p] && !data.persons[p].isPlaceholder);
-        if (persons.length === 0) return;
+        if (persons.length === 0) continue;
         const acc = out.get(id) ?? { towns: new Map<string, number>(), texts: new Map<string, number>(), facts: [] };
         acc.towns.set(ref.town, (acc.towns.get(ref.town) ?? 0) + 1);
         acc.texts.set(ref.house, (acc.texts.get(ref.house) ?? 0) + 1);
@@ -233,7 +243,7 @@ function gatherHouses(data: StromData): Map<HouseId, Acc> {
         const kind = factKind(fact);
         for (const personId of persons) acc.facts.push({ personId, ...(year !== undefined ? { year } : {}), kind, factRef: fact.ref });
         out.set(id, acc);
-    });
+    }
     return out;
 }
 
@@ -464,7 +474,13 @@ export function surnamesOf(data: StromData, order: readonly PersonId[]): string[
  * (compareHouses).
  */
 export function collectHouses(data: StromData): TreeHouse[] {
-    const gathered = gatherHouses(data);
+    return runToEnd(collectHousesSteps(data));
+}
+
+/** collectHouses in steps (src/steps.ts), the same houses. */
+export function* collectHousesSteps(data: StromData): Generator<void, TreeHouse[], void> {
+    const gathered = yield* gatherHousesSteps(data);
+    let done = 0;
     const user = data.houses;
     const into = joinedInto(user, new Set(gathered.keys()));
     const groups = new Map<HouseId, HouseId[]>();
@@ -476,6 +492,7 @@ export function collectHouses(data: StromData): TreeHouse[] {
     }
     const out: TreeHouse[] = [];
     for (const [id, members] of groups) {
+        if (++done % 200 === 0) yield;
         const own = gathered.get(id)!;
         const facts: HouseFact[] = [];
         const numbers: HouseNumber[] = [];

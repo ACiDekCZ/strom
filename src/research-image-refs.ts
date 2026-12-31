@@ -176,6 +176,8 @@ export function findNamedFileShas(text: string): string[] {
         sha = null;
     };
     for (const raw of text.split('\n')) {
+        // Outside a file's record only the line that starts one says anything.
+        if (level < 0 && !raw.includes('OBJE')) continue;
         const m = /^\s*(\d+)[ \t]+(?:@[^@\s]+@[ \t]+)?(\S+)(?:[ \t]+(.*?))?\s*$/.exec(raw);
         if (!m) continue;
         const n = Number(m[1]);

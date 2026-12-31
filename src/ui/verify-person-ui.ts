@@ -244,6 +244,8 @@ function removeDialog(id: string, opener: HTMLElement | null, ui: { dialogStack:
 }
 
 let listening = false;
+/** What the last status said of the verification (noteVerifyStatus). */
+let verifySaid = '';
 
 export const verifyPersonMethods = uiModule({
     /** At startup: the card tip's button, the toast after a run of re-verification. */
@@ -795,8 +797,11 @@ export const verifyPersonMethods = uiModule({
         return { ok: true };
     },
 
-    /** The open places that show the verification, drawn again (a start, a stop, a new status). */
-    refreshVerifySections(): void {
+    /**
+     * The open places that show the verification, drawn again (a start, a stop, a new status; `overview`: the
+     * research's overview too).
+     */
+    refreshVerifySections(overview = true): void {
         const card = document.getElementById('person-modal');
         if (card?.classList.contains('active') && document.getElementById('events-section')) {
             this.renderPersonVerifyRow(DataManager.getPerson(this.currentId as PersonId) ? this.currentId as PersonId : null);
@@ -815,7 +820,7 @@ export const verifyPersonMethods = uiModule({
         }
         const tree = document.getElementById(VERIFY_TREE_DIALOG_ID);
         if (tree) this.renderVerifyTreeDialog();
-        if (document.getElementById('research-overview')) this.renderResearchOverview();
+        if (overview && document.getElementById('research-overview')) this.renderResearchOverview();
     },
 
     /**
@@ -1156,7 +1161,10 @@ export const verifyPersonMethods = uiModule({
      */
     noteVerifyStatus(rid: string, status: LiveStatus): void {
         if (rid.toLowerCase() !== activeResearchId()) return;
-        if (document.querySelector('[data-verify-section]')) this.refreshVerifySections();
+        // The overview is drawn again only when the verification says something else (a large tree's takes long).
+        const said = JSON.stringify([rid.toLowerCase(), DataManager.getCurrentTreeId(), status.verify ?? null, status.features ?? null]);
+        if (document.querySelector('[data-verify-section]')) this.refreshVerifySections(said !== verifySaid);
+        verifySaid = said;
         const v = status.verify;
         const treeId = DataManager.getCurrentTreeId();
         if (!v || !treeId) return;

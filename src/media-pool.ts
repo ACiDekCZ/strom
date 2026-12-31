@@ -522,6 +522,34 @@ export function stringifyPooled(data: unknown, ids: Map<string, string>): string
         typeof value === 'string' && pooledKey(value, ids) ? POOL_REF + ids.get(value) : value);
 }
 
+/**
+ * stringifyPooled in steps (src/steps.ts): the records of the tree's own lists a hundred at a time, the same text.
+ * Of data nobody edits meanwhile (a snapshot, a kept copy).
+ */
+export function* stringifyPooledSteps(data: unknown, ids: Map<string, string>): Generator<void, string, void> {
+    if (data === null || typeof data !== 'object' || Array.isArray(data)) return stringifyPooled(data, ids);
+    const out: string[] = [];
+    for (const [name, value] of Object.entries(data)) {
+        const key = JSON.stringify(name);
+        if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+            const text = stringifyPooled(value, ids) as string | undefined;
+            if (text !== undefined) out.push(`${key}:${text}`);
+            continue;
+        }
+        const parts: string[] = [];
+        const names = Object.keys(value);
+        for (let i = 0; i < names.length; i += 100) {
+            const some: Record<string, unknown> = {};
+            for (const id of names.slice(i, i + 100)) some[id] = (value as Record<string, unknown>)[id];
+            const text = stringifyPooled(some, ids);
+            if (text.length > 2) parts.push(text.slice(1, -1));
+            yield;
+        }
+        out.push(`${key}:{${parts.join(',')}}`);
+    }
+    return `{${out.join(',')}}`;
+}
+
 /** A copy of `data` (shared strings) with its pooled images as references. */
 export function replacePooled<T>(value: T, ids: Map<string, string>): T {
     if (typeof value === 'string') {

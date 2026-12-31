@@ -34,7 +34,8 @@
 
 import type { StromData } from './types.js';
 import type { ContentOptions } from './privacy.js';
-import { estimateJsonBytes } from './clone.js';
+import { estimateJsonBytes, estimateJsonBytesSteps } from './clone.js';
+import { runToEnd } from './steps.js';
 import { forEachImagePlace } from './image-intern.js';
 import { poolIdOf, standInOf } from './image-ref.js';
 import { imageMetaOf } from './image-meta.js';
@@ -196,10 +197,15 @@ export function poolImagesChars(ids: Iterable<string>): number {
  * (a data URL just added) is left out.
  */
 export function jsonBytesWithoutImages(data: StromData): number {
+    return runToEnd(jsonBytesWithoutImagesSteps(data));
+}
+
+/** jsonBytesWithoutImages in steps (src/steps.ts), the same result. */
+export function* jsonBytesWithoutImagesSteps(data: StromData): Generator<unknown, number, void> {
     let images = 0;
     forEachImagePlace(data, (holder, key) => {
         const v = holder[key];
         if (typeof v === 'string' && v.startsWith('data:')) images += v.length;
     });
-    return Math.max(0, estimateJsonBytes(data) - images);
+    return Math.max(0, (yield* estimateJsonBytesSteps(data)) - images);
 }

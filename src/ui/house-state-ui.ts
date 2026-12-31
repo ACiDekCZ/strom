@@ -646,6 +646,12 @@ export const houseStateMethods = uiModule({
         return b && list?.base === b.base ? list.rows.find(x => x.id === ref) ?? null : null;
     },
 
+    /** The list houseResearchRow answers from (a new one with each read), or null. */
+    houseRowsOf(): object | null {
+        const b = this.houseResearchBridge();
+        return b && list?.base === b.base ? list : null;
+    },
+
     /** The research's row of a house of the tree (any of its joined numbers), or null. */
     houseResearchRow(h: Pick<TreeHouse, 'id' | 'townKey' | 'numbers'>): HouseListRow | null {
         const b = this.houseResearchBridge();

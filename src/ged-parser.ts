@@ -2549,13 +2549,14 @@ const PARTICIPANT_TAGS = new Set(['ASSO', '_WITN', 'WITN']);
  *   a source record made for it, so the reader treats it like any citation.
  *   The same text twice is one source.
  */
-function preprocessGedcomLines(lines: string[]): {
+function* preprocessGedcomLines(lines: string[]): Generator<GedcomStep, {
     records: GedLine[];
     noteRecords: Map<string, string>;
     inlineSources: Map<string, string>;
-} {
+}, void> {
     const parsed: GedLine[] = [];
     for (let src = 0; src < lines.length; src++) {
+        if ((src + 1) % GEDCOM_STEP_LINES === 0) yield { people: 0 };
         const line = lines[src];
         const match = line.match(/^(\d+)\s+(@[^@\s]+@|\w+)\s*(.*)?$/);
         if (!match) continue;
@@ -2578,7 +2579,9 @@ function preprocessGedcomLines(lines: string[]): {
     let inHead = false;
     /** The tag of the line each level is under, for the line being read. */
     const tagAt: string[] = [];
+    let joined = 0;
     for (let i = 0; i < parsed.length; i++) {
+        if (++joined % GEDCOM_STEP_LINES === 0) yield { people: 0 };
         const rec = parsed[i];
         if (rec.level === 0) inHead = rec.tag === 'HEAD';
         tagAt.length = rec.level;
@@ -3859,7 +3862,7 @@ export function* parseGedcomSteps(content: string): Generator<GedcomStep, Parsed
         }
     };
 
-    const { records: gedLines, noteRecords, inlineSources } = preprocessGedcomLines(lines);
+    const { records: gedLines, noteRecords, inlineSources } = yield* preprocessGedcomLines(lines);
 
     let readRecords = 0;
     for (const rec of gedLines) {
@@ -5897,7 +5900,9 @@ export function* parseGedcomSteps(content: string): Generator<GedcomStep, Parsed
     };
     /** The entries' notes from their citations: added once all are told apart (an entry's copy of the record's note has none of them). */
     const citedNotes = new Map<string, string>();
+    let cited = 0;
     for (const c of citations) {
+        if (++cited % 1000 === 0) yield { people: individuals.size };
         const src = sources.get(c.id);
         if (!src || c.list[c.index] !== c.id) continue;
         const said = citedOwn(c);
@@ -6238,7 +6243,9 @@ export function* convertToStromSteps(gedcom: ParsedGedcom, options: GedcomConver
     const sources: Record<string, Source> = {};
     /** The files the citations' pictures point at (after the persons' and the couples' in the offer). */
     const citedFiles: ExternalMediaRef[] = [];
+    let readSources = 0;
     for (const [gedId, raw] of gedSources) {
+        if (++readSources % 100 === 0) yield { people: 0 };
         const newId = generateSourceId();
         sourceIdMap.set(gedId, newId);
         const src: Source = { id: newId, title: raw.title || raw.abbr || '?' };
@@ -6383,6 +6390,7 @@ export function* convertToStromSteps(gedcom: ParsedGedcom, options: GedcomConver
     const rejectedOf = (raw: RawParticipant): PersonId[] =>
         [...new Set((raw.rejected ?? []).flatMap(ref => personIdMap.get(ref) ?? []))];
 
+    yield { people: validIndividuals.size };
     // Generate new IDs
     for (const [gedId] of validIndividuals) {
         personIdMap.set(gedId, toPersonId(generateId('p')));
@@ -7100,6 +7108,7 @@ export function* convertToStromSteps(gedcom: ParsedGedcom, options: GedcomConver
      * couple would (a wedding, events, notes, citations): then it is a couple
      * after all and goes the usual way.
      */
+    yield { people: validIndividuals.size };
     const noCoupleFamilies = new Set<string>();
     for (const [gedFamId, fam] of families) {
         if (!fam.noCouple) continue;
@@ -7259,6 +7268,7 @@ export function* convertToStromSteps(gedcom: ParsedGedcom, options: GedcomConver
     };
 
     // Handle single-parent families (only HUSB or only WIFE)
+    yield { people: validIndividuals.size };
     // Create placeholder for the missing parent + partnership so layout engine can render children
     for (const [gedFamId, fam] of families) {
         if (noCoupleFamilies.has(gedFamId)) continue;
@@ -7352,6 +7362,7 @@ export function* convertToStromSteps(gedcom: ParsedGedcom, options: GedcomConver
         }
     }
 
+    yield { people: validIndividuals.size };
     // The couple's photo onto its union (a couple of two records: the first one's).
     for (const [gedFamId, pick] of familyPhotos) {
         const union = famPartnership.get(gedFamId);
@@ -7488,12 +7499,14 @@ export function* convertToStromSteps(gedcom: ParsedGedcom, options: GedcomConver
         if (indi.famsOrderManual && person.partnerships.length >= 2) person.marriageOrderManual = true;
     }
 
+    yield { people: validIndividuals.size };
     // A parent alone with children (Strom's own _STROM_NO_COUPLE families): the "?" family the app keeps.
     normalizeSingleParents({ persons, partnerships } as StromData);
 
     // Lineage corrections (`1 _STROM_LINE`), under the people's new ids.
     const lineFounders: string[] = [];
     const lineNotCarriers: string[] = [];
+    yield { people: validIndividuals.size };
     const lineNames: Record<string, string> = {};
     for (const [gedId, indi] of validIndividuals) {
         const pid = personIdMap.get(gedId);

@@ -773,11 +773,13 @@ export const researchChangesMethods = uiModule({
     /**
      * Keep `data` as the research's version of a tree (a load, a hand-over,
      * a written send). `fp` is the fingerprint the tie counts as the base
-     * (default: the tie's own, set just before).
+     * (default: the tie's own, set just before). `copied`: the copy of `data`
+     * already made (baseCopy, a phone makes it in parts).
      */
-    researchKeepCopy(treeId: TreeId, data: StromData, fp?: string): void {
+    researchKeepCopy(treeId: TreeId, data: StromData, fp?: string, copied?: StromData): void {
         const base = fp ?? TreeManager.getTreeMetadata(treeId)?.research?.fingerprint ?? '';
-        copy = { treeId, base: baseCopy(data), fp: base };
+        const kept = copied ?? baseCopy(data);
+        copy = { treeId, base: kept, fp: base };
         // A new base (a load, a hand-over): no send of the old one can be taken back into it.
         if (prevCopy?.treeId === treeId) prevCopy = null;
         memo = null;
@@ -785,7 +787,7 @@ export const researchChangesMethods = uiModule({
             localStorage.setItem(FP_KEY + treeId, base);
             localStorage.removeItem(FP_PREV_KEY + treeId);
         } catch { /* the copy is not trusted next time */ }
-        void saveResearchCopy(treeId, data, base);
+        void saveResearchCopy(treeId, kept, base, true);
     },
 
     /**

@@ -23,7 +23,7 @@ import {
     withPoolLock, poolImages, stringifyPooled, unpoolJson, notePoolSizes, packImageMeta, unpackImageMeta,
     collectPoolGarbageLocked, registerPoolReferences, pooledIds, bytesToBase64, base64ToBytes,
 } from './media-pool.js';
-import { packText, unpackText, isPackedText, isSealed, type PackedText } from './packed-text.js';
+import { packText, joinedBytes, utf8Pieces, unpackText, isPackedText, isSealed, type PackedText } from './packed-text.js';
 import { sha256Bytes } from './sha256.js';
 import { treeImages, settleStoredImages } from './image-intern.js';
 import { partsHeadKey } from './tree-parts.js';
@@ -190,11 +190,8 @@ interface Prepared {
 const VIEW_STATE = /,"lastFocus(?:PersonId|DepthUp|DepthDown)":(?:"[^"]*"|-?\d+|null)|"lastFocus(?:PersonId|DepthUp|DepthDown)":(?:"[^"]*"|-?\d+|null),?/g;
 
 async function contentOf(json: string, encrypted: boolean): Promise<string> {
-    const text = new TextEncoder().encode(json.replace(VIEW_STATE, ''));
     const pepper = encrypted ? await CryptoSession.contentPepper() : new Uint8Array(0);
-    const input = new Uint8Array(pepper.length + text.length);
-    input.set(pepper);
-    input.set(text, pepper.length);
+    const input = joinedBytes(await utf8Pieces(json.replace(VIEW_STATE, '')), pepper);
     return bytesToBase64(new Uint8Array(await sha256Bytes(input)));
 }
 

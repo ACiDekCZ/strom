@@ -10,6 +10,9 @@ import { exportToGedcom } from '../ged-exporter.js';
 import { runInParts } from '../ui/in-parts.js';
 import { syntheticTree } from './helpers/synthetic-tree.js';
 import { calibrationWorkload, normalizedMs, CAP_FACTOR } from './helpers/perf-budget.js';
+import { migrateData, migrateDataSteps } from '../data.js';
+import { baseCopy, baseCopySteps } from '../research-changes.js';
+import { imageLengthMark } from '../image-meta.js';
 import type { StromData } from '../types.js';
 
 function tree(persons: number): StromData {
@@ -58,6 +61,16 @@ describe('a version of the research taken in parts', () => {
         expect(await runInParts(stabilizeIdsSteps(next, data), { sliceMs: 0, pause })).toEqual(matched);
         // People keep their ids by the research's numbers.
         expect(Object.keys(matched.persons).filter(id => data.persons[id as keyof typeof data.persons]).length).toBeGreaterThan(1000);
+
+        const read = structuredClone(matched);
+        expect(await runInParts(migrateDataSteps(structuredClone(read)), { sliceMs: 0, pause })).toEqual(migrateData(structuredClone(read)));
+
+        // The copy kept as the research's version: the same text, long images by their length.
+        first.photo = `data:image/jpeg;base64,${'A'.repeat(4000)}`;
+        const copy = await runInParts(baseCopySteps(data), { sliceMs: 0, pause });
+        expect(JSON.stringify(copy)).toBe(JSON.stringify(baseCopy(data)));
+        expect(copy.persons).toEqual(JSON.parse(JSON.stringify(data.persons, (_k, v) => typeof v === 'string' ? imageLengthMark(v, 256) ?? v : v)));
+        expect(copy.persons[first.id].photo).toMatch(/^img:/);
     });
 
     it('no part of a large version holds the page for long', { timeout: 60_000 }, () => {
@@ -74,8 +87,10 @@ describe('a version of the research taken in parts', () => {
             const convert = longest(convertToStromSteps(parse.out));
             const match = longest(stabilizeIdsSteps(convert.out.data, data));
             const print = longest(contentFingerprintSteps(match.out));
+            const migrate = longest(migrateDataSteps(match.out));
+            const copy = longest(baseCopySteps(migrate.out));
             const cal = calibrate();
-            for (const [name, r] of Object.entries({ parse, convert, match, print })) {
+            for (const [name, r] of Object.entries({ parse, convert, match, print, migrate, copy })) {
                 expect(r.parts, name).toBeGreaterThan(5);
                 best[name] = Math.min(best[name] ?? Infinity, normalizedMs(r.ms, cal, REFERENCE_MS));
             }

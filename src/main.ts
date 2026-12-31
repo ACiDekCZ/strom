@@ -222,7 +222,8 @@ function registerAppListeners(): void {
         UI.syncBrowseState();
         // A live load from the research's source: the tree goes over without a flash (spec 055).
         const detail = (e as CustomEvent<DataChangedDetail | undefined>).detail;
-        if (detail?.source === 'live') void TreeRenderer.renderLive(detail.previous);
+        if (detail?.source === 'live' && UI.holdTreeDraw(detail.previous)) { /* drawn once the overview goes */ }
+        else if (detail?.source === 'live') void TreeRenderer.renderLive(detail.previous);
         else TreeRenderer.render();
         UI.refreshSearch();
         // Track changes for embedded mode unsaved warning
