@@ -5115,6 +5115,7 @@ export const researchUiMethods = uiModule({
         });
         if (opened.length) q.want(opened);
         refillRemoteThumbs();
+        TreeRenderer.updateCardImages();
     },
 
     /** Do the photos of the open tree stay in its research (`waiting`: those it lacks)? */
@@ -5202,6 +5203,7 @@ export const researchUiMethods = uiModule({
                 load.reachAt(imagesUrl);
                 load.wantAgain();
                 refillRemoteThumbs();
+                TreeRenderer.updateCardImages();
             } else if (left.length) {
                 // The research gives no small pictures, or all photos are to be kept here: loaded as those of any tree.
                 this.researchLoadImagesLater(treeId, researchId, left, { url: imagesUrl, history: 'all' }, null);

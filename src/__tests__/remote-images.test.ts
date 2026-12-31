@@ -35,7 +35,7 @@ import { applyImageFills, awaitTreeImages, imageLoads, imagesToAwait, resetImage
 import { sha256Hex, fetchImageBatch, fetchThumbBatch, isPendingImageUrl, pendingImageUrl, type ImageFetchDeps, type ImageRef } from '../research-image-refs.js';
 import { REMOTE_THUMB_PREFIX, dropUnneededRemoteThumbs, loadRemoteThumb, resetRemoteThumbs, setRemoteThumbSource } from '../remote-thumbs.js';
 import { isPoolRef, poolIdOf, poolKeyOf, remoteThumbAddr, remoteThumbSha } from '../image-ref.js';
-import { imageBlob, imgSrcAttr } from '../image-src.js';
+import { imageBlob, imageUrl, imageUrlWhileShown, imgSrcAttr } from '../image-src.js';
 import { packImagesAnswer, unpackImagesAnswer } from '../images-answer-binary.js';
 import { imgStateOf, shownPhoto, standInState } from '../ui/image-slot.js';
 import { toPersonId } from '../ids.js';
@@ -193,6 +193,18 @@ describe('small pictures are only shown', () => {
         const got = await fetchThumbBatch(URL_IMAGES, refs, deps);
         expect(got.thumbs.map(t => [t.sha, t.whole])).toEqual([[shaOf(a), false], [shaOf(w), true]]);
         expect(got.missing).toEqual([shaOf(bad)]);
+    });
+
+    it('one a card asks for before it has an element for it comes; one asked for an element no longer shown does not', async () => {
+        const t = tree(2);
+        const b = bridge(t.whole);
+        const refs = new Map(t.pending.map(p => [p.ref.sha, p.ref]));
+        setRemoteThumbSource({ url: () => URL_IMAGES, deps: b.deps, refOf: s => refs.get(s) ?? null });
+        const [asked, gone] = t.pending.map(p => remoteThumbAddr(p.ref.sha));
+        const [a, g] = await Promise.all([imageUrl(asked), imageUrlWhileShown(poolKeyOf(gone)!)]);
+        expect(a).toMatch(/^blob:/);
+        expect(g).toBe('');
+        expect(b.asks.flatMap(x => x.images)).toEqual([t.pending[0].ref.sha]);
     });
 
     it('asked for together, kept for the next visit, gone when no tree waits for them', async () => {

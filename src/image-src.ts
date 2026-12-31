@@ -271,8 +271,9 @@ function flushQueue(): void {
     for (const [id, w] of blobSource ? [] : batch) {
         if (!remoteThumbSha(id)) continue;
         batch.delete(id);
-        void loadRemoteThumb(id, () => onScreen(id)).catch(() => null).then((blob) => {
+        void loadRemoteThumb(id, () => askedOutright.has(id) || onScreen(id)).catch(() => null).then((blob) => {
             inflight.delete(id);
+            askedOutright.delete(id);
             const pic = shown(blob);
             w.resolve(pic ? remember(id, pic) : '');
         });
@@ -292,6 +293,13 @@ function flushQueue(): void {
         }
     });
 }
+
+/**
+ * Small pictures asked for by code that puts them in only once they are here
+ * (imageUrl: a card showing initials): no element on screen names them yet,
+ * and they are wanted all the same.
+ */
+const askedOutright = new Set<string>();
 
 function readPooled(id: string): Promise<string> {
     const running = inflight.get(id);
@@ -317,7 +325,14 @@ export function imageUrl(value: string): Promise<string> {
     if (!id) return Promise.resolve(value);
     const entry = touch(id);
     if (entry) return Promise.resolve(entry.url);
+    if (remoteThumbSha(id)) askedOutright.add(id);
     return readPooled(id);
+}
+
+/** imageUrl of pool key `id` for an element that names it (the hydrator): a small picture from the research is let go once none is on screen. */
+export function imageUrlWhileShown(id: string): Promise<string> {
+    const entry = touch(id);
+    return entry ? Promise.resolve(entry.url) : readPooled(id);
 }
 
 /** imageUrl without waiting: '' for a reference whose image is not at hand. */
@@ -505,7 +520,7 @@ export function startImageHydrator(doc: Document): void {
             if (el.getAttribute(attr) !== now) el.setAttribute(attr, now);
             return;
         }
-        void imageUrl(POOL_REF + key).then((url) => {
+        void imageUrlWhileShown(key).then((url) => {
             if (!url) return;
             // Still the same image, still wanted.
             if (el.getAttribute(POOL_REF_ATTR) === id && visible.has(el) && shownKey(el, id) === key) el.setAttribute(attr, url);
