@@ -699,10 +699,12 @@ export const researchOverviewMethods = uiModule({
         }
         if (opts.showWaiting) {
             this.showOverviewWaiting();
+            this.liveLookedAt();
             return;
         }
         this.renderLivePanel();
         document.querySelector<HTMLElement>('#research-overview .research-overview__close')?.focus();
+        this.liveLookedAt();
     },
 
     /**
@@ -4989,12 +4991,13 @@ export const researchOverviewMethods = uiModule({
         // A list of proposals accepted at once (spec 074 §10): its rows stay, decided, with what became of each.
         const rid = this.activeResearchId();
         const batch = rid ? acceptBatch(rid) : null;
+        const conflictsOf = this.researchConflictsReader();
         for (const p of Object.values(DataManager.getData().persons)) {
             const name = fullName(p);
             const personRef = researchPersonRef(p.refn);
             let n = 0;
             // As the research has them now: one decided from here (or read decided from its version not loaded) goes at once.
-            for (const c of this.researchConflictsOf(p.id)) {
+            for (const c of conflictsOf(p.id)) {
                 if (c.status === 'decided') continue;
                 const what = c.title || facts[c.fact] || c.fact;
                 const values = c.values.map(v => conflictValueSaid(researchValueText(c.fact, v.value)));

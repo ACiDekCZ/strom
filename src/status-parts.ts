@@ -26,6 +26,9 @@ export const STATUS_PARTS: Readonly<Record<string, readonly string[]>> = {
 /** Parts the status does without: one that cannot be read is left out, the rest of the status stays. */
 const SPARE_PARTS: ReadonlySet<string> = new Set(['archives', 'handover']);
 
+/** Read even while the research is not looked at: what waits for a person. */
+const RESTING_READ: ReadonlySet<string> = new Set(['waiting']);
+
 /** A rev is only compared (research: 16 hex); anything plain and short is taken. */
 const REV = /^[\w.:-]{1,128}$/;
 
@@ -49,7 +52,7 @@ export function statusAskUrl(statusUrl: string): string {
 
 /** Forget what was kept of a bridge (another address, the tests). */
 export function forgetStatusParts(base?: string): void {
-    if (base === undefined) { kept.clear(); capable.clear(); return; }
+    if (base === undefined) { kept.clear(); reading.clear(); capable.clear(); return; }
     kept.delete(base);
     capable.delete(base);
 }
@@ -67,15 +70,54 @@ function partOf(name: string, value: unknown): KeptPart | null {
     return { rev: r.rev, fields };
 }
 
+/** Parts being read now (base, name, rev): two askers of one event share the reading. */
+const reading = new Map<string, Promise<KeptPart>>();
+
+/** A part at a rev: the copy kept here, else read by `readPart` (once for all who ask meanwhile) and kept. */
+async function partAt(base: string, name: string, rev: string, readPart: (url: string) => Promise<unknown>): Promise<KeptPart> {
+    const mine = kept.get(base) ?? new Map<string, KeptPart>();
+    kept.set(base, mine);
+    const held = mine.get(name);
+    if (held?.rev === rev) return held;
+    const key = `${base} ${name} ${rev}`;
+    const others = reading.get(key);
+    if (others) {
+        try { return await others; } catch { /* its reader failed in its own way: read here */ }
+    }
+    const read = (async () => {
+        const part = partOf(name, await readPart(`${base}/status/${name}`));
+        if (!part) throw new Error(`status part ${name}: unreadable`);
+        mine.set(name, part);
+        return part;
+    })();
+    reading.set(key, read);
+    try { return await read; } finally { if (reading.get(key) === read) reading.delete(key); }
+}
+
+/** The revs a light status says of its parts; null: a status without them (an older research, a full one). */
+export function statusRevs(status: unknown): Record<string, string> | null {
+    const parts = record(record(status)?.parts);
+    if (!parts) return null;
+    return Object.fromEntries(Object.entries(parts).filter((e): e is [string, string] => typeof e[1] === 'string' && REV.test(e[1])));
+}
+
+/** One part's fields by the revs of a light status, read only when its rev is not the one kept here. */
+export async function statusPart(base: string, name: string, rev: string, readPart: (url: string) => Promise<unknown>): Promise<Record<string, unknown>> {
+    return (await partAt(base, name, rev, readPart)).fields;
+}
+
 /**
  * The status as the full `/status` would say it, from what the bridge answered
  * at `statusUrl`: a full status as it is; a light one (`parts`) with each heavy
  * part taken from the copy kept here when its rev is the same, else read by
  * `readPart` (all at once). A part that cannot be read keeps its older copy;
  * with none kept, the error goes to the caller (the ask failed).
+ * `resting`: a part changed meanwhile is left as it was kept here, unread (a
+ * phone whose person looks elsewhere in the app, spec 160 K6.5), except those
+ * of RESTING_READ; `onOlder` says that one was.
  */
 export async function completeStatus(statusUrl: string, raw: unknown,
-    readPart: (url: string) => Promise<unknown>): Promise<unknown> {
+    readPart: (url: string) => Promise<unknown>, resting?: { onOlder: () => void }): Promise<unknown> {
     const r = record(raw);
     if (!r) return raw;
     const base = statusBase(statusUrl);
@@ -94,12 +136,10 @@ export async function completeStatus(statusUrl: string, raw: unknown,
         const rev = parts[name];
         if (typeof rev !== 'string' || !REV.test(rev)) return;
         let part = mine.get(name);
-        if (part?.rev !== rev) {
+        if (part && part.rev !== rev && resting && !RESTING_READ.has(name)) resting.onOlder();
+        else if (part?.rev !== rev) {
             try {
-                const read = partOf(name, await readPart(`${base}/status/${name}`));
-                if (!read) throw new Error(`status part ${name}: unreadable`);
-                mine.set(name, read);
-                part = read;
+                part = await partAt(base, name, rev, readPart);
             } catch (err) {
                 if (!part) {
                     if (SPARE_PARTS.has(name)) return;

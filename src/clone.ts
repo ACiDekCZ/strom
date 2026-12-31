@@ -86,3 +86,26 @@ export function estimateJsonBytes(value: unknown): number {
     }
     return n;
 }
+
+/** estimateJsonBytes in steps (src/steps.ts): one per hundred records of the value's own lists, the same result. */
+export function* estimateJsonBytesSteps(value: unknown): Generator<number, number, void> {
+    if (value === null || typeof value !== 'object' || Array.isArray(value)) return estimateJsonBytes(value);
+    let n = 2;
+    let first = true;
+    let done = 0;
+    for (const [key, v] of Object.entries(value as Record<string, unknown>)) {
+        if (v === undefined || typeof v === 'function') continue;
+        n += (first ? 0 : 1) + utf8Length(key) + 3;
+        first = false;
+        if (v === null || typeof v !== 'object' || Array.isArray(v)) { n += estimateJsonBytes(v); continue; }
+        n += 2;
+        let firstOf = true;
+        for (const [id, record] of Object.entries(v as Record<string, unknown>)) {
+            if (record === undefined || typeof record === 'function') continue;
+            n += (firstOf ? 0 : 1) + utf8Length(id) + 3 + estimateJsonBytes(record);
+            firstOf = false;
+            if (++done % 100 === 0) yield done;
+        }
+    }
+    return n;
+}

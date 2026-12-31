@@ -159,6 +159,10 @@ type NoIdsResult ={ ok: true } | { ok: false; why: 'unavailable' | 'unreachable'
 /** How often the bridge is asked, the window visible: normally / while a send waits. */
 const POLL_MS = 20_000;
 const POLL_PENDING_MS = 15_000;
+/** A phone whose person does not look at the research (liveRests): its light status only this often. */
+const POLL_RESTS_MS = 60_000;
+/** The last status took a part as it was kept here: read in full once the research is looked at. */
+let pollRested = false;
 /** The bridge not answering while changes wait for it: asked more often, so it is found soon after it starts. */
 const POLL_DOWN_MS = 15_000;
 /** A status this fresh counts as "the bridge runs" without asking again. */
@@ -1535,7 +1539,10 @@ export const researchSyncMethods = uiModule({
                     const device = (json as { device?: { actions?: unknown; others?: unknown } } | null)?.device;
                     deviceActions = device?.actions;
                     deviceOthers = device?.others;
-                    status = sanitizeLiveStatus(await completeStatus(url, json, readStatusPart));
+                    // A phone not looking at the research: the light status and what waits; the rest once it is looked at.
+                    const rests = this.liveRests() && this.researchSyncLink()?.link.sent?.state !== 'pending';
+                    status = sanitizeLiveStatus(await completeStatus(url, json, readStatusPart,
+                        rests ? { onOlder: () => { pollRested = true; } } : undefined));
                 }
                 // Busy (starting up, a long write): ask again after the time it names.
                 else if (res.status === 503) {
@@ -1747,6 +1754,14 @@ export const researchSyncMethods = uiModule({
         void this.pollResearchBridge();
     },
 
+    /** The research is looked at again on a phone: asked now when parts of its status were left, else at the usual pace. */
+    researchPollLookedAt(): void {
+        if (!this.liveOnPhone()) return;
+        if (!pollRested) { this.scheduleResearchPoll(true); return; }
+        pollRested = false;
+        void this.pollResearchBridge();
+    },
+
     /** Schedule the next ask; `onlySooner`: only when that comes sooner than the one already scheduled. */
     scheduleResearchPoll(onlySooner = false): void {
         const ctx = this.researchSyncLink();
@@ -1759,7 +1774,7 @@ export const researchSyncMethods = uiModule({
                 return (!fps.matchesBase && fps.current !== ctx.link.sent?.fingerprint) || this.researchUntold(ctx.treeId, ctx.link, DataManager.getData());
             })();
         const busy = rt?.busyUntil && rt.busyUntil > Date.now() ? Math.max(1000, rt.busyUntil - Date.now()) : 0;
-        const delay = busy || (downWithChanges ? POLL_DOWN_MS : waiting ? POLL_PENDING_MS : POLL_MS);
+        const delay = busy || (downWithChanges ? POLL_DOWN_MS : waiting ? POLL_PENDING_MS : this.liveRests() ? POLL_RESTS_MS : POLL_MS);
         if (onlySooner && pollTimer && pollDueAt <= Date.now() + delay) return;
         if (pollTimer) clearTimeout(pollTimer);
         pollDueAt = Date.now() + delay;
@@ -4631,10 +4646,16 @@ export const researchSyncMethods = uiModule({
      * tree's — less those still open there that were decided since (V-E, or here: conflict-decide-ui.ts).
      */
     researchConflictsOf(personId: PersonId): ResearchConflict[] {
+        return this.researchConflictsReader()(personId);
+    },
+
+    /** researchConflictsOf for a walk of the whole tree: what is kept of the research is read once, not per person. */
+    researchConflictsReader(): (personId: PersonId) => ResearchConflict[] {
         const treeId = DataManager.getCurrentTreeId();
         const held = treeId ? this.researchHeld(treeId) : null;
-        const list = held && personId in held.persons ? held.persons[personId] : DataManager.getPerson(personId)?.research?.conflicts ?? [];
-        return withoutSettled(list, treeId ? this.researchSettledConflicts(treeId) : null);
+        const settled = treeId ? this.researchSettledConflicts(treeId) : null;
+        return (personId) => withoutSettled(held && personId in held.persons ? held.persons[personId]
+            : DataManager.getPerson(personId)?.research?.conflicts ?? [], settled);
     },
 
     /**

@@ -32,9 +32,11 @@ import {
     sanitizeLiveReview, sanitizeReviewItems, type LiveAnswered, type LiveReview, type ReviewItem, type WaitingTakeBack,
     BROWSER_FIX_FEATURE, BROWSER_STATE_FEATURE, sanitizeBrowser, type BrowserInfo,
     HYPOTHESIS_MOVE_FEATURE, TASK_REVIEW_AGENT_FEATURE, TASK_REVIEW_DECIDED_FEATURE, TASK_REVIEW_FEATURE, WAITING_GROUPS_FEATURE, sanitizeAccepts, sanitizeWaiting, type LiveWaiting,
+    deviceBridgeBase,
 } from '../research-link.js';
 import { childMoveOfWaiting, type ChildMove } from '../child-move.js';
 import { WAITING_SENT_DAY_FEATURE } from '../research-waiting-write.js';
+import { statusPart, statusRevs } from '../status-parts.js';
 import { archivesOnDevice } from '../research-archives.js';
 
 // ——— features ———
@@ -682,9 +684,38 @@ async function readJson(path: string, treeId: string, signal?: AbortSignal | nul
     }
 }
 
+/** The light `/status` of a tree (an older research answers its full one). */
+export function readLightStatus(treeId: string, signal?: AbortSignal | null): Promise<unknown> {
+    return readJson('status?parts=1', treeId, signal);
+}
+
+/**
+ * A heavy part of a tree's status: with the light status (`light`) that says its rev, from the copy the app keeps
+ * when the rev is the same (spec 160 U11: an agent's step changes few parts, a phone read them all each time);
+ * without one, or from a research that says no revs, read as it is. Null: not answered.
+ */
+async function readPart(name: 'waiting' | 'queue', treeId: string, signal?: AbortSignal | null, light?: unknown): Promise<unknown> {
+    const rev = statusRevs(light)?.[name];
+    if (!rev) return readJson(`status/${name}`, treeId, signal);
+    try {
+        // Shared with the panel's own asking: not stopped when this screen's reading is.
+        return await statusPart(deviceBridgeBase(treeId), name, rev, () => readJson(`status/${name}`, treeId));
+    } catch {
+        return null;
+    }
+}
+
+/** What a tree's row says (`deviceTreeRow`): from the light status and, for how many wait, its waiting part. */
+export async function readTreeRowStatus(treeId: string, signal?: AbortSignal | null): Promise<unknown> {
+    const light = asRecord(await readLightStatus(treeId, signal));
+    if (!light || light.waiting !== undefined || !statusRevs(light)) return light;
+    const part = asRecord(await readPart('waiting', treeId, signal, light));
+    return part ? { ...light, waiting: part.waiting } : null;
+}
+
 /** The research's features for a tree (its `/status`); none when it gives no status. */
 export async function readDeviceResearchFeatures(treeId: string, signal?: AbortSignal | null): Promise<DeviceResearchFeatures> {
-    const status = await readJson('status', treeId, signal);
+    const status = await readLightStatus(treeId, signal);
     // What the gateway lets this device decide (spec 094 §6): the screen draws its actions before the tree is here.
     const device = asRecord(asRecord(status)?.device);
     if (device) noteResearchDeviceActions(device.actions, device.others, asRecord(status)?.features);
@@ -693,7 +724,11 @@ export async function readDeviceResearchFeatures(treeId: string, signal?: AbortS
 
 /** The agent's browser as the research says it now (its light `/status`); undefined: not answered (what is shown stays). */
 export async function readDeviceBrowser(treeId: string, signal?: AbortSignal | null): Promise<BrowserInfo | null | undefined> {
-    const status = await readJson('status?parts=1', treeId, signal);
+    return browserOfStatus(await readLightStatus(treeId, signal));
+}
+
+/** The agent's browser of a status read; undefined: none read. */
+export function browserOfStatus(status: unknown): BrowserInfo | null | undefined {
     return status ? sanitizeBrowser(status) : undefined;
 }
 
@@ -751,8 +786,8 @@ export function sanitizeAnsweredQueue(value: unknown): DeviceAnsweredTask[] {
  * (`GET status/<part>`, cheap: made once for a state of the research). Null: not answered (busy, an older
  * research) — what is shown stays.
  */
-export async function readAnsweredQueue(treeId: string, signal?: AbortSignal | null): Promise<DeviceAnsweredTask[] | null> {
-    const part = await readJson('status/queue', treeId, signal);
+export async function readAnsweredQueue(treeId: string, signal?: AbortSignal | null, light?: unknown): Promise<DeviceAnsweredTask[] | null> {
+    const part = await readPart('queue', treeId, signal, light);
     return asRecord(part) && Array.isArray(asRecord(part)!.queue) ? sanitizeAnsweredQueue(part) : null;
 }
 
@@ -767,8 +802,8 @@ export interface WaitingParts { moves: Map<string, ChildMove>; conflicts: Map<st
  * `hypothesis.move`, spec 194 U4 §5), the conflicts decided by a side (`take`, both values said) and the tasks handed
  * over (spec 201). Null: not answered (what is shown stays).
  */
-export async function readWaitingParts(treeId: string, signal?: AbortSignal | null): Promise<WaitingParts | null> {
-    const part = asRecord(await readJson('status/waiting', treeId, signal));
+export async function readWaitingParts(treeId: string, signal?: AbortSignal | null, light?: unknown): Promise<WaitingParts | null> {
+    const part = asRecord(await readPart('waiting', treeId, signal, light));
     if (!part || !Array.isArray(part.waiting)) return null;
     const all = sanitizeWaiting(part.waiting, true, false, false, false, false, false, false, true, false, false, false, true);
     const out: WaitingParts = { moves: new Map(), conflicts: new Map(), handed: new Map(), asks: new Map(), all };

@@ -22,6 +22,7 @@ import { startTreeLoad, currentTreeLoad } from './tree-load-progress.js';
 import { bridgeGivesImagesByHash } from '../research-tree-file.js';
 import { imagesUrlOf } from '../research-image-refs.js';
 import { deviceFetch, type GatewayHello } from '../device/gateway-client.js';
+import { readTreeRowStatus } from '../device/device-research-data.js';
 import {
     deviceStartEnd, deviceStartScreen, deviceTreeToOpen, deviceTreeRename, deviceTreeRow, deviceTreeChoices, homeHowSystem, homeLineDue, homeAddressHere,
     type DeviceTreeRow, type DeviceTreeChoice, type HomeHowSystem,
@@ -509,8 +510,8 @@ export const deviceStartMethods = uiModule({
             const ctl = new AbortController();
             const timer = setTimeout(() => ctl.abort(), ROW_STATUS_MS);
             try {
-                const r = await deviceFetch('status', { tree: tree.id, signal: ctl.signal });
-                if (r.ok) row = deviceTreeRow(await r.json());
+                const status = await readTreeRowStatus(tree.id, ctl.signal);
+                if (status) row = deviceTreeRow(status);
             } finally {
                 clearTimeout(timer);
             }

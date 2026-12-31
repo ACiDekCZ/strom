@@ -48,6 +48,24 @@ describe('the light status and its parts', () => {
         };
     });
 
+    it('a phone looking elsewhere: a changed part stays as it was, unread, except what waits for a person; read once it looks', async () => {
+        const revs = { waiting: '3f2a000000000001', queue: '91c0000000000001', offLine: '77d1000000000001', researches: 'a0b4000000000001' };
+        await completeStatus(URL_POLL, light(revs), readPart);
+        reads = [];
+        parts.waiting = { part: 'waiting', rev: '3f2a000000000002', head: 'h2', waiting: [] };
+        parts.queue = { part: 'queue', rev: '91c0000000000002', head: 'h2', queue: [], queueMore: 0 };
+        const newer = { ...revs, waiting: '3f2a000000000002', queue: '91c0000000000002' };
+        let older = 0;
+        const rest = await completeStatus(URL_POLL, light(newer, 'h2'), readPart, { onOlder: () => { older++; } }) as Record<string, unknown>;
+        expect(reads).toEqual(['/status/waiting']);
+        expect(older).toBe(1);
+        expect(rest).toMatchObject({ head: 'h2', waiting: [], queue: QUEUE });
+        reads = [];
+        const seen = await completeStatus(URL_POLL, light(newer, 'h2'), readPart) as Record<string, unknown>;
+        expect(reads).toEqual(['/status/queue']);
+        expect(seen.queue).toEqual([]);
+    });
+
     it('an older bridge (no status.parts): always the full status, nothing read apart', async () => {
         const old = { ...full(), features: ['person.titles'] };
         expect(statusAskUrl(URL_POLL)).toBe(URL_POLL);

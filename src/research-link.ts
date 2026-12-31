@@ -8,6 +8,7 @@
  * in src/ui/research-ui.ts. Nothing here touches the DOM or storage.
  */
 
+import { runToEnd } from './steps.js';
 import { lineNamesWithout } from './lineage.js';
 import { MERGED_MOST, type MergedPerson } from './merged-persons.js';
 import { listsFollowingFiles } from './ged-lists.js';
@@ -2147,15 +2148,23 @@ export function parseLiveBridge(raw: unknown): LiveBridgeUrls | null {
  * each, for half the work (a phone's browser without JIT spent a second on
  * the two passes over a large tree).
  */
-function fnv1aPair(text: string): string {
+function* fnv1aPairSteps(text: string): Generator<void, string, void> {
     let a = 0x811c9dc5, b = 0x01000193;
-    for (let i = 0; i < text.length; i++) {
-        const c = text.charCodeAt(i);
-        a = Math.imul(a ^ c, 0x01000193);
-        b = Math.imul(b ^ c, 0x01000193);
+    for (let from = 0; from < text.length; from += HASH_STEP_CHARS) {
+        if (from) yield;
+        const to = Math.min(text.length, from + HASH_STEP_CHARS);
+        for (let i = from; i < to; i++) {
+            const c = text.charCodeAt(i);
+            a = Math.imul(a ^ c, 0x01000193);
+            b = Math.imul(b ^ c, 0x01000193);
+        }
     }
     return `${(a >>> 0).toString(36)}-${(b >>> 0).toString(36)}`;
 }
+
+/** Characters hashed, and records read, between two places where the page may be let go. */
+const HASH_STEP_CHARS = 1024 * 1024;
+const RECORDS_STEP = 100;
 
 /** The last fingerprinted texts (at most this many characters) with what they gave. */
 const FINGERPRINT_MEMO_CHARS = 16 * 1024 * 1024;
@@ -2168,8 +2177,12 @@ const fingerprintMemo: { text: string; out: string }[] = [];
  * images coming, the status) costs its JSON text and one comparison only.
  */
 function textFingerprint(text: string): string {
+    return runToEnd(textFingerprintSteps(text));
+}
+
+function* textFingerprintSteps(text: string): Generator<void, string, void> {
     for (const m of fingerprintMemo) if (m.text === text) return m.out;
-    const out = `${text.length.toString(36)}-${fnv1aPair(text)}`;
+    const out = `${text.length.toString(36)}-${yield* fnv1aPairSteps(text)}`;
     if (text.length <= FINGERPRINT_MEMO_CHARS) {
         fingerprintMemo.unshift({ text, out });
         if (fingerprintMemo.length > 2) fingerprintMemo.pop();
@@ -2246,14 +2259,23 @@ function hasSettings(data: StromData): boolean {
  * relationship, as the fingerprints made before 3.39 (K077).
  */
 function fingerprintParts(raw: StromData, settings = false): unknown[] {
+    return runToEnd(fingerprintPartsSteps(raw, settings));
+}
+
+function* fingerprintPartsSteps(raw: StromData, settings: boolean): Generator<void, unknown[], void> {
     // The "?" families the conversion made count as the parent links they were (src/single-parent.ts):
     // a tree in step with the research before the conversion stays in step after it.
     // The origins as the next load leaves them (1223): the marks of an event deleted here are gone after it,
     // so a tree sent and opened again would read as changed. A tree as loaded keeps the fingerprint it had.
     // Whom a value came from (spec 201 U9) is only shown: the fingerprint does not know it.
-    const data = withOriginsAsLoaded(withoutHandedFrom(withoutConvertedStandIns(raw)));
+    const own = withoutHandedFrom(withoutConvertedStandIns(raw));
+    yield;
+    const data = withOriginsAsLoaded(own);
+    yield;
+    const persons = withoutAppLocal(data.persons ?? {}, settings);
+    yield;
     return [
-        withoutAppLocal(data.persons ?? {}, settings),
+        persons,
         couplesWithoutAppLocal(data.partnerships ?? {}, settings),
         data.sources ?? null,
         // Without the app's own bookkeeping of a location (who, when, "Keep"):
@@ -2307,10 +2329,38 @@ export function contentFingerprint(data: StromData): string {
     return fingerprintWith(data, false);
 }
 
+/** contentFingerprint in parts: the same text and number, the page let go between records. */
+export function contentFingerprintSteps(data: StromData): Generator<void, string, void> {
+    return fingerprintWithSteps(data, false);
+}
+
 function fingerprintWith(data: StromData, settings: boolean): string {
-    const text = JSON.stringify(fingerprintParts(data, settings), (_key, value) =>
-        typeof value === 'string' && ((value.length >= 1024 && value.startsWith('data:')) || isPoolRef(value)) ? imageToken(value) : value);
-    return `${FINGERPRINT_V2}${textFingerprint(text)}`;
+    return runToEnd(fingerprintWithSteps(data, settings));
+}
+
+function* fingerprintWithSteps(data: StromData, settings: boolean): Generator<void, string, void> {
+    const token = (_key: string, value: unknown): unknown =>
+        typeof value === 'string' && ((value.length >= 1024 && value.startsWith('data:')) || isPoolRef(value)) ? imageToken(value) : value;
+    // The text JSON.stringify gives of all the parts at once, put together record by record.
+    const parts: string[] = [];
+    for (const part of yield* fingerprintPartsSteps(data, settings)) {
+        if (!part || typeof part !== 'object' || Array.isArray(part)) {
+            parts.push(JSON.stringify(part, token) ?? 'null');
+            continue;
+        }
+        const records: string[] = [];
+        let n = 0;
+        for (const [id, record] of Object.entries(part)) {
+            const text = JSON.stringify(record, token);
+            if (text !== undefined) records.push(`${JSON.stringify(id)}:${text}`);
+            if (++n % RECORDS_STEP === 0) yield;
+        }
+        parts.push(`{${records.join(',')}}`);
+    }
+    yield;
+    const text = `[${parts.join(',')}]`;
+    yield;
+    return `${FINGERPRINT_V2}${yield* textFingerprintSteps(text)}`;
 }
 
 /**
@@ -3111,6 +3161,11 @@ function uniqueRefns(data: StromData): Map<string, PersonId> {
  * object; the input is kept.
  */
 export function stabilizeIds(next: StromData, previous: StromData): StromData {
+    return runToEnd(stabilizeIdsSteps(next, previous));
+}
+
+/** stabilizeIds in parts: the same result, the page let go between its steps and records. */
+export function* stabilizeIdsSteps(next: StromData, previous: StromData): Generator<void, StromData, void> {
     const map = new Map<string, string>();
     const prevByRefn = uniqueRefns(previous);
     const nextByRefn = uniqueRefns(next);
@@ -3153,7 +3208,9 @@ export function stabilizeIds(next: StromData, previous: StromData): StromData {
         for (const [k, pid] of seen) if (pid) out.set(k, pid);
         return out;
     };
+    yield;
     const prevNoRefn = noRefnKeys(previous, false);
+    yield;
     const takenPersons = new Set(map.values());
     for (const [key, newId] of noRefnKeys(next, true)) {
         const oldId = prevNoRefn.get(key);
@@ -3191,6 +3248,7 @@ export function stabilizeIds(next: StromData, previous: StromData): StromData {
         for (const [refn, id] of seen) if (id) out.set(refn, id);
         return out;
     };
+    yield;
     const prevSources = sourceRefns(previous);
     for (const [refn, newId] of sourceRefns(next)) {
         const oldId = prevSources.get(refn);
@@ -3203,6 +3261,7 @@ export function stabilizeIds(next: StromData, previous: StromData): StromData {
     // folio and image back as fields or, an older one, as words of the location.
     const entryKey = (src: Source): string =>
         [src.title, src.repository, sourcePlaceKey(src), src.transcript].map(v => (v ?? '').trim().toLowerCase()).join('\u0000');
+    yield;
     const prevUnnumbered = new Map<string, string | null>();
     for (const [id, src] of Object.entries(previous.sources ?? {})) {
         if (!src || src.refn) continue;
@@ -3238,6 +3297,7 @@ export function stabilizeIds(next: StromData, previous: StromData): StromData {
         for (const [k, id] of seen) if (id) out.set(k, id);
         return out;
     };
+    yield;
     const prevPlain = uniqueUnnumbered(previous, id => !taken.has(id) && !nextIds.has(id));
     for (const [key, newId] of uniqueUnnumbered(next, id => !map.has(id) && !previous.sources?.[id])) {
         const oldId = prevPlain.get(key);
@@ -3246,6 +3306,7 @@ export function stabilizeIds(next: StromData, previous: StromData): StromData {
         taken.add(oldId);
     }
 
+    yield;
     const prevPairs = uniquePairs(previous, false);
     for (const [key, newId] of uniquePairs(next, true)) {
         const oldId = prevPairs.get(key);
@@ -3304,15 +3365,34 @@ export function stabilizeIds(next: StromData, previous: StromData): StromData {
             });
         }
     };
+    yield;
     const prevHolders = new Map(holders(previous));
+    let n = 0;
     for (const [id, h] of holders(next)) {
+        if (++n % RECORDS_STEP === 0) yield;
         const was = prevHolders.get(map.get(id) ?? id);
         pair(was?.events, h?.events);
         pair(was?.participants, h?.participants);
     }
     for (const [k, v] of inner) map.set(k, v);
 
-    return remapIds(next, map) as StromData;
+    // remapIds of the whole, record by record.
+    const out: Record<string, unknown> = {};
+    for (const [key, part] of Object.entries(next)) {
+        if (part === undefined || typeof part === 'function') continue;
+        if (!part || typeof part !== 'object' || Array.isArray(part)) {
+            out[remapId(key, map)] = remapIds(part, map);
+            continue;
+        }
+        const records: Record<string, unknown> = {};
+        for (const [id, record] of Object.entries(part)) {
+            if (record === undefined || typeof record === 'function') continue;
+            records[remapId(id, map)] = remapIds(record, map);
+            if (++n % RECORDS_STEP === 0) yield;
+        }
+        out[remapId(key, map)] = records;
+    }
+    return out as unknown as StromData;
 }
 
 // ==================== SHARED EVENTS ACROSS UPDATES ====================

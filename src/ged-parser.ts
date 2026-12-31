@@ -17,6 +17,7 @@
  * and is dropped on export. docs/GEDCOM-IMPORT.md is the full contract.
  */
 
+import { runToEnd } from './steps.js';
 import { cleanRodName } from './lineage.js';
 import { stampAddedAt } from './person-lists-data.js';
 import { normalizeSingleParents } from './single-parent.js';
@@ -3248,14 +3249,6 @@ const GEDCOM_STEP_RECORDS = 300;
 
 /** How far a GEDCOM file is read (waiting buttons §8, C52): the people found so far. */
 export interface GedcomStep { people: number }
-
-/** A computation in parts run to its end at once (the parts' pauses are the caller's, §8). */
-function runToEnd<T>(steps: Generator<GedcomStep, T, void>): T {
-    for (;;) {
-        const r = steps.next();
-        if (r.done) return r.value;
-    }
-}
 
 /** Parse a GEDCOM text at once (see `parseGedcomSteps` for the reading in parts). */
 export function parseGedcom(content: string): ParsedGedcom {

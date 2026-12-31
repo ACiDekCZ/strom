@@ -27,7 +27,7 @@ vi.mock('../device/device-connection', () => ({
 import {
     sanitizeGlance, sanitizeFinds, sanitizePeopleHits, sanitizeResearchState, deviceResearchFeatures, findsPath, peopleQueryOk,
     searchPeople, readGlance, readFinds, readDeviceResearch, heldResearchState, keepResearchState, watchDeviceResearch,
-    readAnsweredQueue, sanitizeAnsweredQueue, readWaitingParts,
+    readAnsweredQueue, sanitizeAnsweredQueue, readWaitingParts, readTreeRowStatus,
     PEOPLE_SEARCH_MAX, type DeviceResearchState,
 } from '../device/device-research-data';
 import {
@@ -310,6 +310,41 @@ describe('device research data: the answered tasks of the queue (spec 185 §7)',
         expect(await readAnsweredQueue(TREE)).toBeNull();
         answers = { 'status/queue': { status: 503, body: { code: 'research.busy' } } };
         expect(await readAnsweredQueue(TREE)).toBeNull();
+    });
+});
+
+describe('device research data: the status\'s heavy parts read only when their rev is new (spec 160 U11)', () => {
+    const light = (queue: string, waiting: string): unknown => ({ head: 'h', features: ['status.parts'], persons: 12, working: [], parts: { queue, waiting } });
+    const paths = (): string[] => fetchCalls.map(c => c.path);
+    const part = (name: string, rev: string, n: number): unknown => ({ part: name, rev, head: 'h', [name]: Array.from({ length: n }, (_, i) => ({ id: `T00${i + 10}` })) });
+
+    it('the same rev: the copy kept; a new one: that part alone; a research without revs: read as before', async () => {
+        const T = 'k7m2p9x4ttta';
+        answers = { 'status/queue': { status: 200, body: part('queue', 'q1', 1) }, 'status/waiting': { status: 200, body: part('waiting', 'w1', 0) } };
+        fetchCalls.length = 0;
+        for (let i = 0; i < 3; i++) {
+            expect(await readAnsweredQueue(T, null, light('q1', 'w1'))).toEqual([]);
+            expect((await readWaitingParts(T, null, light('q1', 'w1')))?.all).toEqual([]);
+        }
+        expect(paths()).toEqual(['status/queue', 'status/waiting']);
+        answers['status/waiting'] = { status: 200, body: part('waiting', 'w2', 0) };
+        await Promise.all([readAnsweredQueue(T, null, light('q1', 'w2')), readWaitingParts(T, null, light('q1', 'w2')), readWaitingParts(T, null, light('q1', 'w2'))]);
+        expect(paths().slice(2)).toEqual(['status/waiting']);
+        await readWaitingParts(T, null, { features: [], waiting: [] });
+        expect(paths().slice(3)).toEqual(['status/waiting']);
+    });
+
+    it('a tree\'s row: the light status and its waiting part, once for a rev; an older research\'s full status as it is', async () => {
+        const T = 'k7m2p9x4tttb';
+        answers = { status: { status: 200, body: light('q1', 'w1') }, 'status/waiting': { status: 200, body: part('waiting', 'w1', 3) } };
+        fetchCalls.length = 0;
+        expect(await readTreeRowStatus(T)).toMatchObject({ persons: 12, working: [], waiting: [{}, {}, {}] });
+        await readTreeRowStatus(T);
+        expect(paths()).toEqual(['status?parts=1', 'status/waiting', 'status?parts=1']);
+        answers = { status: { status: 200, body: { persons: 5, waiting: [{}], working: [] } } };
+        expect(await readTreeRowStatus(T)).toEqual({ persons: 5, waiting: [{}], working: [] });
+        answers = {};
+        expect(await readTreeRowStatus(T)).toBeNull();
     });
 });
 

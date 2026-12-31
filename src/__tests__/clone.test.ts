@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { cloneTreeData, cloneTreeDataAsJson, estimateJsonBytes } from '../clone.js';
+import { cloneTreeData, cloneTreeDataAsJson, estimateJsonBytes, estimateJsonBytesSteps } from '../clone.js';
 
 const sample = () => ({
     persons: { a: { id: 'a', firstName: 'Jan', photo: 'data:image/jpeg;base64,AAAA', note: undefined as string | undefined,
@@ -43,5 +43,17 @@ describe('estimateJsonBytes', () => {
         const data = { ...sample(), name: 'Fíšek – Žofie 😀', n: 12.5, ok: true, nil: null };
         const exact = new TextEncoder().encode(JSON.stringify(data)).length;
         expect(estimateJsonBytes(data)).toBe(exact);
+    });
+
+    it('in steps: the same', () => {
+        const data = { ...sample(), many: Object.fromEntries(Array.from({ length: 350 }, (_, i) => [`ž${i}`, { i, gone: undefined }])),
+            name: 'Žofie 😀', list: [1, undefined], none: {}, nil: null, gone: undefined };
+        const steps = estimateJsonBytesSteps(data);
+        let yields = 0;
+        let r = steps.next();
+        for (; !r.done; r = steps.next()) yields++;
+        expect(yields).toBeGreaterThan(2);
+        expect(r.value).toBe(estimateJsonBytes(data));
+        expect(r.value).toBe(new TextEncoder().encode(JSON.stringify(data)).length);
     });
 });

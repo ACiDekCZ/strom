@@ -24,7 +24,7 @@ import { MQ_PHONE_BAR } from '../breakpoints.js';
 import { chosenTreeId, chooseTree, computerLabelOf, findsSeenAt, markFindsSeen, pairingNow } from '../device/device-store.js';
 import { retryDeviceConnection } from '../device/device-connection.js';
 import {
-    heldResearchState, readAnsweredQueue, readDeviceBrowser, readDeviceResearch, readDeviceResearchFeatures, readFinds, readWaitingParts, watchDeviceResearch,
+    heldResearchState, browserOfStatus, readAnsweredQueue, readLightStatus, readDeviceResearch, readDeviceResearchFeatures, readFinds, readWaitingParts, watchDeviceResearch,
     type DeviceAnsweredTask,
     type DeviceFindGroup, type DeviceFindLine, type DeviceFinds,
     type DeviceGlance, type DeviceGlanceLine, type DeviceGlanceNow, type DeviceGlanceWaiting, type DeviceResearchFeatures, type DeviceResearchState,
@@ -1800,6 +1800,7 @@ export const phoneResearchMethods = uiModule({
         }
         this.watchPhoneResearchData();
         void this.refreshPhoneResearch();
+        this.liveLookedAt();
     },
 
     /**
@@ -3615,15 +3616,18 @@ export const phoneResearchMethods = uiModule({
         reading = ctl;
         try {
             if (!features) features = await readDeviceResearchFeatures(treeId, ctl?.signal ?? null);
+            // The light status first: it says which of its heavy parts changed (an agent's step: few of them).
+            const light = features.answerEdit || features.waitingGroups || features.browserFix
+                ? readLightStatus(treeId, ctl?.signal ?? null).catch(() => null) : Promise.resolve(null);
             const [state, answered, parts, browser] = await Promise.all([
                 readDeviceResearch(treeId, {
                     features, lang: getCurrentLanguage(), findsSince: findsWindowSince(findsWindow.get(treeId) ?? null), signal: ctl?.signal ?? null,
                 }),
                 // The tasks holding an answer (spec 185 §7): only from a research that says them; a failed read keeps them.
-                features.answerEdit ? readAnsweredQueue(treeId, ctl?.signal ?? null).catch(() => null) : Promise.resolve(null),
+                features.answerEdit ? light.then(l => l ? readAnsweredQueue(treeId, ctl?.signal ?? null, l) : null).catch(() => null) : Promise.resolve(null),
                 // A child's move and a conflict waiting: their families and values from the status's waiting part; a failed read keeps them.
-                features.waitingGroups ? readWaitingParts(treeId, ctl?.signal ?? null).catch(() => null) : Promise.resolve(null),
-                features.browserFix ? readDeviceBrowser(treeId, ctl?.signal ?? null).catch(() => undefined) : Promise.resolve(null),
+                features.waitingGroups ? light.then(l => l ? readWaitingParts(treeId, ctl?.signal ?? null, l) : null).catch(() => null) : Promise.resolve(null),
+                features.browserFix ? light.then(browserOfStatus) : Promise.resolve(null),
             ]);
             if (reading !== ctl || phoneResearchTreeId() !== treeId) return;
             if (parts) {

@@ -57,7 +57,10 @@ import { helpMark, keepHelpMarkFocus } from './help-mark.js';
 import type { HelpTopic } from '../help/topics.js';
 import { deletedSourcesToSend } from '../source-retract.js';
 import { StromData, TreeId, PersonId, SourceExcerpt, TreeImagesVariant } from '../types.js';
-import { parseGedcom, convertToStrom, decodeGedcomFile, parseGedcomDate } from '../ged-parser.js';
+import { runToEnd } from '../steps.js';
+import { paintPause, runInParts } from './in-parts.js';
+import { inputRests } from './quiet-input.js';
+import { parseGedcom, parseGedcomSteps, convertToStrom, convertToStromSteps, decodeGedcomFile, parseGedcomDate } from '../ged-parser.js';
 import { formatFlexDate, instantLocalDay } from '../dates.js';
 import { formatLiveTime, formatLiveClock } from '../live-time.js';
 import { runOnceTitleText, runWithLabel } from '../research-runs-text.js';
@@ -68,7 +71,7 @@ import { returningText } from './research-load-ui.js';
 import { livePanelDrawnSections, livePanelNothingAtWork, livePanelWorkingOnly } from './live-panel-working-only.js';
 import {
     readResearchHeader, parseLoopbackUrl, parseLiveBridge, contentFingerprint, personsInOrderOf, fingerprintLike, isCurrentFingerprint,
-    decideResearchOpen, stabilizeIds, keepTitles, researchHasTitles, withResearchTitles, TITLES_FEATURE, carryOverMedia, carryOverUnknownPartners, sanitizeLiveStatus, sanitizeLiveChange,
+    decideResearchOpen, stabilizeIds, stabilizeIdsSteps, contentFingerprintSteps, keepTitles, researchHasTitles, withResearchTitles, TITLES_FEATURE, carryOverMedia, carryOverUnknownPartners, sanitizeLiveStatus, sanitizeLiveChange,
     sanitizeLiveEnd, sanitizeWorking, WORKING_HELPS_FEATURE, WORKING_SAVING_FEATURE, holdsSaid, researchFamilyPartners, workingWithFamilyPersons, parseEventData, extractChangedRefs, personsByRefs,
     humanizeChange, isGedcomFileName, isSafariBrowser,
     parseSendBridge, sanitizeSyncReply, researchSchemeUrl, researchConflictRef, researchTaskRef,
@@ -517,6 +520,8 @@ export interface LiveSession {
     statusSoon?: ReturnType<typeof setTimeout> | null;
     /** When that status was last asked (ms). */
     statusAskedAt?: number;
+    /** The status waited for is asked for a write of this page, not only for an event of the research. */
+    statusOwn?: boolean;
     /**
      * How many `working` events came (absent: none). A status asked before
      * the last one answers with who worked then: its `working` is older than
@@ -580,6 +585,8 @@ let mainHiddenAt: number | null = null;
  * every SEEN_SAY_MS; one gone without a word (a crash) counts as seen until its last word.
  */
 let satellitesSeenAt: () => number | null = () => null;
+/** What became of a change: the tree has it (or following is over), the research left before it was in place, not to be had now. */
+type LiveTaken = 'taken' | 'left' | 'failed';
 /** The tab has been hidden HIDDEN_PARK_MS: no stream to (and no reconnect of) the bridge until it is seen again. */
 let liveParked = false;
 
@@ -1261,6 +1268,34 @@ let live: LiveSession | null = null;
  * (media.queued, batchHoldsLive): its tree is read once, after the batch's close.
  */
 let heldLive: { session: LiveSession; changes: LiveChange[] } | null = null;
+
+/**
+ * What came for a phone of the home network while its person looked elsewhere in the app (spec 160 K6.5,
+ * liveRests), or still waits to be read: the changes (oldest first), and whether the status or the history
+ * was not asked for. Taken once the research is looked at (liveLookedAt), all the changes as one.
+ */
+let restedLive: { session: LiveSession; changes: LiveChange[]; status: boolean; log: boolean } | null = null;
+/** The following whose waiting changes are being read now (liveTakeRested). */
+let takingRested: LiveSession | null = null;
+/** A version read in parts on a phone: work at most this long, then the page is let go... */
+const LIVE_SLICE_MS = 24;
+/** ...and a moving finger waited for at most this long at each pause. */
+const LIVE_INPUT_WAIT_MS = 2000;
+/** The research left while its version was read in parts: nothing of it is put in place. */
+class LiveLeft extends Error {}
+/** Changes coming one after another are waited for this long before the tree is read (a phone). */
+const REST_GATHER_MS = 500;
+
+function restedOf(s: LiveSession): NonNullable<typeof restedLive> {
+    if (restedLive?.session !== s) restedLive = { session: s, changes: [], status: false, log: false };
+    return restedLive;
+}
+
+/** How many change lines wait for the research to be looked at (a phone; else 0). */
+function restedLines(s: LiveSession): number {
+    const change = restedLive?.session === s ? batchHeldChange(restedLive.changes) : null;
+    return (change?.entries ?? []).reduce((n, e) => n + Math.max(1, e.what.length), 0);
+}
 /** The "Waiting for you" panel while no research is followed (the research's id). */
 let idlePanel: string | null = null;
 /**
@@ -5359,7 +5394,10 @@ export const researchUiMethods = uiModule({
             const status = sanitizeLiveStatus(payload(e));
             if (status) this.onLiveStatus(s, status);
             // After a reconnect: what happened meanwhile, from the research's history.
-            if (s.logged && !s.ended) void this.fetchLiveLog(s);
+            if (s.logged && !s.ended) {
+                if (this.liveRests()) restedOf(s).log = true;
+                else void this.fetchLiveLog(s);
+            }
         });
         es.addEventListener('change', (e) => {
             this.liveBridgeBack(s);
@@ -5367,7 +5405,7 @@ export const researchUiMethods = uiModule({
             if (change) this.liveChangeOrHold(s, change);
             // The stream stays open (hello comes once): a change may be a switch of mode
             // (`strom mode archive` commits), which only the status says.
-            this.liveStatusSoon(s);
+            this.liveEventStatus(s);
         });
         // A reading's new state (spec 013): at once, its full status soon after.
         es.addEventListener('read', (e) => {
@@ -5375,7 +5413,7 @@ export const researchUiMethods = uiModule({
             this.noteReadEvent(s.researchId, payload(e));
             // Images read (spec 193): who read them is asked again where it is shown.
             this.noteReadersEvent(s.researchId, payload(e));
-            this.liveStatusSoon(s);
+            this.liveEventStatus(s);
         });
         // The research's events of the time changed without a commit (spec 020): read them by their rev.
         es.addEventListener('history', (e) => {
@@ -5403,7 +5441,7 @@ export const researchUiMethods = uiModule({
                 !!s.features?.includes(WORKING_SAVING_FEATURE)), s.bridge);
             this.renderLivePanel();
             // The event names only who works: the directions (their spinner, tasks and what waits) come with a status.
-            this.liveStatusSoon(s);
+            this.liveEventStatus(s);
         });
         // The bridge says it ends (`live.end`): gone for good → ended at once; another one coming → reconnect quietly.
         es.addEventListener('end', (e) => {
@@ -5469,12 +5507,18 @@ export const researchUiMethods = uiModule({
      * spinners and counts, asked once the events settle (`?poll=1`, at most
      * once in WORKING_STATUS_MIN_MS; events meanwhile wait for that one).
      */
-    liveStatusSoon(s: LiveSession): void {
+    liveStatusSoon(s: LiveSession, event = false): void {
+        // Asked for a write of this page: read wherever the person is.
+        if (!event) s.statusOwn = true;
         if (s.statusSoon || s.ended || live !== s) return;
         const wait = Math.max(WORKING_STATUS_DELAY_MS, (s.statusAskedAt ?? 0) + WORKING_STATUS_MIN_MS - Date.now());
         s.statusSoon = setTimeout(() => {
             s.statusSoon = null;
             if (s.ended || live !== s) return;
+            const own = !!s.statusOwn;
+            s.statusOwn = false;
+            // Left meanwhile (a phone): the status waits for the research to be looked at.
+            if (!own && this.liveRests()) { restedOf(s).status = true; return; }
             s.statusAskedAt = Date.now();
             const asked = s.workingEvents ?? 0;
             fetchStatus(`${s.bridge.status}?poll=1`).then((status) => {
@@ -5531,7 +5575,7 @@ export const researchUiMethods = uiModule({
             this.liveStatusSoon(s);
             return true;
         }
-        this.enqueueLive(s, () => this.onLiveChange(s, { head, what: [], at: '' }));
+        this.enqueueLive(s, () => this.liveChangeNow(s, { head, what: [], at: '' }));
         await s.chain;
         return true;
     },
@@ -5555,6 +5599,7 @@ export const researchUiMethods = uiModule({
         document.addEventListener('visibilitychange', () => {
             read();
             this.liveSeenCheck();
+            if (mainHiddenAt === null) this.liveLookedAt();
         });
         read();
         if (mainHiddenAt !== null) this.liveSeenCheck();
@@ -5632,6 +5677,16 @@ export const researchUiMethods = uiModule({
      * (batchHoldsLive), held until the batch is closed and then read once for all (liveReleaseHeld).
      */
     liveChangeOrHold(s: LiveSession, change: LiveChange): void {
+        if (this.liveOnPhone() && !this.batchHoldsLive(s.researchId)) {
+            // The version the tree has, or one waiting already with its lines: nothing new.
+            const waiting = restedOf(s).changes;
+            if (change.head && (change.head === s.head && !waiting.length
+                || !change.what.length && !change.entries && waiting.some(c => c.head === change.head))) return;
+            waiting.push(change);
+            if (this.liveRests()) this.renderLivePanel();
+            else void this.liveTakeRested(s);
+            return;
+        }
         if (this.batchHoldsLive(s.researchId)) {
             if (heldLive?.session !== s) heldLive = { session: s, changes: [] };
             heldLive.changes.push(change);
@@ -5648,11 +5703,81 @@ export const researchUiMethods = uiModule({
         const change = held ? batchHeldChange(held.changes) : null;
         // Following that ended or moved on meanwhile: nothing (onLiveChange looks again as it runs).
         if (!s || !change || s.ended) return;
-        this.enqueueLive(s, () => this.onLiveChange(s, change));
+        this.enqueueLive(s, () => this.liveChangeNow(s, change));
     },
 
-    enqueueLive(s: LiveSession, job: () => Promise<void>): void {
-        s.chain = s.chain.then(job).catch((err) => console.warn('Live update failed', err));
+    /** The tree of a phone paired through the gateway of the home network (spec 160 K6.5). */
+    liveOnPhone(): boolean {
+        return researchDevice() && document.body.classList.contains('device-phone');
+    },
+
+    /**
+     * On a phone the research's changes are taken only while they are looked at (Milan 31 Dec 2026): in its
+     * overview or on the Research screen, the page seen. Elsewhere only that something came is noted — no tree,
+     * no full status, no photo is read and nothing is drawn again. A computer: never.
+     */
+    liveRests(): boolean {
+        if (!this.liveOnPhone()) return false;
+        if (document.visibilityState === 'hidden') return true;
+        return !this.isResearchOverviewOpen() && !this.phoneResearchActive();
+    },
+
+    /** The status after an event of the research: asked soon, or (a phone looking elsewhere) once it is looked at. */
+    liveEventStatus(s: LiveSession): void {
+        if (this.liveRests()) restedOf(s).status = true;
+        else this.liveStatusSoon(s, true);
+    },
+
+    /** The research is looked at (its overview, the Research screen, the page back on one of them): what waited is read once. */
+    liveLookedAt(): void {
+        if (this.liveRests()) return;
+        this.researchPollLookedAt();
+        const s = live;
+        const r = restedLive;
+        if (!s || !r || r.session !== s || s.ended) return;
+        if (r.status) { r.status = false; this.liveStatusSoon(s, true); }
+        if (r.log) { r.log = false; void this.fetchLiveLog(s); }
+        void this.liveTakeRested(s);
+    },
+
+    /**
+     * The changes that wait on a phone read as one, while the research is looked at: those that come meanwhile
+     * after it, again as one. Left before the tree is in place: nothing of it is kept and the changes wait on.
+     */
+    async liveTakeRested(s: LiveSession): Promise<void> {
+        if (takingRested === s) return;
+        takingRested = s;
+        try {
+            for (;;) {
+                await new Promise(done => setTimeout(done, REST_GATHER_MS));
+                const r = restedLive;
+                if (!r || r.session !== s || !r.changes.length || s.ended || live !== s || this.liveRests()) return;
+                const got = r.changes.splice(0);
+                const change = batchHeldChange(got)!;
+                let end: LiveTaken = 'failed';
+                this.enqueueLive(s, async () => { end = await this.onLiveChange(s, change, () => this.liveRests()); });
+                await s.chain;
+                if ((end as LiveTaken) !== 'taken' && restedLive === r) {
+                    r.changes.unshift(...got);
+                    this.renderLivePanel();
+                }
+                // Not to be had now: it waits for the next event, status or look.
+                if ((end as LiveTaken) === 'failed') return;
+            }
+        } finally {
+            if (takingRested === s) takingRested = null;
+        }
+    },
+
+    /** A version this page's own write made (or asked for): read now wherever the person is, with the changes that waited. */
+    async liveChangeNow(s: LiveSession, change: LiveChange): Promise<void> {
+        const waited = restedLive?.session === s ? restedLive.changes.splice(0) : [];
+        const end = await this.onLiveChange(s, waited.length ? batchHeldChange([...waited, change])! : change);
+        if (end !== 'taken' && !s.ended && this.liveOnPhone()) restedOf(s).changes.unshift(...waited, change);
+    },
+
+    enqueueLive(s: LiveSession, job: () => Promise<unknown>): void {
+        s.chain = s.chain.then(async () => { await job(); }).catch((err) => console.warn('Live update failed', err));
     },
 
     /**
@@ -5672,7 +5797,7 @@ export const researchUiMethods = uiModule({
         if (status.headAt) s.headAt = status.headAt;
         if (workingAsked === undefined || workingAsked === (s.workingEvents ?? 0)) s.working = withFamilyPersons(status.working, s.bridge);
         // Asked before the last `working` event: who works comes from the event; a fresh status is asked for the rest.
-        else this.liveStatusSoon(s);
+        else this.liveEventStatus(s);
         s.features = status.features;
         s.accepts = status.accepts;
         // A row moved by a write the research has not reported yet stays where it was moved.
@@ -5754,19 +5879,22 @@ export const researchUiMethods = uiModule({
         return true;
     },
 
-    /** A change: refresh the tree, list what changed, light up those people. */
-    async onLiveChange(s: LiveSession, change: LiveChange): Promise<void> {
-        if (s.ended || live !== s) return;
+    /**
+     * A change: refresh the tree, list what changed, light up those people. `left`: the research is not looked
+     * at any more (a phone) — then nothing is put in place.
+     */
+    async onLiveChange(s: LiveSession, change: LiveChange, left?: () => boolean): Promise<LiveTaken> {
+        if (s.ended || live !== s) return 'taken';
         // A reconnect replays the last change; the tree already has it.
-        if (change.head && change.head === s.head) return;
+        if (change.head && change.head === s.head) return 'taken';
         // A write of this app on its way to the research: the head it commits may be heard before its answer,
         // which takes that head as the tree's own (researchTakeOwnWriteHead). Its answer first, then looked at again.
         if (change.head && ownWriteRunning(s.bridge.base)) {
             await ownWritesSettled(s.bridge.base);
-            if (s.ended || live !== s || change.head === s.head) return;
+            if (s.ended || live !== s || change.head === s.head) return 'taken';
         }
-        const data = await this.refreshLiveTree(s, change.head);
-        if (!data) return;
+        const data = await this.refreshLiveTree(s, change.head, undefined, left);
+        if (!data) return left?.() ? 'left' : 'failed';
         // Following live: a hypothesis asked from this page and decided in this version is said (spec 074).
         if (DataManager.getCurrentTreeId() === s.treeId) this.researchHypothesesLoaded(s.treeId);
         const nameOf = (ref: string): string | null => {
@@ -5779,7 +5907,7 @@ export const researchUiMethods = uiModule({
         // Already there from the research's history.
         if (change.head && s.adds.some(a => a.head === change.head)) {
             this.renderLivePanel();
-            return;
+            return 'taken';
         }
         // A newer research sends the commits as /log does (each with its task
         // and text); an older one only the lines (the task: whatever runs now).
@@ -5798,6 +5926,7 @@ export const researchUiMethods = uiModule({
         s.adds = [...adds, ...s.adds].slice(0, MAX_CHANGES);
         // The cards show what came by themselves (TreeRenderer.renderLive: the scene of the load).
         this.renderLivePanel();
+        return 'taken';
     },
 
     /**
@@ -5837,7 +5966,7 @@ export const researchUiMethods = uiModule({
      * `head`: the change's; a bridge with `ged.stale` says the file's own head,
      * which is the state the tree then holds.
      */
-    async refreshLiveTree(s: LiveSession, head: string, prefetched?: FetchedTree): Promise<StromData | null> {
+    async refreshLiveTree(s: LiveSession, head: string, prefetched?: FetchedTree, left?: () => boolean): Promise<StromData | null> {
         let text: string;
         let fileHead: string | null = null;
         let etag: string | null = null;
@@ -5848,10 +5977,25 @@ export const researchUiMethods = uiModule({
         let variant: TreeImagesVariant = 'data';
         /** The file came with the tree's own files (spec 108 §5). */
         let appMedia = false;
+        // A phone takes the version in short parts, the page let go between them (spec 160 K6.1): a pan of the tree
+        // goes first. Left meanwhile, or following ended: nothing of it is put in place (LiveLeft). A computer: at once.
+        const phone = this.liveOnPhone();
+        const over = (): boolean => s.ended || live !== s || !!left?.();
+        const rest = async (): Promise<void> => {
+            await paintPause();
+            await inputRests(LIVE_INPUT_WAIT_MS);
+            if (over()) throw new LiveLeft();
+        };
+        const run = <T>(steps: Generator<unknown, T, void>): Promise<T> =>
+            phone ? runInParts(steps, { sliceMs: LIVE_SLICE_MS, pause: rest }) : Promise.resolve(runToEnd(steps));
+        const pause = (): Promise<void> => phone ? rest() : Promise.resolve();
+        const stop = phone ? new AbortController() : null;
+        const look = stop ? setInterval(() => { if (over()) stop.abort(); }, 250) : null;
         try {
             // `prefetched`: the file with the tree's own files an attempt to have them again got (researchRetryMedia).
             const got = prefetched ?? await fetchResearchTree(s.bridge.ged, { byHash: bridgeGivesImagesByHash(s.features), images: takeImages,
-                media: treeAsksAppMedia(s.features, takeImages) });
+                media: treeAsksAppMedia(s.features, takeImages),
+                ...(stop ? { watch: { signal: stop.signal } } : {}) });
             text = got.text;
             images = got.images;
             variant = got.variant;
@@ -5862,8 +6006,10 @@ export const researchUiMethods = uiModule({
         } catch {
             // The probe after the stream error decides whether the bridge is gone.
             return null;
+        } finally {
+            if (look) clearInterval(look);
         }
-        if (s.ended || live !== s) return null;
+        if (over()) return null;
         const header = readResearchHeader(text);
         if (header.protected || (header.treeId && header.treeId !== s.researchId)) {
             this.endLiveFollow(s, 'other');
@@ -5871,32 +6017,67 @@ export const researchUiMethods = uiModule({
         }
         let data: StromData;
         try {
-            data = convertToStrom(parseGedcom(text), { images }).data;
+            data = (await run(convertToStromSteps(await run(parseGedcomSteps(text)), { images }))).data;
         } catch {
             return null;
         }
+        if (over()) return null;
         if (!takeImages) data = stripMedia(data);
         if (!TreeManager.getTreeMetadata(s.treeId)) {
             // The user deleted the followed tree: stop, never recreate it.
             this.endLiveFollow(s, 'ended');
             return null;
         }
-        let active = DataManager.getCurrentTreeId() === s.treeId;
-        const previous = await readTree(s.treeId);
         // Images added in the app before following stay (the research has none of them).
         // Titles a research that does not know them dropped stay (T07), and those it never got (B18-1).
         const features = this.researchStatusOf(s.researchId)?.features;
         const knowsTitles = !!features?.includes(TITLES_FEATURE);
         const link = TreeManager.getTreeMetadata(s.treeId)?.research;
-        const known = previous ? keepTreeOwn(data, previous, features, researchHasTitles(link, features), await this.researchNotesBase(s.treeId, previous)) : data;
         const mediaBase = researchMediaBaseOf(s.treeId, { treeId: s.researchId, name: null, date: null, ...(appMedia ? { appMedia: true as const } : {}) });
-        const carry = previous ? carryOverMedia(stabilizeIds(known, previous), previous, mediaBase) : null;
-        const kept = carry ? carry.data : data;
-        const stable = migrateData(previous && !this.researchKeepsLoneFamilies(s.researchId) ? carryOverUnknownPartners(kept, previous) : kept);
+        let active: boolean;
+        let previous: StromData | null;
+        let known: StromData;
+        let stable: StromData;
+        let carried: number;
+        type Tied = ReturnType<typeof researchTitlesBase> & { fingerprint?: string };
+        let baseOf: (loaded: StromData) => Tied;
+        let ahead: Tied | null = null;
+        try {
+            // The tree changed here while it was matched in parts (a photo came into it): matched again.
+            for (let tries = 0; ; tries++) {
+                active = DataManager.getCurrentTreeId() === s.treeId;
+                previous = await readTree(s.treeId);
+                await pause();
+                known = previous ? keepTreeOwn(data, previous, features, researchHasTitles(link, features), await this.researchNotesBase(s.treeId, previous)) : data;
+                await pause();
+                const matched = previous ? await run(stabilizeIdsSteps(known, previous)) : null;
+                await pause();
+                const carry = previous && matched ? carryOverMedia(matched, previous, mediaBase) : null;
+                carried = carry?.carried ?? 0;
+                const kept = carry ? carry.data : data;
+                await pause();
+                stable = migrateData(previous && !this.researchKeepsLoneFamilies(s.researchId) ? carryOverUnknownPartners(kept, previous) : kept);
+                await pause();
+                // The base of the tie worked out ahead: the tree and its tie change together.
+                const tied = known;
+                baseOf = (loaded) => researchTitlesBase(withResearchNotes(loaded, tied, data), data, knowsTitles, link?.titlesIn);
+                if (phone) {
+                    const of = baseOf(stable);
+                    await pause();
+                    ahead = { ...of, fingerprint: await run(contentFingerprintSteps(of.base)) };
+                    await pause();
+                }
+                // Following replaces the tree again and again: one backup, before the first time.
+                if (active && !s.backedUp) s.backedUp = !!await DataManager.snapshotNow('pre-research-load', { clean: this.researchNothingOwn(s.treeId) });
+                if (phone && over()) return null;
+                if (!phone || !active || DataManager.getCurrentTreeId() !== s.treeId || DataManager.getData() === previous || tries >= 3) break;
+            }
+        } catch (err) {
+            if (err instanceof LiveLeft) return null;
+            throw err;
+        }
         if (active) {
-            // Following replaces the tree again and again: one backup, before the first time.
-            if (!s.backedUp) s.backedUp = !!await DataManager.snapshotNow('pre-research-load', { clean: this.researchNothingOwn(s.treeId) });
-            if (DataManager.replaceWithSourceData(s.treeId, stable)) this.refreshSearch();
+            if (DataManager.replaceWithSourceData(s.treeId, stable, true)) this.refreshSearch();
             // Left while the backup was taken: stored for that tree, as for one not open.
             else if (DataManager.getCurrentTreeId() !== s.treeId) active = false;
         }
@@ -5906,10 +6087,10 @@ export const researchUiMethods = uiModule({
         s.preparing = false;
         // Titles kept that the research never got: its version without them is the base, they go with the next send.
         const loaded = active ? DataManager.getData() : stable;
-        const { base, titlesIn } = researchTitlesBase(withResearchNotes(loaded, known, data), data, knowsTitles, link?.titlesIn);
+        const { base, titlesIn, fingerprint } = ahead && loaded === stable ? ahead : baseOf(loaded);
         TreeManager.setResearchLink(s.treeId, {
             id: s.researchId,
-            fingerprint: contentFingerprint(base),
+            fingerprint: fingerprint ?? contentFingerprint(base),
             syncedAt: new Date().toISOString(),
             ...(s.head ? { head: s.head } : {}),
             ...(header.mode === 'archive' ? { mode: 'archive' as const } : {}),
@@ -5921,7 +6102,7 @@ export const researchUiMethods = uiModule({
         syncMergeHold(s.treeId, loaded);
         // With the tree's own files (asked only while images are taken): the base of the next return (spec 108 §5).
         patchResearchAutoState(s.treeId, { filesTold: toldAfterVersion(s.treeId, data, previous, loaded, ['house', 'list']) });
-        if (appMedia) noteResearchMediaReturn(s.treeId, s.researchId, data, carry?.carried ?? 0, toldAfterVersion(s.treeId, data, previous, loaded, ['file', 'text']) ?? {});
+        if (appMedia) noteResearchMediaReturn(s.treeId, s.researchId, data, carried, toldAfterVersion(s.treeId, data, previous, loaded, ['file', 'text']) ?? {});
         // Asked with them and they did not come (the file with its images in it): its writes only add.
         else if (treeAsksAppMedia(s.features, takeImages)) this.researchMediaMissed(s.treeId, s.researchId);
         TreeManager.setResearchFiles(s.treeId, appMedia ? loaded : null);
@@ -6740,7 +6921,7 @@ export const researchUiMethods = uiModule({
                 const chip = waitingChip(s, () => this.openResearchOverview({ showWaiting: waitHidden }));
                 if (chip) summary.appendChild(chip);
             }
-            const fresh = s.changes.length - s.seenChanges;
+            const fresh = s.changes.length - s.seenChanges + restedLines(s);
             if (fresh > 0 && !workingOnly) summary.appendChild(el('span', 'live-panel-chip live-panel-new', r.newChanges(fresh)));
             // An older tree shown at once: the newer one comes by itself.
             if (s.preparing && !s.ended) summary.appendChild(livePreparing('span', 'live-panel-chip live-panel-preparing'));

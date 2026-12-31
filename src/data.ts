@@ -6949,8 +6949,9 @@ class DataManagerClass {
      * Replace the open tree with a newer state from its source (the live
      * research bridge). Not an edit of the user's: no undo step — the history
      * before it described a state that no longer exists, so it is dropped.
+     * `migrated`: the data are of the current version already (migrateData).
      */
-    replaceWithSourceData(treeId: TreeId, newData: StromData): boolean {
+    replaceWithSourceData(treeId: TreeId, newData: StromData, migrated = false): boolean {
         // Data of tree `treeId` only ever replace that tree: another one open
         // by now (a switch while they were fetched) is left as it is.
         if (this.currentTreeId !== treeId) return false;
@@ -6960,7 +6961,7 @@ class DataManagerClass {
         // The tree shown until now: the drawing goes from it to the new one (spec 055).
         const previous = this.data;
         this.imagesReplaced(treeId);
-        this.data = migrateData(newData);
+        this.data = migrated ? newData : migrateData(newData);
         this.save();
         UndoManager.setActiveTree(this.currentTreeId);
         UndoManager.clear();

@@ -53,7 +53,8 @@ import { asciiSlug } from './filenames.js';
 import { browserMediaFingerprint } from './browser-media.js';
 import { looksLikeSampleTree } from './demo-sample.js';
 import { announceTreeSaved, clearTreeStale, isTreeStale } from './tab-sync.js';
-import { cloneTreeDataAsJson, estimateJsonBytes } from './clone.js';
+import { cloneTreeDataAsJson, estimateJsonBytes, estimateJsonBytesSteps } from './clone.js';
+import { runInParts } from './ui/in-parts.js';
 import { imageLoads, notesInPlace, pendingFromNotes, type FieldKey, type PendingImage, type PendingImageNotes } from './image-loads.js';
 import { lostFiles, missingFiles, researchFilesAfterStep, researchFilesOf, withResearchFilesOf, withoutFiles, type ResearchFiles } from './research-files.js';
 import {
@@ -1654,7 +1655,8 @@ class TreeManagerClass {
                 await this.writeTreeRecord(id, encrypted, pending.base);
                 this.updateMetadata(id, latest, sizeBytes);
             } else {
-                const sizeBytes = estimateJsonBytes(latest);
+                // In parts: the snapshot is nobody's else, the page goes on meanwhile (spec 160 K6.1).
+                const sizeBytes = await runInParts(estimateJsonBytesSteps(latest));
                 await this.writeTreeRecord(id, latest, pending.base);
                 this.updateMetadata(id, latest, sizeBytes);
             }
@@ -1692,7 +1694,7 @@ class TreeManagerClass {
                 sizeBytes = JSON.stringify(enc).length + Object.values(media).reduce((a, b) => a + b, 0);
             } else {
                 record = { pooled: 1, data: replacePooled(data, ids), media };
-                sizeBytes = estimateJsonBytes(data) + pooledImageChars(data);
+                sizeBytes = await runInParts(estimateJsonBytesSteps(data)) + pooledImageChars(data);
             }
             if (imageMeta) record.imageMeta = imageMeta;
             await this.writeTreeRecord(id, record, base);
