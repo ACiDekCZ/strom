@@ -61,6 +61,10 @@ vi.mock('../storage.js', () => ({
         async delete(store: string, key: string): Promise<void> {
             st(store).delete(key);
         },
+        async heldKeys(store: string, ids: string[]): Promise<Set<string>> {
+            const all = new Set<string>(await (this as unknown as { keys(s: string): Promise<string[]> }).keys(store));
+            return new Set(ids.filter(id => all.has(id)));
+        },
         async keys(store: string): Promise<string[]> {
             return [...st(store).keys()];
         },
@@ -79,6 +83,7 @@ import { SettingsManager } from '../settings.js';
 import { isSealed, type PackedText } from '../packed-text.js';
 import { CryptoSession, isEncrypted } from '../crypto.js';
 import { createSnapshot, getSnapshotJson, listSnapshots } from '../snapshots.js';
+import { StorageManager } from '../storage.js';
 import { switchEncryption, settlePendingSwitchAtStart, storedTreesNotIn } from '../encryption-switch.js';
 import { expandedData } from '../image-expand.js';
 import { clearImageMeta } from '../image-meta.js';
@@ -223,6 +228,12 @@ describe('switching encryption ON', () => {
         expect(await storedTreesNotIn('on')).toBe(0);
         await expectContentsKept();
         await expectBackupKept();
+    });
+
+    it('the small pictures of photos in the research, stored plain, are gone', async () => {
+        await StorageManager.set('media', 'r:' + 'ab'.repeat(32), { mime: 'image/jpeg', bytes: new ArrayBuffer(8) });
+        expect(await switchEncryption('on')).toBe('done');
+        expect(await StorageManager.get('media', 'r:' + 'ab'.repeat(32))).toBeNull();
     });
 
     it('the 2nd tree\'s write refused: unfinished (not "enabled"), pending; the next run finishes it', async () => {

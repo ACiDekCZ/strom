@@ -19,6 +19,10 @@ vi.mock('../storage.js', () => ({
         async get<T>(store: string, key: string): Promise<T | null> { return (st(store).get(key) as T) ?? null; },
         set(store: string, key: string, value: unknown): Promise<void> { st(store).set(key, structuredClone(value)); return Promise.resolve(); },
         async delete(store: string, key: string): Promise<void> { st(store).delete(key); },
+        async heldKeys(store: string, ids: string[]): Promise<Set<string>> {
+            const all = new Set<string>(await (this as unknown as { keys(s: string): Promise<string[]> }).keys(store));
+            return new Set(ids.filter(id => all.has(id)));
+        },
         async keys(store: string): Promise<string[]> { return [...st(store).keys()]; },
         async getAll<T>(store: string): Promise<T[]> { return [...st(store).values()] as T[]; },
         async flush(): Promise<void> {},

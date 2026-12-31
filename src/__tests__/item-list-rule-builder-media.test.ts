@@ -7,6 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../storage.js', () => ({
     StorageManager: {
         async init() {}, async get() { return null; }, async set() {}, async setTogether() {}, async delete() {},
+        async heldKeys(store: string, ids: string[]): Promise<Set<string>> {
+            const all = new Set<string>(await (this as unknown as { keys(s: string): Promise<string[]> }).keys(store));
+            return new Set(ids.filter(id => all.has(id)));
+        },
         async keys() { return []; }, async getAll() { return []; }, async flush() {},
     },
 }));

@@ -31,6 +31,7 @@ import { PERSISTENCE_EVENT } from './persistence.js';
 import { FILE_COPY_EVENT, RESEARCH_BASE_EVENT, UPDATE_BACKUP_FAILED_EVENT } from './tree-manager.js';
 import { SNAPSHOTS_TRIMMED_EVENT, SNAPSHOT_CREATED_EVENT, SnapshotTrim } from './snapshots.js';
 import { collectPoolGarbage } from './media-pool.js';
+import { dropUnneededRemoteThumbs } from './remote-thumbs.js';
 import { convertOldRecords } from './convert-records.js';
 import './share-baselines.js';
 import { backfillImageMeta } from './image-meta-backfill.js';
@@ -1201,6 +1202,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Then the records of older versions kept in today's smaller form (backups, baselines).
     setTimeout(() => {
         void collectPoolGarbage()
+            .then(() => dropUnneededRemoteThumbs(TreeManager.waitedImageShas()))
             .then(convertOldRecords)
             .then(() => backfillImageMeta(TreeManager.getTrees().map(t => t.id)))
             .catch(err => console.warn('Image catalog backfill failed', err));

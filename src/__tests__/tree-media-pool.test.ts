@@ -33,6 +33,10 @@ vi.mock('../storage.js', () => ({
         async delete(store: string, key: string): Promise<void> {
             st(store).delete(key);
         },
+        async heldKeys(store: string, ids: string[]): Promise<Set<string>> {
+            const all = new Set<string>(await (this as unknown as { keys(s: string): Promise<string[]> }).keys(store));
+            return new Set(ids.filter(id => all.has(id)));
+        },
         async keys(store: string): Promise<string[]> {
             return [...st(store).keys()];
         },
@@ -51,6 +55,7 @@ import { SettingsManager } from '../settings.js';
 import { CryptoSession } from '../crypto.js';
 import { createSnapshot, deleteSnapshotsForTree, getSnapshotJson, totalSnapshotBytes } from '../snapshots.js';
 import { collectPoolGarbage, collectPoolGarbageLocked, withPoolLock, POOL_UNUSED_GRACE_MS, POOL_UNUSED_KEY, poolArrivedImages, arrivedPoolIds, storePreview, loadPreviewRecords, PREVIEW_KEY_PREFIX } from '../media-pool.js';
+import { StorageManager } from '../storage.js';
 import { poolIdOf } from '../image-ref.js';
 import { imageMetaOf } from '../image-meta.js';
 import { createHash } from 'node:crypto';
@@ -309,7 +314,14 @@ describe('images that came from the bridge go into the pool at once (spec 159)',
             encryptionOn = on;
             if (on) await CryptoSession.unlock('pool-password');
             const urls = [image(1), image(2)];
+            const listed = vi.spyOn(StorageManager, 'keys');
+            const asked = vi.spyOn(StorageManager, 'heldKeys').mockImplementation(async (store, ids) => new Set(ids.filter(id => st(store).has(id))));
             const refs = await poolArrivedImages(urls.map(arrived), on);
+            // A batch asks for its own images only: a list of the whole store with each slowed a large tree down (spec 160 U10).
+            expect(listed).not.toHaveBeenCalled();
+            expect(asked).toHaveBeenCalledTimes(1);
+            listed.mockRestore();
+            asked.mockRestore();
             const ids = urls.map(u => poolIdOf(refs.get(arrived(u).sha))!);
             expect(ids.every(id => id.startsWith(on ? 'e:' : 'p:'))).toBe(true);
             expect(images().sort()).toEqual([...ids].sort());

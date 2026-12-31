@@ -30,6 +30,10 @@ vi.mock('../storage.js', () => ({
             for (const i of items) st(i.store).set(i.key, structuredClone(i.value));
         },
         async delete(store: string, key: string): Promise<void> { st(store).delete(key); },
+        async heldKeys(store: string, ids: string[]): Promise<Set<string>> {
+            const all = new Set<string>(await (this as unknown as { keys(s: string): Promise<string[]> }).keys(store));
+            return new Set(ids.filter(id => all.has(id)));
+        },
         async keys(store: string): Promise<string[]> { return [...st(store).keys()]; },
         async getAll<T>(store: string): Promise<T[]> { return [...st(store).values()].map(v => structuredClone(v)) as T[]; },
         async getMany<T>(store: string, keys: string[]): Promise<Map<string, T | null>> {
@@ -120,7 +124,7 @@ type Page = typeof researchSyncMethods & typeof researchUiMethods;
 function page(): Page {
     return Object.assign(Object.create(null), researchChangesMethods, researchSyncMethods, {
         researchRepairFiles: researchUiMethods.researchRepairFiles, researchRepairFilesNow: researchUiMethods.researchRepairFilesNow,
-        researchLoadImagesLater: researchUiMethods.researchLoadImagesLater, liveOnPhone: () => false,
+        researchLoadImagesLater: researchUiMethods.researchLoadImagesLater, researchPhotosStay: researchUiMethods.researchPhotosStay, liveOnPhone: () => false,
         researchSyncCapable: () => true, researchBridgeFresh: () => true, researchBridgeKnownDown: () => false, researchWriteHeldNow: () => null,
         askResearchBridge: async () => ({ head }), researchBridgeVersion: () => '1.45.0', researchStatusOf: () => ({ features: FEATURES, head }),
         researchHeld: () => null, researchLinkAvailable: () => false, researchNoteSending: () => undefined, researchConnectionNote: () => null,

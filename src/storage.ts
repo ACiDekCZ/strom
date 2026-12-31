@@ -402,6 +402,25 @@ class StorageManagerClass {
         });
     }
 
+    /** Which of `keys` the store holds (their values are not read), in one transaction. */
+    async heldKeys(store: StoreName, keys: readonly string[]): Promise<Set<string>> {
+        const db = this.dbFor(store);
+        if (!db) throw new Error('StorageManager not initialized');
+        const out = new Set<string>();
+        if (!keys.length) return out;
+        return new Promise<Set<string>>((resolve, reject) => {
+            const tx = db.transaction(store, 'readonly');
+            const os = tx.objectStore(store);
+            for (const key of keys) {
+                const req = os.getKey(key);
+                req.onsuccess = () => { if (req.result !== undefined) out.add(key); };
+            }
+            tx.oncomplete = () => resolve(out);
+            tx.onerror = () => reject(tx.error);
+            tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'));
+        });
+    }
+
     /**
      * Get all values in an object store.
      */

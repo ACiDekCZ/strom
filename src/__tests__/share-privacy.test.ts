@@ -40,6 +40,10 @@ vi.mock('../storage.js', () => ({
         async getMany<T>(store: string, keys: string[]): Promise<Map<string, T | null>> {
             return new Map(keys.map(k => [k, (st(store).get(k) as T) ?? null]));
         },
+        async heldKeys(store: string, ids: string[]): Promise<Set<string>> {
+            const all = new Set<string>(await (this as unknown as { keys(s: string): Promise<string[]> }).keys(store));
+            return new Set(ids.filter(id => all.has(id)));
+        },
         async keys(store: string): Promise<string[]> {
             return [...st(store).keys()];
         },

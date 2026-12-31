@@ -19,6 +19,10 @@ vi.mock('../storage.js', () => ({
             for (const i of items) stores.set(`${i.store}/${i.key}`, structuredClone(i.value));
         },
         async delete(store: string, key: string) { stores.delete(`${store}/${key}`); },
+        async heldKeys(store: string, ids: string[]): Promise<Set<string>> {
+            const all = new Set<string>(await (this as unknown as { keys(s: string): Promise<string[]> }).keys(store));
+            return new Set(ids.filter(id => all.has(id)));
+        },
         async keys(store: string) { return [...stores.keys()].filter(k => k.startsWith(`${store}/`)).map(k => k.slice(store.length + 1)); },
         async getAll() { return []; },
         async getMany(store: string, keys: string[]) { return new Map(keys.map(k => [k, structuredClone(stores.get(`${store}/${k}`)) ?? null])); },

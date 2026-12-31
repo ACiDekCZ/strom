@@ -18,6 +18,10 @@ vi.mock('../storage.js', () => ({
             return Promise.resolve();
         },
         async delete(_store: string, key: string): Promise<void> { media.delete(key); },
+        async heldKeys(store: string, ids: string[]): Promise<Set<string>> {
+            const all = new Set<string>(await (this as unknown as { keys(s: string): Promise<string[]> }).keys(store));
+            return new Set(ids.filter(id => all.has(id)));
+        },
         async keys(): Promise<string[]> { return [...media.keys()]; },
         async getAll<T>(): Promise<T[]> { return [...media.values()] as T[]; },
         async getMany<T>(_store: string, keys: string[]): Promise<Map<string, T | null>> {

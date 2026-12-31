@@ -72,6 +72,7 @@ beforeEach(() => {
         reads++;
         return new Map(keys.map(k => [k, store === 'media' ? structuredClone(media.get(k) ?? null) : null])) as never;
     });
+    vi.spyOn(StorageManager, 'heldKeys').mockImplementation(async (store: string, ids: readonly string[]) => new Set(store === 'media' ? ids.filter(id => media.has(id)) : []) as never);
     vi.spyOn(StorageManager, 'keys').mockImplementation(async (store: string) => (store === 'media' ? [...media.keys()] : []) as never);
 });
 

@@ -22,6 +22,10 @@ vi.mock('../storage.js', () => ({
         },
         async set() {},
         async setTogether() {},
+        async heldKeys(store: string, ids: string[]): Promise<Set<string>> {
+            const all = new Set<string>(await (this as unknown as { keys(s: string): Promise<string[]> }).keys(store));
+            return new Set(ids.filter(id => all.has(id)));
+        },
         async keys(store: string): Promise<string[]> { return store === 'media' ? [...media.keys()] : []; },
         async getAll(): Promise<unknown[]> { return []; },
         async getMany<T>(store: string, keys: string[]): Promise<Map<string, T | null>> {

@@ -31,6 +31,7 @@ beforeEach(() => {
     setResearchImageBackend(store);
     // The tree's own pool: empty.
     vi.spyOn(StorageManager, 'getMany').mockImplementation(async () => new Map());
+    vi.spyOn(StorageManager, 'heldKeys').mockResolvedValue(new Set());
     vi.spyOn(StorageManager, 'keys').mockResolvedValue([]);
 });
 afterEach(() => { setResearchImageBackend(null); setReloadableTree(async () => null); vi.unstubAllGlobals(); vi.restoreAllMocks(); });

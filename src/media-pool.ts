@@ -253,6 +253,21 @@ export function notePoolSizes(media: Record<string, number> | undefined): void {
     noteOwnImages(media);
 }
 
+/** From so many ids on, one read of all the pool's keys is cheaper than asking for each. */
+const ASK_EACH_MAX = 256;
+
+/**
+ * Those of `ids` the pool holds. A few are asked for by themselves: reading
+ * all its keys for every batch of photos that comes made each batch of a
+ * large tree slower than the one before (spec 160).
+ */
+async function poolHolds(ids: Iterable<string>): Promise<Set<string>> {
+    const ask = [...new Set(ids)];
+    if (ask.length <= ASK_EACH_MAX) return StorageManager.heldKeys('media', ask);
+    const all = new Set(await StorageManager.keys('media'));
+    return new Set(ask.filter(id => all.has(id)));
+}
+
 /**
  * Make sure every image of `urls` is in the pool; returns their ids, sizes
  * and catalog entries. Call under withPoolLock, and write the record naming
@@ -260,7 +275,7 @@ export function notePoolSizes(media: Record<string, number> | undefined): void {
  */
 export async function storeImages(urls: Set<string>, encrypted: boolean, scope: string): Promise<PooledImages> {
     const ids = await contentIds(urls, encrypted, scope);
-    const stored = new Set(await StorageManager.keys('media'));
+    const stored = await poolHolds(ids.values());
     const media: Record<string, number> = {};
     const meta: ImageMetaRecord = {};
     // New images go in a few transactions, not one each (a transaction per
@@ -324,7 +339,6 @@ export function arrivedPoolIds(): Iterable<string> {
 export async function poolArrivedImages(images: readonly { sha: string; mime: string; bytes: Uint8Array; b64?: string }[], encrypted: boolean): Promise<Map<string, string>> {
     return withPoolLock(async () => {
         const pepper = encrypted ? await CryptoSession.contentPepper() : null;
-        const stored = new Set(await StorageManager.keys('media'));
         const out = new Map<string, string>();
         const media: Record<string, number> = {};
         let batch: { store: 'media'; key: string; value: StoredMedia }[] = [];
@@ -337,12 +351,16 @@ export async function poolArrivedImages(images: readonly { sha: string; mime: st
             await StorageManager.setTogether(writes);
             for (const w of writes) sizeOfStored.set(w.key, media[w.key]);
         };
+        const named: { img: (typeof images)[number]; head: string; text: Uint8Array; id: string }[] = [];
         for (const img of images) {
             const head = `data:${img.mime};base64,`;
             // The id is the hash of the data URL (its base64 canonical: as the bridge sent it, ArrivedImage.b64),
             // taken from its ASCII bytes: never a string of the photo, but for the encrypted record's cipher.
             const { input, text } = dataUrlAscii(head, img.bytes, pepper);
-            const id = (pepper ? 'e:' : 'p:') + hex(await sha256Bytes(input), 20);
+            named.push({ img, head, text, id: (pepper ? 'e:' : 'p:') + hex(await sha256Bytes(input), 20) });
+        }
+        const stored = await poolHolds(named.map(n => n.id));
+        for (const { img, head, text, id } of named) {
             if (media[id] === undefined) {
                 if (stored.has(id)) {
                     media[id] = sizeOfStored.get(id) ?? img.bytes.byteLength;
@@ -387,7 +405,7 @@ export async function poolImages(urls: Set<string>, refIds: ReadonlySet<string>,
     for (const id of refIds) arrivedIds.delete(id);
     if (refIds.size === 0) return out;
     const kind = encrypted ? 'e:' : 'p:';
-    const stored = new Set(await StorageManager.keys('media'));
+    const stored = await poolHolds(refIds);
     const convert: string[] = [];
     const named: Record<string, number> = {};
     for (const id of refIds) {
@@ -448,12 +466,9 @@ export async function ensureImageMeta(ids: Iterable<string>): Promise<void> {
     }
 }
 
-/** The ids of `ids` the pool holds now (one read of its keys). */
+/** The ids of `ids` the pool holds now. */
 export async function pooledIds(ids: Iterable<string>): Promise<Set<string>> {
-    const stored = new Set(await StorageManager.keys('media'));
-    const out = new Set<string>();
-    for (const id of ids) if (stored.has(id)) out.add(id);
-    return out;
+    return poolHolds(ids);
 }
 
 // ---- the catalog in stored records ----

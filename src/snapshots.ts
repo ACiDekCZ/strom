@@ -23,6 +23,7 @@ import {
     withPoolLock, poolImages, stringifyPooled, unpoolJson, notePoolSizes, packImageMeta, unpackImageMeta,
     collectPoolGarbageLocked, registerPoolReferences, pooledIds, bytesToBase64, base64ToBytes,
 } from './media-pool.js';
+import { dropUnneededRemoteThumbs } from './remote-thumbs.js';
 import { packText, joinedBytes, utf8Pieces, unpackText, isPackedText, isSealed, type PackedText } from './packed-text.js';
 import { sha256Bytes } from './sha256.js';
 import { treeImages, settleStoredImages } from './image-intern.js';
@@ -669,6 +670,8 @@ export function reencodeAllSnapshots(): Promise<number> {
         }
         // The images of the old kind go at once (no plaintext copy left after encryption is switched on).
         await collectPoolGarbageLocked(Date.now(), { dropKind: encryptionOn ? 'p:' : 'e:' });
+        // Small pictures of photos in the research are stored plain: none stays with encrypted trees.
+        if (encryptionOn) await dropUnneededRemoteThumbs(null);
         return failed;
     });
 }

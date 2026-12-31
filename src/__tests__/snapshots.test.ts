@@ -52,6 +52,10 @@ vi.mock('../storage.js', () => ({
         async getAll<T>(store: string): Promise<T[]> {
             return [...storeOf(store).values()] as T[];
         },
+        async heldKeys(store: string, ids: string[]): Promise<Set<string>> {
+            const all = new Set<string>(await (this as unknown as { keys(s: string): Promise<string[]> }).keys(store));
+            return new Set(ids.filter(id => all.has(id)));
+        },
         async keys(store: string): Promise<string[]> {
             return [...storeOf(store).keys()];
         },
