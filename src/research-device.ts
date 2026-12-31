@@ -1090,10 +1090,24 @@ export function researchWriteIsNews(state: Pick<ResearchAutoState, 'lastWritten'
     return (lw.conflicts ?? 0) > 0 && (conflictsOpen ?? true);
 }
 
+/** The state read last, by the text it was read from: asked for each person of a tree, that text is up to 300 kB (spec 160 U11). */
+let autoStateRead: { raw: string; state: ResearchAutoState } | null = null;
+
+/** What the browser notes of the tree's research. Its parts are shared between the callers: never changed in place (patchResearchAutoState). */
 export function researchAutoState(treeId: string): ResearchAutoState {
+    let raw: string | null;
     try {
-        const raw = localStorage.getItem(AUTO_KEY + treeId);
-        if (!raw) return {};
+        raw = localStorage.getItem(AUTO_KEY + treeId);
+    } catch {
+        return {};
+    }
+    if (!raw) return {};
+    if (autoStateRead?.raw !== raw) autoStateRead = { raw, state: autoStateFrom(raw) };
+    return { ...autoStateRead.state };
+}
+
+function autoStateFrom(raw: string): ResearchAutoState {
+    try {
         const p = JSON.parse(raw) as Record<string, unknown>;
         const out: ResearchAutoState = {};
         const lw = p.lastWritten as Record<string, unknown> | undefined;

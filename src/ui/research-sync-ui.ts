@@ -2153,9 +2153,7 @@ export const researchSyncMethods = uiModule({
         if (held && status.head && held.head !== status.head) return;
         const settled = this.researchSettledConflicts(treeId);
         const ids = [...(st.lastWritten?.conflictIds ?? []), ...(st.deletedSaid?.asks ?? []).map(a => a.id)];
-        for (const id of Object.keys(DataManager.getData().persons)) {
-            for (const c of this.researchConflictsOf(id as PersonId)) if (c.status === 'open' && c.take) ids.push(c.id);
-        }
+        for (const c of this.researchOpenConflicts(treeId)) if (c.take) ids.push(c.id);
         const gone = conflictsGoneThere(ids.filter(id => !settled?.has(id)), status);
         // One missing in an answer before and listed again: open, as it was.
         const known = settled ? st.settledConflicts! : null;
@@ -4794,9 +4792,19 @@ export const researchSyncMethods = uiModule({
     /** The conflicts open in the research for the open tree's people: its unloaded version's where read, else the tree's. */
     researchOpenConflictTotal(treeId: TreeId): number {
         if (DataManager.getCurrentTreeId() !== treeId) return 0;
-        let n = 0;
-        for (const id of Object.keys(DataManager.getData().persons)) n += this.researchConflictsOf(id as PersonId).filter(c => c.status === 'open').length;
-        return n;
+        return this.researchOpenConflicts(treeId).length;
+    },
+
+    /** Those conflicts, person by person (researchConflictsOf of everyone, what is held and settled read once for all). */
+    researchOpenConflicts(treeId: TreeId): ResearchConflict[] {
+        const held = this.researchHeld(treeId);
+        const settled = this.researchSettledConflicts(treeId);
+        const out: ResearchConflict[] = [];
+        for (const [id, p] of Object.entries(DataManager.getData().persons)) {
+            const list = held && id in held.persons ? held.persons[id as PersonId] : p.research?.conflicts;
+            if (list?.length) out.push(...withoutSettled(list, settled).filter(c => c.status === 'open'));
+        }
+        return out;
     },
 
     /** Read the research's version (not loading it) for what its conflicts say now; true when read. */
