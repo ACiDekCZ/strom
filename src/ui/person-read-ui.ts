@@ -12,6 +12,7 @@
  * focus goes back to the card it was opened from by the keyboard.
  */
 
+import { withRemoteThumbs } from '../image-src.js';
 import { DataManager } from '../data.js';
 import { strings } from '../strings.js';
 import { PersonId, Person } from '../types.js';
@@ -197,7 +198,7 @@ export const personReadMethods = uiModule({
         if (!person) return '';
         const opts = this.personPageOptions(personId, { links: 'plain', groups: { ...NO_GROUPS }, research: false });
         const page = preparePersonPageData(imageLoads.view(DataManager.getData()), opts, { readOnly: true, browse: true });
-        const header = personPageHeaderHtml(page, opts);
+        const header = withRemoteThumbs(personPageHeaderHtml(page, opts));
         const lead = person.story?.text?.trim() ? storyLead(person.story.text) : '';
         const story = lead
             ? `<p class="vw-story">${esc(lead)} <button type="button" class="pp-link vw-detail-link" data-action="story">${esc(strings.viewMode.readMore)}</button></p>`

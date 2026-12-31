@@ -8,6 +8,8 @@
  * the main row reads the first, the union sub-rows each their own — §3).
  */
 
+import { remoteThumbAddr } from '../../image-ref.js';
+import { imageLoads } from '../../image-loads.js';
 import type { EventParticipant, LifeEvent, LifeEventType, ParticipantRole, Partnership, Person, PersonId } from '../../types.js';
 import { parentSlots, partnershipSourceIds, personSourceIds } from '../../model-values.js';
 import { ageRangeBetween, approxAgeBetween, flexDateParts, parseFlexDate, type DateQualifier } from '../../dates.js';
@@ -89,6 +91,9 @@ export function emptyCell(computed = false): CellValue {
  */
 export function thumbCell(dataUrl: string | undefined, key?: FieldKey): CellValue {
     // A picture on its way after the tree (or one that did not come) is the tree's picture: "yes", sorted with them (spec 116 §5).
+    // One that stays in the research too: its small picture on the screen, "yes" anywhere else (spec 160 K5.2).
+    const remote = key ? imageLoads.thumbOf(key) : null;
+    if (remote) return { ...EMPTY, empty: false, text: strings.table.yes, sortKey: 0, thumb: remoteThumbAddr(remote) };
     const state = key ? imgStateOf(key, !!dataUrl) : 'none';
     if (state === 'loading' || state === 'refresh' || (state === 'failed' && !dataUrl)) {
         return { ...EMPTY, empty: false, text: strings.table.yes, sortKey: 0, thumb: dataUrl ?? '', thumbState: state };

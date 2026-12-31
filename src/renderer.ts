@@ -5,7 +5,7 @@
 
 import { DataManager } from './data.js';
 import { IMAGES_ARRIVED_EVENT, IMAGES_STATE_EVENT, imageLoads, personsByNearness } from './image-loads.js';
-import { cardAvatarHtml, cardImageRowHtml, cardImageView, cardTooltipPhotoHtml, imgPhaseDelay, imgStateOf, setImgState, smallPhoto, withImgAria, type CardImageView } from './ui/image-slot.js';
+import { cardAvatarHtml, cardImageRowHtml, cardImageView, cardTooltipPhotoHtml, imgPhaseDelay, imgStateOf, setImgState, shownPhoto, withImgAria, type CardImageView } from './ui/image-slot.js';
 import { setPreviewsFull } from './image-src.js';
 import { PREVIEW_PX } from './image-ref.js';
 import { sameImgSource, showsImage } from './image-src.js';
@@ -5798,7 +5798,7 @@ class TreeRendererClass {
             if (!person) continue;
             // The portrait a load of images brings (spec 116): its state on the avatar, in the tooltip and the aria-label.
             const imgView = person.isPlaceholder ? NO_CARD_IMAGE
-                : cardImageView(imgStateOf(`person:${id}:photo`, !!person.photo), !!person.photo);
+                : cardImageView(imgStateOf(`person:${id}:photo`, !!person.photo), !!shownPhoto(`person:${id}:photo`, person.photo));
 
             const card = document.createElement('div');
             let classes = 'person-card';
@@ -6193,7 +6193,7 @@ class TreeRendererClass {
             // The portrait a load of images brings: the card tells it by its hash (cardSignature, I7), its state on the avatar (spec 116).
             const imgSha = showAvatar ? imageLoads.entryOf(`person:${id}:photo`)?.sha : undefined;
             const avatarHtml = showAvatar
-                ? `<div class="card-avatar-wrap">${cardAvatarHtml(imgView, showPhoto ? person.photo : undefined, initials, imgSha, imgPhase)}${badgeHtml}</div>` : '';
+                ? `<div class="card-avatar-wrap">${cardAvatarHtml(imgView, showPhoto ? shownPhoto(`person:${id}:photo`, person.photo) : undefined, initials, imgSha, imgPhase)}${badgeHtml}</div>` : '';
             const nameAttrs = `title="${this.escapeHtml(fullTitle)}" data-given="${this.escapeHtml(displayName)}" data-surname="${this.escapeHtml(displaySurname)}"`;
             const nameHtml = `<div class="name"><span class="name-text" ${nameAttrs}>${this.escapeHtml(fullName)}</span></div>`;
             const head = customLines ? this.customHeads.get(id) : undefined;
@@ -6435,7 +6435,7 @@ class TreeRendererClass {
                 // a fresh fetch. No photo → no column at all (initials live on the
                 // card below the tooltip, not here). A portrait on its way keeps
                 // its column with the initials (it comes without a jump, spec 116 §2).
-                const ttPhoto = cardTooltipPhotoHtml(imgView, person.photo, initials);
+                const ttPhoto = cardTooltipPhotoHtml(imgView, shownPhoto(`person:${id}:photo`, person.photo), initials);
                 const ttHasPhoto = ttPhoto !== '';
                 const ttSha = imageLoads.entryOf(`person:${id}:photo`)?.sha;
                 html += `<div class="card-tooltip${ttHasPhoto ? ' has-photo' : ''}"${ttSha ? ` data-img-sha="${this.escapeHtml(ttSha)}"` : ''}>${ttPhoto}<div class="tt-body">${rows}</div></div>`;
@@ -7442,7 +7442,7 @@ class TreeRendererClass {
             const tooltip = card.querySelector<HTMLElement>('.card-tooltip');
             if (!entry && !avatar?.hasAttribute('data-img-sha') && !tooltip?.hasAttribute('data-img-sha')) return;
             // A pooled photo is shown from its preview (spec 159 U4), as the card was built.
-            const photo = smallPhoto(person.photo || undefined);
+            const photo = shownPhoto(`person:${id}:photo`, person.photo || undefined);
             const view = cardImageView(imgStateOf(`person:${id}:photo`, !!photo), !!photo);
             const initials = () => personInitials(person.firstName, shownNameParts(person, '', false).surname) || '?';
             if (entry) {

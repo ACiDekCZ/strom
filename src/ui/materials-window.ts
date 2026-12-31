@@ -53,7 +53,7 @@ import { collectHouses } from '../houses.js';
 import { materialThumbs, ThumbSnapshot } from '../material-thumbs.js';
 import { imageLoads } from '../image-loads.js';
 import { setTileState, smallImgHtml, waitingTileHtml } from './image-slot.js';
-import { materialImageWait } from './materials-ui.js';
+import { materialImageWait, materialTileWait } from './materials-ui.js';
 import {
     MaterialsOpenOptions, MaterialActionCtx, fileNameBreakParts, materialShortDate, materialStaleTime, materialTileLetters, materialItemSha, treeAttachmentsKey,
 } from './materials-ui.js';
@@ -1362,7 +1362,7 @@ export const materialsWindowMethods = uiModule({
         const letters = `<span class="mw-type">${esc(materialTileLetters(item))}</span>`;
         const px = small ? MW_SMALL_TILE_PX : MW_TILE_PX;
         // A file of the tree on its way after the tree, or one that did not come (spec 116 §5).
-        const waits = waitingTileHtml(materialImageWait(item), { tag: 'span', cls, px, content: letters, extra: marks });
+        const waits = waitingTileHtml(materialTileWait(item), { tag: 'span', cls, px, content: letters, extra: marks });
         if (waits) return waits;
         if (att && !att.originalOnly && att.mimeType.startsWith('image/') && att.dataUrl) {
             return `<span class="${cls} has-thumb">${smallImgHtml(att.dataUrl, true)}${marks}</span>`;

@@ -59,7 +59,7 @@ export function unionPhotoKey(pid: string): FieldKey {
 
 /** The couple's photo is still on its way after the tree (not the older one kept meanwhile: that can be shown). */
 export function unionPhotoWaits(pid: string): boolean {
-    return imageLoads.isPending(unionPhotoKey(pid));
+    return imageLoads.isPending(unionPhotoKey(pid)) || imageLoads.isRemote(unionPhotoKey(pid));
 }
 
 /** The partners whose portrait may be cut from the couple's photo, in the card's order. */
@@ -201,12 +201,11 @@ export const unionPhotoMethods = uiModule({
     openUnionPhotoViewer(pid: PartnershipId, opts: { readOnly?: boolean; done?: () => void } = {}): void {
         const union = DataManager.getPartnership(pid);
         const key = unionPhotoKey(pid);
-        const waitState = (): 'loading' | 'failed' | null => {
-            const st = imageLoads.stateOf(key);
-            return st === 'pending' ? 'loading' : st === 'failed' ? 'failed' : null;
-        };
+        const waitState = () => imageLoads.openState(key);
         // A photo still on its way opens too (spec 116 §4.4): the viewer says so and shows it when it comes.
         if (!union || (!union.photo && !waitState())) return;
+        // One that stays in the research is asked for as it opens (spec 160 K5.2).
+        imageLoads.want([key]);
         const caption = unionPhotoCaption(DataManager.getData(), union);
         // What the stage shows: the photo, or the words of one on its way; drawn again when that changes.
         const look = (): string => DataManager.getPartnership(pid)?.photo ? 'photo' : waitState() ?? 'none';
@@ -226,7 +225,7 @@ export const unionPhotoMethods = uiModule({
                 if (!slots.redraw) {
                     shown = look();
                     if (photo) slots.image(photo);
-                    else slots.wait(waitState() ?? 'failed', () => imageLoads.retry([key]));
+                    else slots.wait(waitState() ?? 'failed', () => { imageLoads.retry([key]); imageLoads.want([key]); });
                 }
                 slots.pos(caption);
                 slots.note(null);

@@ -21,7 +21,9 @@ import { strings } from '../strings.js';
 import { iconSvg } from '../icons.js';
 import { busySpinHtml } from './busy.js';
 import { poolKeyOf } from '../image-ref.js';
-import { imageBlob } from '../image-src.js';
+import { imageBlob, remoteShaOf } from '../image-src.js';
+import { DataManager } from '../data.js';
+import { IMAGES_ARRIVED_EVENT, IMAGES_STATE_EVENT, imageAtPlace, imageLoads } from '../image-loads.js';
 import { parseDeviceBridge } from '../research-link.js';
 import {
     ZoomView, ZoomBox, fitView, clampView, zoomAt, panBy, zoomPercent, isFitted, scaleLimits, ZOOM_STEP,
@@ -683,6 +685,11 @@ export function openImageViewer(dataUrl: string, close?: () => void, original?: 
     const image = img();
     const ov = overlay();
     if (!image || !ov || !dataUrl) return;
+    const remote = remoteShaOf(dataUrl);
+    if (remote) {
+        openRemoteImage(remote, close, original, whole, extras);
+        return;
+    }
     if (list && isOpen()) closeImageViewer();
     endMarking();
     // A pooled image is read first; one the pool does not give opens nothing (as no image).
@@ -695,6 +702,50 @@ export function openImageViewer(dataUrl: string, close?: () => void, original?: 
         return;
     }
     openOn(image, ov, dataUrl, at, close, original, whole, extras);
+}
+
+/**
+ * An image that stays in the research opened large (spec 160 K5.2): it is
+ * asked for, the viewer says so until it is here and then shows it as any
+ * other. Its small picture is never shown in its place.
+ */
+function openRemoteImage(sha: string, close?: () => void, original?: ViewerOriginal, whole?: string | null, extras?: ViewerExtras): void {
+    const key = imageLoads.placeOfSha(sha);
+    if (!key) return;
+    const here = (): string => imageLoads.openState(key) ? '' : imageAtPlace(DataManager.getData(), key);
+    const now = here();
+    if (now) {
+        openImageViewer(now, close, original, whole, extras);
+        return;
+    }
+    imageLoads.want([key]);
+    let shown = '';
+    const off = (): void => {
+        window.removeEventListener(IMAGES_ARRIVED_EVENT, follow);
+        window.removeEventListener(IMAGES_STATE_EVENT, follow);
+    };
+    const follow = (): void => {
+        const value = here();
+        if (value) {
+            // The same place, now with the image: not a close for the one who opened it.
+            off();
+            onClose = null;
+            openImageViewer(value, close, original, whole, extras);
+        } else if ((imageLoads.openState(key) ?? 'failed') !== shown) redrawViewerList({ stage: true });
+    };
+    window.addEventListener(IMAGES_ARRIVED_EVENT, follow);
+    window.addEventListener(IMAGES_STATE_EVENT, follow);
+    openViewerList({
+        count: 1,
+        index: 0,
+        show: (_i, slots) => {
+            const state = imageLoads.openState(key) ?? 'failed';
+            shown = state;
+            if (!slots.redraw) slots.wait(state, () => { imageLoads.retry([key]); imageLoads.want([key]); });
+            slots.pos('');
+            slots.note(null);
+        },
+    }, () => { off(); close?.(); });
 }
 
 /** openImageViewer once the image's address is known (`src`: the value's, `value`: the image as given). */
@@ -790,7 +841,7 @@ export interface ViewerSlots {
      * with "Loading the photo…", or one that did not come with Try again
      * (`retry`). The caller draws the item again when it comes.
      */
-    wait: (state: 'loading' | 'failed', retry?: () => void) => void;
+    wait: (state: 'loading' | 'failed' | 'research', retry?: () => void) => void;
     /** The position line on top ("3 / 14 · Materials of Jan Novák"). */
     pos: (text: string) => void;
     /** A label over the bottom of the image ("Stored preview…"); null: none. */
@@ -916,7 +967,7 @@ function listRegions(r: ViewerRegions | null, token: number, first: boolean): vo
 }
 
 /** The stage's words for an image on its way or one that did not come (white, as the viewer's tools). */
-export function waitMessage(state: 'loading' | 'failed', retry?: () => void): HTMLElement {
+export function waitMessage(state: 'loading' | 'failed' | 'research', retry?: () => void): HTMLElement {
     const box = document.createElement('div');
     box.className = 'image-viewer-msg';
     box.setAttribute('role', 'status');
@@ -929,7 +980,7 @@ export function waitMessage(state: 'loading' | 'failed', retry?: () => void): HT
     }
     box.innerHTML = iconSvg('image-off', { size: 28, strokeWidth: 1.4 });
     const text = document.createElement('span');
-    text.textContent = p.failed;
+    text.textContent = state === 'research' ? p.inResearch : p.failed;
     box.appendChild(text);
     if (retry) {
         const again = document.createElement('button');

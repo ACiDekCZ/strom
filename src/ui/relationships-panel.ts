@@ -3,6 +3,7 @@
  * see src/ui/module.ts for the composition pattern.
  */
 
+import { remoteThumbAddr } from '../image-ref.js';
 import { DataManager, auditPersonName } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
 import { TreeRenderer } from '../renderer.js';
@@ -512,9 +513,11 @@ export const relationshipsPanelMethods = uiModule({
         const p = strings.photos;
         const photo = partnership.photo;
         const state = this.unionPhotoRowState(partnership);
+        // It stays in the research (spec 160 K5.2): its small picture opens it; nothing is done with it until it is here.
+        const remote = this.relPhotoDrops.has(unionPhotoKey(partnership.id)) ? null : imageLoads.thumbOf(unionPhotoKey(partnership.id));
         const waiting = state === 'loading' || state === 'refresh';
         const failed = state === 'failed';
-        if (!photo && locked && !waiting && !failed) return '';
+        if (!photo && locked && !waiting && !failed && !remote) return '';
         const btn = (cls: string, label: string) => `<button type="button" class="secondary ${cls}" data-partnership-id="${id}">${this.escapeHtml(label)}</button>`;
         const caption = this.escapeHtml(unionPhotoCaption(DataManager.getData(), partnership));
         // The waiting thumbnail keeps the coming photo's shape (its width from the evidence's width / height).
@@ -524,27 +527,27 @@ export const relationshipsPanelMethods = uiModule({
         let thumb = '';
         if (state === 'refresh' && photo) {
             thumb = `<span class="pg-photo-thumb" data-img-state="refresh" style="${shape};${imgPhaseStyle()}"><img ${imgSrcAttr(photo)} alt=""></span>`;
-        } else if (photo) {
-            thumb = `<button type="button" class="pg-photo-thumb" data-partnership-id="${id}" aria-label="${caption}"><img ${imgSrcAttr(photo)} alt=""></button>`;
+        } else if (photo || remote) {
+            thumb = `<button type="button" class="pg-photo-thumb" data-partnership-id="${id}" aria-label="${caption}"${remote ? ` style="${shape}"` : ''}><img ${imgSrcAttr(remote ? remoteThumbAddr(remote) : photo!)} alt=""></button>`;
         } else if (waiting) {
             thumb = `<span class="pg-photo-thumb pg-photo-wait" data-img-state="loading" role="img" aria-label="${this.escapeHtml(p.ariaLoading)}" style="${shape};${imgPhaseStyle()}">${imgGlyphHtml('image', undefined, 18)}</span>`;
         } else if (failed) {
             thumb = `<span class="pg-photo-thumb pg-photo-wait" data-img-state="failed" role="img" aria-label="${this.escapeHtml(p.ariaFailed)}" style="${shape}">${imgGlyphHtml('image-off', undefined, 18)}</span>`;
         }
-        const size = photo && !waiting ? `<span class="pg-photo-size">${this.escapeHtml(photoKb(photo))}</span>` : '';
+        const size = photo && !waiting && !remote ? `<span class="pg-photo-size">${this.escapeHtml(photoKb(photo))}</span>` : '';
         const sentence = waiting
             ? `<span class="busy-st pg-photo-state" role="status">${busySpinHtml(12)}${this.escapeHtml(photo ? p.loadingNew : p.loading)}</span>`
             : failed
                 ? `<div class="busy-msg pg-photo-state" role="status"><span>${this.escapeHtml(photo ? p.failedNew : p.failed)}</span><button type="button" class="link pg-photo-retry" data-partnership-id="${id}">${this.escapeHtml(strings.busy.retry)}</button></div>`
                 : '';
         const actions = locked ? size + sentence
-            : waiting || (failed && !photo)
+            : waiting || remote || (failed && !photo)
                 ? btn('pg-photo-choose', strings.labels.photoChoose) + sentence
                 : photo
                     ? btn('pg-photo-choose', strings.labels.photoChoose) + btn('pg-photo-make', r.makePortraits) + btn('pg-photo-remove', strings.labels.photoRemove) + size + sentence
                     : btn('pg-photo-choose', strings.labels.photoChoose) + `<span class="pg-photo-hint">${this.escapeHtml(r.unionPhotoHint)}</span>`;
         return `
-                <div class="pg-row pg-photo${photo ? ' has-photo' : ''}" data-partnership-id="${id}" data-look="${state}${locked ? '-locked' : ''}">
+                <div class="pg-row pg-photo${photo || remote ? ' has-photo' : ''}" data-partnership-id="${id}" data-look="${remote ? 'remote' : state}${locked ? '-locked' : ''}">
                     <span class="pg-label">${this.escapeHtml(r.unionPhoto)}</span>
                     <div class="pg-span pg-photo-body">${thumb}<div class="pg-photo-actions">${actions}</div></div>
                 </div>`;

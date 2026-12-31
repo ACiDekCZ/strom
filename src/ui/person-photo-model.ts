@@ -93,8 +93,10 @@ export function photoStored(model: PhotoModel, value: string | undefined): void 
  * changed in the dialog ('loading', 'refresh', 'failed'), else 'none' (the
  * dialog's own value, as always). A photo that came is 'none' too.
  */
-export function photoModelState(model: PhotoModel): ImgState {
+export function photoModelState(model: PhotoModel): ImgState | 'research' {
     if (model.touched || !model.key) return 'none';
+    // It stays in the research and was opened with the dialog (spec 160 K5.2): on its way, or there while that is away.
+    if (imageLoads.thumbOf(model.key)) return imageLoads.isPending(model.key) ? (model.value ? 'refresh' : 'loading') : 'research';
     const state = imgStateOf(model.key, !!model.value);
     return state === 'loaded' ? 'none' : state;
 }
@@ -140,5 +142,5 @@ export function photoChanged(model: PhotoModel, stored: string): boolean {
 export function canRecropPhoto(model: PhotoModel): boolean {
     if (!model.value) return false;
     const state = photoModelState(model);
-    return state !== 'loading' && state !== 'refresh';
+    return state !== 'loading' && state !== 'refresh' && state !== 'research';
 }

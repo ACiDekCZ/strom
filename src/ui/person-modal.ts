@@ -3,6 +3,7 @@
  * see src/ui/module.ts for the composition pattern.
  */
 
+import { remoteThumbAddr } from '../image-ref.js';
 import { imgSrcAttr } from '../image-src.js';
 import { DataManager, auditPersonName } from '../data.js';
 import { emailsFromInput } from '../person-contact.js';
@@ -746,7 +747,8 @@ export const personModalMethods = uiModule({
         for (const g of GENDERS) avatar.classList.toggle(g, g === gender);
         const first = (document.getElementById('input-firstname') as HTMLInputElement | null)?.value.trim() || '';
         const last = (document.getElementById('input-lastname') as HTMLInputElement | null)?.value.trim() || '';
-        const photo = this.photoModel.value;
+        const thumb = this.photoModel.touched || !this.photoModel.key ? null : imageLoads.thumbOf(this.photoModel.key);
+        const photo = thumb ? remoteThumbAddr(thumb) : this.photoModel.value;
         if (photo) {
             avatar.innerHTML = `<img ${imgSrcAttr(photo)} alt="">`;
         } else {
@@ -1108,6 +1110,8 @@ export const personModalMethods = uiModule({
         this.resetAttachmentRows();
         this.photoModel = openPhotoModel(person.id, person.photo);
         this.wirePersonModalImages();
+        // Opened: a portrait that stays in the research is asked for now (spec 160 K5.2).
+        imageLoads.want([personPhotoKey(person.id)]);
         this.showPhotoModel();
 
         // Header LAST — it reads the name inputs and the photo preview, so it
@@ -1540,11 +1544,13 @@ export const personModalMethods = uiModule({
      * that came, fading in). Edit crop and Remove wait while it comes.
      * The preview only shows: Save takes the portrait from photoModel.
      */
-    setPhotoPreview(dataUrl: string | undefined, state: ImgState = 'none'): void {
+    setPhotoPreview(dataUrl: string | undefined, state: ImgState | 'research' = 'none'): void {
         const preview = document.getElementById('photo-preview');
         const removeBtn = document.getElementById('photo-remove-btn');
         const sizeEl = document.getElementById('photo-size');
-        const waiting = state === 'loading' || state === 'refresh';
+        const waiting = state === 'loading' || state === 'refresh' || state === 'research';
+        // One that stays in the research (spec 160): its small picture until it is here.
+        const thumb = this.photoModel.touched || !this.photoModel.key ? null : imageLoads.thumbOf(this.photoModel.key);
         if (preview) {
             preview.dataset.look = state === 'loaded' ? 'none' : state;
             if (state === 'loaded' && dataUrl) {
@@ -1554,10 +1560,10 @@ export const personModalMethods = uiModule({
                     const value = (id: string) => (document.getElementById(id) as HTMLInputElement | null)?.value.trim() || '';
                     return personInitials(value('input-firstname'), value('input-lastname')) || '?';
                 };
-                preview.innerHTML = dataUrl ? `<img ${imgSrcAttr(dataUrl)} alt="">`
+                preview.innerHTML = thumb || dataUrl ? `<img ${imgSrcAttr(thumb ? remoteThumbAddr(thumb) : dataUrl!)} alt="">`
                     : state === 'loading' || state === 'failed' ? `<span class="pm-avatar-initials">${this.escapeHtml(initials())}</span>` : '';
                 // A kept older photo whose newer one did not come shows as it is (the sentence says it).
-                setImgState(preview, state === 'failed' && dataUrl ? 'none' : state === 'loaded' ? 'none' : state);
+                setImgState(preview, thumb || (state === 'failed' && dataUrl) || state === 'loaded' || state === 'research' ? 'none' : state);
             }
         }
         const shown = !!dataUrl && !waiting;
@@ -1581,7 +1587,7 @@ export const personModalMethods = uiModule({
      */
     updatePortraitOffer(): void {
         const id = this.currentId;
-        const offer = !!id && !this.photoModel.value && canEditPortrait(id)
+        const offer = !!id && !this.photoModel.value && !imageLoads.thumbOf(personPhotoKey(id)) && canEditPortrait(id)
             && this.portraitPickerModel(id).shown.length > 0;
         const label = strings.portrait.fromPhoto;
         const link = document.getElementById('pm-portrait-link');
@@ -1659,7 +1665,7 @@ export const personModalMethods = uiModule({
     },
 
     /** The sentence under the photo's buttons: on its way (spinner), or did not come with Try again (neutral, §2). */
-    renderPhotoState(state: ImgState, hasPhoto: boolean): void {
+    renderPhotoState(state: ImgState | 'research', hasPhoto: boolean): void {
         const actions = document.querySelector('#person-modal .photo-actions');
         if (!actions) return;
         actions.querySelectorAll('.photo-state').forEach(el => el.remove());
@@ -1669,6 +1675,12 @@ export const personModalMethods = uiModule({
             line.className = 'busy-st photo-state';
             line.setAttribute('role', 'status');
             line.innerHTML = `${busySpinHtml(12)}${this.escapeHtml(state === 'refresh' ? p.loadingNew : p.loading)}`;
+            actions.appendChild(line);
+        } else if (state === 'research') {
+            const line = document.createElement('div');
+            line.className = 'busy-msg photo-state';
+            line.setAttribute('role', 'status');
+            line.innerHTML = `<span>${this.escapeHtml(p.inResearch)}</span>`;
             actions.appendChild(line);
         } else if (state === 'failed') {
             const key = this.photoModel.key;

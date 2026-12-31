@@ -30,12 +30,12 @@ import { yearsText } from './step3-model.js';
 import { reliabilityHtml } from '../../ui/fact-status.js';
 import { isGender } from '../../model-values.js';
 import { pendingImageOf } from '../../research-image-refs.js';
-import { imgStateOf, smallPortraitHtml, type ImgState } from '../../ui/image-slot.js';
+import { imgStateOf, smallPortraitHtml, type ImgState, shownPhoto } from '../../ui/image-slot.js';
 import { personPhotoKey } from '../../ui/person-photo-model.js';
 import { personInitials } from '../../initials.js';
 import { imageLoads } from '../../image-loads.js';
 import { imgSrcAttr } from '../../image-src.js';
-import { isPoolRef } from '../../image-ref.js';
+import { poolKeyOf } from '../../image-ref.js';
 
 const RULES: readonly RuleChoice[] = ['mine', 'import', 'both', 'precise', 'each'];
 /** How many persons "By person" draws before "Show n more". */
@@ -138,12 +138,12 @@ function exampleText(state: MergeState, ex: RuleExample | null): string {
 export function conflictPhotoHtml(v: string | undefined, initials: string, state: ImgState): string {
     const pending = state === 'loading' || state === 'refresh' || state === 'failed';
     const standIn = v ? pendingImageOf(v) : null;
-    if (pending || standIn) {
+    if (pending || (standIn && !imageLoads.thumbOfSha(standIn.sha))) {
         const shown = pending ? state : imageLoads.stateOfSha(standIn!.sha)?.state === 'pending' ? 'loading' : 'failed';
         return smallPortraitHtml('conflict-photo', v, initials, shown, strings.photos.failed) || '—';
     }
     // A data URL, or a pooled image's reference (put in by the image hydrator).
-    if (v && (v.startsWith('data:') || isPoolRef(v))) {
+    if (v && (v.startsWith('data:') || poolKeyOf(v))) {
         return `<img class="conflict-photo" ${imgSrcAttr(v)} alt="${escapeHtml(strings.labels.photo)}">`;
     }
     return '—';
@@ -335,7 +335,7 @@ function personHtml(ctx: StepContext, p: PersonRow, rules: PlanRules): string {
         const value = rules.value?.[key];
         const photo = d.field === 'photo';
         const mineHtml = photo
-            ? conflictPhotoHtml(tree?.photo, tree ? personInitials(tree.firstName, tree.lastName) : '', imgStateOf(personPhotoKey(d.person), !!tree?.photo))
+            ? conflictPhotoHtml(shownPhoto(personPhotoKey(d.person), tree?.photo), tree ? personInitials(tree.firstName, tree.lastName) : '', imgStateOf(personPhotoKey(d.person), !!tree?.photo))
             : escapeHtml(valueText(d.field, d.before)) + (d.protection ? ` ${protectionMark(d.protection)}` : '');
         const theirsHtml = photo
             ? conflictPhotoHtml(inc?.photo, inc ? personInitials(inc.firstName, inc.lastName) : '', 'none')

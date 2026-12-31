@@ -3511,6 +3511,8 @@ function waitSize(c: Ctx, src: string): { w: number; h: number } | null {
 function waitTileHtml(c: Ctx, src: string, cls: string, tag: 'div' | 'span'): string {
     if (!isPendingImageUrl(src)) return '';
     const w = imageWaitOf(c, src);
+    // It stays in the research: drawn as an image, the window puts its small picture in.
+    if (!w && c.app && !c.imgs && c.opts.imageWait) return '';
     const state = w?.state === 'loading' ? 'loading' : 'failed';
     const ph = c.S.photos;
     const ar = w?.w && w.h ? ` style="--pp-ar:${Math.round(w.w)} / ${Math.round(w.h)}"` : '';

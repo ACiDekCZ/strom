@@ -1301,6 +1301,8 @@ function portraitHtml(r: Render, p: Person): string {
 function waitTile(r: Render, src: string, cls: string, size: number, note = false): string {
     if (r.mode !== 'app' || !isPendingImageUrl(src)) return '';
     const w = r.set.options.imageWait?.(src);
+    // It stays in the research: drawn as an image, the window puts its small picture in.
+    if (w?.state === 'none') return '';
     const state = w?.state === 'loading' ? 'loading' : 'failed';
     const ph = r.S.photos;
     const ar = w?.w && w.h ? ` style="--pp-ar:${Math.round(w.w)} / ${Math.round(w.h)}"` : '';

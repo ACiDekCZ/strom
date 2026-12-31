@@ -32,7 +32,7 @@ import {
 import { assignFanRodColors, FanRodAssignment, FanRodLegend, FanRodScope, fanRodLegend } from '../fan-rod-assign.js';
 import { RodId, rodLabels, rodOf, realRodMembers, realRodSpouses } from '../lineage.js';
 import { fanScreenSizes, clearFanMeasureCache, fanMeasureFor, fanNameZoomPpu, FanContent } from '../fan-labels.js';
-import { IMAGES_STATE_EVENT } from '../image-loads.js';
+import { IMAGES_STATE_EVENT, imageLoads } from '../image-loads.js';
 import { isPendingImageUrl } from '../research-image-refs.js';
 import { imgStateOf, imgPhaseDelay, smallPhoto } from './image-slot.js';
 import { personInitials } from '../initials.js';
@@ -48,7 +48,7 @@ import { syncFanLegendLift } from './legend-lift.js';
 import { isMobile } from '../breakpoints.js';
 import { FAN_STORAGE_KEYS } from '../storage-keys.js';
 import { fanStylePreviewSvg } from '../fan-look.js';
-import { isPoolRef } from '../image-ref.js';
+import { isPoolRef, remoteThumbAddr } from '../image-ref.js';
 import { startImageHydrator } from '../image-src.js';
 
 export interface FanViewSettings {
@@ -86,6 +86,8 @@ export function fanPhotoPortrait(p: Person, live = true): FanPortrait | null {
     // On screen a small portrait is drawn from the photo's preview (spec 159 U4).
     const preview = photo ? smallPhoto(photo) : undefined;
     const small = preview && preview !== photo ? { preview } : {};
+    const remote = imageLoads.thumbOf(`person:${p.id}:photo`);
+    if (remote) return { href: remoteThumbAddr(remote) };
     const state = imgStateOf(`person:${p.id}:photo`, !!photo);
     if (state === 'loading' || state === 'refresh') {
         const initials = personInitials(p.firstName, shownNameParts(p, '', false).surname) || '?';

@@ -351,6 +351,22 @@ function displayAddress(value: string): string {
 
 // ---- HTML text ----
 
+/** The hash of an image that stays in the research, named by what an element or the shown data hold for it; null: any other value. */
+export function remoteShaOf(value: string): string | null {
+    const key = poolKeyOf(value);
+    return (key ? remoteThumbSha(key) : null) ?? pendingImageOf(value)?.sha ?? null;
+}
+
+/**
+ * A page's built text with the images that stay in the research shown by
+ * their small pictures (spec 160 K5.2). For the app's window only: the
+ * builders never know of a small picture, so no file or print has one.
+ */
+export function withRemoteThumbs(html: string): string {
+    if (!html.includes('STROMPENDING')) return html;
+    return html.replace(/src="(data:[^"]*STROMPENDING[^"]*)"/g, (whole, url: string) => pendingImageOf(url) ? imgSrcAttr(url) : whole);
+}
+
 /**
  * The address attributes of an <img> built as HTML text: `src="…"` for a data
  * URL or any other address; for a reference the placeholder plus

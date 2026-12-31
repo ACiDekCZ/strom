@@ -39,9 +39,10 @@ export function smallPhoto(photo: string | undefined): string | undefined {
  * tree (remoteThumbAddr).
  */
 export function shownPhoto(key: FieldKey, value: string | undefined): string | undefined {
-    if (value && !isPendingImageUrl(value)) return smallPhoto(value);
-    const e = imageLoads.entryOf(key);
-    return e?.state === 'remote' ? remoteThumbAddr(e.ref.sha) : undefined;
+    // Also over an older image kept here: the research's newer one is the tree's.
+    const sha = imageLoads.thumbOf(key);
+    if (sha) return remoteThumbAddr(sha);
+    return value && !isPendingImageUrl(value) ? smallPhoto(value) : undefined;
 }
 
 /**
@@ -70,6 +71,8 @@ const ATTR = 'data-img-state';
  * 'failed', 'loaded'; 'none' when no load waits for it.
  */
 export function imgStateOf(key: FieldKey, hasValue: boolean): ImgState {
+    // Shown by its small picture (shownPhoto), also while the photo itself is on its way: nothing waits there.
+    if (imageLoads.thumbOf(key)) return 'none';
     switch (imageLoads.stateOf(key)) {
         case 'pending': return hasValue ? 'refresh' : 'loading';
         case 'failed': return 'failed';
@@ -180,7 +183,7 @@ export function pageImageWait(src: string, key?: string): { state: ImgState; w?:
         const s = imageLoads.stateOfSha(pend.sha);
         const ref = s?.entry.ref;
         // One that stays in the research is drawn as an image: its small picture (image-src.ts displayAddress).
-        return { state: s?.state === 'remote' ? 'none' : s?.state === 'pending' ? 'loading' : 'failed', ...(ref?.width && ref.height ? { w: ref.width, h: ref.height } : {}) };
+        return { state: imageLoads.thumbOfSha(pend.sha) ? 'none' : s?.state === 'pending' ? 'loading' : 'failed', ...(ref?.width && ref.height ? { w: ref.width, h: ref.height } : {}) };
     }
     return { state: key ? imgStateOf(key as FieldKey, true) : 'none' };
 }
@@ -199,8 +202,9 @@ export const TILE_NOTE_MIN_PX = 64;
 export function standInState(url: unknown): ImgState {
     const pend = pendingImageOf(url);
     if (!pend) return 'none';
+    if (imageLoads.thumbOfSha(pend.sha)) return 'none';
     const state = imageLoads.stateOfSha(pend.sha)?.state;
-    return state === 'remote' ? 'none' : state === 'pending' ? 'loading' : 'failed';
+    return state === 'pending' ? 'loading' : 'failed';
 }
 
 /** A tile's glyph when its image did not come: the struck-through picture, "Not loaded" under it from 64 px up. */
@@ -308,7 +312,8 @@ export function cardImageView(state: ImgState, hasPhoto: boolean): CardImageView
 export function cardAvatarHtml(view: CardImageView, photo: string | undefined, initials: string, sha: string | undefined, phase: string): string {
     const veil = view.avatar === 'loading' || view.avatar === 'refresh';
     const attrs = sha ? ` data-img-sha="${esc(sha)}"${imgStateAttr(view.avatar)}${veil ? ` style="--img-phase:${esc(phase)}"` : ''}` : '';
-    const inner = photo ? `<img ${imgSrcAttr(smallPhoto(photo))} alt="" decoding="async">` : `<span class="avatar-initials">${esc(initials)}</span>`;
+    // A small picture still to come (or not kept here while the research is away): the initials stand under it.
+    const inner = photo ? `${remoteThumbSha(photo) ? `<span class="avatar-initials is-under">${esc(initials)}</span>` : ''}<img ${imgSrcAttr(smallPhoto(photo))} alt="" decoding="async">` : `<span class="avatar-initials">${esc(initials)}</span>`;
     return `<div class="card-avatar"${attrs}>${inner}</div>`;
 }
 

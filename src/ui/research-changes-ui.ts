@@ -49,7 +49,7 @@ import { addDeletedSent, deletedByRow, deletedThings, type DeletedThing } from '
 import { filesNotTaken, toldDifferences, type ToldDifference, type ToldKind } from '../files-told.js';
 import { withoutSharedNumber, withoutAsked, withoutAskedSources, ofOneFact } from '../shared-number.js';
 import { deletedLine, deletionsTakenByResearch, toldRowText } from './deleted-things-ui.js';
-import { imgStateOf, smallPortraitHtml, type ImgState } from './image-slot.js';
+import { imgStateOf, smallPortraitHtml, type ImgState, shownPhoto } from './image-slot.js';
 import { personPhotoKey } from './person-photo-model.js';
 import { personInitials } from '../initials.js';
 import { IMAGES_ARRIVED_EVENT, IMAGES_STATE_EVENT, copyWithImages, pendingFromNotes, type ImageFill } from '../image-loads.js';
@@ -702,7 +702,7 @@ function photoPic(ch: PersonChange): string {
 /** photoPic's preview of `person` with its portrait's state (none: the photo, or nothing). */
 export function changePicHtml(person: Pick<Person, 'firstName' | 'lastName' | 'photo'> & { id?: string } | null | undefined, state: ImgState): string {
     if (!person) return '';
-    return smallPortraitHtml('research-changes-pic', person.photo, personInitials(person.firstName, person.lastName), state, undefined,
+    return smallPortraitHtml('research-changes-pic', person.id ? shownPhoto(personPhotoKey(person.id as PersonId), person.photo) : person.photo, personInitials(person.firstName, person.lastName), state, undefined,
         person.id ? ` data-pic-person="${esc(person.id)}"` : '');
 }
 

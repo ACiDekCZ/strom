@@ -5,7 +5,8 @@
  * that does not come is slideshow.ts.
  */
 
-import { imageUrl } from '../image-src.js';
+import { imageLoads } from '../image-loads.js';
+import { imageUrl, remoteShaOf } from '../image-src.js';
 import { ARCHIVE_PICTURE } from '../slideshow-items.js';
 import { standInState } from './image-slot.js';
 
@@ -51,7 +52,11 @@ export class SlideshowPictures {
     }
 
     private read(picture: ShowPicture, src: string): void {
-        const wait = standInState(src);
+        // One that stays in the research is asked for as its turn comes; its small picture is not shown large (spec 160 K5.2).
+        const sha = remoteShaOf(src);
+        const key = sha ? imageLoads.placeOfSha(sha) : null;
+        if (key) imageLoads.want([key]);
+        const wait = key ? (imageLoads.openState(key) === 'loading' ? 'loading' : 'failed') : standInState(src);
         if (wait === 'loading') {
             picture.state = 'awaited';
             return;

@@ -7,6 +7,7 @@
  * "Save as HTML" dialog with sharing on phones and tablets.
  */
 
+import { withRemoteThumbs } from '../image-src.js';
 import { handedNamesOf } from '../handed-from.js';
 import { personMedia } from '../media.js';
 import { DataManager } from '../data.js';
@@ -404,7 +405,7 @@ export const personPageMethods = uiModule({
         // The portrait that did not come carries no data-img-state (its square is calm), only its own class.
         const redraw = userChangeHandler;
         imagesHandler = () => {
-            if (!bodyEl()?.querySelector('[data-img-state], .pp-img-wait, .sp-img-wait, .pp-portrait--wait')) return;
+            if (!bodyEl()?.querySelector(`[data-img-state], .pp-img-wait, .sp-img-wait, .pp-portrait--wait, [${POOL_REF_ATTR}^="s:"]`)) return;
             const failed = imageLoads.snapshot().failed;
             if (failed === imagesFailedShown && !imagesArrivedSince) return;
             imagesArrivedSince = false;
@@ -551,7 +552,7 @@ export const personPageMethods = uiModule({
         imagesFailedShown = imageLoads.snapshot().failed;
         const page = preparePersonPageData(imageLoads.view(data), opts, this.personPageContext(entry.personId));
         this.syncWindowPrivacy(page.living.size);
-        const body = buildPersonPageBody(page, opts);
+        const body = withRemoteThumbs(buildPersonPageBody(page, opts));
         pagePlaces = page.places;
         // The contents start with the header's details (the top of the page), counted apart from the four sections.
         const tocItems = personPageTocItems(body, lang);

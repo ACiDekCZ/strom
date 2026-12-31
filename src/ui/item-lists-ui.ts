@@ -22,7 +22,7 @@ import { mediaFactsOf, mediaFactsText, materialSortDate } from '../item-list-med
 import { materialThumbs } from '../material-thumbs.js';
 import { ITEM_LIST_ICON, LIST_KIND_COLOR, listKindIcon } from './list-kind-icon.js';
 import { itemAlertSectionHtml, itemNoteHtml } from './person-list-alert-detail.js';
-import { materialImageWait, materialItemSha, materialTileLetters } from './materials-ui.js';
+import { materialTileWait, materialItemSha, materialTileLetters } from './materials-ui.js';
 import { treeRecords } from './materials-window.js';
 import { setTileState, smallImgHtml, waitingTileHtml } from './image-slot.js';
 import { uiModule } from './module.js';
@@ -320,7 +320,7 @@ function itemThumbHtml(item: MaterialItem): string {
     const cls = 'pl-thumb';
     const letters = `<span class="pl-thumb-t">${esc(materialTileLetters(item))}</span>`;
     const attrs = ' aria-hidden="true"';
-    const waits = waitingTileHtml(materialImageWait(item), { tag: 'span', cls, px: TILE_PX, content: letters, attrs });
+    const waits = waitingTileHtml(materialTileWait(item), { tag: 'span', cls, px: TILE_PX, content: letters, attrs });
     if (waits) return waits;
     const att = item.attachment;
     if (att && !att.originalOnly && att.mimeType.startsWith('image/') && att.dataUrl) return `<span class="${cls}"${attrs}>${smallImgHtml(att.dataUrl, true)}</span>`;

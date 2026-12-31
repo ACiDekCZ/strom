@@ -207,7 +207,9 @@ export const researchImagesMethods = uiModule({
             if ((e as CustomEvent<ImagesArrivedDetail>).detail?.sourceIds?.length) follow();
         });
         window.addEventListener(IMAGES_STATE_EVENT, () => {
-            const token = imageLoads.failedKeys().filter(k => k.startsWith('excerpt:')).join(',');
+            // Also those opened that stay in the research, while that is away (spec 160 K5.4).
+            const token = imageLoads.failedKeys().filter(k => k.startsWith('excerpt:')).join(',')
+                + (viewerOpenedFor ? imageLoads.waitingExcerpts(viewerOpenedFor).filter(w => w.reason).map(w => `|${w.key}`).join('') : '');
             if (token === failedToken) return;
             failedToken = token;
             follow();
@@ -218,7 +220,7 @@ export const researchImagesMethods = uiModule({
     refreshSourceEditorWaits(): void {
         if (!document.getElementById('source-editor-modal')?.classList.contains('active') || !this.editingSourceId) return;
         const box = document.getElementById('source-excerpts');
-        const now = imageLoads.waitingExcerpts(this.editingSourceId).map(w => `${w.key}~${w.state}`).join(',');
+        const now = imageLoads.waitingExcerpts(this.editingSourceId).map(w => `${w.key}~${w.state}~${w.reason ?? ''}`).join(',');
         if (box && (box.dataset.waits ?? '') !== now) this.renderExcerptBlock();
     },
 

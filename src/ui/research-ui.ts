@@ -5165,6 +5165,7 @@ export const researchUiMethods = uiModule({
             const left = load.notIn();
             if (this.researchPhotosStay(treeId, researchId, left)) {
                 load.reachAt(imagesUrl);
+                load.wantAgain();
                 refillRemoteThumbs();
             } else if (left.length) {
                 // The research gives no small pictures, or all photos are to be kept here: loaded as those of any tree.

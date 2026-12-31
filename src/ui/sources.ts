@@ -41,7 +41,7 @@ import { dataUrlByteSize } from '../photo.js';
 import { totalExcerptBytes } from '../attachments.js';
 import { excerptFromDataUrl, excerptImageUrl } from '../excerpts.js';
 import { shownExcerpts } from '../research-images.js';
-import { imageLoads, type FieldKey, type ImageLoadState } from '../image-loads.js';
+import { imageLoads, type FieldKey, type ImageLoadState, type ImageFailReason } from '../image-loads.js';
 import { isPendingImageUrl, type ImageRef } from '../research-image-refs.js';
 import { imgGlyphHtml, imgStateAttr, waitingTileHtml } from './image-slot.js';
 import { openCropEditor, compressWholeImage, CropRegion } from './crop-editor.js';
@@ -122,7 +122,7 @@ export function qualityLabel(q: number | undefined): string {
 }
 
 /** A crop of a source on its way after the tree, or one that did not come (imageLoads.waitingExcerpts). */
-export interface WaitingExcerpt { key: FieldKey; state: ImageLoadState; ref: ImageRef; record: SourceExcerpt }
+export interface WaitingExcerpt { key: FieldKey; state: ImageLoadState; reason?: ImageFailReason; ref: ImageRef; record: SourceExcerpt }
 
 /** The ratio of an image of the research (`_WIDTH/_HEIGHT`) for its place while it comes (spec 116 §1.4). */
 export function refRatioStyle(ref: Pick<ImageRef, 'width' | 'height'>): string {
@@ -138,8 +138,9 @@ export function refRatioStyle(ref: Pick<ImageRef, 'width' | 'height'>): string {
 export function waitingExcerptHtml(w: WaitingExcerpt, cls: string): string {
     const ph = strings.photos;
     // It stays in the research (spec 160 K5.2): its small picture, no veil.
-    if (w.state === 'remote') {
-        return `<div class="${cls} excerpt-wait is-remote"${refRatioStyle(w.ref)}><img ${imgSrcAttr(remoteThumbAddr(w.ref.sha))} alt="${esc(w.record.caption ?? '')}"></div>`;
+    if (imageLoads.thumbOf(w.key)) {
+        const said = w.state === 'remote' && w.reason === 'offline' ? `<div class="busy-msg excerpt-wait-msg" role="status"><span>${esc(ph.inResearch)}</span></div>` : '';
+        return `<div class="${cls} excerpt-wait is-remote"${refRatioStyle(w.ref)}><img ${imgSrcAttr(remoteThumbAddr(w.ref.sha))} alt="${esc(w.record.caption ?? '')}"></div>${said}`;
     }
     const loading = w.state === 'pending';
     const box = `<div class="${cls} excerpt-wait"${imgStateAttr(loading ? 'loading' : 'failed')}${refRatioStyle(w.ref)} role="img"`
@@ -161,7 +162,7 @@ export function sourceThumbHtml(src: Source, kind: 'chip' | 'row' | 'picker'): s
     if (first) return `<img class="source-${kind}-thumb" data-thumb-source="${esc(src.id)}" alt="">`;
     // Its crop is on its way after the tree, or did not come (spec 116 §5): small, so no glyph while it comes.
     const waiting = imageLoads.waitingExcerpts(src.id)[0];
-    if (waiting?.state === 'remote') return `<img class="source-${kind}-thumb" ${imgSrcAttr(remoteThumbAddr(waiting.ref.sha))} alt="">`;
+    if (waiting && imageLoads.thumbOf(waiting.key)) return `<img class="source-${kind}-thumb" ${imgSrcAttr(remoteThumbAddr(waiting.ref.sha))} alt="">`;
     if (waiting) {
         return waitingTileHtml(waiting.state === 'pending' ? 'loading' : 'failed',
             { tag: 'span', cls: `source-${kind}-thumb is-waiting`, px: 0, glyph: kind === 'chip' ? 11 : 12, attrs: ' aria-hidden="true"' });
@@ -921,6 +922,8 @@ export const sourcesMethods = uiModule({
         if (titleInput) titleInput.placeholder = titlePlaceholder;
         this.excerptDrafts = (src.excerpts ?? []).map(e => ({ excerpt: structuredClone(e) }));
         // Its crops on their way: shown, and one that comes meanwhile is kept by Save (spec 116 §5).
+        // Opened: those that stay in the research are asked for now (spec 160 K5.2).
+        imageLoads.want(imageLoads.waitingExcerpts(src.id ?? '').map(w => w.key));
         this.excerptsWaitingAtOpen = new Set(imageLoads.waitingExcerpts(src.id ?? '').flatMap(w => w.record.id ? [w.record.id] : []));
         // The files it is taken from (spec 102 §5/§6): staged until Save.
         this.resetSourceDocs(src);
@@ -1326,7 +1329,7 @@ export const sourcesMethods = uiModule({
                 ? `<button type="button" class="link-button excerpt-add-second" data-action="add-second">+ ${esc(s.excerptAddSecond)}</button>`
                 : '';
         box.innerHTML = items + waitItems + adder;
-        box.dataset.waits = waits.map(w => `${w.key}~${w.state}`).join(',');
+        box.dataset.waits = waits.map(w => `${w.key}~${w.state}~${w.reason ?? ''}`).join(',');
         wireExcerptRetry(box);
         const material = document.getElementById('source-editor-material');
         if (material) material.hidden = !this.editingSourceId || !this.materialAvailable();

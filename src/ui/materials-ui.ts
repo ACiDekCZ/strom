@@ -15,6 +15,7 @@
  * See src/ui/module.ts for the composition pattern.
  */
 
+import { isPendingImageUrl } from '../research-image-refs.js';
 import { canListMaterials, openMaterialListMenu } from './material-list-add.js';
 import { saveImageValue } from './image-file.js';
 import { researchActionLabel, researchMarkFlags } from './research-open-mark.js';
@@ -307,6 +308,12 @@ let sectionItems = new Map<string, MaterialItem>();
  * opened, never acted on (its record is not in the tree yet).
  */
 export function materialImageWait(item: Pick<MaterialItem, 'attachment'>): ImgState {
+    const url = item.attachment?.dataUrl;
+    // One that stays in the research is not here either (spec 160 K5.2): opened it comes, until then nothing is done with it.
+    return isPendingImageUrl(url) && standInState(url) === 'none' ? 'loading' : standInState(url);
+}
+/** The same for its tile only: a file that stays in the research is drawn by its small picture, as one that is here. */
+export function materialTileWait(item: Pick<MaterialItem, 'attachment'>): ImgState {
     return standInState(item.attachment?.dataUrl);
 }
 /** An attachment with what the rows show of it (its title, kind, date and note; spec 102 §2; a file on its way: its state). */
@@ -763,8 +770,9 @@ export const materialsMethods = uiModule({
         // A file on its way after the tree, or a preview that did not come: one look with the tree's photos (spec 116 §5).
         const waits = materialImageWait(item);
         const queue = materialThumbs();
-        const thumb = waits !== 'none'
-            ? waitingTileHtml(waits, { tag: 'span', cls: 'material-thumb', px: 48, content: letters })
+        const tile = materialTileWait(item);
+        const thumb = tile !== 'none'
+            ? waitingTileHtml(tile, { tag: 'span', cls: 'material-thumb', px: 48, content: letters })
             : lazy && queue.isBroken(sha!, THUMB_PX)
                 ? waitingTileHtml('failed', { tag: 'span', cls: 'material-thumb', px: 48 })
                 : imgPreview

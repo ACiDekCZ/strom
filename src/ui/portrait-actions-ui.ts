@@ -252,9 +252,12 @@ export const portraitActionsMethods = uiModule({
      */
     editPersonPortrait(personId: PersonId): void {
         const person = DataManager.getPerson(personId);
-        if (!person?.photo || !canEditPortrait(personId)) return;
+        const thumb = imageLoads.thumbOf(personPhotoKey(personId));
+        if ((!person?.photo && !thumb) || !person || !canEditPortrait(personId)) return;
         // Not over the older portrait while a newer one is on its way (spec 116 §4.3).
-        if (imageLoads.isPending(personPhotoKey(personId))) {
+        // One that stays in the research comes first (spec 160 K5.2).
+        if (thumb) imageLoads.want([personPhotoKey(personId)]);
+        if (thumb || !person.photo || imageLoads.isPending(personPhotoKey(personId))) {
             this.showToast(strings.photos.recropWait);
             return;
         }

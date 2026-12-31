@@ -2544,6 +2544,9 @@
             object-fit: cover;
             display: block;
         }
+        /* A photo that stays in the research (spec 160): its small picture over the initials. */
+        .card-avatar:has(> .avatar-initials.is-under) { position: relative; }
+        .card-avatar > .avatar-initials.is-under + img { position: absolute; inset: 0; }
         .avatar-initials {
             font-family: var(--font-serif);
             font-size: 12px;

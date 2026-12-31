@@ -6,6 +6,7 @@
  * See src/ui/module.ts for the composition pattern.
  */
 
+import { isPendingImageUrl } from '../research-image-refs.js';
 import { imgSrcAttr } from '../image-src.js';
 import { openPdfValue } from './image-file.js';
 import { researchActionLabel, researchMarkFlags } from './research-open-mark.js';
@@ -168,9 +169,11 @@ export const attachmentsMethods = uiModule({
                 if (att.originalOnly) return this.originalOnlyRowHtml(att, locked);
                 // On its way (or did not come): its tile waits, the row is read only until it comes (spec 116 §5).
                 const waits = standInState(att.dataUrl);
-                if (waits !== 'none') return `
-                    <div class="attachment-row is-waiting">
-                        ${waitingTileHtml(waits, { tag: 'span', cls: 'attachment-thumb', px: 40, glyph: 16 })}
+                const remote = waits === 'none' && isPendingImageUrl(att.dataUrl);
+                if (waits !== 'none' || remote) return `
+                    <div class="attachment-row${remote ? '' : ' is-waiting'}">
+                        ${!remote ? waitingTileHtml(waits, { tag: 'span', cls: 'attachment-thumb', px: 40, glyph: 16 })
+                            : `<span class="attachment-thumb" data-attachment-id="${esc(att.id)}">${isImage(att) ? `<img ${imgSrcAttr(att.dataUrl)} alt="">` : iconSvg('file', { size: 18 })}</span>`}
                         <div class="attachment-main">
                             <span class="attachment-name-row">${attachmentNameHtml(att, esc)}</span>
                             <span class="attachment-size">${esc(attachmentMeta(att, formatBytes(att.sizeBytes)))}</span>
@@ -527,9 +530,12 @@ export const attachmentsMethods = uiModule({
     /** Image → fullscreen overlay; PDF → new tab via an object URL. */
     previewAttachment(attachmentId: string): void {
         if (!this.currentId) return;
-        const att = DataManager.personMedia(this.currentId).find(a => a.id === attachmentId);
+        const att = DataManager.personMedia(this.currentId).find(a => a.id === attachmentId)
+            ?? shownPersonMedia(imageLoads.view(DataManager.getData()), this.currentId).find(a => a.id === attachmentId);
         if (!att) return;
-        if (isImage(att)) {
+        if (isPendingImageUrl(att.dataUrl)) {
+            openImageViewer(att.dataUrl);
+        } else if (isImage(att)) {
             const sha = att.original?.sha256;
             const mode = this.fullQualityMode(sha, att.original?.mimeType ?? '', att.original?.bytes ?? 0);
             openImageViewer(att.dataUrl, undefined, mode === 'app' && sha ? this.viewerOriginal(sha) : undefined);

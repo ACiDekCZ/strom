@@ -18,6 +18,7 @@
  * See src/ui/module.ts for the composition pattern.
  */
 
+import { withRemoteThumbs } from '../image-src.js';
 import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
 import { strings, getCurrentLanguage } from '../strings.js';
@@ -910,7 +911,7 @@ export const familyPagesMethods = uiModule({
             if (token === drawing && scroller.isConnected) this.renderFamilyPagesEntry(overlay, ref, scrollTop);
         });
         if (body === null) return;
-        scroller.innerHTML = body;
+        scroller.innerHTML = withRemoteThumbs(body);
         if (scrollTop !== undefined) scroller.scrollTop = scrollTop;
         wireWindowBar(scroller, set);
         if (page?.kind === 'house' && page.id) this.windowHouseResearch(overlay, ref, set, page.slug, page.id as HouseId);

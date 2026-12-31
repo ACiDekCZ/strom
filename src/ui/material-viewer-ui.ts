@@ -647,11 +647,13 @@ export const materialViewerMethods = uiModule({
         const fallback = () => slots.card(viewerCard(letters, m.openSystemText(ext), openSystem));
 
         // A file of the tree still on its way (spec 116 §5, as §4.4): "Loading the photo…", or not come with Try again.
-        const waits = materialImageWait(item);
-        st.stageWaits = waits !== 'none';
-        if (waits === 'loading' || waits === 'failed') {
-            const id = item.attachment?.id;
-            slots.wait(waits, waits === 'failed' && id ? () => imageLoads.retry([`media:${id}`]) : undefined);
+        // One that stays in the research is asked for now (spec 160 K5.2), and said to be there while that is away.
+        const key = item.attachment?.id && materialImageWait(item) !== 'none' ? `media:${item.attachment.id}` as const : null;
+        if (key && imageLoads.isRemote(key) && !imageLoads.entryOf(key)?.reason) imageLoads.want([key]);
+        const waits = key ? imageLoads.openState(key) ?? 'failed' : null;
+        st.stageWaits = !!waits;
+        if (waits && key) {
+            slots.wait(waits, waits === 'failed' ? () => imageLoads.retry([key]) : waits === 'research' ? () => imageLoads.want([key]) : undefined);
             return;
         }
 

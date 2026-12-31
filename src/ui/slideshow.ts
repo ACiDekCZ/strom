@@ -513,6 +513,12 @@ export const slideshowMethods = uiModule({
 
     slideshowPortraitState(id: string, has: boolean): StagePortrait {
         if (has) return 'ready';
+        // One that stays in the research is asked for as its stop comes (spec 160 K5.2).
+        const remote = imageLoads.openState(personPhotoKey(id));
+        if (remote && imageLoads.thumbOf(personPhotoKey(id))) {
+            imageLoads.want([personPhotoKey(id)]);
+            return imageLoads.openState(personPhotoKey(id)) === 'loading' ? 'loading' : 'none';
+        }
         const state = imgStateOf(personPhotoKey(id), false);
         if (state === 'failed') failed.add(id);
         return state === 'loading' ? 'loading' : 'none';

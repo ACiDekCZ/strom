@@ -29,7 +29,7 @@ import {
     IMAGE_ASK_BYTES, IMAGE_BATCH, ImageBatchFailed, arrivedImageUrl, fetchImageBatch, imageConcurrency, isPendingImageUrl, pendingImageOf, pendingImageUrl,
     type ArrivedImage, type ImageFailReason, type ImageFetchDeps, type ImageRef,
 } from './research-image-refs.js';
-import { imageSizeFromDataUrl } from './excerpts.js';
+import { excerptImageUrl, imageSizeFromDataUrl } from './excerpts.js';
 import { dataUrlByteSize } from './photo.js';
 import { heldPortraitCropHolds, portraitSourceHolds } from './validation.js';
 import { isPoolRef } from './image-ref.js';
@@ -615,6 +615,17 @@ export function notesInPlace(data: StromData, notes: PendingImageNotes | undefin
     }).map(([key]) => key);
 }
 
+/** The image `data` has at a place now ('' none): the portrait, the couple's photo, the file, the crop. */
+export function imageAtPlace(data: StromData, key: FieldKey): string {
+    const [kind, id, sub] = key.split(':');
+    const crop = kind === 'excerpt' ? data.sources?.[id]?.excerpts?.find(e => e?.id === sub) : undefined;
+    const v = kind === 'person' ? data.persons?.[id as PersonId]?.photo
+        : kind === 'union' ? data.partnerships?.[id as PartnershipId]?.photo
+            : kind === 'media' ? data.media?.[id]?.dataUrl
+                : crop?.dataUrl && excerptImageUrl(crop);
+    return typeof v === 'string' && !isPendingImageUrl(v) ? v : '';
+}
+
 /** Images a tree still waits for, as a send of it to its research takes them (waitingToSend). */
 export interface WaitingToSend {
     pending: PendingImage[];
@@ -932,6 +943,11 @@ export class ImageLoadQueue {
         this.waiting = [];
         this.emitState();
         this.settle();
+    }
+
+    /** The research is reached again: what was opened meanwhile and did not come is asked for now. */
+    wantAgain(): void {
+        this.ask([...this.items.values()].filter(it => it.state === 'remote' && it.reason === 'offline'));
     }
 
     private ask(items: readonly Item[]): void {
@@ -1628,9 +1644,36 @@ export const imageLoads = {
     isRemote(key: FieldKey): boolean {
         return currentLoad?.stateOf(key) === 'remote';
     },
+    /**
+     * The hash of the image of `key` shown by its small picture: one that
+     * stays in the research, also while it is on its way because it was
+     * opened or an output wants it. Null: shown as ever.
+     */
+    thumbOf(key: FieldKey): string | null {
+        const e = currentLoad?.isOnDemand() ? currentLoad.entryOf(key) : null;
+        return e && (e.state === 'remote' || e.state === 'pending') ? e.ref.sha : null;
+    },
+    /** The same of an image named by its hash (a stand-in of the shown data). */
+    thumbOfSha(sha: string): boolean {
+        const s = currentLoad?.isOnDemand() ? currentLoad.stateOfSha(sha)?.state : null;
+        return s === 'remote' || s === 'pending';
+    },
+    /**
+     * An image opened whole: on its way, not come, or only in the research
+     * while that cannot be reached ('research'). Null: nothing is waited for.
+     */
+    openState(key: FieldKey): 'loading' | 'failed' | 'research' | null {
+        const e = currentLoad?.entryOf(key);
+        if (!e || e.state === 'loaded') return null;
+        return e.state === 'pending' ? 'loading' : e.state === 'failed' ? 'failed' : 'research';
+    },
     /** Images that stay in the research are wanted now (opened, edited, read): `keys` their places. */
     want(keys: readonly FieldKey[]): void {
         currentLoad?.want(keys);
+    },
+    /** The place of the image with this hash in the open tree (one still on its way first); null: not of this load. */
+    placeOfSha(sha: string): FieldKey | null {
+        return currentLoad?.stateOfSha(sha)?.entry.key ?? null;
     },
     /** The state of a stand-in's image (pendingImageOf(url).sha) in the current load; null when not waited for. */
     stateOfSha(sha: string): { state: ImageLoadState; entry: ImageLoadEntry } | null {
@@ -1652,15 +1695,16 @@ export const imageLoads = {
      * or did not come), in their order: what a source's thumbnail, viewer and
      * editor show for them (spec 116 §5). Display only.
      */
-    waitingExcerpts(sourceId: string): { key: FieldKey; state: ImageLoadState; ref: ImageRef; record: SourceExcerpt }[] {
+    waitingExcerpts(sourceId: string): { key: FieldKey; state: ImageLoadState; reason?: ImageFailReason; ref: ImageRef; record: SourceExcerpt }[] {
         const q = currentLoad;
         if (!q || q.isAborted() || !q.holdsOpenTree()) return [];
         const prefix = `excerpt:${sourceId}:`;
-        const out: { key: FieldKey; state: ImageLoadState; ref: ImageRef; record: SourceExcerpt }[] = [];
+        const out: { key: FieldKey; state: ImageLoadState; reason?: ImageFailReason; ref: ImageRef; record: SourceExcerpt }[] = [];
         for (const p of q.notIn()) {
             if (!p.key.startsWith(prefix) || !p.excerpt) continue;
             const state = q.stateOf(p.key);
-            if (state && state !== 'loaded') out.push({ key: p.key, state, ref: p.ref, record: p.excerpt.record });
+            const reason = q.entryOf(p.key)?.reason;
+            if (state && state !== 'loaded') out.push({ key: p.key, state, ...(reason ? { reason } : {}), ref: p.ref, record: p.excerpt.record });
         }
         return out;
     },
