@@ -787,7 +787,7 @@ export const researchChangesMethods = uiModule({
             localStorage.setItem(FP_KEY + treeId, base);
             localStorage.removeItem(FP_PREV_KEY + treeId);
         } catch { /* the copy is not trusted next time */ }
-        void saveResearchCopy(treeId, kept, base, true);
+        void saveResearchCopy(treeId, kept, base, true, copied !== undefined);
     },
 
     /**

@@ -41,19 +41,34 @@ function standsFor(base: KeptCopy | null, fp?: string): StromData | null {
     return base;
 }
 
+/** Per tree: the number of its last save asked for, and the save under way. */
+const lastSave = new Map<string, number>();
+const saving = new Map<string, Promise<void>>();
+
 /**
  * Keep `data` as the research's version of the tree (after a load, a written send, a hand-over), for fingerprint
- * `fp`. `copied`: it is such a copy already (baseCopy), not made again.
+ * `fp`. `copied`: it is such a copy already (baseCopy), not made again. `rest`: the tree is just being put in place
+ * in parts (a phone), its text is written after that. The last one asked for is the one kept, however long an
+ * earlier one takes: a load's never lands over that of the send written right after it.
  */
-export async function saveResearchCopy(treeId: string, data: StromData, fp: string, copied = false): Promise<void> {
-    try {
-        const copy: KeptCopy = { ...(copied ? data : baseCopy(data)), copyFp: fp };
-        // A copy made ahead in parts: the tree is just being put in place, its text is written after that.
-        if (copied) await paintPause();
-        await saveBaselineJson(key(treeId), key(treeId), await runInParts(stringifyPooledSteps(copy, NO_IMAGES)), Date.now());
-    } catch (err) {
-        console.warn('Keeping the research version failed', err);
-    }
+export function saveResearchCopy(treeId: string, data: StromData, fp: string, copied = false, rest = false): Promise<void> {
+    const n = (lastSave.get(treeId) ?? 0) + 1;
+    lastSave.set(treeId, n);
+    const before = saving.get(treeId);
+    const run = (async (): Promise<void> => {
+        try {
+            const copy: KeptCopy = { ...(copied ? data : baseCopy(data)), copyFp: fp };
+            if (rest) await paintPause();
+            if (before) await before;
+            if (lastSave.get(treeId) !== n) return;
+            await saveBaselineJson(key(treeId), key(treeId), await runInParts(stringifyPooledSteps(copy, NO_IMAGES)), Date.now());
+        } catch (err) {
+            console.warn('Keeping the research version failed', err);
+        }
+    })();
+    saving.set(treeId, run);
+    void run.then(() => { if (saving.get(treeId) === run) saving.delete(treeId); });
+    return run;
 }
 
 /** The research's version of the tree as last kept (for fingerprint `fp` when given), or null (none, another one, or locked). */
