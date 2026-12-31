@@ -440,6 +440,97 @@ describe('the way back never guesses', () => {
         }
     });
 
+    /** What the sender did with the tree after the share; the shortened key then reads as of one place only. */
+    const SINCE: Record<string, (d: StromData) => void> = {
+        'a death written': d => { d.persons['l1' as PersonId].deathDate = '2026-01-05'; },
+        'the living person renamed': d => { d.persons['l1' as PersonId].lastName = 'Nováčková'; },
+        'the place written anew': d => { d.persons[D].birthPlace = 'Quenby, horní mlýn'; },
+        'the place deleted': d => { delete d.persons[D].birthPlace; delete d.persons[D].birthAddress; },
+        'the person deleted': d => { delete (d.persons as Record<string, unknown>).d1; delete d.media!.m1; },
+        'both living renamed': d => { for (const id of ['l1', 'l2']) d.persons[id as PersonId].lastName = 'Nováčková'; },
+    };
+    for (const [what, since] of Object.entries(SINCE)) {
+        for (const mode of MODES) {
+            it(`${mode}, ${what} since the share: a change of a key two places had is told, not taken`, () => {
+                // Without the given names two are alike only under one surname.
+                const shared = (): StromData => mode !== 'minimal' ? twins()
+                    : JSON.parse(JSON.stringify(twins()).replace(/Kvrdlišov/g, 'Krtkov').replace(/kvrdlisov/g, 'krtkov')) as StromData;
+                const base = protectForOutput(shared(), mode, 'share', { year: YEAR }), now = structuredClone(base);
+                const place = base.persons[D].birthPlace!, house = base.media!.m1!.regions![0]!.houseId!;
+                expect(base.persons['d2' as PersonId].birthPlace).toBe(place);
+                now.places = { ...now.places, [placeKey(place)]: { lat: 1, lon: 2 } } as never;
+                now.houses = { ...now.houses, [house]: { name: 'Nový dům', location: { lat: 1, lng: 2, how: 'manual' } } } as never;
+                now.persons['d2' as PersonId].notes = 'nové';
+                const packet = buildProtectedChangePacket(base, now, mode, { baseExportId: 'x1' }, YEAR);
+                const tree = (): StromData => { const d = shared(); since(d); return d; };
+                // The share's stored copy, or the tree itself as an owner's change file keeps it.
+                for (const sent of [base, shared()]) {
+                    const kept: KeptByTree[] = [], out = applyPacketOntoData(tree(), packet, null, kept, sent);
+                    expect(out.persons['d2' as PersonId].notes).toBe('nové');
+                    expect(placesOf(out)).toEqual(placesOf(tree()));
+                    expect(kept.filter(k => k.name === B).map(k => k.field).sort()).toEqual(['location']);
+                    const summary = summarizeChangePacket(tree(), packet, null, sent);
+                    expect([summary.placeCount, summary.houseCount]).toEqual([0, 0]);
+                    expect(summary.toDecide).toHaveLength(kept.length);
+                    // Review in detail and the whole file.
+                    for (const whole of [applyChangePacket(sent, packet), structuredClone(now)]) {
+                        const back = restoreReply(whole, structuredClone(sent), tree(), mode)!;
+                        expect(whole.places![placeKey(B)]).toEqual(tree().places![placeKey(B)]);
+                        expect(whole.houses![houseIdOf(B, 'čp. 5')]).toEqual(tree().houses![houseIdOf(B, 'čp. 5')]);
+                        if (sent === base) expect(back.untaken.map(u => u.id)).toContain(placeKey(B));
+                    }
+                }
+            });
+        }
+    }
+
+    it('the one shortened place whose fact is gone since is told under the words of the share, never put into the tree', () => {
+        const tree = single();
+        delete tree.persons[D].birthPlace; delete tree.persons[D].birthAddress;
+        const kept: KeptByTree[] = [], out = applyPacketOntoData(tree, packetOf(single()), null, kept, protectForOutput(single(), 'initials', 'share', { year: YEAR }));
+        expect([out.places, out.houses]).toEqual([tree.places, tree.houses]);
+        expect(kept.map(k => [k.name, k.field])).toContainEqual(['u J. K., Quenby', 'location']);
+    });
+
+    it('the one shortened place written anew since is told, never put to the new place', () => {
+        for (const since of [(d: StromData) => { d.persons[D].birthPlace = 'Quenby'; }, (d: StromData) => { d.persons['l1' as PersonId].deathDate = '2026-01-05'; }]) {
+            const tree = single();
+            tree.places!.quenby = { lat: 48, lon: 16 } as never;
+            since(tree);
+            const kept: KeptByTree[] = [], out = applyPacketOntoData(tree, packetOf(single()), null, kept, protectForOutput(single(), 'initials', 'share', { year: YEAR }));
+            expect([out.places, out.houses]).toEqual([tree.places, tree.houses]);
+            expect(kept.map(k => [k.name, k.field])).toContainEqual([tree.persons[D].birthPlace, 'location']);
+        }
+    });
+
+    it('a real change of the one shortened place goes under its own key also when the tree changed elsewhere', () => {
+        const tree = single();
+        tree.persons[D].notes = 'moje';
+        (tree.persons as Record<string, unknown>).d4 = person('d4', 'Nerys', 'Ashgrove', 'female', { birthDate: '1850', deathDate: '1901', birthPlace: 'Quenby' });
+        for (const sent of [protectForOutput(single(), 'initials', 'share', { year: YEAR }), single()]) {
+            const kept: KeptByTree[] = [], out = applyPacketOntoData(tree, packetOf(single()), null, kept, sent);
+            expect(out.places).toEqual({ [placeKey(A)]: expect.objectContaining({ lat: 1, lon: 2 }) });
+            expect(Object.keys(out.houses!)).toEqual([houseIdOf(A, 'čp. 5')]);
+            expect(kept).toEqual([]);
+        }
+    });
+
+    it('a share of the versions that sent places whole comes back as before', () => {
+        // Its places are under their own keys; one the sender wrote anew since takes nothing from the old one.
+        const base = protectForOutput(twins(), 'initials', 'share', { year: YEAR, textsBefore: true }), now = structuredClone(base);
+        expect(base.persons[D].birthPlace).toBe(A);
+        now.places![placeKey(A)] = { lat: 1, lon: 2, label: A } as never;
+        const packet = buildProtectedChangePacket(base, now, 'full', { baseExportId: 'x1' }, YEAR);
+        for (const since of [() => {}, ...Object.values(SINCE)]) {
+            const tree = twins();
+            since(tree);
+            const kept: KeptByTree[] = [], out = applyPacketOntoData(tree, packet, null, kept, base);
+            expect(out).toEqual(applyPacketOntoData(tree, packet));
+            expect(out.places).toEqual({ ...tree.places, [placeKey(A)]: { lat: 1, lon: 2, label: A } });
+            expect(kept).toEqual([]);
+        }
+    });
+
     it("a tree's own place already written so counts as another place", () => {
         const tree = single();
         (tree.persons as Record<string, unknown>).d2 = person('d2', 'Ilvaine', 'Ashgrove', 'female', { birthDate: '1844', deathDate: '1900', birthPlace: 'u J. K., Quenby' });

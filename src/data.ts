@@ -7065,12 +7065,13 @@ class DataManagerClass {
      * single undoable step (the "Accept" path). Goes through the same
      * begin/commitMutation choke point as every other edit, so one Ctrl+Z
      * reverts the whole acceptance. The caller surfaces its own result toast.
+     * `sent`: the share as it was sent (its stored baseline), to know whose a shortened place is.
      */
-    applyChangePacketDirect(packet: ChangePacket): void {
+    applyChangePacketDirect(packet: ChangePacket, sent: StromData | null = null): void {
         this.rollbackEditSession();   // whole-data replacement ends a staged dialog
         const sender = packet.senderName || strings.share.unknownSender;
         this.beginMutation();
-        this.data = applyPacketOntoData(this.data, packet);
+        this.data = applyPacketOntoData(this.data, packet, null, undefined, sent);
         this.commitMutation(strings.undo.applyChanges(sender), true);
         AuditLogManager.log(this.currentTreeId, 'data.import', strings.auditLog.appliedChanges(sender));
         if (this.currentTreeId) CrossTree.invalidateCacheForTree(this.currentTreeId);

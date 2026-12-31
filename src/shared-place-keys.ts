@@ -10,6 +10,11 @@
  * - A key several places of the tree were written with ("u J. K., Quenby" of
  *   two people) is never guessed: the tree keeps its own of each, and the
  *   change is told (`Untaken`).
+ * - The tree may have changed since the share (a death, a new name, a place
+ *   rewritten or deleted), so a key of several may read as one of one place
+ *   today. The share as it was sent (`Sent`) says which facts had the key:
+ *   when they are at different places now, or one cannot be found, the key is
+ *   of nobody.
  */
 
 import type { Attachment, HouseId, HouseUserData, PersonList, PhotoRegion, PlaceGeo, StromData } from './types.js';
@@ -31,6 +36,9 @@ export interface Untaken {
 /** A tree's facts, and the same facts as each way of a share wrote them; `copies`: the whole of those copies, to know what is as it was shared. */
 export interface SharedAs { own: PlaceSpots; shown: readonly PlaceSpots[]; copies: readonly StromData[] }
 
+/** The share as it was sent: its facts' places, in each way its copies wrote them; `names`: how it wrote those the tree names otherwise. */
+export interface Sent { spots: PlaceSpots; shown: readonly PlaceSpots[]; names: readonly string[] }
+
 const same = (a: unknown, b: unknown): boolean => a === b || stable(a) === stable(b);
 function stable(v: unknown): string {
     if (v === null || typeof v !== 'object') return JSON.stringify(v) ?? '';
@@ -44,6 +52,8 @@ export class SharedKeys {
     private readonly places = new Map<string, Set<string>>();
     private readonly houses = new Map<HouseId, Set<HouseId>>();
     private readonly texts = new Map<string, string>();
+    /** The shortened keys the share as it was sent does not say one place of. */
+    private readonly unsure = new Set<string>();
 
     /** `own`: the facts as the tree has them; `shown`: the same facts as a copy wrote them. */
     add(own: PlaceSpots, shown: PlaceSpots): void {
@@ -59,6 +69,43 @@ export class SharedKeys {
     }
 
     /**
+     * The shortened keys by the share as it was sent: each fact that had one
+     * then is at some place of the tree now (`own`). One whose fact is gone,
+     * or that no fact had then, is not known to be of one place; nor is one
+     * no share of the tree as it is now would write so. Only
+     * shortened keys: a place shared as it is and corrected since is no guess.
+     */
+    sentAs(own: PlaceSpots, sent: Sent): void {
+        const now = new Map(own.map(s => [s.ref, s])), before = new Map(sent.spots.map(s => [s.ref, s]));
+        const names = sent.names.map(n => placeKey(n)).filter(n => n.length > 2);
+        const named = (key: string): boolean => {
+            const words = ` ${key.replace('|', ' ')} `;
+            return names.some(n => words.includes(` ${n} `));
+        };
+        const read = <K extends string>(map: Map<K, Set<K>>, of: (s: PlaceSpots[number]) => K | null): void => {
+            const short = new Set([...map].filter(([k, to]) => [...to].some(x => x !== k)).map(([k]) => k));
+            const said = new Set<K>();
+            for (const shown of [sent.spots, ...sent.shown]) {
+                for (const s of shown) {
+                    const key = of(s), was = before.get(s.ref);
+                    if (!key || !(short.has(key) || (was && of(was) !== key) || named(key))) continue;
+                    said.add(key);
+                    const at = now.get(s.ref), to = at && of(at);
+                    if (to) (map.get(key) ?? map.set(key, new Set()).get(key)!).add(to);
+                    // Nothing tells that the fact's place of now is the one that was shared: it may have been rewritten.
+                    if (!to || (!short.has(key) && to !== key && to !== (was && of(was)))) this.unsure.add(key);
+                }
+            }
+            for (const key of short) if (!said.has(key)) this.unsure.add(key);
+        };
+        read(this.places, s => s.key || null);
+        read(this.houses, s => s.house);
+    }
+
+    /** Whether the share as it was sent leaves open whose the key was. */
+    isUnsure(key: string): boolean { return this.unsure.has(key); }
+
+    /**
      * The keys of the tree: one it speaks of (a fact or not) stands for
      * itself too; one it does not is only the share's word (a baseline kept
      * as it was sent names its places so).
@@ -72,8 +119,8 @@ export class SharedKeys {
     }
 
     /** The tree's own places a key was written for; null: the key is no other than itself. */
-    place(key: string): readonly string[] | null { return others(this.places.get(key), key); }
-    house(id: string): readonly HouseId[] | null { return others(this.houses.get(id as HouseId), id as HouseId); }
+    place(key: string): readonly string[] | null { return this.unsure.has(key) ? [...this.places.get(key) ?? []] : others(this.places.get(key), key); }
+    house(id: string): readonly HouseId[] | null { return this.unsure.has(id) ? [...this.houses.get(id as HouseId) ?? []] : others(this.houses.get(id as HouseId), id as HouseId); }
     /** The tree's own places written with a key of several. */
     mixed(): Set<string> { return new Set([...this.places.values()].filter(to => to.size > 1).flatMap(to => [...to])); }
     /** A place's text as the tree has it. */
@@ -90,7 +137,7 @@ const SOMETHING = '…';
 type PlaceParts = Partial<Pick<StromData, 'places' | 'placeRefs' | 'placeAliases' | 'placesMissed' | 'placeRecords' | 'houses' | 'media'
     | 'personLists' | 'tableViews' | 'qualityDismissed' | 'healthReports'>>;
 
-/** The way back of one share: `tree` whose own words hold, `shared` the trees a share of it may show, each with its copies. */
+/** The way back of one share: `tree` whose own words hold, `shared` the trees a share of it may show, each with its copies, `sent` the share as it was. */
 export class SharedBack {
     readonly untaken: Untaken[] = [];
     readonly keys: SharedKeys;
@@ -103,7 +150,7 @@ export class SharedBack {
     private houseList: TreeHouse[] | null = null;
     private placeNames: Map<string, string> | null = null;
 
-    constructor(private readonly tree: StromData, shared: readonly SharedAs[]) {
+    constructor(private readonly tree: StromData, shared: readonly SharedAs[], private readonly sent: Sent | null = null) {
         this.own = tree;
         this.copies = shared.flatMap(s => s.copies);
         this.keys = new SharedKeys();
@@ -112,6 +159,7 @@ export class SharedBack {
             for (const x of shown) for (const k of [x.key, x.house]) if (k) this.shown.add(`${x.ref}\u0000${k}`);
         }
         const spots = placeSpots(tree);
+        if (sent) this.keys.sentAs(spots, sent);
         this.ownPlaces = new Set([...spots.map(s => s.key), ...Object.keys(tree.places ?? {})]);
         this.ownHouses = new Set([...spots.flatMap(s => s.house ?? []), ...Object.keys(tree.houses ?? {})]);
         this.keys.known(this.ownPlaces, this.ownHouses);
@@ -120,12 +168,12 @@ export class SharedBack {
     /** The one place of the tree a shortened key is of; null: none or several; undefined: the key is no shortened one. */
     private onePlace(key: string): string | null | undefined {
         const to = this.keys.place(key);
-        return to ? (to.length === 1 && this.ownPlaces.has(to[0]!) ? to[0]! : null) : undefined;
+        return to ? (to.length === 1 && !this.keys.isUnsure(key) && this.ownPlaces.has(to[0]!) ? to[0]! : null) : undefined;
     }
 
     private oneHouse(id: string): HouseId | null | undefined {
         const to = this.keys.house(id);
-        return to ? (to.length === 1 && this.ownHouses.has(to[0]!) ? to[0]! : null) : undefined;
+        return to ? (to.length === 1 && !this.keys.isUnsure(id) && this.ownHouses.has(to[0]!) ? to[0]! : null) : undefined;
     }
 
     /** A house's id as the tree has it; null when it may be of several. */
@@ -162,7 +210,7 @@ export class SharedBack {
 
     private placeName(key: string): string {
         this.placeNames ??= new Map(placeSpots(this.tree).map(s => [s.key, s.place]));
-        return this.placeNames.get(key) ?? key;
+        return this.placeNames.get(key) ?? this.sent?.spots.find(s => s.key === key)?.place ?? key;
     }
 
     private houseName(id: string): string {
@@ -174,9 +222,11 @@ export class SharedBack {
     location(key: string, geo: PlaceGeo | undefined): { key: string; geo?: PlaceGeo } | null {
         const to = this.onePlace(key);
         if (to === undefined || to) return { key: to ?? key, ...(geo ? { geo: this.words(geo) } : {}) };
-        for (const own of this.keys.place(key)!) {
+        const mineNow = this.keys.place(key)!.filter(own => this.ownPlaces.has(own));
+        // Nothing of the tree is there any more: told under the share's own words.
+        for (const own of mineNow.length ? mineNow : [key]) {
             const mine = this.own.places?.[own];
-            if (this.ownPlaces.has(own) && point(mine) !== point(geo)) this.tell('place', own, this.placeName(own), 'location', point(mine), point(geo));
+            if (point(mine) !== point(geo)) this.tell('place', own, this.placeName(own), 'location', point(mine), point(geo));
         }
         return null;
     }
@@ -216,8 +266,8 @@ export class SharedBack {
         const to = this.oneHouse(id);
         if (to !== null) return { id: to ?? id as HouseId, entry: this.houseEntry(id, to ?? id as HouseId, theirs) };
         const rest = (h: HouseUserData | undefined): object => { const { name: _n, location: _l, ...more } = { ...h, id: undefined } as HouseUserData; return more; };
-        for (const own of this.keys.house(id)!) {
-            if (!this.ownHouses.has(own)) continue;
+        const mineNow = this.keys.house(id)!.filter(own => this.ownHouses.has(own));
+        for (const own of mineNow.length ? mineNow : [id as HouseId]) {
             const mine = this.own.houses?.[own], name = this.houseName(own);
             if (theirs.name !== was?.name && theirs.name !== mine?.name) this.tell('house', own, name, 'houseName', mine?.name ?? '', theirs.name ?? '');
             if (!same(theirs.location, was?.location) && !same(theirs.location, mine?.location)) this.tell('house', own, name, 'location', spot(mine?.location), spot(theirs.location));

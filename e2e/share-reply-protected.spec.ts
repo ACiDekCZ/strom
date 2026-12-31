@@ -566,3 +566,57 @@ test('B078: a place moved under words two places were shared with is told, each 
     await expect(preview.locator('.share-packet-decide li')).toHaveCount(2);
     await expect(preview.locator('.share-packet-decide li').first()).toContainText(DUM_RADIM);
 });
+
+/**
+ * The same, but the owner changed the tree between the share and the reply: the
+ * words of the share fit one place only now. The share as it was sent (kept
+ * here) says it was two, so the change is still nobody's.
+ */
+test('B078: a place shared alike with another is told also when the tree changed since the share', async ({ page, browser }, testInfo) => {
+    await openApp(page);
+    await seedTree(page, FAMILY_ALIKE, 'Klenovcovi', 'radim');
+    await page.evaluate(() => {
+        const DM = window.Strom.DataManager;
+        DM.setPlaceGeos(new Map([['dum radim klenovec tabor', { lat: 49.41, lon: 14.67, origin: 'hand' }]]) as never);
+        DM.setPlaceGeos(new Map([['dum rut klenovcova tabor', { lat: 49.52, lon: 14.71, origin: 'hand' }]]) as never);
+        DM.setHouseUserData('dum rut klenovcova tabor|7' as never, { name: 'Na Potoce' } as never, 'x');
+    });
+    await waitForPersist(page, 'Na Potoce');
+    await page.evaluate(() => window.Strom.UI.showShareDialog());
+    const shared = await createShareFile(page, testInfo, 'share-since.html');
+
+    const ctx = await browser.newContext();
+    const rel = await ctx.newPage();
+    await openFileAsApp(rel, shared);
+    await rel.locator('#share-welcome-modal').getByRole('button', { name: 'Add what I know' }).click();
+    await expect(rel.locator('#collab-bar')).toBeVisible();
+    await rel.evaluate(() => {
+        const DM = window.Strom.DataManager;
+        DM.setPlaceGeos(new Map([['dum r k tabor', { lat: 1, lon: 2, origin: 'hand' }]]) as never);
+        DM.updatePerson('otakar' as never, { notes: 'Pracoval na dráze.' });
+    });
+    await waitForPersist(rel, 'Pracoval na dráze.');
+    await rel.locator('#collab-bar .collab-send').click();
+    const packet = await createShareFile(rel, testInfo, 'since.strom-changes.json', { scope: 'changes' });
+    await ctx.close();
+
+    const edits: [string, object, object][] = [
+        ['radim', { deathDate: '2026-01-05' }, { deathDate: '' }],
+        ['radim', { lastName: 'Vranovský' }, { lastName: 'Klenovec' }],
+        ['otakar', { birthPlace: 'Tábor' }, { birthPlace: DUM_RADIM }],
+        ['otakar', { birthPlace: '', birthAddress: '' }, { birthPlace: DUM_RADIM, birthAddress: 'čp. 7' }],
+    ];
+    const preview = page.locator('#share-packet-modal');
+    for (const [id, edit, back] of edits) {
+        await page.evaluate(([who, what]) => window.Strom.DataManager.updatePerson(who as never, what as never), [id, edit] as const);
+        const before = await ownPlaces(page);
+        await page.locator('#file-input').setInputFiles(packet);
+        await expect(preview).toBeVisible();
+        await expect(preview.locator('.share-packet-decide li').filter({ hasText: DUM_RUT })).toHaveCount(1);
+        await preview.getByRole('button', { name: 'Accept changes' }).click();
+        await expect(preview).toBeHidden();
+        expect(await ownPlaces(page)).toEqual(before);
+        expect(await page.evaluate(() => window.Strom.DataManager.getData().persons['otakar' as never]['notes' as never])).toBe('Pracoval na dráze.');
+        await page.evaluate(([who, what]) => window.Strom.DataManager.updatePerson(who as never, what as never), [id, back] as const);
+    }
+});

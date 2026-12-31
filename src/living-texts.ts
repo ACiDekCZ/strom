@@ -45,7 +45,7 @@ import { factValue, factValueSignature } from './import-origin.js';
 import { forEachPlaceFact } from './places.js';
 import { houseContext } from './houses.js';
 import { keyScrub, movePlaces, placeMoves, placeSpots, setShownPlaces } from './living-places.js';
-import { SharedBack, type SharedAs } from './shared-place-keys.js';
+import { SharedBack, type Sent, type SharedAs } from './shared-place-keys.js';
 
 // ─── The names in a text ────────────────────────────────────────────────────
 
@@ -477,8 +477,8 @@ export function sharedAs(original: StromData, protections: Protections): SharedA
     return { own: placeSpots(original), shown: copies.map(placeSpots), copies };
 }
 
-export function restorePlaces(incoming: StromData, tree: StromData, shared: readonly SharedAs[]): SharedBack {
-    const back = new SharedBack(tree, shared);
+export function restorePlaces(incoming: StromData, tree: StromData, shared: readonly SharedAs[], sent: Sent | null = null): SharedBack {
+    const back = new SharedBack(tree, shared, sent);
     back.whole(incoming);
     return back;
 }

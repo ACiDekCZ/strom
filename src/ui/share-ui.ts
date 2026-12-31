@@ -1235,7 +1235,7 @@ export const shareUiMethods = uiModule({
 
         // Summarise against the CURRENT tree — that is what the recipient gains.
         const { summarizeChangePacket } = await import('../share-diff.js');
-        const summary = summarizeChangePacket(DataManager.getData(), packet);
+        const summary = summarizeChangePacket(DataManager.getData(), packet, null, base);
         if (!summary.hasEffect && !summary.heldBack.length && !summary.toDecide.length) {
             // Idempotent: a packet re-opened after it was already applied.
             // (Changes of the protected living not in it are still listed, 1210 C8, and those kept as the tree has them.)
@@ -1385,9 +1385,9 @@ export const shareUiMethods = uiModule({
         await runHeavy(el, async () => {
             const { summarizeChangePacket } = await import('../share-diff.js');
             if (this.pendingChangePacket !== packet) return;
-            const summary = summarizeChangePacket(DataManager.getData(), packet);
             const target = this.pendingChangePacketTarget, base = this.pendingChangePacketBase;
-            DataManager.applyChangePacketDirect(packet);
+            const summary = summarizeChangePacket(DataManager.getData(), packet, null, base);
+            DataManager.applyChangePacketDirect(packet, base);
             // The owner's change file taken: the share's state moves on, the next reply follows it (spec 179 K3.1).
             if (target?.fromOwner && base) {
                 const { advanceReceivedBaseline } = await import('../share-owner.js');
