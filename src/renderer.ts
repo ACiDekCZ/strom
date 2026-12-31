@@ -6124,7 +6124,8 @@ class TreeRendererClass {
             if (ghostOf) card.setAttribute('aria-label', `${card.getAttribute('aria-label') ?? ''}. ${strings.viewLinks.aria}`);
             // Placeholders are a dashed frame with no avatar (nothing to depict).
             const showAvatar = density !== 'compact' && !person.isPlaceholder && photoShown;
-            const showPhoto = showAvatar && !!person.photo;
+            // Also one that stays in the research, shown by its small picture (spec 160 K5.2).
+            const showPhoto = showAvatar && !!shownPhoto(`person:${id}:photo`, person.photo);
 
             // Full name on one row (never shrunk — overflow ellipsizes).
             const fullName = `${displayName} ${displaySurname}`.trim();
