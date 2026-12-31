@@ -361,6 +361,11 @@ const DEATH_EVENTS: ReadonlySet<string> = new Set(['burial', 'cremation']);
  */
 function hasDeathRecord(person: Person): boolean {
     if (person.deathDate || person.deathPlace || person.deathAddress || person.deathCause || person.deathAge) return true;
+    return hasBurialRecord(person);
+}
+
+/** Whether the person has a burial or a cremation of record. */
+export function hasBurialRecord(person: { events?: readonly { type: string }[] }): boolean {
     return (person.events ?? []).some(ev => DEATH_EVENTS.has(ev.type));
 }
 

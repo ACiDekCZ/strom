@@ -12,7 +12,7 @@ import { sameImgSource, showsImage } from './image-src.js';
 import { getUI } from './ui-ref.js';
 import { cardStatusAria, cardStatusWords, statusMarkHtml } from './ui/fact-status.js';
 import { ZoomPan } from './zoom.js';
-import { strings } from './strings.js';
+import { getCurrentLanguage, strings } from './strings.js';
 import {
     Person,
     PersonId,
@@ -779,7 +779,7 @@ class TreeRendererClass {
     /** Signature of the last places datalist, to skip rebuilding it unchanged. */
     private placesDatalistSig: string | null = null;
     private placesDatalistQueued = false;
-    private placesDatalistOf: { data: StromData; revision: number; count: number } | null = null;
+    private placesDatalistOf: { data: StromData; revision: number; lang: string; count: number } | null = null;
 
     /** Fan chart: how many ancestor rings to draw (persisted on the device): a number from 3, or 'all' — as many as the person in the centre has. */
     private fanGenerations = readFanSetting<number | 'all'>(FAN_STORAGE_KEYS.generations, v => {
@@ -5014,11 +5014,12 @@ class TreeRendererClass {
         // walked the whole tree for them (spec 160 U2b).
         const data = DataManager.getData();
         const revision = DataManager.getRevision();
+        const lang = getCurrentLanguage();   // the order is by the language
         const seen = this.placesDatalistOf;
-        if (seen && seen.data === data && seen.revision === revision
+        if (seen && seen.data === data && seen.revision === revision && seen.lang === lang
             && list.childElementCount === seen.count) return;
-        const places = placeList(data);
-        this.placesDatalistOf = { data, revision, count: places.length };
+        const places = placeList(data, lang);
+        this.placesDatalistOf = { data, revision, lang, count: places.length };
         // Rebuilding the datalist on every render is wasted DOM work; only
         // refresh it when the place list actually changed.
         const sig = places.map(p => p.display).join('\u0001');

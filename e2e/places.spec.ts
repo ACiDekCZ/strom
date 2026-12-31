@@ -6,7 +6,7 @@ import { openApp, createFirstPerson, card, cardAction, personModal } from './hel
  * downloaded), and a place written several ways is flagged and can be unified
  * in one click.
  */
-test('place suggestions come from the tree, most used first', async ({ page }) => {
+test('place suggestions come from the tree, in alphabetical order', async ({ page }) => {
     // Built from scratch rather than from the demo, which carries places of its
     // own — this is about the suggestions coming from THIS tree's places.
     await openApp(page);
@@ -19,10 +19,10 @@ test('place suggestions come from the tree, most used first', async ({ page }) =
         dm.updatePerson(marie.id, { birthPlace: 'Beroun' });
         window.Strom.TreeRenderer.render();
     });
-    // Most used first: Kolín (2×) before Beroun (1×).
+    // By name: Beroun (1×) before Kolín (2×).
     await expect.poll(() => page.evaluate(() =>
         [...document.querySelectorAll('#places-datalist option')].map(o => (o as HTMLOptionElement).value)
-    )).toEqual(['Kolín', 'Beroun']);
+    )).toEqual(['Beroun', 'Kolín']);
 
     // The birth-place field offers them.
     await cardAction(page, 'Jan', 'edit');

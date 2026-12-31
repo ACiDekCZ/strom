@@ -95,8 +95,8 @@ import {
 } from './ged-shares';
 import { cleanEventShares } from './shared-events';
 import { strings, getStringsForLang } from './strings';
-import { SURNAME_GROUPS_MARKER, SURNAME_REJECTIONS_MARKER, SURNAME_GROUP_SEP, formatGedcomDate, STROM_PRIVACY_TAG, STROM_LIVING_TAG } from './ged-exporter';
-import { privacyMarkOf, type PrivacyMark } from './privacy';
+import { SURNAME_GROUPS_MARKER, SURNAME_REJECTIONS_MARKER, SURNAME_GROUP_SEP, formatGedcomDate, STROM_DEATH_TAG, STROM_PRIVACY_TAG, STROM_LIVING_TAG } from './ged-exporter';
+import { hasBurialRecord, privacyMarkOf, type PrivacyMark } from './privacy';
 
 /** The groups of a surname marker's lines: spellings split on '|' and trimmed, two or more each. */
 function surnameNoteGroups(noteLines: readonly string[] | null): string[][] {
@@ -1835,6 +1835,8 @@ interface GedcomIndividual {
     media: RawMedia[];
     /** A DEAT tag was present (even a bare 'DEAT Y' without a date). */
     deceased: boolean;
+    /** DEAT > `_STROM_DEATH BURIAL`: the app's file says the death only from the burial (STROM_DEATH_TAG). */
+    deceasedByBurial?: boolean;
     /** First BIRT/DEAT block already consumed (duplicates become events). */
     birthSeen: boolean;
     deathSeen: boolean;
@@ -3598,6 +3600,8 @@ export function* parseGedcomSteps(content: string): Generator<GedcomStep, Parsed
     const keepsExtra = (tag: string): boolean => !stromResearch && !(stromApp && /^_STROM_/.test(tag));
     /** The app's version under it (HEAD > SOUR STROM > VERS; the older apps wrote a fixed "1.0"). */
     let stromAppVersion: string | undefined;
+    /** After `2 _STROM_DEATH TEXT`: '' until its DATE, then the DATE's phrase; else null. */
+    let deathWords: string | null = null;
     /** The header line being read is under HEAD > SOUR STROM. */
     let inStromSour = false;
     /** HEAD > SOUR, DATE and FILE of the file, whoever wrote it (the origin of a loaded file). */
@@ -4074,6 +4078,22 @@ export function* parseGedcomSteps(content: string): Generator<GedcomStep, Parsed
                 nestedObje = { media, level, state: { sub: '', sub2: '', firstFile: false } };
                 continue;
             }
+        }
+        // The app's own words about a death (STROM_DEATH_TAG): the mark, and
+        // the phrase of the DATE after it as the death date itself, no note.
+        if (deathWords !== null) {
+            const more = deathWords ? level === 3 && tag === 'CONC' : level === 2 && tag === 'DATE';
+            if (more) {
+                deathWords += value;
+                (currentRecord as GedcomIndividual).deathDate = deathWords.replace(/^\((.*)\)$/, '$1');
+                continue;
+            }
+            if (level <= 2) deathWords = null;
+        }
+        if (level === 2 && tag === STROM_DEATH_TAG && stromApp && currentType === 'INDI' && currentSubTag === 'DEAT') {
+            if (value.trim() === 'BURIAL') (currentRecord as GedcomIndividual).deceasedByBurial = true;
+            else if (value.trim() === 'TEXT') deathWords = '';
+            continue;
         }
         readNoted(rec.src, level, tag);
         if (level === 2 && (tag === 'AGE' || tag === 'CAUS' || tag === 'ADDR' || tag === 'DATE')) {
@@ -6440,7 +6460,8 @@ export function* convertToStromSteps(gedcom: ParsedGedcom, options: GedcomConver
         if (indi.deathDate) person.deathDate = indi.deathDate;
         // 'DEAT Y' without a date: mark deceased explicitly, otherwise the
         // liveness heuristic would treat the person as possibly living.
-        if (indi.deceased && !indi.deathDate) person.isDeceased = true;
+        // Not when the app's file said it only from the burial (its burial says so here too).
+        if (indi.deceased && !indi.deathDate && !(indi.deceasedByBurial && hasBurialRecord(indi))) person.isDeceased = true;
         if (indi.deathPlace) person.deathPlace = indi.deathPlace;
         if (indi.birthAddress) person.birthAddress = indi.birthAddress;
         if (indi.birthAge) person.birthAge = indi.birthAge;

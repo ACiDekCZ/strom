@@ -69,7 +69,16 @@ describe('collectPlaces', () => {
 });
 
 describe('placeList / placesWithVariants', () => {
-    it('sorts by usage and finds inconsistent spellings', () => {
+    it('sorts by name as the language does, not by usage (K087)', () => {
+        const shown = (lang: string, ...places: string[]) =>
+            placeList(tree(places.map((birthPlace, i) => person(`p${i}`, { birthPlace }))), lang).map(p => p.display);
+        expect(shown('cs', 'Zlín', 'Zlín', 'Chrudim', 'Humpolec', 'Cheb', 'Ivančice', 'Čáslav', 'Cvikov'))
+            .toEqual(['Cvikov', 'Čáslav', 'Humpolec', 'Cheb', 'Chrudim', 'Ivančice', 'Zlín']);
+        expect(shown('pl', 'Mielec', 'Mielec', 'Łódź', 'Lublin', 'Legnica', 'Łańcut', 'Chełm', 'Ciechanów'))
+            .toEqual(['Chełm', 'Ciechanów', 'Legnica', 'Lublin', 'Łańcut', 'Łódź', 'Mielec']);
+    });
+
+    it('finds inconsistent spellings', () => {
         const data = tree([
             person('a', { birthPlace: 'Praha' }),
             person('b', { birthPlace: 'Praha' }),
@@ -78,7 +87,7 @@ describe('placeList / placesWithVariants', () => {
             person('e', { birthPlace: 'decin' }),
         ]);
         // Praha (2) and Děčín (3 across two spellings, 'Děčín' used most).
-        expect(placeList(data).map(p => p.display)).toEqual(['Děčín', 'Praha']);
+        expect(placeList(data, 'cs').map(p => p.display)).toEqual(['Děčín', 'Praha']);
         const inconsistent = placesWithVariants(data);
         expect(inconsistent).toHaveLength(1);
         expect(inconsistent[0].variants.size).toBe(2);

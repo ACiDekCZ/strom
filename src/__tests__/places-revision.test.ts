@@ -8,6 +8,7 @@ import { collectPlaces, forEachPlaceFact, placeKey, placeList } from '../places.
 import { StromData, Person, PersonId, PartnershipId, Partnership } from '../types.js';
 import { DataManager } from '../data.js';
 import { TreeRenderer } from '../renderer.js';
+import { getCurrentLanguage } from '../strings.js';
 
 function person(id: string, o: Partial<Person> = {}): Person {
     return {
@@ -133,10 +134,10 @@ describe('the place suggestions: rebuilt for a new state of the data only (spec 
         vi.unstubAllGlobals();
     });
 
-    it('most used first, as before', () => {
+    it('by name in the language of the app', () => {
         TreeRenderer.updatePlacesDatalist();
-        expect(values).toEqual(placeList(data).map(p => p.display));
-        expect(values).toEqual(['Lhota', 'Brumlov']);
+        expect(values).toEqual(placeList(data, getCurrentLanguage()).map(p => p.display));
+        expect(values).toEqual(['Brumlov', 'Lhota']);
     });
 
     it('the same revision: the tree is not walked again, even after a change without a new revision', () => {
@@ -147,7 +148,7 @@ describe('the place suggestions: rebuilt for a new state of the data only (spec 
         TreeRenderer.updatePlacesDatalist();
         expect(walks).toBe(0);
         expect(builds).toBe(1);
-        expect(values).toEqual(['Lhota', 'Brumlov']);
+        expect(values).toEqual(['Brumlov', 'Lhota']);
     });
 
     it('a place of a person changed (a new revision): the suggestions follow', () => {
@@ -155,7 +156,7 @@ describe('the place suggestions: rebuilt for a new state of the data only (spec 
         data.persons['c' as PersonId].birthPlace = 'Kvetov';
         revision++;
         TreeRenderer.updatePlacesDatalist();
-        expect(values).toEqual(['Lhota', 'Kvetov']);
+        expect(values).toEqual(['Kvetov', 'Lhota']);
         expect(builds).toBe(2);
     });
 
@@ -167,7 +168,7 @@ describe('the place suggestions: rebuilt for a new state of the data only (spec 
         TreeRenderer.updatePlacesDatalist();
         expect(walks).toBeGreaterThan(0);
         expect(builds).toBe(1);
-        expect(values).toEqual(['Lhota', 'Brumlov']);
+        expect(values).toEqual(['Brumlov', 'Lhota']);
     });
 
     it('another tree (other data, same revision number): its own places', () => {
@@ -182,6 +183,6 @@ describe('the place suggestions: rebuilt for a new state of the data only (spec 
         list.childElementCount = 0;
         TreeRenderer.updatePlacesDatalist();
         expect(builds).toBe(2);
-        expect(values).toEqual(['Lhota', 'Brumlov']);
+        expect(values).toEqual(['Brumlov', 'Lhota']);
     });
 });

@@ -303,10 +303,9 @@ export function personHasMapPlace(person: Person, data: StromData): boolean {
     return false;
 }
 
-/** Sorted list for pickers and the places manager: most used first, then alphabetical. */
-export function placeList(data: StromData): PlaceUsage[] {
-    return [...collectPlaces(data).values()]
-        .sort((a, b) => b.count - a.count || a.display.localeCompare(b.display));
+/** The tree's places for the suggestions of a place field: by name as the UI language sorts it (sortPlacesByName, K087). */
+export function placeList(data: StromData, lang: string): PlaceUsage[] {
+    return sortPlacesByName([...collectPlaces(data)].map(([key, usage]) => ({ key, usage })), lang).map(p => p.usage);
 }
 
 /**

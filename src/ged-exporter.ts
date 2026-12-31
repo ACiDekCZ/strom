@@ -41,8 +41,8 @@ import { GedcomNameParts, noName, PRIMARY_NAME_TAG, NAME_KIND_TAG, nameKindToGed
 import { nameFormsOf } from './name-forms.js';
 import { gedcomAge } from './recorded-age.js';
 import { isGedcomDateFormOf } from './gedcom-date-form.js';
-import { canonicalDate } from './dates.js';
-import { applyContentOptions, ContentOptions, privacyFileMode, type PrivacyMark } from './privacy.js';
+import { canonicalDate, parseFlexDate } from './dates.js';
+import { applyContentOptions, ContentOptions, hasBurialRecord, privacyFileMode, type PrivacyMark } from './privacy.js';
 import { gedcomHouseLat, gedcomHouseLong, gedcomHouseRecords, gedcomHouseSpan } from './ged-houses.js';
 import { CROPS_MARK, gedcomCropLines, gedcomHeldCropLines, gedcomListItems, gedcomNoErrItems, gedcomViewItems, type GedcomRefsOut, LIST_RECORD, LISTS_MARK, NOTERR_RECORD, NOTERRS_MARK, VIEW_RECORD, VIEWS_MARK, workingCopySha } from './ged-lists.js';
 import { lineageOverridesOf } from './lineage.js';
@@ -262,7 +262,23 @@ export interface GedcomExportOptions {
      * with `privacy` or `backTo`.
      */
     noErrMarks?: boolean;
+    /**
+     * Say the death of everyone the tree records as dead (K087): a person with
+     * a burial or a cremation and nothing about the death gets `1 DEAT Y`, a
+     * death date that is only words `1 DEAT Y` with the words as a date phrase
+     * (`2 DATE (po wojnie)`). Strom's mark under it (STROM_DEATH_TAG) reads
+     * both back as they were. Default: true, false with `research`: a research
+     * takes every DEAT for a fact, so a new one would be an edit nobody made.
+     */
+    sayDeaths?: boolean;
 }
+
+/**
+ * `2 _STROM_DEATH` under a DEAT the file says and the tree has otherwise
+ * (GedcomExportOptions.sayDeaths): `BURIAL`, only a burial or a cremation says
+ * the person died; `TEXT`, the DATE's phrase is the death date itself.
+ */
+export const STROM_DEATH_TAG = '_STROM_DEATH';
 
 /**
  * Which pictures go by reference (GedcomExportOptions.mediaRef):
@@ -1344,6 +1360,7 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
     // keep their xref where it is safe; every other xref is made around them.
     const back = backToXrefs(data, options.backTo);
     const writeContacts = options.contacts ?? !options.research;
+    const sayDeaths = options.sayDeaths ?? !options.research;
     // The app's own records (spec 168 U3): never in a protected output or "Back to {prog}" (O4).
     const appRecords = !!options.appRecords && !options.privacy && !options.backTo;
     const noErrMarks = !!options.noErrMarks && !options.privacy && !options.backTo;
@@ -2132,9 +2149,15 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
         const deathDetail = person.deathCause || person.deathAge || person.deathAddress;
         const deathNoted = notedDate(notedDeath, person, 'deathDate', person.deathDate);
         if (person.deathDate || person.deathPlace || deathDetail || person.deathSourceIds?.length) {
-            lines.push(person.deathDate || person.deathPlace || deathDetail || deathNoted.date.length ? '1 DEAT' : '1 DEAT Y');
+            // A date that is only words ("po wojnie") goes as a date phrase.
+            const deathWords = sayDeaths && !deathNoted.date.length && person.deathDate && !parseFlexDate(person.deathDate)
+                ? person.deathDate.trim() : '';
+            lines.push(!deathWords && (person.deathDate || person.deathPlace || deathDetail || deathNoted.date.length) ? '1 DEAT' : '1 DEAT Y');
             if (deathNoted.date.length) {
                 lines.push(...deathNoted.date);
+            } else if (deathWords) {
+                lines.push(`2 ${STROM_DEATH_TAG} TEXT`);
+                pushWrapped(lines, 2, 'DATE', `(${deathWords})`);
             } else if (person.deathDate) {
                 const date = formatGedcomDate(person.deathDate, person.gedcomDates);
                 if (date) lines.push(`2 DATE ${date}`);
@@ -2161,6 +2184,11 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
             pushNoted(deathNoted.rest, true);
             pushFactImport(person, 'death');
             pushFactOrigin(person, 'death');
+        } else if (sayDeaths && person.isDeceased !== false && hasBurialRecord(person)) {
+            // Buried or cremated, nothing about the death itself: other
+            // programs take a person without a DEAT for living.
+            lines.push('1 DEAT Y', `2 ${STROM_DEATH_TAG} BURIAL`, ...deathNoted.date);
+            pushNoted(deathNoted.rest, true);
         } else {
             pushNoted(notedDeath, false);
         }

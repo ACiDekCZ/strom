@@ -207,6 +207,27 @@ date as the file wrote it under its own event while that line is unchanged,
 also when it is the event's only date (a birth, death, wedding or divorce
 with nothing else does not vanish).
 
+A file exported from Strom says every recorded death as other programs expect
+it. A person with a burial or a cremation and nothing about the death itself
+gets `1 DEAT Y`; a death date that is only words gets `1 DEAT Y` and the words
+as a date phrase. The mark under it lets Strom read both back as they were
+(no death added, the words again the date):
+
+```
+1 DEAT Y
+2 _STROM_DEATH BURIAL
+```
+
+```
+1 DEAT Y
+2 _STROM_DEATH TEXT
+2 DATE (after the war)
+```
+
+A person taken for dead only by age gets no `DEAT`. What goes to a research
+(and a file that names its research in the header) has neither: the research
+reads every `DEAT` as a fact of the person.
+
 ### What hangs under BIRT, DEAT and MARR
 
 These blocks carry the register entry itself, and all of it is read:
