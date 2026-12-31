@@ -463,6 +463,68 @@ test('edits that keep coming: the load ends after a few tries, never over an edi
     expect(await page.evaluate(() => window.Strom.DataManager.isLiveFollowing())).toBe(false);
 });
 
+/** A house's automatic portrait and a mark of quality as the app writes them by itself, `n` of them so far. */
+const appWrites = (page: Page, n: number): Promise<boolean> => page.evaluate((n) => {
+    const dm = window.Strom.DataManager;
+    const at = new Date(0).toISOString();
+    dm.replaceQualityDismissed([...(dm.getData().qualityDismissed ?? []), { kind: 'eventAfterDeath', persons: [Object.keys(dm.getData().persons)[0]], subject: String(1900 + n), at }] as never);
+    return dm.setHouseUserDataQuiet(`lomnice|${n}` as never, { portrait: 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2Q==',
+        portraitSource: { region: { x: 0, y: 0, w: 1, h: 1 }, by: 'auto', from: { kind: 'research', file: `${n}.jpg`, sha: String(n).repeat(64) } } } as never, 'portrait');
+}, n);
+const appWrote = (page: Page): Promise<{ houses: number; marks: number }> => page.evaluate(() => {
+    const d = window.Strom.DataManager.getData();
+    return { houses: Object.values(d.houses ?? {}).filter(h => h.portrait).length, marks: (d.qualityDismissed ?? []).length };
+});
+const loadByHand = (page: Page): Promise<void> => page.evaluate(() => {
+    const w = window as unknown as { __end: boolean };
+    w.__end = false;
+    void (window.Strom.UI as unknown as { researchLoadNewer(): Promise<unknown> }).researchLoadNewer().then(() => { w.__end = true; });
+});
+const loadEnded = (page: Page): Promise<boolean> => page.evaluate(() => (window as unknown as { __end: boolean }).__end);
+
+test('one Load is one answer: what the app writes by itself meanwhile asks nothing again and is kept', async ({ page }) => {
+    await opened(page, false);
+    version = 1;
+    await loadByHand(page);
+    const load = page.locator('#research-load-ok');
+    let asked = 0;
+    // Portraits and marks come while each question stands, as they do on a big tree.
+    for (let n = 1; n <= 5; n++) {
+        await expect.poll(async () => await load.count() > 0 || await loadEnded(page), { timeout: 15000 }).toBe(true);
+        if (await loadEnded(page)) break;
+        asked++;
+        expect(await appWrites(page, n)).toBe(true);
+        await load.click();
+        await expect(load).toHaveCount(0);
+    }
+    expect(asked).toBe(1);
+    expect(await occupation(page)).toBe('version 1');
+    expect(await appWrote(page)).toEqual({ houses: 1, marks: 1 });
+});
+
+test('an edit made after Load was answered is asked about, never lost, even with the app writing too', async ({ page }) => {
+    await opened(page, false);
+    await atEachLoad(page, 'edit', 1);
+    version = 1;
+    await loadByHand(page);
+    const load = page.locator('#research-load-ok');
+    await expect(load).toBeVisible({ timeout: 15000 });
+    expect(await appWrites(page, 1)).toBe(true);
+    await load.click();
+    // The edit came while the version was put in: a new question, about it, and nothing loaded over it.
+    const question = page.locator('.modal-overlay.active');
+    await expect(question).toBeVisible({ timeout: 15000 });
+    await expect(load).toHaveCount(0);
+    const name = (): Promise<string> => page.evaluate(() => Object.values(window.Strom.DataManager.getData().persons).find(p => p.refn === 'P0003')!.firstName);
+    expect(await name()).toBe('Klouzek I');
+    expect(await occupation(page)).toBe('version 0');
+    await question.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect.poll(() => loadEnded(page)).toBe(true);
+    expect(await name()).toBe('Klouzek I');
+    expect(await occupation(page)).toBe('version 0');
+    expect(await appWrote(page)).toEqual({ houses: 1, marks: 1 });
+});
+
 test('closed while photos come, opened again: the rest come', async ({ page }) => {
     album = ALBUM.length;
     albumMs = 80;

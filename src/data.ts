@@ -2007,6 +2007,25 @@ class DataManagerClass {
         return this.contentRevision - this.ownWrites;
     }
 
+    /**
+     * How many steps of the content revision were other writes the app made by itself: a house's automatic portrait,
+     * the marks of quality as the research has them, what the map did not find. Real content (nothing may be loaded
+     * over them unseen), but nothing a person did: no reason to ask a person again.
+     */
+    private quietWrites = 0;
+
+    /** Store what the app wrote by itself (`quietWrites`). */
+    private saveQuietWrite(): void {
+        const before = this.contentRevision;
+        this.save();
+        this.quietWrites += this.contentRevision - before;
+    }
+
+    /** The edit revision without the app's own quiet writes: moves only when a person changed the tree (or it was replaced). */
+    getHandRevision(): number {
+        return this.getEditRevision() - this.quietWrites;
+    }
+
     /** Current data revision (see `revision`). */
     getRevision(): number {
         return this.revision;
@@ -3031,9 +3050,9 @@ class DataManagerClass {
      * toast, but a change-log entry `logLabel`, and saved like any other edit
      * of the tree. `next` undefined forgets the house's entry. Only in the main
      * window (a satellite keeps no tree of its own). False while read-only,
-     * in another window or when nothing changes.
+     * in another window or when nothing changes. `byHand`: a person asked for it (an edit, only without its undo step).
      */
-    setHouseUserDataQuiet(id: HouseId, next: HouseUserData | undefined, logLabel: string): boolean {
+    setHouseUserDataQuiet(id: HouseId, next: HouseUserData | undefined, logLabel: string, byHand = false): boolean {
         if (this.housesReadOnly() || this.windowSink || this.viewMode || !isHouseId(id)) return false;
         const clean = next ? sanitizeHouseUserData(id, next) : null;
         if (JSON.stringify(this.data.houses?.[id] ?? null) === JSON.stringify(clean)) return false;
@@ -3042,7 +3061,8 @@ class DataManagerClass {
         else delete houses[id];
         if (Object.keys(houses).length) this.data.houses = houses;
         else delete this.data.houses;
-        this.save();
+        if (byHand) this.save();
+        else this.saveQuietWrite();
         if (this.currentTreeId) AuditLogManager.log(this.currentTreeId, 'house.edit', logLabel);
         return true;
     }
@@ -3070,7 +3090,7 @@ class DataManagerClass {
         if (lists) this.data.personLists = lists;
         if (Object.keys(next).length) this.data.houses = next;
         else delete this.data.houses;
-        this.save();
+        this.saveQuietWrite();
         if (this.currentTreeId) AuditLogManager.log(this.currentTreeId, 'house.edit', logLabel);
         return true;
     }
@@ -3566,7 +3586,7 @@ class DataManagerClass {
         });
         if (!changed) return false;
         this.data.personLists = next;
-        this.save();
+        this.saveQuietWrite();
         return true;
     }
 
@@ -3835,7 +3855,7 @@ class DataManagerClass {
     replaceQualityDismissed(next: readonly QualityDismissal[]): void {
         if (this.isReadOnly()) return;
         this.data.qualityDismissed = next.length > 0 ? next.map(d => ({ ...d, persons: [...d.persons] })) : undefined;
-        this.save();
+        this.saveQuietWrite();
     }
 
     // ==================== PLACES ====================
@@ -3872,7 +3892,7 @@ class DataManagerClass {
         }
         if (!missed) return;
         this.data.placesMissed = missed;
-        this.save();
+        this.saveQuietWrite();
     }
 
     /** Forget "not found by the map" for these places (inside a mutation, or followed by a save). */
@@ -7032,7 +7052,7 @@ class DataManagerClass {
         if (!persons) return false;
         const previous = this.data;
         this.data = { ...this.data, persons };
-        this.save();
+        this.saveQuietWrite();
         CrossTree.invalidateCacheForTree(treeId);
         if (typeof window !== 'undefined') {
             window.dispatchEvent(new CustomEvent<DataChangedDetail>('strom:data-changed', { detail: { source: 'live', previous } }));

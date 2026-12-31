@@ -188,6 +188,19 @@ describe('DataManager.setHouseUserDataQuiet', () => {
         expect(DataManager.setHouseUserDataQuiet(KEY, { portrait: JPEG, portraitSource: AUTO }, label)).toBe(false);
     });
 
+    it('is a change of the tree, but no person\'s: a load begins anew with it and asks nobody again', () => {
+        const edits = DataManager.getEditRevision(), hand = DataManager.getHandRevision();
+        DataManager.setHouseUserDataQuiet(KEY, { portrait: JPEG, portraitSource: AUTO }, 'x');
+        DataManager.replaceQualityDismissed([{ kind: 'eventAfterDeath', persons: [], at: '2026-12-31T00:00:00.000Z' }]);
+        expect(DataManager.getEditRevision()).toBe(edits + 2);
+        expect(DataManager.getHandRevision()).toBe(hand);
+        // Asked for by a person (a family unlinked), or an edit: a person's.
+        DataManager.setHouseUserDataQuiet(KEY, { portrait: JPEG, portraitSource: AUTO, name: 'Na Kopci' }, 'x', true);
+        expect(DataManager.getHandRevision()).toBe(hand + 1);
+        DataManager.setHouseUserData(KEY, undefined, 'x');
+        expect(DataManager.getHandRevision()).toBeGreaterThan(hand + 1);
+    });
+
     it('refuses while read-only and a bad id', () => {
         expect(DataManager.setHouseUserDataQuiet('no bar', { portrait: JPEG }, 'x')).toBe(false);
         (DataManager as unknown as { viewMode: boolean }).viewMode = true;

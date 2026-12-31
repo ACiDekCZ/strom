@@ -1299,6 +1299,15 @@ interface ApplyResearchOpts {
 }
 /** A load that finds the tree edited since it began starts anew at most this many times, the last time with the edits waiting. */
 const LOAD_TRIES = 3;
+
+/** What was answered to the question of a load, for the same load begun anew: valid while no person changed the tree since. */
+interface LoadAnswer {
+    /** The tree the question was about (DataManager.getHandRevision). */
+    hand: number;
+    images: boolean;
+    /** Loaded without the notes of sources edited here. */
+    plain: boolean;
+}
 /** ...and a moving finger waited for at most this long at each pause. */
 const LIVE_INPUT_WAIT_MS = 2000;
 /** The research left while its version was read in parts: nothing of it is put in place. */
@@ -3534,14 +3543,17 @@ export const researchUiMethods = uiModule({
         // The tree stands still under the load: images on their way go in with the version, or after it.
         const photos = holdImageWrites();
         try {
-            return await this.applyResearchHeld(data, source, opts, photos, 0);
+            return await this.applyResearchHeld(data, source, opts, photos, 0, null);
         } finally {
             photos.release();
         }
     },
 
-    /** applyResearchHeld once more, for an edit made meanwhile. The last time the edits wait (as while a version downloads). */
-    async applyResearchAgain(data: StromData, source: ResearchSource, opts: ApplyResearchOpts, photos: ImageWritesHold, tries: number): Promise<TreeId | null> {
+    /**
+     * applyResearchHeld once more, for a change made meanwhile. The last time the edits wait (as while a version
+     * downloads). `answer`: what the person said already; asked again only when a person edited the tree since.
+     */
+    async applyResearchAgain(data: StromData, source: ResearchSource, opts: ApplyResearchOpts, photos: ImageWritesHold, tries: number, answer: LoadAnswer | null): Promise<TreeId | null> {
         if (tries > LOAD_TRIES) {
             // Edited even so: never loaded over it, and never tried for ever.
             if (!opts.noDialog) this.showToast(`${strings.busy.loadFailed} ${strings.busy.treeUnchanged}`, 6000);
@@ -3549,14 +3561,14 @@ export const researchUiMethods = uiModule({
         }
         const free = tries === LOAD_TRIES ? TreeEditLock.hold('load') : null;
         try {
-            return await this.applyResearchHeld(data, source, opts, photos, tries);
+            return await this.applyResearchHeld(data, source, opts, photos, tries, answer);
         } finally {
             free?.();
         }
     },
 
-    /** applyResearch with the writes of images held by `photos`; `tries`: how many times it began anew for an edit made meanwhile. */
-    async applyResearchHeld(data: StromData, source: ResearchSource, opts: ApplyResearchOpts, photos: ImageWritesHold, tries: number): Promise<TreeId | null> {
+    /** applyResearch with the writes of images held by `photos`; `tries`: how many times it began anew for a change made meanwhile; `answer`: what was said before. */
+    async applyResearchHeld(data: StromData, source: ResearchSource, opts: ApplyResearchOpts, photos: ImageWritesHold, tries: number, answer: LoadAnswer | null): Promise<TreeId | null> {
         const name = source.name || strings.research.defaultName;
         const dateLabel = researchDateLabel(source.date, source.asOf);
         const existing = source.treeId ? TreeManager.findTreeByResearchId(source.treeId) : null;
@@ -3586,6 +3598,11 @@ export const researchUiMethods = uiModule({
         // Images that came by themselves are no edit; while a question stands they go on into the tree.
         const openRev = phone && existing && DataManager.getCurrentTreeId() === existing.id ? DataManager.getEditRevision() : null;
         const editedMeanwhile = (): boolean => openRev !== null && DataManager.getCurrentTreeId() === existing?.id && DataManager.getEditRevision() !== openRev;
+        // One "Load" is one answer: begun anew for what the app itself wrote meanwhile (a house's portrait), the same
+        // answer goes on; a person's edit since is a new question.
+        const hand = DataManager.getHandRevision();
+        const said = answer && openRev !== null && answer.hand === hand ? answer : null;
+        let agreed: LoadAnswer | null = said;
         const asked = async <T>(question: () => Promise<T>): Promise<T> => {
             photos.release();
             try {
@@ -3663,6 +3680,11 @@ export const researchUiMethods = uiModule({
                 asCopy = true;
             } else if (opts.force) {
                 // Asked already, or nothing to ask (a decision's load): over the tree.
+            } else if (said) {
+                // Answered already, and no person changed the tree since: as said then.
+                if (said.plain) data = plain;
+                includeImages = said.images;
+                holdsSent = holdsChanges;
             } else if (holdsChanges) {
                 // Nothing here the research lacks (a backup is still kept below): what it overwrites shown first.
                 holdsSent = true;
@@ -3700,6 +3722,7 @@ export const researchUiMethods = uiModule({
                 // Loaded without the changes here, as chosen: the notes too.
                 data = plain;
                 if (incomingImageBytes(data) > 0) includeImages = this.choiceCheckboxChecked;
+                agreed = { hand, images: includeImages, plain: true };
             } else if (action === 'ask') {
                 const backup = TreeManager.isAutoBackupEnabled(existing.id);
                 const ownMedia = countImages(previous);
@@ -3733,6 +3756,7 @@ export const researchUiMethods = uiModule({
                 asCopy = choice === 'copy';
                 if (edited) data = plain;
                 if (incomingImageBytes(data) > 0) includeImages = this.choiceCheckboxChecked;
+                agreed = { hand, images: includeImages, plain: edited };
             } else {
                 askLoad = true;
             }
@@ -3758,14 +3782,15 @@ export const researchUiMethods = uiModule({
                 const bytes = incomingImageBytes(data);
                 const there = stabilizeIds(data, previous);
                 const over = previous;
-                const answer = await asked(() => this.askResearchLoad(existing.name, dateLabel, over, there, {
+                const load = await asked(() => this.askResearchLoad(existing.name, dateLabel, over, there, {
                     off: researchSendMode(existing.research) === 'off', notWritten: nw,
                     hypotheses: this.researchHypothesisRowsFor(over, data),
                     ...(bytes > 0 ? { images: { label: strings.importImages.label, checked: includeImages, detail: strings.importImages.size((bytes / (1024 * 1024)).toFixed(1)) } } : {}),
                 }));
-                if (!answer) return null;
-                asCopy = answer.choice === 'copy';
-                if (bytes > 0) includeImages = answer.images;
+                if (!load) return null;
+                asCopy = load.choice === 'copy';
+                if (bytes > 0) includeImages = load.images;
+                agreed = { hand, images: includeImages, plain: false };
             }
         }
         if (asCopy) data = plain;
@@ -3809,7 +3834,7 @@ export const researchUiMethods = uiModule({
         } else {
             treeId = existing.id;
             if (phone) await breathe();
-            if (editedMeanwhile()) return this.applyResearchAgain(research, source, opts, photos, tries + 1);
+            if (editedMeanwhile()) return this.applyResearchAgain(research, source, opts, photos, tries + 1, agreed);
             if (existing.isHidden) TreeManager.setTreeVisibility(treeId, false);
             const carry = carryOverMedia(stabilizeIds(data, previous!), previous!, includeImages ? mediaBase : undefined);
             carried = carry.carried;
@@ -3839,7 +3864,7 @@ export const researchUiMethods = uiModule({
             backupId = await DataManager.snapshotNow('pre-research-load', { clean: this.researchNothingOwn(treeId) });
             // Another tree is open by now (switched, or this one is gone from the device): never loaded into that one.
             if (phone && DataManager.getCurrentTreeId() !== treeId) return null;
-            if (editedMeanwhile()) return this.applyResearchAgain(research, source, opts, photos, tries + 1);
+            if (editedMeanwhile()) return this.applyResearchAgain(research, source, opts, photos, tries + 1, agreed);
             const was = TreeManager.getTreeMetadata(treeId)?.research;
             if (was) tieBefore = { head: was.head ?? '', fingerprint: was.fingerprint ?? '', syncedAt: was.syncedAt, ...(was.sent ? { sent: was.sent } : {}) };
             toldBefore = researchAutoState(treeId).filesTold;

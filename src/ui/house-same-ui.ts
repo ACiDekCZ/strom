@@ -171,7 +171,7 @@ export const houseSameMethods = uiModule({
             const { links: _links, ...rest } = user;
             const next: HouseUserData = Object.keys(links).length ? { ...rest, links } : rest;
             const label = houseTitle(house);
-            if (!DataManager.setHouseUserDataQuiet(house.id, next, strings.auditLog.houseChanged(label))) {
+            if (!DataManager.setHouseUserDataQuiet(house.id, next, strings.auditLog.houseChanged(label), true)) {
                 DataManager.setHouseUserData(house.id, next, label);
             }
         }

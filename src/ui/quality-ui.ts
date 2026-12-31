@@ -22,6 +22,7 @@ import {
 import { DUPLICATES_JUDGE_FEATURE } from '../duplicate-verdicts.js';
 import type { QualityDismissal, TreeId } from '../types.js';
 import { onBridgeStatus } from './research-sync-ui.js';
+import { treeWritesFree } from '../image-loads.js';
 import { uiModule } from './module.js';
 
 /** Fired on window when the marks or their send state changed (the dialog redraws). */
@@ -297,6 +298,8 @@ export const qualityMethods = uiModule({
         try {
             const writesBefore = writes.get(rid) ?? 0;
             const reply = await fetchQualityMarks(base);
+            // A version of the research is being loaded over the tree: put in after it.
+            await treeWritesFree();
             if (!reply || flushing.has(rid) || (writes.get(rid) ?? 0) !== writesBefore) return;
             if (rid !== activeResearchId() || DataManager.isReadOnly()) return;
             const record = await recordOf(rid);

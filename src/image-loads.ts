@@ -1335,6 +1335,14 @@ export function holdImageWrites(): ImageWritesHold {
     hold.again();
     return hold;
 }
+
+/**
+ * Once no load of a version holds the tree still (holdImageWrites): the app's other writes of its own (a house's
+ * automatic portrait, the marks of quality) wait here, then read the tree anew, so a load is not matched again for them.
+ */
+export async function treeWritesFree(): Promise<void> {
+    while (writesHeld()) await writesFree();
+}
 const stateListeners = new Set<(s: ImageLoadSnapshot) => void>();
 
 function tellState(s: ImageLoadSnapshot): void {

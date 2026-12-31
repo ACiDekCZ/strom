@@ -68,6 +68,7 @@ import { houseAlertSymsHtml, openHouseAlertPanel } from './house-alert-ui.js';
 import { giftFileHouseResearch } from '../gift-file-research.js';
 import { shownHouses } from '../item-lists.js';
 import { listDisplayName } from '../person-lists.js';
+import { treeWritesFree } from '../image-loads.js';
 
 /** The background queue of the houses' automatic portraits (spec 145 T14 §3) and the pictures that did not come. */
 const autoPortraits = createAutoPortraitQueue();
@@ -1126,6 +1127,8 @@ export const housesMethods = uiModule({
         const key = this.houseResearchRow(first.house)?.key ?? id;
         const detail = await fetchHouse(b.base, key);
         const im = detail.ok ? detail.house.look?.images.find(i => i.sha?.toLowerCase() === sha.toLowerCase()) : undefined;
+        // A version of the research is being loaded over the tree: written after it, into what is there then.
+        await treeWritesFree();
         const now = fresh();
         if (!now) return;
         const pic0 = now.pic;
