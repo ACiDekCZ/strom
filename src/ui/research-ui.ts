@@ -61,7 +61,7 @@ import { deletedSourcesToSend } from '../source-retract.js';
 import { StromData, TreeId, PersonId, SourceExcerpt, TreeImagesVariant } from '../types.js';
 import { runToEnd } from '../steps.js';
 import { baseCopySteps } from '../research-changes.js';
-import { inOwnTask, paintPause, runInParts } from './in-parts.js';
+import { inOwnTask, paintPause, pauseWhenLong, runInParts } from './in-parts.js';
 import { inputRests } from './quiet-input.js';
 import { parseGedcom, parseGedcomSteps, convertToStrom, convertToStromSteps, decodeGedcomFile, parseGedcomDate } from '../ged-parser.js';
 import { formatFlexDate, instantLocalDay } from '../dates.js';
@@ -3550,6 +3550,7 @@ export const researchUiMethods = uiModule({
         // A phone lets the page go between the parts of the load (spec 160 K6.1). An edit made meanwhile is looked
         // at like one made before: the load begins anew with it (`editedMeanwhile`), never over it.
         const phone = this.liveOnPhone();
+        const breathe = pauseWhenLong(LIVE_SLICE_MS);
         const openRev = phone && existing && DataManager.getCurrentTreeId() === existing.id ? DataManager.getContentRevision() : null;
         const editedMeanwhile = (): boolean => openRev !== null && DataManager.getCurrentTreeId() === existing?.id && DataManager.getContentRevision() !== openRev;
         if (existing) {
@@ -3564,7 +3565,7 @@ export const researchUiMethods = uiModule({
                 // A source's note edited here and not sent yet stays too (no dialog of a load names it), until it is sent.
                 data = keepSourceNotes(plain, previous, await this.researchNotesBase(existing.id, previous));
             }
-            if (phone) await paintPause();
+            if (phone) await breathe();
             const linkFp = existing.research?.fingerprint;
             action = decideResearchOpen(existing.research, !previous ? null
                 : phone && linkFp && isCurrentFingerprint(linkFp) ? await runInParts(contentFingerprintSteps(previous), { sliceMs: LIVE_SLICE_MS })
@@ -3575,7 +3576,7 @@ export const researchUiMethods = uiModule({
             const changed = action === 'ask';
             const lost = previous ? carryOverMedia(stabilizeIds(data, previous), previous, mediaBase).lost : 0;
             if (lost > 0) action = 'ask';
-            if (phone) await paintPause();
+            if (phone) await breathe();
             // Only what the fingerprint does not count was changed here (a file's title, a house's name, a list) and the
             // research was not told: its version may say it otherwise, so it is asked as for any other change. (The very
             // same tree under a new head is only taken: nothing here goes.)
@@ -3586,7 +3587,7 @@ export const researchUiMethods = uiModule({
                 && this.researchTakeSameVersion(existing.id, previous!, data, research, source, opts.head || source.head || '', includeImages, knowsTitles)) return existing.id;
             const edited = changed || untold;
             if (untold) action = 'ask';
-            if (phone) await paintPause();
+            if (phone) await breathe();
             // Nothing here the research lacks: the last send was written there and
             // the tree has not changed since — its newer version holds it all.
             const sent = existing.research?.sent;
@@ -3763,7 +3764,7 @@ export const researchUiMethods = uiModule({
             created = true;
         } else {
             treeId = existing.id;
-            if (phone) await paintPause();
+            if (phone) await breathe();
             if (editedMeanwhile()) return this.applyResearch(research, source, opts);
             if (existing.isHidden) TreeManager.setTreeVisibility(treeId, false);
             const carry = carryOverMedia(stabilizeIds(data, previous!), previous!, includeImages ? mediaBase : undefined);
@@ -3780,16 +3781,18 @@ export const researchUiMethods = uiModule({
             waiting = out.pending;
             if (phone && source.treeId) {
                 const run = <S, T>(steps: Generator<S, T, void>): Promise<T> => runInParts(steps, { sliceMs: LIVE_SLICE_MS });
-                await paintPause();
+                await breathe();
                 const of = await run(migrateDataSteps(out.data));
-                await paintPause();
+                await breathe();
                 const tied = baseOf(of);
-                await paintPause();
+                await breathe();
                 ahead = { ...tied, of, fingerprint: await run(contentFingerprintSteps(tied.base)), copy: await run(baseCopySteps(tied.base)) };
-                await paintPause();
+                await breathe();
             }
             // Always a backup first (whatever the setting): the load can be taken back — with the tie it built on.
             backupId = await DataManager.snapshotNow('pre-research-load', { clean: this.researchNothingOwn(treeId) });
+            // Another tree is open by now (switched, or this one is gone from the device): never loaded into that one.
+            if (phone && DataManager.getCurrentTreeId() !== treeId) return null;
             if (editedMeanwhile()) return this.applyResearch(research, source, opts);
             const was = TreeManager.getTreeMetadata(treeId)?.research;
             if (was) tieBefore = { head: was.head ?? '', fingerprint: was.fingerprint ?? '', syncedAt: was.syncedAt, ...(was.sent ? { sent: was.sent } : {}) };
@@ -3843,11 +3846,11 @@ export const researchUiMethods = uiModule({
         }
 
         const switched = previousTreeId !== treeId;
-        if (phone) await paintPause();
+        if (phone) await breathe();
         this.updateTreeSwitcher();
         this.updateTreeManagerList();
         if (created) TreeRenderer.resetFocusHistory();
-        if (phone) await paintPause();
+        if (phone) await breathe();
         await TreeRenderer.renderAsync();
         if (switched) ZoomPan.centerOnFocusWithContext();
         this.refreshSearch();

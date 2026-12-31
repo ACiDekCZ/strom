@@ -15,6 +15,19 @@ export function paintPause(): Promise<void> {
 }
 
 /**
+ * A pause between pieces of work that cannot be cut themselves: the page is let go only when `sliceMs` of work
+ * passed since the last one (a small tree is not made to wait for frames).
+ */
+export function pauseWhenLong(sliceMs: number): () => Promise<void> {
+    let since = Date.now();
+    return async () => {
+        if (Date.now() - since < sliceMs) return;
+        await paintPause();
+        since = Date.now();
+    };
+}
+
+/**
  * `run` in a task of its own, once for however many calls came before it (`own`), when `own()` says so; else at
  * once. A phone taking a version of its research puts the tree in place first and draws what tells of it after
  * (spec 160 K6.1).
