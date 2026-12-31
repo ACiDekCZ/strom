@@ -15,7 +15,9 @@
  * - on a highlighting list of people with a note on her and the list's note naming her (spec 189 U3).
  * - named in the tree's own texts of the deceased (B078): notes, a question, a story, events, a witness kept by
  *   name only, a couple's note, a source (its title, transcript, translation, excerpt, author), a file's note, a
- *   list's custom rule and description, lines kept from another program.
+ *   list's custom rule and description, lines kept from another program,
+ * - named in dates written in words (IN_WORDS): a birth, a death, a wedding, a divorce, an event of a person and of
+ *   a couple, a photo, a file, a source's entry.
  * Her surname is her own (not the deceased's), so a surname found is hers.
  * Fixed clock.
  */
@@ -53,6 +55,8 @@ const NOW = new Date('2026-06-15T12:00:00Z');
 const YEAR = 2026;
 const GIVEN = 'Ysolde';
 const SURNAME = 'Quillfeather';
+/** A date written in words that names her: the app reads no date from it and shows it as it is. */
+const IN_WORDS = `after the wedding of ${GIVEN} ${SURNAME}`;
 const MODES: PrivacyMode[] = ['initials', 'anonymous', 'omit'];
 
 /**
@@ -83,27 +87,27 @@ function tree(): StromData {
                     }],
                 },
             },
-            d0: { ...p, id: 'd0', firstName: 'Ilvaine', lastName: 'Ashgrove', gender: 'female', birthDate: '1905', deathDate: '1980', partnerships: ['u0'], childIds: ['d2', 'l1'], refn: 'P0002' },
+            d0: { ...p, id: 'd0', firstName: 'Ilvaine', lastName: 'Ashgrove', gender: 'female', birthDate: '1905', deathDate: IN_WORDS, photoDate: IN_WORDS, partnerships: ['u0'], childIds: ['d2', 'l1'], refn: 'P0002' },
             d2: { ...p, id: 'd2', firstName: 'Brennick', lastName: 'Tarnweck', gender: 'male', birthDate: '1930', deathDate: '2010', partnerships: ['u1'], parentIds: ['d1', 'd0'], childIds: ['d5'], refn: 'P0003' },
             l1: { ...p, id: 'l1', firstName: GIVEN, lastName: SURNAME, gender: 'female', birthDate: '1950-04-12', birthPlace: 'Harrowmoor', parentIds: ['d1', 'd0'], refn: 'P0004' },
-            d4: { ...p, id: 'd4', firstName: 'Thessra', lastName: 'Corran', gender: 'female', birthDate: '1940', deathDate: '2015', partnerships: ['u1'], childIds: ['d5'], refn: 'P0005' },
+            d4: { ...p, id: 'd4', firstName: 'Thessra', lastName: 'Corran', gender: 'female', birthDate: IN_WORDS, deathDate: '2015', partnerships: ['u1'], childIds: ['d5'], refn: 'P0005' },
             d5: {
                 ...p, id: 'd5', firstName: 'Corran', lastName: 'Tarnweck', gender: 'male', birthDate: '1976', deathDate: '2020', parentIds: ['d2', 'd4'], refn: 'P0006',
-                events: [{ id: 'e_bap', type: 'baptism', date: '1976-05-01', place: 'Harrowmoor', note: `Photo with ${GIVEN} ${SURNAME}`, participants: [linked('pa1', 'godparent'), { id: 'pa3', role: 'witness', name: `${GIVEN} ${SURNAME}`, note: 'by name only' }] }],
+                events: [{ id: 'e_bap', type: 'baptism', date: '1976-05-01', place: 'Harrowmoor', note: `Photo with ${GIVEN} ${SURNAME}`, participants: [linked('pa1', 'godparent'), { id: 'pa3', role: 'witness', name: `${GIVEN} ${SURNAME}`, note: 'by name only' }] }, { id: 'e_bur', type: 'burial', date: IN_WORDS, place: 'Harrowmoor' }],
             },
         },
         partnerships: {
-            u0: { id: 'u0', person1Id: 'd1', person2Id: 'd0', status: 'married', childIds: ['d2', 'l1'], note: `Wedding photo from ${GIVEN} ${SURNAME}` },
+            u0: { id: 'u0', person1Id: 'd1', person2Id: 'd0', status: 'divorced', startDate: IN_WORDS, endDate: IN_WORDS, photoDate: IN_WORDS, events: [{ id: 'ce1', type: 'banns', date: IN_WORDS }], childIds: ['d2', 'l1'], note: `Wedding photo from ${GIVEN} ${SURNAME}` },
             u1: { id: 'u1', person1Id: 'd2', person2Id: 'd4', status: 'married', startDate: '1975-06-11', childIds: ['d5'], participants: [linked('pa2', 'witness')] },
         },
         sources: {
             s1: {
                 id: 's1', title: `Letters of ${GIVEN} ${SURNAME}`, reference: `owned by ${GIVEN} ${SURNAME}`, transcript: `Dear ${GIVEN} ${SURNAME}, greetings.`,
-                note: `Lent by ${GIVEN} ${SURNAME}.\n\nTranslation:\nMy dear ${GIVEN} ${SURNAME}, greetings.`, gedcomAuthor: `${GIVEN} ${SURNAME}`,
+                note: `Lent by ${GIVEN} ${SURNAME}.\n\nTranslation:\nMy dear ${GIVEN} ${SURNAME}, greetings.`, gedcomAuthor: `${GIVEN} ${SURNAME}`, recordDate: IN_WORDS,
                 excerpts: [{ id: 'x1', caption: `${GIVEN} ${SURNAME} on the left`, dataUrl: 'data:image/png;base64,AAAA' }],
             },
         },
-        media: { m1: { id: 'm1', name: `${GIVEN} ${SURNAME}.pdf`, note: `scanned by ${GIVEN} ${SURNAME}`, mimeType: 'application/pdf', dataUrl: 'data:application/pdf;base64,AAAA', sizeBytes: 3, places: [{ personId: 'd1' }] } },
+        media: { m1: { id: 'm1', name: `${GIVEN} ${SURNAME}.pdf`, date: IN_WORDS, note: `scanned by ${GIVEN} ${SURNAME}`, mimeType: 'application/pdf', dataUrl: 'data:application/pdf;base64,AAAA', sizeBytes: 3, places: [{ personId: 'd1' }] } },
         personLists: [{
             id: 'L2', name: 'Family', dynamic: true, sort: 'name', personIds: [], updated: '2026-06-01T10:00:00Z', description: `The family of ${GIVEN} ${SURNAME}`,
             custom: { op: 'and', items: [{ kind: 'family', personId: 'l1', personName: `${GIVEN} ${SURNAME}` }] },
@@ -199,7 +203,7 @@ describe('every output names a protected living person as its mode does (spec 16
                     working: [{ person: 'P0003', task: `Letters from ${GIVEN} ${SURNAME} (P0004)`, who: 'agent' }],
                 });
                 setResearchOffer(researchOffer(model.ctx.research));
-                const columns = ['name', 'rWait', 'rAgent', 'alert'].map(id => columnById('persons', id)).filter((c): c is ColumnDef => !!c);
+                const columns = ['name', 'bDate', 'dDate', 'rWait', 'rAgent', 'alert'].map(id => columnById('persons', id)).filter((c): c is ColumnDef => !!c);
                 const rows = Object.keys(data.persons).map(id => model.personRows.get(id as PersonId)!);
                 const input: TableCsvInput = { model, type: 'persons', rows, columns, pass: null };
                 expect(buildTableCsv(input).csv).toContain(GIVEN);

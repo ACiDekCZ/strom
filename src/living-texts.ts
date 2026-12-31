@@ -22,7 +22,9 @@
  *   namesake, "J. Lhotáková" of a deceased Josefa) stays, but for the number;
  * - words of a record (a transcript, a translation, a citation, a source's
  *   title, an excerpt's caption): only the whole names and the number, in
- *   square brackets ("[J. L.]"), so an edit of the record's words shows.
+ *   square brackets ("[J. L.]"), so an edit of the record's words shows;
+ * - a date written in words ("after the wedding of Jitka Lhotáková") is a text
+ *   as a note is; a value the app reads as a date is none and stays.
  * What describes a living person without the name stays as it is.
  *
  * The other half is what comes back from a share: a text whose names the
@@ -32,6 +34,7 @@
 
 import type { LifeEvent, Partnership, Person, PersonId, Story, StromData } from './types.js';
 import { GIVENS_MAX, hiddenPeople, scrubNames, type CutOutside, type NameHit, type NameRef, type NameRules } from './gift-research-trace.js';
+import { parseFlexDate } from './dates.js';
 import { formsOfName, isInitial, nameFinder, namesOf, partnerSurnames, shortNamesOf, surnameFits, type ShortName } from './living-names.js';
 import { NAME_GAP, foldWord, wordSigns, wordsAt, wordsOf, type NameToken } from './name-words.js';
 import { sourceTranslationStart } from './source-translation.js';
@@ -180,8 +183,11 @@ export function livingTextScrub(data: StromData, source: StromData, omittedLabel
 
 // ─── The texts of a tree ────────────────────────────────────────────────────
 
-/** What a text is: someone's own words, a record's words, a source's note (its translation is the record's), a list of texts. */
-type TextKind = 'free' | 'record' | 'sourceNote' | 'list';
+/**
+ * What a text is: someone's own words, a record's words, a source's note (its translation is the record's), a list
+ * of texts, a date's field (a text only when it holds words the app reads no date from).
+ */
+type TextKind = 'free' | 'record' | 'sourceNote' | 'list' | 'date';
 
 /** A record holding texts: its key (stable across the copies of a tree), whose it is, its text fields. */
 interface TextHolder {
@@ -191,22 +197,26 @@ interface TextHolder {
     fields: Readonly<Record<string, TextKind>>;
 }
 
-const PERSON_TEXTS = { notes: 'free', question: 'free', deathCause: 'free', photoOriginalName: 'free' } as const;
-const COUPLE_TEXTS = { note: 'free', photoOriginalName: 'free' } as const;
+const PERSON_TEXTS = { notes: 'free', question: 'free', deathCause: 'free', photoOriginalName: 'free', birthDate: 'date', deathDate: 'date', photoDate: 'date' } as const;
+const COUPLE_TEXTS = { note: 'free', photoOriginalName: 'free', startDate: 'date', endDate: 'date', photoDate: 'date' } as const;
 // gedcomValue / gedcomType: the first line of the note as the file wrote it, so they change as the note does.
-const EVENT_TEXTS = { note: 'free', customLabel: 'free', cause: 'free', gedcomValue: 'free', gedcomType: 'free' } as const;
+const EVENT_TEXTS = { note: 'free', customLabel: 'free', cause: 'free', gedcomValue: 'free', gedcomType: 'free', date: 'date' } as const;
 const WITNESS_TEXTS = { name: 'free', note: 'free' } as const;
 const STORY_TEXTS = { title: 'free', text: 'free', note: 'free', facts: 'list' } as const;
 // gedcomAuthor: a line of the note.
-const SOURCE_TEXTS = { title: 'record', reference: 'record', transcript: 'record', note: 'sourceNote', gedcomAuthor: 'free' } as const;
+const SOURCE_TEXTS = { title: 'record', reference: 'record', transcript: 'record', note: 'sourceNote', gedcomAuthor: 'free', recordDate: 'date' } as const;
 const EXCERPT_TEXTS = { caption: 'record' } as const;
-const FILE_TEXTS = { title: 'free', note: 'free', name: 'free' } as const;
+const FILE_TEXTS = { title: 'free', note: 'free', name: 'free', date: 'date' } as const;
 
 /** Between the texts of a list in one string: no name goes over it. */
 const LIST_SEP = '\u0000';
 
+/** A date's field holding words the app reads no date from ("after the wedding of …"). */
+const isDateInWords = (value: string): boolean => /\p{L}/u.test(value) && !parseFlexDate(value);
+
 function readText(h: TextHolder, field: string): string {
     const v = h.obj[field];
+    if (h.fields[field] === 'date') return typeof v === 'string' && isDateInWords(v) ? v : '';
     if (typeof v === 'string') return v;
     return h.fields[field] === 'list' && Array.isArray(v) ? v.filter(x => typeof x === 'string').join(LIST_SEP) : '';
 }
@@ -293,6 +303,7 @@ export function protectTexts(data: StromData, source: StromData, omittedLabel: s
             if (v.value) v.value = scrub.free(v.value);
             if (v.txtValue) v.txtValue = scrub.free(v.txtValue);
             if (v.checked?.why) v.checked.why = scrub.free(v.checked.why);
+            if (v.checked?.date && isDateInWords(v.checked.date)) v.checked.date = scrub.free(v.checked.date);
         }
         for (const o of Object.values(x.researchOrigins ?? {})) {
             if (!o.was) continue;
@@ -381,6 +392,8 @@ export function keepNamedTexts(current: StromData, out: StromData, shared: TextT
     for (const [key, own] of textMap(current)) {
         const theirs = after.get(key);
         if (!own.text || !theirs || theirs.text === own.text) continue;
+        // A date in words the sender replaced by a date: taken as any changed date.
+        if (own.h.fields[own.field] === 'date' && !theirs.text && theirs.h.obj[theirs.field]) continue;
         const was = base.get(key)?.text;
         if (was === own.text) continue; // Shared as it is: the change is taken as ever.
         const untouched = was !== undefined && was === theirs.text;

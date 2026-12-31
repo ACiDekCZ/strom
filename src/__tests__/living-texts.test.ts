@@ -184,6 +184,66 @@ describe('every kind of text', () => {
     });
 });
 
+describe('a date written in words', () => {
+    const D = 'd1' as PersonId, U = 'u1' as PartnershipId, S1 = 's1' as keyof NonNullable<StromData['sources']>, WORDS = `po svatbě ${N}`;
+    /** Every date's field of the deceased, their couple, a source and a file, each `date`. */
+    const dated = (date: string): StromData => {
+        const data = everyText();
+        Object.assign(data.persons[D], { birthDate: date, deathDate: date, photoDate: date });
+        data.persons[D].events!.push({ id: 'b1', type: 'burial', date });
+        Object.assign(data.partnerships[U], { startDate: date, endDate: date, photoDate: date, events: [{ id: 'c1', type: 'banns', date }] });
+        data.sources![S1].recordDate = date;
+        Object.values(data.media!)[0]!.date = date;
+        data.persons[D].confirmed = { death: { value: date, at: '2026-01-01' } } as unknown as Person['confirmed'];
+        return data;
+    };
+    const datesOf = (d: StromData): (string | undefined)[] => {
+        const p = d.persons[D], u = d.partnerships[U];
+        return [p.birthDate, p.deathDate, p.photoDate, p.events![1]!.date, u.startDate, u.endDate, u.photoDate, u.events![0]!.date,
+            d.sources![S1].recordDate, Object.values(d.media!)[0]!.date];
+    };
+
+    for (const kind of ['html', 'share', 'gedcom', 'csv', 'gift', 'book', 'personPage', 'familyPages', 'table', 'print'] as const) {
+        it(`${kind}: names her as the output does, in every field and mode`, () => {
+            expect(new Set(datesOf(protectForOutput(dated(WORDS), 'initials', kind, { year: YEAR })))).toEqual(new Set(['po svatbě J. L.']));
+            for (const mode of MODES) expect(datesOf(protectForOutput(dated(WORDS), mode, kind, { year: YEAR })).join('|')).not.toContain('Jitk');
+        });
+    }
+
+    it('words naming nobody living, a date and full details stay to the letter', () => {
+        for (const date of ['po svatbě Ilvaine Ashgrove', 'o  žních (snad), Jitka ví', 'po velké vodě', '1950', '~1950-05', '1950..1952', 'Cca 5/1850']) {
+            for (const mode of MODES) expect(new Set(datesOf(protectForOutput(dated(date), mode, 'gedcom', { year: YEAR })))).toEqual(new Set([date]));
+        }
+        expect(datesOf(protectForOutput(dated(WORDS), 'full', 'gedcom', { year: YEAR }))).toEqual(datesOf(dated(WORDS)));
+    });
+
+    it('a nickname that is a month too never changes a date', () => {
+        const may: Row = ['l1', 'Jitka', 'Kvrdlišová', 'female', { birthDate: '1961', nameVariants: ['May'], nameFormKinds: { may: 'nickname' } }];
+        const data = withNote('x', [], may);
+        data.persons[D].deathDate = 'May 1850';
+        expect(protectForOutput(data, 'initials', 'csv', { year: YEAR }).persons[D].deathDate).toBe('May 1850');
+    });
+
+    for (const mode of MODES) {
+        it(`${mode}: a share that comes back leaves the tree's own words, and a date given instead of them is taken`, () => {
+            const base = protectForOutput(dated(WORDS), mode, 'share', { year: YEAR });
+            const accept = (change: (d: StromData) => void): { out: StromData; kept: KeptByTree[] } => {
+                const now = structuredClone(base), kept: KeptByTree[] = [];
+                change(now);
+                return { out: applyPacketOntoData(dated(WORDS), buildProtectedChangePacket(base, now, mode, { baseExportId: 'x1' }, YEAR), null, kept), kept };
+            };
+            const other = accept(d => { d.persons[D].birthPlace = 'Quenby'; d.persons[D].events![1]!.place = 'Quenby'; });
+            expect(other.out.persons[D].birthPlace).toBe('Quenby');
+            expect(datesOf(other.out)).toEqual(datesOf(dated(WORDS)));
+            expect(other.kept).toEqual([]);
+            const given = accept(d => { d.persons[D].deathDate = '1970-02'; });
+            expect(given.out.persons[D].deathDate).toBe('1970-02');
+            expect(given.out.persons[D].birthDate).toBe(WORDS);
+            expect(given.kept).toEqual([]);
+        });
+    }
+});
+
 describe('the lists of people', () => {
     it('a custom rule names her as the output does, at any depth, and so does the list\'s description', () => {
         const rule = { kind: 'family', personId: 'l1', personName: N };
