@@ -1,7 +1,7 @@
 import { test, expect, Page } from '@playwright/test';
 import { seedSetting } from './helpers.js';
 import {
-    fakeBridge, fakeHousePictureFile, fakeHousePictureRoutes, fakeMaterial, openResearch, poll, researchGed, BRIDGE, UUID,
+    fakeBridge, fakeHousePictureFile, fakeHousePictureRoutes, fakeMaterial, moveHead, openResearch, poll, researchGed, BRIDGE, UUID,
     type FakeBridge, type FakeHousePictures, type FakeHousePicturesHouse,
 } from './research-bridge.js';
 
@@ -48,18 +48,18 @@ interface Setup {
     houses: FakeHousePictures;
 }
 
-async function setup(page: Page, opts: { images?: Record<string, unknown>[]; features?: string[]; picture?: boolean } = {}): Promise<Setup> {
+async function setup(page: Page, opts: { images?: Record<string, unknown>[]; features?: string[]; picture?: boolean; ged?: string } = {}): Promise<Setup> {
     // Not at midnight UTC: the toasts' dates stay on their day.
     await page.clock.setFixedTime(new Date('2027-03-20T10:30:00Z'));
     const h = house(opts.images ?? [storedImage()]);
     const file = fakeHousePictureFile(h);
     const material = fakeMaterial({ files: file ? [file] : [], batches: [], people: {} });
     const bridge = await fakeBridge(page, {
-        accepts: MEDIA_ACCEPTS, features: opts.features ?? BASE_FEATURES, links: LINKS, material, treeGed: researchGed(),
+        accepts: MEDIA_ACCEPTS, features: opts.features ?? BASE_FEATURES, links: LINKS, material, treeGed: opts.ged ?? researchGed(),
         statusExtra: { houses: { on: false, rev: 'r1', counts: { done: 1, running: 0, queued: 0, waiting: 0, held: 0 } } },
     });
     const houses = await fakeHousePictureRoutes(page, { houses: [h], picture: opts.picture ?? false });
-    await openResearch(page, { media: true });
+    await openResearch(page, { media: true, ...(opts.ged ? { ged: opts.ged } : {}) });
     await page.evaluate(({ uuid, base, accepts }) => {
         localStorage.setItem(`strom-research-bridge:${uuid}`, JSON.stringify({ base, accepts }));
     }, { uuid: UUID, base: BRIDGE, accepts: MEDIA_ACCEPTS });
@@ -218,6 +218,30 @@ test.describe('The house portrait with a mouse (1440)', () => {
         const look = win(page).locator('#hp-sec-look');
         await expect(look.locator('.hp-fig--stored img')).toHaveCount(1);
         await expect(look.getByText('Source: commons.wikimedia.org ↗')).toHaveCount(1);
+    });
+
+    test('an automatic portrait that comes while "Load the research version?" stands is there after the load too', async ({ page }) => {
+        // The research knows the house's events: the tree stays its version, the load asks only the plain question.
+        const at16 = (tag: string, year: number): string[] => [`1 ${tag}`, `2 DATE ${year}`, '2 PLAC Bělokamen', '2 ADDR čp. 16'];
+        const ged = researchGed()
+            .replace('1 REFN P0001', ['1 REFN P0001', ...at16('BIRT', 1820), ...at16('DEAT', 1880)].join('\n'))
+            .replace('1 REFN P0003', ['1 REFN P0003', ...at16('BIRT', 1850)].join('\n'));
+        const { bridge, houses } = await setup(page, { features: [...BASE_FEATURES, 'house.picture'], ged });
+        expect((await portraitOf(page)).portrait).toBeNull();
+        bridge.treeGed = bridge.treeGed.replace('1 NAME Jan /Fíšek/', '1 NAME Jan Karel /Fíšek/');
+        moveHead(bridge);
+        await page.evaluate(() => { void (window.Strom.UI as unknown as { researchLoadNewer(): Promise<void> }).researchLoadNewer(); });
+        const load = page.locator('#research-load-ok');
+        await expect(load).toBeVisible();
+        // The research took the picture over just now: the app cuts the portrait behind the question.
+        houses.picture = true;
+        houses.rev = 'r2';
+        await page.evaluate(() => { void (window.Strom.UI as unknown as { loadHouseStates(rev?: string): Promise<void> }).loadHouseStates('r2'); });
+        await expect.poll(async () => (await portraitOf(page)).source?.by ?? null).toBe('auto');
+        await load.click();
+        await expect.poll(() => page.evaluate(() => Object.values(window.Strom.DataManager.getData().persons).some(p => p.firstName === 'Jan Karel'))).toBe(true);
+        await expect(load).toHaveCount(0);
+        expect((await portraitOf(page)).source).toMatchObject({ by: 'auto', from: { kind: 'research', sha: SHA } });
     });
 
     test('Take over the house picture: only with house.takePicture, its AI mark, the queued task after it', async ({ page }) => {

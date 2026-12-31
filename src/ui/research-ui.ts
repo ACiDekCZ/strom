@@ -3619,18 +3619,21 @@ export const researchUiMethods = uiModule({
         /** Media of the app's own kept over the archive's (none for a new tree). */
         let carried = 0;
         if (opts.noDialog && (!existing || TreeManager.isTreeUnreadable(existing.id))) return null;
-        // A phone lets the page go between the parts of the load (spec 160 K6.1). An edit made meanwhile is looked
-        // at like one made before: the load begins anew with it (`editedMeanwhile`), never over it.
+        // A phone lets the page go between the parts of the load (spec 160 K6.1). What was written meanwhile (there, or
+        // anywhere while a question stands) is looked at like what was before: the load begins anew with it
+        // (`editedMeanwhile`), never over it.
         const phone = this.liveOnPhone();
         const breathe = pauseWhenLong(LIVE_SLICE_MS);
         // Images that came by themselves are no edit; while a question stands they go on into the tree.
-        const openRev = phone && existing && DataManager.getCurrentTreeId() === existing.id ? DataManager.getEditRevision() : null;
+        let openRev = existing && DataManager.getCurrentTreeId() === existing.id ? DataManager.getEditRevision() : null;
         const editedMeanwhile = (): boolean => openRev !== null && DataManager.getCurrentTreeId() === existing?.id && DataManager.getEditRevision() !== openRev;
         // One "Load" is one answer: begun anew for what the app itself wrote meanwhile (a house's portrait), the same
         // answer goes on; a person's edit since is a new question.
-        const hand = DataManager.getHandRevision();
+        let hand = DataManager.getHandRevision();
         const said = answer && openRev !== null && answer.hand === hand ? answer : null;
         let agreed: LoadAnswer | null = said;
+        /** The tree was opened for its question: what is written into it from now on counts too. */
+        const nowOpen = (): void => { openRev = DataManager.getEditRevision(); hand = DataManager.getHandRevision(); };
         const asked = async <T>(question: () => Promise<T>): Promise<T> => {
             photos.release();
             try {
@@ -3702,6 +3705,7 @@ export const researchUiMethods = uiModule({
                 if (existing.isHidden) TreeManager.setTreeVisibility(existing.id, false);
                 await this.switchToTree(existing.id, { follow: false });
                 if (DataManager.getCurrentTreeId() !== existing.id) return null;
+                nowOpen();
             }
             if (unreadable || !previous) {
                 // Cannot be read with this session's key: never overwrite it.
@@ -3802,6 +3806,7 @@ export const researchUiMethods = uiModule({
                     if (existing.isHidden) TreeManager.setTreeVisibility(existing.id, false);
                     await this.switchToTree(existing.id, { follow: false });
                     if (DataManager.getCurrentTreeId() !== existing.id) return null;
+                    nowOpen();
                 }
                 const st = researchAutoState(existing.id);
                 const sent = existing.research?.sent;
@@ -3976,6 +3981,8 @@ export const researchUiMethods = uiModule({
             else this.showToast(strings.research.updated(name, persons, families, dateLabel), 6000);
         }
         this.refreshResearchSyncUi();
+        // The houses' automatic portraits the tree lacks now: their list says nothing new, so no reading of it asks for them.
+        this.queueAutoPortraits();
         // Shown links the new version no longer holds: said once (after the load's own notice).
         // Hypotheses asked from this page and now decided in it: said, the waits end (spec 074).
         if (!created) this.researchHypothesesLoaded(treeId);
