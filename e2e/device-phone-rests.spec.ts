@@ -289,18 +289,18 @@ test('an edit sent over an older tree: goes with the version it was made on, the
     await page.evaluate(() => {
         const dm = window.Strom.DataManager;
         const p = Object.values(dm.getData().persons).find(x => x.refn === 'P0003')!;
-        dm.updatePerson(p.id, { firstName: 'Klouzek Strakoš' });
+        dm.updatePerson(p.id, { firstName: 'Klouzek Zvrkota' });
     });
     await page.evaluate(() => { void window.Strom.UI.researchSendNow({ previewed: true }); });
     await expect.poll(() => sent.length, { timeout: 25000 }).toBe(1);
     // The research tells the edit from its own newer changes by the version it was made on.
     expect(sent[0]).toContain(`1 _STROM_HEAD ${HEADS[0]}`);
-    expect(sent[0]).toContain('Klouzek Strakoš');
+    expect(sent[0]).toContain('Klouzek Zvrkota');
     await expect.poll(() => page.evaluate(() => { const tm = window.Strom.TreeManager; return tm.getTreeMetadata(tm.getActiveTreeId()!)?.research?.sent?.state; }), { timeout: 25000 }).toBe('written');
     // Never taken as in step with the versions it has not seen; the edit is still here.
     const now = await page.evaluate(() => { const tm = window.Strom.TreeManager; return {
         head: tm.getTreeMetadata(tm.getActiveTreeId()!)?.research?.head,
-        edited: Object.values(window.Strom.DataManager.getData().persons).some(p => p.firstName === 'Klouzek Strakoš') }; });
+        edited: Object.values(window.Strom.DataManager.getData().persons).some(p => p.firstName === 'Klouzek Zvrkota') }; });
     expect(now).toEqual({ head: HEADS[0], edited: true });
 });
 
@@ -348,10 +348,10 @@ test('an edit made while a version is being loaded in parts is never loaded over
         dm.snapshotNow = function (...a: unknown[]) {
             dm.snapshotNow = real;
             const p = Object.values(dm.getData().persons).find(x => x.refn === 'P0003')!;
-            dm.updatePerson(p.id, { firstName: 'Klouzek Strakoš' });
+            dm.updatePerson(p.id, { firstName: 'Klouzek Zvrkota' });
             return real.apply(dm, a);
         };
-        (window as unknown as { __edited: () => boolean }).__edited = () => Object.values(dm.getData().persons).some(p => p.firstName === 'Klouzek Strakoš');
+        (window as unknown as { __edited: () => boolean }).__edited = () => Object.values(dm.getData().persons).some(p => p.firstName === 'Klouzek Zvrkota');
     });
     await page.evaluate(() => { void (window.Strom.UI as unknown as { startFollowLive(w: string): unknown }).startFollowLive('menu'); });
     await expect.poll(() => page.evaluate(() => (window as unknown as { __edited(): boolean }).__edited()), { timeout: 15000 }).toBe(true);
