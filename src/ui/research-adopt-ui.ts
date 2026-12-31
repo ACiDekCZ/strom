@@ -11,6 +11,8 @@
 import { researchActionLabel } from './research-open-mark.js';
 import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
+import { imagesBeforeOutput, outputImagesToAwait } from './output-images.js';
+import { keepFetchedImages } from '../stored-images.js';
 import { TreeRenderer } from '../renderer.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { AppBrowser, appBrowserName, bridgeMovesTrees, bridgeTakesEmpty, currentAppBrowser, needsTransfer, readTransferJson } from '../research-transfer.js';
@@ -397,7 +399,12 @@ export const researchAdoptMethods = uiModule({
         const ok = await this.showConfirm(st.takeOverText(original.name, researchShortId(original.research.id)), st.takeOverTitle(original.name), {
             confirmLabel: st.takeOverBtn, variant: 'danger', note: { text: st.takeOverNote },
         });
-        if (!ok || !TreeManager.transferResearch(originalId, copyId)) return false;
+        if (!ok) return false;
+        // The original stays without its research: every photo that is only there is stored with it first (spec 160 K5.5).
+        const waits = outputImagesToAwait({ treeId: originalId });
+        if (await imagesBeforeOutput(st.takeOverTitle(original.name), { el: null, treeId: originalId }) === 'cancelled') return false;
+        if (waits && !await keepFetchedImages(originalId)) return false;
+        if (!TreeManager.transferResearch(originalId, copyId)) return false;
         this.updateTreeSwitcher();
         this.refreshResearchSyncUi();
         if (document.getElementById('tree-manager-modal')?.classList.contains('active')) await this.updateTreeManagerList();

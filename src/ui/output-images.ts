@@ -16,9 +16,13 @@
 
 import { strings } from '../strings.js';
 import {
-    awaitTreeImages, imagesToAwait,
-    type AwaitImagesChoice, type AwaitImagesResult, type AwaitImagesView, type ImageLoadSnapshot,
+    awaitTreeImages, imageAtPlace, imageLoads, imagesToAwait, pendingFromNotes, withFilledImages,
+    type AwaitImagesOptions, type ImageLoadEntry, type AwaitImagesChoice, type AwaitImagesResult, type AwaitImagesView, type ImageLoadSnapshot,
 } from '../image-loads.js';
+import { DataManager } from '../data.js';
+import { TreeManager } from '../tree-manager.js';
+import { loadStoredImages, storedImagesMissing, storedTreeWithImages } from '../stored-images.js';
+import type { StromData, TreeId } from '../types.js';
 import { activatedElement, isBusy, runBusy } from './busy.js';
 import { failedReasonText, suspendImageLoadChip } from './image-load-chip.js';
 import { showProgressToast, type ProgressToastHandle } from './toast.js';
@@ -90,24 +94,93 @@ export function toastImagesView(o: { step?: (line: string) => void } = {}): Awai
     };
 }
 
+/** The trees an output is made of: one (`treeId`), every one, or (neither) the open one. */
+export interface OutputTrees {
+    treeId?: string | null;
+    allTrees?: boolean;
+}
+
+/** The photos of `people` (and those of no one: a file or a source beside them): what a tree of them takes along. */
+export function imagesOfPeople(people: Readonly<Record<string, unknown>>): (e: ImageLoadEntry) => boolean {
+    return e => !e.owner.personIds.length || e.owner.personIds.some(id => id in people);
+}
+
+/** Of the trees the output is made of, those not open that lack photos their research has (spec 160 K5.5). */
+function storedToAwait(o: OutputTrees, only?: AwaitImagesOptions['only']): TreeId[] {
+    if (!o.allTrees && o.treeId == null) return [];
+    const open = DataManager.isViewMode() ? null : DataManager.getCurrentTreeId();
+    const ids = o.allTrees ? TreeManager.getTrees().map(t => t.id) : [o.treeId as TreeId];
+    return ids.filter(id => id !== open && storedImagesMissing(id, only));
+}
+
+/** Has the output photos to wait for: of the open tree, or of a stored one? */
+export function outputImagesToAwait(o: OutputTrees, only?: AwaitImagesOptions['only']): boolean {
+    return imagesToAwait(o.allTrees ? undefined : o.treeId, only) || storedToAwait(o, only).length > 0;
+}
+
+/** Wait for them all, the open tree's first, then each stored one's. */
+async function awaitOutputImages(opts: AwaitImagesOptions, trees: OutputTrees, view: () => AwaitImagesView): Promise<AwaitImagesResult> {
+    let all: AwaitImagesResult = await awaitTreeImages(opts, view());
+    for (const id of all === 'cancelled' ? [] : storedToAwait(trees, opts.only)) {
+        const shown = view();
+        let cancel = (): void => undefined;
+        const { treeId: _one, ...rest } = opts;
+        const load = await loadStoredImages(id, s => { if (s.left > 0) shown.waiting(opts.title, s, () => cancel()); }, opts.only);
+        if (!load) continue;
+        const stop = new AbortController();
+        cancel = () => stop.abort();
+        const outer = (): void => stop.abort();
+        opts.signal?.addEventListener('abort', outer, { once: true });
+        if (opts.signal?.aborted) stop.abort();
+        const got = await awaitTreeImages({ ...rest, apart: load, signal: stop.signal }, shown);
+        opts.signal?.removeEventListener('abort', outer);
+        load.abort();
+        if (got === 'cancelled') return got;
+        if (got === 'without') all = got;
+    }
+    return all;
+}
+
 /**
  * Wait for the tree's photos before an output (§8.2). Nothing to wait for: 'ready' at once, nothing shown.
  * `el`: the element the output was asked from (default: the one clicked now — call this in the click, before
  * any await); it shows the wait and a second click on it starts nothing ('cancelled' for that click).
  */
 export async function imagesBeforeOutput(title: string, o: {
-    el?: HTMLElement | null; treeId?: string | null; signal?: AbortSignal; step?: (line: string) => void;
+    el?: HTMLElement | null; treeId?: string | null; allTrees?: boolean; signal?: AbortSignal; step?: (line: string) => void;
+    /** Only these photos are needed (AwaitImagesOptions.only). */
+    only?: AwaitImagesOptions['only'];
 } = {}): Promise<AwaitImagesResult> {
     const el = o.el === undefined ? activatedElement() : o.el;
     if (el && isBusy(el)) return 'cancelled';
-    if (!imagesToAwait(o.treeId)) return 'ready';
-    const opts = { title, ...(o.signal ? { signal: o.signal } : {}), ...(o.treeId !== undefined ? { treeId: o.treeId } : {}) };
-    if (!el) return awaitTreeImages(opts, toastImagesView(o.step ? { step: o.step } : {}));
+    const trees: OutputTrees = { ...(o.treeId !== undefined ? { treeId: o.treeId } : {}), ...(o.allTrees ? { allTrees: true } : {}) };
+    if (!outputImagesToAwait(trees, o.only)) return 'ready';
+    const opts: AwaitImagesOptions = { title, ...(o.signal ? { signal: o.signal } : {}), ...(o.treeId !== undefined && !o.allTrees ? { treeId: o.treeId } : {}), ...(o.only ? { only: o.only } : {}) };
+    if (!el) return awaitOutputImages(opts, trees, () => toastImagesView(o.step ? { step: o.step } : {}));
     let result: AwaitImagesResult = 'cancelled';
     await runBusy(el, async ctl => {
-        result = await awaitTreeImages(opts, toastImagesView({ step: line => { ctl.step(line); o.step?.(line); } }));
+        result = await awaitOutputImages(opts, trees, () => toastImagesView({ step: line => { ctl.step(line); o.step?.(line); } }));
     }, { kind: 'local', label: strings.photos.waiting });
     return result;
+}
+
+/**
+ * `data`, an earlier state of tree `treeId` (a merge's target as compared),
+ * with every photo the tree lacks taken from its research first; null when
+ * cancelled. Nothing to wait for: `data` itself.
+ */
+export async function withOriginals(title: string, treeId: TreeId, data: StromData): Promise<StromData | null> {
+    if (!outputImagesToAwait({ treeId })) return data;
+    const load = imageLoads.current();
+    const waiting = load?.treeId === treeId ? load.notIn() : pendingFromNotes(data, TreeManager.getTreeMetadata(treeId)?.pendingImages);
+    if (await imagesBeforeOutput(title, { el: null, treeId }) === 'cancelled') return null;
+    const now = DataManager.getDataFor(treeId) ?? await storedTreeWithImages(treeId);
+    if (!now) return data;
+    const fills = waiting.flatMap(entry => {
+        const url = imageAtPlace(now, entry.key);
+        return url ? [{ entry, url }] : [];
+    });
+    return withFilledImages(data, fills).data;
 }
 
 // ==================== PRINT ONLY WITH THE IMAGES DRAWN ====================

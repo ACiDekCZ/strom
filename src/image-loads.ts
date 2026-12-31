@@ -66,6 +66,8 @@ export const IMAGE_STORE_CHARS = 16 * 1024 * 1024;
 export const IMAGES_ARRIVED_EVENT = 'strom:images-arrived';
 /** Event: the state of the load changed. Detail: ImageLoadSnapshot. */
 export const IMAGES_STATE_EVENT = 'strom:images-state';
+/** The open tree's data were replaced by its own (a merge, a backup): the photos that stay in the research stay noted, to be shown again. */
+export const IMAGES_CARRIED_EVENT = 'strom:images-carried';
 
 /** Whose an image is: the people, couple, source or file it shows with (priority, events). */
 export interface ImageOwner {
@@ -834,6 +836,11 @@ export interface ImageLoadOptions {
     onDemand?: boolean;
     /** Those wanted are asked for by someone else (another window's load): the images come with the tree's next data. */
     askElsewhere?(keys: FieldKey[]): void;
+    /**
+     * A load beside the app's own, of a stored tree that is not the open one
+     * (src/stored-images.ts): not the current load, its state told only here.
+     */
+    apart?(s: ImageLoadSnapshot): void;
 }
 
 /** The images of one load of a tree: their evidence and the asking. */
@@ -1225,11 +1232,16 @@ export class ImageLoadQueue {
 
     /** Still the current load of the open tree. */
     private current(): boolean {
-        return !this.aborted && this.o.deps.currentTreeId() === this.treeId && currentLoad === this;
+        return !this.aborted && this.o.deps.currentTreeId() === this.treeId && (currentLoad === this || !!this.o.apart);
+    }
+
+    /** A version is being put into the open tree: nothing is written into it meanwhile (a load apart writes into none). */
+    private held(): boolean {
+        return !this.o.apart && writesHeld();
     }
 
     private pump(): void {
-        if (this.aborted || writesHeld()) return;
+        if (this.aborted || this.held()) return;
         const concurrency = this.o.concurrency ?? imageConcurrency(this.url, this.o.deps.fetch);
         while (this.running < concurrency && this.waiting.length) {
             // A store still landing and as much come again: no more asked until it landed (memory).
@@ -1318,7 +1330,7 @@ export class ImageLoadQueue {
             if (url !== undefined) values.set(sha, url);
         }
         // A version of the tree is being put in place: they go in with it, or once it is over (cameFor, resume).
-        while (writesHeld()) {
+        while (this.held()) {
             await writesFree();
             if (!this.current()) {
                 this.abort();
@@ -1495,6 +1507,7 @@ export class ImageLoadQueue {
     }
 
     private emitState(): void {
+        if (this.o.apart) return void this.o.apart(this.snapshot());
         if (currentLoad !== this) return;
         const s = this.snapshot();
         this.o.deps.emit(IMAGES_STATE_EVENT, s);
@@ -1606,6 +1619,13 @@ export function startImageLoad(o: ImageLoadOptions): ImageLoadQueue | null {
     if (!o.pending.length) return null;
     const q = new ImageLoadQueue({ ...o, ...(came.size && !o.came ? { came } : {}) }, ++loadSeq);
     currentLoad = q;
+    q.start();
+    return q;
+}
+
+/** A load of the images of a stored tree that is not the open one, beside the app's own (`o.apart`). */
+export function startImageLoadApart(o: ImageLoadOptions & Required<Pick<ImageLoadOptions, 'apart'>>): ImageLoadQueue {
+    const q = new ImageLoadQueue(o, ++loadSeq);
     q.start();
     return q;
 }
@@ -1766,6 +1786,8 @@ export interface AwaitImagesOptions {
     treeId?: string | null;
     /** Of a very large tree, whose images stay in the research: those the output needs (none given: all). */
     only?(e: ImageLoadEntry): boolean;
+    /** A load apart (startImageLoadApart) to wait for instead of the app's own. */
+    apart?: ImageLoadQueue;
 }
 
 /** What the wait shows (the app's progress toast; a test's record). */
@@ -1798,8 +1820,8 @@ export function imagesToAwait(treeId?: string | null, only?: AwaitImagesOptions[
  * same tree still open without one: 'ready'; another tree open: 'cancelled'.
  */
 export async function awaitTreeImages(o: AwaitImagesOptions, view: AwaitImagesView): Promise<AwaitImagesResult> {
-    let q = currentLoad;
-    if (!q || !imagesToAwait(o.treeId, o.only)) return 'ready';
+    let q = o.apart ?? currentLoad;
+    if (!q || (!o.apart && !imagesToAwait(o.treeId, o.only))) return 'ready';
     if (o.signal?.aborted) return 'cancelled';
     let cancelled = false;
     let wake: (() => void) | null = null;
@@ -1817,7 +1839,7 @@ export async function awaitTreeImages(o: AwaitImagesOptions, view: AwaitImagesVi
     try {
         for (;;) {
             const load: ImageLoadQueue = q!;
-            if (load.isAborted() || currentLoad !== load) {
+            if (!o.apart && (load.isAborted() || currentLoad !== load)) {
                 const next = currentLoad;
                 if (next && next.treeId === load.treeId && !next.isAborted()) {
                     q = next;

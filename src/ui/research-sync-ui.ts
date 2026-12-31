@@ -2481,6 +2481,12 @@ export const researchSyncMethods = uiModule({
         });
     },
 
+    /** `data` of tree `treeId` with the files it waits for named in their places (withWaitingToSend): to compare it with a version of the research. */
+    researchTreeWithWaiting(treeId: TreeId | null, data: StromData): StromData {
+        const pending = treeId ? this.researchFilesWaiting(treeId, data)?.pending : undefined;
+        return pending?.length ? withWaitingToSend(data, pending).data : data;
+    },
+
     /**
      * What the tree still waits for of its files (waitingToSend); one missing that nobody took off (never stored here,
      * 1222) counts as one that cannot be named: such a send only adds, until researchRepairFiles has it.

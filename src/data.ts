@@ -6,7 +6,7 @@
 import { runToEnd } from './steps.js';
 import { anniversaryCircle, type AnniversaryCircle } from './anniversaries.js';
 import { rewriteStorySources, storySourceIds } from './story-sources.js';
-import { applyImageFills, imageLoads, type FieldKey, type ImageFill } from './image-loads.js';
+import { applyImageFills, IMAGES_CARRIED_EVENT, imageLoads, pendingFromNotes, type FieldKey, type ImageFill } from './image-loads.js';
 import { CitationRef, citationFact, cleanTreeSourceEvents } from './citation-order.js';
 import {
     CitationHolder, citationMainOf, cleanCitationMain, cleanCitationQuay, cleanTreeCitationQuay, joinQualityOnlySources, putCitationMain, setCitationQuality, unionCitations,
@@ -73,6 +73,7 @@ import { convertLegacyCensusEvents, isCoupleEventType } from './events.js';
 import { sanitizeGedcomDates } from './gedcom-date-form.js';
 import { strings, getCurrentLanguage, getStringsForLang, SUPPORTED_LANGUAGES } from './strings.js';
 import { TreeManager } from './tree-manager.js';
+import { storedTreeWithImages } from './stored-images.js';
 import type { FilesTold } from './files-told.js';
 import type { ResearchFiles } from './research-files.js';
 import { withMerged, withoutMerged, type MergedPerson } from './merged-persons.js';
@@ -655,7 +656,7 @@ function snapshotCustomLists(data: StromData): void {
  * current version must be one this app reads back (N32).
  */
 export async function storedTreeForExport(treeId: TreeId): Promise<StromData | null> {
-    const stored = await TreeManager.getTreeData(treeId);
+    const stored = await storedTreeWithImages(treeId);
     // Every output of a stored tree carries its pooled images whole (image-expand.ts).
     return stored ? expandedData({ version: STROM_DATA_VERSION, ...migrateData(stored) }) : null;
 }
@@ -665,7 +666,7 @@ export async function storedTreeForExport(treeId: TreeId): Promise<StromData | n
  * that reads each image as it writes it (a GEDCOM, ged-export-images.ts).
  */
 export async function storedTreeWithRefs(treeId: TreeId): Promise<StromData | null> {
-    const stored = await TreeManager.getTreeData(treeId);
+    const stored = await storedTreeWithImages(treeId);
     return stored ? { version: STROM_DATA_VERSION, ...migrateData(stored) } : null;
 }
 
@@ -1964,12 +1965,23 @@ class DataManagerClass {
      * The data of tree `treeId` were replaced as a whole (a load, a backup
      * restored, an undo back over a research's version): the images still on
      * their way go nowhere, and what was noted for them goes (spec 116).
+     * `next`: the data taking their place are the tree's own (a merge, a
+     * backup, an undo). Of a very large tree, whose photos stay in the
+     * research, those `next` lacks stay there still (spec 160 K5.2): noted
+     * on, shown and asked for again (IMAGES_CARRIED_EVENT).
      */
-    private imagesReplaced(treeId: TreeId | null): void {
+    private imagesReplaced(treeId: TreeId | null, next?: StromData): void {
+        const load = imageLoads.current();
+        const notes = next && load && load.treeId === treeId && load.isOnDemand() ? load.notes(true) : null;
         imageLoads.onDataReplaced(treeId);
         if (!treeId) return;
         if (this.imageHistory?.treeId === treeId) this.imageHistory = null;
-        TreeManager.setPendingImages(treeId, null);
+        const still = new Set(notes ? pendingFromNotes(next!, notes).map(p => p.key) : []);
+        TreeManager.setPendingImages(treeId, still.size ? Object.fromEntries(Object.entries(notes!).filter(([key]) => still.has(key))) : null);
+        // Once the data are in place.
+        if (still.size && typeof window !== 'undefined') {
+            queueMicrotask(() => window.dispatchEvent(new CustomEvent(IMAGES_CARRIED_EVENT, { detail: { treeId } })));
+        }
     }
 
     /**
@@ -2635,7 +2647,7 @@ class DataManagerClass {
         const next = data;
         // Where the work stands here stays (src/tree-state.ts): a satellite's edit or a merge never overwrites it.
         copyTreeState(next, this.data);
-        this.imagesReplaced(treeId);
+        this.imagesReplaced(treeId, next);
         this.beginMutation();
         this.data = next;
         this.pendingKeepChangedAt = keepChangedAt;
@@ -2680,7 +2692,7 @@ class DataManagerClass {
             migrated = unknownSex;
         }
         TreeManager.restoreResearchBase(this.currentTreeId, restoredBase);
-        this.imagesReplaced(this.currentTreeId);
+        this.imagesReplaced(this.currentTreeId, migrated);
         this.data = migrated;
         this.pendingKeepChangedAt = true;
         this.pendingTold = told;
@@ -2735,7 +2747,7 @@ class DataManagerClass {
         if (!restored) return null;
         // Back to before the research's version whose images still come: they go nowhere now.
         const h = this.imageHistory;
-        if (h && h.treeId === this.currentTreeId && (restored.seq ?? 0) <= h.since) this.imagesReplaced(this.currentTreeId);
+        if (h && h.treeId === this.currentTreeId && (restored.seq ?? 0) <= h.since) this.imagesReplaced(this.currentTreeId, restored.data);
         this.applyRestoredData(restored.data, restored.base, restored.told, restored.files);
         AuditLogManager.log(this.currentTreeId, 'undo', strings.auditLog.undoAction(restored.description));
         return { description: restored.description };

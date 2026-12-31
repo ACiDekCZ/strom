@@ -25,8 +25,7 @@ import { isPromoAvailable } from '../research-promo.js';
 import { researchHere } from './research-ui.js';
 import { uiModule } from './module.js';
 import { activatedElement, runBusy } from './busy.js';
-import { imagesToAwait } from '../image-loads.js';
-import { imagesBeforeOutput } from './output-images.js';
+import { imagesBeforeOutput, outputImagesToAwait } from './output-images.js';
 import { confirmMemoryForOutput } from './memory-limit-ui.js';
 import { holdLeave } from './busy-leave.js';
 import { whilePicking } from './file-pick.js';
@@ -421,8 +420,8 @@ export const fileCopyMethods = uiModule({
      */
     runQuickSave(origin: HTMLElement | null, make: () => Promise<string | null>, again: () => void, allTrees = false): void {
         // The tree's photos still on their way: the copy waits for them (spec 116 §8), its button says so.
-        const waits = imagesToAwait();
-        void imagesBeforeOutput(strings.photos.out.backup, { el: origin }).then(async (go) => {
+        const waits = outputImagesToAwait({ allTrees });
+        void imagesBeforeOutput(strings.photos.out.backup, { el: origin, allTrees }).then(async (go) => {
             if (go === 'cancelled') return;
             // The tree as stored (its photos stored once they all came) is what goes into the file.
             if (waits) await TreeManager.flush();

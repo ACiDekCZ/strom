@@ -165,6 +165,10 @@ export const plPart10: Pick<StringsType, 'busy' | 'photos'> = {
             backup: 'Kopia danych',
             gedcom: 'Eksport GEDCOM',
             gift: 'Drzewo w prezencie',
+            copy: 'Kopia drzewa',
+            newTree: 'Nowe drzewo',
+            merge: 'Łączenie drzew',
+            mergePeople: 'Łączenie osób',
         },
     },
 };

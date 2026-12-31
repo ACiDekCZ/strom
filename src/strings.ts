@@ -17047,6 +17047,10 @@ const stringsEN = {
             backup: 'Data backup',
             gedcom: 'GEDCOM export',
             gift: 'Family tree gift',
+            copy: 'Copy of the tree',
+            newTree: 'New tree',
+            merge: 'Merging trees',
+            mergePeople: 'Merging people',
         },
     },
     /** The notice at the bottom of the main window's tree about another window's choice (spec 110, src/ui/window-notice.ts). */
@@ -35587,6 +35591,10 @@ const stringsCZ: StringsType = {
             backup: 'Záloha dat',
             gedcom: 'Export GEDCOM',
             gift: 'Dárek rodokmenu',
+            copy: 'Kopie stromu',
+            newTree: 'Nový strom',
+            merge: 'Sloučení stromů',
+            mergePeople: 'Sloučení osob',
         },
     },
     /** The notice at the bottom of the main window's tree about another window's choice (spec 110, src/ui/window-notice.ts). */
@@ -53931,6 +53939,10 @@ const stringsDE: StringsType = {
             backup: 'Datensicherung',
             gedcom: 'GEDCOM-Export',
             gift: 'Stammbaum als Geschenk',
+            copy: 'Kopie des Stammbaums',
+            newTree: 'Neuer Stammbaum',
+            merge: 'Zusammenführen der Stammbäume',
+            mergePeople: 'Zusammenführen der Personen',
         },
     },
     /** The notice at the bottom of the main window's tree about another window's choice (spec 110, src/ui/window-notice.ts). */

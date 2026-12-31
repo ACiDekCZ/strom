@@ -49,7 +49,7 @@ import { guardEdit } from './browse-mode-ui.js';
 import { countLivingPersons } from '../privacy.js';
 import { TreeManager } from '../tree-manager.js';
 import { TreeRenderer } from '../renderer.js';
-import { holdImageWrites, imageLoads, notesOf, pendingFromNotes, startImageLoad, withCameImages, withFilledImages, withWaitingImages, type ImageLoadQueue, type ImageWritesHold, type ImageFill, takePendingImages, windowEmit, withArrivedImages, type PendingImage } from '../image-loads.js';
+import { holdImageWrites, IMAGES_CARRIED_EVENT, imageLoads, notesOf, pendingFromNotes, startImageLoad, withCameImages, withFilledImages, withWaitingImages, type ImageLoadQueue, type ImageWritesHold, type ImageFill, takePendingImages, windowEmit, withArrivedImages, type PendingImage } from '../image-loads.js';
 import { ZoomPan } from '../zoom.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { researchHypothesisLogLine } from '../research-hypotheses.js';
@@ -185,6 +185,8 @@ import { findLostFiles, researchVersionStandIns } from '../research-files.js';
 import { treeImageShas } from '../research-media-ref.js';
 import { bridgeGivesEtag, bridgeGivesImagesByHash, bridgeGivesStale, staleTreeUrl, storedTreeEtag, treeAsksAppMedia, treeFamilyPartners, treeFileState, treeReplyEtag, treeReplyHeads, treeReplyImages, type TreeReplyHeads } from '../research-tree-file.js';
 import { gedStateUrlOf, readGedState, waitForTree, TreeSilentError, TREE_GED_SILENCE_MS, type GedStateRead } from '../research-tree-wait.js';
+import { setStoredImagesBridge, withFetchedImages } from '../stored-images.js';
+import { imagesBeforeOutput } from './output-images.js';
 import { ImageBatchFailed, addHeldImages, fetchImagesHad, findImageRefsSteps, findNamedFileShasSteps, forgetHeldImages, heldImageIds, imagesUrlOf, internHeldImages, refTreeUrl, treeUrlOfImages, resolveHeldImageRefs, resolveImageRefs, sha256Hex, type ImageRef, type ImageResolveDeps } from '../research-image-refs.js';
 import { imageIdsBySha, imageMetaOf } from '../image-meta.js';
 import { arrivedPoolIds, poolArrivedImages, pooledIds } from '../media-pool.js';
@@ -2034,6 +2036,24 @@ async function renewTreeImages(ged: string, media: boolean, signal: AbortSignal 
     }
 }
 
+/** Where the images of research `researchId` are asked for, as far as it is known here; '' else. */
+function storedImagesUrl(researchId: string): string {
+    const bridge = parseLiveBridge(storedResearchBridge(researchId)?.base);
+    return bridge ? imagesUrlOf(bridge.ged) : '';
+}
+
+// The photos of a tree that is not open, for an output, a copy or a merge of it (spec 160 K5.5).
+setStoredImagesBridge(treeId => {
+    const researchId = TreeManager.getTreeMetadata(treeId)?.research?.id;
+    const url = researchId ? storedImagesUrl(researchId) : '';
+    if (!url) return null;
+    return { url, deps: {
+        fetch: imageDeps,
+        renew: signal => renewTreeImages(treeUrlOfImages(url), SettingsManager.isImportImages(), signal),
+        pool: images => poolArrivedImages(images, SettingsManager.isEncryptionEnabled()),
+    } };
+});
+
 /** The research's overview or the Research screen is over the whole phone: the tree is not seen. */
 function treeCovered(): boolean {
     return !!document.querySelector('#research-overview.research-overview--sheet') || phoneResearchShown();
@@ -3535,9 +3555,11 @@ export const researchUiMethods = uiModule({
         // Whom something came from said otherwise (spec 201 U9; a result accepted or taken back): the fingerprint does not know it.
         if (handedFromDiffers(stable, previous)) return false;
         // A file added or taken off there (or a house named) with nothing else changed: a version to load too.
-        if (source.appMedia && includeImages && researchFilesChanged(stabilizeIds(data, previous), previous, researchMediaBaseOf(treeId, source), researchAutoState(treeId).filesTold)) return false;
+        // (The files still in the research only, or on their way, are the tree's too.)
+        const whole = source.appMedia && includeImages ? this.researchTreeWithWaiting(treeId, previous) : previous;
+        if (source.appMedia && includeImages && researchFilesChanged(stabilizeIds(data, previous), whole, researchMediaBaseOf(treeId, source), researchAutoState(treeId).filesTold)) return false;
         // One taken off here that the research still holds, told as not taken: its version brings it back (1223).
-        if (source.appMedia && includeImages && filesNotTaken(researchAutoState(treeId).filesLeft) && researchHoldsMoreFiles(stabilizeIds(data, previous), previous)) return false;
+        if (source.appMedia && includeImages && filesNotTaken(researchAutoState(treeId).filesLeft) && researchHoldsMoreFiles(stabilizeIds(data, previous), whole)) return false;
         const { base, titlesIn } = researchTitlesBase(stable, research, knowsTitles, link.titlesIn);
         // (The tie's fingerprint is of the order the tree had until now.)
         const asBefore = ordered ? { ...base, persons: personsInOrderOf(base, previous) ?? base.persons } : base;
@@ -4895,7 +4917,10 @@ export const researchUiMethods = uiModule({
         const meta = TreeManager.getTreeMetadata(treeId);
         if (!meta?.research) return;
         if (!await this.ensureLocalUnlocked()) return;
-        const data = TreeManager.isTreeUnreadable(treeId) ? null : await readTree(treeId);
+        // The research reads a file the tree does not name as taken away: all of them are here first (spec 160 K5.5).
+        if (await imagesBeforeOutput(strings.photos.out.gedcom, { treeId }) === 'cancelled') return;
+        const read = TreeManager.isTreeUnreadable(treeId) ? null : await readTree(treeId);
+        const data = read && withFetchedImages(treeId, read);
         if (!data) {
             await this.showAlert(strings.storageSafety.treeLocked, 'warning');
             return;
@@ -4947,6 +4972,7 @@ export const researchUiMethods = uiModule({
         if (!imageLoadsWired) {
             imageLoadsWired = true;
             window.addEventListener('strom:tree-switched', () => imageLoads.onTreeSwitch(DataManager.getCurrentTreeId()));
+            window.addEventListener(IMAGES_CARRIED_EVENT, e => this.researchPhotosCarried((e as CustomEvent<{ treeId: TreeId }>).detail.treeId));
         }
         // The history from now on takes the images that come (undo, redo never bring the older ones back: I3).
         DataManager.noteImageLoadStart(treeId, o.history);
@@ -5112,6 +5138,15 @@ export const researchUiMethods = uiModule({
         const waiting = pendingFromNotes(DataManager.getData(), meta.pendingImages);
         if (!waiting.length || !this.researchPhotosStay(treeId, meta.research.id, waiting)) return;
         this.researchLoadImagesLater(treeId, meta.research.id, waiting, { url: '', history: 'all' }, null);
+    },
+
+    /** After a merge, a backup or an undo: the photos that stay in the research shown again, asked there when it is known. */
+    researchPhotosCarried(treeId: TreeId): void {
+        const researchId = TreeManager.getTreeMetadata(treeId)?.research?.id;
+        if (DataManager.getCurrentTreeId() !== treeId || !researchId) return;
+        const url = imageLoads.current()?.treeId === treeId ? '' : storedImagesUrl(researchId);
+        if (url) this.researchResumePendingImages(treeId, researchId, url);
+        else this.researchShowRemotePhotos();
     },
 
     /** The research of the open tree answered: the photos that stay in it are asked of it there. */

@@ -22,6 +22,9 @@ import {
 } from '../types.js';
 import { LAST_FOCUSED } from '../model-values.js';
 import { strings } from '../strings.js';
+import { imageLoads, type ImageLoadEntry } from '../image-loads.js';
+import { storedTreeWithImages } from '../stored-images.js';
+import { imagesBeforeOutput, imagesOfPeople, outputImagesToAwait } from './output-images.js';
 import { parseGedcom, convertToStrom, GedcomConversionResult } from '../ged-parser.js';
 import {
     validateJsonImport,
@@ -794,6 +797,22 @@ export const mergeUiMethods = uiModule({
      */
     executePersonMerge(): void {
         if (!this.personMergeKeepId || !this.personMergeOtherId) return;
+        // The photos of the two still in the research only: here first, else those of the record merged in are lost (spec 160 K5.2).
+        const pair = [this.personMergeKeepId, this.personMergeOtherId];
+        const of = { treeId: DataManager.getCurrentTreeId(), only: (e: ImageLoadEntry) => e.owner.personIds.some(id => pair.includes(id)) };
+        if (imageLoads.current()?.isOnDemand() && outputImagesToAwait(of, of.only)) {
+            void imagesBeforeOutput(strings.photos.out.mergePeople, { ...of, el: document.getElementById('person-merge-btn') }).then(got => {
+                const same = this.personMergeKeepId === pair[0] && this.personMergeOtherId === pair[1];
+                if (got !== 'cancelled' && same) this.mergePeopleNow();
+            });
+            return;
+        }
+        this.mergePeopleNow();
+    },
+
+    /** The merge of the two people chosen, their photos here. */
+    mergePeopleNow(): void {
+        if (!this.personMergeKeepId || !this.personMergeOtherId) return;
 
         // Build resolved field values
         const resolvedFields: { [key: string]: string | undefined } = {};
@@ -875,6 +894,9 @@ export const mergeUiMethods = uiModule({
         if (treeId !== TreeManager.getActiveTreeId()) return false;
         // Merging into its OWN tree is person-merge territory, not this flow.
         if (!await this.mergeTargetReady(treeId)) return false;
+        // What is merged leaves the research it is in: its photos come first (spec 160 K5.5).
+        const people = Object.fromEntries([...ids].map(id => [id, true]));
+        if (await imagesBeforeOutput(strings.photos.out.merge, { treeId, only: imagesOfPeople(people) }) === 'cancelled' || treeId !== TreeManager.getActiveTreeId()) return false;
         // Snapshot the subtree now, while the tree is still the open one.
         const data = extractSubtree(DataManager.getData(), new Set(ids));
         MergerUI.startMerge(data, label, false, undefined, { kind: 'view' }, { exclude: treeId });
@@ -894,8 +916,10 @@ export const mergeUiMethods = uiModule({
         const sourceId = sourceTreeId as TreeId;
         if (!TreeManager.getTreeMetadata(sourceId)) return;
         if (!await this.mergeTargetReady(sourceId)) return;
+        // What is merged leaves the research it is in: its photos come first (spec 160 K5.5).
+        if (await imagesBeforeOutput(strings.photos.out.merge, { treeId: sourceId }) === 'cancelled') return;
         const open = !DataManager.isViewMode() && DataManager.getCurrentTreeId() === sourceId;
-        const data = open ? structuredClone(DataManager.getData()) : await TreeManager.getTreeData(sourceId);
+        const data = open ? structuredClone(DataManager.getData()) : await storedTreeWithImages(sourceId);
         if (!data) {
             this.showAlert(strings.mergeWizard.unreadable(TreeManager.getTreeMetadata(sourceId)?.name ?? ''), 'error');
             return;

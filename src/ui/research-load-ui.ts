@@ -214,7 +214,8 @@ export const researchLoadMethods = uiModule({
         // A file taken off here that the research did not take: the kept copy of its version has no files to tell it by (1223).
         // Without the images it does not come back: said only while they are to be loaded (1224).
         const things = this.researchReturning(there, here);
-        const fileReturns = !things.length && filesNotTaken(researchAutoState(DataManager.getCurrentTreeId() ?? '').filesLeft) && researchHoldsMoreFiles(there, here);
+        const fileReturns = !things.length && filesNotTaken(researchAutoState(DataManager.getCurrentTreeId() ?? '').filesLeft)
+            && researchHoldsMoreFiles(there, this.researchTreeWithWaiting(DataManager.getCurrentTreeId(), here));
         const returning = (images: boolean): string => returningHtml(images ? things : things.filter(t => !OF_IMAGES.has(t.field)), there)
             || (fileReturns && images ? `<p class="research-load-returning">${esc(strings.deletedThings.returning)}</p>` : '');
         const overlay = document.createElement('div');

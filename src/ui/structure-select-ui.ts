@@ -42,6 +42,7 @@ import { listKindIcon } from './list-kind-icon.js';
 import { computeUnder } from './canvas-busy.js';
 import { busyLocal, spinEl } from './busy.js';
 import { showToast } from './toast.js';
+import { imagesBeforeOutput, imagesOfPeople, outputImagesToAwait } from './output-images.js';
 import { SPLIT_SHOWN_AT_ONCE } from './split-ui.js';
 import { uiModule } from './module.js';
 import { barEl, setBarShare } from './prog-bar.js';
@@ -831,6 +832,10 @@ export const structureSelectMethods = uiModule({
     async createTreeFromSelection(treeId: TreeId, ids: ReadonlySet<PersonId>, name: string, what: string, btn?: HTMLElement | null): Promise<TreeId | null> {
         const origin = TreeManager.getTreeMetadata(treeId);
         if (!origin || treeId !== DataManager.getCurrentTreeId()) return null;
+        // The new tree has no research: the photos of its people come first (spec 160 K5.5).
+        const taken = extractSubtree(DataManager.getData(), new Set(ids)).persons;
+        if (await imagesBeforeOutput(strings.photos.out.newTree, { el: btn ?? null, treeId, only: imagesOfPeople(taken) }) === 'cancelled'
+            || treeId !== DataManager.getCurrentTreeId()) return null;
         const subtree = extractSubtree(DataManager.getData(), new Set(ids));
         const newId = await busyLocal(btn ?? null, strings.busy.creating,
             () => DataManager.importAsNewTree(subtree, name, { fromTree: { treeId, name: origin.name, what } }),
@@ -851,6 +856,10 @@ export const structureSelectMethods = uiModule({
 
     /** A copy of the whole tree named `name` (copyOf, no research); the dialog it came from comes back. */
     async structureCreateCopy(treeId: TreeId, name: string, btn: HTMLElement): Promise<TreeId | null> {
+        // A copy has no research: every photo that is only there comes first (spec 160 K5.5), and is stored with the tree.
+        const waits = outputImagesToAwait({ treeId });
+        if (await imagesBeforeOutput(strings.photos.out.copy, { el: btn, treeId }) === 'cancelled') return null;
+        if (waits) await TreeManager.flush();
         const copied = await busyLocal(btn, strings.busy.saving, () => TreeManager.duplicateTree(treeId, name),
             () => ({ ok: false, kind: 'error', text: strings.busy.failed }));
         if (!copied) return null;

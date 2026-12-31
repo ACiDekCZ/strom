@@ -30,6 +30,8 @@ import { uiModule } from './module.js';
 import { shownName } from '../person-name.js';
 import { runBusy, runHeavy, activatedElement, nextPaint, busyButtonHtml, type BusyCtl } from './busy.js';
 import { computeUnder } from './canvas-busy.js';
+import { imagesBeforeOutput, imagesOfPeople, outputImagesToAwait } from './output-images.js';
+import { withFetchedImages } from '../stored-images.js';
 import { SPLIT_SHOWN_AT_ONCE } from './split-ui.js';
 import { busyProg } from './busy-prog.js';
 import { modalBackHtml, wireModalBack } from './modal-back.js';
@@ -498,7 +500,14 @@ export const splitFamiliesMethods = uiModule({
         // The tree being split (audit target) and its data — the active tree for
         // the WYSIWYG path, any tree for the tree-manager path.
         const splitTreeId = this.splitFamiliesTreeId ?? DataManager.getCurrentTreeId();
-        const data = this.splitFamiliesData ?? DataManager.getData();
+        let data = this.splitFamiliesData ?? DataManager.getData();
+        // The new trees have no research: the photos of their people come first (spec 160 K5.5), and the trees are then
+        // cut from the data with them.
+        const people = Object.assign({}, ...chosen.map(i => this.splitFamiliesShown[i]?.data.persons ?? data.persons)) as Record<string, unknown>;
+        const of = { treeId: splitTreeId, only: imagesOfPeople(people) };
+        const waits = outputImagesToAwait({ treeId: splitTreeId }, of.only);
+        if (await imagesBeforeOutput(strings.photos.out.newTree, { el: null, ...of }) === 'cancelled') return;
+        if (waits && splitTreeId) data = DataManager.getDataFor(splitTreeId) ?? withFetchedImages(splitTreeId, data);
         // Whatever tree the user had active before must stay active afterwards —
         // splitting a non-active tree from the manager must not switch context.
         const activeBefore = TreeManager.getActiveTreeId();
@@ -520,7 +529,7 @@ export const splitFamiliesMethods = uiModule({
             }
             // The exact tree previewed (structuredClone so tree creation cannot
             // mutate the cache), opened on the family's default person.
-            const src = this.splitFamiliesShown[index]?.data ?? extractSubtree(data, seedIdsFor(component));
+            const src = (waits ? null : this.splitFamiliesShown[index]?.data) ?? extractSubtree(data, seedIdsFor(component));
             const subtree = structuredClone(src);
             subtree.defaultPersonId = component.defaultPersonId;
             createdPersons += Object.keys(subtree.persons).length;

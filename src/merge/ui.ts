@@ -5,6 +5,9 @@
 
 import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
+import { storedTreeWithImages } from '../stored-images.js';
+import { imagesBeforeOutput, outputImagesToAwait, withOriginals } from '../ui/output-images.js';
+import type { ImageLoadEntry } from '../image-loads.js';
 import { TreeRenderer } from '../renderer.js';
 import { getUI } from '../ui-ref.js';
 import { ZoomPan } from '../zoom.js';
@@ -425,7 +428,7 @@ class MergerUIClass {
         if (!target) return state;   // a session saved before the target was kept
         const current = !DataManager.isViewMode() && DataManager.getCurrentTreeId() === target.treeId
             ? DataManager.getData()
-            : TreeManager.getTreeMetadata(target.treeId) ? await TreeManager.getTreeData(target.treeId) : null;
+            : TreeManager.getTreeMetadata(target.treeId) ? await storedTreeWithImages(target.treeId) : null;
         if (!current) {
             await getUI().showAlert(strings.merge.resumeTargetMissing, 'warning');
             return state;
@@ -1030,7 +1033,7 @@ class MergerUIClass {
         if (this.targetLoaded === id) return true;
         const open = !DataManager.isViewMode() && DataManager.getCurrentTreeId() === id;
         if (!open && SettingsManager.isEncryptionEnabled() && !CryptoSession.isUnlocked()) return false;
-        const data = open ? DataManager.getData() : await TreeManager.getTreeData(id);
+        const data = open ? DataManager.getData() : await storedTreeWithImages(id);
         if (!data || this.mergeState !== state || state.wizard?.choices.targetTreeId !== id) return false;
         const fingerprint = contentFingerprint(data);
         state.existingData = data;
@@ -1077,9 +1080,11 @@ class MergerUIClass {
         const sourceId = this.sourceInfo.treeId;
         const targetId = ws?.choices.targetTreeId;
         if (!state || !ws || !sourceId || !targetId || targetBlock(sourceId)) return;
+        // The target is what is merged from now on: its photos come first, as the first source's did (spec 160 K5.5).
+        if (await imagesBeforeOutput(strings.photos.out.merge, { treeId: targetId }) === 'cancelled' || this.mergeState !== state) return;
         const openId = DataManager.isViewMode() ? null : DataManager.getCurrentTreeId();
         const read = async (id: TreeId): Promise<StromData | null> =>
-            id === openId ? structuredClone(DataManager.getData()) : TreeManager.getTreeData(id);
+            id === openId ? structuredClone(DataManager.getData()) : storedTreeWithImages(id);
         const [incoming, target] = await Promise.all([read(targetId), read(sourceId)]);
         if (!incoming || !target || this.mergeState !== state) return;
         const sourceName = TreeManager.getTreeMetadata(targetId)?.name ?? '';
@@ -1122,6 +1127,22 @@ class MergerUIClass {
     }
 
     /**
+     * The portraits and couples' photos of the target that are only in its
+     * research yet (spec 160 K5.2) come before the comparison, when the import
+     * has any: else a photo of the import would take the place of one the
+     * target only seems to lack. False: not to go on.
+     */
+    private async targetPortraits(id: TreeId, incoming: StromData, signal?: AbortSignal): Promise<boolean> {
+        if (![...Object.values(incoming.persons), ...Object.values(incoming.partnerships)].some(r => r.photo)) return true;
+        const of = { treeId: id, only: (e: ImageLoadEntry) => e.key.startsWith('person:') || e.key.startsWith('union:') };
+        if (!outputImagesToAwait(of, of.only)) return true;
+        if (await imagesBeforeOutput(strings.photos.out.merge, { ...of, el: null, ...(signal ? { signal } : {}) }) === 'cancelled') return false;
+        // Read again, with them.
+        this.targetLoaded = null;
+        return true;
+    }
+
+    /**
      * Step 1's Compare: the import matched with the chosen target (the state
      * replaced), in parts with the window free between them (K3.5); stopped
      * by `run.signal`: false, the state and step 1's choices as they were.
@@ -1131,6 +1152,7 @@ class MergerUIClass {
         const state = this.mergeState;
         const id = state?.wizard?.choices.targetTreeId;
         if (!state || !id) return false;
+        if (!await this.targetPortraits(id, state.incomingData, run.signal)) return false;
         if (!await this.loadTarget(id) || this.mergeState !== state || run.signal?.aborted) return false;
         const target = state.existingData;
         let found: PersonMatch[];
@@ -1759,7 +1781,7 @@ class MergerUIClass {
         const state = this.mergeState;
         const id = state?.target?.treeId ?? state?.wizard?.choices.targetTreeId;
         if (!state || !id) return;
-        const now = DataManager.getDataFor(id) ?? await TreeManager.getTreeData(id).catch(() => null);
+        const now = DataManager.getDataFor(id) ?? await storedTreeWithImages(id).catch(() => null);
         if (!now || this.mergeState !== state) return;
         const fingerprint = contentFingerprint(now);
         state.existingData = now;
@@ -1827,6 +1849,12 @@ class MergerUIClass {
             return;
         }
 
+        const into = plan.mode === 'add' && (state.wizard?.choices.into ?? 'tree') === 'tree' ? 'tree' : 'new';
+        // A new tree of the target + the import is a copy of the target without its research: every photo first (spec 160 K5.5).
+        const copied = into === 'new' && plan.mode !== 'new' && plan.target.treeId
+            ? await withOriginals(strings.photos.out.merge, plan.target.treeId, state.existingData) : state.existingData;
+        if (!copied || this.mergeState !== state) return;
+
         state.phase = 'executing';
 
         // Nothing created, nothing saved on a failure: the wizard stays open
@@ -1835,10 +1863,9 @@ class MergerUIClass {
         // is at the write, whatever the way into the merge (file, tree, view,
         // share, a resumed merge) and the automatic backups setting (K0.4, §2),
         // is taken by the write. Into the tree itself or a new tree (Where to write, K6.3).
-        const into = plan.mode === 'add' && (state.wizard?.choices.into ?? 'tree') === 'tree' ? 'tree' : 'new';
         const name = into === 'tree' ? plan.target.name : newTreeName(plan);
         const result = await writePlan(plan, {
-            target: state.existingData, source: state.incomingData, into, ...(into === 'new' ? { name } : {}),
+            target: copied, source: state.incomingData, into, ...(into === 'new' ? { name } : {}),
             ...(opts.retention ? { retention: opts.retention } : {}),
             onProgress: (phase, a, n) => this.writeProgress(plan, name, phase, a, n),
         });

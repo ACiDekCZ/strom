@@ -18,6 +18,7 @@
  */
 
 import { TreeManager } from '../tree-manager.js';
+import { storedTreeWithImages } from '../stored-images.js';
 import { DataManager } from '../data.js';
 import { AuditLogManager } from '../audit-log.js';
 import { strings } from '../strings.js';
@@ -147,7 +148,7 @@ export async function backupFailureWhy(err: unknown): Promise<string> {
 }
 
 async function currentTarget(treeId: TreeId): Promise<StromData | null> {
-    return DataManager.getDataFor(treeId) ?? await TreeManager.getTreeData(treeId).catch(() => null);
+    return DataManager.getDataFor(treeId) ?? await storedTreeWithImages(treeId).catch(() => null);
 }
 
 /**

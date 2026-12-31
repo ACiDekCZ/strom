@@ -9,6 +9,7 @@ import { runTreeSwitch, type TreeSwitchPlace, type TreeSwitchResult } from './tr
 import { activatedElement } from './busy.js';
 import type { FollowSwitchFrom } from './research-follow-ui.js';
 import { TreeManager } from '../tree-manager.js';
+import { imagesBeforeOutput, imagesOfPeople } from './output-images.js';
 import { sharedImageTrees, treeImageIds } from '../snapshots.js';
 import { TreeRenderer } from '../renderer.js';
 import { ZoomPan } from '../zoom.js';
@@ -1661,7 +1662,10 @@ export const treeManagementMethods = uiModule({
     /**
      * Create a new tree from currently focused family data
      */
-    createTreeFromFocus(): void {
+    async createTreeFromFocus(): Promise<void> {
+        // The new tree has no research: the photos of its people come first (spec 160 K5.5).
+        const people = TreeRenderer.getFocusedData()?.persons;
+        if (people && await imagesBeforeOutput(strings.photos.out.newTree, { treeId: DataManager.getCurrentTreeId(), only: imagesOfPeople(people) }) === 'cancelled') return;
         const focusedData = TreeRenderer.getFocusedData();
         if (!focusedData || Object.keys(focusedData.persons).length === 0) {
             this.showAlert(strings.treeManager.noFocusedData, 'warning');

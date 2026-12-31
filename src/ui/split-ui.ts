@@ -21,6 +21,8 @@ import { extractSubtree } from '../subtree.js';
 import { uiModule } from './module.js';
 import { runBusy, nextPaint, activatedElement, type BusyCtl } from './busy.js';
 import { computeUnder } from './canvas-busy.js';
+import { imagesBeforeOutput, imagesOfPeople } from './output-images.js';
+import { storedTreeWithImages } from '../stored-images.js';
 import { busyProg } from './busy-prog.js';
 import { modalBackHtml, wireModalBack } from './modal-back.js';
 
@@ -32,7 +34,7 @@ export const splitMethods = uiModule({
     async splitDataFor(id: TreeId): Promise<StromData | null> {
         return id === DataManager.getCurrentTreeId()
             ? DataManager.getData()
-            : await TreeManager.getTreeData(id);
+            : await storedTreeWithImages(id);
     },
 
     /**
@@ -151,6 +153,9 @@ export const splitMethods = uiModule({
         const chosen = this.selectedSplitIndexes();
         if (chosen.length === 0 || !this.splitTreeId) return;
 
+        // The new trees have no research: the photos of their people come first (spec 160 K5.5).
+        const people = Object.fromEntries(chosen.flatMap(i => this.splitComponents[i].personIds.map(id => [id, true])));
+        if (await imagesBeforeOutput(strings.photos.out.newTree, { el: null, treeId: this.splitTreeId, only: imagesOfPeople(people) }) === 'cancelled' || !this.splitTreeId) return;
         const data = await this.splitDataFor(this.splitTreeId);
         if (!data) return;
 

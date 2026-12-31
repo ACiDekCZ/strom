@@ -430,6 +430,11 @@ class TreeManagerClass {
         this.saveIndex();
     }
 
+    /** The hashes of all images the trees wait for: their small pictures stay stored (dropUnneededRemoteThumbs). */
+    waitedImageShas(): Set<string> {
+        return new Set(this.index.trees.flatMap(t => Object.values(t.pendingImages ?? {}).map(n => n.ref?.sha ?? '')).filter(Boolean));
+    }
+
     /** The notes of images the tree has (`keys`), with the image each waits for. */
     private notedImages(id: TreeId, keys: Iterable<string>): Map<string, string> {
         const notes = this.index.trees.find(t => t.id === id)?.pendingImages ?? {};
@@ -761,7 +766,9 @@ class TreeManagerClass {
      * Duplicate a tree
      */
     async duplicateTree(id: TreeId, newName: string): Promise<TreeId | null> {
-        const sourceData = await this.getTreeData(id);
+        const { storedTreeWithImages } = await import('./stored-images.js');
+        // With the photos taken for it from its research (spec 160 K5.5): a copy has no research to get them from.
+        const sourceData = await storedTreeWithImages(id);
         if (!sourceData) return null;
         const source = this.index.trees.find(t => t.id === id);
 

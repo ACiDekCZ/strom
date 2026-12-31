@@ -4,8 +4,7 @@
  */
 
 import { runBusy, isBusy, busyStep } from './busy.js';
-import { imagesToAwait } from '../image-loads.js';
-import { imagesBeforeOutput } from './output-images.js';
+import { imagesBeforeOutput, outputImagesToAwait } from './output-images.js';
 import { confirmMemoryForOutput } from './memory-limit-ui.js';
 import { holdLeave } from './busy-leave.js';
 import { releaseImageUrls } from '../image-src.js';
@@ -1535,9 +1534,10 @@ export const encryptionUiMethods = uiModule({
         // The tree's photos still on their way: the file waits for them (spec 116 §8); a CSV has none.
         if (exportFormat !== 'csv') {
             const treeId = exportAllTrees ? undefined : exportTreeIdFor ?? DataManager.getCurrentTreeId();
-            const waits = imagesToAwait(treeId);
+            const of = exportAllTrees ? { allTrees: true } : { treeId };
+            const waits = outputImagesToAwait(of);
             const title = exportFormat === 'gedcom' ? strings.photos.out.gedcom : strings.photos.out.backup;
-            if (await imagesBeforeOutput(title, { el: btn, treeId }) === 'cancelled') return;
+            if (await imagesBeforeOutput(title, { el: btn, ...of }) === 'cancelled') return;
             if (this.exportPasswordCallback !== callback) return;
             // The tree as stored (its photos stored once they all came) is what goes into the file.
             if (waits) await TreeManager.flush();
