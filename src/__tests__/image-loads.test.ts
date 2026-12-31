@@ -17,7 +17,7 @@ import {
 } from '../image-loads.js';
 import {
     findImageRefs, forgetHeldImages, isPendingImageUrl, pendingImageUrl, resolveHeldImageRefs, sha256Hex,
-    addHeldImages, heldImageShas, IMAGE_BATCH, type ImageFetchDeps, type ImageRef,
+    addHeldImages, heldImageShas, ImageBatchFailed, IMAGE_BATCH, type ImageFetchDeps, type ImageRef,
 } from '../research-image-refs.js';
 import { migrateData, DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
@@ -232,7 +232,7 @@ function bridge(store: ReadonlyMap<string, string>, o: { fault?: (n: number) => 
 /** A load into `tree` (its data), with the app's parts as plain functions. */
 function load(o: {
     pending: PendingImage[]; data: StromData; fetch: ImageFetchDeps; priority?: string[]; tree?: () => string | null;
-    firstBatch?: number; batch?: number;
+    firstBatch?: number; batch?: number; renew?: ImageLoadDeps['renew']; absentBefore?: ReadonlySet<string>;
 }) {
     const events: { type: string; detail: unknown }[] = [];
     const writes: ImageFill[][] = [];
@@ -249,8 +249,10 @@ function load(o: {
         },
         store: () => { stores++; },
         emit: (type, detail) => events.push({ type, detail }),
+        ...(o.renew ? { renew: o.renew } : {}),
     };
     const q = startImageLoad({
+        ...(o.absentBefore ? { absentBefore: o.absentBefore } : {}),
         treeId: 'tree-a', url: URL_IMAGES, pending: o.pending, deps, priority: o.priority,
         onDone: r => { told = r.arrived.size; done.push({ failed: r.failed }); },
         ...(o.firstBatch ? { firstBatch: o.firstBatch } : {}), ...(o.batch ? { batch: o.batch } : {}),
@@ -455,6 +457,75 @@ describe('the queue', () => {
         expect(b.asks.length).toBe(1);
         expect(l.q.snapshot()).toMatchObject({ done: 2, failed: 1, reasons: ['missing'] });
         expect(l.q.entryOf('person:p1:photo')).toMatchObject({ state: 'failed', reason: 'missing' });
+    });
+
+    describe('missing at the bridge: a new file of the tree first, once a load', () => {
+        /** `store` with only the first image until the file is made anew; `back`: how many of the others it then has. */
+        const lost = (n: number, back: number) => {
+            const { data, pending, store } = chain(n);
+            const now = new Map([...store].slice(0, 1));
+            let renewed = 0;
+            const renew = async (): Promise<void> => {
+                renewed++;
+                await new Promise(r => setTimeout(r, 5));
+                for (const [sha, url] of [...store].slice(0, 1 + back)) now.set(sha, url);
+            };
+            return { data, pending, now, renew, renewed: () => renewed };
+        };
+
+        it('the bridge has them after it: all come, nothing is said missing meanwhile', async () => {
+            const t = lost(6, 5);
+            const l = load({ pending: t.pending, data: t.data, fetch: bridge(t.now).deps, firstBatch: 2, batch: 2, renew: t.renew });
+            await l.q.whenIdle();
+            expect(t.renewed()).toBe(1);
+            expect(l.q.snapshot()).toMatchObject({ phase: 'done', done: 6, failed: 0, reasons: [] });
+            expect(l.states().every(s => s.failed === 0)).toBe(true);
+            expect(l.done.map(d => d.failed)).toEqual([0]);
+        });
+
+        it('missing after it too: said so, no loop; Try again takes one more file', async () => {
+            const t = lost(4, 1);
+            const b = bridge(t.now);
+            const l = load({ pending: t.pending, data: t.data, fetch: b.deps, renew: t.renew });
+            await l.q.whenIdle();
+            expect(t.renewed()).toBe(1);
+            expect(b.asks.map(a => a.length)).toEqual([4, 3]);
+            expect(l.q.snapshot()).toMatchObject({ done: 2, failed: 2, reasons: ['missing'] });
+            expect([...l.q.absentShas()].sort()).toEqual([t.pending[2].ref.sha, t.pending[3].ref.sha].sort());
+            imageLoads.retry();
+            await l.q.whenIdle();
+            expect(t.renewed()).toBe(2);
+            expect(l.q.snapshot()).toMatchObject({ done: 2, failed: 2, reasons: ['missing'] });
+        });
+
+        it('the new file could not be had: the reason is that, not that the research lacks them', async () => {
+            const t = lost(3, 2);
+            const renew = async (): Promise<void> => { throw new ImageBatchFailed('timeout'); };
+            const l = load({ pending: t.pending, data: t.data, fetch: bridge(t.now).deps, renew });
+            await l.q.whenIdle();
+            expect(l.q.snapshot()).toMatchObject({ done: 1, failed: 2, reasons: ['timeout'] });
+            expect(l.q.absentShas().size).toBe(0);
+        });
+
+        it('known as absent from the load before: no new file for them', async () => {
+            const t = lost(3, 0);
+            const absentBefore = new Set(t.pending.slice(1).map(p => p.ref.sha));
+            const l = load({ pending: t.pending, data: t.data, fetch: bridge(t.now).deps, renew: t.renew, absentBefore });
+            await l.q.whenIdle();
+            expect(t.renewed()).toBe(0);
+            expect(l.q.snapshot()).toMatchObject({ done: 1, failed: 2, reasons: ['missing'] });
+        });
+
+        it('Try again for one while the new file is awaited: none is left hanging', async () => {
+            const t = lost(4, 3);
+            const fault = (n: number): Error | null => (n === 0 ? new Error('gone') : null);
+            const l = load({ pending: t.pending, data: t.data, fetch: { ...bridge(t.now, { fault: n => (n < 1 ? fault(n) : null) }).deps }, firstBatch: 1, batch: 3, renew: async () => {
+                imageLoads.retry();
+                await t.renew();
+            } });
+            await l.q.whenIdle();
+            expect(l.q.snapshot()).toMatchObject({ phase: 'done', done: 4, failed: 0 });
+        });
     });
 
     it('a field the user changed meanwhile: dropped from the evidence, theirs kept', async () => {

@@ -182,7 +182,7 @@ import { findLostFiles, researchVersionStandIns } from '../research-files.js';
 import { treeImageShas } from '../research-media-ref.js';
 import { bridgeGivesEtag, bridgeGivesImagesByHash, bridgeGivesStale, staleTreeUrl, storedTreeEtag, treeAsksAppMedia, treeFamilyPartners, treeFileState, treeReplyEtag, treeReplyHeads, treeReplyImages, type TreeReplyHeads } from '../research-tree-file.js';
 import { gedStateUrlOf, readGedState, waitForTree, TreeSilentError, TREE_GED_SILENCE_MS, type GedStateRead } from '../research-tree-wait.js';
-import { addHeldImages, findImageRefsSteps, findNamedFileShasSteps, forgetHeldImages, heldImageIds, imagesUrlOf, internHeldImages, refTreeUrl, resolveHeldImageRefs, resolveImageRefs, sha256Hex, type ImageRef, type ImageResolveDeps } from '../research-image-refs.js';
+import { ImageBatchFailed, addHeldImages, fetchImagesHad, findImageRefsSteps, findNamedFileShasSteps, forgetHeldImages, heldImageIds, imagesUrlOf, internHeldImages, refTreeUrl, treeUrlOfImages, resolveHeldImageRefs, resolveImageRefs, sha256Hex, type ImageRef, type ImageResolveDeps } from '../research-image-refs.js';
 import { imageIdsBySha, imageMetaOf } from '../image-meta.js';
 import { arrivedPoolIds, poolArrivedImages, pooledIds } from '../media-pool.js';
 import { POOL_REF, poolIdOf } from '../image-ref.js';
@@ -1993,9 +1993,12 @@ async function askTreeFile(url: string, headers: Record<string, string> | undefi
  * that keeps an image from being had loads the file with its images in it.
  * `media` (with `byHash`, treeAsksAppMedia): the file with the tree's own
  * files (`media=app`, spec 108 §5) — the answer says so (`media`); the file
- * with the images in it it falls back to never has them.
+ * with the images in it it falls back to never has them. `defer`: only the
+ * images held here come with the file, the others are named (`pendingImages`).
+ * `partial`: those the bridge gives come too, and only what it does not have
+ * is named so — never the whole file for them.
  */
-export async function fetchResearchTree(url: string, opts: { stale?: boolean; etag?: string | null; byHash?: boolean; images?: boolean; media?: boolean; defer?: boolean; watch?: TreeDownloadWatch } = {}): Promise<FetchedTree> {
+export async function fetchResearchTree(url: string, opts: { stale?: boolean; etag?: string | null; byHash?: boolean; images?: boolean; media?: boolean; defer?: boolean; partial?: boolean; watch?: TreeDownloadWatch } = {}): Promise<FetchedTree> {
     if (opts.byHash) {
         const got = await fetchRefTree(url, opts);
         if (got) return got;
@@ -2014,6 +2017,20 @@ export async function fetchResearchTree(url: string, opts: { stale?: boolean; et
     return { text, variant: 'data', etag: treeReplyEtag(get), ...treeReplyHeads(get) };
 }
 
+/**
+ * The tree's file with its images by their hash asked anew, so that the
+ * bridge makes it and knows its images again (ImageLoadDeps.renew); the file
+ * itself is not used. Throws ImageBatchFailed when it could not be had.
+ */
+async function renewTreeImages(ged: string, media: boolean, signal: AbortSignal | undefined): Promise<void> {
+    try {
+        const { res, body } = await askTreeFile(refTreeUrl(ged, media), undefined, signal ? { signal } : undefined);
+        if (!res.ok || !body) throw new Error(`HTTP ${res.status}`);
+    } catch (err) {
+        throw new ImageBatchFailed(err instanceof TreeSilentError ? 'timeout' : 'offline', err);
+    }
+}
+
 /** The research's overview or the Research screen is over the whole phone: the tree is not seen. */
 function treeCovered(): boolean {
     return !!document.querySelector('#research-overview.research-overview--sheet') || phoneResearchShown();
@@ -2027,7 +2044,7 @@ const LARGE_TREE_FILE = 2_000_000;
  * null when they could not all be had (the caller then takes the file with
  * them in it). A bridge that cannot be reached throws, as for the whole file.
  */
-async function fetchRefTree(url: string, opts: { stale?: boolean; etag?: string | null; images?: boolean; media?: boolean; defer?: boolean; watch?: TreeDownloadWatch }): Promise<FetchedTree | null> {
+async function fetchRefTree(url: string, opts: { stale?: boolean; etag?: string | null; images?: boolean; media?: boolean; defer?: boolean; partial?: boolean; watch?: TreeDownloadWatch }): Promise<FetchedTree | null> {
     const { res, body } = await askTreeFile(refTreeUrl(opts.stale ? staleTreeUrl(url) : url, !!opts.media),
         opts.etag ? { 'If-None-Match': opts.etag } : undefined, opts.watch);
     const get = (name: string): string | null => res.headers?.get(name) ?? null;
@@ -2058,11 +2075,22 @@ async function fetchRefTree(url: string, opts: { stale?: boolean; etag?: string 
     // The tree's files the archive names by their name alone: the very files this browser holds stay (a PDF).
     const files = opts.media ? await walk(findNamedFileShasSteps(text)) : [];
     await breathe();
-    if (opts.defer) {
-        // Only what this browser holds now; the others come after the tree (spec 116).
+    /** What this browser holds, the others named: they come after the tree (spec 116). */
+    const heldNow = async (): Promise<FetchedTree> => {
         const got = await resolveHeldImageRefs({ researchId: readResearchHeader(text).treeId, refs, files }, imageDeps);
         const pending = got.pending.length ? { pendingImages: new Map(got.pending.map(r => [r.sha, r])), imagesUrl: imagesUrlOf(url) } : {};
         return { ...base, variant: 'ref', images: got.images, ...pending };
+    };
+    if (opts.defer) return heldNow();
+    if (opts.partial) {
+        const now = await heldNow();
+        if (!now.pendingImages) return now;
+        const came = await fetchImagesHad(imagesUrlOf(url), [...now.pendingImages.values()], imageDeps, opts.watch?.signal);
+        const researchId = readResearchHeader(text).treeId;
+        if (researchId) addHeldImages(researchId, came);
+        const left = new Map([...now.pendingImages].filter(([sha]) => !came.has(sha)));
+        const { pendingImages: _named, imagesUrl, ...tree } = now;
+        return { ...tree, images: new Map([...(now.images ?? []), ...came]), ...(left.size ? { pendingImages: left, imagesUrl } : {}) };
     }
     try {
         const got = await resolveImageRefs({ researchId: readResearchHeader(text).treeId, refs, imagesUrl: imagesUrlOf(url), files,
@@ -4904,7 +4932,7 @@ export const researchUiMethods = uiModule({
      * `appMedia`: the base of the tree's own files is noted again with the
      * images that came. Once all came or failed, `o.onDone`.
      */
-    researchLoadImagesLater(treeId: TreeId, researchId: string | null | undefined, waiting: readonly PendingImage[], o: { url: string; onDone?(r: { treeId: TreeId; failed: number }): void; history?: 'now' | 'all'; failedBefore?: ReadonlySet<string> },
+    researchLoadImagesLater(treeId: TreeId, researchId: string | null | undefined, waiting: readonly PendingImage[], o: { url: string; onDone?(r: { treeId: TreeId; failed: number }): void; history?: 'now' | 'all'; failedBefore?: ReadonlySet<string>; absentBefore?: ReadonlySet<string> },
         appMedia: { researchId: string; research: StromData; carried: number } | null): void {
         if (!imageLoadsWired) {
             imageLoadsWired = true;
@@ -4934,10 +4962,13 @@ export const researchUiMethods = uiModule({
             url: o.url,
             pending: waiting,
             ...(o.failedBefore ? { failedBefore: o.failedBefore } : {}),
+            ...(o.absentBefore ? { absentBefore: o.absentBefore } : {}),
             // The cards on screen first, then around the focus (K1.6); a pan or a zoom orders them anew (TreeRenderer).
             priority: TreeRenderer.imagePriority(),
             deps: {
                 fetch: imageDeps,
+                // "Missing" said by a bridge that lost its images (an update of the research): the file made anew first.
+                renew: signal => renewTreeImages(treeUrlOfImages(o.url), treeAsksAppMedia((researchId ? this.researchStatusOf(researchId)?.features : undefined), SettingsManager.isImportImages()), signal),
                 currentTreeId: () => DataManager.getCurrentTreeId(),
                 ...(phone ? { rest: () => inputRests(LIVE_INPUT_WAIT_MS), prepare } : {}),
                 write: (id, fills) => {
@@ -6179,7 +6210,7 @@ export const researchUiMethods = uiModule({
         let variant: TreeImagesVariant = 'data';
         /** The file came with the tree's own files (spec 108 §5). */
         let appMedia = false;
-        /** Images the version names that are not here (a phone): they come after it, as after a load (spec 116). */
+        /** Images the version names that are not here: they come after it, as after a load (spec 116). */
         let later: { refs: ReadonlyMap<string, ImageRef>; url: string } | null = null;
         // A phone takes the version in short parts, the page let go between them (spec 160 K6.1): a pan of the tree
         // goes first. Left meanwhile, or following ended: nothing of it is put in place (LiveLeft). A computer: at once.
@@ -6200,7 +6231,8 @@ export const researchUiMethods = uiModule({
             const got = prefetched ?? await fetchResearchTree(s.bridge.ged, { byHash: bridgeGivesImagesByHash(s.features), images: takeImages,
                 media: treeAsksAppMedia(s.features, takeImages),
                 // Never the whole file with every photo in it because one is not at the bridge (spec 160 K6.3).
-                ...(phone && !prefetched && DataManager.getCurrentTreeId() === s.treeId ? { defer: true } : {}),
+                // Another tree is open: nothing brings them later, so what the bridge has comes with the file.
+                ...(DataManager.getCurrentTreeId() === s.treeId ? { defer: true } : { partial: true }),
                 ...(stop ? { watch: { signal: stop.signal } } : {}) });
             text = got.text;
             images = got.images;
@@ -6306,6 +6338,7 @@ export const researchUiMethods = uiModule({
         }
         // Read before the tree is replaced: what did not come for the version before is no news for this one.
         const failedBefore = imageLoads.current()?.treeId === s.treeId ? imageLoads.current()!.failedShas() : undefined;
+        const absentBefore = imageLoads.current()?.treeId === s.treeId ? imageLoads.current()!.absentShas() : undefined;
         if (active) {
             if (houses) offerSearchHouses({ data: stable, value: houses });
             if (DataManager.replaceWithSourceData(s.treeId, stable, true)) this.refreshSearch();
@@ -6346,7 +6379,7 @@ export const researchUiMethods = uiModule({
             };
             // Another tree is open by now: noted, asked for once this one is (researchResumePendingImages).
             if (!active) TreeManager.setPendingImages(s.treeId, notesOf(waiting, !SettingsManager.isEncryptionEnabled()));
-            else this.researchLoadImagesLater(s.treeId, s.researchId, waiting, { url: later.url, onDone: keepTag, ...(failedBefore?.size ? { failedBefore } : {}) },
+            else this.researchLoadImagesLater(s.treeId, s.researchId, waiting, { url: later.url, onDone: keepTag, ...(failedBefore?.size ? { failedBefore } : {}), ...(absentBefore?.size ? { absentBefore } : {}) },
                 appMedia ? { researchId: s.researchId, research: data, carried } : null);
         }
         TreeManager.setResearchFiles(s.treeId, appMedia ? loaded : null, waiting);

@@ -727,6 +727,13 @@ export interface ImageLoadDeps {
      * (media-pool.ts poolArrivedImages).
      */
     pool?(images: readonly ArrivedImage[]): Promise<ReadonlyMap<string, string>>;
+    /**
+     * Have the bridge make the tree's file anew: it knows only the images of
+     * the last file it made (none after an update of the research), so
+     * "missing" is true only after one. Throws ImageBatchFailed with why when
+     * the file could not be had.
+     */
+    renew?(signal: AbortSignal | undefined): Promise<void>;
 }
 
 interface Item extends PendingImage {
@@ -754,6 +761,8 @@ export interface ImageLoadOptions {
     priority?: readonly string[];
     /** The hashes that did not come in the load before (a newer version of the same tree): asked, and no news when they fail again. */
     failedBefore?: ReadonlySet<string>;
+    /** The hashes the bridge did not have in the load before, asked after a new file (absentShas): not a reason for another. */
+    absentBefore?: ReadonlySet<string>;
     /** Images that came in the load before of the same tree (hash → image) and may not be in it: put in, not asked again. */
     came?: ReadonlyMap<string, string>;
     /** Every image came or failed (once per round; again after a retry). */
@@ -794,10 +803,17 @@ export class ImageLoadQueue {
     private idleWaiters: (() => void)[] = [];
     /** Hashes that failed before (ImageLoadOptions.failedBefore), until the person asks for them. */
     private known: ReadonlySet<string>;
+    /** Hashes the bridge does not have even after a new file of the tree (deps.renew), in this load or the one before. */
+    private readonly absent: Set<string>;
+    /** The one new file of this round (deps.renew): asked for when the first image is said missing. */
+    private renewal: Promise<ImageFailReason | null> | null = null;
+    /** Hashes asked again after that file: missing once more, they are. */
+    private readonly askedAnew = new Set<string>();
 
     constructor(private readonly o: ImageLoadOptions, seq: number) {
         this.treeId = o.treeId;
         this.known = o.failedBefore ?? new Set();
+        this.absent = new Set(o.absentBefore);
         this.seq = seq;
         let order = 0;
         for (const p of o.pending) {
@@ -837,6 +853,9 @@ export class ImageLoadQueue {
         }
         if (!shas.size) return;
         this.known = new Set();
+        this.absent.clear();
+        this.renewal = null;
+        this.askedAnew.clear();
         this.roundOpen = true;
         for (const sha of shas) if (!this.inFlight.has(sha) && !this.waiting.includes(sha)) this.waiting.push(sha);
         this.waiting = this.sorted(this.waiting);
@@ -894,6 +913,11 @@ export class ImageLoadQueue {
     /** The hashes that did not come (also those of the load before, not answered yet). */
     failedShas(): Set<string> {
         return new Set([...this.items.values()].filter(it => it.state === 'failed' || (it.state === 'pending' && this.known.has(it.ref.sha))).map(it => it.ref.sha));
+    }
+
+    /** The hashes the bridge does not have, asked after a new file of the tree. */
+    absentShas(): Set<string> {
+        return new Set([...this.absent].filter(sha => this.bySha.has(sha)));
     }
 
     failedKeys(): FieldKey[] {
@@ -1099,7 +1123,7 @@ export class ImageLoadQueue {
         if (got.more.length) {
             this.waiting = [...got.more.filter(s => this.bySha.has(s)), ...this.waiting];
         }
-        this.fail(got.missing, 'missing');
+        const missing = this.missingNow(got.missing);
         const values = await this.valuesOf(got.images);
         if (!this.current()) {
             this.abort();
@@ -1122,7 +1146,7 @@ export class ImageLoadQueue {
         const fillsNow = (): ImageFill[] => [...values].flatMap(([sha, url]) => (this.bySha.get(sha) ?? [])
             .map(k => this.items.get(k)).filter((it): it is Item => it?.state === 'pending').map(entry => ({ entry, url })));
         let fills = fillsNow();
-        if (!fills.length) return;
+        if (!fills.length) return missing;
         if (this.o.deps.prepare) {
             // One batch at a time: the next is prepared over the tree with this one in it.
             const before = this.writing;
@@ -1141,9 +1165,34 @@ export class ImageLoadQueue {
             } finally {
                 landed();
             }
-            return;
+            return missing;
         }
         this.putIn(fills, values, got.images);
+        return missing;
+    }
+
+    /**
+     * Images the bridge says it does not have. Its word holds only for the
+     * last file it made, so the first time in a round it makes a new one
+     * (deps.renew, at most one a round) and they are asked once more; what is
+     * missing then is not there. Resolves once they are failed or asked again.
+     */
+    private async missingNow(shas: readonly string[]): Promise<void> {
+        const renew = this.o.deps.renew;
+        const again = renew ? shas.filter(s => !this.absent.has(s) && !this.askedAnew.has(s)) : [];
+        const gone = shas.filter(s => !again.includes(s));
+        if (renew) for (const s of gone) this.absent.add(s);
+        this.fail(gone, 'missing');
+        if (!renew || !again.length) return;
+        this.renewal ??= renew(this.ctl?.signal).then(() => null, (err: unknown) => (err instanceof ImageBatchFailed ? err.reason : 'offline'));
+        const failed = await this.renewal;
+        if (this.aborted) return;
+        if (failed) return void this.fail(again, failed);
+        for (const s of again) {
+            this.askedAnew.add(s);
+            if (this.bySha.has(s) && !this.waiting.includes(s)) this.waiting.push(s);
+        }
+        this.waiting = this.sorted(this.waiting);
     }
 
     /** The images `values` that came go to their places (`fills`), and the app is told. */

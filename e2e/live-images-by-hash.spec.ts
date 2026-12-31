@@ -6,8 +6,9 @@ import { createHash } from 'node:crypto';
  * hash (`ged.imagesByHash`, spec 071): the app asks `tree.ged?images=ref` and
  * only the images it does not hold by `POST /images` — all of them the first
  * time, none after a change of a fact, one for a new excerpt, none after a
- * restart (the stored tree's own, found by their hash). Anything amiss (an
- * image the bridge lacks) loads the file with its images in it. Without the
+ * restart (the stored tree's own, found by their hash). An image the bridge
+ * lacks is asked again after one new file of the tree and then left out, now
+ * and at every change: never the file with every image in it. Without the
  * feature the file is asked as always. Invented data only.
  */
 
@@ -88,7 +89,7 @@ interface Bridge {
  * (with `ged.stale` and `ged.etag`); an answer of `/images` holds one image
  * (the rest `more`).
  */
-async function follow(page: Page, imgs: Img[], o: { byHash: boolean; lacks?: string[] }): Promise<Bridge> {
+async function follow(page: Page, imgs: Img[], o: { byHash: boolean; lacks?: string[]; renews?: boolean }): Promise<Bridge> {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.addInitScript(() => {
         (globalThis as { __LIVE_RECONNECT_MS?: number }).__LIVE_RECONNECT_MS = 250;
@@ -120,6 +121,8 @@ async function follow(page: Page, imgs: Img[], o: { byHash: boolean; lacks?: str
                 return route.fulfill({ status: 304, headers: heads, body: '' });
             }
             bridge.trees.push({ ref, tag: asked, status: 200, at: Date.now() });
+            // Made anew, it knows its images again.
+            if (o.renews && bridge.trees.length > 1) bridge.lacks.clear();
             return route.fulfill({ status: 200, headers: { ...heads, 'content-type': 'text/plain; charset=utf-8' }, body: ged(bridge.head, imgs, ref && o.byHash) });
         }
         if (path.endsWith('/images') && req.method() === 'POST') {
@@ -258,11 +261,62 @@ test.describe('follow live with the images by their hash (ged.imagesByHash)', ()
         const bridge = await follow(page, imgs, { byHash: true, lacks: [imgs[1].sha] });
         await expect.poll(() => excerpts(page)).toEqual([imgs[0].url]);
         // Images come after the tree: the one missing is not a reason to download the file with its images in it.
-        expect(bridge.trees.map(t => t.ref)).toEqual([true]);
+        // The bridge says "missing": one new file of the tree, the image asked once more, and no further.
+        await expect.poll(() => bridge.images.length).toBe(2);
+        expect(bridge.trees.map(t => t.ref)).toEqual([true, true]);
+        expect(bridge.images[1].shas).toEqual([imgs[1].sha]);
         // Not every image came: the file's tag is not kept as the tree's finished state (a reload asks anew).
         const etag = await page.evaluate(() => window.Strom.TreeManager.getActiveTreeMetadata()?.research?.treeEtag);
         expect(etag).toBeUndefined();
         await showsExcerpts(page, 1);
+    });
+
+    test('an image the bridge does not have, then changes of the research: only what is missing is asked, never the whole file', async ({ page }) => {
+        const imgs = await makeImages(page);
+        const bridge = await follow(page, imgs, { byHash: true, lacks: [imgs[1].sha] });
+        await expect.poll(() => bridge.images.length).toBe(2);
+        await expect.poll(() => excerpts(page)).toEqual([imgs[0].url]);
+        const files = bridge.trees.length;
+        bridge.head = H2;
+        bridge.change = H2;
+        await expect(card(page, 'Dobromila')).toBeVisible();
+        await expect.poll(() => bridge.images.length).toBe(3);
+        bridge.head = H3;
+        bridge.change = H3;
+        await expect.poll(() => excerpts(page)).toEqual([imgs[0].url, imgs[2].url]);
+        expect(bridge.trees.every(t => t.ref)).toBe(true);
+        // One file a change: known as not there, it asks for no other.
+        expect(bridge.trees.slice(files).filter(t => t.status === 200).length).toBe(2);
+        expect(bridge.images.slice(2).flatMap(a => a.shas)).not.toContain(imgs[0].sha);
+    });
+
+    test('a bridge that lost its images (an update of the research): they come after one new file, nothing said missing', async ({ page }) => {
+        const imgs = await makeImages(page);
+        const bridge = await follow(page, imgs, { byHash: true, lacks: imgs.map(i => i.sha), renews: true });
+        await expect.poll(() => excerpts(page)).toEqual([imgs[0].url, imgs[1].url]);
+        expect(bridge.trees.map(t => t.ref)).toEqual([true, true]);
+        await expect(page.locator('.toast[data-kind="images-failed"]')).toHaveCount(0);
+    });
+
+    test('another tree open: a change brings what the bridge has into the followed one, never the whole file', async ({ page }) => {
+        const imgs = await makeImages(page);
+        const bridge = await follow(page, imgs, { byHash: true, lacks: [imgs[1].sha] });
+        await expect.poll(() => bridge.images.length).toBe(2);
+        await expect.poll(() => excerpts(page)).toEqual([imgs[0].url]);
+        const followed = await page.evaluate(async () => {
+            const T = window.Strom.TreeManager;
+            const id = T.getActiveTreeMetadata()!.id;
+            const other = T.createTree('Jiný strom');
+            await window.Strom.DataManager.switchTree(other);
+            return id;
+        });
+        bridge.head = H3;
+        bridge.change = H3;
+        await expect.poll(() => page.evaluate(id => window.Strom.TreeManager.getTreeMetadata(id)?.research?.head, followed)).toBe(H3);
+        expect(bridge.trees.every(t => t.ref)).toBe(true);
+        await page.evaluate(id => window.Strom.DataManager.switchTree(id), followed);
+        await expect.poll(() => excerpts(page)).toEqual([imgs[0].url, imgs[2].url]);
+        expect(bridge.trees.every(t => t.ref)).toBe(true);
     });
 
     test('without the feature: the file as always, no images asked', async ({ page }) => {

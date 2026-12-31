@@ -259,6 +259,11 @@ export function imagesUrlOf(gedUrl: string): string {
     }
 }
 
+/** The tree's file beside an address of the bridge's images (imagesUrlOf). */
+export function treeUrlOfImages(imagesUrl: string): string {
+    return imagesUrl.replace(/\/images$/, '/tree.ged');
+}
+
 /**
  * The address of the file with its images by reference (`images=ref`), the
  * rest kept. `media`: with the tree's own files too (`media=app`, a research
@@ -768,6 +773,31 @@ export function internHeldImages(map: ReadonlyMap<string, string>): void {
 export function heldImageIds(): string[] {
     const out: string[] = [];
     if (held) for (const url of held.bySha.values()) { const id = poolIdOf(url); if (id) out.push(id); }
+    return out;
+}
+
+/**
+ * The images `refs` the bridge gives, one ask after another (`url`: its
+ * `<token>/images`), as data URLs by hash; those it does not have, or cannot
+ * give now, are simply not among them.
+ */
+export async function fetchImagesHad(url: string, refs: readonly ImageRef[], deps: ImageFetchDeps, signal?: AbortSignal): Promise<Map<string, string>> {
+    const out = new Map<string, string>();
+    const wanted = new Map(refs.map(r => [r.sha, r]));
+    const queue = imageAsks(wanted.values());
+    while (queue.length) {
+        const ask = queue.shift()!;
+        let got: ImageBatchResult;
+        try {
+            got = await fetchImageBatch(url, ask.map(sha => wanted.get(sha)!), deps, signal);
+        } catch (err) {
+            if (signal?.aborted) throw err;
+            break;
+        }
+        for (const [sha, img] of got.images) out.set(sha, arrivedImageUrl(img));
+        // An answer with none of them, only "more", would be asked for ever.
+        if (got.more.length && got.more.length < ask.length) queue.unshift(got.more);
+    }
     return out;
 }
 
