@@ -24,6 +24,7 @@
 
 import type { Attachment, HeldPortraitCrop, MediaPlace, PartnershipId, PersonId, PortraitSource, SourceExcerpt, StromData } from './types.js';
 import { personSourceIds } from './model-values.js';
+import { imageLengthMark } from './image-meta.js';
 import {
     IMAGE_ASK_BYTES, IMAGE_BATCH, ImageBatchFailed, arrivedImageUrl, fetchImageBatch, imageConcurrency, isPendingImageUrl, pendingImageOf, pendingImageUrl,
     type ArrivedImage, type ImageFailReason, type ImageFetchDeps, type ImageRef,
@@ -365,6 +366,37 @@ export function withFilledImages(data: StromData, fills: readonly ImageFill[]): 
     }
     const written = applyImageFills(out, fills);
     return { data: out, written };
+}
+
+/**
+ * The research's version kept for the tree's changes (research-changes.ts
+ * baseCopy: images by their length) with images of it that came later: they
+ * are the research's, never a change of the user's. `tree`: the open tree
+ * with them in it — a portrait's source comes back in the copy once it does
+ * there. `base` is left as it is; itself when nothing of it waits for them.
+ */
+export function copyWithImages(base: StromData, fills: readonly ImageFill[], tree: StromData): StromData {
+    const mark = (v: string): string => imageLengthMark(v, 256) ?? v;
+    const { data: out, written } = withFilledImages(base, fills.map(({ entry: { portraits: _source, ...entry }, url }) =>
+        ({ entry: { ...entry, ...(entry.expect !== undefined ? { expect: mark(entry.expect) } : {}) }, url })));
+    for (const key of written) {
+        const [kind, id, sub] = key.split(':');
+        if (kind === 'person') out.persons[id as PersonId].photo = mark(out.persons[id as PersonId].photo!);
+        else if (kind === 'union') out.partnerships[id as PartnershipId].photo = mark(out.partnerships[id as PartnershipId].photo!);
+        else if (kind === 'media') out.media![id].dataUrl = mark(out.media![id].dataUrl);
+        else out.sources![id].excerpts = out.sources![id].excerpts!.map(e => (e.id === sub ? { ...e, dataUrl: mark(e.dataUrl) } : e));
+    }
+    let sourced = false;
+    for (const { entry } of fills) {
+        for (const { personId, source } of entry.portraits ?? []) {
+            const p = out.persons[personId];
+            if (!source || !p || p.photoSource || !tree.persons[personId]?.photoSource) continue;
+            if (!sourced && !written.length) out.persons = { ...out.persons };
+            out.persons[personId] = { ...p, photoSource: source };
+            sourced = true;
+        }
+    }
+    return written.length || sourced ? out : base;
 }
 
 /**

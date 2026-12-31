@@ -4986,17 +4986,25 @@ export const researchUiMethods = uiModule({
                     if (!written.length) return written;
                     const backup = researchAutoState(id).loadBackup;
                     const followBackup = !!before && backup?.fingerprint === before;
-                    const after = followBackup || (inStep && current)
+                    // Just what the last written send wrote: still so with the images in it.
+                    const followSent = !!before && link?.sent?.state === 'written' && link.sent.fingerprint === before;
+                    const after = followBackup || followSent || (inStep && current)
                         ? (ready?.next && ready.keys === written.length ? ready.next : contentFingerprint(DataManager.getData())) : null;
                     known = after ? { data: DataManager.getData(), rev: DataManager.getContentRevision(), fp: after } : null;
                     // Images coming are no change: the tree in step with the research stays so, and the load stays undoable.
                     if (inStep && linkFp) TreeManager.patchResearchLink(id as TreeId, { fingerprint: current ? after! : fingerprintLike(DataManager.getData(), linkFp) });
+                    if (followSent) this.researchFollowFingerprint(id as TreeId, before!, after!);
+                    // The research's version kept for the changes takes them too: never counted as made here.
+                    this.researchCopyTakeImages(id as TreeId, fills, after && (inStep || followSent) ? { from: before!, to: after } : null);
                     if (followBackup && backup) patchResearchAutoState(id, { loadBackup: { ...backup, fingerprint: after! } });
                     if (phone && after) this.researchNoteFingerprint(id as TreeId, DataManager.getData(), after);
                     // No redraw: the cards take the images in place (strom:images-arrived, TreeRenderer.updateCardImages).
                     return written;
                 },
-                store: id => DataManager.storeArrivedImages(id as TreeId),
+                store: id => {
+                    this.researchStoreCopyImages(id as TreeId);
+                    return DataManager.storeArrivedImages(id as TreeId);
+                },
                 // Into the pool as they come: the tree holds their references, never their text (spec 159).
                 pool: images => poolArrivedImages(images, SettingsManager.isEncryptionEnabled()),
                 emit: windowEmit,
@@ -5022,6 +5030,7 @@ export const researchUiMethods = uiModule({
                         if (same()) this.researchKeepCopy(treeId, data, undefined, copied);
                     })();
                 }
+                this.researchSettleImages(treeId);
                 if (appMedia) {
                     patchResearchAutoState(treeId, { mediaBase: { research: appMedia.researchId,
                         keys: researchMediaKeys(withArrivedImages(appMedia.research, arrived)).slice(0, MEDIA_BASE_MAX) } });

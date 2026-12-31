@@ -1418,6 +1418,12 @@ export const researchSyncMethods = uiModule({
         fpCache = { treeId, current, matchesBase: researchBaseStands(link), base: fpKeyOf(link), data };
     },
 
+    /** Images were put into the open tree in place: its fingerprint is another one. */
+    researchForgetFingerprint(): void {
+        fpCache = null;
+        mediaFpCache = null;
+    },
+
     /** The fingerprints of the active tree now (cached until the next edit). */
     researchSyncFingerprints(treeId: TreeId, link: ResearchLink): { current: string; matchesBase: boolean } {
         const key = fpKeyOf(link);
@@ -2001,7 +2007,10 @@ export const researchSyncMethods = uiModule({
         // Nor one that asks whether many people go: its version would bring them back here unasked.
         if (sent.thenLoad && !leftConflicts && !missing && DataManager.getCurrentTreeId() === treeId) {
             const fps = this.researchSyncFingerprints(treeId, link);
-            if (fps.current === sent.fingerprint) await this.researchLoadNewer({ afterSend: true });
+            // The images that came since it went are the research's own: still the state sent.
+            this.researchSettleImages(treeId);
+            const now = TreeManager.getTreeMetadata(treeId)?.research?.sent;
+            if (fps.current === sent.fingerprint || (now?.state === 'written' && fps.current === now.fingerprint)) await this.researchLoadNewer({ afterSend: true });
             else await this.researchLoadNewer();
             return;
         }
@@ -2242,6 +2251,7 @@ export const researchSyncMethods = uiModule({
      */
     async researchSendOpenTreeNow(maxMs: number, opts: { signal?: AbortSignal; onWait?: () => void } = {}): Promise<SendBeforeLeave> {
         const treeId = DataManager.getCurrentTreeId();
+        if (treeId) this.researchSettleImages(treeId);
         const link = treeId ? TreeManager.getTreeMetadata(treeId)?.research : undefined;
         if (!treeId || !link || !this.researchAutoOn(link) || link.refused || this.researchBridgeKnownDown(link.id)) return 'none';
         const { signal } = opts;
@@ -2289,8 +2299,10 @@ export const researchSyncMethods = uiModule({
         const ctx = this.researchSyncLink();
         if (!ctx || !this.researchAutoOn(ctx.link) || autoTimerTree === ctx.treeId || autoDue.has(ctx.treeId)) return;
         if (this.researchHoldsForUndo(ctx.link)) return;
-        const fps = this.researchSyncFingerprints(ctx.treeId, ctx.link);
-        if ((fps.matchesBase || fps.current === ctx.link.sent?.fingerprint) && !this.researchUntold(ctx.treeId, ctx.link, DataManager.getData())) return;
+        this.researchSettleImages(ctx.treeId);
+        const link = TreeManager.getTreeMetadata(ctx.treeId)?.research ?? ctx.link;
+        const fps = this.researchSyncFingerprints(ctx.treeId, link);
+        if ((fps.matchesBase || fps.current === link.sent?.fingerprint) && !this.researchUntold(ctx.treeId, link, DataManager.getData())) return;
         this.scheduleResearchAutoSend(ctx.treeId);
     },
 
@@ -2356,6 +2368,7 @@ export const researchSyncMethods = uiModule({
      * the changes wait ("not running") and go when it answers again.
      */
     async researchAutoSend(treeId: TreeId, why: 'quiet' | 'switch' | 'leave' | 'bridge' | 'newer' | 'media'): Promise<void> {
+        this.researchSettleImages(treeId);
         const link = TreeManager.getTreeMetadata(treeId)?.research;
         if (!link || !TreeManager.canSendToResearch(treeId) || !this.researchAutoOn(link) || link.refused) return;
         // A tree in view mode sends nothing (spec 153 K1.3), its changes wait until it is edited again.
@@ -2756,6 +2769,7 @@ export const researchSyncMethods = uiModule({
 
     /** The send itself (postResearchSend, under the windows' lock). */
     async postResearchSendNow(treeId: TreeId, opts: { auto: boolean; thenLoad?: boolean; keepalive?: boolean; again?: boolean; undoAgain?: boolean; noIdsRetried?: boolean; mediaRefRetried?: boolean }): Promise<void> {
+        this.researchSettleImages(treeId);
         const meta = TreeManager.getTreeMetadata(treeId);
         const link = meta?.research;
         if (!link || sendingTree || !TreeManager.canSendToResearch(treeId) || TreeManager.getTreeMetadata(treeId)?.sample) return;

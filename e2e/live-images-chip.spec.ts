@@ -192,6 +192,16 @@ test.describe('"Photos k / n" and the notice of photos not loaded (spec 116 §6,
         // ✓ for 2 s, then gone.
         await expect(chip).toBeHidden({ timeout: 6000 });
         await expect(page.locator('.toast[data-kind="images-failed"]')).toHaveCount(0);
+        // The research's photos are no changes made here (160 E2A): the edit alone; taken back, the tree is in step.
+        const changes = () => page.evaluate(async () => (await window.Strom.UI.researchChangesReady())?.map(c => `${c.name}: ${c.kinds.join(',')}`));
+        await expect.poll(changes).toEqual([expect.stringMatching(/^Hostivít .*: birth$/)]);
+        await page.evaluate(() => window.Strom.DataManager.undo());
+        await expect.poll(changes).toEqual([]);
+        await expect.poll(() => page.evaluate(() => {
+            const link = window.Strom.TreeManager.getActiveTreeMetadata()!.research!;
+            return window.Strom.UI.researchSyncFingerprints(window.Strom.TreeManager.getActiveTreeId()!, link).matchesBase;
+        })).toBe(true);
+        expect(await photos(page)).toBe(3);
     });
 
     test('the bridge cannot give them: one alert with why and Try again; Try again counts again and brings them', async ({ page }) => {

@@ -52,7 +52,7 @@ import { deletedLine, deletionsTakenByResearch, toldRowText } from './deleted-th
 import { imgStateOf, smallPortraitHtml, type ImgState } from './image-slot.js';
 import { personPhotoKey } from './person-photo-model.js';
 import { personInitials } from '../initials.js';
-import { IMAGES_ARRIVED_EVENT, IMAGES_STATE_EVENT, pendingFromNotes } from '../image-loads.js';
+import { IMAGES_ARRIVED_EVENT, IMAGES_STATE_EVENT, copyWithImages, pendingFromNotes, type ImageFill } from '../image-loads.js';
 import { withoutFiles } from '../research-files.js';
 
 const PANEL_ID = 'research-changes-panel';
@@ -87,6 +87,10 @@ let baseRefsRead: { treeId: string; refs: Set<string> } | null = null;
 let panelSeq = 0;
 /** The research's version `of` without the files missing here that nobody took off (`keys`). */
 let lostMemo: { of: StromData; keys: string; base: StromData } | null = null;
+/** Trees whose images came here after their data: they may be the research's version again under another fingerprint (researchSettleImages). */
+const imagesCame = new Set<string>();
+/** The kept copies took images since they were stored. */
+let copyUnsaved = false;
 /** The changes beyond the people, against the base they were told from. */
 let otherMemo: { base: StromData; key: string; other: OtherChanges } | null = null;
 /** The changes beyond the people when the open tree is in step with the research: none. */
@@ -814,7 +818,97 @@ export const researchChangesMethods = uiModule({
         }
         if (list.length > rows.size) list.sort((x, y) => x.name.localeCompare(y.name));
         memo = { treeId, key, list, gone };
+        if (!list.length && !gone.length && imagesCame.has(treeId)) this.researchStandsAgain(treeId);
         return list;
+    },
+
+    /**
+     * Images of the research came into the open tree (`fills`, just written
+     * there): the versions of it kept here take them too — the copy, the one
+     * before it, the send on its way —, so they never count as changes made
+     * here. `moved`: the fingerprint of the tie the tree still stood on,
+     * before → after; a copy standing for it stands for the new one.
+     */
+    researchCopyTakeImages(treeId: TreeId, fills: readonly ImageFill[], moved: { from: string; to: string } | null): void {
+        const tree = DataManager.getData();
+        imagesCame.add(treeId);
+        this.researchForgetFingerprint();
+        const sending = pendingSent.get(treeId);
+        if (sending) sending.data = copyWithImages(sending.data, fills, tree);
+        const take = (): void => {
+            const taken = <T extends NonNullable<typeof copy>>(c: T): T => {
+                if (c.treeId !== treeId || !c.base) return c;
+                const base = copyWithImages(c.base, fills, tree);
+                const fp = moved && c.fp === moved.from ? moved.to : c.fp;
+                if (base === c.base && fp === c.fp) return c;
+                copyUnsaved = true;
+                return { ...c, base, fp };
+            };
+            if (copy) copy = taken(copy);
+            if (prevCopy) prevCopy = taken(prevCopy);
+            memo = null;
+        };
+        // The copy not read yet (the page opened again while they came): once it is.
+        if (copy?.treeId !== treeId) this.researchChangesBase();
+        if (loading === treeId && loadingDone) void loadingDone.then(take);
+        else take();
+    },
+
+    /** The kept copies stored with the images they took (when the tree is stored with them). */
+    researchStoreCopyImages(treeId: TreeId): void {
+        if (!copyUnsaved || copy?.treeId !== treeId) return;
+        copyUnsaved = false;
+        try {
+            if (copy.base) localStorage.setItem(FP_KEY + treeId, copy.fp);
+            if (prevCopy?.treeId === treeId) localStorage.setItem(FP_PREV_KEY + treeId, prevCopy.fp);
+        } catch { /* not trusted next time */ }
+        if (copy.base) void saveResearchCopy(treeId, copy.base, copy.fp, true);
+        if (prevCopy?.treeId === treeId && prevCopy.base) void saveResearchPrevCopy(treeId, prevCopy.base, prevCopy.fp);
+    },
+
+    /**
+     * After images of the research came into tree `treeId` (else nothing is
+     * looked at): the tree as the research has it once more, though an edit
+     * was sent or taken back meanwhile, is noted so (researchStandsAgain) —
+     * asked before anything goes there by itself.
+     */
+    researchSettleImages(treeId: TreeId): void {
+        if (imagesCame.has(treeId) && DataManager.getCurrentTreeId() === treeId) this.researchChangesNow();
+    },
+
+    /**
+     * The open tree differs in nothing from the kept copy, but the tie's
+     * fingerprint is that of the tree before its images came: the tie (or the
+     * written send the copy stands for) follows, so nothing is sent again.
+     */
+    researchStandsAgain(treeId: TreeId): void {
+        const link = TreeManager.getTreeMetadata(treeId)?.research;
+        if (!link || copy?.treeId !== treeId || !copy.base || !copy.fp || (copy.base as BaseCopy).olderCopy) return;
+        const data = DataManager.getData();
+        const ofSent = link.sent?.state === 'written' && link.sent.fingerprint === copy.fp;
+        if (!ofSent && (copy.fp !== link.fingerprint || link.sent?.state === 'pending')) return;
+        const from = copy.fp;
+        const to = contentFingerprint(data);
+        if (to === from || contentFingerprint(baseCopy(data)) !== contentFingerprint(copy.base)) return;
+        copy = { ...copy, fp: to };
+        copyUnsaved = true;
+        this.researchForgetFingerprint();
+        this.researchFollowFingerprint(treeId, from, to);
+        this.researchStoreCopyImages(treeId);
+    },
+
+    /** The tie and a written send standing for fingerprint `from` stand for `to`: the same state with its images in it. */
+    researchFollowFingerprint(treeId: TreeId, from: string, to: string): void {
+        const link = TreeManager.getTreeMetadata(treeId)?.research;
+        if (!link) return;
+        const ofSent = link.sent?.state === 'written' && link.sent.fingerprint === from;
+        TreeManager.patchResearchLink(treeId, { ...(link.fingerprint === from ? { fingerprint: to } : {}),
+            ...(ofSent ? { sent: { ...link.sent!, fingerprint: to } } : {}) });
+        const st = researchAutoState(treeId);
+        patchResearchAutoState(treeId, { edits: undefined, unsentSince: undefined,
+            ...(st.lastWritten?.fingerprint === from ? { lastWritten: { ...st.lastWritten, fingerprint: to } } : {}),
+            ...(st.notWritten?.fingerprint === from ? { notWritten: { ...st.notWritten, fingerprint: to } } : {}),
+            ...(st.deletedSaid?.fingerprint === from ? { deletedSaid: { ...st.deletedSaid, fingerprint: to } } : {}) });
     },
 
     /**
