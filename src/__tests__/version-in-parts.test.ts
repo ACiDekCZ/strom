@@ -4,7 +4,8 @@
  * no part holds the page for long (against the machine's speed, perf-budget).
  */
 import { describe, it, expect } from 'vitest';
-import { contentFingerprint, contentFingerprintSteps, stabilizeIds, stabilizeIdsSteps } from '../research-link.js';
+import { contentFingerprint, contentFingerprintSteps, readResearchHeader, researchFamilyPartners, researchFamilyPartnersSteps, stabilizeIds, stabilizeIdsSteps } from '../research-link.js';
+import { findImageRefs, findImageRefsSteps, findNamedFileShas, findNamedFileShasSteps } from '../research-image-refs.js';
 import { convertToStrom, convertToStromSteps, parseGedcom, parseGedcomSteps } from '../ged-parser.js';
 import { exportToGedcom } from '../ged-exporter.js';
 import { runInParts } from '../ui/in-parts.js';
@@ -29,6 +30,16 @@ function atOnce(data: StromData): string {
         return (h >>> 0).toString(36);
     };
     return `v2-${text.length.toString(36)}-${hash(0x811c9dc5)}-${hash(0x01000193)}`;
+}
+/** The tree's file as a bridge sends it: each fifth person's image by its hash, some files by their name alone. */
+function asSent(text: string): string {
+    let n = 0;
+    return text.replace(/\n1 SEX /g, m => {
+        n++;
+        const sha = n.toString(16).padStart(64, '0');
+        return (n % 5 ? '' : `\n1 OBJE\n2 FILE strom-image:${sha}\n3 _MIME image/png\n3 _WIDTH 40`)
+            + (n % 7 ? '' : `\n1 OBJE\n2 FILE scan ${n}.pdf\n2 _STROM_SHA ${sha}`) + m;
+    });
 }
 /** Runs to the end; the longest part (ms) of the steps, each a place where the page may be let go. */
 function longest<T>(steps: Generator<unknown, T, void>): { out: T; ms: number; parts: number } {
@@ -73,9 +84,38 @@ describe('a version of the research taken in parts', () => {
         expect(copy.persons[first.id].photo).toMatch(/^img:/);
     });
 
+    it('reads the images, files and couples of the file in steps as at once', () => {
+        const text = asSent(exportToGedcom(tree(1200), 'x').content);
+        const refs = longest(findImageRefsSteps(text)).out;
+        expect(refs).toHaveLength(240);
+        expect(refs[0]).toMatchObject({ mime: 'image/png', width: 40 });
+        expect(refs).toEqual(findImageRefs(text));
+        const files = longest(findNamedFileShasSteps(text)).out;
+        expect(files).toHaveLength(171);
+        expect(files).toEqual(findNamedFileShas(text));
+        const partners = longest(researchFamilyPartnersSteps(text)).out;
+        expect(partners.size).toBeGreaterThan(100);
+        expect(partners).toEqual(researchFamilyPartners(text));
+    });
+
+    it('reads the header from the first record alone', () => {
+        const head = '0 HEAD\n1 SOUR STROM-RESEARCH\n1 _STROM_TREE a1b2c3d4-0000-4000-8000-000000000001\n1 NOTE Rod 0 Novákových\n2 CONT 0 not a record';
+        for (const eol of ['\n', '\r\n', '\r']) {
+            for (const start of ['', '\ufeff', eol, `  ${eol}`]) {
+                const alone = start + head.replace(/\n/g, eol);
+                const own = readResearchHeader(alone);
+                expect(own.name).toBe('Rod 0 Novákových');
+                expect(readResearchHeader(`${alone}${eol}0 @I1@ INDI${eol}1 SOUR other${eol}1 NOTE other`)).toEqual(own);
+                expect(readResearchHeader(`${alone}${eol}${eol}  0 TRLR`)).toEqual(own);
+            }
+        }
+        expect(readResearchHeader('')).toEqual(readResearchHeader('0 @I1@ INDI\n0 HEAD\n1 SOUR STROM-RESEARCH'));
+    });
+
     it('no part of a large version holds the page for long', { timeout: 60_000 }, () => {
         const data = tree(5000);
         const text = exportToGedcom(data, 'x').content;
+        const sent = asSent(text);
         // On the reference machine at rest; a phone is about four times slower (K6.1: at most 200 ms).
         const BUDGET_MS = 50;
         const ROUNDS = 6;
@@ -89,8 +129,11 @@ describe('a version of the research taken in parts', () => {
             const print = longest(contentFingerprintSteps(match.out));
             const migrate = longest(migrateDataSteps(match.out));
             const copy = longest(baseCopySteps(migrate.out));
+            const partners = longest(researchFamilyPartnersSteps(sent));
+            const images = longest(findImageRefsSteps(sent));
+            const files = longest(findNamedFileShasSteps(sent));
             const cal = calibrate();
-            for (const [name, r] of Object.entries({ parse, convert, match, print, migrate, copy })) {
+            for (const [name, r] of Object.entries({ parse, convert, match, print, migrate, copy, partners, images, files })) {
                 expect(r.parts, name).toBeGreaterThan(5);
                 best[name] = Math.min(best[name] ?? Infinity, normalizedMs(r.ms, cal, REFERENCE_MS));
             }

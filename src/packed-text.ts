@@ -31,12 +31,31 @@ export function isSealed(p: PackedText): boolean {
     return p.iv !== undefined;
 }
 
+/** Bytes handed to the (de)compression at once, and its work between two pauses (ms). */
+const STREAM_BYTES = 128 * 1024;
+const STREAM_SLICE_MS = 30;
+
+/** Browsers (de)compress on the page's thread as fast as they are fed: fed in pieces, the page goes on between them (spec 160 K6.1). */
+async function feed(parts: readonly Uint8Array[], writer: WritableStreamDefaultWriter<BufferSource>): Promise<void> {
+    let since = Date.now();
+    for (const part of parts) {
+        for (let at = 0; at < part.length; at += STREAM_BYTES) {
+            await writer.write(part.subarray(at, at + STREAM_BYTES) as BufferSource);
+            // A hidden page has nothing to let go (and its timers come once a second).
+            if (Date.now() - since < STREAM_SLICE_MS || (typeof document !== 'undefined' && document.hidden)) continue;
+            await yieldToPage();
+            since = Date.now();
+        }
+    }
+    await writer.close();
+}
+
 async function through(bytes: Uint8Array | readonly Uint8Array[], stream: CompressionStream | DecompressionStream): Promise<Uint8Array> {
-    const writer = stream.writable.getWriter();
+    // Read from the start: a stream nobody reads takes no more.
+    const out = new Response(stream.readable as ReadableStream<Uint8Array>).arrayBuffer();
     // A failure is told by the reading side; the writing side's own promises only repeat it.
-    for (const part of bytes instanceof Uint8Array ? [bytes] : bytes) writer.write(part as BufferSource).catch(() => {});
-    writer.close().catch(() => {});
-    return new Uint8Array(await new Response(stream.readable as ReadableStream<Uint8Array>).arrayBuffer());
+    feed(bytes instanceof Uint8Array ? [bytes] : bytes, stream.writable.getWriter()).catch(() => {});
+    return new Uint8Array(await out);
 }
 
 function ownBuffer(bytes: Uint8Array): ArrayBuffer {

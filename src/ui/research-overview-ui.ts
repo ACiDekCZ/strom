@@ -89,7 +89,9 @@ import {
 import { beginQueueSlots, endQueueSlots } from '../research-queue-pages.js';
 import { KnowsKind, knowsKindChoice, knowsKindOfKey, knowsKindShows, type KnowsRowKind } from '../knows-kind.js';
 import { knowsHouseParts, knowsHouseRows, type KnowsHouseRow } from '../knows-houses.js';
-import { searchHousesOf } from '../house-search.js';
+import { offerSearchHouses, searchHousesKnown, searchHousesOf, searchHousesSteps } from '../house-search.js';
+import { paintPause, runInParts } from './in-parts.js';
+import type { StromData } from '../types.js';
 import { knowsGroupOptions, knowsGroupShown, knowsGroupedRows, knowsGroups, type KnowsGroup, type KnowsGroupLine, type KnowsGroupOf } from '../knows-group.js';
 import { personLineIds, researchLinesOf } from './table-view/table-research.js';
 import { SettingsManager } from '../settings.js';
@@ -205,7 +207,9 @@ const toggledGroups = new Set<string>();
 /** The change the diary was opened at ("Show the change in the diary"): its group is open. */
 let shownHead = '';
 /** The houses the research knows, as worked out last (knowsHousesNow). */
-let knowsHousesLast: { houses: unknown; of: object | null; language: string; rows: KnowsHouseRow[] } | null = null;
+let knowsHousesLast: { houses: unknown; of: object | null; language: string; rows: KnowsHouseRow[]; treeId: string | null } | null = null;
+/** The houses are being read in parts (readKnowsHouses). */
+let knowsHousesReading = false;
 /** The diary's view Changes opens the group of this change ('' none). */
 export function showChangeHead(head: string): void { shownHead = head; }
 /** Awaiting action's search index (spec 083 §1): built anew when its items change, not at each key. */
@@ -5255,6 +5259,11 @@ export const researchOverviewMethods = uiModule({
         const data = DataManager.getData();
         let rev = 0;
         try { rev = DataManager.getContentRevision(); } catch { rev = 0; }
+        // A phone: read in parts, the overview is shown meanwhile (spec 160 K6.5) with the houses it had.
+        if (this.liveOnPhone() && !searchHousesKnown(data, rev)) {
+            this.readKnowsHouses(data, rev);
+            return knowsHousesLast?.treeId === DataManager.getCurrentTreeId() ? knowsHousesLast.rows : [];
+        }
         const treeHouses = searchHousesOf(data, rev).houses;
         if (treeHouses.length === 0) return [];
         // The same houses and the same list of the research: the rows drawn last (spec 160 K6.2).
@@ -5262,8 +5271,24 @@ export const researchOverviewMethods = uiModule({
         const language = getCurrentLanguage();
         if (knowsHousesLast && knowsHousesLast.houses === treeHouses && knowsHousesLast.of === of && knowsHousesLast.language === language) return knowsHousesLast.rows;
         const rows = knowsHouseRows(treeHouses, h => this.houseResearchRow(h));
-        knowsHousesLast = { houses: treeHouses, of, language, rows };
+        knowsHousesLast = { houses: treeHouses, of, language, rows, treeId: DataManager.getCurrentTreeId() };
         return rows;
+    },
+
+    /** The houses of the open tree at `rev` read in parts, then the overview drawn with them (one reading at a time). */
+    readKnowsHouses(data: StromData, rev: number): void {
+        if (knowsHousesReading) return;
+        knowsHousesReading = true;
+        void paintPause().then(() => runInParts(searchHousesSteps(data))).then(value => {
+            knowsHousesReading = false;
+            // Changed meanwhile: the drawing below asks for the houses of the tree as it is now.
+            if (DataManager.getData() === data && DataManager.getContentRevision() === rev) {
+                offerSearchHouses({ data, value });
+                searchHousesOf(data, rev);
+                offerSearchHouses(null);
+            }
+            if (this.isResearchOverviewOpen()) this.renderResearchOverview();
+        }).catch(err => { knowsHousesReading = false; console.warn('The houses could not be read', err); });
     },
 
     /**

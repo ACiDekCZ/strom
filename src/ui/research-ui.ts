@@ -61,7 +61,7 @@ import { deletedSourcesToSend } from '../source-retract.js';
 import { StromData, TreeId, PersonId, SourceExcerpt, TreeImagesVariant } from '../types.js';
 import { runToEnd } from '../steps.js';
 import { baseCopySteps } from '../research-changes.js';
-import { paintPause, runInParts } from './in-parts.js';
+import { inOwnTask, paintPause, runInParts } from './in-parts.js';
 import { inputRests } from './quiet-input.js';
 import { parseGedcom, parseGedcomSteps, convertToStrom, convertToStromSteps, decodeGedcomFile, parseGedcomDate } from '../ged-parser.js';
 import { formatFlexDate, instantLocalDay } from '../dates.js';
@@ -75,7 +75,7 @@ import { livePanelDrawnSections, livePanelNothingAtWork, livePanelWorkingOnly } 
 import {
     readResearchHeader, parseLoopbackUrl, parseLiveBridge, contentFingerprint, personsInOrderOf, fingerprintLike, isCurrentFingerprint,
     decideResearchOpen, stabilizeIds, stabilizeIdsSteps, contentFingerprintSteps, keepTitles, researchHasTitles, withResearchTitles, TITLES_FEATURE, carryOverMedia, carryOverUnknownPartners, sanitizeLiveStatus, sanitizeLiveChange,
-    sanitizeLiveEnd, sanitizeWorking, WORKING_HELPS_FEATURE, WORKING_SAVING_FEATURE, holdsSaid, researchFamilyPartners, workingWithFamilyPersons, parseEventData, extractChangedRefs, personsByRefs,
+    sanitizeLiveEnd, sanitizeWorking, WORKING_HELPS_FEATURE, WORKING_SAVING_FEATURE, holdsSaid, researchFamilyPartners, researchFamilyPartnersSteps, workingWithFamilyPersons, parseEventData, extractChangedRefs, personsByRefs,
     humanizeChange, isGedcomFileName, isSafariBrowser,
     parseSendBridge, sanitizeSyncReply, researchSchemeUrl, researchConflictRef, researchTaskRef,
     ResearchLinkAction, ResearchLinkParams, LiveBridgeUrls, LiveStatus, LiveChange, LiveWorker, LiveWaiting,
@@ -182,7 +182,7 @@ import { findLostFiles, researchVersionStandIns } from '../research-files.js';
 import { treeImageShas } from '../research-media-ref.js';
 import { bridgeGivesEtag, bridgeGivesImagesByHash, bridgeGivesStale, staleTreeUrl, storedTreeEtag, treeAsksAppMedia, treeFamilyPartners, treeFileState, treeReplyEtag, treeReplyHeads, treeReplyImages, type TreeReplyHeads } from '../research-tree-file.js';
 import { gedStateUrlOf, readGedState, waitForTree, TreeSilentError, TREE_GED_SILENCE_MS, type GedStateRead } from '../research-tree-wait.js';
-import { addHeldImages, findImageRefs, findNamedFileShas, forgetHeldImages, heldImageIds, imagesUrlOf, internHeldImages, refTreeUrl, resolveHeldImageRefs, resolveImageRefs, sha256Hex, type ImageRef, type ImageResolveDeps } from '../research-image-refs.js';
+import { addHeldImages, findImageRefsSteps, findNamedFileShasSteps, forgetHeldImages, heldImageIds, imagesUrlOf, internHeldImages, refTreeUrl, resolveHeldImageRefs, resolveImageRefs, sha256Hex, type ImageRef, type ImageResolveDeps } from '../research-image-refs.js';
 import { imageIdsBySha, imageMetaOf } from '../image-meta.js';
 import { arrivedPoolIds, poolArrivedImages, pooledIds } from '../media-pool.js';
 import { POOL_REF, poolIdOf } from '../image-ref.js';
@@ -2017,9 +2017,11 @@ async function fetchRefTree(url: string, opts: { stale?: boolean; etag?: string 
     const said = treeReplyImages(get);
     const base = { text, etag: treeReplyEtag(get), ...treeReplyHeads(get), ...media };
     // A large file is walked several times: the page goes on between them (spec 160 K6.1).
-    const breathe = (): Promise<void> => text.length > LARGE_TREE_FILE ? paintPause() : Promise.resolve();
+    const large = text.length > LARGE_TREE_FILE;
+    const breathe = (): Promise<void> => large ? paintPause() : Promise.resolve();
+    const walk = <T>(steps: Generator<unknown, T, void>): Promise<T> => large ? runInParts(steps) : Promise.resolve(runToEnd(steps));
     await breathe();
-    noteFamilyPartners(url, researchFamilyPartners(text));
+    noteFamilyPartners(url, await walk(researchFamilyPartnersSteps(text)));
     await breathe();
     // The bridge sent the file with its images in it after all: it is complete as it is.
     if (said === 'data') {
@@ -2027,10 +2029,10 @@ async function fetchRefTree(url: string, opts: { stale?: boolean; etag?: string 
         return { ...base, variant: 'data' };
     }
     if (opts.images === false) return { ...base, variant: 'ref' };
-    const refs = findImageRefs(text);
+    const refs = await walk(findImageRefsSteps(text));
     await breathe();
     // The tree's files the archive names by their name alone: the very files this browser holds stay (a PDF).
-    const files = opts.media ? findNamedFileShas(text) : [];
+    const files = opts.media ? await walk(findNamedFileShasSteps(text)) : [];
     await breathe();
     if (opts.defer) {
         // Only what this browser holds now; the others come after the tree (spec 116).
@@ -2777,7 +2779,7 @@ export const researchUiMethods = uiModule({
                     history.replaceState(null, '', url.toString());
                 } catch { /* keep the address as it is */ }
             }
-            window.addEventListener('strom:data-changed', () => this.syncLivePanelVisibility());
+            window.addEventListener('strom:data-changed', inOwnTask(() => this.liveOnPhone(), () => this.syncLivePanelVisibility()));
             window.addEventListener('strom:tree-switched', () => this.syncLivePanelVisibility());
             window.addEventListener('resize', () => this.placeLivePanel());
             // A section choice (panel, overview, Settings, another tab) redraws what follows the research.
@@ -5964,6 +5966,8 @@ export const researchUiMethods = uiModule({
         }
         const data = await this.refreshLiveTree(s, change.head, undefined, left);
         if (!data) return left?.() ? 'left' : 'failed';
+        // A phone: the tree is in place, what tells of it is drawn in a task of its own (spec 160 K6.1).
+        if (this.liveOnPhone()) await paintPause();
         // Following live: a hypothesis asked from this page and decided in this version is said (spec 074).
         if (DataManager.getCurrentTreeId() === s.treeId) this.researchHypothesesLoaded(s.treeId);
         const nameOf = (ref: string): string | null => {
@@ -6156,6 +6160,7 @@ export const researchUiMethods = uiModule({
                 }
                 // Following replaces the tree again and again: one backup, before the first time.
                 if (active && !s.backedUp) s.backedUp = !!await DataManager.snapshotNow('pre-research-load', { clean: this.researchNothingOwn(s.treeId) });
+                await pause();
                 if (phone && over()) return null;
                 if (!phone || !active || DataManager.getCurrentTreeId() !== s.treeId || DataManager.getData() === previous || tries >= 3) break;
             }

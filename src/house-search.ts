@@ -32,6 +32,11 @@ export function searchHousesOf(data: StromData, rev: number): SearchHouses {
     return value;
 }
 
+/** Whether they are read already (searchHousesOf answers at once). */
+export function searchHousesKnown(data: StromData, rev: number): boolean {
+    return offered?.data === data || (!!cached && cached.data === data && cached.rev === rev);
+}
+
 /** The houses of `data` in steps (src/steps.ts), of a tree about to be the open one. */
 export function* searchHousesSteps(data: StromData): Generator<void, SearchHouses, void> {
     const houses = yield* collectHousesSteps(data);

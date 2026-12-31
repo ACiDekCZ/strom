@@ -16,7 +16,7 @@ import { joinQualityOnlySources } from './citation-quality.js';
 import { cleanEventShares } from './shared-events.js';
 import { convertLegacyCensusEvents } from './events.js';
 import { stringifyPooledSteps } from './media-pool.js';
-import { runInParts } from './ui/in-parts.js';
+import { paintPause, runInParts } from './ui/in-parts.js';
 import { RESEARCH_COPY_FP_KEY, RESEARCH_PREV_COPY_FP_KEY } from './storage-keys.js';
 
 /** No image of a copy goes to the pool (baseCopy keeps their lengths). */
@@ -48,6 +48,8 @@ function standsFor(base: KeptCopy | null, fp?: string): StromData | null {
 export async function saveResearchCopy(treeId: string, data: StromData, fp: string, copied = false): Promise<void> {
     try {
         const copy: KeptCopy = { ...(copied ? data : baseCopy(data)), copyFp: fp };
+        // A copy made ahead in parts: the tree is just being put in place, its text is written after that.
+        if (copied) await paintPause();
         await saveBaselineJson(key(treeId), key(treeId), await runInParts(stringifyPooledSteps(copy, NO_IMAGES)), Date.now());
     } catch (err) {
         console.warn('Keeping the research version failed', err);

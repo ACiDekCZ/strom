@@ -14,6 +14,21 @@ export function paintPause(): Promise<void> {
     });
 }
 
+/**
+ * `run` in a task of its own, once for however many calls came before it (`own`), when `own()` says so; else at
+ * once. A phone taking a version of its research puts the tree in place first and draws what tells of it after
+ * (spec 160 K6.1).
+ */
+export function inOwnTask(own: () => boolean, run: () => void): () => void {
+    let waiting = false;
+    return () => {
+        if (!own()) { run(); return; }
+        if (waiting) return;
+        waiting = true;
+        setTimeout(() => { waiting = false; run(); }, 0);
+    };
+}
+
 export interface InPartsOpts<S> {
     /** The step at each pause (its words for the working state). */
     onStep?: (step: S) => void;

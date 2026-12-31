@@ -40,6 +40,7 @@ import { IMAGES_BINARY_TYPE, unpackImagesAnswer, type AnswerImage } from './imag
 import { sha256Bytes } from './sha256.js';
 import { imageMetaOf } from './image-meta.js';
 import { isPoolRef, poolIdOf } from './image-ref.js';
+import { runToEnd } from './steps.js';
 
 /** A FILE value that names an image by its hash. */
 export const IMAGE_REF_PREFIX = 'strom-image:';
@@ -165,6 +166,11 @@ export interface ImageRef {
  * of, spec 108 §5), lower case, each once.
  */
 export function findNamedFileShas(text: string): string[] {
+    return runToEnd(findNamedFileShasSteps(text));
+}
+
+/** The same in steps (src/steps.ts), of a large file. */
+export function* findNamedFileShasSteps(text: string): Generator<void, string[], void> {
     const out = new Set<string>();
     let level = -1;
     let file: string | null = null;
@@ -175,7 +181,9 @@ export function findNamedFileShas(text: string): string[] {
         file = null;
         sha = null;
     };
+    let lines = 0;
     for (const raw of text.split('\n')) {
+        if (++lines % 5000 === 0) yield;
         // Outside a file's record only the line that starts one says anything.
         if (level < 0 && !raw.includes('OBJE')) continue;
         const m = /^\s*(\d+)[ \t]+(?:@[^@\s]+@[ \t]+)?(\S+)(?:[ \t]+(.*?))?\s*$/.exec(raw);
@@ -201,16 +209,24 @@ export function findNamedFileShas(text: string): string[] {
 
 /** The images a file names by their hashes, each once (first mention wins). */
 export function findImageRefs(text: string): ImageRef[] {
+    return runToEnd(findImageRefsSteps(text));
+}
+
+/** The same in steps (src/steps.ts), of a large file. */
+export function* findImageRefsSteps(text: string): Generator<void, ImageRef[], void> {
     const out = new Map<string, ImageRef>();
-    REF_LINE.lastIndex = 0;
+    // Its own expression: another search may run between two steps.
+    const refLine = new RegExp(REF_LINE.source, REF_LINE.flags);
     let m: RegExpExecArray | null;
-    while ((m = REF_LINE.exec(text))) {
+    let found = 0;
+    while ((m = refLine.exec(text))) {
+        if (++found % 100 === 0) yield;
         const sha = m[2].toLowerCase();
         if (out.has(sha)) continue;
         const ref: ImageRef = { sha, mime: 'image/jpeg' };
         const sub = `${Number(m[1]) + 1}`;
         // Its own lines follow at once, one level deeper.
-        let at = REF_LINE.lastIndex;
+        let at = refLine.lastIndex;
         for (let i = 0; i < 8 && at < text.length; i++) {
             const start = text.indexOf('\n', at);
             if (start < 0) break;

@@ -2,7 +2,7 @@
  * A long text and a tree's JSON taken in pieces (spec 160 K6.1): the same
  * bytes and the same text as at once, also with a character right on the cut.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { joinedBytes, packText, unpackText, utf8Pieces } from '../packed-text.js';
 import { stringifyPooled, stringifyPooledSteps } from '../media-pool.js';
 import { collectHouses } from '../houses.js';
@@ -26,6 +26,23 @@ describe('a text in pieces', () => {
         }
         expect(joinedBytes(await utf8Pieces(''))).toHaveLength(0);
         expect([...joinedBytes(await utf8Pieces('b'), new Uint8Array([1, 2]))]).toEqual([1, 2, 98]);
+    });
+
+    it('is compressed in pieces, the page let go between them', async () => {
+        // Numbers the compression has work with: megabytes of them take far longer than one piece.
+        let text = '';
+        for (let i = 0; text.length < 12 * CUT; i++) text += Math.imul(i, 2654435761).toString(36);
+        let between = 0;
+        const beat = setInterval(() => { between++; }, 0);
+        const chunks = vi.spyOn(WritableStreamDefaultWriter.prototype, 'write');
+        const packed = await packText(text, false);
+        const largest = Math.max(...chunks.mock.calls.map(c => (c[0] as Uint8Array).byteLength));
+        clearInterval(beat);
+        chunks.mockRestore();
+        expect(packed.gz).toBe(1);
+        expect(largest).toBeLessThanOrEqual(128 * 1024);
+        expect(between).toBeGreaterThan(3);
+        expect(await unpackText(packed) === text).toBe(true);
     });
 
     it('comes back whole from its packed form', async () => {

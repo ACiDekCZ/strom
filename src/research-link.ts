@@ -1063,11 +1063,18 @@ export { researchPersonRef, researchFamilyRef, personResearchRef, familyResearch
  * needs to name a person of the tree.
  */
 export function researchFamilyPartners(gedcom: string): Map<string, string[]> {
+    return runToEnd(researchFamilyPartnersSteps(gedcom));
+}
+
+/** The same in steps (src/steps.ts), of a large file. */
+export function* researchFamilyPartnersSteps(gedcom: string): Generator<void, Map<string, string[]>, void> {
     const refnOf = new Map<string, string>();
     const families: Array<{ keys: string[]; partners: string[] }> = [];
     let indi: string | null = null;
     let fam: { keys: string[]; partners: string[] } | null = null;
+    let n = 0;
     for (const raw of gedcom.split(/\r\n|\r|\n/)) {
+        if (++n % 5000 === 0) yield;
         const line = raw.trim();
         const head = /^0\s+@([^@]+)@\s+(\S+)/.exec(line);
         if (line.startsWith('0')) {
@@ -2005,7 +2012,10 @@ export function readResearchHeader(text: string): ResearchHeader {
     const none: ResearchHeader = { isStromResearch: false, treeId: null, name: null, date: null, head: null, links: [], mode: null };
     if (typeof text !== 'string') return none;
     const body = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
-    const lines = body.split(/\r\n|\r|\n/);
+    // Its first record only: the text of a large tree is not cut into lines for it.
+    const next = /[\r\n]\s*0+[^\S\r\n]+\S/g;
+    next.lastIndex = body.search(/\S/) + 1;
+    const lines = body.slice(0, next.exec(body)?.index).split(/\r\n|\r|\n/);
 
     let i = 0;
     while (i < lines.length && lines[i].trim() === '') i++;

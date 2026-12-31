@@ -13,6 +13,7 @@
  * opens in a new tab on the user's click.
  */
 
+import { inOwnTask } from './in-parts.js';
 import { setResearchActionLabel } from './research-open-mark.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { SettingsManager } from '../settings.js';
@@ -116,7 +117,7 @@ export const researchPromoMethods = uiModule({
         try {
             this.syncResearchPromoAvailability();
             window.addEventListener('strom:tree-switched', () => this.refreshResearchPromo());
-            window.addEventListener('strom:data-changed', () => this.refreshResearchPromo());
+            window.addEventListener('strom:data-changed', inOwnTask(() => document.body.classList.contains('device-phone'), () => this.refreshResearchPromo()));
         } catch (err) {
             console.warn('Research promo unavailable', err);
         }
