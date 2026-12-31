@@ -180,7 +180,7 @@ describe('the sample tree is never tied to a research nor sent (1115-app-prepnut
         await (DataManager as unknown as { loadStartupTree: () => Promise<void> }).loadStartupTree();
         const ui = Object.assign(Object.create(null), researchSyncMethods, {
             researchSyncCapable: () => true, researchBridgeVersion: () => '1.33.0', researchStatusOf: () => null,
-            askResearchBridge: async () => ({ head: 'h-2' }), researchNoteSending: () => undefined, researchBaseRefs: async () => null,
+            askResearchBridge: async () => ({ head: 'h-2' }), researchNoteSending: () => undefined, researchSettleImages: () => undefined, researchBaseRefs: async () => null,
             refreshResearchSyncUi: () => undefined, showToast: () => undefined, scheduleResearchAutoSend: () => undefined,
         }) as typeof researchSyncMethods;
         await ui.postResearchSend(SAMPLE, { auto: true });

@@ -151,7 +151,7 @@ function page(): typeof researchSyncMethods {
         researchBridgeVersion: () => '1.33.0',
         researchStatusOf: () => null,
         researchHeld: () => null,
-        researchNoteSending: () => undefined,
+        researchNoteSending: () => undefined, researchSettleImages: () => undefined,
         researchBaseRefs: async () => null,
         currentResearchSyncState: () => ({ core: 'unsentAndNewer' }),
         maybeAskResearchSendMode: () => undefined,
