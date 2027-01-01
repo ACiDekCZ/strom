@@ -4889,6 +4889,8 @@ export interface FakeHousePortraits {
     asked: string[];
     /** Answers the next posts get instead (a 503…), one each. */
     refuse: { status: number; code: string }[];
+    /** The fake bridges of every device over this research: each says the same rev. */
+    bridges: { statusExtra?: Record<string, unknown> }[];
     /** A choice made on another device. */
     choose(house: string, body: Record<string, unknown>): Record<string, unknown>;
 }
@@ -4903,13 +4905,15 @@ export async function fakeHousePortraitRoutes(page: Page, bridge: { statusExtra?
     kept?: FakeHousePortraits): Promise<FakeHousePortraits> {
     let n = 0;
     const say = (f: FakeHousePortraits): void => {
-        const houses = { ...(bridge.statusExtra?.houses as Record<string, unknown> | undefined) };
-        if (f.rows.length) houses.portraits = { rev: `p${f.rows.map(r => r.rev as string).join('-')}`, count: f.rows.length };
-        bridge.statusExtra = { ...bridge.statusExtra, houses };
+        for (const b of f.bridges) {
+            const houses = { ...(b.statusExtra?.houses as Record<string, unknown> | undefined) };
+            if (f.rows.length) houses.portraits = { rev: `p${f.rows.map(r => r.rev as string).join('-')}`, count: f.rows.length };
+            b.statusExtra = { ...b.statusExtra, houses };
+        }
     };
     const rev = (): string => createHash('sha256').update(String(++n)).digest('hex').slice(0, 16);
     const f: FakeHousePortraits = kept ?? {
-        rows: [], images: new Map(), posts: [], asked: [], refuse: [],
+        rows: [], images: new Map(), posts: [], asked: [], refuse: [], bridges: [],
         choose(ref, b) {
             const key = keys[ref] ? ref : Object.keys(keys).find(k => keys[k] === ref);
             if (!key) return { code: 'house.unknown', status: 404 };
@@ -4947,6 +4951,7 @@ export async function fakeHousePortraitRoutes(page: Page, bridge: { statusExtra?
             return { applied: same ? 'same' : wins ? 'current' : 'earlier', entry: row!, rev: 'x' };
         },
     };
+    f.bridges.push(bridge);
     say(f);
     await page.route(u => u.href.startsWith(`${BRIDGE}/houses/portrait`), async (route: Route) => {
         const req = route.request();

@@ -38,12 +38,16 @@ const picture = (page: Page, colour: string, type = 'image/jpeg', side = 64): Pr
 const choose = (page: Page, portrait: string, source: unknown) => page.evaluate(([k, portrait, portraitSource]) => {
     window.Strom.DataManager.setHouseUserData(k as never, { portrait, portraitSource } as never, 'x');
 }, [KEY, portrait, source] as const);
-/** What would be sent to the research now. */
-const toSend = (page: Page): Promise<boolean> => page.evaluate(() => {
-    const ui = window.Strom.UI as unknown as { researchSyncState?: unknown };
-    void ui;
-    const el = document.getElementById('research-menu-signal');
-    return !!el && !el.hidden;
+/** What would go to the research: the tree without what a received portrait writes into it. */
+const withoutHouses = (page: Page): Promise<string> => page.evaluate(() => {
+    const { houses, ...rest } = window.Strom.DataManager.getData() as unknown as Record<string, unknown>;
+    void houses;
+    return JSON.stringify(rest);
+});
+/** The menu's block of the research: whether it says that there is something to send. */
+const researchState = (page: Page): Promise<string | null> => page.evaluate(() => {
+    const el = document.querySelector('#research-menu-signal');
+    return el ? `${(el as HTMLElement).hidden}|${el.className}` : null;
 });
 
 async function device(page: Page, kept: FakeHousePortraits | undefined, opts: { features?: string[]; before?: (page: Page) => Promise<void>; at?: string } = {}): Promise<FakeHousePortraits> {
@@ -149,18 +153,22 @@ for (const [name, size] of [['1440', { width: 1440, height: 900 }], ['390', { wi
         const portraits = await device(page, undefined);
         const other = await second(browser, portraits);
         // Chosen on both while neither knew of the other.
-        portraits.refuse.push({ status: 503, code: 'research.busy' });
+        portraits.refuse.push(...Array.from({ length: 20 }, () => ({ status: 503, code: 'research.busy' })));
         await page.clock.setFixedTime(new Date('2027-03-20T11:00:00Z'));
         await choose(page, await picture(page, '#a33'), FREE);
         await synced(page);
+        expect(portraits.rows).toEqual([]);
+        portraits.refuse.length = 0;
         await other.clock.setFixedTime(new Date('2027-03-20T12:00:00Z'));
         await choose(other, await picture(other, '#33a'), { ...FREE, credit: 'Vítek Ukázkový' });
         await synced(other);
+        // Kept beside the tree, with the tree stored: the app closed and opened again.
+        await page.evaluate(() => window.Strom.TreeManager.flush());
         await page.reload();
-        await expect.poll(() => page.evaluate(() => !!window.Strom?.DataManager?.getData())).toBe(true);
+        await expect.poll(async () => (await user(page).catch(() => null))?.portraitSource?.credit).toBeTruthy();
         await later(page, portraits);
         // Sent again with the time it was chosen, kept as the earlier one.
-        expect(portraits.posts.at(-1)).toMatchObject({ at: '2027-03-20T11:00:00.000Z', source: FREE });
+        await expect.poll(async () => { await poll(page); return portraits.posts.filter(p => (p.source as { credit: string }).credit === 'Žofie Příkladná').at(-1); }).toMatchObject({ at: '2027-03-20T11:00:00.000Z', source: FREE });
         await expect.poll(async () => (await user(page))?.portraitSource?.credit).toBe('Vítek Ukázkový');
 
         await call(page, 'openHousePage', KEY);
@@ -172,6 +180,7 @@ for (const [name, size] of [['1440', { width: 1440, height: 900 }], ['390', { wi
         await page.screenshot({ path: test.info().outputPath(`picker-${name}.png`) });
         // Nothing of the earlier one is in the tree, so in no output of it.
         expect(await page.evaluate(() => JSON.stringify(window.Strom.DataManager.getData()))).not.toContain('Žofie');
+        expect(portraits.rows[0].earlier).toHaveLength(1);
         await tile.click();
         await expect.poll(async () => (await user(page))?.portraitSource?.credit).toBe('Žofie Příkladná');
         await expect(tile).toHaveCount(0);
@@ -184,13 +193,15 @@ for (const [name, size] of [['1440', { width: 1440, height: 900 }], ['390', { wi
 test('while the tree is followed live it comes too, without an undo step', async ({ page }) => {
     const portraits = await device(page, undefined);
     await page.evaluate(() => { const dm = window.Strom.DataManager; dm.setLiveTree(dm.getCurrentTreeId()); });
+    await later(page, portraits);
     const undo = await page.evaluate(() => window.Strom.DataManager.canUndo());
-    const signal = await toSend(page);
+    const [signal, rest] = [await researchState(page), await withoutHouses(page)];
     portraits.choose(KEY, { portrait: await picture(page, '#a3a'), source: STREET, at: '2027-03-20T12:00:00.000Z' });
     await later(page, portraits);
     expect((await user(page))!.portraitSource).toEqual(STREET);
     expect(await page.evaluate(() => window.Strom.DataManager.canUndo())).toBe(undo);
-    expect(await toSend(page)).toBe(signal);
+    expect(await researchState(page)).toBe(signal);
+    expect(await withoutHouses(page)).toBe(rest);
 });
 
 test('a source the app does not know is a private one', async ({ page }) => {
