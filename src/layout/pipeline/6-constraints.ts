@@ -23,6 +23,7 @@ import {
     GenerationalModel,
     InnerSiblingRun
 } from './types.js';
+import { LARGE_TREE_CARDS, packSubtrees } from './pack-large.js';
 
 /**
  * Find the "extra partner" in a secondary chain union.
@@ -1837,117 +1838,13 @@ export function applyConstraints(input: ConstraintsInput): ConstrainedModel {
 
     const branchModel = measured as BranchModel;
     const hasBranches = branchModel.branches && branchModel.branches.size > 0;
+    const large = personX.size > LARGE_TREE_CARDS;
 
     // === PHASE A: DESCENDANTS FIRST (gen >= 0) ===
     // Stabilize descendant positions before ancestors center over them.
 
-    for (let pass = 0; pass < 10; pass++) {
-        const delta = resolveOverlapsDescOnly(blocks, model, config);
-        recenterDescendantParents(blocks, model, fbm.unionToBlock, personX, config);
-        if (delta < 0.5) break;
-    }
-    // BCO enforcement: prevent subtree interleaving
-    // First pass: resolve BCO without overlap resolution to let BCO converge
-    for (let bcoPass = 0; bcoPass < 15; bcoPass++) {
-        const shifted = enforceBranchClusterSeparation(blocks, model, fbm.unionToBlock, config);
-        recenterDescendantParents(blocks, model, fbm.unionToBlock, personX, config);
-        if (!shifted) break;
-    }
-    // Then resolve any card-level overlaps that BCO might have introduced
-    resolveOverlapsDescOnly(blocks, model, config);
-    recenterDescendantParents(blocks, model, fbm.unionToBlock, personX, config);
-    // One more BCO pass to fix any overlap-resolution side effects
-    for (let bcoPass = 0; bcoPass < 5; bcoPass++) {
-        const shifted = enforceBranchClusterSeparation(blocks, model, fbm.unionToBlock, config);
-        recenterDescendantParents(blocks, model, fbm.unionToBlock, personX, config);
-        if (!shifted) break;
-    }
-
-    // CSP: Cousin Separation Priority — push cousin branches outside focus sibling span
-    if (input.focusPersonId) {
-        for (let cspPass = 0; cspPass < 3; cspPass++) {
-            const shifted = enforceCousinSeparation(
-                blocks, model, fbm.unionToBlock, input.focusPersonId, config
-            );
-            if (!shifted) break;
-            resolveOverlapsDescOnly(blocks, model, config);
-            recenterDescendantParents(blocks, model, fbm.unionToBlock, personX, config);
-        }
-    }
-
-    // BCC: Branch Cluster Compaction — final Phase A step
-    // Pulls sibling subtrees leftward to close excessive gaps.
-    // Runs AFTER BCO is stable; each pull is guarded against overlap.
-
-    compactBranchClusters(blocks, model, fbm.unionToBlock, config);
-    recenterDescendantParents(blocks, model, fbm.unionToBlock, personX, config);
-
-    // Post-BCC safety: fix any residual cross-union overlaps that the per-gen guard missed
-    resolveOverlapsDescOnly(blocks, model, config);
-    recenterDescendantParents(blocks, model, fbm.unionToBlock, personX, config);
-
-    // BCC pass 2: recenter may have spread blocks apart again, re-compact
-    compactBranchClusters(blocks, model, fbm.unionToBlock, config);
-
-    // Final CSP: ensure BCC/recenter didn't reintroduce cousin intrusion.
-    // Runs without recenter to prevent parent-centering from pulling CB blocks back.
-    if (input.focusPersonId) {
-        for (let finalCsp = 0; finalCsp < 3; finalCsp++) {
-            const shifted = enforceCousinSeparation(
-                blocks, model, fbm.unionToBlock, input.focusPersonId, config
-            );
-            if (!shifted) break;
-            resolveOverlapsDescOnly(blocks, model, config);
-        }
-    }
-
-    // SBAC: Center sibling family parents (gen=-1 aunts/uncles) over their children (gen=0 cousins)
-    // This ensures aunt/uncle couples are properly positioned above their children in Phase A.
-    recenterSiblingFamilyParents(blocks, model, fbm.unionToBlock, config);
-
-    // SFNI: Sibling Family Non-Interleaving - ensure gen=-1 siblings don't intrude
-    // into each other's family clusters (e.g., aunt shouldn't overlap uncle's children)
-    if (input.focusPersonId) {
-        enforceSiblingFamilyNonInterleaving(blocks, model, fbm.unionToBlock, input.focusPersonId, config);
-    }
-
-    // Compact sibling families: pull gen -1 sibling family clusters together
-    // This moves entire families (parent + all descendants) as rigid units
-    if (input.focusPersonId) {
-        compactSiblingFamilyClusters(blocks, model, fbm.unionToBlock, input.focusPersonId, config);
-    }
-
-    // Final recentering pass to fix any centering issues from constraint operations
-    recenterDescendantParents(blocks, model, fbm.unionToBlock, personX, config);
-
-    // Pull childless sibling cards out from behind foreign columns (e.g.
-    // spouse siblings placed beyond an in-law ancestor stack) so their bus
-    // doesn't have to span across foreign stems.
-    compactLeafSiblingGroups(blocks, model, fbm.unionToBlock, config);
-
-    // Same idea for whole sibling SUBTREES split from their group by a
-    // foreign column, when a free slot exists next to the group core.
-    relocateSplitSiblingSubtrees(blocks, model, fbm.unionToBlock, config);
-
-    // Resolve card overlaps between gen -1 parent couples (focus parents vs
-    // spouse parents). These fall outside both the descendant sweep (gen >= 0)
-    // and Phase B (gen <= -2). The non-focus-parent block moves away, together
-    // with its ancestor stack, without touching gen >= 0 positions.
-    if (input.focusPersonId) {
-        resolveParentCoupleOverlaps(blocks, model, fbm.unionToBlock, input.focusPersonId, config);
-    }
-
-    // The parents' siblings (aunts and uncles) move up beside their sibling
-    // on the line, over the focus family's wide rows where those leave room
-    if (input.focusPersonId) {
-        pullParentSiblingsToParent(blocks, model, fbm.unionToBlock, input.focusPersonId, config);
-    }
-
-    // Children of an ancestor's sibling drawn in the parents' row move up to
-    // the focus family, so the sibling can stand over them in its run
-    if (input.focusPersonId) {
-        pullAncestorSiblingChildren(blocks, model, fbm.unionToBlock, input.focusPersonId, new Set(input.expandChildrenOf ?? []), config);
-    }
+    if (large) packSubtrees(blocks, model, measured.genModel.personGen, config);
+    else placeFamilies(input, blocks, model, fbm.unionToBlock, personX);
 
     // Capture locked positions for gen>=0 after Phase A is complete
     // This will be used to verify Phase B doesn't modify descendant positions
@@ -2015,6 +1912,126 @@ export function applyConstraints(input: ConstraintsInput): ConstrainedModel {
         iterations: 1,
         finalMaxViolation: 0
     };
+}
+
+/**
+ * Phase A of an ordinary tree: the branches pushed apart as boxes, then drawn
+ * together again, and the parents with their siblings above them.
+ */
+function placeFamilies(
+    { focusPersonId, expandChildrenOf, config }: ConstraintsInput,
+    blocks: Map<FamilyBlockId, FamilyBlock>,
+    model: LayoutModel,
+    unionToBlock: Map<UnionId, FamilyBlockId>,
+    personX: Map<PersonId, number>
+): void {
+    for (let pass = 0; pass < 10; pass++) {
+        const delta = resolveOverlapsDescOnly(blocks, model, config);
+        recenterDescendantParents(blocks, model, unionToBlock, personX, config);
+        if (delta < 0.5) break;
+    }
+    // BCO enforcement: prevent subtree interleaving
+    // First pass: resolve BCO without overlap resolution to let BCO converge
+    for (let bcoPass = 0; bcoPass < 15; bcoPass++) {
+        const shifted = enforceBranchClusterSeparation(blocks, model, unionToBlock, config);
+        recenterDescendantParents(blocks, model, unionToBlock, personX, config);
+        if (!shifted) break;
+    }
+    // Then resolve any card-level overlaps that BCO might have introduced
+    resolveOverlapsDescOnly(blocks, model, config);
+    recenterDescendantParents(blocks, model, unionToBlock, personX, config);
+    // One more BCO pass to fix any overlap-resolution side effects
+    for (let bcoPass = 0; bcoPass < 5; bcoPass++) {
+        const shifted = enforceBranchClusterSeparation(blocks, model, unionToBlock, config);
+        recenterDescendantParents(blocks, model, unionToBlock, personX, config);
+        if (!shifted) break;
+    }
+
+    // CSP: Cousin Separation Priority — push cousin branches outside focus sibling span
+    if (focusPersonId) {
+        for (let cspPass = 0; cspPass < 3; cspPass++) {
+            const shifted = enforceCousinSeparation(
+                blocks, model, unionToBlock, focusPersonId, config
+            );
+            if (!shifted) break;
+            resolveOverlapsDescOnly(blocks, model, config);
+            recenterDescendantParents(blocks, model, unionToBlock, personX, config);
+        }
+    }
+
+    // BCC: Branch Cluster Compaction — final Phase A step
+    // Pulls sibling subtrees leftward to close excessive gaps.
+    // Runs AFTER BCO is stable; each pull is guarded against overlap.
+
+    compactBranchClusters(blocks, model, unionToBlock, config);
+    recenterDescendantParents(blocks, model, unionToBlock, personX, config);
+
+    // Post-BCC safety: fix any residual cross-union overlaps that the per-gen guard missed
+    resolveOverlapsDescOnly(blocks, model, config);
+    recenterDescendantParents(blocks, model, unionToBlock, personX, config);
+
+    // BCC pass 2: recenter may have spread blocks apart again, re-compact
+    compactBranchClusters(blocks, model, unionToBlock, config);
+
+    // Final CSP: ensure BCC/recenter didn't reintroduce cousin intrusion.
+    // Runs without recenter to prevent parent-centering from pulling CB blocks back.
+    if (focusPersonId) {
+        for (let finalCsp = 0; finalCsp < 3; finalCsp++) {
+            const shifted = enforceCousinSeparation(
+                blocks, model, unionToBlock, focusPersonId, config
+            );
+            if (!shifted) break;
+            resolveOverlapsDescOnly(blocks, model, config);
+        }
+    }
+
+    // SBAC: Center sibling family parents (gen=-1 aunts/uncles) over their children (gen=0 cousins)
+    // This ensures aunt/uncle couples are properly positioned above their children in Phase A.
+    recenterSiblingFamilyParents(blocks, model, unionToBlock, config);
+
+    // SFNI: Sibling Family Non-Interleaving - ensure gen=-1 siblings don't intrude
+    // into each other's family clusters (e.g., aunt shouldn't overlap uncle's children)
+    if (focusPersonId) {
+        enforceSiblingFamilyNonInterleaving(blocks, model, unionToBlock, focusPersonId, config);
+    }
+
+    // Compact sibling families: pull gen -1 sibling family clusters together
+    // This moves entire families (parent + all descendants) as rigid units
+    if (focusPersonId) {
+        compactSiblingFamilyClusters(blocks, model, unionToBlock, focusPersonId, config);
+    }
+
+    // Final recentering pass to fix any centering issues from constraint operations
+    recenterDescendantParents(blocks, model, unionToBlock, personX, config);
+
+    // Pull childless sibling cards out from behind foreign columns (e.g.
+    // spouse siblings placed beyond an in-law ancestor stack) so their bus
+    // doesn't have to span across foreign stems.
+    compactLeafSiblingGroups(blocks, model, unionToBlock, config);
+
+    // Same idea for whole sibling SUBTREES split from their group by a
+    // foreign column, when a free slot exists next to the group core.
+    relocateSplitSiblingSubtrees(blocks, model, unionToBlock, config);
+
+    // Resolve card overlaps between gen -1 parent couples (focus parents vs
+    // spouse parents). These fall outside both the descendant sweep (gen >= 0)
+    // and Phase B (gen <= -2). The non-focus-parent block moves away, together
+    // with its ancestor stack, without touching gen >= 0 positions.
+    if (focusPersonId) {
+        resolveParentCoupleOverlaps(blocks, model, unionToBlock, focusPersonId, config);
+    }
+
+    // The parents' siblings (aunts and uncles) move up beside their sibling
+    // on the line, over the focus family's wide rows where those leave room
+    if (focusPersonId) {
+        pullParentSiblingsToParent(blocks, model, unionToBlock, focusPersonId, config);
+    }
+
+    // Children of an ancestor's sibling drawn in the parents' row move up to
+    // the focus family, so the sibling can stand over them in its run
+    if (focusPersonId) {
+        pullAncestorSiblingChildren(blocks, model, unionToBlock, focusPersonId, new Set(expandChildrenOf ?? []), config);
+    }
 }
 
 // ==================== CROSS-TREE SEPARATION ====================

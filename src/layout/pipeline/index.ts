@@ -58,6 +58,7 @@ import { assignGenerations } from './3-assign-generations.js';
 import { measureSubtrees } from './4-measure.js';
 import { placeX } from './5-place-x.js';
 import { applyConstraints } from './6-constraints.js';
+import { LARGE_TREE_CARDS } from './pack-large.js';
 import { routeEdges } from './7-route-edges.js';
 import { emitLayoutResult } from './8-emit-result.js';
 import { validateLayout } from './validation.js';
@@ -582,7 +583,8 @@ export function runLayoutPipeline(input: PipelineInput): LayoutResult {
 function runWithPartnerOrder(input: PipelineInput, keep?: ReadonlySet<PersonId>): LayoutResult {
     const result = runLayoutPipelineOnce(input, keep);
     const omitted = result.omittedEdges?.length ?? 0;
-    if (omitted === 0 || ![...result.partnerChains?.values() ?? []].some(c => c.chronologicalOrderUsed)) return result;
+    // A large tree is laid out once: the second order would cost as much again
+    if (omitted === 0 || result.positions.size > LARGE_TREE_CARDS || ![...result.partnerChains?.values() ?? []].some(c => c.chronologicalOrderUsed)) return result;
     const policy = input.displayPolicy ?? DEFAULT_DISPLAY_POLICY;
     const compact = runLayoutPipelineOnce({ ...input, displayPolicy: { ...policy, partnerOrder: 'compact' } }, keep);
     return (compact.omittedEdges?.length ?? 0) < omitted ? compact : result;

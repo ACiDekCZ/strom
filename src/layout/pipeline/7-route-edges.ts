@@ -22,7 +22,10 @@ import { findChainExtraPartner } from './6-constraints.js';
 import { layoutSegments, LineViolation, LINE_EPS, SegmentIndex } from './line-geometry.js';
 import { LineConflicts, LiveLine } from './line-conflicts.js';
 import { IntervalIndex } from './interval-index.js';
+import { LARGE_TREE_CARDS } from './pack-large.js';
 import {
+    FamilyBlock,
+    FamilyBlockId,
     FamilyBlockModel,
     LayoutModel,
     OmittedEdge,
@@ -324,7 +327,9 @@ function routeEdgesOnce(
             for (const drop of conn.drops) drop.topY -= by;
         }
     };
-    resolveBusCollisions(connections, config, hasBranches ? branchModel : null);
+    const large = personX.size > LARGE_TREE_CARDS;
+    const far = blocks && large ? omitFarDrops(connections, blocks, model, personX) : [];
+    resolveBusCollisions(connections, config, hasBranches ? branchModel : null, large);
     const lanesBefore = new Map<number, number>();
     for (const conn of connections) {
         const gen = unionGen.get(conn.unionId);
@@ -347,7 +352,7 @@ function routeEdgesOnce(
     // Lines that still cross, run along or touch lines of other families are
     // not drawn (the cards link to each other); the lanes are then allocated
     // again without them.
-    const omittedEdges = omitUnroutableDrops(connections, spouseLines, model, personX, input.focusPersonId, () => {
+    const omittedEdges = far.concat(omitUnroutableDrops(connections, spouseLines, model, personX, input.focusPersonId, () => {
         for (const conn of connections) {
             const offset = conn.branchY - (laneZeroY.get(conn) ?? conn.branchY);
             if (offset === 0) continue;
@@ -356,10 +361,10 @@ function routeEdgesOnce(
             conn.stemBottomY -= offset;
             for (const drop of conn.drops) drop.topY -= offset;
         }
-        resolveBusCollisions(connections, config, hasBranches ? branchModel : null);
+        resolveBusCollisions(connections, config, hasBranches ? branchModel : null, large);
         centre();
         resolveElbowClearance(connections, config);
-    });
+    }));
 
     // The lanes as allocated (before centring)
     const laneSpan: LaneSpan = { lanes: [], before: lanesBefore };
@@ -401,6 +406,61 @@ interface ScoredOmission {
     onLine: boolean;
     dist: number;
     single: boolean;
+}
+
+/** The line to one child as left out: the two cards link to each other instead. */
+function omittedEdge(conn: Connection, childId: PersonId, model: LayoutModel, personX: ReadonlyMap<PersonId, number>): OmittedEdge {
+    const union = model.unions.get(conn.unionId);
+    return {
+        unionId: conn.unionId,
+        childId,
+        parentIds: [union?.partnerA, union?.partnerB].filter((id): id is PersonId =>
+            !!id && !model.hiddenPersonIds?.has(id) && personX.has(id)),
+        ...(conn.stemPersonId !== undefined ? { stemPersonId: conn.stemPersonId } : {})
+    };
+}
+
+/** A line to a child in another family's place, longer than this (a few screens), is not drawn in a large tree. */
+const FAR_DROP = 6000;
+
+/**
+ * In a large tree relatives marry each other by the hundred, and each such
+ * couple stands under one of its two families: the line from the other one
+ * runs across whole branches, past everything between, and pushes the lines
+ * it crosses out of the tree. Such a line longer than FAR_DROP is left out
+ * before the lanes are allocated. The lines of the focus's own row and its
+ * ancestors stay, as do the children under their own parents however far.
+ */
+function omitFarDrops(
+    connections: Connection[],
+    blocks: ReadonlyMap<FamilyBlockId, FamilyBlock>,
+    model: LayoutModel,
+    personX: ReadonlyMap<PersonId, number>
+): OmittedEdge[] {
+    const blockOf = new Map<UnionId, FamilyBlock>();
+    for (const block of blocks.values()) {
+        for (const id of block.chainInfo?.unionIds ?? [block.rootUnionId]) blockOf.set(id, block);
+    }
+    const omitted: OmittedEdge[] = [];
+    const kept = connections.filter(conn => {
+        const own = blockOf.get(conn.unionId);
+        if (!own || own.generation < 0) return true;
+        for (const { personId, x } of [...conn.drops]) {
+            const union = model.personToUnion.get(personId);
+            const at = union && blockOf.get(union);
+            // Under its own parents (packSubtrees), or near them
+            if (!at || (at.parentBlockId === own.id && at.generation > own.generation)) continue;
+            if (Math.abs(x - conn.stemX) <= FAR_DROP) continue;
+            omitted.push(omittedEdge(conn, personId, model, personX));
+            const rest = withoutDrop(conn, personId);
+            if (!rest) return false;
+            // In place: the lane bookkeeping knows the line by its object
+            Object.assign(conn, rest);
+        }
+        return true;
+    });
+    connections.splice(0, connections.length, ...kept);
+    return omitted;
 }
 
 /**
@@ -462,19 +522,8 @@ export function omitUnroutableDrops(
         }
         if (!pick) break;
         const { conn, childId } = pick;
-        const union = model.unions.get(conn.unionId);
-        const parentIds = union
-            ? [union.partnerA, union.partnerB].filter((id): id is PersonId =>
-                !!id && !model.hiddenPersonIds?.has(id) && personX.has(id))
-            : [];
         for (const drop of conn.drops) {
-            if (childId !== null && drop.personId !== childId) continue;
-            omitted.push({
-                unionId: conn.unionId,
-                childId: drop.personId,
-                parentIds,
-                ...(conn.stemPersonId !== undefined ? { stemPersonId: conn.stemPersonId } : {})
-            });
+            if (childId === null || drop.personId === childId) omitted.push(omittedEdge(conn, drop.personId, model, personX));
         }
         // In place: the lane bookkeeping (relane) knows the line by its object
         const rest = childId === null ? null : withoutDrop(conn, childId);
@@ -1096,7 +1145,8 @@ export const LANE_OFFSET = 8;
 function resolveBusCollisions(
     connections: Connection[],
     config: { verticalGap: number; cardWidth: number; minEdgeClearance: number },
-    _branchModel: BranchModel | null
+    _branchModel: BranchModel | null,
+    large: boolean
 ): void {
     if (connections.length < 2) return;
 
@@ -1213,7 +1263,7 @@ function resolveBusCollisions(
             lane[i] = Math.min(candidate, MAX_LANES);
         }
 
-        const pos = spaceLanes(group, lane, footprint, config);
+        const pos = spaceLanes(group, lane, footprint, config, large);
 
         for (let i = 0; i < n; i++) {
             if (pos[i] > 0) {
@@ -1229,6 +1279,9 @@ function resolveBusCollisions(
         }
     }
 }
+
+/** More lines than this in one gap of a large tree keep their first spacing (spaceLanes). */
+const LARGE_ROW_LINES = 300;
 
 /**
  * The lanes of one gap (resolveBusCollisions' order) spread so the runs of
@@ -1250,7 +1303,8 @@ function spaceLanes(
     group: Connection[],
     lane: number[],
     footprint: (c: Connection) => [number, number],
-    config: { cardWidth: number; minEdgeClearance: number }
+    config: { cardWidth: number; minEdgeClearance: number },
+    large: boolean
 ): number[] {
     const n = group.length;
     const EPS = 0.5;
@@ -1307,6 +1361,9 @@ function spaceLanes(
         return runs.touching(l, r).filter(b => b !== a && b !== c && pos[b] !== pos[a] &&
             fp[b][0] < r - EPS && fp[b][1] > l + EPS);
     };
+    // Rounds of trying every line at every height: too many to pay for in the
+    // rows of a large tree, where the lanes stay as they were first spaced
+    if (large && n > LARGE_ROW_LINES) return pos;
     // The lines a line can be bridged with: those with a line near both
     const bridgeable = nearTo.map((list, i) =>
         [...new Set(list.flatMap(b => nearTo[b]))].filter(c => c !== i && !overlap(i, c)).sort((x, y) => x - y));
