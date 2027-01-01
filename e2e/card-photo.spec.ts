@@ -356,6 +356,7 @@ test('a large tree with a medium and a large photo draws within the budget of th
         S.TreeRenderer.setFocus(rootId);
         S.TreeRenderer.setFocusDepth(2, 6);
         await S.TreeRenderer.renderAsync();
+        await S.TreeRenderer.cardsDrawn(); // a large tree's cards come in parts
         return document.querySelectorAll('#tree-canvas .person-card').length;
     }, { data, rootId });
     expect(cards).toBeGreaterThan(300);
@@ -392,6 +393,7 @@ test('a large tree with a medium and a large photo draws within the budget of th
         S.SettingsManager.setCardPhoto({ size, shape: 'circle' });
         const t0 = performance.now();
         await S.TreeRenderer.renderAsync();
+        await S.TreeRenderer.cardsDrawn(); // the whole tree, not only its first part
         void document.body.offsetHeight;
         await new Promise<void>(r => requestAnimationFrame(() => r()));
         return performance.now() - t0;
@@ -404,7 +406,10 @@ test('a large tree with a medium and a large photo draws within the budget of th
         for (const size of ['small', 'medium', 'large'] as const) {
             // Away from the size first, so each drawing is a change of size.
             await page.evaluate((s) => window.Strom.SettingsManager.setCardPhoto({ size: s, shape: 'circle' }), size === 'small' ? 'large' : 'small');
-            await page.evaluate(() => window.Strom.TreeRenderer.renderAsync());
+            await page.evaluate(async () => {
+                await window.Strom.TreeRenderer.renderAsync();
+                await window.Strom.TreeRenderer.cardsDrawn(); // none left to be drawn during the calibration
+            });
             const cal = await calibrate();
             const ms = await draw(size);
             const n = normalizedMs(ms, cal, PERF_CALIBRATION_REFERENCE_MS);
