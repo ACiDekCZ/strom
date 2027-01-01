@@ -275,6 +275,67 @@ test.describe('a tree an older app left tied to a research that had nobody in it
         expect(await tree(page)).toMatchObject({ people: 4, tie: UUID, photoOf: ['P0004'] });
     });
 
+    /** "Start research with this tree", the links it would open kept in the page. */
+    const start = (page: Page) => page.evaluate(() => {
+        const w = window as unknown as { __launched?: string[] };
+        w.__launched ??= [];
+        window.Strom.UI.handOverResearchLink = (url: string) => { w.__launched!.push(url); };
+        window.Strom.UI.startResearchAdopt(window.Strom.DataManager.getCurrentTreeId());
+    });
+    const launched = (page: Page) => page.evaluate(() => (window as unknown as { __launched?: string[] }).__launched ?? []);
+    async function untied(page: Page): Promise<Bridge> {
+        const b = await routeBridge(page);
+        await page.addInitScript(() => localStorage.setItem('strom-research-links', JSON.stringify({ actions: ['new', 'send', 'open'], at: new Date().toISOString() })));
+        await leftTied(page);
+        b.phase = 'failed';
+        await poll(page);
+        await expect.poll(async () => (await tree(page)).tie).toBe(null);
+        await expect(page.locator('.toast[data-kind="adopt-not-taken"]')).toContainText('the research stayed empty');
+        return b;
+    }
+
+    test('research started for the tree while that empty research answers: handed over right to it, no other research set up', async ({ page }) => {
+        const b = await untied(page);
+        await start(page);
+        await page.locator('#research-adopt-confirm').click();
+        await expect.poll(() => b.posts).toBe(1);
+        b.phase = 'done';
+        await closeHandedOver(page, { timeout: 15_000 });
+        expect(await launched(page)).toEqual([]);
+        expect(await tree(page)).toMatchObject({ people: 4, tie: UUID, photoOf: ['P0004'] });
+    });
+
+    test('research started while that one does not answer: set up as ever; Try again still hands the tree over once it answers', async ({ page }) => {
+        const b = await untied(page);
+        b.phase = 'down';
+        await start(page);
+        await expect.poll(async () => (await launched(page)).length).toBe(1);
+        expect((await launched(page))[0]).toContain('strom-research://new');
+        await expect(page.locator('#research-adopt-modal, #research-connect-failed')).toHaveCount(0);
+        b.phase = 'failed';
+        await page.getByRole('button', { name: 'Stop waiting' }).click();
+        await page.locator('.toast[data-kind="adopt-not-taken"]').getByRole('button', { name: 'Try again' }).click();
+        await page.locator('#research-adopt-confirm').click();
+        await expect.poll(() => b.posts).toBe(1);
+        b.phase = 'done';
+        await closeHandedOver(page, { timeout: 15_000 });
+        expect(await tree(page)).toMatchObject({ people: 4, tie: UUID, photoOf: ['P0004'] });
+    });
+
+    test('a hand-over that failed and was closed: research started again goes right to the same empty research', async ({ page }) => {
+        const b = await routeBridge(page);
+        await family(page);
+        await handOver(page);
+        await expect.poll(() => b.phase).toBe('writes');
+        b.phase = 'failed';
+        await expect(dialog(page).locator('.research-adopt-end')).toBeVisible({ timeout: 20_000 });
+        await dialog(page).locator('#research-adopt-close').click();
+        await start(page);
+        await page.locator('#research-adopt-confirm').click();
+        await expect.poll(() => b.posts).toBe(2);
+        expect(await launched(page)).toEqual([]);
+    });
+
     test('opened with something waiting to go by itself: no "Not sent", only how the hand-over ended', async ({ page }) => {
         const b = await routeBridge(page);
         await leftTied(page, 'auto');

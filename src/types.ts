@@ -3435,6 +3435,12 @@ export interface TreeMetadata {
      */
     researchAdoptPending?: ResearchAdoptPending;
     /**
+     * The research a hand-over of this tree left with nobody in it (its UUID
+     * when known, its bridge): while it still offers to take a tree, research
+     * started for this one goes to it. Gone once the tree is tied.
+     */
+    researchAdoptEmpty?: { research?: string; base: string };
+    /**
      * The guessed sexes of a research tie from before data version 12
      * (ResearchLink.sexU: reference number → the app's stand-in sex) and when
      * they turned Unknown (ms epoch): a backup taken before that time turns

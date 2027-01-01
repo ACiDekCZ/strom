@@ -211,6 +211,10 @@ const adoptLockName = (treeId: TreeId): string => `strom-adopt-${treeId}`;
 /** Versions looked at for a tree without the research's numbers (tree and head): a whole tree is not read again and again. */
 const awaitingSeen = new Set<string>();
 let awaitingRun: Promise<void> | null = null;
+/** How long the research a failed hand-over left empty is waited for, before a new one is set up (the click still opens its link). */
+const EMPTY_ASK_MS = 3000;
+/** The tree whose empty research is being asked. */
+let emptyAsked: TreeId | null = null;
 
 /** Run with the tree's hand-over held for this tab; null: another tab has it. */
 async function withAdoptLock<T>(treeId: TreeId, run: () => Promise<T>): Promise<T | null> {
@@ -508,12 +512,46 @@ export const researchAdoptMethods = uiModule({
         }
         // Started for this tree already and still opening or waiting (a second click, Enter): nothing again.
         if (adoptWait?.treeId === treeId && !adoptWait.ended) return;
+        // A hand-over left a research with nobody in it: while it still takes a tree, this one goes to it, no other set up.
+        if (TreeManager.getTreeMetadata(treeId)?.researchAdoptEmpty && !opts.name) {
+            if (emptyAsked === treeId) return;
+            emptyAsked = treeId;
+            void (async () => {
+                const base = await busyToast(strings.busy.connectingResearch, () => this.emptyResearchTaking(treeId)).finally(() => { emptyAsked = null; });
+                if (base) await this.adoptFromResearch(base);
+                else this.setUpResearchFor(treeId, el ?? null);
+            })();
+            return;
+        }
+        this.setUpResearchFor(treeId, el ?? null, opts.name);
+    },
+
+    /** The bridge of the research a hand-over of this tree left empty, when it answers and still offers to take a tree; else null. */
+    async emptyResearchTaking(treeId: TreeId): Promise<string | null> {
+        const left = TreeManager.getTreeMetadata(treeId)?.researchAdoptEmpty;
+        // (Started again since: at the address it announced last.)
+        const base = left && parseLiveBridge((left.research && storedResearchBridge(left.research)?.base) || left.base)?.base;
+        if (!base) return null;
+        try {
+            const res = await fetchWithTimeout(`${base}/adopt`, EMPTY_ASK_MS);
+            const offer = res.ok ? sanitizeAdoptOffer(await res.json()) : null;
+            if (!offer || (offer.tree && left.research && offer.tree !== left.research)) return null;
+            // Waiting for another tree of this browser: not for this one.
+            const other = TreeManager.findTreeByAdoptToken(offer.token, TOKEN_MAX_AGE_MS, Date.now(), INSTALL_TTL_MS);
+            return other && other.id !== treeId ? null : base;
+        } catch {
+            return null;
+        }
+    },
+
+    /** The research's set-up opened for the tree, with a token by which it comes back for it. */
+    setUpResearchFor(treeId: TreeId, el: HTMLElement | null, name?: string): void {
         const token = newAdoptToken();
         // A copy's own research (§11.4): its folder's name, as the research's set-up may take it.
-        const url = researchNewUrl(token, currentAppBrowser(), undefined, announcedResearchScheme(), opts.name);
+        const url = researchNewUrl(token, currentAppBrowser(), undefined, announcedResearchScheme(), name);
         if (!url || !TreeManager.getTreeMetadata(treeId)) return;
         TreeManager.setResearchAdoptToken(treeId, { token, at: new Date().toISOString() });
-        void this.awaitResearchAdopt(treeId, url, el ?? null);
+        void this.awaitResearchAdopt(treeId, url, el);
     },
 
     /**
@@ -642,6 +680,15 @@ export const researchAdoptMethods = uiModule({
             tree = TreeManager.getTreeMetadata(id);
             fresh = { version: STROM_DATA_VERSION, persons: {}, partnerships: {} };
             this.updateTreeSwitcher();
+        }
+        // The research a hand-over of this tree left empty: still for this tree, even when setting up another
+        // one was tried meanwhile (the tree waits under that one's token).
+        if (!tree && offer) {
+            const left = TreeManager.findTreeByEmptyResearch({ research: offer.tree, base: bridge.base });
+            if (left) {
+                TreeManager.setResearchAdoptToken(left.id, { token: offer.token, at: new Date().toISOString() });
+                tree = TreeManager.getTreeMetadata(left.id);
+            }
         }
         // Left tied to this research though it never took the tree (its writing failed): that tree, handed over again.
         if (!tree && offer) {
@@ -1030,6 +1077,7 @@ export const researchAdoptMethods = uiModule({
         const pending = TreeManager.getTreeMetadata(treeId)?.researchAdoptPending;
         if (end.end === 'failed') {
             TreeManager.setResearchAdoptPending(treeId, null);
+            TreeManager.setResearchAdoptEmpty(treeId, { base: ctx.base, ...(pending?.research ? { research: pending.research } : {}) });
             return { kind: 'refused' };
         }
         phase({ step: 'loading' });
@@ -1196,6 +1244,7 @@ export const researchAdoptMethods = uiModule({
         const live = liveSession();
         if (live?.treeId === tree.id) this.stopLiveFollow(true);
         TreeManager.setResearchLink(tree.id, undefined);
+        TreeManager.setResearchAdoptEmpty(tree.id, { research: id, base });
         this.refreshAfterAdopt(tree.id);
         return tree.id;
     },
@@ -1227,7 +1276,7 @@ export const researchAdoptMethods = uiModule({
             const offer = await askBridge(`${base}/adopt`).then(async res => (res.ok ? sanitizeAdoptOffer(await res.json()) : null), () => null);
             if (offer) TreeManager.setResearchAdoptToken(treeId, { token: offer.token, at: new Date().toISOString() });
             const b = strings.busy;
-            this.showToast(`${b.adoptNotTaken} ${b.adoptUnchangedPlain}`, Infinity, { closable: true, kind: 'adopt-not-taken', title: b.adoptFailedTitle,
+            this.showToast(b.adoptLeftEmpty, Infinity, { closable: true, kind: 'adopt-not-taken', title: b.adoptFailedTitle,
                 ...(offer ? { action: { label: b.retry, run: () => { void this.adoptFromResearch(base); } } } : {}) });
         })().finally(() => { awaitingRun = null; });
         return awaitingRun;

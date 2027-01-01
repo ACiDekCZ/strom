@@ -2893,6 +2893,7 @@ class TreeManagerClass {
             tree.research = { ...kept, ...link, id };
             // Tied: nothing of a hand-over waits any more.
             delete tree.researchAdoptPending;
+            delete tree.researchAdoptEmpty;
         } else {
             delete tree.research;
             delete tree.researchFiles;
@@ -3029,6 +3030,23 @@ class TreeManagerClass {
         this.saveIndex();
     }
 
+    /** Remember the research a hand-over of the tree left with nobody in it (until the tree is tied). */
+    setResearchAdoptEmpty(treeId: TreeId, value: { research?: string; base: string }): void {
+        const tree = this.index.trees.find(t => t.id === treeId);
+        if (!tree || tree.demo) return;
+        tree.researchAdoptEmpty = value;
+        this.saveIndex();
+    }
+
+    /** The tree whose hand-over left this research (by its UUID, else its bridge) with nobody in it. */
+    findTreeByEmptyResearch(by: { research: string | null; base: string }): TreeMetadata | null {
+        const id = by.research?.toLowerCase();
+        return this.index.trees.find(t => {
+            const e = t.researchAdoptEmpty;
+            return !!e && (id && e.research ? e.research === id : e.base === by.base);
+        }) ?? null;
+    }
+
     /** The tree that went to the research with this UUID, or to this bridge, and is still being written there. */
     findTreeByPendingAdopt(by: { research?: string | null; base?: string }): TreeMetadata | null {
         const id = by.research?.toLowerCase();
@@ -3059,6 +3077,7 @@ class TreeManagerClass {
         tree.demo = true;
         delete tree.researchAdoptToken;
         delete tree.researchAdoptPending;
+        delete tree.researchAdoptEmpty;
         this.saveIndex();
     }
 
@@ -3077,6 +3096,7 @@ class TreeManagerClass {
         tree.sourceExportId = header.exportId;
         delete tree.researchAdoptToken;
         delete tree.researchAdoptPending;
+        delete tree.researchAdoptEmpty;
         this.saveIndex();
     }
 

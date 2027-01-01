@@ -5222,7 +5222,6 @@ export const researchSyncMethods = uiModule({
         if (!note && toolbarWide() && !researchAutoIntroSeen()) this.showResearchIntroNote();
     },
 
-    /** The pill (its state, the mark): the research menu, focus back here when it closes. */
     /** A page closed while it wrote to the research, its result not known: said, with "Find out". */
     tellResearchUnknownAfterLeave(findOut: () => void): void {
         this.showToast(strings.busy.unknownAfterLeave, Infinity, {
@@ -5237,6 +5236,7 @@ export const researchSyncMethods = uiModule({
         if (this.researchSyncLink()) this.openResearchSyncMenu();
     },
 
+    /** The pill (its state, the mark): the research menu, focus back here when it closes. */
     openResearchSyncMenu(): void {
         this.closeResearchSyncNote();
         if (this.isResearchMenuOpen()) {

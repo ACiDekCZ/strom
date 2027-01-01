@@ -126,6 +126,7 @@ export const plPart10: Pick<StringsType, 'busy' | 'photos'> = {
         adoptLinked: 'Drzewo jest połączone z badaniem.',
         adoptUnchanged: 'Drzewo w aplikacji pozostało bez zmian; kopia zapasowa jest zapisana.',
         adoptUnchangedPlain: 'Drzewo w aplikacji pozostało bez zmian.',
+        adoptLeftEmpty: 'Połączenie zniknęło, bo badanie po nieudanym przekazaniu pozostało puste; drzewo w aplikacji jest kompletne i można je przekazać ponownie.',
         adoptNotTaken: 'Badanie nie przejęło drzewa.',
         adoptRefused: (why: string) => `Badanie nie przejęło drzewa: ${why}.`,
         adoptFailedTitle: 'Drzewo nie zostało przekazane.',
