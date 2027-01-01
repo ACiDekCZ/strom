@@ -39,7 +39,11 @@ async function start(info: TestInfo, dir: string, parts: boolean): Promise<Run> 
     }, { parts: parts ? PARTS : null });
     run.page = context.pages()[0] ?? await context.newPage();
     await run.page.goto(String(info.project.use.baseURL));
-    await expect(run.page.locator('html')).not.toHaveClass(/app-loading/);
+    // The app itself runs, as the main window: an empty page or one that offers "another window" has no app-loading either.
+    await expect.poll(() => run.page.evaluate(() => ({
+        at: location.pathname, loading: document.documentElement.classList.contains('app-loading'), app: typeof window.Strom,
+        says: window.Strom ? '' : document.body?.innerText.slice(0, 200) ?? '',
+    })), { message: 'the app is up', timeout: 15_000 }).toMatchObject({ loading: false, app: 'object' });
     return run;
 }
 
