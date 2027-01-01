@@ -131,7 +131,6 @@ export const PERSON_PAGE_CSS = `
 .pp-portrait { position: relative; flex: 0 0 auto; display: block; width: 128px; height: 128px; padding: 0; border: 1px solid var(--border); border-radius: var(--r-md, 6px); overflow: hidden; background-color: var(--surface-2); cursor: zoom-in; }
 span.pp-portrait { cursor: default; }
 .pp-portrait .pp-photo { display: block; width: 100%; height: 100%; object-fit: cover; background-size: cover; background-position: center; background-repeat: no-repeat; }
-.pp-portrait .pp-photo--sharp { position: absolute; inset: 0; }
 .pp-portrait-zoom { position: absolute; right: 6px; bottom: 6px; display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 6px; background: rgba(255, 253, 248, 0.92); color: #2b2822; font-size: 13px; line-height: 1; }
 .pp-initials { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; width: 84px; height: 84px; border-radius: 50%; background: var(--surface-2); color: var(--text-light); font-family: var(--font-serif); font-size: 30px; }
 .pp-initials--small { width: 64px; height: 64px; font-size: 23px; }

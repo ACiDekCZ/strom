@@ -665,7 +665,9 @@ test.describe('A click across a redraw', () => {
     });
 
     test('the research takes its work link back while the dialog is open: Open terminal says so, no silent click', async ({ page }) => {
-        await follow(page);
+        const b = await follow(page);
+        // The dialog asks the research once as it opens: its answer must not announce the link again.
+        b.links = [];
         await workBtn(page).click();
         const open = dialog(page).locator('#queue-work-open');
         await expect(open).toBeVisible();

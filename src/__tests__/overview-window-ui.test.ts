@@ -441,9 +441,9 @@ describe('the window\'s actions run today\'s functions', () => {
         });
         // The answer names no bridge (it crosses to the window as it is).
         expect(JSON.stringify(r)).not.toContain('127.0.0.1');
-        // Without the bridge (following lost): no page.
+        // Without the bridge (following lost): no page now, the window asks again (away-ask.ts).
         fake.live = liveOf({ features: ['queue.page', 'queue.search'], lostSince: 1 } as Partial<LiveSession>);
-        await expect(run(fakeUi({}), ask)).resolves.toEqual({ ok: false, code: 'failed' });
+        await expect(run(fakeUi({}), ask)).resolves.toEqual({ ok: false, code: 'away' });
         expect(urls).toHaveLength(1);
     });
 

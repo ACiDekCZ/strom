@@ -8085,6 +8085,8 @@
         .houses-modal > .modal-header:has(> .research-live--badge:not([hidden])) > button.help-mark { margin-right: 0; }
         .houses-modal button.places-chip.is-off { color: var(--text-faint); border-color: var(--divider); background: none; cursor: default; }
         .pp-sub:has(> .research-live--badge:not([hidden])) { display: flex; align-items: center; flex-wrap: wrap; min-height: 20px; }
+        /* The larger preview over the portrait (sharp-portrait.ts); in the app only, no saved page has it. */
+        .pp-portrait .pp-photo--sharp { position: absolute; inset: 0; }
         .pp-sub > .research-live--badge:not(.is-inline) { margin-left: 0; }
         .map-houses-badge { display: inline-flex; align-items: center; }
         .map-houses-badge[hidden] { display: none; }

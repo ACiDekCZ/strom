@@ -62,6 +62,8 @@ export interface ManagedBridge {
     /** Answers for the next writes, first first (empty: the research's own answer). */
     replies: BridgeReply[];
     statusAsks: number;
+    /** `/status.links` from now on (absent: those it was opened with). */
+    links?: string[];
     /** The bridge does not answer (every request refused). */
     down: boolean;
     /** `/status.offLine` (null: none sent); its branches change with the writes. */
@@ -802,7 +804,7 @@ export async function followManaged(page: Page, opts: {
             queueMore: Math.max(0, b.queue.filter(q => q.state === 'next').length - QUEUE_WINDOW),
             ...(pagedFeature ? { queueCounts: queueCounts(b) } : {}),
         } : { queue: b.queue.map(({ whyBefore: _w, ...q }) => q) }),
-        links,
+        links: b.links ?? links,
         researches: b.researches,
         ...(b.busy ? { busy: b.busy } : {}),
         ...(b.work ? { work: b.work } : {}),
