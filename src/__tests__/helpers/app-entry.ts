@@ -21,3 +21,5 @@ export { createMergeState } from '../../merge/matching.js';
 export { executeMerge } from '../../merge/executor.js';
 export { onTreeSavedElsewhere } from '../../tab-sync.js';
 export { collectPoolGarbage } from '../../media-pool.js';
+export { keepFetchedImages } from '../../stored-images.js';
+export { writeRestore } from '../../merge/write.js';

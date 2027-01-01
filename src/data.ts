@@ -156,7 +156,7 @@ import { restoreWindowImages } from './embedded-images.js';
 import { registerMemoryImages } from './pool-memory.js';
 import { sameImageByCatalog } from './image-equal.js';
 import { copyTreeState } from './tree-state.js';
-import { TreeNotWholeError, rethrowNotWhole } from './whole-tree.js';
+import { TreeNotWholeError, registerOpenNotWhole, rethrowNotWhole } from './whole-tree.js';
 
 /** Extended updates for Partnership */
 
@@ -704,6 +704,11 @@ class DataManagerClass {
             throw new TreeNotWholeError();
         }
         return this.held;
+    }
+
+    /** The open tree while it is not whole (TreeManager then stores nothing under it); null: it is whole. */
+    notWholeTree(): TreeId | null {
+        return this.held === null ? this.currentTreeId : null;
     }
 
     /** From now on the open tree is `whole`, all of it. */
@@ -8247,3 +8252,4 @@ setTreeNameDisplaySource(() => DataManager.treeNameDisplay());
 onImagesInterned((treeId, map) => DataManager.internImages(treeId as TreeId, map));
 // The pool's cleanup keeps what those states name (spec 135, D7; a satellite's are asked by the main window).
 registerMemoryImages(() => DataManager.imageIdsInMemory(true)?.ids ?? []);
+registerOpenNotWhole(() => DataManager.notWholeTree());

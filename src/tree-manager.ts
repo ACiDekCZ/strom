@@ -76,6 +76,7 @@ import {
     PARTS_VIEW, partsHoldOrder,
 } from './tree-parts.js';
 import { salvageTree } from './tree-salvage.js';
+import { TreeNotWholeError, isTreeNotWhole } from './whole-tree.js';
 
 /** People in a tree, without the "?" stand-ins (as the focus bar counts them). */
 function realPersonCount(data: StromData): number {
@@ -1342,6 +1343,9 @@ class TreeManagerClass {
         if (current.status === 'damaged') return 'error';
         if (current.status === 'locked' || !CryptoSession.isUnlocked()) return 'locked';
 
+        // Written anew under the session key below: as any save, not while the tree is not whole here.
+        if (this.refuseNotWhole(id)) return 'error';
+
         const raw = await StorageManager.get<unknown>('trees', id);
         if (!raw && storageKeepsParts()) {
             const side = await this.readSideRecords(id);
@@ -1646,7 +1650,8 @@ class TreeManagerClass {
             store.rescued.data.version = STROM_DATA_VERSION;
             // Its first write here may be the one that moves an older app's tree to this version (N1-b).
             this.noteStoredPreMigrationState(id);
-            this.queueWrite(id, { data: store.rescued.data, base: store.rescued.base ?? null });
+            // Refused: it waits for the next start.
+            if (!this.queueWrite(id, { data: store.rescued.data, base: store.rescued.base ?? null })) continue;
             // Its key goes once the write lands (settle).
             this.restoredRescues.set(id, store.key);
         }
@@ -1713,6 +1718,7 @@ class TreeManagerClass {
      * of a swallowed rejection.
      */
     saveTreeData(id: TreeId, data: StromData, opts: { asStored?: boolean } = {}): void {
+        if (this.refuseNotWhole(id)) return;
         // Never overwrite a tree we could not read: the in-memory copy is a
         // stand-in, not the family (review K8).
         if (this.unreadableTrees.has(id)) {
@@ -1819,8 +1825,24 @@ class TreeManagerClass {
         return this.failedWrites.has(id);
     }
 
-    /** Put a state on the tree's write queue (see saveTreeData); `single`: stored as one record whatever its size (joinTreeParts). */
-    private queueWrite(id: TreeId, entry: QueuedWrite): void {
+    /**
+     * The one guard of every save (spec 160 B1): a tree this window holds and
+     * not whole is not stored by anyone, whatever state is handed over — an
+     * edit, a merge, its photos, a switch of the encryption. Said as any save
+     * that failed (not when `quiet`: the caller says it). A whole state handed
+     * over before stays on the queue.
+     */
+    private refuseNotWhole(id: TreeId): boolean {
+        if (!isTreeNotWhole(id)) return false;
+        const err = new TreeNotWholeError();
+        console.error('Not saved: the tree is not whole in this window', id);
+        if (!this.quietWrites.has(id)) dispatchSaveFailed(id, err);
+        return true;
+    }
+
+    /** Put a state on the tree's write queue (see saveTreeData), the only way to the disk; false: refused (refuseNotWhole); `single`: stored as one record whatever its size (joinTreeParts). */
+    private queueWrite(id: TreeId, entry: QueuedWrite): boolean {
+        if (this.refuseNotWhole(id)) return false;
         this.queuedWrites.set(id, (this.queuedWrites.get(id) ?? 0) + 1);
         // Not stored until its write lands: a page left before that keeps it in a rescue copy (rescueUnsettledSaves).
         this.unsettledSaves.set(id, entry);
@@ -1830,7 +1852,7 @@ class TreeManagerClass {
         // image sets). Only the latest state matters, order is unchanged.
         const waiting = this.pendingSaves.has(id);
         this.pendingSaves.set(id, entry);
-        if (waiting) return;
+        if (waiting) return true;
 
         const prev = this.saveQueues.get(id) ?? Promise.resolve();
         const next = prev.then(async () => {
@@ -1874,6 +1896,7 @@ class TreeManagerClass {
             if (!this.quietWrites.has(id)) dispatchSaveFailed(id, err);
         });
         this.saveQueues.set(id, next);
+        return true;
     }
 
     /**
@@ -2094,7 +2117,7 @@ class TreeManagerClass {
      */
     async joinTreeParts(id: TreeId): Promise<boolean> {
         await this.flush(id);
-        if (!this.partsTrees.has(id) || this.isTreeNewer(id) || isTreeStale(id)) return false;
+        if (!this.partsTrees.has(id) || this.isTreeNewer(id) || isTreeStale(id) || this.refuseNotWhole(id)) return false;
         const read = await this.readStoredRecord(id);
         if (read.status !== 'ok') return false;
         try {
@@ -2121,7 +2144,7 @@ class TreeManagerClass {
         if (data.version === 32 && !highlights) data.version = 31;
         if (data.version === 31 && !portraits) data.version = 30;
         if (data.version === PARTS_DATA_VERSION || (data.version === 30 && !kinds)) data.version = PARTS_DATA_VERSION - 1;
-        this.queueWrite(id, { data, base: this.researchBaseOf(id), single: true });
+        if (!this.queueWrite(id, { data, base: this.researchBaseOf(id), single: true })) return false;
         await this.flush(id);
         return !this.failedWrites.has(id) && !this.partsTrees.has(id);
     }
