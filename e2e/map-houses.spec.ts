@@ -94,6 +94,27 @@ test.describe('Family houses on the map', () => {
         await expect(pill(page)).toHaveCount(0);
     });
 
+    test('a house close under its town does not cover the town\'s name: the name goes above the dot, back under it without the layer', async ({ page }) => {
+        await seedHouses(page);
+        // About 30 px east and 28 px south of the town's point at zoom 15: over the name's usual place.
+        await page.evaluate(() => window.Strom.DataManager.setHouseUserData('belokamen|16' as never,
+            { location: { lat: 49.49922, lng: 15.20129, how: 'manual' } }, 'seed'));
+        await openMap(page);
+        await expect(pill(page)).toBeVisible();
+        const name = page.locator('#map-container .map-marker[data-key="belokamen"] .map-marker-label');
+        const look = () => page.evaluate(() => {
+            const r = (sel: string) => document.querySelector(`#map-container ${sel}`)!.getBoundingClientRect();
+            const [n, h, d] = [r('.map-marker[data-key="belokamen"] .map-marker-label'), r('.map-house-pt'), r('.map-marker[data-key="belokamen"] .map-marker-dot')];
+            const meets = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+            return { house: meets(n, h), dot: meets(n, d), above: n.bottom <= d.top };
+        });
+        await expect(name).toHaveCSS('opacity', '1');
+        expect(await look()).toEqual({ house: false, dot: false, above: true });
+        await chip(page).click();
+        await expect(pill(page)).toHaveCount(0);
+        await expect(name).not.toHaveClass(/is-above/);
+    });
+
     test('only the houses (1215): with Family houses on the last kind goes off, the map shows the houses alone (after a reload too); Family houses off brings Births back; Over time greyed with why', async ({ page }) => {
         await seedHouses(page);
         await openMap(page);

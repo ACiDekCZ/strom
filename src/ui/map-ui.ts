@@ -43,7 +43,7 @@ import { KIND_MARK, houseMatches, kindMarks } from '../map-bubble.js';
 import { MQ_MOBILE, MQ_PHONE_BAR } from '../breakpoints.js';
 import { collectDatedPlacePoints, DatedPlaceHarvest, datedRowCount } from '../map-time.js';
 import { shownYear, yearOf } from '../dates.js';
-import { pickMapLabels, type LabelBox } from '../map-labels.js';
+import { placeMapLabels, type LabelBox } from '../map-labels.js';
 import { mapSpellingPlaces } from '../place-groups.js';
 import {
     fitBounds, panCenter, pointInViewport, tileUrl,
@@ -157,24 +157,41 @@ interface MapMarkerInfo {
 
 /**
  * Nearby points: hide the names that would cover another name or another
- * point's dot (kept by people, most first). A hidden name stays in the
+ * point's dot (kept by people, most first); a name under a house's mark goes
+ * above its dot, or hides without room there. A hidden name stays in the
  * marker's accessible name and shows on hover or focus. Phones show no names.
  */
 export function declutterMapLabels(layer: HTMLElement): void {
     if (window.matchMedia(MQ_MOBILE).matches) return;
     const markers = Array.from(layer.querySelectorAll<HTMLElement>('.map-marker'));
-    if (markers.length < 2) return;
+    if (markers.length < 2 && !layer.querySelector('.map-house-pt, .map-path-house')) return;
     const box = (el: Element | null): LabelBox => {
         const r = el?.getBoundingClientRect();
         return r ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : { left: 0, top: 0, right: 0, bottom: 0 };
     };
-    const candidates = markers.map(m => ({
-        label: box(m.querySelector('.map-marker-label')),
-        own: Array.from(m.querySelectorAll('.map-marker-dot, .map-marker-check, .map-marker-houses')).map(box),
-        weight: Number(m.querySelector('.map-marker-dot')?.textContent) || 0,
-    }));
-    const keep = pickMapLabels(candidates);
-    markers.forEach((m, i) => m.querySelector('.map-marker-label')?.classList.toggle('is-crowded', !keep[i]));
+    const ups: number[] = [];
+    const candidates = markers.map((m, i) => {
+        const label = box(m.querySelector('.map-marker-label'));
+        const own = Array.from(m.querySelectorAll('.map-marker-dot, .map-marker-check, .map-marker-houses')).map(box);
+        // Above the dot, its check mark and its houses tag.
+        const top = m.getBoundingClientRect().top;
+        ups[i] = Math.max(0, ...own.filter(b => b.bottom > b.top).map(b => top - b.top)) + 2;
+        const bottom = top - ups[i];
+        return {
+            label, own,
+            weight: Number(m.querySelector('.map-marker-dot')?.textContent) || 0,
+            above: { ...label, top: bottom - (label.bottom - label.top), bottom },
+        };
+    });
+    const houses = Array.from(layer.querySelectorAll('.map-house-pt, .map-path-house')).map(box);
+    const spots = placeMapLabels(candidates, houses);
+    markers.forEach((m, i) => {
+        const label = m.querySelector<HTMLElement>('.map-marker-label');
+        if (!label) return;
+        label.classList.toggle('is-crowded', !spots[i]);
+        label.classList.toggle('is-above', spots[i] === 'above');
+        if (spots[i] === 'above') label.style.setProperty('--map-label-up', `${Math.round(ups[i])}px`);
+    });
 }
 
 export const mapMethods = uiModule({
