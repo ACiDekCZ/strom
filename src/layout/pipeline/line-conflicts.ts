@@ -40,6 +40,8 @@ const sameSegment = (a: LineSegment, b: LineSegment): boolean =>
 export class LineConflicts {
     /** Every line, by its union. */
     readonly lines = new Map<string, LiveLine>();
+    /** The lines in a violation. */
+    readonly violating = new Set<LiveLine>();
     /** The number of violations between all lines. */
     total = 0;
     private readonly grid = new SegmentGrid<LiveSegment>();
@@ -76,6 +78,7 @@ export class LineConflicts {
     /** The line is not drawn any more. */
     drop(line: LiveLine): void {
         this.lines.delete(line.owner);
+        this.violating.delete(line);
         for (const live of line.segments) this.remove(live);
         this.touch(line.segments.map(l => l.seg));
     }
@@ -143,7 +146,7 @@ export class LineConflicts {
             live.hits.add(other);
             other.hits.add(live);
             this.total++;
-            for (const line of [live.line, other.line]) if (line) { line.count++; line.changed = true; }
+            for (const line of [live.line, other.line]) if (line) { line.count++; line.changed = true; this.violating.add(line); }
         }
         this.grid.add(live);
     }
@@ -152,7 +155,7 @@ export class LineConflicts {
         for (const other of live.hits) {
             other.hits.delete(live);
             this.total--;
-            for (const line of [live.line, other.line]) if (line) { line.count--; line.changed = true; }
+            for (const line of [live.line, other.line]) if (line) { line.changed = true; if (--line.count === 0) this.violating.delete(line); }
         }
         live.hits.clear();
         this.grid.remove(live);
@@ -171,8 +174,8 @@ export class LineConflicts {
      * its stem and its drops.
      */
     private touch(segments: readonly LineSegment[]): void {
-        for (const line of this.lines.values()) {
-            if (line.changed || line.count === 0) continue;
+        for (const line of this.violating) {
+            if (line.changed) continue;
             const c = line.conn;
             const left = Math.min(c.stemX, c.branchLeftX, c.connectorFromX, c.connectorToX) - 2 * LINE_EPS;
             const right = Math.max(c.stemX, c.branchRightX, c.connectorFromX, c.connectorToX) + 2 * LINE_EPS;

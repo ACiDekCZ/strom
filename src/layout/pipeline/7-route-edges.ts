@@ -21,6 +21,7 @@ import { computeGenerationBands, roomBelowExtra } from './bands.js';
 import { findChainExtraPartner } from './6-constraints.js';
 import { layoutSegments, LineViolation, LINE_EPS, SegmentIndex } from './line-geometry.js';
 import { LineConflicts, LiveLine } from './line-conflicts.js';
+import { IntervalIndex } from './interval-index.js';
 import {
     FamilyBlockModel,
     LayoutModel,
@@ -217,6 +218,15 @@ function routeEdgesOnce(
     const created = new Map<UnionId, Connection>();
     const deferred: UnionId[] = [];
     const chainStemOnLine = new Set<UnionId>();
+    // What a secondary chain union's stem looks for its place among, by generation
+    const linesOfGen = new Map<number, Connection[]>();
+    const create = (unionId: UnionId, connection: Connection): void => {
+        created.set(unionId, connection);
+        const gen = unionGen.get(unionId);
+        if (gen === undefined) return;
+        const lines = linesOfGen.get(gen);
+        if (lines) lines.push(connection); else linesOfGen.set(gen, [connection]);
+    };
     for (const [unionId, union] of model.unions) {
         if (union.childIds.length === 0) continue;
         if (chainStemPerson.has(unionId) && union.partnerB && !knownParentOf(union)) {
@@ -238,12 +248,13 @@ function routeEdgesOnce(
             chainStemPerson.get(unionId) ?? null
         );
 
-        if (connection) created.set(unionId, connection);
+        if (connection) create(unionId, connection);
     }
+    const cardsOfGen = deferred.length > 0 ? cardLeftsByGeneration(genModel.personGen, personX) : new Map<number, Float64Array>();
     for (const unionId of deferred) {
         const union = model.unions.get(unionId)!;
         const stemPerson = chainStemPerson.get(unionId)!;
-        const lineX = chainStemOnSpouseLine(union, stemPerson, genModel.personGen, personX, unionGen, created.values(), config);
+        const lineX = chainStemOnSpouseLine(union, stemPerson, personX, unionGen, cardsOfGen, linesOfGen, config);
         const connection = lineX !== null
             ? createConnection(unionId, union, model.personToUnion, unionGen, unionX, personX, bands, config,
                 false, null, null, lineX)
@@ -251,7 +262,7 @@ function routeEdgesOnce(
                 true, null, stemPerson);
         if (!connection) continue;
         if (lineX !== null) chainStemOnLine.add(unionId);
-        created.set(unionId, connection);
+        create(unionId, connection);
     }
     // In the order of the unions (the lane allocation depends on it)
     for (const unionId of model.unions.keys()) {
@@ -527,9 +538,9 @@ function bestOmission(
     distance: ReadonlyMap<PersonId, number>
 ): OmitCandidate | null {
     let best: ScoredOmission | null = null;
-    for (const live of conflicts.lines.values()) {
+    for (const live of conflicts.violating) {
         if (live.changed) {
-            scores.set(live, live.count > 0 ? bestDrop(conflicts, live, focusLine, distance) : null);
+            scores.set(live, bestDrop(conflicts, live, focusLine, distance));
             live.changed = false;
         }
         const entry = scores.get(live);
@@ -543,8 +554,8 @@ function bestOmission(
     // violations cleared, by union id. It is taken over a single drop on the
     // focus's line only when none of its own drops is on that line.
     let whole: { conn: Connection; onLine: number; drops: number; score: number } | null = null;
-    for (const { conn, count } of conflicts.lines.values()) {
-        if (count === 0 || conn.drops.length < 2) continue; // one drop: the same as that drop
+    for (const { conn, count } of conflicts.violating) {
+        if (conn.drops.length < 2) continue; // one drop: the same as that drop
         const entry = { conn, onLine: conn.drops.filter(d => focusLine.has(d.personId)).length, drops: conn.drops.length, score: count };
         if (!whole || betterWholeLine(entry, whole)) whole = entry;
     }
@@ -709,6 +720,7 @@ function fanOutSpouseLines(lines: SpouseLine[]): void {
     const overlaps = (a: SpouseLine, b: SpouseLine) =>
         Math.abs(a.y - b.y) <= 1 && a.xMax > b.xMin && b.xMax > a.xMin;
 
+    const near = new IntervalIndex(lines.map(line => [line.xMin, line.xMax]));
     const seen = new Set<number>();
     for (let i = 0; i < lines.length; i++) {
         if (seen.has(i)) continue;
@@ -719,7 +731,7 @@ function fanOutSpouseLines(lines: SpouseLine[]): void {
         while (stack.length > 0) {
             const k = stack.pop()!;
             group.push(k);
-            for (let j = 0; j < lines.length; j++) {
+            for (const j of near.touching(lines[k].xMin, lines[k].xMax)) {
                 if (!seen.has(j) && overlaps(lines[k], lines[j])) {
                     seen.add(j);
                     stack.push(j);
@@ -901,6 +913,28 @@ function createConnection(
     };
 }
 
+/** The left edges of each generation's cards, in rising order. */
+function cardLeftsByGeneration(personGen: ReadonlyMap<PersonId, number>, personX: ReadonlyMap<PersonId, number>): Map<number, Float64Array> {
+    const lefts = new Map<number, number[]>();
+    for (const [id, x] of personX) {
+        const gen = personGen.get(id);
+        if (gen === undefined) continue;
+        const list = lefts.get(gen);
+        if (list) list.push(x); else lefts.set(gen, [x]);
+    }
+    return new Map([...lefts].map(([gen, list]) => [gen, Float64Array.from(list).sort()]));
+}
+
+/** The index of the first value of a rising list that is at least `x`. */
+function firstAtLeast(list: Float64Array, x: number): number {
+    let from = 0, to = list.length;
+    while (from < to) {
+        const mid = (from + to) >> 1;
+        if (list[mid] < x) from = mid + 1; else to = mid;
+    }
+    return from;
+}
+
 /**
  * Where a secondary chain union's stem leaves its spouse line: in the gap
  * between the extra partner's card and the next card toward the other
@@ -914,10 +948,10 @@ function createConnection(
 function chainStemOnSpouseLine(
     union: UnionNode,
     extraPartner: PersonId,
-    personGen: Map<PersonId, number>,
     personX: Map<PersonId, number>,
     unionGen: Map<UnionId, number>,
-    others: Iterable<Connection>,
+    cardsOfGen: ReadonlyMap<number, Float64Array>,
+    linesOfGen: ReadonlyMap<number, readonly Connection[]>,
     config: Pick<LayoutConfig, 'cardWidth' | 'partnerGap' | 'minEdgeClearance'>
 ): number | null {
     const other = union.partnerA === extraPartner ? union.partnerB : union.partnerA;
@@ -927,27 +961,27 @@ function chainStemOnSpouseLine(
     if (xE === undefined || xO === undefined || gen === undefined || xE === xO) return null;
 
     const w = config.cardWidth;
+    const cards = cardsOfGen.get(gen) ?? new Float64Array();
     let gapLeft: number;
     let gapRight: number;
     if (xE > xO) {
         gapLeft = xO + w;
         gapRight = xE;
-        for (const [pid, x] of personX) {
-            if (personGen.get(pid) === gen && x > xO && x < xE) gapLeft = Math.max(gapLeft, x + w);
-        }
+        // The nearest card between the two, if any
+        const x = cards[firstAtLeast(cards, xE) - 1];
+        if (x !== undefined && x > xO) gapLeft = Math.max(gapLeft, x + w);
     } else {
         gapLeft = xE + w;
         gapRight = xO;
-        for (const [pid, x] of personX) {
-            if (personGen.get(pid) === gen && x > xE && x < xO) gapRight = Math.min(gapRight, x);
-        }
+        let i = firstAtLeast(cards, xE);
+        while (cards[i] === xE) i++;
+        if (i < cards.length && cards[i] < xO) gapRight = Math.min(gapRight, cards[i]);
     }
     if (gapRight - gapLeft < config.partnerGap) return null;
 
     // The parts of the gap the other lines of this generation leave free
     const taken: Array<[number, number]> = [];
-    for (const conn of others) {
-        if (unionGen.get(conn.unionId) !== gen) continue;
+    for (const conn of linesOfGen.get(gen) ?? []) {
         const left = Math.min(conn.stemX, conn.branchLeftX, conn.connectorToX);
         const right = Math.max(conn.stemX, conn.branchRightX, conn.connectorToX);
         if (right + config.minEdgeClearance <= gapLeft || left - config.minEdgeClearance >= gapRight) continue;
@@ -1083,43 +1117,6 @@ function resolveBusCollisions(
         Math.max(conn.stemX, conn.branchRightX)
     ];
 
-    /**
-     * Conflict test between two connections at candidate lanes.
-     * Lane N sits N*LANE_OFFSET below lane 0. Considers:
-     * - collinear horizontal overlap (same lane),
-     * - a stem passing through a higher lane's horizontal run,
-     * - drops passing through a lower lane's horizontal run.
-     */
-    const conflicts = (
-        a: Connection, laneA: number,
-        b: Connection, laneB: number
-    ): boolean => {
-        const [aLeft, aRight] = footprint(a);
-        const [bLeft, bRight] = footprint(b);
-
-        if (laneA === laneB) {
-            // Same lane: any horizontal footprint overlap is a collision
-            return aLeft <= bRight && aRight >= bLeft;
-        }
-
-        // Let hi = connection on the higher lane (smaller Y), lo = lower lane
-        const [hi, hiL, hiR, lo, loL, loR] = laneA < laneB
-            ? [a, aLeft, aRight, b, bLeft, bRight]
-            : [b, bLeft, bRight, a, aLeft, aRight];
-
-        // lo's stem extends DOWN through hi's lane Y: crossing if its X is
-        // strictly inside hi's horizontal run
-        if (lo.stemX > hiL + EPS && lo.stemX < hiR - EPS) return true;
-
-        // hi's drops extend DOWN through lo's lane Y: crossing if a drop X is
-        // strictly inside lo's horizontal run
-        for (const drop of hi.drops) {
-            if (drop.x > loL + EPS && drop.x < loR - EPS) return true;
-        }
-
-        return false;
-    };
-
     for (const [, group] of byGroup) {
         if (group.length < 2) continue;
 
@@ -1137,36 +1134,34 @@ function resolveBusCollisions(
         // merged run is a collinear violation that omitUnroutableDrops
         // resolves by leaving out a drop of one of them.
         const n = group.length;
-        const above: boolean[][] = Array.from({ length: n }, () => new Array(n).fill(false));
-        const inside = (x: number, left: number, right: number): boolean =>
-            x > left + EPS && x < right - EPS;
+        const runs = group.map(footprint);
+        const near = new IntervalIndex(runs);
+        /** above[i]: the lines i must lie above. */
+        const above: Array<Set<number>> = Array.from({ length: n }, () => new Set<number>());
+        const inside = (x: number, i: number): boolean => x > runs[i][0] + EPS && x < runs[i][1] - EPS;
 
         for (let i = 0; i < n; i++) {
-            for (let j = 0; j < n; j++) {
-                if (i === j) continue;
-                const [jL, jR] = footprint(group[j]);
-                // group[i]'s stem inside group[j]'s run → i must be above j
-                // (otherwise i's stem, coming down from its cards, pierces j's run)
-                if (inside(group[i].stemX, jL, jR)) above[i][j] = true;
-                // group[j]'s drops inside group[i]'s run → i must be above j
-                // (j's drops descend from j's lane; they pierce any run below it)
-                for (const drop of group[j].drops) {
-                    const [iL, iR] = footprint(group[i]);
-                    if (inside(drop.x, iL, iR)) { above[i][j] = true; break; }
-                }
+            const { stemX, drops } = group[i];
+            // group[i]'s stem inside group[j]'s run → i must be above j
+            // (otherwise i's stem, coming down from its cards, pierces j's run)
+            for (const j of near.touching(stemX, stemX)) if (j !== i && inside(stemX, j)) above[i].add(j);
+            // group[i]'s drops inside group[j]'s run → j must be above i
+            // (i's drops descend from i's lane; they pierce any run below it)
+            for (const { x } of drops) {
+                for (const j of near.touching(x, x)) if (j !== i && inside(x, j)) above[j].add(i);
             }
         }
 
         // Drop mutually-contradictory constraints (knots): keep neither (the
         // pair is left to omitUnroutableDrops)
         for (let i = 0; i < n; i++) {
-            for (let j = i + 1; j < n; j++) {
-                if (above[i][j] && above[j][i]) {
-                    above[i][j] = false;
-                    above[j][i] = false;
-                }
+            for (const j of [...above[i]]) {
+                if (j > i && above[j].delete(i)) above[i].delete(j);
             }
         }
+        /** under[i]: the lines that must lie above i. */
+        const under: number[][] = Array.from({ length: n }, () => []);
+        for (let j = 0; j < n; j++) for (const i of above[j]) under[i].push(j);
 
         // Longest-path lane assignment over the constraint DAG (cycles beyond
         // 2-node knots are broken by the iteration bound, lanes stop at
@@ -1176,9 +1171,10 @@ function resolveBusCollisions(
         for (let pass = 0; pass < n; pass++) {
             let changed = false;
             for (let i = 0; i < n; i++) {
-                for (let j = 0; j < n; j++) {
-                    if (above[j][i] && lane[i] < lane[j] + 1) {
-                        lane[i] = Math.min(lane[j] + 1, MAX_LANES);
+                for (const j of under[i]) {
+                    const to = Math.min(lane[j] + 1, MAX_LANES);
+                    if (lane[i] < to) {
+                        lane[i] = to;
                         changed = true;
                     }
                 }
@@ -1190,22 +1186,20 @@ function resolveBusCollisions(
         // them) get bumped to the next free lane that violates no constraint.
         for (let i = 0; i < n; i++) {
             let candidate = lane[i];
+            // The lines placed before whose runs overlap i's
+            const around = near.touching(runs[i][0], runs[i][1]).filter(j => j < i);
             let moved = true;
             let guard = 0;
             while (moved && guard++ <= MAX_LANES) {
                 moved = false;
-                for (let j = 0; j < i; j++) {
-                    if (lane[j] !== candidate) continue;
-                    if (conflicts(group[i], candidate, group[j], lane[j])) {
-                        candidate++;
-                        moved = true;
-                        break;
-                    }
+                if (around.some(j => lane[j] === candidate)) {
+                    candidate++;
+                    moved = true;
                 }
                 // A bump must not push i below a connection that must be under it
                 if (!moved) {
-                    for (let j = 0; j < n; j++) {
-                        if (above[i][j] && candidate >= lane[j]) {
+                    for (const j of above[i]) {
+                        if (candidate >= lane[j]) {
                             // i must stay above j: bumping cannot separate
                             // them, i keeps its lane and the overlap is left
                             // to omitUnroutableDrops
@@ -1269,11 +1263,10 @@ function spaceLanes(
     const pos = new Array<number>(n).fill(-1);
     // Only the lines near a line (those overlapping it among them) decide where
     // it stands: a wide gap holds hundreds of lines, few of them near.
-    const nearTo = fp.map((_, i) => {
-        const list: number[] = [];
-        for (let j = 0; j < n; j++) if (j !== i && (near(i, j) || overlap(i, j))) list.push(j);
-        return list;
-    });
+    const runs = new IntervalIndex(fp);
+    const reach = Math.max(config.cardWidth, EPS);
+    const nearTo = fp.map(([left, right], i) =>
+        runs.touching(left - reach, right + reach).filter(j => j !== i && (near(i, j) || overlap(i, j))));
 
     // Can line i stand at height p, given the lines already placed?
     const fits = (i: number, p: number): boolean => {
@@ -1311,7 +1304,7 @@ function spaceLanes(
     };
     const between = (a: number, c: number): number[] => {
         const [l, r] = fp[a][1] < fp[c][0] ? [fp[a][1], fp[c][0]] : [fp[c][1], fp[a][0]];
-        return [...Array(n).keys()].filter(b => b !== a && b !== c && pos[b] !== pos[a] &&
+        return runs.touching(l, r).filter(b => b !== a && b !== c && pos[b] !== pos[a] &&
             fp[b][0] < r - EPS && fp[b][1] > l + EPS);
     };
     // The lines a line can be bridged with: those with a line near both
@@ -1447,6 +1440,16 @@ interface ClearanceViolation {
     shiftDirection: number; // +1 or -1
 }
 
+/** A vertical (its stem or a drop) or an end of the bus of a connection. */
+interface NearPlace {
+    type: ClearanceViolation['nearSegmentType'];
+    x: number;
+    top: number;
+    bottom: number;
+    connectionIdx: number;
+    order: number;
+}
+
 /**
  * Detect clearance violations between elbow points and vertical segments
  * of other connections at the same Y range.
@@ -1458,75 +1461,43 @@ function detectClearanceViolations(
 ): ClearanceViolation[] {
     const violations: ClearanceViolation[] = [];
 
-    for (let ei = 0; ei < elbows.length; ei++) {
-        const elbow = elbows[ei];
+    // Every place an elbow may come too near to, by its X; `order`: as the lines list them
+    const places: NearPlace[] = [];
+    connections.forEach((conn, connectionIdx) => {
+        const add = (type: NearPlace['type'], x: number, top: number, bottom: number): void => {
+            places.push({ type, x, top, bottom, connectionIdx, order: places.length });
+        };
+        add('stem', conn.stemX, conn.stemTopY, conn.stemBottomY);
+        for (const drop of conn.drops) add('drop', drop.x, drop.topY, drop.bottomY);
+        add('bus-endpoint', conn.branchLeftX, conn.branchY, conn.branchY);
+        add('bus-endpoint', conn.branchRightX, conn.branchY, conn.branchY);
+    });
+    places.sort((a, b) => a.x - b.x);
+    const placeX = Float64Array.from(places, p => p.x);
 
-        for (let ci = 0; ci < connections.length; ci++) {
-            if (ci === elbow.connectionIdx) continue;
-
-            const conn = connections[ci];
-
-            // Check stem of other connection
-            if (yRangesOverlap(conn.stemTopY, conn.stemBottomY, elbow.y)) {
-                const dist = Math.abs(elbow.x - conn.stemX);
-                if (dist < minClearance) {
-                    violations.push({
-                        elbowIdx: ei,
-                        nearConnectionIdx: ci,
-                        nearSegmentType: 'stem',
-                        distance: dist,
-                        requiredShift: minClearance - dist,
-                        shiftDirection: elbow.x > conn.stemX ? 1 : -1
-                    });
-                }
-            }
-
-            // Check drops of other connection
-            for (const drop of conn.drops) {
-                if (yRangesOverlap(drop.topY, drop.bottomY, elbow.y)) {
-                    const dist = Math.abs(elbow.x - drop.x);
-                    if (dist < minClearance) {
-                        violations.push({
-                            elbowIdx: ei,
-                            nearConnectionIdx: ci,
-                            nearSegmentType: 'drop',
-                            distance: dist,
-                            requiredShift: minClearance - dist,
-                            shiftDirection: elbow.x > drop.x ? 1 : -1
-                        });
-                    }
-                }
-            }
-
-            // Check bus endpoints of other connection at same Y
-            if (Math.abs(conn.branchY - elbow.y) < 1) {
-                // Left endpoint
-                const distLeft = Math.abs(elbow.x - conn.branchLeftX);
-                if (distLeft < minClearance && distLeft > 0.5) {
-                    violations.push({
-                        elbowIdx: ei,
-                        nearConnectionIdx: ci,
-                        nearSegmentType: 'bus-endpoint',
-                        distance: distLeft,
-                        requiredShift: minClearance - distLeft,
-                        shiftDirection: elbow.x > conn.branchLeftX ? 1 : -1
-                    });
-                }
-                // Right endpoint
-                const distRight = Math.abs(elbow.x - conn.branchRightX);
-                if (distRight < minClearance && distRight > 0.5) {
-                    violations.push({
-                        elbowIdx: ei,
-                        nearConnectionIdx: ci,
-                        nearSegmentType: 'bus-endpoint',
-                        distance: distRight,
-                        requiredShift: minClearance - distRight,
-                        shiftDirection: elbow.x > conn.branchRightX ? 1 : -1
-                    });
-                }
-            }
+    elbows.forEach((elbow, elbowIdx) => {
+        const near: NearPlace[] = [];
+        for (let i = firstAtLeast(placeX, elbow.x - minClearance); i < places.length && placeX[i] <= elbow.x + minClearance; i++) {
+            const place = places[i];
+            const distance = Math.abs(elbow.x - place.x);
+            if (place.connectionIdx === elbow.connectionIdx || distance >= minClearance) continue;
+            // A vertical beside the elbow, or the end of another bus at the same Y
+            if (place.type === 'bus-endpoint'
+                ? Math.abs(place.top - elbow.y) < 1 && distance > 0.5
+                : yRangesOverlap(place.top, place.bottom, elbow.y)) near.push(place);
         }
-    }
+        for (const place of near.sort((a, b) => a.order - b.order)) {
+            const distance = Math.abs(elbow.x - place.x);
+            violations.push({
+                elbowIdx,
+                nearConnectionIdx: place.connectionIdx,
+                nearSegmentType: place.type,
+                distance,
+                requiredShift: minClearance - distance,
+                shiftDirection: elbow.x > place.x ? 1 : -1
+            });
+        }
+    });
 
     return violations;
 }

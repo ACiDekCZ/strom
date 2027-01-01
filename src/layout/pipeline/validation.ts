@@ -57,17 +57,22 @@ function checkCardOverlaps(
 
     const minGap = config.horizontalGap / 2;
 
-    for (let i = 0; i < posArray.length; i++) {
-        for (let j = i + 1; j < posArray.length; j++) {
-            const [id1, pos1] = posArray[i];
-            const [id2, pos2] = posArray[j];
-
+    // From the left, each card only with those that start within its width
+    const byX = posArray.map((_, i) => i).sort((a, b) => posArray[a][1].x - posArray[b][1].x);
+    const pairs: Array<[number, number]> = [];
+    byX.forEach((i, at) => {
+        const [id1, pos1] = posArray[i];
+        for (let k = at + 1; k < byX.length; k++) {
+            const j = byX[k], [id2, pos2] = posArray[j];
+            if (pos1.x + (config.cardWidth + minGap) <= pos2.x) break;
             if (rectanglesOverlap(pos1, pos2, config.cardWidth,
                 personCardHeight(config, id1), personCardHeight(config, id2), minGap)) {
-                errors.push(`Card overlap: ${id1} and ${id2}`);
+                pairs.push(i < j ? [i, j] : [j, i]);
             }
         }
-    }
+    });
+    pairs.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    for (const [i, j] of pairs) errors.push(`Card overlap: ${posArray[i][0]} and ${posArray[j][0]}`);
 
     return errors;
 }
