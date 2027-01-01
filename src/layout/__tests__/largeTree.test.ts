@@ -93,8 +93,7 @@ describe('a large tree', () => {
 
     it('is known by its people before it is laid out', () => {
         const chosen = selectedPersonIds(request(data, root)), { positions } = layout(data, root);
-        expect([...positions.keys()].filter(id => !chosen.has(id))).toEqual([]);
-        // Some families of marriages across generations are chosen and not laid out, in a tree of any size
-        expect(chosen.size - positions.size).toBeLessThan(chosen.size * 0.05);
+        // The families of marriages across generations too (twoRowCouple.test.ts)
+        expect([...positions.keys()].sort()).toEqual([...chosen].sort());
     });
 });

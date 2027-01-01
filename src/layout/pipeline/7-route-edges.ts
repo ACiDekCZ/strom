@@ -28,6 +28,7 @@ import {
     FamilyBlock,
     FamilyBlockId,
     FamilyBlockModel,
+    GenerationalModel,
     LayoutModel,
     OmittedEdge,
     RouteEdgesInput,
@@ -337,6 +338,7 @@ function* routeEdgesOnce(
     yield;
     const large = personX.size > LARGE_TREE_CARDS;
     const far = blocks && large ? omitFarDrops(connections, blocks, model, personX) : [];
+    if (genModel.rowsLowered) far.push(...reachLowerCards(connections, genModel, personX, bands.top, config.cardWidth));
     resolveBusCollisions(connections, config, hasBranches ? branchModel : null, large);
     const lanesBefore = new Map<number, number>();
     for (const conn of connections) {
@@ -463,6 +465,50 @@ function omitFarDrops(
             if (Math.abs(x - conn.stemX) <= FAR_DROP) continue;
             omitted.push(omittedEdge(conn, personId, model, personX));
             const rest = withoutDrop(conn, personId);
+            if (!rest) return false;
+            // In place: the lane bookkeeping knows the line by its object
+            Object.assign(conn, rest);
+        }
+        return true;
+    });
+    connections.splice(0, connections.length, ...kept);
+    return omitted;
+}
+
+/** Room a line to a card further down keeps from the cards it passes (px). */
+const PASSED_CARD_CLEARANCE = 8;
+
+/**
+ * Someone married to a relative a generation below stands in the partner's
+ * row (4-measure buildSkippedChildren), further down than the row under
+ * their parents: their line goes on to the card, between the cards of the
+ * rows it passes. With one of those cards in its way it is left out.
+ */
+function reachLowerCards(
+    connections: Connection[],
+    { model, personGen, unionGen }: Pick<GenerationalModel, 'model' | 'personGen' | 'unionGen'>,
+    personX: ReadonlyMap<PersonId, number>,
+    bandTop: ReadonlyMap<number, number>,
+    cardWidth: number
+): OmittedEdge[] {
+    const omitted: OmittedEdge[] = [];
+    let cards: Map<number, Float64Array> | null = null;
+    const kept = connections.filter(conn => {
+        const childRow = (unionGen.get(conn.unionId) ?? 0) + 1;
+        for (const drop of [...conn.drops]) {
+            const row = personGen.get(drop.personId) ?? childRow;
+            const top = bandTop.get(row);
+            if (row <= childRow || top === undefined) continue;
+            cards ??= cardLeftsByGeneration(personGen, personX);
+            let free = true;
+            for (let passed = childRow; passed < row && free; passed++) {
+                const lefts = cards.get(passed) ?? new Float64Array();
+                const next = lefts[firstAtLeast(lefts, drop.x - cardWidth - PASSED_CARD_CLEARANCE)];
+                free = next === undefined || next > drop.x + PASSED_CARD_CLEARANCE;
+            }
+            if (free) { drop.bottomY = top; continue; }
+            omitted.push(omittedEdge(conn, drop.personId, model, personX));
+            const rest = withoutDrop(conn, drop.personId);
             if (!rest) return false;
             // In place: the lane bookkeeping knows the line by its object
             Object.assign(conn, rest);

@@ -28,6 +28,7 @@ import {
     toBranchId
 } from './types.js';
 import { getChildUnions } from './2-build-model.js';
+import { updateGenerationBands } from './3-assign-generations.js';
 
 /**
  * Build FamilyBlocks, measure all widths, and compute branch structure.
@@ -125,6 +126,7 @@ export function measureSubtrees(input: MeasureInput): BranchModel {
         buildAncestorBlocks(personId, ownBlock.id, ownBlock.side, genModel, model, config, blocks, unionToBlock, ownUnionId, false, shown);
         if (unionToBlock.has(findChainPrimaryUnionId(parentUnionId, model) ?? parentUnionId)) parentsBuiltInPlace.push(personId);
     }
+    buildSkippedChildren(genModel, model, config, blocks, unionToBlock, focusUnionId);
     // Persons in a block whose parents' union is laid out but got no block (LayoutResult.parentsNotBuilt)
     const parentsWithoutBlock: PersonId[] = [];
     for (const [personId, ownUnionId] of model.personToUnion) {
@@ -352,6 +354,117 @@ function buildBlockRecursive(
     }
 
     return blockId;
+}
+
+/**
+ * Build the children a couple of two generations lost. Step 3 gives such a
+ * couple (someone married a relative a generation above) the lower row of
+ * the two, but its children already had their row from the upper partner:
+ * the couple's own row, where getChildUnions leaves them out. Those no other
+ * family took get a block here, in the row below their parents, and so do
+ * their descendants; the couple itself stands in one row. Only a family that
+ * lost a child is touched: a tree that lost nobody is laid out as before.
+ */
+function buildSkippedChildren(
+    genModel: GenerationalModel,
+    model: LayoutModel,
+    config: LayoutConfig,
+    blocks: Map<FamilyBlockId, FamilyBlock>,
+    unionToBlock: Map<UnionId, FamilyBlockId>,
+    focusUnionId: UnionId
+): void {
+    let moved = false;
+    const unionIdsOf = (block: FamilyBlock): UnionId[] => block.chainInfo?.unionIds ?? [block.rootUnionId];
+    const childUnionsOf = (unionId: UnionId): UnionId[] => (model.unions.get(unionId)?.childIds ?? [])
+        .map(id => model.personToUnion.get(id)).filter((id): id is UnionId => id !== undefined);
+    // A block built here joins the end of the map: its own families are looked at too
+    for (const block of blocks.values()) {
+        const unionIds = unionIdsOf(block);
+        if (!unionIds.some(id => childUnionsOf(id).some(child => !unionToBlock.has(child)))) continue;
+        moved = true;
+        setBlockRow(block, block.generation, genModel, unionToBlock);
+        // The children of the partner's other marriages go down with the couple
+        for (const childBlockId of block.childBlockIds) {
+            const family = [blocks.get(childBlockId)!];
+            for (const member of family) family.push(...member.childBlockIds.map(id => blocks.get(id)!));
+            const down = block.generation + 1 - family[0].generation;
+            if (down <= 0 || family.some(member => unionIdsOf(member).includes(focusUnionId))) continue;
+            for (const member of family) setBlockRow(member, member.generation + down, genModel, unionToBlock);
+        }
+        const builtOf = new Map<UnionId, FamilyBlockId[]>();
+        for (const unionId of unionIds) {
+            for (const childUnionId of childUnionsOf(unionId)) {
+                if (unionToBlock.has(childUnionId)) continue;
+                lowerUnbuiltFamily(childUnionId, block.generation + 1, genModel, model, unionToBlock);
+                const childBlockId = buildBlockRecursive(childUnionId, block.id, block.side, genModel, model, config, blocks, unionToBlock);
+                if (childBlockId) builtOf.set(unionId, [...builtOf.get(unionId) ?? [], childBlockId]);
+            }
+        }
+        // Brothers and sisters stay in the order of the family
+        const place = new Map<FamilyBlockId, number>();
+        for (const childUnionId of unionIds.flatMap(childUnionsOf)) {
+            const id = unionToBlock.get(childUnionId);
+            if (id && !place.has(id)) place.set(id, place.size);
+        }
+        const inOrder = (ids: FamilyBlockId[]): FamilyBlockId[] => ids.sort((a, b) => (place.get(a) ?? 0) - (place.get(b) ?? 0));
+        block.childBlockIds = inOrder([...block.childBlockIds, ...[...builtOf.values()].flat()]);
+        for (const [unionId, built] of block.chainInfo ? builtOf : []) {
+            const { unionChildBlockIds, personsWithChildren } = block.chainInfo!;
+            unionChildBlockIds.set(unionId, inOrder([...unionChildBlockIds.get(unionId) ?? [], ...built]));
+            const { partnerA, partnerB } = model.unions.get(unionId)!;
+            personsWithChildren.add(partnerA);
+            if (partnerB) personsWithChildren.add(partnerB);
+        }
+    }
+    if (!moved) return;
+    genModel.rowsLowered = true;
+    updateGenerationBands(genModel);
+}
+
+/** Put a block with its marriages and the people who belong to it into the row `gen`. */
+function setBlockRow(block: FamilyBlock, gen: number, genModel: GenerationalModel, unionToBlock: ReadonlyMap<UnionId, FamilyBlockId>): void {
+    const { model, unionGen, personGen } = genModel;
+    block.generation = gen;
+    for (const unionId of block.chainInfo?.unionIds ?? [block.rootUnionId]) {
+        const union = model.unions.get(unionId);
+        if (!union) continue;
+        unionGen.set(unionId, gen);
+        for (const personId of [union.partnerA, union.partnerB]) {
+            const own = personId && model.personToUnion.get(personId);
+            if (own && unionToBlock.get(own) === block.id) personGen.set(personId, gen);
+        }
+    }
+}
+
+/** Give a family without a block the row `gen`, and its descendants without one the rows below. */
+function lowerUnbuiltFamily(
+    unionId: UnionId,
+    gen: number,
+    genModel: GenerationalModel,
+    model: LayoutModel,
+    unionToBlock: ReadonlyMap<UnionId, FamilyBlockId>
+): void {
+    const seen = new Set<UnionId>();
+    const queue: Array<[UnionId, number]> = [[unionId, gen]];
+    for (const [id, row] of queue) {
+        if (seen.has(id) || unionToBlock.has(id)) continue;
+        // Every marriage of a partner chain stands in one row
+        const family = chainsOf(model).byMember.get(id)?.unionIds ?? [id];
+        for (const member of family) seen.add(member);
+        for (const member of family) {
+            const union = model.unions.get(member);
+            if (!union) continue;
+            genModel.unionGen.set(member, row);
+            for (const personId of [union.partnerA, union.partnerB]) {
+                const own = personId && model.personToUnion.get(personId);
+                if (personId && !(own && unionToBlock.has(own))) genModel.personGen.set(personId, row);
+            }
+            for (const childId of union.childIds) {
+                const childUnionId = model.personToUnion.get(childId);
+                if (childUnionId) queue.push([childUnionId, row + 1]);
+            }
+        }
+    }
 }
 
 /**

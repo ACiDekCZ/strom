@@ -244,6 +244,8 @@ export interface GenerationalModel {
     genBands: Map<number, GenerationBandInfo>;
     minGen: number;  // Oldest ancestors (negative)
     maxGen: number;  // Youngest descendants (positive)
+    /** A couple of two generations got its lost children back (4-measure buildSkippedChildren): people stand further down than the row under their parents. */
+    rowsLowered?: boolean;
 }
 
 // ==================== STEP 4: MEASURE SUBTREES ====================

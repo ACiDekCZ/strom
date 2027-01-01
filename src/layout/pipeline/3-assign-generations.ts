@@ -225,7 +225,14 @@ export function assignGenerations(input: AssignGenInput): GenerationalModel {
         }
     }
 
-    // Build generation bands
+    const genModel: GenerationalModel = { model, personGen, unionGen, genBands: new Map(), minGen: 0, maxGen: 0 };
+    updateGenerationBands(genModel);
+    return genModel;
+}
+
+/** The bands and the range of the generations, from the rows of the persons and unions. */
+export function updateGenerationBands(genModel: GenerationalModel): void {
+    const { personGen, unionGen } = genModel;
     const genBands = new Map<number, GenerationBandInfo>();
     let minGen = 0;
     let maxGen = 0;
@@ -250,14 +257,7 @@ export function assignGenerations(input: AssignGenInput): GenerationalModel {
         }
     }
 
-    return {
-        model,
-        personGen,
-        unionGen,
-        genBands,
-        minGen,
-        maxGen
-    };
+    Object.assign(genModel, { genBands, minGen, maxGen });
 }
 
 /**
