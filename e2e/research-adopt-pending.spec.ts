@@ -149,6 +149,25 @@ test('its writing failed: the tree as it was, no tie, said; Try again hands it o
     expect(await tree(page)).toMatchObject({ people: 4, tie: UUID, photoOf: ['P0004'] });
 });
 
+test('Try again after a failed hand-over is a touch target on a phone\'s width, in the dialog and in the toast', async ({ page }) => {
+    const b = await routeBridge(page);
+    await family(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await handOver(page);
+    await expect.poll(() => b.phase).toBe('writes');
+    b.phase = 'failed';
+    const again = dialog(page).locator('.research-adopt-end').getByRole('button', { name: 'Try again' });
+    await expect(again).toBeVisible({ timeout: 20_000 });
+    expect((await again.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await again.click();
+    await expect.poll(() => b.posts).toBe(2);
+    await dialog(page).locator('#research-adopt-background').click();
+    b.phase = 'failed';
+    const inToast = page.locator('.toast').getByRole('button', { name: 'Try again' });
+    await expect(inToast).toBeVisible({ timeout: 20_000 });
+    expect((await inToast.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+});
+
 test('the research falls silent: no tie, said; running again, Try again only asks how it ended', async ({ page }) => {
     test.setTimeout(90_000);
     const b = await routeBridge(page);
@@ -222,6 +241,9 @@ test.describe('a tree an older app left tied to a research that had nobody in it
         await poll(page);
         await expect.poll(async () => (await tree(page)).tie).toBe(null);
         const toast = page.locator('.toast', { hasText: 'The tree was not handed over.' });
+        // A touch target on a phone's width.
+        await page.setViewportSize({ width: 390, height: 844 });
+        expect((await toast.getByRole('button', { name: 'Try again' }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
         await toast.getByRole('button', { name: 'Try again' }).click();
         await page.locator('#research-adopt-confirm').click();
         await expect.poll(() => b.posts).toBe(1);
