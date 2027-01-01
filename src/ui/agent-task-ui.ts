@@ -16,7 +16,8 @@ import {
     AGENT_TASK_MAX_MATERIALS, agentTask, agentTaskAddedPersons, agentTaskChanges, createAgentTask, listAgentTasks,
     type AgentTask, type AgentTaskError, type MaterialAgentTask,
 } from '../agent-task-bridge.js';
-import { researchSession } from './research-ui.js';
+import { liveQueueItem, researchSession, researchTableLive } from './research-ui.js';
+import { laterText } from '../research-holds.js';
 import { taskStateOffered } from './research-offline-ui.js';
 import { cachedMaterialList, type MaterialItem } from '../materials.js';
 import { button, materialDialog, type MaterialDialog } from './material-actions-ui.js';
@@ -472,6 +473,11 @@ export const agentTaskMethods = uiModule({
                     const text = h('span', `mv-task-text${open.has(mt.id) ? '' : ' is-cut'}`, task.instruction.text);
                     li.appendChild(text);
                 }
+                // Set aside until its images are tried again by itself: when, as the queue says it.
+                const queued = (task?.state ?? mt.state) === 'parked'
+                    ? liveQueueItem(researchSession(), mt.id) ?? researchTableLive().queue.find(q => q.id === mt.id) : undefined;
+                const later = queued?.later;
+                if (later) li.appendChild(h('span', 'mv-task-later mdlg-note', laterText(later)));
                 const acts = h('span', 'mv-task-acts');
                 if (task) {
                     const whole = h('button', 'link-button mv-task-whole', open.has(mt.id) ? s.less : s.whole);

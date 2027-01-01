@@ -12,7 +12,7 @@ import {
     sanitizeLiveStatus, sanitizeQueue, sanitizeWorking, holdsSaid, ARCHIVE_HOLDS_FEATURE, TASK_HOLDS_FEATURE,
     type QueueArchiveHeld, type QueueHeldBy,
 } from '../research-link.js';
-import { archiveHeldText, heldByText, queueHoldText, waitsText, workingHoldText } from '../research-holds.js';
+import { archiveHeldText, heldByText, laterText, queueHoldText, waitsText, workingHoldText } from '../research-holds.js';
 
 const UUID = '7d5e2a4c-1b3f-4e6a-9c8d-0f1e2d3c4b5a';
 /** A local time of 21 Nov 2026 (the sentences say the local clock). */
@@ -185,5 +185,54 @@ describe('the sentences, in four languages', () => {
         // Another day: the day with the time.
         expect(waitsText({ waits: { archive: 'a.example', since: at(14, 10), until: new Date(2026, 10, 22, 9, 15).toISOString() } }, NOW, 'cs'))
             .toBe('čeká na archiv a.example (nejdéle do 22. 11. 09:15)');
+    });
+});
+
+describe('images tried again later by itself (queue[].later)', () => {
+    const LATER = { at: at(15, 30), tries: 2, since: at(8, 30), recordset: 'B0012', images: '12-14, 20', says: 'odloženo do 15:30, zkusí se znovu' };
+    const task = (later: unknown, state = 'parked') => sanitizeQueue([{ id: 'T0104', text: 'Matrika Lhota', state, later }])[0];
+
+    beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(NOW); });
+    afterEach(() => { vi.useRealTimers(); setLanguage('en'); });
+
+    it('read on a task set aside, without any feature; an older research says nothing', () => {
+        expect(task(LATER).later).toEqual(LATER);
+        expect(task(undefined)).toEqual({ id: 'T0104', text: 'Matrika Lhota', state: 'parked' });
+        // A task back in the queue waits for nothing.
+        expect(task(LATER, 'next').later).toBeUndefined();
+    });
+
+    it('no valid time: dropped, the task stays', () => {
+        for (const bad of [null, 'x', 5, [], {}, { ...LATER, at: undefined }, { ...LATER, at: 'soon' }, { ...LATER, at: 1700000000000 }, { ...LATER, at: '' }]) {
+            expect(task(bad)).toEqual({ id: 'T0104', text: 'Matrika Lhota', state: 'parked' });
+        }
+    });
+
+    it('each other field only when valid, never longer than its limit', () => {
+        expect(task({ at: LATER.at, tries: -1, since: 'x', recordset: '../B1', images: 7, says: { a: 1 } }).later).toEqual({ at: LATER.at });
+        const long = task({ ...LATER, tries: 1e9, images: '1, '.repeat(500), says: 'š'.repeat(9000) }).later!;
+        expect(long.tries).toBe(10_000);
+        expect(long.images!.length).toBeLessThanOrEqual(200);
+        expect(long.says!.length).toBeLessThan(1000);
+    });
+
+    it('the sentence in four languages: today the time, another day with the day, a time gone by the next run', () => {
+        const tomorrow = { at: new Date(2026, 10, 22, 9, 15).toISOString() };
+        const said: Record<string, [string, string, string]> = {
+            cs: ['Snímky se neuložily; zkusí se to samo znovu: 15:30.', 'Snímky se neuložily; zkusí se to samo znovu: 22. 11. 09:15.', 'Snímky se neuložily; zkusí se to znovu při dalším běhu.'],
+            de: ['Die Aufnahmen wurden nicht gespeichert; nächster Versuch automatisch: 15:30.', 'Die Aufnahmen wurden nicht gespeichert; nächster Versuch automatisch: 22.11. 09:15.', 'Die Aufnahmen wurden nicht gespeichert; nächster Versuch beim nächsten Lauf.'],
+            pl: ['Skany nie zostały zapisane; kolejna próba nastąpi sama: 15:30.', 'Skany nie zostały zapisane; kolejna próba nastąpi sama: 22.11 09:15.', 'Skany nie zostały zapisane; kolejna próba przy następnym uruchomieniu.'],
+            en: ['The images were not saved; tried again automatically: 03:30 PM.', 'The images were not saved; tried again automatically: 11/22 09:15 AM.', 'The images were not saved; tried again with the next run.'],
+        };
+        for (const [lang, [today, other, past]] of Object.entries(said)) {
+            setLanguage(lang as 'cs');
+            expect(laterText(LATER, NOW, lang).replace(/\s/g, ' ')).toBe(today);
+            expect(laterText(tomorrow, NOW, lang).replace(/\s/g, ' ')).toBe(other);
+            expect(laterText({ at: at(14, 32) }, NOW, lang)).toBe(past);
+            expect(laterText({ at: at(14, 33) }, NOW, lang)).toBe(past);
+        }
+        setLanguage('cs');
+        expect(queueHoldText(task(LATER), '')).toBe(said.cs[0]);
+        expect(queueHoldText(task(undefined), '')).toBe('');
     });
 });

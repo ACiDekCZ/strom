@@ -7,7 +7,7 @@
 
 import { strings, getCurrentLanguage } from './strings.js';
 import { formatLiveClock } from './live-time.js';
-import type { LiveQueueItem, LiveWorker, QueueArchiveHeld, QueueHeldBy, WorkHold } from './research-link.js';
+import type { LiveQueueItem, LiveWorker, QueueArchiveHeld, QueueHeldBy, QueueLater, WorkHold } from './research-link.js';
 
 /** An ISO time in the local clock ('' = not a time). */
 function clock(iso: string | undefined, now: number, lang: string): string {
@@ -53,11 +53,18 @@ export function archiveHeldText(a: QueueArchiveHeld, now = Date.now(), lang: str
     return L.archiveHeld(a.site, holder, times, L.holdFreeBy(until));
 }
 
-/** A queued task's hold in words ('' = none said): who holds it, else who uses its archive. */
-export function queueHoldText(q: Pick<LiveQueueItem, 'heldBy' | 'archiveHeld'>, line: string, now = Date.now(),
+/** A task set aside because its images were not saved: when it is tried again by itself (a time gone by: with the next run). */
+export function laterText(l: QueueLater, now = Date.now(), lang: string = getCurrentLanguage()): string {
+    const at = Date.parse(l.at);
+    return at > now ? strings.live.laterAt(formatLiveClock(at, now, lang)) : strings.live.laterNextRun;
+}
+
+/** A queued task's hold in words ('' = none said): who holds it, who uses its archive, else when its images are tried again. */
+export function queueHoldText(q: Pick<LiveQueueItem, 'heldBy' | 'archiveHeld' | 'later'>, line: string, now = Date.now(),
     lang: string = getCurrentLanguage()): string {
     if (q.heldBy) return heldByText(q.heldBy, line, now, lang);
-    return q.archiveHeld ? archiveHeldText(q.archiveHeld, now, lang) : '';
+    if (q.archiveHeld) return archiveHeldText(q.archiveHeld, now, lang);
+    return q.later ? laterText(q.later, now, lang) : '';
 }
 
 /**

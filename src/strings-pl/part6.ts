@@ -1798,6 +1798,8 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         archiveHolderFetch: 'zbiorcze pobieranie',
         archiveHolderOwn: 'inna sesja',
         archiveHolderSession: (id: string) => `sesja ${id}`,
+        laterAt: (t: string) => `Skany nie zostały zapisane; kolejna próba nastąpi sama: ${t}.`,
+        laterNextRun: 'Skany nie zostały zapisane; kolejna próba przy następnym uruchomieniu.',
         archiveHeldWaiting: (site: string, t: string) => `Na archiwum ${site} dłużej czeka inna praca; kolej najpóźniej o ${t}.`,
         state: 'Stan',
         lastChange: (t: string) => `ostatnia zmiana ${t}`,

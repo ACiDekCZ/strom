@@ -29,13 +29,13 @@ const QUEUE = [
     { id: 'T0103', text: 'Sčítání 1869', state: 'next' },
 ];
 
-async function researchTree(page: Page, features: string[]): Promise<FakeBridge> {
+async function researchTree(page: Page, features: string[], queue: Record<string, unknown>[] = QUEUE): Promise<FakeBridge> {
     await page.clock.setFixedTime(NOW);
     await page.setViewportSize({ width: 1440, height: 900 });
     await openResearch(page, { ged: researchGed() });
     const bridge = await fakeBridge(page, {
         accepts: ACCEPTS, links: LINKS, treeGed: researchGed(), features,
-        statusExtra: { working: WORKING, queue: QUEUE },
+        statusExtra: { working: WORKING, queue },
     });
     await poll(page);
     return bridge;
@@ -85,5 +85,27 @@ test.describe('holds of tasks and archives', () => {
         await expect(ov(page).locator('.live-hold')).toHaveCount(0);
         const resumes = await clock(page, '2026-11-21T13:40:00Z');
         await expect(ov(page).locator('.live-paused').first()).toHaveText(`Paused · waiting for the archive ${SITE} · resumes at ${resumes}`);
+    });
+
+    test('images tried again later: when, on the task set aside; nothing of it waits for the person', async ({ page }) => {
+        const later = { at: '2026-11-21T14:30:00Z', tries: 2, since: '2026-11-21T07:30:00Z', recordset: 'B0012', images: '12-14', says: 'x' };
+        await researchTree(page, ['working.place'], [
+            { id: 'T0103', text: 'Sčítání 1869', state: 'next' },
+            { id: 'T0104', text: 'Křestní matrika Lhota', state: 'parked', later },
+            { id: 'T0105', text: 'Oddací matrika Lhota', state: 'parked', later: { ...later, at: '2026-11-21T13:00:00Z' } },
+            { id: 'T0106', text: 'Úmrtní matrika Lhota', state: 'parked' },
+        ]);
+        await openOverview(page);
+        const note = (id: string) => ov(page).locator(`.live-queue-row--parked[data-task="${id}"] .live-queue-held`);
+        await expect(note('T0104')).toHaveText(`The images were not saved; tried again automatically: ${await clock(page, later.at)}.`);
+        await expect(note('T0104')).toHaveAttribute('data-held', 'later');
+        await expect(note('T0105')).toHaveText('The images were not saved; tried again with the next run.');
+        await expect(note('T0106')).toHaveCount(0);
+        await expect(ov(page).locator('[data-waiting-id="T0104"], .live-waiting-row')).toHaveCount(0);
+        for (const width of [1440, 1024, 390]) {
+            await page.setViewportSize({ width, height: 900 });
+            await expect(note('T0104')).toBeVisible();
+            expect(await note('T0104').evaluate(e => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
+        }
     });
 });

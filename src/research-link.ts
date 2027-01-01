@@ -4199,6 +4199,23 @@ export interface QueueArchiveHeld {
     beat?: string;
 }
 
+/**
+ * A task put aside because its images were not saved through the agent's browser, tried again by itself
+ * (`queue[].later`, research 1.49): only on a task set aside; nothing of it waits for the person.
+ */
+export interface QueueLater {
+    /** When it is tried again (ISO). */
+    at: string;
+    /** The tries so far, and since when. */
+    tries?: number;
+    since?: string;
+    /** The book ("B0012") and its images ("12-14, 20") not saved yet. */
+    recordset?: string;
+    images?: string;
+    /** The same as a sentence in the research's language; the app says it in its own words. */
+    says?: string;
+}
+
 /** The bridge names the place record of a row of `working` (`working[].place`, research 1.28). */
 export const WORKING_PLACE_FEATURE = 'working.place';
 /** The bridge says how a row of `working` helps its line, and its branch (`working[].helps`, `branch`; spec 036 K1.8). */
@@ -6376,6 +6393,8 @@ export interface LiveQueueItem {
     heldBy?: QueueHeldBy;
     /** The task's archive with limited access is used by another session now (`archive.holds`, spec 127). */
     archiveHeld?: QueueArchiveHeld;
+    /** Set aside until its images are tried again by itself (research 1.49); absent: an older research, or set aside otherwise. */
+    later?: QueueLater;
     /** A task of history (`history.tasks`, spec 171 O5): its region, its place (with its key), or mapping the places. */
     history?: HistoryTaskLink;
     /** The person's own instruction (spec 173, `task.instruction`): its whole text, the materials attached, where given. */
@@ -7578,6 +7597,22 @@ export function sanitizeArchiveHeld(value: unknown): QueueArchiveHeld | null {
     };
 }
 
+/** `queue[].later`, or null without a valid time; its other fields each only when valid. Untrusted input. */
+export function sanitizeQueueLater(value: unknown): QueueLater | null {
+    const r = asRecord(value);
+    const at = r ? isoTime(r.at) : '';
+    if (!r || !at) return null;
+    const tries = asCount(r.tries);
+    const since = isoTime(r.since);
+    const recordset = researchBookRef(r.recordset);
+    const images = cleanText(r.images, 200);
+    const says = cleanText(r.says);
+    return {
+        at, ...(tries ? { tries: Math.min(tries, 10_000) } : {}), ...(since ? { since } : {}),
+        ...(recordset ? { recordset } : {}), ...(images ? { images } : {}), ...(says ? { says } : {}),
+    };
+}
+
 const TASK_KINDS: readonly WaitingTaskKind[] = ['takeover', 'check', 'images', 'letter', 'family', 'web', 'handed', 'other'];
 
 /**
@@ -8166,6 +8201,8 @@ export function sanitizeQueue(value: unknown, offLine = false, branches = false,
         // Who holds it, or the archive it waits for (spec 127): only from a research that says them, never both.
         const heldBy = holds.task ? sanitizeHeldBy(r.heldBy) : null;
         const archiveHeld = !heldBy && holds.archive ? sanitizeArchiveHeld(r.archiveHeld) : null;
+        // Images tried again later by itself (research 1.49): only a task set aside.
+        const later = state === 'parked' ? sanitizeQueueLater(r.later) : null;
         // What a task of history is about (spec 171 O5): only a valid region, place or the mapping.
         const history = parseHistoryTaskLink(r.history);
         // The person's own instruction (spec 173): its whole text as the research keeps it.
@@ -8180,7 +8217,7 @@ export function sanitizeQueue(value: unknown, offLine = false, branches = false,
             ...(branch ? { branch } : {}), ...(own ? { own } : {}), ...(why ? { why } : {}), ...(pos ? { pos } : {}),
             ...(kind ? { kind } : {}), ...(taskKind ? { taskKind } : {}), ...(house ? { house } : {}), ...(book ? { book } : {}), ...(sameBook ? { sameBook } : {}),
             ...(run ? { run } : {}),
-            ...(heldBy ? { heldBy } : {}), ...(archiveHeld ? { archiveHeld } : {}), ...(history ? { history } : {}),
+            ...(heldBy ? { heldBy } : {}), ...(archiveHeld ? { archiveHeld } : {}), ...(later ? { later } : {}), ...(history ? { history } : {}),
             ...(instruction ? { instruction } : {}), ...(answered ? { answered } : {}),
             ...(reviewCount ? { review: { count: Math.min(reviewCount, 10_000) } } : {}),
         });
