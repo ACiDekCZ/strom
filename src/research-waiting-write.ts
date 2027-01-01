@@ -18,7 +18,7 @@ import {
     LiveWaiting, ResearchAccepts, WaitingInbox, researchTaskRef, isResearchHead, cleanText, withAppVersion, waitingNote, imageNumber, imageNumbers,
     sanitizeWaitingInbox, MAX_IMAGE_NUMBER, WAITING_RETRY_FEATURE, parseDeviceBridge, WAITING_ANSWER_EDIT_FEATURE, WAITING_ANSWER_WHOLE_FEATURE, liveAnswered, DEVICE_AGENT_START,
     type LiveAnswered,
-    sanitizeTaskHanded, type TaskHanded,
+    sanitizeTaskHanded, type TaskHanded, sanitizeQueueLater, sanitizeWaiting,
     bridgeFileTimeoutMs,
 } from './research-link.js';
 import { waitingPhase, waitingTaskActions, WaitingPhase, fileExt } from './research-waiting.js';
@@ -1118,6 +1118,27 @@ export function getWaitingAuditPreview(base: string, task: string, opts: { timeo
     if (!ref || ref !== task) return Promise.resolve(notSent());
     return bridgeRequest(base, `${base}|GET|waiting/${ref}/fix`, `${base}/waiting/${encodeURIComponent(ref)}/fix`,
         { method: 'GET' }, waitingAuditPreviewReply, opts.timeoutMs ?? WAITING_WRITE_TIMEOUT_MS);
+}
+
+/** A task set aside until its images are tried again, as an item to save by hand, or why it was not read (`none`: set aside no more). */
+export type WaitingLaterResult = { ok: true; item: LiveWaiting } | WaitingWriteRefused;
+
+/** The bridge's answer to a set-aside task read alone, typed (not such a task's images: `invalid`). */
+export function waitingLaterReply(status: number, body: unknown, retryAfter?: string | null): WaitingLaterResult {
+    if (status < 200 || status >= 300) return refusal(status, body, retryAfter);
+    const raw = asRecord(asRecord(body)?.item);
+    const later = sanitizeQueueLater(raw?.later);
+    const [item] = raw ? sanitizeWaiting([raw], true) : [];
+    if (!item || !later || item.kind !== 'images' || !researchTaskRef(item.id)) return { ok: false, code: 'invalid', status, retryAfter: null, reason: '' };
+    return { ok: true, item: { ...item, later } };
+}
+
+/** Read a set-aside task as an item to save by hand (`GET <base>/waiting/<T…>`, `waiting.later`); nothing changes by it. */
+export function getWaitingLater(base: string, task: string, opts: { timeoutMs?: number } = {}): Promise<WaitingLaterResult> {
+    const ref = researchTaskRef(task);
+    if (!ref || ref !== task) return Promise.resolve(notSent());
+    return bridgeRequest(base, `${base}|GET|waiting/${ref}`, `${base}/waiting/${encodeURIComponent(ref)}`,
+        { method: 'GET' }, waitingLaterReply, opts.timeoutMs ?? WAITING_WRITE_TIMEOUT_MS);
 }
 
 /** A file's type as it goes: the browser's, else by its extension (a TIFF or HEIC often has none). */

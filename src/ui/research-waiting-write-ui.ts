@@ -1036,6 +1036,13 @@ export const researchWaitingWriteMethods = uiModule({
      */
     settleWaitingImages(s: LiveSession, w: LiveWaiting, outcome: UploadOutcome): string | null {
         const following = stillFollowing(s);
+        if (w.later && (outcome.woken || outcome.gone)) {
+            // Set aside, never "Awaiting action": nothing to take from its list; the status puts it in the queue.
+            this.laterImagesStatus(s);
+            this.agentTaskWoken(w.id);
+            if (outcome.woken) this.showToast(strings.live.waitingTask.imagesAll, 6000, { kind: 'waiting-images' });
+            return null;
+        }
         if (outcome.woken || outcome.gone) {
             writeState(s).pending.set(w.id, { phase: waitingPhase(w), gone: true, until: Date.now() + WAITING_SETTLE_MS });
             if (outcome.woken) this.noteWaitingDone(s, w, 'images');

@@ -924,7 +924,7 @@ export const researchOffLineMethods = uiModule({
             if (q.own) text.appendChild(el('span', 'research-offline__task-why', q.own === 'next' ? L.qWhyManualNext : L.qWhyManualLast));
             if (doing) text.appendChild(el('span', 'research-offline__task-why', L.taskDoing));
             // Another session holds it, or its archive is used now (spec 127).
-            const held = doing ? null : queueHoldNote(q, s, 'research-offline__task-why research-offline__task-held');
+            const held = doing ? null : queueHoldNote(q, s, 'research-offline__task-why research-offline__task-held', this.laterImagesButton(s, q.id));
             if (held) text.appendChild(held);
             const problem = this.taskOrderProblem(q.id);
             if (problem) text.appendChild(taskProblemBox(problem, this.taskOrderRetry(q.id)));
@@ -956,7 +956,7 @@ export const researchOffLineMethods = uiModule({
             li.appendChild(el('span', 'research-offline__task-num'));
             const text = el('span', 'research-offline__task-text', L.branchParked(q.text));
             // Its images are tried again by itself: when.
-            const later = queueHoldNote(q, s, 'research-offline__task-why research-offline__task-held');
+            const later = queueHoldNote(q, s, 'research-offline__task-why research-offline__task-held', this.laterImagesButton(s, q.id));
             if (later) text.appendChild(later);
             const why = queueWhyText(q, s) || queueNoteText(q);
             if (why) text.appendChild(el('span', 'research-offline__task-why', why));

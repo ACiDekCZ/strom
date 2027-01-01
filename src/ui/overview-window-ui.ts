@@ -371,7 +371,10 @@ export const overviewWindowMethods = uiModule({
             }
             case 'waiting-images': {
                 const w = item(a.args.itemId);
-                if (!s || !w) return false;
+                if (!s) return false;
+                // A task set aside until its images are tried again is not in the list: read and opened by its id.
+                if (!w && this.laterImagesOffered(s, a.args.itemId)) void this.openLaterImages(s, a.args.itemId);
+                if (!w) return this.laterImagesOffered(s, a.args.itemId);
                 this.openWaitingImages(s, w, a.args.files);
                 return true;
             }

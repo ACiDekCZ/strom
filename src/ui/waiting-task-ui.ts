@@ -15,7 +15,7 @@ import { browserNote } from '../research-browser.js';
 import { isHelpOpen } from './help-ui.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { answeredItem, syncHandedForms, taskHandedText } from '../task-handed.js';
-import { LiveWaiting, inShowcase, researchDeviceAllows, researchDevicePage, researchLinkMark, researchNow, researchTaskRef, type WaitingTakeBack } from '../research-link.js';
+import { LiveWaiting, WAITING_LATER_FEATURE, inShowcase, researchDeviceAllows, researchDevicePage, researchLinkMark, researchNow, researchTaskRef, type WaitingTakeBack } from '../research-link.js';
 import { markShowcaseOff } from './sample-why.js';
 import { WaitActionView, deliverSentence, deliverSteps, deliverWebUrl, imagesState, waitingActions, waitingAsk, waitingDeliver, waitingLetterKind, waitingPhase } from '../research-waiting.js';
 import { bookById } from '../research-books.js';
@@ -23,10 +23,11 @@ import { DEFAULT_MEDIA_MAX_BYTES } from '../originals.js';
 import { MQ_MOBILE, MQ_PHONE_BAR, MQ_TABLET_DOWN, isPhoneBar } from '../breakpoints.js';
 import { researchOpenSrText, setResearchActionLabel } from './research-open-mark.js';
 import { uiModule } from './module.js';
-import { shiftHeld } from './busy.js';
+import { runBusy, shiftHeld } from './busy.js';
 import type { ToastWorkEnd } from './toast.js';
 import { WAITING_ROWS_SCOPE } from './waiting-row-notes.js';
-import { el, liveSession, LiveSession, researchSession } from './research-ui.js';
+import { el, liveQueueItem, liveSession, LiveSession, researchSession } from './research-ui.js';
+import { onBridgeStatus, researchStatusNow } from './research-sync-ui.js';
 import { isWaitingLink } from '../waiting-way.js';
 import { rangesWhole } from './ranges-whole.js';
 import { UploadNumbers, UploadOutcome, WaitingImagesUpload } from './waiting-images-upload.js';
@@ -37,7 +38,7 @@ import {
     auditChangeLines, auditExplain, auditFixError, auditLeftLines, type AuditFixError, type AuditPreview, type WaitingAudit,
 } from '../research-audit.js';
 import {
-    WAITING_FILE_ACCEPT, getWaitingAuditPreview, postWaitingAudit, waitingDayShown, waitingFileWritable, waitingSentDayOf,
+    WAITING_FILE_ACCEPT, getWaitingAuditPreview, getWaitingLater, postWaitingAudit, waitingDayShown, waitingFileWritable, waitingSentDayOf,
     type WaitingAuditPreviewResult, type WaitingAuditResult, type WaitingWriteRefused,
 } from '../research-waiting-write.js';
 
@@ -67,6 +68,16 @@ const dialogNows = new Map<string, AnswerNowButton>();
 const sheetForms = new Map<string, WaitingAnswerForm>();
 const sheetNows = new Map<string, AnswerNowButton>();
 let sheetCleanup: (() => void) | null = null;
+/** Tasks set aside until their images are tried again, as last read for "Save by hand" (they are never in `waiting`). */
+const laterItems = new Map<string, LiveWaiting>();
+/** The one whose dialog is open: its session and the research's head when it was read (another head: read again). */
+let laterOpen: { s: LiveSession; id: string; head: string; reading: boolean } | null = null;
+let laterWatched = false;
+
+/** The research's version as last said: by the session shown, else by the bridge's last status. */
+function laterHead(s: LiveSession): string {
+    return researchSession() === s ? s.head : researchStatusNow(s.researchId)?.head ?? s.head;
+}
 
 function isPhone(): boolean {
     return !!window.matchMedia?.(MQ_PHONE_BAR).matches;
@@ -310,7 +321,7 @@ export const waitingTaskMethods = uiModule({
      * many it wants, the book's next free number (K044).
      */
     waitingImagesNumbers(s: LiveSession, id: string): UploadNumbers {
-        const w = s.waiting.find(x => x.id === id);
+        const w = s.waiting.find(x => x.id === id) ?? laterItems.get(itemKey(s, id));
         const img = w ? imagesState(w) : null;
         const next = img?.detail === 'unknown' ? w?.inbox?.next : undefined;
         if (!img || img.detail !== 'full' || !img.wanted) return { want: null, have: [], ...(next !== undefined ? { next } : {}) };
@@ -417,6 +428,105 @@ export const waitingTaskMethods = uiModule({
     overviewImagesArea(s: LiveSession, w: LiveWaiting): HTMLElement | null {
         if (overviewImagesKey !== itemKey(s, w.id)) return null;
         return this.waitingImagesUpload(s, w, 'ov')?.root ?? null;
+    },
+
+    // ==================== SAVED BY HAND (0101) ====================
+
+    /** A queued task set aside until its images are tried again can take them by hand here (`waiting.later`, as a manual task does). */
+    laterImagesOffered(s: LiveSession, id: string): boolean {
+        if (!s.features?.includes(WAITING_LATER_FEATURE) || !researchTaskRef(id)) return false;
+        if (isPhone() && !inDeviceMode()) return false;
+        return !!liveQueueItem(s, id)?.later && this.liveWaitingWrites(s).images;
+    },
+
+    /** "Save by hand" beside when its images are tried again (through the bridge: no mark); null: not offered here. */
+    laterImagesButton(s: LiveSession, id: string): HTMLButtonElement | null {
+        if (!this.laterImagesOffered(s, id)) return null;
+        const btn = el('button', 'link-button live-later-by-hand', strings.live.laterByHand);
+        btn.type = 'button';
+        btn.dataset.write = 'bridge';
+        btn.dataset.task = id;
+        btn.onclick = (e) => {
+            e.stopPropagation();
+            void this.openLaterImages(s, id, btn);
+        };
+        return btn;
+    },
+
+    /**
+     * The dialog of a manual task's images for a task set aside: read from the bridge now, then the same upload. Set
+     * aside no more: nothing opens, the status says where it is.
+     */
+    async openLaterImages(s: LiveSession, id: string, btn?: HTMLElement): Promise<void> {
+        if (!btn) {
+            const failed = await this.readLaterImages(s, id);
+            if (failed) this.showToast(failed, 6000, { kind: 'waiting-failed' });
+            return;
+        }
+        await runBusy(btn, async (ctl) => {
+            const failed = await this.readLaterImages(s, id);
+            if (failed) ctl.end({ ok: false, kind: 'error', text: failed, retry: () => { void this.openLaterImages(s, id, btn); } });
+        }, { label: strings.busy.generic, kind: 'bridge' });
+    },
+
+    /** The set-aside task read and its dialog opened; the failure's sentence (null: opened, or nothing left to open). */
+    async readLaterImages(s: LiveSession, id: string): Promise<string | null> {
+        // A research neither followed nor viewed: its version comes with the bridge's status.
+        if (!laterWatched) {
+            laterWatched = true;
+            onBridgeStatus(() => this.syncLaterImages());
+        }
+        const head = laterHead(s);
+        const r = await getWaitingLater(s.bridge.base, id);
+        if (s.ended) return null;
+        if (!r.ok) {
+            if (r.code === 'none') {
+                this.laterImagesStatus(s);
+                return null;
+            }
+            return r.code === 'handed' ? taskHandedText(r.handed, getCurrentLanguage()) : r.held?.said || strings.research.noAnswer;
+        }
+        laterItems.set(itemKey(s, id), r.item);
+        this.openWaitingDialog(s, r.item, 'images');
+        if (this.laterDialogOpen(s, id)) laterOpen = { s, id, head, reading: false };
+        return null;
+    },
+
+    laterDialogOpen(s: LiveSession, id: string): boolean {
+        return dialogFor?.kind === 'images' && dialogFor.key === itemKey(s, id) && !!document.getElementById(DIALOG_ID);
+    },
+
+    /** The research changed while the dialog is open: its images read again; set aside no more, the dialog closes (nothing is lost by it). */
+    syncLaterImages(): void {
+        const at = laterOpen;
+        if (!at) return;
+        const { s, id } = at;
+        if (s.ended || !this.laterDialogOpen(s, id)) {
+            laterOpen = null;
+            return;
+        }
+        const upload = uploads.get(`dlg|${itemKey(s, id)}`);
+        const head = laterHead(s);
+        if (at.reading || at.head === head || upload?.sending) return;
+        at.reading = true;
+        at.head = head;
+        void getWaitingLater(s.bridge.base, id).then(r => {
+            at.reading = false;
+            if (laterOpen !== at || !this.laterDialogOpen(s, id)) return;
+            if (r.ok) {
+                laterItems.set(itemKey(s, id), r.item);
+                upload?.refresh();
+            } else if (r.code === 'none' && !upload?.sending) {
+                this.closeWaitingDialog();
+                this.laterImagesStatus(s);
+            }
+        });
+    },
+
+    /** The status asked after a set-aside task changed; also where the research is neither followed nor viewed. */
+    laterImagesStatus(s: LiveSession): void {
+        if (researchSession() === s) this.researchStatusAfterWrite(s);
+        else void this.pollResearchBridge();
     },
 
     // ==================== DELIVERING IMAGES (spec 105 U4 §5) ====================
@@ -757,7 +867,7 @@ export const waitingTaskMethods = uiModule({
         const task = researchTaskRef(w.id);
         if (!task) return;
         const writes = this.liveWaitingWrites(s);
-        if (kind === 'images' ? !writes.images || isPhone() : !(w.kind === 'check' ? writes.check : writes.answer)) return;
+        if (kind === 'images' ? !writes.images || (isPhone() && !(w.later && inDeviceMode())) : !(w.kind === 'check' ? writes.check : writes.answer)) return;
         // An answer on a tablet or a phone (spec 185 §7): the sheet from below, a phone's full-screen sheet.
         if (kind === 'answer' && answerPlace() !== 'dialog') {
             this.openWaitingAnswerSheet(s, w);
@@ -773,6 +883,8 @@ export const waitingTaskMethods = uiModule({
         const T = strings.live.waitingTask;
         const overlay = el('div', 'modal-overlay active waiting-dialog-overlay');
         overlay.id = DIALOG_ID;
+        // Opened at a material's task: over its viewer, with its own keys.
+        if (document.querySelector('#attachment-overlay.active')) overlay.dataset.overViewer = '';
         const box = el('div', 'waiting-dialog');
         box.dataset.kind = kind;
         box.dataset.id = w.id;

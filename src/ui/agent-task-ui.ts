@@ -16,7 +16,7 @@ import {
     AGENT_TASK_MAX_MATERIALS, agentTask, agentTaskAddedPersons, agentTaskChanges, createAgentTask, listAgentTasks,
     type AgentTask, type AgentTaskError, type MaterialAgentTask,
 } from '../agent-task-bridge.js';
-import { liveQueueItem, researchSession, researchTableLive } from './research-ui.js';
+import { liveQueueItem, researchSession, researchStatusSession, researchTableLive } from './research-ui.js';
 import { laterText } from '../research-holds.js';
 import { taskStateOffered } from './research-offline-ui.js';
 import { cachedMaterialList, type MaterialItem } from '../materials.js';
@@ -474,11 +474,14 @@ export const agentTaskMethods = uiModule({
                     li.appendChild(text);
                 }
                 // Set aside until its images are tried again by itself: when, as the queue says it.
+                const session = researchSession() ?? researchStatusSession();
                 const queued = (task?.state ?? mt.state) === 'parked'
-                    ? liveQueueItem(researchSession(), mt.id) ?? researchTableLive().queue.find(q => q.id === mt.id) : undefined;
+                    ? liveQueueItem(session, mt.id) ?? researchTableLive().queue.find(q => q.id === mt.id) : undefined;
                 const later = queued?.later;
                 if (later) li.appendChild(h('span', 'mv-task-later mdlg-note', laterText(later)));
                 const acts = h('span', 'mv-task-acts');
+                const byHand = later && session ? this.laterImagesButton(session, mt.id) : null;
+                if (byHand) acts.appendChild(byHand);
                 if (task) {
                     const whole = h('button', 'link-button mv-task-whole', open.has(mt.id) ? s.less : s.whole);
                     whole.type = 'button';
@@ -552,6 +555,17 @@ export const agentTaskMethods = uiModule({
             if (ul.isConnected) fill();
         })();
         return ul;
+    },
+
+    /** A task set aside is back in the queue (its images saved by hand): its materials and the open detail say so at once. */
+    agentTaskWoken(id: string): void {
+        this.agentTasksStale();
+        const mc = this.materialsContext();
+        for (const f of (mc && cachedMaterialList(mc.treeId)?.files) ?? []) {
+            if (f.tasks?.some(t => t.id === id && t.state === 'parked')) f.tasks = f.tasks.map(t => t.id === id ? { ...t, state: 'open' as const } : t);
+        }
+        if (viewerListOpen()) redrawViewerList();
+        this.mwTasksChanged();
     },
 
     /**

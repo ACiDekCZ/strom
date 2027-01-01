@@ -1151,6 +1151,7 @@ export const researchOverviewMethods = uiModule({
         queueMicrotask(keepAnswerFocus());
         // An answer open in the panel's dialog or a sheet: its task handed over meanwhile, or taken back.
         for (const at of new Set([liveSession(), researchSession()])) if (at) syncHandedDialogs(at);
+        this.syncLaterImages();
         queueMicrotask(keepKeyFocus());
         queueMicrotask(keepHelpMarkFocus());
         queueMicrotask(keepChoiceOpen);

@@ -4496,6 +4496,8 @@ export interface LiveWaiting {
     retry?: WaitingRetry;
     /** Why the task stays with a person (spec 211 §5); absent: the research does not say, its text stands alone. */
     byHand?: WaitingByHand;
+    /** Read alone (`GET waiting/<T…>`, `waiting.later`): a task set aside until its images are tried again, not in `waiting`. */
+    later?: QueueLater;
     /** The task asks to take back facts or records: Yes / No beside the answer (only with `task.takeBack`, only at a task). */
     takeBack?: WaitingTakeBack;
 }
@@ -4637,6 +4639,12 @@ export interface WaitingConflict {
     /** What the agent proposed of it when it looked at the result it came from (spec 201 §2.10): `user` the app's side, `research` the result's, `later` it was not sure. */
     proposal?: { take: 'user' | 'research' | 'later'; reason: string };
 }
+
+/**
+ * `/status.features` (0101): a task set aside until its images are tried again (`queue[].later`) is read as an item to
+ * save by hand (`GET waiting/<T…>`) and takes its images (`PUT media` with the task). It never counts as waiting.
+ */
+export const WAITING_LATER_FEATURE = 'waiting.later';
 
 /** `/status.features`: a waiting task can go back to the agent from the app (`retry` of its item, `{do: "retry"}`; spec 089). */
 export const WAITING_RETRY_FEATURE = 'waiting.retry';

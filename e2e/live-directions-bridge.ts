@@ -140,6 +140,8 @@ export interface ManagedBridge {
     preview?: { inside: string[]; move: number };
     /** Tasks moved into a direction when it was made, by direction (`POST directions/<G>/gather/undo` takes them back). */
     gathered: Record<string, number>;
+    /** `/status.head` (absent: `h1`); a test changes it as the research would. */
+    head?: string;
     /** `/status.health` (spec 091, `health` in `features`; absent: none sent); a test changes it as the research would. */
     health?: Record<string, unknown>;
     /**
@@ -795,7 +797,7 @@ export async function followManaged(page: Page, opts: {
         return [...all.filter(q => q.state === 'next').slice(0, QUEUE_WINDOW), ...all.filter(q => q.state === 'parked').slice(0, 6)];
     };
     const status = () => ({
-        tree: { id: UUID, name: opts.treeName ?? 'Fíškovi' }, head: 'h1', persons: 4,
+        tree: { id: UUID, name: opts.treeName ?? 'Fíškovi' }, head: b.head ?? 'h1', persons: 4,
         working: b.working,
         waiting: b.waiting,
         // An older research cuts the queue to the same window, without places and counts.

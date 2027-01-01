@@ -1038,15 +1038,16 @@ function queueDirTag(name: string, research: string | undefined, pick?: QueueTag
  * The note of a queued task another session holds, or whose archive is used
  * now (spec 127), or whose images are tried again later (null: none). A task in the status's window takes the
  * status's word (fresh); a page's item beyond it keeps its own. `cls`: the
- * note's class where the row is drawn.
+ * note's class where the row is drawn. `byHand`: "Save by hand" of a task tried again later, after its sentence.
  */
-export function queueHoldNote(q: LiveQueueItem, s: LiveSession, cls = 'live-queue-note live-queue-held'): HTMLElement | null {
+export function queueHoldNote(q: LiveQueueItem, s: LiveSession, cls = 'live-queue-note live-queue-held', byHand?: HTMLElement | null): HTMLElement | null {
     const fresh = s.queue.find(x => x.id === q.id) ?? q;
     // The row names the task's line itself (two or more lines): the sentence leaves it out.
     const text = queueHoldText(fresh, '');
     if (!text) return null;
     const note = el('span', cls, text);
     note.dataset.held = fresh.heldBy ? 'task' : fresh.archiveHeld ? 'archive' : 'later';
+    if (byHand && note.dataset.held === 'later') note.append(' ', byHand);
     return note;
 }
 
@@ -1062,9 +1063,9 @@ function queueRowMenu(s: LiveSession, q: LiveQueueItem, canTask: boolean, canOrd
  * where it stands (a research with branches; one line, the whole sentence
  * in its title), else what an older research says of it.
  */
-function appendQueueNote(text: HTMLElement, q: LiveQueueItem, s: LiveSession): void {
+function appendQueueNote(text: HTMLElement, q: LiveQueueItem, s: LiveSession, byHand: HTMLElement | null = null): void {
     // Who holds the task, or who uses its archive (spec 127): before anything else, whatever its place.
-    const held = queueHoldNote(q, s);
+    const held = queueHoldNote(q, s, undefined, byHand);
     if (held) text.appendChild(held);
     // Come back unfinished (spec 201): whose result, and what is left in the other person's words.
     const back = handoverResultLine(s, q.id);
@@ -2783,6 +2784,21 @@ function viewingSessionOf(bridge: LiveBridgeUrls, researchId: string, treeId: Tr
         overview: true, logged: false, changes: [], adds: [], recent: null, ended: false, collapsed: false, seenChanges: 0,
         es: null, timer: null, failures: 0, lostSince: null, chain: Promise.resolve(),
     };
+}
+
+/**
+ * The open tree's research as its bridge said it at the regular ask, neither followed nor viewed in the overview (a
+ * material's detail acts on it); null: its bridge does not answer, or it is another research's.
+ */
+export function researchStatusSession(): LiveSession | null {
+    const treeId = DataManager.getCurrentTreeId();
+    const research = treeId && !DataManager.isViewMode() && !agentMirror() ? TreeManager.getTreeMetadata(treeId)?.research : undefined;
+    if (!treeId || !research || !researchReachable()) return null;
+    const status = researchStatusNow(research.id);
+    const bridge = parseLiveBridge(storedResearchBridge(research.id)?.base);
+    if (!status || !bridge || status.treeId !== research.id) return null;
+    const { head, features, accepts, waiting, queue, books, browser } = status;
+    return Object.assign(viewingSessionOf(bridge, research.id, treeId, status.name || ''), { head, features, accepts, waiting, queue, books, browser });
 }
 
 /**
@@ -7851,7 +7867,7 @@ export const researchUiMethods = uiModule({
             markQueueNextRow(li, text, q, s, tags);
             const dir = multi ? taskDirectionName(s, q.research) : '';
             if (dir) text.appendChild(queueDirTag(dir, q.research, tags));
-            appendQueueNote(text, q, s);
+            appendQueueNote(text, q, s, picking ? null : this.laterImagesButton(s, q.id));
             // Its answer kept until the agent takes it up (spec 185 §4): the line; the overview its text and actions too.
             this.appendQueueAnswered(text, q, s, directions);
             this.appendQueueInstruction(text, q);
@@ -7896,7 +7912,7 @@ export const researchUiMethods = uiModule({
             this.appendHouseTaskLink(text, house);
             this.appendQueueListLink(text, listView);
             this.appendQueueHistBack(text, q);
-            appendQueueNote(text, q, s);
+            appendQueueNote(text, q, s, picking ? null : this.laterImagesButton(s, q.id));
             // Its answer kept until the agent takes it up (spec 185 §4): the line; the overview its text and actions too.
             this.appendQueueAnswered(text, q, s, directions);
             this.appendQueueInstruction(text, q);
@@ -8580,7 +8596,7 @@ export const researchUiMethods = uiModule({
             if (!parked) markQueueNextRow(li, text, q, s, tags);
             const dir = multi ? taskDirectionName(s, q.research) : '';
             if (dir) text.appendChild(queueDirTag(dir, q.research, tags));
-            appendQueueNote(text, q, s);
+            appendQueueNote(text, q, s, this.laterImagesButton(s, q.id));
             if (!parked) this.appendQueueAnswered(text, q, s, true);
             this.appendReviewQueueMark(text, s, q);
             // The task's number (lit when it matched), the person who matched, "deferred".

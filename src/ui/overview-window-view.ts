@@ -425,6 +425,9 @@ export function overviewWindowOverrides(port: OverviewWindowPort, read: () => Ov
         openWaitingImages(_s: LiveSession, w: LiveWaiting, files?: readonly File[]): void {
             run('waiting-images', { itemId: w.id, ...(files?.length ? { files: [...files] } : {}) });
         },
+        async openLaterImages(_s: LiveSession, id: string): Promise<void> {
+            run('waiting-images', { itemId: id });
+        },
         openDirectionForm(opts: DirectionFormOptions): void {
             if (opts.mode === 'edit' && opts.direction) run('line-edit', { directionId: opts.direction.id });
             else if (opts.mode === 'new') run('line-new');
