@@ -626,6 +626,34 @@ test.describe('Materials window: sizes', () => {
         ];
         const longBatch = [{ id: 'b-long', name: 'Schachtel von Großmutter vom Dachboden 1950–1980', at: '2026-10-10T10:00:00.000Z' }];
 
+        for (const width of [1440, 1280, 1100]) {
+            test(`${width} px, several filters with long names at once (person, batch, kinds): one row, the names still read, the rest in Filters`, async ({ page }) => {
+                await page.setViewportSize({ width: 1440, height: 900 });
+                await setup(page, { files: long, batches: longBatch });
+                const id = await janId(page);
+                await page.evaluate(id => window.Strom.DataManager.updatePerson(id as never, { firstName: 'Maximilian Ferdinand', lastName: 'Brabcoun-Hohenstein' }), id);
+                await openWindow(page, { person: 'P0003', batch: 'b-long' });
+                // The kinds have no room in the row any more: they are in Filters.
+                await win(page).locator('.mw-filters-btn').click();
+                for (const k of await page.locator('.mw-pop [data-pop="kind"]').all()) await k.check();
+                await page.keyboard.press('Escape');
+                await page.setViewportSize({ width, height: 900 });
+                await expect(win(page).locator('.mw-tools > .mw-filters-btn')).toHaveText('Filter · 3');
+                const measured = () => page.evaluate(() => {
+                    const mid = (el: Element) => { const r = el.getBoundingClientRect(); return Math.round(r.top + r.height / 2); };
+                    const tools = document.querySelector('#materials-modal .mw-tools')!;
+                    const inRow = [...tools.querySelectorAll<HTMLElement>(':scope > .mw-chips > *, .mw-filters-btn, .mw-seg, .mw-select, .mw-show')].filter(e => e.offsetParent);
+                    const mids = inRow.map(mid);
+                    return {
+                        spread: Math.max(...mids) - Math.min(...mids) < 3,
+                        person: !!tools.querySelector<HTMLElement>('[data-mw="person"]')?.offsetParent,
+                        reads: inRow.filter(e => e.matches('span.mw-chip')).every(e => e.offsetWidth >= 120),
+                    };
+                });
+                await expect.poll(measured).toEqual({ spread: true, person: true, reads: true });
+            });
+        }
+
         /** What sticks out: wider content than its box, or a control outside the window. */
         const sticksOut = (page: Page, sel: string) => win(page).evaluate((overlay, sel) => {
             const box = overlay.querySelector('.materials-window')!.getBoundingClientRect();

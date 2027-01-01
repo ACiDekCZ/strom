@@ -955,7 +955,8 @@ export const materialsWindowMethods = uiModule({
 
     /**
      * Slideshow stays in the first row of the toolbar: the filters not on go from the right into Filters until it
-     * does (spec 191 §2), then the names of those on are shortened. Narrower screens have all of them there already.
+     * does (spec 191 §2), then the names of those on are shortened, at last some of those go there too. Narrower
+     * screens have all of them there already.
      */
     mwFitTools(): void {
         const tools = win?.overlay.querySelector<HTMLElement>('.mw-tools');
@@ -982,6 +983,24 @@ export const materialsWindowMethods = uiModule({
         }
         // None left to send away: the names of the filters on (a person's, a batch's) are shortened, down to what still reads.
         for (let most = 260; most >= CHIP_LEAST_PX && !fits(); most -= 20) first.style.setProperty('--mw-chip-most', `${most}px`);
+        // Even so no room (several long names at once): Clear filters, then the filters on from the right are in Filters
+        // too, which says how many are on. The first one stays.
+        if (!fits()) {
+            const on = [...first.querySelectorAll<HTMLElement>(':scope > .mw-chip.is-active')].slice(1).reverse();
+            const clear = first.querySelector<HTMLElement>(':scope > .mw-clear');
+            for (const el of [...(clear ? [clear] : []), ...on]) {
+                const held = el.contains(document.activeElement);
+                el.classList.add('is-away');
+                tools.classList.add('has-away');
+                if (held) tools.querySelector<HTMLElement>('.mw-filters-btn')?.focus();
+                if (fits()) break;
+            }
+            // What is left takes the room there is.
+            for (let most = 260; most >= CHIP_LEAST_PX; most -= 20) {
+                first.style.setProperty('--mw-chip-most', `${most}px`);
+                if (fits()) break;
+            }
+        }
         if (!fits()) first.style.removeProperty('--mw-chip-most');
         first.querySelectorAll<HTMLElement>(':scope > span.mw-chip > .mw-chip-main').forEach(b => {
             if (b.scrollWidth > b.clientWidth) b.title = b.textContent ?? ''; else b.removeAttribute('title');
