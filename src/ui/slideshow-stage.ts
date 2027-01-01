@@ -67,6 +67,12 @@ function fitWords(root: Element): void {
     }
 }
 
+/** The slide's name smaller until it stands on `lines` lines with no word over the edge. */
+function fitName(slide: HTMLElement, name: HTMLElement, lines: number): void {
+    slide.style.setProperty('--name-fit', '1');
+    for (let k = 1; k > 0.45 && (lineCount(name) > lines || wide(name)); k -= 0.08) slide.style.setProperty('--name-fit', k.toFixed(2));
+}
+
 /** A house's number on one line, smaller where it must be; a long street on two, broken between words, the number whole. */
 function fitNumber(root: Element): void {
     for (const el of root.querySelectorAll<HTMLElement>('.sst-house-number, .sst-house-no')) {
@@ -568,9 +574,12 @@ export class SlideshowStage {
         const over = (): boolean => Math.max(box.offsetHeight, box.scrollHeight) > region.clientHeight + 1 || box.scrollWidth > box.clientWidth + 1;
         for (const step of FIT_STEPS) {
             slide.style.setProperty('--fit', String(step));
-            slide.style.setProperty('--name-fit', '1');
-            for (let k = 1; name && k > 0.45 && (lineCount(name) > 2 || name.scrollWidth > name.clientWidth + 1); k -= 0.08) {
-                slide.style.setProperty('--name-fit', k.toFixed(2));
+            name?.classList.remove('is-cut');
+            if (name) fitName(slide, name, 2);
+            // A word wider than the line even at the smallest (a long German compound): cut, larger again, on one line more.
+            if (name && wide(name)) {
+                name.classList.add('is-cut');
+                fitName(slide, name, 3);
             }
             fitWords(slide);
             fitNumber(slide);

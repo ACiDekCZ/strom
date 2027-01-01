@@ -91,6 +91,26 @@ const outside = (page: Page) => page.evaluate(() => {
     return out;
 });
 
+for (const [width, height] of [[390, 844], [844, 390], [820, 1180], [1440, 900]]) {
+    test(`${width}×${height}: a title and a name with a very long word stay inside their frame`, async ({ page }) => {
+        await page.setViewportSize({ width, height });
+        await openApp(page);
+        const word = 'Donaudampfschifffahrtsgesellschaftskapitänsfamilie';
+        await seedTree(page, { w: { firstName: 'Ottilinde', lastName: word, birthDate: '1871' } }, 'Varnholm', 'w');
+        await page.evaluate((title) => window.Strom.UI.startSlideshow({
+            source: { kind: 'persons', scope: 'given', title, ids: ['w'] }, items: [{ id: 'w' }],
+            prefs: { advance: 'click', pace: 'medium', living: 'full', intro: true, details: ['yearsPlaces'] },
+        } as never), `${word} Varnholm`);
+        const frame = () => name(page).evaluate(el => ({ over: el.scrollWidth > el.clientWidth + 1, size: parseFloat(getComputedStyle(el).fontSize) >= 14 }));
+        await expect(page.locator('.sst-slide:not(.is-out) .sst-title')).toBeVisible();
+        expect(await frame()).toEqual({ over: false, size: true });
+        await page.keyboard.press('ArrowRight');
+        await expect(page.locator('.sst-slide:not(.is-out) .sst-person-name')).toBeVisible();
+        expect(await frame()).toEqual({ over: false, size: true });
+        expect(await outside(page)).toEqual([]);
+    });
+}
+
 test.describe('the show on a computer', () => {
     test.use({ viewport: { width: 1440, height: 900 } });
 
