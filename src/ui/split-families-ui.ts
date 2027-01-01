@@ -21,7 +21,7 @@ import {
     decomposeIntoFamilies, seedIdsFor, bestRenderFocus, perspectiveCutCandidates,
     FamilyComponent, SplitMode,
 } from '../split-families.js';
-import { extractSubtree } from '../subtree.js';
+import { extractSubtree, subtreeSource } from '../subtree.js';
 import { TreePreview, renderTreeThumbnail } from '../tree-preview.js';
 import { AuditLogManager } from '../audit-log.js';
 import { PersonPicker } from '../person-picker.js';
@@ -181,8 +181,9 @@ export const splitFamiliesMethods = uiModule({
         // Precompute each family's exact self-contained tree once: the count
         // line, the thumbnail and the full preview all read from this, so what
         // you are told matches what you see and what gets created (WYSIWYG).
+        const source = subtreeSource(run.data);
         this.splitFamiliesShown = components.map(c => {
-            const data = extractSubtree(run.data, seedIdsFor(c));
+            const data = extractSubtree(run.data, seedIdsFor(c), { source });
             const ids = new Set(Object.keys(data.persons) as PersonId[]);
             let real = 0, unknown = 0;
             for (const id of ids) (data.persons[id].isPlaceholder ? unknown++ : real++);

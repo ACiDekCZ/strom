@@ -27,8 +27,8 @@
  */
 
 import { PersonId, StromData } from './types.js';
-import { selectSubgraph } from './layout/pipeline/1-select-subgraph.js';
-import { sameSurname, surnameKey } from './surnames.js';
+import { selectSubgraph, withParentUnionIndex } from './layout/pipeline/1-select-subgraph.js';
+import { sameSurname, surnameKey, withSurnameRules } from './surnames.js';
 import { partnersOf, siblingsOf, sortByBirth, walkSurnameLine } from './lineage.js';
 
 /**
@@ -159,17 +159,21 @@ export function referenceLineageAnchor(data: StromData): PersonId {
     }
     // Pick the largest lineage by real-person count; tie → the one whose senior
     // person is older. Return that lineage's senior real person.
+    // Everyone is put in order once: the first real person of a lineage in
+    // that order is its senior, so each lineage is counted once, there.
     let best: PersonId | null = null;
     let bestScore = -1;
-    for (const start of sortIds(data, all)) {          // senior-first iteration
+    const order = sortIds(data, all);
+    const counted = new Set<PersonId[]>();
+    for (const start of order) {                       // senior-first iteration
         if (!isReal(data, start)) continue;
         const comp = componentOf.get(start)!;
-        const senior = sortIds(data, comp.filter(id => isReal(data, id)))[0];
-        if (senior !== start) continue;                // count each lineage once, at its senior
+        if (counted.has(comp)) continue;
+        counted.add(comp);
         const score = comp.filter(id => isReal(data, id)).length;
         if (score > bestScore) { bestScore = score; best = start; }
     }
-    return best ?? sortIds(data, all)[0];
+    return best ?? order[0];
 }
 
 /** Walk everyone connected to `start` among a set of still-uncovered persons. */
@@ -201,6 +205,16 @@ export function decomposeIntoFamilies(
     data: StromData,
     focusId: PersonId,
     mode: SplitMode = 'surname',
+    perspective?: PerspectiveOptions
+): FamilyComponent[] {
+    // One pass over the tree: what its surnames say is worked out once.
+    return withSurnameRules(data, () => decomposeInPass(data, focusId, mode, perspective));
+}
+
+function decomposeInPass(
+    data: StromData,
+    focusId: PersonId,
+    mode: SplitMode,
     perspective?: PerspectiveOptions
 ): FamilyComponent[] {
     if (mode === 'perspective') return decomposePerspective(data, focusId, perspective);
@@ -571,7 +585,9 @@ function finaliseComponents(data: StromData, components: FamilyComponent[], mode
     components.forEach((c, i) => {
         if (survives(c)) return;
         const t = targetFor(i);
-        foldedInto.set(t, [...(foldedInto.get(t) ?? []), ...c.personIds]);
+        const into = foldedInto.get(t);
+        if (into) for (const id of c.personIds) into.push(id);
+        else foldedInto.set(t, [...c.personIds]);
     });
 
     const result: FamilyComponent[] = [];
@@ -681,9 +697,47 @@ export function seedIdsFor(component: FamilyComponent): Set<PersonId> {
 export function bestRenderFocus(family: StromData): PersonId {
     const ids = Object.keys(family.persons) as PersonId[];
     if (ids.length <= 1) return ids[0];
-    let best = ids[0];
+    // Nobody reaches further than the people joined to them: once a piece is
+    // drawn whole, the rest of it (and every piece no bigger) cannot win.
+    const joined = joinedCounts(family);
+    return withParentUnionIndex(family, () => widestView(family, sortIds(family, ids), joined));
+}
+
+/** How many people each person is joined to by any links, themselves included. */
+function joinedCounts(family: StromData): Map<PersonId, number> {
+    const links = new Map<PersonId, PersonId[]>();
+    const join = (a: PersonId, b: PersonId): void => {
+        for (const [x, y] of [[a, b], [b, a]]) {
+            const list = links.get(x);
+            if (list) list.push(y); else links.set(x, [y]);
+        }
+    };
+    for (const p of Object.values(family.persons)) {
+        join(p.id, p.id);
+        for (const r of [...p.parentIds, ...p.childIds]) join(p.id, r);
+        for (const uid of p.partnerships) {
+            const u = family.partnerships[uid];
+            if (u) join(p.id, u.person1Id);
+        }
+    }
+    for (const u of Object.values(family.partnerships)) {
+        for (const r of [u.person2Id, ...u.childIds]) join(u.person1Id, r);
+    }
+    const counts = new Map<PersonId, number>();
+    for (const start of links.keys()) {
+        if (counts.has(start)) continue;
+        const piece = new Set<PersonId>([start]);
+        for (const id of piece) for (const r of links.get(id) ?? []) piece.add(r);
+        for (const id of piece) counts.set(id, piece.size);
+    }
+    return counts;
+}
+
+function widestView(family: StromData, seniorFirst: PersonId[], joined: ReadonlyMap<PersonId, number>): PersonId {
+    let best = seniorFirst[0];
     let bestReach = -1;
-    for (const id of sortIds(family, ids)) {
+    for (const id of seniorFirst) {
+        if ((joined.get(id) ?? Infinity) <= bestReach) continue;
         const reach = selectSubgraph({
             data: family,
             focusPersonId: id,

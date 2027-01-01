@@ -254,8 +254,8 @@ function addDescendantsRecursive(
  */
 let parentUnionScope: { data: StromData; index: Map<PersonId, Partnership> | null } | null = null;
 
-/** Run `fn` (one selection worked out over `data`, no change of it meanwhile) with the parent partnerships indexed. */
-function withParentUnionIndex<T>(data: StromData, fn: () => T): T {
+/** Run `fn` (one selection or more worked out over `data`, no change of it meanwhile) with the parent partnerships indexed. */
+export function withParentUnionIndex<T>(data: StromData, fn: () => T): T {
     if (parentUnionScope?.data === data) return fn();
     const prev = parentUnionScope;
     parentUnionScope = { data, index: null };

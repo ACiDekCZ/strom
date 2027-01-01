@@ -232,6 +232,7 @@ export function familyGroupIds(data: StromData, id: PersonId): PersonId[] {
  * last), then id, so nothing ever wobbles.
  */
 export function sortByBirth(data: StromData, ids: PersonId[]): PersonId[] {
+    if (ids.length < 2) return ids.slice();   // no order to find, no date to read
     return inBirthOrder(data, ids.slice().sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
 }
 
