@@ -224,9 +224,18 @@ as a date phrase. The mark under it lets Strom read both back as they were
 2 DATE (after the war)
 ```
 
+Any other date that is only words (a birth, a wedding, a divorce, an event of a
+person or of a couple) goes the same way under its own fact:
+
+```
+1 BIRT
+2 _STROM_DATE TEXT
+2 DATE (after the war)
+```
+
 A person taken for dead only by age gets no `DEAT`. What goes to a research
-(and a file that names its research in the header) has neither: the research
-reads every `DEAT` as a fact of the person.
+(and a file that names its research in the header) has none of these: the
+research reads every `DEAT` and `DATE` as a fact of the person.
 
 ### What hangs under BIRT, DEAT and MARR
 

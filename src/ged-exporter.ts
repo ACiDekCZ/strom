@@ -267,8 +267,10 @@ export interface GedcomExportOptions {
      * a burial or a cremation and nothing about the death gets `1 DEAT Y`, a
      * death date that is only words `1 DEAT Y` with the words as a date phrase
      * (`2 DATE (po wojnie)`). Strom's mark under it (STROM_DEATH_TAG) reads
-     * both back as they were. Default: true, false with `research`: a research
-     * takes every DEAT for a fact, so a new one would be an edit nobody made.
+     * both back as they were. Every other fact's or event's date of only words
+     * goes as such a phrase too, under STROM_DATE_TAG. Default: true, false
+     * with `research`: a research takes every DEAT and DATE for a fact, so a
+     * new one would be an edit nobody made.
      */
     sayDeaths?: boolean;
 }
@@ -279,6 +281,9 @@ export interface GedcomExportOptions {
  * the person died; `TEXT`, the DATE's phrase is the death date itself.
  */
 export const STROM_DEATH_TAG = '_STROM_DEATH';
+
+/** `2 _STROM_DATE TEXT` before a DATE whose phrase is the date itself, as the tree has it (not a death's: STROM_DEATH_TAG). */
+export const STROM_DATE_TAG = '_STROM_DATE';
 
 /**
  * Which pictures go by reference (GedcomExportOptions.mediaRef):
@@ -1815,6 +1820,20 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
         const kept = !value || importedValueOf(holder, key)?.value === value;
         return { date: kept ? date : [], rest };
     };
+    /** A stored date that is only words ("po wojnie"), where the file says them (GedcomExportOptions.sayDeaths); else ''. */
+    const dateWords = (value: string | undefined): string =>
+        sayDeaths && value && !parseFlexDate(value) ? value.trim() : '';
+    /** The DATE of a fact or an event: a GEDCOM date, or the words as a date phrase under their mark. */
+    const pushDate = (value: string | undefined, asWritten?: Record<string, string>, mark = STROM_DATE_TAG): void => {
+        const words = dateWords(value);
+        if (words) {
+            lines.push(`2 ${mark} TEXT`);
+            pushWrapped(lines, 2, 'DATE', `(${words})`);
+            return;
+        }
+        const date = formatGedcomDate(value, asWritten);
+        if (date) lines.push(`2 DATE ${date}`);
+    };
     /**
      * "Back to {prog}": a divorce with no date or place under it is said
      * with Y (`1 DIV Y`), as GEDCOM asks of such an event. A bare
@@ -2127,9 +2146,8 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
             lines.push('1 BIRT');
             if (birthNoted.date.length) {
                 lines.push(...birthNoted.date);
-            } else if (person.birthDate) {
-                const date = formatGedcomDate(person.birthDate, person.gedcomDates);
-                if (date) lines.push(`2 DATE ${date}`);
+            } else {
+                pushDate(person.birthDate, person.gedcomDates);
             }
             if (person.birthPlace) {
                 pushPlace(lines, 2, person.birthPlace, data.places);
@@ -2150,17 +2168,12 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
         const deathNoted = notedDate(notedDeath, person, 'deathDate', person.deathDate);
         if (person.deathDate || person.deathPlace || deathDetail || person.deathSourceIds?.length) {
             // A date that is only words ("po wojnie") goes as a date phrase.
-            const deathWords = sayDeaths && !deathNoted.date.length && person.deathDate && !parseFlexDate(person.deathDate)
-                ? person.deathDate.trim() : '';
+            const deathWords = deathNoted.date.length ? '' : dateWords(person.deathDate);
             lines.push(!deathWords && (person.deathDate || person.deathPlace || deathDetail || deathNoted.date.length) ? '1 DEAT' : '1 DEAT Y');
             if (deathNoted.date.length) {
                 lines.push(...deathNoted.date);
-            } else if (deathWords) {
-                lines.push(`2 ${STROM_DEATH_TAG} TEXT`);
-                pushWrapped(lines, 2, 'DATE', `(${deathWords})`);
-            } else if (person.deathDate) {
-                const date = formatGedcomDate(person.deathDate, person.gedcomDates);
-                if (date) lines.push(`2 DATE ${date}`);
+            } else {
+                pushDate(person.deathDate, person.gedcomDates, STROM_DEATH_TAG);
             }
             if (person.deathPlace) {
                 pushPlace(lines, 2, person.deathPlace, data.places);
@@ -2261,10 +2274,7 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
                 lines.push(`1 ${tag ?? 'EVEN'}`);
                 if (typeLabel) pushLongValue(lines, 2, 'TYPE', typeLabel);
             }
-            if (event.date) {
-                const date = formatGedcomDate(event.date, person.gedcomDates);
-                if (date) lines.push(`2 DATE ${date}`);
-            }
+            pushDate(event.date, person.gedcomDates);
             if (event.place) {
                 pushPlace(lines, 2, event.place, data.places);
             }
@@ -2524,9 +2534,8 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
             lines.push('1 MARR');
             if (marriageNoted.date.length) {
                 lines.push(...marriageNoted.date);
-            } else if (startDate) {
-                const date = formatGedcomDate(startDate, partnership.gedcomDates);
-                if (date) lines.push(`2 DATE ${date}`);
+            } else {
+                pushDate(startDate, partnership.gedcomDates);
             }
             if (startPlace) {
                 pushPlace(lines, 2, startPlace, data.places);
@@ -2575,9 +2584,8 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
             lines.push('1 DIV');
             if (divorceNoted.date.length) {
                 lines.push(...divorceNoted.date);
-            } else if (endDate) {
-                const date = formatGedcomDate(endDate, partnership.gedcomDates);
-                if (date) lines.push(`2 DATE ${date}`);
+            } else {
+                pushDate(endDate, partnership.gedcomDates);
             }
             if (endPlace) pushPlace(lines, 2, endPlace, data.places);
             pushStatus(lines, partnership.endStatus);
@@ -2605,10 +2613,7 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
             } else if (typed) {
                 pushLongValue(lines, 2, 'TYPE', typed.text);
             }
-            if (event.date) {
-                const date = formatGedcomDate(event.date, partnership.gedcomDates);
-                if (date) lines.push(`2 DATE ${date}`);
-            }
+            pushDate(event.date, partnership.gedcomDates);
             if (event.place) pushPlace(lines, 2, event.place, data.places);
             pushDetails(lines, { cause: event.cause, address: event.address });
             pushStatus(lines, event.status);

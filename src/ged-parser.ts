@@ -95,7 +95,7 @@ import {
 } from './ged-shares';
 import { cleanEventShares } from './shared-events';
 import { strings, getStringsForLang } from './strings';
-import { SURNAME_GROUPS_MARKER, SURNAME_REJECTIONS_MARKER, SURNAME_GROUP_SEP, formatGedcomDate, STROM_DEATH_TAG, STROM_PRIVACY_TAG, STROM_LIVING_TAG } from './ged-exporter';
+import { SURNAME_GROUPS_MARKER, SURNAME_REJECTIONS_MARKER, SURNAME_GROUP_SEP, formatGedcomDate, STROM_DATE_TAG, STROM_DEATH_TAG, STROM_PRIVACY_TAG, STROM_LIVING_TAG } from './ged-exporter';
 import { hasBurialRecord, privacyMarkOf, type PrivacyMark } from './privacy';
 
 /** The groups of a surname marker's lines: spellings split on '|' and trimmed, two or more each. */
@@ -3600,8 +3600,22 @@ export function* parseGedcomSteps(content: string): Generator<GedcomStep, Parsed
     const keepsExtra = (tag: string): boolean => !stromResearch && !(stromApp && /^_STROM_/.test(tag));
     /** The app's version under it (HEAD > SOUR STROM > VERS; the older apps wrote a fixed "1.0"). */
     let stromAppVersion: string | undefined;
-    /** After `2 _STROM_DEATH TEXT`: '' until its DATE, then the DATE's phrase; else null. */
-    let deathWords: string | null = null;
+    /** After `2 _STROM_DEATH TEXT` or `2 _STROM_DATE TEXT`: '' until its DATE, then the DATE's phrase; else null. */
+    let dateWords: string | null = null;
+    /** The open fact's or event's date, as the words of its DATE say it. */
+    const setDateWords = (words: string): void => {
+        if (currentType === 'INDI') {
+            const indi = currentRecord as GedcomIndividual;
+            if (currentSubTag === 'BIRT') indi.birthDate = words;
+            else if (currentSubTag === 'DEAT') indi.deathDate = words;
+            else if (currentEvent) currentEvent.date = words;
+        } else if (currentType === 'FAM') {
+            const fam = currentRecord as GedcomFamily;
+            if (currentSubTag === 'MARR') fam.marriageDate = words;
+            else if (currentSubTag === 'DIV') fam.divorceDate = words;
+            else if (currentFamEvent) currentFamEvent.date = words;
+        }
+    };
     /** The header line being read is under HEAD > SOUR STROM. */
     let inStromSour = false;
     /** HEAD > SOUR, DATE and FILE of the file, whoever wrote it (the origin of a loaded file). */
@@ -4079,20 +4093,24 @@ export function* parseGedcomSteps(content: string): Generator<GedcomStep, Parsed
                 continue;
             }
         }
-        // The app's own words about a death (STROM_DEATH_TAG): the mark, and
-        // the phrase of the DATE after it as the death date itself, no note.
-        if (deathWords !== null) {
-            const more = deathWords ? level === 3 && tag === 'CONC' : level === 2 && tag === 'DATE';
+        // The app's own date in words (STROM_DATE_TAG, STROM_DEATH_TAG): the
+        // mark, and the phrase of the DATE after it as the date itself, no note.
+        if (dateWords !== null) {
+            const more = dateWords ? level === 3 && tag === 'CONC' : level === 2 && tag === 'DATE';
             if (more) {
-                deathWords += value;
-                (currentRecord as GedcomIndividual).deathDate = deathWords.replace(/^\((.*)\)$/, '$1');
+                dateWords += value;
+                setDateWords(dateWords.replace(/^\((.*)\)$/, '$1'));
                 continue;
             }
-            if (level <= 2) deathWords = null;
+            if (level <= 2) dateWords = null;
+        }
+        if (level === 2 && tag === STROM_DATE_TAG && stromApp && (currentType === 'INDI' || currentType === 'FAM')) {
+            if (value.trim() === 'TEXT') dateWords = '';
+            continue;
         }
         if (level === 2 && tag === STROM_DEATH_TAG && stromApp && currentType === 'INDI' && currentSubTag === 'DEAT') {
             if (value.trim() === 'BURIAL') (currentRecord as GedcomIndividual).deceasedByBurial = true;
-            else if (value.trim() === 'TEXT') deathWords = '';
+            else if (value.trim() === 'TEXT') dateWords = '';
             continue;
         }
         readNoted(rec.src, level, tag);
