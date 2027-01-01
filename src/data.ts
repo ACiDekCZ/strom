@@ -2027,6 +2027,19 @@ class DataManagerClass {
         this.ownWrites += this.contentRevision - before;
     }
 
+    /**
+     * The browser took the storage away under the open tree and it is open
+     * again, perhaps empty: a tree whose save failed meanwhile is stored now,
+     * whole. One with no edit since is not written back by itself (the
+     * storage may have been cleared on purpose); its next save stores it all.
+     */
+    async storageReopened(): Promise<void> {
+        const id = this.currentTreeId;
+        if (!id) return;
+        await TreeManager.flush(id);
+        if (this.currentTreeId === id && TreeManager.hasFailedWrite(id)) this.save('state');
+    }
+
     /** The content revision without the images that came by themselves: moves when the tree was edited (or replaced). */
     getEditRevision(): number {
         return this.contentRevision - this.ownWrites;

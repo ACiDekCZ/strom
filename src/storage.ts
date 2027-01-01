@@ -49,7 +49,7 @@ export type StoreName = typeof STORES[number] | typeof EXTRA_STORES[number];
  * start.
  */
 function openDatabase(name: string, version: number | undefined, stores: readonly string[],
-    onClosed: (db: IDBDatabase) => void): Promise<IDBDatabase> {
+    onClosed: (db: IDBDatabase, lost?: boolean) => void): Promise<IDBDatabase> {
     return new Promise<IDBDatabase>((resolve, reject) => {
         const request = version === undefined ? indexedDB.open(name) : indexedDB.open(name, version);
 
@@ -70,6 +70,9 @@ function openDatabase(name: string, version: number | undefined, stores: readonl
                 onClosed(db);
                 dispatchStorageEvent('strom:storage-closed');
             };
+            // The browser closed it itself (the site's data cleared, a failure
+            // of the disk): this connection never works again.
+            db.onclose = () => onClosed(db, true);
             resolve(db);
         };
 
@@ -108,6 +111,9 @@ function readAll(db: IDBDatabase, store: string): Promise<{ key: IDBValidKey; va
     });
 }
 
+/** When to try to open again a storage the browser closed (ms after the last try). */
+const REOPEN_WAITS = [0, 100, 400, 1000, 3000, 10_000, 30_000];
+
 class StorageManagerClass {
     private db: IDBDatabase | null = null;
     private extra: IDBDatabase | null = null;
@@ -119,12 +125,34 @@ class StorageManagerClass {
     async init(): Promise<void> {
         if (this.db && this.extra) return;
         if (!this.db) {
-            this.db = await openDatabase(DB_NAME, DB_VERSION, STORES, (db) => { if (this.db === db) this.db = null; });
+            this.db = await openDatabase(DB_NAME, DB_VERSION, STORES, (db, lost) => { if (this.db === db) this.db = null; if (lost) this.reopen(); });
         }
         if (!this.extra) {
-            this.extra = await openDatabase(EXTRA_DB_NAME, EXTRA_DB_VERSION, EXTRA_STORES, (db) => { if (this.extra === db) this.extra = null; });
+            this.extra = await openDatabase(EXTRA_DB_NAME, EXTRA_DB_VERSION, EXTRA_STORES, (db, lost) => { if (this.extra === db) this.extra = null; if (lost) this.reopen(); });
         }
         await this.moveBetaStores();
+    }
+
+    private reopening: Promise<void> | null = null;
+
+    /**
+     * Open again what the browser closed under the app: without it every save
+     * until a reload would fail, and the reload would lose the open tree.
+     */
+    private reopen(): void {
+        this.reopening ??= (async () => {
+            // The connection ends before the browser is done with what it closed it for: the first tries are refused.
+            for (const wait of REOPEN_WAITS) {
+                await new Promise(r => setTimeout(r, wait));
+                try {
+                    await this.init();
+                    dispatchStorageEvent('strom:storage-reopened');
+                    return;
+                } catch (err) {
+                    console.warn('The browser storage could not be opened again', err);
+                }
+            }
+        })().finally(() => { this.reopening = null; });
     }
 
     /**

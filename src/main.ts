@@ -813,6 +813,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const name = treeId ? TreeManager.getTreeMetadata(treeId)?.name ?? '' : '';
         UI.showStorageNotice('update-backup-notice', strings.storageSafety.updateBackupFailed(name));
     });
+    window.addEventListener('strom:storage-reopened', () => { void DataManager.storageReopened(); });
     window.addEventListener('strom:storage-closed', () => {
         UI.showStorageNotice('storage-closed-notice', strings.storageSafety.storageClosed, {
             label: strings.storageSafety.reload,
