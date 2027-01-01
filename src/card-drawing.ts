@@ -74,6 +74,18 @@ export interface CardPlaces {
 }
 
 let places: CardPlaces | null = null;
+const marksSeen = new Set<string>();
+
+/**
+ * Whether a card of the tree shows this (a selector within a card). Of a large
+ * tree, whose cards come and go with the view: whether one did since it was drawn.
+ */
+export function cardsShow(selector: string): boolean {
+    if (marksSeen.has(selector)) return true;
+    if (!document.querySelector(`#tree-canvas ${selector}`)) return false;
+    if (places) marksSeen.add(selector);
+    return true;
+}
 
 /** The places of a large tree's cards; null for a smaller one, whose cards are all on the page. */
 export function cardPlaces(): CardPlaces | null {
@@ -82,12 +94,38 @@ export function cardPlaces(): CardPlaces | null {
 
 export function setCardPlaces(next: CardPlaces | null): void {
     places = next;
+    marksSeen.clear();
 }
 
-let current: CardDrawing | null = null;
+/** What draws the view's cards: a tree in parts (CardDrawing), or only what the view shows (src/view-cards.ts). */
+export interface CardsOnPage {
+    cancel(): void;
+    /** Cards to come are not on the page yet. */
+    waiting(): boolean;
+    /** Resolves when none is to come (or another drawing took over). */
+    whenDone(): Promise<void>;
+    /** The cards to come. */
+    boxes(): Array<CardBox & { id: PersonId }>;
+    /** These now, whatever the time. */
+    drawNow(ids: Iterable<PersonId>): void;
+    drawAll(): void;
+    viewMoved(): void;
+}
 
-export class CardDrawing {
-    private readonly waiting: Set<PersonId>;
+let current: CardsOnPage | null = null;
+
+/** From now on it draws the cards, in place of the one before. */
+export function putOnPage(next: CardsOnPage): void {
+    current?.cancel();
+    current = next;
+}
+
+export function takenOffPage(was: CardsOnPage): void {
+    if (current === was) current = null;
+}
+
+export class CardDrawing implements CardsOnPage {
+    private readonly toDraw: Set<PersonId>;
     private count = FIRST_COUNT;
     /** The same while the view moves: smaller, and what the rest had goes on after it. */
     private movingCount = FIRST_COUNT;
@@ -103,14 +141,13 @@ export class CardDrawing {
     private resolveDone!: () => void;
 
     constructor(private readonly host: CardDrawingHost) {
-        this.waiting = new Set(host.order);
+        this.toDraw = new Set(host.order);
         this.done = new Promise(resolve => { this.resolveDone = resolve; });
     }
 
     /** Start: the cards on the screen come before the next frame, after the caller placed the view. */
     start(): void {
-        current?.cancel();
-        current = this;
+        putOnPage(this);
         document.addEventListener('visibilitychange', this.onHidden);
         document.addEventListener('keydown', this.onKey, true);
         window.addEventListener('beforeprint', this.onPrint);
@@ -122,25 +159,26 @@ export class CardDrawing {
         if (!this.ended) this.end();
     }
 
+    waiting(): boolean { return !this.ended; }
     whenDone(): Promise<void> { return this.done; }
-    has(id: PersonId): boolean { return this.waiting.has(id); }
-    get left(): number { return this.waiting.size; }
+    has(id: PersonId): boolean { return this.toDraw.has(id); }
+    get left(): number { return this.toDraw.size; }
 
     boxes(): Array<CardBox & { id: PersonId }> {
-        return [...this.waiting].map(id => ({ id, ...this.host.box(id) }));
+        return [...this.toDraw].map(id => ({ id, ...this.host.box(id) }));
     }
 
     /** These now, whatever the time; people not waiting are passed by. */
     drawNow(ids: Iterable<PersonId>): void {
         if (this.ended) return;
-        const now = [...ids].filter(id => this.waiting.delete(id));
+        const now = [...ids].filter(id => this.toDraw.delete(id));
         if (now.length === 0) return;
         // A read of a card from within a batch never starts a batch of its own for the same card.
         const nested = this.drawing;
         this.drawing = true;
         try { this.host.draw(now); } finally { this.drawing = nested; }
         // The drawing may have been replaced by what it drew.
-        if (!this.ended && !nested && this.waiting.size === 0) {
+        if (!this.ended && !nested && this.toDraw.size === 0) {
             this.end();
             this.host.finished();
         }
@@ -159,13 +197,13 @@ export class CardDrawing {
 
     private end(): void {
         this.ended = true;
-        this.waiting.clear();
+        this.toDraw.clear();
         if (this.frame !== null) cancelAnimationFrame(this.frame);
         if (this.timer !== null) clearTimeout(this.timer);
         document.removeEventListener('visibilitychange', this.onHidden);
         document.removeEventListener('keydown', this.onKey, true);
         window.removeEventListener('beforeprint', this.onPrint);
-        if (current === this) current = null;
+        takenOffPage(this);
         this.resolveDone();
     }
 
@@ -203,7 +241,7 @@ export class CardDrawing {
         if (this.ended) return;
         if (this.firstFrame) {
             this.firstFrame = false;
-            const ids = this.host.onScreen(this.waiting);
+            const ids = this.host.onScreen(this.toDraw);
             if (this.host.wholeFirstFrame) this.drawNow(ids);
             else {
                 // The very first drawing: as many as fit about two batches, the rest right after the frame.
@@ -216,12 +254,12 @@ export class CardDrawing {
             }
         } else {
             const moving = performance.now() - this.movedAt < MOVING_MS;
-            this.queue ??= this.host.nearest(this.waiting);
+            this.queue ??= this.host.nearest(this.toDraw);
             const take: PersonId[] = [];
             const count = moving ? Math.min(this.movingCount, this.count) : this.count;
             while (take.length < count && this.queue.length > 0) {
                 const id = this.queue.shift()!;
-                if (this.waiting.has(id)) take.push(id);
+                if (this.toDraw.has(id)) take.push(id);
             }
             this.batch(take, moving ? BATCH_MOVING_MS : BATCH_MS);
         }
@@ -244,7 +282,12 @@ export function ensureCard(id: PersonId | string | null | undefined): void {
     if (current && id) current.drawNow([id as PersonId]);
 }
 
-/** Every card of the view is on the page after this. */
+/** The same for several people at once. */
+export function ensureCards(ids: Iterable<PersonId>): void {
+    current?.drawNow(ids);
+}
+
+/** Every card of the view is on the page after this (of a large tree those on the screen). */
 export function ensureAllCards(): void {
     current?.drawAll();
 }
@@ -255,12 +298,12 @@ export function waitingCardBoxes(): Array<CardBox & { id: PersonId }> {
 }
 
 export function cardsWaiting(): boolean {
-    return current !== null;
+    return current?.waiting() ?? false;
 }
 
-/** Resolves when no drawing in parts runs (also through the ones that replaced it). */
+/** Resolves when no card is to come (also through the ones that replaced it). */
 export async function cardsDrawn(): Promise<void> {
-    while (current) await current.whenDone();
+    while (current?.waiting()) await current.whenDone();
 }
 
 /** The drawing running now ends, nothing more of it is drawn. */

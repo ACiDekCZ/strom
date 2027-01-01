@@ -75,6 +75,8 @@ export interface LiveSceneInput {
     container: HTMLElement;
     canvas: HTMLElement;
     svg: SVGSVGElement;
+    /** The people whose cards are on the page, when not all are (a large tree). */
+    drawnIds?: readonly PersonId[];
     cardEl: (id: PersonId) => HTMLElement | null;
     cardSize: (id: PersonId) => { w: number; h: number };
     /** The colour of the session a person's change belongs to (a CSS value). */
@@ -235,11 +237,11 @@ export function playLiveScene(input: LiveSceneInput): LiveSceneHandle | null {
     // ---------- moves of the cards that stay (FLIP) ----------
     type Item = { dist: number; near: boolean; run: () => void };
     const moves: Item[] = [];
-    for (const [id, pos] of after.positions) {
+    for (const id of input.drawnIds ?? after.positions.keys()) {
         if (addedSet.has(id)) continue;
-        const was = before.positions.get(id);
+        const was = before.positions.get(id), pos = after.positions.get(id);
         const el = input.cardEl(id);
-        if (!was || !el) continue;
+        if (!was || !pos || !el) continue;
         const dx = was.x + shift.x - pos.x, dy = was.y + shift.y - pos.y;
         if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
         diff.moved.push(id);

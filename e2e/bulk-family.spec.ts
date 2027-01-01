@@ -53,14 +53,14 @@ function overlaps(rects: Record<string, [number, number, number, number]>): stri
     return out;
 }
 
-/** Count the layouts of the view (the outputs' own layouts, debug === false, left out). */
+/** Count the layouts of the view. */
 async function spyLayouts(page: Page): Promise<void> {
     await page.evaluate(() => {
         const r = window.Strom.TreeRenderer as unknown as Record<string, unknown> & { __layouts?: number };
-        const orig = r.computeTreeLayout as (...a: unknown[]) => unknown;
+        const orig = r.screenLayoutSteps as (...a: unknown[]) => unknown;
         r.__layouts = 0;
-        r.computeTreeLayout = function (this: unknown, ...a: unknown[]) {
-            if (a[2] !== false) r.__layouts! += 1;
+        r.screenLayoutSteps = function (this: unknown, ...a: unknown[]) {
+            r.__layouts! += 1;
             return orig.apply(this, a);
         };
     });

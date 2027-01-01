@@ -13,7 +13,6 @@ const NOT_NEEDED: Record<string, string> = {
     'src/ui/import-next-ui.ts': 'the focused card: drawn first, before anything else',
     'src/ui/research-promo-ui.ts': 'the focused card: drawn first, before anything else',
     'src/ui/live-follow-ui.ts': 'only whether the bubble of a pointed card is open',
-    'src/ui/misc.ts': 'the legend waits for the last card (cardsWaiting)',
 };
 
 const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(e =>

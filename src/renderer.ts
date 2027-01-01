@@ -13,7 +13,8 @@ import { getUI } from './ui-ref.js';
 import { cardStatusAria, cardStatusWords, statusMarkHtml } from './ui/fact-status.js';
 import { ZoomPan } from './zoom.js';
 import { canvasOrigin, canvasX, onCanvasOriginMoved } from './canvas-origin.js';
-import { CARDS_FROM_LAYOUT, CardDrawing, CardPlaces, DRAW_IN_PARTS, cancelCardDrawing, cardPlaces, cardsDrawn, cardsWaiting, ensureAllCards, ensureCard, setCardPlaces, waitingCardBoxes } from './card-drawing.js';
+import { ViewCards } from './view-cards.js';
+import { CARDS_FROM_LAYOUT, CardDrawing, CardPlaces, DRAW_IN_PARTS, cancelCardDrawing, cardPlaces, cardsDrawn, ensureAllCards, ensureCard, setCardPlaces, ensureCards, waitingCardBoxes } from './card-drawing.js';
 import { getCurrentLanguage, strings } from './strings.js';
 import {
     Person,
@@ -267,6 +268,8 @@ const LAYOUT_SLICE_MS = 16;
 const NAMES_MEASURED_AT_ONCE = 1000;
 /** The cards drawn first reach this far around the screen (px; the partner lines and pills at its edge). */
 const ON_SCREEN_MARGIN_PX = 48;
+/** The lines of a large tree are drawn this far around the view (of its size, on each side). */
+const LINES_AROUND = 0.6;
 /** Cards whose names are fitted again in one task. */
 const REFIT_COUNT = 40;
 /** Who a view draws: a layout's positions, or the people chosen for it before it has any. */
@@ -303,6 +306,8 @@ interface LiveRender {
     linesHtml: string;
     /** Where the canvas counted from then (src/canvas-origin.ts). */
     origin: number;
+    /** The view's shift that keeps the anchor in place, once it is made. */
+    shifted?: { anchorId: PersonId | null; x: number; y: number };
     /** The cards before; the ones matched are taken out as the new drawing goes. */
     cards: Map<PersonId, HTMLElement>;
     /** Every card before (the scene takes the ones that leave from here). */
@@ -341,6 +346,27 @@ export interface LiveRenderHooks {
 
 /** Measures the meta row's "…" (fitCardMetaYears); made on first use. */
 let metaMeasure: CanvasRenderingContext2D | null | undefined;
+
+/** A multiple of every dash a line of the tree has (8,4 · 4,4 · 2,2 · 3,4 …): a line cut there keeps its dashes where they were. */
+const DASH_STEP = 840;
+
+/** A line from `a` to `b` without what is under `min` and over `max`. */
+function cutLine(a: number, b: number, min: number, max: number): [number, number] {
+    const start = a < b
+        ? a + Math.max(0, Math.floor((min - a) / DASH_STEP)) * DASH_STEP
+        : a - Math.max(0, Math.floor((a - max) / DASH_STEP)) * DASH_STEP;
+    return [start, a < b ? Math.min(b, max) : Math.max(b, min)];
+}
+
+/** What the cards drawn in batches need with each. */
+interface CardBatches {
+    /** The phases of the running marks, before a batch. */
+    phases: () => void;
+    /** A card came out with other pills than it was measured with. */
+    edgeRoomStale: () => boolean;
+    /** Everything on the screen in the first frame. */
+    wholeFirstFrame: boolean;
+}
 
 /** `left` of a layer that keeps what was drawn when the canvas counted from `origin`. */
 function ghostLeft(origin: number): string {
@@ -1045,7 +1071,9 @@ class TreeRendererClass {
         }
 
         // A large tree's layout takes its time: the drawn tree stays until it is there.
-        const ahead = await this.layoutAhead(seq);
+        // (A smaller one is drawn in the same go, without even a promise in between.)
+        const working = this.layoutAhead(seq);
+        const ahead = working && await working;
         if (ahead === null || seq !== this.renderSeq) return;
 
         // A live load: the tree as it stands now, for matching the cards and the scene.
@@ -1070,6 +1098,8 @@ class TreeRendererClass {
         // Clear previous render (a live load keeps the cards: matched below)
         cancelCardDrawing();
         setCardPlaces(null);
+        this.pageCards = null;
+        if (!live) this.lineWindow = null;
         if (!live) canvas.querySelectorAll('.person-card').forEach(c => c.remove());
         svg.innerHTML = '';
         this.positions.clear();
@@ -1208,12 +1238,10 @@ class TreeRendererClass {
                 if (await replaced()) return;
             }
         }
-        this.renderCards(canvas, allTrees, live, firstDraw);
-        this.renderLines(svg);
-        this.renderEdgeLinks(svg, canvas);
-        this.renderViewLinkLabels(canvas);
+        const inBatches = this.renderCards(canvas, allTrees, live, firstDraw);
+        // The first drawing of a large tree is centred next: its lines come with the view (linesFollowView).
+        if (!firstDraw || !this.pageCards) this.redrawLines(canvas, svg);
         this.renderViewLinkIslands(canvas);
-        this.updateSVGSize(svg);
         this.applyCardTrail(canvas);
         // Fit long names once, after the cards are in the DOM and measurable.
         // Printing: now, the page is printed before the next frame. A live
@@ -1223,7 +1251,7 @@ class TreeRendererClass {
             // The view's photo size changed (a first photo came, the last went): every card's text column did.
             if (photoChanged) this.fitCardNames(canvas);
             else if (live.fresh.length > 0) this.fitCardNames(canvas, 0, live.fresh);
-        } else if (cardsWaiting()) { /* in parts: each batch fits its own */ }
+        } else if (inBatches) { /* each batch fits its own */ }
         else if (this.printing) this.fitCardNames(canvas);
         else requestAnimationFrame(() => this.fitCardNames(canvas));
 
@@ -1274,20 +1302,8 @@ class TreeRendererClass {
         const data = DataManager.getData();
         const diff = live.quiet ? { added: [], removed: [], changed: new Map(), merged: new Map(), moved: [] } as LiveDiff : diffLive(live.previous, data);
         // A person drawn anew but not in the data's change (a relation came or went): no ring.
-        // The anchor: the focus, or the kept card nearest the middle of the view.
         const container = document.getElementById('tree-container');
-        let anchorId: PersonId | null = this.focusPersonId && live.positions.has(this.focusPersonId) && this.positions.has(this.focusPersonId) ? this.focusPersonId : null;
-        if (!anchorId && container) {
-            const { scale, tx, ty } = ZoomPan.getTransform();
-            const cx = (container.clientWidth / 2 - tx) / scale, cy = (container.clientHeight / 2 - ty) / scale;
-            let best = Infinity;
-            for (const [id, p] of live.positions) {
-                if (!this.positions.has(id)) continue;
-                const d = Math.hypot(p.x - cx, p.y - cy);
-                if (d < best) { best = d; anchorId = id; }
-            }
-        }
-        const shift = anchorId ? this.keepCardInPlace(anchorId, live.positions, false) : { x: 0, y: 0 };
+        const { anchorId, ...shift } = this.keepLiveAnchor(live);
         const anchorBox = anchorId ? this.cardBox(anchorId) : null;
         const anchor = anchorBox ? { x: (anchorBox.left + anchorBox.right) / 2, y: (anchorBox.top + anchorBox.bottom) / 2 } : { x: 0, y: 0 };
 
@@ -1330,9 +1346,11 @@ class TreeRendererClass {
                 redrawn: live.redrawn, shift, anchor, linesChanged: svg.innerHTML !== live.linesHtml,
                 motion: motion && !this.printing, overLimit, compact, phone, cap,
                 transform: ZoomPan.getTransform(), container, canvas, svg,
-                cardEl: id => this.cardElement(id),
+                // Of a large tree only the cards on the page take part, no other is drawn for it.
+                drawnIds: this.pageCards ? [...this.pageCards.keys()] : undefined,
+                cardEl: id => this.pageCards ? this.drawnCard(id) : this.cardElement(id),
                 cardSize: id => {
-                    const el = this.cardElement(id) ?? live.allCards.get(id);
+                    const el = (this.pageCards ? this.drawnCard(id) : this.cardElement(id)) ?? live.allCards.get(id);
                     return { w: el?.offsetWidth || this.config.cardWidth, h: el?.offsetHeight || this.cardHeightOf(id) };
                 },
                 colorOf,
@@ -1350,6 +1368,24 @@ class TreeRendererClass {
         // A notch for a person come, not for a "?" stand-in given a new id (134 V-N6).
         this.showLiveEdges(realPeople(diff.added, data), colorOf);
         announceLive(diff, live.previous, data);
+    }
+
+    /** The view goes along with the anchor of a live load: the focus, or the kept card nearest the middle of the view. Once per load. */
+    private keepLiveAnchor(live: LiveRender): { anchorId: PersonId | null; x: number; y: number } {
+        if (live.shifted) return live.shifted;
+        const container = document.getElementById('tree-container');
+        let anchorId: PersonId | null = this.focusPersonId && live.positions.has(this.focusPersonId) && this.positions.has(this.focusPersonId) ? this.focusPersonId : null;
+        if (!anchorId && container) {
+            const { scale, tx, ty } = ZoomPan.getTransform();
+            const cx = (container.clientWidth / 2 - tx) / scale, cy = (container.clientHeight / 2 - ty) / scale;
+            let best = Infinity;
+            for (const [id, p] of live.positions) {
+                if (!this.positions.has(id)) continue;
+                const d = Math.hypot(p.x - cx, p.y - cy);
+                if (d < best) { best = d; anchorId = id; }
+            }
+        }
+        return live.shifted = { anchorId, ...(anchorId ? this.keepCardInPlace(anchorId, live.positions, false) : { x: 0, y: 0 }) };
     }
 
     /**
@@ -1626,7 +1662,7 @@ class TreeRendererClass {
      * in between (another person chosen) ends this one. Undefined: not a large
      * tree, it is laid out at once; null: ended.
      */
-    private async layoutAhead(seq: number): Promise<LayoutResult | null | undefined> {
+    private layoutAhead(seq: number): Promise<LayoutResult | null> | undefined {
         if (this.printing || document.hidden || this.viewMode === 'table' || this.debugOptions?.enabled
             || DataManager.getAllPersons().length <= LARGE_TREE_CARDS) return undefined;
         if (!this.focusPersonId || !DataManager.getPerson(this.focusPersonId)) {
@@ -3762,6 +3798,7 @@ class TreeRendererClass {
 
     /** The card as it is on the page: null too for one still waiting for its batch. */
     private drawnCard(id: PersonId): HTMLElement | null {
+        if (this.pageCards) return this.pageCards.get(id) ?? null;
         return document.querySelector<HTMLElement>(`#tree-canvas .person-card[data-id="${CSS.escape(id)}"]`);
     }
 
@@ -3792,6 +3829,21 @@ class TreeRendererClass {
             }
         }
         return null;
+    }
+
+    /** The cards of a large tree a transition shows at its start (`t0`, from where they stood before) or at its end (`t1`). */
+    private drawForTransition(scene: ChildrenScene, shift: { x: number; y: number }, t0: ViewTransform, t1: ViewTransform): void {
+        const from = this.worldView(0, t0), ids = new Set<PersonId>();
+        for (const t of [t0, t1]) {
+            const v = this.worldView(ON_SCREEN_MARGIN_PX, t);
+            for (const id of this.cardIndex().within(v.left, v.right, v.top, v.bottom)) ids.add(id);
+        }
+        const w = this.config.cardWidth, h = this.config.cardHeight;
+        for (const [id, p] of scene.positions) {
+            const x = p.x + shift.x, y = p.y + shift.y;
+            if (x < from.right && x + w > from.left && y < from.bottom && y + h > from.top && this.positions.has(id)) ids.add(id);
+        }
+        ensureCards(ids);
     }
 
     /** End the running transition at once: every card on its new place, the zoom on its target. */
@@ -3846,14 +3898,15 @@ class TreeRendererClass {
         };
         const grow: Array<{ el: HTMLElement; stem: { x: number; y: number }; pos: Position; dist: number; near: boolean }> = [];
         // A large tree draws its cards in parts: those that take part are there now, the rest comes with no motion.
+        if (this.pageCards) this.drawForTransition(scene, shift, t0, t1);
         for (const b of waitingCardBoxes()) {
             const from = scene.positions.get(b.id);
             if (onScreen(b.left, b.top, b.width, b.height, t1)
                 || (from && onScreen(from.x + shift.x, from.y + shift.y, b.width, b.height, t0))) ensureCard(b.id);
         }
-        for (const [id, pos] of this.positions) {
-            const el = this.drawnCard(id);
-            if (!el) continue;
+        for (const id of (this.pageCards ?? this.positions).keys()) {
+            const el = this.drawnCard(id), pos = this.positions.get(id);
+            if (!el || !pos) continue;
             const w = el.offsetWidth, h = el.offsetHeight;
             const dist = Math.hypot(pos.x - (mid ?? pivot).x, pos.y - (mid ?? pivot).y);
             const was = scene.positions.get(id);
@@ -5972,9 +6025,10 @@ class TreeRendererClass {
     /**
      * Draw the cards (synchronous: the other trees were read before,
      * renderInternal). A live load (`live`) matches them to the cards drawn
-     * by person id instead of drawing all anew (placeCard).
+     * by person id instead of drawing all anew (placeCard). True: the cards
+     * come in batches, each fitted on its own.
      */
-    private renderCards(canvas: HTMLElement, allTrees: Map<TreeId, { name: string; data: StromData }> | null, live: LiveRender | null, firstDraw = false): void {
+    private renderCards(canvas: HTMLElement, allTrees: Map<TreeId, { name: string; data: StromData }> | null, live: LiveRender | null, firstDraw = false): boolean {
         const currentTreeId = DataManager.getCurrentTreeId();
         this.pathIds = null;
         const inParts = this.drawsInParts(live);
@@ -6012,7 +6066,8 @@ class TreeRendererClass {
         // Deceased cue without a death date (same rule as the poster export).
         const presumedDeceased = this.computePresumedDeceased();
         // At-a-glance signals (evidence, story, action badge): shared context.
-        const signalCtx = this.signalContext();
+        let signalCtx = this.signalContext();
+        this.signalsStale = false;
         // Citations in a tree that knows its facts' origin were made in Strom (the bubble says so).
         const originKnown = treeKnowsOrigin(signalCtx.data, signalCtx.reliability);
         this.edgeViews = this.computeEdgeViews(signalCtx);
@@ -6029,7 +6084,7 @@ class TreeRendererClass {
         this.scheduleImagePriority();
         // The previews whole or small for the cards just drawn (their avatar's size may have changed).
         this.scheduleCardImagesInView();
-        const renderedAt = Date.now();
+        let renderedAt = Date.now();
         this.observeTreeOnScreen();
         // The lines of details the card type draws (Detailed, Register, Custom), null for Compact and Normal.
         const cardFields = SettingsManager.getEffectiveCardFields();
@@ -6859,13 +6914,24 @@ class TreeRendererClass {
             if (parts) parts.place(card, id);
             else this.placeCard(canvas, card, id, live);
         };
+        const batches: CardBatches = {
+            phases: () => {
+                spinDelay = spinPhase();
+                imgPhase = imgPhaseDelay();
+                renderedAt = Date.now();
+                // A card drawn later says what the others were told meanwhile (refreshCardStatus).
+                if (this.signalsStale) { signalCtx = this.signalContext(); this.signalsStale = false; }
+            },
+            edgeRoomStale: () => edgeRoomStale,
+            wholeFirstFrame: !firstDraw,
+        };
+        if (this.drawsInView()) {
+            this.drawCardsInView(canvas, drawOne, p => { parts = p; }, batches, live);
+            return true;
+        }
         if (inParts) {
-            this.drawCardsInParts(canvas, drawOne, p => { parts = p; }, {
-                phases: () => { spinDelay = spinPhase(); imgPhase = imgPhaseDelay(); },
-                edgeRoomStale: () => edgeRoomStale,
-                wholeFirstFrame: !firstDraw,
-            });
-            return;
+            this.drawCardsInParts(canvas, drawOne, p => { parts = p; }, batches);
+            return true;
         }
         for (const [id, pos] of this.positions) drawOne(id, pos);
         // The focus outside the window's selection: its tag (spec 098 §9), on the cards as placed
@@ -6876,6 +6942,12 @@ class TreeRendererClass {
             this.edgeRoomRetried = true;
             this.edgeRoomRerenderSeq = this.renderSeq;
         } else this.edgeRoomRetried = false;
+        return false;
+    }
+
+    /** Whether the page holds only the cards the view shows (src/view-cards.ts): a large tree, never the one printed whole. */
+    private drawsInView(): boolean {
+        return !this.printing && this.positions.size >= CARDS_FROM_LAYOUT;
     }
 
     /** Whether the cards of this drawing come in parts (src/card-drawing.ts): a large tree on a page that is seen. */
@@ -6890,8 +6962,7 @@ class TreeRendererClass {
      * tags settled), each card stands in its place in the order of the page.
      */
     private drawCardsInParts(canvas: HTMLElement, drawOne: (id: PersonId, pos: Position) => void,
-        placeWith: (parts: CardParts) => void,
-        o: { phases: () => void; edgeRoomStale: () => boolean; wholeFirstFrame: boolean }): void {
+        placeWith: (parts: CardParts) => void, o: CardBatches): void {
         const order = [...this.positions.keys()];
         const at = new Map(order.map((id, i) => [id, i]));
         const drawn: Array<HTMLElement | undefined> = new Array(order.length);
@@ -6986,6 +7057,134 @@ class TreeRendererClass {
         drawing.start();
         // Replaced by another drawing: finished() never comes.
         void drawing.whenDone().then(() => marks.start());
+    }
+
+    /**
+     * The cards of a large tree: only those the view shows and a few around
+     * it, each in its place in the order of the page (src/view-cards.ts). A
+     * live load keeps the ones on the page and matches them as ever.
+     */
+    private drawCardsInView(canvas: HTMLElement, drawOne: (id: PersonId, pos: Position) => void,
+        placeWith: (parts: CardParts) => void, o: CardBatches, live: LiveRender | null): void {
+        const order = [...this.positions.keys()];
+        const at = new Map(order.map((id, i) => [id, i]));
+        const page = this.pageCards = new Map<PersonId, HTMLElement>();
+        /** The numbers (in `order`) of the cards on the page, ascending. */
+        const placed: number[] = [];
+        /** Where the number `i` is or belongs in `placed`. */
+        const slot = (i: number): number => {
+            let from = 0, to = placed.length;
+            while (from < to) {
+                const mid = (from + to) >> 1;
+                if (placed[mid] < i) from = mid + 1; else to = mid;
+            }
+            return from;
+        };
+        this.stillMarks = null;
+        this.cardsEnd?.remove();
+        // What stands after the cards (the pills of the lines) stays after them.
+        const end = this.cardsEnd = document.createComment('');
+        /** Seen coming: the focus and the cards of the first frame. */
+        let entering: ReadonlySet<PersonId> | null = null;
+        let batch: HTMLElement[] = [];
+        let matching = live;
+        placeWith({
+            place: (card, id) => {
+                const i = at.get(id)!, k = slot(i);
+                if (matching) {
+                    enterBadge(card);
+                    this.placeCard(canvas, card, id, matching);
+                    card = matching.last as HTMLElement;
+                } else {
+                    this.cardSigs.set(card, cardSignature(card));
+                    const next = k < placed.length ? page.get(order[placed[k]]) : undefined;
+                    canvas.insertBefore(card, next?.parentNode === canvas ? next : end);
+                }
+                placed.splice(k, 0, i);
+                page.set(id, card);
+                batch.push(card);
+            },
+        });
+        let previews = false, started = false, settled = false;
+        const draw = (ids: readonly PersonId[]): void => {
+            batch = [];
+            o.phases();
+            for (const id of ids) {
+                const pos = this.positions.get(id);
+                if (pos && !page.has(id)) drawOne(id, pos);
+            }
+            const cards = batch;
+            for (const card of cards) {
+                this.markOutsideSelection(card);
+                if (this.pathIds) this.markPath(card);
+                if (!matching && !settled && (!entering || entering.has(card.dataset.id as PersonId))) enterBadge(card);
+            }
+            if (!matching) {
+                this.applyCardTrail(canvas, new Set(ids));
+                this.fitCardNames(canvas, 0, cards, true);
+            }
+            this.yieldSiblingOrderPills(cards);
+            if (!previews && cards.some(c => c.querySelector('.card-avatar'))) {
+                previews = true;
+                this.updatePreviewsFull();
+            }
+            // Measured with other pills than drawn: once more at their size (told by the first view of the tree).
+            if (!settled && o.edgeRoomStale() && !this.edgeRoomRetried) {
+                this.edgeRoomRetried = true;
+                if (started) this.render();
+                else this.edgeRoomRerenderSeq = this.renderSeq;
+            }
+        };
+        if (live) {
+            this.keepLiveAnchor(live);
+            const seen = new Set(this.onScreenPersonIds(ON_SCREEN_MARGIN_PX));
+            const ids = order.filter(id => live.cards.has(id) || seen.has(id));
+            draw(ids);
+            matching = null;
+            const last = placed.length > 0 ? page.get(order[placed[placed.length - 1]]) : undefined;
+            if (last) last.after(end); else canvas.appendChild(end);
+        } else canvas.appendChild(end);
+        const drawing = new ViewCards({
+            order, drawn: page, draw,
+            remove: ids => {
+                for (const id of ids) {
+                    const card = page.get(id)!;
+                    page.delete(id);
+                    placed.splice(slot(at.get(id)!), 1);
+                    this.statusAriaShown.delete(id);
+                    card.remove();
+                    // The decoded picture goes now, not once the element is collected.
+                    for (const img of card.querySelectorAll('img')) img.removeAttribute('src');
+                }
+            },
+            wanted: count => {
+                const screen = this.onScreenPersonIds(ON_SCREEN_MARGIN_PX);
+                entering ??= new Set(screen);
+                if (screen.length >= count) return { screen, around: [] };
+                const v = this.worldView(0), w = v.right - v.left, h = v.bottom - v.top, here = new Set(screen);
+                const x = v.left + w / 2 - this.config.cardWidth / 2, y = v.top + h / 2 - this.config.cardHeight / 2;
+                const near = this.cardIndex().within(v.left - w, v.right + w, v.top - h, v.bottom + h).filter(id => !here.has(id))
+                    .map(id => { const p = this.positions.get(id)!; return { id, d: Math.hypot((p.x - x) / w, (p.y - y) / h) }; })
+                    .sort((a, b) => a.d - b.d).slice(0, count - screen.length);
+                return { screen, around: near.map(e => e.id) };
+            },
+            inUse: id => {
+                const card = page.get(id)!;
+                return card.contains(document.activeElement) || card.matches(':hover') || !!card.querySelector('[aria-expanded="true"]')
+                    || card.contains(openBubbleOwner() ?? null);
+            },
+            follow: () => this.linesFollowView(),
+            settled: () => {
+                if (!settled) this.edgeRoomRetried = false;
+                settled = true;
+                // The legend names the marks the cards show.
+                getUI().updateTreeLegend?.();
+            },
+            wholeFirstFrame: o.wholeFirstFrame,
+        });
+        if (this.focusPersonId && !live) draw([this.focusPersonId]);
+        started = true;
+        drawing.start();
     }
 
     /**
@@ -7784,6 +7983,14 @@ class TreeRendererClass {
     private imageLoadsWired = false;
     /** The marks of the drawing in parts that stand still (the last one's). */
     private stillMarks: StillMarks | null = null;
+    /** The cards on the page of a tree so large that it holds only some of them (drawCardsInView); null: all are there. */
+    private pageCards: Map<PersonId, HTMLElement> | null = null;
+    /** The mark after the last of them. */
+    private cardsEnd: Comment | null = null;
+    /** The part of such a tree whose lines are on the page; null: all of them. */
+    private lineWindow: ChildrenRect | null = null;
+    /** The steps of the facts changed since the cards' signals were read (refreshCardStatus). */
+    private signalsStale = false;
     private cardImagesQueued = false;
     private inViewQueued = false;
     /** Cards off screen missed an update of their portraits (updateCardImages): a pan or a zoom brings it. */
@@ -8051,6 +8258,9 @@ class TreeRendererClass {
      * drawn anew. A person without a card on the canvas: nothing.
      */
     refreshCardStatus(personId: PersonId): void {
+        this.signalsStale = true;
+        // Of a large tree a card not on the page is drawn with its status when the view comes to it.
+        if (this.pageCards && !this.pageCards.has(personId)) return;
         ensureCard(personId);
         const cards = [...document.querySelectorAll<HTMLElement>(`#tree-canvas .person-card[data-id="${CSS.escape(personId)}"]`)];
         if (cards.length === 0) return;
@@ -8246,6 +8456,10 @@ class TreeRendererClass {
      * `generationBands` for that overlay to project.
      */
     private renderGenerationGuides(svg: SVGSVGElement): void {
+        if (this.lineWindow && this.generationBands.length > 0) {
+            this.moveGenerationGuides(svg, this.lineWindow);
+            return;
+        }
         this.generationBands = [];
         if (this.viewMode !== 'family' && this.viewMode !== 'descendants') return;
         if (!this.focusPersonId || this.positions.size === 0) return;
@@ -8261,9 +8475,9 @@ class TreeRendererClass {
         }
         if (!isFinite(minX) || bands.length === 0) return;
 
-        const pad = 48;
-        const lineLeft = minX - pad;
-        const lineRight = maxX + pad;
+        const pad = 48, win = this.lineWindow;
+        const lineLeft = Math.max(minX - pad, win?.left ?? -Infinity);
+        const lineRight = Math.max(lineLeft, Math.min(maxX + pad, win?.right ?? Infinity));
         const halfGap = this.config.verticalGap / 2;
         // Half the gap between a band and the next one; a gap of the dense
         // spacing grown for its bus lanes (LayoutResult.gapExtra) is taller.
@@ -8282,10 +8496,22 @@ class TreeRendererClass {
                 rowCenterY: band.top + band.height / 2,
                 bandTopY: boundaryY,
                 bandBottomY: band.top + band.height + halfGapBelow(band.generation),
-                guideLine,
+                guideLine: guideLine ?? undefined,
                 guideLeftX: lineLeft,
                 guideRightX: lineRight,
             });
+        }
+    }
+
+    /** The rules of the bands known already, over the part of a large tree drawn now (the labels hold the bands). */
+    private moveGenerationGuides(svg: SVGSVGElement, win: ChildrenRect): void {
+        const all = this.cardIndex().bounds();
+        if (!all) return;
+        const left = Math.max(all.left - 48, win.left), right = Math.max(left, Math.min(all.right + 48, win.right));
+        for (const band of this.generationBands) {
+            band.guideLine = this.drawLine(svg, left, band.bandTopY, right, band.bandTopY, { className: 'gen-guide-line' }) ?? undefined;
+            band.guideLeftX = left;
+            band.guideRightX = right;
         }
     }
 
@@ -8310,6 +8536,7 @@ class TreeRendererClass {
         const skipLines = this.debugOptions?.enabled && this.debugOptions.step < 7;
         this.virtualSegments = new Map();
         this.viewLabelSpots = new Map();
+        const win = this.lineWindow;
 
         if (!skipLines) {
             // Generation guides sit behind everything (appended first).
@@ -8319,6 +8546,7 @@ class TreeRendererClass {
             // Collect all card X ranges at each Y for gap detection
             const cardGap = 4; // px gap before/after intermediate cards
             for (const spouseLine of this.spouseLines) {
+                if (win && !spouseLine.view && (spouseLine.xMax < win.left || spouseLine.xMin > win.right || spouseLine.y < win.top || spouseLine.y > win.bottom)) continue;
                 const partnership = spouseLine.partnershipId
                     ? DataManager.getPartnership(spouseLine.partnershipId)
                     : null;
@@ -8389,7 +8617,13 @@ class TreeRendererClass {
      *            junction (vertical, connectorY to branchY) → bus (at branchY) → drops
      */
     private renderClusterConnections(svg: SVGSVGElement): void {
+        const win = this.lineWindow;
         for (const conn of this.connections) {
+            // Out of the part drawn (the stretches are cut in drawLine); a line of the view's own is drawn whole.
+            if (win && !conn.view && Math.max(conn.branchRightX, conn.stemX, conn.connectorToX) < win.left
+                && !conn.drops.some(d => d.view)) continue;
+            if (win && !conn.view && Math.min(conn.branchLeftX, conn.stemX, conn.connectorToX) > win.right
+                && !conn.drops.some(d => d.view)) continue;
             // When every child is adopted (step/foster), the whole path is
             // dashed, not just the drops; with a biological sibling the shared
             // part stays solid.
@@ -8629,7 +8863,14 @@ class TreeRendererClass {
         }
     }
 
-    private drawLine(svg: SVGSVGElement, x1: number, y1: number, x2: number, y2: number, style?: LineStyle): SVGLineElement {
+    private drawLine(svg: SVGSVGElement, x1: number, y1: number, x2: number, y2: number, style?: LineStyle): SVGLineElement | null {
+        if (this.lineWindow) {
+            const w = this.lineWindow;
+            if (Math.max(x1, x2) < w.left || Math.min(x1, x2) > w.right || Math.max(y1, y2) < w.top || Math.min(y1, y2) > w.bottom) return null;
+            // The lines run across or down: what is out of the part drawn is cut off.
+            if (y1 === y2) [x1, x2] = cutLine(x1, x2, w.left, w.right);
+            else if (x1 === x2) [y1, y2] = cutLine(y1, y2, w.top, w.bottom);
+        }
         const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
         line.setAttribute('x1', String(canvasX(x1)));
         line.setAttribute('y1', String(y1));
@@ -8676,6 +8917,12 @@ class TreeRendererClass {
     }
 
     private updateSVGSize(svg: SVGSVGElement): void {
+        // Of a large tree the lines follow the view: they are drawn out of the element's own box (overflow: visible).
+        if (this.lineWindow) {
+            svg.setAttribute('width', '500');
+            svg.setAttribute('height', '500');
+            return;
+        }
         let maxX = 500;
         let maxY = 500;
 
@@ -8702,18 +8949,53 @@ class TreeRendererClass {
             const pos = this.positions.get(card.dataset.id as PersonId);
             if (pos) card.style.left = `${canvasX(pos.x)}px`;
         }
+        this.lineWindow = null;
         this.redrawLines(canvas, svg);
-        getUI().updateGenLabels?.(true);
+        this.renderViewLinkIslands(canvas);
+        getUI().positionGenLabels?.();
     }
 
     /** The lines and what stands on them, without the cards. */
     private redrawLines(canvas: HTMLElement, svg: SVGSVGElement): void {
+        // Of a large tree those of the view and some way around it.
+        if (!this.pageCards) this.lineWindow = null;
+        else if (!this.lineWindowHolds()) {
+            const v = this.worldView(0), w = (v.right - v.left) * LINES_AROUND, h = (v.bottom - v.top) * LINES_AROUND;
+            this.lineWindow = { left: v.left - w, right: v.right + w, top: v.top - h, bottom: v.bottom + h };
+        }
         svg.innerHTML = '';
         this.renderLines(svg);
         this.renderEdgeLinks(svg, canvas);
         this.renderViewLinkLabels(canvas);
-        this.renderViewLinkIslands(canvas);
         this.updateSVGSize(svg);
+    }
+
+    /** What the screen shows of the tree, `margin` px around it too. */
+    private worldView(margin: number, t: ViewTransform = ZoomPan.getTransform()): ChildrenRect {
+        const box = ZoomPan.getViewportSize();
+        return {
+            left: (-margin - t.tx) / t.scale, right: (box.width + margin - t.tx) / t.scale,
+            top: (-margin - t.ty) / t.scale, bottom: (box.height + margin - t.ty) / t.scale,
+        };
+    }
+
+    /** The lines on the page cover the view, and not a far larger part of the tree (the view zoomed in). */
+    private lineWindowHolds(): boolean {
+        const w = this.lineWindow;
+        if (!w) return false;
+        const v = this.worldView(0);
+        return v.left >= w.left && v.right <= w.right && v.top >= w.top && v.bottom <= w.bottom
+            && w.right - w.left <= (v.right - v.left) * 6;
+    }
+
+    /** The view of a large tree moved: once it leaves the part whose lines are drawn, the lines of its surroundings come. */
+    private linesFollowView(): void {
+        if (!this.pageCards || this.lineWindowHolds()) return;
+        const canvas = document.getElementById('tree-canvas');
+        const svg = document.getElementById('tree-lines') as SVGSVGElement | null;
+        if (!canvas || !svg) return;
+        this.redrawLines(canvas, svg);
+        getUI().positionGenLabels?.();
     }
 
     /** The cards' places for whoever needs them without the page (a large tree). */

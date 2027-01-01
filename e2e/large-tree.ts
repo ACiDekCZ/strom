@@ -31,6 +31,9 @@ export async function largeTree(page: Page, born = false, children = 4): Promise
 /** Children of each couple that make largeTree larger than LARGE_TREE_CARDS (src/layout/pipeline/pack-large.ts): 3,110 people. */
 export const CHILDREN_OF_THOUSANDS = 6;
 
+/** Children of each couple that make largeTree one whose page holds only the cards of the view (CARDS_FROM_LAYOUT, src/card-drawing.ts): 1,562 people. */
+export const CHILDREN_IN_VIEW = 5;
+
 /** What the drawn tree shows: the cards in their order, the lines, the labels of the generations. */
 export const treeView = (page: Page) => page.evaluate(() => ({
     cards: [...document.querySelectorAll<HTMLElement>('#tree-canvas > .person-card')].map(c => `${c.dataset.id} ${c.style.left} ${c.style.top} ${c.className}`),

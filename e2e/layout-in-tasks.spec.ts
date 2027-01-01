@@ -23,7 +23,7 @@ test('another person chosen while a large tree is laid out', async ({ page }) =>
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
     const seen = await page.evaluate(async () => {
         const renderer = window.Strom.TreeRenderer, cards = () => document.querySelectorAll('#tree-canvas > .person-card').length;
-        const was = [...renderer.getPositions().keys()];
+        const was = [...renderer.getPositions().keys()], drawn = cards();
         const frames: { cards: number; toast: string }[] = [];
         let on = true;
         const look = (): void => { if (!on) return; frames.push({ cards: cards(), toast: document.querySelector('.toast--work, .toast--progress')?.textContent ?? '' }); requestAnimationFrame(look); };
@@ -35,13 +35,14 @@ test('another person chosen while a large tree is laid out', async ({ page }) =>
         const second = renderer.setFocus('p2' as never);
         await Promise.all([first, second]);
         on = false;
-        return { was: was.length, halfway, frames };
+        return { was: was.length, drawn, halfway, frames };
     });
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
     expect(seen.was).toBeGreaterThan(3000);
     // Said what it does, the tree drawn before still there
     expect(seen.halfway.toast).toBe('Loading…');
-    expect(seen.halfway.cards).toBeGreaterThan(100);
+    expect(seen.drawn).toBeGreaterThan(0);
+    expect(seen.halfway.cards).toBe(seen.drawn);
     expect(seen.halfway.same).toBe(true);
     // Never an empty canvas
     expect(Math.min(...seen.frames.map(f => f.cards))).toBeGreaterThan(0);

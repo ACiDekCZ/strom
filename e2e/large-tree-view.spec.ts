@@ -4,7 +4,7 @@
  */
 import { test, expect, Page } from '@playwright/test';
 import { openApp } from './helpers.js';
-import { allDrawn, largeTree } from './large-tree.js';
+import { allDrawn, CHILDREN_IN_VIEW, largeTree } from './large-tree.js';
 
 /** The layout moved far to the right, past 33 554 432 px, as a tree of hundreds of thousands of cards may be. */
 const farLayout = (page: Page, by = 36_000_000): Promise<void> => page.evaluate(by => {
@@ -48,8 +48,8 @@ const drag = async (page: Page, dx: number, dy = 0): Promise<void> => {
 };
 
 /** Every generation of the large tree drawn, the view on its focus. */
-const wholeLargeTree = async (page: Page): Promise<void> => {
-    await largeTree(page);
+const wholeLargeTree = async (page: Page, children?: number): Promise<void> => {
+    await largeTree(page, false, children);
     await page.evaluate(async () => {
         const { TreeRenderer, ZoomPan } = window.Strom;
         TreeRenderer.setFocusDepth(1, 9);
@@ -61,9 +61,9 @@ const wholeLargeTree = async (page: Page): Promise<void> => {
 
 test.beforeEach(async ({ page }) => { await openApp(page); });
 
-for (const far of [false, true]) {
-    test.describe(far ? 'coordinates past the largest a browser lays out' : 'a large tree', () => {
-        test.beforeEach(async ({ page }) => { if (far) await farLayout(page); await wholeLargeTree(page); });
+for (const [far, children] of [[false, undefined], [true, undefined], [false, CHILDREN_IN_VIEW], [true, CHILDREN_IN_VIEW]] as const) {
+    test.describe(`${far ? 'coordinates past the largest a browser lays out' : 'a large tree'}${children ? ', only the view on the page' : ''}`, () => {
+        test.beforeEach(async ({ page }) => { if (far) await farLayout(page); await wholeLargeTree(page, children); });
 
         test('the focus is on the screen, with its lines', async ({ page }) => {
             await showsTheTree(page);
@@ -97,3 +97,91 @@ for (const far of [false, true]) {
         });
     });
 }
+
+test.describe('what the page holds of a tree of thousands', () => {
+    test.beforeEach(async ({ page }) => { await wholeLargeTree(page, CHILDREN_IN_VIEW); });
+    const ids = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('#tree-canvas > .person-card')].map(c => c.dataset.id!));
+    /** Wheel-free: the view moved by `dx` in steps, a frame each. */
+    const pan = (page: Page, dx: number, steps = 20) => page.evaluate(async ([dx, steps]) => {
+        for (let i = 0; i < steps; i++) { window.Strom.ZoomPan.shiftWorld(-dx / steps / window.Strom.ZoomPan.getTransform().scale, 0); await new Promise(r => requestAnimationFrame(r)); }
+        await window.Strom.TreeRenderer.cardsDrawn();
+    }, [dx, steps] as const);
+
+    test('only the view and its surroundings, also after a long way, each person once and in the order of the layout', async ({ page }) => {
+        expect(await page.evaluate(() => window.Strom.TreeRenderer.getPositions().size)).toBeGreaterThan(1000);
+        for (const dx of [-9000, -9000, 30000, -6000]) {
+            await pan(page, dx);
+            const now = await ids(page);
+            expect(now.length).toBeLessThanOrEqual(200);
+            expect(new Set(now).size).toBe(now.length);
+            const order = await page.evaluate(() => [...window.Strom.TreeRenderer.getPositions().keys()] as string[]);
+            expect(now).toEqual(order.filter(id => now.includes(id)));
+        }
+    });
+
+    test('every card the view should show is there once it stands', async ({ page }) => {
+        for (const dx of [-3000, 7000, -2500]) {
+            await pan(page, dx, 6);
+            const missing = await page.evaluate(() => {
+                const t = window.Strom.ZoomPan.getTransform(), box = document.getElementById('tree-container')!, R = window.Strom.TreeRenderer;
+                return [...R.getPositions()].filter(([, p]) => {
+                    const x = p.x * t.scale + t.tx, y = p.y * t.scale + t.ty;
+                    return x > 0 && x < box.clientWidth && y > 0 && y < box.clientHeight;
+                }).map(([id]) => id).filter(id => !document.querySelector(`#tree-canvas > .person-card[data-id="${id}"]`));
+            });
+            expect(missing).toEqual([]);
+        }
+    });
+
+    test('the card in use stays: the keyboard keeps its place while the view goes far', async ({ page }) => {
+        const card = page.locator('#tree-canvas > .person-card').first();
+        const id = await card.getAttribute('data-id');
+        await card.evaluate(c => { (c as HTMLElement).tabIndex = 0; (c as HTMLElement).focus(); });
+        await pan(page, -9000); await pan(page, -9000);
+        expect(await page.evaluate(() => document.activeElement?.closest<HTMLElement>('.person-card')?.dataset.id)).toBe(id);
+    });
+
+    test('a drag follows the pointer from the press on', async ({ page }) => {
+        const c = await center(page), at = () => page.evaluate(() => window.Strom.ZoomPan.getTransform().tx);
+        const from = await at();
+        await page.mouse.move(c.x, c.y + 120); await page.mouse.down(); await page.mouse.move(c.x - 200, c.y + 120, { steps: 4 });
+        expect(Math.abs(await at() - (from - 200))).toBeLessThan(12);
+        await page.mouse.up();
+    });
+
+    test('at rest nothing of the tree changes and no frame is asked for again and again', async ({ page }) => {
+        await pan(page, -2000);
+        const work = await page.evaluate(async () => {
+            await new Promise(r => setTimeout(r, 1500));
+            let changes = 0, frames = 0;
+            const own = window.requestAnimationFrame;
+            window.requestAnimationFrame = f => { frames++; return own.call(window, f); };
+            const seen = new MutationObserver(l => { changes += l.length; });
+            seen.observe(document.getElementById('tree-container')!, { subtree: true, childList: true, attributes: true });
+            await new Promise(r => setTimeout(r, 1500));
+            seen.disconnect(); window.requestAnimationFrame = own;
+            return { changes, frames };
+        });
+        expect(work.changes).toBe(0);
+        // No loop: the rest of the page may answer a change of its own (the trees' menu on the research) once or twice.
+        expect(work.frames).toBeLessThan(4);
+    });
+
+    test('a live load changes the card on the screen in its place and keeps the others', async ({ page }) => {
+        const r = await page.evaluate(async () => {
+            const { DataManager, TreeRenderer } = window.Strom, focus = TreeRenderer.getFocusPersonId()!;
+            const card = () => document.querySelector<HTMLElement>(`#tree-canvas > .person-card[data-id="${focus}"]`)!;
+            const was = card().getBoundingClientRect().left;
+            const data = JSON.parse(JSON.stringify(DataManager.getData()));
+            data.persons[focus].firstName = 'Nanovo';
+            DataManager.replaceWithSourceData(DataManager.getCurrentTreeId()!, data);
+            for (let i = 0; i < 200 && !card()?.textContent?.includes('Nanovo'); i++) await new Promise(r => setTimeout(r, 25));
+            await TreeRenderer.cardsDrawn();
+            return { text: card().textContent, moved: Math.abs(card().getBoundingClientRect().left - was), held: document.querySelectorAll('#tree-canvas > .person-card').length };
+        });
+        expect(r.text).toContain('Nanovo');
+        expect(r.moved).toBeLessThan(2);
+        expect(r.held).toBeLessThanOrEqual(200);
+        await showsTheTree(page);
+    });
+});

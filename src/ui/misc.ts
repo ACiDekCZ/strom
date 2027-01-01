@@ -3,7 +3,7 @@
  * see src/ui/module.ts for the composition pattern.
  */
 
-import { cardsWaiting } from '../card-drawing.js';
+import { cardsShow, cardsWaiting } from '../card-drawing.js';
 import { canvasBusy } from './canvas-busy.js';
 import { busyButtonHtml } from './busy.js';
 import { refreshWindowControls } from '../windows/window-open.js';
@@ -767,7 +767,7 @@ export const miscMethods = uiModule({
         // The ring of an unknown sex is explained only when such a person is in view.
         const unknownItem = document.getElementById('legend-unknown');
         if (unknownItem) {
-            unknownItem.style.display = document.querySelector('#tree-canvas .person-card.unknown') ? '' : 'none';
+            unknownItem.style.display = cardsShow('.person-card.unknown') ? '' : 'none';
         }
         if (treeLegend) {
             this.updateLegendMarks(treeLegend);
@@ -782,7 +782,7 @@ export const miscMethods = uiModule({
      */
     updateLegendMarks(treeLegend: HTMLElement): void {
         let part = treeLegend.querySelector<HTMLElement>('#legend-marks');
-        const has = (sel: string): boolean => !!document.querySelector(`#tree-canvas .person-card ${sel}`);
+        const has = (sel: string): boolean => cardsShow(`.person-card ${sel}`);
         const l = strings.card.legend;
         const rows: [string, string][] = [];
         // The kind of each row, for the folded legend's "new mark" dot (src/ui/tree-legend.ts).
