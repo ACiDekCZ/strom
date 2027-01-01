@@ -190,7 +190,7 @@ export function recordPagesOf(sources: Sources): Map<string, string> {
 }
 
 /** The numbers of the cited sources only (one fact); the record's number for a page only when one of them has none. */
-function numbersOf(ids: readonly string[], sources: Sources): ReadonlyMap<string, number> {
+function numbersOf(ids: readonly string[], sources: Sources, ofAll = () => sourceNumbers(sources) as ReadonlyMap<string, number>): ReadonlyMap<string, number> {
     const out = new Map<string, number>();
     let missing = false;
     for (const id of ids) {
@@ -199,7 +199,7 @@ function numbersOf(ids: readonly string[], sources: Sources): ReadonlyMap<string
         else out.set(id, n);
     }
     if (!missing) return out;
-    const all = sourceNumbers(sources);
+    const all = ofAll();
     for (const id of ids) if (!out.has(id) && all.has(id)) out.set(id, all.get(id)!);
     return out;
 }
@@ -231,6 +231,8 @@ export interface CitationOrderOptions {
     fileOrder?: boolean;
     /** The sources' numbers, computed once (sourceNumbers) by a caller ordering many facts. */
     numbers?: ReadonlyMap<string, number>;
+    /** The same for a caller that may not need them: asked only for a source without a number of its own. */
+    numbersOfAll?: () => ReadonlyMap<string, number>;
 }
 
 /**
@@ -250,7 +252,7 @@ export function orderedCitationSteps(
         return [...(main ? [{ id: main, step: 1 as const }] : []), ...rest.map(id => ({ id, step: 5 as const }))];
     }
     const sources = data.sources;
-    const numbers = opts.numbers ?? numbersOf(ids, sources);
+    const numbers = opts.numbers ?? numbersOf(ids, sources, opts.numbersOfAll);
     const keyed = ids.map((id, i) => {
         const src = sources?.[id];
         const q = src ? citationQuality(holder, field, id, sources) ?? -1 : -1;
@@ -414,12 +416,14 @@ export function shownCitationOrder(): CitationOrderOptions {
 /**
  * The citations of a list on a person or couple in the order shown (K1.1,
  * or the research's own), each once; a reference the holder does not have
- * keeps the list as it is.
+ * keeps the list as it is. `numbersOfAll`: the sources' numbers, for a
+ * caller that goes through many facts of one tree.
  */
 export function shownCitationsOn(
     data: Pick<StromData, 'sources'>, holder: Person | Partnership, ref: CitationRef, list?: readonly string[],
+    numbersOfAll?: () => ReadonlyMap<string, number>,
 ): string[] {
     const info = citationFactOn(holder, ref);
     if (!info) return [...new Set(list ?? [])];
-    return orderedCitations(data, info.holder, info.field, info.fact, shownCitationOrder());
+    return orderedCitations(data, info.holder, info.field, info.fact, { ...shownCitationOrder(), numbersOfAll });
 }

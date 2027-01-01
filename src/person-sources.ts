@@ -5,7 +5,7 @@
  * page (spec 025) both read it.
  */
 
-import { StromData, PersonId, PartnershipId, Source, LifeEvent, CoupleEvent, Story } from './types.js';
+import { StromData, Person, PersonId, Partnership, PartnershipId, Source, LifeEvent, CoupleEvent, Story } from './types.js';
 import { storyBasisSourceIds } from './story-sources.js';
 import { yearOf } from './dates.js';
 import { sortCoupleEvents, sortLifeEvents } from './events.js';
@@ -53,6 +53,18 @@ export function coupleEventLabelIn(ev: Pick<CoupleEvent, 'type' | 'customLabel'>
     return S.partnerEvents.types[ev.type];
 }
 
+/** Everyone's couples at once, each person's in the order of the tree's table. */
+export function couplesByPerson(data: Pick<StromData, 'partnerships'>): Map<PersonId, Partnership[]> {
+    const out = new Map<PersonId, Partnership[]>();
+    for (const u of Object.values(data.partnerships)) {
+        for (const id of new Set([u.person1Id, u.person2Id])) {
+            const list = out.get(id);
+            if (list) list.push(u); else out.set(id, [u]);
+        }
+    }
+    return out;
+}
+
 /**
  * The person's citations merged per source: person, events, marriages. Each
  * source is one row whose labels say what it supports; rows are ordered by
@@ -60,14 +72,18 @@ export function coupleEventLabelIn(ev: Pick<CoupleEvent, 'type' | 'customLabel'>
  * like a life; undated ones last, then by title. `stories`: the sources the
  * person's own story and the person's couples' stories rest on count too
  * (the person page and the family book, where those stories are told).
+ * `person` stands for the tree's record of them; `couples`: their couples in
+ * the order of the tree's table, for code that goes through all people
+ * (couplesByPerson), else they are looked for in the whole table.
  */
 export function personSourceRows(data: StromData, personId: PersonId, S: Strings = appStrings,
-    opts: { stories?: boolean } = {}): PersonSourceRow[] {
+    opts: { stories?: boolean; person?: Person; couples?: readonly Partnership[] } = {}): PersonSourceRow[] {
     const catalog = data.sources ?? {};
-    const person = data.persons[personId];
+    const person = opts.person ?? data.persons[personId];
     if (!person) return [];
+    const couples = opts.couples ?? Object.values(data.partnerships).filter(u => u.person1Id === personId || u.person2Id === personId);
     const fullName = (id: PersonId): string => {
-        const p = data.persons[id];
+        const p = id === personId ? person : data.persons[id];
         return p ? shownName(p) : '?';
     };
     const rows = new Map<string, PersonSourceRow>();
@@ -100,8 +116,7 @@ export function personSourceRows(data: StromData, personId: PersonId, S: Strings
         const year = yearOf(ev.date);
         add(ev, 'sourceIds', { label: withYear(lifeEventLabel(ev, S), year), ctx: { personId, eventId: ev.id }, year });
     }
-    for (const u of Object.values(data.partnerships)) {
-        if (u.person1Id !== personId && u.person2Id !== personId) continue;
+    for (const u of couples) {
         const year = yearOf(u.startDate);
         add(u, 'sourceIds', {
             label: S.personSources.citeUnion(year), ctx: { partnershipId: u.id }, year,
@@ -128,8 +143,7 @@ export function personSourceRows(data: StromData, personId: PersonId, S: Strings
         // Its pointers and the sources its facts cite by code, as the story's section lists them.
         const told = (st: Story | undefined) => (st?.text?.trim() ? storyBasisSourceIds(catalog, st) : undefined);
         addIds(told(person.story), { label: S.personPage.sec.story, ctx: { personId }, year: null, story: true });
-        for (const u of Object.values(data.partnerships)) {
-            if (u.person1Id !== personId && u.person2Id !== personId) continue;
+        for (const u of couples) {
             addIds(told(u.story), {
                 label: S.personPage.story.titleCouple, ctx: { partnershipId: u.id }, year: null, story: true,
                 title: S.sources.citedPartnership(fullName(u.person1Id), fullName(u.person2Id)),

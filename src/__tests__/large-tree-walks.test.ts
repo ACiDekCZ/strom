@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { bestRenderFocus, decomposeIntoFamilies, seedIdsFor } from '../split-families.js';
 import { extractSubtree, subtreeSource } from '../subtree.js';
 import { buildPageSet, pageSetImages } from '../family-pages.js';
+import { buildPageSetFilesAsync } from '../family-pages-html.js';
 import { candidatesFor, createMergeState, findMatches } from '../merge/matching.js';
 import { marriedSurnameLookup, sameSurname, withSurnameRules } from '../surnames.js';
 import { detectPartnershipConflicts, executeMerge, incomingAddedAsNew } from '../merge/executor.js';
@@ -97,6 +98,27 @@ describe('passes over a large tree', () => {
         }
         expect(walks[1]).toEqual(walks[0]);
     });
+
+    it('the files of the family pages, the index of people cut by letters', async () => {
+        const walks: (Record<Table, number> & { sources: number })[] = [];
+        for (const n of [140, 280]) {
+            const data = tree(n);
+            // Each wedding cites a record of its own, without a number.
+            for (const u of Object.values(data.partnerships)) {
+                data.sources![`q${u.id}`] = { id: `q${u.id}`, title: `Record ${u.id}` };
+                u.sourceIds = [`q${u.id}`];
+            }
+            const set = buildPageSet(data, { kind: 'tree' }, { lang: 'en', now: new Date('2026-06-15T12:00:00Z'), privacy: 'full', minimal: true });
+            expect(set.indexLetters.persons.length).toBeGreaterThan(1);
+            const c = counted(set.protectedTree.tree);
+            let sources = 0;
+            const watched = new Proxy(c.data.sources!, { ownKeys(target) { sources++; return Reflect.ownKeys(target); } });
+            Object.assign(set.protectedTree, { tree: { ...c.data, sources: watched } });
+            await buildPageSetFilesAsync(set);
+            walks.push({ ...c.walks, sources });
+        }
+        expect(walks[1]).toEqual(walks[0]);
+    }, 60_000);
 
     it('children of one parent alone', () => {
         samePasses(d => {

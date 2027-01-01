@@ -12,7 +12,7 @@
  * the output.
  */
 
-import { mediaSourceId, personMedia, personMediaById, placePersonId } from './media.js';
+import { mediaSourceId, personMedia, personMediaById, personMediaIndex, placePersonId } from './media.js';
 import { unionPhotoCaption } from './union-photo.js';
 import { StromData, Person, PersonId, Partnership, PartnershipId, Source, SourceExcerpt, LifeEvent, EventParticipant, Story, Attachment, PlaceGeo } from './types.js';
 import {
@@ -46,7 +46,7 @@ import { nameSourceCodes, storyBasisBodyHtml, storyBasisEmpty, storyBasisHead, s
 import { holdMarriageOrder, inBirthOrder, marriageOrderClash } from './marriage-order.js';
 import { storyProseHtml, coupleStories, coupleStoryYears, splitProseLead, partnershipsInOrder, partnershipSortKey } from './story-text.js';
 import { excerptImageUrl } from './excerpts.js';
-import { personSourceRows, lifeEventLabel, coupleEventLabelIn, rowQuality, PersonSourceRow, PersonSourceCite } from './person-sources.js';
+import { couplesByPerson, personSourceRows, lifeEventLabel, coupleEventLabelIn, rowQuality, PersonSourceRow, PersonSourceCite } from './person-sources.js';
 import { recordedAgeGap, readRecordedAge, ageBirthDate } from './recorded-age.js';
 import { clipText } from './text-clip.js';
 import { PERSON_PAGE_SCRIPT, PERSON_PAGE_STORY_SCRIPT, personPageFileCss } from './person-page-css.js';
@@ -349,7 +349,16 @@ export interface PersonPageAnswered {
     undo: boolean;
 }
 
+/** Each person's files and couples, gone through once for pages of many people of one tree that does not change meanwhile. */
+export interface PersonPageRecords { media: ReadonlyMap<PersonId, Attachment[]>; couples: ReadonlyMap<PersonId, Partnership[]> }
+
+export function personPageRecords(tree: StromData): PersonPageRecords {
+    return { media: personMediaIndex(tree), couples: couplesByPerson(tree) };
+}
+
 export interface PersonPageContext {
+    /** Everyone's files and couples in `protected` at once (personPageRecords), for a whole set of pages. */
+    records?: PersonPageRecords;
     /** The tree's history layer (as the person's card computes it). */
     history?: { payload: HistoryPayload; env?: PersonHistoryEnv };
     /** Research tasks about the person waiting outside the queue (their id, text, and whether the app answers them). */
@@ -762,6 +771,7 @@ function participantIds(list: readonly EventParticipant[] | undefined): PersonId
 export function preparePersonPageData(data: StromData, opts: PersonPageOptions, ctx: PersonPageContext = {}): PersonPageData {
     const prot = ctx.protected && (ctx.protected.omit ? 'omit' : ctx.protected.privacy) === opts.privacy
         ? ctx.protected : protectPersonPageTree(data, opts.privacy, opts.now, opts.lang);
+    const records = prot === ctx.protected ? ctx.records : undefined;
     const full = prot.tree;
     const id = opts.personId;
     const S = getStringsForLang(opts.lang);
@@ -787,7 +797,7 @@ export function preparePersonPageData(data: StromData, opts: PersonPageOptions, 
     // The order of the marriages as the tree before protection has it (spec 166 C16): privacy may have taken the dates.
     holdMarriageOrder(person, prot.lineages.data);
     // The person's own files only, at the person alone (data v24: StromData.media).
-    for (const a of personMedia(full, id)) {
+    for (const a of records ? records.media.get(id) ?? [] : personMedia(full, id)) {
         if (!(isPdfAttachment(a) ? groups.pdf : groups.materials)) continue;
         const own = structuredClone(a);
         own.places = own.places.filter(pl => placePersonId(pl) === id || 'sourceId' in pl);
@@ -856,7 +866,7 @@ export function preparePersonPageData(data: StromData, opts: PersonPageOptions, 
 
     // The sources the person, the person's events and marriages cite, and those the
     // person's and the couples' stories rest on (a chronicle no event cites).
-    const rows = personSourceRows({ ...full, persons: { ...full.persons, [id]: person } }, id, S, { stories: true });
+    const rows = personSourceRows(full, id, S, { stories: true, person, ...(records ? { couples: records.couples.get(id) ?? [] } : {}) });
     if (groups.sources || groups.excerpts || groups.research) {
         for (const row of rows) {
             const s: Source = structuredClone(row.source);

@@ -81,7 +81,7 @@ export class BookSourceNumbers {
 
     /** The markers of a fact's citations in the order shown (spec 095 K1.1: the main citation, the event's record first). */
     citeAt(holder: Person | Partnership, ref: CitationRef, ids: readonly string[] | undefined): string {
-        if (!ids?.length) return '';
+        if (!this.on || !ids?.length) return '';
         return this.citeAll(shownCitationsOn({ sources: this.catalog }, holder, ref, ids));
     }
 

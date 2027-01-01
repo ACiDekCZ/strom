@@ -21,8 +21,8 @@ import { formatFlexDate, joinYearSpans, shownYear, widenYearSpan, yearOf, yearSp
 import { marriageOrderFrom, unionsInOrder } from './marriage-order.js';
 import { LineageIndex, Rod, RodId, rods as allRods, ancestorSlots, byLatestMarriage, marriedInto, rodGenerations, rodNameForms, sortByBirth } from './lineage.js';
 import { sortCoupleEvents } from './events.js';
-import { surnameKey } from './surnames.js';
-import { shownCitationsOn } from './citation-order.js';
+import { surnameKey, surnameRulesInParts, withSurnameRules } from './surnames.js';
+import { shownCitationsOn, sourceNumbers } from './citation-order.js';
 import { shownNameOrEmpty, shownNameParts } from './person-name.js';
 import { buildBookModel, BookModel } from './book-model.js';
 import { BOOK_PART_KEYS, BookParts } from './book-options.js';
@@ -32,8 +32,8 @@ import {
     rodPageLine, roman, childRelation,
 } from './book-blocks.js';
 import {
-    PERSON_PAGE_ALL_GROUPS, PersonPageContext, PersonPageGroups, buildPersonPageBody, coupleChapterData, coupleChapterHtml, createdWithStromHtml,
-    personPageDocumentShell, personPageSetMarks, prefixPageIds, preparePersonPageData, PersonPageOptions, protectedHouseIndex, protectedHouseOutputs, safeImage,
+    PERSON_PAGE_ALL_GROUPS, PersonPageContext, PersonPageGroups, PersonPageRecords, buildPersonPageBody, coupleChapterData, coupleChapterHtml, createdWithStromHtml,
+    personPageDocumentShell, personPageRecords, personPageSetMarks, prefixPageIds, preparePersonPageData, PersonPageOptions, protectedHouseIndex, protectedHouseOutputs, safeImage,
     shownExcerpt, stripResearchIds, fanLegendHtml, PersonPageFanLook,
 } from './person-page.js';
 import { buildFanModel, buildFanSvg, fanDefaultColorMode, fanKeepWithoutLiving, FAN_MIN_GENERATIONS, FAN_SVG_TEXT_FLOOR_PX, type FanBounds, type FanModel } from './fan-chart.js';
@@ -111,6 +111,12 @@ interface Render {
     hub?: HubLine[];
     /** The whole tree's choice of a line (spec 026 P3 §2.3), once asked for. */
     pick?: RodPickerItem[];
+    /** A whole set written at once: everyone's files and couples, gone through at the first person's page. */
+    records?: () => PersonPageRecords;
+    /** The same for the sources' numbers (sourceNumbers). */
+    sourceNumbers?: () => ReadonlyMap<string, number>;
+    /** Whether any living person is in the set (pageSetLivingNames), once asked for: every page of a set of files says it. */
+    anyLiving?: boolean;
 }
 
 /** A line of the introduction: its page, its block line and its period without the protected. */
@@ -1406,8 +1412,8 @@ function otherMarriagesHtml(r: Render, ctx: BookCtx, u: Partnership, ps: readonl
 function marriageClip(r: Render, u: Partnership): { src: string; caption: string; scan: string } | null {
     const tree = r.set.protectedTree.tree;
     const sources = tree.sources ?? {};
-    const wedding = shownCitationsOn(tree, u, { partnershipId: u.id }, u.sourceIds);
-    const rest = sortCoupleEvents(u.events ?? []).flatMap(e => shownCitationsOn(tree, u, { partnershipId: u.id, eventId: e.id }, e.sourceIds));
+    const wedding = shownCitationsOn(tree, u, { partnershipId: u.id }, u.sourceIds, r.sourceNumbers);
+    const rest = sortCoupleEvents(u.events ?? []).flatMap(e => shownCitationsOn(tree, u, { partnershipId: u.id, eventId: e.id }, e.sourceIds, r.sourceNumbers));
     for (const sid of new Set([...wedding, ...rest])) {
         const s = sources[sid];
         for (const e of s?.excerpts ?? []) {
@@ -1642,7 +1648,8 @@ function searchStrings(r: Render): Record<string, unknown> {
     const { set, S } = r;
     const F = S.familyPages;
     const lang = set.options.lang;
-    const hint = [F.searchHint(set.searchIndex.length), pageSetLivingNames(set).length && set.options.privacy !== 'full' ? F.searchHintLiving : '']
+    r.anyLiving ??= pageSetLivingNames(set).length > 0;
+    const hint = [F.searchHint(set.searchIndex.length), r.anyLiving && set.options.privacy !== 'full' ? F.searchHintLiving : '']
         .filter(Boolean).join(' ');
     return {
         res: pluralTemplates(lang, n => F.searchResults(n, '{q}')),
@@ -2354,7 +2361,7 @@ function pageInnerHtml(r: Render, page: SetPage): string {
         // says per person (the gift: none for a protected living person, O3).
         const own = r.opts.personContext?.(o.personId);
         const history = own ? own.history : r.set.history ?? undefined;
-        const ctx = { ...(own ?? {}), ...(history ? { history } : {}), protected: r.set.protectedTree };
+        const ctx = { ...(own ?? {}), ...(history ? { history } : {}), protected: r.set.protectedTree, ...(r.records ? { records: r.records() } : {}) };
         const data = r.set.protectedTree.lineages.data;
         return `${crumbs}${buildPersonPageBody(preparePersonPageData(data, o, ctx), o)}`;
     }
@@ -2377,7 +2384,12 @@ function pageInnerHtml(r: Render, page: SetPage): string {
     return `${crumbs}<div class="sp-body">${body}</div>${r.foot}`;
 }
 
+/** One page. The surname rules are worked out once for it, not for each line an index names (surnameRulesInParts: once for a whole set). */
 function sectionHtml(r: Render, page: SetPage): string {
+    return withSurnameRules(r.set.protectedTree.tree, () => sectionInPass(r, page));
+}
+
+function sectionInPass(r: Render, page: SetPage): string {
     const intro = page.slug === r.set.introSlug ? ' data-sp-intro' : '';
     // The whole tree: the line the bar's choice shows on this page (§2.3).
     const under = r.set.spec.kind === 'tree' ? ` data-sp-under="${esc(page.under ?? '')}"` : '';
@@ -2432,11 +2444,21 @@ function assemble(r: Render, pages: readonly SetPage[], sections: readonly strin
     });
 }
 
+/** The renderer of a whole set: what every person's page asks of the tree is gone through once. */
+function wholeSetRender(set: PageSet, opts: PageSetHtmlOptions): Render {
+    let records: PersonPageRecords | null = null;
+    const r = makeRender(set, 'file', opts);
+    let numbers: ReadonlyMap<string, number> | null = null;
+    r.records = () => records ??= personPageRecords(set.protectedTree.tree);
+    r.sourceNumbers = () => numbers ??= sourceNumbers(set.protectedTree.tree.sources);
+    return r;
+}
+
 /** The whole file (§0.2), at once. */
 export function buildPageSetHtml(set: PageSet, opts: PageSetHtmlOptions = {}): string {
-    const r = makeRender(set, 'file', opts);
+    const r = wholeSetRender(set, opts);
     const pages = pageSetRenderedPages(set);
-    return assemble(r, pages, pages.map(p => sectionHtml(r, p)));
+    return assemble(r, pages, withSurnameRules(set.protectedTree.tree, () => pages.map(p => sectionHtml(r, p))));
 }
 
 /**
@@ -2447,11 +2469,12 @@ export async function buildPageSetHtmlAsync(set: PageSet, opts: PageSetHtmlOptio
     pause?: () => Promise<void>;
     progress?: (done: number, total: number) => void;
 } = {}): Promise<string> {
-    const r = makeRender(set, 'file', opts);
+    const r = wholeSetRender(set, opts);
     const pages = pageSetRenderedPages(set);
     const sections: string[] = [];
+    const pass = surnameRulesInParts(set.protectedTree.tree);
     for (const p of pages) {
-        sections.push(sectionHtml(r, p));
+        sections.push(pass(() => sectionHtml(r, p)));
         opts.progress?.(sections.length, pages.length);
         if (opts.pause) await opts.pause();
     }
@@ -2575,7 +2598,7 @@ export async function buildPageSetFilesAsync(set: PageSet, opts: PageSetHtmlOpti
     /** An image's bytes for its file (default: the data URL decoded); the gift package reads a stand-in's from the pool. */
     imageBytes?: (src: string) => Promise<{ mime: string; bytes: Uint8Array } | null>;
 } = {}): Promise<ZipEntry[]> {
-    const r = makeRender(set, 'file', opts);
+    const r = wholeSetRender(set, opts);
     r.zip = true;
     const pages = pageSetRenderedPages(set);
     const drawn = new Set(pages.map(p => p.slug));
@@ -2585,13 +2608,14 @@ export async function buildPageSetFilesAsync(set: PageSet, opts: PageSetHtmlOpti
     const results = `<div class="sp-results" id="sp-results" aria-live="polite" hidden></div>`;
     const foot = `<p class="sp-print-foot">${esc(r.S.familyPages.printFoot('index.html'))}</p>`;
     let done = 0;
+    const pass = surnameRulesInParts(set.protectedTree.tree);
     // The introduction first: an unpacker lists index.html at the top.
     const ordered = [...pages.filter(p => p.slug === set.introSlug), ...pages.filter(p => p.slug !== set.introSlug)];
     for (const p of ordered) {
         const path = pageSetPath(set, p.slug);
         r.root = rootOf(path);
         const toc = p.slug === set.introSlug ? fileTocHtml(r, pages) : '';
-        const html = zipPageShell(r, p, `${toc}${results}${sectionHtml(r, p)}${foot}`);
+        const html = zipPageShell(r, p, `${toc}${results}${pass(() => sectionHtml(r, p))}${foot}`);
         await emit({ path, data: zipLinks(set, p.slug, r.root, drawn, html) });
         opts.progress?.(++done, pages.length);
         if (opts.pause) await opts.pause();
