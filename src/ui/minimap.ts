@@ -157,6 +157,55 @@ function minimapHatch(ctx: CanvasRenderingContext2D, line: string, bg: string): 
     return ctx.createPattern(tile, 'repeat') ?? bg;
 }
 
+/** The cards as last drawn: of which layout, its box and their picture (null: to be drawn). A move of the view only puts the frame over it. */
+const drawnCards: { positions: Map<PersonId, Position> | null; box: WorldBox | null; picture: HTMLCanvasElement | null } = { positions: null, box: null, picture: null };
+
+/** Every card as a rectangle in the minimap, on a canvas of its own. */
+function drawCards(t: MinimapTransform): HTMLCanvasElement {
+    const picture = document.createElement('canvas');
+    picture.width = MINIMAP_W;
+    picture.height = MINIMAP_H;
+    const ctx = picture.getContext('2d');
+    if (!ctx) return picture;
+    const { cardWidth, cardHeight, personHeights } = TreeRenderer.getCardBox();
+    const positions = TreeRenderer.getPosterLayout({ includeView: true }).positions;
+    const data = DataManager.getData();
+
+    // Resolve the gender + accent tokens once per render (canvas cannot use CSS vars).
+    // A theme switch redraws the minimap (see initMinimap), so these stay
+    // in step with the active theme's --male/--female values.
+    const rootStyle = getComputedStyle(document.documentElement);
+    const maleColor = rootStyle.getPropertyValue('--male').trim() || '#5b7f9e';
+    const femaleColor = rootStyle.getPropertyValue('--female').trim() || '#a1706e';
+    const unknownColor = rootStyle.getPropertyValue('--unknown').trim() || '#857d6c';
+    // The people of a family shown "linked in the view only": hatched, framed, never filled like the real ones.
+    const ghosts = TreeRenderer.getViewLayer()?.ghostIds;
+    const ghostLine = rootStyle.getPropertyValue('--ghost-line').trim() || '#7a8b9d';
+    const ghostHatch = ghosts?.size ? minimapHatch(ctx,
+        rootStyle.getPropertyValue('--ghost-mini').trim() || '#b9c3cc',
+        rootStyle.getPropertyValue('--ghost-bg').trim() || '#f2f1ec') : null;
+
+    for (const [id, pos] of positions) {
+        const person = data.persons[id];
+        const w = Math.max(1, cardWidth * t.scale);
+        const h = Math.max(1, (personHeights?.get(id) ?? cardHeight) * t.scale);
+        const x = pos.x * t.scale + t.offsetX, y = pos.y * t.scale + t.offsetY;
+        if (ghostHatch && ghosts?.has(id)) {
+            // Whole pixels: the 1px frame stays one crisp pixel.
+            const gx = Math.round(x), gy = Math.round(y), gw = Math.max(2, Math.round(w)), gh = Math.max(2, Math.round(h));
+            ctx.fillStyle = ghostHatch;
+            ctx.fillRect(gx, gy, gw, gh);
+            ctx.strokeStyle = ghostLine;
+            ctx.lineWidth = 1;
+            ctx.strokeRect(gx + 0.5, gy + 0.5, gw - 1, gh - 1);
+            continue;
+        }
+        ctx.fillStyle = person?.gender === 'female' ? femaleColor : person?.gender === 'unknown' ? unknownColor : maleColor;
+        ctx.fillRect(x, y, w, h);
+    }
+    return picture;
+}
+
 export const minimapMethods = uiModule({
     /** Wire the minimap once at startup (canvas handlers + ZoomPan sync). */
     initMinimap(): void {
@@ -207,18 +256,18 @@ export const minimapMethods = uiModule({
             if (this.minimapViewportTimer) return;
             this.minimapViewportTimer = setTimeout(() => {
                 this.minimapViewportTimer = null;
-                this.updateMinimap();
+                this.updateMinimap(true);
             }, 30);
         });
 
         // A theme switch flips --male/--female; redraw so the gender rectangles
         // (canvas fills, resolved fresh each draw) pick up the new values.
-        new MutationObserver(() => this.drawMinimap()).observe(
+        new MutationObserver(() => { drawnCards.picture = null; this.drawMinimap(); }).observe(
             document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     },
 
-    /** Full redraw after a layout change; also decides visibility. */
-    updateMinimap(): void {
+    /** Full redraw after a layout change; also decides visibility. `viewOnly`: only the view moved, the cards of the same layout stay as drawn. */
+    updateMinimap(viewOnly = false): void {
         const panel = document.getElementById('minimap-panel');
         const canvas = document.getElementById('minimap-canvas') as HTMLCanvasElement | null;
         if (!panel || !canvas) return;
@@ -231,7 +280,9 @@ export const minimapMethods = uiModule({
         const isMobile = isMobileViewport() || isPhoneBar();
         // The cards as the view laid them out (a custom card's width and heights).
         const { cardWidth, cardHeight, personHeights } = TreeRenderer.getCardBox();
-        const box = worldBoundingBox(positions, cardWidth, cardHeight, personHeights);
+        const same = viewOnly && drawnCards.positions === positions;
+        const box = same ? drawnCards.box : worldBoundingBox(positions, cardWidth, cardHeight, personHeights);
+        if (!same) Object.assign(drawnCards, { positions, box, picture: null });
 
         // The minimap navigates the tree canvas; the views with their own
         // container (timeline, fan, map) have nothing for it to steer.
@@ -285,43 +336,9 @@ export const minimapMethods = uiModule({
         if (!ctx) return;
 
         ctx.clearRect(0, 0, MINIMAP_W, MINIMAP_H);
-        const { cardWidth, cardHeight, personHeights } = TreeRenderer.getCardBox();
-        const positions = TreeRenderer.getPosterLayout({ includeView: true }).positions;
-        const data = DataManager.getData();
-
-        // Resolve the gender + accent tokens once per render (canvas cannot use CSS vars).
-        // A theme switch redraws the minimap (see initMinimap), so these stay
-        // in step with the active theme's --male/--female values.
-        const rootStyle = getComputedStyle(document.documentElement);
-        const maleColor = rootStyle.getPropertyValue('--male').trim() || '#5b7f9e';
-        const femaleColor = rootStyle.getPropertyValue('--female').trim() || '#a1706e';
-        const unknownColor = rootStyle.getPropertyValue('--unknown').trim() || '#857d6c';
-        const frameColor = rootStyle.getPropertyValue('--accent').trim() || '#b0703c';
-        // The people of a family shown "linked in the view only": hatched, framed, never filled like the real ones.
-        const ghosts = TreeRenderer.getViewLayer()?.ghostIds;
-        const ghostLine = rootStyle.getPropertyValue('--ghost-line').trim() || '#7a8b9d';
-        const ghostHatch = ghosts?.size ? minimapHatch(ctx,
-            rootStyle.getPropertyValue('--ghost-mini').trim() || '#b9c3cc',
-            rootStyle.getPropertyValue('--ghost-bg').trim() || '#f2f1ec') : null;
-
-        for (const [id, pos] of positions) {
-            const person = data.persons[id];
-            const w = Math.max(1, cardWidth * t.scale);
-            const h = Math.max(1, (personHeights?.get(id) ?? cardHeight) * t.scale);
-            const x = pos.x * t.scale + t.offsetX, y = pos.y * t.scale + t.offsetY;
-            if (ghostHatch && ghosts?.has(id)) {
-                // Whole pixels: the 1px frame stays one crisp pixel.
-                const gx = Math.round(x), gy = Math.round(y), gw = Math.max(2, Math.round(w)), gh = Math.max(2, Math.round(h));
-                ctx.fillStyle = ghostHatch;
-                ctx.fillRect(gx, gy, gw, gh);
-                ctx.strokeStyle = ghostLine;
-                ctx.lineWidth = 1;
-                ctx.strokeRect(gx + 0.5, gy + 0.5, gw - 1, gh - 1);
-                continue;
-            }
-            ctx.fillStyle = person?.gender === 'female' ? femaleColor : person?.gender === 'unknown' ? unknownColor : maleColor;
-            ctx.fillRect(x, y, w, h);
-        }
+        drawnCards.picture ??= drawCards(t);
+        ctx.drawImage(drawnCards.picture, 0, 0);
+        const frameColor = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#b0703c';
 
         // Viewport frame: world-visible rectangle mapped into minimap space.
         const { width: vpW, height: vpH } = ZoomPan.getViewportSize();

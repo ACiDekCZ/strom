@@ -39,8 +39,9 @@ export interface ViewCardsHost {
     drawn: { has(id: PersonId): boolean; keys(): Iterable<PersonId>; readonly size: number };
     draw(ids: readonly PersonId[]): void;
     remove(ids: readonly PersonId[]): void;
-    /** On the screen and, up to `count` with them, around it; nearest the middle of the view first. */
-    wanted(count: number): { screen: PersonId[]; around: PersonId[] };
+    /** On the screen and, up to `count` with them, around it; nearest the middle of the view first.
+     *  `spare`: so many more may stay, when not SPARE_CARDS. */
+    wanted(count: number): { screen: PersonId[]; around: PersonId[]; spare?: number };
     inUse(id: PersonId): boolean;
     /** What else follows the view (the lines), before the cards. */
     follow(): void;
@@ -53,6 +54,7 @@ export interface ViewCardsHost {
 export class ViewCards implements CardsOnPage {
     private screen: PersonId[] = [];
     private around: PersonId[] = [];
+    private spare = SPARE_CARDS;
     /** The view moved since `screen` and `around` were read. */
     private stale = true;
     private firstFrame = true;
@@ -101,6 +103,13 @@ export class ViewCards implements CardsOnPage {
         this.draw(now);
     }
 
+    /** One asked for is no longer needed: it goes unless it is in use. */
+    letGo(id: PersonId): void {
+        if (this.ended || !this.host.drawn.has(id) || this.host.inUse(id)) return;
+        this.asked = this.asked.filter(a => a !== id);
+        this.host.remove([id]);
+    }
+
     /** Everything on the screen, now. */
     drawAll(): void {
         if (this.ended) return;
@@ -122,7 +131,7 @@ export class ViewCards implements CardsOnPage {
     private look(): void {
         if (!this.stale) return;
         this.stale = false;
-        ({ screen: this.screen, around: this.around } = this.host.wanted(AROUND_CARDS));
+        ({ screen: this.screen, around: this.around, spare: this.spare = SPARE_CARDS } = this.host.wanted(AROUND_CARDS));
         if (!this.busy && !(this.screen.every(id => this.host.drawn.has(id)) && this.around.every(id => this.host.drawn.has(id)))) {
             this.busy = true;
             this.newDone();
@@ -193,7 +202,7 @@ export class ViewCards implements CardsOnPage {
     /** The cards far from the view go once there are enough of them. */
     private clear(): void {
         const keep = new Set<PersonId>([...this.screen, ...this.around]);
-        if (this.host.drawn.size <= keep.size + SPARE_CARDS) return;
+        if (this.host.drawn.size <= keep.size + this.spare) return;
         for (const id of this.asked) keep.add(id);
         const gone = [...this.host.drawn.keys()].filter(id => !keep.has(id) && !this.host.inUse(id));
         if (gone.length > 0) this.host.remove(gone);

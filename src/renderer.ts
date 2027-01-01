@@ -11,10 +11,11 @@ import { PREVIEW_PX } from './image-ref.js';
 import { sameImgSource, showsImage } from './image-src.js';
 import { getUI } from './ui-ref.js';
 import { cardStatusAria, cardStatusWords, statusMarkHtml } from './ui/fact-status.js';
-import { ZoomPan } from './zoom.js';
+import { ZOOM_TINY, ZoomPan } from './zoom.js';
 import { canvasOrigin, canvasX, onCanvasOriginMoved } from './canvas-origin.js';
 import { ViewCards } from './view-cards.js';
-import { CARDS_FROM_LAYOUT, CardDrawing, CardPlaces, DRAW_IN_PARTS, cancelCardDrawing, cardPlaces, cardsDrawn, ensureAllCards, ensureCard, setCardPlaces, ensureCards, waitingCardBoxes } from './card-drawing.js';
+import { CardPicture, PictureCard, wirePicture } from './card-picture.js';
+import { CARDS_FROM_LAYOUT, CardDrawing, CardPlaces, DRAW_IN_PARTS, cancelCardDrawing, cardPlaces, cardViewMoved, cardsDrawn, ensureAllCards, ensureCard, setCardPlaces, ensureCards, waitingCardBoxes } from './card-drawing.js';
 import { getCurrentLanguage, strings } from './strings.js';
 import {
     Person,
@@ -268,6 +269,8 @@ const LAYOUT_SLICE_MS = 16;
 const NAMES_MEASURED_AT_ONCE = 1000;
 /** The cards drawn first reach this far around the screen (px; the partner lines and pills at its edge). */
 const ON_SCREEN_MARGIN_PX = 48;
+/** More cards of a large tree than this on the screen: one picture shows them (src/card-picture.ts). */
+const PICTURE_CARDS = 160;
 /** The lines of a large tree are drawn this far around the view (of its size, on each side). */
 const LINES_AROUND = 0.6;
 /** Cards whose names are fitted again in one task. */
@@ -366,6 +369,10 @@ interface CardBatches {
     edgeRoomStale: () => boolean;
     /** Everything on the screen in the first frame. */
     wholeFirstFrame: boolean;
+    /** The cards have lines of details. */
+    fields: boolean;
+    /** What the picture of the cards draws of someone (src/card-picture.ts). */
+    seenFromFar: (id: PersonId) => PictureCard | null;
 }
 
 /** `left` of a layer that keeps what was drawn when the canvas counted from `origin`. */
@@ -1099,6 +1106,7 @@ class TreeRendererClass {
         cancelCardDrawing();
         setCardPlaces(null);
         this.pageCards = null;
+        this.viewCards = null;
         if (!live) this.lineWindow = null;
         if (!live) canvas.querySelectorAll('.person-card').forEach(c => c.remove());
         svg.innerHTML = '';
@@ -5410,6 +5418,7 @@ class TreeRendererClass {
     setWindowSelected(id: PersonId | null): void {
         const changed = id !== this.windowSelectedId;
         this.windowSelectedId = id;
+        if (changed) this.pictureStale();
         document.querySelectorAll<HTMLElement>('.person-card').forEach(card => {
             card.classList.toggle('window-selected', !!id && card.dataset.id === id);
         });
@@ -5490,6 +5499,7 @@ class TreeRendererClass {
         // An empty set is an active search with no match: dim everything.
         // Only null (no search) clears the highlight.
         this.highlightIds = ids;
+        this.pictureStale();
         document.querySelectorAll('.person-card').forEach(el => {
             const card = el as HTMLElement;
             card.classList.remove('search-hit', 'search-dim');
@@ -5738,6 +5748,7 @@ class TreeRendererClass {
     }
 
     private applyEvidenceHighlight(): void {
+        this.pictureStale();
         const mark = (el: Element, id: string | null | undefined): void => {
             el.classList.remove('evidence-hit', 'evidence-faint', 'evidence-dim');
             if (!this.evidenceIds || !id) return;
@@ -6032,6 +6043,7 @@ class TreeRendererClass {
         const currentTreeId = DataManager.getCurrentTreeId();
         this.pathIds = null;
         const inParts = this.drawsInParts(live);
+        if (!this.drawsInView()) this.dropPicture();
         let parts: CardParts | null = null;
 
         // Optional lineage markers: classify once per render (the Timeline draws no cards; its signs: timelineBranchSigns).
@@ -6113,30 +6125,9 @@ class TreeRendererClass {
         const browse = DataManager.isBrowse();
         // The lists that highlight people on the card (spec 189 §6): in view mode only those for recipients.
         const alertMarks = alertIndex(DataManager.getLineageIndex(), { mode: browse ? 'browse' : 'edit', where: 'card' });
-        const drawOne = (id: PersonId, pos: Position): void => {
-            const person = DataManager.getPerson(id);
-            if (!person) return;
-            // The portrait a load of images brings (spec 116): its state on the avatar, in the tooltip and the aria-label.
-            const imgView = person.isPlaceholder ? NO_CARD_IMAGE
-                : cardImageView(imgStateOf(`person:${id}:photo`, !!person.photo), !!shownPhoto(`person:${id}:photo`, person.photo));
-
-            const card = document.createElement('div');
-            let classes = 'person-card';
-            if (person.isPlaceholder) {
-                classes += ' placeholder';
-            } else {
-                classes += ' ' + person.gender;
-            }
-            // The avatar circle is always present in normal/detailed density
-            // (initials by default); a photo just fills it instead. `has-photo`
-            // marks the photo case for styling/tests; `has-avatar` every card
-            // with the avatar, which takes the view's photo size (index.html
-            // body[data-card-photo], spec 103 K2.1). A portrait on its way
-            // counts as a photo (spec 116 §1.3).
-            if (!person.isPlaceholder && SettingsManager.getCardDensity() !== 'compact' && photoShown) {
-                classes += ' has-avatar';
-                if (imgView.photo) classes += ' has-photo';
-            }
+        /** The card's classes by what the person is in this view (without the photo and the signals): its element's and its drawing's from far. */
+        const stateClasses = (id: PersonId, person: Person, avatar: string): string => {
+            let classes = 'person-card' + (person.isPlaceholder ? ' placeholder' : ' ' + person.gender) + avatar;
             // Add focused class if this is the focus person
             if (this.focusPersonId && id === this.focusPersonId) {
                 classes += ' focused';
@@ -6151,8 +6142,7 @@ class TreeRendererClass {
                 classes += this.highlightIds.has(id) ? ' search-hit' : ' search-dim';
             }
             // A person of a family shown "linked in the view only" (the hook of its look: package C).
-            const ghostOf = this.viewLayer?.ghostIds.has(id) ? this.viewLayer.ghostOf.get(id) : undefined;
-            if (ghostOf) classes += ' view-ghost';
+            if (this.viewLayer?.ghostIds.has(id) && this.viewLayer.ghostOf.get(id)) classes += ' view-ghost';
             if (shownHere.has(id)) classes += ' shown-here';
             if (this.evidenceIds) classes += ` ${this.evidenceClass(id)}`;
             const evl = this.evidenceLevelMap?.get(id);
@@ -6166,6 +6156,29 @@ class TreeRendererClass {
             if (indirectIds?.has(id)) {
                 classes += ' indirect';
             }
+            return classes;
+        };
+        const drawOne = (id: PersonId, pos: Position): void => {
+            const person = DataManager.getPerson(id);
+            if (!person) return;
+            // The portrait a load of images brings (spec 116): its state on the avatar, in the tooltip and the aria-label.
+            const imgView = person.isPlaceholder ? NO_CARD_IMAGE
+                : cardImageView(imgStateOf(`person:${id}:photo`, !!person.photo), !!shownPhoto(`person:${id}:photo`, person.photo));
+
+            const card = document.createElement('div');
+            let avatar = '';
+            // The avatar circle is always present in normal/detailed density
+            // (initials by default); a photo just fills it instead. `has-photo`
+            // marks the photo case for styling/tests; `has-avatar` every card
+            // with the avatar, which takes the view's photo size (index.html
+            // body[data-card-photo], spec 103 K2.1). A portrait on its way
+            // counts as a photo (spec 116 §1.3).
+            if (!person.isPlaceholder && SettingsManager.getCardDensity() !== 'compact' && photoShown) {
+                avatar = imgView.photo ? ' has-avatar has-photo' : ' has-avatar';
+            }
+            let classes = stateClasses(id, person, avatar);
+            // A person of a family shown "linked in the view only".
+            const ghostOf = this.viewLayer?.ghostIds.has(id) ? this.viewLayer.ghostOf.get(id) : undefined;
             const signals = cardSignalInfo(person, signalCtx);
             // The other trees the person is also in (the ⇄ pill, its bubble row, the aria-label).
             const crossTreeMatches: CrossTree.CrossTreeMatch[] = allTrees && currentTreeId && !person.isPlaceholder
@@ -6192,6 +6205,7 @@ class TreeRendererClass {
             } else if (this.config.personHeights) card.style.setProperty('--card-custom-h', `${this.cardHeightOf(id)}px`);
             card.dataset.id = id;
             // The lineage in words for screen readers (the marker itself is a pseudo-element, never read).
+            const branchSet = branchMap && !person.isPlaceholder ? branchMap.get(id) : undefined;
             const branchAria = branchAriaId(branchSet, !!branches?.numbered);
             if (branchAria) card.setAttribute('aria-describedby', branchAria);
             else card.removeAttribute('aria-describedby');
@@ -6924,6 +6938,25 @@ class TreeRendererClass {
             },
             edgeRoomStale: () => edgeRoomStale,
             wholeFirstFrame: !firstDraw,
+            fields: !!cardFields,
+            seenFromFar: id => {
+                const person = DataManager.getPerson(id), pos = this.positions.get(id);
+                if (!person || !pos) return null;
+                const avatar = !person.isPlaceholder && SettingsManager.getCardDensity() !== 'compact' && photoShown;
+                const { given, surname } = shownNameParts(person, '?');
+                // Only who can have a signal is asked for it: the person's status would be worked out for everyone on the screen.
+                const signal = !browse && (person.refn || person.question || person.research) ? cardSignalInfo(person, signalCtx).action : null;
+                const branches = branchMap && !person.isPlaceholder ? branchMap.get(id) : undefined;
+                return {
+                    left: pos.x, top: pos.y, height: this.cardHeightOf(id),
+                    look: stateClasses(id, person, avatar ? ' has-avatar' : ''),
+                    branches: branches ? (['paternal', 'maternal', 'descendant'] as const).filter(b => branches[b]) : [],
+                    name: `${given} ${surname}`.trim(),
+                    years: SettingsManager.getCardDensity() === 'compact' ? '' : cardYears(person, presumedDeceased.has(id)),
+                    initials: avatar ? personInitials(person.firstName, surname) || '?' : '',
+                    signal: signal ? `signal-${signal}` : null,
+                };
+            },
         };
         if (this.drawsInView()) {
             this.drawCardsInView(canvas, drawOne, p => { parts = p; }, batches, live);
@@ -7081,6 +7114,7 @@ class TreeRendererClass {
             return from;
         };
         this.stillMarks = null;
+        this.picture?.forget();
         this.cardsEnd?.remove();
         // What stands after the cards (the pills of the lines) stays after them.
         const end = this.cardsEnd = document.createComment('');
@@ -7144,7 +7178,7 @@ class TreeRendererClass {
             const last = placed.length > 0 ? page.get(order[placed[placed.length - 1]]) : undefined;
             if (last) last.after(end); else canvas.appendChild(end);
         } else canvas.appendChild(end);
-        const drawing = new ViewCards({
+        const drawing = this.viewCards = new ViewCards({
             order, drawn: page, draw,
             remove: ids => {
                 for (const id of ids) {
@@ -7160,6 +7194,8 @@ class TreeRendererClass {
             wanted: count => {
                 const screen = this.onScreenPersonIds(ON_SCREEN_MARGIN_PX);
                 entering ??= new Set(screen);
+                // Seen from far the picture shows them: of the cards only the focus (the keyboard, its look), and who is asked for.
+                if (this.fromFar) return { screen: screen.filter(id => id === this.focusPersonId), around: [], spare: 0 };
                 if (screen.length >= count) return { screen, around: [] };
                 const v = this.worldView(0), w = v.right - v.left, h = v.bottom - v.top, here = new Set(screen);
                 const x = v.left + w / 2 - this.config.cardWidth / 2, y = v.top + h / 2 - this.config.cardHeight / 2;
@@ -7173,8 +7209,9 @@ class TreeRendererClass {
                 return card.contains(document.activeElement) || card.matches(':hover') || !!card.querySelector('[aria-expanded="true"]')
                     || card.contains(openBubbleOwner() ?? null);
             },
-            follow: () => this.linesFollowView(),
+            follow: () => { this.linesFollowView(); this.pictureFollowsView(o); },
             settled: () => {
+                if (!this.fromFar) this.dropPicture();
                 if (!settled) this.edgeRoomRetried = false;
                 settled = true;
                 // The legend names the marks the cards show.
@@ -7185,6 +7222,83 @@ class TreeRendererClass {
         if (this.focusPersonId && !live) draw([this.focusPersonId]);
         started = true;
         drawing.start();
+    }
+
+    /**
+     * Whether the cards on the screen are specks or too many to be elements:
+     * the picture shows them then. Too many at some scale stays so until the
+     * view comes nearer, whatever part of the tree it moves to.
+     */
+    private seesFromFar(): boolean {
+        const { scale } = ZoomPan.getTransform();
+        if (scale > this.farScale) this.farScale = 0;
+        if (scale < ZOOM_TINY || this.farScale > 0) return true;
+        if (this.onScreenPersonIds(ON_SCREEN_MARGIN_PX).length <= PICTURE_CARDS) return false;
+        this.farScale = scale;
+        return true;
+    }
+
+    /** The picture of the cards with the view of a large tree: drawn when it does not cover it, away once the cards themselves are there. */
+    private pictureFollowsView(o: CardBatches): void {
+        const canvas = document.getElementById('tree-canvas');
+        if (!canvas) return;
+        this.fromFar = this.seesFromFar();
+        if (!this.fromFar) {
+            if (this.picture && this.onScreenPersonIds(ON_SCREEN_MARGIN_PX).every(id => this.pageCards?.has(id))) this.dropPicture();
+            return;
+        }
+        let picture = this.picture;
+        if (!picture) {
+            picture = this.picture = new CardPicture(canvas, () => cardViewMoved());
+            const at = (x: number, y: number): PersonId | null => this.personAtPoint(x, y);
+            wirePicture(picture.element, { personAt: at, raise: id => this.raiseFromPicture(id) });
+            getUI().attachCardLongPress(picture.element, at);
+        }
+        const t = ZoomPan.getTransform(), view = { ...this.worldView(0), scale: t.scale };
+        const tree = this.cardIndex().bounds();
+        if (!tree || picture.holds(view)) return;
+        o.phases();
+        picture.draw(view, tree, this.config.cardWidth, o.fields, (left, right, top, bottom) => {
+            const cards: PictureCard[] = [];
+            for (const id of this.cardIndex().within(left, right, top, bottom)) {
+                const card = o.seenFromFar(id);
+                if (!card) continue;
+                if (this.pathIds) card.look += this.pathIds.has(id) ? ' path-highlight' : ' path-dimmed';
+                if (this.evidenceIsSelection && this.evidenceConnectingIds?.has(id)) card.look += ' sel-connecting';
+                cards.push(card);
+            }
+            return cards;
+        });
+    }
+
+    /** What the cards look like changed (a highlight, a signal): the picture of them is drawn anew. */
+    private pictureStale(): void {
+        if (!this.picture) return;
+        this.picture.stale();
+        cardViewMoved();
+    }
+
+    private dropPicture(): void {
+        this.picture?.remove();
+        this.picture = null;
+        this.fromFar = false;
+        this.raised = null;
+    }
+
+    /** Whose card stands at this place of the screen. */
+    private personAtPoint(clientX: number, clientY: number): PersonId | null {
+        const box = document.getElementById('tree-container')?.getBoundingClientRect();
+        if (!box) return null;
+        const t = ZoomPan.getTransform(), x = (clientX - box.left - t.tx) / t.scale, y = (clientY - box.top - t.ty) / t.scale;
+        return this.cardIndex().within(x, x, y, y)[0] ?? null;
+    }
+
+    /** The real card of someone in the picture, over it; the one before goes unless it is in use. */
+    private raiseFromPicture(id: PersonId): HTMLElement | null {
+        ensureCard(id);
+        if (this.raised && this.raised !== id && this.raised !== this.focusPersonId) this.viewCards?.letGo(this.raised);
+        this.raised = id;
+        return this.pageCards?.get(id) ?? null;
     }
 
     /**
@@ -7985,6 +8099,14 @@ class TreeRendererClass {
     private stillMarks: StillMarks | null = null;
     /** The cards on the page of a tree so large that it holds only some of them (drawCardsInView); null: all are there. */
     private pageCards: Map<PersonId, HTMLElement> | null = null;
+    /** The picture that stands for them while the view is far (src/card-picture.ts). */
+    private picture: CardPicture | null = null;
+    private fromFar = false;
+    /** From this scale down too many cards were on the screen; 0: nowhere yet. */
+    private farScale = 0;
+    /** The last card brought over the picture. */
+    private raised: PersonId | null = null;
+    private viewCards: ViewCards | null = null;
     /** The mark after the last of them. */
     private cardsEnd: Comment | null = null;
     /** The part of such a tree whose lines are on the page; null: all of them. */
@@ -8259,6 +8381,7 @@ class TreeRendererClass {
      */
     refreshCardStatus(personId: PersonId): void {
         this.signalsStale = true;
+        this.pictureStale();
         // Of a large tree a card not on the page is drawn with its status when the view comes to it.
         if (this.pageCards && !this.pageCards.has(personId)) return;
         ensureCard(personId);
@@ -8414,9 +8537,11 @@ class TreeRendererClass {
         const ids = new Set(personIds as string[]);
         // Kept for the cards still waiting for their batch (a render starts without it).
         this.pathIds = ids;
+        this.pictureStale();
         document.querySelectorAll<HTMLElement>('.person-card').forEach(card => this.markPath(card));
         const clear = () => {
             this.pathIds = null;
+            this.pictureStale();
             document.querySelectorAll('.person-card').forEach(card => {
                 card.classList.remove('path-highlight', 'path-dimmed');
             });
@@ -8950,6 +9075,7 @@ class TreeRendererClass {
             if (pos) card.style.left = `${canvasX(pos.x)}px`;
         }
         this.lineWindow = null;
+        this.picture?.place();
         this.redrawLines(canvas, svg);
         this.renderViewLinkIslands(canvas);
         getUI().positionGenLabels?.();

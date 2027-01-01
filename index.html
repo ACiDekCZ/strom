@@ -1702,6 +1702,8 @@
            A pan takes none: as a layer it forced the generation labels and the
            cards over them into layers of their own, and they flickered. */
         #tree-canvas.is-moving { will-change: transform; }
+        /* The cards of a large tree seen from far (src/card-picture.ts). */
+        #tree-canvas > .cards-picture { position: absolute; display: block; }
 
         #tree-lines,
         .tree-lines-ghost {

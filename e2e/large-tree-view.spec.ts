@@ -33,7 +33,10 @@ const inView = (page: Page) => page.evaluate(() => {
         const r = l.getBoundingClientRect();
         return r.right > box.left && r.left < box.right && r.bottom > box.top && r.top < box.bottom;
     });
-    return { cards: seen.length, lines: lines.length, inDom: document.querySelectorAll('#tree-canvas > .person-card').length };
+    // Seen from far they are one picture (src/card-picture.ts): its drawn points on the screen.
+    const pic = document.querySelector<HTMLCanvasElement>('#tree-canvas > .cards-picture');
+    const drawn = pic ? pic.getContext('2d')!.getImageData(0, 0, pic.width, pic.height).data.some((v, i) => i % 4 === 3 && v > 0) : false;
+    return { cards: seen.length + (drawn ? 1 : 0), lines: lines.length, inDom: document.querySelectorAll('#tree-canvas > .person-card').length };
 });
 const showsTheTree = async (page: Page): Promise<void> => {
     await expect.poll(async () => { const v = await inView(page); return v.cards > 0 && v.lines > 0; }).toBe(true);
@@ -183,5 +186,106 @@ test.describe('what the page holds of a tree of thousands', () => {
         expect(r.moved).toBeLessThan(2);
         expect(r.held).toBeLessThanOrEqual(200);
         await showsTheTree(page);
+    });
+});
+
+/** Too far to read: the cards of a large tree are one picture, the one under the pointer and the focus real cards over it. */
+const farView = async (page: Page): Promise<void> => {
+    await wholeLargeTree(page, CHILDREN_IN_VIEW);
+    await page.evaluate(async () => { window.Strom.ZoomPan.fitToScreen(); });
+    await expect.poll(() => page.evaluate(() => {
+        const s = window.Strom.ZoomPan.getTransform().scale, was = (window as unknown as { __s?: number }).__s;
+        (window as unknown as { __s?: number }).__s = s;
+        return s === was && s < 0.3;
+    }), { intervals: [200] }).toBe(true);
+    await expect(page.locator('#tree-canvas > .cards-picture')).toHaveCount(1);
+    await allDrawn(page);
+};
+/** Someone in the picture without a card of their own, near the middle of the screen, and the place of their card. */
+const someoneFar = (page: Page, nth = 0) => page.evaluate(nth => {
+    const { ZoomPan, TreeRenderer, DataManager } = window.Strom, t = ZoomPan.getTransform(), box = document.getElementById('tree-container')!.getBoundingClientRect();
+    const { cardWidth, cardHeight } = TreeRenderer.getCardBox();
+    const all = [...TreeRenderer.getPositions()].map(([id, p]) => ({
+        id: id as string, name: DataManager.getPerson(id)!.firstName, x: box.left + t.tx + (p.x + cardWidth / 2) * t.scale, y: box.top + t.ty + (p.y + cardHeight / 2) * t.scale,
+    })).filter(c => document.elementFromPoint(c.x, c.y)?.classList.contains('cards-picture'));
+    const mid = box.left + box.width / 2;
+    return all.sort((a, b) => Math.abs(a.x - mid) - Math.abs(b.x - mid))[nth];
+}, nth);
+/** The picture's points as one number. */
+const pictureHash = (page: Page) => page.evaluate(() => {
+    const c = document.querySelector<HTMLCanvasElement>('#tree-canvas > .cards-picture')!, d = new Uint32Array(c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data.buffer);
+    let h = 0;
+    for (const v of d) h = (h * 31 + v) | 0;
+    return h;
+});
+
+test.describe('a large tree seen from far', () => {
+    test.beforeEach(async ({ page }) => { await farView(page); });
+
+    test('one picture instead of hundreds of cards, and the cards again from near', async ({ page }) => {
+        const far = await inView(page);
+        expect(far.cards).toBeGreaterThan(0);
+        expect(far.inDom).toBeLessThanOrEqual(5);
+        await page.evaluate(() => window.Strom.ZoomPan.centerOnPerson(window.Strom.TreeRenderer.getFocusPersonId()!));
+        await page.evaluate(() => { const c = document.getElementById('tree-container')!, r = c.getBoundingClientRect();
+            for (let i = 0; i < 300 && window.Strom.ZoomPan.getTransform().scale < 0.9; i++) c.dispatchEvent(new WheelEvent('wheel', { deltaY: -30, ctrlKey: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, bubbles: true, cancelable: true })); });
+        await allDrawn(page);
+        await expect(page.locator('#tree-canvas > .cards-picture')).toHaveCount(0);
+        await showsTheTree(page);
+    });
+
+    test('a pointer over someone brings their card, a click opens their menu', async ({ page }) => {
+        const a = await someoneFar(page);
+        await page.mouse.move(a.x, a.y);
+        await expect(page.locator(`#tree-canvas > .person-card[data-id="${a.id}"]`)).toHaveCount(1);
+        const b = await someoneFar(page, 3);
+        await page.mouse.move(b.x, b.y);
+        await expect(page.locator(`#tree-canvas > .person-card[data-id="${b.id}"]`)).toHaveCount(1);
+        await expect(page.locator(`#tree-canvas > .person-card[data-id="${a.id}"]`)).toHaveCount(0);
+        await page.mouse.click(b.x, b.y);
+        await expect(page.locator('.context-menu:not(.context-submenu)')).toContainText(b.name);
+    });
+
+    test('a drag over the picture moves the tree and opens nothing', async ({ page }) => {
+        const to = await someoneFar(page), by = 37, tx = () => page.evaluate(() => window.Strom.ZoomPan.getTransform().tx), from = await tx();
+        // From an empty place of the picture to where someone's card comes under the pointer.
+        const empty = await page.evaluate(({ x, y }) => {
+            for (let dy = 0; dy < 60; dy++) for (const dx of [0, 9, 18]) {
+                const el = document.elementFromPoint(x + dx, y + dy);
+                const R = window.Strom.TreeRenderer as unknown as { personAtPoint(x: number, y: number): string | null };
+                if (el?.classList.contains('cards-picture') && !R.personAtPoint(x + dx, y + dy)) return { x: x + dx, y: y + dy };
+            }
+            return null;
+        }, to);
+        expect(empty).not.toBeNull();
+        await page.mouse.move(empty!.x, empty!.y); await page.mouse.down(); await page.mouse.move(empty!.x + by, empty!.y, { steps: 5 }); await page.mouse.up();
+        await expect.poll(async () => Math.abs(await tx() - from)).toBeGreaterThan(by / 2);
+        await expect(page.locator('.context-menu')).toHaveCount(0);
+    });
+
+    test('a search, a selected person and the dark look show in the picture', async ({ page }) => {
+        const plain = await pictureHash(page);
+        await page.evaluate(() => window.Strom.TreeRenderer.setHighlight(new Set([...window.Strom.TreeRenderer.getPositions().keys()].filter((_, i) => i % 9 === 0))));
+        await expect.poll(() => pictureHash(page)).not.toBe(plain);
+        await page.evaluate(() => window.Strom.TreeRenderer.setHighlight(null));
+        await expect.poll(() => pictureHash(page)).toBe(plain);
+        const { id } = await someoneFar(page);
+        await page.evaluate(id => window.Strom.TreeRenderer.setWindowSelected(id as never), id);
+        await expect.poll(() => pictureHash(page)).not.toBe(plain);
+        await page.evaluate(() => window.Strom.TreeRenderer.setWindowSelected(null));
+        await expect.poll(() => pictureHash(page)).toBe(plain);
+        await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+        await expect.poll(() => pictureHash(page)).not.toBe(plain);
+    });
+});
+
+test.describe('a large tree seen from far on a phone', () => {
+    test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+    test('a tap opens the menu of the person under it', async ({ page }) => {
+        await farView(page);
+        expect((await inView(page)).inDom).toBeLessThanOrEqual(5);
+        const a = await someoneFar(page);
+        await page.touchscreen.tap(a.x, a.y);
+        await expect(page.locator('.bottom-sheet-person').filter({ hasText: a.name })).toBeVisible();
     });
 });

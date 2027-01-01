@@ -1357,7 +1357,7 @@ export const bottomSheetMethods = uiModule({
      * A pan (finger drag) cancels the long-press. A long press on one of
      * the card's tabs opens the tab's bubble instead (`onTab` true: it did).
      */
-    attachCardLongPress(card: HTMLElement, personId: PersonId, onTab?: (x: number, y: number) => boolean): void {
+    attachCardLongPress(card: HTMLElement, person: PersonId | ((x: number, y: number) => PersonId | null), onTab?: (x: number, y: number) => boolean): void {
         if (!isCoarsePointer()) return;
         let timer: ReturnType<typeof setTimeout> | null = null;
         let startX = 0, startY = 0, fired = false;
@@ -1371,6 +1371,8 @@ export const bottomSheetMethods = uiModule({
             if (e.touches.length > 1) return;
             const t = e.touches[0];
             startX = t.clientX; startY = t.clientY; fired = false;
+            const personId = typeof person === 'function' ? person(startX, startY) : person;
+            if (!personId) return;
             timer = setTimeout(() => {
                 fired = true;
                 ZoomPan.releaseTouch();   // the finger moving on now must not pan under the sheet (the bubble)
