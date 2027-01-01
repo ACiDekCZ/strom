@@ -35,10 +35,21 @@ function isUsable(el: Element): boolean {
     return !f.disabled && !(f.readOnly && f.tagName !== 'SELECT') && isVisible(el);
 }
 
+const isFocusable = (el: HTMLElement): boolean => !(el as HTMLButtonElement).disabled && isVisible(el);
+
 /** Focusable controls of a dialog in DOM order (visible and enabled only). */
 export function focusableIn(root: Element): HTMLElement[] {
-    return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
-        .filter(el => !(el as HTMLButtonElement).disabled && isVisible(el));
+    return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(isFocusable);
+}
+
+/** The first and the last of `focusableIn`: only what lies before them is measured (a list may have thousands of rows). */
+function focusableEnds(root: Element): { first: HTMLElement; last: HTMLElement } | null {
+    const all = Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
+    const first = all.find(isFocusable);
+    if (!first) return null;
+    let at = all.length - 1;
+    while (!isFocusable(all[at])) at--;
+    return { first, last: all[at] };
 }
 
 /** The element that represents the dialog (the `.modal` box, else the overlay). */
@@ -73,8 +84,9 @@ function focusInto(overlay: HTMLElement): void {
     // came to fill in. Fall back to any usable field.
     const fields = prefersNoFieldFocus()
         ? []
-        : Array.from(overlay.querySelectorAll<HTMLElement>(FIELD_SELECTOR)).filter(isUsable);
-    const field = fields.find(isTextEntry) ?? fields[0] ?? null;
+        : Array.from(overlay.querySelectorAll<HTMLElement>(FIELD_SELECTOR));
+    // Whether a field shows is measured only until one is found: a long list has thousands of them.
+    const field = fields.find(f => isTextEntry(f) && isUsable(f)) ?? fields.find(isUsable) ?? null;
     (field ?? dialogContainer(overlay)).focus({ preventScroll: true });
 }
 
@@ -190,17 +202,16 @@ function trapTab(e: KeyboardEvent): void {
     if (layer && e.defaultPrevented) return;
     const top = layer ?? topDialog();
     if (!top) return;
-    const items = focusableIn(top);
-    if (items.length === 0) {
+    const ends = focusableEnds(top);
+    if (!ends) {
         e.preventDefault();
         dialogContainer(top).focus({ preventScroll: true });
         return;
     }
-    const first = items[0];
-    const last = items[items.length - 1];
+    const { first, last } = ends;
     const active = document.activeElement as HTMLElement | null;
     const outside = !active || !top.contains(active);
-    if (e.shiftKey && (outside || active === first || !items.includes(active!))) {
+    if (e.shiftKey && (outside || active === first || !active!.matches(FOCUSABLE_SELECTOR) || !isFocusable(active!))) {
         e.preventDefault();
         last.focus();
     } else if (!e.shiftKey && (outside || active === last)) {

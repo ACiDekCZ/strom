@@ -36799,6 +36799,8 @@
 
         /* Sources / citations */
         .sources-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+        /* A part of a very long list (src/ui/long-list.ts): its rows stand as in the list itself. */
+        .sources-list > .long-part { display: flex; flex-direction: column; gap: 6px; flex: none; }
         .source-row {
             display: flex; align-items: center; gap: 8px;
             padding: 6px 10px; border: 1px solid var(--border-color, #ddd);

@@ -636,6 +636,13 @@ export const researchImagesMethods = uiModule({
     refreshHeldRows(): void {
         const container = document.getElementById('sources-list');
         if (!container) return;
+        this.refreshHeldRowsIn(container);
+        const chip = document.querySelector<HTMLElement>('#sources-filter [data-filter="imageHeld"]');
+        if (chip) chip.textContent = strings.researchImages.filter(this.heldSources().length);
+    },
+
+    /** The rows under `container`, of refreshHeldRows. */
+    refreshHeldRowsIn(container: HTMLElement): void {
         const treeId = DataManager.getCurrentTreeId();
         container.querySelectorAll<HTMLElement>('.source-row').forEach(row => {
             const id = row.querySelector<HTMLElement>('.source-row-open')?.dataset.sourceId;
@@ -660,8 +667,6 @@ export const researchImagesMethods = uiModule({
                 }
             }
         });
-        const chip = document.querySelector<HTMLElement>('#sources-filter [data-filter="imageHeld"]');
-        if (chip) chip.textContent = strings.researchImages.filter(this.heldSources().length);
     },
 
     /** The line / warning / progress / summary under the filters (filter "Image in research"). */

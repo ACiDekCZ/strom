@@ -10,6 +10,7 @@
  * See src/ui/module.ts for the composition pattern.
  */
 
+import { clearLongList, drawLongList } from './long-list.js';
 import { handedFromAt, handedFromHtml } from './handed-from-ui.js';
 import { imgSrcAttr, setImageSource } from '../image-src.js';
 import { remoteThumbAddr } from '../image-ref.js';
@@ -297,6 +298,10 @@ export function returnFocusAfterViewer(btn: HTMLElement, redrawn?: () => HTMLEle
     watch.observe(modal, { attributes: true, attributeFilter: ['class'] });
 }
 
+/** Sources by title (one collator: `localeCompare` makes one for each pair). */
+const titleOrder = new Intl.Collator();
+const byTitle = (a: Source, b: Source): number => titleOrder.compare(a.title, b.title);
+
 export const sourcesMethods = uiModule({
     // ==================== SOURCES MANAGER ====================
 
@@ -311,7 +316,7 @@ export const sourcesMethods = uiModule({
         }
         if (focusSourceId) this.sourcesFilter = 'all';
         this.researchImagesSourcesOpened();
-        this.renderSourcesList();
+        this.renderSourcesList(focusSourceId);
         document.getElementById('sources-modal')?.classList.add('active');
         if (!focusSourceId) return;
         const open = document.querySelector<HTMLElement>(`#sources-list .source-row-open[data-source-id="${CSS.escape(focusSourceId)}"]`);
@@ -324,6 +329,9 @@ export const sourcesMethods = uiModule({
 
     closeSourcesDialog(): void {
         document.getElementById('sources-modal')?.classList.remove('active');
+        // The rows go with the window (a large tree has thousands); an open draws them anew.
+        const list = document.getElementById('sources-list');
+        if (list) clearLongList(list);
         this.sourcesFilter = 'all';
         if (this.returnToPickerAfterManager) {
             this.returnToPickerAfterManager = false;
@@ -339,8 +347,8 @@ export const sourcesMethods = uiModule({
         this.showSourcesDialog();
     },
 
-    /** Render the per-tree source catalog as a table with view/edit/delete actions. */
-    renderSourcesList(): void {
+    /** Render the per-tree source catalog as a table with view/edit/delete actions; `showId`: that source's row is on the page. */
+    renderSourcesList(showId?: string): void {
         const container = document.getElementById('sources-list');
         if (!container) return;
         const all = Object.values(DataManager.getData().sources ?? {});
@@ -361,6 +369,7 @@ export const sourcesMethods = uiModule({
             totalEl.textContent = strings.sources.excerptsTotal(formatBytes(bytes)) + this.researchImagesSizeSuffix(fromResearch);
         }
         if (all.length === 0) {
+            clearLongList(container);
             container.innerHTML = emptyStateHtml({
                 title: strings.emptyStates.sourcesTitle,
                 text: strings.emptyStates.sourcesText,
@@ -386,7 +395,7 @@ export const sourcesMethods = uiModule({
         this.renderSourcesFilter(!readOnly && unverified.size > 0, readOnly ? 0 : held.size);
         const filtered = this.sourcesFilter === 'unverifiedTranscript' ? all.filter(src => unverified.has(src.id))
             : this.sourcesFilter === 'imageHeld' ? all.filter(src => held.has(src.id)) : all;
-        const sources = filtered.filter(s => this.sourceMatches(s, query)).sort((a, b) => a.title.localeCompare(b.title));
+        const sources = filtered.filter(s => this.sourceMatches(s, query)).sort(byTitle);
         const counts = DataManager.sourceCitationCounts();
         const phone = (() => { try { return window.matchMedia?.(MQ_MOBILE).matches ?? false; } catch { return false; } })();
         // Deleting a followed tree's source goes through its research: offered, at rest while its bridge is down, or not.
@@ -414,7 +423,7 @@ export const sourcesMethods = uiModule({
                             aria-label="${esc(strings.danger.deleteSource)}"${off ? ' aria-disabled="true"' : ''}
                             data-source-id="${id}">${iconSvg('trash')}</button>`;
         };
-        container.innerHTML = sources.map(src => {
+        const rowHtml = (src: Source): string => {
             const count = counts.get(src.id) ?? 0;
             // The place on one line (spec 075 §2): on a phone without the archive when the call number names the book.
             const meta = sourcePlaceLine(src, phone ? 'list-phone' : 'short');
@@ -432,25 +441,24 @@ export const sourcesMethods = uiModule({
                         ${actions(src)}
                     </div>
                 </div>`;
-        }).join('');
+        };
         // Source ids come from data files: handlers via data attributes, never
         // inline JS (&#39; is decoded back to a quote inside an attribute).
-        container.querySelectorAll<HTMLElement>('.source-row-open[data-source-id]').forEach(btn => {
-            btn.addEventListener('click', () => this.showSourceViewer(btn.dataset.sourceId ?? '', null, readOnly ? { readOnly: true } : {}));
+        container.onclick = (e) => {
+            const btn = (e.target as Element | null)?.closest<HTMLElement>('[data-source-id]');
+            if (!btn || !container.contains(btn)) return;
+            const id = btn.dataset.sourceId ?? '';
+            if (btn.classList.contains('source-row-open')) this.showSourceViewer(id, null, readOnly ? { readOnly: true } : {});
+            else if (btn.classList.contains('source-more-btn')) this.openSourceRowSheet(id);
+            else if (btn.classList.contains('source-edit-btn')) this.showEditSourceModal(id);
+            else if (btn.classList.contains('source-delete-btn') && btn.getAttribute('aria-disabled') !== 'true') void this.deleteSource(id);
+        };
+        const list = drawLongList(container, sources, rowHtml, root => {
+            hydrateThumbs(root);
+            // A part of a long list coming on the page while images are loaded: its rows say so too.
+            if (root !== container) this.refreshHeldRowsIn(root);
         });
-        container.querySelectorAll<HTMLElement>('.source-more-btn[data-source-id]').forEach(btn => {
-            btn.addEventListener('click', () => this.openSourceRowSheet(btn.dataset.sourceId ?? ''));
-        });
-        container.querySelectorAll<HTMLElement>('.source-edit-btn[data-source-id]').forEach(btn => {
-            btn.addEventListener('click', () => this.showEditSourceModal(btn.dataset.sourceId ?? ''));
-        });
-        container.querySelectorAll<HTMLElement>('.source-delete-btn[data-source-id]').forEach(btn => {
-            btn.addEventListener('click', () => {
-                if (btn.getAttribute('aria-disabled') === 'true') return;
-                void this.deleteSource(btn.dataset.sourceId ?? '');
-            });
-        });
-        hydrateThumbs(container);
+        if (showId) list.show(sources.findIndex(src => src.id === showId));
         this.renderResearchImagesBulk();
         this.renderSourceSplitBar();
     },
