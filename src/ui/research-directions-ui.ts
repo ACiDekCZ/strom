@@ -2647,10 +2647,15 @@ export const researchDirectionsMethods = uiModule({
         return row;
     },
 
-    /** The open detail: generations (ancestors), the last session, Work on it, Show in tree (`actions: false`: without them). */
+    /** The open detail: a person's own note, generations (ancestors), the last session, Work on it, Show in tree (`actions: false`: without them). */
     directionDetail(d: LiveDirection, mode: Mode, opts: { actions?: boolean } = {}): HTMLElement {
         const L = strings.live;
         const detail = el('div', 'research-direction__detail');
+        if (d.ownNote) {
+            const note = el('div', 'research-direction__own-note');
+            note.append(el('div', 'research-direction__label', L.dirOwnNote), el('div', 'research-direction__own-note-text', d.ownNote));
+            detail.appendChild(note);
+        }
         if (d.direction === 'ancestors' && d.generations && d.generations.length > 0) {
             detail.appendChild(el('div', 'research-direction__label', L.dirGenTitle));
             const grid = el('div', 'research-direction__gens');

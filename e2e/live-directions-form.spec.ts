@@ -317,6 +317,60 @@ test.describe('the direction form', () => {
         await expect(more).toBeFocused();
     });
 
+    test('a person\'s own note: written with a new direction, shown in the detail, changed, undone and removed; it goes nowhere else', async ({ page }) => {
+        const b = await followManaged(page, { features: ['directions.ownNote'] });
+        await openOverview(page);
+        await openNew(page);
+        const f = form(page);
+        await pick(page, 'fiskova', 'Marie Fíšková');
+        await expect(f.locator('label[for="direction-form-own-note"]')).toHaveText('Own note');
+        await expect(f.locator('#direction-form-own-note-hint')).toContainText('the agent does not get it');
+        await f.locator('#direction-form-own-note').fill('Kvůli tetě.\nZeptat se v červnu.');
+        await f.locator('#direction-form-submit').click();
+        await expect.poll(() => directionWrites(b).map(w => w.body)).toEqual([
+            { person: 'P0050', direction: 'ancestors', name: 'Ancestors: Marie Fíšková', ownNote: 'Kvůli tetě.\nZeptat se v červnu.' },
+        ]);
+        const row = directionRow(page, 'G0014');
+        const note = row.locator('.research-direction__own-note-text');
+        await row.locator('.research-direction__head').click();
+        await expect(note).toHaveText('Kvůli tetě.\nZeptat se v červnu.');
+        expect(await note.evaluate(e => getComputedStyle(e).whiteSpace)).toBe('pre-wrap');
+        // Work on it: the link to the agent does not carry it, the tree's data does not either.
+        await row.locator('[data-do="work"]').click();
+        expect(JSON.stringify(await launchedLinks(page))).not.toMatch(/Kv|note/i);
+        expect(await page.evaluate(() => JSON.stringify(window.Strom.DataManager.getData()))).not.toContain('Kvůli tetě');
+
+        const edit = async (text: string) => {
+            await row.locator('.research-direction__more').click();
+            await page.locator('#live-direction-menu [data-do="edit"]').click();
+            await f.locator('#direction-form-own-note').fill(text);
+            await f.locator('#direction-form-submit').click();
+            await expect(f).toHaveCount(0);
+        };
+        await edit('Jen Smrkov.');
+        await expect(note).toHaveText('Jen Smrkov.');
+        expect(directionWrites(b)[1]).toMatchObject({ path: 'directions/G0014', body: { ownNote: 'Jen Smrkov.' } });
+        const toast = page.locator('.toast[data-kind="direction"]');
+        await expect(toast).toContainText('Saved');
+        await toast.locator('.toast-action').click();
+        await expect(note).toHaveText('Kvůli tetě.\nZeptat se v červnu.');
+        // Emptied: removed, no empty field in the detail.
+        await edit('  ');
+        await expect(note).toHaveCount(0);
+        expect(directionWrites(b).at(-1)!.body).toEqual({ ownNote: null });
+    });
+
+    test('an older research has no own note: no field, nothing sent', async ({ page }) => {
+        const b = await followManaged(page);
+        await openOverview(page);
+        await openNew(page);
+        await pick(page, 'fiskova', 'Marie Fíšková');
+        await expect(form(page).locator('#direction-form-own-note')).toHaveCount(0);
+        await form(page).locator('#direction-form-submit').click();
+        await expect.poll(() => directionWrites(b).length).toBe(1);
+        expect(directionWrites(b)[0].body).not.toHaveProperty('ownNote');
+    });
+
     test('a paused direction\'s edit asks its reason', async ({ page }) => {
         const b = await followManaged(page);
         await openOverview(page);

@@ -17,7 +17,7 @@
 
 import {
     LiveDirection, LiveDirectionKind, DirectionLimits, LiveOffLine, LiveQueueItem, OffLineBranch, OffLineMode, OFF_LINE_MODES,
-    cleanText, isResearchHead, researchBranchRef, researchDirectionRef, researchPersonRef, researchTaskRef,
+    cleanOwnNote, cleanText, DIRECTIONS_OWN_NOTE_FEATURE, isResearchHead, researchBranchRef, researchDirectionRef, researchPersonRef, researchTaskRef,
     sanitizeDirections, sanitizeOffLine, sanitizeOffLineBranch, sanitizeQueue, sanitizeTaskHanded, withAppVersion, type TaskHanded,
 } from './research-link.js';
 import { ResearchWriteHeld, writeHeldOfCode } from './research-write-held.js';
@@ -230,6 +230,8 @@ export interface DirectionCreateBody {
      * in `features` (an older one refuses a field it does not know), said in the research's record only.
      */
     suggestion?: string;
+    /** A person's own note, never the agent's (`note` is): only to a research with `directions.ownNote` in `features`. */
+    ownNote?: string;
 }
 
 /** A branch's key ("B-P0031"), or null. */
@@ -239,7 +241,8 @@ export function offLineBranchRef(id: unknown): string | null {
 
 /**
  * The body a new direction is sent with (`moveTasks` left out), or null when it is not one the research takes.
- * `suggestion` only with `directions.suggest` in the research's `features` (an older research refuses it, 400).
+ * `suggestion` only with `directions.suggest` in the research's `features`, `ownNote` only with `directions.ownNote`
+ * (an older research refuses them, 400).
  */
 export function directionCreateSent(body: DirectionCreateBody, features: readonly string[] | null = null): Record<string, unknown> | null {
     const person = researchPersonRef(body.person);
@@ -250,6 +253,7 @@ export function directionCreateSent(body: DirectionCreateBody, features: readonl
     if (body.branch !== undefined && !branch) return null;
     const limits = body.limits && (body.limits.generations !== undefined || body.limits.before !== undefined) ? body.limits : undefined;
     const suggestion = features?.includes(DIRECTIONS_SUGGEST_FEATURE) ? suggestionRef(body.suggestion)?.id : undefined;
+    const ownNote = features?.includes(DIRECTIONS_OWN_NOTE_FEATURE) ? cleanOwnNote(body.ownNote) : '';
     return {
         person, direction: body.direction,
         ...(body.name?.trim() ? { name: body.name.trim() } : {}),
@@ -258,6 +262,7 @@ export function directionCreateSent(body: DirectionCreateBody, features: readonl
         ...(body.note?.trim() ? { note: body.note.trim() } : {}),
         ...(branch ? { branch } : {}),
         ...(suggestion ? { suggestion } : {}),
+        ...(ownNote ? { ownNote } : {}),
     };
 }
 
@@ -340,6 +345,8 @@ export interface DirectionEditBody {
     question?: string;
     limits?: { generations?: number | null; before?: number | null };
     reason?: string;
+    /** A person's own note (null: none any more); only to a research with `directions.ownNote`. */
+    ownNote?: string | null;
 }
 
 /** The sentence a narrower (or wider) limit gives: tasks outside the direction now, or back in it. */

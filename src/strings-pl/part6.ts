@@ -2998,6 +2998,8 @@ export const plPart6: Pick<StringsType, 'merge' | 'mergeWizard' | 'personMerge' 
         dirNoLimit: 'bez ograniczeń',
         dirYearBad: 'Rok między 1000 a 2100.',
         dirKnown: 'Co wiadomo o osobie (dla agenta)',
+        dirOwnNote: 'Własna notatka',
+        dirOwnNoteHint: 'Tylko dla człowieka: agent jej nie dostaje i zostaje w badaniu.',
         dirFree: 'Założenie nic nie kosztuje. Agent zacznie pracę nad linią przy następnym przebiegu badania.',
         dirEditFree: 'Zmiana nic nie kosztuje i obowiązuje od następnego wyboru zadania. Trwające zadanie zostanie dokończone.',
         dirCreate: 'Załóż linię',

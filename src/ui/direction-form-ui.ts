@@ -10,7 +10,7 @@
  */
 
 import type { LiveDirection, LiveDirectionKind } from '../research-link.js';
-import { DIRECTIONS_PLACES_FEATURE } from '../research-link.js';
+import { cleanOwnNote, DIRECTION_OWN_NOTE_MAX, DIRECTIONS_OWN_NOTE_FEATURE, DIRECTIONS_PLACES_FEATURE } from '../research-link.js';
 import { Person, PersonId } from '../types.js';
 import { DataManager } from '../data.js';
 import { TreeRenderer } from '../renderer.js';
@@ -89,6 +89,8 @@ interface FormState {
     generations: number | null;
     before: string;
     known: string;
+    /** A person's own note (not the agent's `known`); null: an older research, no such field. */
+    ownNote: string | null;
     /** The question moved to `known` when the kind was switched ('' none). */
     movedQuestion: string;
     reason: string;
@@ -293,6 +295,7 @@ export const directionFormMethods = uiModule({
             generations: limits?.generations ?? null,
             before: limits?.before !== undefined ? String(limits.before) : '',
             known: '',
+            ownNote: s.features?.includes(DIRECTIONS_OWN_NOTE_FEATURE) ? edit?.ownNote ?? '' : null,
             movedQuestion: '',
             reason: edit?.reason ?? '',
             limitsOpen: !!edit && (limits?.generations !== undefined || limits?.before !== undefined),
@@ -443,6 +446,23 @@ export const directionFormMethods = uiModule({
             rField.append(rLabel, rInput);
         } else rField.hidden = true;
 
+        // A person's own note (a research that keeps it): for people only, apart from what the agent gets.
+        const oField = el('div', 'direction-form__field');
+        if (f.ownNote !== null) {
+            const oLabel = el('label', 'direction-form__label', L.dirOwnNote);
+            oLabel.htmlFor = 'direction-form-own-note';
+            const oInput = el('textarea', 'direction-form__input');
+            oInput.id = 'direction-form-own-note';
+            oInput.rows = 3;
+            oInput.maxLength = DIRECTION_OWN_NOTE_MAX;
+            oInput.value = f.ownNote;
+            oInput.oninput = () => { f.ownNote = oInput.value; };
+            const oHint = el('p', 'direction-form__hint', L.dirOwnNoteHint);
+            oHint.id = 'direction-form-own-note-hint';
+            oInput.setAttribute('aria-describedby', oHint.id);
+            oField.append(oLabel, oInput, oHint);
+        } else oField.hidden = true;
+
         // Limit… (a disclosure; folded, it says what is set).
         const limits = el('div', 'direction-form__limits');
         const disc = el('button', 'direction-form__disclosure');
@@ -518,7 +538,7 @@ export const directionFormMethods = uiModule({
         moveInside.id = 'direction-form-move-inside';
         move.append(moveCheck, moveInside);
 
-        fields.append(personField, kindField, dup, qField, nField, rField, limits, free, move);
+        fields.append(personField, kindField, dup, qField, nField, rField, oField, limits, free, move);
 
         // The research's answer when it did not take the write (above the footer).
         const problem = el('div', 'direction-form__problem');
@@ -1005,7 +1025,8 @@ export const directionFormMethods = uiModule({
         const base = s.bridge.base;
         const head = await this.waitingHeadBeforeWrite(s);
         // The tasks of the wider directions: said only when the form asked (an older research gets the body as before).
-        const body = { ...this.directionFormBody(f, year), ...moveTasksSent(f.moveOffer, f.moveChecked) };
+        // The own note is not in the preview: typing it changes nothing there.
+        const body = { ...this.directionFormBody(f, year), ...(f.ownNote ? { ownNote: f.ownNote } : {}), ...moveTasksSent(f.moveOffer, f.moveChecked) };
         // How many wider directions they came from, for the words of their way back (the form closes meanwhile).
         const wider = f.moveOffer?.inside.length ?? 1;
         const r = await withBusyRetry(() => createDirection(base, body, s.features));
@@ -1123,6 +1144,8 @@ export const directionFormMethods = uiModule({
         });
         if (limits) body.limits = limits;
         if (before.state === 'paused' && f.reason.trim() !== (before.reason ?? '').trim() && f.reason.trim()) body.reason = f.reason.trim();
+        // Only when changed here: a note written meanwhile elsewhere stays.
+        if (f.ownNote !== null && cleanOwnNote(f.ownNote) !== (d.ownNote ?? '')) body.ownNote = cleanOwnNote(f.ownNote) || null;
         if (Object.keys(body).length === 0) {
             f.sending = false;
             this.closeDirectionForm();
@@ -1169,6 +1192,10 @@ export const directionFormMethods = uiModule({
             ...(body.reason !== undefined ? { reason: body.reason } : {}),
             limits,
         };
+        if (!r.direction && body.ownNote !== undefined) {
+            if (body.ownNote === null) delete next.ownNote;
+            else next.ownNote = body.ownNote;
+        }
         s.researches = s.researches.map(x => x.id === before.id ? next : x);
         this.redrawDirections();
         if (!undo) {
@@ -1181,6 +1208,7 @@ export const directionFormMethods = uiModule({
                 if ('before' in body.limits) back.limits.before = before.limits?.before ?? null;
             }
             if (body.reason !== undefined && before.reason) back.reason = before.reason;
+            if (body.ownNote !== undefined) back.ownNote = before.ownNote ?? null;
             const said = r.effect?.said;
             this.showToast(said || L.dirToastSaved, said ? 10000 : 6000, {
                 kind: 'direction',

@@ -633,6 +633,8 @@ function answer(b: ManagedBridge, method: string, path: string, body: Record<str
         const d = find(edit[1]);
         if (!d) return { status: 404, body: { error: 'directions.none' } };
         for (const k of ['name', 'question', 'reason'] as const) if (typeof body[k] === 'string') d[k] = body[k];
+        if (body.ownNote === null) delete d.ownNote;
+        else if (typeof body.ownNote === 'string') d.ownNote = body.ownNote;
         const limits = body.limits as Record<string, number | null> | undefined;
         if (limits) {
             const now = { ...(d.limits as Record<string, number> | undefined) };
@@ -648,7 +650,8 @@ function answer(b: ManagedBridge, method: string, path: string, body: Record<str
         const id = `G${String(b.researches.length + 10).padStart(4, '0')}`;
         const d = { id, name: (body.name as string) || `Předci: ${body.person}`, state: 'active', direction: body.direction, focus: body.person,
             order: b.researches.filter(x => x.state !== 'done').length + 1, tasks: 0, waiting: 0, working: false, since: new Date().toISOString(),
-            ...(body.limits ? { limits: body.limits } : {}), ...(typeof body.question === 'string' ? { question: body.question } : {}) };
+            ...(body.limits ? { limits: body.limits } : {}), ...(typeof body.question === 'string' ? { question: body.question } : {}),
+            ...(typeof body.ownNote === 'string' ? { ownNote: body.ownNote } : {}) };
         b.researches.push(d);
         // Made from a suggestion: it is no longer suggested.
         if (b.suggest && typeof body.suggestion === 'string') {

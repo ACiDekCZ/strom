@@ -2007,6 +2007,17 @@ export function cleanText(value: unknown, max = MAX_TEXT): string {
     return flat.slice(0, cut) + '…';
 }
 
+/** A direction's own note: its lines kept, other control characters out, no longer than the research takes. */
+export function cleanOwnNote(value: unknown): string {
+    if (typeof value !== 'string') return '';
+    // eslint-disable-next-line no-control-regex
+    const text = value.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]+/g, ' ').trim();
+    if (text.length <= DIRECTION_OWN_NOTE_MAX) return text;
+    // Never cut between the two halves of a surrogate pair.
+    const half = /[\uD800-\uDBFF]/.test(text[DIRECTION_OWN_NOTE_MAX - 1]);
+    return text.slice(0, DIRECTION_OWN_NOTE_MAX - (half ? 1 : 0)).trimEnd();
+}
+
 /**
  * Read the `0 HEAD` record of a GEDCOM text. Only the header is looked at; the
  * records themselves go through the normal importer.
@@ -5023,6 +5034,11 @@ export interface LiveDirection {
     limits?: DirectionLimits;
     /** A question direction: the question. */
     question?: string;
+    /**
+     * A person's own note, lines kept (`directions.ownNote`): for people only. Shown in the direction's detail
+     * and its form, and sent nowhere else: no export, no shared link, no text for an agent.
+     */
+    ownNote?: string;
     /** A review: how far it reaches. */
     review?: { scope: ResearchReviewScope };
     /** When it was created (ISO). */
@@ -6457,6 +6473,10 @@ export const STATUS_BUSY_FEATURE = 'status.busy';
 export const STATUS_MAIN_PERSON_FEATURE = 'status.mainPerson';
 /** `/status.features`: directions are created and edited through the bridge (spec 038). */
 export const DIRECTIONS_EDIT_FEATURE = 'directions.edit';
+/** `/status.features`: a direction keeps a person's own note (`ownNote`), which the agent never gets and which stays in the research. */
+export const DIRECTIONS_OWN_NOTE_FEATURE = 'directions.ownNote';
+/** The longest own note of a direction (the research refuses a longer one). */
+export const DIRECTION_OWN_NOTE_MAX = 2000;
 /** `/status.features`: the directions' order is written through the bridge. */
 export const DIRECTIONS_ORDER_FEATURE = 'directions.order';
 /** `/status.features`: a direction says what it found in its last days (`found`). */
@@ -8306,6 +8326,8 @@ export function sanitizeDirections(value: unknown, runsSaid = false): LiveDirect
         if (limits) d.limits = limits;
         const question = cleanText(r.question, MAX_TEXT);
         if (question) d.question = question;
+        const ownNote = cleanOwnNote(r.ownNote);
+        if (ownNote) d.ownNote = ownNote;
         const review = asRecord(r.review);
         if (review && typeof review.scope === 'string' && REVIEW_SCOPES.includes(review.scope)) d.review = { scope: review.scope as ResearchReviewScope };
         const created = cleanText(r.created, 40);
