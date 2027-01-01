@@ -302,6 +302,11 @@ export function isOwnImage(idOrRef: string): boolean {
     return catalog.has(id) || ownImages.has(id);
 }
 
+/** Which images are known changes this: what was worked out from isOwnImage or imageMetaOf is worked out again. */
+export function imagesKnown(): string {
+    return `${catalog.size}.${ownImages.size}`;
+}
+
 // ---- answers for a reference, with the values the data URL gives ----
 
 /**

@@ -101,9 +101,22 @@ export type HouseResearchOf = ((house: TreeHouse) => HouseResearchFacts | null) 
 
 /** The app's source of HouseResearchOf for a tree's data (src/ui/house-state-ui.ts); none: null. */
 let houseResearchSource: (data: StromData) => HouseResearchOf = () => null;
+/** What that answer is read from: the same value = the same answers (null and 'unknown' stand for themselves). */
+let houseResearchStateSource: ((data: StromData) => unknown) | null = null;
 
-export function setHouseResearchSource(source: ((data: StromData) => HouseResearchOf) | null): void {
+export function setHouseResearchSource(source: ((data: StromData) => HouseResearchOf) | null, state: ((data: StromData) => unknown) | null = null): void {
     houseResearchSource = source ?? (() => null);
+    houseResearchStateSource = state;
+}
+
+/** What the checks of houses read of the research now, for a kept result (src/tree-check.ts): another value = another result. */
+export function houseResearchState(data: StromData): unknown {
+    try {
+        const of = houseResearchSource(data);
+        return typeof of === 'function' && houseResearchStateSource ? houseResearchStateSource(data) : of;
+    } catch {
+        return 'unknown';
+    }
 }
 
 export interface ValidationOptions {

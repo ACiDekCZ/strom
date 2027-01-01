@@ -18,7 +18,8 @@ import { strings, getCurrentLanguage } from '../strings.js';
 import type { Language } from '../strings.js';
 import type { PersonId, StromData, TreeId, Person } from '../types.js';
 import { LAST_FOCUSED } from '../model-values.js';
-import { validateTreeData, validationCounts, translateValidationType, type ValidationResult } from '../validation.js';
+import { validationCounts, translateValidationType, type ValidationResult } from '../validation.js';
+import { checkTree } from '../tree-check.js';
 import { computeEvidenceGaps } from '../stats.js';
 import { findComponents } from '../components.js';
 import { collectPlaces } from '../places.js';
@@ -383,7 +384,7 @@ export const treeHealthMethods = uiModule({
             const data = await this.healthTreeData(treeId);
             if (!data) return null;
             if (el) await nextPaint();
-            return { data, result: validateTreeData(data) };
+            return { data, result: checkTree(data) };
         };
         const n = meta.personCount;
         const checked = el && el.isConnected

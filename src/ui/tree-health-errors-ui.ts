@@ -5,7 +5,7 @@
  * See src/ui/module.ts for the composition pattern.
  */
 
-import { paintPause, runInParts } from './in-parts.js';
+import { paintPause } from './in-parts.js';
 import { DataManager, auditPersonName } from '../data.js';
 import { upcomingAnniversaries } from '../anniversaries.js';
 import { TreeManager } from '../tree-manager.js';
@@ -45,9 +45,10 @@ import { ThemeMode, LanguageSetting, AppMode, AuditLog } from '../types.js';
 import { personSourceIds } from '../model-values.js';
 import { CryptoSession, isEncrypted, encrypt, decrypt, EncryptedData } from '../crypto.js';
 import {
-    validateTreeData, validateTreeDataSteps, ValidationResult as TreeValidationResult, ValidationIssue, translateValidationType,
+    ValidationResult as TreeValidationResult, ValidationIssue, translateValidationType,
     groupValidationIssues, validationCounts, fixAllNoteText, issueCategory, type IssueCategory, type ValidationGroup,
 } from '../validation.js';
+import { checkTree, checkTreeInParts } from '../tree-check.js';
 import { visibleValidation, dismissalFor, dismissalKey, dismissBody } from '../quality-dismiss.js';
 import { QUALITY_CHANGED_EVENT } from './quality-ui.js';
 import { nameLinkKey } from './name-link-ui.js';
@@ -265,7 +266,7 @@ export const healthErrorsMethods = uiModule({
         // A tree of tens of thousands of people is checked in parts; one asked for meanwhile takes over.
         const round = ++healthRound;
         if (Object.keys(treeData.persons).length >= CHECK_LATER_FROM) await paintPause();
-        const result = await runInParts(validateTreeDataSteps(treeData));
+        const result = await checkTreeInParts(treeData);
         if (round !== healthRound || !content.isConnected) return;
         content.innerHTML = this.healthErrorsHtml(result, treeData, treeId);
         this.bindHealthErrorsActions(content, result, treeId);
@@ -325,7 +326,7 @@ export const healthErrorsMethods = uiModule({
                 void inTree(() => {
                     // In the tree now: the fixable findings it shows (its marks left out).
                     const data = DataManager.getData();
-                    const fixable = this.healthErrorsShown(validateTreeData(data), data, treeId, view?.personIds).issues
+                    const fixable = this.healthErrorsShown(checkTree(data), data, treeId, view?.personIds).issues
                         .filter(i => DataManager.isFixableIssue(i));
                     const count = DataManager.repairAllFixableIssues(fixable);
                     if (count > 0) this.showAlert(strings.treeManager.valFixed(count), 'info');

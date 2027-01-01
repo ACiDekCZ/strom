@@ -40,7 +40,9 @@ import {
     existingTargetOf,
 } from './executor.js';
 import { withSexChoice } from './plan-rules.js';
-import { validateTreeData, ValidationResult } from '../validation.js';
+import { matchOfIncoming } from './match-index.js';
+import { ValidationResult } from '../validation.js';
+import { checkTreeCounts } from '../tree-check.js';
 import { PersonPicker } from '../person-picker.js';
 import {
     saveCurrentMerge,
@@ -1360,8 +1362,8 @@ class MergerUIClass {
     private renderValidationBanner(): void {
         const banner = document.getElementById('merge-validation-banner');
         if (!banner || !this.mergeState) return;
-        const existingErrors = validateTreeData(this.mergeState.existingData, { summary: true }).stats.errors;
-        const incomingErrors = validateTreeData(this.mergeState.incomingData, { summary: true }).stats.errors;
+        const existingErrors = checkTreeCounts(this.mergeState.existingData).errors;
+        const incomingErrors = checkTreeCounts(this.mergeState.incomingData).errors;
         if (existingErrors === 0 && incomingErrors === 0) {
             banner.classList.remove('has-issues');
             banner.innerHTML = '';
@@ -1477,7 +1479,7 @@ class MergerUIClass {
         let rules = ws?.choices.rules;
         if (!ws || !rules?.value) return;
         for (const id of ids) {
-            for (const at of [existingTargetOf(state, id), state.matches.find(m => m.incomingId === id)?.existingId]) {
+            for (const at of [existingTargetOf(state, id), matchOfIncoming(state.matches, id)?.existingId]) {
                 if (at && rules?.value?.[`${at}|gender`]) rules = withSexChoice(rules, at, null);
             }
         }
@@ -1511,7 +1513,7 @@ class MergerUIClass {
     private showCompareView(incomingId: PersonId, treeId?: PersonId): void {
         const state = this.mergeState;
         if (!state) return;
-        const match = state.matches.find(m => m.incomingId === incomingId);
+        const match = matchOfIncoming(state.matches, incomingId);
         const existingId = treeId ?? match?.existingId;
         const existing = existingId ? state.existingData.persons[existingId] : undefined;
         const incoming = state.incomingData.persons[incomingId];
@@ -1622,7 +1624,7 @@ class MergerUIClass {
         noteRecalc(this.mergeState, recalcUndecided(this.mergeState, incomingId).changed);
 
         // Auto-confirm if no conflicts
-        const match = this.mergeState.matches.find(m => m.incomingId === incomingId);
+        const match = matchOfIncoming(this.mergeState.matches, incomingId);
         if (match && match.conflicts.length === 0) {
             // No conflicts - auto-confirm the match
             updateMatchDecision(this.mergeState, incomingId, 'confirm');

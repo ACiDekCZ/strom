@@ -1739,7 +1739,7 @@ export const UI = new UIClass();
 // The modules that UI itself depends on reach it through getUI() (src/ui-ref.ts).
 setUIGetter(() => UI);
 // The checks of houses read the research's list of houses the UI keeps (spec 145 T9).
-setHouseResearchSource(data => UI.houseValidationResearch(data));
+setHouseResearchSource(data => UI.houseValidationResearch(data), () => UI.houseRowsOf());
 // The rules of lists of houses read what the research knows of them from the same list (spec 202).
 setHouseFactsSource(data => UI.houseFactsNow(data), (data, points) => UI.houseFactsWanted(data, points));
 // The rules of lists of materials read the files of the Materials window (spec 202).

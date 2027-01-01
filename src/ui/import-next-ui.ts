@@ -11,7 +11,7 @@
 import { strings, getCurrentLanguage } from '../strings.js';
 import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
-import { validateTreeData } from '../validation.js';
+import { checkTreeCounts } from '../tree-check.js';
 import { findComponents } from '../components.js';
 import { researchLinkMark } from '../research-link.js';
 import { importRecordOf } from '../import-origin.js';
@@ -211,7 +211,7 @@ export const importNextMethods = uiModule({
                 : s.origin(prog, date, persons);
 
         // As the two questions did: the data check and the families, computed now.
-        const check = validateTreeData(data, { summary: true });
+        const check = checkTreeCounts(data);
         // After a merge into a tree the guide asked about the unlinked groups itself (§6): no question about families here.
         const families = p.path === 'merge' ? 0 : findComponents(data).filter(c => c.count >= 2).length;
         const meta = TreeManager.getTreeMetadata(p.treeId);
@@ -223,7 +223,7 @@ export const importNextMethods = uiModule({
         });
         const researchId = research === 'linked' ? this.activeResearchId() : null;
         const rows = importNextRows({
-            findings: check.stats.errors + check.stats.warnings,
+            findings: check.errors + check.warnings,
             families,
             research,
             verify: importNextVerifyAvailable(researchId ? this.researchStatusOf(researchId)?.features : null),

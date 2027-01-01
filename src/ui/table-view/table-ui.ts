@@ -95,7 +95,8 @@ import { columnCoverage, coverageCell, coverageLabel, type CoverageCell } from '
 import type { ColumnDef } from './table-columns.js';
 import { closeHeadMenu, headMenuItems, openHeadMenu, SEP, type HeadMenuItem, type MenuEntry } from './table-headmenu.js';
 import { listMenuEntries, listSheetPage } from '../person-list-add.js';
-import { issueCategory, translateValidationType, validateTreeData, type ValidationIssue } from '../../validation.js';
+import { issueCategory, translateValidationType, type ValidationIssue } from '../../validation.js';
+import { checkTree, treeCheckGoing } from '../../tree-check.js';
 import { dismissalFor, dismissalKey } from '../../quality-dismiss.js';
 import { QUALITY_CHANGED_EVENT } from '../quality-ui.js';
 import type { Partnership, PartnershipId, Person, PersonId, PersonList, StromData, TableGroupKey, TableView, TreeId } from '../../types.js';
@@ -1457,7 +1458,7 @@ export const tableMethods = uiModule({
     /**
      * The findings to show for the tree's data now (§7.1). Computed once per
      * data object and revision, after this draw, in idle time: the tree is
-     * checked in one go, its findings mapped to the cells CHECK_BATCH at a
+     * checked in one go (src/tree-check.ts: once for all who show it), its findings mapped to the cells CHECK_BATCH at a
      * time; then the table is drawn again. Meanwhile the last findings of the
      * same tree stay shown (null before the first: the cells show "…").
      */
@@ -1467,9 +1468,8 @@ export const tableMethods = uiModule({
         const job = ++checksJob;
         const state = { tree, data, rev, issues: null as ValidationIssue[] | null, index: stale, running: true };
         checks = state;
-        whenIdle(() => {
+        const mapIssues = (issues: ValidationIssue[]): void => {
             if (job !== checksJob) return;
-            const issues = validateTreeData(data).issues;
             const index = new CheckIndex(data);
             let at = 0;
             const step = (deadline: { timeRemaining(): number } | null): void => {
@@ -1485,6 +1485,14 @@ export const tableMethods = uiModule({
                 redrawTable(el => this.renderTableView(el));
             };
             step(null);
+        };
+        const check = (): void => { if (job === checksJob) mapIssues(checkTree(data).issues); };
+        whenIdle(() => {
+            if (job !== checksJob) return;
+            // Tree health over the table checks the tree after the same change: its result is waited for.
+            const going = treeCheckGoing(data);
+            if (going) going.then(check, check);
+            else check();
         });
         return stale;
     },

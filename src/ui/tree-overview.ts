@@ -35,8 +35,9 @@ import { strings, getCurrentLanguage } from '../strings.js';
 import { Person, PersonId, StromData, TreeId } from '../types.js';
 import { LAST_FOCUSED } from '../model-values.js';
 import {
-    validateTreeData, translateValidationType, validationCounts, ValidationResult, ValidationIssue,
+    translateValidationType, validationCounts, ValidationResult, ValidationIssue,
 } from '../validation.js';
+import { checkTree } from '../tree-check.js';
 import { healthCountsHtml, healthCountsText } from './tree-health-errors-ui.js';
 import { STATS_TOPICS, type StatsOptions, type StatsTopic } from '../tree-stats.js';
 import { QUALITY_CHANGED_EVENT } from './quality-ui.js';
@@ -1028,7 +1029,7 @@ export const treeOverviewMethods = uiModule({
     treeOverviewValidation(): ValidationResult {
         return cached('validation', false, () => {
             const st = state!;
-            const { issues } = this.healthErrorsShown(validateTreeData(st.data), st.data, st.treeId);
+            const { issues } = this.healthErrorsShown(checkTree(st.data), st.data, st.treeId);
             const { errors, warnings, traces } = validationCounts(issues);
             return { valid: errors === 0, issues, stats: { errors, warnings, infos: traces } };
         });
