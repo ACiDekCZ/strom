@@ -615,7 +615,8 @@ class ZoomPanClass {
         const canvasY = (centerY - startTy) / startScale;
 
         const animate = (currentTime: number) => {
-            const elapsed = currentTime - startTime;
+            // A frame's time is its start: before this click when the frame was long already.
+            const elapsed = Math.max(0, currentTime - startTime);
             const progress = Math.min(elapsed / duration, 1);
 
             // Ease out cubic

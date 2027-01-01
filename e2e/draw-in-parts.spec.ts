@@ -205,6 +205,94 @@ test.describe('while the cards still come', () => {
         expect(await page.locator('#tree-canvas > .person-card').evaluateAll(els => els.map(e => (e as HTMLElement).dataset.id))).toEqual(['q1']);
     });
 
+    for (const [name, act] of [
+        ['"Show all"', 'S.ZoomPan.fitToScreen();'],
+        ['five steps of "−"', 'for (let i = 0; i < 5; i++) { S.ZoomPan.zoomOut(); await new Promise(f => setTimeout(f, 250)); }'],
+    ] as const) {
+        test(`${name}: the cards go on coming in batches of a fair size, no card is styled again with each`, async ({ page }) => {
+            const r = await page.evaluate(async code => {
+                const S = window.Strom;
+                const canvas = document.getElementById('tree-canvas')!;
+                const batches: number[] = [];
+                let far = 0;
+                const watch = new MutationObserver(all => {
+                    const n = all.filter(x => x.type === 'childList').flatMap(x => [...x.addedNodes]).filter(x => x instanceof HTMLElement && x.classList.contains('person-card')).length;
+                    if (n) batches.push(n);
+                    far += all.filter(x => x.type === 'attributes' && x.target === canvas).length;
+                });
+                watch.observe(canvas, { childList: true, attributes: true, attributeFilter: ['class'] });
+                await S.TreeRenderer.renderAsync();
+                const AsyncFunction = (async () => { /* its constructor */ }).constructor as new (...a: string[]) => (S: unknown) => Promise<void>;
+                await new AsyncFunction('S', code)(S);
+                await S.TreeRenderer.cardsDrawn();
+                await new Promise(f => setTimeout(f, 300));
+                watch.disconnect();
+                return { batches, far, scale: S.ZoomPan.getTransform().scale };
+            }, act);
+            expect(r.batches.reduce((a, b) => a + b, 0)).toBe(TOTAL);
+            expect(r.batches.length).toBeLessThan(110);
+            expect(r.scale).toBeLessThan(0.55);
+            // The canvas changes its classes with the zoom only (a few writes a step), not with every batch.
+            expect(r.far).toBeLessThanOrEqual(5 * 5);
+            // The labels of the generations stand where the zoom put them: not compared.
+            const parts = await treeView(page);
+            await drawAtOnce(page);
+            const whole = await treeView(page);
+            expect([whole.cards, whole.lines]).toEqual([parts.cards, parts.lines]);
+        });
+    }
+
+    test('far out, people with a status among them: the names and the rows beside the mark as drawn at once', async ({ page }) => {
+        await page.evaluate(async () => {
+            const S = window.Strom;
+            const data = structuredClone(S.DataManager.getData());
+            for (const [i, p] of Object.values(data.persons).entries()) {
+                if (i % 3 === 0) p.sourceIds = ['s1' as never];
+                if (i % 4 === 0) p.lastName = 'Zvonkoslavínská-Převelice';
+            }
+            data.sources = { s1: { id: 's1', title: 'Matrika' } } as never;
+            await S.DataManager.importAsNewTree(data, 'Zvonek');
+            S.TreeRenderer.setFocusDepth(0, 4);
+            await S.TreeRenderer.renderAsync();
+            await S.TreeRenderer.cardsDrawn();
+            S.ZoomPan.restoreView(0.4, 0, 0);
+        });
+        const rows = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('#tree-canvas > .person-card')].map(c =>
+            `${c.dataset.id} ${c.className} ${[...c.querySelectorAll<HTMLElement>('.name, .name-surname, .birth-date')].map(n => `${n.className} ${n.style.cssText} ${n.offsetWidth}`).join('|')}`));
+        await expect(page.locator('#tree-canvas')).toHaveClass(/zoom-far/);
+        expect(await page.locator('.person-card.has-status').count()).toBeGreaterThan(100);
+        await meanwhile(page, '');
+        await allDrawn(page);
+        const parts = await rows();
+        expect(parts.join()).not.toContain('is-fitting');
+        await drawAtOnce(page);
+        await namesFitted(page);
+        expect(await rows()).toEqual(parts);
+        // As fitted at 100 %, too.
+        await page.evaluate(async () => { window.Strom.ZoomPan.restoreView(1, 0, 0); await window.Strom.TreeRenderer.renderAsync(); });
+        await allDrawn(page);
+        const names = (all: string[]): string[] => all.map(r => r.replace(/ \d+(?=\||$)/g, ''));
+        expect(names(await rows())).toEqual(names(parts));
+    });
+
+    test('a version of the research that comes meanwhile: the changed detail is marked on a card not drawn yet too', async ({ page }) => {
+        const marked = await page.evaluate(async far => {
+            const S = window.Strom;
+            const seen = new Set<string>();
+            const watch = new MutationObserver(() => { for (const f of document.querySelectorAll('.live-field')) seen.add(f.closest<HTMLElement>('.person-card')!.dataset.id!); });
+            watch.observe(document.getElementById('tree-canvas')!, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+            await S.TreeRenderer.renderAsync();
+            const waited = !document.querySelector(`.person-card[data-id="${far}"]`);
+            const next = structuredClone(S.DataManager.getData());
+            next.persons[far as never].firstName = 'Jinak';
+            S.DataManager.replaceWithSourceData(S.TreeManager.getActiveTreeId()!, next);
+            for (let i = 0; i < 60 && seen.size === 0; i++) await new Promise(f => setTimeout(f, 50));
+            watch.disconnect();
+            return { waited, seen: [...seen] };
+        }, FAR);
+        expect(marked).toEqual({ waited: true, seen: [FAR] });
+    });
+
     test('a pan: what it brought on the screen comes before the rest, and the pan is kept', async ({ page }) => {
         const r = await page.evaluate(async () => {
             const S = window.Strom;
@@ -225,6 +313,23 @@ test.describe('while the cards still come', () => {
         expect(r.drawn).toBeLessThan(TOTAL);
         expect(r.kept).toBe(true);
     });
+});
+
+test('a zoom step whose first frame began before the click stays between its two scales', async ({ page }) => {
+    const r = await page.evaluate(async () => {
+        const Z = window.Strom.ZoomPan;
+        const from = Z.getTransform().scale;
+        const seen: number[] = [];
+        const frame = window.requestAnimationFrame;
+        window.requestAnimationFrame = cb => frame.call(window, t => cb(t - 400));
+        try {
+            Z.zoomOut();
+            for (let i = 0; i < 45; i++) { await new Promise(f => setTimeout(f, 20)); seen.push(Z.getTransform().scale); }
+        } finally { window.requestAnimationFrame = frame; }
+        return { from, max: Math.max(...seen), end: seen[seen.length - 1] };
+    });
+    expect(r.max).toBeLessThanOrEqual(r.from);
+    expect(r.end).toBeLessThan(r.from);
 });
 
 /** rounds of the calibration and its best time on the reference machine at rest (e2e/timeline-scope.spec.ts, its script part). */

@@ -24,6 +24,8 @@ const FIRST_COUNT = 8;
 const MAX_COUNT = 120;
 /** Each batch has a fixed cost too (style and layout of the page): smaller ones only make the whole longer. */
 const MIN_COUNT = 4;
+/** A tree comes in at most about so many batches (twice as many while the view moves): where the fixed cost alone is over the time of one, smaller ones never end. */
+const MOST_BATCHES = 100;
 /** A frame that does not come (a covered window): the drawing goes on without it. */
 const FRAME_WAIT_MS = 250;
 
@@ -45,12 +47,12 @@ export interface CardDrawingHost {
     wholeFirstFrame: boolean;
 }
 
-/** How many cards the next batch takes, from what the last one cost. */
-export function nextBatchCount(count: number, tookMs: number, budgetMs: number): number {
-    if (count <= 0) return FIRST_COUNT;
+/** How many cards the next batch takes, from what the last one cost; `least`: never fewer. */
+export function nextBatchCount(count: number, tookMs: number, budgetMs: number, least = MIN_COUNT): number {
+    if (count <= 0) return Math.max(FIRST_COUNT, least);
     const perCard = Math.max(tookMs, 0.1) / count;
     // Never more than twice the last one: one cheap batch says little.
-    return Math.max(MIN_COUNT, Math.min(MAX_COUNT, count * 2, Math.floor(budgetMs / perCard)));
+    return Math.max(MIN_COUNT, least, Math.min(MAX_COUNT, count * 2, Math.floor(budgetMs / perCard)));
 }
 
 let current: CardDrawing | null = null;
@@ -58,6 +60,8 @@ let current: CardDrawing | null = null;
 export class CardDrawing {
     private readonly waiting: Set<PersonId>;
     private count = FIRST_COUNT;
+    /** The same while the view moves: smaller, and what the rest had goes on after it. */
+    private movingCount = FIRST_COUNT;
     private firstFrame = true;
     private movedAt = -Infinity;
     private frame: number | null = null;
@@ -185,7 +189,8 @@ export class CardDrawing {
             const moving = performance.now() - this.movedAt < MOVING_MS;
             this.queue ??= this.host.nearest(this.waiting);
             const take: PersonId[] = [];
-            while (take.length < this.count && this.queue.length > 0) {
+            const count = moving ? Math.min(this.movingCount, this.count) : this.count;
+            while (take.length < count && this.queue.length > 0) {
                 const id = this.queue.shift()!;
                 if (this.waiting.has(id)) take.push(id);
             }
@@ -197,7 +202,11 @@ export class CardDrawing {
     private batch(ids: PersonId[], budget: number): void {
         const from = performance.now();
         this.drawNow(ids);
-        this.count = nextBatchCount(ids.length, performance.now() - from, budget);
+        const moving = budget < BATCH_MS;
+        const least = Math.ceil(this.host.order.length / (moving ? 2 * MOST_BATCHES : MOST_BATCHES));
+        const next = nextBatchCount(ids.length, performance.now() - from, budget, least);
+        if (moving) this.movingCount = next;
+        else this.count = next;
     }
 }
 

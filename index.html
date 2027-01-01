@@ -2923,8 +2923,10 @@
         /* Collision budget: the card is only 188px wide, so a fully expanded
            "＋ parent" pill on the left and the branch-tabs+chain group on the
            right cannot both fit. When the left add pill is hovered (the user is
-           aiming to add), the right navigation group briefly yields. */
-        @media (hover: hover) { .person-card:has(.edge-top-left .add-btn:hover) .edge-top-right {
+           aiming to add), the right navigation group briefly yields.
+           (Asked of the pill, not of the card: `.person-card:has(…:hover)`
+           has every card of the page styled again whenever one is added.) */
+        @media (hover: hover) { .card-edge.edge-top-left:has(.add-btn:hover) ~ .edge-top-right {
             opacity: 0;
             pointer-events: none;
             transition: opacity 0.12s;
@@ -19214,7 +19216,7 @@
         .zoom-edge-bar .research-edge.edge-kind-muted .research-edge-line { height: 2px; background: repeating-linear-gradient(to right, currentColor 0 2px, transparent 2px 5px); }
         .zoom-edge-bar .research-edge.is-moving .research-edge-line { animation: none; }
         /* The "+ parent" tab wins its corner: the father's stub steps aside. */
-        @media (hover: hover) { .person-card:has(.edge-top-left .add-btn:hover) .research-edge.side-father { opacity: 0; pointer-events: none; } }
+        @media (hover: hover) { .card-edge.edge-top-left:has(.add-btn:hover) ~ .research-edge.side-father { opacity: 0; pointer-events: none; } }
         /* Pointing at the stub shows its bubble, not the card's hover card. */
         @media (hover: hover) { .person-card:has(.research-edge:hover) { --tip-opacity: 0; --tip-visibility: hidden; --tip-transition: none; } }
         @media (pointer: coarse) {
@@ -20122,37 +20124,38 @@
            past the row's bottom and 0 when it stays below it, so a name
            above the mark stays whole. Below 30 % the mark goes and the rows
            take their whole width again. A margin, not padding, where the
-           row itself clips. */
+           row itself clips. A card whose name is being fitted (.is-fitting)
+           is measured with the room of 100 %. */
         @media screen {
             #tree-canvas.zoom-far { --far-mark-room: calc(17px / var(--tree-zoom, 1)); }
-            body:not(.view-mode-print) #tree-canvas.zoom-far:not(.zoom-tiny) .person-card.has-status .card-body:not(.card-body--custom) > :not(.name),
-            body:not(.view-mode-print) #tree-canvas.zoom-far:not(.zoom-tiny) .person-card.has-status .card-body:not(.card-body--custom) > .name:not(.name-fit-2lines),
-            body:not(.view-mode-print) #tree-canvas.zoom-far:not(.zoom-tiny) .person-card.has-status .name-fit-2lines .name-surname:not(:has(.name-row)),
-            body:not(.view-mode-print) #tree-canvas.zoom-far:not(.zoom-tiny) .person-card.has-status .name-fit-2lines .name-surname > .name-row:last-of-type {
+            body:not(.view-mode-print) #tree-canvas.zoom-far:not(.zoom-tiny) .person-card.has-status:where(:not(.is-fitting)) .card-body:not(.card-body--custom) > :not(.name),
+            body:not(.view-mode-print) #tree-canvas.zoom-far:not(.zoom-tiny) .person-card.has-status:where(:not(.is-fitting)) .card-body:not(.card-body--custom) > .name:not(.name-fit-2lines),
+            body:not(.view-mode-print) #tree-canvas.zoom-far:not(.zoom-tiny) .person-card.has-status:where(:not(.is-fitting)) .name-fit-2lines .name-surname:not(:has(.name-row)),
+            body:not(.view-mode-print) #tree-canvas.zoom-far:not(.zoom-tiny) .person-card.has-status:where(:not(.is-fitting)) .name-fit-2lines .name-surname > .name-row:last-of-type {
                 --far-step: clamp(0, (10.2 / var(--tree-zoom, 1) - var(--mark-gap, 0)) * 100, 1);
                 margin-right: calc(var(--far-step) * max(28px, var(--far-mark-room)));
                 text-overflow: ellipsis;
             }
             /* The meta row as the card's last row keeps its 28px of 100 % at any step. */
-            body:not(.view-mode-print) #tree-canvas.zoom-far:not(.zoom-tiny) .person-card.has-status .card-body:not(.card-body--custom) > .birth-date:last-child {
+            body:not(.view-mode-print) #tree-canvas.zoom-far:not(.zoom-tiny) .person-card.has-status:where(:not(.is-fitting)) .card-body:not(.card-body--custom) > .birth-date:last-child {
                 margin-right: max(28px, calc(var(--far-step) * var(--far-mark-room)));
             }
-            body:not(.view-mode-print)[data-card-density="compact"] #tree-canvas.zoom-far:not(.zoom-tiny) .person-card.has-status {
+            body:not(.view-mode-print)[data-card-density="compact"] #tree-canvas.zoom-far:not(.zoom-tiny) .person-card.has-status:where(:not(.is-fitting)) {
                 padding-right: max(36px, calc(8px + var(--far-mark-room)));
             }
-            body:not(.view-mode-print)[data-card-density="compact"] #tree-canvas.zoom-far:not(.zoom-tiny) .person-card.has-status .card-body > .name { margin-right: 0; }
-            body:not(.view-mode-print) #tree-canvas.zoom-far:not(.zoom-tiny) .person-card.has-status .card-body--custom .card-lines > :nth-last-child(-n+2) {
+            body:not(.view-mode-print)[data-card-density="compact"] #tree-canvas.zoom-far:not(.zoom-tiny) .person-card.has-status:where(:not(.is-fitting)) .card-body > .name { margin-right: 0; }
+            body:not(.view-mode-print) #tree-canvas.zoom-far:not(.zoom-tiny) .person-card.has-status:where(:not(.is-fitting)) .card-body--custom .card-lines > :nth-last-child(-n+2) {
                 padding-right: max(22px, var(--far-mark-room));
             }
-            body:not(.view-mode-print) #tree-canvas.zoom-far:not(.zoom-tiny) .person-card.has-status .card-body--custom .card-lines > :nth-last-child(-n+2) :is(.card-line-row, .card-line-text) {
+            body:not(.view-mode-print) #tree-canvas.zoom-far:not(.zoom-tiny) .person-card.has-status:where(:not(.is-fitting)) .card-body--custom .card-lines > :nth-last-child(-n+2) :is(.card-line-row, .card-line-text) {
                 text-overflow: ellipsis;
             }
             /* A details card's header the same way: its name (or each of its
                rows) and the years under it end before the grown mark only
                where it reaches them (--mark-gap, renderer markGapRows), so a
                name above a detail's row keeps the card's whole width. */
-            body:not(.view-mode-print) #tree-canvas.zoom-far:not(.zoom-tiny) .person-card.has-status .card-head-text > :is(.name:not(.name--rows), .card-years),
-            body:not(.view-mode-print) #tree-canvas.zoom-far:not(.zoom-tiny) .person-card.has-status .card-head-text > .name--rows .name-row {
+            body:not(.view-mode-print) #tree-canvas.zoom-far:not(.zoom-tiny) .person-card.has-status:where(:not(.is-fitting)) .card-head-text > :is(.name:not(.name--rows), .card-years),
+            body:not(.view-mode-print) #tree-canvas.zoom-far:not(.zoom-tiny) .person-card.has-status:where(:not(.is-fitting)) .card-head-text > .name--rows .name-row {
                 --far-step: clamp(0, (10.2 / var(--tree-zoom, 1) - var(--mark-gap, 0)) * 100, 1);
                 margin-right: calc(var(--far-step) * var(--far-mark-room));
                 text-overflow: ellipsis;
@@ -20875,10 +20878,11 @@
             overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
         }
         @media (prefers-reduced-motion: reduce) { .wn-box { transition: none; transform: none; } }
+        /* (A toast waiting held has always another one shown over it; a :not() in the :has() is dear on a large tree.) */
         body.view-mode-print .window-notice,
         body.slideshow-mode .window-notice,
         body:has(.modal-overlay.active) .window-notice,
-        body:has(> .toast.show:not(.toast-held), > .undo-toast.show) .window-notice { display: none; }
+        body:has(> .toast.show, > .undo-toast.show) .window-notice { display: none; }
         @media print { .window-notice { display: none !important; } }
         @media (pointer: coarse), (max-width: 1024px) {
             .wn-box { min-height: 48px; }

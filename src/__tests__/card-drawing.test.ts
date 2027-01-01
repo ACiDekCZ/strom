@@ -38,14 +38,14 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
-/** A row of people, each costing `costMs`; the view shows `seen` of them from `at`. */
-function row(n: number, o: { costMs?: number; seen?: number; whole?: boolean } = {}) {
+/** A row of people, each costing `costMs` and every batch `fixedMs`; the view shows `seen` of them from `at`. */
+function row(n: number, o: { costMs?: number; fixedMs?: number; seen?: number; whole?: boolean } = {}) {
     const state = { at: 0, batches: [] as PersonId[][], finished: 0 };
     const seen = o.seen ?? 5;
     const num = (p: PersonId): number => Number(p.slice(1));
     const host: CardDrawingHost = {
         order: many(n),
-        draw: ids => { state.batches.push([...ids]); now += (o.costMs ?? 1) * ids.length; },
+        draw: ids => { state.batches.push([...ids]); now += (o.fixedMs ?? 0) + (o.costMs ?? 1) * ids.length; },
         onScreen: w => many(n).slice(state.at, state.at + seen).filter(p => w.has(p)),
         nearest: w => [...w].sort((a, b) => Math.abs(num(a) - state.at) - Math.abs(num(b) - state.at)),
         box: p => ({ left: num(p) * 10, top: 0, width: 8, height: 4 }),
@@ -64,6 +64,15 @@ describe('how many cards a batch takes', () => {
         expect(nextBatchCount(100, 1, BATCH_MS)).toBe(120);
         expect(nextBatchCount(20, 2 * BATCH_MS, BATCH_MS)).toBe(10);
         expect(nextBatchCount(8, 100 * BATCH_MS, BATCH_MS)).toBe(4);
+        expect(nextBatchCount(8, 100 * BATCH_MS, BATCH_MS, 28)).toBe(28);
+    });
+
+    it('a page where every batch is slow: the batches stay few, they never shrink to a handful', async () => {
+        const t = row(2730, { costMs: 0.1, fixedMs: 400 });
+        t.drawing.start();
+        await vi.runAllTimersAsync();
+        expect(t.drawn()).toHaveLength(2730);
+        expect(t.state.batches.length).toBeLessThan(110);
     });
 });
 

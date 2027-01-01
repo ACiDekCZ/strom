@@ -6902,14 +6902,17 @@ class TreeRendererClass {
         // the grown status mark reaches end before it, a matter of the zoom
         // the CSS applies on top. Fitted against that room, a name rendered
         // far out stayed shrunk or on two lines after zooming back in. No
-        // frame is painted between the two class changes.
-        const far = canvas.classList.contains('zoom-far');
-        if (far) canvas.classList.remove('zoom-far');
+        // frame is painted between the two changes. Said on the cards, not by
+        // taking the class off the canvas: that restyles every card of the
+        // page, with each batch of a large tree drawn in parts again.
+        const far = !canvas.classList.contains('zoom-far') ? []
+            : only ?? [...canvas.querySelectorAll<HTMLElement>('.person-card.has-status')];
+        for (const card of far) card.classList.add('is-fitting');
         try {
             this.fitCardNamesNow(canvas, only);
             this.markGapRows(canvas, only);
         } finally {
-            if (far) canvas.classList.add('zoom-far');
+            for (const card of far) card.classList.remove('is-fitting');
         }
     }
 

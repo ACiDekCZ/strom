@@ -77,6 +77,7 @@ import { TreeManager } from './tree-manager.js';
 import { storedTreeWithImages } from './stored-images.js';
 import type { FilesTold } from './files-told.js';
 import type { ResearchFiles } from './research-files.js';
+import { ensureAllCards } from './card-drawing.js';
 import { withMerged, withoutMerged, type MergedPerson } from './merged-persons.js';
 import { SettingsManager } from './settings.js';
 import { embeddedCardView, embeddedCardPhoto, embeddedTreeSpacing } from './card-fields.js';
@@ -7113,6 +7114,8 @@ class DataManagerClass {
         if (this.isFrozen() || !this.currentTreeId) return false;
         // The tree shown until now: the drawing goes from it to the new one (spec 055).
         const previous = this.data;
+        // Cards of a large tree still to come show that one too: what changed is told by comparing the cards.
+        ensureAllCards();
         this.imagesReplaced(treeId);
         this.data = migrated ? newData : migrateData(newData);
         this.save();
