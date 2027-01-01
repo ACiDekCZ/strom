@@ -104,6 +104,7 @@ import { tellSharedNumber } from '../shared-number.js';
 import { filesCarried, filesLeftAfterSend, filesNotTaken, noFileTakenOff, filesTakenOff, filesToldAfterSend, toldDifferences, toldKind, type ToldDifference, type ToldKind, type ToldKinds } from '../files-told.js';
 import { gedcomText } from '../ged-export-images.js';
 import { settleMergeHold, syncMergeHold } from '../merge/research-hold.js';
+import { TreeNotWholeError, rethrowNotWhole } from '../whole-tree.js';
 
 /** A person's conflicts less those still open that were decided since (`settled`, by id); the same list when none goes. */
 function withoutSettled(list: ResearchConflict[], settled: Set<string> | null): ResearchConflict[] {
@@ -2279,7 +2280,7 @@ export const researchSyncMethods = uiModule({
             timer = setTimeout(() => resolve('timeout'), left);
             signal?.addEventListener('abort', () => resolve('cancelled'), { once: true });
         });
-        const first = await Promise.race([this.researchAutoSend(treeId, 'switch').then(() => 'sent' as const, () => 'sent' as const), stop]);
+        const first = await Promise.race([this.researchAutoSend(treeId, 'switch').then(() => 'sent' as const, (err: unknown) => { rethrowNotWhole(err); return 'sent' as const; }), stop]);
         if (timer) clearTimeout(timer);
         return first;
     },
@@ -2960,6 +2961,9 @@ export const researchSyncMethods = uiModule({
             try {
                 if (await DataManager.snapshotNow('pre-first-send')) patchResearchAutoState(treeId, { firstSendBackup: true });
             } catch (err) {
+                // The tree is not whole: it does not go, and the send is not marked as going.
+                if (err instanceof TreeNotWholeError) sendingTree = null;
+                rethrowNotWhole(err);
                 console.warn('The backup before the first send failed', err);
             }
         }

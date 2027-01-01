@@ -55,6 +55,7 @@ import { listMenuEntries } from './person-list-add.js';
 import { getSearchScope, onSearchScope } from '../search-scope.js';
 import { toolbarScopeIds, toolbarScopeNote, toolbarScopeSource } from './search-scope-ui.js';
 import { VIEW_STEP_EVENT } from '../windows/window-focus.js';
+import { rethrowNotWhole } from '../whole-tree.js';
 
 /** The toolbar follows the search scope and the view's changes once per page (initSearch runs again on a refresh). */
 let scopeWired = false;
@@ -70,7 +71,7 @@ function dataRevision(): number {
 
 /** The open tree's people as the search reads them (null: no tree to read). */
 function peopleIndex(): PersonSearchIndex | null {
-    try { return personSearchIndex(); } catch { return null; }
+    try { return personSearchIndex(); } catch (err) { rethrowNotWhole(err); return null; }
 }
 
 /** The phone top bar (≤640px, or a phone sideways): the search folds to a magnifier there. */

@@ -32,6 +32,7 @@ import {
     heapLimit, steadyHeap, nearLimitSteady, nearLimitOutput, nearLimitImport,
     treeImageChars, jsonBytesWithoutImages, jsonBytesWithoutImagesSteps, type ImageContent,
 } from '../memory-limit.js';
+import { rethrowNotWhole } from '../whole-tree.js';
 
 /** After the tree is opened: its size measured this long after (the first drawing goes first). */
 const OPEN_DELAY_MS = 3000;
@@ -85,7 +86,8 @@ function measureNow(): number {
         // Once per state of the tree (any save, the focus remembered too): a check repeated over the same
         // data does not walk the whole tree again (spec 160 U2).
         bytes = DataManager.derived('json-bytes-without-images', String(DataManager.getRevision()), jsonBytesWithoutImages);
-    } catch {
+    } catch (err) {
+        rethrowNotWhole(err);
         bytes = 0;
     }
     measured = { treeId, bytes, at: Date.now() };

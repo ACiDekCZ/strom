@@ -41,6 +41,7 @@ import { helpMark } from './help-mark.js';
 import { safeFileName } from '../filenames.js';
 import { scopedExportData } from '../subtree.js';
 import { SHARE_SIZE_WARN_BYTES, shareSizeSentence, shareSizeText, shareSizeWarns, type ShareSizeEstimate } from '../share-photos.js';
+import { TreeNotWholeError, rethrowNotWhole } from '../whole-tree.js';
 
 function esc(text: string): string {
     return text
@@ -376,7 +377,12 @@ export const shareUiMethods = uiModule({
             const { ownerChangePreview } = await import('../share-owner.js');
             const treeName = TreeManager.getTreeMetadata(treeId)?.name;
             return ownerChangePreview(treeId, exportId, await expandedData(DataManager.getData()), { photos, ...(treeName ? { treeName } : {}) });
-        })().catch((): OwnerChangeResult => ({ ok: false, reason: 'noBaseline' }));
+        })().catch((err: unknown): OwnerChangeResult => {
+            // Not kept: asked again once the tree is whole.
+            if (err instanceof TreeNotWholeError) this.shareOwnerPreviews.delete(key);
+            rethrowNotWhole(err);
+            return { ok: false, reason: 'noBaseline' };
+        });
         this.shareOwnerPreviews.set(key, made);
         return made;
     },

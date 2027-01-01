@@ -32,6 +32,7 @@ import { listMenuEntries } from './person-list-add.js';
 import { uiModule } from './module.js';
 import { isPhoneBar } from '../breakpoints.js';
 import { onResearchCameUp } from './research-came-up.js';
+import { rethrowNotWhole } from '../whole-tree.js';
 
 const MODAL_ID = 'ft-results-modal';
 /** The rows drawn at a time (as the toolbar's list draws its people). */
@@ -268,7 +269,8 @@ export const fulltextResultsMethods = uiModule({
                     if (hits.length) st.groups.set(g.type, hits);
                 }
             }
-        } catch {
+        } catch (err) {
+            rethrowNotWhole(err);
             if (panel !== st) return;
         }
         this.drawFtResults();

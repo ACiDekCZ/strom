@@ -39,6 +39,7 @@ import { focusFirstGroup, renderStep3 } from './steps/step3-whom.js';
 import { renderStep4 } from './steps/step4-rules.js';
 import { detailShown, renderStep5, showWriteStatus } from './steps/step5-plan.js';
 import { renderStep6, writtenWhen } from './steps/step6-done.js';
+import { rethrowNotWhole } from '../whole-tree.js';
 
 export type { WizardStep } from './wizard-steps.js';
 
@@ -166,7 +167,7 @@ export function targetBlock(treeId: TreeId): TargetBlock | null {
         let live = false;
         // Only following that applies to this tree blocks it: ◎ is a device
         // preference and stays on when a copy or an unlinked tree is opened.
-        try { live = getUI().isLiveFollowActive(); } catch { /* no UI (unit tests) */ }
+        try { live = getUI().isLiveFollowActive(); } catch (err) { rethrowNotWhole(err); /* no UI (unit tests) */ }
         if (live) return 'live';
         if (DataManager.isReadOnly()) return 'readOnly';
     }

@@ -156,6 +156,7 @@ import { restoreWindowImages } from './embedded-images.js';
 import { registerMemoryImages } from './pool-memory.js';
 import { sameImageByCatalog } from './image-equal.js';
 import { copyTreeState } from './tree-state.js';
+import { TreeNotWholeError, rethrowNotWhole } from './whole-tree.js';
 
 /** Extended updates for Partnership */
 
@@ -689,10 +690,26 @@ export class DataLockedError extends Error {
 }
 
 class DataManagerClass {
-    private data: StromData = {
+    /** The open tree, whole. Null: it is not whole (src/whole-tree.ts). Read and set through `data` only. */
+    private held: StromData | null = {
         persons: {} as Record<PersonId, Person>,
         partnerships: {} as Record<PartnershipId, Partnership>
     };
+
+    /** The open tree's data: all of them, or TreeNotWholeError — never a part, never an empty stand-in. */
+    private get data(): StromData {
+        if (this.held === null) {
+            // Logged here: a caller that swallows the error is found all the same.
+            console.error('The open tree is not whole: its data were asked for');
+            throw new TreeNotWholeError();
+        }
+        return this.held;
+    }
+
+    /** From now on the open tree is `whole`, all of it. */
+    private set data(whole: StromData) {
+        this.held = whole;
+    }
 
     private currentTreeId: TreeId | null = null;
     /** switchTree: the tree being read (null when no switch is under way), and the latest switch's number. */
@@ -2671,6 +2688,7 @@ class DataManagerClass {
                 return (await createSnapshot(this.currentTreeId, this.data, reason, Date.now(), this.backupBase(),
                     reason === 'pre-research-load' ? { ...opts, reuse: true } : {})).id;
             } catch (err) {
+                rethrowNotWhole(err);
                 console.warn('The backup could not be written', reason, err);
                 return null;
             }

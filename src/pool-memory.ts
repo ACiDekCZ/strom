@@ -19,6 +19,7 @@
 import { registerPoolReferences } from './media-pool.js';
 import { StorageManager } from './storage.js';
 import { poolIdOf } from './image-ref.js';
+import { rethrowNotWhole } from './whole-tree.js';
 
 /** Gives the content ids of the pooled images a holder keeps now. */
 export type MemoryImageHolder = () => Iterable<string>;
@@ -31,13 +32,15 @@ export function registerMemoryImages(holder: MemoryImageHolder): () => void {
     return () => { holders.delete(holder); };
 }
 
-/** The content ids every holder of this window keeps now (a holder that throws is skipped). */
+/** The content ids every holder of this window keeps now (a holder that throws is skipped; a tree not whole ends the asking). */
 export function memoryImageIds(): Set<string> {
     const out = new Set<string>();
     for (const holder of holders) {
         try {
             for (const id of holder()) if (typeof id === 'string') out.add(id);
         } catch (err) {
+            // Images the tree's undo steps alone name would be taken for unused and removed.
+            rethrowNotWhole(err);
             console.warn('An image holder could not be asked', err);
         }
     }

@@ -71,6 +71,7 @@ import { shownHouses } from '../item-lists.js';
 import { listDisplayName } from '../person-lists.js';
 import { treeWritesFree } from '../image-loads.js';
 import { runInParts } from './in-parts.js';
+import { rethrowNotWhole } from '../whole-tree.js';
 
 /** From this many people the houses are looked through in parts. */
 const HOUSES_IN_PARTS_FROM = 3000;
@@ -936,7 +937,7 @@ export const housesMethods = uiModule({
                 const d = ids.get(k)?.today?.district;
                 if (d) out.set(k, districtText(d, getCurrentLanguage()));
             }
-        } catch { /* no identities: no district */ }
+        } catch (err) { rethrowNotWhole(err); /* no identities: no district */ }
         return out;
     },
 

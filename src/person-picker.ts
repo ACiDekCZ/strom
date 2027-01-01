@@ -31,6 +31,7 @@ import { FtResearchQuery, FIND_LIMIT_LIST, sortFindReply, type FindRow, type Fin
 import { patchRows, SteadyList } from './fulltext/steady-list.js';
 import { PersonSearchIndex, personRowScore, personSearchIndex, runFor, TYPING_SLICE_MS, warmPersonSearch } from './person-search-index.js';
 import { FT_RES_SUB_LIMIT, ftGroupHeadResHtml, ftResInresHtml, ftResNoteHtml, ftResRowHtml, ftResKey } from './fulltext/fulltext-research-rows.js';
+import { rethrowNotWhole } from './whole-tree.js';
 
 /**
  * Where a picker's scope comes from (spec 137 §1.5): the person whose direct
@@ -980,7 +981,8 @@ export class PersonPicker {
         if (this.options.data) return this.options.data;
         try {
             return DataManager.getData();
-        } catch {
+        } catch (err) {
+            rethrowNotWhole(err);
             return null;
         }
     }
@@ -1459,7 +1461,7 @@ export class PersonPicker {
         st.abort = ctrl;
         const live = (): boolean => this.ft === st && !ctrl.signal.aborted;
         if (st.ready) this.ftRes?.set(st.query, this.options.fulltext!.research?.base() ?? null);
-        this.searchOthers(st, ctrl.signal, live).catch(() => { /* no index: the people alone */ }).then(() => {
+        this.searchOthers(st, ctrl.signal, live).catch((err: unknown) => { rethrowNotWhole(err); /* no index: the people alone */ }).then(() => {
             if (!live()) return;
             st.done = true;
             this.drawFt(true);
@@ -2266,7 +2268,7 @@ export class MultiPersonPicker {
 
     private searchData(): StromData | null {
         if (this.options.data) return this.options.data;
-        try { return DataManager.getData(); } catch { return null; }
+        try { return DataManager.getData(); } catch (err) { rethrowNotWhole(err); return null; }
     }
 
     private esc(text: string): string {
@@ -2466,7 +2468,7 @@ export class PathPersonPicker {
 
     private searchData(): StromData | null {
         if (this.options.data) return this.options.data;
-        try { return DataManager.getData(); } catch { return null; }
+        try { return DataManager.getData(); } catch (err) { rethrowNotWhole(err); return null; }
     }
 
     private build(): void {

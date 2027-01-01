@@ -25,6 +25,7 @@ import { openRecommendedItems, playRecommended, recommendBlock, recommendLeadTex
 import { attachScrollHint } from './modal-skeleton.js';
 import { uiModule } from './module.js';
 import { MQ_PHONE_BAR } from '../breakpoints.js';
+import { rethrowNotWhole } from '../whole-tree.js';
 
 const MODAL_ID = 'share-welcome-modal';
 
@@ -192,7 +193,7 @@ export const browseStartMethods = uiModule({
     browseStartModel(focusId: PersonId | null = TreeRenderer.getFocusPersonId()): BrowseStartModel {
         const rec = recommendBlock(this);
         let mapPlaces = 0;
-        try { mapPlaces = this.mapPlacesFor(undefined).length; } catch { /* no map data */ }
+        try { mapPlaces = this.mapPlacesFor(undefined).length; } catch (err) { rethrowNotWhole(err); /* no map data */ }
         return buildBrowseStartModel({
             data: DataManager.getData(),
             index: DataManager.getLineageIndex(),

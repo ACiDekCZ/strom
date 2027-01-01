@@ -33,6 +33,7 @@ import {
     canUndoRecord, dayText, historyLine, isOwnTreeOf, peopleRemoved, recordGroups, recordText, stateLabel, undoModel, undoResearchView, undoShown,
     type UndoLine, type UndoModel,
 } from '../merge/undo-view.js';
+import { rethrowNotWhole } from '../whole-tree.js';
 
 const HISTORY_ID = 'merge-history-modal';
 const RECORD_ID = 'merge-record-modal';
@@ -64,7 +65,7 @@ async function ownTreesOf(recordId: string): Promise<string[]> {
     const names: string[] = [];
     for (const tree of TreeManager.getTrees()) {
         if (!tree.mergeCount) continue;
-        const data = await treeData(tree.id).catch(() => null);
+        const data = await treeData(tree.id).catch((err: unknown) => { rethrowNotWhole(err); return null; });
         if (data && isOwnTreeOf(data, recordId)) names.push(tree.name);
     }
     return names;

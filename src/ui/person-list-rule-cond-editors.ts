@@ -26,6 +26,7 @@ import {
     ctlPick, ctlSeg, ctlSelect, escHtml, readYears, registerRuleCondEditor, typedInt, yearsFieldsHtml,
     type RuleCondEditor, type RuleEditorCtx, type RulePickRow,
 } from './person-list-rule-editors.js';
+import { rethrowNotWhole } from '../whole-tree.js';
 
 /** The version that started recording when a person was added (as the "Added" list says). */
 const ADDED_FROM = '3.30';
@@ -427,7 +428,8 @@ function viewParams(v: NonNullable<LineageIndex['data']['tableViews']>[number]):
 export function ruleFilterWords(index: LineageIndex, p: RuleParamsMap['tableFilter']): string {
     try {
         return filterSummary(tableModelOf(index, {}), p.rowType, p.filter as unknown as TableFilter);
-    } catch {
+    } catch (err) {
+        rethrowNotWhole(err);
         return p.viewName;
     }
 }

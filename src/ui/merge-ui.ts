@@ -61,6 +61,7 @@ import { dialogScopeSource } from './search-scope-ui.js';
 import { guardEdit } from './browse-mode-ui.js';
 import { bestDuplicateOf } from '../merge/matching.js';
 import { defaultConflictChoice, defaultKeep, namesNotTaken, personRichness, NAME_FIELDS, type MergeWhy } from '../person-merge-defaults.js';
+import { rethrowNotWhole } from '../whole-tree.js';
 
 /** The person the merge dialog was opened for (the tie of the defaults, "opened from …"). */
 let mergeOpenedId: PersonId | null = null;
@@ -177,7 +178,8 @@ export const mergeUiMethods = uiModule({
             const name = TreeManager.getTreeMetadata(target.treeId)?.name ?? '';
             const n = Math.max(1, treeEditCount(state.existingData, current));
             return { meta, changed: `<div class="pending-merge-changed">${this.escapeHtml(W.resumeChanged(name, n))}</div>` };
-        } catch {
+        } catch (err) {
+            rethrowNotWhole(err);
             return { meta, changed: '' };
         }
     },
