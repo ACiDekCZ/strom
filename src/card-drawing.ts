@@ -13,6 +13,12 @@ import type { PersonId } from './types.js';
 
 /** From this many cards a tree is drawn in parts; a smaller one in one go, as ever. */
 export const DRAW_IN_PARTS = 200;
+/**
+ * From this many cards whoever needs the place of a card takes it from the
+ * layout (cardPlaces), not from the page: the page need not have the card,
+ * and reading thousands of them costs more than a frame.
+ */
+export const CARDS_FROM_LAYOUT = 1000;
 /** How long one batch may take (ms; the cards are fitted in it too). */
 export const BATCH_MS = 60;
 /** A batch while the view moves: the frames of the pan go first. */
@@ -53,6 +59,29 @@ export function nextBatchCount(count: number, tookMs: number, budgetMs: number, 
     const perCard = Math.max(tookMs, 0.1) / count;
     // Never more than twice the last one: one cheap batch says little.
     return Math.max(MIN_COUNT, least, Math.min(MAX_COUNT, count * 2, Math.floor(budgetMs / perCard)));
+}
+
+/** The cards' places in the tree as laid out. */
+export interface CardPlaces {
+    /** Null: the view has no such card. */
+    box(id: string): CardBox | null;
+    /** Around every card. */
+    bounds(): { left: number; top: number; right: number; bottom: number } | null;
+    /** The left edge of the top generation. */
+    topRowLeft(within: number): number;
+    /** Everyone whose card meets the rectangle. */
+    within(left: number, right: number, top: number, bottom: number): PersonId[];
+}
+
+let places: CardPlaces | null = null;
+
+/** The places of a large tree's cards; null for a smaller one, whose cards are all on the page. */
+export function cardPlaces(): CardPlaces | null {
+    return places;
+}
+
+export function setCardPlaces(next: CardPlaces | null): void {
+    places = next;
 }
 
 let current: CardDrawing | null = null;

@@ -45,6 +45,23 @@ export class CardIndex {
         }).sort((a, b) => a.top - b.top);
     }
 
+    /** The rectangle around every card; null with no card. */
+    bounds(): { left: number; top: number; right: number; bottom: number } | null {
+        if (this.rows.length === 0) return null;
+        let left = Infinity, right = -Infinity, bottom = -Infinity;
+        for (const row of this.rows) {
+            left = Math.min(left, row.left[0]);
+            right = Math.max(right, row.left[row.left.length - 1] + this.width);
+            bottom = Math.max(bottom, row.bottom);
+        }
+        return { left, top: this.rows[0].top, right, bottom };
+    }
+
+    /** The left edge of the first card of the rows that start at most `within` under the topmost one. */
+    topRowLeft(within: number): number {
+        return Math.min(...this.rows.filter(row => row.top <= this.rows[0].top + within).map(row => row.left[0]));
+    }
+
     /** Everyone whose card shares more than an edge with the rectangle: row by row, from left to right. */
     within(left: number, right: number, top: number, bottom: number): PersonId[] {
         const found: PersonId[] = [];

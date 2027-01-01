@@ -20,6 +20,7 @@
  * new state stands at once; new and changed cards get the static ring.
  */
 
+import { canvasOrigin, canvasX } from './canvas-origin.js';
 import type { Connection, SpouseLine } from './layout/index.js';
 import type { PersonId, Position, StromData } from './types.js';
 import type { LiveDiff } from './live-diff.js';
@@ -44,6 +45,8 @@ export interface LiveSceneInput {
         cards: ReadonlyMap<PersonId, HTMLElement>;
         /** A copy of the lines before, for the ghost. */
         lines: SVGSVGElement;
+        /** Where the canvas counted from then (src/canvas-origin.ts). */
+        origin: number;
     };
     after: LiveSceneState;
     /** Cards whose content changed (a new element): the ones that may get the ring. */
@@ -298,7 +301,7 @@ export function playLiveScene(input: LiveSceneInput): LiveSceneHandle | null {
         let glowAt = delay + move;
         if (lit.has(it.id) && it.g?.light) {
             pulses ??= pulseLayer(svg);
-            const path = polylinePath(it.g.light);
+            const path = polylinePath(it.g.light.map(p => ({ x: canvasX(p.x), y: p.y })));
             const len = polylineLength(it.g.light);
             const dash = pulseDash(len);
             const color = input.colorOf(it.id);
@@ -348,7 +351,7 @@ export function playLiveScene(input: LiveSceneInput): LiveSceneHandle | null {
         leaving++;
         el.removeAttribute('data-id');
         el.classList.remove('live-touched', 'live-touched-static', 'children-glow', 'children-glow-anim');
-        el.style.left = `${was.x}px`;
+        el.style.left = `${canvasX(was.x)}px`;
         el.style.top = `${was.y}px`;
         layer.appendChild(el);
         run(el, was);
@@ -404,6 +407,7 @@ export function playLiveScene(input: LiveSceneInput): LiveSceneHandle | null {
         ghost.removeAttribute('id');
         ghost.setAttribute('class', 'tree-lines-ghost');
         ghost.setAttribute('aria-hidden', 'true');
+        if (before.origin !== canvasOrigin()) ghost.style.left = `${before.origin - canvasOrigin()}px`;
         ghost.style.transform = `translate(${shift.x}px, ${shift.y}px)`;
         svg.after(ghost);
         // Lines that only grow (nothing moves): the old ones stay while the new are drawn in.

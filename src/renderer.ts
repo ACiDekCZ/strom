@@ -12,7 +12,8 @@ import { sameImgSource, showsImage } from './image-src.js';
 import { getUI } from './ui-ref.js';
 import { cardStatusAria, cardStatusWords, statusMarkHtml } from './ui/fact-status.js';
 import { ZoomPan } from './zoom.js';
-import { CardDrawing, DRAW_IN_PARTS, cancelCardDrawing, cardsDrawn, cardsWaiting, ensureAllCards, ensureCard, waitingCardBoxes } from './card-drawing.js';
+import { canvasOrigin, canvasX, onCanvasOriginMoved } from './canvas-origin.js';
+import { CARDS_FROM_LAYOUT, CardDrawing, CardPlaces, DRAW_IN_PARTS, cancelCardDrawing, cardPlaces, cardsDrawn, cardsWaiting, ensureAllCards, ensureCard, setCardPlaces, waitingCardBoxes } from './card-drawing.js';
 import { getCurrentLanguage, strings } from './strings.js';
 import {
     Person,
@@ -281,6 +282,8 @@ interface ChildrenScene {
     cards: Map<PersonId, HTMLElement>;
     /** A copy of the lines, for the ghost. */
     lines: SVGSVGElement;
+    /** Where the canvas counted from then (src/canvas-origin.ts). */
+    origin: number;
 }
 
 /**
@@ -298,6 +301,8 @@ interface LiveRender {
     /** A copy of the lines, for the ghost, and their markup to tell a change. */
     lines: SVGSVGElement;
     linesHtml: string;
+    /** Where the canvas counted from then (src/canvas-origin.ts). */
+    origin: number;
     /** The cards before; the ones matched are taken out as the new drawing goes. */
     cards: Map<PersonId, HTMLElement>;
     /** Every card before (the scene takes the ones that leave from here). */
@@ -336,6 +341,11 @@ export interface LiveRenderHooks {
 
 /** Measures the meta row's "…" (fitCardMetaYears); made on first use. */
 let metaMeasure: CanvasRenderingContext2D | null | undefined;
+
+/** `left` of a layer that keeps what was drawn when the canvas counted from `origin`. */
+function ghostLeft(origin: number): string {
+    return origin === canvasOrigin() ? '' : `${origin - canvasOrigin()}px`;
+}
 
 /** The one phase of the agent's arcs now. */
 function spinPhase(): string {
@@ -1048,7 +1058,7 @@ class TreeRendererClass {
                 live = {
                     previous: liveLoad.previous, quiet: liveLoad.quiet,
                     positions: new Map(this.positions), connections: this.connections, spouseLines: this.spouseLines,
-                    lines: svg.cloneNode(true) as SVGSVGElement, linesHtml: svg.innerHTML,
+                    lines: svg.cloneNode(true) as SVGSVGElement, linesHtml: svg.innerHTML, origin: canvasOrigin(),
                     cards, allCards: new Map(cards), kept: new Set(), redrawn: new Set(), fresh: [], last: null,
                 };
             } else {
@@ -1059,6 +1069,7 @@ class TreeRendererClass {
 
         // Clear previous render (a live load keeps the cards: matched below)
         cancelCardDrawing();
+        setCardPlaces(null);
         if (!live) canvas.querySelectorAll('.person-card').forEach(c => c.remove());
         svg.innerHTML = '';
         this.positions.clear();
@@ -1179,6 +1190,7 @@ class TreeRendererClass {
         }
 
         canvas.style.display = '';
+        if (this.positions.size >= CARDS_FROM_LAYOUT) setCardPlaces(this.layoutPlaces());
 
         if (firstDraw) {
             // Measured and worked out on their own, renderCards then reads them: the cards' tabs,
@@ -1313,7 +1325,7 @@ class TreeRendererClass {
         } else {
             handle = playLiveScene({
                 diff,
-                before: { positions: live.positions, connections: live.connections, spouseLines: live.spouseLines, data: live.previous, cards: live.allCards, lines: live.lines },
+                before: { positions: live.positions, connections: live.connections, spouseLines: live.spouseLines, data: live.previous, cards: live.allCards, lines: live.lines, origin: live.origin },
                 after: { positions: this.positions, connections: this.connections, spouseLines: this.spouseLines, data },
                 redrawn: live.redrawn, shift, anchor, linesChanged: svg.innerHTML !== live.linesHtml,
                 motion: motion && !this.printing, overLimit, compact, phone, cap,
@@ -3615,6 +3627,7 @@ class TreeRendererClass {
             const b = screenBox(focusBox);
             if (b.left >= 0 && b.top >= 0 && b.right <= vw && b.bottom <= vh) return focus;
         }
+        if (cardPlaces()) return this.onScreenPersonIds(Math.max(vw, vh))[0] ?? null;
         const sizes = new Map<string, { w: number; h: number }>();
         document.querySelectorAll<HTMLElement>('#tree-canvas .person-card[data-id]').forEach(el => {
             if (el.dataset.id) sizes.set(el.dataset.id, { w: el.offsetWidth, h: el.offsetHeight });
@@ -3690,7 +3703,7 @@ class TreeRendererClass {
         canvas.querySelectorAll<HTMLElement>('.person-card[data-id]').forEach(c => cards.set(c.dataset.id as PersonId, c));
         return {
             positions: new Map(this.positions), connections: this.connections, cards,
-            lines: svg.cloneNode(true) as SVGSVGElement,
+            lines: svg.cloneNode(true) as SVGSVGElement, origin: canvasOrigin(),
         };
     }
 
@@ -3735,8 +3748,8 @@ class TreeRendererClass {
     /** A drawn card's box in the world (its element's size), or null. */
     private cardBox(id: PersonId): ChildrenRect | null {
         const pos = this.positions.get(id);
-        const el = this.drawnCard(id);
         if (!pos) return null;
+        const el = cardPlaces() ? null : this.drawnCard(id);
         const w = el?.offsetWidth || this.config.cardWidth;
         const h = el?.offsetHeight || this.cardHeightOf(id);
         return { left: pos.x, top: pos.y, right: pos.x + w, bottom: pos.y + h };
@@ -3871,6 +3884,7 @@ class TreeRendererClass {
         // Cards that leave: into a layer over the cards, in the old places (shifted with the view)
         const layer = document.createElement('div');
         layer.className = 'children-leaving';
+        layer.style.left = ghostLeft(scene.origin);
         layer.style.transform = `translate(${shift.x}px, ${shift.y}px)`;
         for (const [id, was] of scene.positions) {
             if (this.positions.has(id)) continue;
@@ -3913,6 +3927,7 @@ class TreeRendererClass {
         ghost.removeAttribute('id');
         ghost.setAttribute('class', 'tree-lines-ghost');
         ghost.setAttribute('aria-hidden', 'true');
+        ghost.style.left = ghostLeft(scene.origin);
         ghost.style.transform = `translate(${shift.x}px, ${shift.y}px)`;
         svg.after(ghost);
         animations.push(fade(ghost, 1, 0, timing.ghostOut, 0, 'forwards'), fade(svg, 0, 1, timing.linesIn));
@@ -6113,7 +6128,7 @@ class TreeRendererClass {
             // A narrow card (compact): the bottom-right edge's pills take their short forms (spec 066 P4 §2).
             if (this.config.cardWidth < 160) classes += ' edge-narrow';
             card.className = classes;
-            card.style.left = pos.x + 'px';
+            card.style.left = canvasX(pos.x) + 'px';
             card.style.top = pos.y + 'px';
             // The height "by content": the card's own height (top-aligned in its band).
             // A Normal card whose name takes more than two rows: its own height (T40).
@@ -6994,7 +7009,7 @@ class TreeRendererClass {
         ground.className = 'hit-ground';
         // The tabs, pills and the enlarged focus reach out of the cards.
         const out = 200;
-        ground.style.cssText = `position:absolute;left:${left - out}px;top:${top - out}px;`
+        ground.style.cssText = `position:absolute;left:${canvasX(left - out)}px;top:${top - out}px;`
             + `width:${right - left + 2 * out}px;height:${bottom - top + 2 * out}px`;
         return ground;
     }
@@ -7597,7 +7612,7 @@ class TreeRendererClass {
                 const ty = above ? target.y + h : target.y + h / 2;
                 const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
                 const midY = Math.min(tip.y, ty) - 30;
-                path.setAttribute('d', `M ${tip.x} ${tip.y} C ${tip.x} ${midY}, ${tx} ${midY}, ${tx} ${ty}`);
+                path.setAttribute('d', `M ${canvasX(tip.x)} ${tip.y} C ${canvasX(tip.x)} ${midY}, ${canvasX(tx)} ${midY}, ${canvasX(tx)} ${ty}`);
                 path.setAttribute('class', 'edge-link-curve');
                 path.setAttribute('fill', 'none');
                 svg.appendChild(path);
@@ -7605,7 +7620,7 @@ class TreeRendererClass {
                 // Several families: which version reaches this one.
                 pill.textContent = re.linkPill(several && f.variants.length > 0 ? `${hypo.id} ${f.variants.join(', ')}` : hypo.id);
                 // The curve's midpoint (t = 0.5 of the cubic above).
-                pill.style.left = `${(tip.x + tx) / 2}px`;
+                pill.style.left = `${canvasX((tip.x + tx) / 2)}px`;
                 pill.style.top = `${0.125 * tip.y + 0.75 * midY + 0.125 * ty}px`;
                 pill.dataset.edgePerson = id;
                 pill.dataset.edgeHypo = hypo.id;
@@ -7628,7 +7643,7 @@ class TreeRendererClass {
                 pill.textContent = re.familyPill(size);
                 pill.setAttribute('aria-label', re.familyPillSr(size));
             }
-            pill.style.left = `${tip.x}px`;
+            pill.style.left = `${canvasX(tip.x)}px`;
             pill.style.top = `${tip.y - 4}px`;
             pill.dataset.edgePerson = id;
             pill.dataset.edgeHypo = hypo.id;
@@ -7667,7 +7682,7 @@ class TreeRendererClass {
             const wrap = document.createElement('div');
             wrap.className = 'view-link-island';
             wrap.dataset.islandOf = first;
-            wrap.style.left = `${(left + right) / 2}px`;
+            wrap.style.left = `${canvasX((left + right) / 2)}px`;
             wrap.style.top = `${bottom}px`;
             const btn = document.createElement('button');
             btn.type = 'button';
@@ -7785,6 +7800,7 @@ class TreeRendererClass {
     private wireImageLoads(): void {
         if (this.imageLoadsWired || typeof window === 'undefined') return;
         this.imageLoadsWired = true;
+        onCanvasOriginMoved(() => this.originMoved());
         let failed = 0;
         const onImages = (arrived: boolean) => {
             if (STANDALONE_VIEWS.includes(this.viewMode)) {
@@ -7952,7 +7968,10 @@ class TreeRendererClass {
         if (view.width <= 0 || view.height <= 0) return [];
         const w = this.config.cardWidth;
         const t = ZoomPan.getTransform();
-        return cardsOnScreen([...this.positions].map(([id, p]) => ({ id, x: p.x, y: p.y, w, h: this.cardHeightOf(id) })),
+        const near = this.positions.size < CARDS_FROM_LAYOUT ? [...this.positions]
+            : this.cardIndex().within((-margin - t.tx) / t.scale, (view.width + margin - t.tx) / t.scale,
+                (-margin - t.ty) / t.scale, (view.height + margin - t.ty) / t.scale).map(id => [id, this.positions.get(id)!] as const);
+        return cardsOnScreen(near.map(([id, p]) => ({ id, x: p.x, y: p.y, w, h: this.cardHeightOf(id) })),
             { scale: t.scale, tx: t.tx + margin, ty: t.ty + margin }, { width: view.width + 2 * margin, height: view.height + 2 * margin });
     }
 
@@ -8503,7 +8522,7 @@ class TreeRendererClass {
 
     private drawDebugDot(svg: SVGSVGElement, x: number, y: number, color: string, radius: number = 3): void {
         const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-        circle.setAttribute('cx', String(x));
+        circle.setAttribute('cx', String(canvasX(x)));
         circle.setAttribute('cy', String(y));
         circle.setAttribute('r', String(radius));
         circle.setAttribute('fill', color);
@@ -8556,7 +8575,7 @@ class TreeRendererClass {
             for (const points of chainSegments(segments)) {
                 for (const [part, list] of [['outer', outer], ['inner', inner]] as const) {
                     const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-                    path.setAttribute('d', polylinePath(points));
+                    path.setAttribute('d', polylinePath(points.map(p => ({ x: canvasX(p.x), y: p.y }))));
                     path.setAttribute('class', `view-virtual view-virtual-${part}`);
                     path.dataset.view = 'virtual';
                     path.dataset.viewPart = part;
@@ -8601,7 +8620,7 @@ class TreeRendererClass {
                 label.remove();
                 continue;
             }
-            label.style.left = `${spot.x}px`;
+            label.style.left = `${canvasX(spot.x)}px`;
             label.style.top = `${spot.y}px`;
             label.onclick = (e) => {
                 e.stopPropagation();
@@ -8612,9 +8631,9 @@ class TreeRendererClass {
 
     private drawLine(svg: SVGSVGElement, x1: number, y1: number, x2: number, y2: number, style?: LineStyle): SVGLineElement {
         const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-        line.setAttribute('x1', String(x1));
+        line.setAttribute('x1', String(canvasX(x1)));
         line.setAttribute('y1', String(y1));
-        line.setAttribute('x2', String(x2));
+        line.setAttribute('x2', String(canvasX(x2)));
         line.setAttribute('y2', String(y2));
         if (style?.dashArray) {
             line.setAttribute('stroke-dasharray', style.dashArray);
@@ -8665,8 +8684,49 @@ class TreeRendererClass {
             maxY = Math.max(maxY, pos.y + this.cardHeightOf(id) + 100);
         }
 
-        svg.setAttribute('width', String(maxX));
+        svg.setAttribute('width', String(canvasOrigin() ? 500 : maxX));
         svg.setAttribute('height', String(maxY));
+    }
+
+    /**
+     * The canvas counts from another place now (src/canvas-origin.ts): what is
+     * on it goes where it belongs, the screen looks the same.
+     */
+    private originMoved(): void {
+        const canvas = document.getElementById('tree-canvas');
+        const svg = document.getElementById('tree-lines') as SVGSVGElement | null;
+        if (!canvas || !svg || STANDALONE_VIEWS.includes(this.viewMode)) return;
+        this.finishChildrenTransition();
+        canvas.querySelector(':scope > .hit-ground')?.remove();
+        for (const card of canvas.querySelectorAll<HTMLElement>(':scope > .person-card[data-id]')) {
+            const pos = this.positions.get(card.dataset.id as PersonId);
+            if (pos) card.style.left = `${canvasX(pos.x)}px`;
+        }
+        this.redrawLines(canvas, svg);
+        getUI().updateGenLabels?.(true);
+    }
+
+    /** The lines and what stands on them, without the cards. */
+    private redrawLines(canvas: HTMLElement, svg: SVGSVGElement): void {
+        svg.innerHTML = '';
+        this.renderLines(svg);
+        this.renderEdgeLinks(svg, canvas);
+        this.renderViewLinkLabels(canvas);
+        this.renderViewLinkIslands(canvas);
+        this.updateSVGSize(svg);
+    }
+
+    /** The cards' places for whoever needs them without the page (a large tree). */
+    private layoutPlaces(): CardPlaces {
+        return {
+            box: id => {
+                const pos = this.positions.get(id as PersonId);
+                return pos ? { left: pos.x, top: pos.y, width: this.config.cardWidth, height: this.cardHeightOf(id as PersonId) } : null;
+            },
+            bounds: () => this.cardIndex().bounds(),
+            topRowLeft: within => this.cardIndex().topRowLeft(within),
+            within: (left, right, top, bottom) => this.cardIndex().within(left, right, top, bottom),
+        };
     }
 
     private formatDateFull(dateStr: string): string {

@@ -5,7 +5,8 @@
 
 import { PersonId } from './types.js';
 import type { Rect } from './children-transition.js';
-import { cardViewMoved, ensureCard, waitingCardBoxes } from './card-drawing.js';
+import { CardBox, cardPlaces, cardViewMoved, ensureCard, waitingCardBoxes } from './card-drawing.js';
+import { canvasOrigin, followCanvasOrigin } from './canvas-origin.js';
 import { jumpView, JumpViewPlan } from './jump-view.js';
 import { ClearRect, PILL_CLEARANCE, pillClearShift } from './pill-clearance.js';
 
@@ -91,13 +92,41 @@ const MAX_SCALE = 4;
  */
 const CONTEXT_SCALE = 0.75;
 
-/** Every card's box in the canvas, those of a large tree still waiting to be drawn too. */
-function cardBoxes(canvas: HTMLElement): Array<{ id: string; left: number; top: number; width: number; height: number }> {
-    const drawn = [...canvas.querySelectorAll<HTMLElement>('.person-card')].map(card => ({
-        id: card.dataset.id ?? '', left: parseFloat(card.style.left) || 0, top: parseFloat(card.style.top) || 0,
+/** A card's box as it stands on the page, in the tree's places. */
+function drawnBox(card: HTMLElement): CardBox {
+    return {
+        left: (parseFloat(card.style.left) || 0) + canvasOrigin(), top: parseFloat(card.style.top) || 0,
         width: card.offsetWidth, height: card.offsetHeight,
-    }));
+    };
+}
+
+/** Every card's box, those of a large tree still waiting to be drawn too. */
+function cardBoxes(canvas: HTMLElement): Array<CardBox & { id: string }> {
+    const drawn = [...canvas.querySelectorAll<HTMLElement>('.person-card')].map(card => ({ id: card.dataset.id ?? '', ...drawnBox(card) }));
     return [...drawn, ...waitingCardBoxes()];
+}
+
+/** One person's card; null when the view has none. */
+function personBox(id: string): CardBox | null {
+    ensureCard(id);
+    const places = cardPlaces();
+    if (places) return places.box(id);
+    const card = document.querySelector<HTMLElement>(`#tree-canvas .person-card[data-id="${CSS.escape(id)}"]`);
+    return card ? drawnBox(card) : null;
+}
+
+/** The rectangle around every card of the tree; null with none. */
+function treeBounds(canvas: HTMLElement): Rect | null {
+    const places = cardPlaces();
+    if (places) return places.bounds();
+    let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+    for (const b of cardBoxes(canvas)) {
+        left = Math.min(left, b.left);
+        top = Math.min(top, b.top);
+        right = Math.max(right, b.left + b.width);
+        bottom = Math.max(bottom, b.top + b.height);
+    }
+    return Number.isFinite(left) ? { left, top, right, bottom } : null;
 }
 
 /**
@@ -723,17 +752,9 @@ class ZoomPanClass {
         const canvas = document.getElementById('tree-canvas');
         if (!container || !canvas) return null;
 
-        const cards = cardBoxes(canvas);
-        if (cards.length === 0) return null;
-
-        // Bounding box of all cards (canvas coordinates)
-        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-        cards.forEach(({ left, top, width, height }) => {
-            minX = Math.min(minX, left);
-            minY = Math.min(minY, top);
-            maxX = Math.max(maxX, left + width);
-            maxY = Math.max(maxY, top + height);
-        });
+        const bounds = treeBounds(canvas);
+        if (!bounds) return null;
+        const { left: minX, top: minY, right: maxX, bottom: maxY } = bounds;
 
         const treeWidth = maxX - minX + 2 * FIT_PADDING;
         const treeHeight = maxY - minY + 2 * FIT_PADDING;
@@ -828,26 +849,16 @@ class ZoomPanClass {
         const canvas = document.getElementById('tree-canvas');
         if (!container || !canvas) return;
 
-        const cards = cardBoxes(canvas);
-        if (cards.length === 0) return;
+        const bounds = treeBounds(canvas);
+        if (!bounds) return;
         this.settleAnimation();
-
-        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-        cards.forEach(({ left, top, width, height }) => {
-            minX = Math.min(minX, left);
-            minY = Math.min(minY, top);
-            maxX = Math.max(maxX, left + width);
-            maxY = Math.max(maxY, top + height);
-        });
+        const { left: minX, top: minY, right: maxX, bottom: maxY } = bounds;
 
         // Left edge of the top generation (the focus row): cards sharing the
         // topmost Y band. Used as the horizontal anchor for wide charts.
         const TOP_BAND_TOL = 2;
-        let topMinX = Infinity;
-        cards.forEach(card => {
-            if (card.top <= minY + TOP_BAND_TOL) topMinX = Math.min(topMinX, card.left);
-        });
-        if (!isFinite(topMinX)) topMinX = minX;
+        const topMinX = cardPlaces()?.topRowLeft(TOP_BAND_TOL)
+            ?? Math.min(...cardBoxes(canvas).filter(card => card.top <= minY + TOP_BAND_TOL).map(card => card.left));
 
         const containerRect = container.getBoundingClientRect();
         const MARGIN = 16;
@@ -906,12 +917,11 @@ class ZoomPanClass {
      */
     flyToPerson(personId: PersonId, targetScale: number, duration = 1600): boolean {
         const container = document.getElementById('tree-container');
-        ensureCard(personId);
-        const card = document.querySelector(`.person-card[data-id="${personId}"]`) as HTMLElement | null;
-        if (!container || !card) return false;
+        const box = personBox(personId);
+        if (!container || !box) return false;
 
-        const cardCenterX = (parseFloat(card.style.left) || 0) + card.offsetWidth / 2;
-        const cardCenterY = (parseFloat(card.style.top) || 0) + card.offsetHeight / 2;
+        const cardCenterX = box.left + box.width / 2;
+        const cardCenterY = box.top + box.height / 2;
         const endScale = Math.max(Math.min(MIN_SCALE, this.scale), Math.min(MAX_SCALE, targetScale));
         const endTx = container.clientWidth / 2 - cardCenterX * endScale;
         const endTy = container.clientHeight / 2 - cardCenterY * endScale;
@@ -946,11 +956,10 @@ class ZoomPanClass {
      */
     glideToPerson(personId: PersonId, targetScale = this.scale, duration = 300): boolean {
         const container = document.getElementById('tree-container');
-        ensureCard(personId);
-        const card = document.querySelector(`.person-card[data-id="${CSS.escape(personId)}"]`) as HTMLElement | null;
-        if (!container || !card) return false;
-        const cx = (parseFloat(card.style.left) || 0) + card.offsetWidth / 2;
-        const cy = (parseFloat(card.style.top) || 0) + card.offsetHeight / 2;
+        const box = personBox(personId);
+        if (!container || !box) return false;
+        const cx = box.left + box.width / 2;
+        const cy = box.top + box.height / 2;
         // A view fitted below MIN_SCALE keeps its scale (no jump in).
         const endScale = Math.max(Math.min(MIN_SCALE, this.scale), Math.min(MAX_SCALE, targetScale));
         this.glideToWorldPoint(cx, cy, endScale, duration);
@@ -1020,20 +1029,13 @@ class ZoomPanClass {
 
     centerOnPerson(personId: PersonId, opts: { avoid?: Element | null } = {}): void {
         const container = document.getElementById('tree-container');
-        ensureCard(personId);
-        const card = document.querySelector(`.person-card[data-id="${personId}"]`) as HTMLElement;
-        if (!container || !card) return;
+        const box = personBox(personId);
+        if (!container || !box) return;
         this.settleAnimation();
 
-        // Get card position (these are in canvas coordinates)
-        const cardLeft = parseFloat(card.style.left) || 0;
-        const cardTop = parseFloat(card.style.top) || 0;
-        const cardWidth = card.offsetWidth;
-        const cardHeight = card.offsetHeight;
-
-        // Calculate center of the card in canvas coordinates
-        const cardCenterX = cardLeft + cardWidth / 2;
-        const cardCenterY = cardTop + cardHeight / 2;
+        // The centre of the card in the tree
+        const cardCenterX = box.left + box.width / 2;
+        const cardCenterY = box.top + box.height / 2;
 
         // Get container dimensions
         const containerWidth = container.clientWidth;
@@ -1075,7 +1077,8 @@ class ZoomPanClass {
         const cr = container.getBoundingClientRect();
         const cards: ClearRect[] = [];
         let keep: ClearRect | null = null;
-        cardBoxes(canvas).forEach(card => {
+        const maxShift = container.clientHeight / 3;
+        this.boxesNearView(container, canvas, maxShift, keepId).forEach(card => {
             const left = card.left * this.scale + this.tx + cr.left;
             const top = card.top * this.scale + this.ty + cr.top;
             const r = { left, top, right: left + card.width * this.scale, bottom: top + card.height * this.scale };
@@ -1087,10 +1090,23 @@ class ZoomPanClass {
         // A card to keep that is out of the view already (panned away) does not hold the pan.
         const kept = keep as ClearRect | null;
         const dy = pillClearShift(cards, pills, view,
-            { keep: kept && kept.top >= view.top && kept.bottom <= view.bottom ? kept : null, maxShift: container.clientHeight / 3 });
+            { keep: kept && kept.top >= view.top && kept.bottom <= view.bottom ? kept : null, maxShift });
         if (!dy) return;
         this.ty += dy;
         this.apply();
+    }
+
+    /** The cards a pan by at most `reach` px up or down can bring into the view, and `also`'s: of a smaller tree all of them. */
+    private boxesNearView(container: HTMLElement, canvas: HTMLElement, reach: number, also?: PersonId | null): Array<CardBox & { id: string }> {
+        const places = cardPlaces();
+        if (!places) return cardBoxes(canvas);
+        const ids = new Set<PersonId>(places.within(-this.tx / this.scale, (container.clientWidth - this.tx) / this.scale,
+            (-reach - this.ty) / this.scale, (container.clientHeight + reach - this.ty) / this.scale));
+        if (also) ids.add(also);
+        return [...ids].flatMap(id => {
+            const box = places.box(id);
+            return box ? [{ id, ...box }] : [];
+        });
     }
 
     /**
@@ -1104,15 +1120,12 @@ class ZoomPanClass {
         if (!container) return;
         let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
         for (const id of personIds) {
-            ensureCard(id);
-            const card = document.querySelector<HTMLElement>(`#tree-canvas .person-card[data-id="${CSS.escape(id)}"]`);
-            if (!card) continue;
-            const left = parseFloat(card.style.left) || 0;
-            const top = parseFloat(card.style.top) || 0;
-            minX = Math.min(minX, left);
-            minY = Math.min(minY, top);
-            maxX = Math.max(maxX, left + card.offsetWidth);
-            maxY = Math.max(maxY, top + card.offsetHeight);
+            const box = cardPlaces()?.box(id) ?? personBox(id);
+            if (!box) continue;
+            minX = Math.min(minX, box.left);
+            minY = Math.min(minY, box.top);
+            maxX = Math.max(maxX, box.left + box.width);
+            maxY = Math.max(maxY, box.top + box.height);
         }
         if (!Number.isFinite(minX)) return;
         const pad = FIT_PADDING / 2;
@@ -1161,7 +1174,12 @@ class ZoomPanClass {
      * labels, drawn between the tree's lines and its cards.
      */
     screenLayerTransform(): string {
-        return `scale(${1 / this.scale}) translate(${-Math.round(this.tx)}px, ${-Math.round(this.ty)}px)`;
+        return `scale(${1 / this.scale}) translate(${-this.canvasPanX()}px, ${-Math.round(this.ty)}px)`;
+    }
+
+    /** The canvas's own pan across, whole pixels: it counts from its origin, not from the tree's (src/canvas-origin.ts). */
+    private canvasPanX(): number {
+        return Math.round(this.tx + canvasOrigin() * this.scale);
     }
 
     /** Size of the pannable viewport (the tree container), in CSS pixels. */
@@ -1292,9 +1310,11 @@ class ZoomPanClass {
     private apply(): void {
         const canvas = document.getElementById('tree-canvas');
         if (canvas) {
+            // The left edge of the view says enough of where it looks (its middle would read the page's layout).
+            followCanvasOrigin(-this.tx / this.scale);
             // Whole-pixel pan: a fractional translate puts every card between
             // device pixels and blurs its text and borders.
-            canvas.style.transform = `translate(${Math.round(this.tx)}px, ${Math.round(this.ty)}px) scale(${this.scale})`;
+            canvas.style.transform = `translate(${this.canvasPanX()}px, ${Math.round(this.ty)}px) scale(${this.scale})`;
             if (!this.isZooming()) this.applyScaleStyle(canvas);
             // Fonts scale naturally with CSS transform - no counter-scaling needed
         }
