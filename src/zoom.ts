@@ -137,7 +137,7 @@ const JUMP_TOGETHER_SCALE = 0.6;
 /** Glide of a jump to a card elsewhere in the view (ms). */
 const JUMP_GLIDE_MS = 300;
 /** Below this scale the card badges become dots and the status mark grows to stay readable (spec 066 P4 §7). */
-const ZOOM_FAR = 0.55;
+export const ZOOM_FAR = 0.55;
 /** Below this scale the status mark hides too: the cards are specks (spec 066 P4 §7). */
 export const ZOOM_TINY = 0.3;
 /** Below this scale the research edge's stub becomes a stretch of the card's top edge. */

@@ -4,7 +4,7 @@
  */
 import { test, expect, Page } from '@playwright/test';
 import { openApp } from './helpers.js';
-import { allDrawn, CHILDREN_IN_VIEW, largeTree } from './large-tree.js';
+import { allDrawn, CHILDREN_IN_VIEW, CHILDREN_OF_THOUSANDS, largeTree } from './large-tree.js';
 
 /** The layout moved far to the right, past 33 554 432 px, as a tree of hundreds of thousands of cards may be. */
 const farLayout = (page: Page, by = 36_000_000): Promise<void> => page.evaluate(by => {
@@ -287,5 +287,71 @@ test.describe('a large tree seen from far on a phone', () => {
         const a = await someoneFar(page);
         await page.touchscreen.tap(a.x, a.y);
         await expect(page.locator('.bottom-sheet-person').filter({ hasText: a.name })).toBeVisible();
+    });
+});
+
+test.describe('a tree of more than three thousand cards', () => {
+    /** The children of a couple and how many of them the screen shows. */
+    const childrenOf = (page: Page, id: string) => page.evaluate(id => {
+        const { DataManager } = window.Strom, kids = DataManager.getPerson(id as never)!.childIds as string[];
+        return { kids, seen: kids.filter(k => { const r = document.querySelector(`#tree-canvas > .person-card[data-id="${k}"]`)?.getBoundingClientRect(); return !!r && r.right > 0 && r.left < innerWidth; }).length };
+    }, id);
+
+    for (const width of [1440, 390]) {
+        test(`a couple whose children are out of the view says which way they are (${width})`, async ({ page }) => {
+            await page.setViewportSize({ width, height: 844 });
+            await wholeLargeTree(page, CHILDREN_OF_THOUSANDS);
+            expect((await childrenOf(page, 'p0')).seen).toBe(0);
+            const signs = page.locator('#tree-canvas > .children-sign');
+            await expect(signs).toHaveCount(2);
+            await expect(signs).toHaveText(['▸3 children', '3 children▸']);
+            await expect(signs.first()).toHaveAccessibleName(/Move the view to the children of Zkusmo1 Zvonek.*: 3 children \(Zkusmo/);
+            for (const s of await signs.all()) await expect(s).toBeInViewport({ ratio: 1 });
+            await signs.last().click();
+            await expect.poll(async () => (await childrenOf(page, 'p0')).seen).toBeGreaterThan(0);
+            await expect(page.locator('.context-menu')).toHaveCount(0);
+        });
+    }
+
+    test('the sign by the keyboard: the focus goes with the view; from far there is none', async ({ page }) => {
+        await wholeLargeTree(page, CHILDREN_OF_THOUSANDS);
+        const sign = page.locator('#tree-canvas > .children-sign').first();
+        await sign.focus();
+        await page.keyboard.press('Enter');
+        await expect.poll(async () => (await childrenOf(page, 'p0')).seen).toBeGreaterThan(0);
+        const at = await page.evaluate(() => document.activeElement?.closest<HTMLElement>('.person-card')?.dataset.id);
+        expect((await childrenOf(page, 'p0')).kids).toContain(at);
+        await page.evaluate(() => window.Strom.ZoomPan.fitToScreen());
+        await expect(page.locator('#tree-canvas > .children-sign')).toHaveCount(0);
+    });
+
+    test('a line between relatives many screens apart is not drawn: the cards lead to each other', async ({ page }) => {
+        await largeTree(page, false, CHILDREN_OF_THOUSANDS);
+        // A wife in the first branch is a daughter of a couple in the last one.
+        const { wife, parents } = await page.evaluate(async () => {
+            const { DataManager, TreeRenderer } = window.Strom;
+            const data = JSON.parse(JSON.stringify(DataManager.getData()));
+            const P = data.persons, kids = (id: string): string[] => P[id].childIds, wifeOf = (id: string): string => data.partnerships[P[id].partnerships[0]].person2Id;
+            const near = kids(kids(kids('p0')[0])[0])[0], far = kids(kids('p0').at(-1)!).at(-1)!;
+            const wife = wifeOf(near), parents = [far, wifeOf(far)];
+            P[wife].parentIds = parents;
+            for (const p of parents) P[p].childIds.push(wife);
+            data.partnerships[P[far].partnerships[0]].childIds.push(wife);
+            await DataManager.importAsNewTree({ ...data, defaultPersonId: 'p0' }, 'Zvonek 2');
+            TreeRenderer.setFocusDepth(1, 9);
+            await TreeRenderer.renderAsync();
+            window.Strom.ZoomPan.centerOnPerson(wife as never);
+            return { wife, parents };
+        });
+        await allDrawn(page);
+        expect(await page.evaluate(() => window.Strom.TreeRenderer.getPosterLayout({ includeView: true }).omittedEdges.map(e => e.childId as string))).toContain(wife);
+        const tab = page.locator(`#tree-canvas > .person-card[data-id="${wife}"] .branch-tab.line-link[data-action="jump-parents"]`);
+        await expect(tab).toBeInViewport();
+        await tab.click();
+        await expect(page.locator(`#tree-canvas > .person-card[data-id="${parents[0]}"]`)).toBeInViewport();
+        const back = page.locator(`#tree-canvas > .person-card[data-id="${parents[0]}"] .branch-tab.line-link[data-action="jump-child"]`);
+        await expect(back).toBeInViewport();
+        await back.click();
+        await expect(page.locator(`#tree-canvas > .person-card[data-id="${wife}"]`)).toBeInViewport();
     });
 });

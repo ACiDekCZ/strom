@@ -1704,6 +1704,23 @@
         #tree-canvas.is-moving { will-change: transform; }
         /* The cards of a large tree seen from far (src/card-picture.ts). */
         #tree-canvas > .cards-picture { position: absolute; display: block; }
+        /* Which way the children are, beside a line that runs out of the view (src/children-signs.ts). */
+        .children-sign {
+            position: absolute; z-index: 3; height: 20px; box-sizing: border-box; margin-top: 10px; padding: 0 8px;
+            display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; cursor: pointer;
+            border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--bg); color: var(--text-light);
+            font-family: var(--font-sans); font-size: 11px; font-weight: 600; line-height: 1;
+        }
+        .children-sign.is-left { transform: translateX(calc(-100% - 6px)); }
+        .children-sign.is-right { transform: translateX(6px); }
+        .children-sign.is-left .children-sign-arrow { transform: scaleX(-1); }
+        .children-sign:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+        @media (hover: hover) { .children-sign:hover { border-color: var(--text-faint); color: var(--text); } }
+        /* A finger's reach: taller than the sign, still clear of the card above. */
+        @media (pointer: coarse) {
+            .children-sign { min-height: 0; }
+            .children-sign::before { content: ''; position: absolute; inset: -8px -6px -16px; }
+        }
 
         #tree-lines,
         .tree-lines-ghost {

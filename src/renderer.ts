@@ -11,9 +11,10 @@ import { PREVIEW_PX } from './image-ref.js';
 import { sameImgSource, showsImage } from './image-src.js';
 import { getUI } from './ui-ref.js';
 import { cardStatusAria, cardStatusWords, statusMarkHtml } from './ui/fact-status.js';
-import { ZOOM_TINY, ZoomPan } from './zoom.js';
+import { ZOOM_FAR, ZOOM_TINY, ZoomPan } from './zoom.js';
 import { canvasOrigin, canvasX, onCanvasOriginMoved } from './canvas-origin.js';
 import { ViewCards } from './view-cards.js';
+import { ChildrenSign, ChildrenSigns, childrenOutOfView } from './children-signs.js';
 import { CardPicture, PictureCard, wirePicture } from './card-picture.js';
 import { CARDS_FROM_LAYOUT, CardDrawing, CardPlaces, DRAW_IN_PARTS, cancelCardDrawing, cardPlaces, cardViewMoved, cardsDrawn, ensureAllCards, ensureCard, setCardPlaces, ensureCards, waitingCardBoxes } from './card-drawing.js';
 import { getCurrentLanguage, strings } from './strings.js';
@@ -6044,6 +6045,8 @@ class TreeRendererClass {
         this.pathIds = null;
         const inParts = this.drawsInParts(live);
         if (!this.drawsInView()) this.dropPicture();
+        this.childrenSigns?.clear();
+        this.childrenSigns = null;
         let parts: CardParts | null = null;
 
         // Optional lineage markers: classify once per render (the Timeline draws no cards; its signs: timelineBranchSigns).
@@ -7209,7 +7212,7 @@ class TreeRendererClass {
                 return card.contains(document.activeElement) || card.matches(':hover') || !!card.querySelector('[aria-expanded="true"]')
                     || card.contains(openBubbleOwner() ?? null);
             },
-            follow: () => { this.linesFollowView(); this.pictureFollowsView(o); },
+            follow: () => { this.linesFollowView(); this.pictureFollowsView(o); this.childrenSignsFollowView(canvas); },
             settled: () => {
                 if (!this.fromFar) this.dropPicture();
                 if (!settled) this.edgeRoomRetried = false;
@@ -7283,6 +7286,39 @@ class TreeRendererClass {
         this.picture = null;
         this.fromFar = false;
         this.raised = null;
+    }
+
+    /** Of a very large tree: which way the children are, where a couple's line runs out of the view (src/children-signs.ts). */
+    private childrenSignsFollowView(canvas: HTMLElement): void {
+        if (this.positions.size <= LARGE_TREE_CARDS) return;
+        const coupleOf = (sign: ChildrenSign): PersonId[] => (DataManager.getPerson(sign.childIds[0])?.parentIds ?? []).filter(pid => this.positions.has(pid));
+        this.childrenSigns ??= new ChildrenSigns(canvas, {
+            topOf: sign => {
+                const [id] = coupleOf(sign);
+                return id ? this.positions.get(id)!.y + this.cardHeightOf(id) : null;
+            },
+            text: count => strings.tooltip.childrenCount(count),
+            label: sign => {
+                const names = coupleOf(sign).map(pid => DataManager.getPerson(pid)).filter((p): p is Person => !!p && !p.isPlaceholder).map(p => shownNameFull(p, '?'));
+                const kids = sign.childIds.slice(0, 3).map(pid => DataManager.getPerson(pid)).filter((p): p is Person => !!p).map(p => shownNameFull(p, '?'));
+                return `${strings.focus.linkChildrenAria(names.join(' & ') || '?')}: ${strings.tooltip.childrenCount(sign.childIds.length)} (${kids.join(', ')}${sign.childIds.length > kids.length ? '…' : ''})`;
+            },
+            open: (sign, byKeyboard) => this.openChildrenSign(sign, byKeyboard),
+        });
+        const near = ZoomPan.getTransform().scale >= ZOOM_FAR;
+        this.childrenSigns.show(near ? childrenOutOfView(this.connections, this.worldView(0), this.config.cardWidth) : []);
+    }
+
+    /** To the nearest child that way, as a step of the history; the keyboard goes with the view. */
+    private openChildrenSign(sign: ChildrenSign, byKeyboard: boolean): void {
+        const child = sign.childIds[0];
+        this.jumpStep(() => this.jumpToPersons([child]));
+        if (!byKeyboard) return;
+        ensureCard(child);
+        const card = this.pageCards?.get(child);
+        if (!card) return;
+        if (!card.hasAttribute('tabindex')) card.tabIndex = -1;
+        card.focus({ preventScroll: true });
     }
 
     /** Whose card stands at this place of the screen. */
@@ -8104,6 +8140,7 @@ class TreeRendererClass {
     private fromFar = false;
     /** From this scale down too many cards were on the screen; 0: nowhere yet. */
     private farScale = 0;
+    private childrenSigns: ChildrenSigns | null = null;
     /** The last card brought over the picture. */
     private raised: PersonId | null = null;
     private viewCards: ViewCards | null = null;
