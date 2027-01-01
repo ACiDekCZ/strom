@@ -6,7 +6,8 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { bestRenderFocus, decomposeIntoFamilies } from '../split-families.js';
 import { buildPageSet, pageSetImages } from '../family-pages.js';
-import { createMergeState } from '../merge/matching.js';
+import { candidatesFor, createMergeState, findMatches } from '../merge/matching.js';
+import { marriedSurnameLookup, sameSurname, withSurnameRules } from '../surnames.js';
 import { detectPartnershipConflicts, executeMerge, incomingAddedAsNew } from '../merge/executor.js';
 import { StorageManager } from '../storage.js';
 import { looseSingleParents } from '../single-parent.js';
@@ -92,6 +93,65 @@ describe('passes over a large tree', () => {
             const now = { ...d, partnerships: Object.fromEntries(Object.entries(d.partnerships).map(([id, u]) => [`n${id}`, { ...u, id: `n${id}` }])) } as StromData;
             return [diffByPerson(d, now), diffOther(d, now)];
         });
+    });
+});
+
+describe('people compared by name', () => {
+    const NAMES = ['Jan', 'Jan Karel', 'Karel Jan', 'Jana', 'Johan', 'Johann', 'Jo', 'Karl', 'Karla', 'Marie', 'Maria', 'Marie Anna', '?', ''];
+    const SURNAMES = ['Kvibský', 'Kvibská', 'Kvibski', 'Kvib', 'Zdalnický', 'Zdalnicka', 'Zdal', ''];
+    const YEARS = ['1850', '1851', '1853', '1856', '1870-02-03', 'about spring', ''];
+    const person = (id: string, i: number): object => ({
+        id, firstName: NAMES[i % NAMES.length], lastName: SURNAMES[(i * 5 + (i >> 4)) % SURNAMES.length], birthDate: YEARS[(i * 3 + (i >> 3)) % YEARS.length],
+        gender: i % 3 ? 'male' : 'female', isPlaceholder: false, partnerships: [], parentIds: [], childIds: [],
+        ...(i % 7 === 0 ? { marriedSurname: 'Zdalnická' } : {}),
+    });
+    const people = (n: number, pre: string, make = person): StromData => ({
+        version: 24, persons: Object.fromEntries(Array.from({ length: n }, (_, i) => [pre + i, make(pre + i, i)])), partnerships: {}, sources: {}, media: {},
+    }) as unknown as StromData;
+
+    it('a comparison of two trees does not score everyone with everyone', () => {
+        const reads = [30, 60].map(n => {
+            let count = 0;
+            const unlike = (id: string, i: number): object => {
+                const word = [...String(1000 + i)].map(d => 'bdfgklmrst'[Number(d)].repeat(3)).join('a');
+                const p = { ...person(id, 1), firstName: word, lastName: [...word].reverse().join(''), birthDate: String(1000 + i * 10) };
+                return Object.defineProperty(p, 'gender', { enumerable: true, get: () => { count++; return 'male'; } });
+            };
+            findMatches(people(n, 't', unlike), people(n, 'f', unlike));
+            return count / n;
+        });
+        expect(reads[1]).toBeLessThanOrEqual(reads[0] * 1.2);
+    });
+
+    it('nobody the scores would offer is left out of the comparison', () => {
+        // candidatesFor scores every person of the tree: what it offers, the comparison must have looked at.
+        const tree = people(300, 't');
+        let offered = 0;
+        for (let i = 0; i < NAMES.length * SURNAMES.length; i++) {
+            const one = { ...person('f', i), lastName: SURNAMES[i % SURNAMES.length], firstName: NAMES[Math.floor(i / SURNAMES.length)] };
+            const state = createMergeState(tree, people(1, 'f', () => one));
+            const file = { ...state, incomingData: { ...state.incomingData, persons: { f: one } } } as unknown as typeof state;
+            const best = candidatesFor('f' as PersonId, { ...file, matches: [] }, 1)[0];
+            const direct = findMatches(tree, { ...state.incomingData, persons: { f: one } } as unknown as StromData);
+            if (best && !best.reasons.includes('gender_differs')) {
+                offered++;
+                expect(direct[0]?.score ?? 0, JSON.stringify(one)).toBeGreaterThanOrEqual(best.score);
+            }
+        }
+        expect(offered).toBeGreaterThan(50);
+    });
+
+    it('the holders of a married surname, for every surname of the tree, in one pass', () => {
+        const c = counted({ ...people(300, 't'), surnameVariants: [['Zdalnický', 'Kvib']] });
+        const found = withSurnameRules(c.data, () => {
+            const holders = marriedSurnameLookup(c.data);
+            return SURNAMES.filter(Boolean).map(s => holders(s).length);
+        });
+        // The rules of the tree, its people once; nothing for each of the surnames.
+        expect(c.walks.persons).toBeLessThan(SURNAMES.length - 1);
+        expect(found).toEqual(SURNAMES.filter(Boolean).map(s =>
+            Object.values(c.data.persons).filter(p => p.marriedSurname && sameSurname(s, p.marriedSurname, c.data)).length));
+        expect(Math.max(...found)).toBeGreaterThan(0);
     });
 });
 

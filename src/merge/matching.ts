@@ -41,6 +41,9 @@ interface MatchPass {
     /** bestLastNameMatch by tree, file and the two persons' surname signatures. */
     bestLastNames: Map<StromData, Map<StromData, Map<string, Map<string, LastNameResult>>>>;
     signatures: WeakMap<object, string>;
+    /** extractYear and parseFlexDate by the date's text. */
+    years: Map<string, number | null>;
+    dates: Map<string, ReturnType<typeof parseFlexDate>>;
     /** firstNameMayQuickMatch by the two normalized first names. */
     firstNameBound: Map<string, Map<string, boolean>>;
     /** A tree's persons (in order) and their strong ids, by tree. */
@@ -79,7 +82,7 @@ export function inMatchPass<T>(trees: StromData[], fn: () => T): T {
 }
 
 function newMatchPass(): MatchPass {
-    return { normalized: new Map(), similarity: new Map(), firstNames: new Map(), lastNames: new Map(), sameSurname: new Map(), bestLastNames: new Map(), signatures: new WeakMap(), firstNameBound: new Map(), strongIds: new Map() };
+    return { normalized: new Map(), similarity: new Map(), firstNames: new Map(), lastNames: new Map(), sameSurname: new Map(), bestLastNames: new Map(), signatures: new WeakMap(), years: new Map(), dates: new Map(), firstNameBound: new Map(), strongIds: new Map() };
 }
 
 /**
@@ -228,10 +231,27 @@ function levenshteinDistance(a: string, b: string): number {
  */
 function extractYear(dateStr: string | undefined): number | null {
     if (!dateStr) return null;
+    let year = matchPass?.years.get(dateStr);
+    if (year === undefined) {
+        year = extractYearNow(dateStr);
+        matchPass?.years.set(dateStr, year);
+    }
+    return year;
+}
+
+function extractYearNow(dateStr: string): number | null {
     const y = yearOf(dateStr);   // flex-aware ('~1880', '<1905-06' …)
     if (y !== null) return y;
     const match = dateStr.match(/(\d{4})/);
     return match ? parseInt(match[1]) : null;
+}
+
+/** parseFlexDate, once per text within a matching pass. */
+function dateOf(text: string): ReturnType<typeof parseFlexDate> {
+    if (!matchPass) return parseFlexDate(text);
+    let date = matchPass.dates.get(text);
+    if (date === undefined) matchPass.dates.set(text, date = parseFlexDate(text));
+    return date;
 }
 
 /**
@@ -242,9 +262,10 @@ function extractYear(dateStr: string | undefined): number | null {
  */
 function datesMatch(date1: string | undefined, date2: string | undefined): boolean {
     if (!date1 || !date2) return false;
-    const a = parseFlexDate(date1);
-    const b = parseFlexDate(date2);
-    if (!a || !b) return date1 === date2;
+    if (date1 === date2) return true;
+    const a = dateOf(date1);
+    const b = dateOf(date2);
+    if (!a || !b) return false;
     return a.year === b.year && a.month === b.month && a.day === b.day;
 }
 
@@ -1152,7 +1173,9 @@ function* findDirectMatches(
         }
     }
 
-    // Process each incoming person
+    // Process each incoming person. Names too different score nothing (unless
+    // a strong id is shared): only the people whose names may pass are scored.
+    const byName = new NameIndex(existingPersons);
     for (const incoming of incomingPersons) {
         if (incoming.isPlaceholder) continue;
         progress.done++;
@@ -1162,7 +1185,8 @@ function* findDirectMatches(
         const candidates: MatchCandidate[] = [];
 
         // Find potential candidates
-        for (const existing of existingPersons) {
+        for (const at of byName.mayMatch(incoming, existingData, incomingData, idIndex.sharing(incoming, incomingData))) {
+            const existing = existingPersons[at];
             if (existing.isPlaceholder) continue;
             if (usedExisting.has(existing.id)) continue;
 
@@ -1815,6 +1839,7 @@ function* findRemainingMatches(
 ): Generator<void, PersonMatch[], void> {
     const matches: PersonMatch[] = [];
     const existingPersons = Object.values(existingData.persons);
+    const byBirth = new BirthIndex(existingPersons);
 
     for (const incoming of Object.values(incomingData.persons)) {
         if (incoming.isPlaceholder) continue;
@@ -1824,7 +1849,8 @@ function* findRemainingMatches(
 
         const candidates: MatchCandidate[] = [];
 
-        for (const existing of existingPersons) {
+        for (const at of byBirth.near(incoming.birthDate)) {
+            const existing = existingPersons[at];
             if (existing.isPlaceholder) continue;
             if (usedExisting.has(existing.id)) continue;
 
@@ -1943,6 +1969,112 @@ function scoreToConfidence(score: number): MatchConfidence {
     if (score >= 85) return 'high';
     if (score >= 55) return 'medium';
     return 'low';
+}
+
+/**
+ * The names of a pair pass calculateMatchScore's name score: any of its
+ * branches but the last ("names too different"). A change there changes this.
+ */
+function firstNamesPass(match: FirstNamesResult): boolean {
+    return match.exact || match.firstWord || match.anyWord;
+}
+
+function bothNamesPass(match: FirstNamesResult, firstSimilarity: number, last: LastNameResult): boolean {
+    return (firstSimilarity + last.similarity) / 2 >= 0.7
+        || (firstSimilarity >= 0.85 && last.similarity >= 0.6)
+        || (match.prefix && last.similar);
+}
+
+/** Below this similarity of the first names no surname brings the two names to 0.7 together. */
+const FIRST_SIMILARITY_FLOOR = 0.39;
+
+/**
+ * A tree's people by their first name and, within it, by their surnames, so
+ * that an incoming person is compared with every name of the tree once and
+ * not with every person who carries it.
+ */
+class NameIndex {
+    private readonly byFirst = new Map<string, { all: number[]; bySurnames: Map<string, number[]> }>();
+    /** Per first name asked for: the people of a matching first name, and the groups their surname decides. */
+    private readonly asked = new Map<string, {
+        sure: number[];
+        bySurname: { match: FirstNamesResult; similarity: number; groups: number[][] }[];
+    }>();
+
+    constructor(private readonly persons: readonly Person[]) {
+        persons.forEach((person, at) => {
+            if (person.isPlaceholder) return;
+            let first = this.byFirst.get(person.firstName);
+            if (!first) this.byFirst.set(person.firstName, first = { all: [], bySurnames: new Map() });
+            first.all.push(at);
+            const key = surnameSignature(person);
+            const group = first.bySurnames.get(key);
+            if (group) group.push(at); else first.bySurnames.set(key, [at]);
+        });
+    }
+
+    /** Positions (ascending) of the people whose names with `incoming` may score, and of `always`. */
+    mayMatch(incoming: Person, existingData: StromData, incomingData: StromData, always: readonly number[]): number[] {
+        let names = this.asked.get(incoming.firstName);
+        if (!names) {
+            names = { sure: [], bySurname: [] };
+            for (const [firstName, people] of this.byFirst) {
+                const match = firstNamesMatch(firstName, incoming.firstName);
+                if (firstNamesPass(match)) {
+                    for (const at of people.all) names.sure.push(at);
+                    continue;
+                }
+                const similarity = stringSimilarity(firstName, incoming.firstName);
+                if (match.prefix || similarity >= FIRST_SIMILARITY_FLOOR) {
+                    names.bySurname.push({ match, similarity, groups: [...people.bySurnames.values()] });
+                }
+            }
+            this.asked.set(incoming.firstName, names);
+        }
+        const found = new Set(names.sure);
+        for (const { match, similarity, groups } of names.bySurname) {
+            for (const group of groups) {
+                const last = bestLastNameMatch(this.persons[group[0]], incoming, existingData, incomingData);
+                if (bothNamesPass(match, similarity, last)) for (const at of group) found.add(at);
+            }
+        }
+        for (const at of always) found.add(at);
+        return [...found].sort((a, b) => a - b);
+    }
+}
+
+/** The most years between two births calculateRelaxedMatchScore gives anything for. */
+const RELAXED_MAX_YEARS = 5;
+
+/** A tree's people by birth: the relaxed score is nothing without near birth years or the same birth date. */
+class BirthIndex {
+    private readonly byYear = new Map<number, number[]>();
+    private readonly byDate = new Map<string, number[]>();
+
+    constructor(persons: readonly Person[]) {
+        const put = <K>(map: Map<K, number[]>, key: K, at: number): void => {
+            const list = map.get(key);
+            if (list) list.push(at); else map.set(key, [at]);
+        };
+        persons.forEach((person, at) => {
+            if (person.isPlaceholder || !person.birthDate) return;
+            const year = extractYear(person.birthDate);
+            if (year !== null) put(this.byYear, year, at);
+            else put(this.byDate, person.birthDate, at);
+        });
+    }
+
+    /** Positions (ascending) of the people born near `birthDate`. */
+    near(birthDate: string | undefined): number[] {
+        if (!birthDate) return [];
+        const year = extractYear(birthDate);
+        if (year === null) return this.byDate.get(birthDate) ?? [];
+        const found: number[] = [];
+        for (let y = year - RELAXED_MAX_YEARS; y <= year + RELAXED_MAX_YEARS; y++) {
+            for (const at of this.byYear.get(y) ?? []) found.push(at);
+        }
+        return found.sort((a, b) => a - b);
+    }
 }
 
 /**
