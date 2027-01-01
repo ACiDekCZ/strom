@@ -1814,6 +1814,11 @@ function enqueueOpen<T>(job: () => Promise<T>): Promise<T | undefined> {
     return next;
 }
 
+/** A connection refused this soon was refused by the computer (Windows tries for 2 s), not by an answer to the browser's question. */
+const REFUSED_WITHIN_MS = 2500;
+/** The failures of connections refused so. */
+const refusedAtOnce = new WeakSet<TypeError>();
+
 /**
  * fetch with a timeout where AbortController exists; never sends cookies.
  * The timeout covers reading the body too (`res.json()` / `res.text()`):
@@ -1821,6 +1826,7 @@ function enqueueOpen<T>(job: () => Promise<T>): Promise<T | undefined> {
  * caller waiting for ever (a stuck read stopped all asking in that page).
  */
 export async function fetchWithTimeout(url: string, ms: number, headers?: Record<string, string>, signal?: AbortSignal): Promise<Response> {
+    const askedAt = Date.now();
     if (typeof fetch !== 'function') throw new Error('fetch unavailable');
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
     const timer = ctl ? setTimeout(() => ctl.abort(), ms) : null;
@@ -1841,6 +1847,7 @@ export async function fetchWithTimeout(url: string, ms: number, headers?: Record
         });
     } catch (err) {
         if (timer) clearTimeout(timer);
+        if (err instanceof TypeError && Date.now() - askedAt < REFUSED_WITHIN_MS) refusedAtOnce.add(err);
         throw err;
     }
 }
@@ -2319,11 +2326,16 @@ export function bridgeFailure(err: unknown): BridgeFailure {
 export type ConnectReason = 'denied' | 'prompt' | 'down' | 'unknown' | 'safari' | 'refused' | 'busy';
 const CONNECT_FAILED_ID = 'research-connect-failed';
 
-/** denied / prompt as the browser says; granted and still unreachable = the research is down; no answer = unknown. */
-async function localNetworkReason(): Promise<ConnectReason> {
+/**
+ * denied / prompt as the browser says; granted and still unreachable = the research is down; no answer = unknown.
+ * The browser asks only once something answers at the address: refused at once with no answer of the user's yet,
+ * nothing runs there, and no question is on the screen.
+ */
+async function localNetworkReason(err: unknown): Promise<ConnectReason> {
     const st = await localNetworkStatus();
     if (!st) return 'unknown';
-    return st.state === 'denied' ? 'denied' : st.state === 'prompt' ? 'prompt' : 'down';
+    if (st.state === 'denied') return 'denied';
+    return st.state === 'prompt' && !(err instanceof TypeError && refusedAtOnce.has(err)) ? 'prompt' : 'down';
 }
 
 export async function fetchStatus(url: string, ms = BRIDGE_ANSWER_MS): Promise<LiveStatus | null> {
@@ -3422,7 +3434,7 @@ export const researchUiMethods = uiModule({
     async showResearchConnectFailed(err: unknown, request?: { param: 'adopt' | 'send' | 'live'; value: string }): Promise<boolean> {
         const reason: ConnectReason = bridgeFailure(err) === 'safari' ? 'safari'
             : err instanceof BridgeStatusBusy ? 'busy'
-            : err instanceof Error && /^HTTP (401|403|404)$/.test(err.message) ? 'refused' : await localNetworkReason();
+            : err instanceof Error && /^HTTP (401|403|404)$/.test(err.message) ? 'refused' : await localNetworkReason(err);
         const c = strings.connect;
         const tree = TreeManager.getActiveTreeMetadata();
         const people = Object.values(DataManager.getData().persons).some(p => !p.isPlaceholder);

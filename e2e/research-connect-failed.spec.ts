@@ -63,8 +63,20 @@ test.describe('couldn\'t connect to the research', () => {
         expect(await trees(page)).toBe(before);
     });
 
+    test('the research not running, the browser not asked yet: said so, not that the browser waits for permission', async ({ page }) => {
+        await setup(page, 'prompt');
+        await page.evaluate((b) => window.Strom.UI.openExternalRequest(new URLSearchParams({ adopt: b })), BRIDGE);
+        const d = dialog(page);
+        await expect(d.locator('.connect-reason')).toHaveText("The research isn't responding");
+        await expect(d.locator('.connect-text')).toHaveText('The research may have quit in the meantime. Start it again and retry.');
+        await expect(d.getByRole('button', { name: 'Try again' })).toBeVisible();
+    });
+
     test('waiting for the user\'s answer: once allowed, it tries again by itself', async ({ page }) => {
         await setup(page, 'prompt');
+        // The browser asks (something answers there) and its question is closed without an answer.
+        await page.unroute(`${BRIDGE}/**`);
+        await page.route(`${BRIDGE}/**`, async route => { await new Promise(r => setTimeout(r, 3000)); await route.abort('failed'); });
         await page.evaluate((b) => window.Strom.UI.openExternalRequest(new URLSearchParams({ adopt: b })), BRIDGE);
         const d = dialog(page);
         await expect(d.locator('.connect-reason')).toHaveText('The browser is waiting for permission');
