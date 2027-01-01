@@ -324,6 +324,14 @@ export interface LiveRenderHooks {
 /** Measures the meta row's "…" (fitCardMetaYears); made on first use. */
 let metaMeasure: CanvasRenderingContext2D | null | undefined;
 
+/** The badge of a person in other trees fades in with a card that is seen coming (in place at once when motion is reduced). */
+function enterBadge(card: HTMLElement): void {
+    const badge = card.querySelector<HTMLElement>('.cross-tree-badge');
+    if (!badge || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    badge.animate?.(
+        [{ opacity: 0, transform: 'scale(0.8)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 300, easing: 'ease' });
+}
+
 /** A card's content for telling whether a live load changed it (its place and running animations' phase left out). */
 function cardSignature(card: HTMLElement): string {
     const left = card.style.left, top = card.style.top;
@@ -6631,7 +6639,8 @@ class TreeRendererClass {
             // Attach event listener for cross-tree badge.
             // One match → switch directly. More than one → open a chooser so
             // the user picks which tree to open (no blind cycling).
-            const crossTreeBadge = card.querySelector('.cross-tree-badge');
+            const crossTreeBadge = card.querySelector<HTMLElement>('.cross-tree-badge');
+            if (!parts) enterBadge(card);
             if (crossTreeBadge && currentTreeId && crossTreeMatches.length > 0) {
                 crossTreeBadge.addEventListener('click', (e) => {
                     e.stopPropagation();
@@ -6690,6 +6699,10 @@ class TreeRendererClass {
         // Where the last card of the page goes before it is drawn: what is drawn next (the pills of the lines) stands after the cards.
         const last = document.createComment('');
         canvas.appendChild(last);
+        const ground = this.hitGround(order);
+        canvas.prepend(ground);
+        /** Seen coming: the focus and the cards of the first frame. */
+        let entering: ReadonlySet<PersonId> = new Set(this.focusPersonId ? [this.focusPersonId] : []);
         let batch: HTMLElement[] = [];
         placeWith({
             place: (card, id) => {
@@ -6717,6 +6730,7 @@ class TreeRendererClass {
             for (const card of cards) {
                 this.markOutsideSelection(card);
                 if (this.pathIds) this.markPath(card);
+                if (entering.has(card.dataset.id as PersonId)) enterBadge(card);
             }
             this.applyCardTrail(canvas, new Set(ids));
             this.fitCardNames(canvas, 0, cards, true);
@@ -6739,7 +6753,11 @@ class TreeRendererClass {
         };
         const drawing = new CardDrawing({
             order, draw,
-            onScreen: waiting => this.onScreenPersonIds(ON_SCREEN_MARGIN_PX).filter(id => waiting.has(id)),
+            onScreen: waiting => {
+                const ids = this.onScreenPersonIds(ON_SCREEN_MARGIN_PX).filter(id => waiting.has(id));
+                entering = new Set(ids);
+                return ids;
+            },
             nearest: waiting => {
                 const c = centre();
                 const w = this.config.cardWidth;
@@ -6755,6 +6773,7 @@ class TreeRendererClass {
             },
             finished: () => {
                 last.remove();
+                ground.remove();
                 this.edgeRoomRetried = false;
                 // The legend names the marks the cards show: all of them are there now.
                 getUI().updateTreeLegend?.();
@@ -6764,6 +6783,34 @@ class TreeRendererClass {
         if (this.focusPersonId) drawing.drawNow([this.focusPersonId]);
         started = true;
         drawing.start();
+        // Replaced by another drawing: finished() never comes.
+        void drawing.whenDone().then(() => ground.remove());
+    }
+
+    /**
+     * An empty surface under all the cards while they come in parts. Once
+     * anything on a card animates (the agent's arcs, the veil of a portrait on
+     * its way), WebKit adds up the area the page answers to from every card,
+     * one by one, in every frame: quadratic with the cards on the page. Over a
+     * surface that holds them all each card costs nothing. It catches what the
+     * container would (the listeners are the container's).
+     */
+    private hitGround(ids: readonly PersonId[]): HTMLElement {
+        let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+        for (const id of ids) {
+            const p = this.positions.get(id)!;
+            left = Math.min(left, p.x);
+            top = Math.min(top, p.y);
+            right = Math.max(right, p.x + this.config.cardWidth);
+            bottom = Math.max(bottom, p.y + this.cardHeightOf(id));
+        }
+        const ground = document.createElement('div');
+        ground.className = 'hit-ground';
+        // The tabs, pills and the enlarged focus reach out of the cards.
+        const out = 200;
+        ground.style.cssText = `position:absolute;left:${left - out}px;top:${top - out}px;`
+            + `width:${right - left + 2 * out}px;height:${bottom - top + 2 * out}px`;
+        return ground;
     }
 
     /** All the cards of the view are on the page (a large tree draws them in parts). */

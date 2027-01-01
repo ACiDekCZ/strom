@@ -5,14 +5,14 @@
 
 import type { Page } from '@playwright/test';
 
-/** Five generations of invented people, more than the threshold, and all of them reachable from the first. */
-export async function largeTree(page: Page): Promise<void> {
-    await page.evaluate(async () => {
+/** Five generations of invented people, more than the threshold, and all of them reachable from the first; `born`: with a year, so a second tree of the same people matches them. */
+export async function largeTree(page: Page, born = false): Promise<void> {
+    await page.evaluate(async born => {
         const persons: Record<string, unknown> = {}, partnerships: Record<string, unknown> = {};
         let n = 0;
         const person = (gender: string, parentIds: string[]): string => {
             const id = `p${n++}`;
-            persons[id] = { id, firstName: `Zkusmo${n}`, lastName: 'Zvonek', gender, isPlaceholder: false, parentIds, childIds: [], partnerships: [] };
+            persons[id] = { id, firstName: `Zkusmo${n}`, lastName: 'Zvonek', gender, isPlaceholder: false, parentIds, childIds: [], partnerships: [], ...(born ? { birthDate: '1900' } : {}) };
             return id;
         };
         const family = (id: string, depth: number): void => {
@@ -25,7 +25,7 @@ export async function largeTree(page: Page): Promise<void> {
         family(person('male', []), 4);
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         await (window as any).Strom.DataManager.importAsNewTree({ persons, partnerships, defaultPersonId: 'p0' }, 'Zvonek');
-    });
+    }, born);
 }
 
 /** What the drawn tree shows: the cards in their order, the lines, the labels of the generations. */

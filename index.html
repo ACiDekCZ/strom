@@ -6544,20 +6544,15 @@
         /* ==================== CROSS-TREE BADGE ==================== */
         /* Badge showing the person exists in other trees. It lives in the
            bottom-right edge slot (see .edge-bottom-right); here only the unified
-           pill shape, a fade-in, and the hover lift. */
+           pill shape, and above its neighbours under the pointer. Its fade-in is
+           started by the drawing (src/renderer.ts enterBadge), never here: a rule
+           would start it with each batch of a large tree, and an animation that
+           runs while the cards come slows the whole drawing down in WebKit. */
         .cross-tree-badge {
             position: relative;
-            opacity: 0;
-            animation: crossTreeFadeIn 0.3s ease forwards;
+            transform: scale(1);
         }
-        @keyframes crossTreeFadeIn {
-            from { opacity: 0; transform: scale(0.8); }
-            to { opacity: 1; transform: scale(1); }
-        }
-        @media (hover: hover) { .cross-tree-badge:hover {
-            transform: translateY(-1px);
-            z-index: 9999;
-        } }
+        @media (hover: hover) { .cross-tree-badge:hover { z-index: 9999; } }
 
         /* Tooltip container for cross-tree badge */
         .cross-tree-badge .cross-tree-tooltip {
@@ -43320,7 +43315,6 @@
         @media (prefers-reduced-motion: reduce) {
             .context-menu, .cross-tree-chooser, .tree-preview-overlay, .tree-compare-overlay,
             .otd-card { animation: none; }
-            .cross-tree-badge { animation: none; opacity: 1; }
             .tour-offer, .pwa-update, .storage-notice { transition-property: opacity; }
         }
 

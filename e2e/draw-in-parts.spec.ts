@@ -315,6 +315,65 @@ test.describe('while the cards still come', () => {
     });
 });
 
+test('people who are in another tree too: nothing animates on the cards that come later, and one surface lies under them all till the end', async ({ page }) => {
+    // A running animation makes WebKit go over every card of the page in every frame (renderer.ts hitGround).
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await largeTree(page, true);
+    await largeTree(page, true);
+    const r = await page.evaluate(async () => {
+        const S = window.Strom;
+        S.TreeRenderer.setFocusDepth(0, 4);
+        await S.TreeRenderer.renderAsync();
+        await S.TreeRenderer.cardsDrawn();
+        const canvas = document.getElementById('tree-canvas')!;
+        const cards = () => [...canvas.querySelectorAll<HTMLElement>(':scope > .person-card')];
+        const animated = () => document.getAnimations().map(a => (a.effect as KeyframeEffect).target?.closest<HTMLElement>('.person-card')?.dataset.id).filter(id => id !== undefined);
+        const batches: Array<{ ids: string[]; animated: string[]; ground: boolean }> = [];
+        const watch = new MutationObserver(all => {
+            const ids = all.flatMap(x => [...x.addedNodes]).filter((x): x is HTMLElement => x instanceof HTMLElement && x.classList.contains('person-card')).map(c => c.dataset.id!);
+            if (ids.length) batches.push({ ids, animated: animated(), ground: canvas.firstElementChild!.className === 'hit-ground' });
+        });
+        await S.TreeRenderer.renderAsync();
+        const first = new Set(cards().map(c => c.dataset.id!));
+        const g = canvas.querySelector<HTMLElement>('.hit-ground')!.getBoundingClientRect();
+        watch.observe(canvas, { childList: true });
+        await S.TreeRenderer.cardsDrawn();
+        await new Promise(f => setTimeout(f, 50));
+        watch.disconnect();
+        const out = cards().filter(c => { const b = c.getBoundingClientRect(); return b.left < g.left || b.top < g.top || b.right > g.right || b.bottom > g.bottom; }).length;
+        await Promise.all(document.getAnimations().filter(a => a.effect?.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => undefined)));
+        return {
+            focus: [...first], batches, out, left: canvas.querySelectorAll('.hit-ground').length, after: animated(),
+            badges: cards().filter(c => c.querySelector('.cross-tree-badge')).length,
+            faint: cards().filter(c => getComputedStyle(c.querySelector('.cross-tree-badge')!).opacity !== '1').length,
+        };
+    });
+    expect(r.badges).toBe(TOTAL);
+    expect(r.faint).toBe(0);
+    expect(r.batches.length).toBeGreaterThan(3);
+    // The first batch is the frame that is seen coming: its badges fade in. No later card animates.
+    const seen = new Set([...r.focus, ...r.batches[0].ids]);
+    expect(r.batches[0].animated.length).toBeGreaterThan(0);
+    for (const b of r.batches) expect(b.animated.filter(id => !seen.has(id))).toEqual([]);
+    expect(r.after).toEqual([]);
+    // (the last batch ends with the surface gone)
+    expect(r.batches.slice(0, -1).every(b => b.ground)).toBe(true);
+    expect(r.out).toBe(0);
+    expect(r.left).toBe(0);
+});
+
+test('a drawing replaced by another leaves no surface behind', async ({ page }) => {
+    await page.evaluate(async () => {
+        const S = window.Strom;
+        await S.TreeRenderer.renderAsync();
+        await S.TreeRenderer.renderAsync();
+    });
+    await page.evaluate(() => new Promise(f => setTimeout(f, 0)));
+    expect(await page.locator('#tree-canvas > .hit-ground').count()).toBeLessThanOrEqual(1);
+    await allDrawn(page);
+    await expect(page.locator('#tree-canvas > .hit-ground')).toHaveCount(0);
+});
+
 test('a zoom step whose first frame began before the click stays between its two scales', async ({ page }) => {
     const r = await page.evaluate(async () => {
         const Z = window.Strom.ZoomPan;
