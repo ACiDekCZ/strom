@@ -153,8 +153,12 @@ export function sameWithImages(a: unknown, b: unknown, sorted = false): boolean 
     return x.images.every((v, i) => sameImageSync(v, y.images[i]));
 }
 
-/** The length of an image's data URL: its own, or a reference's from the catalog (undefined: not known). */
-function imageLength(value: string): number | undefined {
+/**
+ * The length of an image's data URL: its own, or a reference's from the
+ * catalog (undefined: not known). Two values of known, different lengths are
+ * never the same picture (sameImageNow).
+ */
+export function imageLength(value: string): number | undefined {
     const id = poolIdOf(value);
     if (id) return imageMetaOf(id)?.len;
     return value.startsWith('data:') ? value.length : undefined;

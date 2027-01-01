@@ -16,6 +16,7 @@ import {
     ConflictResolution
 } from './types.js';
 import { detectPartnershipConflicts } from './executor.js';
+import { matchOfIncoming } from './match-index.js';
 import { wizardPlan } from './plan.js';
 import { StorageManager } from '../storage.js';
 
@@ -148,7 +149,7 @@ function calculateStats(state: MergeState): SavedMergeSession['stats'] {
     }
     conflicts += detectPartnershipConflicts(state).length;
     for (const [personId, resolutions] of state.conflictResolutions) {
-        const match = state.matches.find(m => m.incomingId === personId);
+        const match = matchOfIncoming(state.matches, personId);
         if (match && resolutions.length === match.conflicts.length) {
             resolved++;
         }

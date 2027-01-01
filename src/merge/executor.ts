@@ -51,6 +51,7 @@ import {
 } from './types.js';
 import { StorageManager } from '../storage.js';
 import { mergeNoteText } from './notes.js';
+import { AttachmentIndex, CoupleIndex, matchOfIncoming } from './match-index.js';
 import { censusTypeText, isLegacyCensus } from '../events.js';
 import { sourcePlaceKey } from '../source-location.js';
 import { sameFileRecord } from './id-match.js';
@@ -119,7 +120,7 @@ export function isEffectivelyConfirmed(state: MergeState, match: { incomingId: P
 export function existingTargetOf(state: MergeState, incomingId: PersonId): PersonId | undefined {
     const decision = state.decisions.get(incomingId);
     if (decision?.type === 'manual_match') return decision.targetId;
-    const match = state.matches.find(m => m.incomingId === incomingId);
+    const match = matchOfIncoming(state.matches, incomingId);
     if (match && isEffectivelyConfirmed(state, match)) return match.existingId;
     return undefined;
 }
@@ -166,12 +167,13 @@ export function detectPartnershipConflicts(state: MergeState): PartnershipConfli
         if (!target.has(id)) target.set(id, existingTargetOf(state, id));
         return target.get(id);
     };
+    const couples = new CoupleIndex(state.existingData);
     for (const [incomingPshipId, incoming] of Object.entries(state.incomingData.partnerships)) {
         const p1 = targetOf(incoming.person1Id);
         const p2 = targetOf(incoming.person2Id);
         if (!p1 || !p2 || p1 === p2) continue;
         if (!state.existingData.persons[p1] || !state.existingData.persons[p2]) continue;
-        const existing = findExistingPartnership(state.existingData, p1, p2);
+        const existing = couples.get(p1, p2);
         if (!existing) continue;
         const answers = state.partnershipResolutions?.get(incomingPshipId as PartnershipId);
         for (const field of PARTNERSHIP_CONFLICT_FIELDS) {
@@ -681,16 +683,14 @@ export async function executeMerge(givenState: MergeState): Promise<MergeResult>
         };
 
         // Also add placeholders that are referenced
+        const parentsOfAdded = new Set(toAdd.flatMap(addedId => state.incomingData.persons[addedId]?.parentIds ?? []));
         for (const [incomingId, person] of Object.entries(state.incomingData.persons)) {
             const pid = incomingId as PersonId;
             if (person.isPlaceholder && !mergedData.persons[mapping.persons.get(pid)!]) {
                 const newId = mapping.persons.get(pid)!;
 
                 // Check if this placeholder is referenced by any person we're adding
-                const isReferenced = toAdd.some(addedId => {
-                    const addedPerson = state.incomingData.persons[addedId];
-                    return addedPerson?.parentIds.includes(pid);
-                }) || standsInNewFamilyRecord(state, pid, person, inResult);
+                const isReferenced = parentsOfAdded.has(pid) || standsInNewFamilyRecord(state, pid, person, inResult);
 
                 if (isReferenced) {
                     const newPerson: Person = {
@@ -738,6 +738,7 @@ export async function executeMerge(givenState: MergeState): Promise<MergeResult>
         const unionTarget = new Map<PartnershipId, PartnershipId>();
 
         // Process partnerships
+        const couples = new CoupleIndex(mergedData);
         for (const [incomingPshipId, partnership] of Object.entries(state.incomingData.partnerships)) {
             const pshipId = incomingPshipId as PartnershipId;
 
@@ -750,7 +751,7 @@ export async function executeMerge(givenState: MergeState): Promise<MergeResult>
             if (state.relations?.leftUnions?.includes(pshipId)) continue;
 
             // Check if partnership already exists between these persons
-            const existingPartnership = findExistingPartnership(mergedData, person1Id, person2Id);
+            const existingPartnership = couples.get(person1Id, person2Id);
 
             if (existingPartnership) {
                 unionTarget.set(pshipId, existingPartnership.id);
@@ -799,6 +800,7 @@ export async function executeMerge(givenState: MergeState): Promise<MergeResult>
                 remapHolderImports(newPartnership, importMap);
 
                 mergedData.partnerships[newPshipId] = newPartnership;
+                couples.add(newPartnership);
                 unionTarget.set(pshipId, newPshipId);
 
                 // Update persons' partnerships arrays
@@ -1302,15 +1304,6 @@ function citationKey(src: Source): string {
     return key ? [key, src.recordDate ?? '', said.join('\n')].join('\u0001') : '';
 }
 
-/** Two attachments are the same document when they carry the same bytes. */
-function sameAttachment(a: Attachment, b: Attachment): boolean {
-    if (a.id === b.id) return true;
-    // Originals only share the page icon as their data: the same document by the original's hash.
-    if (a.originalOnly || b.originalOnly) return !!a.originalOnly && !!b.originalOnly && !!a.original?.sha256 && a.original.sha256 === b.original?.sha256;
-    // The same file in either form: the tree's pooled reference, the import's data URL.
-    return !!a.dataUrl && !!b.dataUrl && sameImageSync(a.dataUrl, b.dataUrl);
-}
-
 /**
  * Whether an incoming source under the id of a tree's source is that source:
  * the same research number, the same citation, or the same title, repository
@@ -1584,6 +1577,7 @@ function carryIncomingMedia(
     unionTarget: ReadonlyMap<PartnershipId, PartnershipId>,
     sourceRemap: ReadonlyMap<string, string>,
 ): void {
+    const held = new AttachmentIndex(allMedia(data));
     for (const att of allMedia(incoming)) {
         const places: MediaPlace[] = [];
         for (const pl of att.places) {
@@ -1600,7 +1594,7 @@ function carryIncomingMedia(
             }
         }
         if (places.length === 0) continue;
-        const same = allMedia(data).find(a => sameAttachment(a, att));
+        const same = held.same(att);
         if (same) {
             for (const pl of places) if (!same.places.some(o => samePlace(o, pl))) same.places.push(pl);
             continue;
@@ -1608,7 +1602,7 @@ function carryIncomingMedia(
         const copy: Attachment = structuredClone(att);
         delete copy.removed;
         copy.places = places;
-        putMedia(data, copy);
+        held.add(putMedia(data, copy));
     }
 }
 
@@ -1976,23 +1970,6 @@ export function mergePersonData(
     if (existing.isPlaceholder && !incoming.isPlaceholder) {
         existing.isPlaceholder = false;
     }
-}
-
-/**
- * Find existing partnership between two persons
- */
-function findExistingPartnership(
-    data: StromData,
-    person1Id: PersonId,
-    person2Id: PersonId
-): Partnership | null {
-    for (const partnership of Object.values(data.partnerships)) {
-        if ((partnership.person1Id === person1Id && partnership.person2Id === person2Id) ||
-            (partnership.person1Id === person2Id && partnership.person2Id === person1Id)) {
-            return partnership;
-        }
-    }
-    return null;
 }
 
 /**

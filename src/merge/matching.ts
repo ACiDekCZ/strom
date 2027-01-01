@@ -9,6 +9,7 @@ import { sameImageSync } from '../image-equal.js';
 import { bothSurnames, gendersCompatible, sexDiffers } from '../model-values.js';
 import { sameSurname, withSurnameRules } from '../surnames.js';
 import { detectPartnershipConflicts, AUTO_CONFIRM_SCORE, incomingAddedAsNew, existingTargetOf } from './executor.js';
+import { matchOfIncoming } from './match-index.js';
 import { RESEARCH_REFN_TYPE } from '../research-link.js';
 import { fileBytesKeys, fileRecordKeys, idEvidence, sameFileRecord, strongIdIndex, StrongIdIndex } from './id-match.js';
 import {
@@ -2769,7 +2770,7 @@ export function updateConflictResolution(
     field: keyof Person,
     resolution: 'keep_existing' | 'use_incoming'
 ): void {
-    const match = state.matches.find(m => m.incomingId === incomingId);
+    const match = matchOfIncoming(state.matches, incomingId);
     if (!match) return;
 
     const conflict = match.conflicts.find(c => c.field === field);
@@ -2812,7 +2813,7 @@ export function reanalyzeMatches(state: MergeState, found?: readonly PersonMatch
                 });
             }
         } else if (decision.type === 'confirm') {
-            const match = state.matches.find(m => m.incomingId === incomingId);
+            const match = matchOfIncoming(state.matches, incomingId);
             if (match) {
                 confirmedMatches.push(match);
             }
@@ -2897,7 +2898,7 @@ export function rebaseMergeState(state: MergeState, target: StromData, targetOf?
         if (!state.incomingData.persons[incomingId]) continue;
         if (decision.type === 'manual_match' && !target.persons[decision.targetId]) continue;
         if (decision.type === 'confirm') {
-            const match = state.matches.find(m => m.incomingId === incomingId);
+            const match = matchOfIncoming(state.matches, incomingId);
             const existing = match ? target.persons[match.existingId] : undefined;
             if (!match || !existing) continue;
             confirmed.push({ ...match, existingPerson: existing, conflicts: detectConflicts(existing, match.incomingPerson) });

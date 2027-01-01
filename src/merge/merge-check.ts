@@ -12,7 +12,7 @@ import { forEachCitationHolder } from '../citation-quality.js';
 import { partnershipParticipants } from '../model-values.js';
 import { MergeState, MergeTrace } from './types.js';
 import { strings } from '../strings.js';
-import { sameImageSync } from '../image-equal.js';
+import { AttachmentIndex } from './match-index.js';
 
 /** What a check can find wrong. `target*` = something of the tree the merge goes into. */
 export type MergeCheckKind =
@@ -80,13 +80,6 @@ export function isAncestorOrSelf(data: StromData, ancestor: PersonId, person: Pe
         queue.push(...(data.persons[id]?.parentIds ?? []));
     }
     return false;
-}
-
-function sameAttachment(a: Attachment, b: Attachment): boolean {
-    if (a.id === b.id) return true;
-    if (a.originalOnly || b.originalOnly) return !!a.originalOnly && !!b.originalOnly && !!a.original?.sha256 && a.original.sha256 === b.original?.sha256;
-    // The same file in either form: a pooled reference and the data URL it was stored from.
-    return !!a.dataUrl && !!b.dataUrl && sameImageSync(a.dataUrl, b.dataUrl);
 }
 
 /**
@@ -248,6 +241,8 @@ export function checkMergeResult(state: MergeState, result: { mergedData: StromD
     // Files of the incoming tree.
     const mergedMedia = allMedia(merged);
     const existingMedia = allMedia(existingData);
+    const inMerged = new AttachmentIndex(mergedMedia);
+    const inExisting = new AttachmentIndex(existingMedia);
     const placeCame = (att: Attachment): boolean => (att.places ?? []).some(pl => {
         if ('personId' in pl) return !!inResult(pl.personId);
         if ('partnershipId' in pl) {
@@ -260,8 +255,8 @@ export function checkMergeResult(state: MergeState, result: { mergedData: StromD
     for (const att of allMedia(incomingData)) {
         const t = tallies.files;
         t.source++;
-        if (mergedMedia.some(m => sameAttachment(m, att))) {
-            if (existingMedia.some(m => sameAttachment(m, att))) t.merged++;
+        if (inMerged.same(att)) {
+            if (inExisting.same(att)) t.merged++;
             else t.added++;
         } else if (placeCame(att)) {
             t.lost++;
