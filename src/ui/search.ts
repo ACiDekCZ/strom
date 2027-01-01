@@ -33,13 +33,14 @@ import {
     renameMergeSession
 } from '../merge/index.js';
 import { PersonPicker } from '../person-picker.js';
-import { searchHousesOf } from '../house-search.js';
+import { searchHousesOf, searchHousesKnown, warmSearchHouses } from '../house-search.js';
 import { ftIndexFor, peekFtIndex, FT_TYPES } from '../fulltext/fulltext-index.js';
 import { getFtTypes, onFtTypes, setFtTypes } from '../fulltext/fulltext-choice.js';
 import { ftGroupLabel } from '../fulltext/fulltext-rows.js';
 import { AppExporter } from '../export.js';
 import { SettingsManager } from '../settings.js';
 import { filterPersons, hasSearchCriteria, SearchCriteria } from '../search-filter.js';
+import { personSearchIndex, type PersonSearchIndex, rowDetailMatches, rowNamesMatch, warmPersonSearch } from '../person-search-index.js';
 import { ThemeMode, LanguageSetting, AppMode, AuditLog } from '../types.js';
 import { CryptoSession, isEncrypted, encrypt, decrypt, EncryptedData } from '../crypto.js';
 import { validateTreeData, ValidationResult as TreeValidationResult, ValidationIssue } from '../validation.js';
@@ -65,6 +66,11 @@ let ftListOpen = false;
 /** The data's revision (0 where the data manager has none yet). */
 function dataRevision(): number {
     try { return DataManager.getRevision(); } catch { return 0; }
+}
+
+/** The open tree's people as the search reads them (null: no tree to read). */
+function peopleIndex(): PersonSearchIndex | null {
+    try { return personSearchIndex(); } catch { return null; }
 }
 
 /** The phone top bar (≤640px, or a phone sideways): the search folds to a magnifier there. */
@@ -132,6 +138,9 @@ export const searchMethods = uiModule({
                     return searchHousesOf(data, rev);
                 },
                 open: (id) => this.openHouse(id),
+                warm: () => warmSearchHouses(DataManager.getData(), DataManager.getContentRevision()),
+                none: data => searchHousesKnown(data, DataManager.getContentRevision())
+                    && !searchHousesOf(data, DataManager.getContentRevision()).houses.length,
             },
             // The search of the tree: the other types under the people (spec 165 §1–§4).
             fulltext: {
@@ -378,7 +387,14 @@ export const searchMethods = uiModule({
     /** Debounced (150 ms) re-application of the search filter + highlight. */
     scheduleSearchFilter(): void {
         if (this.searchFilterTimer) clearTimeout(this.searchFilterTimer);
-        this.searchFilterTimer = setTimeout(() => this.applySearchFilter(), 150);
+        const timer = setTimeout(() => {
+            const people = peopleIndex();
+            if (!people || people.ready) { this.applySearchFilter(); return; }
+            // The people are still being read (in short tasks, src/person-search-index.ts): the highlight waits, not the typing.
+            const apply = (): void => { if (this.searchFilterTimer === timer) this.applySearchFilter(); };
+            void warmPersonSearch().then(apply, apply);
+        }, 150);
+        this.searchFilterTimer = timer;
     },
 
     /** Read the current criteria from the search box + filter fields. */
@@ -416,7 +432,10 @@ export const searchMethods = uiModule({
             this.renderSearchSummary(null, criteria, all);
             return;
         }
-        let ids = filterPersons(DataManager.getData(), criteria);
+        const people = criteria.query ? peopleIndex() : null;
+        const index = people?.readable ? people : null;
+        let ids = filterPersons(DataManager.getData(), criteria, undefined, index
+            ? (p, q) => { const row = index.row(p); return rowNamesMatch(row, q) || rowDetailMatches(row, q); } : undefined);
         if (narrow) ids = ids.filter(id => narrow.has(id));
         TreeRenderer.setHighlight(new Set(ids));
         if (countEl) countEl.textContent = strings.searchFilters.resultCount(ids.length) + (note ? ` · ${note.foot}` : '');

@@ -189,6 +189,9 @@ export interface FtSearchAsyncOptions extends FtSearchOptions {
     yieldFn?: () => Promise<void>;
 }
 
+/** Work of a search between two waits (ms). */
+const FT_SEARCH_SLICE_MS = 8;
+
 /**
  * The groups in batches of documents, a wait between them: the list shows
  * the people at once and each other group when it is complete (`onGroup`),
@@ -198,19 +201,23 @@ export async function searchFtAsync(index: FtIndex, toks: readonly FtToken[], op
     const batch = Math.max(1, opts.batch ?? 2000);
     const wait = opts.yieldFn ?? ((): Promise<void> => new Promise(r => setTimeout(r, 0)));
     const out: FtGroups = [];
+    // Also by the clock: a slow computer's batch of 2 000 would hold a character typed meanwhile.
+    const piece = Math.min(batch, 200);
     let budget = batch;
+    let since = performance.now();
     for (const type of ftTypesFor(index, toks, opts)) {
         const docs = index.byType.get(type) ?? [];
         const found: FtScored[] = [];
         for (let from = 0; from < docs.length;) {
             if (opts.signal?.aborted) throw new DOMException('aborted', 'AbortError');
-            const to = from + budget;
+            const to = from + Math.min(budget, piece);
             scanDocs(docs, from, to, toks, opts, found);
             budget -= Math.min(docs.length, to) - from;
             from = Math.min(docs.length, to);
-            if (budget <= 0) {
+            if (budget <= 0 || performance.now() - since > FT_SEARCH_SLICE_MS) {
                 await wait();
                 budget = batch;
+                since = performance.now();
             }
         }
         const group: FtGroup = { type, hits: sortScored(found, opts) };

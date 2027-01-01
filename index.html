@@ -35530,7 +35530,11 @@
         .person-picker-note + .person-picker-note { padding-top: 0; }
         .person-picker-foot { border-top: 1px solid var(--border); padding: 8px 12px; }
         .person-picker-foot[hidden] { display: none; }
-        .person-picker-types { padding: 0 8px 8px; max-width: 640px; flex-wrap: wrap; overflow: visible; }
+        /* Its place while the search goes on: it comes without moving anything. */
+        .person-picker-foot.is-waiting { visibility: hidden; }
+        /* The last row keeps its line: other rows may come under it, and it stays as high as it was. */
+        .person-picker-dropdown.has-groups .person-picker-item.sel-opt:last-child { border-bottom: 1px solid var(--divider); }
+        .person-picker-types { padding: 0 8px 8px; max-width: 640px; flex-wrap: wrap; align-content: flex-start; overflow: visible; }
         .person-picker-types[hidden] { display: none; }
         .person-picker-head .person-picker-types { padding: 6px 0 2px; }
         .person-picker-scopenote { color: var(--text-faint); }
@@ -35547,6 +35551,9 @@
         .toolbar .person-picker-dropdown .person-picker-resact { display: inline-flex; text-decoration: underline; }
         .toolbar .person-picker-dropdown .person-picker-res .person-picker-resact { display: flex; }
         @media (pointer: coarse) { .person-picker-resact, .person-picker-resnote .person-picker-retry { min-height: 44px; } }
+        /* In the list the 44px of "Try again" reach over the line around it: a failed answer moves no row. */
+        .person-picker-resplace .person-picker-resnote .person-picker-retry { position: relative; min-height: 0; padding-top: 0; padding-bottom: 0; line-height: inherit; }
+        @media (pointer: coarse) { .person-picker-resplace .person-picker-retry::after { content: ""; position: absolute; inset: -14px -8px; } }
         .person-picker-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
         .search-types-badge { margin: 0 4px 0 0; flex: none; }
         /* The funnel while the chosen types leave out People: the filters apply to people only (spec 165 §1). */

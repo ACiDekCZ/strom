@@ -182,19 +182,25 @@ export function ftGroupHeadHtml(type: FtType, n: number): string {
 /**
  * The type chips (spec 165 §3): "All {n}", then the types in the groups'
  * order that have results, or are chosen (to be turned off); a chosen type
- * without results is dashed. `chosen` null: All.
+ * without results is dashed. `chosen` null: All. `pending`: the types still
+ * being searched, there from the first moment without a number.
  */
-export function ftChipsHtml(counts: ReadonlyMap<FtType, number>, chosen: ReadonlySet<FtType> | null, order: readonly FtType[]): string {
+export function ftChipsHtml(counts: ReadonlyMap<FtType, number>, chosen: ReadonlySet<FtType> | null, order: readonly FtType[],
+    pending?: ReadonlySet<FtType>): string {
     const F = strings.search.ft;
     let total = 0;
     for (const n of counts.values()) total += n;
-    const chip = (type: string, label: string, n: number, checked: boolean, empty: boolean, first: boolean) =>
+    const chip = (type: string, label: string, n: number | null, checked: boolean, empty: boolean, first: boolean) =>
         `<button type="button" class="research-overview__filter sel-opt${empty ? ' research-overview__filter--empty' : ''}"`
-        + ` role="checkbox" aria-checked="${checked}" data-type="${type}" tabindex="${first ? 0 : -1}">${esc(label)} ${n}</button>`;
-    let html = chip('all', F.allTypes, total, !chosen, false, true);
+        + ` role="checkbox" aria-checked="${checked}" data-type="${type}" tabindex="${first ? 0 : -1}">${esc(label)}${n === null ? '' : ` ${n}`}</button>`;
+    let html = chip('all', F.allTypes, pending?.size ? null : total, !chosen, false, true);
     for (const t of order) {
         const n = counts.get(t) ?? 0;
         const on = !!chosen?.has(t);
+        if (pending?.has(t)) {
+            html += chip(t, ftGroupLabel(t), null, on, false, false);
+            continue;
+        }
         if (!n && !on) continue;
         html += chip(t, ftGroupLabel(t), n, on, !n, false);
     }

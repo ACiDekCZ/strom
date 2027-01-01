@@ -100,6 +100,28 @@ export function detailMatch(person: Person, query: string, data?: StromData | nu
     return null;
 }
 
+/**
+ * Every text detailMatch looks into (not folded; the same fields, whatever
+ * their order): a person is found by a detail exactly when one of them holds
+ * the query. A new field of detailMatch is added here too
+ * (src/__tests__/person-search-index.test.ts).
+ */
+export function detailTexts(person: Person, data?: StromData | null): string[] {
+    const out: (string | undefined)[] = [person.deathCause, person.deathAddress, person.birthAddress];
+    for (const ev of person.events ?? []) {
+        out.push(ev.cause, ev.address, ev.gedcomValue);
+        if (ev.type === 'occupation') out.push(ev.note);
+        if (ev.type === 'custom') out.push(ev.customLabel);
+    }
+    for (const unionId of data ? person.partnerships : []) {
+        for (const ev of data!.partnerships[unionId]?.events ?? []) {
+            out.push(coupleEventLabel(ev), ev.place, ev.address, ev.cause, ev.note);
+        }
+    }
+    out.push(person.question, person.refn, person.marriedFirstName);
+    return out.filter((t): t is string => !!t);
+}
+
 /** The line of a text that holds the query (the found-by row shows one line), else the first. */
 function lineWith(text: string, query: string): string {
     const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
@@ -114,15 +136,19 @@ export function hasSearchCriteria(c: SearchCriteria): boolean {
 
 /**
  * Return the ids of non-placeholder persons matching all given criteria.
- * With no criteria set, returns every non-placeholder person.
+ * With no criteria set, returns every non-placeholder person. `finds`: whether
+ * the free text (folded) finds a person, answered from what was read before
+ * (src/person-search-index.ts) instead of folding every name again.
  */
-export function filterPersons(data: StromData, criteria: SearchCriteria, currentYear: number = new Date().getFullYear()): PersonId[] {
-    return withSurnameRules(data, () => filterPersonsPass(data, criteria, currentYear));
+export function filterPersons(data: StromData, criteria: SearchCriteria, currentYear: number = new Date().getFullYear(),
+    finds?: (person: Person, query: string) => boolean): PersonId[] {
+    return withSurnameRules(data, () => filterPersonsPass(data, criteria, currentYear,
+        finds ?? ((person, q) => nameMatchesQuery(person, q, data) || !!detailMatch(person, q, data))));
 }
 
-function filterPersonsPass(data: StromData, criteria: SearchCriteria, currentYear: number): PersonId[] {
+function filterPersonsPass(data: StromData, criteria: SearchCriteria, currentYear: number, finds: (person: Person, query: string) => boolean): PersonId[] {
     // Smart liveness shared with the privacy filter (indirect evidence).
-    const bounds = inferBirthUpperBounds(data);
+    const bounds = criteria.living ? inferBirthUpperBounds(data) : undefined;
     const q = criteria.query ? normalizeName(criteria.query) : '';
     const last = criteria.lastName ? normalizeName(criteria.lastName) : '';
     // Names match under every form: other surname forms and name variants.
@@ -133,7 +159,7 @@ function filterPersonsPass(data: StromData, criteria: SearchCriteria, currentYea
     for (const person of Object.values(data.persons)) {
         if (person.isPlaceholder) continue;
 
-        if (q && !nameMatchesQuery(person, q, data) && !detailMatch(person, q, data)) continue;
+        if (q && !finds(person, q)) continue;
         if (last && !surnameMatchesQuery(person, last, data)) continue;
         if (place && !personPlaces(person).some(pl => normalizeName(pl).includes(place))) continue;
         if (criteria.gender && person.gender !== criteria.gender) continue;

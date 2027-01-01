@@ -6,10 +6,11 @@
  */
 
 import type { StromData } from './types.js';
-import { collectHousesSteps, findHouse, houseContext, houseOfFact, houseTitle, type TreeHouse } from './houses.js';
+import { collectHousesSteps, findHouse, houseContextSteps, houseOfFact, houseTitle, type HouseContext, type TreeHouse } from './houses.js';
 import { normalizeSearchText as normalizeName } from './name-search.js';
 import { houseKey } from './places.js';
 import { runToEnd } from './steps.js';
+import { runInParts } from './ui/in-parts.js';
 import type { DetailMatch } from './search-filter.js';
 
 /** How many houses the group shows. */
@@ -18,7 +19,7 @@ export const SEARCH_HOUSES_MAX = 5;
 /** The tree's houses for a search, read once per data revision. */
 export interface SearchHouses {
     houses: TreeHouse[];
-    ctx: ReturnType<typeof houseContext>;
+    ctx: HouseContext;
 }
 
 let cached: { data: StromData; rev: number; value: SearchHouses } | null = null;
@@ -37,11 +38,28 @@ export function searchHousesKnown(data: StromData, rev: number): boolean {
     return offered?.data === data || (!!cached && cached.data === data && cached.rev === rev);
 }
 
+let warming: { data: StromData; rev: number; done: Promise<void> } | null = null;
+
+/** Read them in short tasks before a search asks for them, one reading at a time; resolves when they are there. */
+export function warmSearchHouses(data: StromData, rev: number): Promise<void> {
+    if (searchHousesKnown(data, rev)) return Promise.resolve();
+    if (warming?.data === data && warming.rev === rev) return warming.done;
+    const pause = (): Promise<void> => new Promise(r => setTimeout(r, 0));
+    const mine = { data, rev, done: Promise.resolve() };
+    warming = mine;
+    // Never in the task that asked: a character typed is answered first.
+    mine.done = pause()
+        .then(() => runInParts(searchHousesSteps(data), { sliceMs: 8, pause }))
+        .then(value => { cached = { data, rev, value }; })
+        .finally(() => { if (warming === mine) warming = null; });
+    return mine.done;
+}
+
 /** The houses of `data` in steps (src/steps.ts), of a tree about to be the open one. */
 export function* searchHousesSteps(data: StromData): Generator<void, SearchHouses, void> {
     const houses = yield* collectHousesSteps(data);
     yield;
-    return { houses, ctx: houseContext(data) };
+    return { houses, ctx: yield* houseContextSteps(data) };
 }
 
 /**

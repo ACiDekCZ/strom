@@ -239,13 +239,26 @@ function passOf(data: StromData): RulesPass | null {
  * merge of two trees of 2 400 people took minutes. Passes over two trees nest.
  */
 export function withSurnameRules<T>(data: StromData, fn: () => T): T {
-    const prev = rulesPass;
-    rulesPass = { data, relevant: czechRulesApply(data), signals: treeSignals(data), forms: new Map(), outer: prev };
-    try {
-        return fn();
-    } finally {
-        rulesPass = prev;
-    }
+    return surnameRulesInParts(data)(fn);
+}
+
+/**
+ * One pass done in several tasks of the page (src/steps.ts): each part runs in
+ * the returned function, and the rules are worked out at the first one only.
+ * For one state of the tree: after a change of it a new pass is needed.
+ */
+export function surnameRulesInParts(data: StromData): <T>(fn: () => T) => T {
+    let known: Omit<RulesPass, 'outer'> | null = null;
+    return fn => {
+        known ??= { data, relevant: czechRulesApply(data), signals: treeSignals(data), forms: new Map() };
+        const prev = rulesPass;
+        rulesPass = { ...known, outer: prev };
+        try {
+            return fn();
+        } finally {
+            rulesPass = prev;
+        }
+    };
 }
 
 /**

@@ -179,6 +179,26 @@ export function distinguishLine(own: DistFeatures, others: readonly DistFeatures
     return shown.length ? shown.join(' · ') : strings.personPicker.distNone;
 }
 
+/** The keys of rows (rowKey) kept over several results of one state of the tree and of the names' settings. */
+export class RowKeys {
+    private readonly keys = new WeakMap<Person, string>();
+    private readonly show = titlesShown();
+    private readonly display: SurnameDisplay = surnameDisplay();
+
+    constructor(private readonly showBirthYear: boolean) { }
+
+    /** Whether the names are still shown as when the keys were worked out. */
+    current(): boolean {
+        return this.show === titlesShown() && this.display === surnameDisplay();
+    }
+
+    readonly of = (person: Person): string => {
+        let key = this.keys.get(person);
+        if (key === undefined) this.keys.set(person, key = rowKey(person, this.showBirthYear, this.show, this.display));
+        return key;
+    };
+}
+
 /**
  * The distinguishing lines of one search result. Built per result: one pass
  * over the whole result groups rows by key; a row's line is worked out when
@@ -198,9 +218,11 @@ export class PickerDistinguisher {
         private data: StromData | null,
         private showBirthYear: boolean,
         private matchTextOf: (person: Person) => string = () => '',
+        /** The rows' keys worked out before (`rowKeys`). */
+        keyOf?: (person: Person) => string,
     ) {
         for (const p of result) {
-            const key = rowKey(p, showBirthYear, this.show, this.display);
+            const key = keyOf ? keyOf(p) : rowKey(p, showBirthYear, this.show, this.display);
             this.keyOf.set(p.id, key);
             const group = this.groups.get(key);
             if (group) group.push(p);

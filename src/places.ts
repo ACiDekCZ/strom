@@ -20,6 +20,7 @@
  */
 
 import { StromData, Person, PersonId, PlaceGeo, LifeEvent, LifeEventType, CoupleEvent, CoupleEventType } from './types.js';
+import { runToEnd } from './steps.js';
 import type { SharedEventIndex } from './shared-events.js';
 import {
     bareNumber, foldText, houseWith, isNumberTok, isState, KnownStreets, nameOf, numberedTown, splitStreet, streetOfHouse, tokens,
@@ -436,9 +437,24 @@ export function countPlaceUses(data: StromData, key: string, to?: string): { use
  * own houses the same way.
  */
 export function knownStreets(data: StromData): KnownStreets {
+    return runToEnd(knownStreetsSteps(data));
+}
+
+/** Facts read between two places where the page may be let go. */
+const FACT_STEP = 200;
+
+/** Every fact with a place, for a reading in steps. */
+function placeFacts(data: StromData): PlaceFact[] {
+    const all: PlaceFact[] = [];
+    forEachPlaceFact(data, fact => { if (fact.place?.trim()) all.push(fact); });
+    return all;
+}
+
+/** knownStreets in steps (src/steps.ts), the same streets. */
+export function* knownStreetsSteps(data: StromData): Generator<void, KnownStreets, void> {
     const known = new Map<string, Set<string>>();
     const read = new Map<string, Set<string>>();
-    forEachPlaceFact(data, fact => {
+    const readFact = (fact: PlaceFact): void => {
         const place = fact.place?.trim();
         const house = fact.house?.trim();
         if (!place || !house) return;
@@ -452,7 +468,12 @@ export function knownStreets(data: StromData): KnownStreets {
         const set = known.get(town) ?? new Set<string>();
         set.add(street);
         known.set(town, set);
-    });
+    };
+    let n = 0;
+    for (const fact of placeFacts(data)) {
+        readFact(fact);
+        if (++n % FACT_STEP === 0) yield;
+    }
     return town => known.get(town);
 }
 
@@ -872,7 +893,15 @@ export interface TownHousePlace {
  * geocoder did not find "<Town> N" as a place of its own (coordinates without
  * byTown).
  */
-export function bareOffers(data: StromData, known: KnownStreets): (u: Pick<PlaceUsage, 'display'>, key: string) => boolean {
+export function bareOffers(data: StromData, known: KnownStreets): BareOffer {
+    return runToEnd(bareOffersSteps(data, known));
+}
+
+/** Whether a place's number alone may be offered as a house. */
+export type BareOffer = (u: Pick<PlaceUsage, 'display'>, key: string) => boolean;
+
+/** bareOffers in steps (src/steps.ts), the same answers. */
+export function* bareOffersSteps(data: StromData, known: KnownStreets): Generator<void, BareOffer, void> {
     const towns = new Set<string>();
     const parts = new Set<string>();
     const partOf = (first: string): void => {
@@ -881,7 +910,7 @@ export function bareOffers(data: StromData, known: KnownStreets): (u: Pick<Place
     };
     const streetTowns = new Set<string>();
     const read = new Set<string>();
-    forEachPlaceFact(data, fact => {
+    const readFact = (fact: PlaceFact): void => {
         const p = fact.place?.trim();
         if (!p) return;
         if (!read.has(p)) {
@@ -892,7 +921,12 @@ export function bareOffers(data: StromData, known: KnownStreets): (u: Pick<Place
         }
         const house = fact.house?.trim();
         if (house && streetOfHouse(house)) streetTowns.add(p.split(',')[0]!);
-    });
+    };
+    let n = 0;
+    for (const fact of placeFacts(data)) {
+        readFact(fact);
+        if (++n % FACT_STEP === 0) yield;
+    }
     for (const t of streetTowns) partOf(t);
     return (u, key) => {
         const b = bareNumber(u.display);

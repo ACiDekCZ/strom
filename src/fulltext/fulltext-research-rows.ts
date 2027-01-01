@@ -125,13 +125,28 @@ export function ftResFilesHtml(files: FindSorted['files']): string {
  * The group "In the research" under its heading: the subgroups in their order, each with at most `limit` rows
  * ("Show all (n)" under a longer one; null: every row), the line of the files last. Each row drawn goes into `rows`.
  * `totals`: the counts as the research has them (the panel of all results; else the rows sent).
- * `collapsed`: some subgroup was cut.
+ * `collapsed`: some subgroup was cut. `houses`: the stories and histories of the tree's houses, first, when they
+ * would come between rows already shown (the list of the search never moves a row it shows).
  */
 export function ftResInresHtml(sorted: FindSorted, toks: readonly FtToken[], limit: number | null, rows: Map<string, FindRow>,
-    totals?: { inres: number; subs: ReadonlyMap<FindSub, number> }): { html: string; collapsed: boolean } {
+    totals?: { inres: number; subs: ReadonlyMap<FindSub, number> },
+    houses: readonly { type: FtType; label: string; rows: readonly FindRow[] }[] = []): { html: string; collapsed: boolean } {
     const F = strings.search.ft;
-    let html = ftGroupHeadResHtml('inres', F.group.inres, totals?.inres ?? sorted.inres, false);
+    const extra = houses.reduce((n, g) => n + g.rows.length, 0);
+    let html = ftGroupHeadResHtml('inres', F.group.inres, (totals?.inres ?? sorted.inres) + extra, false);
     let collapsed = false;
+    for (const g of houses) {
+        if (!g.rows.length) continue;
+        html += `<div class="person-picker-group person-picker-group--sub" role="presentation" data-sub="tree-${g.type}">${esc(F.groupHead(g.label, g.rows.length))}</div>`;
+        for (const row of limit === null ? g.rows : g.rows.slice(0, limit)) {
+            rows.set(ftResKey(row), row);
+            html += ftResRowHtml(row, toks);
+        }
+        if (limit !== null && g.rows.length > limit) {
+            collapsed = true;
+            html += `<button type="button" class="link-button person-picker-more" data-type="${g.type}">${esc(F.more(g.rows.length))}</button>`;
+        }
+    }
     for (const sub of FIND_SUBS) {
         const list = sorted.subs.get(sub);
         if (!list?.length) continue;

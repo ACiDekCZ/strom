@@ -22,7 +22,7 @@ import { imageMetaOf, isOwnImage } from './image-meta.js';
 import { isPendingImageUrl } from './research-image-refs.js';
 import { isPortraitRegionShape, PORTRAIT_MAX_ANGLE } from './photo.js';
 import {
-    bareOffers, coupleEventKind, compareHouses, housesComparer, factHouse, forEachPlaceFact, houseHasNumber, houseKey, knownStreets, placeKey, sameHouseNumber,
+    bareOffers, bareOffersSteps, coupleEventKind, compareHouses, housesComparer, factHouse, forEachPlaceFact, houseHasNumber, houseKey, knownStreets, knownStreetsSteps, placeKey, sameHouseNumber,
     townOfPlace, type PlaceFact,
 } from './places.js';
 import type { KnownStreets } from './streets.js';
@@ -120,6 +120,12 @@ export function houseContext(data: StromData): HouseContext {
     return { known, offer: bareOffers(data, known) };
 }
 
+/** houseContext in steps (src/steps.ts). */
+export function* houseContextSteps(data: StromData): Generator<void, HouseContext, void> {
+    const known = yield* knownStreetsSteps(data);
+    return { known, offer: yield* bareOffersSteps(data, known) };
+}
+
 /**
  * The house of a fact (its place and its house field), or null when it is at
  * no house with a number. The town is the fact's place, or the place's town
@@ -211,7 +217,7 @@ function gatherHouses(data: StromData): Map<HouseId, Acc> {
 }
 
 function* gatherHousesSteps(data: StromData): Generator<void, Map<HouseId, Acc>, void> {
-    const ctx = houseContext(data);
+    const ctx = yield* houseContextSteps(data);
     yield;
     const out = new Map<HouseId, Acc>();
     // The same place and house field are many times in a tree and are always the same house: each is read once.
@@ -230,7 +236,7 @@ function* gatherHousesSteps(data: StromData): Generator<void, Map<HouseId, Acc>,
     forEachPlaceFact(data, fact => { all.push(fact); });
     let done = 0;
     for (const fact of all) {
-        if (++done % 1000 === 0) yield;
+        if (++done % 50 === 0) yield;
         const at = houseAt(fact.place ?? '', fact.house ?? '');
         if (!at) continue;
         const { ref, id } = at;
@@ -492,7 +498,7 @@ export function* collectHousesSteps(data: StromData): Generator<void, TreeHouse[
     }
     const out: TreeHouse[] = [];
     for (const [id, members] of groups) {
-        if (++done % 200 === 0) yield;
+        if (++done % 10 === 0) yield;
         const own = gathered.get(id)!;
         const facts: HouseFact[] = [];
         const numbers: HouseNumber[] = [];

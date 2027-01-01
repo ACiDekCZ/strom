@@ -39,7 +39,7 @@ import { foldText } from './fulltext-fold.js';
 import { ftProseText } from './fulltext-snippet.js';
 import { peopleListsOf } from '../list-kinds.js';
 import { strings, getCurrentLanguage } from '../strings.js';
-import { surnameForms, withSurnameRules } from '../surnames.js';
+import { surnameForms, surnameRulesInParts, withSurnameRules } from '../surnames.js';
 import { coupleEventLabel } from '../events.js';
 import { sourceCodeNamer } from '../story-sources.js';
 import { researchPersonRef } from '../verify.js';
@@ -540,20 +540,26 @@ function aborted(signal: AbortSignal | undefined): void {
     if (signal?.aborted) throw new DOMException('aborted', 'AbortError');
 }
 
-/** The index in batches between idle moments: typing never waits for it. */
+/** Work on the index between two idle moments (ms): a character typed meanwhile is not held up. */
+const FT_SLICE_MS = 6;
+
+/** The index in batches between idle moments: typing never waits for it. A batch ends early after FT_SLICE_MS. */
 export async function buildFtIndexAsync(data: StromData, rev: number, opts: FtBuildOptions = {}): Promise<FtIndex> {
     const batch = Math.max(1, opts.batch ?? ftBatchSize());
     const tree = source(data, opts);
     const index = emptyIndex(rev, opts.privacy ?? 'full');
     const docs = ftDocs(tree);
+    const pass = surnameRulesInParts(tree);
     for (;;) {
         aborted(opts.signal);
         let done = false;
-        withSurnameRules(tree, () => {
+        pass(() => {
+            const until = performance.now() + FT_SLICE_MS;
             for (let i = 0; i < batch; i++) {
                 const next = docs.next();
                 if (next.done) { done = true; return; }
                 add(index, next.value);
+                if (i % 16 === 15 && performance.now() >= until) return;
             }
         });
         if (done) return index;
