@@ -17,6 +17,7 @@ import { buildPageSet } from '../family-pages.js';
 import { renderPage } from '../family-pages-html.js';
 import { PERSON_PAGE_CSS, PERSON_PAGE_WAIT_CSS, personPageFileCss } from '../person-page-css.js';
 import { FAMILY_PAGES_APP_CSS } from '../family-pages-css.js';
+import { POOL_REF, previewRef, remoteThumbAddr } from '../image-ref.js';
 import { pendingImageUrl, pendingImageOf, sha256Hex } from '../research-image-refs.js';
 import { resetImageLoads, startImageLoad, type ImageLoadDeps, type PendingImage } from '../image-loads.js';
 import { totalPhotoBytes, dataUrlByteSize } from '../photo.js';
@@ -95,6 +96,11 @@ describe('a small portrait of a list or a dialog (smallPortraitHtml)', () => {
         const refresh = smallPortraitHtml('x', IMG, 'VO', 'refresh');
         expect(refresh).toContain('data-img-state="refresh"');
         expect(refresh).toContain(`<img src="${IMG}"`);
+        // A pooled photo, by its reference, its preview's address (shownPhoto) or the research's small picture: always an <img>.
+        const ref = `${POOL_REF}p:${'a'.repeat(40)}`;
+        for (const photo of [ref, previewRef(ref), remoteThumbAddr(SHA_A)]) {
+            for (const state of ['none', 'refresh'] as const) expect(smallPortraitHtml('x', photo, 'VO', state)).toContain('<img');
+        }
         // A stand-in is never an <img>; without a photo and without one coming: nothing.
         expect(smallPortraitHtml('x', WAIT_A, 'VO', 'loading')).not.toContain('<img');
         expect(smallPortraitHtml('x', undefined, 'VO', 'none')).toBe('');

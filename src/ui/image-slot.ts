@@ -160,7 +160,7 @@ export function imgGlyphHtml(kind: 'image' | 'image-off', note?: string, size = 
  * and is `aria-hidden` (a picture of the row).
  */
 export function smallPortraitHtml(cls: string, photo: string | undefined, initials: string, state: ImgState, failedTitle?: string, attrs = ''): string {
-    const real = photo && (/^data:image\//.test(photo) || isPoolRef(photo) || remoteThumbSha(photo)) && !isPendingImageUrl(photo) ? smallPhoto(photo) : '';
+    const real = photo && (/^data:image\//.test(photo) || poolKeyOf(photo)) && !isPendingImageUrl(photo) ? smallPhoto(photo) : '';
     if (real && state === 'refresh') {
         return `<span class="${cls} img-slot-pic"${attrs}${imgStateAttr('refresh')} aria-hidden="true"><img ${imgSrcAttr(real)} alt="" decoding="async"></span>`;
     }

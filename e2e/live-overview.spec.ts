@@ -1940,8 +1940,8 @@ test.describe('Research overview', () => {
  * in four places, to do and sent, in the research's order. Invented archives,
  * offices and webs.
  */
-function groupedWaiting(): Record<string, unknown>[] {
-    const day = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString();
+function groupedWaiting(now = Date.now()): Record<string, unknown>[] {
+    const day = (d: number) => new Date(now - d * 86_400_000).toISOString();
     const out: Record<string, unknown>[] = [];
     const web = { key: 'host:rodokmen.example', name: 'rodokmen.example', kind: 'web' };
     const archive = { key: 'repo:R0001', name: 'Archiv Vzorov', kind: 'archive' };
@@ -2045,7 +2045,10 @@ test.describe('Awaiting action from a research with waiting.groups', () => {
     });
 
     test('overview: chips, phases, groups by place, one detail with its actions', async ({ page }) => {
-        await follow(page, { width: 1440, height: 900 }, grouped);
+        // A clock inside a year: a day of another year is said with its year.
+        const now = new Date('2026-11-17T10:30:00Z');
+        await page.clock.install({ time: now });
+        await follow(page, { width: 1440, height: 900 }, (b) => { b.features = ['waiting.groups']; b.waiting = groupedWaiting(now.getTime()); });
         await page.locator('#live-panel .live-panel-expand').click();
         const ov = page.locator('#research-overview');
         await expect(ov).toBeVisible();
