@@ -85,6 +85,7 @@ function fakeUi(): Record<string, unknown> {
         escapeHtml,
         dialogStack: [] as string[],
         houseResearchBridge: () => ({ researchId: 'r1', base: 'http://127.0.0.1:1', features: ['house', 'house.findPicture', 'house.manualTask'] }),
+        housesShownOf: () => (h: { id: string }) => (DataManager.getData().houses as Record<string, unknown> | undefined)?.[h.id],
         houseResearchRow: () => undefined,
         houseDoneOf: () => null,
         placeIdentitiesNowSafe: () => new Map(),

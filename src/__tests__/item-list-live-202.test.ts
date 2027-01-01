@@ -99,7 +99,7 @@ function research(features = ['house', 'house.storyState']) {
         ruleBuilderFactsChanged: nothing, mediaListFactsChanged: nothing,
         houseResearchBridge() { return this.on ? { researchId: 'rs-1', base, features } : null; },
         moveOldHouseKeys: nothing, queueAutoPortraits: nothing, refreshHousesWindow: nothing, refreshHousePage: nothing,
-        refreshPlaceTownHouseStates: nothing, refreshPlaceHousesRows: nothing, refreshMapHouses: nothing, tableHousesChanged: nothing,
+        refreshPlaceTownHouseStates: nothing, refreshPlaceHousesRows: nothing, refreshMapHouses: nothing, housesGalleryPortraitChanged: nothing, tableHousesChanged: nothing,
         refreshPlaceMenuHouses: nothing, materialSortProposalRefresh: nothing, isResearchOverviewOpen: () => true, renderResearchOverview: nothing,
         tableListMarksChanged: vi.fn(), isPersonListsOpen: () => true, queuePersonListsRender: vi.fn(), alertMarksChanged: vi.fn(), showToast: vi.fn(),
     };

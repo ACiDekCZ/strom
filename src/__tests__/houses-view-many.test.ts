@@ -75,6 +75,7 @@ function fakeUi(): Ui {
         // Every house with only its portrait looked up, none with a history, a story or a point.
         houseStatesRead: () => !!own.features,
         houseResearchUnknown: () => false,
+        housesShownOf: () => (h: { id: string }) => (DataManager.getData().houses as Record<string, unknown> | undefined)?.[h.id],
         houseResearchRow: () => ({ state: 'done', work: 'house', persons: 1, place: { id: 'L0001' }, summary: {} }),
         housePageResearch: () => null,
         houseResearchRead: () => null,
