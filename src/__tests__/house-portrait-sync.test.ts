@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-    bookKey, forgetPortraitBook, notePortraitEdits, portraitPrint, portraitStep, readPortraitBook, receivedSource, sanitizePortraitRow,
-    withPortraitFields, writePortraitBook, type PortraitBook, type PortraitChoice, type PortraitNote,
+    bookKey, forgetPortraitBook, notePortraitEdits, portraitBookUnstored, portraitPrint, portraitStep, readPortraitBook, receivedSource, rowPrint, sanitizePortraitRow,
+    withPortraitFields, writePortraitBook, type PortraitBook, type PortraitChoice, type PortraitNote, type PortraitRow,
 } from '../house-portrait-sync.js';
+import { createHash } from 'node:crypto';
 import { portraitWriteReply } from '../house-portrait-bridge.js';
 import type { HouseId, HousePortraitSource, HouseUserData, TreeId } from '../types.js';
 
@@ -132,7 +133,9 @@ describe('one house\'s next step', () => {
 
     it('a house the list does not name loses nothing (3)', () => {
         const note = { rev: REV, print: print(user('a')) };
-        expect(step({ note, user: user('a'), row: undefined, first: true })).toEqual({ do: 'none' });
+        // The list not read, or nobody here knows when it was chosen and this is not the computer: left as it is.
+        expect(step({ note, user: user('a'), row: null, first: true })).toEqual({ do: 'none' });
+        expect(step({ note, user: user('a'), row: undefined, first: false })).toEqual({ do: 'none' });
         expect(step({ note: undefined, user: auto('a'), row: undefined, first: true })).toEqual({ do: 'none' });
     });
 
@@ -147,6 +150,79 @@ describe('one house\'s next step', () => {
     it('two different choices of an unknown time: this one is given to the earlier ones once, then the row holds (4)', () => {
         expect(step({ note: undefined, user: user('a'), row: row(), same: false, first: false })).toEqual({ do: 'send', remove: false });
         expect(step({ note: { print: print(user('a')), given: true }, user: user('a'), row: row(), same: false, first: false })).toEqual({ do: 'take' });
+    });
+});
+
+describe('a research older than what this device knows (0101)', () => {
+    const step = portraitStep;
+    const listed = (more: Partial<PortraitRow> = {}): PortraitRow => ({ ...row({ rev: REV2 }), house: H, earlier: [], ...more });
+    const note = { rev: REV, print: print(user('a')), at: T2 };
+    const off = { rev: REV, print: 'off', at: T2 };
+
+    it('a row that never heard of the one here (an older backup): the one here goes out first with its time, a removal too (N1)', () => {
+        expect(step({ note, user: user('a'), row: listed(), first: false })).toEqual({ do: 'send', remove: false, at: T2 });
+        // Its time not known: among the earlier ones, then the row is taken.
+        expect(step({ note: { rev: REV, print: note.print }, user: user('a'), row: listed(), first: false })).toEqual({ do: 'send', remove: false });
+        expect(step({ note: { print: note.print, given: true }, user: user('a'), row: listed(), first: false })).toEqual({ do: 'take' });
+        expect(step({ note: off, user: { portraitOff: true }, row: listed({ at: T1 }), first: false })).toEqual({ do: 'send', remove: true, at: T2 });
+    });
+
+    it('a row that knows it, or a newer choice after a removal, is taken at once', () => {
+        expect(step({ note, user: user('a'), row: listed({ earlier: [row()] }), first: false })).toEqual({ do: 'take' });
+        expect(step({ note: { ...off, at: T1 }, user: { portraitOff: true }, row: listed({ at: T2 }), first: false })).toEqual({ do: 'take' });
+    });
+
+    it('the research lost its portraits: what was there goes again (D3)', () => {
+        expect(step({ note, user: user('a'), row: undefined, first: false })).toEqual({ do: 'send', remove: false, at: T2 });
+        expect(step({ note: { rev: REV, print: note.print }, user: user('a'), row: undefined, first: true })).toEqual({ do: 'send', remove: false });
+        expect(step({ note: off, user: { portraitOff: true }, row: undefined, first: false })).toEqual({ do: 'send', remove: true, at: T2 });
+    });
+
+    it('changed while nothing was noted: on the rev it stood on, so it holds (D1, D2); one already among the earlier ones does not', () => {
+        const had = { rev: REV, print: print(user('a')), at: T1 };
+        expect(step({ note: had, user: user('b'), row: { ...listed(), rev: REV }, first: false })).toEqual({ do: 'send', remove: false, base: REV });
+        expect(step({ note: had, user: { portraitOff: true }, row: { ...listed(), rev: REV }, first: false })).toEqual({ do: 'send', remove: true, base: REV });
+        // The research changed meanwhile too: nobody knows which is newer, both stay.
+        expect(step({ note: had, user: user('b'), row: listed(), first: false })).toEqual({ do: 'send', remove: false });
+        const sha = createHash('sha256').update('b').digest('hex');
+        const kept = row({ rev: 'd'.repeat(16), portrait: { sha, bytes: 1, width: 10, height: 10 } });
+        expect(rowPrint(kept)).toBe(print(user('b')));
+        expect(step({ note: had, user: user('b'), row: { ...listed({ earlier: [kept] }), rev: REV }, first: false })).toEqual({ do: 'take' });
+    });
+});
+
+describe('a full storage and another research meanwhile (0101)', () => {
+    afterEach(() => { forgetPortraitBook(TREE); });
+
+    it('a book that cannot be stored holds until the app is closed, and says so (D2)', () => {
+        const b = book();
+        notePortraitEdits(b, {}, { [H]: user('a') }, T1);
+        const set = localStorage.setItem;
+        localStorage.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); };
+        expect(writePortraitBook(TREE, b)).toBe(false);
+        expect(portraitBookUnstored(TREE)).toBe(true);
+        expect(readPortraitBook(TREE, R1).houses[bookKey(H)]).toMatchObject({ at: T1, send: true });
+        localStorage.setItem = set;
+        expect(writePortraitBook(TREE, readPortraitBook(TREE, R1))).toBe(true);
+        expect(portraitBookUnstored(TREE)).toBe(false);
+        expect(localStorage.getItem(`strom-house-portraits:${TREE}`)).toContain(T1);
+    });
+
+    it('with another research and back: what was known goes on, what waited still waits, one chosen meanwhile stays the other\'s (D7)', () => {
+        const waits = { print: print(user('b')), at: T1, send: true as const };
+        writePortraitBook(TREE, { research: R1, houses: { [bookKey(H)]: { rev: REV, print: print(user('a')), at: T1 }, [bookKey(H2)]: waits } });
+        const there = readPortraitBook(TREE, R2);
+        expect(Object.values(there.houses).every(n => n.foreign && !n.rev && !n.send)).toBe(true);
+        writePortraitBook(TREE, there);
+        const back = readPortraitBook(TREE, R1);
+        expect(back.houses).toEqual({ [bookKey(H)]: { rev: REV, print: print(user('a')), at: T1 }, [bookKey(H2)]: waits });
+        expect(portraitStep({ note: back.houses[bookKey(H)], user: user('a'), row: { ...row({ rev: REV2 }), earlier: [row()] }, first: false })).toEqual({ do: 'take' });
+
+        notePortraitEdits(there, { [H]: user('a') }, { [H]: user('c') }, T2);
+        writePortraitBook(TREE, there);
+        const note = readPortraitBook(TREE, R1).houses[bookKey(H)];
+        expect(note).toEqual({ print: print(user('c')), at: T2, foreign: true });
+        expect(portraitStep({ note, user: user('c'), row: row(), first: true })).toEqual({ do: 'none' });
     });
 });
 

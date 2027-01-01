@@ -5135,7 +5135,10 @@ export const researchUiMethods = uiModule({
     /** Do the photos of the open tree stay in its research (`waiting`: those it lacks)? */
     researchPhotosStay(treeId: TreeId, researchId: string | null | undefined, waiting: readonly PendingImage[]): boolean {
         const { photos, attachments, excerpts, bytes } = countImages(withWaitingImages(DataManager.getData(), waiting));
-        return photosStayInResearch({ count: photos + attachments + excerpts, bytes, phone: this.liveOnPhone(),
+        const phone = this.liveOnPhone();
+        // The houses' portraits still to come count too (0101): on a phone they alone can be too many.
+        const more = phone ? this.housePortraitsToCome() : { count: 0, bytes: 0 };
+        return photosStayInResearch({ count: photos + attachments + excerpts + more.count, bytes: bytes + more.bytes, phone,
             features: researchId ? this.researchStatusOf(researchId)?.features : null,
             encrypted: SettingsManager.isEncryptionEnabled(), keepAll: !!TreeManager.getTreeMetadata(treeId)?.keepAllPhotos });
     },

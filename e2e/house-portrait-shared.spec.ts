@@ -13,7 +13,7 @@ import {
  * Invented data: the Fíšek family of Bělokamen čp. 16.
  */
 
-const KEY = 'belokamen|16';
+const KEY = 'belokamen|16', KEY2 = 'belokamen|17', KEY3 = 'belokamen|18';
 const LINKS = ['send', 'open', 'live', 'app', 'setup'];
 const FEATURES = ['house', 'house.look', 'house.portrait'];
 const ACCEPTS = { sync: { auto: 'off' }, sources: true, verified: true };
@@ -21,7 +21,7 @@ const STREET = { by: 'user', from: { kind: 'own' }, region: { x: 0.1, y: 0.1, w:
 const FREE = { by: 'user', from: { kind: 'web', url: 'https://obrazky.example/dum.jpg' }, region: { x: 0, y: 0, w: 1, h: 1 }, credit: 'Žofie Příkladná', license: 'CC BY-SA 4.0' };
 
 interface User { portrait?: string; portraitSource?: Record<string, unknown>; portraitOff?: true; photo?: string }
-const user = (page: Page): Promise<User | null> => page.evaluate(k => (window.Strom.DataManager.getData().houses as Record<string, never> | undefined)?.[k] ?? null, KEY);
+const user = (page: Page, key = KEY): Promise<User | null> => page.evaluate(k => (window.Strom.DataManager.getData().houses as Record<string, never> | undefined)?.[k] ?? null, key);
 const call = (page: Page, fn: string, ...args: unknown[]) => page.evaluate(([fn, args]) =>
     void (window.Strom.UI as unknown as Record<string, (...a: unknown[]) => unknown>)[fn as string](...args as unknown[]), [fn, args] as const);
 /** Everything that waits done. */
@@ -35,9 +35,9 @@ const picture = (page: Page, colour: string, type = 'image/jpeg', side = 64): Pr
     g.fillRect(0, 0, el.width, el.height);
     return el.toDataURL(t as string, 0.8);
 }, [colour, type, side] as const);
-const choose = (page: Page, portrait: string, source: unknown) => page.evaluate(([k, portrait, portraitSource]) => {
+const choose = (page: Page, portrait: string, source: unknown, key = KEY) => page.evaluate(([k, portrait, portraitSource]) => {
     window.Strom.DataManager.setHouseUserData(k as never, { portrait, portraitSource } as never, 'x');
-}, [KEY, portrait, source] as const);
+}, [key, portrait, source] as const);
 /** What would go to the research: the tree without what a received portrait writes into it. */
 const withoutHouses = (page: Page): Promise<string> => page.evaluate(() => {
     const { houses, ...rest } = window.Strom.DataManager.getData() as unknown as Record<string, unknown>;
@@ -63,13 +63,15 @@ async function device(page: Page, kept: FakeHousePortraits | undefined, opts: { 
         },
         images: [],
     }], picture: false });
-    const portraits = await fakeHousePortraitRoutes(page, bridge, { [KEY]: 'A0001' }, kept);
+    const portraits = await fakeHousePortraitRoutes(page, bridge, { [KEY]: 'A0001', [KEY2]: 'A0002', [KEY3]: 'A0003' }, kept);
     await openResearch(page);
     await page.evaluate(({ uuid, base, accepts }) => localStorage.setItem(`strom-research-bridge:${uuid}`, JSON.stringify({ base, accepts })),
         { uuid: UUID, base: BRIDGE, accepts: ACCEPTS });
     await page.evaluate(() => {
         const dm = window.Strom.DataManager;
+        let more = 17;
         for (const p of Object.values(dm.getData().persons) as { id: string; firstName: string }[]) {
+            if (p.firstName !== 'Josef' && more <= 18) dm.updatePerson(p.id as never, { deathPlace: 'Bělokamen', deathAddress: `čp. ${more++}`, deathDate: '1890' } as never);
             if (p.firstName === 'Josef') dm.updatePerson(p.id as never, { birthPlace: 'Bělokamen', birthAddress: 'čp. 16', birthDate: '1820' } as never);
         }
     });
@@ -147,6 +149,95 @@ test('a choice and a removal on one device are the same on the other; a row that
     await other.context().close();
 });
 
+/** The research's portraits are another list now (an older backup of it, its store deleted): every device hears so. */
+function researchNow(portraits: FakeHousePortraits, rows: Record<string, unknown>[]): void {
+    portraits.rows = structuredClone(rows);
+    for (const b of portraits.bridges) {
+        const { portraits: _was, ...houses } = { ...(b.statusExtra?.houses as Record<string, unknown>) };
+        void _was;
+        b.statusExtra = { ...b.statusExtra, houses: { ...houses, ...(rows.length ? { portraits: { rev: `back${rows.map(r => r.rev as string).join('-')}`, count: rows.length } } : {}) } };
+    }
+}
+
+for (const first of ['computer', 'phone'] as const) {
+    test(`a research taken back to an older backup, the ${first} first: nothing chosen since is lost, a removal too (0101 N1)`, async ({ page, browser }) => {
+        const portraits = await device(page, undefined);
+        const other = await second(browser, portraits);
+        for (const k of [KEY, KEY2, KEY3]) await choose(page, await picture(page, '#a33'), { ...FREE, credit: 'Stará' }, k);
+        await synced(page);
+        await later(other, portraits);
+        const backup = structuredClone(portraits.rows);
+        expect(backup).toHaveLength(3);
+        for (const p of [page, other]) await p.clock.setFixedTime(new Date('2027-03-20T12:00:00Z'));
+        await choose(page, await picture(page, '#3a3'), { ...FREE, credit: 'Nová' });
+        await choose(other, await picture(other, '#33a'), { ...FREE, credit: 'Nová z telefonu' }, KEY2);
+        await call(page, 'removeHousePortrait', KEY3);
+        await synced(page);
+        await later(other, portraits);
+        await later(page, portraits);
+
+        researchNow(portraits, backup);
+        const order = first === 'computer' ? [page, other] : [other, page];
+        for (const p of [...order, ...order]) await later(p, portraits);
+        for (const p of order) {
+            expect((await user(p))!.portraitSource!.credit).toBe('Nová');
+            expect((await user(p, KEY2))!.portraitSource!.credit).toBe('Nová z telefonu');
+            expect(await user(p, KEY3)).toEqual({ portraitOff: true });
+        }
+        // The older ones can still be taken back.
+        for (const k of [KEY, KEY2, KEY3]) {
+            const row = portraits.rows.find(r => r.house === k) as { earlier: { source: { credit: string } }[] };
+            expect(row.earlier.map(e => e.source.credit)).toContain('Stará');
+        }
+        // Done: nothing goes again.
+        const posts = portraits.posts.length;
+        for (const p of order) await later(p, portraits);
+        expect(portraits.posts).toHaveLength(posts);
+        await other.context().close();
+    });
+}
+
+test('the research lost its portraits: they go there again, once and with no change of the tree (0101 D3)', async ({ page }) => {
+    const portraits = await device(page, undefined);
+    await choose(page, await picture(page, '#a33'), FREE);
+    await choose(page, await picture(page, '#3a3'), FREE, KEY2);
+    await synced(page);
+    await later(page, portraits);
+    const was = await page.evaluate(() => JSON.stringify(window.Strom.DataManager.getData()));
+    const state = await researchState(page);
+    const posts = portraits.posts.length;
+    researchNow(portraits, []);
+    await later(page, portraits);
+    await later(page, portraits);
+    expect(portraits.rows.map(r => r.house).sort()).toEqual([KEY, KEY2]);
+    expect(portraits.posts).toHaveLength(posts + 2);
+    expect(await page.evaluate(() => JSON.stringify(window.Strom.DataManager.getData()))).toBe(was);
+    expect(await researchState(page)).toBe(state);
+});
+
+test('a full storage: the new portrait holds and goes out; while it waits, it is said (0101 D2)', async ({ page }) => {
+    const portraits = await device(page, undefined);
+    await page.evaluate(() => {
+        const set = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (k: string, v: string) {
+            if (k.startsWith('strom-house-portraits')) throw new DOMException('full', 'QuotaExceededError');
+            set.call(this, k, v);
+        };
+    });
+    await choose(page, await picture(page, '#a33'), FREE);
+    await synced(page);
+    expect(portraits.rows).toHaveLength(1);
+    await expect(page.getByText('The new house portrait is not in the research yet')).toHaveCount(0);
+    portraits.refuse.push(...Array.from({ length: 5 }, () => ({ status: 503, code: 'research.busy' })));
+    await choose(page, await picture(page, '#3a3'), { ...FREE, credit: 'Nová' });
+    // The fixed clock holds the undo's own message; the next one comes after it.
+    await page.evaluate(() => window.Strom.UI.dismissUndoToast());
+    await expect(page.getByText('The new house portrait is not in the research yet')).toBeVisible();
+    portraits.refuse.length = 0;
+    await synced(page);
+    await expect.poll(async () => { await poll(page); await synced(page); return (portraits.rows[0].source as { credit: string }).credit; }).toBe('Nová');
+});
+
 for (const [name, size] of [['1440', { width: 1440, height: 900 }], ['390', { width: 390, height: 844 }]] as const) {
     test(`two choices at ${name}: the newer holds, the older comes back from the picker (B3)`, async ({ page, browser }) => {
         await page.setViewportSize(size);
@@ -214,6 +305,23 @@ test('a source the app does not know is a private one', async ({ page }) => {
 
 test.describe('a large tree on a phone', () => {
     test.use({ viewport: { width: 390, height: 844 } });
+    test('the portraits of the houses alone make it one (0101 D4)', async ({ page }) => {
+        const portraits = await device(page, undefined, { features: [...FEATURES, 'ged.imageThumbs'] });
+        await page.evaluate(() => { (window.Strom.UI as unknown as { liveOnPhone(): boolean }).liveOnPhone = () => true; });
+        for (const k of [KEY, KEY2]) portraits.choose(k, { portrait: await picture(page, k === KEY ? '#a60' : '#06a'), source: FREE, at: '2027-03-20T12:00:00.000Z' });
+        // As pictures of 80 MB each: over the limit of a phone only together.
+        for (const r of portraits.rows) (r.portrait as { bytes: number }).bytes = 80 * 1024 * 1024;
+        const stays = () => page.evaluate(() => {
+            const ui = window.Strom.UI as unknown as { researchPhotosStay(t: unknown, r: null, w: never[]): boolean };
+            return ui.researchPhotosStay(window.Strom.DataManager.getCurrentTreeId(), null, []);
+        });
+        expect(await stays()).toBe(false);
+        await later(page, portraits);
+        expect(await stays()).toBe(true);
+        expect([await user(page), await user(page, KEY2)]).toEqual([null, null]);
+        expect(portraits.asked).toEqual([]);
+    });
+
     test('its portrait is only shown, asked for when it comes on screen; cut or removed it comes into the tree first', async ({ page }) => {
         const portraits = await device(page, undefined);
         await page.evaluate(() => {

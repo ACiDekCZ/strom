@@ -15,6 +15,11 @@
  * which nobody knows when it was chosen (an older app) goes out without a
  * time, so it can never replace what another device chose. A house the
  * research's list does not name is left as it is.
+ *
+ * A research taken back to an older backup, or whose portraits were lost
+ * (0101): its row knows nothing of the one this device stands on. That one
+ * goes out again first, with its time, so it holds again or is at least among
+ * the earlier ones; only then the row is taken.
  */
 
 import { sanitizeHousePortraitSource } from './houses.js';
@@ -207,7 +212,7 @@ export interface PortraitNote {
     rev?: string;
     /** portraitPrint of the tree's portrait then (missing: not known yet). */
     print?: string;
-    /** When it was chosen or removed here (ISO). */
+    /** When it was chosen or removed (ISO), here or on the device it came from. */
     at?: string;
     /** The research has not heard of it yet. */
     send?: true;
@@ -222,6 +227,8 @@ export interface PortraitNote {
 export interface PortraitBook {
     research: string;
     houses: Record<string, PortraitNote>;
+    /** What was known with the researches the tree was with before, by their id: taken up again when it is back with one. */
+    past?: Record<string, Record<string, PortraitNote>>;
 }
 
 const BOOK = 'strom-house-portraits:';
@@ -231,46 +238,72 @@ export function bookKey(id: HouseId): string {
     return hash(`strom-house|${id}`).slice(0, 16);
 }
 
+/** Books this browser could not store (its storage is full), by the tree: they hold until the app is closed. */
+const unstored = new Map<TreeId, string>();
+
+function notesOf(value: unknown, foreign: boolean): Record<string, PortraitNote> {
+    const out: Record<string, PortraitNote> = {};
+    for (const [k, v] of Object.entries(rec(value) ?? {})) {
+        const n = rec(v);
+        if (!n || !/^[0-9a-f]{16}$/.test(k)) continue;
+        out[k] = {
+            ...(!foreign && typeof n.rev === 'string' ? { rev: n.rev } : {}), ...(typeof n.print === 'string' ? { print: n.print } : {}),
+            ...(typeof n.at === 'string' ? { at: n.at } : {}), ...(!foreign && n.send === true ? { send: true as const } : {}),
+            ...(!foreign && n.refused === true ? { refused: true as const } : {}), ...(!foreign && n.given === true ? { given: true as const } : {}),
+            ...(foreign || n.foreign === true ? { foreign: true as const } : {}),
+        };
+    }
+    return out;
+}
+
 /**
  * The tree's book with `research`. A tree that was with another research
  * before gets a new one: what came from there, or was sent there, is marked
  * `foreign`, so one research's portraits never go to another by themselves.
+ * Back with a research it was with before, the houses whose portrait is the
+ * one known there go on where they were; the rest stays foreign.
  */
 export function readPortraitBook(treeId: TreeId, research: string): PortraitBook {
     const id = research.toLowerCase();
-    const empty: PortraitBook = { research: id, houses: {} };
     try {
-        const r = rec(JSON.parse(localStorage.getItem(BOOK + treeId) ?? 'null'));
-        const houses = rec(r?.houses);
-        if (!r || !houses || typeof r.research !== 'string') return empty;
-        const other = r.research !== id;
-        for (const [k, v] of Object.entries(houses)) {
-            const n = rec(v);
-            if (!n || !/^[0-9a-f]{16}$/.test(k)) continue;
-            const note: PortraitNote = {
-                ...(!other && typeof n.rev === 'string' ? { rev: n.rev } : {}), ...(typeof n.print === 'string' ? { print: n.print } : {}),
-                ...(typeof n.at === 'string' ? { at: n.at } : {}), ...(!other && n.send === true ? { send: true as const } : {}),
-                ...(!other && n.refused === true ? { refused: true as const } : {}), ...(!other && n.given === true ? { given: true as const } : {}), ...(other || n.foreign === true ? { foreign: true as const } : {}),
-            };
-            empty.houses[k] = note;
+        const r = rec(JSON.parse(unstored.get(treeId) ?? localStorage.getItem(BOOK + treeId) ?? 'null'));
+        if (!r || !rec(r.houses) || typeof r.research !== 'string') return { research: id, houses: {} };
+        const past: Record<string, Record<string, PortraitNote>> = {};
+        for (const [k, v] of Object.entries(rec(r.past) ?? {})) past[k] = notesOf(v, false);
+        if (r.research === id) return { research: id, houses: notesOf(r.houses, false), ...(Object.keys(past).length ? { past } : {}) };
+        const houses = notesOf(r.houses, true);
+        for (const [k, known] of Object.entries(past[id] ?? {})) {
+            if (!houses[k] || (known.print !== undefined && houses[k].print === known.print)) houses[k] = known;
         }
+        delete past[id];
+        past[r.research] = notesOf(r.houses, false);
+        return { research: id, houses, past };
     } catch { /* unreadable: a new one */ }
-    return empty;
+    return { research: id, houses: {} };
 }
 
-/** False: this browser did not store it. */
+/** False: this browser did not store it; it holds until the app is closed (portraitBookUnstored). */
 export function writePortraitBook(treeId: TreeId, book: PortraitBook): boolean {
+    const text = JSON.stringify(book);
     try {
-        if (Object.keys(book.houses).length) localStorage.setItem(BOOK + treeId, JSON.stringify(book));
+        if (Object.keys(book.houses).length || Object.keys(book.past ?? {}).length) localStorage.setItem(BOOK + treeId, text);
         else localStorage.removeItem(BOOK + treeId);
+        unstored.delete(treeId);
         return true;
     } catch {
+        unstored.set(treeId, text);
         return false;
     }
 }
 
+/** What this device knows of the tree's portraits is not stored: gone when the app is closed. */
+export function portraitBookUnstored(treeId: TreeId): boolean {
+    return unstored.has(treeId);
+}
+
 /** The tree is deleted. */
 export function forgetPortraitBook(treeId: TreeId): void {
+    unstored.delete(treeId);
     try { localStorage.removeItem(BOOK + treeId); } catch { /* nothing kept */ }
 }
 
@@ -350,7 +383,7 @@ export type PortraitStep =
 export function portraitStep(input: {
     note: PortraitNote | undefined;
     user: HouseUserData | undefined;
-    row: PortraitChoice | null | undefined;
+    row: (PortraitChoice & { earlier?: readonly PortraitChoice[] }) | null | undefined;
     same?: boolean;
     first: boolean;
 }): PortraitStep {
@@ -366,8 +399,24 @@ export function portraitStep(input: {
     }
     // Refused for good, or chosen with another research: left as it is until a person chooses anew.
     if (note && asNoted && (note.refused || note.foreign)) return { do: 'none' };
-    if (note?.rev && asNoted) return !row || row.rev === note.rev ? { do: 'none' } : { do: 'take' };
-    const mine = (kind === 'user' || kind === 'off') && !(note && asNoted && note.given);
+    const chosen = kind === 'user' || kind === 'off';
+    if (note?.rev && asNoted) {
+        if (row?.rev === note.rev || row === null) return { do: 'none' };
+        const again: PortraitStep = { do: 'send', remove: kind === 'off', ...(note.at ? { at: note.at } : {}) };
+        // The research has none of this house (its portraits were lost): this one goes there again.
+        if (!row) return chosen && (note.at || input.first) ? again : { do: 'none' };
+        // It knows this one among the earlier ones, or a picture was taken off since by a newer choice: the row holds.
+        const known = !row.earlier || row.earlier.some(c => c.rev === note.rev);
+        const removedBefore = kind === 'off' && (!note.at || (row.at ?? '') >= note.at);
+        return known || !chosen || removedBefore ? { do: 'take' } : again;
+    }
+    const mine = chosen && !(note && asNoted && note.given);
+    if (row && mine && note?.rev && !note.foreign && !(row.removed ? kind === 'off' : input.same)) {
+        // Changed while nothing was noted (an older version of the app, a full storage): newer than the row it stood on,
+        // unless it is one the research has among the earlier ones (an older backup of the tree).
+        if (row.earlier?.some(c => print !== null && rowPrint(c) === print)) return { do: 'take' };
+        if (row.rev === note.rev) return { do: 'send', remove: kind === 'off', base: note.rev };
+    }
     if (row) {
         if (row.removed ? kind === 'off' : input.same) return { do: 'adopt' };
         // Chosen here, nobody knows when: kept among the earlier ones, then the row holds.

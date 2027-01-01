@@ -10,7 +10,7 @@ import { TreeManager } from '../tree-manager.js';
 import { AuditLogManager } from '../audit-log.js';
 import { UndoManager } from '../undo.js';
 import { setLanguage } from '../strings.js';
-import { collectHouses, sanitizeHousePortraitSource, sanitizeHouseUserData, type TreeHouse } from '../houses.js';
+import { treeHasPrivatePictures, collectHouses, sanitizeHousePortraitSource, sanitizeHouseUserData, type TreeHouse } from '../houses.js';
 import {
     buildHousePage, buildHousePageDocument, formatTaken, housePanoramaLinks, housePortraitCredit, houseStreetLinksHtml, houseStreetStepsHtml,
     houseWalkHouses, parseSnapshotDate,
@@ -277,6 +277,23 @@ describe('the view from above beside a street snapshot and outputs for others (Â
         expect(alone).not.toHaveProperty('portrait');
         expect(alone).not.toHaveProperty('privateLeft');
         expect(applyPrivatePictures(two(), true).houses![HOUSE_ID]!.topView).toBe(JPEG);
+    });
+
+    it('a view from above for private use goes nowhere either: not as the portrait, not beside one that may go (0101)', () => {
+        const hidden = { ...MAP, private: true as const };
+        const both = withUser({ portrait: PNG, portraitSource: STREET, topView: JPEG, topViewSource: hidden });
+        const beside = withUser({ portrait: PNG, portraitSource: MAP, topView: JPEG, topViewSource: hidden });
+        const sent = applyPrivatePictures(structuredClone(both), false).houses![HOUSE_ID]!;
+        expect(JSON.stringify(sent)).not.toContain('data:image');
+        expect(sent.portraitSource).toEqual(STREET);
+        const kept = applyPrivatePictures(structuredClone(beside), false).houses![HOUSE_ID]!;
+        expect(kept).toEqual(expect.objectContaining({ portrait: PNG, portraitSource: MAP }));
+        expect(JSON.stringify(kept)).not.toContain(JPEG);
+        expect(treeHasPrivatePictures(beside)).toBe(true);
+        for (const data of [both, beside]) {
+            expect(hero(buildHousePageDocument(data, houseOf(data, HOUSE_ID), null, { ...opts, privatePictures: false }))).not.toContain(JPEG);
+            expect(hero(buildHousePageDocument(data, houseOf(data, HOUSE_ID), null, opts))).toContain(JPEG);
+        }
     });
 });
 

@@ -682,7 +682,7 @@ export function houseFilePortrait(user: HouseUserData | undefined, opts: { portr
     if (!src || !src.startsWith('data:') || opts.portrait === false) return null;
     if (user.portraitSource?.private && opts.privatePictures === false) {
         const top = user.topView;
-        return top?.startsWith('data:') && user.topViewSource ? { src: top, source: user.topViewSource, top: true } : null;
+        return top?.startsWith('data:') && user.topViewSource && !user.topViewSource.private ? { src: top, source: user.topViewSource, top: true } : null;
     }
     return { src, ...(user.portraitSource ? { source: user.portraitSource } : {}) };
 }
@@ -803,7 +803,7 @@ function topViewHtml(c: Ctx): string {
     const user = c.data.houses?.[c.house.id];
     const top = user?.topView;
     if (!top || !user.topViewSource) return '';
-    if (!c.app && (!top.startsWith('data:') || c.opts.portrait === false)) return '';
+    if (!c.app && (!top.startsWith('data:') || c.opts.portrait === false || (user.topViewSource.private && c.opts.privatePictures === false))) return '';
     const PT = c.H.portrait;
     const by = housePortraitCredit({ ...user.topViewSource, view: undefined }, c.lang);
     const text = `<span class="hps-top-t"><span class="hps-top-h">${esc(PT.mapView)}</span>`

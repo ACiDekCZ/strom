@@ -274,6 +274,15 @@ describe('the Houses chapter: the house\'s portrait and the research\'s stored p
         const own = withPortrait();
         own.houses![HOUSE_ID as HouseId]!.portraitSource = { by: 'user', from: { kind: 'own' }, region: { x: 0, y: 0, w: 1, h: 1 } };
         expect(house16(book(own, true))).toContain(`<figure class="book-photo book-house-portrait"><img src="${PORTRAIT}" alt="Portrét domu"></figure>`);
+        // One for private use is not in the book; a view from above that may go takes its place (0101).
+        const TOP = 'data:image/jpeg;base64,VE9Q';
+        const from = { by: 'user' as const, from: { kind: 'own' as const }, region: { x: 0, y: 0, w: 1, h: 1 } };
+        own.houses![HOUSE_ID as HouseId]!.portraitSource = { ...from, private: true };
+        expect(house16(book(own, true))).not.toContain('book-house-portrait');
+        Object.assign(own.houses![HOUSE_ID as HouseId]!, { topView: TOP, topViewSource: { ...from, view: 'map' } });
+        expect(house16(book(own, true))).toContain(`<img src="${TOP}"`);
+        own.houses![HOUSE_ID as HouseId]!.topViewSource!.private = true;
+        expect(house16(book(own, true))).not.toContain('book-house-portrait');
     });
 
     it('the stored picture from the file read over the bridge, not its address, once; without it or with web photos off its caption with the link', () => {

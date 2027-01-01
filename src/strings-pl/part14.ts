@@ -55,6 +55,8 @@ export const plPart14: Pick<StringsType, 'houses'> = {
             ownPhoto: 'Własne zdjęcie',
             chosen: (date: string) => `wybrano ${date}`,
             sharedLog: (houses: string) => `Portret domu z innego urządzenia: ${houses}`,
+            /** Full storage of the browser, the portrait waits for the research (0101). */
+            notNoted: 'Pamięć przeglądarki jest pełna. Nowego portretu domu nie ma jeszcze w badaniu; po zamknięciu aplikacji może wrócić starszy.',
             editorTitle: 'Kadr portretu domu',
             previewList: 'Lista domów',
             previewPage: 'Strona domu',

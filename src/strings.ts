@@ -18315,6 +18315,8 @@ const stringsEN = {
             ownPhoto: 'Own photo',
             chosen: (date: string) => `chosen ${date}`,
             sharedLog: (houses: string) => `House portrait from another device: ${houses}`,
+            /** Full storage of the browser, the portrait waits for the research (0101). */
+            notNoted: 'The storage of this browser is full. The new house portrait is not in the research yet; closing the app now may bring the older one back.',
             editorTitle: 'House portrait crop',
             previewList: 'Houses list',
             previewPage: 'House page',
@@ -36825,6 +36827,8 @@ const stringsCZ: StringsType = {
             ownPhoto: 'Vlastní fotka',
             chosen: (date: string) => `vybráno ${date}`,
             sharedLog: (houses: string) => `Portrét domu z jiného zařízení: ${houses}`,
+            /** Full storage of the browser, the portrait waits for the research (0101). */
+            notNoted: 'Úložiště prohlížeče je plné. Nový portrét domu ještě není ve výzkumu; po zavření aplikace se může vrátit starší.',
             editorTitle: 'Výřez portrétu domu',
             previewList: 'Seznam Domy',
             previewPage: 'Stránka domu',
@@ -55199,6 +55203,8 @@ const stringsDE: StringsType = {
             ownPhoto: 'Eigenes Foto',
             chosen: (date: string) => `gewählt ${date}`,
             sharedLog: (houses: string) => `Hausporträt von einem anderen Gerät: ${houses}`,
+            /** Full storage of the browser, the portrait waits for the research (0101). */
+            notNoted: 'Der Speicher des Browsers ist voll. Das neue Hausporträt ist noch nicht in der Recherche; nach dem Schließen der App kann das ältere zurückkommen.',
             editorTitle: 'Ausschnitt des Hausporträts',
             previewList: 'Häuserliste',
             previewPage: 'Hausseite',

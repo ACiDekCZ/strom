@@ -34,7 +34,7 @@ import { getStringsForLang } from './strings.js';
 import { formatFlexDate, yearOf } from './dates.js';
 import { shownName } from './person-name.js';
 import { houseInteresting, houseTitle, type TreeHouse } from './houses.js';
-import { housePortraitCredit, housePortraitSourceUrl, houseTreeRows, pictureSrc } from './house-page.js';
+import { houseFilePortrait, housePortraitCredit, housePortraitSourceUrl, houseTreeRows, pictureSrc } from './house-page.js';
 import { researchSourceRef } from './research-link.js';
 import { houseCoordsText, houseElsewhereHtml, houseSureText, type HouseMapPoint } from './house-map.js';
 import type { HouseMapShot } from './house-map-shot.js';
@@ -195,13 +195,14 @@ export function housesChapterHtml(ctx: BookCtx, entries: readonly BookHouseChapt
         const parts: string[] = [`<h3>${esc(houseTitle(h))}</h3>`];
         // The house's portrait (spec 145 T14 §8, D6) with the photos of the book's people (the group "Record excerpts and
         // photos"), its author, licence and source in its caption.
-        const portrait = ctx.parts.media ? ctx.tree.houses?.[h.id] : undefined;
-        if (portrait?.portrait && /^data:image\//.test(portrait.portrait)) {
-            const credit = housePortraitCredit(portrait.portraitSource, ctx.lang);
-            const url = housePortraitSourceUrl(portrait.portraitSource);
+        // One for private use is not printed: the view from above in its place, or none (0101).
+        const portrait = ctx.parts.media ? houseFilePortrait(ctx.tree.houses?.[h.id], { privatePictures: false }) : null;
+        if (portrait) {
+            const credit = housePortraitCredit(portrait.source, ctx.lang);
+            const url = housePortraitSourceUrl(portrait.source);
             const link = url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(H.portrait.source(hostOf(url)))}</a>` : '';
             const caption = [credit ? esc(credit) : '', link].filter(Boolean).join(' · ');
-            parts.push(`<figure class="book-photo book-house-portrait"><img src="${esc(portrait.portrait)}" alt="${esc(H.portrait.thumb)}">`
+            parts.push(`<figure class="book-photo book-house-portrait"><img src="${esc(portrait.src)}" alt="${esc(H.portrait.thumb)}">`
                 + `${caption ? `<figcaption>${caption}</figcaption>` : ''}</figure>`);
         }
         if (e.name) parts.push(`<div class="book-house-alias"><em>${esc(e.name)}</em></div>`);

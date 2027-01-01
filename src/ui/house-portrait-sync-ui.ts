@@ -19,7 +19,7 @@ import {
     fetchHousePortraitImage, fetchHousePortraits, PORTRAIT_LIMIT, PORTRAIT_PHOTO_LIMIT, sendHousePortrait, type PortraitBody, type PortraitWriteResult,
 } from '../house-portrait-bridge.js';
 import {
-    bookKey, imageShaNow, portraitKind, portraitPrint, portraitStep, readPortraitBook, rowPrint, writePortraitBook,
+    bookKey, imageShaNow, portraitKind, portraitPrint, portraitStep, readPortraitBook, portraitBookUnstored, rowPrint, writePortraitBook,
     type PortraitFields, type PortraitImage, type PortraitNote, type PortraitRow,
 } from '../house-portrait-sync.js';
 import { treeWritesFree } from '../image-loads.js';
@@ -106,7 +106,18 @@ export const housePortraitSyncMethods = uiModule({
         onBridgeStatus(rid => {
             if (this.housePortraitWhere()?.researchId.toLowerCase() === rid.toLowerCase()) void this.syncHousePortraits();
         });
-        DataManager.onHousePortraitNoted = () => { void this.syncHousePortraits(); };
+        DataManager.onHousePortraitNoted = () => { void this.syncHousePortraits().then(() => this.housePortraitUnstored()); };
+    },
+
+    /**
+     * A portrait just chosen waits for its research and this browser could not note that (its storage is full): closed
+     * now, the app would take the research's older one. Said, so that it is not closed before it is there.
+     */
+    housePortraitUnstored(): void {
+        const treeId = DataManager.getCurrentTreeId();
+        const research = treeId ? TreeManager.getTreeMetadata(treeId)?.research?.id : null;
+        if (!treeId || !research || !portraitBookUnstored(treeId)) return;
+        if (Object.values(readPortraitBook(treeId, research).houses).some(n => n.send)) this.showToast(strings.houses.portrait.notNoted, 9000);
     },
 
     /** The open tree's research that keeps portraits for the person's devices (`house.portrait`), null none or not now. */
@@ -163,11 +174,27 @@ export const housePortraitSyncMethods = uiModule({
         return DataManager.housePortraitsWritable() && !!this.housePortraitRemotes()?.(house, DataManager.getData().houses?.[house.id]);
     },
 
+    /** The portraits the research keeps and the tree has not: with its photos they say whether those stay there (spec 160). */
+    housePortraitsToCome(): { count: number; bytes: number } {
+        const out = { count: 0, bytes: 0 };
+        const w = this.housePortraitWhere();
+        if (!w || listed?.base !== w.base || !listed.rows.length) return out;
+        const users = DataManager.getData().houses ?? {};
+        for (const h of collectHouses(DataManager.getData())) {
+            const row = users[h.id]?.portrait || users[h.id]?.portraitOff ? null : this.housePortraitRowOf(h);
+            if (!row || row.removed) continue;
+            for (const i of [row.portrait, row.photo, row.top]) if (i) { out.count++; out.bytes += i.bytes; }
+        }
+        return out;
+    },
+
     /** The list read when the research says another one (or none is read yet). False: it could not be read. */
     async readHousePortraits(w: Where): Promise<boolean> {
         const said = houseStatus(lastBridgeStatus(w.researchId))?.portraits?.rev ?? '';
         if (listed?.base === w.base && listed.said === said) return true;
-        if (!said) { listed = { base: w.base, said, rows: [], byKey: new Map() }; return true; }
+        // It says none: asked all the same when this device knows of some there, before they are said to be lost (0101).
+        const knew = !said && Object.values(readPortraitBook(w.treeId, w.researchId).houses).some(n => n.rev);
+        if (!said && !knew) { listed = { base: w.base, said, rows: [], byKey: new Map() }; return true; }
         const r = await fetchHousePortraits(w.base);
         if (!r.ok) return false;
         listed = { base: w.base, said, rows: r.rows, byKey: indexRows(r.rows) };
@@ -261,7 +288,10 @@ export const housePortraitSyncMethods = uiModule({
                 step = stepOf(h);
             }
             if (step.do === 'forget') note(h.id, null);
-            else if (step.do === 'adopt') note(h.id, { rev: this.housePortraitRowOf(h)!.rev, print: portraitPrint(users()[h.id]) ?? undefined });
+            else if (step.do === 'adopt') {
+                const row = this.housePortraitRowOf(h)!;
+                note(h.id, { rev: row.rev, print: portraitPrint(users()[h.id]) ?? undefined, ...(row.at ? { at: row.at } : {}) });
+            }
             else if (step.do === 'take') takes.push(h);
         }
 
@@ -330,7 +360,7 @@ export const housePortraitSyncMethods = uiModule({
             book.houses[key] = note ? { ...note, ...(holds ? { rev: r.entry.rev } : {}) }
                 : { rev: r.entry.rev, print: print && DataManager.getCurrentTreeId() === w.treeId ? portraitPrint(DataManager.getData().houses?.[h.id]) ?? undefined : undefined, at: new Date().toISOString(), send: true };
         } else {
-            book.houses[key] = { ...(holds ? { rev: r.entry.rev } : { given: true as const }), ...(print ? { print } : {}) };
+            book.houses[key] = { ...(holds ? { rev: r.entry.rev, ...(r.entry.at ? { at: r.entry.at } : {}) } : { given: true as const }), ...(print ? { print } : {}) };
         }
         writePortraitBook(w.treeId, book);
         // Removed with nothing said in the tree: the automatic portrait stays away here as on the other devices.
@@ -389,7 +419,7 @@ export const housePortraitSyncMethods = uiModule({
         for (const [id, p] of part) {
             if (JSON.stringify([users[id] ?? null, book.houses[bookKey(id)] ?? null]) !== p.was) continue;
             const print = portraitPrint(sanitizeHouseUserData(id, { ...p.fields }) ?? undefined);
-            book.houses[bookKey(id)] = { rev: p.row.rev, ...(print ? { print } : {}) };
+            book.houses[bookKey(id)] = { rev: p.row.rev, ...(print ? { print } : {}), ...(p.row.at ? { at: p.row.at } : {}) };
             changes.set(id, p.fields);
         }
         if (!changes.size) return false;
