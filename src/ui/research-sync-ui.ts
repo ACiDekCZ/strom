@@ -89,7 +89,7 @@ import { uiModule } from './module.js';
 import { computeUnder } from './canvas-busy.js';
 import { showProgressToast, type ProgressToastHandle, type ToastAction, type ToastHandle, type ToastWorkEnd } from './toast.js';
 import { runBusy, isBusy, activatedElement, busyToast, BUSY_MIN_MS, BUSY_SHOW_MS, BUSY_TIMEOUTS, type BusyCtl, type BusyEnd } from './busy.js';
-import { holdLeave, takeLeftPending } from './busy-leave.js';
+import { holdLeave, noteLeftAdopt, takeLeftPending } from './busy-leave.js';
 import { startTreeLoad, currentTreeLoad } from './tree-load-progress.js';
 import { researchWrittenList, isRemovedNw } from './research-changes-ui.js';
 import { liveSession, fetchWithTimeout, readStatusPart, readResearchTreeFile, postSync, readTree, researchGedcom, researchGedcomWithImages, researchReachable, researchDevice } from './research-ui.js';
@@ -652,13 +652,10 @@ export const researchSyncMethods = uiModule({
         // Lists asked of the agent (spec 190 U4 §4): their states from the queue, their arrival with the tree.
         this.initListTasks();
         // The page was closed while something was written to the research: its result is not known (§2.7).
+        // A hand-over's is asked for by itself (resumePendingAdopts): said only when the research does not tell it.
         const left = takeLeftPending();
-        if (left) {
-            this.showToast(strings.busy.unknownAfterLeave, Infinity, {
-                closable: true, kind: 'busy-left',
-                action: { label: strings.busy.findOut, run: () => { void this.researchFindOutAfterLeave(); } },
-            });
-        }
+        if (left?.kind === 'adopt') noteLeftAdopt(left.treeId);
+        else if (left) this.tellResearchUnknownAfterLeave(() => { void this.researchFindOutAfterLeave(); });
         const changed = (): void => {
             fpCache = null;
             mediaFpCache = null;
@@ -5218,6 +5215,13 @@ export const researchSyncMethods = uiModule({
     },
 
     /** The pill (its state, the mark): the research menu, focus back here when it closes. */
+    /** A page closed while it wrote to the research, its result not known: said, with "Find out". */
+    tellResearchUnknownAfterLeave(findOut: () => void): void {
+        this.showToast(strings.busy.unknownAfterLeave, Infinity, {
+            closable: true, kind: 'busy-left', action: { label: strings.busy.findOut, run: findOut },
+        });
+    },
+
     /** "Find out" after a page closed mid-write: the bridge asked now, its state shown in the research menu. */
     async researchFindOutAfterLeave(): Promise<void> {
         await this.pollResearchBridge({ reschedule: false });

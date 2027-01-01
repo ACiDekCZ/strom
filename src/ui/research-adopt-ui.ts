@@ -49,7 +49,7 @@ import { researchSendModeCardsHtml, researchSendPrinciplesHtml, researchSendMode
 import { researchSendMode, knownResearchTreesRoot } from './research-sync-ui.js';
 import { AdoptProgress, type AdoptPhase, type AdoptStep } from './adopt-progress.js';
 import { TreeEditLock } from './tree-edit-lock.js';
-import { holdLeave } from './busy-leave.js';
+import { holdLeave, takeLeftAdopt } from './busy-leave.js';
 import { BUSY_TIMEOUTS, busyToast } from './busy.js';
 import { downloadStep, type TreeDownloadWatch } from './tree-load-progress.js';
 import { safeFileName } from '../filenames.js';
@@ -1162,12 +1162,20 @@ export const researchAdoptMethods = uiModule({
         await run;
     },
 
-    /** At the start of the page: hand-overs a closed or reloaded window left unfinished. Its research not running: quiet, it goes on once it opens the app. */
+    /**
+     * At the start of the page: hand-overs a closed or reloaded window left unfinished. Its research not running:
+     * quiet, it goes on once it opens the app; only the one this page was in the middle of is said as not known.
+     */
     async resumePendingAdopts(): Promise<void> {
+        const left = takeLeftAdopt();
         for (const tree of TreeManager.pendingAdopts()) {
             const pending = tree.researchAdoptPending!;
             const at = await askAdoption(pending.base, askBridge);
-            if (at.state === 'unreached' || at.state === 'unknown') continue;
+            if (at.state === 'unreached' || at.state === 'unknown') {
+                // (Asked again: its end shown, or why the research cannot be reached.)
+                if (tree.id === left) this.tellResearchUnknownAfterLeave(() => { void this.adoptFromResearch(pending.base); });
+                continue;
+            }
             await this.resumeResearchAdopt(tree);
         }
     },

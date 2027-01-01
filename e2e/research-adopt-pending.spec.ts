@@ -98,6 +98,7 @@ const tree = (page: Page) => page.evaluate(() => {
         refns: people.map(p => p.refn ?? '').sort(), tie: meta?.research?.id ?? null, awaiting: !!meta?.research?.awaitingIds, pending: !!meta?.researchAdoptPending };
 });
 const dialog = (page: Page) => page.locator('#research-adopt-modal');
+const unknownResult = (page: Page) => page.locator('.toast', { hasText: 'the result is not known' });
 const noQuestion = (page: Page) => expect(page.locator('.modal-overlay.active:not(#research-adopt-modal)')).toHaveCount(0);
 
 for (const photos of [true, false]) {
@@ -196,10 +197,31 @@ test('the page reloaded meanwhile: goes on in the background by itself, nothing 
     await expect.poll(async () => (await tree(page).catch(() => null))?.people).toBe(4);
     await expect(page.locator('.toast--progress, #research-adopt-modal').first()).toContainText('The research takes over the tree', { timeout: 15_000 });
     expect(await tree(page)).toMatchObject({ tie: null, pending: true });
+    // Its state is known: never "the result is not known", while it writes or after.
+    await expect(unknownResult(page)).toHaveCount(0);
     b.phase = 'done';
     await expect.poll(async () => (await tree(page)).tie, { timeout: 20_000 }).toBe(UUID);
     await expect.poll(async () => (await tree(page)).photoOf).toEqual(['P0004']);
     await noQuestion(page);
+    await expect(unknownResult(page)).toHaveCount(0);
+    expect(b.posts).toBe(1);
+});
+
+test('the page reloaded meanwhile, the research not running: the result is not known, and Find out shows it once it runs', async ({ page }) => {
+    const b = await routeBridge(page);
+    await family(page);
+    await handOver(page);
+    await expect.poll(() => b.phase).toBe('writes');
+    page.on('dialog', d => void d.accept());
+    b.phase = 'down';
+    await page.reload();
+    await page.locator('#research-connect-failed').getByRole('button', { name: 'Close' }).click({ timeout: 15_000 });
+    await expect(unknownResult(page)).toBeVisible();
+    b.phase = 'done';
+    await unknownResult(page).getByRole('button', { name: 'Find out' }).click();
+    await expect(dialog(page).locator('.research-adopt-end')).toContainText('The tree is linked with the research', { timeout: 20_000 });
+    await expect(unknownResult(page)).toHaveCount(0);
+    expect(await tree(page)).toMatchObject({ people: 4, tie: UUID, pending: false, photoOf: ['P0004'] });
     expect(b.posts).toBe(1);
 });
 

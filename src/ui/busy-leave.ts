@@ -4,7 +4,7 @@
  * tree is being loaded from it, and while a file is saved or read. A write also leaves a note in sessionStorage
  * (`strom.busy.pending`), taken away at its end: a note still there when the
  * page loads again means its result is not known, said by a toast with
- * "Find out".
+ * "Find out" (a hand-over's only when the research does not tell it).
  */
 
 import { strings } from '../strings.js';
@@ -101,6 +101,20 @@ export function takeLeftPending(): BusyPending | null {
     } catch {
         return null;
     }
+}
+
+/** The tree whose hand-over the page was closed in the middle of: told of once the research was asked how it ended. */
+let leftAdopt: string | null = null;
+
+export function noteLeftAdopt(treeId: string | null): void {
+    leftAdopt = treeId;
+}
+
+/** That tree (once). */
+export function takeLeftAdopt(): string | null {
+    const treeId = leftAdopt;
+    leftAdopt = null;
+    return treeId;
 }
 
 /** For the tests: nothing held. */
