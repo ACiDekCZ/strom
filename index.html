@@ -3531,7 +3531,7 @@
             .surname-display-setting.is-rows .surname-display-options .settings-radio:has(input:checked) {
                 background: var(--surface); border-color: var(--primary);
             }
-            .surname-display-setting.is-rows .surname-display-options .settings-radio:has(input:checked) span { color: var(--text); font-weight: 400; }
+            .surname-display-setting.is-rows .surname-display-options .settings-radio:has(input:checked) :is(.surname-opt, .surname-opt-label, .surname-opt-sample, .pn-note) { color: var(--text); font-weight: 400; }
             .surname-display-setting.is-rows .surname-display-options .settings-radio:has(input:checked) .surname-opt-label { font-weight: 600; }
             .surname-display-setting.is-rows .surname-display-options .settings-radio span.surname-opt-sample { display: block; color: var(--text-light); }
             .surname-display-setting.is-rows .surname-display-options .settings-radio:has(input:checked) .pn-note { color: var(--text-faint); }
@@ -3552,7 +3552,7 @@
             .surname-display-setting .surname-display-options .settings-radio:has(input:checked) {
                 background: var(--surface); border-color: var(--primary);
             }
-            .surname-display-setting .surname-display-options .settings-radio:has(input:checked) span { color: var(--text); font-weight: 400; }
+            .surname-display-setting .surname-display-options .settings-radio:has(input:checked) :is(.surname-opt, .surname-opt-label, .surname-opt-sample, .pn-note) { color: var(--text); font-weight: 400; }
             .surname-display-setting .surname-display-options .settings-radio:has(input:checked) .surname-opt-label { font-weight: 600; }
             .surname-display-setting .surname-display-options .settings-radio span.surname-opt-sample { display: block; color: var(--text-light); }
             .surname-display-setting .surname-display-options .settings-radio:has(input:checked) .pn-note { color: var(--text-faint); }
@@ -6075,7 +6075,8 @@
         @media (hover: hover) { .union-order-pill:hover .badge-tooltip { display: block; } }
         #tree-canvas.zoom-order-hidden .union-order-pill { display: none; }
         /* The action badge on the avatar's corner stays whole above a left pill. */
-        .person-card:has(.edge-top-left .union-order-pill) .card-avatar-wrap { z-index: 7; }
+        .person-card:has(.edge-top-left .union-order-pill) { --avatar-level: 7; }
+        .card-avatar-wrap { z-index: var(--avatar-level, auto); }
 
         /* The kinds of a card's tabs (§2, src/marriage-order.ts branchTabKind):
            the shape says what a click does. In place (▸/▾; ∞ other partners
@@ -12675,7 +12676,7 @@
             /* Two actions do not fit beside the text: text and × on top, the
                buttons in a row below. */
             .storage-notice:has(.pwa-update-btn + .pwa-update-btn) { flex-wrap: wrap; }
-            .storage-notice:has(.pwa-update-btn + .pwa-update-btn) > span { flex: 1 1 calc(100% - 64px); }
+            .storage-notice > span:has(~ .pwa-update-btn + .pwa-update-btn) { flex: 1 1 calc(100% - 64px); }
             .storage-notice:has(.pwa-update-btn + .pwa-update-btn) > .pwa-update-close { order: 1; }
             .storage-notice:has(.pwa-update-btn + .pwa-update-btn) > .pwa-update-btn,
             .storage-notice:has(.pwa-update-btn + .pwa-update-btn) > .notice-link { order: 2; }
@@ -18505,7 +18506,7 @@
             .rod-picker-host .sp-rodpick-pfx { display: none; }
             .rod-picker-host .sp-rodpick-btn { padding: 0 8px; gap: 4px; }
             .rod-picker-host .sp-rodpick-v b { max-width: 150px; }
-            .toolbar:has(.rod-picker-host:not([hidden])) .view-mode-segment button { padding: 0 8.4px; }
+            .toolbar:has(.rod-picker-host:not([hidden])) .view-mode-segment [id^="view-mode-"] { padding: 0 8.4px; }
         }
         /* Tablet: at the right end of the bar after the focus, the list opening leftwards. */
         @media (min-width: 641px) and (max-width: 1024px) {
@@ -19215,7 +19216,7 @@
         /* The "+ parent" tab wins its corner: the father's stub steps aside. */
         @media (hover: hover) { .person-card:has(.edge-top-left .add-btn:hover) .research-edge.side-father { opacity: 0; pointer-events: none; } }
         /* Pointing at the stub shows its bubble, not the card's hover card. */
-        @media (hover: hover) { .person-card:has(.research-edge:hover) .card-tooltip { display: none; } }
+        @media (hover: hover) { .person-card:has(.research-edge:hover) { --tip-opacity: 0; --tip-visibility: hidden; --tip-transition: none; } }
         @media (pointer: coarse) {
             .research-edge { width: 44px; height: 44px; }
             .research-edge.edge-kind-muted, .research-edge.edge-kind-proof, .research-edge.edge-named { height: 44px; }
@@ -20404,19 +20405,13 @@
         @media (hover: hover) {
             .person-card > [data-mark]:is(:hover, :focus-visible) + .mark-tip,
             .card-avatar-wrap > [data-mark]:is(:hover, :focus-visible) + .mark-tip { display: block; }
-            .person-card:has([data-mark]:hover) .card-tooltip {
-                opacity: 0 !important; visibility: hidden !important; transition: none !important;
-            }
+            .person-card:has([data-mark]:hover) { --tip-opacity: 0; --tip-visibility: hidden; --tip-transition: none; }
         }
         /* The stack's menu open: neither its bubble nor the card's. */
         .card-signal-stack[aria-expanded="true"] + .mark-tip { display: none !important; }
-        .person-card:has(.card-signal-stack[aria-expanded="true"]) .card-tooltip {
-            opacity: 0 !important; visibility: hidden !important; transition: none !important;
-        }
+        .person-card:has(.card-signal-stack[aria-expanded="true"]) { --tip-opacity: 0; --tip-visibility: hidden; --tip-transition: none; }
         /* A menu open (the card's own, a fan's, a list's): the card's bubble does not stand beside it (UX review 1210, O5). */
-        body:has(> .context-menu) .person-card .card-tooltip {
-            opacity: 0 !important; visibility: hidden !important; transition: none !important;
-        }
+        @media (hover: hover) { body:has(> .context-menu) #tree-container { --tip-opacity: 0; --tip-visibility: hidden; --tip-transition: none; } }
         /* Touch (§9 round 2): a tap on a mark opens its bubble; the areas a finger hits, none over another:
            C the badge 32 × 32 (the agent: the avatar), D 44 × 32 in the card's bottom-right corner (the
            status mark's, with the story in its tip; the story's own without a status mark), E ⇄ and the
@@ -21283,7 +21278,7 @@
             .sst-controls-on .sst-map-credit { bottom: calc(max(24px, 5vh + 2.2 * var(--u)) + max(44px, 6.4 * var(--u)) + 1.2 * var(--u)); }
         }
         /* A name that would run under the picture stands with the text only; no credit where no map is seen. */
-        .slideshow-overlay:has(.sst-slide:not(.is-out) .has-picture) .sst-map-dot span,
+        .slideshow-overlay:has(.sst-slide:not(.is-out) .has-picture) .sst-map-name,
         .slideshow-overlay:has(.sst-slide:not(.is-out) .has-no-map) .sst-map-credit { visibility: hidden; }
         .slideshow-houses .sst-intro { background: radial-gradient(ellipse at 50% 47%, color-mix(in srgb, var(--bg) 88%, transparent) 0, color-mix(in srgb, var(--bg) 66%, transparent) 55%, transparent 100%); }
         .sst-house-stop { position: absolute; inset: 0; }
@@ -42477,19 +42472,19 @@
             border-top: 1px solid var(--border);
         }
         @media (hover: hover) {
+            /* What keeps the bubble away (a pill, a mark or a menu pointed at) says so by --tip-* on the
+               CARD. Never as ".person-card:has(…) .card-tooltip": a class or tag that stands on every card
+               after a :has() makes the browser restyle all cards with each card inserted (spec 160,
+               src/__tests__/card-has-rules.test.ts). */
             .person-card:hover .card-tooltip {
-                opacity: 1;
-                visibility: visible;
-                transition: opacity 0.12s ease 0.5s, visibility 0s linear 0.5s;
+                opacity: var(--tip-opacity, 1);
+                visibility: var(--tip-visibility, visible);
+                transition: var(--tip-transition, opacity 0.12s ease 0.5s, visibility 0s linear 0.5s);
             }
         }
         /* Hovering any card-edge pill (add tabs, branch tabs, chain, hidden
            indicators, cross-tree) suppresses the default hover card. */
-        @media (hover: hover) { .person-card:has(.card-edge *:hover) .card-tooltip {
-            opacity: 0 !important;
-            visibility: hidden !important;
-            transition: none !important;
-        } }
+        @media (hover: hover) { .person-card:has(.card-edge *:hover) { --tip-opacity: 0; --tip-visibility: hidden; --tip-transition: none; } }
         /* Holding a card to pan the canvas is not pointing at it: no hover card
            while the drag lasts (#tree-container.is-card-panning), nor on the card
            the pointer rests on after the release until it leaves (.tooltip-quiet,

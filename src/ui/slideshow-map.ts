@@ -152,6 +152,7 @@ class Scene {
         el.append(document.createElement('i'));
         if (named) {
             const name = document.createElement('span');
+            name.className = 'sst-map-name';
             name.textContent = spot.town;
             el.append(name);
         }
