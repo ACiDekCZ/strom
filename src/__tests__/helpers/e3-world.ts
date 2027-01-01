@@ -189,7 +189,7 @@ export const EDITS: Readonly<Record<string, Edit>> = {
         const u = one(r, Object.values(p.data.getData().partnerships));
         if (!u) return;
         const child = p.data.createPerson(newPerson(r, n));
-        p.data.addParentChild(u.person1Id, child.id, u.id);
+        for (const parent of [u.person1Id, u.person2Id]) if (p.data.getPerson(parent)) p.data.addParentChild(parent, child.id, u.id);
     },
     marry: (p, r, n) => { const who = someone(p, r); p.data.createPartnership(who, p.data.createPerson(newPerson(r, n)).id); },
     partWays: (p, r) => { const u = one(r, Object.values(p.data.getData().partnerships)); if (u?.person2Id) p.data.removePartnership(u.person1Id, u.person2Id); },

@@ -10,7 +10,7 @@ import { closeAllPages, openPage, resetPages, type AppPage } from './helpers/app
 import { mulberry32 } from './helpers/merge-trees.js';
 import type { FakeDisk } from './helpers/fake-disk.js';
 import {
-    brokenLinks, EDITS, expectSame, goneChildren, pass, printOf, printOfData, richTree, settle, storedTree, WAYS, type Way,
+    brokenLinks, EDITS, expectSame, goneChildren, pass, picture, printOf, printOfData, richTree, settle, storedTree, WAYS, type Way,
 } from './helpers/e3-world.js';
 
 beforeEach(resetPages);
@@ -25,7 +25,7 @@ async function readAgain(way: Way, disk: FakeDisk): Promise<string> {
 }
 const gedcomOf = (p: AppPage, d: StromData): string =>
     p.app.exportToGedcom(d, 'Zkušební strom', { research: { id: 'vyzkum-smysleny', head: 'abc123', appTree: 'x' }, titles: 'tags' }).content;
-const download = async (p: AppPage): Promise<string> => p.downloads.at(-1)!.blob.text();
+const download = async (p: AppPage): Promise<string> => p.downloads[p.downloads.length - 1].blob.text();
 
 describe.each(WAYS)('$name', way => {
     it('a stored tree is read back as it was given', async () => {
@@ -195,6 +195,67 @@ describe.each(WAYS)('$name', way => {
         }
     });
 
+    it('the cleanup of images takes none a tree, its Undo or its backup still names', async () => {
+        const { disk } = await storedTree(way, richTree(45));
+        const a = await way.open(disk);
+        // Another tree, not open when the cleanup runs: some pictures of this one, and one only it has.
+        const second = richTree(8, 3);
+        Object.values(second.persons)[1].photo = picture(4321);
+        const other = a.trees.createTreeFromImport(structuredClone(second), 'Druhý');
+        EDITS.addPhoto(a, mulberry32(1), 1);
+        await settle(a);
+        const withPhotos = await printOf(way, a);
+        const snap = await a.data.snapshotNow('manual');
+        a.data.runBatch('no photos', () => { for (const m of Object.keys(a.data.getData().media ?? {})) a.data.removeMedia(m); });
+        await settle(a);
+        // An image nothing names, so that the cleanup is seen to work.
+        const media = disk.rows('media');
+        const [key, value] = [...media].find(([k]) => String(k).startsWith('p:') || String(k).startsWith('e:'))!;
+        const stray = `${String(key).slice(0, -4)}0000`;
+        media.set(stray, value);
+        // Long after: marked at the first run, gone at the second one past the days it waits.
+        for (let i = 0; i < 2; i++) { await a.app.collectPoolGarbage(); pass(8 * 24 * 3600_000); }
+        await a.app.collectPoolGarbage();
+        expect(disk.rows('media').has(stray)).toBe(false);
+        a.data.undo();
+        await settle(a);
+        expectSame(await readAgain(way, disk), withPhotos, 'after Undo');
+        a.close();
+        const b = await way.open(disk);
+        for (let i = 0; i < 2; i++) { await b.app.collectPoolGarbage(); pass(8 * 24 * 3600_000); }
+        expect(await b.data.restoreSnapshot(snap!)).toEqual({ missingImages: 0 });
+        expectSame(await printOf(way, b), withPhotos, 'the backup');
+        await b.data.switchTree(other);
+        expectSame(await printOf(way, b), printOfData(b.app.migrateData(second)), 'the other tree');
+    });
+
+    it('a new version of the research takes the place of the whole tree, and nothing of the tree before stays', async () => {
+        const { disk, id } = await storedTree(way, richTree(45));
+        const a = await way.open(disk);
+        const next = richTree(38, 91);
+        expect(a.data.replaceWithSourceData(id, structuredClone(next))).toBe(true);
+        await settle(a);
+        const want = printOfData(a.app.migrateData(next));
+        expectSame(await printOf(way, a), want);
+        expectSame(await readAgain(way, disk), want);
+        expect(a.data.canUndo()).toBe(false);
+    });
+
+    it('a copy of a tree is the same tree, and an edit of the one leaves the other', async () => {
+        const { disk, id } = await storedTree(way, richTree(45));
+        const a = await way.open(disk);
+        EDITS.addPhoto(a, mulberry32(1), 1);   // not stored yet when the copy is asked for
+        const print = await printOf(way, a);
+        const copy = await a.trees.duplicateTree(id, 'Kopie');
+        await settle(a);
+        await a.data.switchTree(copy!);
+        expectSame(await printOf(way, a), print, 'the copy');
+        EDITS.deletePerson(a, mulberry32(2), 2);
+        await settle(a);
+        await a.data.switchTree(id);
+        expectSame(await printOf(way, a), print, 'the tree it was copied from');
+    });
+
     it('where the work stood is stored beside the tree, never over it', async () => {
         const { disk, id } = await storedTree(way, richTree(45));
         const a = await way.open(disk);
@@ -231,14 +292,15 @@ describe.each(WAYS)('$name', way => {
 
     it('a tree with a part missing or spoiled is not opened as a smaller one, and nothing is stored over it', async () => {
         const { disk, id } = await storedTree(way, richTree(45));
-        const keys = [...disk.rows('trees').keys()].filter(k => k === id || k.startsWith(`${id}~p`) || k === `${id}~b`);
+        const keys = [...disk.rows('trees').keys()].filter(k => k === id || k.startsWith(`${id}~p`) || k === `${id}~b` || k === `${id}~h`);
+        const whole = await readAgain(way, disk);
         for (const key of keys) {
             for (const spoil of ['gone', 'cut'] as const) {
                 const d = disk.copy();
                 const rows = d.rows('trees');
                 const value = rows.get(key) as Record<string, unknown>;
                 if (spoil === 'gone') {
-                    if (key === id) continue;   // no record at all: a tree with no data, not a damaged one
+                    if (key === id || key === `${id}~h`) continue;   // the head gone: the known fault below
                     rows.delete(key);
                 } else {
                     const cut = (v: unknown): unknown => typeof v === 'string' ? v.slice(0, v.length >> 1)
@@ -250,7 +312,13 @@ describe.each(WAYS)('$name', way => {
                 // Refused as unreadable, or the start ends on an error: either way nothing stands in for the tree.
                 const page = await way.open(d, { bare: true });
                 await page.begin(way.form.password).catch(() => undefined);
-                expect(Object.keys(page.data.getData().persons).length, `${key} ${spoil}`).toBe(0);
+                const found = Object.keys(page.data.getData().persons).length;
+                if (found > 0) {
+                    // What is missing was not needed: then the tree is the whole one.
+                    expectSame(await printOf(way, page), whole, `${key} ${spoil}`);
+                    page.crash();
+                    continue;
+                }
                 try { page.data.createPerson({ firstName: 'Po', lastName: 'Škodě', gender: 'male' } as never); } catch { /* refused */ }
                 await settle(page);
                 expect(JSON.stringify([...d.rows('trees')].filter(([k]) => k !== '_index')) === was, `${key} ${spoil}: stored over`).toBe(true);
@@ -287,4 +355,57 @@ it.fails('known fault: a deleted person leaves the children of its parents\' cou
     const child = Object.values(page.data.getData().persons).find(p => p.parentIds.length === 2)!;
     page.data.deletePerson(child.id);
     expect(goneChildren(page.data.getData())).toEqual([]);
+});
+
+// Known fault of today (found 2027-01-01 by the long random rows, not repaired
+// here): a couple parted over a child that only one of the two is a parent of.
+// The child gets its "?" family only when the tree is read again, so the tree
+// in the window and the same tree read are not the same. Nothing is lost.
+it.fails('known fault: a parted couple leaves a child of one parent without its "?" family until the next load', async () => {
+    const { disk } = await storedTree(WAYS[0], richTree(45));
+    const page = await openPage(disk);
+    const couple = Object.values(page.data.getData().partnerships)[0];
+    const child = page.data.createPerson({ firstName: 'Zvonimil', lastName: 'Jednorodič', gender: 'male' } as never);
+    page.data.addParentChild(couple.person1Id, child.id, couple.id);
+    page.data.removePartnership(couple.person1Id, couple.person2Id);
+    await settle(page);
+    expectSame(await readAgain(WAYS[0], disk), await printOf(WAYS[0], page));
+});
+
+// Known fault of today (found 2027-01-01, not repaired here): the head record
+// of a tree is gone (the one record, or the head of its parts) while the index
+// still says how many people it has. The app opens it as an empty tree and the
+// next edit is stored in its place. Only a storage already damaged gets here:
+// the app writes a head together with the rest, and a read that fails is refused.
+it.fails.each(WAYS)('known fault: $name: a tree whose head is gone is opened as an empty one and stored over', async way => {
+    const { disk, id } = await storedTree(way, richTree(45));
+    const rows = disk.rows('trees');
+    expect(rows.delete(way.form.parts ? `${id}~h` : id)).toBe(true);
+    const was = JSON.stringify([...rows].filter(([k]) => k !== '_index'));
+    const page = await way.open(disk, { bare: true });
+    await page.begin(way.form.password).catch(() => undefined);
+    try { page.data.createPerson({ firstName: 'Po', lastName: 'Škodě', gender: 'male' } as never); } catch { /* refused */ }
+    await settle(page);
+    expect(JSON.stringify([...disk.rows('trees')].filter(([k]) => k !== '_index')) === was).toBe(true);
+});
+
+it.each(WAYS)('$name: a list kept up to date by its rule is stored with everyone it holds', async way => {
+    const tree = richTree(45);
+    const ids = Object.keys(tree.persons);
+    const last = ids[ids.length - 1];
+    tree.personLists = [{
+        id: 'auto', name: 'Předkové', dynamic: false, personIds: [], sort: 'name', updated: '2026-06-10T09:00:00.000Z',
+        custom: { v: 1, auto: true, root: { t: 'group', op: 'all', items: [{ t: 'cond', c: 'ancestors', p: { personId: last, personName: 'x' } }] } },
+    }] as never;
+    const above = new Set<string>();
+    const climb = (id: string): void => { for (const up of tree.persons[id as never]?.parentIds ?? []) if (!above.has(up)) { above.add(up); climb(up); } };
+    climb(last);
+    expect(above.size).toBeGreaterThan(2);
+    const { disk } = await storedTree(way, tree);
+    const page = await way.open(disk);
+    page.data.updatePerson(ids[0] as never, { birthPlace: 'Hájovna' } as never);
+    await settle(page);
+    const again = JSON.parse(await readAgain(way, disk)) as StromData;
+    const held = new Set<string>(again.personLists![0].personIds);
+    for (const id of above) expect(held.has(id), id).toBe(true);
 });

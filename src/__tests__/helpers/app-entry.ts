@@ -20,3 +20,4 @@ export { saveBaseline, loadBaseline } from '../../share-baselines.js';
 export { createMergeState } from '../../merge/matching.js';
 export { executeMerge } from '../../merge/executor.js';
 export { onTreeSavedElsewhere } from '../../tab-sync.js';
+export { collectPoolGarbage } from '../../media-pool.js';

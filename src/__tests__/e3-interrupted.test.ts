@@ -162,6 +162,27 @@ describe.each(WAYS)('$name', way => {
         expect([...disk.rows('trees').keys()].filter(k => k.startsWith(other))).toEqual([]);
     });
 
+    it('the tree and the version of the research it builds on are stored together at any moment', async () => {
+        const { disk, id } = await storedTree(way, richTree(40));
+        const page = await way.open(disk);
+        page.trees.setResearchLink(id, { id: 'vyzkum-smysleny', fingerprint: 'otisk-1', syncedAt: '2026-06-10T09:00:00.000Z', head: 'hlava-1' });
+        EDITS.addPerson(page, mulberry32(1), 1);
+        await settle(page);
+        const before = await printOf(way, page);
+        const disks = await disksDuring(disk, async () => {
+            page.trees.restoreResearchBase(id, { head: 'hlava-2', fingerprint: 'otisk-2' });
+            EDITS.deletePerson(page, mulberry32(2), 2);
+            await settle(page);
+        });
+        const after = await printOf(way, page);
+        for (const [i, d] of disks.entries()) {
+            const again = await treeOn(way, d, id);
+            expect([before, after].includes(again.print), `write ${i}`).toBe(true);
+            expect(again.page.trees.researchBaseOf(id)?.head, `write ${i}`).toBe(again.print === after ? 'hlava-2' : 'hlava-1');
+            again.page.crash();
+        }
+    });
+
     it('two windows: the one behind is refused, and a tree is never a mix of both', async () => {
         const { disk, id } = await storedTree(way, richTree(40));
         const a = await way.open(disk);
@@ -218,6 +239,21 @@ describe.each(WAYS.filter(w => w.form.parts === undefined))('$name', way => {
         expect(page.trees.isStoredInParts(id)).toBe(!turn.from);
         await expectWhole(way, disks, id, before, await printOf(way, page), { parts: turn.to });
     });
+});
+
+it('the window dies while a tree in parts is joined for an older app', async () => {
+    const parts = { persons: 20, backPersons: 10, partSize: 8 };
+    const way = WAYS[0];
+    const { disk, id } = await storedTree(way, richTree(40), { parts });
+    const page = await way.open(disk, { parts });
+    const print = await printOf(way, page);
+    const disks = await disksDuring(disk, async () => { expect(await page.trees.joinTreeParts(id)).toBe(true); await settle(page); });
+    for (const d of disks) {
+        const again = await treeOn(way, d, id, { parts });
+        expectSame(again.print, print);
+        again.page.crash();
+    }
+    expect((await page.trees.storedForm(id))).toBeTruthy();
 });
 
 describe.each(WAYS.filter(w => !w.form.password))('$name', way => {
