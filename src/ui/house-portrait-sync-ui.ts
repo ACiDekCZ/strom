@@ -23,6 +23,7 @@ import {
     type PortraitFields, type PortraitImage, type PortraitNote, type PortraitRow,
 } from '../house-portrait-sync.js';
 import { treeWritesFree } from '../image-loads.js';
+import { HOUSE_IMAGE_FIELDS } from '../image-places.js';
 import { isPoolRef, remoteThumbAddr } from '../image-ref.js';
 import { imageBlob } from '../image-src.js';
 import { dataUrlBlob, ensureImageMeta } from '../media-pool.js';
@@ -246,7 +247,7 @@ export const housePortraitSyncMethods = uiModule({
             if (listed!.rows.some(r => !ids.has(r.house))) await this.loadHouseStates();
         }
         // The hashes of the tree's pictures, to tell the same one.
-        await ensureImageMeta(mine.flatMap(u => [u.portrait, u.photo, u.topView]).filter((v): v is string => !!v && isPoolRef(v)));
+        await ensureImageMeta(mine.flatMap(u => HOUSE_IMAGE_FIELDS.map(key => u[key])).filter((v): v is string => !!v && isPoolRef(v)));
         if (!still()) return;
 
         const first = !researchDeviceState() && !this.liveOnPhone();
@@ -383,7 +384,7 @@ export const housePortraitSyncMethods = uiModule({
     async housePortraitFieldsOf(w: Where, row: PortraitRow, user: HouseUserData | undefined): Promise<PortraitFields | 'later' | null> {
         if (row.removed || !row.portrait) return { portraitOff: true };
         const have = new Map<string, string>();
-        for (const v of [user?.portrait, user?.photo, user?.topView]) { const sha = v ? imageShaNow(v) : null; if (sha) have.set(sha, v!); }
+        for (const v of HOUSE_IMAGE_FIELDS.map(key => user?.[key])) { const sha = v ? imageShaNow(v) : null; if (sha) have.set(sha, v!); }
         const get = async (i: PortraitImage): Promise<string | 'later' | null> => {
             const kept = have.get(i.sha);
             if (kept) return kept;

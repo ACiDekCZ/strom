@@ -13,12 +13,14 @@ import { setLanguage } from '../strings.js';
 import { isHouseImage, mergeIncomingHouses, sanitizeHousePortraitSource, sanitizeHouseUserData } from '../houses.js';
 import { mergeHouseChanges } from '../houses-view.js';
 import { forEachImagePlace, withImagesReplaced } from '../image-intern.js';
+import { HOUSE_IMAGE_FIELDS } from '../image-places.js';
 import { dropStrayPoolRefs } from '../validation.js';
 import { stripPhotos, totalPhotoBytes } from '../photo.js';
 import { countImages, stripMedia, stripPhotosKeepFiles } from '../attachments.js';
 import { POOL_REF } from '../image-ref.js';
+import { noteOwnImages } from '../image-meta.js';
 import { STROM_DATA_VERSION } from '../version.js';
-import type { HouseUserData, PersonId, StromData, TreeId } from '../types.js';
+import type { HouseUserData, PartnershipId, PersonId, StromData, TreeId } from '../types.js';
 
 const JPEG = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/';
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
@@ -140,6 +142,43 @@ describe('the places of an image', () => {
         const data = tree({ [KEY]: { portrait: ref, photo: ref, name: ref } });
         expect(dropStrayPoolRefs(data)).toBe(1);
         expect(data.houses![KEY]).toEqual({ portrait: ref, photo: ref });
+    });
+
+    it('a view from above beside a street snapshot is there after the tree is read again (0101 N4)', () => {
+        const ref = (c: string): string => `${POOL_REF}p:${c.repeat(40)}`;
+        const entry: HouseUserData = {
+            portrait: ref('1'), portraitSource: { ...AUTO, by: 'user', view: 'street' }, topView: ref('2'), topViewSource: { ...AUTO, by: 'user', view: 'map' },
+        };
+        noteOwnImages({ [`p:${'1'.repeat(40)}`]: 9, [`p:${'2'.repeat(40)}`]: 9 });
+        const once = migrateData(JSON.parse(JSON.stringify(tree({ [KEY]: entry }))) as StromData);
+        expect(once.houses![KEY]).toEqual(entry);
+        expect(migrateData(JSON.parse(JSON.stringify(once)) as StromData).houses![KEY]).toEqual(entry);
+    });
+
+    it('every place of an image keeps its picture when the tree is read again (0101 N4)', () => {
+        const A = 'p_a' as PersonId, B = 'p_b' as PersonId, U = 'u_1' as PartnershipId;
+        const source = { ...AUTO, by: 'user' as const };
+        const data = {
+            ...tree({ [KEY]: { portraitSource: { ...source, view: 'street' }, topViewSource: { ...source, view: 'map' } } }),
+            persons: {
+                [A]: { id: A, firstName: 'Matouš', lastName: 'Fíšek', gender: 'male', isPlaceholder: false, partnerships: [U], parentIds: [], childIds: [] },
+                [B]: { id: B, firstName: 'Apolena', lastName: 'Fíšková', gender: 'female', isPlaceholder: false, partnerships: [U], parentIds: [], childIds: [] },
+            },
+            partnerships: { [U]: { id: U, person1Id: A, person2Id: B, childIds: [], status: 'married' } },
+            media: { m1: { id: 'm1', name: 'dum.jpg', mimeType: 'image/jpeg', dataUrl: '', sizeBytes: 9, places: [{ personId: A }] } },
+            sources: { s1: { id: 's1', title: 'Matrika', excerpts: [{ id: 'e1', dataUrl: '' }] } },
+        } as unknown as StromData;
+        data.persons[A].sourceIds = ['s1'] as never;
+        let n = 0;
+        const put: string[] = [];
+        forEachImagePlace(data, (holder, key) => { holder[key] = `${POOL_REF}p:${(++n).toString(16).padStart(40, '0')}`; put.push(holder[key] as string); });
+        // Two people, a couple, a file, an excerpt and a house's own pictures.
+        expect(put).toHaveLength(5 + HOUSE_IMAGE_FIELDS.length);
+        noteOwnImages(Object.fromEntries(put.map(v => [v.slice(POOL_REF.length), 9])));
+        const loaded = migrateData(JSON.parse(JSON.stringify(data)) as StromData);
+        const there: unknown[] = [];
+        forEachImagePlace(loaded, (holder, key) => there.push(holder[key]));
+        expect(there).toEqual(put);
     });
 });
 

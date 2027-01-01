@@ -18,6 +18,7 @@ import { findDivergentShares, findSeparateSameEvents } from './shared-events.js'
 import { divergenceSentence, divergentPersons } from './shared-divergence.js';
 import { nameLinkLeads, type ParticipantRef } from './participant-match.js';
 import { isPendingImageUrl } from './research-image-refs.js';
+import { forEachImagePlace } from './image-places.js';
 import { isPoolRef, looksLikePoolRef } from './image-ref.js';
 import { imageMetaOf, isOwnImage } from './image-meta.js';
 import { marriageOrder, marriageOrderClash } from './marriage-order.js';
@@ -1105,10 +1106,9 @@ export function portraitSourceHolds(data: StromData, person: Person): boolean {
 
 /**
  * Drop every pooled image reference — or text that starts like one — that
- * stands where no image may: anywhere but a person's or a couple's photo, a
- * file's data and an excerpt's data (those are checked by
- * stripUnsafeMediaDataUrls) and a house's portrait and photo (checked by
- * houses.ts sanitizeHouseUserData). Text no person writes (it starts with NUL): a
+ * stands where no image may: anywhere but the places of image-places.ts
+ * (a house's are checked by houses.ts sanitizeHouseUserData, the others by
+ * stripUnsafeMediaDataUrls). Text no person writes (it starts with NUL): a
  * forged or stray reference, which must not turn into a picture where text
  * belongs once images are put back. A reference inside longer text is only
  * text and stays. Run last on load (migrateData), over everything kept.
@@ -1116,21 +1116,13 @@ export function portraitSourceHolds(data: StromData, person: Person): boolean {
  */
 export function dropStrayPoolRefs(data: StromData): number {
     // The places an image may be (built only once a reference is met: almost never).
-    let imageKey: Map<object, readonly string[]> | null = null;
-    const imageKeyOf = (holder: object): readonly string[] | undefined => {
-        if (!imageKey) {
-            imageKey = new Map<object, readonly string[]>();
-            for (const person of Object.values(data.persons ?? {})) if (person && typeof person === 'object') imageKey.set(person, ['photo']);
-            for (const union of Object.values(data.partnerships ?? {})) if (union && typeof union === 'object') imageKey.set(union, ['photo']);
-            for (const att of allMedia(data)) if (att && typeof att === 'object') imageKey.set(att, ['dataUrl']);
-            for (const src of Object.values(data.sources ?? {})) {
-                if (!src || typeof src !== 'object' || !Array.isArray(src.excerpts)) continue;
-                for (const exc of src.excerpts) if (exc && typeof exc === 'object') imageKey.set(exc, ['dataUrl']);
-            }
-            // A house's portrait and its own photo (spec 145 T14).
-            for (const h of Object.values(data.houses ?? {})) if (h && typeof h === 'object') imageKey.set(h, ['portrait', 'photo']);
+    let places: Map<object, Set<string>> | null = null;
+    const imageKeysOf = (holder: object): ReadonlySet<string> | undefined => {
+        if (!places) {
+            const all = places = new Map<object, Set<string>>();
+            forEachImagePlace(data, (h, key) => { const keys = all.get(h); if (keys) keys.add(key); else all.set(h, new Set([key])); });
         }
-        return imageKey.get(holder);
+        return places.get(holder);
     };
     let dropped = 0;
     // Tree data is a tree (it comes from JSON): no object is met twice on one path. Deeper than
@@ -1147,13 +1139,13 @@ export function dropStrayPoolRefs(data: StromData): number {
             return;
         }
         const obj = value as Record<string, unknown>;
-        let own: readonly string[] | undefined | null = null;
+        let own: ReadonlySet<string> | undefined | null = null;
         for (const key in obj) {
             const v = obj[key];
             if (typeof v === 'string') {
                 if (v.charCodeAt(0) !== 0 || !looksLikePoolRef(v)) continue;
-                if (own === null) own = imageKeyOf(value);
-                if (!own?.includes(key)) { delete obj[key]; dropped++; }
+                if (own === null) own = imageKeysOf(value);
+                if (!own?.has(key)) { delete obj[key]; dropped++; }
             } else if (v && typeof v === 'object') walk(v, depth + 1);
         }
     };

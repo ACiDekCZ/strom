@@ -191,6 +191,34 @@ describe('a research older than what this device knows (0101)', () => {
     });
 });
 
+describe('a view from above lost when the tree was read (up to 3.43; 0101 N4)', () => {
+    const shaOf = (t: string): string => createHash('sha256').update(t).digest('hex');
+    const pic = (t: string) => ({ sha: shaOf(t), bytes: 1, width: 10, height: 10 });
+    const street = src({ view: 'street' }), map = src({ view: 'map' });
+    const whole = user('street', { portraitSource: street, topView: url('top'), topViewSource: map });
+    const lost = user('street', { portraitSource: street });
+    const kept: PortraitRow = { ...row({ source: street, portrait: pic('street'), top: { ...pic('top'), source: map } }), house: H, earlier: [] };
+    const step = (note: PortraitNote | undefined, u: HouseUserData, r: PortraitRow | undefined) =>
+        portraitStep({ note, user: u, row: r, same: !!r && rowPrint(r) === portraitPrint(u), first: true });
+
+    it('comes from the research and never goes there as a choice without it', () => {
+        expect(rowPrint(kept)).toBe(print(whole));
+        expect(step({ rev: REV, print: print(whole), at: T1 }, lost, kept)).toEqual({ do: 'take' });
+        expect(step(undefined, lost, kept)).toEqual({ do: 'take' });
+        // Its source alone was left.
+        expect(step(undefined, { ...lost, topViewSource: map }, kept)).toEqual({ do: 'take' });
+        // The research has a newer choice and this one among the earlier ones.
+        expect(step(undefined, lost, { ...row({ rev: REV2 }), house: H, earlier: [kept] })).toEqual({ do: 'take' });
+    });
+
+    it('a picture the research cannot give either is not asked for again and again; another choice goes out as before', () => {
+        expect(step({ rev: REV, print: print(lost), at: T1 }, lost, kept)).toEqual({ do: 'none' });
+        expect(step({ rev: REV, print: print(whole), at: T1 }, user('other', { portraitSource: street }), kept)).toEqual({ do: 'send', remove: false, base: REV });
+        expect(step(undefined, whole, kept)).toEqual({ do: 'adopt' });
+        expect(step(undefined, lost, undefined)).toEqual({ do: 'send', remove: false });
+    });
+});
+
 describe('a full storage and another research meanwhile (0101)', () => {
     afterEach(() => { forgetPortraitBook(TREE); });
 

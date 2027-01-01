@@ -215,6 +215,59 @@ test('the research lost its portraits: they go there again, once and with no cha
     expect(await researchState(page)).toBe(state);
 });
 
+/** A picture large enough to be kept in the pool, as the app's own portraits are. */
+const largePicture = (page: Page, light: number): Promise<string> => page.evaluate(l => {
+    const el = document.createElement('canvas');
+    el.width = el.height = 256;
+    const g = el.getContext('2d')!;
+    for (let i = 0; i < 2000; i++) { g.fillStyle = `hsl(${(i * 37) % 360} 60% ${l}%)`; g.fillRect((i * 53) % 256, (i * 31) % 256, 9, 9); }
+    return el.toDataURL('image/jpeg', 0.9);
+}, light);
+type Top = User & { topView?: string; topViewSource?: Record<string, unknown> };
+/** The app opened again over its stored tree, and what waits done. */
+async function again(page: Page): Promise<void> {
+    await page.evaluate(() => window.Strom.TreeManager.flush());
+    await page.reload();
+    await expect.poll(() => user(page).catch(() => null)).toBeTruthy();
+    await poll(page);
+    await synced(page);
+}
+
+test('a view from above beside a street snapshot is there after the app is opened again, and nothing goes out; one lost before comes back from the research (0101 N4)', async ({ page }) => {
+    const portraits = await device(page, undefined);
+    const MAP = { ...FREE, view: 'map' };
+    const pictures = { portrait: await largePicture(page, 40), topView: await largePicture(page, 60) };
+    await page.evaluate(([k, pictures, portraitSource, topViewSource]) => {
+        window.Strom.DataManager.setHouseUserData(k as never, { ...pictures as object, portraitSource, topViewSource } as never, 'x');
+    }, [KEY, pictures, STREET, MAP] as const);
+    await synced(page);
+    expect(portraits.posts).toHaveLength(1);
+    expect(portraits.posts[0]).toHaveProperty('top');
+
+    for (let i = 0; i < 2; i++) {
+        await again(page);
+        const now = await user(page) as Top;
+        // Kept in the pool: the stored tree has only its reference.
+        expect(now.topView!.startsWith('data:')).toBe(false);
+        expect(now.topViewSource).toEqual(MAP);
+        expect(portraits.posts).toHaveLength(1);
+    }
+
+    // As an older version left it: the picture gone, nothing noted beside the tree.
+    await page.evaluate(k => {
+        const dm = window.Strom.DataManager;
+        const { topView, topViewSource, ...rest } = (dm.getData().houses as unknown as Record<string, Record<string, unknown>>)[k];
+        void topView; void topViewSource;
+        dm.setHouseUserData(k as never, rest as never, 'x');
+        for (const key of Object.keys(localStorage)) if (key.startsWith('strom-house-portraits')) localStorage.removeItem(key);
+    }, KEY);
+    await again(page);
+    expect((await user(page) as Top).topViewSource).toEqual(MAP);
+    expect((await user(page) as Top).topView).toBeTruthy();
+    expect(portraits.posts).toHaveLength(1);
+    expect(portraits.rows[0]).toHaveProperty('top');
+});
+
 test('a full storage: the new portrait holds and goes out; while it waits, it is said (0101 D2)', async ({ page }) => {
     const portraits = await device(page, undefined);
     await page.evaluate(() => {

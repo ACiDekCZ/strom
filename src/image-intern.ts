@@ -17,33 +17,16 @@
  */
 
 import type { StromData } from './types.js';
+import { forEachImagePlace, HOUSE_IMAGE_FIELDS, type ImageHolder } from './image-places.js';
 import { poolIdOf, POOL_REF } from './image-ref.js';
 import {
     POOL_MIN_LENGTH, loadImageUrls, pooledIds, ensureImageMeta, withPoolLock, storeImages, forgetPoolScope, type Decrypt,
 } from './media-pool.js';
 import { imageMetaOf } from './image-meta.js';
 
-type Holder = Record<string, unknown>;
+type Holder = ImageHolder;
 
-/** Every place an image may be: its holder object and the key under which it stands. */
-export function forEachImagePlace(data: StromData, fn: (holder: Holder, key: string) => void): void {
-    const visit = (holder: unknown, key: string): void => {
-        if (holder && typeof holder === 'object' && !Array.isArray(holder)) fn(holder as Holder, key);
-    };
-    for (const p of Object.values(data.persons ?? {})) visit(p, 'photo');
-    for (const u of Object.values(data.partnerships ?? {})) visit(u, 'photo');
-    for (const a of Object.values(data.media ?? {})) visit(a, 'dataUrl');
-    for (const src of Object.values(data.sources ?? {})) {
-        const list = src && typeof src === 'object' ? (src as { excerpts?: unknown }).excerpts : undefined;
-        if (Array.isArray(list)) for (const e of list) visit(e, 'dataUrl');
-    }
-    // A house's portrait and its own photo (spec 145 T14, data version 31).
-    for (const h of Object.values(data.houses ?? {})) {
-        visit(h, 'portrait');
-        visit(h, 'photo');
-        visit(h, 'topView');
-    }
-}
+export { forEachImagePlace };
 
 /** A long data URL, as the pool takes one. */
 function isPoolable(value: unknown): value is string {
@@ -119,7 +102,7 @@ export function withImagesReplaced(data: StromData, map: ReadonlyMap<string, str
     copy.persons = records(data.persons, 'photo') ?? data.persons;
     copy.partnerships = records(data.partnerships, 'photo') ?? data.partnerships;
     if (data.media) copy.media = records(data.media, 'dataUrl');
-    if (data.houses) copy.houses = records(records(records(data.houses, 'portrait'), 'photo'), 'topView');
+    if (data.houses) for (const key of HOUSE_IMAGE_FIELDS) copy.houses = records(copy.houses, key);
     if (data.sources) {
         let sources: typeof data.sources | undefined;
         for (const [id, src] of Object.entries(data.sources)) {

@@ -24,6 +24,7 @@
 
 import { sanitizeHousePortraitSource } from './houses.js';
 import { imageMetaOf } from './image-meta.js';
+import { HOUSE_IMAGE_FIELDS } from './image-places.js';
 import { isPoolRef } from './image-ref.js';
 import { createSha256 } from './sha256.js';
 import type { HouseId, HousePortraitSource, HouseUserData, TreeId } from './types.js';
@@ -162,7 +163,7 @@ export function portraitPrint(user: HouseUserData | undefined): string | null {
     const kind = portraitKind(user);
     if (kind === 'none' || kind === 'off') return kind;
     const shas: string[] = [];
-    for (const v of [user!.portrait, user!.photo, user!.topView]) {
+    for (const v of HOUSE_IMAGE_FIELDS.map(key => user![key])) {
         const sha = v ? imageShaNow(v) : '-';
         if (!sha) return null;
         shas.push(sha.slice(0, 16));
@@ -178,6 +179,14 @@ export function rowPrint(row: PortraitChoice): string {
     if (row.removed || !row.portrait) return 'off';
     return printOf([row.portrait, row.photo, row.top].map(i => i?.sha.slice(0, 16) ?? '-'), row.source, row.top?.source);
 }
+
+/**
+ * The tree's portrait is this choice of the research without its view from
+ * above. The app itself takes none off a street snapshot and leaves the rest
+ * as it was: the picture was lost when the tree was read (up to 3.43).
+ */
+const lostTopView = (user: HouseUserData | undefined, c: PortraitChoice): boolean =>
+    !!c.top && !c.removed && portraitKind(user) === 'user' && !user!.topView && rowPrint({ ...c, top: undefined }) === portraitPrint(user);
 
 /** JSON.stringify's replacer: an object's keys in one order. */
 function stable(_key: string, v: unknown): unknown {
@@ -399,6 +408,8 @@ export function portraitStep(input: {
     }
     // Refused for good, or chosen with another research: left as it is until a person chooses anew.
     if (note && asNoted && (note.refused || note.foreign)) return { do: 'none' };
+    // A view from above lost here comes back from the research, and never goes there as a choice without it.
+    if (row && !(note?.rev === row.rev && asNoted) && [row, ...row.earlier ?? []].some(c => lostTopView(user, c))) return { do: 'take' };
     const chosen = kind === 'user' || kind === 'off';
     if (note?.rev && asNoted) {
         if (row?.rev === note.rev || row === null) return { do: 'none' };

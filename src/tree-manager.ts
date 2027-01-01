@@ -64,6 +64,7 @@ import {
     packImageMeta, unpackImageMeta,
 } from './media-pool.js';
 import { treeImages, settleStoredImages, imagesInterned, pooledImageChars } from './image-intern.js';
+import { HOUSE_IMAGE_FIELDS } from './image-places.js';
 import { POOL_REF } from './image-ref.js';
 import type { ImageMetaRecord } from './image-meta.js';
 import {
@@ -2007,8 +2008,8 @@ class TreeManagerClass {
         }
         const data = read.data;
         const kinds = Object.values(data.persons ?? {}).some(p => p?.nameFormKinds && Object.keys(p.nameFormKinds).length > 0);
-        const portraits = Object.values(data.houses ?? {}).some(h => !!h && (h.portrait !== undefined || h.photo !== undefined
-            || h.portraitSource !== undefined || h.portraitOff !== undefined || h.topView !== undefined));
+        const portraits = Object.values(data.houses ?? {}).some(h => !!h && (HOUSE_IMAGE_FIELDS.some(key => h[key] !== undefined)
+            || h.portraitSource !== undefined || h.portraitOff !== undefined));
         // A list's highlight or its people's notes (v32, spec 189): an older app would drop them on a change of the list.
         const highlights = (data.personLists ?? []).some(l => !!l && (l.alert !== undefined || l.personNotes !== undefined));
         // An exhumation (3.39 fails on it) or a row of a house linked to a person (3.39 would drop it): v33.

@@ -8,6 +8,7 @@
 import { MaterialKind, Person, StromData } from './types.js';
 import { personSourceIds, partnershipSourceIds } from './model-values.js';
 import { dataUrlByteSize, dataUrlImageSize, stripPhotos } from './photo.js';
+import { HOUSE_IMAGE_FIELDS } from './image-places.js';
 import { isImageValue } from './image-ref.js';
 import { allMedia, personMedia as personMediaOf } from './media.js';
 import { pendingImageOf } from './research-image-refs.js';
@@ -264,7 +265,7 @@ export function countImages(data: StromData): ImageCount {
     }
     // The houses' portraits and own photos count with the photos (spec 145 T14).
     for (const house of Object.values(data.houses ?? {})) {
-        for (const img of [house.portrait, house.photo, house.topView]) {
+        for (const img of HOUSE_IMAGE_FIELDS.map(key => house[key])) {
             if (!img) continue;
             out.photos++;
             weigh(img);

@@ -10,6 +10,7 @@ import { Attachment, StromData, HeldPortraitCrop, PortraitCrop, PortraitSource, 
 import { deleteMedia, personMediaById } from './media.js';
 import { pendingImageOf } from './research-image-refs.js';
 import { dataUrlTextByteSize, dataUrlTextImageSize } from './data-url-size.js';
+import { HOUSE_IMAGE_FIELDS } from './image-places.js';
 import { isPoolRef, standInOf, POOL_REF } from './image-ref.js';
 import { pooledImageByteSize, pooledImageSize } from './image-meta.js';
 
@@ -150,9 +151,7 @@ export function totalPhotoBytes(data: StromData): number {
         if (union.photo) total += size(union.photo);
     }
     for (const house of Object.values(data.houses ?? {})) {
-        if (house.portrait) total += size(house.portrait);
-        if (house.photo) total += size(house.photo);
-        if (house.topView) total += size(house.topView);
+        for (const key of HOUSE_IMAGE_FIELDS) if (house[key]) total += size(house[key]);
     }
     return total;
 }
@@ -185,9 +184,7 @@ export function stripPhotos(data: StromData): StromData {
     }
     if (copy.houses) {
         for (const [id, house] of Object.entries(copy.houses)) {
-            delete house.portrait;
-            delete house.photo;
-            delete house.topView;
+            for (const key of HOUSE_IMAGE_FIELDS) delete house[key];
             delete house.topViewSource;
             if (!Object.keys(house).length) delete copy.houses[id];
         }
