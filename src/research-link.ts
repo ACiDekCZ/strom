@@ -9836,14 +9836,24 @@ export function sanitizeAdoptOffer(value: unknown): AdoptOffer | null {
     return { token, name: cleanText(r.name, MAX_NAME), tree: normalizeResearchId(r.tree), transfer: r.transfer === true, until };
 }
 
+/** The research's answer to the handed-over tree (see sanitizeAdoptReply). */
+export interface AdoptReply {
+    tree: string;
+    head: string | null;
+    ids: AdoptIds | null;
+    /** It is still writing the tree (202): its version has nobody in it yet, `head` and `ids` are not known. */
+    pending?: true;
+}
+
 /** The research's answer to the handed-over tree: its tree UUID and version, or null. Untrusted. */
-export function sanitizeAdoptReply(value: unknown): { tree: string; head: string | null; ids: AdoptIds | null } | null {
+export function sanitizeAdoptReply(value: unknown): AdoptReply | null {
     const r = asRecord(value);
     const tree = normalizeResearchId(r?.tree);
     if (!tree) return null;
     const ids = asRecord(r?.ids);
     const persons = adoptIdMap(ids?.persons, /^P\d{1,9}$/);
     const sources = adoptIdMap(ids?.sources, /^S\d{1,9}$/);
+    if (r?.pending === true) return { tree, head: null, ids: null, pending: true };
     return { tree, head: isResearchHead(r?.head), ids: Object.keys(persons).length || Object.keys(sources).length ? { persons, sources } : null };
 }
 
@@ -9976,6 +9986,15 @@ export function holdsResearchIds(data: StromData): boolean {
     return people.length === 0 || people.some(p => !!p.refn && /^P\d{1,9}$/.test(p.refn.trim()));
 }
 
+/** Whether the tree has anyone in it ("?" stands for nobody). */
+export function hasPeople(data: StromData | null | undefined): boolean {
+    for (const id in data?.persons ?? {}) {
+        const p = data!.persons[id as PersonId];
+        if (p && !p.isPlaceholder) return true;
+    }
+    return false;
+}
+
 /** A name as both sides compare it: diacritics, case and spacing aside; every word kept (one letter, a digit). */
 function foldName(v: string | undefined): string {
     return (v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -9988,7 +10007,10 @@ function foldName(v: string | undefined): string {
  * is set on the current tree's person of that id, edits since kept. People go
  * in rounds, each taking only a match unique on both sides among those still
  * unmatched: name, sex and dates; then name and dates (the research may write
- * the sex otherwise); then the whole name alone. Sources by title, archive,
+ * the sex otherwise); then the whole name alone; then namesakes by the names
+ * of their parents and partners, and those alike in that too by their order:
+ * the research numbers the people of a file as they come in it, so the n-th
+ * of them here is the n-th there (only when both sides have as many). Sources by title, archive,
  * page and wording. Returns the tree and how many people got a number.
  */
 export function researchIdsByContent(current: StromData, handedOver: StromData, research: StromData): { data: StromData; persons: number; sources: number } {
@@ -10031,6 +10053,45 @@ export function researchIdsByContent(current: StromData, handedOver: StromData, 
             if (!p || !refn || p.refn) continue;
             persons[id] = { ...p, refn, refnType: RESEARCH_REFN_TYPE };
             np++;
+        }
+        before = before.filter(([id]) => !taken.has(id));
+        theirs = theirs.filter(([id]) => !matched.has(id));
+    }
+    // Namesakes left: as many on both sides with the same family around them, matched in their order.
+    const number = (p: P): number => Number(/^P(\d{1,9})$/.exec(p.refn?.trim() ?? '')?.[1] ?? Infinity);
+    theirs.sort((a, b) => number(a[1]) - number(b[1]));
+    const around = (d: StromData) => (p: P): string => {
+        const names = (ids: readonly (PersonId | undefined)[]): string =>
+            ids.map(id => (id && d.persons[id] && !d.persons[id].isPlaceholder ? name(d.persons[id]) : '')).filter(Boolean).sort().join('\u0002');
+        const partners = (p.partnerships ?? []).map(u => d.partnerships?.[u]).filter(Boolean)
+            .map(u => (d.persons[u.person1Id] === p ? u.person2Id : u.person1Id));
+        return [personRounds[0](p), names(p.parentIds ?? []), names(partners)].join('\u0001');
+    };
+    const grouped = (records: [string, P][], key: (p: P) => string): Map<string, string[]> => {
+        const out = new Map<string, string[]>();
+        for (const [id, p] of records) {
+            const k = key(p);
+            const g = out.get(k);
+            if (g) g.push(id); else out.set(k, [id]);
+        }
+        return out;
+    };
+    for (const [hereKey, thereKey] of [[around(handedOver), around(research)], [personRounds[0], personRounds[0]]]) {
+        const mine = grouped(before, hereKey);
+        const matched = new Set<string>();
+        const taken = new Set<string>();
+        for (const [k, rids] of grouped(theirs, thereKey)) {
+            const ids = mine.get(k);
+            if (!ids || ids.length !== rids.length) continue;
+            ids.forEach((id, i) => {
+                matched.add(rids[i]);
+                taken.add(id);
+                const p = persons[id as PersonId];
+                const refn = research.persons[rids[i] as PersonId]?.refn?.trim();
+                if (!p || !refn || p.refn) return;
+                persons[id as PersonId] = { ...p, refn, refnType: RESEARCH_REFN_TYPE };
+                np++;
+            });
         }
         before = before.filter(([id]) => !taken.has(id));
         theirs = theirs.filter(([id]) => !matched.has(id));

@@ -5371,6 +5371,7 @@ const stringsEN = {
         mediaLostMessage: (name: string, n: number, backup = true) =>
             `The research no longer has some people or sources that carry ${nEn(n, 'image', 'images')} in the tree “${name}” (photos, attachments, excerpts). Updating removes them with those records${backup ? ' (a backup is kept first)' : ''}. Or open the research as a new copy and leave this tree as it is.`,
         defaultName: 'Research',
+        versionEmpty: "The research's version has nobody in it.",
         opened: (name: string, persons: number, families: number, date: string) =>
             `Opened the research ${name} from Strom Research — ${nEn(persons, 'person', 'people')}, ${nEn(families, 'family', 'families')} (as of ${date})`,
         updated: (name: string, persons: number, families: number, date: string) =>
@@ -17010,7 +17011,9 @@ const stringsEN = {
         adoptHeading: 'Hand the tree to the research',
         adoptLead: (name: string) => `The tree “${name}” goes over to Strom Research.`,
         adoptPeople: (n: number, shown: string) => `${shown} ${plural('en', n, 'person', 'people')}`,
-        adoptLongNote: 'A large tree with images can take up to 2 minutes.',
+        adoptLongNote: 'The research is writing the tree. A large tree takes minutes; this window can be closed, the work goes on.',
+        /** The research stopped answering while it was writing the tree. */
+        adoptGone: 'The research fell silent while it was taking the tree over. It is not known yet whether it has it; once the research runs, the hand-over goes on by itself.',
         adoptLinked: 'The tree is linked with the research.',
         adoptUnchanged: 'The tree in the app stayed unchanged; the backup is saved.',
         adoptUnchangedPlain: 'The tree in the app stayed unchanged.',
@@ -24325,6 +24328,7 @@ const stringsCZ: StringsType = {
         mediaLostMessage: (name: string, n: number, backup = true) =>
             `Výzkum už nemá některé osoby nebo prameny, ke kterým v rodokmenu „${name}“ patří ${nCs(n, 'obrázek', 'obrázky', 'obrázků')} (fotky, přílohy, výřezy). Aktualizace je odstraní spolu s nimi${backup ? ' (předtím se uloží záloha)' : ''}. Nebo jde výzkum otevřít jako novou kopii a tento rodokmen zůstane beze změny.`,
         defaultName: 'Výzkum',
+        versionEmpty: 'Ve verzi výzkumu nikdo není.',
         opened: (name: string, persons: number, families: number, date: string) =>
             `Otevřen výzkum ${name} ze Strom Research — ${nCs(persons, 'osoba', 'osoby', 'osob')}, ${nCs(families, 'rodina', 'rodiny', 'rodin')} (stav k ${date})`,
         updated: (name: string, persons: number, families: number, date: string) =>
@@ -35603,7 +35607,9 @@ const stringsCZ: StringsType = {
         adoptHeading: 'Předat strom výzkumu',
         adoptLead: (name: string) => `Strom „${name}“ přechází do Strom Research.`,
         adoptPeople: (n: number, shown: string) => `${shown} ${plural('cs', n, 'osoba', 'osoby', 'osob')}`,
-        adoptLongNote: 'Velký strom s obrázky může trvat až 2 minuty.',
+        adoptLongNote: 'Výzkum strom zapisuje. Velký strom trvá minuty; okno jde zavřít, práce pokračuje.',
+        /** The research stopped answering while it was writing the tree. */
+        adoptGone: 'Výzkum při přebírání stromu přestal odpovídat. Zatím se neví, jestli strom má; až výzkum poběží, předání bude samo pokračovat.',
         adoptLinked: 'Strom je propojený s výzkumem.',
         adoptUnchanged: 'Strom v aplikaci zůstal beze změny; záloha je uložená.',
         adoptUnchangedPlain: 'Strom v aplikaci zůstal beze změny.',
@@ -42782,6 +42788,7 @@ const stringsDE: StringsType = {
         mediaLostMessage: (name: string, n: number, backup = true) =>
             `Die Forschung enthält einige Personen oder Quellen nicht mehr, zu denen im Stammbaum „${name}“ ${n === 1 ? '1 Bild gehört' : `${n} Bilder gehören`} (Fotos, Anhänge, Ausschnitte). Beim Aktualisieren werden sie mit ihnen entfernt${backup ? ' (vorher wird eine Sicherung angelegt)' : ''}. Oder die Forschung als neue Kopie öffnen und diesen Stammbaum unverändert lassen.`,
         defaultName: 'Forschung',
+        versionEmpty: 'Die Version der Forschung enthält keine Personen.',
         opened: (name: string, persons: number, families: number, date: string) =>
             `Forschung ${name} aus Strom Research geöffnet — ${nDe(persons, 'Person', 'Personen')}, ${nDe(families, 'Familie', 'Familien')} (Stand ${date})`,
         updated: (name: string, persons: number, families: number, date: string) =>
@@ -53983,7 +53990,9 @@ const stringsDE: StringsType = {
         adoptHeading: 'Stammbaum an die Forschung übergeben',
         adoptLead: (name: string) => `Der Stammbaum „${name}“ geht an Strom Research über.`,
         adoptPeople: (n: number, shown: string) => `${shown} ${plural('de', n, 'Person', 'Personen')}`,
-        adoptLongNote: 'Ein großer Stammbaum mit Bildern kann bis zu 2 Minuten dauern.',
+        adoptLongNote: 'Die Forschung schreibt den Stammbaum. Bei einem großen Stammbaum dauert das Minuten; das Fenster kann geschlossen werden, die Arbeit geht weiter.',
+        /** The research stopped answering while it was writing the tree. */
+        adoptGone: 'Die Forschung antwortet seit der Übernahme nicht mehr. Ob sie den Stammbaum hat, ist noch nicht bekannt; sobald die Forschung läuft, geht die Übergabe von selbst weiter.',
         adoptLinked: 'Der Stammbaum ist mit der Forschung verbunden.',
         adoptUnchanged: 'Der Stammbaum in der App blieb unverändert; die Sicherung ist gespeichert.',
         adoptUnchangedPlain: 'Der Stammbaum in der App blieb unverändert.',

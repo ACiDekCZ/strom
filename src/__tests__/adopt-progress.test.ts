@@ -99,7 +99,7 @@ describe('the steps of a hand-over in its dialog', () => {
         expect(ADOPT_STEPS.map(s => p.stateOf(s))).toEqual(['done', 'done', 'fail', 'todo']);
     });
 
-    it('the running step shows its time from 10 s, and from 20 s it says it takes longer and why', () => {
+    it('the running step shows its time from 10 s, and from 20 s it says the research still writes and nobody has to wait', () => {
         const h = host();
         const p = new AdoptProgress({ onShow: () => undefined });
         p.attach(h as unknown as HTMLElement);
@@ -110,7 +110,7 @@ describe('the steps of a hand-over in its dialog', () => {
         expect(rows(h)[2].meta).toBe('· 14 s');
         expect(h.querySelector('.adopt-long')).toBeNull();
         vi.advanceTimersByTime(7_000);
-        expect(h.querySelector('.adopt-long')?.textContent).toBe(`${strings.busy.takingLong} ${strings.busy.adoptLongNote}`);
+        expect(h.querySelector('.adopt-long')?.textContent).toBe(strings.busy.adoptLongNote);
         p.finish();
         expect(h.querySelector('.adopt-long')).toBeNull();
         expect(rows(h)[2].meta).toBe('');

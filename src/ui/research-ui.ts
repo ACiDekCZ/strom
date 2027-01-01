@@ -82,6 +82,7 @@ import {
     LiveQueueItem, LiveSpend, LiveIntake, LiveDirection, LiveBusy, LiveRunWire, LiveRunEnded, LiveRunLimits, LiveAgent, LiveWork, ResearchCaps, BrowserInfo, LiveOffLine, LiveBooks, ResearchHeaderInfo, ExportXrefs, ResearchAccepts, statusAgentless,
     LiveQueueCounts, QUEUE_PAGE_FEATURE, QUEUE_SEARCH_FEATURE, type QueueTaskKind,
     researchLinkMark, researchMarkNone, researchUrlMark, researchMediaKeys, researchFilesChanged, researchHoldsMoreFiles, MEDIA_BASE_MAX, researchMediaSentAfterReturn,
+    hasPeople,
 } from '../research-link.js';
 import type { HealthStatus } from '../research-health-ai.js';
 import { keepTreeOwn } from '../research-keep.js';
@@ -2921,6 +2922,9 @@ export const researchUiMethods = uiModule({
             document.documentElement.classList.remove('external-opening');
             console.warn('External open unavailable', err);
         }
+        // Hand-overs a closed or reloaded window left unfinished, once what this page was opened with is in.
+        void (opening ?? Promise.resolve()).catch(() => undefined).then(() => this.resumePendingAdopts())
+            .catch(err => console.warn('Going on with a hand-over failed', err));
         return opening ? opening.catch(() => undefined) : null;
     },
 
@@ -3632,6 +3636,13 @@ export const researchUiMethods = uiModule({
         }
     },
 
+    /** The research's version has nobody in it while the tree here has people: nothing of it is ever put over the tree. */
+    researchVersionEmptied(treeId: TreeId, version: StromData): boolean {
+        if (hasPeople(version)) return false;
+        const open = DataManager.getDataFor(treeId);
+        return open && !DataManager.isLocked() ? hasPeople(open) : (TreeManager.getTreeMetadata(treeId)?.personCount ?? 0) > 0;
+    },
+
     /**
      * applyResearchHeld once more, for a change made meanwhile. The last time the edits wait (as while a version
      * downloads). `answer`: what the person said already; asked again only when a person edited the tree since.
@@ -3654,6 +3665,12 @@ export const researchUiMethods = uiModule({
     async applyResearchHeld(data: StromData, source: ResearchSource, opts: ApplyResearchOpts, photos: ImageWritesHold, tries: number, answer: LoadAnswer | null): Promise<TreeId | null> {
         const name = source.name || strings.research.defaultName;
         const dateLabel = researchDateLabel(source.date, source.asOf);
+        // A tree on its way there and not tied yet: its version came (the research is done), tied first — never a second tree.
+        const sent = source.treeId && tries === 0 ? TreeManager.findTreeByPendingAdopt({ research: source.treeId }) : null;
+        if (sent && !TreeManager.findTreeByResearchId(source.treeId!)) {
+            if (!hasPeople(data) || TreeManager.isTreeUnreadable(sent.id)) return null;
+            await this.tiePendingAdopt(sent.id, source.treeId!, data, opts.head || source.head || null);
+        }
         const existing = source.treeId ? TreeManager.findTreeByResearchId(source.treeId) : null;
 
         let previous: StromData | null = null;
@@ -3674,6 +3691,14 @@ export const researchUiMethods = uiModule({
         /** Media of the app's own kept over the archive's (none for a new tree). */
         let carried = 0;
         if (opts.noDialog && (!existing || TreeManager.isTreeUnreadable(existing.id))) return null;
+        // A version with nobody in it never replaces a tree with people, whatever brought it and whoever asked:
+        // the research is still writing it, or its writing failed.
+        if (existing && this.researchVersionEmptied(existing.id, data)) {
+            if (!opts.quiet && !opts.noDialog) this.showToast(`${strings.research.versionEmpty} ${strings.busy.treeUnchanged}`, 6000);
+            return null;
+        }
+        // Tied without the research's numbers: they come first, so the images and notes here find their people.
+        if (existing?.research?.awaitingIds && !TreeManager.isTreeUnreadable(existing.id)) await this.researchNumberByVersion(existing.id, data);
         // A phone lets the page go between the parts of the load (spec 160 K6.1). What was written meanwhile (there, or
         // anywhere while a question stands) is looked at like what was before: the load begins anew with it
         // (`editedMeanwhile`), never over it.
@@ -5501,6 +5526,14 @@ export const researchUiMethods = uiModule({
                     await this.showAlert(strings.research.liveNoTree, 'error');
                     return;
                 }
+                // The tree here is on its way to this research: its end is waited for, its version comes then.
+                const sent = TreeManager.findTreeByPendingAdopt({ research: status.treeId, base: bridge.base });
+                if (sent && !TreeManager.findTreeByResearchId(status.treeId)) {
+                    opts.progress?.settle();
+                    TreeManager.setResearchAdoptPending(sent.id, { ...sent.researchAdoptPending!, research: status.treeId, base: bridge.base });
+                    void this.adoptFromResearch(bridge.base);
+                    return;
+                }
                 const stale = bridgeGivesStale(status.features);
                 const tagged = bridgeGivesEtag(status.features);
                 const byHash = bridgeGivesImagesByHash(status.features);
@@ -6490,6 +6523,9 @@ export const researchUiMethods = uiModule({
             this.endLiveFollow(s, 'ended');
             return null;
         }
+        // Nobody in it (being written there, or emptied by a failure): the tree stays.
+        if (this.researchVersionEmptied(s.treeId, data)) return null;
+        if (TreeManager.getTreeMetadata(s.treeId)?.research?.awaitingIds) await this.researchNumberByVersion(s.treeId, data);
         // Images added in the app before following stay (the research has none of them).
         // Titles a research that does not know them dropped stay (T07), and those it never got (B18-1).
         const features = this.researchStatusOf(s.researchId)?.features;

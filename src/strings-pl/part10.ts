@@ -120,7 +120,9 @@ export const plPart10: Pick<StringsType, 'busy' | 'photos'> = {
         adoptHeading: 'Przekazać drzewo badaniu',
         adoptLead: (name: string) => `Drzewo „${name}” przechodzi do Strom Research.`,
         adoptPeople: (n: number, shown: string) => `${shown} ${plPl(n, 'osoba', 'osoby', 'osób')}`,
-        adoptLongNote: 'Duże drzewo z obrazami może potrwać do 2 minut.',
+        adoptLongNote: 'Badanie zapisuje drzewo. Duże drzewo zajmuje minuty; okno można zamknąć, praca trwa dalej.',
+        /** The research stopped answering while it was writing the tree. */
+        adoptGone: 'Badanie przestało odpowiadać podczas przejmowania drzewa. Nie wiadomo jeszcze, czy je ma; gdy badanie będzie działać, przekazywanie samo będzie kontynuowane.',
         adoptLinked: 'Drzewo jest połączone z badaniem.',
         adoptUnchanged: 'Drzewo w aplikacji pozostało bez zmian; kopia zapasowa jest zapisana.',
         adoptUnchangedPlain: 'Drzewo w aplikacji pozostało bez zmian.',

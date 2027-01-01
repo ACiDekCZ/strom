@@ -1875,6 +1875,7 @@ export const plPart3: Pick<StringsType, 'deletedThings' | 'changes' | 'researchO
         mediaLostMessage: (name: string, n: number, backup = true) =>
             `Badanie nie ma już niektórych osób lub źródeł, do których w drzewie „${name}” przypisano ${nPl(n, 'obraz', 'obrazy', 'obrazów')} (zdjęcia, załączniki, wycinki). Aktualizacja usunie je razem z nimi${backup ? ' (wcześniej zostanie zapisana kopia zapasowa)' : ''}. Można też otworzyć badanie jako nową kopię, a to drzewo pozostanie bez zmian.`,
         defaultName: 'Badanie',
+        versionEmpty: 'W wersji badania nie ma żadnych osób.',
         opened: (name: string, persons: number, families: number, date: string) =>
             `Otwarto badanie ${name} ze Strom Research – ${nPl(persons, 'osoba', 'osoby', 'osób')}, ${nPl(families, 'rodzina', 'rodziny', 'rodzin')} (stan na ${date})`,
         updated: (name: string, persons: number, families: number, date: string) =>

@@ -195,15 +195,19 @@ export class AdoptProgress {
             }
             list.appendChild(li);
         }
-        // Taking longer than usual, with why (a large tree with images), while it still runs.
+        // Taking longer than usual, while it still runs.
         let long = this.host.querySelector<HTMLElement>('.adopt-long');
         const isLong = !this.over && this.now() - this.startedAt >= LONG_AFTER_MS;
         if (isLong && !long) {
             long = doc.createElement('div');
             long.className = 'busy-msg adopt-long';
             long.setAttribute('role', 'status');
-            long.textContent = `${strings.busy.takingLong} ${strings.busy.adoptLongNote}`;
             this.host.appendChild(long);
         } else if (!isLong && long) long.remove();
+        // The research writing a large tree: said so, with that nobody has to wait here.
+        if (isLong && long) {
+            const text = this.stateOf('taking') === 'run' ? strings.busy.adoptLongNote : strings.busy.takingLong;
+            if (long.textContent !== text) long.textContent = text;
+        }
     }
 }

@@ -18,10 +18,10 @@ import { strings, getCurrentLanguage } from '../strings.js';
 import { AppBrowser, appBrowserName, bridgeMovesTrees, bridgeTakesEmpty, currentAppBrowser, needsTransfer, readTransferJson } from '../research-transfer.js';
 import { restoreViewLinks } from '../view-links.js';
 import { validateJsonImport } from '../merge/validation.js';
-import { TreeId, TreeMetadata, StromData, ResearchSendMode } from '../types.js';
+import { TreeId, TreeMetadata, StromData, ResearchAdoptPending, ResearchSendMode } from '../types.js';
 import { STROM_DATA_VERSION } from '../version.js';
 import { readInstallRecord, clearInstallRecord, installPhase, INSTALL_TTL_MS } from '../research-install.js';
-import { noteResearchBridge, patchResearchAutoState, announcedResearchScheme } from '../research-device.js';
+import { noteResearchBridge, patchResearchAutoState, announcedResearchScheme, storedResearchBridge } from '../research-device.js';
 import { ResearchWriteHeld, writeHeldOfCode } from '../research-write-held.js';
 import { SettingsManager } from '../settings.js';
 import { countImages, stripMedia } from '../attachments.js';
@@ -29,13 +29,16 @@ import { countFamilies } from '../ged-exporter.js';
 import { NO_CITATION_FEATURES, researchCitationsOut, type ResearchCitationsOut } from '../citation-gates.js';
 import {
     parseLiveBridge, sanitizeAdoptOffer, sanitizeAdoptReply, newAdoptToken, researchNewUrl, contentFingerprint, researchSchemeUrl,
-    readResearchHeader, applyAdoptIds, withoutResearchNumbers, AdoptOffer, AdoptIds, researchGedcomTitles, researchSendsSourceFields, TitlesInGedcom, sanitizeLiveStatus, statusAgentless, type BrowserInfo,
+    readResearchHeader, applyAdoptIds, withoutResearchNumbers, AdoptOffer, AdoptReply, contentFingerprintSteps, fingerprintLike, hasPeople, holdsResearchIds, researchIdsByContent, stabilizeIds, type LiveStatus, researchGedcomTitles, researchSendsSourceFields, TitlesInGedcom, sanitizeLiveStatus, statusAgentless, type BrowserInfo,
     researchLinkMark, researchKeepsAppMedia, researchMediaOut, NO_MEDIA_FEATURES, type ResearchMediaOut,
 } from '../research-link.js';
 import { newTieSendMode } from '../research-sync.js';
 import { uiModule } from './module.js';
-import { fetchWithTimeout, fetchStatus, readResearchTreeFile, postSync, postCancel, readTree, CONNECT_TIMEOUT_MS, researchHere } from './research-ui.js';
-import { parseGedcom, convertToStrom } from '../ged-parser.js';
+import { fetchWithTimeout, fetchStatus, readResearchTreeFile, postSync, postCancel, readTree, liveSession, CONNECT_TIMEOUT_MS, researchHere, type ResearchSource } from './research-ui.js';
+import { parseGedcomSteps, convertToStromSteps } from '../ged-parser.js';
+import { askAdoption, awaitAdoption } from '../research-adoption.js';
+import { runInParts } from './in-parts.js';
+import { loadResearchCopy } from '../research-copy.js';
 import { normalizeModal } from './modal-skeleton.js';
 import { canPromptInstall, promptInstall } from '../pwa.js';
 import { whilePicking } from './file-pick.js';
@@ -152,7 +155,20 @@ interface AdoptRunCtx {
     fromInstall: boolean;
     ownInstall: boolean;
     moved: { tree: TreeMetadata; from: AppBrowser } | null;
+    /** The tree went there already (before a reload, or the bridge fell silent): only its end is waited for. */
+    resume?: boolean;
 }
+
+/** The research's version of a tree it took. */
+interface AdoptedVersion {
+    data: StromData;
+    source: ResearchSource;
+    /** Nobody in it: not written yet. */
+    empty: boolean;
+}
+
+/** Work over the whole tree, letting the page go on in between. */
+const inParts = <S, T>(steps: Generator<S, T, void>): Promise<T> => runInParts(steps, { sliceMs: 50 });
 
 /** Kept across a retry: the backup is made once, the GEDCOM is what "Export GEDCOM" saves. */
 interface AdoptRunState {
@@ -167,7 +183,49 @@ type AdoptOutcome =
     | { kind: 'held'; held: ResearchWriteHeld }
     | { kind: 'unreached'; err: unknown }
     | { kind: 'timeout' }
+    /** The research fell silent while it was writing the tree: what became of it is not known (the pending record stays). */
+    | { kind: 'gone' }
     | { kind: 'refused' };
+
+/** Asks the bridge how the adoption stands. */
+const askBridge = (url: string): Promise<Response> => fetchWithTimeout(url, 10_000);
+/** Tries at the version of a tree the research has just written, and the pause between them. */
+const VERSION_TRIES = 10;
+const VERSION_PAUSE_MS = 3000;
+/** One hand-over of a tree at a time, whichever tab watches it. */
+const adoptLockName = (treeId: TreeId): string => `strom-adopt-${treeId}`;
+/** Versions looked at for a tree without the research's numbers (tree and head): a whole tree is not read again and again. */
+const awaitingSeen = new Set<string>();
+let awaitingBusy = false;
+
+/** Run with the tree's hand-over held for this tab; null: another tab has it. */
+async function withAdoptLock<T>(treeId: TreeId, run: () => Promise<T>): Promise<T | null> {
+    const locks = typeof navigator === 'undefined' ? undefined : navigator.locks as LockManager | undefined;
+    if (!locks) return run();
+    return await locks.request(adoptLockName(treeId), { ifAvailable: true }, lock => (lock ? run() : null)) as T | null;
+}
+
+/** Another tab has the tree's hand-over. */
+async function adoptHeldElsewhere(treeId: TreeId): Promise<boolean> {
+    const locks = typeof navigator === 'undefined' ? undefined : navigator.locks as LockManager | undefined;
+    const held = await locks?.query().catch(() => null);
+    return !!held?.held?.some(l => l.name === adoptLockName(treeId));
+}
+
+/** The dialog of a hand-over gone on with (no question before it): what adoptRunView fills. */
+function adoptResumeOverlay(): HTMLElement {
+    const overlay = document.createElement('div');
+    overlay.className = 'modal-overlay active';
+    overlay.id = ADOPT_ID;
+    overlay.innerHTML = `
+        <div class="modal modal--md research-adopt-modal research-send-dialog" role="dialog" aria-modal="true" aria-labelledby="research-adopt-title">
+            <div class="modal-header"><div class="audit-log-heading"><div class="research-title-row"><h2 id="research-adopt-title"></h2></div></div></div>
+            <div class="research-send-dialog-body"></div>
+            <div class="buttons research-send-dialog-foot"></div>
+        </div>`;
+    normalizeModal(overlay.querySelector('.modal') as HTMLElement);
+    return overlay;
+}
 
 /** Waiting for the research to come back for a tree: 30 s from the click (§10.3). */
 const ADOPT_WAIT_MS = 30_000;
@@ -194,6 +252,9 @@ export function endResearchAdoptWait(): void {
 
 /** The hand-over running now (one at a time): its dialog back. */
 let adoptRunning: { show: () => void } | null = null;
+function showRunningAdopt(): void {
+    adoptRunning?.show();
+}
 
 /** The GEDCOM that was to go to the research, saved as a file (the safe way when the hand-over failed). */
 function downloadAdoptGedcom(content: string, tree: TreeMetadata): void {
@@ -531,6 +592,16 @@ export const researchAdoptMethods = uiModule({
         }
         const cancelUrl = `${bridge.base}/cancel`;
         endResearchAdoptWait();
+        // The tree is there already, being written or done: only its end is waited for, nothing asked again.
+        const sent = TreeManager.findTreeByPendingAdopt({ base: bridge.base });
+        if (sent) {
+            const at = await askAdoption(bridge.base, askBridge);
+            if (at.state === 'running' || at.state === 'done') {
+                await this.resumeResearchAdopt(sent, true);
+                return;
+            }
+            if (at.state === 'idle' || at.state === 'failed') TreeManager.setResearchAdoptPending(sent.id, null);
+        }
         document.querySelector('.toast:not(.toast--progress)')?.remove();
         let offer: AdoptOffer | null = null;
         try {
@@ -557,6 +628,14 @@ export const researchAdoptMethods = uiModule({
             tree = TreeManager.getTreeMetadata(id);
             fresh = { version: STROM_DATA_VERSION, persons: {}, partnerships: {} };
             this.updateTreeSwitcher();
+        }
+        // Left tied to this research though it never took the tree (its writing failed): that tree, handed over again.
+        if (!tree && offer) {
+            const left = await this.untieFromEmptyResearch(bridge.base, offer.tree);
+            if (left) {
+                TreeManager.setResearchAdoptToken(left, { token: offer.token, at: new Date().toISOString() });
+                tree = TreeManager.getTreeMetadata(left);
+            }
         }
         // The tree comes from another browser (Safari): the research holds its file — imported here first.
         let moved: { tree: TreeMetadata; from: AppBrowser } | null = null;
@@ -626,12 +705,12 @@ export const researchAdoptMethods = uiModule({
      * research; failed: the sentence with Try again, Close · Export GEDCOM) or, folded away, in the toast.
      */
     async runResearchAdopt(ctx: AdoptRunCtx): Promise<void> {
-        const overlay = document.getElementById(ADOPT_ID);
+        const overlay = ctx.resume ? adoptResumeOverlay() : document.getElementById(ADOPT_ID);
         if (!overlay || adoptRunning) return;
         const b = strings.busy;
         const r = strings.research;
         const state: AdoptRunState = { backupDone: false, backupSaved: false, content: null };
-        let inDialog = true;
+        let inDialog = !ctx.resume;
         const view = adoptRunView(overlay, ctx.tree.name);
         let progress: AdoptProgress | null = null;
         const show = (): void => {
@@ -655,20 +734,27 @@ export const researchAdoptMethods = uiModule({
             this.closeResearchAdoptDialog();
         };
         const exportGedcom = (): void => {
-            if (state.content) downloadAdoptGedcom(state.content, ctx.tree);
+            void (async () => {
+                // Gone on with after a reload: the file is not at hand, it is written now.
+                state.content ??= gedcomText(await exportGedcomWithImages(withoutResearchNumbers(ctx.data), ctx.tree.name, {}));
+                downloadAdoptGedcom(state.content, ctx.tree);
+            })();
         };
         const attempt = async (): Promise<void> => {
             const run = new AdoptProgress({ onShow: show });
             progress = run;
             adoptRunning = { show };
             view.running();
-            run.attach(view.host);
+            if (inDialog) run.attach(view.host); else run.background();
             this.researchAdoptResolve = fold;
             view.foot.querySelector('#research-adopt-background')?.addEventListener('click', fold);
             const release = [TreeEditLock.hold('adopt', b.editsWaitAdopt), holdLeave('adopt', ctx.tree.id)];
             let outcome: AdoptOutcome;
             try {
-                outcome = await this.handResearchAdopt(ctx, state, (p) => run.phase(p), (step, meta) => run.meta(step, meta));
+                const phase = (p: AdoptPhase): void => run.phase(p);
+                const meta = (step: AdoptStep, text: string): void => run.meta(step, text);
+                outcome = await withAdoptLock(ctx.tree.id, () => ctx.resume
+                    ? this.finishResearchAdopt(ctx, phase, meta) : this.handResearchAdopt(ctx, state, phase, meta)) ?? { kind: 'gone' };
             } catch (err) {
                 console.warn('Handing the tree to the research failed', err);
                 outcome = { kind: 'refused' };
@@ -716,8 +802,16 @@ export const researchAdoptMethods = uiModule({
             }
             run.fail();
             const unchanged = state.backupSaved ? b.adoptUnchanged : b.adoptUnchangedPlain;
-            const text = outcome.kind === 'timeout' ? `${b.errTimeout(ADOPT_POST_MS / 1000)} ${unchanged}` : `${b.adoptNotTaken} ${unchanged}`;
-            const retry = (): void => { void attempt(); };
+            const text = outcome.kind === 'timeout' ? `${b.errTimeout(ADOPT_POST_MS / 1000)} ${unchanged}`
+                : outcome.kind === 'gone' ? `${b.adoptGone} ${unchanged}` : `${b.adoptNotTaken} ${unchanged}`;
+            const retry = (): void => {
+                void (async () => {
+                    // Not known whether it took the tree: its end is asked for first, never sent a second time over it.
+                    ctx.resume = !!TreeManager.getTreeMetadata(ctx.tree.id)?.researchAdoptPending;
+                    if (!ctx.resume) ctx.data = await readTree(ctx.tree.id) ?? ctx.data;
+                    await attempt();
+                })();
+            };
             // Folded away: the toast says it (it stays), its Try again brings the dialog back with the steps.
             if (!inDialog) {
                 run.toastHandle?.fail(text, { label: b.retry, run: () => { show(); retry(); } },
@@ -757,23 +851,45 @@ export const researchAdoptMethods = uiModule({
         const exported = await exportGedcomWithImages(withoutResearchNumbers(choice.images ? data : stripMedia(data)), tree.name, { titles, sourceFields, citationMain: citations.citationMain, ...media, bothNamesFirst: false, sayDeaths: false });
         state.content = gedcomText(exported);
         phase({ step: 'taking' });
-        let reply: { tree: string; head: string | null; ids: AdoptIds | null } | null = null;
+        // Known from now on, over a reload too: the tree is on its way, and no tie until the research has it.
+        const pending: ResearchAdoptPending = { base: ctx.base, at: new Date().toISOString(), fingerprint: await inParts(contentFingerprintSteps(data)),
+            sendMode: choice.sendMode, images: choice.images, ...(ctx.offer.tree ? { research: ctx.offer.tree } : {}), ...(titles === 'line' ? { titlesIn: 'adopt' as const } : {}) };
+        TreeManager.setResearchAdoptPending(tree.id, pending);
+        const ended = (outcome: AdoptOutcome): AdoptOutcome => {
+            TreeManager.setResearchAdoptPending(tree.id, null);
+            return outcome;
+        };
+        let reply: AdoptReply | null = null;
+        /** It is being written there (202, or the answer was lost meanwhile). */
+        let writing = false;
         try {
             const res = await postSync(`${ctx.base}/adopt`, state.content, ADOPT_POST_MS);
             if (res.ok) reply = sanitizeAdoptReply(await res.json());
             // Held until something is settled in the research (sealed elsewhere, files not downloaded, its disk full).
             else if (res.status === 409 || res.status === 507) {
-                const held = await res.json().then((b: { code?: unknown; error?: unknown; params?: unknown }) => writeHeldOfCode(b?.code, b?.error, b?.params), () => null);
-                if (held) return { kind: 'held', held };
+                const body = await res.json().catch(() => null) as { code?: unknown; error?: unknown; params?: unknown } | null;
+                // It writes the tree already (sent once before, its answer lost).
+                if (body?.code === 'adopt.busy') writing = true;
+                else {
+                    const held = writeHeldOfCode(body?.code, body?.error, body?.params);
+                    if (held) return ended({ kind: 'held', held });
+                }
             } else if (res.status === 400 && await res.json().then((b: { code?: unknown }) => b?.code === 'tree.empty', () => false)) {
-                return { kind: 'empty' };
+                return ended({ kind: 'empty' });
             }
         } catch (err) {
             console.warn('Handing the tree to the research failed', err);
-            if (err instanceof DOMException && (err.name === 'AbortError' || err.name === 'TimeoutError')) return { kind: 'timeout' };
-            return { kind: 'unreached', err };
+            const at = await askAdoption(ctx.base, askBridge);
+            if (at.state !== 'running' && at.state !== 'done') {
+                return ended(err instanceof DOMException && (err.name === 'AbortError' || err.name === 'TimeoutError') ? { kind: 'timeout' } : { kind: 'unreached', err });
+            }
+            writing = true;
         }
-        if (!reply) return { kind: 'refused' };
+        if (writing || reply?.pending) {
+            if (reply) TreeManager.setResearchAdoptPending(tree.id, { ...pending, research: reply.tree });
+            return this.finishResearchAdopt(ctx, phase, meta);
+        }
+        if (!reply) return ended({ kind: 'refused' });
         // The research's numbers for what went over (its `ids`, by this file's xrefs): every later
         // send names its people, even when its version below does not come.
         let taken = data;
@@ -788,13 +904,13 @@ export const researchAdoptMethods = uiModule({
         }
         // Without them nothing goes to the research until its version comes (loading it clears
         // this): a copy that does not name its people would read there as a second family tree.
-        const hasPeople = Object.values(taken.persons).some(p => !p.isPlaceholder);
+        const people = hasPeople(taken);
         TreeManager.setResearchLink(tree.id, {
             id: reply.tree,
             fingerprint: contentFingerprint(taken),
             syncedAt: new Date().toISOString(),
             ...(reply.head ? { head: reply.head } : {}),
-            ...(!numbered && hasPeople ? { awaitingIds: true as const } : {}),
+            ...(!numbered && people ? { awaitingIds: true as const } : {}),
             // As the user chose in the hand-over (asked there: no question later).
             sendMode: choice.sendMode,
             // The titles went in the NAME line with NPFX / NSFX to a research that keeps them (B18-1).
@@ -813,15 +929,9 @@ export const researchAdoptMethods = uiModule({
         phase({ step: 'loading' });
         const loaded = await this.loadResearchAfterAdopt(tree.id, ctx.ged, reply.tree, reply.head,
             { progress: (got, total) => { const d = downloadStep(got, total); if (d.size) meta('loading', d.size); } });
-        if (!loaded && !numbered && hasPeople) console.warn('The research numbers did not come with the hand-over: sending waits for its version', reply.tree);
-        this.refreshResearchSyncUi();
-        this.updateTreeSwitcher();
-        this.updateTreeManagerList();
-        this.refreshActionMenuBadges();
-        TreeRenderer.render();
-        // Linked with the research: its places not on the map, offered once (spec 034 U5 point 7).
-        this.armPlacesOffer(tree.id);
-        return { kind: 'linked', researchId: reply.tree, hasPeople };
+        if (!loaded && !numbered && people) console.warn('The research numbers did not come with the hand-over: sending waits for its version', reply.tree);
+        this.refreshAfterAdopt(tree.id);
+        return { kind: 'linked', researchId: reply.tree, hasPeople: people };
     },
 
     /**
@@ -829,37 +939,240 @@ export const researchAdoptMethods = uiModule({
      * families) becomes the tree: the next send is compared to that there and
      * here, even when the research opens no ?import-url=. Tried a few times
      * (it may write it a moment after answering); every miss says why in the
-     * console. True when it loaded.
+     * console. A version with nobody in it is not written yet. Nothing is ever
+     * asked here: what it would take away keeps the tree as it is. True when
+     * it loaded.
      */
     async loadResearchAfterAdopt(treeId: TreeId, gedUrl: string, researchId: string, head: string | null, watch?: TreeDownloadWatch): Promise<boolean> {
         for (const wait of ADOPT_LOAD_WAITS) {
             if (wait) await new Promise(resolve => setTimeout(resolve, wait));
-            let text: string;
-            let images: ReadonlyMap<string, string> | undefined;
-            let media: true | undefined;
-            try {
-                ({ text, images, media } = await readResearchTreeFile(gedUrl, this.researchStatusOf(researchId)?.features, watch));
-            } catch (err) {
-                console.warn('Loading the research version after the hand-over failed', err);
-                continue;
-            }
+            const version = await this.readAdoptedVersion(gedUrl, researchId, watch);
+            if (!version || (version.empty && TreeManager.getTreeMetadata(treeId)?.personCount)) continue;
+            return this.takeAdoptedVersion(treeId, version, head);
+        }
+        return false;
+    },
+
+    /** The research's version of the tree it took, or null (not reached, not that tree; why in the console). `empty`: nobody in it. */
+    async readAdoptedVersion(gedUrl: string, researchId: string, watch?: TreeDownloadWatch): Promise<AdoptedVersion | null> {
+        try {
+            const { text, images, media } = await readResearchTreeFile(gedUrl, this.researchStatusOf(researchId)?.features, watch);
             const header = readResearchHeader(text);
             if (!header.isStromResearch || header.treeId !== researchId) {
                 console.warn('The research version after the hand-over is not that tree (yet)',
                     { stromResearch: header.isStromResearch, tree: header.treeId, expected: researchId });
-                continue;
+                return null;
             }
-            try {
-                const done = await this.applyResearch(convertToStrom(parseGedcom(text), { images }).data, { ...header, ...(media ? { appMedia: true as const } : {}) },
-                    { quiet: true, ...(head ? { head } : {}) });
-                if (done !== treeId) console.warn('The research version after the hand-over was not loaded into the tree', { done, treeId });
-                return done === treeId;
-            } catch (err) {
-                console.warn('Loading the research version after the hand-over failed', err);
-                return false;
-            }
+            const data = (await inParts(convertToStromSteps(await inParts(parseGedcomSteps(text)), { images }))).data;
+            return { data, source: { ...header, ...(media ? { appMedia: true as const } : {}) }, empty: !hasPeople(data) };
+        } catch (err) {
+            console.warn('Loading the research version after the hand-over failed', err);
+            return null;
         }
-        return false;
+    },
+
+    /** That version over the tree it was made of, quietly; the tree gets its numbers first, so what the app alone has finds its person. */
+    async takeAdoptedVersion(treeId: TreeId, version: AdoptedVersion, head: string | null): Promise<boolean> {
+        try {
+            const at = head ?? version.source.head;
+            const done = await this.applyResearch(version.data, version.source, { quiet: true, noDialog: true, ...(at ? { head: at } : {}) });
+            if (done !== treeId) console.warn('The research version after the hand-over was not loaded into the tree', { done, treeId });
+            return done === treeId;
+        } catch (err) {
+            console.warn('Loading the research version after the hand-over failed', err);
+            return false;
+        }
+    },
+
+    /**
+     * The research has the tree and is writing it (`pending`): waited for as
+     * long as it writes, then the tree is tied to it and its version loaded.
+     * It did not take it: no tie, the tree as it was. Nothing is asked
+     * meanwhile, and its version is not read before it is done.
+     */
+    async finishResearchAdopt(ctx: AdoptRunCtx, phase: (p: AdoptPhase) => void, meta: (step: AdoptStep, text: string) => void): Promise<AdoptOutcome> {
+        const treeId = ctx.tree.id;
+        phase({ step: 'taking' });
+        const end = await awaitAdoption(ctx.base, { ask: askBridge, progress: (done, total) => {
+            const n = (v: number): string => v.toLocaleString(getCurrentLanguage());
+            meta('taking', total ? `${n(done)} / ${n(total)}` : n(done));
+        } });
+        if (end.end === 'gone') return { kind: 'gone' };
+        const pending = TreeManager.getTreeMetadata(treeId)?.researchAdoptPending;
+        if (end.end === 'failed') {
+            TreeManager.setResearchAdoptPending(treeId, null);
+            return { kind: 'refused' };
+        }
+        phase({ step: 'loading' });
+        const researchId = end.tree ?? pending?.research ?? (await fetchStatus(`${ctx.base}/status`, CONNECT_TIMEOUT_MS).catch(() => null))?.treeId ?? null;
+        // Tied meanwhile by its version coming another way (the research opened the app with it).
+        const tied = TreeManager.getTreeMetadata(treeId)?.research;
+        if (!pending && tied) return { kind: 'linked', researchId: tied.id, hasPeople: true };
+        if (!researchId || !pending) return { kind: 'gone' };
+        let version: AdoptedVersion | null = null;
+        for (let i = 0; i < VERSION_TRIES; i++) {
+            if (i) await new Promise(resolve => setTimeout(resolve, VERSION_PAUSE_MS));
+            version = await this.readAdoptedVersion(ctx.ged, researchId, { progress: (got, total) => {
+                const d = downloadStep(got, total);
+                if (d.size) meta('loading', d.size);
+            } });
+            if (version && !version.empty) break;
+            version = null;
+        }
+        const unedited = await this.tiePendingAdopt(treeId, researchId, version?.data ?? null, version?.source.head ?? null);
+        noteResearchBridge(researchId, ctx.base);
+        try { await fetchStatus(`${ctx.base}/status`, 4000); } catch { /* connected at the next open */ }
+        // (Without its version the numbers come with it later: researchSettleAwaiting.)
+        if (version && unedited) await this.takeAdoptedVersion(treeId, version, null);
+        this.refreshAfterAdopt(treeId);
+        return { kind: 'linked', researchId, hasPeople: true };
+    },
+
+    /**
+     * The research has the tree: tied to it, with its numbers when its
+     * version is at hand. True when nothing was changed here since it went
+     * over (its version may be loaded over it); else that version is the base
+     * and the changes wait to be sent.
+     */
+    async tiePendingAdopt(treeId: TreeId, researchId: string, version: StromData | null, head: string | null): Promise<boolean> {
+        const pending = TreeManager.getTreeMetadata(treeId)?.researchAdoptPending;
+        const now = await readTree(treeId);
+        if (!pending || !now) return false;
+        const unedited = await inParts(contentFingerprintSteps(now)) === pending.fingerprint;
+        TreeManager.setResearchLink(treeId, {
+            id: researchId, fingerprint: pending.fingerprint, syncedAt: new Date().toISOString(), awaitingIds: true,
+            sendMode: pending.sendMode, ...(head ? { head } : {}), ...(pending.titlesIn ? { titlesIn: pending.titlesIn } : {}),
+        });
+        patchResearchAutoState(treeId, { modeAsked: true });
+        TreeManager.setResearchAdoptToken(treeId, null);
+        if (unedited) this.researchKeepCopy(treeId, now);
+        if (version && await this.researchNumberByVersion(treeId, version) && !unedited) {
+            const base = stabilizeIds(version, (await readTree(treeId))!);
+            const fingerprint = await inParts(contentFingerprintSteps(base));
+            TreeManager.patchResearchLink(treeId, { fingerprint });
+            this.researchKeepCopy(treeId, base, fingerprint);
+        }
+        return unedited;
+    },
+
+    /**
+     * The research's numbers onto a tree tied without them (`awaitingIds`),
+     * from its version: before that version replaces the tree, so the images
+     * and all the app alone has stay with their people. Quiet, no edit of the
+     * user's. True when the tree names the research's people.
+     */
+    async researchNumberByVersion(treeId: TreeId, research: StromData): Promise<boolean> {
+        const link = TreeManager.getTreeMetadata(treeId)?.research;
+        const now = link ? await readTree(treeId) : null;
+        if (!link || !now || !hasPeople(research)) return false;
+        const unedited = fingerprintLike(now, link.fingerprint) === link.fingerprint;
+        const base = unedited ? now : await loadResearchCopy(treeId) ?? now;
+        const next = researchIdsByContent(now, base, research);
+        if (!holdsResearchIds(next.data)) return false;
+        const open = DataManager.getCurrentTreeId() === treeId;
+        if (next.persons + next.sources > 0) {
+            if (!open) TreeManager.updateTreeFromImport(treeId, next.data);
+            else if (!DataManager.replaceWithSourceData(treeId, next.data, true)) return false;
+        }
+        const numbered = open ? DataManager.getData() : next.data;
+        const fingerprint = unedited ? await inParts(contentFingerprintSteps(numbered)) : link.fingerprint;
+        TreeManager.patchResearchLink(treeId, { awaitingIds: undefined, ...(unedited ? { fingerprint } : {}) });
+        this.researchKeepCopy(treeId, unedited ? numbered : researchIdsByContent(base, base, research).data, fingerprint);
+        return true;
+    },
+
+    /** What shows the tree's tie, after a hand-over ended. */
+    refreshAfterAdopt(treeId: TreeId): void {
+        this.refreshResearchSyncUi();
+        this.updateTreeSwitcher();
+        this.updateTreeManagerList();
+        this.refreshActionMenuBadges();
+        if (DataManager.getCurrentTreeId() !== treeId) return;
+        TreeRenderer.render();
+        // Linked with the research: its places not on the map, offered once (spec 034 U5 point 7).
+        this.armPlacesOffer(treeId);
+    },
+
+    /** Go on with a hand-over whose end is not known (a reload, a closed window): in the background, or in its dialog. */
+    async resumeResearchAdopt(tree: TreeMetadata, shown = false): Promise<void> {
+        const pending = tree.researchAdoptPending;
+        const bridge = parseLiveBridge(pending?.base);
+        if (!pending || !bridge || adoptRunning || DataManager.isViewMode() || TreeManager.isTreeUnreadable(tree.id)) return;
+        // Another tab watches it already: it goes on there.
+        if (!shown && await adoptHeldElsewhere(tree.id)) return;
+        const data = await readTree(tree.id);
+        if (!data) return;
+        const install = readInstallRecord();
+        const token = tree.researchAdoptToken?.token ?? '';
+        const fromInstall = !!token && install?.token === token;
+        const run = this.runResearchAdopt({ raw: pending.base, base: bridge.base, ged: bridge.ged, tree, data, resume: true,
+            choice: { images: pending.images, sendMode: pending.sendMode },
+            offer: { token, name: tree.name, tree: pending.research ?? null, transfer: false, until: null },
+            fromInstall, ownInstall: fromInstall || tree.researchAdoptToken?.install === true, moved: null });
+        if (shown) showRunningAdopt();
+        await run;
+    },
+
+    /** At the start of the page: hand-overs a closed or reloaded window left unfinished. Its research not running: quiet, it goes on once it opens the app. */
+    async resumePendingAdopts(): Promise<void> {
+        for (const tree of TreeManager.pendingAdopts()) {
+            const pending = tree.researchAdoptPending!;
+            const at = await askAdoption(pending.base, askBridge);
+            if (at.state === 'unreached' || at.state === 'unknown') continue;
+            await this.resumeResearchAdopt(tree);
+        }
+    },
+
+    /**
+     * A tree left tied to this research though the research has nobody in it
+     * and is not writing it (an older app tied it before the writing failed):
+     * the tie goes, the tree stays. The tree, or null when there is none such.
+     */
+    async untieFromEmptyResearch(base: string, researchId: string | null): Promise<TreeId | null> {
+        const status = await fetchStatus(`${base}/status`, CONNECT_TIMEOUT_MS).catch(() => null);
+        const id = researchId ?? status?.treeId;
+        if (!status || !id || status.treeId !== id || status.persons !== 0) return null;
+        const tree = TreeManager.findTreeByResearchId(id);
+        if (!tree?.research?.awaitingIds || tree.research.head || !tree.personCount) return null;
+        const at = await askAdoption(base, askBridge);
+        if (at.state !== 'idle' && at.state !== 'failed') return null;
+        const live = liveSession();
+        if (live?.treeId === tree.id) this.stopLiveFollow(true);
+        TreeManager.setResearchLink(tree.id, undefined);
+        this.refreshAfterAdopt(tree.id);
+        return tree.id;
+    },
+
+    /**
+     * A tree tied without the research's numbers, its research answering: its
+     * version is loaded by itself once it has people (nothing asked, the
+     * images stay); with nobody in it and nothing being written the tie was
+     * never true: it goes, with the way to hand the tree over again.
+     */
+    async researchSettleAwaiting(treeId: TreeId, status: LiveStatus): Promise<void> {
+        const link = TreeManager.getTreeMetadata(treeId)?.research;
+        const base = link && parseLiveBridge(storedResearchBridge(link.id)?.base)?.base;
+        if (!link?.awaitingIds || !base || awaitingBusy || adoptRunning || status.treeId !== link.id || status.persons === null) return;
+        const seen = `${treeId} ${status.head}`;
+        if (status.persons > 0 && awaitingSeen.has(seen)) return;
+        awaitingBusy = true;
+        try {
+            if (status.persons > 0) {
+                if ((await askAdoption(base, askBridge)).state === 'running') return;
+                awaitingSeen.add(seen);
+                await this.researchReadIds(treeId);
+                this.refreshResearchSyncUi();
+                return;
+            }
+            if (!await this.untieFromEmptyResearch(base, link.id)) return;
+            const offer = await askBridge(`${base}/adopt`).then(async res => (res.ok ? sanitizeAdoptOffer(await res.json()) : null), () => null);
+            if (offer) TreeManager.setResearchAdoptToken(treeId, { token: offer.token, at: new Date().toISOString() });
+            const b = strings.busy;
+            this.showToast(`${b.adoptNotTaken} ${b.adoptUnchangedPlain}`, Infinity, { closable: true, title: b.adoptFailedTitle,
+                ...(offer ? { action: { label: b.retry, run: () => { void this.adoptFromResearch(base); } } } : {}) });
+        } finally {
+            awaitingBusy = false;
+        }
     },
 
     /**

@@ -8,6 +8,7 @@ import { forgetShowcaseResearch } from './showcase-bridge.js';
 import {
     TreeId,
     TreeMetadata,
+    ResearchAdoptPending,
     ResearchLink,
     ResearchBase,
     ResearchEdgeMode,
@@ -2890,6 +2891,8 @@ class TreeManagerClass {
             if (prev?.deletedSources?.length && link.deletedSources === undefined) kept.deletedSources = prev.deletedSources;
             if (prev?.mergedPersons?.length && link.mergedPersons === undefined) kept.mergedPersons = prev.mergedPersons;
             tree.research = { ...kept, ...link, id };
+            // Tied: nothing of a hand-over waits any more.
+            delete tree.researchAdoptPending;
         } else {
             delete tree.research;
             delete tree.researchFiles;
@@ -3017,6 +3020,29 @@ class TreeManagerClass {
         this.saveIndex();
     }
 
+    /** Remember (or forget, null) that the tree went to a research still writing it. */
+    setResearchAdoptPending(treeId: TreeId, value: ResearchAdoptPending | null): void {
+        const tree = this.index.trees.find(t => t.id === treeId);
+        if (!tree || (!value && !tree.researchAdoptPending) || (value && tree.demo)) return;
+        if (value) tree.researchAdoptPending = value;
+        else delete tree.researchAdoptPending;
+        this.saveIndex();
+    }
+
+    /** The tree that went to the research with this UUID, or to this bridge, and is still being written there. */
+    findTreeByPendingAdopt(by: { research?: string | null; base?: string }): TreeMetadata | null {
+        const id = by.research?.toLowerCase();
+        return this.index.trees.find(t => {
+            const p = t.researchAdoptPending;
+            return !!p && ((!!id && p.research === id) || (!!by.base && p.base === by.base));
+        }) ?? null;
+    }
+
+    /** Trees whose hand-over has not ended yet. */
+    pendingAdopts(): TreeMetadata[] {
+        return this.index.trees.filter(t => !!t.researchAdoptPending);
+    }
+
     /** The tree is the bundled sample tree (TreeMetadata.demo). */
     isDemoTree(treeId: TreeId | null | undefined): boolean {
         return !!treeId && this.index.trees.find(t => t.id === treeId)?.demo === true;
@@ -3032,6 +3058,7 @@ class TreeManagerClass {
         if (!tree || tree.demo || (data && (tree.research || !looksLikeSampleTree(data)))) return;
         tree.demo = true;
         delete tree.researchAdoptToken;
+        delete tree.researchAdoptPending;
         this.saveIndex();
     }
 
@@ -3049,6 +3076,7 @@ class TreeManagerClass {
         tree.sample = { exportId: header.exportId, lang: header.lang, sampleVersion: header.sampleVersion, asOf: header.asOf };
         tree.sourceExportId = header.exportId;
         delete tree.researchAdoptToken;
+        delete tree.researchAdoptPending;
         this.saveIndex();
     }
 

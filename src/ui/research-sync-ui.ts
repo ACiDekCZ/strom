@@ -42,7 +42,8 @@ import { completeStatus, statusAskUrl } from '../status-parts.js';
 import { currentAppBrowser } from '../research-transfer.js';
 import { isTreeStale } from '../tab-sync.js';
 import { formatFlexDate } from '../dates.js';
-import { parseGedcom, convertToStrom } from '../ged-parser.js';
+import { parseGedcom, parseGedcomSteps, convertToStrom, convertToStromSteps } from '../ged-parser.js';
+import { runInParts } from './in-parts.js';
 import {
     LiveStatus, type ResearchHypothesesDecide, contentFingerprint, personsWithMainFirst, fingerprintLike, sanitizeLiveStatus, sanitizeSyncReply, isSafariBrowser,
     parseLiveBridge, researchSchemeUrl, readResearchHeader, stabilizeIds, researchPersonRef, ResearchAccepts,
@@ -1691,6 +1692,7 @@ export const researchSyncMethods = uiModule({
                 this.researchSettleLeftSend(ctx.treeId, status);
                 await this.settleResearchSend(ctx.treeId, status);
             }
+            void this.researchSettleAwaiting(ctx.treeId, status);
             this.researchNoteUndone(ctx.treeId, status);
             this.researchNoteWrittenAgain(ctx.treeId, status);
             this.researchNoteConflictsSettled(ctx.treeId, status);
@@ -3447,10 +3449,14 @@ export const researchSyncMethods = uiModule({
             console.warn('The research version is not this tree', { stromResearch: header.isStromResearch, tree: header.treeId, expected: link.id });
             return { ok: false, why: 'other-tree' };
         }
-        const research = convertToStrom(parseGedcom(text), { images }).data;
+        const research = (await runInParts(convertToStromSteps(await runInParts(parseGedcomSteps(text)), { images }))).data;
+        // Nobody in it: the research has not written the tree yet.
+        if (this.researchVersionEmptied(treeId, research)) return { ok: false, why: 'unreachable' };
+        if (DataManager.getCurrentTreeId() !== treeId) return { ok: false, why: 'unavailable' };
         if (this.researchSyncFingerprints(treeId, link).matchesBase) {
-            const done = await this.applyResearch(research, { ...header, ...(media ? { appMedia: true as const } : {}) }, { quiet: true });
-            return done === treeId && !TreeManager.getTreeMetadata(treeId)?.research?.awaitingIds
+            // Nothing asked: what its version would take away keeps the tree as it is, with the numbers.
+            await this.applyResearch(research, { ...header, ...(media ? { appMedia: true as const } : {}) }, { quiet: true, noDialog: true });
+            return !TreeManager.getTreeMetadata(treeId)?.research?.awaitingIds
                 ? { ok: true } : { ok: false, why: 'unavailable' };
         }
         // The tree may have been left while the research's version was read.

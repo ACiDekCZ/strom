@@ -3292,6 +3292,20 @@ export interface ShareRecord {
 }
 
 /** Metadata for a tree (lightweight, always in memory) */
+/** A hand-over whose end is not known yet (TreeMetadata.researchAdoptPending). */
+export interface ResearchAdoptPending {
+    /** The research's UUID, once it said it. */
+    research?: string;
+    /** Its bridge, as the hand-over went to it. */
+    base: string;
+    at: string;
+    /** The content that went over: unchanged since, the research's version is loaded over it. */
+    fingerprint: string;
+    sendMode: ResearchSendMode;
+    images: boolean;
+    titlesIn?: 'adopt';
+}
+
 export interface TreeMetadata {
     id: TreeId;
     name: string;
@@ -3413,6 +3427,13 @@ export interface TreeMetadata {
      * research brings back (?adopt=) to name this tree. Valid for an hour.
      */
     researchAdoptToken?: { token: string; at: string; install?: true };
+    /**
+     * The tree went to a research that is still writing it (`POST /adopt`
+     * answered `pending`, or its answer was lost): no tie until it is there.
+     * Kept over a reload and a closed window; gone once the tree is tied, or
+     * the research did not take it.
+     */
+    researchAdoptPending?: ResearchAdoptPending;
     /**
      * The guessed sexes of a research tie from before data version 12
      * (ResearchLink.sexU: reference number → the app's stand-in sex) and when
