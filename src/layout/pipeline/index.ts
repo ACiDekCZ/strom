@@ -31,7 +31,7 @@ export { validateLayout } from './validation.js';
 export { computeDebugValidation } from './debug-validation.js';
 export { computeDebugGeometry } from './debug-geometry.js';
 export { buildViewLayer, flagViewLayer, type ViewLayer } from './view-layer.js';
-export { planShownChildrenFolding, type ShownChildrenFolding } from './shown-children-folding.js';
+export { planShownChildrenFolding, planShownChildrenFoldingSteps, type ShownChildrenFolding } from './shown-children-folding.js';
 
 import { PersonId, PartnershipId, StromData } from '../../types.js';
 import {
@@ -59,10 +59,12 @@ import { measureSubtrees } from './4-measure.js';
 import { placeX } from './5-place-x.js';
 import { applyConstraints } from './6-constraints.js';
 import { LARGE_TREE_CARDS } from './pack-large.js';
-import { routeEdges } from './7-route-edges.js';
+export { LARGE_TREE_CARDS };
+import { routeEdges, routeEdgesSteps } from './7-route-edges.js';
 import { emitLayoutResult } from './8-emit-result.js';
 import { validateLayout } from './validation.js';
 import { yearOf } from '../../dates.js';
+import { runToEnd } from '../../steps.js';
 import { computeDebugValidation } from './debug-validation.js';
 import { computeDebugGeometry } from './debug-geometry.js';
 import { foldPlaceholderFamilies, hidePlaceholders } from './placeholders.js';
@@ -575,18 +577,22 @@ function drawnWithoutPartnerUnions(input: PipelineInput): () => ReadonlySet<Pers
  * etalon-half-sisters).
  */
 export function runLayoutPipeline(input: PipelineInput): LayoutResult {
-    if (input.personFilter) return layoutWithPersonFilter(input);
-    return runWithPartnerOrder(input);
+    return runToEnd(runLayoutPipelineSteps(input));
+}
+
+/** runLayoutPipeline in steps (src/steps.ts): a large tree's page is let go between them. */
+export function* runLayoutPipelineSteps(input: PipelineInput): Generator<void, LayoutResult, void> {
+    return yield* input.personFilter ? layoutWithPersonFilter(input) : runWithPartnerOrder(input);
 }
 
 /** One layout, again with the compact partner order when that leaves fewer lines out. `keep`: see selectStage. */
-function runWithPartnerOrder(input: PipelineInput, keep?: ReadonlySet<PersonId>): LayoutResult {
-    const result = runLayoutPipelineOnce(input, keep);
+function* runWithPartnerOrder(input: PipelineInput, keep?: ReadonlySet<PersonId>): Generator<void, LayoutResult, void> {
+    const result = yield* runLayoutPipelineOnce(input, keep);
     const omitted = result.omittedEdges?.length ?? 0;
     // A large tree is laid out once: the second order would cost as much again
     if (omitted === 0 || result.positions.size > LARGE_TREE_CARDS || ![...result.partnerChains?.values() ?? []].some(c => c.chronologicalOrderUsed)) return result;
     const policy = input.displayPolicy ?? DEFAULT_DISPLAY_POLICY;
-    const compact = runLayoutPipelineOnce({ ...input, displayPolicy: { ...policy, partnerOrder: 'compact' } }, keep);
+    const compact = yield* runLayoutPipelineOnce({ ...input, displayPolicy: { ...policy, partnerOrder: 'compact' } }, keep);
     return (compact.omittedEdges?.length ?? 0) < omitted ? compact : result;
 }
 
@@ -699,23 +705,24 @@ function drawnOrder(input: PipelineInput): Map<PersonId, FilterOrder> {
  * the focus's group first, then a group around each kept person no group
  * reached yet, side by side in the rows of their generations.
  */
-function layoutWithPersonFilter(input: PipelineInput): LayoutResult {
+function* layoutWithPersonFilter(input: PipelineInput): Generator<void, LayoutResult, void> {
     const base = filterBase(input);
     const order = drawnOrder(base);
     if (order.size === 0) return emptyResult();
     const keep = keptPersons(order, input.personFilter!, input.focusPersonId);
     // The persons no path reaches (filterReach.loose): a place of their own right of everyone
     const loose = looseOrder(input, order, keep);
-    if (loose.size === 0 && keep.size === order.size) return runWithPartnerOrder(base);
+    if (loose.size === 0 && keep.size === order.size) return yield* runWithPartnerOrder(base);
     for (const [id, at] of loose) { order.set(id, at); keep.add(id); }
-    const main = runWithPartnerOrder(base, keep);
+    yield;
+    const main = yield* runWithPartnerOrder(base, keep);
     const groups: FilterGroup[] = [{ result: main, rep: input.focusPersonId }];
     let rest = [...keep].filter(id => !main.positions.has(id));
     while (rest.length > 0) {
         const rep = nextRepresentative(rest, order);
         const gens = rest.map(id => order.get(id)?.gen ?? 0);
         const span = Math.max(...gens) - Math.min(...gens);
-        const result = runWithPartnerOrder({
+        const result = yield* runWithPartnerOrder({
             data: base.data,
             focusPersonId: rep,
             config: base.config,
@@ -883,7 +890,15 @@ export function drawnPersonIds(input: PipelineInput): Set<PersonId> {
     return new Set([...model.persons.keys()].filter(id => !hiddenPersonIds.has(id) && personX.has(id) && genModel.personGen.has(id)));
 }
 
-function runLayoutPipelineOnce(input: PipelineInput, keep?: ReadonlySet<PersonId>): LayoutResult {
+/** Who the layout of `input` draws, as chosen by steps 1 and 2 (a large tree's cards are measured for them before it). */
+export function selectedPersonIds(input: PipelineInput): Set<PersonId> {
+    const stage = selectStage(input);
+    if (!stage) return new Set();
+    const model = buildLayoutModel({ data: stage.data, selection: stage.selection, focusPersonId: input.focusPersonId, displayPolicy: stage.effectivePolicy });
+    return new Set([...model.persons.keys()].filter(id => !stage.hiddenPersonIds.has(id)));
+}
+
+function* runLayoutPipelineOnce(input: PipelineInput, keep?: ReadonlySet<PersonId>): Generator<void, LayoutResult, void> {
     const {
         focusPersonId,
         config,
@@ -896,6 +911,7 @@ function runLayoutPipelineOnce(input: PipelineInput, keep?: ReadonlySet<PersonId
     if (!stage) return emptyResult();
     const { data, viewLayer, selection, effectivePolicy, hiddenPersonIds, extraDepthDrawn } = stage;
 
+    yield;
     // Step 2: Build layout model
     const model = buildLayoutModel({
         data,
@@ -905,12 +921,14 @@ function runLayoutPipelineOnce(input: PipelineInput, keep?: ReadonlySet<PersonId
     });
     if (hiddenPersonIds.size > 0) model.hiddenPersonIds = hiddenPersonIds;
 
+    yield;
     // Step 3: Assign generations
     const genModel = assignGenerations({
         model,
         focusPersonId
     });
 
+    yield;
     // Step 4: Measure subtrees (builds FamilyBlocks)
     const measured = measureSubtrees({
         genModel,
@@ -920,12 +938,14 @@ function runLayoutPipelineOnce(input: PipelineInput, keep?: ReadonlySet<PersonId
         parentsInPlaceFor: input.extraDepthFor
     });
 
+    yield;
     // Step 5: Place X positions (block-based)
     const placed = placeX({
         measured,
         config
     });
 
+    yield;
     // Step 6: Apply constraints
     const constrained = applyConstraints({
         placed,
@@ -936,24 +956,28 @@ function runLayoutPipelineOnce(input: PipelineInput, keep?: ReadonlySet<PersonId
         expandChildrenOf: input.expandChildrenOf
     });
 
+    yield;
     // Step 7: Route edges
-    const routed = routeEdges({
+    const routed = yield* routeEdgesSteps({
         constrained,
         config,
         focusPersonId
     });
 
+    yield;
     // Step 8: Emit result
     const result = emitLayoutResult({
         routed,
         config
     });
 
+    yield;
     // Validate and update diagnostics
     const validation = validateLayout(result, config);
     result.diagnostics.validationPassed = validation.passed;
     result.diagnostics.errors = validation.errors;
 
+    yield;
     if (viewLayer) flagViewLayer(result, model, viewLayer);
     if (model.innerSiblingRuns?.length) result.innerSiblingRuns = model.innerSiblingRuns;
     const depthEdge = ancestorDepthEdge(data, selection, result);

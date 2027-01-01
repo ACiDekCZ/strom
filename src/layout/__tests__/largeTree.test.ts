@@ -4,21 +4,20 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { runLayoutPipeline } from '../pipeline/index.js';
+import { runLayoutPipeline, runLayoutPipelineSteps, selectedPersonIds } from '../pipeline/index.js';
 import { LARGE_TREE_CARDS } from '../pipeline/pack-large.js';
-import { LayoutResult } from '../pipeline/types.js';
+import { PipelineInput, LayoutResult } from '../pipeline/types.js';
 import { PersonId, StromData } from '../../types.js';
 import { DEFAULT_LAYOUT_CONFIG as config } from '../../layout-config.js';
 import { auditGeometry } from './helpers/geometryAudit.js';
 import { largeTree } from './helpers/largeTree.js';
 
-function layout(data: StromData, focusPersonId: PersonId): LayoutResult {
-    return runLayoutPipeline({
-        data, focusPersonId, config, ancestorDepth: 4, descendantDepth: 99,
-        includeSpouseAncestors: false, includeParentSiblings: true, includeParentSiblingDescendants: true,
-        displayPolicy: { mode: 'expanded', autoExpand: true }
-    });
-}
+const request = (data: StromData, focusPersonId: PersonId): PipelineInput => ({
+    data, focusPersonId, config, ancestorDepth: 4, descendantDepth: 99,
+    includeSpouseAncestors: false, includeParentSiblings: true, includeParentSiblingDescendants: true,
+    displayPolicy: { mode: 'expanded', autoExpand: true }
+});
+const layout = (data: StromData, focusPersonId: PersonId): LayoutResult => runLayoutPipeline(request(data, focusPersonId));
 
 describe('a large tree', () => {
     const { data, root } = largeTree(9, 2.9);
@@ -77,5 +76,25 @@ describe('a large tree', () => {
             const xs = [...result.positions.values()].map(p => p.x);
             expect(Math.max(...xs) - Math.min(...xs)).toBeLessThan(2 * Math.max(...rows.values()) * (config.cardWidth + config.horizontalGap));
         });
+    });
+
+    it('is laid out in many steps, two of them between each other, with the same result as in one go', () => {
+        const one = runLayoutPipelineSteps(request(data, root)), other = runLayoutPipelineSteps(request(data, child));
+        let steps = 0, result: LayoutResult | null = null;
+        for (let r = one.next(); ; r = one.next()) {
+            if (r.done) { result = r.value; break; }
+            steps++;
+            other.next();
+        }
+        expect(steps).toBeGreaterThan(10);
+        expect(result.positions).toEqual(layout(data, root).positions);
+        expect(result.connections).toEqual(layout(data, root).connections);
+    });
+
+    it('is known by its people before it is laid out', () => {
+        const chosen = selectedPersonIds(request(data, root)), { positions } = layout(data, root);
+        expect([...positions.keys()].filter(id => !chosen.has(id))).toEqual([]);
+        // Some families of marriages across generations are chosen and not laid out, in a tree of any size
+        expect(chosen.size - positions.size).toBeLessThan(chosen.size * 0.05);
     });
 });

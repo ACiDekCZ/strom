@@ -5,9 +5,9 @@
 
 import type { Page } from '@playwright/test';
 
-/** Five generations of invented people, more than the threshold, and all of them reachable from the first; `born`: with a year, so a second tree of the same people matches them. */
-export async function largeTree(page: Page, born = false): Promise<void> {
-    await page.evaluate(async born => {
+/** Five generations of invented people, more than the threshold, and all of them reachable from the first; `born`: with a year, so a second tree of the same people matches them; `children` of each couple. */
+export async function largeTree(page: Page, born = false, children = 4): Promise<void> {
+    await page.evaluate(async ([born, children]) => {
         const persons: Record<string, unknown> = {}, partnerships: Record<string, unknown> = {};
         let n = 0;
         const person = (gender: string, parentIds: string[]): string => {
@@ -17,7 +17,7 @@ export async function largeTree(page: Page, born = false): Promise<void> {
         };
         const family = (id: string, depth: number): void => {
             const q = person('female', []), u = `u${id}`;
-            const kids = depth === 0 ? [] : [0, 1, 2, 3].map(() => person('male', [id, q]));
+            const kids = depth === 0 ? [] : Array.from({ length: children }, () => person('male', [id, q]));
             partnerships[u] = { id: u, person1Id: id, person2Id: q, childIds: kids, status: 'married' };
             for (const p of [id, q]) Object.assign(persons[p] as object, { partnerships: [u], childIds: kids });
             for (const k of kids) family(k, depth - 1);
@@ -25,8 +25,11 @@ export async function largeTree(page: Page, born = false): Promise<void> {
         family(person('male', []), 4);
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         await (window as any).Strom.DataManager.importAsNewTree({ persons, partnerships, defaultPersonId: 'p0' }, 'Zvonek');
-    }, born);
+    }, [born, children] as const);
 }
+
+/** Children of each couple that make largeTree larger than LARGE_TREE_CARDS (src/layout/pipeline/pack-large.ts): 3,110 people. */
+export const CHILDREN_OF_THOUSANDS = 6;
 
 /** What the drawn tree shows: the cards in their order, the lines, the labels of the generations. */
 export const treeView = (page: Page) => page.evaluate(() => ({

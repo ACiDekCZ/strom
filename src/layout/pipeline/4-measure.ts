@@ -363,13 +363,24 @@ function findChainForPrimaryUnion(
     unionId: UnionId,
     model: LayoutModel
 ): PartnerChain | null {
-    for (const [, chain] of model.partnerChains) {
-        const primaryUnionId = model.personToUnion.get(chain.sharedPersonId);
-        if (primaryUnionId === unionId) {
-            return chain;
-        }
+    return chainsOf(model).byPrimary.get(unionId) ?? null;
+}
+
+/** The first chain of each primary union and of each member union; built once for a model. */
+interface ChainIndex { size: number; byPrimary: Map<UnionId, PartnerChain>; byMember: Map<UnionId, PartnerChain> }
+const chainIndexes = new WeakMap<LayoutModel, ChainIndex>();
+
+function chainsOf(model: LayoutModel): ChainIndex {
+    let index = chainIndexes.get(model);
+    if (index?.size === model.partnerChains.size) return index;
+    index = { size: model.partnerChains.size, byPrimary: new Map(), byMember: new Map() };
+    for (const chain of model.partnerChains.values()) {
+        const primary = model.personToUnion.get(chain.sharedPersonId);
+        if (primary && !index.byPrimary.has(primary)) index.byPrimary.set(primary, chain);
+        for (const id of chain.unionIds) if (!index.byMember.has(id)) index.byMember.set(id, chain);
     }
-    return null;
+    chainIndexes.set(model, index);
+    return index;
 }
 
 /**
@@ -394,12 +405,8 @@ function findChainPrimaryUnionId(
     unionId: UnionId,
     model: LayoutModel
 ): UnionId | null {
-    for (const [, chain] of model.partnerChains) {
-        if (chain.unionIds.includes(unionId)) {
-            return model.personToUnion.get(chain.sharedPersonId) ?? null;
-        }
-    }
-    return null;
+    const chain = chainsOf(model).byMember.get(unionId);
+    return chain ? model.personToUnion.get(chain.sharedPersonId) ?? null : null;
 }
 
 /**

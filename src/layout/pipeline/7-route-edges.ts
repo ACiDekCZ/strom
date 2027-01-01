@@ -15,6 +15,7 @@
  * Also creates spouse lines between partners in unions.
  */
 
+import { runToEnd } from '../../steps.js';
 import { PersonId, LayoutConfig } from '../../types.js';
 import { spouseLineOffset, personCardHeight } from '../../layout-config.js';
 import { computeGenerationBands, roomBelowExtra } from './bands.js';
@@ -51,6 +52,11 @@ import {
  * grows when they do not fit that way either (normalGapExtra, 1214).
  */
 export function routeEdges(input: RouteEdgesInput): RoutedModel {
+    return runToEnd(routeEdgesSteps(input));
+}
+
+/** routeEdges in steps (src/steps.ts). */
+export function* routeEdgesSteps(input: RouteEdgesInput): Generator<void, RoutedModel, void> {
     // The room the screen keeps under a row (LayoutConfig.roomBelow): those gaps grow first.
     const { placed } = input.constrained;
     const room = roomBelowExtra(placed.measured.genModel, placed.personX, input.config);
@@ -71,14 +77,15 @@ export function routeEdges(input: RouteEdgesInput): RoutedModel {
         a.size === b.size && [...a].every(([k, v]) => b.get(k) === v);
     const gapExtra = new Map<number, number>(room);
     let shift = new Map<number, number>();
-    let { routed, laneSpan } = routeEdgesOnce(input, gapExtra.size > 0 ? gapExtra : undefined, shift);
+    let { routed, laneSpan } = yield* routeEdgesOnce(input, gapExtra.size > 0 ? gapExtra : undefined, shift);
     for (let pass = 0; pass < 3; pass++) {
         const needed = neededFor(laneSpan);
         const nextShift = shiftFor(laneSpan);
         if ([...needed].every(([gen, px]) => (gapExtra.get(gen) ?? 0) >= px) && sameMap(nextShift, shift)) break;
         for (const [gen, px] of needed) gapExtra.set(gen, Math.max(px, gapExtra.get(gen) ?? 0));
         shift = nextShift;
-        ({ routed, laneSpan } = routeEdgesOnce(input, gapExtra.size > 0 ? gapExtra : undefined, shift));
+        yield;
+        ({ routed, laneSpan } = yield* routeEdgesOnce(input, gapExtra.size > 0 ? gapExtra : undefined, shift));
     }
     return gapExtra.size > 0 ? { ...routed, gapExtra } : routed;
 }
@@ -156,11 +163,11 @@ export function denseGapExtra(laneSpan: LaneSpan): Map<number, number> {
     return extra;
 }
 
-function routeEdgesOnce(
+function* routeEdgesOnce(
     input: RouteEdgesInput,
     gapExtra: ReadonlyMap<number, number> | undefined,
     shift: ReadonlyMap<number, number>
-): { routed: RoutedModel; laneSpan: LaneSpan } {
+): Generator<void, { routed: RoutedModel; laneSpan: LaneSpan }, void> {
     const { constrained, config } = input;
     const { placed } = constrained;
     const { measured, unionX, personX } = placed;
@@ -327,6 +334,7 @@ function routeEdgesOnce(
             for (const drop of conn.drops) drop.topY -= by;
         }
     };
+    yield;
     const large = personX.size > LARGE_TREE_CARDS;
     const far = blocks && large ? omitFarDrops(connections, blocks, model, personX) : [];
     resolveBusCollisions(connections, config, hasBranches ? branchModel : null, large);
@@ -346,13 +354,15 @@ function routeEdgesOnce(
     // drop of one of them; no two lines share a lane with overlapping runs
     // in the result.
 
+    yield;
     // Resolve elbow clearance violations (nudge drops away from near segments)
     resolveElbowClearance(connections, config);
 
     // Lines that still cross, run along or touch lines of other families are
     // not drawn (the cards link to each other); the lanes are then allocated
     // again without them.
-    const omittedEdges = far.concat(omitUnroutableDrops(connections, spouseLines, model, personX, input.focusPersonId, () => {
+    yield;
+    const omittedEdges = far.concat(yield* omitUnroutableDropsSteps(connections, spouseLines, model, personX, input.focusPersonId, () => {
         for (const conn of connections) {
             const offset = conn.branchY - (laneZeroY.get(conn) ?? conn.branchY);
             if (offset === 0) continue;
@@ -501,11 +511,24 @@ export function omitUnroutableDrops(
     focusPersonId: PersonId | undefined,
     relane: () => void
 ): OmittedEdge[] {
+    return runToEnd(omitUnroutableDropsSteps(connections, spouseLines, model, personX, focusPersonId, relane));
+}
+
+/** omitUnroutableDrops in steps (src/steps.ts). */
+function* omitUnroutableDropsSteps(
+    connections: Connection[],
+    spouseLines: SpouseLine[],
+    model: LayoutModel,
+    personX: Map<PersonId, number>,
+    focusPersonId: PersonId | undefined,
+    relane: () => void
+): Generator<void, OmittedEdge[], void> {
     const check = () => {
         return new SegmentIndex(layoutSegments({ connections, spouseLines })).violations();
     };
     let violations = check();
     const omitted: OmittedEdge[] = [];
+    yield;
     const { line, distance } = violations.length > 0
         ? focusRelations(model, focusPersonId)
         : { line: new Set<PersonId>(), distance: new Map<PersonId, number>() };
@@ -513,6 +536,7 @@ export function omitUnroutableDrops(
     const conflicts = initial > 0 ? new LineConflicts(connections, spouseLines) : null;
     const scores = new Map<LiveLine, ScoredOmission | null>();
     for (let round = 0; conflicts && round < initial && conflicts.total > 0; round++) {
+        yield;
         const pick = bestOmission(conflicts, scores, line, distance);
         if ((globalThis as unknown as { __OMIT_DEBUG?: boolean }).__OMIT_DEBUG) {
             violations = check();
@@ -539,12 +563,15 @@ export function omitUnroutableDrops(
     }
 
     if (omitted.length > 0) {
+        yield;
         violations = check();
         // The lanes without the omitted lines (fewer lanes where they forced
         // some); kept only when they add no violation
         const before = violations.length;
         const saved = connections.map(cloneConnection);
+        yield;
         relane();
+        yield;
         violations = check();
         if (violations.length > before) {
             connections.splice(0, connections.length, ...saved);

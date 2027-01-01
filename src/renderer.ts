@@ -47,9 +47,9 @@ import { EvidenceLevel, treeHasAnySource, unionsByPerson } from './evidence-leve
 import { personMediaCounts } from './media.js';
 import { EdgeHypoFamilyLink, EdgeView, edgeHypoFamilies, edgeMoves, edgeNamedOptions, edgeView } from './research-edge.js';
 import {
-    computeLayout,
-    StromLayoutEngine,
     LayoutRequest,
+    LayoutResult,
+    LARGE_TREE_CARDS,
     PipelineInput,
     Connection,
     SpouseLine,
@@ -57,6 +57,9 @@ import {
     DisplayPolicy,
     runLayoutPipelineWithDebug,
     planShownChildrenFolding,
+    planShownChildrenFoldingSteps,
+    runLayoutPipelineSteps,
+    selectedPersonIds,
     pipelineInputFromRequest,
     collectBloodDescendants,
     DebugOptions,
@@ -117,6 +120,10 @@ import { playLiveScene } from './live-scene.js';
 import { LIVE, edgeNotchSpot, EdgeSide, liveMotionOn, cardTrailOpacity } from './live-transition.js';
 import { getLiveMotion } from './live-follow-prefs.js';
 import { announceLive } from './ui/live-announce.js';
+import { CardIndex } from './card-index.js';
+import { busyToast } from './ui/busy.js';
+import { paintPause } from './ui/in-parts.js';
+import { runToEnd } from './steps.js';
 import { MOBILE_MAX, MQ_PHONE_LANDSCAPE } from './breakpoints.js';
 import { updateBulkFamilySwitches } from './ui/bulk-family-ui.js';
 import { pillUnderFinger } from './card-tap.js';
@@ -253,10 +260,16 @@ const CHILDREN_BUBBLE_CLOSE_MS = 150;
 const ZOOM_FIT_MARGIN = 24;
 /** A tree of this many people is first drawn in tasks of its own (renderInternal). */
 const FIRST_DRAW_IN_TASKS = 300;
+/** The layout in steps lets the page go after this much work (ms). */
+const LAYOUT_SLICE_MS = 16;
+/** Names of the Normal card measured in one step of it. */
+const NAMES_MEASURED_AT_ONCE = 1000;
 /** The cards drawn first reach this far around the screen (px; the partner lines and pills at its edge). */
 const ON_SCREEN_MARGIN_PX = 48;
 /** Cards whose names are fitted again in one task. */
 const REFIT_COUNT = 40;
+/** Who a view draws: a layout's positions, or the people chosen for it before it has any. */
+interface DrawnPeople { keys(): Iterable<PersonId>; has(id: PersonId): boolean }
 /** Puts a card of a drawing in parts on its place among the others. */
 interface CardParts { place(card: HTMLElement, id: PersonId): void }
 
@@ -582,6 +595,8 @@ class TreeRendererClass {
      * size too). The next render starts from it (usually the same).
      */
     private viewHasAvatar = false;
+    /** viewHasAvatar of the drawing on the screen. */
+    private drawnHasAvatar = false;
     /** The custom card's lines per drawn person, computed once per render. */
     private customLines = new Map<PersonId, CardLine[]>();
     /** The custom card lines' rows (src/card-width.ts customCardRows): what wraps, what is cut. */
@@ -1019,6 +1034,10 @@ class TreeRendererClass {
             if (await replaced()) return;
         }
 
+        // A large tree's layout takes its time: the drawn tree stays until it is there.
+        const ahead = await this.layoutAhead(seq);
+        if (ahead === null || seq !== this.renderSeq) return;
+
         // A live load: the tree as it stands now, for matching the cards and the scene.
         let live: LiveRender | null = null;
         if (liveLoad) {
@@ -1043,6 +1062,7 @@ class TreeRendererClass {
         if (!live) canvas.querySelectorAll('.person-card').forEach(c => c.remove());
         svg.innerHTML = '';
         this.positions.clear();
+        this.cardIndexCache = null;
         this.connections = [];
         this.omittedEdges = [];
         this.lineLinks = new Map();
@@ -1093,133 +1113,18 @@ class TreeRendererClass {
         // Descendants view: no ancestors, no aunts/uncles/cousins — only the
         // focus person's descendants and their partners.
         const descendantsOnly = this.viewMode === 'descendants';
-        // The layout engine spaces cards from the config size — keep it in sync
-        // with the density (and the CSS box) or cards overlap / drift apart.
-        const density = SettingsManager.getCardDensity();
-        const size = SettingsManager.getCardSize(this.viewHasAvatar);
-        // Detailed, Register and Custom draw lines of details (their fields: effectiveCardFields).
-        const fieldCards = SettingsManager.getEffectiveCardFields(density);
-        const custom = !!fieldCards && !STANDALONE_VIEWS.includes(this.viewMode);
-        // The custom card is as wide as the view's longest text and (details
-        // that wrap) as tall as its tallest card: start from the size the last
-        // view had (usually the same), measure once laid out.
-        // With the height "by content" every card is its own height (the last
-        // view's, the view's tallest for one not measured yet), cards top-aligned in their band.
-        const { lines: valueLines, years, height: heightMode } = fieldCards ?? SettingsManager.getCardFields();
-        const ownHeights = custom && heightMode === 'content';
-        const spouseLineY = custom ? customCardSpouseLineY(valueLines, years, heightMode) : undefined;
-        // Spacing (Settings → Spacing): the gaps of the tree views; the views
-        // drawn their own way (fan, timeline, map) keep the normal layout.
-        const dense = SettingsManager.getTreeSpacing() === 'dense' && !STANDALONE_VIEWS.includes(this.viewMode);
-        canvas.classList.toggle('tree-dense', dense);
-        this.config = {
-            ...layoutConfigFor(dense ? 'dense' : 'normal'), ...size, spouseLineY, personHeights: undefined,
-            ...(custom && this.customMetrics ? { cardWidth: this.customMetrics.cardWidth, cardHeight: this.customMetrics.cardHeight } : {}),
-            ...(ownHeights && this.customMetrics?.personHeights ? { personHeights: this.customMetrics.personHeights } : {}),
-            ...(density === 'normal' && this.normalHeights ? { personHeights: this.normalHeights } : {}),
-        };
-        document.body.dataset.cardDensity = density;
-        // Lineage markers (spec 112): the shape, the tint and the tag's letters on <body>.
-        applyBranchMarkerAttrs(SettingsManager.getBranchMarker(), SettingsManager.isBranchTintOn());
-        // The cards of details share one look (index.html body[data-card-fields]).
-        if (fieldCards) document.body.dataset.cardFields = '';
-        else delete document.body.dataset.cardFields;
-        // The partner line (and the "+ partner" pill) at the header of a card that grows.
-        if (spouseLineY !== undefined) {
-            document.body.dataset.cardSpouseLine = 'head';
-            document.body.style.setProperty('--card-head-line', `${spouseLineY}px`);
-        } else delete document.body.dataset.cardSpouseLine;
-        // The custom card's height follows how many lines it shows.
-        document.body.style.setProperty('--card-custom-h', `${this.config.cardHeight}px`);
-        this.schedulePlacesDatalist();
-        // Links "linked in the view only": the Family and Descendants views lay them out as if real.
-        const viewLinks = this.currentViewLinks();
-        // The button of a family outside the tree gets its room under the family's top couple.
-        const islandRoom = this.viewLinkIslandRoom(viewLinks);
-        if (islandRoom) this.config = { ...this.config, roomBelow: islandRoom };
-        // "Hide others": the paths of the selection for this focus and view (the Family view, K1.13 §1.2; none elsewhere)
-        if (this.personFilterOn()) getUI().syncSelectionReach?.();
-        let result = this.computeTreeLayout(descendantsOnly, viewLinks);
-        // The photo on the card (spec 096): a medium or large avatar (a photo
-        // or the initials, spec 103 K2.1) only in a view where someone drawn
-        // has one (D3); the Normal card is wider then: laid out again when
-        // that changed (the person set does not depend on the card size).
-        const hasAvatar = this.avatarInView(result.positions);
-        const photoChanged = hasAvatar !== this.viewHasAvatar;
-        if (photoChanged) {
-            this.viewHasAvatar = hasAvatar;
-            const next = SettingsManager.getCardSize(hasAvatar);
-            // The photo above the name (spec 176 K2.2) changes the Normal card's height too.
-            if (density === 'normal' && (next.cardWidth !== this.config.cardWidth || next.cardHeight !== this.config.cardHeight)) {
-                this.config = { ...this.config, cardWidth: next.cardWidth, cardHeight: next.cardHeight };
-                if (firstDraw && await replaced()) return;
-                result = this.computeTreeLayout(descendantsOnly, viewLinks);
-            }
-        }
-        document.body.dataset.cardPhoto = this.viewPhotoSize();
-        document.body.dataset.cardPhotoShape = SettingsManager.getCardPhoto().shape;
-        // Where the photo stands (spec 176 K2.2) and a view with no photo on its cards (K2.1): index.html.
-        if (this.photoAbove()) document.body.dataset.cardPhotoPlace = 'above';
-        else delete document.body.dataset.cardPhotoPlace;
-        if (!SettingsManager.getCardPhoto().show && density !== 'compact') document.body.dataset.cardNoPhoto = '';
-        else delete document.body.dataset.cardNoPhoto;
-        if (custom) {
-            const metrics = this.measureCustomCards(result.positions);
-            this.customMetrics = metrics;
-            document.body.style.setProperty('--card-custom-w', `${metrics.cardWidth}px`);
-            document.body.style.setProperty('--card-custom-h', `${metrics.cardHeight}px`);
-            document.body.style.setProperty('--card-date-col', `${metrics.dateColumn}px`);
-            document.body.style.setProperty('--card-label-col', `${metrics.labelColumn ?? 0}px`);
-            // The settings preview states the card size: keep it in step with the view.
-            if (document.getElementById('settings-modal')?.classList.contains('active')) getUI().renderCardPreview?.();
-            const measured: LayoutConfig = {
-                ...this.config, cardWidth: metrics.cardWidth, cardHeight: metrics.cardHeight,
-                personHeights: metrics.personHeights,
-            };
-            if (!sameCardSizes(this.config, measured, result.positions.keys())) {
-                // The person set does not depend on the card size: lay out again at the measured size.
-                this.config = measured;
-                if (firstDraw && await replaced()) return;
-                result = this.computeTreeLayout(descendantsOnly, viewLinks);
-            } else this.config = measured;
-            // Measured before the card fonts were in: measure again once they are.
-            cardFontsPending()?.then(() => {
-                if (seq === this.renderSeq && isFieldCardDensity(SettingsManager.getCardDensity())) this.render();
-            });
-        } else {
-            this.customMetrics = null;
-            // A Normal card whose name takes more than two rows is taller (T40):
-            // measured for the people laid out, laid out again when that changes
-            // a card's height.
-            if (density === 'normal') {
-                if (firstDraw && await replaced()) return;
-                const heights = this.normalNameHeights(result.positions);
-                const measured: LayoutConfig = { ...this.config, personHeights: heights ?? undefined };
-                if (!sameCardSizes(this.config, measured, result.positions.keys())) {
-                    this.config = measured;
-                    if (firstDraw && await replaced()) return;
-                    result = this.computeTreeLayout(descendantsOnly, viewLinks);
-                } else this.config = measured;
-                this.normalHeights = heights;
-                // Measured before the card fonts were in: measure again once they are.
-                cardFontsPending()?.then(() => {
-                    if (seq !== this.renderSeq || SettingsManager.getCardDensity() !== 'normal') return;
-                    const again: LayoutConfig = { ...this.config, personHeights: this.normalNameHeights(this.positions) ?? undefined };
-                    if (!sameCardSizes(this.config, again, this.positions.keys())) this.render();
-                });
-            } else this.normalHeights = null;
-            this.edgeRoomIds.clear();
-            this.viewEdgeRoom = 0;
-            this.statusRoomIds.clear();
-            this.customLines.clear();
-            this.customRows.clear();
-            this.customHeads.clear();
-            this.customWrapped = false;
-        }
+        const result = ahead ?? (firstDraw
+            ? await this.inTasks(this.viewLayoutSteps(descendantsOnly, seq), replaced)
+            : runToEnd(this.viewLayoutSteps(descendantsOnly, seq)));
+        if (!result) return;
 
         if (firstDraw && await replaced()) return;
 
         this.drawnOnce = true;
+
+        // The view's photo size changed since the cards on the screen were drawn
+        const photoChanged = this.viewHasAvatar !== this.drawnHasAvatar;
+        this.drawnHasAvatar = this.viewHasAvatar;
 
         // Apply layout result
         this.positions = result.positions;
@@ -1540,12 +1445,204 @@ class TreeRendererClass {
      * (the outputs' custom card, measured for their own people).
      */
     private computeTreeLayout(descendantsOnly: boolean, viewLinks: readonly ViewLink[] = [], debug = true,
-        config: LayoutConfig = this.config): ReturnType<typeof computeLayout> {
-        const request = this.treeLayoutRequest(descendantsOnly, viewLinks, debug, config);
+        config: LayoutConfig = this.config): LayoutResult {
+        return this.layoutFor(this.treeLayoutRequest(descendantsOnly, viewLinks, debug, config), debug);
+    }
 
-        // The screen's own layout: a step of children and siblings at once counts with it
-        if (debug) this.screenLayoutRequest = request;
-        return this.layoutFor(request, debug);
+    /** The screen's own layout at the configuration set now, in steps. */
+    private *screenLayoutSteps(descendantsOnly: boolean, viewLinks: readonly ViewLink[]): Generator<void, LayoutResult, void> {
+        const request = this.treeLayoutRequest(descendantsOnly, viewLinks, true, this.config);
+        // A step of children and siblings at once counts with it
+        this.screenLayoutRequest = request;
+        return yield* this.layoutForSteps(request, true);
+    }
+
+    /**
+     * The layout of the tree views, in steps (src/steps.ts): the card size of
+     * the density and the spacing, who is drawn, the cards measured for them
+     * (a photo, a long name, the fields of the card), everyone's place. Sets
+     * the configuration and the look of the cards on <body>. `seq`: the
+     * drawing it belongs to.
+     */
+    private *viewLayoutSteps(descendantsOnly: boolean, seq: number): Generator<void, LayoutResult, void> {
+        // The layout engine spaces cards from the config size — keep it in sync
+        // with the density (and the CSS box) or cards overlap / drift apart.
+        const density = SettingsManager.getCardDensity();
+        const size = SettingsManager.getCardSize(this.viewHasAvatar);
+        // Detailed, Register and Custom draw lines of details (their fields: effectiveCardFields).
+        const fieldCards = SettingsManager.getEffectiveCardFields(density);
+        const custom = !!fieldCards && !STANDALONE_VIEWS.includes(this.viewMode);
+        // The custom card is as wide as the view's longest text and (details
+        // that wrap) as tall as its tallest card: start from the size the last
+        // view had (usually the same), measure once laid out.
+        // With the height "by content" every card is its own height (the last
+        // view's, the view's tallest for one not measured yet), cards top-aligned in their band.
+        const { lines: valueLines, years, height: heightMode } = fieldCards ?? SettingsManager.getCardFields();
+        const ownHeights = custom && heightMode === 'content';
+        const spouseLineY = custom ? customCardSpouseLineY(valueLines, years, heightMode) : undefined;
+        // Spacing (Settings → Spacing): the gaps of the tree views; the views
+        // drawn their own way (fan, timeline, map) keep the normal layout.
+        const dense = SettingsManager.getTreeSpacing() === 'dense' && !STANDALONE_VIEWS.includes(this.viewMode);
+        document.getElementById('tree-canvas')?.classList.toggle('tree-dense', dense);
+        this.config = {
+            ...layoutConfigFor(dense ? 'dense' : 'normal'), ...size, spouseLineY, personHeights: undefined,
+            ...(custom && this.customMetrics ? { cardWidth: this.customMetrics.cardWidth, cardHeight: this.customMetrics.cardHeight } : {}),
+            ...(ownHeights && this.customMetrics?.personHeights ? { personHeights: this.customMetrics.personHeights } : {}),
+            ...(density === 'normal' && this.normalHeights ? { personHeights: this.normalHeights } : {}),
+        };
+        document.body.dataset.cardDensity = density;
+        // Lineage markers (spec 112): the shape, the tint and the tag's letters on <body>.
+        applyBranchMarkerAttrs(SettingsManager.getBranchMarker(), SettingsManager.isBranchTintOn());
+        // The cards of details share one look (index.html body[data-card-fields]).
+        if (fieldCards) document.body.dataset.cardFields = '';
+        else delete document.body.dataset.cardFields;
+        // The partner line (and the "+ partner" pill) at the header of a card that grows.
+        if (spouseLineY !== undefined) {
+            document.body.dataset.cardSpouseLine = 'head';
+            document.body.style.setProperty('--card-head-line', `${spouseLineY}px`);
+        } else delete document.body.dataset.cardSpouseLine;
+        // The custom card's height follows how many lines it shows.
+        document.body.style.setProperty('--card-custom-h', `${this.config.cardHeight}px`);
+        this.schedulePlacesDatalist();
+        // Links "linked in the view only": the Family and Descendants views lay them out as if real.
+        const viewLinks = this.currentViewLinks();
+        // The button of a family outside the tree gets its room under the family's top couple.
+        const islandRoom = this.viewLinkIslandRoom(viewLinks);
+        if (islandRoom) this.config = { ...this.config, roomBelow: islandRoom };
+        // "Hide others": the paths of the selection for this focus and view (the Family view, K1.13 §1.2; none elsewhere)
+        if (this.personFilterOn()) getUI().syncSelectionReach?.();
+        const layout = (): Generator<void, LayoutResult, void> => this.screenLayoutSteps(descendantsOnly, viewLinks);
+        // A large tree is laid out once: who is drawn is known before anyone has a place, the cards are measured for them.
+        const ahead = this.drawnAhead(descendantsOnly, viewLinks);
+        let result: LayoutResult | null = null;
+        let drawn: DrawnPeople;
+        if (ahead) { yield; drawn = ahead; } else { result = yield* layout(); drawn = result.positions; }
+        // The photo on the card (spec 096): a medium or large avatar (a photo
+        // or the initials, spec 103 K2.1) only in a view where someone drawn
+        // has one (D3); the Normal card is wider then: laid out again when
+        // that changed (the person set does not depend on the card size).
+        const hasAvatar = this.avatarInView(drawn);
+        const photoChanged = hasAvatar !== this.viewHasAvatar;
+        if (photoChanged) {
+            this.viewHasAvatar = hasAvatar;
+            const next = SettingsManager.getCardSize(hasAvatar);
+            // The photo above the name (spec 176 K2.2) changes the Normal card's height too.
+            if (density === 'normal' && (next.cardWidth !== this.config.cardWidth || next.cardHeight !== this.config.cardHeight)) {
+                this.config = { ...this.config, cardWidth: next.cardWidth, cardHeight: next.cardHeight };
+                yield;
+                result = ahead ? null : yield* layout();
+            }
+        }
+        document.body.dataset.cardPhoto = this.viewPhotoSize();
+        document.body.dataset.cardPhotoShape = SettingsManager.getCardPhoto().shape;
+        // Where the photo stands (spec 176 K2.2) and a view with no photo on its cards (K2.1): index.html.
+        if (this.photoAbove()) document.body.dataset.cardPhotoPlace = 'above';
+        else delete document.body.dataset.cardPhotoPlace;
+        if (!SettingsManager.getCardPhoto().show && density !== 'compact') document.body.dataset.cardNoPhoto = '';
+        else delete document.body.dataset.cardNoPhoto;
+        if (custom) {
+            const metrics = this.measureCustomCards(drawn);
+            this.customMetrics = metrics;
+            document.body.style.setProperty('--card-custom-w', `${metrics.cardWidth}px`);
+            document.body.style.setProperty('--card-custom-h', `${metrics.cardHeight}px`);
+            document.body.style.setProperty('--card-date-col', `${metrics.dateColumn}px`);
+            document.body.style.setProperty('--card-label-col', `${metrics.labelColumn ?? 0}px`);
+            // The settings preview states the card size: keep it in step with the view.
+            if (document.getElementById('settings-modal')?.classList.contains('active')) getUI().renderCardPreview?.();
+            const measured: LayoutConfig = {
+                ...this.config, cardWidth: metrics.cardWidth, cardHeight: metrics.cardHeight,
+                personHeights: metrics.personHeights,
+            };
+            if (!sameCardSizes(this.config, measured, drawn.keys())) {
+                // The person set does not depend on the card size: lay out again at the measured size.
+                this.config = measured;
+                yield;
+                result = ahead ? null : yield* layout();
+            } else this.config = measured;
+            // Measured before the card fonts were in: measure again once they are.
+            cardFontsPending()?.then(() => {
+                if (seq === this.renderSeq && isFieldCardDensity(SettingsManager.getCardDensity())) this.render();
+            });
+        } else {
+            this.customMetrics = null;
+            // A Normal card whose name takes more than two rows is taller (T40):
+            // measured for the people laid out, laid out again when that changes
+            // a card's height.
+            if (density === 'normal') {
+                yield;
+                const heights = yield* this.normalNameHeightSteps(drawn);
+                const measured: LayoutConfig = { ...this.config, personHeights: heights ?? undefined };
+                if (!sameCardSizes(this.config, measured, drawn.keys())) {
+                    this.config = measured;
+                    yield;
+                    result = ahead ? null : yield* layout();
+                } else this.config = measured;
+                this.normalHeights = heights;
+                // Measured before the card fonts were in: measure again once they are.
+                cardFontsPending()?.then(() => {
+                    if (seq !== this.renderSeq || SettingsManager.getCardDensity() !== 'normal') return;
+                    const again: LayoutConfig = { ...this.config, personHeights: this.normalNameHeights(this.positions) ?? undefined };
+                    if (!sameCardSizes(this.config, again, this.positions.keys())) this.render();
+                });
+            } else this.normalHeights = null;
+            this.edgeRoomIds.clear();
+            this.viewEdgeRoom = 0;
+            this.statusRoomIds.clear();
+            this.customLines.clear();
+            this.customRows.clear();
+            this.customHeads.clear();
+            this.customWrapped = false;
+        }
+        return result ?? (yield* layout());
+    }
+
+    /** Steps run with the page let go after each (the first drawing); null once a newer drawing started. */
+    private async inTasks<T>(steps: Generator<unknown, T, void>, replaced: () => Promise<boolean>): Promise<T | null> {
+        let since = performance.now();
+        for (;;) {
+            const step = steps.next();
+            if (step.done) return step.value;
+            if (performance.now() - since < LAYOUT_SLICE_MS) continue;
+            if (await replaced()) return null;
+            since = performance.now();
+        }
+    }
+
+    /**
+     * The layout of a large tree worked out before the drawn one goes: the
+     * page answers meanwhile ("Loading…" stands on it), and a drawing started
+     * in between (another person chosen) ends this one. Undefined: not a large
+     * tree, it is laid out at once; null: ended.
+     */
+    private async layoutAhead(seq: number): Promise<LayoutResult | null | undefined> {
+        if (this.printing || document.hidden || this.viewMode === 'table' || this.debugOptions?.enabled
+            || DataManager.getAllPersons().length <= LARGE_TREE_CARDS) return undefined;
+        if (!this.focusPersonId || !DataManager.getPerson(this.focusPersonId)) {
+            this.focusPersonId = this.findDefaultFocusPerson();
+            if (!this.focusPersonId) return undefined;
+        }
+        return busyToast(strings.busy.generic, async () => {
+            for (;;) {
+                const revision = DataManager.getRevision();
+                let changed = false;
+                const result = await this.inTasks(this.viewLayoutSteps(this.viewMode === 'descendants', seq), async () => {
+                    await paintPause();
+                    changed = DataManager.getRevision() !== revision;
+                    return changed || seq !== this.renderSeq;
+                });
+                // The data changed and nothing draws them: once more with the new ones
+                if (result || seq !== this.renderSeq || !changed) return result;
+            }
+        });
+    }
+
+    /** The people a large tree's screen will draw (above LARGE_TREE_CARDS); null: laid out first, as ever. */
+    private drawnAhead(descendantsOnly: boolean, viewLinks: readonly ViewLink[]): ReadonlySet<PersonId> | null {
+        if (DataManager.getAllPersons().length <= LARGE_TREE_CARDS || this.debugOptions?.enabled) return null;
+        const request = this.treeLayoutRequest(descendantsOnly, viewLinks, true, this.config);
+        if (request.personFilter || request.expandChildrenOf) return null;
+        const ids = selectedPersonIds(pipelineInputFromRequest(request));
+        return ids.size > LARGE_TREE_CARDS ? ids : null;
     }
 
     /**
@@ -1607,7 +1704,11 @@ class TreeRendererClass {
     }
 
     /** The layout of a request (computeTreeLayout): the debug pipeline, the folding planner of children shown in place, or the engine. */
-    private layoutFor(request: LayoutRequest, debug: boolean): ReturnType<typeof computeLayout> {
+    private layoutFor(request: LayoutRequest, debug: boolean): LayoutResult {
+        return runToEnd(this.layoutForSteps(request, debug));
+    }
+
+    private *layoutForSteps(request: LayoutRequest, debug: boolean): Generator<void, LayoutResult, void> {
         // Use debug pipeline if debug mode is enabled
         if (debug && this.debugOptions?.enabled) {
             const debugResult = runLayoutPipelineWithDebug(
@@ -1651,7 +1752,7 @@ class TreeRendererClass {
         // way (§2, planShownChildrenFolding); the screen keeps which folded
         // for whom (the dashed "▸ parents" tab, the "▾ children" bubble).
         if (request.expandChildrenOf) {
-            const plan = planShownChildrenFolding(pipelineInputFromRequest(request));
+            const plan = yield* planShownChildrenFoldingSteps(pipelineInputFromRequest(request));
             if (debug) {
                 this.foldedFor = plan.foldedFor;
                 this.foldedAncestorsOf = plan.foldedAncestorsOf;
@@ -1662,7 +1763,7 @@ class TreeRendererClass {
             this.foldedFor = new Map();
             this.foldedAncestorsOf = new Map();
         }
-        return computeLayout(new StromLayoutEngine(), request);
+        return yield* runLayoutPipelineSteps(pipelineInputFromRequest(request));
     }
 
     // ==================== LINKED IN THE VIEW ONLY ====================
@@ -1905,8 +2006,8 @@ class TreeRendererClass {
      * width and date column they need, their rows at that width and the
      * view's card height (src/card-width.ts).
      */
-    private measureCustomCards(positions: Map<PersonId, Position>): CustomCardViewMetrics {
-        const measured = this.customCardsOf(positions);
+    private measureCustomCards(drawn: DrawnPeople): CustomCardViewMetrics {
+        const measured = this.customCardsOf(drawn);
         this.customLines = measured.lines;
         this.customRows = measured.rows;
         this.customWrapped = measured.wrapped;
@@ -1925,7 +2026,7 @@ class TreeRendererClass {
      * an avatar, a photo or the initials (spec 103 K2.1), gets the avatar of a
      * medium or large one.
      */
-    private customCardsOf(positions: Map<PersonId, Position>, view: CardPhotoSize = this.viewPhotoSize(),
+    private customCardsOf(positions: DrawnPeople, view: CardPhotoSize = this.viewPhotoSize(),
         above: boolean = this.photoAbove()): CustomCardsMeasure {
         const data = DataManager.getData();
         const fields = SettingsManager.getEffectiveCardFields() ?? SettingsManager.getCardFields();
@@ -2022,16 +2123,29 @@ class TreeRendererClass {
      * The Normal cards among `positions` whose name takes more than two rows,
      * with their height (src/card-width.ts normalCardHeights); null: none.
      */
-    private normalNameHeights(positions: ReadonlyMap<PersonId, Position>,
+    private normalNameHeights(drawn: DrawnPeople,
         view: CardPhotoSize = this.viewPhotoSize(), above: boolean = this.photoAbove()): Map<PersonId, number> | null {
+        return runToEnd(this.normalNameHeightSteps(drawn, view, above));
+    }
+
+    private *normalNameHeightSteps(drawn: DrawnPeople,
+        view: CardPhotoSize = this.viewPhotoSize(), above: boolean = this.photoAbove()): Generator<void, Map<PersonId, number> | null, void> {
         const names = new Map<PersonId, NormalCardName>();
-        for (const id of positions.keys()) {
+        let out: Map<PersonId, number> | null = null;
+        const measure = (): void => {
+            const heights = normalCardHeights(names, measureCardTexts);
+            if (heights) out = out ? new Map([...out, ...heights]) : heights;
+            names.clear();
+        };
+        for (const id of drawn.keys()) {
+            if (names.size >= NAMES_MEASURED_AT_ONCE) { measure(); yield; }
             const person = DataManager.getPerson(id);
             if (!person) continue;
             const { given, surname } = shownNameParts(person, '?');
             names.set(id, { given, surname, ...this.normalNameColumn(person, view, above) });
         }
-        return normalCardHeights(names, measureCardTexts);
+        measure();
+        return out;
     }
 
     /**
@@ -2052,7 +2166,7 @@ class TreeRendererClass {
     }
 
     /** Whether someone laid out has an avatar, a photo or the initials (not a placeholder; spec 096 D3, 103 K2.1). */
-    private avatarInView(positions: ReadonlyMap<PersonId, Position>): boolean {
+    private avatarInView(positions: DrawnPeople): boolean {
         return viewHasAvatar([...positions.keys()].map(id => DataManager.getPerson(id)), SettingsManager.getCardDensity(),
             SettingsManager.getCardPhoto().show);
     }
@@ -3848,6 +3962,17 @@ class TreeRendererClass {
             this.lineLinks.set(id, { parentIds: links.parentIds, childIds: [...links.childIds, ...kids.filter(k => !links.childIds.includes(k))] });
         }
     }
+
+    /** The drawn view's cards by place (src/card-index.ts), built when first asked for. */
+    private cardIndex(): CardIndex {
+        if (this.cardIndexCache?.positions !== this.positions) {
+            this.cardIndexCache = { positions: this.positions, index: new CardIndex(this.positions, this.config.cardWidth, id => this.cardHeightOf(id)) };
+        }
+        return this.cardIndexCache.index;
+    }
+
+    /** cardIndex's last answer and the positions it was built from. */
+    private cardIndexCache: { positions: ReadonlyMap<PersonId, Position>; index: CardIndex } | null = null;
 
     /** The children hanging on a drawn parent line in the drawn view. */
     private dropIds(): Set<PersonId> {
@@ -8196,17 +8321,11 @@ class TreeRendererClass {
 
                 // Find intermediate cards that this line passes through
                 const gaps: { left: number; right: number }[] = [];
-                for (const [personId, pos] of this.positions) {
+                // Card overlaps line's X range and is at same Y (within 2px of the card)
+                for (const personId of this.cardIndex().within(spouseLine.xMin, spouseLine.xMax, spouseLine.y - 2, spouseLine.y + 2)) {
                     if (personId === spouseLine.person1Id || personId === spouseLine.person2Id) continue;
-                    const cardLeft = pos.x;
-                    const cardRight = pos.x + this.config.cardWidth;
-                    // Card overlaps line's X range and is at same Y (within card height)
-                    if (cardRight > spouseLine.xMin && cardLeft < spouseLine.xMax) {
-                        const h = this.cardHeightOf(personId);
-                        if (Math.abs(pos.y + h / 2 - spouseLine.y) < h / 2 + 2) {
-                            gaps.push({ left: cardLeft - cardGap, right: cardRight + cardGap });
-                        }
-                    }
+                    const cardLeft = this.positions.get(personId)!.x;
+                    gaps.push({ left: cardLeft - cardGap, right: cardLeft + this.config.cardWidth + cardGap });
                 }
 
                 if (gaps.length === 0) {

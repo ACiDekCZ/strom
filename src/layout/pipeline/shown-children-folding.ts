@@ -25,7 +25,8 @@
 
 import { PersonId, StromData } from '../../types.js';
 import { LayoutResult, PipelineInput } from './types.js';
-import { runLayoutPipeline } from './index.js';
+import { runToEnd } from '../../steps.js';
+import { runLayoutPipelineSteps } from './index.js';
 
 export interface ShownChildrenFolding {
     /**
@@ -49,14 +50,19 @@ export interface ShownChildrenFolding {
  * foldAncestorsOf is not used: the folds are decided here.
  */
 export function planShownChildrenFolding(input: PipelineInput): ShownChildrenFolding {
+    return runToEnd(planShownChildrenFoldingSteps(input));
+}
+
+/** planShownChildrenFolding in steps (src/steps.ts). */
+export function* planShownChildrenFoldingSteps(input: PipelineInput): Generator<void, ShownChildrenFolding, void> {
     const { foldAncestorsOf: _ignored, ...base } = input;
     const shown = input.expandChildrenOf ?? [];
     const foldedAncestorsOf = new Map<PersonId, PersonId[]>();
     const foldedFor = new Map<PersonId, PersonId>();
-    const run = (folds: readonly PersonId[]): LayoutResult =>
-        runLayoutPipeline(folds.length > 0 ? { ...base, foldAncestorsOf: folds } : base);
+    const run = (folds: readonly PersonId[]): Generator<void, LayoutResult, void> =>
+        runLayoutPipelineSteps(folds.length > 0 ? { ...base, foldAncestorsOf: folds } : base);
 
-    let result = run([]);
+    let result = yield* run([]);
     if (shown.length === 0) return { foldedAncestorsOf, foldedFor, result };
 
     const data = result.viewLayer?.data ?? input.data;
@@ -98,13 +104,13 @@ export function planShownChildrenFolding(input: PipelineInput): ShownChildrenFol
         tried.push(r.partnerId);
     }
     if (tried.length > 0) {
-        let next = run(folds);
+        let next = yield* run(folds);
         // A fold that did not free the place (the partner's parents stay in
         // view another way) is given up
         const failed = tried.filter(q => !(next.innerSiblingRuns ?? []).some(r => r.partnerId === q && r.besidePartner));
         if (failed.length > 0) {
             unassign(failed);
-            next = run(folds);
+            next = yield* run(folds);
         }
         result = next;
     }
@@ -120,7 +126,7 @@ export function planShownChildrenFolding(input: PipelineInput): ShownChildrenFol
         let fixed: LayoutResult | null = null;
         for (const personId of candidates) {
             assign(personId, shownId);
-            const next = run(folds);
+            const next = yield* run(folds);
             // Parents the view reaches another way stay: nothing to fold there
             if ((data.persons[personId]?.parentIds ?? []).some(id => next.positions.has(id))) {
                 unassign([personId]);
