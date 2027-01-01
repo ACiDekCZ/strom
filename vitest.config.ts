@@ -1,10 +1,16 @@
 import { defineConfig } from 'vitest/config';
 import { sharedUnitFiles } from './scripts/unit-shared.mjs';
+import { faultOf } from './src/__tests__/helpers/app-faults.js';
+import { frozenUndoPlugin } from './src/__tests__/helpers/undo-frozen.mjs';
 
 /** Files with no global state read the app's modules once per worker (scripts/unit-shared.mjs). */
 const shared = sharedUnitFiles(import.meta.dirname);
 
+const fault = process.env.STROM_E3_FAULT;
+
 export default defineConfig({
+    // An edit never changes a state Undo goes back to: in the tests it cannot.
+    plugins: [frozenUndoPlugin(fault, fault ? faultOf(fault) : undefined)],
     test: {
         globals: true,
         experimental: {

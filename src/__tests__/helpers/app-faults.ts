@@ -24,7 +24,7 @@ export const FAULTS: Readonly<Record<string, readonly Fault[]>> = {
     }],
     /** A save leaves out what it should have written: a changed part, or a section of the one record. */
     'incomplete-write': [
-        { file: 'tree-manager.ts', find: 'if (!all && known.hashes[k] === hash) continue;', put: 'if (!all && (k > 0 || known.hashes[k] === hash)) continue;' },
+        { file: 'tree-manager.ts', find: 'if (!all && known.hashes[k] === hash && ', put: 'if (!all && (k > 0 || known.hashes[k] === hash) && ' },
         { file: 'tree-manager.ts', find: SNAPSHOT, put: `${SNAPSHOT} if (!this.partsTrees.has(id)) delete (snapshot as any).sources;` },
     ],
     /** A save is two transactions: between them the disk holds neither the tree before nor the one after. */

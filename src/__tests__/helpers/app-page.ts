@@ -13,6 +13,7 @@ import type * as Entry from './app-entry.js';
 import { bundleApp, pageFunction } from './app-bundle.mjs';
 import { FakeDisk, FakeKeyRange, fakeIndexedDB, fakeLocalStorage, type PageLife } from './fake-disk.js';
 import { mulberry32 } from './merge-trees.js';
+import { withFrozenUndo } from './undo-frozen.mjs';
 
 export type AppExports = typeof Entry;
 type PageScript = (...globals: unknown[]) => AppExports;
@@ -34,7 +35,7 @@ let released: PageScript | null = null;
 const faults = process.env.STROM_E3_FAULT;
 async function todayScript(): Promise<PageScript> {
     const change = faults ? (await import('./app-faults.js')).faultOf(faults) : undefined;
-    return pageFunction(await bundleApp({ change })) as PageScript;
+    return pageFunction(await bundleApp({ change: (code, path) => withFrozenUndo(change ? change(code, path) : code, path) })) as PageScript;
 }
 
 async function scriptOf(build: Build): Promise<PageScript> {

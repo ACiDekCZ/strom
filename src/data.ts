@@ -2625,12 +2625,12 @@ class DataManagerClass {
         // Images of the tree still on their way: the backup waits for them, and has those that came (spec 116, I5).
         const load = imageLoads.current();
         const waiting = load && load.treeId === treeId && !load.isAborted() && load.snapshot().phase === 'running' ? load : null;
+        // Into a copy: `before` is the state Undo goes back to, its own images come by patchHistory.
         const ready = waiting
-            ? waiting.whenIdle().then(() => { applyImageFills(before, waiting.fillsWritten()); })
-            : Promise.resolve();
+            ? waiting.whenIdle().then(() => { const filled = cloneTreeData(before); applyImageFills(filled, waiting.fillsWritten()); return filled; })
+            : Promise.resolve(before);
         void ready
-            .then(() => hasAutoSnapshotOnDay(treeId, now))
-            .then(exists => exists ? undefined : createSnapshot(treeId, before, 'auto', now, research))
+            .then(async data => { if (!await hasAutoSnapshotOnDay(treeId, now)) await createSnapshot(treeId, data, 'auto', now, research); })
             .catch(() => {});
     }
 

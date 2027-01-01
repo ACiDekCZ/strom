@@ -19,7 +19,7 @@ export const PAGE_GLOBALS = [
 
 /**
  * @param {{ entry?: string, minify?: boolean, version?: string, change?: (code: string, path: string) => string }} [o]
- *   `change`: rewrites a module of the app before it is bundled (a deliberate fault)
+ *   `change`: rewrites a module of the app before it is bundled (a deliberate fault, undo-frozen.mjs)
  * @returns {Promise<string>} the script's text: a body for `(function(<PAGE_GLOBALS>) { … })`, returning the exports
  */
 export async function bundleApp(o = {}) {
