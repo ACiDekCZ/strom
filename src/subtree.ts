@@ -40,6 +40,32 @@ export interface SubtreeSource {
     media: Attachment[];
     sources: [string, Source][];
     places: [string, PlaceGeo][];
+    /** The files of these people and couples, in the tree's order (still to be asked whether they are kept). */
+    mediaOf(personIds: Iterable<string>, unionIds: Iterable<string>): Attachment[];
+    /** `files` and the documents of `sourceIds`, in the tree's order. */
+    mediaWithSources(files: Iterable<Attachment>, sourceIds: Iterable<string>): Attachment[];
+    /** The sources (the places) of these keys, in the tree's order. */
+    sourcesOf(ids: Iterable<string>): [string, Source][];
+    placesOf(keys: Iterable<string>): [string, PlaceGeo][];
+}
+
+/** The entries of a list at the indexes found for `keys`, each once, in the list's order. */
+function entriesAt<T>(list: readonly T[], index: ReadonlyMap<string, readonly number[]>, keys: Iterable<string>, also: Iterable<number> = []): T[] {
+    const at = new Set(also);
+    for (const key of keys) for (const i of index.get(key) ?? []) at.add(i);
+    return [...at].sort((a, b) => a - b).map(i => list[i]);
+}
+
+/** Where each key stands in a list. */
+function indexBy<T>(list: readonly T[], keysOf: (entry: T) => Iterable<string>): Map<string, number[]> {
+    const index = new Map<string, number[]>();
+    list.forEach((entry, i) => {
+        for (const key of keysOf(entry)) {
+            const known = index.get(key);
+            if (known) known.push(i); else index.set(key, [i]);
+        }
+    });
+    return index;
 }
 
 export function subtreeSource(data: StromData): SubtreeSource {
@@ -51,6 +77,15 @@ export function subtreeSource(data: StromData): SubtreeSource {
             if (list) list.push(i); else unionsOf.set(id, [i]);
         }
     });
+    const media = allMedia(data);
+    const sources = Object.entries(data.sources ?? {});
+    const places = Object.entries(data.places ?? {});
+    const byPerson = indexBy(media, a => a.places.flatMap(pl => placePersonId(pl) ?? []));
+    const byUnion = indexBy(media, a => a.places.flatMap(pl => placePartnershipId(pl) ?? []));
+    const bySource = indexBy(media, mediaSourceIds);
+    const mediaAt = new Map(media.map((a, i) => [a, i]));
+    const sourceAt = indexBy(sources, ([id]) => [id]);
+    const placeAt = indexBy(places, ([key]) => [key]);
     return {
         unions,
         unionsOf,
@@ -59,9 +94,16 @@ export function subtreeSource(data: StromData): SubtreeSource {
             for (const id of ids) for (const i of unionsOf.get(id) ?? []) out.add(i);
             return [...out].sort((a, b) => a - b);
         },
-        media: allMedia(data),
-        sources: Object.entries(data.sources ?? {}),
-        places: Object.entries(data.places ?? {}),
+        media,
+        sources,
+        places,
+        mediaOf: (personIds, unionIds) => {
+            const ofUnions = entriesAt(media, byUnion, unionIds).map(a => mediaAt.get(a)!);
+            return entriesAt(media, byPerson, personIds, ofUnions);
+        },
+        mediaWithSources: (files, sourceIds) => entriesAt(media, bySource, sourceIds, [...files].map(a => mediaAt.get(a)!)),
+        sourcesOf: ids => entriesAt(sources, sourceAt, ids),
+        placesOf: keys => entriesAt(places, placeAt, keys),
     };
 }
 
@@ -177,7 +219,8 @@ export function extractSubtree(data: StromData, seedIds: ReadonlySet<PersonId>, 
         p.events?.forEach(ev => ev.sourceIds?.forEach(s => usedSources.add(s)));
     }
     // The files of the kept people and couples, with the sources they are documents of.
-    const keptMedia = new Set(media.filter(a => a.places.some(pl => {
+    const mine = source ? source.mediaOf(Object.keys(persons), Object.keys(partnerships)) : media;
+    const keptMedia = new Set(mine.filter(a => a.places.some(pl => {
         const pid = placePersonId(pl);
         const uid = placePartnershipId(pl);
         return (!!pid && !!persons[pid]) || (!!uid && !!partnerships[uid]);
@@ -193,7 +236,7 @@ export function extractSubtree(data: StromData, seedIds: ReadonlySet<PersonId>, 
     if (data.sources) {
         const sources: StromData['sources'] = {};
         const keptAttachments = new Set([...keptMedia].map(a => a.id));
-        for (const [sid, src] of source?.sources ?? Object.entries(data.sources)) {
+        for (const [sid, src] of source?.sourcesOf(usedSources) ?? Object.entries(data.sources)) {
             if (!usedSources.has(sid)) continue;
             const copy = structuredClone(src);
             // The page an excerpt was cut from may belong to someone left
@@ -209,7 +252,7 @@ export function extractSubtree(data: StromData, seedIds: ReadonlySet<PersonId>, 
         if (Object.keys(sources).length > 0) result.sources = sources;
     }
     // The files go along with the places they keep (a source's document with its kept source too).
-    for (const a of media) {
+    for (const a of source ? source.mediaWithSources(keptMedia, Object.keys(result.sources ?? {})) : media) {
         if (keptMedia.has(a) || mediaSourceIds(a).some(sid => !!result.sources?.[sid])) (result.media ??= {})[a.id] = structuredClone(a);
     }
     pruneMedia(result);
@@ -220,7 +263,7 @@ export function extractSubtree(data: StromData, seedIds: ReadonlySet<PersonId>, 
     if (data.places) {
         const usedPlaces = collectSubtreePlaceKeys(result);
         const places: NonNullable<StromData['places']> = {};
-        for (const [key, geo] of source?.places ?? Object.entries(data.places)) {
+        for (const [key, geo] of source?.placesOf(usedPlaces) ?? Object.entries(data.places)) {
             if (usedPlaces.has(key)) places[key] = structuredClone(geo);
         }
         if (Object.keys(places).length > 0) result.places = places;

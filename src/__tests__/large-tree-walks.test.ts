@@ -4,7 +4,8 @@
  * as many passes as before.
  */
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
-import { bestRenderFocus, decomposeIntoFamilies } from '../split-families.js';
+import { bestRenderFocus, decomposeIntoFamilies, seedIdsFor } from '../split-families.js';
+import { extractSubtree, subtreeSource } from '../subtree.js';
 import { buildPageSet, pageSetImages } from '../family-pages.js';
 import { candidatesFor, createMergeState, findMatches } from '../merge/matching.js';
 import { marriedSurnameLookup, sameSurname, withSurnameRules } from '../surnames.js';
@@ -57,6 +58,23 @@ describe('passes over a large tree', () => {
     it('splitting into families', () => {
         samePasses(d => decomposeIntoFamilies(d, 'a0' as PersonId, 'surname'));
         samePasses(d => decomposeIntoFamilies(d, 'a0' as PersonId, 'lineage'));
+    });
+
+    it('cutting the parts out: a file is looked at as many times however many parts there are', () => {
+        const looks = [20, 40].map(n => {
+            const d = tree(n);
+            const plain = decomposeIntoFamilies(d, 'a0' as PersonId, 'surname').map(c => extractSubtree(d, seedIdsFor(c)));
+            let count = 0;
+            for (const file of Object.values(d.media!)) {
+                const places = file.places;
+                Object.defineProperty(file, 'places', { enumerable: true, get: () => { count++; return places; } });
+            }
+            const source = subtreeSource(d);
+            const parts = decomposeIntoFamilies(d, 'a0' as PersonId, 'surname').map(c => extractSubtree(d, seedIdsFor(c), { source }));
+            expect(parts).toEqual(plain);
+            return count / n;
+        });
+        expect(looks[1]).toBe(looks[0]);
     });
 
     it('the widest view of a part', () => samePasses(d => bestRenderFocus(d)));
