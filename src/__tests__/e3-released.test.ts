@@ -134,12 +134,17 @@ describe.runIf(!process.env.STROM_E3_RECORD).each(WAYS)('$name, beside the relea
     it('the same edits leave the same records on the disk as in the released version', async () => {
         // Under the limit of E3 nothing may change: not one byte of what is stored.
         const dumps: string[] = [];
+        // Someone with no parents is deleted: a deleted child stayed among its
+        // parents' couple's children up to 3.44 (the one intended difference).
+        const edits: typeof EDITS = {
+            ...EDITS, deletePerson: p => { p.data.deletePerson(Object.values(p.data.getData().persons).find(x => x.parentIds.length === 0)!.id); },
+        };
         for (const build of ['released', 'today'] as const) {
             resetPages();
             const { disk } = await storedTree(way, richTree(40), { build });
             const page = await way.open(disk, { build });
             const rnd = mulberry32(5);
-            for (const [i, e] of Object.values(EDITS).entries()) { pass(); e(page, rnd, i); await settle(page); }
+            for (const [i, e] of Object.values(edits).entries()) { pass(); e(page, rnd, i); await settle(page); }
             const rows = [...disk.rows('trees')].filter(([k]) => k !== '_index').sort(([x], [y]) => (String(x) < String(y) ? -1 : 1));
             dumps.push(JSON.stringify(rows));
             closeAllPages();

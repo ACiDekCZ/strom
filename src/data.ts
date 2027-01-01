@@ -6280,6 +6280,12 @@ class DataManagerClass {
             }
         }
 
+        // …and from the couple it was a child of (by the couples, not by the
+        // parents: a parent's link may be gone already).
+        for (const union of Object.values(this.data.partnerships)) {
+            if (union.childIds.includes(id)) union.childIds = union.childIds.filter(cid => cid !== id);
+        }
+
         // Remove from children's parentIds (and the per-parent relationship
         // type keyed by the deleted id — it would dangle forever otherwise)
         for (const childId of person.childIds) {
@@ -6929,6 +6935,8 @@ class DataManagerClass {
         unlinkPortraitsFromUnion(this.data, partnership.id);
         delete this.data.partnerships[partnership.id];
         this.tidyMarriageOrderMarks([person1Id, person2Id]);
+        // A child only one of the two is a parent of gets its "?" family now, as the next load would give it.
+        normalizeSingleParents(this.data);
         this.commitMutation(strings.undo.removePartnership(p1Name, p2Name));
         // Audit log
         AuditLogManager.log(

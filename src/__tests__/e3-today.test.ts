@@ -347,29 +347,58 @@ it('a tree that grows goes to parts, one that shrinks back to one record, each t
     expect([...disk.rows('trees').keys()].filter(k => k.startsWith(`${id}~p`))).toEqual([]);
 });
 
-// Known fault of today (found 2027-01-01, not repaired here): the couple of the
-// deleted person's parents keeps the id among its children.
-it.fails('known fault: a deleted person leaves the children of its parents\' couple', async () => {
+it('a deleted person leaves the children of its parents\' couple, and Undo brings it back among them', async () => {
     const { disk } = await storedTree(WAYS[0], richTree(45));
     const page = await openPage(disk);
     const child = Object.values(page.data.getData().persons).find(p => p.parentIds.length === 2)!;
+    const before = await printOf(WAYS[0], page);
     page.data.deletePerson(child.id);
     expect(goneChildren(page.data.getData())).toEqual([]);
+    await settle(page);
+    expectSame(await readAgain(WAYS[0], disk), await printOf(WAYS[0], page));
+    page.data.undo();
+    expectSame(await printOf(WAYS[0], page), before);
 });
 
-// Known fault of today (found 2027-01-01 by the long random rows, not repaired
-// here): a couple parted over a child that only one of the two is a parent of.
-// The child gets its "?" family only when the tree is read again, so the tree
-// in the window and the same tree read are not the same. Nothing is lost.
-it.fails('known fault: a parted couple leaves a child of one parent without its "?" family until the next load', async () => {
+// Found by the long random rows: the child got its "?" family only when the
+// tree was read again, so the tree in the window and the same tree read differed.
+it('a couple parted over a child of one of the two: the child has its "?" family at once, not only after the next load', async () => {
     const { disk } = await storedTree(WAYS[0], richTree(45));
     const page = await openPage(disk);
     const couple = Object.values(page.data.getData().partnerships)[0];
     const child = page.data.createPerson({ firstName: 'Zvonimil', lastName: 'Jednorodič', gender: 'male' } as never);
     page.data.addParentChild(couple.person1Id, child.id, couple.id);
+    const before = await printOf(WAYS[0], page);
     page.data.removePartnership(couple.person1Id, couple.person2Id);
     await settle(page);
     expectSame(await readAgain(WAYS[0], disk), await printOf(WAYS[0], page));
+    page.data.undo();
+    expectSame(await printOf(WAYS[0], page), before);
+});
+
+// Trees stored before deletePerson let go of the couple's children hold ids of
+// nobody: nothing goes out with them, and none of them makes a change to send.
+it('an id of nobody among a couple\'s children, left by older versions, goes into no output and is no change', async () => {
+    const { disk } = await storedTree(WAYS[0], richTree(45));
+    const page = await openPage(disk);
+    const child = Object.values(page.data.getData().persons).find(p => p.parentIds.length === 2)!;
+    const unions = Object.values(page.data.getData().partnerships).filter(u => u.childIds.includes(child.id)).map(u => [u.id, [...u.childIds]] as const);
+    expect(unions).toHaveLength(1);
+    page.data.deletePerson(child.id);
+    const now = structuredClone(page.data.getData());
+    const old = structuredClone(now);
+    for (const [uid, childIds] of unions) old.partnerships[uid].childIds = [...childIds];
+    expect(goneChildren(old)).not.toEqual([]);
+    const read = page.app.migrateData(structuredClone(old));
+    expect(gedcomOf(page, read)).toBe(gedcomOf(page, now));
+    // The print of the content does count it: reading the tree must not take it out,
+    // or a tree already sent would say it has changes.
+    expect(page.app.contentFingerprint(read)).toBe(page.app.contentFingerprint(old));
+    expect(goneChildren(read)).toEqual(goneChildren(old));
+    for (const [a, b] of [[read, now], [now, read]]) {
+        expect(page.app.diffByPerson(a, b)).toEqual([]);
+        expect(page.app.otherRowCount(page.app.diffOther(a, b))).toBe(0);
+    }
 });
 
 // The head record of a tree is gone (the one record, or the head of its parts)
