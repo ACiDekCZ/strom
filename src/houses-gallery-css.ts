@@ -30,6 +30,7 @@ export const HOUSES_GALLERY_CSS = `
   border-radius: var(--r-tag); background: var(--surface-2); font-size: 11.5px; line-height: 18px; color: var(--text-light); }
 .pp-gal--houses .pp-gal-item.is-selected { margin: -6px -6px 0; padding: 6px 6px 8px; background: var(--sel-fill); box-shadow: inset 0 -2px 0 var(--sel-line); }
 .pp-gal--houses .pp-gal-thumb:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.hg .hg-print-only { display: none; }
 .hg-missing { margin: 14px 0 0; font-size: 13.5px; line-height: 1.5; color: var(--text-light); }
 .hg-missing .pp-act { margin-top: 0; font-size: 13.5px; }
 .hg-rest { margin-top: 4px; padding-top: 18px; border-top: 1px solid var(--divider); }
@@ -64,6 +65,11 @@ export const HOUSES_GALLERY_CSS = `
   .hg-town .pp-sec-head { break-after: avoid; }
   .pp-gal--houses .pp-gal-item { break-inside: avoid; }
   .pp-gal--houses .pp-gal-thumb { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .hg-walk-w { display: none; }
+  .hg-walk-w, .hg .hg-screen-only { display: none; }
+  .hg span.hg-print-only { display: inline; }
+  .hg p.hg-print-only { display: block; }
+  /* A picture only the research has is shown in the app, not printed: the little house in its place. */
+  .hg .hg-research-pic .pp-gal-img, .hg .hg-research-pic .house-tag:not(.house-tag--family) { display: none !important; }
+  .hg .hg-research-pic span.hg-print-house { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; color: var(--text-light); }
 }
 `;

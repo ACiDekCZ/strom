@@ -775,6 +775,7 @@ export const plPart14: Pick<StringsType, 'houses'> = {
             houseLink: 'Galeria domów ›',
             saveTitle: 'Zapisz galerię domów',
             saveFile: 'Jeden plik: galeria i powiększenia. Stron domów w nim nie ma.',
+            saveNone: 'Galeria nie ma obrazu, który trafia do pliku. Obrazy zapisane tylko w badaniu są w aplikacji jedynie pokazywane.',
             indexLine: (n: number) => `${nPl(n, 'dom', 'domy', 'domów')} ze zdjęciem`,
             fileName: 'galeria-domow',
             /** The name after the farm in the enlargement (the language's own quotation marks). */

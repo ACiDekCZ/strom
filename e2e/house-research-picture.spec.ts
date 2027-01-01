@@ -138,6 +138,99 @@ for (const [name, size] of [['1440', { width: 1440, height: 900 }], ['390', { wi
             expect(await page.evaluate(() => JSON.stringify(window.Strom.DataManager.getData()))).not.toContain(SHA);
         });
 
+        for (const [kind, image] of [['public', storedImage()], ['private', { ...storedImage(), license: undefined, private: true }]] as const) {
+            test(`not printed, ${kind}: the little house in the gallery's print, nothing of it from the list, the page and the map`, async ({ page }) => {
+                await page.addInitScript(() => { window.print = () => { (window as unknown as { prints: number }).prints = ((window as unknown as { prints?: number }).prints ?? 0) + 1; }; });
+                const tile = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+                await page.route('**://tile.openstreetmap.org/**', route => route.fulfill({ status: 200, contentType: 'image/png', body: tile }));
+                await seedSetting(page, 'mapTiles', true);
+                await setup(page, { features: FEATURES, images: [image] });
+                await page.evaluate(k => window.Strom.DataManager.setHouseUserData(k as never, { location: { lat: 49.5, lng: 15.2, how: 'manual' } } as never, 'seed'), KEY);
+                await follow(page);
+                await page.evaluate(() => window.Strom.UI.dismissUndoToast());
+                await page.evaluate(() => { void (window.Strom.UI as unknown as { loadHouseStates(rev?: string): Promise<void> }).loadHouseStates('r2'); });
+
+                // The Houses list and the house's page have no print of their own: the browser's leaves their windows out.
+                await call(page, 'showHousesWindow', {});
+                await drawn(row(page).locator('img').first());
+                await page.emulateMedia({ media: 'print' });
+                await expect(row(page).locator('img').first()).toBeHidden();
+                await page.emulateMedia({ media: 'screen' });
+                await call(page, 'closeHousesWindow');
+                await call(page, 'openHousePage', KEY);
+                await drawn(portrait(page));
+                await page.emulateMedia({ media: 'print' });
+                await expect(portrait(page)).toBeHidden();
+                await page.emulateMedia({ media: 'screen' });
+
+                // The map's bubble.
+                await win(page).locator('.pp-more').click();
+                await win(page).locator('.pp-menu [data-hp-menu="map"]').click();
+                const bubble = page.locator('.map-popup .map-popup-portrait img');
+                await drawn(bubble);
+                await page.emulateMedia({ media: 'print' });
+                await expect(bubble).toBeHidden();
+                await page.emulateMedia({ media: 'screen' });
+                await expect(bubble).toBeVisible();
+                await page.keyboard.press('Escape');
+
+                // The gallery: on the screen as it was, printed without the picture.
+                await call(page, 'openHousesGallery', {});
+                const g = page.locator('#houses-gallery-modal');
+                const img = g.locator('.pp-gal-thumb img');
+                await drawn(img);
+                await expect(g.locator('.hg-print-house')).toBeHidden();
+                await expect(g.locator('.hg-lede')).toBeVisible();
+                await call(page, 'printHousesGallery');
+                await expect.poll(() => page.evaluate(() => (window as unknown as { prints?: number }).prints ?? 0)).toBe(1);
+                await page.emulateMedia({ media: 'print' });
+                await expect(g.locator('.pp-gal-cap')).toBeVisible();
+                await expect(img).toBeHidden();
+                await expect(g.locator('.hg-print-house')).toBeVisible();
+                await expect(g.locator('.hg-lede > *')).toBeHidden();
+                await expect(g.locator('.hg-missing')).toContainText('1 house without a picture');
+                await page.screenshot({ path: test.info().outputPath(`print-${kind}-${name}.png`) });
+                await page.emulateMedia({ media: 'screen' });
+                await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+                await expect(img).toBeVisible();
+            });
+
+            test(`Save HTML of a gallery with the research's picture alone, ${kind}: no empty file, the reason said`, async ({ page }) => {
+                await setup(page, { features: FEATURES, images: [image] });
+                await follow(page);
+                await page.evaluate(() => { void (window.Strom.UI as unknown as { loadHouseStates(rev?: string): Promise<void> }).loadHouseStates('r2'); });
+                await call(page, 'openHousesGallery', {});
+                await drawn(page.locator('#houses-gallery-modal .pp-gal-thumb img'));
+                // Save HTML: no file without a picture, the reason said.
+                await call(page, 'showHousesGallerySaveDialog');
+                const dialog = page.locator('#houses-gallery-save-modal');
+                await expect(dialog.locator('.hg-save-count')).toHaveText(/ · 0 houses$/);
+                await expect(dialog.locator('.hg-save-go')).toBeDisabled();
+                await expect(dialog.locator('#hg-save-why')).toContainText('no picture that goes into the file');
+                await page.screenshot({ path: test.info().outputPath(`save-${kind}-${name}.png`) });
+            });
+        }
+
+        test('a portrait of the tree is printed as before', async ({ page }) => {
+            await page.addInitScript(() => { window.print = () => undefined; });
+            await setup(page, { features: FEATURES });
+            await page.evaluate(k => {
+                const c = document.createElement('canvas');
+                c.width = c.height = 64;
+                c.getContext('2d')!.fillRect(0, 0, 64, 64);
+                window.Strom.DataManager.setHouseUserData(k as never, { portrait: c.toDataURL('image/jpeg') } as never, 'seed');
+            }, KEY);
+            await follow(page);
+            await call(page, 'openHousesGallery', {});
+            const g = page.locator('#houses-gallery-modal');
+            await expect(g.locator('.pp-gal-thumb img')).toBeVisible();
+            await call(page, 'printHousesGallery');
+            await expect(page.locator('body')).toHaveClass(/printing-person-page/);
+            await page.emulateMedia({ media: 'print' });
+            await expect(g.locator('.pp-gal-thumb img')).toBeVisible();
+            await expect(g.locator('.hg-print-house')).toHaveCount(0);
+        });
+
         test('a research without house.picture: the little house as before', async ({ page }) => {
             await setup(page, { features: BASE_FEATURES });
             await follow(page);

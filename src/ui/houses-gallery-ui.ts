@@ -641,8 +641,9 @@ export const housesGalleryMethods = uiModule({
         const model = this.housesGalleryModel(false);
         const name = gal.town ? this.houseTownName(gal.town) : treeName();
         // The houses the file holds (after what outputs leave out, a private picture only with its switch), not the window's.
-        const line = (privatePictures: boolean): string => [G.title, name,
-            G.townCount(galleryFileCount(data, model, { privatePictures, now: new Date() }))].filter(Boolean).join(' · ');
+        const countOf = (privatePictures: boolean): number => galleryFileCount(data, model, { privatePictures, now: new Date() });
+        const line = (n: number): string => [G.title, name, G.townCount(n)].filter(Boolean).join(' · ');
+        const count0 = countOf(false);
         const priv = treeHasPrivatePictures(data);
         const overlay = document.createElement('div');
         overlay.className = 'modal-overlay active house-save-overlay';
@@ -654,33 +655,39 @@ export const housesGalleryMethods = uiModule({
                     <button type="button" class="close-btn" aria-label="${esc(strings.buttons.close)}">&times;</button>
                 </div>
                 <div class="modal-content">
-                    <p class="house-save-sub hg-save-count">${esc(line(false))}</p>
+                    <p class="house-save-sub hg-save-count">${esc(line(count0))}</p>
                     <p class="house-save-sub">${esc(G.saveFile)}</p>
+                    <p class="house-save-sub house-save-why" id="hg-save-why" role="status">${count0 ? '' : esc(G.saveNone)}</p>
                     ${priv ? `<div class="house-save-opts">${outputSwitchHtml('gallery-private', PT.privateOut, PT.privateOutHint, false)}</div>` : ''}
                 </div>
                 <div class="buttons">
                     <button type="button" class="secondary" data-dismiss>${esc(strings.buttons.cancel)}</button>
-                    <button type="button" class="primary hg-save-go">${esc(strings.buttons.save)}</button>
+                    <button type="button" class="primary hg-save-go" aria-describedby="hg-save-why"${count0 ? '' : ' disabled'}>${esc(strings.buttons.save)}</button>
                 </div>
             </div>`;
         document.body.appendChild(overlay);
         normalizeModal(overlay.querySelector('.modal') as HTMLElement);
+        const go = overlay.querySelector<HTMLButtonElement>('.hg-save-go')!;
         bindOutputSwitches(overlay, (key, on) => {
             const count = overlay.querySelector<HTMLElement>('.hg-save-count');
-            if (key === 'gallery-private' && count) count.textContent = line(on);
+            if (key !== 'gallery-private' || !count) return;
+            const n = countOf(on);
+            count.textContent = line(n);
+            // A file without a house is not saved: the reason in the button's place.
+            go.disabled = !n;
+            (overlay.querySelector('#hg-save-why') as HTMLElement).textContent = n ? '' : G.saveNone;
         });
         const close = (): void => this.closeHousesGallerySaveDialog();
         (overlay.querySelector('.close-btn') as HTMLButtonElement).onclick = close;
         (overlay.querySelector('[data-dismiss]') as HTMLButtonElement).onclick = close;
         overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
-        const go = overlay.querySelector<HTMLButtonElement>('.hg-save-go')!;
         saveOpener = opener;
         go.onclick = async () => {
             const privatePictures = outputSwitchOn(overlay, 'gallery-private') ?? false;
             const ok = await runBusy(go, () => this.saveHousesGallery({ privatePictures }), { label: strings.busy.saving });
             if (ok) this.closeHousesGallerySaveDialog();
         };
-        go.focus();
+        (go.disabled ? overlay.querySelector<HTMLButtonElement>('[data-dismiss]')! : go).focus();
     },
 
     /** Close the dialog of Save HTML; the focus back to what opened it. */

@@ -5,7 +5,7 @@
 
 import type { HouseId } from './types.js';
 import { getStringsForLang, type Language } from './strings.js';
-import { imageAddrAttr } from './image-ref.js';
+import { imageAddrAttr, remoteThumbSha } from './image-ref.js';
 import { housePortraitCredit, houseStreetLinksHtml } from './house-page.js';
 import { pictureHost } from './house-portrait-candidates.js';
 import type { GalleryExtraPicture, GalleryExtras } from './houses-gallery-extras.js';
@@ -65,6 +65,21 @@ export function galleryTocItems(model: GalleryModel): { id: string; label: strin
     return model.towns.map((t, i) => ({ id: galleryTownId(i), label: t.town }));
 }
 
+/** The little house printed in the place of a picture only the research has (spec 145 T38). */
+const PRINT_HOUSE = '<span class="hg-print-house hg-print-only" aria-hidden="true"><svg viewBox="0 0 16 16" width="44" height="44" focusable="false">'
+    + '<path d="M2.5 7.5 8 3l5.5 4.5M4 6.5V13h8V6.5M6.75 13V9.75h2.5V13" fill="none" stroke="currentColor" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
+
+/** The tile shows the research's picture, no portrait of the tree: on the screen only, never printed. */
+function researchOnly(it: GalleryItem): boolean {
+    return !!remoteThumbSha(it.src);
+}
+
+/** A line whose counts differ in print, where the research's pictures are not ('' : no such line there). */
+function screenOrPrint(screen: string, print: string): string {
+    if (screen === print) return esc(screen);
+    return (screen ? `<span class="hg-screen-only">${esc(screen)}</span>` : '') + (print ? `<span class="hg-print-only">${esc(print)}</span>` : '');
+}
+
 function captionHtml(it: GalleryItem, o: GalleryHtmlOptions): string {
     const G = getStringsForLang(o.lang).houses;
     const title = [it.label, it.name].filter(Boolean).join(' · ');
@@ -92,11 +107,12 @@ function captionHtml(it: GalleryItem, o: GalleryHtmlOptions): string {
 export function galleryArticleHtml(model: GalleryModel, o: GalleryHtmlOptions): string {
     const S = getStringsForLang(o.lang);
     const G = S.houses.gallery;
-    const lede = !model.count ? ''
-        : o.town && model.towns[0] ? G.ledeTown(model.count, model.towns[0].all)
-            : G.lede(model.count, model.towns.length);
+    const ledeOf = (count: number, towns: number): string => !count ? ''
+        : o.town && model.towns[0] ? G.ledeTown(count, model.towns[0].all) : G.lede(count, towns);
+    const printed = model.towns.map(t => t.items.filter(it => !researchOnly(it)).length);
+    const lede = screenOrPrint(ledeOf(model.count, model.towns.length), ledeOf(printed.reduce((a, b) => a + b, 0), printed.filter(k => k > 0).length));
     const hero = `<header class="pp-sec hg-hero" id="hg-sec-top"><p class="pp-kicker">${esc(G.title)}</p>`
-        + `<h1 class="pp-name">${esc(o.name)}</h1>${lede ? `<p class="hg-lede">${esc(lede)}</p>` : ''}</header>`;
+        + `<h1 class="pp-name">${esc(o.name)}</h1>${lede ? `<p class="hg-lede">${lede}</p>` : ''}</header>`;
     let n = 0;
     const towns = model.towns.map((t, ti) => {
         const tiles = t.items.map((it) => {
@@ -106,13 +122,15 @@ export function galleryArticleHtml(model: GalleryModel, o: GalleryHtmlOptions): 
                 : `<img class="pp-gal-img" ${imageAddrAttr(it.src)} alt="${alt}" loading="lazy" decoding="async">`;
             const aria = esc(G.zoom(it.title));
             const thumb = o.mode === 'app'
-                ? `<button type="button" class="pp-gal-thumb" data-hg-i="${n - 1}" aria-label="${aria}">${img}</button>`
+                ? `<button type="button" class="pp-gal-thumb" data-hg-i="${n - 1}" aria-label="${aria}">${img}${researchOnly(it) ? PRINT_HOUSE : ''}</button>`
                 : `<a class="pp-gal-thumb" href="#${esc(o.anchor ?? 'hg')}--obr-${n}" aria-label="${aria}">${img}</a>`;
             const sel = o.selected === it.id ? ' is-selected' : '';
-            return `<figure class="pp-gal-item pp-gal-item--house${sel}" data-house="${esc(it.id)}">${thumb}${captionHtml(it, o)}</figure>`;
+            return `<figure class="pp-gal-item pp-gal-item--house${researchOnly(it) ? ' hg-research-pic' : ''}${sel}" data-house="${esc(it.id)}">${thumb}${captionHtml(it, o)}</figure>`;
         }).join('');
-        const missing = o.missing && t.missing > 0
-            ? `<p class="hg-missing">${esc(G.missing(t.missing))}${o.missing.walk && t.walkN > 0
+        // In print the houses with the research's picture alone are without one.
+        const noPic = t.missing + t.items.length - (printed[ti] ?? 0);
+        const missing = o.missing && noPic > 0
+            ? `<p class="hg-missing${t.missing > 0 ? '' : ' hg-print-only'}">${screenOrPrint(t.missing > 0 ? G.missing(t.missing) : '', G.missing(noPic))}${o.missing.walk && t.walkN > 0
                 ? `<span class="hg-walk-w"> · <button type="button" class="pp-act hg-walk" data-town="${esc(t.townKey)}">${esc(S.houses.portrait.walk)}</button></span>` : ''}</p>`
             : '';
         return `<section class="pp-sec hp-sec hg-town" id="${galleryTownId(ti)}" aria-label="${esc(t.town)}" data-town="${esc(t.townKey)}">`

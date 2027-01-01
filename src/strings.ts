@@ -19052,6 +19052,7 @@ const stringsEN = {
             houseLink: 'House gallery ›',
             saveTitle: 'Save house gallery',
             saveFile: 'One file: the gallery and its enlargements. The house pages are not in it.',
+            saveNone: 'The gallery has no picture that goes into the file. Pictures kept only in the research are just shown in the app.',
             indexLine: (n: number) => `${nEn(n, 'house', 'houses')} with a picture`,
             fileName: 'house-gallery',
             /** The name after the farm in the enlargement (the language's own quotation marks). */
@@ -37502,6 +37503,7 @@ const stringsCZ: StringsType = {
             houseLink: 'Galerie domů ›',
             saveTitle: 'Uložit galerii domů',
             saveFile: 'Jeden soubor: galerie a zvětšení. Stránky domů v něm nejsou.',
+            saveNone: 'Galerie nemá žádný obrázek, který se ukládá do souboru. Obrázky uložené jen ve výzkumu se v aplikaci pouze ukazují.',
             indexLine: (n: number) => `${nCs(n, 'dům', 'domy', 'domů')} s obrázkem`,
             fileName: 'galerie-domu',
             /** The name after the farm in the enlargement (the language's own quotation marks). */
@@ -55853,6 +55855,7 @@ const stringsDE: StringsType = {
             houseLink: 'Häusergalerie ›',
             saveTitle: 'Häusergalerie speichern',
             saveFile: 'Eine Datei: Galerie und Vergrößerung. Hausseiten sind nicht enthalten.',
+            saveNone: 'Die Galerie hat kein Bild, das in die Datei kommt. Bilder, die nur in der Forschung liegen, werden in der App lediglich angezeigt.',
             indexLine: (n: number) => `${nDe(n, 'Haus', 'Häuser')} mit Bild`,
             fileName: 'haeusergalerie',
             /** The name after the farm in the enlargement (the language's own quotation marks). */
