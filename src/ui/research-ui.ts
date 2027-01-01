@@ -103,7 +103,7 @@ import { deviceEventSource, isDeviceTunnelled } from '../device/device-bridge.js
 import { filesNotTaken, filesToldAfterSend, filesToldWithout, toldKind, type FilesTold, type ToldKind } from '../files-told.js';
 import { withAppVersion, researchGedcomTitles, researchSendsReadings, researchSendsSourceFields, researchMediaOut, NO_MEDIA_FEATURES, type ResearchMediaOut, TitlesInGedcom, changeKind, changeAdds, sanitizeLiveLog, sourceIdsByRef, findSourceTitle, lineNewerThanLoaded, textKind, textPersonRefs, textWithoutRefs, LiveChangeKind, LiveLogEntry, LiveCommitAdds, LiveRecent, waitingAnswerPlace, booksOn, waitingGainOn, LOG_SINCE_FEATURE } from '../research-link.js';
 import { logPeriod, periodSpan } from '../research-period-log.js';
-import { overviewChanged, overviewInWindow } from '../windows/overview-window.js';
+import { overviewChanged, overviewInWindow, sectionWindowsOpen } from '../windows/overview-window.js';
 import { AGENT_DONE_MS, AGENT_DONE_FADE_MS, ResearchCardInfo, setResearchCardInfoProvider } from '../card-signals.js';
 import {
     activeDirections, directionGlyph, directionsMulti, keepLineFocus, lineGlyphFor, linesMulti, queueDirectionFilter, selectedLine,
@@ -528,6 +528,10 @@ export interface LiveSession {
     statusSoon?: ReturnType<typeof setTimeout> | null;
     /** When that status was last asked (ms). */
     statusAskedAt?: number;
+    /** The next regular look at the status while the overview is on screen (liveSteadyStatus; null: none waits). */
+    steady?: ReturnType<typeof setTimeout> | null;
+    /** The head such a look drew last (the tree itself follows with the research's own event). */
+    steadyHead?: string;
     /** The status waited for is asked for a write of this page, not only for an event of the research. */
     statusOwn?: boolean;
     /**
@@ -568,6 +572,11 @@ const WORKING_STATUS_DELAY_MS = 1000;
 /** ...and at most once in this long. */
 const WORKING_STATUS_MIN_MS = 5000;
 /**
+ * While the overview is on screen the status is looked at this often: the research tells a change only once its
+ * writes stop coming (it makes the tree for the app first), so a series of them would show only after the last one.
+ */
+const STEADY_STATUS_MS = 5000;
+/**
  * How long the bridge may stay silent before following ends: strom can take a
  * moment to come back (a restart, a busy moment while two runs write), so the
  * app keeps asking meanwhile and says so. A test may shorten it.
@@ -597,6 +606,11 @@ let satellitesSeenAt: () => number | null = () => null;
 type LiveTaken = 'taken' | 'left' | 'failed';
 /** The tab has been hidden HIDDEN_PARK_MS: no stream to (and no reconnect of) the bridge until it is seen again. */
 let liveParked = false;
+
+/** A head the regular look at the status found that neither the tree nor the last look has. */
+export function steadyStatusNews(head: string, shown: { head: string; steadyHead?: string }): boolean {
+    return !!head && head !== shown.head && head !== shown.steadyHead;
+}
 
 /** Following of a bridge on this computer (not a gateway's device stream, not a showcase): the one a hidden tab lets rest. */
 function parksWhenHidden(s: LiveSession): boolean {
@@ -5753,6 +5767,7 @@ export const researchUiMethods = uiModule({
         const payload = (e: Event): unknown => parseEventData((e as MessageEvent).data);
         es.addEventListener('hello', (e) => {
             this.liveBridgeBack(s);
+            this.liveSteadyStatus(s, es);
             const status = sanitizeLiveStatus(payload(e));
             if (status) this.onLiveStatus(s, status);
             // After a reconnect: what happened meanwhile, from the research's history.
@@ -5887,6 +5902,33 @@ export const researchUiMethods = uiModule({
                 if (status && !s.ended && live === s) this.onLiveStatus(s, status, asked);
             }).catch(() => { /* the event stream says when the bridge is gone */ });
         }, wait);
+    },
+
+    /**
+     * The upper bound of waiting for what the research writes: while its stream `es` is open and the overview on
+     * screen (here or in windows of its own), the light status is looked at every STEADY_STATUS_MS. A head not
+     * shown yet: its lists are taken in and drawn once; the same head draws nothing. The tree waits for the
+     * research's own event, as it makes the file first. A phone paired with the research: never (spec 160 K6.5).
+     */
+    liveSteadyStatus(s: LiveSession, es: EventSource): void {
+        if (s.steady) clearTimeout(s.steady);
+        s.steady = null;
+        if (s.ended || live !== s || s.es !== es || this.liveOnPhone()) return;
+        s.steady = setTimeout(() => {
+            s.steady = null;
+            if (s.ended || live !== s || s.es !== es) return;
+            const wanted = !s.statusSoon
+                && (mainHiddenAt === null && this.isResearchOverviewOpen() || overviewInWindow() || sectionWindowsOpen().size > 0)
+                && Date.now() - (s.statusAskedAt ?? 0) >= STEADY_STATUS_MS / 2;
+            if (!wanted) { this.liveSteadyStatus(s, es); return; }
+            s.statusAskedAt = Date.now();
+            const asked = s.workingEvents ?? 0;
+            fetchStatus(`${s.bridge.status}?poll=1`).then((status) => {
+                if (!status || s.ended || live !== s || !steadyStatusNews(status.head, s)) return;
+                s.steadyHead = status.head;
+                this.onLiveStatus(s, status, asked, true);
+            }).catch(() => { /* busy or gone: the next look, the stream */ }).finally(() => this.liveSteadyStatus(s, es));
+        }, STEADY_STATUS_MS);
     },
 
     /**
@@ -6166,8 +6208,9 @@ export const researchUiMethods = uiModule({
      * A status (hello or probe): lists for the panel; a new head means a missed change.
      * `workingAsked`: how many `working` events had come when it was asked (absent: it came
      * on the stream, in order with them); a `working` event after that is newer than its `working`.
+     * `treeLater`: its new head is not loaded now, the research says it once its file is made (liveSteadyStatus).
      */
-    onLiveStatus(s: LiveSession, status: LiveStatus, workingAsked?: number): void {
+    onLiveStatus(s: LiveSession, status: LiveStatus, workingAsked?: number, treeLater = false): void {
         if (status.treeId && status.treeId !== s.researchId) {
             this.endLiveFollow(s, 'other');
             return;
@@ -6236,7 +6279,7 @@ export const researchUiMethods = uiModule({
         s.directionsRev = status.directionsRev;
         if (status.treeId) noteResearchWaiting(status.treeId, status.waiting, status);
         this.refreshActionMenuBadges();
-        if (status.head && status.head !== s.head) this.liveChangeOrHold(s, { head: status.head, what: [], at: '' });
+        if (status.head && status.head !== s.head && !treeLater) this.liveChangeOrHold(s, { head: status.head, what: [], at: '' });
         this.refreshDirectionPeople(s, status.head || s.head);
         this.renderLivePanel();
     },
@@ -6681,6 +6724,8 @@ export const researchUiMethods = uiModule({
         s.timer = null;
         if (s.statusSoon) clearTimeout(s.statusSoon);
         s.statusSoon = null;
+        if (s.steady) clearTimeout(s.steady);
+        s.steady = null;
         try {
             s.es?.close();
         } catch { /* already closed */ }

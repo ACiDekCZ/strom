@@ -43,13 +43,16 @@ export interface Bridge {
     open: number;
     /** Every ask of /events and /status so far. */
     asks: number;
+    /** Every ask of /status, and of the tree's file, so far. */
+    statusAsks: number;
+    gedAsks: number;
     close(): Promise<void>;
 }
 
 /** A bridge on this computer: its status, tree and a stream that stays open (one hello). */
 export async function startBridge(): Promise<Bridge> {
     const streams = new Set<http.ServerResponse>();
-    const b = { head: OLD, task: null as string | null, queue: [{ id: 'T0101', text: 'Matriky Smrkov', state: 'next' }], open: 0, asks: 0 } as Bridge;
+    const b = { head: OLD, task: null as string | null, queue: [{ id: 'T0101', text: 'Matriky Smrkov', state: 'next' }], open: 0, asks: 0, statusAsks: 0, gedAsks: 0 } as Bridge;
     const status = () => ({
         tree: { id: UUID, name: 'Kapradinovi' }, head: b.head, persons: b.head === NEW ? 4 : 3,
         working: b.task ? [{ who: 'agent-matriky', since: new Date(Date.now() - 30_000).toISOString(), task: b.task, family: 'F0001' }] : [],
@@ -61,11 +64,13 @@ export async function startBridge(): Promise<Bridge> {
         if (!path.startsWith(`/${TOKEN}/`)) { res.writeHead(404, cors); res.end(); return; }
         if (path.endsWith('/status')) {
             b.asks++;
+            b.statusAsks++;
             res.writeHead(200, { ...cors, 'content-type': 'application/json' });
             res.end(JSON.stringify(status()));
             return;
         }
         if (path.endsWith('/tree.ged')) {
+            b.gedAsks++;
             res.writeHead(200, { ...cors, 'content-type': 'text/plain; charset=utf-8', 'x-strom-head': b.head });
             res.end(ged(b.head));
             return;
