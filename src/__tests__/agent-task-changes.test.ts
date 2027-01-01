@@ -3,7 +3,7 @@ import {
     agentTaskChangeSections, agentTaskUndoRows, agentTaskChangesPending, agentTaskBlockedBy, agentTaskBlockedWhat, agentTasksQueueSeen, agentTasksSettle,
     instructionRest, queueInstructionIds, agentTaskFactKind, agentTaskFactText,
 } from '../ui/agent-task-changes-ui.js';
-import type { AgentTaskChanges, AgentTask } from '../agent-task-bridge.js';
+import { agentTaskChangeCount, type AgentTaskChanges, type AgentTask } from '../agent-task-bridge.js';
 import { strings, getStringsForLang, type Language } from '../strings.js';
 
 /**
@@ -39,6 +39,22 @@ describe('the overview of changes', () => {
         // Details by their person; a lead of someone the tree had is an alternative.
         expect(sections[2].rows).toEqual([{ who: 'P0040', facts: [{ kind: 'Birth', text: '1954, Ostrovid' }, { kind: 'Occupation', text: 'teacher' }] }]);
         expect(sections[3].rows).toEqual([{ who: 'P0001', facts: [{ kind: 'Death', text: '1990', lead: true }] }]);
+    });
+
+    it('people the task only touched are no added people: not listed, not counted, theirs are alternatives', () => {
+        const c = { groups: groups({
+            persons: [{ id: 'P0040', name: 'Aino Talvanen' }, { id: 'P0001', name: 'Ilsa Quellmayerová', added: false }],
+            families: [{ id: 'F0010', partners: ['P0040', 'P0001'], children: ['P0041'] }],
+            facts: [{ id: 'E3', owner: 'P0001', kind: 'DEAT', text: '1990', status: 'lead' }],
+        }) };
+        const sections = agentTaskChangeSections(c, nameOf, WORDS);
+        expect(sections.map(x => [x.group, x.rows.length])).toEqual([['persons', 1], ['families', 2], ['conflicts', 1]]);
+        expect(sections[0].rows).toEqual([{ who: 'P0040' }]);
+        // The child stands under the parent the tree had.
+        expect(sections[1].rows[1].text).toBe('Ilsa Quellmayerová → child Eero Talvanen');
+        expect(agentTaskChangeCount(c)).toBe(3);
+        expect(agentTaskUndoRows(c)[0]).toEqual({ group: 'persons', n: 1 });
+        expect(agentTaskUndoRows({ groups: groups({ persons: [{ id: 'P0001', name: 'I', added: false }] }) })).toEqual([]);
     });
 
     it('names a fact\'s kind in words and never repeats its tag (1206 finding 2)', () => {

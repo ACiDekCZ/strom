@@ -64,7 +64,8 @@ export interface MaterialAgentTask {
 
 /** What `/changes` lists, by group (a group the research leaves out is empty). */
 export interface AgentTaskChangeGroups {
-    persons: { id: string; name: string; span?: string; living?: boolean }[];
+    /** `added` false: the task only touched this person, the research had them (an older research does not say: added). */
+    persons: { id: string; name: string; span?: string; living?: boolean; added?: false }[];
     families: { id: string; partners: string[]; children: string[] }[];
     /** `kind` the research's (a GEDCOM tag, "BIRT"); `text` its words, the tag first; date, place and value apart when said. */
     facts: { id: string; owner: string; kind: string; text: string; date?: string; place?: string; value?: string; status?: string }[];
@@ -255,7 +256,8 @@ export function parseAgentTaskChanges(raw: unknown): AgentTaskChanges | null {
     const id = (o: Record<string, unknown>) => cleanText(o.id, 40);
     const groups: AgentTaskChangeGroups = {
         persons: rows('persons').map(o => ({ id: id(o), name: cleanText(o.name, 200) || id(o),
-            ...(cleanText(o.span, 40) ? { span: cleanText(o.span, 40) } : {}), ...(o.living === true ? { living: true } : {}) })),
+            ...(cleanText(o.span, 40) ? { span: cleanText(o.span, 40) } : {}), ...(o.living === true ? { living: true } : {}),
+            ...(o.added === false ? { added: false as const } : {}) })),
         families: rows('families').map(o => ({ id: id(o), partners: strList(o.partners, 4), children: strList(o.children) })),
         facts: rows('facts').map(o => ({ id: id(o), owner: cleanText(o.owner, 40), kind: cleanText(o.kind, 60), text: cleanText(o.text, 400),
             ...(cleanText(o.date, 80) ? { date: cleanText(o.date, 80) } : {}), ...(cleanText(o.place, 300) ? { place: cleanText(o.place, 300) } : {}),
@@ -279,9 +281,19 @@ export function parseAgentTaskChanges(raw: unknown): AgentTaskChanges | null {
     };
 }
 
+/** The people the task added: those it only touched are named by what changed at them (their details, relationships). */
+export function agentTaskAddedPersons(c: Pick<AgentTaskChanges, 'groups'>): AgentTaskChangeGroups['persons'] {
+    return c.groups.persons.filter(p => p.added !== false);
+}
+
+/** How many changes of a group the overview lists: of the people only those added. */
+export function agentTaskGroupCount(c: Pick<AgentTaskChanges, 'groups'>, group: AgentTaskChangeGroup): number {
+    return group === 'persons' ? agentTaskAddedPersons(c).length : c.groups[group].length;
+}
+
 /** How many changes the overview lists (every group's rows). */
 export function agentTaskChangeCount(c: Pick<AgentTaskChanges, 'groups'>): number {
-    return AGENT_TASK_CHANGE_GROUPS.reduce((n, k) => n + c.groups[k].length, 0);
+    return AGENT_TASK_CHANGE_GROUPS.reduce((n, k) => n + agentTaskGroupCount(c, k), 0);
 }
 
 function parseBlocked(v: unknown): AgentTaskBlocked[] {

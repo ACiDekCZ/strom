@@ -171,6 +171,8 @@ describe('the overview of changes', () => {
             text: ['Přidána osoba Anna'], summary: 'Hotovo.', commits: [{ head: '9b8c7d6e5f40', at: '2026-12-06T10:00:00Z' }, { head: 'no' }],
         })!;
         expect(c.groups.persons[1]).toEqual({ id: 'P0102', name: 'Jan', living: true });
+        expect(parseAgentTaskChanges({ task: 'T0912', groups: { persons: [{ id: 'P1', name: 'A', added: true }, { id: 'P2', name: 'B', added: false }] } })!.groups.persons)
+            .toEqual([{ id: 'P1', name: 'A' }, { id: 'P2', name: 'B', added: false }]);
         expect(c.groups.sources).toEqual([]);
         expect(agentTaskChangeCount(c)).toBe(4);
         expect(c.commits).toEqual([{ head: '9b8c7d6e5f40', at: '2026-12-06T10:00:00Z' }]);

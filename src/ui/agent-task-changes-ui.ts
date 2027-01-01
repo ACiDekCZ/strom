@@ -6,7 +6,7 @@
  */
 
 import {
-    agentTask, agentTaskChanges, agentTaskBlockedOf, agentTaskChangeCount, agentTaskUndoPreview, undoAgentTask,
+    agentTask, agentTaskChanges, agentTaskBlockedOf, agentTaskAddedPersons, agentTaskChangeCount, agentTaskGroupCount, agentTaskUndoPreview, undoAgentTask,
     AGENT_TASK_CHANGE_GROUPS, type AgentTask, type AgentTaskBlocked, type AgentTaskChangeGroup, type AgentTaskChanges,
     type AgentTaskError, type AgentTaskUndoPreview,
 } from '../agent-task-bridge.js';
@@ -80,9 +80,10 @@ export interface AgentTaskChangeSection {
 export function agentTaskChangeSections(c: Pick<AgentTaskChanges, 'groups'>, nameOf: (ref: string) => string,
     words: { living: string; child: string }): AgentTaskChangeSection[] {
     const g = c.groups;
-    const added = new Set(g.persons.map(p => p.id));
+    const people = agentTaskAddedPersons(c);
+    const added = new Set(people.map(p => p.id));
     const rows: Record<AgentTaskChangeGroup, AgentTaskChangeRow[]> = {
-        persons: g.persons.map(p => ({ who: p.id, ...(p.span ? { span: p.span } : {}), ...(p.living ? { tags: [words.living] } : {}) })),
+        persons: people.map(p => ({ who: p.id, ...(p.span ? { span: p.span } : {}), ...(p.living ? { tags: [words.living] } : {}) })),
         families: g.families.flatMap(f => {
             const out: AgentTaskChangeRow[] = [];
             const partners = f.partners.map(nameOf);
@@ -149,7 +150,7 @@ export function agentTaskFactText(f: { kind: string; text: string; date?: string
 
 /** The undo's list: each group the task wrote with its count (`/changes`), only the groups with any. */
 export function agentTaskUndoRows(c: Pick<AgentTaskChanges, 'groups'>): { group: AgentTaskChangeGroup; n: number }[] {
-    return AGENT_TASK_CHANGE_GROUPS.map(group => ({ group, n: c.groups[group].length })).filter(r => r.n > 0);
+    return AGENT_TASK_CHANGE_GROUPS.map(group => ({ group, n: agentTaskGroupCount(c, group) })).filter(r => r.n > 0);
 }
 
 /**
@@ -406,7 +407,9 @@ export const agentTaskChangesMethods = uiModule({
         const sections = agentTaskChangeSections(changes, ref => personName(ref, changes),
             { living: s.living, child: s.child });
         if (!sections.length) {
-            body.appendChild(h('p', 'mdlg-note mdlg-changes-none', s.none));
+            // Only people it touched, nothing of a group: the research's own lines say what changed.
+            if (changes.groups.persons.length && changes.text.length) for (const line of changes.text) body.appendChild(h('p', 'mdlg-text', line));
+            else body.appendChild(h('p', 'mdlg-note mdlg-changes-none', s.none));
             if (changes.summary) body.appendChild(h('p', 'mdlg-text', changes.summary));
         } else {
             const found = body.appendChild(h('div', 'dv-found'));
@@ -690,7 +693,7 @@ export const agentTaskChangesMethods = uiModule({
         const s = strings.agentTask;
         const base = this.materialsContext()?.base;
         const c = base ? await agentTaskChanges(base, id) : null;
-        const sum = c?.ok ? s.sum(c.value.groups.persons.length, c.value.groups.families.length, c.value.groups.facts.length) : '';
+        const sum = c?.ok ? s.sum(agentTaskAddedPersons(c.value).length, c.value.groups.families.length, c.value.groups.facts.length) : '';
         showToast(s.doneToast(sum), 10_000, { action: { label: s.showChanges, run: () => this.openAgentTaskChanges(id) } });
     },
 });

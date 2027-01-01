@@ -13,7 +13,7 @@ import {
     researchLinkMark, type LiveStatus,
 } from '../research-link.js';
 import {
-    AGENT_TASK_MAX_MATERIALS, agentTask, agentTaskChanges, createAgentTask, listAgentTasks,
+    AGENT_TASK_MAX_MATERIALS, agentTask, agentTaskAddedPersons, agentTaskChanges, createAgentTask, listAgentTasks,
     type AgentTask, type AgentTaskError, type MaterialAgentTask,
 } from '../agent-task-bridge.js';
 import { researchSession } from './research-ui.js';
@@ -541,7 +541,7 @@ export const agentTaskMethods = uiModule({
                 const t = known.get(mt.id);
                 if ((t?.state ?? mt.state) !== 'done' || doneSums.has(mt.id) || !base) continue;
                 const r = await agentTaskChanges(base, mt.id);
-                if (r.ok) doneSums.set(mt.id, s.sum(r.value.groups.persons.length, r.value.groups.families.length, r.value.groups.facts.length));
+                if (r.ok) doneSums.set(mt.id, s.sum(agentTaskAddedPersons(r.value).length, r.value.groups.families.length, r.value.groups.facts.length));
             }
             if (ul.isConnected) fill();
         })();
