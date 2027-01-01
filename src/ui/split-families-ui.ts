@@ -54,6 +54,11 @@ function splitRunLong(run: SplitFamiliesRun): boolean {
     return Object.keys(run.data.persons).length >= SPLIT_SHOWN_AT_ONCE;
 }
 
+/** A family small enough to be drawn whole; of a bigger one the part around its head is drawn. */
+function drawnWhole(family: StromData): boolean {
+    return Object.keys(family.persons).length <= 40;
+}
+
 export const splitFamiliesMethods = uiModule({
     /** The real person a family is named after (never a placeholder). */
     splitFamilyNameAnchor(component: FamilyComponent): PersonId {
@@ -187,7 +192,7 @@ export const splitFamiliesMethods = uiModule({
             const ids = new Set(Object.keys(data.persons) as PersonId[]);
             let real = 0, unknown = 0;
             for (const id of ids) (data.persons[id].isPlaceholder ? unknown++ : real++);
-            return { data, renderFocus: bestRenderFocus(data), ids, real, unknown };
+            return { data, renderFocus: drawnWhole(data) ? bestRenderFocus(data) : undefined, ids, real, unknown };
         });
 
         const s = strings.splitFamilies;
@@ -422,7 +427,7 @@ export const splitFamiliesMethods = uiModule({
     renderSplitFamilyThumb(box: HTMLElement, index: number, component: FamilyComponent): void {
         try {
             const subtree = this.splitFamilySubtree(index, component);
-            const big = Object.keys(subtree.persons).length > 40;
+            const big = !drawnWhole(subtree);
             renderTreeThumbnail(box, {
                 data: subtree,
                 // Big families: a recognizable vignette around the family head
@@ -442,7 +447,7 @@ export const splitFamiliesMethods = uiModule({
         const component = this.splitFamiliesComponents[index];
         if (!component) return;
         const subtree = this.splitFamilySubtree(index, component);
-        const big = Object.keys(subtree.persons).length > 40;
+        const big = !drawnWhole(subtree);
         TreePreview.show({
             data: subtree,
             focusPersonId: big

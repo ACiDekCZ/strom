@@ -14,7 +14,7 @@
 import { DataManager } from '../data.js';
 import { TreeRenderer } from '../renderer.js';
 import { strings } from '../strings.js';
-import { genderRulesApply, czechRulesApply, sameSurname, surnamesInTree, surnameKey, marriedSurnameHolders } from '../surnames.js';
+import { genderRulesApply, czechRulesApply, sameSurname, surnamesInTree, surnameKey, marriedSurnameLookup, withSurnameRules } from '../surnames.js';
 import { shownNameFull } from '../person-name.js';
 import { displayYear } from '../dates.js';
 import { PersonId } from '../types.js';
@@ -264,7 +264,8 @@ export const surnamesMethods = uiModule({
         // The filter narrows the chips (by surnameKey, as search compares); a picked one always stays.
         const want = surnameKey(this.surnameFilterValue());
         const isPicked = (surname: string): boolean => this.surnamePicks.some(p => surnameKey(p) === surnameKey(surname));
-        box.innerHTML = [...inTree, ...typed].filter(({ surname }) => !want || isPicked(surname) || surnameKey(surname).includes(want)).map(({ surname, count }) => {
+        const marriedHolders = withSurnameRules(data, () => marriedSurnameLookup(data));
+        box.innerHTML = withSurnameRules(data, () => [...inTree, ...typed].filter(({ surname }) => !want || isPicked(surname) || surnameKey(surname).includes(want)).map(({ surname, count }) => {
             const picked = isPicked(surname);
             const chip = `
                 <button type="button" class="surname-chip${picked ? ' picked' : ''}"
@@ -274,7 +275,7 @@ export const surnamesMethods = uiModule({
                         ? strings.surnames.inTree(count) : strings.surnames.notInTree}</span>
                 </button>`;
             // Married surnames are shown beside the count, never added to it.
-            const married = count > 0 ? marriedSurnameHolders(surname, data) : [];
+            const married = count > 0 ? marriedHolders(surname) : [];
             if (married.length === 0) return chip;
             const key = surnameKey(surname);
             const open = this.surnameMarriedOpen === key;
@@ -291,7 +292,7 @@ export const surnamesMethods = uiModule({
                     <button type="button" class="surname-married-toggle" data-key="${this.escapeHtml(key)}"
                             aria-expanded="${open}">${this.escapeHtml(strings.surnames.alsoMarried(married.length))} ${open ? '▴' : '▾'}</button>
                 </span>${list}`;
-        }).join('');
+        }).join(''));
 
         box.querySelectorAll<HTMLButtonElement>('.surname-married-toggle').forEach(btn => {
             btn.onclick = () => {

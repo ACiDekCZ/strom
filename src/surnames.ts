@@ -400,6 +400,17 @@ export function surnameForms(surname: string, data: StromData): string[] {
     return out;
 }
 
+/** The keys of a surname and of its forms by the rules (once per surname within a pass). */
+function formKeysOf(surname: string, data: StromData): string[] {
+    const pass = passOf(data);
+    const known = pass?.forms.get(surname);
+    if (known) return known;
+    const rule = ruleForms(surname, data);
+    const forms = [surname, ...rule.masculine, rule.feminine ?? ''].map(surnameKey).filter(Boolean);
+    pass?.forms.set(surname, forms);
+    return forms;
+}
+
 /**
  * Do these two surnames mean the same family? True for the same name, for a
  * masculine/feminine pair (a rule), and for spellings the tree has grouped
@@ -413,17 +424,8 @@ export function sameSurname(a: string, b: string, data: StromData): boolean {
 
     // Fíšek and Fíšková are one family; nobody should have to say so — but only
     // where the rules apply at all (see genderRulesApply above).
-    const pass = passOf(data);
-    const formsOf = (s: string): string[] => {
-        const known = pass?.forms.get(s);
-        if (known) return known;
-        const rule = ruleForms(s, data);
-        const forms = [s, ...rule.masculine, rule.feminine ?? ''].map(surnameKey).filter(Boolean);
-        pass?.forms.set(s, forms);
-        return forms;
-    };
-    const formsA = formsOf(a);
-    const formsB = formsOf(b);
+    const formsA = formKeysOf(a, data);
+    const formsB = formKeysOf(b, data);
     if (formsA.includes(kb) || formsB.includes(ka)) return true;
 
     // …and the two could be a grouped spelling of each other's masculine form.
@@ -514,8 +516,35 @@ export function surnamesInTree(data: StromData): { surname: string; count: numbe
  * it: counts stay with the birth surname (lastName).
  */
 export function marriedSurnameHolders(surname: string, data: StromData): Person[] {
-    return Object.values(data.persons)
-        .filter(p => !p.isPlaceholder && !!p.marriedSurname?.trim()
-            && sameSurname(surname, p.marriedSurname.trim(), data))
-        .sort((a, b) => (a.firstName ?? '').localeCompare(b.firstName ?? '') || a.id.localeCompare(b.id));
+    return marriedSurnameLookup(data)(surname);
+}
+
+/**
+ * marriedSurnameHolders for a list of surnames: the people are gone through
+ * once, and a surname is compared only with the married ones that share a
+ * form or a group with it. For one pass over an unchanged tree.
+ */
+export function marriedSurnameLookup(data: StromData): (surname: string) => Person[] {
+    const holders = new Map<string, Person[]>();
+    const byForm = new Map<string, Set<string>>();
+    for (const p of Object.values(data.persons)) {
+        const married = p.isPlaceholder ? '' : p.marriedSurname?.trim();
+        if (!married) continue;
+        const known = holders.get(married);
+        if (known) { known.push(p); continue; }
+        holders.set(married, [p]);
+        for (const form of [surnameKey(married), ...formKeysOf(married, data)]) {
+            const names = byForm.get(form);
+            if (names) names.add(married); else byForm.set(form, new Set([married]));
+        }
+    }
+    const groups = (data.surnameVariants ?? []).map(g => g.map(surnameKey));
+    return surname => {
+        const forms = new Set([surnameKey(surname), ...formKeysOf(surname, data)]);
+        for (const keys of groups) if (keys.some(k => forms.has(k))) for (const k of keys) forms.add(k);
+        const names = new Set<string>();
+        for (const form of forms) for (const name of byForm.get(form) ?? []) names.add(name);
+        return [...names].filter(name => sameSurname(surname, name, data)).flatMap(name => holders.get(name)!)
+            .sort((a, b) => (a.firstName ?? '').localeCompare(b.firstName ?? '') || a.id.localeCompare(b.id));
+    };
 }

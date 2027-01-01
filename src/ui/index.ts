@@ -664,11 +664,11 @@ export class UIClass {
     splitFamiliesParentDialog: string | null = null;
     /**
      * Per-family precompute: the exact self-contained tree the proposal creates
-     * and previews, its best render focus, and its real/unknown head-count — so
+     * and previews, its best render focus (of a family drawn whole only), and its real/unknown head-count — so
      * the count line, the thumbnail and the full preview all describe ONE set.
      */
     splitFamiliesShown: {
-        data: StromData; renderFocus: PersonId; ids: Set<PersonId>; real: number; unknown: number;
+        data: StromData; renderFocus?: PersonId; ids: Set<PersonId>; real: number; unknown: number;
     }[] = [];
     /** Kept for state-reset symmetry (the old "your current view" badge). */
     /** Person picker for the tree-manager "starting person" step. */
