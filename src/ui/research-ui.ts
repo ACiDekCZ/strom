@@ -4097,6 +4097,7 @@ export const researchUiMethods = uiModule({
             else if (backupId) this.showToast(strings.sync.loadedToast, 10000, restore);
             else this.showToast(strings.research.updated(name, persons, families, dateLabel), 6000);
         }
+        if (large) await paintPause();
         this.refreshResearchSyncUi();
         // The houses' automatic portraits the tree lacks now: their list says nothing new, so no reading of it asks for them.
         this.queueAutoPortraits();
@@ -6773,14 +6774,20 @@ export const researchUiMethods = uiModule({
             return await this.refreshLiveTree(s, s.head, got) ? 'loaded' : 'failed';
         }
         const header = readResearchHeader(got.text);
-        const now = TreeManager.getTreeMetadata(treeId)?.research;
-        if (!now || header.treeId !== now.id || DataManager.getCurrentTreeId() !== treeId) return 'gone';
+        const ours = () => {
+            const now = TreeManager.getTreeMetadata(treeId)?.research;
+            return now && header.treeId === now.id && DataManager.getCurrentTreeId() === treeId ? now : null;
+        };
+        if (!ours()) return 'gone';
         let research: StromData;
         try {
-            research = convertToStrom(parseGedcom(got.text), { images: got.images }).data;
+            research = (await runInParts(convertToStromSteps(await runInParts(parseGedcomSteps(got.text)), { images: got.images }))).data;
         } catch {
             return 'failed';
         }
+        // (The page went on while it was read.)
+        const now = ours();
+        if (!now) return 'gone';
         // The very version the tree is, unchanged here: its files go in quietly. Else the load asks as any.
         const quiet = !!header.head && header.head === (now.head ?? '') && this.researchSyncFingerprints(treeId, now).matchesBase;
         if (!quiet && auto) return 'asks';

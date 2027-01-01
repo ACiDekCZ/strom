@@ -16,7 +16,7 @@ import { slideshowIcon } from './slideshow-icon.js';
 import { strings, getCurrentLanguage, joinAnd } from '../strings.js';
 import type { HouseId, Person, PersonId, PortraitCrop, ResearchLine, StromData } from '../types.js';
 import {
-    collectHouses, houseFacts, houseInteresting, houseLabel, houseTitle, houseTownKey, withResearchNumbers,
+    collectHouses, collectHousesSteps, houseFacts, houseInteresting, houseLabel, houseTitle, houseTownKey, withResearchNumbers,
     type HouseFact, type HouseNumber, type ResearchHouseNumber, type TreeHouse,
 } from '../houses.js';
 import {
@@ -69,7 +69,10 @@ import { giftFileHouseResearch } from '../gift-file-research.js';
 import { shownHouses } from '../item-lists.js';
 import { listDisplayName } from '../person-lists.js';
 import { treeWritesFree } from '../image-loads.js';
+import { runInParts } from './in-parts.js';
 
+/** From this many people the houses are looked through in parts. */
+const HOUSES_IN_PARTS_FROM = 3000;
 /** The background queue of the houses' automatic portraits (spec 145 T14 §3) and the pictures that did not come. */
 const autoPortraits = createAutoPortraitQueue();
 const autoPortraitFailed = new Set<string>();
@@ -1078,13 +1081,20 @@ export const housesMethods = uiModule({
     queueAutoPortraits(): void {
         const b = this.houseResearchBridge();
         if (!b || !houseFeature(b.features, 'house.picture') || DataManager.housesReadOnly()) return;
+        const queue = (houses: TreeHouse[]): void => {
+            const data = DataManager.getData();
+            for (const h of houses) {
+                const pic = housePicture(b.features, this.houseResearchRow(h));
+                if (!pic || autoPortraitFailed.has(`${b.base}|${pic.sha}`)) continue;
+                if (!autoPortraitNeed(data.houses?.[h.id], { picture: pic }, true)) continue;
+                autoPortraits.add(`${h.id}|${pic.sha}`, () => this.makeAutoPortrait(h.id, pic.sha));
+            }
+        };
         const data = DataManager.getData();
-        for (const h of collectHouses(data)) {
-            const pic = housePicture(b.features, this.houseResearchRow(h));
-            if (!pic || autoPortraitFailed.has(`${b.base}|${pic.sha}`)) continue;
-            if (!autoPortraitNeed(data.houses?.[h.id], { picture: pic }, true)) continue;
-            autoPortraits.add(`${h.id}|${pic.sha}`, () => this.makeAutoPortrait(h.id, pic.sha));
-        }
+        if (Object.keys(data.persons).length < HOUSES_IN_PARTS_FROM) return queue(collectHouses(data));
+        // Thousands of people: looked through in parts (each house is checked again before its portrait is made).
+        const treeId = DataManager.getCurrentTreeId();
+        void runInParts(collectHousesSteps(data)).then(houses => { if (DataManager.getCurrentTreeId() === treeId) queue(houses); });
     },
 
     /**

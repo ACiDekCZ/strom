@@ -1048,7 +1048,9 @@ export const researchAdoptMethods = uiModule({
         noteResearchBridge(researchId, ctx.base);
         try { await fetchStatus(`${ctx.base}/status`, 4000); } catch { /* connected at the next open */ }
         // (Without its version the numbers come with it later: researchSettleAwaiting.)
+        const pause = pauseWhenLong(50);
         if (version && unedited) await this.takeAdoptedVersion(treeId, version, null);
+        await pause();
         this.refreshAfterAdopt(treeId);
         return { kind: 'linked', researchId, hasPeople: true };
     },

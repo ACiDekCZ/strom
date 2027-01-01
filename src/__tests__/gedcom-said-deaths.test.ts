@@ -130,7 +130,8 @@ describe('what goes to a research is as it was', () => {
     it('a tree handed over to a new research', () => {
         expect(deat(exportToGedcom(treeWith(burial()), 'T', { bothNamesFirst: false, sayDeaths: false }).content)).toEqual([]);
         // The hand-over has no research to name yet: it says so itself.
-        expect(readFileSync(new URL('../ui/research-adopt-ui.ts', import.meta.url), 'utf8'))
-            .toMatch(/exportGedcomWithImages\(withoutResearchNumbers.*sayDeaths: false/);
+        const handOver = readFileSync(new URL('../ui/research-adopt-ui.ts', import.meta.url), 'utf8');
+        expect(handOver).toMatch(/const source = withoutResearchNumbers\(/);
+        expect(handOver).toMatch(/exportGedcomWithImages\(source,.*sayDeaths: false/);
     });
 });
