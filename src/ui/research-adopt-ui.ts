@@ -1018,10 +1018,14 @@ export const researchAdoptMethods = uiModule({
     async finishResearchAdopt(ctx: AdoptRunCtx, phase: (p: AdoptPhase) => void, meta: (step: AdoptStep, text: string) => void): Promise<AdoptOutcome> {
         const treeId = ctx.tree.id;
         phase({ step: 'taking' });
+        const n = (v: number): string => v.toLocaleString(getCurrentLanguage());
+        let of: number | undefined;
         const end = await awaitAdoption(ctx.base, { ask: askBridge, progress: (done, total) => {
-            const n = (v: number): string => v.toLocaleString(getCurrentLanguage());
+            of = total;
             meta('taking', total ? `${n(done)} / ${n(total)}` : n(done));
         } });
+        // Done since the last count was asked for: all of them, never the count just under the end.
+        if (end.end === 'done' && of) meta('taking', `${n(of)} / ${n(of)}`);
         if (end.end === 'gone') return { kind: 'gone' };
         const pending = TreeManager.getTreeMetadata(treeId)?.researchAdoptPending;
         if (end.end === 'failed') {

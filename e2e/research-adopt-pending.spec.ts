@@ -14,7 +14,7 @@ const cors = { 'access-control-allow-origin': '*' };
 const PHOTO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
 type Phase = 'waits' | 'writes' | 'done' | 'failed' | 'down';
-interface Bridge { phase: Phase; posts: number; treeReads: number; token: string; busyTree?: boolean }
+interface Bridge { phase: Phase; posts: number; treeReads: number; token: string; busyTree?: boolean; adoption?: { done: number; total: number } }
 
 const HEAD = ['0 HEAD', '1 SOUR STROM_RESEARCH', '1 DATE 3 OCT 2026', `1 _STROM_TREE ${UUID}`, '1 CHAR UTF-8', '1 NOTE Horákovi z Lipové'];
 function version(full: boolean): string {
@@ -47,7 +47,8 @@ async function routeBridge(page: Page, init: Partial<Bridge> = {}): Promise<Brid
         if (path.endsWith('/status')) {
             const full = b.phase === 'done';
             return json(200, { tree: { id: UUID, name: 'Horákovi z Lipové' }, head: full ? 'abc1234' : '0000001', persons: full ? 4 : 0, links: ['send', 'open', 'new'],
-                accepts: { sync: { auto: 'off' }, sources: true, verified: true, media: null }, inbox: { trees: [], material: 0 }, sends: [] });
+                accepts: { sync: { auto: 'off' }, sources: true, verified: true, media: null }, inbox: { trees: [], material: 0 }, sends: [],
+                ...(b.adoption && b.phase === 'writes' ? { adoption: { state: 'running', ...b.adoption } } : {}) });
         }
         if (path.endsWith('/tree.ged')) {
             b.treeReads++;
@@ -119,6 +120,18 @@ for (const photos of [true, false]) {
         expect(b.posts).toBe(1);
     });
 }
+
+test('the count beside "takes over the tree" ends at the whole once it is done, not just under it', async ({ page }) => {
+    const b = await routeBridge(page, { adoption: { done: 3, total: 4 } });
+    await family(page);
+    await handOver(page);
+    const count = dialog(page).locator('ul.steps > li[data-step="taking"] .meta');
+    await expect(count).toContainText('3 / 4', { timeout: 15_000 });
+    b.phase = 'done';
+    await expect(dialog(page).locator('.research-adopt-end')).toBeVisible({ timeout: 15_000 });
+    await expect(count).toHaveText('4 / 4');
+    await closeHandedOver(page);
+});
 
 test('its writing failed: the tree as it was, no tie, said; Try again hands it over', async ({ page }) => {
     const b = await routeBridge(page);
