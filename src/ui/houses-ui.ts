@@ -1100,6 +1100,8 @@ export const housesMethods = uiModule({
             const house = collectHouses(DataManager.getData()).find(h => h.id === id);
             const pic = house ? housePicture(b.features, this.houseResearchRow(house)) : undefined;
             if (!house || !pic || pic.sha !== sha || DataManager.housesReadOnly()) return null;
+            // One chosen by a person on another device goes first (spec 145 T38, B3).
+            if (this.housePortraitRow(house)) return null;
             return autoPortraitNeed(DataManager.getData().houses?.[id], { picture: pic }, true) ? { house, pic } : null;
         };
         const first = fresh();

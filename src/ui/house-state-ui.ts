@@ -26,6 +26,7 @@ import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
 import type { HouseId, HouseUserData, StromData } from '../types.js';
 import type { HouseResearchOf } from '../validation.js';
+import { fetchHousePortraitImage } from '../house-portrait-bridge.js';
 import { onBridgeStatus } from './research-sync-ui.js';
 import { housesOf } from '../person-list-rules.js';
 import { houseFactsOf, NO_HOUSE_RESEARCH, type HouseFacts } from '../item-list-rules.js';
@@ -685,9 +686,16 @@ export const houseStateMethods = uiModule({
      */
     housePicturesFrom(base: string, rows: readonly HouseListRow[]): void {
         const shas = new Set(rows.flatMap(r => r.summary.picture ? [r.summary.picture.sha.toLowerCase()] : []));
-        setHouseThumbSource(!shas.size ? null : {
-            has: sha => shas.has(sha) && !noPicture.has(`${base}|${sha}`),
+        // The portraits chosen on another device, and the earlier ones (spec 145 T38, B): cut already, shown as they are.
+        const portraits = this.housePortraitShas(base);
+        setHouseThumbSource(!shas.size && !portraits.size ? null : {
+            has: sha => (shas.has(sha) || portraits.has(sha)) && !noPicture.has(`${base}|${sha}`),
             fetch: async (sha) => {
+                if (portraits.has(sha)) {
+                    const got = await fetchHousePortraitImage(base, sha);
+                    if (got === 'none') noPicture.add(`${base}|${sha}`);
+                    return got;
+                }
                 const got = await fetchThumb(base, sha, 512);
                 if (!got.ok && got.error.kind === 'busy') return 'later';
                 if (!got.ok && got.error.status === 0) return 'down';
@@ -713,6 +721,16 @@ export const houseStateMethods = uiModule({
         refillRemoteThumbs();
     },
 
+    /** What the research keeps of the houses' portraits is another one: asked for from now on, the houses drawn anew. */
+    housePortraitsShownAgain(): void {
+        const b = this.houseResearchBridge();
+        if (b) this.housePicturesFrom(b.base, list?.base === b.base ? list.rows : []);
+        this.refreshHousesWindow();
+        this.refreshHousePage();
+        this.refreshMapHouses();
+        this.housesGalleryPortraitChanged();
+    },
+
     /**
      * The houses as the app's screens show them (spec 145 T38), for one drawing: what the tree says, a house without a
      * portrait with the picture its research keeps (houseShownWithPicture). Only to show: never for a save, a send, an
@@ -722,8 +740,11 @@ export const houseStateMethods = uiModule({
         const users = DataManager.getData().houses;
         const b = this.houseResearchBridge();
         const read = b && list?.base === b.base && houseFeature(b.features, 'house.picture') ? list : null;
+        const chosen = this.housePortraitRemotes();
         return h => {
             const user = users?.[h.id];
+            const other = chosen?.(h, user);
+            if (other) return other;
             if (!b || !read || user?.portrait || user?.portraitOff) return user;
             const row = houseGroupIds(h).map(id => read.byKey.get(id)).find(r => !!r);
             const picture = housePicture(b.features, row);

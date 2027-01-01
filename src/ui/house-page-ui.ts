@@ -1717,7 +1717,9 @@ export const housePageMethods = uiModule({
     housePortraitMenuItems(id: HouseId): [string, string][] {
         if (!this.housePortraitCanEdit(id)) return [];
         const PT = strings.houses.portrait;
-        if (!DataManager.getData().houses?.[id]?.portrait) return [['portrait-add', PT.add]];
+        const house = this.treeHouseOf(id);
+        // One chosen on another device and only shown so far changes as the tree's own (spec 145 T38).
+        if (!DataManager.getData().houses?.[id]?.portrait && !(house && this.housePortraitOnlyShown(house))) return [['portrait-add', PT.add]];
         return [['portrait-change', PT.change], ['portrait-crop', PT.crop], ['portrait-remove', PT.remove]];
     },
 
@@ -1777,8 +1779,15 @@ export const housePageMethods = uiModule({
         if (run) { run(); return; }
         const more = overlayEl()?.querySelector<HTMLElement>('.pp-more') ?? null;
         if (key === 'portrait-add' || key === 'portrait-change') { this.pickHousePortrait(house.id, { change: key === 'portrait-change', anchor: more }); return; }
-        if (key === 'portrait-crop') { void this.editHousePortraitCrop(house.id); return; }
-        if (key === 'portrait-remove') { this.removeHousePortrait(house.id); return; }
+        if (key === 'portrait-crop' || key === 'portrait-remove') {
+            const act = (): void => {
+                if (key === 'portrait-crop') void this.editHousePortraitCrop(house.id);
+                else this.removeHousePortrait(house.id);
+            };
+            if (!this.housePortraitOnlyShown(house)) { act(); return; }
+            void this.bringHousePortrait(house.id).then(ok => { if (ok) act(); else this.showToast(strings.portrait.pickFailed); });
+            return;
+        }
         if (key === 'merge' || key === 'split') {
             // The Houses window's dialogs: the window on this house under them.
             const parent = page?.parent ?? null;

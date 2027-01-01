@@ -12,6 +12,8 @@
  * the research said and what its materials list holds.
  */
 
+import type { PortraitChoice } from './house-portrait-sync.js';
+import { remoteThumbAddr } from './image-ref.js';
 import type { HouseLookImage } from './house-bridge.js';
 import type { HousePortraitSource } from './types.js';
 import { pictureSrc } from './house-page.js';
@@ -34,7 +36,7 @@ export interface HousePortraitMaterialFile {
 export interface HousePortraitCandidate {
     /** `r:<sha>` a file the research keeps, `w:<url>` a web address, `m:<sha>` a material of the house. */
     key: string;
-    group: 'research' | 'materials';
+    group: 'research' | 'materials' | 'earlier';
     title: string;
     /** "author · licence" (the research's pictures) or "attached {date}" (materials); '' none. */
     sub: string;
@@ -54,6 +56,8 @@ export interface HousePortraitCandidate {
     license?: string;
     /** The picture's original page (the Source link). */
     source?: string;
+    /** An earlier portrait of the house (spec 145 T38): its rev, chosen again by it. */
+    restore?: string;
 }
 
 export interface HousePortraitCandidatesInput {
@@ -76,11 +80,14 @@ export interface HousePortraitCandidatesInput {
     titleOf?: (sha: string) => string | undefined;
     /** The date of an attached material as shown. */
     formatDate: (iso: string) => string;
+    /** The house's earlier portraits the research keeps (spec 145 T38), the newest first. */
+    earlier?: readonly PortraitChoice[];
 }
 
 export interface HousePortraitCandidates {
     research: HousePortraitCandidate[];
     materials: HousePortraitCandidate[];
+    earlier: HousePortraitCandidate[];
     /** Pictures of the research left out while its bridge does not run. */
     researchOnly: number;
     /** D5: nothing of the look can be loaded, an address is there and the research can take it over. */
@@ -109,7 +116,7 @@ function sameSource(src: HousePortraitSource | undefined, c: Pick<HousePortraitC
 
 /** The pictures a house's portrait can be cut from, in the picker's two groups (see the file's comment). */
 export function housePortraitCandidates(input: HousePortraitCandidatesInput): HousePortraitCandidates {
-    const none: HousePortraitCandidates = { research: [], materials: [], researchOnly: 0, take: false };
+    const none: HousePortraitCandidates = { research: [], materials: [], earlier: [], researchOnly: 0, take: false };
     if (!input.offered) return none;
     const P = strings.houses.portrait;
     const research: HousePortraitCandidate[] = [];
@@ -170,10 +177,19 @@ export function housePortraitCandidates(input: HousePortraitCandidatesInput): Ho
         materials.push(c);
     }
     const loadable = research.length > 0 || looks.some(img => img.file && img.sha);
-    return { research, materials, researchOnly, take: input.canTake && unloadable && !loadable };
+    const earlier = (input.earlier ?? []).flatMap((e): HousePortraitCandidate[] => {
+        if (!e.portrait || !e.source) return [];
+        const from = e.source.from;
+        return [{
+            key: `earlier:${e.rev}`, group: 'earlier', restore: e.rev,
+            title: e.source.credit?.trim() || (from.kind === 'web' ? pictureHost(from.url) : from.kind === 'research' ? P.housePhoto : P.ownPhoto),
+            sub: e.at ? P.chosen(input.formatDate(e.at)) : '', image: remoteThumbAddr(e.portrait.sha), bridge: true, isSource: false, from,
+        }];
+    });
+    return { research, materials, earlier, researchOnly, take: input.canTake && unloadable && !loadable };
 }
 
-/** All the picker's pictures in its order (the research's group, then the materials). */
+/** All the picker's pictures in its order (the research's group, the materials, the earlier portraits). */
 export function housePortraitShown(c: HousePortraitCandidates): HousePortraitCandidate[] {
-    return [...c.research, ...c.materials];
+    return [...c.research, ...c.materials, ...c.earlier];
 }

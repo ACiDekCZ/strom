@@ -224,6 +224,7 @@ import { tableResearchMethods } from './table-view/table-research-ui.js';
 import { placesManagerMethods } from './places-manager-ui.js';
 import { housesMethods } from './houses-ui.js';
 import { houseStateMethods } from './house-state-ui.js';
+import { housePortraitSyncMethods } from './house-portrait-sync-ui.js';
 import { houseMaterialMethods } from './house-material-ui.js';
 import { houseRequestMethods } from './house-request-ui.js';
 import { houseRereadMethods } from './house-reread-ui.js';
@@ -1487,6 +1488,9 @@ Object.assign(UIClass.prototype, housesMethods);
 type HouseStateMethods = typeof houseStateMethods;
 export interface UIClass extends HouseStateMethods {}
 Object.assign(UIClass.prototype, houseStateMethods);
+type HousePortraitSyncMethods = typeof housePortraitSyncMethods;
+export interface UIClass extends HousePortraitSyncMethods {}
+Object.assign(UIClass.prototype, housePortraitSyncMethods);
 type HouseMaterialMethods = typeof houseMaterialMethods;
 export interface UIClass extends HouseMaterialMethods {}
 Object.assign(UIClass.prototype, houseMaterialMethods);

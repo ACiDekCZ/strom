@@ -207,6 +207,9 @@ function houseTileHtml(c: HousePortraitCandidate, v: HousePortraitPickerView, fi
     let img: string;
     if (failed) {
         img = `<span class="portrait-pick-img is-failed">${tileFailedHtml(TILE_PX)}${tag}</span>`;
+    } else if (c.image && c.restore) {
+        // Kept by the research: asked for when it comes on screen.
+        img = `<span class="portrait-pick-img"><img ${imgSrcAttr(c.image)} alt="">${tag}${over}</span>`;
     } else if (c.image) {
         img = `<span class="portrait-pick-img" data-web="1"><img src="${esc(c.image)}" alt="" referrerpolicy="no-referrer" loading="lazy">${tag}${over}</span>`;
     } else {
@@ -241,7 +244,8 @@ export function housePortraitPickerHtml(v: HousePortraitPickerView): string {
         ? `<div class="bottom-sheet-section portrait-pick-group">${esc(title)}</div>`
             + `<div class="portrait-pick-grid">${list.map(c => houseTileHtml(c, v, i++ === 0)).join('')}</div>`
         : '';
-    const groups = group(H.groupResearch, v.model.research) + group(H.groupMaterials, v.model.materials);
+    const groups = group(H.groupResearch, v.model.research) + group(H.groupMaterials, v.model.materials)
+        + group(H.groupEarlier, v.model.earlier);
     const note = v.model.researchOnly > 0
         ? `<p class="portrait-pick-note" role="note">${esc(H.researchDown(v.model.researchOnly))}</p>`
             + (v.badge ? `<div class="portrait-pick-badge">${v.badge}</div>` : '')
@@ -570,6 +574,17 @@ export const portraitPickerMethods = uiModule({
         st.busy = key;
         st.failed = null;
         this.renderPortraitPicker();
+        if (c.restore) {
+            // An earlier portrait (spec 145 T38): the research makes it hold, nothing is cut again.
+            const back = await this.restoreHousePortrait(houseId, c.restore);
+            if (back) this.showToast(strings.houses.portrait.saved);
+            if (picker !== st || st.token !== token) return;
+            if (back) { this.closePortraitPicker(true); return; }
+            st.busy = null;
+            st.failed = key;
+            this.renderPortraitPicker();
+            return;
+        }
         const blob = await this.housePortraitCandidateImage(c);
         if (picker !== st || st.token !== token) return;
         if (!blob) {

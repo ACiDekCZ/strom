@@ -44,6 +44,7 @@ import { buildItems } from '../slideshow-items.js';
 import { setLanguage } from '../strings.js';
 import { TreeManager } from '../tree-manager.js';
 import type { CustomRule, PersonId, PersonList, RuleCond, RuleGroup, StromData, TreeId, TreeMetadata } from '../types.js';
+import { housePortraitSyncMethods } from '../ui/house-portrait-sync-ui.js';
 import { houseStateMethods } from '../ui/house-state-ui.js';
 import { mapHousesMethods } from '../ui/map-houses-ui.js';
 import { itemRows } from '../ui/item-lists-ui.js';
@@ -93,7 +94,7 @@ function research(features = ['house', 'house.storyState']) {
     });
     const nothing = (): void => {};
     const ui = {
-        ...houseStateMethods, on: true,
+        ...houseStateMethods, ...housePortraitSyncMethods, on: true,
         mapHouseResearch: mapHousesMethods.mapHouseResearch, readMapHouses: mapHousesMethods.readMapHouses,
         mapHousePointRead: mapHousesMethods.mapHousePointRead, retryMapHouses: mapHousesMethods.retryMapHouses, mapPathOn: () => false,
         ruleBuilderFactsChanged: nothing, mediaListFactsChanged: nothing,

@@ -241,6 +241,7 @@ export const housePortraitMethods = uiModule({
             canTake,
             titleOf: sha => titles.get(sha),
             formatDate: formatAttached,
+            earlier: this.housePortraitRow(house)?.earlier ?? [],
         });
     },
 
@@ -414,7 +415,8 @@ export const housePortraitMethods = uiModule({
         const user = houseUser(houseId);
         if (!house || !this.housePortraitCanEdit(houseId) || (!user?.portrait && !user?.portraitSource && !user?.photo)) return;
         const b = this.houseResearchBridge();
-        const has = hasResearchPicture ?? (!!b && !!housePicture(b.features, this.houseResearchRow(house)));
+        // A removal goes to the person's other devices (spec 145 T38): it is said in the tree whatever the research keeps.
+        const has = (hasResearchPicture ?? (!!b && !!housePicture(b.features, this.houseResearchRow(house)))) || !!this.housePortraitWhere();
         const label = houseTitle(house);
         const next = housePortraitAfterRemove(user, has);
         DataManager.runBatch(strings.undo.houseChange(label), () => DataManager.setHouseUserData(houseId, next, label),

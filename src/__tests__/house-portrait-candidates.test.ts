@@ -93,7 +93,26 @@ describe('housePortraitCandidates', () => {
 
     it('offers nothing without a research', () => {
         const c = housePortraitCandidates(input({ offered: false, images: [taken], canTake: true }));
-        expect(c).toEqual({ research: [], materials: [], researchOnly: 0, take: false });
+        expect(c).toEqual({ research: [], materials: [], earlier: [], researchOnly: 0, take: false });
+    });
+
+    it('T38: the earlier portraits are a group of their own, each chosen again by its rev; one without a picture is none', () => {
+        const source = { by: 'user' as const, from: { kind: 'web' as const, url: 'https://www.obrazky.example/a.jpg' }, region: { x: 0, y: 0, w: 1, h: 1 } };
+        const portrait = { sha: sha(7), bytes: 9, width: 64, height: 48 };
+        const c = housePortraitCandidates(input({
+            bridgeUp: true,
+            earlier: [
+                { rev: 'e1', at: '2027-02-12T10:00:00Z', source: { ...source, credit: 'Žofie Příkladná' }, portrait },
+                { rev: 'e2', at: null, source, portrait },
+                { rev: 'e3', at: null, removed: true },
+            ] as never,
+        }));
+        expect(c.earlier.map(x => [x.key, x.restore, x.title, x.sub])).toEqual([
+            ['earlier:e1', 'e1', 'Žofie Příkladná', strings.houses.portrait.chosen('2027-02-12')],
+            ['earlier:e2', 'e2', 'obrazky.example', ''],
+        ]);
+        expect(c.earlier.every(x => x.bridge && x.image)).toBe(true);
+        expect(housePortraitShown(c)).toHaveLength(2);
     });
 
     it('D5: an address the app cannot load and nothing else of the look → the take-over, only when the research can', () => {

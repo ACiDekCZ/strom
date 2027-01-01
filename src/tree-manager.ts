@@ -3,6 +3,7 @@
  * Handles tree CRUD operations and storage via IndexedDB
  */
 
+import { forgetPortraitBook } from './house-portrait-sync.js';
 import { forgetShowcaseResearch } from './showcase-bridge.js';
 import {
     TreeId,
@@ -729,6 +730,8 @@ class TreeManagerClass {
             // The heads skipped in Who is in the photos (photo-who.ts).
             localStorage.removeItem(`strom-photo-who:${id}`);
         } catch { /* nothing kept */ }
+        // What was sent of its houses' portraits (spec 145 T38).
+        forgetPortraitBook(id);
         // What the tree showed linked in the view only (a device setting of the tree).
         forgetViewLinks(id);
         SettingsManager.forgetRecentSources(id);

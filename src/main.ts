@@ -1061,6 +1061,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         // "What's new" at the first start of a new version, once the app is free.
         UI.initReleaseNotes();
+        // Portraits of houses chosen by hand, the same on every device of the research (spec 145 T38).
+        UI.initHousePortraitSync();
 
         // Where the data is: the "changes only in the browser" indicator, and
         // the notice at an edit no file holds (src/file-copy.ts).

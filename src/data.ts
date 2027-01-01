@@ -67,6 +67,7 @@ import { viewStateOf } from './tree-parts.js';
 import { marriageOrder, tidyMarriageOrderMark } from './marriage-order.js';
 import { sanitizeMergeRecords } from './merge/record.js';
 import { isHouseId, sanitizeHouseUserData, sanitizeHouses, type HouseKeyRow } from './houses.js';
+import { notePortraitEdits, readPortraitBook, withPortraitFields, writePortraitBook, type PortraitFields } from './house-portrait-sync.js';
 import { moveContactsIntoPeople, cleanEmails } from './person-contact.js';
 import { fillMergeGaps } from './person-merge-fill.js';
 import { convertLegacyCensusEvents, isCoupleEventType } from './events.js';
@@ -2248,6 +2249,7 @@ class DataManagerClass {
         }
         // Where the work stands here stays (src/tree-state.ts): a satellite's edit or a merge never overwrites it.
         copyTreeState(next, this.data);
+        this.notePortraits(this.data.houses, next.houses);
         this.beginMutation();
         this.data = next;
         this.commitMutation(label, true);
@@ -2792,6 +2794,7 @@ class DataManagerClass {
         if (base !== undefined && this.currentTreeId) TreeManager.restoreResearchBase(this.currentTreeId, base);
         const before = this.data;
         this.data = cloneTreeData(data);
+        this.notePortraits(before.houses, this.data.houses);
         this.pendingBefore = null;
         if (!this.viewMode && this.currentTreeId) {
             // Back or forth over a load of the research's version: what was not told there comes with the state.
@@ -3045,10 +3048,11 @@ class DataManagerClass {
         const clean = value ? sanitizeHouseUserData(id, value) : null;
         const before = this.data.houses?.[id];
         if (JSON.stringify(before ?? null) === JSON.stringify(clean)) return false;
-        this.beginMutation();
         const next = { ...(this.data.houses ?? {}) };
         if (clean) next[id] = clean;
         else delete next[id];
+        this.notePortraits(this.data.houses, next);
+        this.beginMutation();
         if (Object.keys(next).length) this.data.houses = next;
         else delete this.data.houses;
         this.commitMutation(strings.undo.houseChange(label));
@@ -3071,6 +3075,7 @@ class DataManagerClass {
         const houses = { ...(this.data.houses ?? {}) };
         if (clean) houses[id] = clean;
         else delete houses[id];
+        if (byHand) this.notePortraits(this.data.houses, houses);
         if (Object.keys(houses).length) this.data.houses = houses;
         else delete this.data.houses;
         if (byHand) this.save();
@@ -3100,6 +3105,7 @@ class DataManagerClass {
         if (!changed) return false;
         const lists = listsWithPortraitsGone(this.data.personLists, this.data.houses, next, new Date().toISOString());
         if (lists) this.data.personLists = lists;
+        this.notePortraits(this.data.houses, next, true);
         if (Object.keys(next).length) this.data.houses = next;
         else delete this.data.houses;
         this.saveQuietWrite();
@@ -3126,11 +3132,69 @@ class DataManagerClass {
             changed = true;
         }
         if (!changed) return false;
+        this.notePortraits(this.data.houses, next);
         this.beginMutation();
         if (Object.keys(next).length) this.data.houses = next;
         else delete this.data.houses;
         this.commitMutation(strings.undo.houseChange(label));
         if (this.currentTreeId) AuditLogManager.log(this.currentTreeId, 'house.edit', strings.auditLog.houseChanged(label));
+        return true;
+    }
+
+    /** A portrait chosen or removed by hand was noted (the main window's sync sends it, spec 145 T38). */
+    onHousePortraitNoted: (() => void) | null = null;
+
+    /**
+     * What a person did to the houses' portraits, noted beside the tree with the time it was done (spec 145 T38), before
+     * the tree is stored; only in a tree with a research. `moved`: the app itself moved the entries to other keys.
+     */
+    private notePortraits(before: StromData['houses'], after: StromData['houses'], moved = false): void {
+        const treeId = this.currentTreeId;
+        if (!treeId || this.viewMode || this.windowSink || before === after) return;
+        const research = TreeManager.getTreeMetadata(treeId)?.research?.id;
+        if (!research) return;
+        const book = readPortraitBook(treeId, research);
+        if (!notePortraitEdits(book, before, after, new Date().toISOString(), { moved })) return;
+        writePortraitBook(treeId, book);
+        // After the edit itself is stored.
+        if (!moved) queueMicrotask(() => this.onHousePortraitNoted?.());
+    }
+
+    /** Whether a portrait another device chose may be written now: also in a tree that follows a research live. */
+    housePortraitsWritable(): boolean {
+        return !this.viewMode && !this.windowSink && !!this.currentTreeId && !this.isReadOnly() && !this.editSession && !this.batchActive
+            && !this.isTreeLocked({ exceptFollow: true });
+    }
+
+    /**
+     * Portraits of houses chosen on another device of the research (spec 145 T38), put into the tree: no edit of a
+     * person here — no undo step, nothing to send — but stored and in the change log. The states to go back to take
+     * them too, so undoing another edit never brings an older portrait back. False: nothing was written.
+     */
+    setHousePortraitsReceived(changes: ReadonlyMap<HouseId, PortraitFields>, logLabel: string): boolean {
+        if (!this.housePortraitsWritable()) return false;
+        const put = (d: StromData): boolean => {
+            const next = { ...(d.houses ?? {}) };
+            let changed = false;
+            for (const [id, fields] of changes) {
+                const user = withPortraitFields(next[id], fields);
+                const clean = user ? sanitizeHouseUserData(id, user) : null;
+                if (JSON.stringify(next[id] ?? null) === JSON.stringify(clean)) continue;
+                if (clean) next[id] = clean;
+                else delete next[id];
+                changed = true;
+            }
+            if (!changed) return false;
+            if (Object.keys(next).length) d.houses = next;
+            else delete d.houses;
+            return true;
+        };
+        // The lists asking for a picture stay as they are: the device that took the portrait away said so in them and sends
+        // them; written here too, they would be a change of this tree to send.
+        if (!put(this.data)) return false;
+        UndoManager.patchTree(this.currentTreeId!, d => { put(d); });
+        this.saveQuietWrite();
+        AuditLogManager.log(this.currentTreeId!, 'house.edit', logLabel);
         return true;
     }
 

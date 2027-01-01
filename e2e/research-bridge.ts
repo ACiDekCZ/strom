@@ -4876,3 +4876,95 @@ export async function fakeHousePictureRoutes(page: Page, init: Partial<FakeHouse
     });
     return f;
 }
+
+// ==================== Portraits of houses chosen by hand (spec 145 T38) ====================
+
+/** What a research keeps of the portraits its devices chose (`house.portrait`), decided as the research does. */
+export interface FakeHousePortraits {
+    rows: Record<string, unknown>[];
+    images: Map<string, Buffer>;
+    /** Every `POST /houses/portrait`, in order. */
+    posts: Record<string, unknown>[];
+    /** The hashes of the pictures asked for, in order. */
+    asked: string[];
+    /** Answers the next posts get instead (a 503…), one each. */
+    refuse: { status: number; code: string }[];
+    /** A choice made on another device. */
+    choose(house: string, body: Record<string, unknown>): Record<string, unknown>;
+}
+
+const sha256 = (b: Buffer): string => createHash('sha256').update(b).digest('hex');
+
+/**
+ * The routes of the portraits on the fake bridge, its `/status` saying their rev (`bridge.statusExtra.houses`).
+ * `keys`: the houses the research knows, by key with their record.
+ */
+export async function fakeHousePortraitRoutes(page: Page, bridge: { statusExtra?: Record<string, unknown> }, keys: Record<string, string>,
+    kept?: FakeHousePortraits): Promise<FakeHousePortraits> {
+    let n = 0;
+    const say = (f: FakeHousePortraits): void => {
+        const houses = { ...(bridge.statusExtra?.houses as Record<string, unknown> | undefined) };
+        if (f.rows.length) houses.portraits = { rev: `p${f.rows.map(r => r.rev as string).join('-')}`, count: f.rows.length };
+        bridge.statusExtra = { ...bridge.statusExtra, houses };
+    };
+    const rev = (): string => createHash('sha256').update(String(++n)).digest('hex').slice(0, 16);
+    const f: FakeHousePortraits = kept ?? {
+        rows: [], images: new Map(), posts: [], asked: [], refuse: [],
+        choose(ref, b) {
+            const key = keys[ref] ? ref : Object.keys(keys).find(k => keys[k] === ref);
+            if (!key) return { code: 'house.unknown', status: 404 };
+            const was = f.rows.find(r => r.house === key) as Record<string, unknown> & { earlier: Record<string, unknown>[] } | undefined;
+            const put = (url: unknown): Record<string, unknown> | undefined => {
+                if (typeof url !== 'string') return undefined;
+                const bytes = Buffer.from(url.slice(url.indexOf(',') + 1), 'base64');
+                f.images.set(sha256(bytes), bytes);
+                return { sha: sha256(bytes), bytes: bytes.length, width: 64, height: 64 };
+            };
+            const slim = (r: Record<string, unknown>): Record<string, unknown> => Object.fromEntries(Object.entries(r).filter(([k]) => k !== 'earlier' && k !== 'house' && k !== 'id'));
+            let made: Record<string, unknown>;
+            if (b.restore) {
+                const e = was?.earlier.find(x => x.rev === b.restore);
+                if (!e) return { code: 'portrait.unknown', status: 404 };
+                made = { ...e, rev: rev(), at: '2027-03-20T12:00:00.000Z' };
+            } else if (b.remove) made = { rev: rev(), at: b.at ?? null, removed: true };
+            else {
+                const source = b.source as Record<string, unknown>;
+                const top = b.top as { image: string; source: unknown } | undefined;
+                made = {
+                    rev: rev(), at: b.at ?? null, source, private: source.private === true || (source.from as { kind: string }).kind === 'own',
+                    portrait: put(b.portrait), ...(b.photo ? { photo: put(b.photo) } : {}), ...(top ? { top: { ...put(top.image), source: top.source } } : {}),
+                };
+            }
+            const same = was && !b.restore && JSON.stringify([was.removed, was.source, was.portrait]) === JSON.stringify([made.removed, made.source, made.portrait]);
+            const wins = !was || !!b.restore || b.base === was.rev || (!!b.at && (!was.at || String(b.at) > String(was.at)));
+            let row = was as Record<string, unknown> | undefined;
+            if (!same && wins) {
+                const before = was ? [...(was.removed ? [] : [slim(was)]), ...was.earlier.filter(e => e.rev !== b.restore)] : [];
+                row = { house: key, id: keys[key], ...made, earlier: before.slice(0, 5) };
+                f.rows = [...f.rows.filter(r => r.house !== key), row];
+            } else if (!same && was && !made.removed) was.earlier = [made, ...was.earlier].slice(0, 5);
+            say(f);
+            return { applied: same ? 'same' : wins ? 'current' : 'earlier', entry: row!, rev: 'x' };
+        },
+    };
+    say(f);
+    await page.route(u => u.href.startsWith(`${BRIDGE}/houses/portrait`), async (route: Route) => {
+        const req = route.request();
+        const path = new URL(req.url()).pathname.replace(/^.*\/houses\//, '');
+        const json = (status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+        if (path === 'portrait' && req.method() === 'POST') {
+            const body = JSON.parse(req.postData() ?? 'null') as Record<string, unknown>;
+            f.posts.push(body);
+            const no = f.refuse.shift();
+            if (no) return json(no.status, { error: no.code, code: no.code });
+            const r = f.choose(body.house as string, body);
+            return r.code ? json(r.status as number, { error: r.code, code: r.code }) : json(200, r);
+        }
+        if (path === 'portraits') return json(200, { rev: 'x', portraits: f.rows });
+        const sha = path.replace('portraits/', '');
+        f.asked.push(sha);
+        const bytes = f.images.get(sha);
+        return bytes ? route.fulfill({ status: 200, contentType: 'image/jpeg', body: bytes }) : json(404, { error: 'portrait.unknown', code: 'portrait.unknown' });
+    });
+    return f;
+}

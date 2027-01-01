@@ -50,6 +50,11 @@ export const plPart14: Pick<StringsType, 'houses'> = {
             researchDown: (n: number) => `Zdjęcia z badania (${n}) są dostępne, gdy badanie działa.`,
             cannotLoad: 'Zdjęcia nie da się wczytać do aplikacji (strona na to nie pozwala); przejęcie do badania je zapisze.',
             attached: (date: string) => `dołączono ${date}`,
+            /** Portraits chosen before, kept by the research (spec 145 T38). */
+            groupEarlier: 'Wcześniejsze portrety',
+            ownPhoto: 'Własne zdjęcie',
+            chosen: (date: string) => `wybrano ${date}`,
+            sharedLog: (houses: string) => `Portret domu z innego urządzenia: ${houses}`,
             editorTitle: 'Kadr portretu domu',
             previewList: 'Lista domów',
             previewPage: 'Strona domu',
