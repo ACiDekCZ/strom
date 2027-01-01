@@ -125,6 +125,8 @@ test('a computer: Create package makes the ZIP with every part, downloads it, an
     await expect(dialog.locator('.gift-thumb iframe')).toHaveCount(1);
     await expect(dialog.locator('#gift-next')).toHaveText('Create package');
 
+    // "9.3 MB · ZIP, estimate": compared with the file below.
+    const told = Number(/([\d.]+)\s*MB/.exec(await dialog.locator('.gift-review-stats').innerText())?.[1]);
     const downloaded = page.waitForEvent('download', { timeout: 60_000 });
     await dialog.locator('#gift-next').click();
     await expect(dialog.locator('.gift-run')).toBeVisible();
@@ -135,7 +137,11 @@ test('a computer: Create package makes the ZIP with every part, downloads it, an
     await expect(dialog.locator('[data-gk="run-finish"]')).toHaveText('Done');
     await expect(dialog.locator('#gift-next')).toBeHidden();
 
-    const paths = checkPackage(download, readFileSync((await download.path())!));
+    const made = readFileSync((await download.path())!);
+    // The estimate of a small gift is the file's size within a tenth (fonts of every part, the app's program); once the
+    // app has grown, GIFT_APP_PROGRAM_BYTES is measured again.
+    expect(Math.abs(told - made.length / (1024 * 1024)) / (made.length / (1024 * 1024)), `told ${told} MB, made ${made.length} bytes`).toBeLessThan(0.1);
+    const paths = checkPackage(download, made);
     expect(paths.some(p => p.endsWith('Ancestor fan.png'))).toBe(true);
 
     // The cover page in its own window; Escape closes it, the guide stays.

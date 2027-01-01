@@ -1072,14 +1072,14 @@ export async function buildGiftBatch(input: GiftBatchInput): Promise<GiftBatchRe
 // ==================== The size estimate (§5) ====================
 
 /**
- * The app's program in the built page (strom.html of 3.42: about 20.9 MB,
- * most of it the embedded fonts and help, 7.9 MB in the archive: the fonts
+ * The app's program in the built page (strom.html of 3.45: about 22.2 MB,
+ * most of it the embedded fonts and help, 8.3 MB in the archive: the fonts
  * are packed already, so it deflates less than plain text). The bundle cannot know its own
  * size when it is built (it would change it); the guide may pass the real one.
  */
-export const GIFT_APP_PROGRAM_BYTES = 20_900_000;
-/** What the program deflates to (measured on strom.html of 3.42). */
-export const GIFT_APP_RATIO = 0.38;
+export const GIFT_APP_PROGRAM_BYTES = 22_200_000;
+/** What the program deflates to (measured on strom.html of 3.45). */
+export const GIFT_APP_RATIO = 0.376;
 
 /** Text deflates to about this share (HTML, scripts, JSON, GEDCOM); images stay as they are. */
 export const GIFT_TEXT_RATIO = 0.3;
@@ -1097,7 +1097,13 @@ const FAN_PNG_BYTES_PER_PX = 0.12;
 const GEDCOM_HEAD_BYTES = 2_000;
 const GEDCOM_PERSON_BYTES = 700;
 const GEDCOM_FAMILY_BYTES = 250;
-const COVER_BYTES = 40_000;
+const COVER_BYTES = 60_000;
+/**
+ * The fonts each part carries embedded (base64 of packed files), as they are in the archive: the start page, the
+ * pages' style sheet and every fan's SVG have the serif and the line faces, the book the serif with its italic.
+ */
+const LINE_FONTS_ZIPPED_BYTES = 122_000;
+const BOOK_FONTS_ZIPPED_BYTES = 103_000;
 
 /** The research's images of a package's sources: their count and size, or how to work them out from those sources (giftImagesEstimate). */
 export type GiftImagesSize = { count: number; bytes: number } | ((sources: readonly Source[]) => { count: number; bytes: number });
@@ -1124,7 +1130,7 @@ export interface GiftSizeEstimate {
  * The package's size after compression without making it (§5): the app the
  * program and the cut's JSON, the pages and the book by people and families,
  * the fan by its size, the GEDCOM by records — text × GIFT_TEXT_RATIO, the
- * images as they are (in the app, the pages, the book and the GEDCOM each).
+ * embedded fonts of each part as they pack, the images as they are (in the app, the pages, the book and the GEDCOM each).
  * Without photos never more than with them; without the app smaller.
  */
 export function estimateGiftSize(
@@ -1164,7 +1170,7 @@ export function estimateGiftSize(
             const sectors = model.sectors.filter(s => s.person).length + model.desc.filter(s => s.person).length;
             const geom = fanPosterGeometry(model, {});
             const file = {
-                svg: text(FAN_SVG_BYTES + sectors * FAN_SECTOR_BYTES),
+                svg: LINE_FONTS_ZIPPED_BYTES + text(FAN_SVG_BYTES + sectors * FAN_SECTOR_BYTES),
                 png: Math.round(geom.width * geom.height * 4 * FAN_PNG_BYTES_PER_PX),
             };
             fanFiles[id] = file;
@@ -1173,10 +1179,10 @@ export function estimateGiftSize(
     }
 
     const textParts = {
-        cover: text(COVER_BYTES),
+        cover: LINE_FONTS_ZIPPED_BYTES + text(COVER_BYTES),
         app: p.app ? Math.round((opts.appProgramBytes ?? GIFT_APP_PROGRAM_BYTES) * GIFT_APP_RATIO) + text(json) : 0,
-        pages: p.pages ? text(PAGES_SHELL_BYTES + persons * PAGES_PERSON_BYTES + families * PAGES_FAMILY_BYTES) : 0,
-        book: p.book ? text(BOOK_SHELL_BYTES + persons * BOOK_PERSON_BYTES) : 0,
+        pages: p.pages ? LINE_FONTS_ZIPPED_BYTES + text(PAGES_SHELL_BYTES + persons * PAGES_PERSON_BYTES + families * PAGES_FAMILY_BYTES) : 0,
+        book: p.book ? BOOK_FONTS_ZIPPED_BYTES + text(BOOK_SHELL_BYTES + persons * BOOK_PERSON_BYTES) : 0,
         fan: p.fan ? fanBytes : 0,
         gedcom: p.gedcom ? text(GEDCOM_HEAD_BYTES + persons * GEDCOM_PERSON_BYTES + families * GEDCOM_FAMILY_BYTES) : 0,
     };
