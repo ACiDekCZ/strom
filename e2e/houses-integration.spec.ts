@@ -505,7 +505,12 @@ test.describe('Houses: the Table, the lists, the Statistics and the search (§15
         // The older number finds the house it was joined into, and the people born under it.
         await input.fill('čp. 9');
         const house = picker.locator('.person-picker-house[data-house="belokamen|16"]');
+        // A query too short for the index: the people are there in their place, the houses come under them.
+        const first = picker.locator('.person-picker-item').first();
+        await expect(first).toBeVisible();
+        const place = await first.boundingBox();
         await expect(house).toBeVisible();
+        expect(await first.boundingBox()).toEqual(place);
         await expect(house.locator('.person-picker-name')).toHaveText('Bělokamen čp. 16');
         await expect(house.locator('.person-picker-dist')).toContainText('U Prouzalů');
         await expect(house.locator('.person-picker-dist')).toContainText('6 people');
@@ -569,7 +574,7 @@ test.describe('Houses: the Table, the lists, the Statistics and the search (§15
         await input.focus();
         await expect(chosen).toHaveAttribute('data-house', 'hvozdnice|5');
 
-        // The index comes after the arrows chose a house: the people it finds come above, the house stays chosen.
+        // The index comes after the arrows chose a person: the houses come under the people, the person stays chosen.
         await page.keyboard.press('Escape');
         await page.evaluate(() => {
             const g = globalThis as { __ftLate?: () => void };
@@ -580,17 +585,19 @@ test.describe('Houses: the Table, the lists, the Statistics and the search (§15
             ft.peek = () => come ? index : null;
             ft.build = () => new Promise(done => { g.__ftLate = () => { come = true; done(index); }; });
         });
-        await input.fill('hvozdnice');
-        await expect(picker.locator('.person-picker-house')).toHaveCount(3);
-        await expect(picker.locator('.person-picker-item')).toHaveCount(0);
+        await input.fill('prouzal');
+        const people = picker.locator('.person-picker-item');
+        await expect(people).not.toHaveCount(0);
+        await expect(picker.locator('.person-picker-house')).toHaveCount(0);
         await input.press('ArrowDown');
-        await input.press('ArrowDown');
-        await expect(chosen).toHaveAttribute('data-house', 'hvozdnice|5');
+        const person = await chosen.getAttribute('data-id');
+        expect(person).toBeTruthy();
+        const before = await chosen.boundingBox();
+        await page.waitForFunction(() => !!(globalThis as { __ftLate?: () => void }).__ftLate);
         await page.evaluate(() => (globalThis as { __ftLate?: () => void }).__ftLate?.());
-        await expect(picker.locator('.person-picker-item')).not.toHaveCount(0);
-        await expect(chosen).toHaveAttribute('data-house', 'hvozdnice|5');
-        await input.press('Enter');
-        await onHousePage(page, 'Hvozdnice čp. 5');
+        await expect(picker.locator('.person-picker-house')).toHaveCount(1);
+        await expect(chosen).toHaveAttribute('data-id', person!);
+        expect(await chosen.boundingBox()).toEqual(before);
     });
 
     test('the centre of the tree changed under an open list: the row the arrows chose stays, Enter opens it', async ({ page }) => {
@@ -604,9 +611,10 @@ test.describe('Houses: the Table, the lists, the Statistics and the search (§15
         const row = picker.locator('[data-house="hvozdnice|5"]');
         const at = await picker.locator('[role="option"]').evaluateAll(rows => rows.findIndex(r => (r as HTMLElement).dataset.house === 'hvozdnice|5'));
         for (let i = 0; i <= at; i++) await input.press('ArrowDown');
-        // What the app says itself after a change of the centre; the list is drawn again 150 ms later.
+        // What the app says itself after a change of the centre; the list is drawn again 150 ms later, its rows are kept.
         await row.evaluate(el => { el.setAttribute('data-old', ''); window.dispatchEvent(new Event('strom:focus-changed')); });
-        await expect(picker.locator('[data-old]')).toHaveCount(0);
+        await page.waitForTimeout(400);
+        await expect(picker.locator('[data-old]')).toHaveCount(1);
         await expect(chosen).toHaveAttribute('data-house', 'hvozdnice|5');
         await input.press('Enter');
         await onHousePage(page, 'Hvozdnice čp. 5');

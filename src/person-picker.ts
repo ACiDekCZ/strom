@@ -415,6 +415,8 @@ interface FtState {
     abort: AbortController | null;
     /** The state of the tree the people were searched in (the same query is not searched again in it). */
     revision: string;
+    /** Anything is searched beyond the people. */
+    rest: boolean;
     /** The types this tree can answer with: their chips are there while they are searched. */
     types: FtType[];
     /** The list's width for this query: it stays what it was when the people came. */
@@ -1381,16 +1383,26 @@ export class PersonPicker {
         this.distinguisher = this.ftLines();
         this.ftAddedLines = null;
         const chosenKey = run.keepChosen ? this.rowKey(this.optionRows()[this.selectedIndex]) : null;
+        // Too short for the index ("čp. 9"): the houses alone are searched, they need none.
+        const rest = ready || this.ftHousesAlone(query);
         const st: FtState = {
             query, toks, ready, narrow, groups: new Map(), whole: new Map(), personHits: new Map(),
-            done: !ready, abort: null, revision: this.ftRevision(), types: ready ? this.ftPossibleTypes() : [], width: null,
+            rest, done: !rest, abort: null, revision: this.ftRevision(), types: ready ? this.ftPossibleTypes() : [], width: null,
         };
         this.ft = st;
         this.drawFt(false);
         this.chooseByKey(chosenKey);
-        if (!ready) return;
+        if (!rest) return;
         const wait = Math.max(0, run.pause - (performance.now() - run.since));
         this.ftRestTimer = setTimeout(() => this.searchRest(st), wait);
+    }
+
+    /** Whether a query too short for the index may still find a house (findHousesByQuery reads from three characters). */
+    private ftHousesAlone(query: string): boolean {
+        const ft = this.options.fulltext!;
+        const data = this.searchData();
+        return !!this.options.houses && normalizeText(query).length >= 3 && (!ft.available || ft.available('house'))
+            && !(data && this.options.houses.none?.(data));
     }
 
     /** The types the search can find anything of: those the tree has (all of them until its index is there), the research when it is joined. */
@@ -1446,7 +1458,7 @@ export class PersonPicker {
         const ctrl = new AbortController();
         st.abort = ctrl;
         const live = (): boolean => this.ft === st && !ctrl.signal.aborted;
-        this.ftRes?.set(st.query, this.options.fulltext!.research?.base() ?? null);
+        if (st.ready) this.ftRes?.set(st.query, this.options.fulltext!.research?.base() ?? null);
         this.searchOthers(st, ctrl.signal, live).catch(() => { /* no index: the people alone */ }).then(() => {
             if (!live()) return;
             st.done = true;
@@ -1458,7 +1470,7 @@ export class PersonPicker {
         const ftOpts = this.options.fulltext!;
         const available = (t: FtType): boolean => !ftOpts.available || ftOpts.available(t);
         await this.warmPeople();
-        const index = ftOpts.peek() ?? await ftOpts.build();
+        const index = st.ready ? ftOpts.peek() ?? await ftOpts.build() : null;
         if (!live()) return;
         let found: TreeHouse[] = [];
         if (this.options.houses && available('house')) {
@@ -1475,6 +1487,10 @@ export class PersonPicker {
             found = [];
             this.drawFt(true);
         };
+        if (!index) {
+            putHouses();
+            return;
+        }
         await searchFtAsync(index, st.toks, {
             signal,
             available: t => t !== 'house' && available(t),
@@ -1738,10 +1754,10 @@ export class PersonPicker {
                 + `<button type="button" class="link-button person-picker-whole" data-types="all">${esc(F.searchAllTypes)}</button></div>`
                 + (st.done ? '' : `<div class="person-picker-note">${esc(F.pending)}</div>`) + offLine);
             foot = true;
-        } else if ((!shown.length || (shown.length === 1 && shown[0] === 'person')) && (settled || !st.ready || onlyPeople) && !(chosen && !chosen.has('person'))) {
+        } else if ((!shown.length || (shown.length === 1 && shown[0] === 'person')) && (settled || onlyPeople) && !(chosen && !chosen.has('person'))) {
             // People alone: all of them as they scroll. Where other types were searched, the first rows are there
             // already under their heading: it stays and the others come under them.
-            if (st.ready && !onlyPeople) this.listPrefix = ftGroupHeadHtml('person', this.filteredPersons.length);
+            if (st.rest && !onlyPeople) this.listPrefix = ftGroupHeadHtml('person', this.filteredPersons.length);
             this.listSuffix = (st.ready ? '' : `<div class="person-picker-note">${esc(F.min3)}</div>`) + offLine;
             this.drawPlain(scrollTop);
             foot = hiddenByChoice > 0;
@@ -1804,7 +1820,7 @@ export class PersonPicker {
         this.announceFt(st, total);
         if (!this.isOpen) return;
         this.positionDropdown();
-        if (st.ready && st.width === null && this.dropdown.offsetWidth) {
+        if (st.rest && st.width === null && this.dropdown.offsetWidth) {
             st.width = this.dropdown.offsetWidth;
             // The places in the head by the width the query keeps.
             this.drawResNote(st);
