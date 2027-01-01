@@ -21,6 +21,7 @@
  * takes the choice as "Follow selection" says.
  */
 
+import { ensureCard } from '../card-drawing.js';
 import type { PersonId } from '../types.js';
 import type { WindowRegistry } from './window-registry.js';
 import type { SatelliteClient } from './satellite.js';
@@ -94,6 +95,7 @@ function chosenByFocus(e: Event): string | null {
 /** Whether a drawn card of the person stands wholly inside the chart's area; null: not drawn. */
 export function cardInView(doc: Document, personId: string): boolean | null {
     const sel = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(personId) : personId.replace(/"/g, '\\"');
+    ensureCard(personId);
     const card = doc.querySelector<HTMLElement>(`.person-card[data-id="${sel}"]`);
     const box = doc.getElementById('tree-container');
     if (!card || !box) return null;

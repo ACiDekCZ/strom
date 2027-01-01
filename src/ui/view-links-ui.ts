@@ -9,6 +9,7 @@
  * step, nothing to send, no new version.
  */
 
+import { ensureCard } from '../card-drawing.js';
 import { canvasBusy } from './canvas-busy.js';
 import { DataManager, auditPersonName } from '../data.js';
 import { AuditLogManager } from '../audit-log.js';
@@ -161,6 +162,7 @@ export const viewLinksUiMethods = uiModule({
         TreeRenderer.applyViewLinks(() => saveViewLinks(treeId, change.links));
         await canvasBusy(() => TreeRenderer.renderAsync());
         if (opts.restoreFocus) {
+            ensureCard(link.anchorId);
             const card = `.person-card[data-id="${CSS.escape(link.anchorId)}"]`;
             (document.querySelector<HTMLElement>(`${card} .research-edge`)
                 ?? document.querySelector<HTMLElement>(`.edge-link-pill[data-edge-person="${CSS.escape(link.anchorId)}"]`)
@@ -336,6 +338,7 @@ export const viewLinksUiMethods = uiModule({
             this.clearDialogStack();
             // The menu is gone: the card it was opened on gets the keyboard back when the dialog closes.
             if (!document.activeElement || document.activeElement === document.body) {
+                ensureCard(personId);
                 document.querySelector<HTMLElement>(`.person-card[data-id="${CSS.escape(personId)}"]`)?.focus({ preventScroll: true });
             }
             this.showPersonResearchDialog(link ? viewLinkHolder(DataManager.getData(), link) : personId, { hypo: { id: hypo, ...(link ? { variant: link.variant } : {}) } });

@@ -16,6 +16,7 @@
  * of the addition carries "Show" (it runs the same again, without drawing).
  */
 
+import { ensureCard } from '../card-drawing.js';
 import { DataManager } from '../data.js';
 import { TreeRenderer } from '../renderer.js';
 import { ZoomPan } from '../zoom.js';
@@ -60,6 +61,7 @@ export function revealStep(s: RevealState): RevealStep {
 }
 
 function cardOf(id: PersonId): HTMLElement | null {
+    ensureCard(id);
     return document.querySelector<HTMLElement>(`#tree-canvas > .person-card[data-id="${CSS.escape(id)}"]`);
 }
 

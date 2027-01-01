@@ -12,6 +12,7 @@ import { sameImgSource, showsImage } from './image-src.js';
 import { getUI } from './ui-ref.js';
 import { cardStatusAria, cardStatusWords, statusMarkHtml } from './ui/fact-status.js';
 import { ZoomPan } from './zoom.js';
+import { CardDrawing, DRAW_IN_PARTS, cancelCardDrawing, cardsDrawn, cardsWaiting, ensureAllCards, ensureCard, waitingCardBoxes } from './card-drawing.js';
 import { getCurrentLanguage, strings } from './strings.js';
 import {
     Person,
@@ -96,7 +97,7 @@ import { FanLook, FanLookState, FanLookStore } from './fan-look.js';
 import { FanViewController } from './ui/fan-view.js';
 import { FAN_STORAGE_KEYS } from './storage-keys.js';
 import { computeIndirectIds } from './indirect.js';
-import { isMobile as isMobileViewport, TABLET_MAX } from './breakpoints.js';
+import { isMobile as isMobileViewport, isPhoneBar, TABLET_MAX } from './breakpoints.js';
 import { parentRelKind, parentRelDash, connectionDash } from './parent-rel-style.js';
 import { isDiagramStandIn } from './layout/pipeline/placeholders.js';
 import {
@@ -252,6 +253,12 @@ const CHILDREN_BUBBLE_CLOSE_MS = 150;
 const ZOOM_FIT_MARGIN = 24;
 /** A tree of this many people is first drawn in tasks of its own (renderInternal). */
 const FIRST_DRAW_IN_TASKS = 300;
+/** The cards drawn first reach this far around the screen (px; the partner lines and pills at its edge). */
+const ON_SCREEN_MARGIN_PX = 48;
+/** Cards whose names are fitted again in one task. */
+const REFIT_COUNT = 40;
+/** Puts a card of a drawing in parts on its place among the others. */
+interface CardParts { place(card: HTMLElement, id: PersonId): void }
 
 /** The view before a change of the children shown (TreeRenderer.captureChildrenScene). */
 interface ChildrenScene {
@@ -923,6 +930,8 @@ class TreeRendererClass {
         // go, so no frame ever shows the canvas empty (spec 055).
         const allTrees = STANDALONE_VIEWS.includes(this.viewMode) ? null : await this.getAllTreesForCrossTreeMatching();
         if (seq !== this.renderSeq) return;
+        // A drawing in parts that still runs: a live load matches every card, any other drawing starts anew.
+        if (liveLoad) ensureAllCards();
 
         // The first drawing of a page (nothing drawn yet, so nothing to keep on
         // the screen): in tasks of its own, the page answers between them.
@@ -930,9 +939,16 @@ class TreeRendererClass {
         // A small tree is not cut; a hidden page, whose timers wait, neither.
         const firstDraw = !liveLoad && !this.printing && !this.drawnOnce && !document.hidden
             && DataManager.getAllPersons().length >= FIRST_DRAW_IN_TASKS;
+        // Between two pieces of the first drawing; true: a newer one started meanwhile.
+        const replaced = async (): Promise<boolean> => {
+            if (firstDraw) await yieldToPage();
+            return seq !== this.renderSeq;
+        };
         if (firstDraw) {
-            await yieldToPage();
-            if (seq !== this.renderSeq) return;
+            if (await replaced()) return;
+            // The cards and the lists read it: worked out on its own (kept for this state of the data).
+            DataManager.getLineageIndex();
+            if (await replaced()) return;
         }
 
         // A live load: the tree as it stands now, for matching the cards and the scene.
@@ -955,6 +971,7 @@ class TreeRendererClass {
         }
 
         // Clear previous render (a live load keeps the cards: matched below)
+        cancelCardDrawing();
         if (!live) canvas.querySelectorAll('.person-card').forEach(c => c.remove());
         svg.innerHTML = '';
         this.positions.clear();
@@ -1067,6 +1084,7 @@ class TreeRendererClass {
             // The photo above the name (spec 176 K2.2) changes the Normal card's height too.
             if (density === 'normal' && (next.cardWidth !== this.config.cardWidth || next.cardHeight !== this.config.cardHeight)) {
                 this.config = { ...this.config, cardWidth: next.cardWidth, cardHeight: next.cardHeight };
+                if (firstDraw && await replaced()) return;
                 result = this.computeTreeLayout(descendantsOnly, viewLinks);
             }
         }
@@ -1093,6 +1111,7 @@ class TreeRendererClass {
             if (!sameCardSizes(this.config, measured, result.positions.keys())) {
                 // The person set does not depend on the card size: lay out again at the measured size.
                 this.config = measured;
+                if (firstDraw && await replaced()) return;
                 result = this.computeTreeLayout(descendantsOnly, viewLinks);
             } else this.config = measured;
             // Measured before the card fonts were in: measure again once they are.
@@ -1105,10 +1124,12 @@ class TreeRendererClass {
             // measured for the people laid out, laid out again when that changes
             // a card's height.
             if (density === 'normal') {
+                if (firstDraw && await replaced()) return;
                 const heights = this.normalNameHeights(result.positions);
                 const measured: LayoutConfig = { ...this.config, personHeights: heights ?? undefined };
                 if (!sameCardSizes(this.config, measured, result.positions.keys())) {
                     this.config = measured;
+                    if (firstDraw && await replaced()) return;
                     result = this.computeTreeLayout(descendantsOnly, viewLinks);
                 } else this.config = measured;
                 this.normalHeights = heights;
@@ -1128,10 +1149,7 @@ class TreeRendererClass {
             this.customWrapped = false;
         }
 
-        if (firstDraw) {
-            await yieldToPage();
-            if (seq !== this.renderSeq) return;
-        }
+        if (firstDraw && await replaced()) return;
 
         this.drawnOnce = true;
 
@@ -1189,7 +1207,23 @@ class TreeRendererClass {
 
         canvas.style.display = '';
 
-        this.renderCards(canvas, allTrees, live);
+        if (firstDraw) {
+            // Measured and worked out on their own, renderCards then reads them: the cards' tabs,
+            // the pills of the order of marriages, who counts as deceased.
+            this.measureCardTabs(this.partnershipChildIds());
+            measureUnionOrderPills([...unionOrderBadges(DataManager.getData(), { positions: this.positions, spouseLines: this.spouseLines },
+                DataManager.getData(), this.focusPersonId).values()].flatMap(b => this.unionOrderPillForms(b)));
+            applyUnionOrderGlyphLift();
+            this.computePresumedDeceased();
+            if (await replaced()) return;
+            // How many people the switch "Children & siblings" would add (kept for these positions). A phone has no
+            // switch: counted after the first cards there.
+            if (!isPhoneBar() && this.focusPersonId) {
+                this.bulkFamilyState(this.focusPersonId);
+                if (await replaced()) return;
+            }
+        }
+        this.renderCards(canvas, allTrees, live, firstDraw);
         this.renderLines(svg);
         this.renderEdgeLinks(svg, canvas);
         this.renderViewLinkLabels(canvas);
@@ -1204,11 +1238,14 @@ class TreeRendererClass {
             // The view's photo size changed (a first photo came, the last went): every card's text column did.
             if (photoChanged) this.fitCardNames(canvas);
             else if (live.fresh.length > 0) this.fitCardNames(canvas, 0, live.fresh);
-        } else if (this.printing) this.fitCardNames(canvas);
+        } else if (cardsWaiting()) { /* in parts: each batch fits its own */ }
+        else if (this.printing) this.fitCardNames(canvas);
         else requestAnimationFrame(() => this.fitCardNames(canvas));
 
         // Update focus UI (shows panel with focused person name, generation controls)
-        this.updateFocusUI();
+        const switchesLater = firstDraw && isPhoneBar();
+        this.updateFocusUI(switchesLater);
+        if (switchesLater) setTimeout(() => { if (seq === this.renderSeq) updateBulkFamilySwitches(); }, 0);
         // Keep the view-mode segment + descendants badge in sync.
         getUI().updateViewModeUI?.();
         // A followed research's card stood below the fan's toolbar, fitted to that room:
@@ -1402,13 +1439,15 @@ class TreeRendererClass {
     }
 
     /** The trail of a followed research on the cards (§3.3): a dot per person worked on lately, older ones fainter. */
-    private applyCardTrail(canvas: HTMLElement): void {
-        canvas.querySelectorAll('.live-trail-dot').forEach(el => el.remove());
+    private applyCardTrail(canvas: HTMLElement, only?: ReadonlySet<PersonId>): void {
+        if (!only) canvas.querySelectorAll('.live-trail-dot').forEach(el => el.remove());
         if (this.viewMode !== 'family' && this.viewMode !== 'descendants') return;
         const trail = this.liveHooks.cardTrail?.() ?? [];
         const L = strings.live;
         trail.forEach((entry, i) => {
-            const card = this.cardElement(entry.personId);
+            // A card still waiting for its batch gets its dot with it (`only`).
+            if (only && !only.has(entry.personId)) return;
+            const card = this.drawnCard(entry.personId);
             if (!card) return;
             const dot = document.createElement('span');
             dot.className = 'live-trail-dot';
@@ -3284,7 +3323,7 @@ class TreeRendererClass {
      * floating chip below it): while the family view shows anything in place,
      * n the steps (shownChildrenCount).
      */
-    private updateChildrenShownUI(): void {
+    private updateChildrenShownUI(switchesLater = false): void {
         const n = this.viewMode === 'family' ? this.shownChildrenCount() : 0;
         for (const id of ['hide-shown-children', 'hide-shown-children-chip']) {
             const el = document.getElementById(id);
@@ -3296,7 +3335,7 @@ class TreeRendererClass {
             el.setAttribute('aria-label', strings.focus.hideAllShownAria(n));
         }
         // The focus bar's switch "Children & siblings" counts again after every render
-        updateBulkFamilySwitches();
+        if (!switchesLater) updateBulkFamilySwitches();
     }
 
     /**
@@ -3398,6 +3437,7 @@ class TreeRendererClass {
         document.querySelectorAll<HTMLElement>('#tree-canvas .person-card[data-id]').forEach(el => {
             if (el.dataset.id) sizes.set(el.dataset.id, { w: el.offsetWidth, h: el.offsetHeight });
         });
+        for (const b of waitingCardBoxes()) sizes.set(b.id, { w: b.width, h: b.height });
         let best: PersonId | null = null, bestD = Infinity;
         for (const [id, p] of this.positions) {
             const size = sizes.get(id);
@@ -3513,14 +3553,20 @@ class TreeRendererClass {
     /** A drawn card's box in the world (its element's size), or null. */
     private cardBox(id: PersonId): ChildrenRect | null {
         const pos = this.positions.get(id);
-        const el = this.cardElement(id);
+        const el = this.drawnCard(id);
         if (!pos) return null;
         const w = el?.offsetWidth || this.config.cardWidth;
-        const h = el?.offsetHeight || this.config.cardHeight;
+        const h = el?.offsetHeight || this.cardHeightOf(id);
         return { left: pos.x, top: pos.y, right: pos.x + w, bottom: pos.y + h };
     }
 
     private cardElement(id: PersonId): HTMLElement | null {
+        ensureCard(id);
+        return this.drawnCard(id);
+    }
+
+    /** The card as it is on the page: null too for one still waiting for its batch. */
+    private drawnCard(id: PersonId): HTMLElement | null {
         return document.querySelector<HTMLElement>(`#tree-canvas .person-card[data-id="${CSS.escape(id)}"]`);
     }
 
@@ -3604,8 +3650,14 @@ class TreeRendererClass {
             ], { duration: end, delay, easing: 'linear', fill });
         };
         const grow: Array<{ el: HTMLElement; stem: { x: number; y: number }; pos: Position; dist: number; near: boolean }> = [];
+        // A large tree draws its cards in parts: those that take part are there now, the rest comes with no motion.
+        for (const b of waitingCardBoxes()) {
+            const from = scene.positions.get(b.id);
+            if (onScreen(b.left, b.top, b.width, b.height, t1)
+                || (from && onScreen(from.x + shift.x, from.y + shift.y, b.width, b.height, t0))) ensureCard(b.id);
+        }
         for (const [id, pos] of this.positions) {
-            const el = this.cardElement(id);
+            const el = this.drawnCard(id);
             if (!el) continue;
             const w = el.offsetWidth, h = el.offsetHeight;
             const dist = Math.hypot(pos.x - (mid ?? pivot).x, pos.y - (mid ?? pivot).y);
@@ -3763,7 +3815,7 @@ class TreeRendererClass {
      */
     highlightCards(ids: readonly PersonId[], holdMs?: number): () => void {
         const cards = ids
-            .map(id => document.querySelector<HTMLElement>(`#tree-canvas .person-card[data-id="${CSS.escape(id)}"]`))
+            .map(id => this.cardElement(id))
             .filter((c): c is HTMLElement => !!c);
         for (const card of cards) {
             card.classList.add('children-glow-anim');
@@ -5420,7 +5472,7 @@ class TreeRendererClass {
     refreshSelectionCenter(): void {
         const id = this.focusPersonId;
         if (!id) return;
-        const card = document.querySelector<HTMLElement>(`#tree-canvas > .person-card[data-id="${CSS.escape(id)}"]`);
+        const card = this.cardElement(id);
         if (card) this.markOutsideSelection(card);
     }
 
@@ -5480,9 +5532,9 @@ class TreeRendererClass {
         svg.appendChild(layer);
     }
 
-    private updateFocusUI(): void {
+    private updateFocusUI(switchesLater = false): void {
         this.updateNavButtons();
-        this.updateChildrenShownUI();
+        this.updateChildrenShownUI(switchesLater);
         updateDefaultFocusButtons();
         const focusControls = document.getElementById('focus-controls');
         const focusName = document.getElementById('focus-name');
@@ -5704,13 +5756,21 @@ class TreeRendererClass {
         return CrossTree.getTreesDataForMatching(TreeManager);
     }
 
+    /** The people that are a child of some partnership. */
+    private partnershipChildIds(): Set<PersonId> {
+        return new Set(Object.values(DataManager.getData().partnerships).flatMap(p => p.childIds));
+    }
+
     /**
      * Draw the cards (synchronous: the other trees were read before,
      * renderInternal). A live load (`live`) matches them to the cards drawn
      * by person id instead of drawing all anew (placeCard).
      */
-    private renderCards(canvas: HTMLElement, allTrees: Map<TreeId, { name: string; data: StromData }> | null, live: LiveRender | null): void {
+    private renderCards(canvas: HTMLElement, allTrees: Map<TreeId, { name: string; data: StromData }> | null, live: LiveRender | null, firstDraw = false): void {
         const currentTreeId = DataManager.getCurrentTreeId();
+        this.pathIds = null;
+        const inParts = this.drawsInParts(live);
+        let parts: CardParts | null = null;
 
         // Optional lineage markers: classify once per render (the Timeline draws no cards; its signs: timelineBranchSigns).
         // A link "linked in the view only" stands as if real: the family it shows takes its branch.
@@ -5740,10 +5800,7 @@ class TreeRendererClass {
 
         // Persons that are a child of some partnership (the layout engine only
         // treats those as siblings) — computed once, not per card.
-        const partnershipChildIds = new Set<PersonId>();
-        for (const p of Object.values(DataManager.getData().partnerships)) {
-            for (const cid of p.childIds) partnershipChildIds.add(cid);
-        }
+        const partnershipChildIds = this.partnershipChildIds();
         // Deceased cue without a death date (same rule as the poster export).
         const presumedDeceased = this.computePresumedDeceased();
         // At-a-glance signals (evidence, story, action badge): shared context.
@@ -5755,10 +5812,11 @@ class TreeRendererClass {
         const edgeMotion = this.researchEdgeMotion();
         canvas.querySelectorAll('.edge-link-pill, .view-link-label').forEach(el => el.remove());
         // The agent's arcs turn in step (one phase for every card, kept across redraws).
-        const spinDelay = sharedPhaseDelay(AGENT_SPIN_MS, document.timeline?.currentTime as number ?? performance.now());
+        const spinPhase = (): string => sharedPhaseDelay(AGENT_SPIN_MS, document.timeline?.currentTime as number ?? performance.now());
+        let spinDelay = spinPhase();
         // The veils of portraits on their way pulse in one phase (spec 116 §1.1): the canvas's, each host's own
         // too (a card kept by a live load keeps its phase), so a veil drawn later pulses with the others.
-        const imgPhase = imgPhaseDelay();
+        let imgPhase = imgPhaseDelay();
         canvas.style.setProperty('--img-phase', imgPhase);
         this.wireImageLoads();
         this.scheduleImagePriority();
@@ -5793,9 +5851,9 @@ class TreeRendererClass {
         const browse = DataManager.isBrowse();
         // The lists that highlight people on the card (spec 189 §6): in view mode only those for recipients.
         const alertMarks = alertIndex(DataManager.getLineageIndex(), { mode: browse ? 'browse' : 'edit', where: 'card' });
-        for (const [id, pos] of this.positions) {
+        const drawOne = (id: PersonId, pos: Position): void => {
             const person = DataManager.getPerson(id);
-            if (!person) continue;
+            if (!person) return;
             // The portrait a load of images brings (spec 116): its state on the avatar, in the tooltip and the aria-label.
             const imgView = person.isPlaceholder ? NO_CARD_IMAGE
                 : cardImageView(imgStateOf(`person:${id}:photo`, !!person.photo), !!shownPhoto(`person:${id}:photo`, person.photo));
@@ -6590,16 +6648,127 @@ class TreeRendererClass {
                 });
             }
 
-            this.placeCard(canvas, card, id, live);
+            if (parts) parts.place(card, id);
+            else this.placeCard(canvas, card, id, live);
+        };
+        if (inParts) {
+            this.drawCardsInParts(canvas, drawOne, p => { parts = p; }, {
+                phases: () => { spinDelay = spinPhase(); imgPhase = imgPhaseDelay(); },
+                edgeRoomStale: () => edgeRoomStale,
+                wholeFirstFrame: !firstDraw,
+            });
+            return;
         }
+        for (const [id, pos] of this.positions) drawOne(id, pos);
         // The focus outside the window's selection: its tag (spec 098 §9), on the cards as placed
         for (const card of canvas.querySelectorAll<HTMLElement>(':scope > .person-card')) this.markOutsideSelection(card);
-        this.yieldSiblingOrderPills(canvas);
+        this.yieldSiblingOrderPills([...canvas.querySelectorAll<HTMLElement>(':scope > .person-card')]);
         // Measure again with the pills as drawn (once: the second render knows them).
         if (edgeRoomStale && !this.edgeRoomRetried) {
             this.edgeRoomRetried = true;
             this.edgeRoomRerenderSeq = this.renderSeq;
         } else this.edgeRoomRetried = false;
+    }
+
+    /** Whether the cards of this drawing come in parts (src/card-drawing.ts): a large tree on a page that is seen. */
+    private drawsInParts(live: LiveRender | null): boolean {
+        return !live && !this.printing && !document.hidden && this.positions.size >= DRAW_IN_PARTS;
+    }
+
+    /**
+     * The cards of a large tree in parts (spec 160 K1.2): the focus now, those
+     * on the screen before the next frame, the rest in batches. Each batch ends
+     * as the whole drawing does at once (the names fitted, the pills and the
+     * tags settled), each card stands in its place in the order of the page.
+     */
+    private drawCardsInParts(canvas: HTMLElement, drawOne: (id: PersonId, pos: Position) => void,
+        placeWith: (parts: CardParts) => void,
+        o: { phases: () => void; edgeRoomStale: () => boolean; wholeFirstFrame: boolean }): void {
+        const order = [...this.positions.keys()];
+        const at = new Map(order.map((id, i) => [id, i]));
+        const drawn: Array<HTMLElement | undefined> = new Array(order.length);
+        // Where the last card of the page goes before it is drawn: what is drawn next (the pills of the lines) stands after the cards.
+        const last = document.createComment('');
+        canvas.appendChild(last);
+        let batch: HTMLElement[] = [];
+        placeWith({
+            place: (card, id) => {
+                this.cardSigs.set(card, cardSignature(card));
+                const i = at.get(id)!;
+                let next: Node = last;
+                for (let n = i + 1; n < drawn.length; n++) {
+                    const c = drawn[n];
+                    if (c && c.parentNode === canvas) { next = c; break; }
+                }
+                canvas.insertBefore(card, next);
+                drawn[i] = card;
+                batch.push(card);
+            },
+        });
+        let previews = false, started = false;
+        const draw = (ids: readonly PersonId[]): void => {
+            batch = [];
+            o.phases();
+            for (const id of ids) {
+                const pos = this.positions.get(id);
+                if (pos) drawOne(id, pos);
+            }
+            const cards = batch;
+            for (const card of cards) {
+                this.markOutsideSelection(card);
+                if (this.pathIds) this.markPath(card);
+            }
+            this.applyCardTrail(canvas, new Set(ids));
+            this.fitCardNames(canvas, 0, cards, true);
+            this.yieldSiblingOrderPills(cards);
+            if (!previews && cards.some(c => c.querySelector('.card-avatar'))) {
+                previews = true;
+                this.updatePreviewsFull();
+            }
+            // Measured with other pills than drawn: once more at their size, without waiting for the rest.
+            if (o.edgeRoomStale() && !this.edgeRoomRetried) {
+                this.edgeRoomRetried = true;
+                if (started) this.render();
+                else this.edgeRoomRerenderSeq = this.renderSeq;
+            }
+        };
+        const centre = (): { x: number; y: number } => {
+            const box = document.getElementById('tree-container');
+            const { scale, tx, ty } = ZoomPan.getTransform();
+            return { x: ((box?.clientWidth ?? 0) / 2 - tx) / scale, y: ((box?.clientHeight ?? 0) / 2 - ty) / scale };
+        };
+        const drawing = new CardDrawing({
+            order, draw,
+            onScreen: waiting => this.onScreenPersonIds(ON_SCREEN_MARGIN_PX).filter(id => waiting.has(id)),
+            nearest: waiting => {
+                const c = centre();
+                const w = this.config.cardWidth;
+                const far = (id: PersonId): number => {
+                    const p = this.positions.get(id)!;
+                    return Math.hypot(p.x + w / 2 - c.x, p.y + this.cardHeightOf(id) / 2 - c.y);
+                };
+                return [...waiting].map(id => ({ id, d: far(id) })).sort((a, b) => a.d - b.d).map(e => e.id);
+            },
+            box: id => {
+                const p = this.positions.get(id)!;
+                return { left: p.x, top: p.y, width: this.config.cardWidth, height: this.cardHeightOf(id) };
+            },
+            finished: () => {
+                last.remove();
+                this.edgeRoomRetried = false;
+                // The legend names the marks the cards show: all of them are there now.
+                getUI().updateTreeLegend?.();
+            },
+            wholeFirstFrame: o.wholeFirstFrame,
+        });
+        if (this.focusPersonId) drawing.drawNow([this.focusPersonId]);
+        started = true;
+        drawing.start();
+    }
+
+    /** All the cards of the view are on the page (a large tree draws them in parts). */
+    cardsDrawn(): Promise<void> {
+        return cardsDrawn();
     }
 
     /**
@@ -6608,8 +6777,9 @@ class TreeRendererClass {
      * order gives way to the card's bubble. Only cards with pills on both
      * sides are read.
      */
-    private yieldSiblingOrderPills(canvas: HTMLElement): void {
-        for (const card of canvas.querySelectorAll<HTMLElement>(':scope > .person-card.has-edge-bl')) {
+    private yieldSiblingOrderPills(cards: readonly HTMLElement[]): void {
+        for (const card of cards) {
+            if (!card.classList.contains('has-edge-bl')) continue;
             const pill = card.querySelector<HTMLElement>(':scope > .edge-bottom-right .sibling-order-pill');
             const left = card.querySelector<HTMLElement>(':scope > .edge-bottom-left');
             card.classList.remove('so-retreat');
@@ -6711,14 +6881,23 @@ class TreeRendererClass {
      * height was laid out for, normalCardHeights). The Compact card ends in
      * "…" instead. The full name always stays in the name-text title attribute.
      */
-    private fitCardNames(canvas: HTMLElement, attempt = 0, only?: readonly HTMLElement[]): void {
-        if (canvas.clientWidth === 0 && attempt < 5) {
-            requestAnimationFrame(() => this.fitCardNames(canvas, attempt + 1, only));
+    private fitCardNames(canvas: HTMLElement, attempt = 0, only?: readonly HTMLElement[], inBatch = false): void {
+        // In parts the cards themselves say whether they can be measured: fitted with their batch, never seen unfitted.
+        const measurable = inBatch ? !!only?.some(c => c.offsetWidth > 0) : canvas.clientWidth !== 0;
+        if (!measurable && attempt < 5) {
+            requestAnimationFrame(() => this.fitCardNames(canvas, attempt + 1, only, inBatch));
             return;
         }
         // Fitted in the fallback font before the card fonts were in: fit again
         // once they are (the serif name is wider, it would end up clipped).
-        cardFontsPending()?.then(() => { if (canvas.isConnected) this.fitCardNames(canvas); });
+        const fonts = this.fontRefit ? null : cardFontsPending();
+        if (fonts) {
+            this.fontRefit = true;
+            void fonts.then(() => {
+                this.fontRefit = false;
+                if (canvas.isConnected) void this.refitCardNames(canvas);
+            });
+        }
         // Fitted as at 100 %, whatever the zoom: far out (.zoom-far) the rows
         // the grown status mark reaches end before it, a matter of the zoom
         // the CSS applies on top. Fitted against that room, a name rendered
@@ -6731,6 +6910,19 @@ class TreeRendererClass {
             this.markGapRows(canvas, only);
         } finally {
             if (far) canvas.classList.add('zoom-far');
+        }
+    }
+
+    /** Every card's name fitted again; a large tree's in parts, the page answers between them. */
+    private async refitCardNames(canvas: HTMLElement): Promise<void> {
+        const cards = [...canvas.querySelectorAll<HTMLElement>(':scope > .person-card')];
+        if (cards.length < DRAW_IN_PARTS) { this.fitCardNames(canvas); return; }
+        for (let at = 0; at < cards.length; at += REFIT_COUNT) {
+            // Another drawing may have come: the cards it kept (a live load) still wait for this, the gone ones do not
+            const here = cards.slice(at, at + REFIT_COUNT).filter(c => c.isConnected);
+            if (here.length === 0) continue;
+            this.fitCardNames(canvas, 0, here, true);
+            await yieldToPage();
         }
     }
 
@@ -7333,6 +7525,10 @@ class TreeRendererClass {
     }
 
     private treeObserver: IntersectionObserver | null = null;
+    /** The path highlighted now (highlightPath), for cards drawn meanwhile. */
+    private pathIds: ReadonlySet<string> | null = null;
+    /** The names are fitted again once the card fonts are in (fitCardNames). */
+    private fontRefit = false;
 
     private imageLoadsWired = false;
     private cardImagesQueued = false;
@@ -7597,6 +7793,7 @@ class TreeRendererClass {
      * drawn anew. A person without a card on the canvas: nothing.
      */
     refreshCardStatus(personId: PersonId): void {
+        ensureCard(personId);
         const cards = [...document.querySelectorAll<HTMLElement>(`#tree-canvas .person-card[data-id="${CSS.escape(personId)}"]`)];
         if (cards.length === 0) return;
         const s = this.cardSignalsFor(personId);
@@ -7747,19 +7944,23 @@ class TreeRendererClass {
      */
     highlightPath(personIds: PersonId[]): void {
         const ids = new Set(personIds as string[]);
-        document.querySelectorAll('.person-card').forEach(card => {
-            const el = card as HTMLElement;
-            const onPath = el.dataset.id !== undefined && ids.has(el.dataset.id);
-            el.classList.toggle('path-highlight', onPath);
-            el.classList.toggle('path-dimmed', !onPath);
-        });
+        // Kept for the cards still waiting for their batch (a render starts without it).
+        this.pathIds = ids;
+        document.querySelectorAll<HTMLElement>('.person-card').forEach(card => this.markPath(card));
         const clear = () => {
+            this.pathIds = null;
             document.querySelectorAll('.person-card').forEach(card => {
                 card.classList.remove('path-highlight', 'path-dimmed');
             });
             document.removeEventListener('click', clear, true);
         };
         setTimeout(() => document.addEventListener('click', clear, true), 0);
+    }
+
+    private markPath(card: HTMLElement): void {
+        const onPath = card.dataset.id !== undefined && !!this.pathIds?.has(card.dataset.id);
+        card.classList.toggle('path-highlight', onPath);
+        card.classList.toggle('path-dimmed', !onPath);
     }
 
     /**

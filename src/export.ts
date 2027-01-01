@@ -124,6 +124,7 @@ const CANVAS_KEPT_CHILD_IDS: readonly string[] = ['tree-lines', 'gen-labels'];
 interface SanitizableElement {
     readonly id: string;
     readonly children: ArrayLike<SanitizableElement>;
+    readonly childNodes?: ArrayLike<{ readonly nodeType: number; remove(): void }>;
     remove(): void;
     replaceChildren(): void;
 }
@@ -139,6 +140,8 @@ export function sanitizeExportClone(root: { querySelector(selector: string): unk
         if (!el) continue;
         if (id === 'tree-canvas') {
             Array.from(el.children).forEach(c => { if (!CANVAS_KEPT_CHILD_IDS.includes(c.id)) c.remove(); });
+            // The place kept for the cards of a tree still being drawn (renderer.ts drawCardsInParts)
+            Array.from(el.childNodes ?? []).forEach(n => { if (n.nodeType === 8) n.remove(); });
         } else {
             el.replaceChildren();
         }

@@ -5,6 +5,7 @@
  * tree's setting in Settings → Tree (research trees only).
  */
 
+import { ensureCard } from '../card-drawing.js';
 import { canvasBusy } from './canvas-busy.js';
 import { researchActionLabel } from './research-open-mark.js';
 import { LiveDirection, researchLinkMark } from '../research-link.js';
@@ -444,6 +445,7 @@ export const researchEdgeUiMethods = uiModule({
         const hadFocus = !!bubble?.contains(document.activeElement);
         this.hideResearchEdgeBubble();
         if (!hadFocus) return;
+        ensureCard(personId);
         const card = `.person-card[data-id="${CSS.escape(personId)}"]`;
         const stub = document.querySelector<HTMLElement>(`${card} .research-edge`);
         if (stub) this.focusResearchEdgeQuietly(stub);

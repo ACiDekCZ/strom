@@ -7,6 +7,7 @@
  * "Save as HTML" dialog with sharing on phones and tablets.
  */
 
+import { ensureCard } from '../card-drawing.js';
 import { withRemoteThumbs } from '../image-src.js';
 import { handedNamesOf } from '../handed-from.js';
 import { personMedia } from '../media.js';
@@ -474,6 +475,7 @@ export const personPageMethods = uiModule({
         state = null;
         closed?.();
         if (opts.focus !== false && origin) {
+            ensureCard(origin);
             document.querySelector<HTMLElement>(`#tree-canvas .person-card[data-id="${CSS.escape(origin)}"]`)?.focus({ preventScroll: true });
         }
     },

@@ -5,6 +5,7 @@
 
 import { PersonId } from './types.js';
 import type { Rect } from './children-transition.js';
+import { cardViewMoved, ensureCard, waitingCardBoxes } from './card-drawing.js';
 import { jumpView, JumpViewPlan } from './jump-view.js';
 import { ClearRect, PILL_CLEARANCE, pillClearShift } from './pill-clearance.js';
 
@@ -89,6 +90,16 @@ const MAX_SCALE = 4;
  * readable, their badges whole (above ZOOM_FAR).
  */
 const CONTEXT_SCALE = 0.75;
+
+/** Every card's box in the canvas, those of a large tree still waiting to be drawn too. */
+function cardBoxes(canvas: HTMLElement): Array<{ id: string; left: number; top: number; width: number; height: number }> {
+    const drawn = [...canvas.querySelectorAll<HTMLElement>('.person-card')].map(card => ({
+        id: card.dataset.id ?? '', left: parseFloat(card.style.left) || 0, top: parseFloat(card.style.top) || 0,
+        width: card.offsetWidth, height: card.offsetHeight,
+    }));
+    return [...drawn, ...waitingCardBoxes()];
+}
+
 /**
  * The lowest scale a jump shows several cards together at (a couple of
  * parents on a phone): the cards whole, their badges not yet dots.
@@ -711,18 +722,16 @@ class ZoomPanClass {
         const canvas = document.getElementById('tree-canvas');
         if (!container || !canvas) return null;
 
-        const cards = canvas.querySelectorAll('.person-card') as NodeListOf<HTMLElement>;
+        const cards = cardBoxes(canvas);
         if (cards.length === 0) return null;
 
         // Bounding box of all cards (canvas coordinates)
         let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-        cards.forEach(card => {
-            const left = parseFloat(card.style.left) || 0;
-            const top = parseFloat(card.style.top) || 0;
+        cards.forEach(({ left, top, width, height }) => {
             minX = Math.min(minX, left);
             minY = Math.min(minY, top);
-            maxX = Math.max(maxX, left + card.offsetWidth);
-            maxY = Math.max(maxY, top + card.offsetHeight);
+            maxX = Math.max(maxX, left + width);
+            maxY = Math.max(maxY, top + height);
         });
 
         const treeWidth = maxX - minX + 2 * FIT_PADDING;
@@ -818,18 +827,16 @@ class ZoomPanClass {
         const canvas = document.getElementById('tree-canvas');
         if (!container || !canvas) return;
 
-        const cards = canvas.querySelectorAll('.person-card') as NodeListOf<HTMLElement>;
+        const cards = cardBoxes(canvas);
         if (cards.length === 0) return;
         this.settleAnimation();
 
         let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-        cards.forEach(card => {
-            const left = parseFloat(card.style.left) || 0;
-            const top = parseFloat(card.style.top) || 0;
+        cards.forEach(({ left, top, width, height }) => {
             minX = Math.min(minX, left);
             minY = Math.min(minY, top);
-            maxX = Math.max(maxX, left + card.offsetWidth);
-            maxY = Math.max(maxY, top + card.offsetHeight);
+            maxX = Math.max(maxX, left + width);
+            maxY = Math.max(maxY, top + height);
         });
 
         // Left edge of the top generation (the focus row): cards sharing the
@@ -837,10 +844,7 @@ class ZoomPanClass {
         const TOP_BAND_TOL = 2;
         let topMinX = Infinity;
         cards.forEach(card => {
-            const top = parseFloat(card.style.top) || 0;
-            if (top <= minY + TOP_BAND_TOL) {
-                topMinX = Math.min(topMinX, parseFloat(card.style.left) || 0);
-            }
+            if (card.top <= minY + TOP_BAND_TOL) topMinX = Math.min(topMinX, card.left);
         });
         if (!isFinite(topMinX)) topMinX = minX;
 
@@ -901,6 +905,7 @@ class ZoomPanClass {
      */
     flyToPerson(personId: PersonId, targetScale: number, duration = 1600): boolean {
         const container = document.getElementById('tree-container');
+        ensureCard(personId);
         const card = document.querySelector(`.person-card[data-id="${personId}"]`) as HTMLElement | null;
         if (!container || !card) return false;
 
@@ -940,6 +945,7 @@ class ZoomPanClass {
      */
     glideToPerson(personId: PersonId, targetScale = this.scale, duration = 300): boolean {
         const container = document.getElementById('tree-container');
+        ensureCard(personId);
         const card = document.querySelector(`.person-card[data-id="${CSS.escape(personId)}"]`) as HTMLElement | null;
         if (!container || !card) return false;
         const cx = (parseFloat(card.style.left) || 0) + card.offsetWidth / 2;
@@ -1013,6 +1019,7 @@ class ZoomPanClass {
 
     centerOnPerson(personId: PersonId, opts: { avoid?: Element | null } = {}): void {
         const container = document.getElementById('tree-container');
+        ensureCard(personId);
         const card = document.querySelector(`.person-card[data-id="${personId}"]`) as HTMLElement;
         if (!container || !card) return;
         this.settleAnimation();
@@ -1067,12 +1074,12 @@ class ZoomPanClass {
         const cr = container.getBoundingClientRect();
         const cards: ClearRect[] = [];
         let keep: ClearRect | null = null;
-        canvas.querySelectorAll<HTMLElement>('.person-card').forEach(card => {
-            const left = (parseFloat(card.style.left) || 0) * this.scale + this.tx + cr.left;
-            const top = (parseFloat(card.style.top) || 0) * this.scale + this.ty + cr.top;
-            const r = { left, top, right: left + card.offsetWidth * this.scale, bottom: top + card.offsetHeight * this.scale };
+        cardBoxes(canvas).forEach(card => {
+            const left = card.left * this.scale + this.tx + cr.left;
+            const top = card.top * this.scale + this.ty + cr.top;
+            const r = { left, top, right: left + card.width * this.scale, bottom: top + card.height * this.scale };
             cards.push(r);
-            if (keepId && card.dataset.id === keepId) keep = r;
+            if (keepId && card.id === keepId) keep = r;
         });
         if (!cards.length) return;
         const view = { top: cr.top + PILL_CLEARANCE, bottom: cr.top + container.clientHeight - PILL_CLEARANCE };
@@ -1096,6 +1103,7 @@ class ZoomPanClass {
         if (!container) return;
         let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
         for (const id of personIds) {
+            ensureCard(id);
             const card = document.querySelector<HTMLElement>(`#tree-canvas .person-card[data-id="${CSS.escape(id)}"]`);
             if (!card) continue;
             const left = parseFloat(card.style.left) || 0;
@@ -1123,6 +1131,7 @@ class ZoomPanClass {
      * Temporarily highlight a person card
      */
     highlightPerson(personId: PersonId, duration: number = 2000): void {
+        ensureCard(personId);
         const card = document.querySelector(`.person-card[data-id="${personId}"]`) as HTMLElement;
         if (!card) return;
 
@@ -1288,6 +1297,7 @@ class ZoomPanClass {
             if (!this.isZooming()) this.applyScaleStyle(canvas);
             // Fonts scale naturally with CSS transform - no counter-scaling needed
         }
+        cardViewMoved();
         for (const cb of this.changeListeners) cb();
     }
 

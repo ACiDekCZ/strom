@@ -12,6 +12,7 @@
  * See src/ui/module.ts for the composition pattern.
  */
 
+import { ensureCard } from '../card-drawing.js';
 import { DataManager } from '../data.js';
 import { TreeRenderer } from '../renderer.js';
 import { ZoomPan } from '../zoom.js';
@@ -466,6 +467,7 @@ export const slideshowMethods = uiModule({
     highlightSlideshowCard(personId: PersonId | null): void {
         document.querySelectorAll('.person-card.slideshow-current')
             .forEach(c => c.classList.remove('slideshow-current'));
+        ensureCard(personId);
         if (personId) document.querySelector(`.person-card[data-id="${CSS.escape(personId)}"]`)?.classList.add('slideshow-current');
     },
 

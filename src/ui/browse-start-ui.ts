@@ -7,6 +7,7 @@
  * mode). Once closed it is remembered per file and opens again only on asking.
  */
 
+import { ensureCard } from '../card-drawing.js';
 import { DataManager } from '../data.js';
 import { strings } from '../strings.js';
 import type { Person, PersonId } from '../types.js';
@@ -434,6 +435,7 @@ export const browseStartMethods = uiModule({
             return;
         }
         const pid = TreeRenderer.getFocusPersonId();
+        ensureCard(pid);
         const card = pid ? document.querySelector<HTMLElement>(`#tree-canvas .person-card[data-id="${CSS.escape(pid)}"]`) : null;
         const active = document.activeElement;
         if (card && (!active || active === document.body || modal?.contains(active))) card.focus({ preventScroll: true });

@@ -16,6 +16,7 @@
 
 import { strings } from '../strings.js';
 import { uiModule } from './module.js';
+import { ensureAllCards } from '../card-drawing.js';
 
 const TOUR_OFFERED_KEY = 'strom-tour-offered';
 
@@ -109,6 +110,8 @@ export const tourMethods = uiModule({
     /** Start the tour (from the offer or the contents of How Strom works). */
     startTour(): void {
         this.closeMobileMenu?.();
+        // A step may point at any card: of a large tree still being drawn, all of them now.
+        ensureAllCards();
         // Keep only the steps whose target is currently visible (and skip
         // hover-affordance steps on touch devices).
         this.tourSteps = TOUR_STEPS.filter(s =>

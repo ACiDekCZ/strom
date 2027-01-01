@@ -6,6 +6,7 @@
  * taken out. Every change is one undo step with its toast (DataManager).
  */
 
+import { ensureCard } from '../card-drawing.js';
 import { DataManager } from '../data.js';
 import { strings } from '../strings.js';
 import type { PersonId, PersonList, PersonListAlertPreset, PersonListAlertSymbol } from '../types.js';
@@ -139,6 +140,7 @@ function panelHtml(st: PanelState, marks: readonly AlertMark[]): string {
 function panelTrigger(pid: PersonId, where: AlertCtx['where']): HTMLElement | null {
     const id = CSS.escape(pid);
     if (where === 'table') return document.querySelector<HTMLElement>(`.ua-cellsyms[data-person-id="${id}"]`);
+    ensureCard(pid);
     return document.querySelector<HTMLElement>(`#tree-canvas .person-card[data-id="${id}"] .ua-pill`)
         ?? document.querySelector<HTMLElement>(`#tree-canvas .person-card[data-id="${id}"]`);
 }
@@ -1011,6 +1013,7 @@ export const personListAlertMethods = uiModule({
         if (!was) return;
         // The person moved out of sight meanwhile: the tree back on them.
         const pid = t.steps[t.i]?.pid;
+        ensureCard(pid);
         const card = pid ? document.querySelector<HTMLElement>(`#tree-canvas .person-card[data-id="${CSS.escape(pid)}"]`) : null;
         const r = card?.getBoundingClientRect();
         const inView = !!r && r.right > 0 && r.bottom > 0 && r.left < window.innerWidth && r.top < window.innerHeight;

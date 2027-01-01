@@ -21,6 +21,7 @@
  * opens the choice. It stays up with nobody in it (an empty list, §12).
  */
 
+import { ensureCard } from '../card-drawing.js';
 import { canvasBusy } from './canvas-busy.js';
 import { confirmBulkFamily } from './bulk-family-ui.js';
 import { BULK_CONFIRM_ABOVE } from '../bulk-family.js';
@@ -405,6 +406,7 @@ export const evidenceUiMethods = uiModule({
         evidence.index = (evidence.index + 1) % evidence.ids.length;
         const id = evidence.ids[evidence.index];
         this.renderEvidencePill();
+        ensureCard(id);
         if (document.querySelector(`.person-card[data-id="${CSS.escape(id)}"]`)) {
             ZoomPan.centerOnPerson(id);
         } else if (evidence.kind === 'selection' && TreeRenderer.getViewMode() === 'family' && !getSelection().hideOthers) {

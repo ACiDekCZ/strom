@@ -13,6 +13,7 @@
  * missing. Bridge text is set as text, never HTML. Only while following.
  */
 
+import { ensureCard } from '../card-drawing.js';
 import { handoverAskLine, handoverAskNames, handoverAskTitle } from './handover-ask-words.js';
 import type { AnswerNowButton } from './waiting-answer-now-ui.js';
 import { noteQueueStartStatus, QUEUE_SCOPE, QUEUE_START_MS, type QueueStartView } from './queue-start.js';
@@ -343,6 +344,7 @@ export function hoverCard(id: PersonId | null): void {
         return;
     }
     hovered?.classList.remove('overview-hover');
+    ensureCard(id);
     hovered = id ? document.querySelector<HTMLElement>(`.person-card[data-id="${CSS.escape(id)}"]`) : null;
     hovered?.classList.add('overview-hover');
 }
@@ -5582,6 +5584,7 @@ export const researchOverviewMethods = uiModule({
         // Looking at someone else: the user has the tree.
         this.pauseLiveFollow();
         if (mode === 'sheet') this.closeResearchOverview();
+        ensureCard(id);
         if (document.querySelector(`.person-card[data-id="${CSS.escape(id)}"]`)) {
             ZoomPan.centerOnPerson(id);
         } else {

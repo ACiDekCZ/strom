@@ -12,6 +12,7 @@
  * focus goes back to the card it was opened from by the keyboard.
  */
 
+import { ensureCard } from '../card-drawing.js';
 import { withRemoteThumbs } from '../image-src.js';
 import { DataManager } from '../data.js';
 import { strings } from '../strings.js';
@@ -122,6 +123,7 @@ function detailAsSheet(): boolean {
 /** Where the floating detail stands: beside the clicked card, the person's card or fan sector, else the window's middle. */
 function anchorOf(personId: PersonId, anchor: MouseEvent | Element | null): { rect: DOMRect | null; x: number; y: number } {
     const fromEvent = anchor && 'clientX' in anchor ? anchor : null;
+    if (!anchor) ensureCard(personId);
     const el = fromEvent ? (fromEvent.target as Element | null)?.closest?.('.person-card') ?? null
         : anchor instanceof Element ? anchor
             : document.querySelector(`.person-card[data-id="${CSS.escape(personId)}"]`)

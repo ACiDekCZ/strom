@@ -4,6 +4,7 @@
  * Settings → "Show on card" chooses which signals cards show, with a live preview card.
  */
 
+import { ensureCard } from '../card-drawing.js';
 import { TreeRenderer } from '../renderer.js';
 import { SettingsManager, CardSignals, CARD_SIGNAL_KEYS } from '../settings.js';
 import { strings } from '../strings.js';
@@ -486,6 +487,7 @@ export const cardSignalsUiMethods = uiModule({
         const matches = TreeRenderer.crossTreeMatchesFor(personId);
         if (matches.length === 0) return;
         if (matches.length === 1) { void this.switchToTreeAndFocus(matches[0].treeId, matches[0].personId); return; }
+        ensureCard(personId);
         const card = document.querySelector<HTMLElement>(`.person-card[data-id="${CSS.escape(personId)}"]`);
         const anchor = card?.querySelector<HTMLElement>('.cross-tree-badge') ?? card;
         if (anchor) this.showCrossTreeChooser(matches, anchor);

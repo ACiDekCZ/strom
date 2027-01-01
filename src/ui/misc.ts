@@ -3,6 +3,7 @@
  * see src/ui/module.ts for the composition pattern.
  */
 
+import { cardsWaiting } from '../card-drawing.js';
 import { canvasBusy } from './canvas-busy.js';
 import { busyButtonHtml } from './busy.js';
 import { refreshWindowControls } from '../windows/window-open.js';
@@ -752,6 +753,17 @@ export const miscMethods = uiModule({
             treeLegend.classList.toggle('has-branch', branchShown);
             syncTreeLegendLift(treeLegend, shown);
         }
+        this.updateTreeLegend();
+    },
+
+    /**
+     * The legend's parts read from the cards drawn: a large tree that still
+     * draws its cards in parts keeps the legend as it is, the end of the
+     * drawing calls this again.
+     */
+    updateTreeLegend(): void {
+        if (cardsWaiting()) return;
+        const treeLegend = document.getElementById('tree-legend');
         // The ring of an unknown sex is explained only when such a person is in view.
         const unknownItem = document.getElementById('legend-unknown');
         if (unknownItem) {
