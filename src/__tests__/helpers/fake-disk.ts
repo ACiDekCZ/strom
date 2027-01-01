@@ -129,6 +129,8 @@ export class FakeConnection {
         const list = typeof stores === 'string' ? [stores] : [...stores];
         for (const s of list) if (!this.db.stores.has(s)) throw new DOMException(`No object store ${s}`, 'NotFoundError');
         const tx = new FakeTransaction(this, list, mode);
+        // A dead window's code may still run to here (a decryption that was on its way): it asks for nothing any more, and nobody waits for it.
+        if (this.page.dead) return tx;
         this.disk.transactions.push(tx);
         // A transaction starts after the task that made it.
         setImmediate(() => this.disk.pump());
