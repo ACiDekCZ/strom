@@ -324,6 +324,66 @@ export interface LiveRenderHooks {
 /** Measures the meta row's "…" (fitCardMetaYears); made on first use. */
 let metaMeasure: CanvasRenderingContext2D | null | undefined;
 
+/** The one phase of the agent's arcs now. */
+function spinPhase(): string {
+    return sharedPhaseDelay(AGENT_SPIN_MS, document.timeline?.currentTime as number ?? performance.now());
+}
+
+/** What moves on a card for longer than a moment: the agent's arcs, the check after its work, the veil of a portrait on its way. */
+const MOVING_MARKS = '.card-agent, .card-agent-dot, .card-done, [data-img-state]';
+/** So many cards have their marks started at once: each start is a style and a layer of its own. */
+const MARKS_AT_ONCE = 200;
+
+/**
+ * The marks of the cards that come in parts stand still till the last card is
+ * there (index.html .marks-still), then they start in the window's one phase, a
+ * check where its countdown is by then. Even one that runs, or is only
+ * paused, has WebKit go over every card on the page in every frame.
+ */
+class StillMarks {
+    private readonly cards = new Set<HTMLElement>();
+    private readonly since = Date.now();
+    private started = false;
+
+    constructor(private readonly finished: () => void) {}
+
+    hold(card: HTMLElement): void {
+        if (this.started || this.cards.has(card) || !card.querySelector(MOVING_MARKS)) return;
+        card.classList.add('marks-still');
+        this.cards.add(card);
+    }
+
+    /** All the cards are there, or another drawing took this one's place. */
+    start(): void {
+        if (this.started) return;
+        this.started = true;
+        // The agent's arc first: it says where the work goes on.
+        const waiting = [...this.cards].sort((a, b) => Number(!!b.querySelector('.card-agent')) - Number(!!a.querySelector('.card-agent')));
+        this.cards.clear();
+        const step = (): void => {
+            for (const card of waiting.splice(0, MARKS_AT_ONCE)) if (card.isConnected) this.startOn(card);
+            next();
+        };
+        // A task of its own: the last cards are on the screen before the first marks move.
+        const next = (): void => {
+            if (waiting.some(card => card.isConnected)) setTimeout(step, 0);
+            else this.finished();
+        };
+        next();
+    }
+
+    private startOn(card: HTMLElement): void {
+        const spin = spinPhase(), pulse = imgPhaseDelay();
+        for (const arc of card.querySelectorAll<HTMLElement>('.card-agent, .card-agent-dot')) arc.style.animationDelay = spin;
+        for (const host of card.querySelectorAll<HTMLElement>('[data-img-state]')) host.style.setProperty('--img-phase', pulse);
+        const stood = Date.now() - this.since;
+        for (const check of card.querySelectorAll<HTMLElement>('.card-done')) {
+            check.style.animationDelay = `${(parseFloat(check.style.animationDelay) || 0) - stood}ms`;
+        }
+        card.classList.remove('marks-still');
+    }
+}
+
 /** The badge of a person in other trees fades in with a card that is seen coming (in place at once when motion is reduced). */
 function enterBadge(card: HTMLElement): void {
     const badge = card.querySelector<HTMLElement>('.cross-tree-badge');
@@ -5820,7 +5880,6 @@ class TreeRendererClass {
         const edgeMotion = this.researchEdgeMotion();
         canvas.querySelectorAll('.edge-link-pill, .view-link-label').forEach(el => el.remove());
         // The agent's arcs turn in step (one phase for every card, kept across redraws).
-        const spinPhase = (): string => sharedPhaseDelay(AGENT_SPIN_MS, document.timeline?.currentTime as number ?? performance.now());
         let spinDelay = spinPhase();
         // The veils of portraits on their way pulse in one phase (spec 116 §1.1): the canvas's, each host's own
         // too (a card kept by a live load keeps its phase), so a veil drawn later pulses with the others.
@@ -6701,6 +6760,7 @@ class TreeRendererClass {
         canvas.appendChild(last);
         const ground = this.hitGround(order);
         canvas.prepend(ground);
+        const marks = this.stillMarks = new StillMarks(() => ground.remove());
         /** Seen coming: the focus and the cards of the first frame. */
         let entering: ReadonlySet<PersonId> = new Set(this.focusPersonId ? [this.focusPersonId] : []);
         let batch: HTMLElement[] = [];
@@ -6728,6 +6788,7 @@ class TreeRendererClass {
             }
             const cards = batch;
             for (const card of cards) {
+                marks.hold(card);
                 this.markOutsideSelection(card);
                 if (this.pathIds) this.markPath(card);
                 if (entering.has(card.dataset.id as PersonId)) enterBadge(card);
@@ -6773,7 +6834,7 @@ class TreeRendererClass {
             },
             finished: () => {
                 last.remove();
-                ground.remove();
+                marks.start();
                 this.edgeRoomRetried = false;
                 // The legend names the marks the cards show: all of them are there now.
                 getUI().updateTreeLegend?.();
@@ -6784,13 +6845,13 @@ class TreeRendererClass {
         started = true;
         drawing.start();
         // Replaced by another drawing: finished() never comes.
-        void drawing.whenDone().then(() => ground.remove());
+        void drawing.whenDone().then(() => marks.start());
     }
 
     /**
      * An empty surface under all the cards while they come in parts. Once
-     * anything on a card animates (the agent's arcs, the veil of a portrait on
-     * its way), WebKit adds up the area the page answers to from every card,
+     * anything on a card animates (a badge that fades in; the arcs and the
+     * veils stand still, StillMarks), WebKit adds up the area the page answers to from every card,
      * one by one, in every frame: quadratic with the cards on the page. Over a
      * surface that holds them all each card costs nothing. It catches what the
      * container would (the listeners are the container's).
@@ -7581,6 +7642,8 @@ class TreeRendererClass {
     private fontRefit = false;
 
     private imageLoadsWired = false;
+    /** The marks of the drawing in parts that stand still (the last one's). */
+    private stillMarks: StillMarks | null = null;
     private cardImagesQueued = false;
     private inViewQueued = false;
     /** Cards off screen missed an update of their portraits (updateCardImages): a pan or a zoom brings it. */
@@ -7705,6 +7768,7 @@ class TreeRendererClass {
                         avatar.innerHTML = `<span class="avatar-initials">${this.escapeHtml(initials())}</span>`;
                     }
                     setImgState(avatar, view.avatar);
+                    this.stillMarks?.hold(card);
                 } else if (photo) {
                     setImgState(avatar, 'loaded', photo);
                 } else {

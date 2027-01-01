@@ -20089,6 +20089,14 @@
         @media (prefers-reduced-motion: reduce) {
             .card-agent, .card-agent::before, .card-agent-dot { animation: none !important; }
         }
+        /* The cards of a large tree still come in parts (src/renderer.ts drawCardsInParts): the arcs, the
+           checks, the veils and the arriving photos stand still till the last one. Even one that runs, or is
+           only paused, keeps the cards in a layer WebKit goes over whole in every frame. */
+        .person-card.marks-still :is(.card-agent, .card-agent-dot, .card-done),
+        .person-card.marks-still .card-agent::before,
+        .person-card.marks-still [data-img-state]::after { animation: none !important; }
+        .person-card.marks-still [data-img-state]::after { opacity: .55; }
+        .person-card.marks-still [data-img-state] img { transition: none; }
         /* Done with the person: a check for 4 s, then it fades (the renderer
            sets a negative delay, so a redraw keeps the countdown). */
         .card-signal.card-done, .card-signal-dot.card-done {
