@@ -9,16 +9,36 @@
  * A really large tree (25 000 people) on request: STROM_E3_LARGE=25000.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { TreeId } from '../types.js';
+import type { HouseUserData, StromData, TreeId } from '../types.js';
 import { closeAllPages, openPage, RELEASED, resetPages, type AppPage, type PageOptions } from './helpers/app-page.js';
 import { hasSample, readSample, writeSample } from './helpers/disk-file.js';
 import { FakeDisk } from './helpers/fake-disk.js';
 import { mulberry32 } from './helpers/merge-trees.js';
-import { brokenLinks, EDITS, expectSame, lock, pass, printOf, richTree, settle, storedTree, WAY, WAYS } from './helpers/e3-world.js';
+import { brokenLinks, EDITS as ALL_EDITS, expectSame, HOUSE, house, HOUSES, lock, pass, printOf, printOfData, richTree as wholeTree, settle, storedTree, WAY, WAYS } from './helpers/e3-world.js';
 import { giantGedcom } from '../../scripts/giant-tree.mjs';
 
 beforeEach(resetPages);
 afterEach(closeAllPages);
+
+/**
+ * 3.43.0 throws a house's view from above away whenever it reads a tree (its
+ * list of places of images did not know it). The comparisons of the versions
+ * go without it; what becomes of it has its own test below.
+ */
+function withoutView(h: HouseUserData): HouseUserData {
+    const { topView: _view, topViewSource: _source, ...rest } = h;
+    return rest;
+}
+function richTree(...args: Parameters<typeof wholeTree>): StromData {
+    const data = wholeTree(...args);
+    data.houses = { ...data.houses, [HOUSE]: withoutView(data.houses![HOUSE]) };
+    return data;
+}
+const EDITS: typeof ALL_EDITS = {
+    ...ALL_EDITS,
+    housePictures: (p, r, n) => p.data.setHouseUserData(HOUSES[Math.floor(r() * HOUSES.length)], withoutView(house(7000 + 10 * n)), 'dům'),
+    houseView: () => undefined,
+};
 
 const PARTS = { persons: 20, backPersons: 10, partSize: 8 };
 const PASSWORD = 'vymyšlené heslo 343';
@@ -174,6 +194,37 @@ describe.runIf(!process.env.STROM_E3_RECORD).each(WAYS)('$name, beside the relea
             }
             closeAllPages();
         }
+    });
+
+    it('a house\'s view from above stays in today\'s app; the released version loses it and nothing else', async () => {
+        const { disk } = await storedTree(way, wholeTree(40));
+        const a = await way.open(disk);
+        a.data.updatePerson(Object.values(a.data.getData().persons)[2].id, { birthPlace: 'Hájovna' } as never);
+        await settle(a);
+        const whole = await printOf(way, a);
+        a.close();
+        const again = await way.open(disk);
+        expectSame(await printOf(way, again), whole, 'read today');
+        expect((JSON.parse(whole) as StromData).houses![HOUSE]).toMatchObject(house(90));
+        again.close();
+        const without = (print: string): string => {
+            const data = JSON.parse(print) as StromData;
+            data.houses![HOUSE] = withoutView(data.houses![HOUSE]);
+            return printOfData(data);
+        };
+        const b = await way.open(disk, { build: 'released' });
+        const old = await printOf(way, b);
+        // Once 3.43.0 is replaced by a release that keeps the view, this line fails: compare the whole trees then.
+        expect((JSON.parse(old) as StromData).houses![HOUSE].topView).toBeUndefined();
+        expectSame(without(old), without(whole), `read by ${RELEASED}`);
+        pass();
+        EDITS.editPerson(b, mulberry32(4), 4);
+        await settle(b);
+        const further = await printOf(way, b);
+        b.close();
+        const c = await way.open(disk);
+        expectSame(without(await printOf(way, c)), without(further), 'read today again');
+        expect(c.events).toEqual([]);
     });
 
     it('the released version reads the tree whole wherever today\'s save was cut', async () => {

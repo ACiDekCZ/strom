@@ -50,6 +50,8 @@ export const FAULTS: Readonly<Record<string, readonly Fault[]>> = {
     }],
     /** The cleanup of images does not ask the trees that are not open. */
     'greedy-cleanup': [{ file: 'media-pool.ts', find: '        if (unused.size === 0) break;\n', put: "        if (kind === 'trees') continue;\n" }],
+    /** The check on load does not know a place of an image the pool knows, and throws a house's view from above away (as 3.43.0 did). */
+    'forgotten-place': [{ file: 'validation.ts', find: 'forEachImagePlace(data, (h, key) => { ', put: "forEachImagePlace(data, (h, key) => { if (key === 'topView') return; " }],
     /** A window does not hear that another one stored the tree. */
     'deaf-window': [{ file: 'tab-sync.ts', find: 'staleTrees.add(m.treeId);', put: '' }],
 };

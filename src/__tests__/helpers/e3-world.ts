@@ -5,7 +5,7 @@
  * runs for it as well.
  */
 import { createHash } from 'node:crypto';
-import type { PersonId, StromData, TreeId } from '../../types.js';
+import type { HouseUserData, PersonId, StromData, TreeId } from '../../types.js';
 import { bigTree } from './big-tree.js';
 import { mulberry32 } from './merge-trees.js';
 import { FakeDisk } from './fake-disk.js';
@@ -57,6 +57,17 @@ export function picture(seed: number, bytes = 900): string {
     return `data:image/jpeg;base64,${b.toString('base64')}`;
 }
 
+/** A house of the tree, with a picture in each place a house may keep one (HOUSE_IMAGE_FIELDS of image-places.ts). */
+export const HOUSE = 'Mrholín|12';
+export const HOUSES: readonly string[] = [HOUSE, 'Sklenná|7'];
+export function house(seed: number): HouseUserData {
+    const crop = { region: { x: 0, y: 0, w: 1, h: 1 } };
+    return {
+        portrait: picture(seed), portraitSource: { ...crop, by: 'user', from: { kind: 'own' }, view: 'street' }, photo: picture(seed + 1),
+        topView: picture(seed + 2), topViewSource: { ...crop, by: 'user', from: { kind: 'web', url: 'https://example.invalid/mapa' }, view: 'map' },
+    };
+}
+
 /** An invented tree of `persons` people with every kind of record the app stores. */
 export function richTree(persons: number, seed = 160, photos = 3): StromData {
     const data = bigTree(persons, seed) as StromData & Record<string, unknown>;
@@ -80,6 +91,7 @@ export function richTree(persons: number, seed = 160, photos = 3): StromData {
     Object.assign(data.sources!.s1, { transcript: 'Léta Páně 1700…', excerpts: [], url: 'https://example.invalid/kniha' });
     data.places = { mrholín: { lat: 49.5, lon: 15.25, at } } as never;
     data.surnameVariants = [['Trubanec', 'Trubanecz']];
+    data.houses = { [HOUSE]: house(90), 'Mrholín|3': { name: 'U Smyšlenců' } };
     data.personLists = [{ id: 'l1', name: 'K prověření', dynamic: false, personIds: people.slice(0, 3).map(p => p.id), createdAt: at, updatedAt: at }] as never;
     return data;
 }
@@ -107,7 +119,7 @@ export function differenceOf(got: string, want: string): string | null {
     return `at ${i} of ${want.length} (got ${got.length}):\n  got  …${cut(got)}…\n  want …${cut(want)}…`;
 }
 
-/** What is wrong with the links of a tree: an end that does not exist, a link of one side only, a link twice. */
+/** What is wrong with the links of a tree: an end that does not exist, a link of one side only, a link twice, a house's picture gone from beside its source. */
 export function brokenLinks(data: StromData): string[] {
     const out: string[] = [];
     const twice = (what: string, ids: readonly string[]): void => { if (new Set(ids).size !== ids.length) out.push(`${what}: twice`); };
@@ -124,6 +136,11 @@ export function brokenLinks(data: StromData): string[] {
     for (const [id, u] of Object.entries(data.partnerships)) {
         twice(`${id} children`, u.childIds);
         for (const x of [u.person1Id, u.person2Id]) if (x && !data.persons[x]?.partnerships.includes(u.id)) out.push(`${id} partner ${x}`);
+    }
+    // A picture of a house and its source go together: one thrown away leaves the source behind.
+    for (const [id, h] of Object.entries(data.houses ?? {})) {
+        if (h.portraitSource && !h.portrait) out.push(`${id} without its portrait`);
+        if (h.topViewSource && !h.topView) out.push(`${id} without its view from above`);
     }
     return out;
 }
@@ -201,5 +218,11 @@ export const EDITS: Readonly<Record<string, Edit>> = {
     addSource: (p, r, n) => { const s = p.data.addSource({ title: `Kniha ${n}` } as never); if (s) p.data.citePerson(someone(p, r), s.id); },
     removeSource: (p, r) => { const s = one(r, Object.keys(p.data.getData().sources ?? {})); if (s) p.data.removeSource(s); },
     addPhoto: (p, r, n) => p.data.addAttachment(someone(p, r), { name: `foto ${n}.jpg`, mimeType: 'image/jpeg', dataUrl: picture(5000 + n), sizeBytes: 900 } as never),
+    housePictures: (p, r, n) => p.data.setHouseUserData(one(r, HOUSES), house(7000 + 10 * n), 'dům'),
+    houseView: p => {
+        // The portrait removed: the view from above takes its place.
+        const was = p.data.getData().houses?.[HOUSE];
+        if (was?.topView) p.data.setHouseUserData(HOUSE, { portrait: was.topView, portraitSource: was.topViewSource }, 'dům');
+    },
     editCouple: (p, r, n) => { const u = one(r, Object.values(p.data.getData().partnerships)); if (u) p.data.updatePartnership(u.id, { startPlace: `Mrholín ${n}` } as never); },
 };

@@ -10,7 +10,7 @@ import { closeAllPages, openPage, resetPages, type AppPage } from './helpers/app
 import { mulberry32 } from './helpers/merge-trees.js';
 import type { FakeDisk } from './helpers/fake-disk.js';
 import {
-    brokenLinks, EDITS, expectSame, goneChildren, pass, picture, printOf, printOfData, richTree, settle, storedTree, WAYS, type Way,
+    brokenLinks, EDITS, expectSame, goneChildren, HOUSE, house, pass, picture, printOf, printOfData, richTree, settle, storedTree, WAYS, type Way,
 } from './helpers/e3-world.js';
 
 beforeEach(resetPages);
@@ -205,8 +205,14 @@ describe.each(WAYS)('$name', way => {
         EDITS.addPhoto(a, mulberry32(1), 1);
         await settle(a);
         const withPhotos = await printOf(way, a);
+        // Against the pictures as made, not only against what the window holds of them.
+        expect((JSON.parse(withPhotos) as StromData).houses![HOUSE]).toMatchObject(house(90));
         const snap = await a.data.snapshotNow('manual');
-        a.data.runBatch('no photos', () => { for (const m of Object.keys(a.data.getData().media ?? {})) a.data.removeMedia(m); });
+        a.data.runBatch('no photos', () => {
+            for (const m of Object.keys(a.data.getData().media ?? {})) a.data.removeMedia(m);
+            a.data.setHouseUserData(HOUSE, undefined, 'dům');
+        });
+        expect(a.data.getData().houses?.[HOUSE]).toBeUndefined();
         await settle(a);
         // An image nothing names, so that the cleanup is seen to work.
         const media = disk.rows('media');
