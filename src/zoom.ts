@@ -100,6 +100,30 @@ function drawnBox(card: HTMLElement): CardBox {
     };
 }
 
+/**
+ * Where to put the middle of the view over a tree that does not fit it at the
+ * lowest scale: on the tree's middle when a card shows there; else, along the
+ * axis that does not fit, on the focused person's card, or with none on the
+ * card nearest the middle. `view` is the view's size in the tree's places.
+ */
+export function fitCentre(bounds: Rect, view: { width: number; height: number }, cards: readonly CardBox[], focus: CardBox | null): { x: number; y: number } {
+    const x = (bounds.left + bounds.right) / 2, y = (bounds.top + bounds.bottom) / 2;
+    /** How far a card's middle is from the tree's middle, in halves of the view: under 1 it shows. */
+    const away = (c: CardBox): number => Math.max(Math.abs(c.left + c.width / 2 - x) / view.width, Math.abs(c.top + c.height / 2 - y) / view.height) * 2;
+    let nearest: CardBox | null = null, least = Infinity;
+    for (const c of cards) {
+        const d = away(c);
+        if (d < 1) return { x, y };
+        if (d < least) { least = d; nearest = c; }
+    }
+    const to = focus ?? nearest;
+    if (!to) return { x, y };
+    return {
+        x: bounds.right - bounds.left > view.width ? to.left + to.width / 2 : x,
+        y: bounds.bottom - bounds.top > view.height ? to.top + to.height / 2 : y,
+    };
+}
+
 /** Every card's box, those of a large tree still waiting to be drawn too. */
 function cardBoxes(canvas: HTMLElement): Array<CardBox & { id: string }> {
     const drawn = [...canvas.querySelectorAll<HTMLElement>('.person-card')].map(card => ({ id: card.dataset.id ?? '', ...drawnBox(card) }));
@@ -810,7 +834,8 @@ class ZoomPanClass {
     /**
      * Fit the entire tree to screen with optimal zoom level. A tree too wide
      * or tall for MIN_SCALE goes below it (down to FIT_MIN_SCALE), so all of
-     * it is on screen (T04).
+     * it is on screen (T04). One too large for that scale too never leaves
+     * the view empty: see fitCentre.
      */
     fitToScreen(): void {
         const container = document.getElementById('tree-container');
@@ -820,10 +845,27 @@ class ZoomPanClass {
 
         // Don't zoom in too much if the tree is small
         this.scale = Math.max(FIT_MIN_SCALE, Math.min(FIT_MAX_SCALE, fit.scale));
-        this.tx = container.clientWidth / 2 - fit.centerX * this.scale;
-        this.ty = (fit.bandTop + fit.bandBottom) / 2 - fit.centerY * this.scale;
+        const centre = fit.scale < FIT_MIN_SCALE
+            ? this.centreOnCards(container.clientWidth, fit.bandBottom - fit.bandTop) ?? { x: fit.centerX, y: fit.centerY }
+            : { x: fit.centerX, y: fit.centerY };
+        this.tx = container.clientWidth / 2 - centre.x * this.scale;
+        this.ty = (fit.bandTop + fit.bandBottom) / 2 - centre.y * this.scale;
 
         this.apply();
+    }
+
+    /** fitCentre of the drawn tree in a view of this size (screen px) at the current scale. */
+    private centreOnCards(width: number, height: number): { x: number; y: number } | null {
+        const canvas = document.getElementById('tree-canvas');
+        const bounds = canvas && treeBounds(canvas);
+        if (!canvas || !bounds) return null;
+        const places = cardPlaces();
+        const cards = places
+            ? places.within(bounds.left, bounds.right, bounds.top, bounds.bottom).flatMap(id => places.box(id) ?? [])
+            : cardBoxes(canvas);
+        const focusId = getTreeRenderer()?.getFocusPersonId();
+        const focus = focusId ? (places ? places.box(focusId) : personBox(focusId)) : null;
+        return fitCentre(bounds, { width: width / this.scale, height: height / this.scale }, cards, focus);
     }
 
     /**

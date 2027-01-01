@@ -1,5 +1,6 @@
 import { test, expect, Page } from '@playwright/test';
 import { openApp, createFirstPerson, card, seedSetting } from './helpers.js';
+import { CHILDREN_IN_VIEW, largeTree } from './large-tree.js';
 
 /**
  * Fit to screen shows the whole tree also when it is too wide for the manual
@@ -105,3 +106,43 @@ test('fit to screen of a tree that fits keeps its scale and the zoom floor stays
     await expect(page.locator('#tree-canvas')).not.toHaveClass(/is-moving/);
     expect(await scale(page)).toBeCloseTo(0.15, 5);
 });
+
+/** The layout's right half moved far away: a tree whose middle is a gap wider than a phone shows at the lowest scale. */
+const splitLayout = (page: Page): Promise<void> => page.evaluate(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const R = window.Strom.TreeRenderer as any, own = R.viewLayoutSteps;
+    R.viewLayoutSteps = function* (...a: unknown[]) {
+        const r = yield* own.apply(R, a);
+        const xs = [...r.positions.values()].map(p => p.x), middle = (Math.min(...xs) + Math.max(...xs)) / 2;
+        const width = Math.max(...xs) - Math.min(...xs);
+        // The gap is as wide as the tree, so the tree's middle stays within it.
+        for (const p of r.positions.values()) if (p.x > middle) p.x += width;
+        return r;
+    };
+});
+
+for (const [name, children] of [['a tree with every card on the page', 4], ['a large tree, its page holding only the cards of the view', CHILDREN_IN_VIEW]] as const) {
+    test(`fit to screen of a tree too wide for the lowest scale never shows an empty view: ${name}`, async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await openApp(page);
+        await splitLayout(page);
+        await largeTree(page, false, children);
+        const seen = await page.evaluate(async () => {
+            const { TreeRenderer, ZoomPan } = window.Strom;
+            TreeRenderer.setFocusDepth(1, 9);
+            await TreeRenderer.renderAsync();
+            ZoomPan.fitToScreen();
+            const t = ZoomPan.getTransform(), { clientWidth: w, clientHeight: h } = document.getElementById('tree-container')!;
+            const box = TreeRenderer.getCardBox();
+            const onScreen = ({ x, y }: { x: number; y: number }): boolean => {
+                const cx = (x + box.cardWidth / 2) * t.scale + t.tx, cy = (y + box.cardHeight / 2) * t.scale + t.ty;
+                return cx > 0 && cx < w && cy > 0 && cy < h;
+            };
+            const all = TreeRenderer.getPositions();
+            return { scale: t.scale, cards: [...all.values()].filter(onScreen).length, focus: onScreen(all.get(TreeRenderer.getFocusPersonId()!)!) };
+        });
+        expect(seen.scale).toBeCloseTo(0.05, 5);
+        expect(seen.cards).toBeGreaterThan(0);
+        expect(seen.focus).toBe(true);
+    });
+}
