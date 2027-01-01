@@ -1734,13 +1734,13 @@ export const housePageMethods = uiModule({
     },
 
     /**
-     * "Look up house portrait" is offered (spec 145 T15): the research can, the tree can change, no search yet, and no
-     * portrait or the view from above alone (`houseWantsPortrait`, as "Go through the town's houses").
+     * "Look up house portrait" is offered (spec 145 T15): the research can, the tree can change, no search yet, the
+     * research knows the house (else its state says so and it would refuse: house.unknown), and no portrait or the view from above alone (`houseWantsPortrait`, as "Go through the town's houses").
      */
     housePageFindOffered(house: TreeHouse): boolean {
         const b = this.houseResearchBridge();
         if (!b || !houseFeature(b.features, 'house.findPicture') || DataManager.housesReadOnly()) return false;
-        if (!houseWantsPortrait(DataManager.getData(), house)) return false;
+        if (!houseWantsPortrait(DataManager.getData(), house) || this.houseResearchUnknown(house)) return false;
         return !this.houseLookFind(b.features, this.houseResearchRow(house))?.state;
     },
 

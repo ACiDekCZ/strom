@@ -6,6 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { houseStateHtml, houseStateMethods, houseStoryLookHtml } from '../ui/house-state-ui.js';
+import { housePageMethods } from '../ui/house-page-ui.js';
 import { houseMaterialMethods } from '../ui/house-material-ui.js';
 import { sanitizeHouseRow, type HouseListRow } from '../house-bridge.js';
 import { DataManager } from '../data.js';
@@ -222,5 +223,17 @@ describe('An open row\'s research detail (§3.3–§3.5)', () => {
         expect(slot.call(ui, { closest: (s: string) => (s === '.house-locate-hand' ? {} : s === '.modal-overlay' ? overlay : null) }, house())).toBe(true);
         expect(hand).toHaveBeenCalledWith(expect.objectContaining({ id: 'lhota|14' }), 'houses-modal');
         expect(click.call(ui, { closest: () => null }, house())).toBe(false);
+    });
+});
+
+describe('"Look up house portrait" (spec 145 T15)', () => {
+    it('is not offered of a house the research does not know: its state says why', () => {
+        const offered = (unknown: boolean): boolean => (housePageMethods.housePageFindOffered as (this: unknown, h: TreeHouse) => boolean).call(fakeUi(housePageMethods, {
+            houseResearchBridge: () => ({ researchId: 'r1', base: 'http://127.0.0.1:1', features: ['house', 'house.findPicture'] }),
+            houseResearchRow: () => null,
+            houseResearchUnknown: () => unknown,
+            houseLookFind: () => null,
+        }), house());
+        expect([offered(false), offered(true)]).toEqual([true, false]);
     });
 });

@@ -2009,9 +2009,12 @@ export const housesMethods = uiModule({
     async askPortraitFindMany(scope: HousesManyScope, opener?: HTMLElement | null): Promise<void> {
         const b = this.houseResearchBridge();
         const data = DataManager.getData();
-        const houses = housesByThreshold(this.housesOfScope(scope)).main.filter(h => !data.houses?.[h.id]?.portrait);
+        const wanting = housesByThreshold(this.housesOfScope(scope)).main.filter(h => !data.houses?.[h.id]?.portrait);
+        // Houses the research said it does not know are left out, and said so.
+        const houses = wanting.filter(h => !this.houseResearchUnknown(h));
         const PT = strings.houses.portrait;
         if (!b) return;
+        if (!houses.length && wanting.length) { this.showToast(strings.houses.req.unknownToast, 4000); return; }
         if (!houses.length) { this.showToast(PT.findTownNone, 4000); return; }
         const per = houseStatus(this.researchStatusOf(b.researchId))?.estimate;
         const n = houses.length;
@@ -2019,7 +2022,7 @@ export const housesMethods = uiModule({
             minutes: per.perPicture.minutes * n,
             usd: per.measured && per.perPicture.usd !== undefined ? per.perPicture.usd * n : null,
         }) : '';
-        const ok = await this.showConfirm([PT.findTownBody(n), cost].filter(Boolean).join(' '), PT.findTownTitle(this.housesScopeName(scope)),
+        const ok = await this.showConfirm([PT.findTownBody(n), houses.length < wanting.length ? strings.houses.many.unknownAfter : '', cost].filter(Boolean).join(' '), PT.findTownTitle(this.housesScopeName(scope)),
             { confirmLabel: PT.findTownStart });
         if (!ok) { if (opener?.isConnected) opener.focus({ preventScroll: true }); return; }
         await this.askHousePortraitFind(houses.map(h => h.id), opener);

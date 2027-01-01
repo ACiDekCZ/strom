@@ -220,6 +220,28 @@ describe('Houses window: the actions over the view\'s houses (spec 145 T31 §2)'
         expect(all.note).toBeUndefined();
     });
 
+    it('the portraits: a house the research does not know is left out and said; with no other, only that is said (0101)', async () => {
+        open();
+        // Two houses in the scope: the tree's own one and another beside it.
+        const [one] = (housesMethods.housesOfScope as (this: unknown, s: object) => { id: string }[]).call(ui, { shown: true });
+        ui.housesOfScope = () => [one, { ...one, id: `${one.id}-other` }];
+        const asked: string[][] = [];
+        ui.askHousePortraitFind = async (ids: string[]) => { asked.push(ids); return true; };
+        const find = () => (housesMethods as unknown as { askPortraitFindMany(this: unknown, s: object): Promise<void> }).askPortraitFindMany.call(ui, { shown: true });
+        const M = strings.houses.many;
+        await find();
+        const all = asked.pop()!;
+        expect(all.length).toBe(2);
+        expect(ui.confirms.pop()![0]).not.toContain(M.unknownAfter);
+        ui.houseResearchUnknown = (h: { id: string }) => h.id === all[0];
+        await find();
+        expect(asked.pop()).toEqual(all.slice(1));
+        expect(ui.confirms.pop()![0]).toContain(M.unknownAfter);
+        ui.houseResearchUnknown = () => true;
+        await find();
+        expect([asked.length, ui.confirms.length, ui.toasts.pop()]).toEqual([0, 0, strings.houses.req.unknownToast]);
+    });
+
     it('the dialog: both previews at once; "Houses below the threshold too" unticked switches the message, a yes with it sends them', async () => {
         open();
         sent.replies.push(ok({ houses: ['belokamen|16'], tasks: 1, estimate: { minutes: 30, measured: false } }));
