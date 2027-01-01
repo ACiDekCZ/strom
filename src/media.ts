@@ -455,6 +455,12 @@ export function personMediaCounts(data: Pick<StromData, 'media'>): Map<PersonId,
     return out;
 }
 
+/** personMediaCount for code that asks it of many people of one tree that does not change meanwhile: the files are gone through once, at the first question. */
+export function mediaCounter(data: Pick<StromData, 'media'>): (personId: PersonId) => number {
+    let counts: Map<PersonId, number> | null = null;
+    return id => (counts ??= personMediaCounts(data)).get(id) ?? 0;
+}
+
 /** Each person's files at once (personMedia for every person), for code that goes through all people. */
 export function personMediaIndex(data: Pick<StromData, 'media'>): Map<PersonId, Attachment[]> {
     const out = new Map<PersonId, Attachment[]>();

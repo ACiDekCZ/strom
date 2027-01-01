@@ -31,7 +31,7 @@
  * and removals.
  */
 
-import { moveLegacyAttachments, personMediaCount, pruneMedia } from './media.js';
+import { mediaCounter, moveLegacyAttachments, pruneMedia } from './media.js';
 import { StromData, Person, Partnership, Source, Attachment, PlaceGeo, PersonId, PartnershipId, HouseId, HouseUserData, LineageOverrides, PersonList } from './types.js';
 import { STROM_DATA_VERSION } from './version.js';
 import { addSurnameGroup } from './surnames.js';
@@ -752,9 +752,9 @@ function personLabel(p: Person): string {
 }
 
 /** True when `after` carries a photo or attachment that `before` did not. */
-function gainedMedia(before: Person | undefined, after: Person, beforeData: StromData, afterData: StromData): boolean {
+function gainedMedia(before: Person | undefined, after: Person, filesBefore: (id: PersonId) => number, filesAfter: (id: PersonId) => number): boolean {
     if (after.photo && !sameImageSync(after.photo, before?.photo)) return true;
-    return personMediaCount(afterData, after.id) > (before ? personMediaCount(beforeData, before.id) : 0);
+    return filesAfter(after.id) > (before ? filesBefore(before.id) : 0);
 }
 
 /** A kept text in a row of the preview: its start (whole characters), on one line. */
@@ -795,14 +795,15 @@ export function summarizeChangePacket(current: StromData, incoming: ChangePacket
     const newPersons: { id: string; name: string }[] = [];
     const modifiedPersons: ModifiedPersonSummary[] = [];
     let mediaCount = 0;
+    const filesBefore = mediaCounter(current), filesAfter = mediaCounter(after);
     for (const p of Object.values(after.persons as Record<string, Person>)) {
         const before = curPersons[p.id];
         if (!before) {
             newPersons.push({ id: p.id, name: personLabel(p) });
-            if (gainedMedia(undefined, p, current, after)) mediaCount++;
+            if (gainedMedia(undefined, p, filesBefore, filesAfter)) mediaCount++;
         } else if (!same(before, p)) {
             modifiedPersons.push({ id: p.id, name: personLabel(p), changedFieldKeys: diffPersonFields(before, p) });
-            if (gainedMedia(before, p, current, after)) mediaCount++;
+            if (gainedMedia(before, p, filesBefore, filesAfter)) mediaCount++;
         }
     }
     const removedPersonCount = Object.keys(curPersons).filter(id => !(id in after.persons)).length;

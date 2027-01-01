@@ -11,7 +11,7 @@
  * page, no slug and no link, and is in the search index by the protected name.
  */
 
-import { personMedia, personMediaCount } from './media.js';
+import { personMediaCounts, personMediaIndex } from './media.js';
 import { HouseId, Partnership, PartnershipId, Person, PersonId, StromData } from './types.js';
 import { partnershipSourceIds, personSourceIds } from './model-values.js';
 import { storyBasisSourceIds } from './story-sources.js';
@@ -25,7 +25,7 @@ import { placeAliasMap, variantGroupKey } from './place-groups.js';
 import { placeKey } from './places.js';
 import { findHouse, houseNamedTitle } from './houses.js';
 import { shownGivenOrSurname, shownNameOrEmpty, shownNameParts } from './person-name.js';
-import { feminineForm, isGapOnlyName } from './surnames.js';
+import { feminineForm, isGapOnlyName, withSurnameRules } from './surnames.js';
 export { isGapOnlyName };
 import { asciiSlug } from './filenames.js';
 import { normalizeSearchText, searchableSurnames, alternateNames } from './name-search.js';
@@ -733,7 +733,8 @@ export function buildPageSet(data: StromData, spec: BookSelectionSpec, opts: Pag
     const mayHavePage = sel.personIds.filter(id => !!realPerson(tree, id) && !isProtectedPerson(prot, id));
     // People with only a name and years (1102 §7.3); the person a branch or a pedigree starts from keeps the page.
     const start = 'person' in spec ? spec.person : null;
-    const minimalIds = new Set(mayHavePage.filter(id => id !== start && isMinimalPerson(tree.persons[id]!, personMediaCount(tree, id))));
+    const fileCounts = personMediaCounts(tree);
+    const minimalIds = new Set(mayHavePage.filter(id => id !== start && isMinimalPerson(tree.persons[id]!, fileCounts.get(id) ?? 0)));
     const withPage = options.minimal ? mayHavePage.filter(id => !minimalIds.has(id)) : mayHavePage;
     if (whole) {
         for (const id of withPage) {
@@ -888,7 +889,8 @@ export function buildPageSet(data: StromData, spec: BookSelectionSpec, opts: Pag
         ...(opts.houseStoriesLiving === false ? { houseStoriesLiving: false } : {}), indexSlug, indexLetters, minimalIds, mapSlug,
         introSlug: intro.slug, otherSlug, otherRodIds: small.map(r => r.id), otherAnchor, otherPersonIds, images, searchIndex: [], treeName: ctx.treeName?.trim() ?? '',
     };
-    out.searchIndex = buildSearchIndex(out, rods);
+    // One pass over the tree: the surname rules are worked out once, not per person.
+    out.searchIndex = withSurnameRules(tree, () => buildSearchIndex(out, rods));
     return out;
 }
 
@@ -1122,11 +1124,12 @@ export function pageSetImages(set: PageSet): PageSetImage[] {
         if (meta && !(w && h) && meta.w && meta.h) { w = meta.w; h = meta.h; }
         out.push({ dataUrl: key, kind, ...(w && h ? { w, h } : {}), ...(pooled ? { chars: meta?.len ?? 0 } : {}) });
     };
+    const files = personMediaIndex(tree);
     for (const id of set.personSlug.keys()) {
         const p = tree.persons[id];
         if (!p) continue;
         add(p.photo, 'photo');
-        for (const a of personMedia(tree, id)) if (a.mimeType?.startsWith('image/')) add(a.dataUrl, 'photo');
+        for (const a of files.get(id) ?? []) if (a.mimeType?.startsWith('image/')) add(a.dataUrl, 'photo');
     }
     for (const uid of set.familySlug.keys()) {
         const u = tree.partnerships[uid];

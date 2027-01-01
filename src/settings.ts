@@ -3,7 +3,7 @@
  * Settings are NOT exported with tree data - they are local preferences
  */
 
-import { personMediaCount } from './media.js';
+import { personMediaCounts } from './media.js';
 import type { PrivacyMode } from './privacy.js';
 import { AppSettings, BranchMarker, ThemeMode, SurnameDisplay, LanguageSetting, CardDensity, TreeSpacing, StromData, CardPhotoSize, CardPhotoShape, SavedMergeRule, ListTemplate, SharePhotos } from './types.js';
 import { sanitizeCustomRule } from './person-lists-data.js';
@@ -955,9 +955,10 @@ class SettingsManagerClass {
      */
     defaultAdvancedFieldsFromData(data: StromData): void {
         if (this.settings.advancedFields !== undefined) return;
+        const files = personMediaCounts(data);
         const researchInUse = Object.keys(data.sources ?? {}).length > 0
             || Object.values(data.persons).some(p =>
-                personSourceIds(p).length > 0 || personMediaCount(data, p.id) > 0
+                personSourceIds(p).length > 0 || files.has(p.id)
                 || !!p.refn || !!p.question || (p.nameVariants?.length ?? 0) > 0);
         if (researchInUse) {
             this.settings.advancedFields = true;

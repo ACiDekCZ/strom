@@ -9,7 +9,7 @@ import { StromData, Person, Partnership, PartnershipId, Source, EventParticipant
 import { isPrimaryName, personSourceIds } from './model-values.js';
 import { isPurePlaceholder } from './single-parent.js';
 import { isLegacyCensus } from './events.js';
-import { mediaPersonIds, mediaSourceId, mediaSourceIds, personMediaIndex, placePersonId, placeSourceId, samePlace } from './media.js';
+import { mediaCounter, mediaPersonIds, mediaSourceId, mediaSourceIds, personMediaIndex, placePersonId, placeSourceId, samePlace } from './media.js';
 import { collectPlaces } from './places.js';
 import { factValueSignature, handedConfirmations } from './verify.js';
 import type { FactHolder } from './import-origin.js';
@@ -324,6 +324,8 @@ export function diffByPerson(base: StromData, current: StromData): PersonChange[
     // Couples: the wedding and divorce, the witnesses, the couple's events and citations — told at both partners.
     const bu = base.partnerships as Record<string, Partnership>;
     const cu = current.partnerships as Record<string, Partnership>;
+    const countBase = mediaCounter(base), countCurrent = mediaCounter(current);
+    const standInFiles = (d: StromData): (id: PersonId) => number => d === current ? countCurrent : countBase;
     for (const id of new Set([...Object.keys(bu), ...Object.keys(cu)])) {
         const a = bu[id];
         const b = cu[id];
@@ -334,7 +336,7 @@ export function diffByPerson(base: StromData, current: StromData): PersonChange[
             // family has one parent): its parent gains a child, told as a couple's new child is (not at all).
             const u = (b ?? a)!;
             const d = b ? current : base;
-            const oneParent = u.childIds.length > 0 && (isPurePlaceholder(d, u.person1Id) || isPurePlaceholder(d, u.person2Id));
+            const oneParent = u.childIds.length > 0 && (isPurePlaceholder(d, u.person1Id, standInFiles(d)) || isPurePlaceholder(d, u.person2Id, standInFiles(d)));
             if (!oneParent) kinds.add('marriage');
         } else {
             if (MARRIAGE_FIELDS.some(f => differs(a[f], b[f]))) kinds.add('marriage');
@@ -576,6 +578,8 @@ export function diffOther(base: StromData | null, current: StromData): OtherChan
 
     // Couples: what the people's rows do not tell.
     const couples: CoupleChange[] = [];
+    const countBase = mediaCounter(base), countCurrent = mediaCounter(current);
+    const standInFiles = (d: StromData): (id: PersonId) => number => d === current ? countCurrent : countBase;
     for (const id of new Set([...Object.keys(bu), ...Object.keys(cu)])) {
         const a = bu[id];
         const b = cu[id];
@@ -584,7 +588,7 @@ export function diffOther(base: StromData | null, current: StromData): OtherChan
             // A family of one parent and a "?" stand-in (diffByPerson tells it at nobody).
             const u = (b ?? a)!;
             const d = b ? current : base;
-            if (u.childIds.length > 0 && (isPurePlaceholder(d, u.person1Id) || isPurePlaceholder(d, u.person2Id))) kinds.add('singleParent');
+            if (u.childIds.length > 0 && (isPurePlaceholder(d, u.person1Id, standInFiles(d)) || isPurePlaceholder(d, u.person2Id, standInFiles(d)))) kinds.add('singleParent');
         } else if (differs(a, b)) {
             const sameSet = a.childIds.length === b.childIds.length && a.childIds.every(c => b.childIds.includes(c));
             if (sameSet && a.childIds.some((c, i) => b.childIds[i] !== c)) kinds.add('childOrder');

@@ -10,23 +10,24 @@
  * one left behind with nothing to stand for goes. Pure: works on the data.
  */
 
-import { personMediaCount } from './media.js';
+import { mediaCounter, personMediaCount } from './media.js';
 import { StromData, Person, PersonId, PartnershipId, Partnership } from './types.js';
 import { oppositeGender } from './model-values.js';
 
 /**
  * A stand-in and nothing more: no name, no data of its own, no parents —
  * it only marks the other parent of a family. One with anything of its own
- * (parents, an event, a note, a source…) is kept as a person.
+ * (parents, an event, a note, a source…) is kept as a person. `filesOf`:
+ * mediaCounter of `data`, for code that goes through all people.
  */
-export function isPurePlaceholder(data: StromData, id: PersonId): boolean {
+export function isPurePlaceholder(data: StromData, id: PersonId, filesOf: (id: PersonId) => number = pid => personMediaCount(data, pid)): boolean {
     const p = data.persons[id];
     if (!p || !p.isPlaceholder) return false;
     if ((p.firstName && p.firstName !== '?') || p.lastName) return false;
     if (p.parentIds.length > 0) return false;
     const own: (keyof Person)[] = ['birthDate', 'birthPlace', 'deathDate', 'deathPlace', 'deathCause', 'notes', 'photo', 'refn', 'question'];
     if (own.some(k => { const v = p[k]; return typeof v === 'string' ? v.trim() !== '' : v !== undefined && v !== null && v !== false; })) return false;
-    if ((p.events?.length ?? 0) > 0 || personMediaCount(data, id) > 0) return false;
+    if ((p.events?.length ?? 0) > 0 || filesOf(id) > 0) return false;
     if ((p.sourceIds?.length ?? 0) + (p.birthSourceIds?.length ?? 0) + (p.deathSourceIds?.length ?? 0) > 0) return false;
     return true;
 }
@@ -66,21 +67,23 @@ export function leftoverParentCouples(data: StromData): Partnership[] {
         && [u.person1Id, u.person2Id].every(id => !!data.persons[id] && !data.persons[id].isPlaceholder));
 }
 
-/** Child → parent links a family of the parent with that child does not cover. */
-function looseParents(data: StromData, child: Person): PersonId[] {
-    return child.parentIds.filter(pid =>
-        !Object.values(data.partnerships).some(u => u.childIds.includes(child.id) && (u.person1Id === pid || u.person2Id === pid)));
-}
-
 /** Parent id → its children linked to it alone, outside any family (a "?" family each is due). */
 export function looseSingleParents(data: StromData): Map<PersonId, PersonId[]> {
     const groups = new Map<PersonId, PersonId[]>();
+    // Child → the partners of the families it stands in: a parent among them has its family with the child.
+    const covered = new Map<PersonId, Set<PersonId>>();
+    for (const u of Object.values(data.partnerships)) {
+        for (const cid of u.childIds) {
+            const of = covered.get(cid) ?? new Set<PersonId>();
+            covered.set(cid, of.add(u.person1Id).add(u.person2Id));
+        }
+    }
     for (const child of Object.values(data.persons)) {
         if (child.parentIds.length !== 1) continue;
         const pid = child.parentIds[0];
         const parent = data.persons[pid];
         if (!parent || parent.isPlaceholder) continue;
-        if (looseParents(data, child).length !== 1) continue;
+        if (covered.get(child.id)?.has(pid)) continue;
         const list = groups.get(pid) ?? [];
         list.push(child.id);
         groups.set(pid, list);
@@ -257,7 +260,8 @@ function plainConverted(u: Partnership | undefined): boolean {
  * back as it is (the same object).
  */
 export function withoutConvertedStandIns(data: StromData): StromData {
-    const drop = Object.values(data.persons).filter(p => p.id.startsWith('p_single_') && isPurePlaceholder(data, p.id)
+    const filesOf = mediaCounter(data);
+    const drop = Object.values(data.persons).filter(p => p.id.startsWith('p_single_') && isPurePlaceholder(data, p.id, filesOf)
         && p.partnerships.length > 0 && p.partnerships.every(uid => plainConverted(data.partnerships[uid])));
     if (drop.length === 0) return data;
     const ids = new Set<string>(drop.map(p => p.id));

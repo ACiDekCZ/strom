@@ -17,7 +17,7 @@ import { keepTreeRecords, keepTreeState } from './tree-state.js';
 import { StromData, Person, PersonId, PartnershipId, Partnership, ResearchLink, Source, PlaceRecordBy, LifeEvent, EventRoleAt, PortraitSource, Attachment, MediaPlace, HouseId } from './types.js';
 import { isPrimaryName } from './model-values.js';
 import { APP_VERSION } from './version.js';
-import { allMedia, isPersonPlace, mediaPersonIds, personMediaIndex, placePersonId, samePlace } from './media.js';
+import { allMedia, isPersonPlace, mediaCounter, mediaPersonIds, personMediaIndex, placePersonId, samePlace } from './media.js';
 import { eventIsShareable, eventValueIsOnTag } from './events.js';
 import { SUPPORTED_LANGUAGES, getStringsForLang } from './strings.js';
 import { withoutConvertedStandIns, isPurePlaceholder } from './single-parent.js';
@@ -4073,10 +4073,12 @@ export function* carryOverMediaSteps(next: StromData, previous: StromData, base?
 export function carryOverUnknownPartners(next: StromData, previous: StromData): StromData {
     const persons = { ...(next.persons ?? {}) };
     const partnerships = { ...(next.partnerships ?? {}) };
+    const filesNext = mediaCounter(next), filesPrevious = mediaCounter(previous);
     const lone = (data: StromData, u: Partnership): PersonId | null => {
         if (u.childIds.length) return null;
-        if (isPurePlaceholder(data, u.person2Id) && !isPurePlaceholder(data, u.person1Id)) return u.person1Id;
-        if (isPurePlaceholder(data, u.person1Id) && !isPurePlaceholder(data, u.person2Id)) return u.person2Id;
+        const filesOf = data === next ? filesNext : filesPrevious;
+        if (isPurePlaceholder(data, u.person2Id, filesOf) && !isPurePlaceholder(data, u.person1Id, filesOf)) return u.person1Id;
+        if (isPurePlaceholder(data, u.person1Id, filesOf) && !isPurePlaceholder(data, u.person2Id, filesOf)) return u.person2Id;
         return null;
     };
     const hasOne = new Set<PersonId>();

@@ -23,10 +23,10 @@
  */
 
 import { cleanHandedFrom } from './handed-from.js';
-import { personMedia } from './media.js';
+import { personMediaIndex } from './media.js';
 import { eventValueIsOnTag } from './events.js';
 import {
-    CoupleEvent, FactOriginKind, FactPart, GedcomExtra, ImportRecord, ImportedValue, LifeEvent, OriginalIdLine, OriginalIds,
+    Attachment, CoupleEvent, FactOriginKind, FactPart, GedcomExtra, ImportRecord, ImportedValue, LifeEvent, OriginalIdLine, OriginalIds,
     Partnership, Person, PersonId, ResearchFactOrigin, ResearchFactWas, Source, StromData,
 } from './types.js';
 import { CitationHolder, citationMainOf, citationQuality } from './citation-quality.js';
@@ -1487,6 +1487,10 @@ export function keepImports(next: StromData, previous: StromData, features?: rea
         const nextId = nextByRefn.get(refn);
         if (nextId) prevToNext.set(prevId, nextId);
     }
+    // Each tree's files gone through once, when the first person asks (no file comes or goes here).
+    let here: PersonFiles | undefined, was: PersonFiles | undefined;
+    const filesHere = (): PersonFiles => here ??= personMediaIndex(out);
+    const filesBefore = (): PersonFiles => was ??= personMediaIndex(previous);
     const keepFacts = (into: FactHolder, from: FactHolder): void => {
         for (const [key, v] of Object.entries(from.importedValues ?? {})) {
             const ev = /^event:(.+)\.(date|place|value)$/.exec(key);
@@ -1505,7 +1509,7 @@ export function keepImports(next: StromData, previous: StromData, features?: rea
         // Another program's own tags never go to the research: the tree keeps its own.
         for (const entry of from.gedcomExtra ?? []) addGedcomExtra(into, entry);
         // Nor a picture's date from the file (spec 066 G8): it stays with the same picture.
-        if (!isPartnership(into) && !isPartnership(from)) keepMediaDates(into, from, out, previous);
+        if (!isPartnership(into) && !isPartnership(from)) keepMediaDates(into, from, filesHere(), filesBefore());
     };
     for (const [prevId, nextId] of prevToNext) {
         const before = previous.persons[prevId as PersonId];
@@ -1564,11 +1568,13 @@ function matchedEvent(from: FactHolder, into: FactHolder, id: string): string | 
     return undefined;
 }
 
+type PersonFiles = ReadonlyMap<PersonId, Attachment[]>;
+
 /** A picture's date from the file (photoDate, Attachment.date) back on the same picture of `into`. */
-function keepMediaDates(into: Person, from: Person, intoData: StromData, fromData: StromData): void {
+function keepMediaDates(into: Person, from: Person, intoFiles: PersonFiles, fromFiles: PersonFiles): void {
     if (from.photoDate && !into.photoDate && into.photo && into.photo === from.photo) into.photoDate = from.photoDate;
-    const intoMedia = personMedia(intoData, into.id);
-    for (const att of personMedia(fromData, from.id)) {
+    const intoMedia = intoFiles.get(into.id) ?? [];
+    for (const att of fromFiles.get(from.id) ?? []) {
         if (!att.date) continue;
         const same = intoMedia.find(a => !a.date && (a.id === att.id
             || (!!a.dataUrl && !a.originalOnly && a.dataUrl === att.dataUrl)

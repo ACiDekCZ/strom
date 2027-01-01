@@ -23,7 +23,7 @@
  */
 
 import { runToEnd } from './steps.js';
-import { allMedia, mediaSourceIds, personMediaIndex, placeKey as mediaPlaceKey, placePartnershipId, treeMedia } from './media.js';
+import { allMedia, mediaCounter, mediaSourceIds, personMediaIndex, placeKey as mediaPlaceKey, placePartnershipId, treeMedia } from './media.js';
 import { researchHeaderLines, ResearchHeaderInfo, sentFieldGroups, TitlesInGedcom } from './research-link.js';
 import { mergedInFile } from './merged-persons.js';
 import { isPurePlaceholder } from './single-parent.js';
@@ -1099,8 +1099,8 @@ function isFileRecord(data: StromData, p: Person): boolean {
  * ("married, the spouse unknown"): only the user keeps one (tidyPlaceholders
  * drops one left empty).
  */
-function standsInOnly(data: StromData, id: PersonId): boolean {
-    if (!isPurePlaceholder(data, id)) return false;
+function standsInOnly(data: StromData, id: PersonId, filesOf: (id: PersonId) => number): boolean {
+    if (!isPurePlaceholder(data, id, filesOf)) return false;
     const p = data.persons[id];
     // A record of a loaded file (a MyHeritage person known only as a spouse,
     // `1 NAME //`, `1 SEX U`): the file had it, with its ids, so it goes out
@@ -1263,8 +1263,9 @@ function backToXrefs(data: StromData, backTo: string | undefined): BackXrefs {
         if (!have || r < have.rank) claims.set(key, { rank: r, n: 1, assign });
         else if (r === have.rank) have.n++;
     };
+    const filesOf = mediaCounter(data);
     for (const [id, person] of Object.entries(data.persons) as [PersonId, Person][]) {
-        if (!person || standsInOnly(data, id)) continue;
+        if (!person || standsInOnly(data, id, filesOf)) continue;
         const entry = pick(person);
         if (!entry) continue;
         out.personEntries.set(id, entry);
@@ -1493,8 +1494,9 @@ export function* exportToGedcomSteps(data: StromData, treeName?: string, options
     // unknown other parent of a family with children: no record of its own
     // (other programs would show a nameless spouse). The family keeps the known
     // parent and the children; a one-parent family reads back as the stand-in.
+    const filesOf = mediaCounter(data);
     for (const personId of Object.keys(data.persons) as PersonId[]) {
-        if (standsInOnly(data, personId)) continue;
+        if (standsInOnly(data, personId, filesOf)) continue;
         const own = back.persons.get(personId);
         personIdMap.set(personId, own ? `@${own}@` : freshXref('I'));
     }
