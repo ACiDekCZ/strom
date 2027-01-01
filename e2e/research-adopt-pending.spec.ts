@@ -14,7 +14,7 @@ const cors = { 'access-control-allow-origin': '*' };
 const PHOTO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
 type Phase = 'waits' | 'writes' | 'done' | 'failed' | 'down';
-interface Bridge { phase: Phase; posts: number; treeReads: number; token: string; busyTree?: boolean; adoption?: { done: number; total: number } }
+interface Bridge { phase: Phase; posts: number; treeReads: number; token: string; busyTree?: boolean; adoption?: { done: number; total: number }; adoptMs?: number; features?: string[] }
 
 const HEAD = ['0 HEAD', '1 SOUR STROM_RESEARCH', '1 DATE 3 OCT 2026', `1 _STROM_TREE ${UUID}`, '1 CHAR UTF-8', '1 NOTE Horákovi z Lipové'];
 function version(full: boolean): string {
@@ -36,6 +36,7 @@ async function routeBridge(page: Page, init: Partial<Bridge> = {}): Promise<Brid
         if (b.phase === 'down') return route.abort('connectionrefused');
         if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { ...cors, 'access-control-allow-headers': '*' } });
         if (path.endsWith('/adopt') && req.method() === 'GET') {
+            if (b.adoptMs) await new Promise(r => setTimeout(r, b.adoptMs));
             return b.phase === 'done' ? json(410, { adopted: true, tree: UUID }) : json(200, { token: b.token, name: 'Horákovi z Lipové' });
         }
         if (path.endsWith('/adopt')) {
@@ -47,7 +48,7 @@ async function routeBridge(page: Page, init: Partial<Bridge> = {}): Promise<Brid
         if (path.endsWith('/status')) {
             const full = b.phase === 'done';
             return json(200, { tree: { id: UUID, name: 'Horákovi z Lipové' }, head: full ? 'abc1234' : '0000001', persons: full ? 4 : 0, links: ['send', 'open', 'new'],
-                accepts: { sync: { auto: 'off' }, sources: true, verified: true, media: null }, inbox: { trees: [], material: 0 }, sends: [],
+                accepts: { sync: { auto: 'off' }, sources: true, verified: true, media: null }, ...(b.features ? { features: b.features } : {}), inbox: { trees: [], material: 0 }, sends: [],
                 ...(b.adoption && b.phase === 'writes' ? { adoption: { state: 'running', ...b.adoption } } : {}) });
         }
         if (path.endsWith('/tree.ged')) {
@@ -241,18 +242,18 @@ test('the window closed, the research opens the app again once done: the same tr
 });
 
 test.describe('a tree an older app left tied to a research that had nobody in it', () => {
-    async function leftTied(page: Page): Promise<void> {
+    async function leftTied(page: Page, sendMode = 'manual'): Promise<void> {
         await family(page);
-        await page.evaluate(({ id, base }) => {
+        await page.evaluate(({ id, base, sendMode }) => {
             const { TreeManager, DataManager, UI } = window.Strom;
             const treeId = DataManager.getCurrentTreeId();
             TreeManager.setResearchAdoptToken(treeId, null);
-            const link = { id, fingerprint: 'x', syncedAt: new Date().toISOString(), awaitingIds: true, sendMode: 'manual' };
+            const link = { id, fingerprint: 'x', syncedAt: new Date().toISOString(), awaitingIds: true, sendMode };
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             TreeManager.setResearchLink(treeId, { ...link, fingerprint: (UI as any).researchSyncFingerprints(treeId, link).current } as any);
             localStorage.setItem(`strom-research-bridge:${id}`, JSON.stringify({ base }));
             localStorage.setItem(`strom-research-auto:${treeId}`, JSON.stringify({ modeAsked: true, placesOffer: 'done' }));
-        }, { id: UUID, base: BRIDGE });
+        }, { id: UUID, base: BRIDGE, sendMode });
     }
     const poll = (page: Page) => page.evaluate(() => window.Strom.UI.pollResearchBridge());
 
@@ -272,6 +273,35 @@ test.describe('a tree an older app left tied to a research that had nobody in it
         b.phase = 'done';
         await closeHandedOver(page, { timeout: 15_000 });
         expect(await tree(page)).toMatchObject({ people: 4, tie: UUID, photoOf: ['P0004'] });
+    });
+
+    test('opened with something waiting to go by itself: no "Not sent", only how the hand-over ended', async ({ page }) => {
+        const b = await routeBridge(page);
+        await leftTied(page, 'auto');
+        b.phase = 'failed';
+        // A large research answers how it ended later than what it holds.
+        b.adoptMs = 1500;
+        // It keeps the app's files: the tree's photo is to go by itself at once.
+        b.features = ['media.app'];
+        // Everything the person is told from the load on.
+        await page.addInitScript(() => {
+            const said: string[] = [];
+            (window as unknown as { __said: string[] }).__said = said;
+            new MutationObserver(() => document.querySelectorAll('.toast').forEach(t => {
+                const text = t.textContent ?? '';
+                if (said[said.length - 1] !== text) said.push(text);
+            })).observe(document, { childList: true, subtree: true, characterData: true });
+        });
+        await page.evaluate(() => {
+            const { TreeManager, DataManager } = window.Strom;
+            TreeManager.patchResearchLink(DataManager.getCurrentTreeId(), { fingerprint: 'sent-before-the-edit' });
+        });
+        await page.reload();
+        await expect(page.locator('.toast', { hasText: 'The tree was not handed over.' })).toBeVisible({ timeout: 20_000 });
+        await page.waitForTimeout(3000);
+        const said = await page.evaluate(() => (window as unknown as { __said: string[] }).__said);
+        expect(said.filter(t => t.includes('Not sent'))).toEqual([]);
+        expect(await tree(page)).toMatchObject({ people: 4, tie: null });
     });
 
     test('it still writes: nothing happens; once done its version comes by itself, the photos stay', async ({ page }) => {

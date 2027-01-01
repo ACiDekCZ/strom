@@ -210,7 +210,7 @@ const VERSION_PAUSE_MS = 3000;
 const adoptLockName = (treeId: TreeId): string => `strom-adopt-${treeId}`;
 /** Versions looked at for a tree without the research's numbers (tree and head): a whole tree is not read again and again. */
 const awaitingSeen = new Set<string>();
-let awaitingBusy = false;
+let awaitingRun: Promise<void> | null = null;
 
 /** Run with the tree's hand-over held for this tab; null: another tab has it. */
 async function withAdoptLock<T>(treeId: TreeId, run: () => Promise<T>): Promise<T | null> {
@@ -1207,14 +1207,16 @@ export const researchAdoptMethods = uiModule({
      * never true: it goes, with the way to hand the tree over again.
      */
     async researchSettleAwaiting(treeId: TreeId, status: LiveStatus): Promise<void> {
+        // One at a time; asked meanwhile, its end is waited for.
+        if (awaitingRun) return awaitingRun;
         const link = TreeManager.getTreeMetadata(treeId)?.research;
         const base = link && parseLiveBridge(storedResearchBridge(link.id)?.base)?.base;
-        if (!link?.awaitingIds || !base || awaitingBusy || adoptRunning || status.treeId !== link.id || status.persons === null) return;
+        if (!link?.awaitingIds || !base || adoptRunning || status.treeId !== link.id || status.persons === null) return;
+        const { persons } = status;
         const seen = `${treeId} ${status.head}`;
-        if (status.persons > 0 && awaitingSeen.has(seen)) return;
-        awaitingBusy = true;
-        try {
-            if (status.persons > 0) {
+        if (persons > 0 && awaitingSeen.has(seen)) return;
+        awaitingRun = (async () => {
+            if (persons > 0) {
                 if ((await askAdoption(base, askBridge)).state === 'running') return;
                 awaitingSeen.add(seen);
                 await this.researchReadIds(treeId);
@@ -1227,9 +1229,8 @@ export const researchAdoptMethods = uiModule({
             const b = strings.busy;
             this.showToast(`${b.adoptNotTaken} ${b.adoptUnchangedPlain}`, Infinity, { closable: true, kind: 'adopt-not-taken', title: b.adoptFailedTitle,
                 ...(offer ? { action: { label: b.retry, run: () => { void this.adoptFromResearch(base); } } } : {}) });
-        } finally {
-            awaitingBusy = false;
-        }
+        })().finally(() => { awaitingRun = null; });
+        return awaitingRun;
     },
 
     /**

@@ -2824,6 +2824,14 @@ export const researchSyncMethods = uiModule({
             // no time to fetch the numbers — it waits for the next time.
             if (!active || opts.keepalive) return;
             if (!await this.researchFetchIds(treeId)) {
+                // Nobody in the research: it still writes the tree, or never took it. That is settled and said
+                // first (researchSettleAwaiting), never "load its version" of a research with nothing to load.
+                const status = this.researchStatusOf(link.id);
+                if (status?.persons === 0) {
+                    if (opts.auto) { autoDue.add(treeId); return; }
+                    await this.researchSettleAwaiting(treeId, status);
+                    if (!TreeManager.getTreeMetadata(treeId)?.research) return;
+                }
                 this.tellResearchNoIds(treeId, opts.auto);
                 return;
             }
