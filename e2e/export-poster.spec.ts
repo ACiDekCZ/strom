@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'fs';
 import { openApp, createFirstPerson, card, choosePrivacyIn } from './helpers.js';
+import { largeTree } from './large-tree.js';
 
 test('export dialog: privacy select applies; JSON download hides living names with initials', async ({ page }) => {
     await openApp(page);
@@ -313,6 +314,45 @@ test('tiled print fires only after the tile image is decoded, adds an assembly g
     // never exceeds the guide's grid cells.
     expect(state.tiles).toBe(state.clips);
     expect(state.tiles).toBeLessThanOrEqual(state.cells);
+});
+
+test('the assembly guide of a poster of many sheets: its numbers readable and apart, the sheets as many as it says', async ({ page }) => {
+    await openApp(page);
+    await largeTree(page, true);
+    await page.evaluate(async () => {
+        const { TreeRenderer, UI } = window.Strom;
+        TreeRenderer.setFocusDepth(1, 9);
+        await TreeRenderer.renderAsync();
+        window.print = () => { /* the sheets stay on the page */ };
+        UI.showPosterDialog();
+        await UI.printPosterPdf();
+    });
+    await page.emulateMedia({ media: 'print' });
+    const guide = await page.evaluate(() => {
+        const MM = 96 / 25.4, sheet = document.querySelector('#poster-print .poster-guide')!;
+        const texts = [...sheet.querySelectorAll<SVGTextElement | HTMLElement>('.poster-guide-cell span, .poster-guide-strip text')];
+        const room = sheet.getBoundingClientRect();
+        const boxes = texts.map(t => ({ n: t.textContent, r: t.getBoundingClientRect(), mm: t instanceof SVGElement
+            ? parseFloat(getComputedStyle(t).fontSize) * (t as SVGTextElement).getScreenCTM()!.a / MM : parseFloat(getComputedStyle(t).fontSize) / MM }));
+        const overlap: string[] = [];
+        boxes.forEach((a, i) => boxes.slice(i + 1).forEach(b => {
+            // The font's box is taller than its digits: sides only count a pixel in.
+            if (a.r.left < b.r.right - 1 && b.r.left < a.r.right - 1 && a.r.top < b.r.bottom - 1 && b.r.top < a.r.bottom - 1) overlap.push(`${a.n} / ${b.n}`);
+        }));
+        return {
+            numbers: boxes.length, smallest: Math.min(...boxes.map(b => b.mm)), overlap: overlap.slice(0, 5),
+            outside: boxes.filter(b => b.r.left < room.left || b.r.right > room.right || b.r.bottom > room.bottom).length,
+            heads: sheet.querySelector('.poster-guide-head')!.textContent,
+            sheets: document.querySelectorAll('#poster-print .poster-page:not(.poster-guide)').length,
+        };
+    });
+    expect(guide.sheets).toBeGreaterThan(93);
+    expect(guide.numbers).toBeGreaterThan(5);
+    expect(guide.smallest).toBeGreaterThan(2.7);
+    expect(guide.overlap).toEqual([]);
+    expect(guide.outside).toBe(0);
+    expect(guide.heads).toContain(`${guide.sheets} sheets`);
+    expect(guide.heads).toContain('Numbers above the grid are the columns');
 });
 
 /**

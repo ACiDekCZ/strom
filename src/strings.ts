@@ -12790,6 +12790,8 @@ const stringsEN = {
         guideTitle: 'Assembly guide',
         guideInfo: (pages: number, rows: number, cols: number, overlap: number) =>
             `${nEn(pages, 'sheet', 'sheets')} (${rows} × ${cols}), ${overlap} mm overlap — glue by the grid below.`,
+        /** The guide of a poster of many sheets, its grid only numbered. */
+        guideNumbers: 'Numbers above the grid are the columns, numbers on the left the rows, as on the sheets.',
         /** The sheets a spacing prints on (under its option in the dialog, spec 069 §4): "26 A4 sheets". */
         sheetsCount: (n: number, format: string) => `${n} ${format} ${plural('en', n, 'sheet', 'sheets')}`,
         emptySheet: 'empty — not printed',
@@ -31519,6 +31521,7 @@ const stringsCZ: StringsType = {
         guideTitle: 'Návod na slepení',
         guideInfo: (pages: number, rows: number, cols: number, overlap: number) =>
             `${nCs(pages, 'list', 'listy', 'listů')} (${rows} × ${cols}), přesah ${overlap} mm — lepí se podle mřížky níže.`,
+        guideNumbers: 'Čísla nad mřížkou jsou sloupce, čísla vlevo řádky, stejně jako na listech.',
         sheetsCount: (n: number, format: string) => `${nCs(n, 'list', 'listy', 'listů')} ${format}`,
         emptySheet: 'prázdný — netiskne se',
         /** The timeline's span on a poster (spec 128 §9): offered only while the axis is zoomed. */
@@ -49908,6 +49911,7 @@ const stringsDE: StringsType = {
         guideTitle: 'Zusammenbau-Anleitung',
         guideInfo: (pages: number, rows: number, cols: number, overlap: number) =>
             `${nDe(pages, 'Blatt', 'Blätter')} (${rows} × ${cols}), ${overlap} mm Überlappung — nach dem Raster unten zusammenkleben.`,
+        guideNumbers: 'Die Zahlen über dem Raster sind die Spalten, die Zahlen links die Zeilen, wie auf den Blättern.',
         sheetsCount: (n: number, format: string) => `${nDe(n, 'Blatt', 'Blätter')} ${format}`,
         emptySheet: 'leer — nicht gedruckt',
         /** The timeline's span on a poster (spec 128 §9): offered only while the axis is zoomed. */

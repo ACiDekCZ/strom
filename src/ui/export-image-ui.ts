@@ -22,6 +22,7 @@ import { computeTimelineModel } from '../timeline.js';
 import { buildTimelinePosterSvg, timelinePosterGeometry } from '../timeline-chart.js';
 import { uiModule } from './module.js';
 import { runBusy, activatedElement, nextPaint } from './busy.js';
+import { guideGrid, guideLabelsFit, guideStripSvg } from '../poster-guide.js';
 import { imagesBeforeOutput } from './output-images.js';
 import { LayoutConfig, Person, PersonId, StromData, TreeSpacing, ViewMode } from '../types.js';
 import { layoutConfigFor, personCardHeight } from '../layout-config.js';
@@ -917,8 +918,24 @@ export const exportImageMethods = uiModule({
         // grid + labels overlaid, so the person gluing knows what goes where.
 
         const wantGuide = (document.getElementById('poster-guide-page') as HTMLInputElement | null)?.checked ?? true;
-        if (wantGuide && rows * cols > 1) {
-            const gs = Math.min((contentW - 4) / posterWmm, (contentH - 30) / posterHmm);
+        // The scale of the miniature; of many sheets it leaves no room for their labels: the numbered grid instead.
+        const gs = Math.min((contentW - 4) / posterWmm, (contentH - 30) / posterHmm);
+        if (wantGuide && rows * cols > 1 && !guideLabelsFit(Math.min(contentW, posterWmm) * gs, Math.min(contentH, posterHmm) * gs)) {
+            const grid = guideGrid(rows, cols, contentH / contentW, contentW, contentH - 36);
+            const prints = (r: number, c: number): boolean => tileHasContent(c * stepX, r * stepY);
+            for (const strips of grid.pages) {
+                pages.push(`
+                <div class="poster-page poster-guide">
+                    <div class="poster-guide-head">
+                        <strong>${strings.poster.guideTitle}</strong>
+                        <span>${strings.poster.guideInfo(printedSheets, rows, cols, PAGE_OVERLAP_MM)}</span>
+                        <span>${strings.poster.guideNumbers}</span>
+                        <span><svg width="4mm" height="3mm" viewBox="0 0 4 3"><path d="M.2 .2h3.6v2.6h-3.6z" fill="none" stroke="#bbb" stroke-width="0.2"/></svg> ${strings.poster.emptySheet}</span>
+                    </div>
+                    ${strips.map(strip => guideStripSvg(strip, grid, prints)).join('')}
+                </div>`);
+            }
+        } else if (wantGuide && rows * cols > 1) {
             const gw = posterWmm * gs;
             const gh = posterHmm * gs;
             const cells: string[] = [];
@@ -982,6 +999,7 @@ export const exportImageMethods = uiModule({
             .poster-guide-head span { font-size: 9pt; color: #555; }
             .poster-guide-map { position: relative; margin: 0 auto; border: 0.3mm solid #bbb; }
             .poster-guide-map img { display: block; }
+            .poster-guide-strip { display: block; }
             .poster-guide-cell {
                 position: absolute; box-sizing: border-box;
                 border: 0.3mm dashed #c0392b;
