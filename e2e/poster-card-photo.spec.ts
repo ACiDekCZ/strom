@@ -176,9 +176,10 @@ test.describe('the photo on the card in the image export, the poster and the PDF
         await page.evaluate(() => window.Strom.UI.showPosterDialog());
         await page.evaluate(() => window.Strom.UI.printPosterPdf());
         await expect.poll(() => page.evaluate(() => (window as unknown as { __printed?: boolean }).__printed ?? false)).toBe(true);
-        const printed = await page.evaluate(() => {
+        // Every sheet points to one picture (a blob address); what it holds is what is printed.
+        const printed = await page.evaluate(async () => {
             const src = (document.querySelector('#poster-print .poster-page:not(.poster-guide) img') as HTMLImageElement).src;
-            return decodeURIComponent(src.slice(src.indexOf(',') + 1));
+            return (await fetch(src)).text();
         });
         expect(printed).toBe(svg);
         expect(printed).toContain('width="80" height="80" rx="12" fill="none"');
