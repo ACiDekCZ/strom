@@ -463,6 +463,28 @@ export function heldHouseFields(
     return out;
 }
 
+/**
+ * What a whole returned file changed of the tree's places and houses since
+ * the share and a merge does not take, as the tree has its own word there
+ * (mergeIncomingHouses, the union of places): told, never written. A place or
+ * a house the file does not name at all is not a change.
+ */
+export function keptPlacesAndHouses(tree: StromData, base: StromData, reply: StromData): Extract<HeldBackEntry, { own?: true }>[] {
+    const out: Extract<HeldBackEntry, { own?: true }>[] = [];
+    for (const [id, theirs] of Object.entries(reply.places ?? {})) {
+        const mine = tree.places?.[id];
+        if (mine && !same(theirs, mine) && !same(theirs, base.places?.[id])) out.push({ kind: 'place', id, fields: ['location'], own: true });
+    }
+    for (const [id, theirs] of Object.entries(reply.houses ?? {}) as [HouseId, HouseUserData][]) {
+        const mine = tree.houses?.[id], was = base.houses?.[id];
+        if (!mine) continue;
+        const fields = (['name', 'location', 'portrait'] as const)
+            .filter(k => mine[k] && !same(theirs[k], mine[k]) && !same(theirs[k], was?.[k]));
+        if (fields.length) out.push({ kind: 'house', id, fields: fields.map(k => HOUSE_FIELD_KEYS[k] ?? 'fieldOther'), own: true });
+    }
+    return out;
+}
+
 /** The reply's houses without the details the tree does not take (heldHouseFields): a new object, `houses` untouched. */
 function withoutHeldHouseFields<T extends HouseUserData>(houses: Record<string, T>, held: ReadonlyMap<string, ReadonlySet<string>>, base: Record<string, HouseUserData> | undefined): Record<string, T> {
     if (!held.size) return houses;
@@ -490,7 +512,8 @@ function withoutHeldHouseFields<T extends HouseUserData>(houses: Record<string, 
 function packetHeldHouses(current: StromData, packet: ChangePacket, base?: StromData | null): Map<string, Set<string>> {
     const out = new Map<string, Set<string>>();
     for (const h of packetHeldBack(packet)) {
-        if (h.kind !== 'house' || !current.houses?.[h.id]) continue;
+        // A house the tree says nothing of yet too: its name stays out all the same, and that is told.
+        if (h.kind !== 'house') continue;
         const fields = h.fields.filter(f => f === 'houseName' || f === 'location');
         if (fields.length) out.set(h.id, new Set(fields));
     }
@@ -1223,7 +1246,7 @@ export function shareReplySummary(tree: StromData, incoming: StromData, base: St
         }
     }
     for (const h of protection.heldBack ?? []) {
-        if (h.kind === 'house') out.heldHouses++;
+        if (h.kind === 'house') { if (!h.own) out.heldHouses++; }
         else if (h.kind !== 'place') out.heldBack++;
     }
     return out;

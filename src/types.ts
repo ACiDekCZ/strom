@@ -2382,8 +2382,9 @@ export interface PlaceRecord {
 /** What a reply changed of the tree's protected (PlanSource.heldBack): a person (`kind` missing in records of 3.38 betas), a house, or a place no one can tell from another as the share wrote it (its key). */
 export type HeldBackEntry =
     | { kind?: 'person'; id: PersonId; fields: string[] }
-    | { kind: 'house'; id: HouseId; fields: string[] }
-    | { kind: 'place'; id: string; fields: string[] };
+    /** `own`: nothing protected, only the tree has its own word, which a merge never replaces. */
+    | { kind: 'house'; id: HouseId; fields: string[]; own?: true }
+    | { kind: 'place'; id: string; fields: string[]; own?: true };
 
 /** Where a merge's people came from (spec 134 §0.2): the plan's source, kept in the merge's record. */
 export interface PlanSource {

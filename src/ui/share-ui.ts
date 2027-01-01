@@ -24,7 +24,7 @@ import { getCurrentLanguage, strings } from '../strings.js';
 import { formatFlexDate } from '../dates.js';
 import { PRIVACY_ORDER, PrivacyMode, countLivingPersons, privacyModeLabel } from '../privacy.js';
 import { bindPrivacyBlock, privacyBlockHtml, privacyBlockMode } from './privacy-block.js';
-import { EmbeddedDataEnvelope, HouseId, PersonId, SharePhotos, ShareRecord, StromData, TreeId } from '../types.js';
+import { EmbeddedDataEnvelope, HeldBackEntry, HouseId, PersonId, SharePhotos, ShareRecord, StromData, TreeId } from '../types.js';
 import type { BackPacket, OwnerChangeResult, ShareChoice } from '../share-owner.js';
 import type { PacketSummary } from '../share-diff.js';
 import type { SharedBack, Untaken } from '../shared-place-keys.js';
@@ -1574,12 +1574,12 @@ export const shareUiMethods = uiModule({
      */
     async replyProtection(baseExportId: string | undefined, incoming: StromData, packetHeld: readonly HeldBackChange[] = [], untaken: readonly Untaken[] = []): Promise<{
         replyProtected: PersonId[]; replyHeldBack: { id: PersonId; fields: string[] }[];
-        replyHeldHouses: { kind: 'house'; id: HouseId; fields: string[] }[]; replyHeldPlaces: { kind: 'place'; id: string; fields: string[] }[]; replyUnknownPrivacy: boolean; replyBase: StromData | null;
+        replyHeldHouses: { kind: 'house'; id: HouseId; fields: string[] }[]; replyHeldPlaces: { kind: 'place'; id: string; fields: string[] }[]; replyKept: HeldBackEntry[]; replyUnknownPrivacy: boolean; replyBase: StromData | null;
         replyShareDate: number | null;
     }> {
-        if (!baseExportId) return { replyProtected: [], replyHeldBack: [], replyHeldHouses: [], replyHeldPlaces: [], replyUnknownPrivacy: false, replyBase: null, replyShareDate: null };
+        if (!baseExportId) return { replyProtected: [], replyHeldBack: [], replyHeldHouses: [], replyHeldPlaces: [], replyKept: [], replyUnknownPrivacy: false, replyBase: null, replyShareDate: null };
         const { getBaselinePrivacy, getBaselineSavedAt, loadBaseline } = await import('../share-baselines.js');
-        const { changedDetailKeys, heldHouseFields } = await import('../share-diff.js');
+        const { changedDetailKeys, heldHouseFields, keptPlacesAndHouses } = await import('../share-diff.js');
         const tree = DataManager.getData();
         const privacy = await getBaselinePrivacy(baseExportId);
         const replyProtected = replyProtectedIds(tree, incoming, privacy);
@@ -1603,7 +1603,7 @@ export const shareUiMethods = uiModule({
         for (const h of packetHeld) {
             // The sender names the house as the share wrote it.
             const id = h.kind === 'house' ? back?.houseId(h.id) ?? h.id : '';
-            if (!id || !tree.houses?.[id as HouseId]) continue;
+            if (!id) continue;
             const set = houses.get(id) ?? new Set<string>();
             for (const f of h.fields) if (f === 'houseName' || f === 'location') set.add(f);
             if (set.size) houses.set(id, set);
@@ -1619,6 +1619,8 @@ export const shareUiMethods = uiModule({
             replyHeldBack: [...held].map(([id, f]) => ({ id, fields: [...f] })),
             replyHeldHouses: [...houses].map(([id, f]) => ({ kind: 'house' as const, id, fields: ['houseName', 'location', 'moreInfo'].filter(k => f.has(k)) })),
             replyHeldPlaces: [...places].map(id => ({ kind: 'place' as const, id, fields: ['location'] })),
+            // Told once: what is held as protected or cannot be told apart is there already.
+            replyKept: (base ? keptPlacesAndHouses(tree, base, incoming) : []).filter(k => k.kind === 'place' ? !places.has(k.id) : !houses.has(k.id)),
             replyUnknownPrivacy: privacy === null,
             // The share as it was shared: the merge's scope s) takes what the reply changed against it (spec 179 §5).
             replyBase: base,

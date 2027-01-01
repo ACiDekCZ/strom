@@ -399,8 +399,9 @@ describe('the same file merged a second time brings nothing (1227, finding 1)', 
             for (const l of ['en', 'cs', 'de', 'pl'] as Language[]) {
                 setLanguage(l);
                 const W = strings.mergeWizard;
-                expect(line(target, source, 'a')).toBe(`${W.stateCopy} ${W.stateCopyCouples(W.scopeB)}`);
+                expect(line(target, source, 'a')).toBe(`${W.stateCopy} ${W.stateCopyCouples(W.scopeB)} ${W.stateCopyDiffer(2, W.scopeC)}`);
                 expect(W.stateCopyCouples(W.scopeB)).toContain(W.scopeB);
+                expect(W.stateCopyDiffer(2, W.scopeC)).toContain(W.scopeC);
                 // The couple the same on both sides: nothing any option would fill in.
                 expect(line(target, structuredClone(target), 'a')).toBe(W.stateCopy);
             }

@@ -18,7 +18,7 @@ import type { MatchDecision, MergeState } from '../types.js';
 import { endsOfPlan } from '../plan.js';
 import type { FieldKind, MergePlan, PlanRules, PlanSource, RuleChoice, RuleSource } from '../plan.js';
 import {
-    FIELD_KINDS, afterText, mergeDifferences, relationConflicts, relationRows, resolveField, ruleCounts, samePersonOf,
+    FIELD_KINDS, afterText, mergeDifferences, relationConflicts, relationRows, resolveField, ruleCounts, samePersonOf, sinceShare,
     type FieldDifference, type Protection, type RelChoice, type RelConflict, type RuleExample,
 } from '../plan-rules.js';
 import { step4Need } from '../wizard-steps.js';
@@ -160,6 +160,7 @@ function planRelations(plan: MergePlan, state: MergeState): Array<{ c: RelConfli
     const chosen = new Map<string, RelChoice>();
     for (const i of plan.items) if (i.kind === 'relation') chosen.set(i.key, i.choice);
     if (!chosen.size) return [];
+    state = sinceShare(state, plan.scope);
     return relationConflicts(state, endsOfPlan(plan, state), plan.scope === 'c' || plan.scope === 'd' || plan.scope === 's')
         .filter(c => chosen.has(c.key)).map(c => ({ c, choice: chosen.get(c.key)! }));
 }

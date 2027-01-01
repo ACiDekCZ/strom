@@ -20,11 +20,13 @@ import { applyPlan, buildPlan, resolveShareField, rulesForScope, treeBacks, type
 import { applyUndo } from '../merge/undo-plan.js';
 import { freshChoices, type WizardSource } from '../merge/wizard-ui.js';
 import type { MergeState } from '../merge/types.js';
-import { applyPacketOntoData, buildChangePacket, shareReplySummary, summarizeChangePacket } from '../share-diff.js';
+import { protectForOutput } from '../output-privacy.js';
+import { replyProtectedIds } from '../share.js';
+import { applyPacketOntoData, buildChangePacket, restoreReply, shareReplySummary, summarizeChangePacket } from '../share-diff.js';
 import { isShrunkCopy, isShrunkImage } from '../photo.js';
 import { StorageManager } from '../storage.js';
 import { setLanguage } from '../strings.js';
-import type { Attachment, HouseId, Person, PersonId, PlanSource, StromData, TreeId } from '../types.js';
+import type { Attachment, HouseId, PartnershipId, Person, PersonId, PlanSource, StromData, TreeId } from '../types.js';
 
 const AT = '2026-06-15T12:00:00.000Z';
 
@@ -218,6 +220,68 @@ describe('scope s): the plan and the write take what the sender changed against 
         reply.media = { 'med-mlyn': file(SMALL, { shrunkFrom: { w: 400, h: 500 } }) };
         const plan = buildPlan(replyState(tree, reply, base), choices('s'));
         expect(plan.items.find(i => i.kind === 'media' && i.id === 'med-mlyn')).toMatchObject({ joinedWith: 'med-mlyn' });
+    });
+
+    /**
+     * The share with the living protected (B078): Hynek Brázda and Alžběta married "u Jany Krtkové, Quenby", he was born
+     * there, Jana lives. Back comes a whole file with only a note about Hynek's father.
+     */
+    async function protectedReply(change: (tree: StromData) => void, more: (reply: StromData) => void = () => {}) {
+        const shared: StromData = { persons: {}, partnerships: {} };
+        for (const p of [
+            person('otec', 'Vojtěch', 'Brázda', { birthDate: '1810', deathDate: '1870' }),
+            person('hynek', 'Hynek', 'Brázda', { birthDate: '1840', deathDate: '1900', birthPlace: 'u Jany Krtkové, Quenby' }),
+            person('alzbeta', 'Alžběta', 'Brázdová', { gender: 'female', birthDate: '1845', deathDate: '1910' }),
+            person('jana', 'Jana', 'Krtková', { gender: 'female', birthDate: '1961-03-04' }),
+        ]) shared.persons[p.id] = p;
+        const u = 'u1' as PartnershipId;
+        shared.partnerships[u] = { id: u, person1Id: 'hynek' as PersonId, person2Id: 'alzbeta' as PersonId, childIds: [], status: 'married',
+            startDate: '1865', startPlace: 'u Jany Krtkové, Quenby', note: 'Svatba na podzim.', address: 'čp. 4' };
+        for (const id of ['hynek', 'alzbeta']) shared.persons[id as PersonId].partnerships = [u];
+        const sent = protectForOutput(shared, 'initials', 'share');
+        const tree = structuredClone(shared), reply = structuredClone(sent), base = structuredClone(sent);
+        change(tree);
+        reply.persons['otec' as PersonId].notes = 'Tesař.';
+        more(reply);
+        const back = restoreReply(reply, base, tree, 'initials');
+        const plan = buildPlan(replyState(tree, reply, base), choices('s', { source: { ...SOURCE, protectedIds: replyProtectedIds(tree, reply, 'initials') } }));
+        const result = await applyPlan(plan, tree, reply);
+        expect(result.issues).toEqual([]);
+        return { tree, plan, back, after: result.data, u };
+    }
+
+    const couple = (d: StromData) => d.partnerships['u1' as PartnershipId];
+    const of = (d: StromData, id: string) => d.persons[id as PersonId];
+
+    it('a couple\'s detail the owner rewrote since the share stays, its items say nothing of it (0101)', async () => {
+        const { after, tree, plan } = await protectedReply(t => { couple(t).startPlace = 'Quenby'; couple(t).startDate = '1866'; });
+        expect(couple(after)).toEqual(couple(tree));
+        expect(plan.items.filter(i => i.kind === 'relation' || i.kind === 'couple-fill')).toEqual([]);
+        expect(of(after, 'otec').notes).toBe('Tesař.');
+    });
+
+    it('a couple\'s detail the owner took out since the share does not come back', async () => {
+        const { after, tree, plan } = await protectedReply(t => { delete couple(t).startPlace; delete couple(t).note; delete couple(t).address; });
+        expect(couple(after)).toEqual(couple(tree));
+        expect(plan.items.filter(i => i.kind === 'couple-fill')).toEqual([]);
+    });
+
+    it('a couple\'s detail the sender changed is still a difference of its own, beside what stays', async () => {
+        const { after, plan } = await protectedReply(t => { couple(t).startPlace = 'Quenby'; },
+            r => { couple(r).startDate = '1865-10-03'; couple(r).endDate = '1900'; });
+        expect(plan.items.filter(i => i.kind === 'relation')).toEqual([{ kind: 'relation', key: 'marriage|u1', rel: 'marriage', choice: 'import', union: 'u1', fields: ['startDate', 'endDate'] }]);
+        expect(couple(after)).toMatchObject({ startDate: '1865-10-03', startPlace: 'Quenby', endDate: '1900' });
+    });
+
+    it('someone who died since the share gets no initials as other forms of the name', async () => {
+        const { after, tree, plan } = await protectedReply(t => { of(t, 'jana').deathDate = '2026-05-01'; });
+        expect(of(after, 'jana')).toEqual(of(tree, 'jana'));
+        expect(plan.items.filter(i => i.kind === 'fill')).toEqual([]);
+    });
+
+    it('a birthplace the owner took out since the share leaves no value of the import behind', async () => {
+        const { after, tree } = await protectedReply(t => { delete of(t, 'hynek').birthPlace; });
+        expect(of(after, 'hynek')).toEqual(of(tree, 'hynek'));
     });
 
     it('the undo of the merge gives the tree as it was', async () => {

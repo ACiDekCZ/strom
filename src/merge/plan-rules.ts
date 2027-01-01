@@ -273,6 +273,66 @@ export function joinedPairs(state: MergeState): Map<PersonId, PersonId> {
     return out;
 }
 
+/** A detail's keys as they are stored (a photo's name, date and original go with it). */
+const keysOf = (field: string): string[] => field === 'photo' ? ['photo', 'photoOriginalName', 'photoDate', 'photoOriginal'] : [field];
+
+/** The details of a couple a reply says again when its sender did not change them (sinceShare). */
+export const COUPLE_SAID_FIELDS: ReadonlyArray<keyof Partnership & string> = ['status', 'startDate', 'startPlace', 'endDate', 'endPlace', 'address', 'photo', 'note'];
+
+/** A copy of a record of the import with the given details as the tree's record has them (none there: none). */
+export function withTreeValues<T extends Person | Partnership>(incoming: T, tree: T, fields: readonly string[]): T {
+    const out = { ...incoming } as Record<string, unknown>;
+    const own = tree as unknown as Record<string, unknown>;
+    for (const key of fields.flatMap(keysOf)) {
+        if (own[key] === undefined) delete out[key];
+        else out[key] = own[key];
+    }
+    return out as unknown as T;
+}
+
+/** The couples of the import both of whose partners are joined with a couple of the tree. */
+export function joinedCouples(tree: StromData, source: StromData, at: (id: PersonId) => PersonId | undefined): Array<[Partnership, Partnership]> {
+    const pair = (a: PersonId, b: PersonId): string => a < b ? `${a}|${b}` : `${b}|${a}`;
+    const own = new Map<string, Partnership>();
+    for (const u of Object.values(tree.partnerships)) {
+        const key = pair(u.person1Id, u.person2Id);
+        if (!own.has(key)) own.set(key, u);
+    }
+    return Object.values(source.partnerships).flatMap((u): Array<[Partnership, Partnership]> => {
+        const a = at(u.person1Id), b = at(u.person2Id), mine = a && b ? own.get(pair(a, b)) : undefined;
+        return mine ? [[u, mine]] : [];
+    });
+}
+
+/**
+ * A reply to a share (scope 's') with what its sender did not change said as
+ * the tree has it now: the share's own detail coming back (a place the owner
+ * has since rewritten or taken out, the initials of someone who was living
+ * when it was shared) is no news, neither a difference, nor a gap filled,
+ * nor another form of the name. The same state in another scope or without
+ * the share's baseline.
+ */
+export function sinceShare(state: MergeState, scope?: string): MergeState {
+    const base = state.base;
+    if (scope !== 's' || !base) return state;
+    const joined = joinedPairs(state);
+    const persons = { ...state.incomingData.persons };
+    for (const [sourceId, treeId] of joined) {
+        const was = base.persons[sourceId], incoming = persons[sourceId];
+        if (!was) continue;
+        const said = PERSON_FIELDS.map(([f]) => f as string).filter(f => !changedSinceShare(incoming, was, f));
+        persons[sourceId] = withTreeValues(incoming, state.existingData.persons[treeId], said);
+    }
+    const partnerships = { ...state.incomingData.partnerships };
+    for (const [incoming, mine] of joinedCouples(state.existingData, state.incomingData, id => joined.get(id))) {
+        const was = base.partnerships[incoming.id];
+        if (!was) continue;
+        const said = COUPLE_SAID_FIELDS.filter(f => f === 'photo' ? samePhoto(incoming.photo, was.photo) : (incoming[f] ?? '') === (was[f] ?? ''));
+        partnerships[incoming.id] = withTreeValues(incoming, mine, said);
+    }
+    return { ...state, incomingData: { ...state.incomingData, persons, partnerships } };
+}
+
 // ==================== COUNTS OF THE RULE TILES ====================
 
 /** An example of what a rule does, on one difference ("Josef Modřín, birth: 1871 → 1872"). */
@@ -325,6 +385,7 @@ const RULE_CHOICES: readonly RuleChoice[] = ['mine', 'import', 'both', 'precise'
  * sender changed against the share (shareDifferences).
  */
 export function mergeDifferences(state: MergeState, scope?: string): FieldDifference[] {
+    state = sinceShare(state, scope);
     const out: FieldDifference[] = [];
     const share = scope === 's';
     // Two of the import joined with one person: the first one's detail is the difference (as in the plan, 134 N4).

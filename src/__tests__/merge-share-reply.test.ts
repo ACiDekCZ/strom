@@ -19,13 +19,13 @@ import { AUTO_CONFIRM_SCORE } from '../merge/executor.js';
 import { applyPlan, buildPlan, type WizardChoices } from '../merge/plan.js';
 import { planList } from '../merge/steps/step5-plan.js';
 import {
-    applyPacketOntoData, buildChangePacket, buildProtectedChangePacket, heldBackHousesOfReply, heldHouseFields, incomingHousesWithoutHeld,
+    applyPacketOntoData, buildChangePacket, buildProtectedChangePacket, heldBackHousesOfReply, heldHouseFields, keptPlacesAndHouses, incomingHousesWithoutHeld,
     isEmptyPacket, summarizeChangePacket,
 } from '../share-diff.js';
 import { applyOutputPrivacy } from '../privacy.js';
 import { looksProtected, replyProtectedIds } from '../share.js';
 import { StorageManager } from '../storage.js';
-import type { Person, PersonId, PlanSource, StromData, TreeId } from '../types.js';
+import type { HouseId, Person, PersonId, PlanSource, StromData, TreeId } from '../types.js';
 
 const YEAR = 2026;
 
@@ -307,6 +307,37 @@ describe('spec 179 K5.2: a protected house the relative changed is named, not ta
             expect(summary.heldBack).toEqual([{ id: HOUSE, kind: 'house', name: 'Tábor čp. 7 · Na Vršku', changedFieldKeys: ['houseName', 'location'] }]);
             expect(summary.houseCount).toBe(0);
         }
+    });
+
+    it('the held name of a house the tree knows nothing of yet is told at the first look, beside what comes (0101)', () => {
+        const { tree, received } = relative();
+        tree.houses = {}; received.houses = {};
+        const packet = { ...buildChangePacket(received, { ...received, houses: { [HOUSE]: { location: { lat: 49.5, lng: 14.7, how: 'manual' as const } } } }, META),
+            heldBack: [{ id: HOUSE, kind: 'house' as const, name: 'Tábor čp. 7', fields: ['houseName'] }] };
+        const summary = summarizeChangePacket(tree, packet, received);
+        expect(summary.heldBack).toEqual([expect.objectContaining({ id: HOUSE, kind: 'house', changedFieldKeys: ['houseName'] })]);
+        expect(summary.houseCount).toBe(1);
+    });
+
+    it('a place and a house of the tree the whole file changed: told as staying, not written, and only what the sender changed (0101)', () => {
+        const at = (lat: number) => ({ lat, lng: 14.7, how: 'manual' as const });
+        const tree = ownerTree();
+        tree.places = { tabor: { lat: 49.4, lng: 14.6 }, pisek: { lat: 49.3, lng: 14.1 } } as unknown as StromData['places'];
+        tree.houses = { [HOUSE]: { name: 'Na Vršku', location: at(49.4) } };
+        const base = structuredClone(tree), reply = structuredClone(tree);
+        reply.places!['tabor'] = { lat: 49.9, lng: 14.6 } as never;
+        reply.houses![HOUSE as HouseId] = { name: 'Na Vršku', location: at(49.9) };
+        // The owner moved this one since: the share's old word coming back is no change of the sender's.
+        tree.places!['pisek'] = { lat: 49.8, lng: 14.1 } as never;
+        const kept = keptPlacesAndHouses(tree, base, reply);
+        expect(kept).toEqual([{ kind: 'place', id: 'tabor', fields: ['location'], own: true }, { kind: 'house', id: HOUSE, fields: ['location'], own: true }]);
+        const state = createMergeState(tree, reply);
+        const source: PlanSource = { kind: 'share', label: 'x', persons: 0, heldBack: kept };
+        const group = planList(buildPlan(state, choices(source, 'c')), state).find(g => g.key === 'notTaken');
+        expect(group?.summary).toBe('places and houses the tree keeps 2');
+        expect(group?.lines.map(l => l.text)).toEqual(['Location: changed in the reply, stays as the tree has it', 'Location: changed in the reply, stays as the tree has it']);
+        expect(keptPlacesAndHouses(base, base, reply)).toHaveLength(2);
+        expect(keptPlacesAndHouses(reply, base, reply)).toEqual([]);
     });
 
     it('a house the tree does not protect takes the relative\'s name', () => {

@@ -8,7 +8,7 @@
  * joined with a person of the tree, added, not added, or still to decide.
  */
 
-import { ImportRecord, MergeRecord, PartnershipId, PlanCounts, PlanSource, Person, PersonId, StromData, TreeId } from '../types.js';
+import { ImportRecord, MergeRecord, Partnership, PartnershipId, PlanCounts, PlanSource, Person, PersonId, StromData, TreeId } from '../types.js';
 import { readAgainKeys } from './id-match.js';
 import { strings } from '../strings.js';
 import { normalizeName, quickMatch, detectConflicts } from './matching.js';
@@ -35,7 +35,7 @@ import {
 
 import {
     PERSON_FIELDS, EndOf, RelChoice, RelKind, changedSinceShare, fieldText, isUnionProtected, personDifferences, relationChoice, relationConflicts, resolveField, ruleFor,
-    shareDifferences,
+    COUPLE_SAID_FIELDS, joinedCouples, shareDifferences, sinceShare, withTreeValues,
 } from './plan-rules.js';
 
 export type { GroupDecision, NewRel, SelectVariant, UnlinkedGroup } from './plan-select.js';
@@ -110,8 +110,8 @@ export type PlanItem =
      * never in the plan.
      */
     | { kind: 'partnership-add' | 'link-add'; id: string; on: boolean }
-    /** A conflict of relations and the choice that holds for it (K5.5). */
-    | { kind: 'relation'; key: string; rel: RelKind; choice: RelChoice; union?: PartnershipId }
+    /** A conflict of relations and the choice that holds for it (K5.5); in a reply to a share the details the couple's record differs in (`fields`). */
+    | { kind: 'relation'; key: string; rel: RelKind; choice: RelChoice; union?: PartnershipId; fields?: string[] }
     /** A "?" of the tree the import's parent `by` takes the place of, for these children of the tree (spec 204 §7). */
     | { kind: 'stand-in-fill'; standIn: PersonId; by: PersonId; children: PersonId[] }
     /** A couple of the tree the import's partner replaces ("From the import" of a second partner; the tree's id). */
@@ -287,6 +287,7 @@ export function wizardPlan(state: MergeState): MergePlan | null {
  * c), d) also the differences, each by its rule (default 'mine': the tree's stays).
  */
 export function buildPlan(state: MergeState, w: WizardChoices): MergePlan {
+    if (w.mode !== 'new') state = sinceShare(state, w.scope);
     const source = state.incomingData;
     const tree = state.existingData;
     const rules = w.rules ?? DEFAULT_RULES;
@@ -610,7 +611,8 @@ function relationEffects(state: MergeState, w: WizardChoices, rules: PlanRules, 
         const family = c.fill ? childrenInSource(c.fill.children) : [];
         // One of its links unticked in the plan: the family keeps its "?".
         if (family.some(s => parentsOf(s).some(par => w.offLinks?.includes(`${s}<${par}`)))) choice = 'mine';
-        items.push({ kind: 'relation', key: c.key, rel: c.kind, choice, ...(c.union ? { union: c.union.tree } : {}) });
+        items.push({ kind: 'relation', key: c.key, rel: c.kind, choice, ...(c.union ? { union: c.union.tree } : {}),
+            ...(w.scope === 's' && c.kind === 'marriage' ? { fields: coupleDiffers(source.partnerships[c.union!.source], tree.partnerships[c.union!.tree]) } : {}) });
         if (c.kind === 'loop') { loops.add(`${c.sourcePerson}<${c.theirs[0]}`); continue; }
         if (c.fill) {
             if (choice === 'import') {
@@ -972,7 +974,7 @@ function stateOfPlan(plan: MergePlan, target: StromData, source: StromData): Mer
             partnershipResolutions.set(item.key.slice('marriage|'.length) as PartnershipId, all);
         }
     }
-    const heldHouses = (plan.source.heldBack ?? []).filter(h => h.kind === 'house' && h.fields.length).map(h => ({ id: h.id, fields: [...h.fields] }));
+    const heldHouses = (plan.source.heldBack ?? []).filter(h => h.kind === 'house' && !h.own && h.fields.length).map(h => ({ id: h.id, fields: [...h.fields] }));
     return {
         existingData: existing,
         incomingData: source,
@@ -1064,6 +1066,8 @@ export async function applyPlan(plan: MergePlan, target: StromData, source: Stro
             sources: same(Object.keys(source.sources ?? {})),
         };
     } else {
+        // A reply to a share: what the sender did not change says nothing (spec 179 §5).
+        if (plan.scope === 's') source = withoutUnchanged(plan, target, source);
         // A merged tree is an import (1127): what it brings is its own, not a person's.
         const result = await executeMerge(stateOfPlan(plan, target, withMergedTreeImport(source, plan.source)));
         if (!result.success || !result.trace) {
@@ -1131,6 +1135,40 @@ function keepTreeValues(plan: MergePlan, data: StromData, target: StromData): vo
             else person[key] = was[key];
         }
     }
+}
+
+/** The details two records of one couple differ in. */
+const coupleDiffers = (a: Partnership, b: Partnership): string[] => COUPLE_SAID_FIELDS.filter(f => (a[f] ?? '') !== (b[f] ?? ''));
+
+/**
+ * A reply to a share (scope 's', spec 179 §5): the details of joined people
+ * and couples the plan has no item for (the sender carried them on
+ * unchanged, sinceShare) as the tree has them, so the write neither fills a
+ * gap of the tree with them nor keeps them as another form of a name or as
+ * the import's value.
+ */
+function withoutUnchanged(plan: MergePlan, target: StromData, source: StromData): StromData {
+    const listed = new Set<string>();
+    const whole = new Set<string>();
+    const joined = new Map<PersonId, PersonId>();
+    for (const item of plan.items) {
+        if (item.kind === 'field' || item.kind === 'field-both') listed.add(`${item.person}|${item.field}`);
+        else if (item.kind === 'couple-fill') listed.add(`${item.couple}|${item.field}`);
+        else if (item.kind === 'relation' && item.union) {
+            if (item.fields) for (const f of item.fields) listed.add(`${item.union}|${f}`);
+            else whole.add(item.union);
+        } else if (item.kind === 'person-join' && !item.standIn && item.on) joined.set(item.id, item.target);
+    }
+    const persons = { ...source.persons };
+    for (const [id, at] of joined) {
+        const own = target.persons[at];
+        if (own && persons[id]) persons[id] = withTreeValues(persons[id], own, PERSON_FIELDS.map(([f]) => f as string).filter(f => !listed.has(`${at}|${f}`)));
+    }
+    const partnerships = { ...source.partnerships };
+    for (const [incoming, own] of joinedCouples(target, source, id => joined.get(id))) {
+        if (!whole.has(own.id)) partnerships[incoming.id] = withTreeValues(incoming, own, COUPLE_SAID_FIELDS.filter(f => !listed.has(`${own.id}|${f}`)));
+    }
+    return { ...source, persons, partnerships };
 }
 
 /**

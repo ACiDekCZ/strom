@@ -298,6 +298,8 @@ export function planList(plan: MergePlan, state: MergeState, offLinks: readonly 
     const held = heldAll.filter((h): h is Extract<HeldBackEntry, { id: PersonId }> => h.kind !== 'house' && h.kind !== 'place' && !!(tree.persons[h.id as PersonId] || source.persons[h.id as PersonId]));
     // The tree's protected houses the reply changed (spec 179 K5.2): a line without a box, named as the tree names them.
     const heldHouses = heldAll.filter(h => h.kind === 'house');
+    /** Of both: nothing protected, the tree only has its own word. */
+    const own = heldAll.filter(h => 'own' in h && h.own).length;
     // The tree's places written alike in the share (B078): whose location the reply changed cannot be told.
     const heldPlaces = heldAll.filter(h => h.kind === 'place');
     if (dropped.length || held.length || heldHouses.length || heldPlaces.length) {
@@ -314,20 +316,20 @@ export function planList(plan: MergePlan, state: MergeState, offLinks: readonly 
         const houseLines = heldHouses.map((h): PlanLine => {
             const house = houseOfId(houses, h.id);
             const name = house ? houseNamedTitle(house) : h.id.replace('|', ' ');
-            const text = W.heldHouseItem(fieldsText(h.fields));
+            const text = (h.own ? W.ownItem : W.heldHouseItem)(fieldsText(h.fields));
             return { key: `hh:${h.id}`, on: false, can: false, name, years: '', text, find: fold(`${name} ${text}`) };
         });
         const names = new Map<string, string>();
         if (heldPlaces.length) forEachPlaceFact(tree, f => { if (f.place) names.set(placeKey(f.place), f.place); });
         const placeLines = heldPlaces.map((h): PlanLine => {
-            const name = names.get(h.id) ?? h.id, text = W.heldPlaceItem(fieldsText(h.fields));
+            const name = names.get(h.id) ?? h.id, text = (h.own ? W.ownItem : W.heldPlaceItem)(fieldsText(h.fields));
             return { key: `hp:${h.id}`, on: false, can: false, name, years: '', text, find: fold(`${name} ${text}`) };
         });
         const summary = [
             ...dropped.map(d => `${d.tag} ${d.count.toLocaleString()}×`),
             ...(held.length ? [`${W.heldBackLabel} ${held.length.toLocaleString()}`] : []),
-            ...(heldHouses.length ? [`${W.heldHousesLabel} ${heldHouses.length.toLocaleString()}`] : []),
-            ...(heldPlaces.length ? [`${W.heldPlacesLabel} ${heldPlaces.length.toLocaleString()}`] : []),
+            ...([[W.heldHousesLabel, heldHouses.filter(h => !h.own).length], [W.heldPlacesLabel, heldPlaces.filter(h => !h.own).length], [W.ownLabel, own]] as const)
+                .flatMap(([label, n]) => n ? [`${label} ${n.toLocaleString()}`] : []),
         ].join(' · ');
         add('notTaken', W.gNotTaken, dropped.length + held.length + heldHouses.length + heldPlaces.length, summary, [...heldLines, ...houseLines, ...placeLines, ...dropped.map(d => {
             const name = W.notTakenItem(d.label ? `${d.tag} – ${d.label}` : d.tag, d.count, d.example);
