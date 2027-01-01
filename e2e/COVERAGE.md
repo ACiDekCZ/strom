@@ -48,6 +48,7 @@ the table honest.
 | GEDCOM text encoding (ANSI / CP1250 / no CHAR) | `gedcom-encoding.spec.ts` | covered | Windows-1250 detected, sample names, another encoding re-reads the file, stored names right; UTF-8 file has no encoding row |
 | Person merge (within a tree) | `merge.spec.ts` | covered | two persons → one, undo restores; relations unified |
 | PNG poster export | `export-poster.spec.ts` | covered | PNG magic number + non-trivial size |
+| Poster print of a tree of thousands, or a word that it cannot | `export-poster-large.spec.ts`, `export-poster-large-webkit.spec.ts` | covered | every sheet has the one shared picture, all names in it, freed after the print; WebKit only locally |
 | SVG poster export | `export-poster.spec.ts` | covered | valid XML, contains a name |
 | JSON export privacy (living persons) | `export-poster.spec.ts` | covered | `initials` mode hides full names |
 | Persistence across reload | `person-crud.spec.ts` | covered | reload after a deterministic IndexedDB flush wait |

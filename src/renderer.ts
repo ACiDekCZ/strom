@@ -14,7 +14,7 @@ import { cardStatusAria, cardStatusWords, statusMarkHtml } from './ui/fact-statu
 import { ZOOM_FAR, ZOOM_TINY, ZoomPan } from './zoom.js';
 import { canvasOrigin, canvasX, onCanvasOriginMoved } from './canvas-origin.js';
 import { ViewCards } from './view-cards.js';
-import { ChildrenSign, ChildrenSigns, childrenOutOfView } from './children-signs.js';
+import { ChildrenSign, ChildrenSigns, SIGN_GAP, SIGN_HEIGHT, childrenOutOfView } from './children-signs.js';
 import { CardPicture, PictureCard, wirePicture } from './card-picture.js';
 import { CARDS_FROM_LAYOUT, CardDrawing, CardPlaces, DRAW_IN_PARTS, cancelCardDrawing, cardPlaces, cardViewMoved, cardsDrawn, ensureAllCards, ensureCard, setCardPlaces, ensureCards, waitingCardBoxes } from './card-drawing.js';
 import { getCurrentLanguage, strings } from './strings.js';
@@ -253,6 +253,8 @@ const VIEW_LABEL_LINE_ENDS = 24;
  * + 4 + 15 (the line) = 77, and 11 clear above the next row's cards.
  */
 const VIEW_LINK_ISLAND_ROOM = 88;
+/** How much larger the selected card is drawn on a touch screen (index.html .person-card.focused). */
+const FOCUSED_CARD_SCALE = 1.05;
 /** The "+ child" tab at rest (a 22 px square) and its gap to the bottom-right pills (index.html .card-edge). */
 const CHILD_ADD_TAB = 22;
 const CHILD_ADD_GAP = 4;
@@ -7297,6 +7299,11 @@ class TreeRendererClass {
                 const [id] = coupleOf(sign);
                 return id ? this.positions.get(id)!.y + this.cardHeightOf(id) : null;
             },
+            cardOf: sign => {
+                const cards = coupleOf(sign).map(id => this.pageCards?.get(id)).filter((c): c is HTMLElement => c?.parentNode === canvas);
+                return cards.reduce<HTMLElement | null>((a, b) => a && a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? a : b, null);
+            },
+            reachOf: (sign, top) => this.roomAround(sign, top + SIGN_GAP),
             text: count => strings.tooltip.childrenCount(count),
             label: sign => {
                 const names = coupleOf(sign).map(pid => DataManager.getPerson(pid)).filter((p): p is Person => !!p && !p.isPlaceholder).map(p => shownNameFull(p, '?'));
@@ -7307,6 +7314,22 @@ class TreeRendererClass {
         });
         const near = ZoomPan.getTransform().scale >= ZOOM_FAR;
         this.childrenSigns.show(near ? childrenOutOfView(this.connections, this.worldView(0), this.config.cardWidth) : []);
+    }
+
+    /** How far above and under a sign of the children no card stands, in the tree's pixels: a finger's reach ends there. */
+    private roomAround(sign: ChildrenSign, top: number): { above: number; below: number } {
+        // Wider than the sign with its reach at the farthest zoom that shows it.
+        const WIDTH = 200, FAR = 100, bottom = top + SIGN_HEIGHT;
+        const [left, right] = sign.side === 'left' ? [sign.x - WIDTH, sign.x] : [sign.x, sign.x + WIDTH];
+        let above = SIGN_GAP, below = FAR;
+        for (const id of this.cardIndex().within(left, right, top - 2 * SIGN_GAP, bottom + FAR)) {
+            // The selected card is drawn larger than its place (index.html .person-card.focused).
+            const height = this.cardHeightOf(id), over = id === this.focusPersonId ? height * (FOCUSED_CARD_SCALE - 1) / 2 : 0;
+            const y = this.positions.get(id)!.y - over, end = y + height + 2 * over;
+            if (y >= bottom) below = Math.min(below, y - bottom);
+            else above = Math.max(0, Math.min(above, top - end));
+        }
+        return { above, below };
     }
 
     /** To the nearest child that way, as a step of the history; the keyboard goes with the view. */

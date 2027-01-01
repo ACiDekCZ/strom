@@ -10,6 +10,10 @@ import { canvasX } from './canvas-origin.js';
 import type { Connection } from './layout/pipeline/types.js';
 import type { PersonId } from './types.js';
 
+/** The sign's place under the card and its height (index.html .children-sign). */
+export const SIGN_GAP = 10;
+export const SIGN_HEIGHT = 20;
+
 export interface ChildrenSign {
     unionId: string;
     /** The line's place. */
@@ -41,11 +45,17 @@ export function childrenOutOfView(connections: readonly Connection[], view: { le
 /** The signs on the page; they change only when others are to be seen. */
 export class ChildrenSigns {
     private shown = '';
-    private readonly els: HTMLButtonElement[] = [];
+    private readonly els: Array<{ sign: ChildrenSign; el: HTMLButtonElement }> = [];
 
-    /** `topOf`: under the couple's card. `text`, `label`: what it says and says to a screen reader. */
+    /**
+     * `topOf`: under the couple's card. `cardOf`: the couple's card on the page, the sign follows it in the
+     * order of Tab. `reachOf`: the room a finger has above and under the sign with no card in it.
+     * `text`, `label`: what it says and says to a screen reader.
+     */
     constructor(private readonly canvas: HTMLElement, private readonly host: {
         topOf: (sign: ChildrenSign) => number | null;
+        cardOf: (sign: ChildrenSign) => HTMLElement | null;
+        reachOf: (sign: ChildrenSign, top: number) => { above: number; below: number };
         text: (count: number) => string;
         label: (sign: ChildrenSign) => string;
         open: (sign: ChildrenSign, byKeyboard: boolean) => void;
@@ -53,7 +63,10 @@ export class ChildrenSigns {
 
     show(signs: readonly ChildrenSign[]): void {
         const key = signs.map(s => `${s.unionId} ${s.side} ${s.childIds.length} ${canvasX(s.x)}`).join();
-        if (key === this.shown) return;
+        if (key === this.shown) {
+            this.place();
+            return;
+        }
         this.clear();
         this.shown = key;
         for (const sign of signs) {
@@ -64,6 +77,9 @@ export class ChildrenSigns {
             el.className = `children-sign is-${sign.side}`;
             el.style.left = `${canvasX(sign.x)}px`;
             el.style.top = `${top}px`;
+            const { above, below } = this.host.reachOf(sign, top);
+            el.style.setProperty('--reach-above', `${above}px`);
+            el.style.setProperty('--reach-room', `${above + SIGN_HEIGHT + below}px`);
             const text = document.createElement('span');
             text.textContent = this.host.text(sign.childIds.length);
             const arrow = document.createElement('span');
@@ -72,13 +88,29 @@ export class ChildrenSigns {
             if (sign.side === 'left') el.append(arrow, text); else el.append(text, arrow);
             el.setAttribute('aria-label', this.host.label(sign));
             el.addEventListener('click', e => { e.stopPropagation(); this.host.open(sign, e.detail === 0); });
-            this.canvas.append(el);
-            this.els.push(el);
+            this.els.push({ sign, el });
+        }
+        this.place();
+    }
+
+    /** Each sign right after its couple's card, also when that card comes to the page or back to it later. */
+    private place(): void {
+        const last = new Map<HTMLElement, HTMLElement>();
+        for (const { sign, el } of this.els) {
+            const card = this.host.cardOf(sign);
+            if (!card) {
+                if (!el.isConnected) this.canvas.append(el);
+                continue;
+            }
+            const before = last.get(card) ?? card;
+            // One in use stays where it is: moved, it would lose the focus.
+            if (before.nextElementSibling !== el && el !== document.activeElement) before.after(el);
+            last.set(card, el);
         }
     }
 
     clear(): void {
-        for (const el of this.els) el.remove();
+        for (const { el } of this.els) el.remove();
         this.els.length = 0;
         this.shown = '';
     }

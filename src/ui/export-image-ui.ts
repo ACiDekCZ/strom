@@ -589,8 +589,15 @@ function downloadBlob(content: string, type: string, filename: string): void {
     URL.revokeObjectURL(url);
 }
 
-function svgDataUrl(svg: string): string {
-    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+/** Ends the print under way: its sheets and its picture's address go (after the print, before the next one). */
+let endPosterPrint: (() => void) | null = null;
+
+/** Each image has its picture; rejects when one cannot be loaded. */
+function imagesLoaded(imgs: readonly HTMLImageElement[]): Promise<unknown> {
+    return Promise.all(imgs.map(img => img.complete && img.naturalWidth > 0 ? undefined : new Promise<void>((resolve, reject) => {
+        img.addEventListener('load', () => resolve(), { once: true });
+        img.addEventListener('error', () => reject(new Error('The poster image did not load')), { once: true });
+    })));
 }
 
 /** The preview of the fan poster's look: built after the choices settle (150 ms), in a URL of its own. */
@@ -878,18 +885,32 @@ export const exportImageMethods = uiModule({
         // The tree's photos still on their way: the print waits for them, its row says so (spec 116 §8, 8a).
         if (await imagesBeforeOutput(strings.photos.out.poster) === 'cancelled') return;
         if (await posterMemory() === 'cancel') return;
+        try {
+            await this.printPosterSheets();
+        } catch (e) {
+            console.error('Poster print failed:', e);
+            endPosterPrint?.();
+            void this.showAlert(strings.poster.printError, 'error');
+        }
+    },
+
+    /** The sheets of the poster and their print; throws when they cannot be made. */
+    async printPosterSheets(): Promise<void> {
         const poster = await buildPosterOutput(posterLook.look());
         if (!poster) {
             this.showAlert(strings.poster.empty, 'warning');
             return;
         }
-        const svg = poster.svg;
         const { format, orientation } = posterPaper();
         const {
             contentW, contentH, stepX, stepY, posterWmm, posterHmm, rows, cols, printedSheets, tileHasContent,
         } = sheetPlan(poster, format, orientation);
 
-        const dataUrl = svgDataUrl(svg);
+        endPosterPrint?.();
+        // One picture that every sheet points to: written into each of them (a data URL), a tree of
+        // thousands of cards on hundreds of sheets was more text than a string can hold.
+        const url = URL.createObjectURL(new Blob([poster.svg], { type: 'image/svg+xml' }));
+        endPosterPrint = () => { URL.revokeObjectURL(url); endPosterPrint = null; };
         const pages: string[] = [];
 
         // Optional first page: the whole poster in miniature with the sheet
@@ -920,7 +941,7 @@ export const exportImageMethods = uiModule({
                         <span>${strings.poster.guideInfo(printedSheets, rows, cols, PAGE_OVERLAP_MM)}</span>
                     </div>
                     <div class="poster-guide-map" style="width:${gw.toFixed(2)}mm;height:${gh.toFixed(2)}mm;">
-                        <img src="${dataUrl}" style="width:${gw.toFixed(2)}mm;height:${gh.toFixed(2)}mm;">
+                        <img src="${url}" style="width:${gw.toFixed(2)}mm;height:${gh.toFixed(2)}mm;">
                         ${cells.join('')}
                     </div>
                 </div>`);
@@ -934,7 +955,7 @@ export const exportImageMethods = uiModule({
                 pages.push(`
                     <div class="poster-page">
                         <div class="poster-page-clip" style="width:${contentW}mm;height:${contentH}mm;">
-                            <img src="${dataUrl}" style="width:${posterWmm}mm;height:${posterHmm}mm;margin-left:-${offX}mm;margin-top:-${offY}mm;">
+                            <img src="${url}" style="width:${posterWmm}mm;height:${posterHmm}mm;margin-left:-${offX}mm;margin-top:-${offY}mm;">
                         </div>
                         <div class="poster-mark tl"></div><div class="poster-mark tr"></div>
                         <div class="poster-mark bl"></div><div class="poster-mark br"></div>
@@ -974,9 +995,7 @@ export const exportImageMethods = uiModule({
             .poster-guide-cell.skip span { color: #888; }
         `;
 
-        let container = document.getElementById('poster-print');
-        if (container) container.remove();
-        container = document.createElement('div');
+        const container = document.createElement('div');
         container.id = 'poster-print';
         container.className = 'poster-print';
         const styleEl = document.createElement('style');
@@ -989,27 +1008,33 @@ export const exportImageMethods = uiModule({
         document.body.classList.add('poster-printing');
 
         const cleanup = () => {
-            container?.remove();
+            container.remove();
             styleEl.remove();
             document.body.classList.remove('poster-printing');
             window.removeEventListener('afterprint', cleanup);
+            URL.revokeObjectURL(url);
+            endPosterPrint = null;
         };
+        endPosterPrint = cleanup;
         window.addEventListener('afterprint', cleanup);
         this.closePosterDialog();
 
         // Print ONLY after the tile images are decoded: Chrome snapshots the
         // page the moment print() is called, and firing it synchronously
-        // produced print previews full of EMPTY pages (the SVG data URLs had
-        // not finished decoding yet — reported live). All tiles share one
-        // src, so decoding the first is enough; a timeout guards pathological
-        // cases so the dialog always appears.
-        const firstImg = container.querySelector('img');
-        const ready = firstImg
-            ? Promise.race([
-                firstImg.decode().catch(() => undefined),
+        // produced print previews full of EMPTY pages (the images had not
+        // finished decoding yet — reported live). Every sheet has its image
+        // loaded first, however long a large tree takes; all tiles share one
+        // src, so decoding the first is enough, and a timeout guards
+        // pathological cases so the dialog always appears.
+        const imgs = [...container.querySelectorAll('img')];
+        await imagesLoaded(imgs);
+        if (imgs.length > 0) {
+            await Promise.race([
+                imgs[0].decode().catch(() => undefined),
                 new Promise<void>(resolve => setTimeout(resolve, 3000)),
-            ])
-            : Promise.resolve();
-        void ready.then(() => window.print());
+            ]);
+        }
+        // Another print took this one's place meanwhile.
+        if (endPosterPrint === cleanup) window.print();
     },
 });

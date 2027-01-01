@@ -325,6 +325,32 @@ test.describe('a tree of more than three thousand cards', () => {
         await expect(page.locator('#tree-canvas > .children-sign')).toHaveCount(0);
     });
 
+    test('Tab goes from the card of the couple to its signs, also when the card was away meanwhile', async ({ page }) => {
+        await wholeLargeTree(page, CHILDREN_OF_THOUSANDS);
+        /** What Tab reaches from the card on, up to the next card. */
+        const order = () => page.evaluate(() => {
+            const at: string[] = [];
+            for (let el = document.querySelector('#tree-canvas > .person-card[data-id="p0"]')?.nextElementSibling; el && at.length < 3; el = el.nextElementSibling) at.push(el.className.split(' ').slice(0, 2).join(' '));
+            return at;
+        });
+        await expect.poll(async () => (await order()).slice(0, 2)).toEqual(['children-sign is-left', 'children-sign is-right']);
+        expect((await order())[2]).toMatch(/^person-card/);
+        const card = page.locator('#tree-canvas > .person-card[data-id="p0"]');
+        await card.focus();
+        // The card's own buttons come first, then the sign, before any other card.
+        for (let i = 0; i < 15; i++) {
+            await page.keyboard.press('Tab');
+            const on = await page.evaluate(() => document.activeElement?.closest<HTMLElement>('.children-sign, .person-card')?.dataset.id ?? 'sign');
+            if (on === 'sign') break;
+            expect(on).toBe('p0');
+        }
+        await expect(page.locator('#tree-canvas > .children-sign').first()).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect.poll(async () => (await childrenOf(page, 'p0')).seen).toBeGreaterThan(0);
+        await page.evaluate(() => window.Strom.ZoomPan.centerOnPerson('p0' as never));
+        await expect.poll(async () => (await order()).slice(0, 2)).toEqual(['children-sign is-left', 'children-sign is-right']);
+    });
+
     test('a line between relatives many screens apart is not drawn: the cards lead to each other', async ({ page }) => {
         await largeTree(page, false, CHILDREN_OF_THOUSANDS);
         // A wife in the first branch is a daughter of a couple in the last one.
@@ -354,4 +380,41 @@ test.describe('a tree of more than three thousand cards', () => {
         await back.click();
         await expect(page.locator(`#tree-canvas > .person-card[data-id="${wife}"]`)).toBeInViewport();
     });
+});
+
+test.describe('the sign of the children under a finger', () => {
+    test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+    for (const scale of [0.56, 0.75, 1.2]) {
+        test(`44 by 44 px at the zoom ${scale}, and the cards keep their taps`, async ({ page }) => {
+            await wholeLargeTree(page, CHILDREN_OF_THOUSANDS);
+            await page.evaluate(s => {
+                const Z = window.Strom.ZoomPan;
+                Z.zoomAroundWorldPoint(0, 0, s, 0, t => t);
+                Z.centerOnPerson('p0' as never);
+            }, scale);
+            await expect(page.locator('#tree-canvas > .children-sign')).toHaveCount(2);
+            await expect.poll(() => page.evaluate(() => window.Strom.ZoomPan.getTransform().scale)).toBeCloseTo(scale, 2);
+            const reach = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('#tree-canvas > .children-sign')].map(sign => {
+                const r = sign.getBoundingClientRect(), hit = (x: number, y: number) => document.elementFromPoint(x, y)?.closest('.children-sign') === sign;
+                const x = r.x + r.width / 2, y = r.y + r.height / 2;
+                let left = x, right = x, top = y, bottom = y;
+                while (hit(left - 0.5, y)) left -= 0.5;
+                while (hit(right + 0.5, y)) right += 0.5;
+                while (hit(x, top - 0.5)) top -= 0.5;
+                while (hit(x, bottom + 0.5)) bottom += 0.5;
+                // Every card on the screen takes a tap along its bottom and top edge.
+                const covered = [...document.querySelectorAll<HTMLElement>('#tree-canvas > .person-card')].filter(c => {
+                    const b = c.getBoundingClientRect();
+                    return [b.top + 1, b.bottom - 1].some(cy => Array.from({ length: 20 }, (_, i) => b.left + (i + 0.5) * b.width / 20).some(cx => hit(cx, cy)));
+                }).map(c => c.dataset.id);
+                return { width: right - left, height: bottom - top, covered, looks: Math.round(sign.offsetHeight) };
+            }));
+            for (const r of reach) {
+                expect(r.width).toBeGreaterThanOrEqual(43.5);
+                expect(r.height).toBeGreaterThanOrEqual(43.5);
+                expect(r.covered).toEqual([]);
+                expect(r.looks).toBe(20);
+            }
+        });
+    }
 });

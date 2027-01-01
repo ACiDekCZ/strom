@@ -1716,10 +1716,15 @@
         .children-sign.is-left .children-sign-arrow { transform: scaleX(-1); }
         .children-sign:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
         @media (hover: hover) { .children-sign:hover { border-color: var(--text-faint); color: var(--text); } }
-        /* A finger's reach: taller than the sign, still clear of the card above. */
+        /* A finger's reach: 44 x 44 px on the screen at any zoom, from the card above down and away from
+           the line; it ends where a card stands (--reach-*, src/children-signs.ts). */
         @media (pointer: coarse) {
             .children-sign { min-height: 0; }
-            .children-sign::before { content: ''; position: absolute; inset: -8px -6px -16px; }
+            .children-sign::before {
+                content: ''; position: absolute; top: calc(-1px - var(--reach-above, 0px)); left: -6px;
+                width: max(100% + 12px, 44px * var(--zoom-inv, 1)); height: min(44px * var(--zoom-inv, 1), var(--reach-room, 20px));
+            }
+            .children-sign.is-left::before { left: auto; right: -6px; }
         }
 
         #tree-lines,
