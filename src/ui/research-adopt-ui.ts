@@ -1276,7 +1276,7 @@ export const researchAdoptMethods = uiModule({
             const offer = await askBridge(`${base}/adopt`).then(async res => (res.ok ? sanitizeAdoptOffer(await res.json()) : null), () => null);
             if (offer) TreeManager.setResearchAdoptToken(treeId, { token: offer.token, at: new Date().toISOString() });
             const b = strings.busy;
-            this.showToast(b.adoptLeftEmpty, Infinity, { closable: true, kind: 'adopt-not-taken', title: b.adoptFailedTitle,
+            this.showToast(b.adoptLeftEmpty, Infinity, { closable: true, actionsBelow: true, kind: 'adopt-not-taken', title: b.adoptFailedTitle,
                 ...(offer ? { action: { label: b.retry, run: () => { void this.adoptFromResearch(base); } } } : {}) });
         })().finally(() => { awaitingRun = null; });
         return awaitingRun;

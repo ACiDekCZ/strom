@@ -267,6 +267,9 @@ test.describe('a tree an older app left tied to a research that had nobody in it
         // A touch target on a phone's width.
         await page.setViewportSize({ width: 390, height: 844 });
         expect((await toast.getByRole('button', { name: 'Try again' }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+        // Its text has the toast's width, the action is under it.
+        const [text, action] = [await toast.locator('.toast-body').boundingBox(), await toast.locator('.toast-actions').boundingBox()];
+        expect(action!.y).toBeGreaterThanOrEqual(text!.y + text!.height);
         await toast.getByRole('button', { name: 'Try again' }).click();
         await page.locator('#research-adopt-confirm').click();
         await expect.poll(() => b.posts).toBe(1);
