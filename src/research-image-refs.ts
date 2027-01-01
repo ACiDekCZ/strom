@@ -569,6 +569,8 @@ export async function fetchImagesByHash(url: string, refs: readonly ImageRef[], 
 
 /** The size of the small pictures asked for (px, the shorter side): as the app's own previews (PREVIEW_PX). */
 export const REMOTE_THUMB_PX = 256;
+/** The larger small picture, where one of REMOTE_THUMB_PX would be drawn soft (a portrait on a fine display). */
+export const REMOTE_THUMB_LARGE_PX = 512;
 /** Most small pictures one ask names. */
 export const REMOTE_THUMB_BATCH = 60;
 
@@ -590,9 +592,9 @@ const isJpeg = (b: Uint8Array): boolean => b.length > 3 && b[0] === 0xff && b[1]
  * it must be a JPEG. One sent whole (small already) is checked as any image.
  * Asked once: `more` and a network error are the caller's (remote-thumbs.ts).
  */
-export async function fetchThumbBatch(url: string, refs: readonly ImageRef[], deps: ImageFetchDeps, signal?: AbortSignal): Promise<{ thumbs: RemoteThumb[]; missing: string[]; more: string[] }> {
+export async function fetchThumbBatch(url: string, refs: readonly ImageRef[], deps: ImageFetchDeps, signal?: AbortSignal, px = REMOTE_THUMB_PX): Promise<{ thumbs: RemoteThumb[]; missing: string[]; more: string[] }> {
     const wanted = new Map(refs.map(r => [r.sha, r]));
-    const answer = await askImagesOnce(url, [...wanted.keys()], deps, signal, REMOTE_THUMB_PX);
+    const answer = await askImagesOnce(url, [...wanted.keys()], deps, signal, px);
     const thumbs: RemoteThumb[] = [];
     const missing = answer.missing.filter(s => wanted.has(s));
     for (const img of answer.images) {

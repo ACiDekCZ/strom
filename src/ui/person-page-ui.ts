@@ -56,6 +56,7 @@ import { PERSON_PAGE_CSS, PERSON_PAGE_WAIT_CSS } from '../person-page-css.js';
 import { imageLoads, IMAGES_ARRIVED_EVENT, IMAGES_STATE_EVENT, type FieldKey } from '../image-loads.js';
 import { pageImageWait } from './image-slot.js';
 import { uiModule } from './module.js';
+import { sharpenPortrait } from './sharp-portrait.js';
 import { canEditPortrait, portraitWholePhoto } from './portrait-actions-ui.js';
 import { canGiftTree } from './gift-tree-ui.js';
 import { BROWSE_CHANGED_EVENT, isBrowseOwn } from './browse-mode-ui.js';
@@ -580,6 +581,7 @@ export const personPageMethods = uiModule({
         if (inShowcase()) for (const b of scroller.querySelectorAll<HTMLElement>('[data-pp-action="research:answer"]')) markShowcaseOff(b, 'none');
         // The pooled images of the page (data-pool-ref) are put in while on screen.
         if (body.includes(POOL_REF_ATTR)) startImageHydrator(document);
+        sharpenPortrait(scroller);
         scroller.scrollTop = entry.scrollTop;
         // The places map's labels fitted to its box (mapa-obci-shluky §2), its panel for the selection kept.
         wirePlacesMaps(scroller, fitMapLabels);

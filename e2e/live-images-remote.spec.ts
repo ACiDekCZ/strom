@@ -63,7 +63,7 @@ interface Bridge {
     gone: boolean;
 }
 
-async function follow(page: Page, imgs: Img[], thumbs = true): Promise<Bridge> {
+async function follow(page: Page, imgs: Img[], thumbs = true, real = false): Promise<Bridge> {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.addInitScript(() => {
         (globalThis as { __LIVE_RECONNECT_MS?: number }).__LIVE_RECONNECT_MS = 250;
@@ -78,6 +78,14 @@ async function follow(page: Page, imgs: Img[], thumbs = true): Promise<Bridge> {
         c.getContext('2d')!.fillRect(0, 0, 8, 8);
         return c.toDataURL('image/jpeg').split(',')[1];
     });
+    // As the research makes them: the longer side 256 or 512 (`real`).
+    const sized = real ? await page.evaluate(() => Object.fromEntries([256, 512].map(px => {
+        const c = document.createElement('canvas');
+        c.width = Math.round(px * 0.73);
+        c.height = px;
+        c.getContext('2d')!.fillRect(0, 0, c.width, c.height);
+        return [px, c.toDataURL('image/jpeg').split(',')[1]];
+    }))) as Record<number, string> : null;
     const status = () => ({ tree: { id: UUID, name: 'Kapradinovi' }, head: H1, persons: 3, working: [], waiting: [], queue: [],
         features: ['ged.stale', 'ged.etag', 'ged.imagesByHash', ...(thumbs ? ['ged.imageThumbs'] : [])] });
     await page.route(`${BRIDGE}/**`, async (route) => {
@@ -97,7 +105,7 @@ async function follow(page: Page, imgs: Img[], thumbs = true): Promise<Bridge> {
             bridge.asks.push({ shas: body.images, thumb: body.thumb ?? null });
             return route.fulfill({ status: 200, headers: json, body: JSON.stringify({ missing: [], more: [],
                 images: body.images.filter(s => byId.has(s)).map(sha => body.thumb
-                    ? { sha, mime: 'image/jpeg', bytes: Buffer.from(small, 'base64').length, data: small, thumb: body.thumb }
+                    ? { sha, mime: 'image/jpeg', bytes: Buffer.from(sized?.[body.thumb] ?? small, 'base64').length, data: sized?.[body.thumb] ?? small, thumb: body.thumb }
                     : { sha, mime: 'image/jpeg', bytes: Buffer.from(byId.get(sha)!.b64, 'base64').length, data: byId.get(sha)!.b64 }) }) });
         }
         if (path.endsWith('/events')) return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/event-stream' }, body: `event: hello\ndata: ${JSON.stringify(status())}\n\n` });
@@ -163,6 +171,32 @@ test.describe('the photos of a very large tree stay in its research (160 U10)', 
         await expect.poll(() => photoOf(page, 'P0002'), { timeout: 20_000 }).toBe(imgs[1].url);
         await expect(says).toHaveCount(0);
         expect(whole(bridge)).toEqual([imgs[1].sha]);
+    });
+
+    test.describe('on a fine display', () => {
+        test.use({ deviceScaleFactor: 3 });
+        test('the portrait on a person\'s page takes the larger preview, never the photo', async ({ page }) => {
+            const imgs = await makeImages(page);
+            const bridge = await follow(page, imgs, true, true);
+            await expect.poll(() => faceWidth(page, 'Radomil')).toBe(187);
+            expect(bridge.asks.every(a => a.thumb === 256)).toBe(true);
+            await openPerson(page, 'P0001');
+            const sharp = page.locator('#person-page-modal .pp-portrait .pp-photo--sharp');
+            await expect(sharp).toHaveCount(1);
+            const boxes = await page.locator('#person-page-modal .pp-portrait .pp-photo').evaluateAll(all => all.map(x => {
+                const r = x.getBoundingClientRect();
+                return [r.x, r.y, r.width, r.height, (x as HTMLImageElement).naturalHeight].map(Math.round);
+            }));
+            expect(boxes[1].slice(0, 4)).toEqual(boxes[0].slice(0, 4));
+            expect([boxes[0][4], boxes[1][4]]).toEqual([256, 512]);
+            expect(bridge.asks.filter(a => a.thumb === 512)).toEqual([{ shas: [imgs[0].sha], thumb: 512 }]);
+            expect(whole(bridge)).toEqual([]);
+            expect(await photoOf(page, 'P0001')).toBeNull();
+            // Opened, the photo itself takes its place.
+            await page.locator('#person-page-modal .pp-portrait').click();
+            await expect.poll(() => photoOf(page, 'P0001')).toBe(imgs[0].url);
+            expect(bridge.sends).toEqual([]);
+        });
     });
 
     test('Settings save all photos here', async ({ page }) => {

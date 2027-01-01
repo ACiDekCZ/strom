@@ -20,7 +20,7 @@
  */
 
 import { remoteThumbSha } from './image-ref.js';
-import { REMOTE_THUMB_BATCH, fetchThumbBatch, type ImageFetchDeps, type ImageRef } from './research-image-refs.js';
+import { REMOTE_THUMB_BATCH, REMOTE_THUMB_LARGE_PX, fetchThumbBatch, type ImageFetchDeps, type ImageRef } from './research-image-refs.js';
 import { StorageManager } from './storage.js';
 
 /** The key of a small picture in the media store: this and the hash of its original. */
@@ -124,6 +124,25 @@ export async function loadRemoteThumbs(keys: readonly string[], wanted: () => bo
         out.set(key, rec?.bytes ? new Blob([rec.bytes], { type: rec.mime }) : await ask(sha, wanted));
     }));
     return out;
+}
+
+/**
+ * The larger small picture of an image that stays in the research (one place at a time: a portrait its usual one is
+ * too small for), never kept here; null: not to be had now. Not the photo itself: that comes once it is opened.
+ */
+export async function loadLargeRemoteThumb(sha: string, wanted: () => boolean = () => true): Promise<Blob | null> {
+    for (let tries = 0; tries <= MORE_TIMES; tries++) {
+        const from = source;
+        const url = from?.url() ?? '';
+        const ref = url && wanted() ? from!.refOf(sha) : null;
+        if (!ref) return null;
+        const got = await fetchThumbBatch(url, [ref], from!.deps, undefined, REMOTE_THUMB_LARGE_PX).catch(() => null);
+        const t = got?.thumbs[0];
+        if (t) return new Blob([t.bytes.slice().buffer as ArrayBuffer], { type: t.mime });
+        if (!got?.more.length) return null;
+        await new Promise(resolve => setTimeout(resolve, MORE_MS));
+    }
+    return null;
 }
 
 function ask(sha: string, wanted: () => boolean): Promise<Blob | null> {

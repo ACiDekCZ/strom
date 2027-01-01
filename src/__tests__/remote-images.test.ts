@@ -33,7 +33,8 @@ vi.mock('../storage.js', () => ({
 
 import { applyImageFills, awaitTreeImages, imageLoads, imagesToAwait, resetImageLoads, startImageLoad, type PendingImage } from '../image-loads.js';
 import { sha256Hex, fetchImageBatch, fetchThumbBatch, isPendingImageUrl, pendingImageUrl, type ImageFetchDeps, type ImageRef } from '../research-image-refs.js';
-import { REMOTE_THUMB_PREFIX, dropUnneededRemoteThumbs, loadRemoteThumb, resetRemoteThumbs, setHouseThumbSource, setRemoteThumbSource } from '../remote-thumbs.js';
+import { portraitIsSoft } from '../ui/sharp-portrait.js';
+import { REMOTE_THUMB_PREFIX, dropUnneededRemoteThumbs, loadLargeRemoteThumb, loadRemoteThumb, resetRemoteThumbs, setHouseThumbSource, setRemoteThumbSource } from '../remote-thumbs.js';
 import { isPoolRef, poolIdOf, poolKeyOf, remoteThumbAddr, remoteThumbSha } from '../image-ref.js';
 import { imageBlob, imageUrl, imageUrlWhileShown, imgSrcAttr } from '../image-src.js';
 import { packImagesAnswer, unpackImagesAnswer } from '../images-answer-binary.js';
@@ -205,6 +206,22 @@ describe('small pictures are only shown', () => {
         expect(a).toMatch(/^blob:/);
         expect(g).toBe('');
         expect(b.asks.flatMap(x => x.images)).toEqual([t.pending[0].ref.sha]);
+    });
+
+    it('a larger one for a portrait drawn soft: asked alone by its size, never the photo, never kept', async () => {
+        const t = tree(2), b = bridge(t.whole), sha = t.pending[0].ref.sha;
+        setRemoteThumbSource({ url: () => URL_IMAGES, deps: b.deps, refOf: s => t.pending.find(p => p.ref.sha === s)?.ref ?? null });
+        b.o.late = new Set([sha]);
+        expect((await loadLargeRemoteThumb(sha))?.type).toBe('image/jpeg');
+        expect(b.asks).toEqual([{ images: [sha], thumb: 512 }, { images: [sha], thumb: 512 }]);
+        expect([...media.keys()]).toEqual([]);
+        b.o.down = true;
+        expect(await loadLargeRemoteThumb(sha)).toBeNull();
+        setRemoteThumbSource(null);
+        expect(await loadLargeRemoteThumb(sha)).toBeNull();
+        // 186 x 256 in a square of 94 px: soft on a phone's display, sharp on an ordinary one; a small whole photo has none larger.
+        const box = { width: 94, height: 94 };
+        expect([portraitIsSoft(186, 256, box, 3), portraitIsSoft(186, 256, box, 1), portraitIsSoft(60, 80, box, 3)]).toEqual([true, false, false]);
     });
 
     it('asked for together, kept for the next visit, gone when no tree waits for them', async () => {
