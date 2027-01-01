@@ -1476,6 +1476,8 @@ test.describe('the agent at work', () => {
         await follow(page, { width: 1440, height: 900 }, (b) => { b.waiting = []; b.workPerson = 'P0002'; });
         const anna = card(page, 'Anna');
         await expect(anna.locator('.card-avatar-wrap .card-agent')).toHaveCount(1);
+        // The research's change that came with the first connection is in: its tree, loaded later, would take the photo away.
+        await expect(card(page, 'Ludmila')).toHaveCount(1);
         // A 1 × 1 PNG, in memory only (the research's tree is locked).
         const PHOTO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
         // The arc's box: the avatar's 4px out on every side, its corners the avatar's own + 4px, and turning.
