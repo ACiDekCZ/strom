@@ -87,7 +87,28 @@ export type TreeReadResult =
     | { status: 'ok'; data: StromData }
     | { status: 'missing' }
     | { status: 'locked' }
-    | { status: 'undecryptable' };
+    | { status: 'undecryptable' }
+    /** The record is there and no password opens it: not a tree, or a part of it is gone. */
+    | { status: 'damaged' };
+
+/** Why a stored tree has no data to open, where no password helps (TreeManager.treeFailure). */
+export type TreeFailure = 'missing' | 'damaged';
+
+/** A plain object (never an array). */
+const isRecord = (v: unknown): boolean => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/** The stored data are a tree: an empty one has an empty `persons`; `{}` or `persons: null` is a damaged record. */
+function isTreeShape(data: unknown): data is StromData {
+    if (!isRecord(data)) return false;
+    const d = data as { persons?: unknown; partnerships?: unknown };
+    return isRecord(d.persons) && (d.partnerships === undefined || d.partnerships === null || isRecord(d.partnerships));
+}
+
+/** A tree's text that could not be read with the session's key: refused by it (another key), or damaged. */
+function unreadStatus(err: unknown): TreeReadResult {
+    if (!CryptoSession.isUnlocked()) return { status: 'locked' };
+    return { status: classifyCryptoError(err) === 'error' ? 'damaged' : 'undecryptable' };
+}
 
 /**
  * localStorage key prefix of a tree state rescued when the page was left
@@ -809,8 +830,8 @@ class TreeManagerClass {
     /**
      * Get tree data by ID (async, handles encryption)
      */
-    async getTreeData(id: TreeId): Promise<StromData | null> {
-        const result = await this.readTreeData(id);
+    async getTreeData(id: TreeId, opts: { opening?: boolean } = {}): Promise<StromData | null> {
+        const result = await this.readTreeData(id, opts);
         return result.status === 'ok' ? result.data : null;
     }
 
@@ -818,10 +839,13 @@ class TreeManagerClass {
      * Read a tree and say WHY it could not be read. A tree that is encrypted
      * but locked / undecryptable with the current key is remembered as
      * unreadable and saving it is refused until a read succeeds — otherwise
-     * an "empty" in-memory copy would overwrite the real data.
+     * an "empty" in-memory copy would overwrite the real data. The same for
+     * a tree whose record is damaged or gone (treeFailure). `opening`: the
+     * data read take the place of those in memory.
      */
-    async readTreeData(id: TreeId): Promise<TreeReadResult> {
+    async readTreeData(id: TreeId, opts: { opening?: boolean } = {}): Promise<TreeReadResult> {
         const result = await this.readTreeRecord(id);
+        this.noteTreeFailure(id, result, opts.opening === true);
         // A count kept by an older version (the "?" stand-ins counted too) is put right when the tree is read.
         if (result.status === 'ok') {
             const tree = this.index.trees.find(t => t.id === id);
@@ -1087,7 +1111,8 @@ class TreeManagerClass {
             const side = storageKeepsParts() ? await this.readSideRecords(id) : null;
             const head = side?.get(partsHeadKey(id));
             if (side && isPartsHead(head)) return this.readPartsTree(id, head, side);
-            this.unreadableTrees.delete(id);
+            // The body or a part without the head: a tree that lost it, never an empty one.
+            if (side && [...side.keys()].some(key => key !== viewStateKey(id))) return { status: 'damaged' };
             return { status: 'missing' };
         }
         // One record wins (an older app's state after the parts, never expected).
@@ -1102,38 +1127,41 @@ class TreeManagerClass {
             }
             try {
                 const decrypted = await CryptoSession.decrypt(raw as EncryptedData);
-                const data = JSON.parse(decrypted) as StromData;
+                const data = JSON.parse(decrypted) as unknown;
+                if (!isTreeShape(data)) return { status: 'damaged' };
                 this.unreadableTrees.delete(id);
                 return { status: 'ok', data };
             } catch (err) {
                 console.error('Failed to decrypt tree data:', id, err);
                 this.unreadableTrees.add(id);
-                return { status: 'undecryptable' };
+                return unreadStatus(err);
             }
         }
 
+        if (!isTreeShape(raw)) return { status: 'damaged' };
         this.unreadableTrees.delete(id);
-        return { status: 'ok', data: raw as StromData };
+        return { status: 'ok', data: raw };
     }
 
     /** readTreeData for a tree stored with its images in the pool. */
     private async readPooledTree(id: TreeId, raw: PooledTreeRecord): Promise<TreeReadResult> {
-        let data: StromData;
+        let data: unknown;
         if (raw.encrypted) {
             if (!CryptoSession.isUnlocked()) {
                 this.unreadableTrees.add(id);
                 return { status: 'locked' };
             }
             try {
-                data = JSON.parse(await CryptoSession.decrypt(raw.encrypted)) as StromData;
+                data = JSON.parse(await CryptoSession.decrypt(raw.encrypted));
             } catch (err) {
                 console.error('Failed to decrypt tree data:', id, err);
                 this.unreadableTrees.add(id);
-                return { status: 'undecryptable' };
+                return unreadStatus(err);
             }
         } else {
-            data = raw.data as StromData;
+            data = raw.data;
         }
+        if (!isTreeShape(data)) return { status: 'damaged' };
         // The images stay references (spec 135, D6): the record's sizes and
         // catalog first — they make the references this browser's own for
         // the load sanitizer and answer sizes and fingerprints.
@@ -1189,16 +1217,22 @@ class TreeManagerClass {
         } catch (err) {
             console.error('Failed to decrypt tree data:', id, err);
             this.unreadableTrees.add(id);
-            return { status: 'undecryptable' };
+            return unreadStatus(err);
         }
         if (!texts) {
             console.error('A part of the tree is missing:', id);
-            this.unreadableTrees.add(id);
-            return { status: 'undecryptable' };
+            return { status: 'damaged' };
         }
-        const { order, head: headJson } = splitBodyText(texts.body);
-        const parsed = texts.parts.map(parsePart);
-        const data = assembleTree(headJson, order, parsed);
+        let parsed: ReturnType<typeof parsePart>[];
+        let data: StromData;
+        try {
+            const { order, head: headJson } = splitBodyText(texts.body);
+            parsed = texts.parts.map(parsePart);
+            data = assembleTree(headJson, order, parsed);
+        } catch (err) {
+            console.error('A part of the tree is damaged:', id, err);
+            return { status: 'damaged' };
+        }
         const view = side.get(viewStateKey(id)) as ViewStateRecord | undefined;
         if (view) {
             try {
@@ -1237,6 +1271,7 @@ class TreeManagerClass {
         const current = await this.readTreeData(id);
         if (current.status === 'ok') return 'ok';
         if (current.status === 'missing') return 'missing';
+        if (current.status === 'damaged') return 'error';
         if (current.status === 'locked' || !CryptoSession.isUnlocked()) return 'locked';
 
         const raw = await StorageManager.get<unknown>('trees', id);
@@ -1297,9 +1332,61 @@ class TreeManagerClass {
         return 'ok';
     }
 
-    /** True when the last read of this tree failed (locked / wrong key). */
+    /** True when the last read of this tree failed (locked / wrong key / damaged or gone). */
     isTreeUnreadable(id: TreeId): boolean {
         return this.unreadableTrees.has(id);
+    }
+
+    /** The stored tree is gone or damaged (no password helps); null: readable, or locked. */
+    treeFailure(id: TreeId): TreeFailure | null {
+        return this.unreadableTrees.has(id) ? this.treeFailures.get(id) ?? null : null;
+    }
+
+    /**
+     * What a read says of a tree that is damaged or gone: nothing is written
+     * over it until the person puts another state there (replaceFailedTree).
+     * A tree with nobody in it that was never stored is an empty tree. A
+     * whole state this window holds (read before, or still to be written)
+     * stays the one to save: only a read that replaces it counts then.
+     */
+    private noteTreeFailure(id: TreeId, result: TreeReadResult, opening: boolean): void {
+        if (result.status === 'ok') {
+            this.treeFailures.delete(id);
+            this.heldTrees.add(id);
+            return;
+        }
+        if (result.status !== 'missing' && result.status !== 'damaged') {
+            this.treeFailures.delete(id);
+            return;
+        }
+        const tree = this.index.trees.find(t => t.id === id);
+        if (!tree || (result.status === 'missing' && !tree.personCount && !tree.partnershipCount)) {
+            this.treeFailures.delete(id);
+            this.unreadableTrees.delete(id);
+            return;
+        }
+        if (!opening && (this.heldTrees.has(id) || this.unsettledSaves.has(id))) return;
+        this.heldTrees.delete(id);
+        this.treeFailures.set(id, result.status);
+        this.unreadableTrees.add(id);
+    }
+
+    /**
+     * Store `data` in place of a tree that is gone or damaged: the person
+     * chose it (a backup, the file the copy was made of), never the app. False: not such
+     * a tree, or the write failed - then it stays as it was.
+     */
+    async replaceFailedTree(id: TreeId, data: StromData): Promise<boolean> {
+        const failure = this.treeFailure(id);
+        if (!failure) return false;
+        this.unreadableTrees.delete(id);
+        this.treeFailures.delete(id);
+        this.partStates.delete(id);
+        if (await this.saveTreeDataConfirmed(id, data, { quiet: true })) return true;
+        this.heldTrees.delete(id);
+        this.treeFailures.set(id, failure);
+        this.unreadableTrees.add(id);
+        return false;
     }
 
     /**
@@ -1529,6 +1616,10 @@ class TreeManagerClass {
 
     /** Trees whose stored data could not be read (see readTreeData). */
     private unreadableTrees = new Set<TreeId>();
+    /** Of those, the trees that are gone or damaged (treeFailure). */
+    private treeFailures = new Map<TreeId, TreeFailure>();
+    /** Trees this window read or saved whole (noteTreeFailure). */
+    private heldTrees = new Set<TreeId>();
 
     /**
      * Save tree data. Still fire-and-forget for callers, but internally each
@@ -1566,6 +1657,7 @@ class TreeManagerClass {
             }
             return;
         }
+        this.heldTrees.add(id);
         // Ensure version is set (data a newer app stored keep theirs)
         data.version = opts.asStored ? Math.max(data.version ?? 1, STROM_DATA_VERSION) : STROM_DATA_VERSION;
         // What a file just read said of the app's records (spec 168 U3) served its merge: never stored.

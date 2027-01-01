@@ -263,8 +263,9 @@ function registerAppListeners(): void {
     });
 
     // A tree that could not be decrypted is never saved over (K8).
-    window.addEventListener('strom:save-blocked', () => {
-        UI.showToast(strings.storageSafety.saveBlocked, 6000);
+    window.addEventListener('strom:save-blocked', (e) => {
+        const treeId = (e as CustomEvent<{ treeId?: TreeId }>).detail?.treeId;
+        UI.showToast(treeId && TreeManager.treeFailure(treeId) ? strings.storageSafety.failedNotSaved : strings.storageSafety.saveBlocked, 6000);
     });
     // A tree saved by a newer app, opened by switching or reloaded: it is
     // read-only here, with the bar saying so (prod 3.17 N1, then "1a").
@@ -1105,6 +1106,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (!hasEmbeddedData) UI.syncNewerDataState();
         // A tree kept in view mode opens in it (spec 153 K2.2).
         if (!hasEmbeddedData) UI.syncBrowseState();
+        // The tree to open is gone or damaged: said, with its backups.
+        const openId = DataManager.getCurrentTreeId();
+        if (!DataManager.isViewMode() && openId && TreeManager.treeFailure(openId)) UI.handleUnreadableTree(openId);
 
         // Initialize view mode UI if we have embedded data
         let fileForEdit = false;

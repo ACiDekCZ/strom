@@ -132,8 +132,10 @@ export const appModeMethods = uiModule({
         const changed = await DataManager.storedCopyChanged();
         const note = document.getElementById('existing-export-changed');
         if (note) {
-            note.textContent = changed ? storedCopyChangedText(changed.changedAt) : '';
-            note.hidden = !changed;
+            const failure = existingTree && TreeManager.treeFailure(existingTree.id);
+            note.textContent = failure ? (failure === 'missing' ? strings.storageSafety.copyMissing : strings.storageSafety.copyDamaged)
+                : changed ? storedCopyChangedText(changed.changedAt) : '';
+            note.hidden = !note.textContent;
         }
         document.getElementById('existing-export-modal')?.classList.add('active');
     },
@@ -183,8 +185,12 @@ export const appModeMethods = uiModule({
         if (!await this.ensureLocalUnlocked()) return;
         // The stored copy has changes of its own: losing them is asked (a backup is kept, importFromViewMode).
         const changed = await DataManager.storedCopyChanged();
-        if (changed && !await this.showConfirm(
-            `${storedCopyChangedText(changed.changedAt)} ${strings.viewMode.startAgainConfirm}`,
+        const copy = DataManager.getExistingTreeFromExport();
+        const failure = copy && TreeManager.treeFailure(copy.id);
+        // Nothing is left of a copy that is gone: nothing to ask about.
+        const question = failure === 'damaged' ? strings.storageSafety.startAgainDamaged
+            : changed && !failure ? `${storedCopyChangedText(changed.changedAt)} ${strings.viewMode.startAgainConfirm}` : '';
+        if (question && !await this.showConfirm(question,
             strings.viewMode.startAgainTitle, { confirmLabel: strings.viewMode.startAgainOk, variant: 'danger' })) return;
         await busyToast(strings.busy.saving, () => DataManager.importFromViewMode('update'));
         this.hideViewModeBanner();

@@ -1458,7 +1458,12 @@ class DataManagerClass {
                     const before = await TreeManager.getTreeData(existingTree.id);
                     if (before) await createSnapshot(existingTree.id, before, 'pre-import', Date.now(),
                         TreeManager.backupResearchBase(existingTree.id, TreeManager.researchBaseOf(existingTree.id)));
-                    TreeManager.updateTreeFromImport(existingTree.id, data);
+                    // A copy that is gone or damaged: the file takes its place (confirmed by the person).
+                    if (TreeManager.treeFailure(existingTree.id)) {
+                        if (!await TreeManager.replaceFailedTree(existingTree.id, data)) throw new Error('The copy could not be replaced');
+                    } else {
+                        TreeManager.updateTreeFromImport(existingTree.id, data);
+                    }
                     this.currentTreeId = existingTree.id;
                     TreeManager.setActiveTree(existingTree.id);
                 }
@@ -1609,7 +1614,7 @@ class DataManagerClass {
             // TreeManager refuses to save over it (review K8). The tree's id
             // becomes the open one together with its data, never before
             // (see switchTree).
-            const treeData = await TreeManager.getTreeData(startupTreeId);
+            const treeData = await TreeManager.getTreeData(startupTreeId, { opening: true });
             if (treeData) {
                 await TreeManager.adoptStoredData(startupTreeId);
                 this.currentTreeId = startupTreeId;
@@ -1663,7 +1668,7 @@ class DataManagerClass {
             // switching (ensure current tree data is persisted)
             await TreeManager.flush();
             if (!TreeManager.getTreeMetadata(treeId)) return false;
-            treeData = await TreeManager.getTreeData(treeId);
+            treeData = await TreeManager.getTreeData(treeId, { opening: true });
             if (treeData) await TreeManager.adoptStoredData(treeId);
             // A later switch took over while this one read: it opens its tree.
             if (seq !== this.switchSeq) return false;
@@ -1742,7 +1747,7 @@ class DataManagerClass {
         if (!this.currentTreeId) return;
 
         const treeId = this.currentTreeId;
-        const treeData = await TreeManager.getTreeData(treeId);
+        const treeData = await TreeManager.getTreeData(treeId, { opening: true });
         if (treeData) {
             await TreeManager.adoptStoredData(treeId);
             this.announceNewerData(treeId, treeData);
@@ -2682,23 +2687,9 @@ class DataManagerClass {
         if (this.isReadOnly() || !this.currentTreeId) return null;
         const payload = await getSnapshotPayload(snapshotId, { images: 'refs' });
         if (!payload) return null;
-        let migrated = migrateData(JSON.parse(payload.json));
-        // A backup from before data version 12 of a research tree: the sexes the
-        // tie named as the research's unknown turn Unknown, as the tree's did (N31).
-        const unknownSex = TreeManager.unknownSexOfOlderBackup(this.currentTreeId, migrated, payload.createdAt);
 
         this.beginMutation();
-        // The research base the data build on: the caller's (the backup taken
-        // before loading the research's version, V-B), else the one the backup
-        // kept (N61-3). A backup without one: no head, no fingerprint.
-        let restoredBase = base ?? TreeManager.restoredBackupBase(this.currentTreeId, payload.research);
-        if (unknownSex) {
-            // Data in step with that base stay in step (the fingerprint follows, as at the migration).
-            if (restoredBase?.fingerprint && restoredBase.fingerprint === fingerprintLike(migrated, restoredBase.fingerprint)) {
-                restoredBase = { ...restoredBase, fingerprint: fingerprintLike(unknownSex, restoredBase.fingerprint) };
-            }
-            migrated = unknownSex;
-        }
+        const { data: migrated, base: restoredBase } = this.backupState(this.currentTreeId, payload, base);
         const files = TreeManager.backupFilesOf(this.currentTreeId, payload.research);
         const headNow = TreeManager.researchBaseOf(this.currentTreeId)?.head;
         TreeManager.restoreResearchBase(this.currentTreeId, restoredBase);
@@ -2712,6 +2703,48 @@ class DataManagerClass {
         this.commitMutation(strings.undo.restoreBackup, true);
         AuditLogManager.log(this.currentTreeId, 'data.load', strings.auditLog.restoredBackup);
         if (this.currentTreeId) CrossTree.invalidateCacheForTree(this.currentTreeId);
+        return { missingImages: payload.missingImages };
+    }
+
+    /** A backup as the tree's data of today, and the research base they build on. */
+    private backupState(treeId: TreeId, payload: NonNullable<Awaited<ReturnType<typeof getSnapshotPayload>>>, base: ResearchBase | null): { data: StromData; base: ResearchBase | null } {
+        const data = migrateData(JSON.parse(payload.json));
+        // A backup from before data version 12 of a research tree: the sexes the
+        // tie named as the research's unknown turn Unknown, as the tree's did (N31).
+        const unknownSex = TreeManager.unknownSexOfOlderBackup(treeId, data, payload.createdAt);
+        // The research base the data build on: the caller's (the backup taken
+        // before loading the research's version, V-B), else the one the backup
+        // kept (N61-3). A backup without one: no head, no fingerprint.
+        let restoredBase = base ?? TreeManager.restoredBackupBase(treeId, payload.research);
+        if (!unknownSex) return { data, base: restoredBase };
+        // Data in step with that base stay in step (the fingerprint follows, as at the migration).
+        if (restoredBase?.fingerprint && restoredBase.fingerprint === fingerprintLike(data, restoredBase.fingerprint)) {
+            restoredBase = { ...restoredBase, fingerprint: fingerprintLike(unknownSex, restoredBase.fingerprint) };
+        }
+        return { data: unknownSex, base: restoredBase };
+    }
+
+    /**
+     * Restore a backup of a tree that is gone or damaged (TreeManager.treeFailure)
+     * and open it. No undo step: there is no state to return to. Null on
+     * failure; the stored record is then as it was.
+     */
+    async restoreFailedTree(treeId: TreeId, snapshotId: string): Promise<{ missingImages: number } | null> {
+        if (this.windowSink || !TreeManager.treeFailure(treeId)) return null;
+        const payload = await getSnapshotPayload(snapshotId, { images: 'refs' });
+        if (!payload) return null;
+        const { data, base } = this.backupState(treeId, payload, null);
+        // The base first: it is stored with the data.
+        const before = TreeManager.researchBaseOf(treeId);
+        TreeManager.restoreResearchBase(treeId, base);
+        if (!await TreeManager.replaceFailedTree(treeId, data)) {
+            TreeManager.restoreResearchBase(treeId, before);
+            return null;
+        }
+        TreeManager.restoreResearchFiles(treeId, data, TreeManager.backupFilesOf(treeId, payload.research));
+        CrossTree.invalidateCacheForTree(treeId);
+        if (!await this.switchTree(treeId, { fromFile: this.viewMode })) return null;
+        AuditLogManager.log(treeId, 'data.load', strings.auditLog.restoredBackup);
         return { missingImages: payload.missingImages };
     }
 

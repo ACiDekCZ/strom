@@ -7982,6 +7982,20 @@ const stringsEN = {
 
     // Storage safety: encryption lock, other tabs, backups (review wave 1 B)
     storageSafety: {
+        // A stored tree that is gone or damaged: no password helps, a backup may (TreeManager.treeFailure).
+        treeMissingTitle: 'The saved tree is missing',
+        treeMissing: 'The tree is in the list, but its data is no longer stored in this browser. This happens when the browser clears its storage, for example.',
+        treeDamagedTitle: 'The saved tree is damaged',
+        treeDamaged: 'The data stored in this browser cannot be read as a tree. It stays stored as it is, and nothing is written over it.',
+        copyMissing: 'The copy saved in this browser is missing: its data is no longer stored here.',
+        copyDamaged: 'The copy saved in this browser is damaged and cannot be opened. It stays stored as it is, and nothing is written over it.',
+        failedBackups: 'This browser has a backup of the tree. Restoring it brings the tree back as it was when the backup was made.',
+        failedNoBackups: 'This browser has no backup of the tree. The tree can be imported again from an exported file.',
+        failedFileStays: 'The tree from the file stays shown.',
+        showBackups: 'Show backups',
+        failedNotSaved: 'Nothing was saved: the saved tree is missing or damaged, and nothing is written over it.',
+        restoreFailedConfirm: (what: string) => `Restore this backup? It takes the place of the saved tree, which is missing or damaged; what is left of it is removed.${what ? `\n\n${what}` : ''}`,
+        startAgainDamaged: 'The tree from the file replaces the damaged copy; what is left of the copy is removed.',
         saveBlocked: 'This tree could not be decrypted with the current password, so changes to it are NOT being saved. Unlock with the right password first.',
         lockedBanner: 'The data is encrypted and locked.',
         // A tree a newer app saved: shown read-only, never written (at start and when switched to).
@@ -26792,6 +26806,19 @@ const stringsCZ: StringsType = {
 
     // Storage safety: encryption lock, other tabs, backups (review wave 1 B)
     storageSafety: {
+        treeMissingTitle: 'Uložený strom chybí',
+        treeMissing: 'Strom je v seznamu, ale jeho data už v tomto prohlížeči uložená nejsou. Stává se to třeba po vymazání úložiště prohlížeče.',
+        treeDamagedTitle: 'Uložený strom je poškozený',
+        treeDamaged: 'Data uložená v tomto prohlížeči nejde přečíst jako strom. Zůstávají uložená tak, jak jsou, a nic je nepřepíše.',
+        copyMissing: 'Kopie uložená v tomto prohlížeči chybí: její data už tu uložená nejsou.',
+        copyDamaged: 'Kopie uložená v tomto prohlížeči je poškozená a nejde otevřít. Zůstává uložená tak, jak je, a nic ji nepřepíše.',
+        failedBackups: 'V tomto prohlížeči je záloha stromu. Její obnovení vrátí strom do stavu, ve kterém byl při zálohování.',
+        failedNoBackups: 'V tomto prohlížeči žádná záloha stromu není. Strom jde znovu importovat z exportovaného souboru.',
+        failedFileStays: 'Zobrazený zůstává strom ze souboru.',
+        showBackups: 'Zobrazit zálohy',
+        failedNotSaved: 'Nic se neuložilo: uložený strom chybí nebo je poškozený a nic ho nepřepíše.',
+        restoreFailedConfirm: (what: string) => `Obnovit tuto zálohu? Nahradí uložený strom, který chybí nebo je poškozený; co z něj zbylo, se odstraní.${what ? `\n\n${what}` : ''}`,
+        startAgainDamaged: 'Strom ze souboru nahradí poškozenou kopii; co z kopie zbylo, se odstraní.',
         saveBlocked: 'Tento strom se nepodařilo dešifrovat aktuálním heslem, a proto se jeho změny NEUKLÁDAJÍ. Nejprve je potřeba odemknout data správným heslem.',
         lockedBanner: 'Data jsou zašifrovaná a zamčená.',
         newerReadOnly: 'Tento strom uložila novější verze aplikace, proto je tu jen ke čtení. Po aktualizaci aplikace půjde zase upravovat.',
@@ -45210,6 +45237,19 @@ const stringsDE: StringsType = {
 
     // Storage safety: encryption lock, other tabs, backups (review wave 1 B)
     storageSafety: {
+        treeMissingTitle: 'Der gespeicherte Stammbaum fehlt',
+        treeMissing: 'Der Stammbaum steht in der Liste, aber seine Daten sind in diesem Browser nicht mehr gespeichert. Das passiert zum Beispiel, wenn der Speicher des Browsers geleert wird.',
+        treeDamagedTitle: 'Der gespeicherte Stammbaum ist beschädigt',
+        treeDamaged: 'Die in diesem Browser gespeicherten Daten lassen sich nicht als Stammbaum lesen. Die Daten bleiben unverändert gespeichert, und nichts überschreibt sie.',
+        copyMissing: 'Die in diesem Browser gespeicherte Kopie fehlt: Die Daten sind hier nicht mehr gespeichert.',
+        copyDamaged: 'Die in diesem Browser gespeicherte Kopie ist beschädigt und lässt sich nicht öffnen. Die Kopie bleibt unverändert gespeichert, und nichts überschreibt sie.',
+        failedBackups: 'In diesem Browser gibt es eine Sicherung des Stammbaums. Das Wiederherstellen bringt den Stammbaum auf den Stand der Sicherung zurück.',
+        failedNoBackups: 'In diesem Browser gibt es keine Sicherung des Stammbaums. Der Stammbaum lässt sich aus einer exportierten Datei erneut importieren.',
+        failedFileStays: 'Der Stammbaum aus der Datei bleibt angezeigt.',
+        showBackups: 'Sicherungen anzeigen',
+        failedNotSaved: 'Nichts wurde gespeichert: Der gespeicherte Stammbaum fehlt oder ist beschädigt, und nichts überschreibt ihn.',
+        restoreFailedConfirm: (what: string) => `Diese Sicherung wiederherstellen? Die Sicherung ersetzt den gespeicherten Stammbaum, der fehlt oder beschädigt ist; was davon übrig ist, wird entfernt.${what ? `\n\n${what}` : ''}`,
+        startAgainDamaged: 'Der Stammbaum aus der Datei ersetzt die beschädigte Kopie; was von der Kopie übrig ist, wird entfernt.',
         saveBlocked: 'Dieser Stammbaum konnte mit dem aktuellen Passwort nicht entschlüsselt werden, daher werden Änderungen daran NICHT gespeichert. Zuerst mit dem richtigen Passwort entsperren.',
         lockedBanner: 'Die Daten sind verschlüsselt und gesperrt.',
         newerReadOnly: 'Dieser Stammbaum wurde von einer neueren Version der App gespeichert und ist hier deshalb schreibgeschützt. Nach einem Update der App lässt er sich wieder bearbeiten.',

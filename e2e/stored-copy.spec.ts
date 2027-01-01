@@ -171,3 +171,123 @@ test('until the saved copy is read the file stays read-only: no edit gets lost',
     await page.evaluate(() => window.Strom.DataManager.updatePerson('a' as never, { firstName: 'Emil' }));
     expect(await openedAgain(page, url)).toMatch(/^The copy was edited .+\.$/);
 });
+
+/** The records of the stored tree: taken away ('missing'), or another one put in its place. */
+async function spoil(page: Page, treeId: string, record: unknown): Promise<void> {
+    await flushed(page);
+    await page.evaluate(({ treeId, record }) => new Promise<void>((resolve, reject) => {
+        const req = indexedDB.open('strom-db');
+        req.onerror = () => reject(req.error);
+        req.onsuccess = () => {
+            const tx = req.result.transaction('trees', 'readwrite');
+            const store = tx.objectStore('trees');
+            store.delete(treeId);
+            store.delete(IDBKeyRange.bound(`${treeId}~`, `${treeId}~\uffff`));
+            if (record !== 'missing') store.put(record, treeId);
+            tx.oncomplete = () => { req.result.close(); resolve(); };
+            tx.onerror = () => reject(tx.error);
+        };
+    }), { treeId, record });
+}
+
+const storedRecord = (page: Page, treeId: string) => page.evaluate((treeId) => new Promise<unknown>((resolve, reject) => {
+    const req = indexedDB.open('strom-db');
+    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+        const get = req.result.transaction('trees').objectStore('trees').get(treeId);
+        get.onsuccess = () => { req.result.close(); resolve(get.result ?? null); };
+        get.onerror = () => reject(get.error);
+    };
+}), treeId);
+
+const openId = (page: Page) => page.evaluate(() => window.Strom.DataManager.getCurrentTreeId() as string);
+
+test('the saved copy is damaged or missing: the file stays, a backup brings the copy back', async ({ page }, testInfo) => {
+    const { url } = await savedGift(page, testInfo);
+    const id = await openId(page);
+    await page.evaluate(() => window.Strom.DataManager.snapshotNow('manual'));
+    const dialog = page.locator('#confirmation-modal');
+    for (const [record, title, line] of [
+        [{}, 'The saved tree is damaged', 'The copy saved in this browser is damaged and cannot be opened.'],
+        ['missing', 'The saved tree is missing', 'The copy saved in this browser is missing'],
+    ] as const) {
+        await spoil(page, id, record);
+        expect(await openedAgain(page, url)).toContain(line);
+        await page.getByRole('button', { name: 'Continue in the saved copy' }).click();
+        await expect(dialog).toBeVisible();
+        await expect(dialog).toContainText(title);
+        await expect(dialog).toContainText('This browser has a backup of the tree.');
+        await expect(page.locator('#password-prompt-modal')).toBeHidden();
+        await expect(page.locator('#locked-data-notice')).toHaveCount(0);
+        expect(await storedRecord(page, id)).toEqual(record === 'missing' ? null : record);
+
+        await dialog.getByRole('button', { name: 'Show backups' }).click();
+        const backups = page.locator('#snapshots-modal');
+        await expect(backups.locator('.snapshot-row')).toHaveCount(1);
+        await expect(backups.getByRole('button', { name: 'Create backup now' })).toBeHidden();
+        await backups.getByRole('button', { name: 'Restore', exact: true }).click();
+        await expect(dialog).toContainText('which is missing or damaged');
+        await dialog.locator('#confirm-ok-btn').click();
+        await copyOpen(page);
+        await expect(card(page, 'Oskar')).toBeVisible();
+        await expect(page.locator('body')).not.toHaveClass(/\bview-mode\b/);
+    }
+});
+
+test('a damaged copy is replaced by the file only after a question', async ({ page }, testInfo) => {
+    const { url } = await savedGift(page, testInfo);
+    const id = await openId(page);
+    await spoil(page, id, { version: 1, persons: null, partnerships: {} });
+    await openedAgain(page, url);
+    const dialog = page.locator('#confirmation-modal');
+    await page.getByRole('button', { name: 'Start again from the file…' }).click();
+    await expect(dialog).toContainText('The tree from the file replaces the damaged copy');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    expect(await storedRecord(page, id)).toEqual({ version: 1, persons: null, partnerships: {} });
+
+    await openedAgain(page, url);
+    await page.getByRole('button', { name: 'Start again from the file…' }).click();
+    await dialog.locator('#confirm-ok-btn').click();
+    await copyOpen(page);
+    await expect(card(page, 'Oskar')).toBeVisible();
+});
+
+test('the app opens on a damaged tree: said as damaged, never as locked, and its backup is restored', async ({ page }) => {
+    await seedBrowseStartSeen(page);
+    await openApp(page);
+    await importAsNewTree(page, {
+        persons: { a: { id: 'a', firstName: 'Oskar', lastName: 'Ostrovid', gender: 'male', isPlaceholder: false, partnerships: [], parentIds: [], childIds: [] } },
+        partnerships: {},
+    }, 'Ostrovid');
+    const id = await openId(page);
+    await page.evaluate(() => window.Strom.DataManager.snapshotNow('manual'));
+    await spoil(page, id, {});
+    await page.reload();
+
+    const empty = page.locator('#empty-state-locked');
+    await expect(empty).toBeVisible();
+    await expect(empty).toContainText('The saved tree is damaged');
+    await expect(empty).toContainText('This browser has a backup of the tree.');
+    await expect(empty).not.toContainText('encrypted');
+    await expect(page.locator('#empty-state-unlock-btn')).toBeHidden();
+    await expect(page.locator('#locked-data-notice')).toContainText('The saved tree is damaged.');
+    await expect(page.locator('#locked-data-notice').getByRole('button', { name: 'Unlock' })).toHaveCount(0);
+    expect(await storedRecord(page, id)).toEqual({});
+
+    await page.locator('#empty-state-backups-btn').click();
+    await page.locator('#snapshots-modal').getByRole('button', { name: 'Restore', exact: true }).click();
+    await page.locator('#confirmation-modal #confirm-ok-btn').click();
+    await copyOpen(page);
+    await expect(card(page, 'Oskar')).toBeVisible();
+    await expect(page.locator('#locked-data-notice')).toHaveCount(0);
+    await expect(page.locator('body')).not.toHaveClass(/\bdata-locked\b/);
+
+    // A tree with nobody in it opens as before.
+    const emptyId = await page.evaluate(() => window.Strom.TreeManager.createTree('Empty') as string);
+    await flushed(page);
+    await page.reload();
+    await copyOpen(page);
+    await page.evaluate(async (id) => { await window.Strom.UI.switchToTree(id as never); }, emptyId);
+    await expect(page.getByRole('button', { name: 'Add first person' })).toBeVisible();
+    await expect(page.locator('body')).not.toHaveClass(/\bdata-locked\b/);
+});

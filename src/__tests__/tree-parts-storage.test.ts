@@ -103,6 +103,7 @@ function resetTreeManager(trees: TreeMetadata[]): void {
     tm.initialized = true;
     tm.saveQueues = new Map();
     tm.unreadableTrees = new Set();
+    tm.heldTrees = new Set();
     tm.preMigrationStates = new Map();
     tm.partsTrees = new Set();
     tm.partStates = new Map();
@@ -616,7 +617,7 @@ describe('damage and delete', () => {
         await save(data);
         st('trees').delete('t1~p3');
         resetTreeManager([meta('t1')]);
-        expect((await TreeManager.readTreeData(T1)).status).toBe('undecryptable');
+        expect((await TreeManager.readTreeData(T1)).status).toBe('damaged');
         transactions.length = 0;
         TreeManager.saveTreeData(T1, bigTree(10));
         await TreeManager.flush(T1);

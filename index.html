@@ -10530,6 +10530,7 @@
         .empty-state-locked { display: none; }
         body.data-locked .empty-state-text:not(.empty-state-locked) { display: none; }
         body.data-locked .empty-state-locked { display: block; }
+        .empty-state-locked [hidden] { display: none !important; }
         @media (max-width: 640px) {
             .empty-state-locked { width: calc(100vw - 32px); max-width: 320px; }
             .empty-state-locked h2 { font-size: 22px; }
@@ -45113,11 +45114,13 @@
                 <p data-i18n="viewMode.empty"></p>
                 <button type="button" class="vw-edit-plain" onclick="window.Strom.UI.leaveBrowse()"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20l4-.8L19 8.2a2 2 0 0 0-2.8-2.8L3.8 16z"/><path d="M14 7l3 3"/></svg><span data-i18n="viewMode.edit"></span></button>
             </div>
-            <!-- Locked local data (body.data-locked): no add/demo offers, only Unlock. -->
+            <!-- Locked local data (body.data-locked): no add/demo offers, only Unlock; a tree gone or damaged: its backups. -->
             <div class="empty-state-text empty-state-locked" id="empty-state-locked">
                 <h2 data-i18n="emptyState.lockedTitle"></h2>
                 <p data-i18n="emptyState.lockedSubtitle"></p>
+                <p id="empty-state-failure-note" hidden></p>
                 <div class="empty-state-actions">
+                    <button class="primary" id="empty-state-backups-btn" onclick="window.Strom.UI.showFailedTreeBackups()" data-i18n="storageSafety.showBackups" hidden></button>
                     <button class="primary" id="empty-state-unlock-btn" onclick="window.Strom.UI.unlockLocalData()" data-i18n="storageSafety.unlock"></button>
                 </div>
             </div>

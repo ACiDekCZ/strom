@@ -908,6 +908,19 @@ export const plPart5: Pick<StringsType, 'danger' | 'emptyStates' | 'relationship
 
     // Storage safety: encryption lock, other tabs, backups
     storageSafety: {
+        treeMissingTitle: 'Brak zapisanego drzewa',
+        treeMissing: 'Drzewo jest na liście, ale jego danych nie ma już w tej przeglądarce. Dzieje się tak na przykład po wyczyszczeniu pamięci przeglądarki.',
+        treeDamagedTitle: 'Zapisane drzewo jest uszkodzone',
+        treeDamaged: 'Danych zapisanych w tej przeglądarce nie da się odczytać jako drzewa. Pozostają zapisane bez zmian i nic ich nie nadpisze.',
+        copyMissing: 'Brakuje kopii zapisanej w tej przeglądarce: jej danych już tu nie ma.',
+        copyDamaged: 'Kopia zapisana w tej przeglądarce jest uszkodzona i nie da się jej otworzyć. Pozostaje zapisana bez zmian i nic jej nie nadpisze.',
+        failedBackups: 'W tej przeglądarce jest kopia zapasowa drzewa. Jej przywrócenie odtwarza drzewo w stanie z chwili jej utworzenia.',
+        failedNoBackups: 'W tej przeglądarce nie ma kopii zapasowej drzewa. Drzewo można ponownie zaimportować z wyeksportowanego pliku.',
+        failedFileStays: 'Nadal wyświetlane jest drzewo z pliku.',
+        showBackups: 'Pokaż kopie zapasowe',
+        failedNotSaved: 'Nic nie zapisano: zapisanego drzewa brakuje lub jest uszkodzone i nic go nie nadpisze.',
+        restoreFailedConfirm: (what: string) => `Przywrócić tę kopię zapasową? Zastąpi zapisane drzewo, którego brakuje lub które jest uszkodzone; jego pozostałości zostaną usunięte.${what ? `\n\n${what}` : ''}`,
+        startAgainDamaged: 'Drzewo z pliku zastąpi uszkodzoną kopię; jej pozostałości zostaną usunięte.',
         saveBlocked: 'Tego drzewa nie udało się odszyfrować bieżącym hasłem, dlatego jego zmiany NIE SĄ ZAPISYWANE. Najpierw wymagane jest odblokowanie danych właściwym hasłem.',
         lockedBanner: 'Dane są zaszyfrowane i zablokowane.',
         newerReadOnly: 'To drzewo zapisała nowsza wersja aplikacji, dlatego jest tu tylko do odczytu. Po aktualizacji aplikacji znów będzie można je edytować.',

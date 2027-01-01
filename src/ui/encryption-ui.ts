@@ -10,7 +10,8 @@ import { holdLeave } from './busy-leave.js';
 import { releaseImageUrls } from '../image-src.js';
 import { allMedia, hasTreeMedia, mediaSourceIds } from '../media.js';
 import { DataManager, auditPersonName, storedTreeForExport } from '../data.js';
-import { TreeManager } from '../tree-manager.js';
+import { TreeManager, type TreeFailure } from '../tree-manager.js';
+import { listSnapshots } from '../snapshots.js';
 import { TreeRenderer } from '../renderer.js';
 import { ZoomPan } from '../zoom.js';
 import { TreePreview, TreeCompare } from '../tree-preview.js';
@@ -699,6 +700,11 @@ export const encryptionUiMethods = uiModule({
      * else the tree's own password or the local session password.
      */
     unlockLocalData(): void {
+        const open = DataManager.getCurrentTreeId();
+        if (!DataManager.isViewMode() && open && TreeManager.treeFailure(open)) {
+            this.handleUnreadableTree(open);
+            return;
+        }
         if (this.lockedDataReopen) {
             this.lockedDataReopen();
             return;
@@ -723,6 +729,7 @@ export const encryptionUiMethods = uiModule({
         const locked = DataManager.isLocked();
         const was = document.body.classList.contains('data-locked');
         document.body.classList.toggle('data-locked', locked);
+        this.syncFailureState();
         // The locked message is the answer to startup: no render comes first.
         if (locked) document.documentElement.classList.remove('app-booting');
         if (locked && !was) {
@@ -744,11 +751,92 @@ export const encryptionUiMethods = uiModule({
      */
     handleUnreadableTree(treeId?: TreeId): void {
         const id = treeId ?? DataManager.getCurrentTreeId();
+        const failure = id ? TreeManager.treeFailure(id) : null;
+        if (id && failure) {
+            void this.showTreeFailure(id, failure);
+            return;
+        }
         if (!CryptoSession.isUnlocked() || !id) {
             this.showLockedBanner();
             return;
         }
         this.showTreeKeyPrompt(id);
+    },
+
+    /**
+     * The stored tree is gone or damaged: what happened, and its backups
+     * where there are any. Over an open file a dialog (the file stays
+     * shown), else the notice bar with the empty state below it.
+     */
+    async showTreeFailure(treeId: TreeId, failure: TreeFailure): Promise<void> {
+        const s = strings.storageSafety;
+        const missing = failure === 'missing';
+        const title = missing ? s.treeMissingTitle : s.treeDamagedTitle;
+        const fromFile = DataManager.isViewMode();
+        const backups = (await listSnapshots(treeId).catch(() => [])).length > 0;
+        // Meanwhile restored, or another tree opened.
+        if (TreeManager.treeFailure(treeId) !== failure || fromFile !== DataManager.isViewMode()) return;
+        if (!fromFile) {
+            if (DataManager.getCurrentTreeId() !== treeId) return;
+            this.failedTreeBackups = { treeId, any: backups };
+            this.lockedDataReopen = null;
+            this.showStorageNotice('locked-data-notice', `${title}.`,
+                backups ? { label: s.showBackups, run: () => this.showFailedTreeBackups() } : undefined);
+            const notice = document.getElementById('locked-data-notice');
+            if (notice) notice.dataset.failedTree = treeId;
+            this.syncLockedState();
+            return;
+        }
+        const again = DataManager.getExistingTreeFromExport()?.id === treeId;
+        const choice = await this.showChoice(
+            [missing ? s.copyMissing : s.copyDamaged, backups ? s.failedBackups : '', s.failedFileStays].filter(Boolean).join('\n\n'),
+            title,
+            [
+                ...(again ? [{ id: 'again', label: strings.viewMode.startAgain }] : []),
+                ...(backups ? [{ id: 'backups', label: s.showBackups }] : []),
+            ],
+            undefined, { cancelLabel: strings.buttons.close });
+        if (choice === 'again') await this.updateStoredVersion();
+        else if (choice === 'backups') await this.showSnapshotsDialog(treeId);
+    },
+
+    /** The backups of the open tree that is gone or damaged. */
+    showFailedTreeBackups(): void {
+        const id = DataManager.getCurrentTreeId();
+        if (id) void this.showSnapshotsDialog(id);
+    },
+
+    /** The locked empty state's words: locked data and Unlock, or a tree gone or damaged and its backups. */
+    syncFailureState(): void {
+        const box = document.getElementById('empty-state-locked');
+        if (!box) return;
+        const id = DataManager.isViewMode() ? null : DataManager.getCurrentTreeId();
+        const failure = id ? TreeManager.treeFailure(id) : null;
+        // The bar of a tree gone or damaged goes with that tree.
+        const notice = document.getElementById('locked-data-notice');
+        if (notice?.dataset.failedTree && (!failure || notice.dataset.failedTree !== id)) notice.remove();
+        const say = (el: Element | null, key: string, text: string): void => {
+            if (!el || el.getAttribute('data-i18n') === key) return;
+            el.setAttribute('data-i18n', key);
+            el.textContent = text;
+        };
+        const s = strings.storageSafety;
+        const e = strings.emptyState;
+        say(box.querySelector('h2'), failure ? `storageSafety.${failure === 'missing' ? 'treeMissingTitle' : 'treeDamagedTitle'}` : 'emptyState.lockedTitle',
+            failure ? (failure === 'missing' ? s.treeMissingTitle : s.treeDamagedTitle) : e.lockedTitle);
+        say(box.querySelector('p'), failure ? `storageSafety.${failure === 'missing' ? 'treeMissing' : 'treeDamaged'}` : 'emptyState.lockedSubtitle',
+            failure ? (failure === 'missing' ? s.treeMissing : s.treeDamaged) : e.lockedSubtitle);
+        // Known once the backups are listed (showTreeFailure).
+        const backups = failure && this.failedTreeBackups?.treeId === id ? this.failedTreeBackups.any : null;
+        const note = document.getElementById('empty-state-failure-note');
+        if (note) {
+            note.hidden = backups === null;
+            if (backups !== null) say(note, `storageSafety.${backups ? 'failedBackups' : 'failedNoBackups'}`, backups ? s.failedBackups : s.failedNoBackups);
+        }
+        const unlock = document.getElementById('empty-state-unlock-btn');
+        if (unlock) unlock.hidden = !!failure;
+        const show = document.getElementById('empty-state-backups-btn');
+        if (show) show.hidden = backups !== true;
     },
 
     /**

@@ -9,6 +9,7 @@ import { DataManager, storedTreeForExport } from '../data.js';
 import { countLivingPersons } from '../privacy.js';
 import { TreeManager } from '../tree-manager.js';
 import { TreeRenderer } from '../renderer.js';
+import { ZoomPan } from '../zoom.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { PersonId, TreeId } from '../types.js';
 import { listSnapshots, totalSnapshotBytes, getSnapshotJson, deleteSnapshotsForTree, SnapshotMeta, SnapshotTrim, MAX_SNAPSHOTS_PER_TREE, snapshotCosts, snapshotBudgetBytes, treeImageIds } from '../snapshots.js';
@@ -286,15 +287,16 @@ export const snapshotsUiMethods = uiModule({
         // While the list is empty the empty state carries "Create backup now";
         // the footer copy of it hides so the dialog has one primary action.
         const createBtn = document.querySelector<HTMLElement>('#snapshots-modal .snapshots-footer .primary');
-        if (createBtn) createBtn.hidden = snaps.length === 0;
+        // Nothing to back up of a tree that is gone or damaged.
+        const failed = TreeManager.treeFailure(treeId) !== null;
+        if (createBtn) createBtn.hidden = snaps.length === 0 || failed;
 
         if (!snaps.length) {
             const e = strings.emptyStates;
             list.innerHTML = emptyStateHtml({
                 title: e.backupsTitle,
                 text: e.backupsText,
-                actionLabel: strings.snapshots.createNow,
-                actionId: 'snapshots-empty-create',
+                ...(failed ? {} : { actionLabel: strings.snapshots.createNow, actionId: 'snapshots-empty-create' }),
                 className: 'snapshots-empty',
             });
             document.getElementById('snapshots-empty-create')
@@ -435,16 +437,19 @@ export const snapshotsUiMethods = uiModule({
         const snaps = await listSnapshots(treeId);
         const snap = snaps.find(s => s.id === snapshotId);
         const what = snap ? strings.snapshots.persons(snap.personCount) : '';
-        const confirmed = await this.showConfirm(strings.snapshots.restoreConfirm(what),
+        // A tree gone or damaged has no state to keep: the backup takes its place (restoreFailedTree).
+        if (DataManager.isViewMode() || treeId !== DataManager.getCurrentTreeId()) await TreeManager.getTreeData(treeId);
+        const failed = TreeManager.treeFailure(treeId) !== null;
+        const confirmed = await this.showConfirm(failed ? strings.storageSafety.restoreFailedConfirm(what) : strings.snapshots.restoreConfirm(what),
             snap ? strings.danger.restoreBackupTitle(snapshotWhen(snap.createdAt)) : strings.snapshots.restore,
             { confirmLabel: strings.danger.restoreBackup });
         if (!confirmed) return;
         // The row's button carries the restoring (§1): the tree read back, then drawn.
         const restored = await busyLocal(origin, strings.busy.restoring, async () => {
-            if (treeId !== DataManager.getCurrentTreeId()) {
+            if (!failed && treeId !== DataManager.getCurrentTreeId()) {
                 await DataManager.switchTree(treeId);
             }
-            const got = await DataManager.restoreSnapshot(snapshotId);
+            const got = failed ? await DataManager.restoreFailedTree(treeId, snapshotId) : await DataManager.restoreSnapshot(snapshotId);
             if (!got) throw new Error('snapshot-failed');
             return got;
         }, err => ({ ok: false, kind: 'error',
@@ -452,7 +457,14 @@ export const snapshotsUiMethods = uiModule({
             retry: () => { void this.restoreSnapshotFromUI(snapshotId); } }));
         if (!restored) return;
         this.closeSnapshotsDialog();
+        if (failed) {
+            this.hideViewModeBanner();
+            this.hideLockedBanner();
+            this.updateTreeSwitcher();
+            TreeRenderer.restoreFromSession();
+        }
         TreeRenderer.render();
+        if (failed) ZoomPan.centerOnFocusWithContext();
         this.showToast(restored.missingImages
             ? strings.snapshots.restoredMissingImages(restored.missingImages)
             : strings.snapshots.restored, restored.missingImages ? 8000 : undefined);

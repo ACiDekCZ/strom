@@ -1547,7 +1547,8 @@ export const shareUiMethods = uiModule({
                 if (DataManager.getCurrentTreeId() !== targetTreeId) {
                     await DataManager.switchTree(targetTreeId);
                 }
-                return true;
+                // Gone or damaged: said by the switch, no merge into the empty stand-in.
+                return !TreeManager.treeFailure(targetTreeId);
             }
             if (!await DataManager.leaveViewModeToTree(targetTreeId)) return false;
             this.hideViewModeBanner();
