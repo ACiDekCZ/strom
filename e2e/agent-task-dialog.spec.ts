@@ -209,15 +209,16 @@ test.describe('Task for the agent (spec 173 U4)', () => {
         await expect(page.locator('.mdlg-task-discard')).toHaveCount(0);
     });
 
-    test('the material detail: a task set aside until its images are tried again says when (queue[].later)', async ({ page }) => {
+    test('the material detail: a task set aside until it is tried again says why and when (queue[].later)', async ({ page }) => {
         const files = photos();
         files[0].tasks = [{ id: 'T0902', state: 'parked' }];
         const tasks = fakeAgentTasks([agentTaskOf('T0902', TEXT, { state: 'parked', materials: [{ id: 'I0001' }] })]);
-        const later = { at: '2020-01-01T10:00:00Z', tries: 1, since: '2020-01-01T09:00:00Z', recordset: 'B0012', images: '12', says: 'x' };
+        const later = { at: '2020-01-01T10:00:00Z', tries: 1, since: '2020-01-01T09:00:00Z', says: 'put aside until 1/1 10:00, tried again then — archiv.example did not answer (tries: 1)' };
         await setup(page, { files, tasks, statusExtra: { queue: [{ id: 'T0902', text: TEXT, state: 'parked', later }] } });
         await openWindow(page);
         await tile(page, 'I0001').click();
-        await expect(page.locator('#image-viewer-panel .mv-tasks li .mv-task-later')).toHaveText('The images were not saved; tried again with the next run.');
+        await expect(page.locator('#image-viewer-panel .mv-tasks li .mv-task-later')).toHaveText(
+            'Put aside until 1/1 10:00, tried again then — archiv.example did not answer (tries: 1). That time has passed; tried again with the next run.');
     });
 
     test('the material detail: Task for the agent… after Make a source, its tasks with state and instruction', async ({ page }) => {

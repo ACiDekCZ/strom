@@ -955,7 +955,7 @@ export const researchOffLineMethods = uiModule({
             li.dataset.task = q.id;
             li.appendChild(el('span', 'research-offline__task-num'));
             const text = el('span', 'research-offline__task-text', L.branchParked(q.text));
-            // Its images are tried again by itself: when.
+            // Tried again by itself: why it is set aside and when.
             const later = queueHoldNote(q, s, 'research-offline__task-why research-offline__task-held', this.laterImagesButton(s, q.id));
             if (later) text.appendChild(later);
             const why = queueWhyText(q, s) || queueNoteText(q);

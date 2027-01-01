@@ -87,8 +87,8 @@ test.describe('holds of tasks and archives', () => {
         await expect(ov(page).locator('.live-paused').first()).toHaveText(`Paused · waiting for the archive ${SITE} · resumes at ${resumes}`);
     });
 
-    test('images tried again later: when, on the task set aside; nothing of it waits for the person', async ({ page }) => {
-        const later = { at: '2026-11-21T14:30:00Z', tries: 2, since: '2026-11-21T07:30:00Z', recordset: 'B0012', images: '12-14', says: 'x' };
+    test('images tried again later, an older research without its sentence: when, on the task set aside; nothing of it waits for the person', async ({ page }) => {
+        const later = { at: '2026-11-21T14:30:00Z', tries: 2, since: '2026-11-21T07:30:00Z', recordset: 'B0012', images: '12-14' };
         await researchTree(page, ['working.place'], [
             { id: 'T0103', text: 'Sčítání 1869', state: 'next' },
             { id: 'T0104', text: 'Křestní matrika Lhota', state: 'parked', later },

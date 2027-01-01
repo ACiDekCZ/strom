@@ -432,11 +432,11 @@ export const waitingTaskMethods = uiModule({
 
     // ==================== SAVED BY HAND (0101) ====================
 
-    /** A queued task set aside until its images are tried again can take them by hand here (`waiting.later`, as a manual task does). */
+    /** A queued task set aside over its images can take them by hand here (`waiting.later`, as a manual task does); one set aside over something else has none to take. */
     laterImagesOffered(s: LiveSession, id: string): boolean {
         if (!s.features?.includes(WAITING_LATER_FEATURE) || !researchTaskRef(id)) return false;
         if (isPhone() && !inDeviceMode()) return false;
-        return !!liveQueueItem(s, id)?.later && this.liveWaitingWrites(s).images;
+        return !!liveQueueItem(s, id)?.later?.images && this.liveWaitingWrites(s).images;
     },
 
     /** "Save by hand" beside when its images are tried again (through the bridge: no mark); null: not offered here. */

@@ -473,7 +473,7 @@ export const agentTaskMethods = uiModule({
                     const text = h('span', `mv-task-text${open.has(mt.id) ? '' : ' is-cut'}`, task.instruction.text);
                     li.appendChild(text);
                 }
-                // Set aside until its images are tried again by itself: when, as the queue says it.
+                // Set aside until it is tried again by itself: why and when, as the queue says it.
                 const session = researchSession() ?? researchStatusSession();
                 const queued = (task?.state ?? mt.state) === 'parked'
                     ? liveQueueItem(session, mt.id) ?? researchTableLive().queue.find(q => q.id === mt.id) : undefined;

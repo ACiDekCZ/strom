@@ -14,7 +14,10 @@ import { startDeviceGateway, type FakeGateway } from './device-gateway.js';
  * closes. An older research: no button. A paired phone and computer. Invented data. `STROM_SHOTS_DIR`: screenshots.
  */
 
-const LATER = { at: '2099-01-02T14:30:00Z', tries: 2, since: '2026-11-21T07:30:00Z', recordset: 'B0012', images: '12-13', says: 'odloženo' };
+const LATER = { at: '2099-01-02T14:30:00Z', tries: 2, since: '2026-11-21T07:30:00Z', recordset: 'B0012', images: '12-13', says: 'put aside until 1/2 15:30, tried again by itself then — images 12-13 of B0012 not saved (tries: 2)' };
+/** Set aside over something else than images: no browser of the agent's connected, an archive that does not answer. */
+const NO_BROWSER = { at: LATER.at, tries: 1, since: LATER.since, says: 'zurückgestellt bis 2.1. 15:30, dann der nächste Versuch – kein Browser des Agenten war verbunden (Versuche: 1); sofort, sobald er in dieser Forschung eine Seite öffnet' };
+const SILENT = { at: '2020-01-02T14:30:00Z', tries: 2, since: '2020-01-01T07:30:00Z', says: 'zurückgestellt bis 2.1. 15:30, dann der nächste Versuch – katalog.archiv.example antwortet nicht (Versuche: 2)' };
 const LONG = 'Křestní matrika Lhota pod Smrkovem 1849–1866, zápis Josefa Fíška';
 const ACCEPTS = { mode: 'research', sync: { auto: 'write' }, sources: true, verified: true, media: { taskImages: true } };
 const PNG = readFileSync('e2e/fixtures/avatar.png');
@@ -86,7 +89,7 @@ test.describe('"Save by hand" in the queue (en)', () => {
     test('opens the manual task\'s dialog; closed without saving nothing changes and nothing waits', async ({ page }) => {
         const { r } = await follow(page);
         await unfold(page);
-        await expect(parked(page).locator('.live-queue-held')).toContainText('tried again automatically');
+        await expect(parked(page).locator('.live-queue-held')).toContainText('Put aside until 1/2 15:30, tried again by itself then — images 12-13 of B0012 not saved (tries: 2).');
         await expect(byHand(parked(page))).toHaveText('Save by hand');
         // No mark (the bridge), and only where the images are tried again.
         await expect(parked(page).locator('.live-queue-held .research-open-mark, .live-queue-held .research-ai-badge')).toHaveCount(0);
@@ -239,6 +242,60 @@ test.describe('"Save by hand": every width and theme (de)', () => {
             }
         });
     }
+});
+
+test.describe('set aside over something else than images (de)', () => {
+    test.use({ locale: 'de-DE', viewport: { width: 1440, height: 900 } });
+    for (const dark of [false, true]) {
+        test(`why and when as the research says it, no "Save by hand", nothing waits; 1440, 1024 and 390, ${dark ? 'dark' : 'light'}`, async ({ page }) => {
+            const { b, r } = await follow(page, { task: { later: NO_BROWSER } });
+            b.queue!.find(q => q.id === 'T0106')!.later = SILENT;
+            await page.evaluate(d => {
+                (window.Strom as unknown as { SettingsManager: { setTheme(t: string): void } }).SettingsManager.setTheme(d ? 'dark' : 'light');
+                window.Strom.UI.setLanguage('de' as never);
+            }, dark);
+            await unfold(page);
+            const note = (id: string) => parked(page, id).locator('.live-queue-held');
+            await expect(note('T0104')).toHaveText(`Z${NO_BROWSER.says.slice(1)}.`);
+            await expect(note('T0106')).toHaveText(`Z${SILENT.says.slice(1)}. Dieser Zeitpunkt ist vorbei; nächster Versuch beim nächsten Lauf.`);
+            await expect(byHand(overview(page))).toHaveCount(0);
+            await expect(waitingRows(page)).toHaveCount(0);
+            for (const width of [1440, 1024, 390]) {
+                await page.setViewportSize({ width, height: 900 });
+                for (const id of ['T0104', 'T0106']) {
+                    await expect(note(id)).toBeVisible();
+                    expect(await note(id).evaluate(e => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
+                }
+                expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+                await parked(page).scrollIntoViewIfNeeded();
+                await shot(page, `pricina-de-${width}-${dark ? 'tmavy' : 'svetly'}`);
+            }
+            expect(r.reads).toBe(0);
+        });
+    }
+
+    test('outside the directions and in the overview\'s own window: the same sentence, no button', async ({ page }) => {
+        const branch = { id: 'B-P0031', person: 'P0002', via: { person: 'P0001', rel: 'sibling' }, nearest: 'G0001', tasks: 2, persons: 2, samples: [], mode: 'occasional', own: false };
+        await follow(page, {
+            features: ['waiting.later', 'directions.edit', 'directions.order', 'offLine.branches', 'queue.own'], task: { branch: 'B-P0031', later: NO_BROWSER },
+            more: { caps: { ...CAPS, offLineBranches: true }, offLine: { mode: 'occasional', own: false, share: 10, suggest: true, tasks: 2, queued: 0, ownTasks: 0, branches: [branch] } },
+        });
+        await openOverview(page);
+        const section = overview(page).locator('.research-directions--managed');
+        await section.locator('.research-offline__toggle').click();
+        await section.locator('.research-offline__branch[data-branch="B-P0031"] .research-offline__expand').click();
+        await expect(section.locator('.research-offline__task.is-parked[data-task="T0104"] .research-offline__task-held')).toHaveText(`Z${NO_BROWSER.says.slice(1)}.`);
+        await expect(byHand(section)).toHaveCount(0);
+        await page.keyboard.press('Escape');
+        await page.locator('#view-window-btn').click();
+        const [popup] = await Promise.all([page.waitForEvent('popup'), page.locator('#view-window-menu [data-view="overview"]').click()]);
+        const row = popup.locator('.live-queue-row--parked[data-task="T0104"]');
+        const head = popup.locator('.live-section__head[aria-controls="ov-sec-queue"]');
+        await expect(head).toBeVisible();
+        if (await head.getAttribute('aria-expanded') === 'false') await head.click();
+        await expect(row.locator('.live-queue-held')).toHaveText(`Z${NO_BROWSER.says.slice(1)}.`);
+        await expect(byHand(row)).toHaveCount(0);
+    });
 });
 
 // ==================== A PAIRED DEVICE ====================

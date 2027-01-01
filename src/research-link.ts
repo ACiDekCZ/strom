@@ -4200,8 +4200,9 @@ export interface QueueArchiveHeld {
 }
 
 /**
- * A task put aside because its images were not saved through the agent's browser, tried again by itself
- * (`queue[].later`, research 1.49): only on a task set aside; nothing of it waits for the person.
+ * A task put aside and tried again by itself (`queue[].later`, research 1.49): its images not saved through the agent's
+ * browser, no browser connected, or an archive that does not answer (the last two without `recordset` and `images`).
+ * Only on a task set aside; nothing of it waits for the person.
  */
 export interface QueueLater {
     /** When it is tried again (ISO). */
@@ -4209,10 +4210,10 @@ export interface QueueLater {
     /** The tries so far, and since when. */
     tries?: number;
     since?: string;
-    /** The book ("B0012") and its images ("12-14, 20") not saved yet. */
+    /** The book ("B0012") and its images ("12-14, 20") not saved yet; none: it waits for something else than images. */
     recordset?: string;
     images?: string;
-    /** The same as a sentence in the research's language; the app says it in its own words. */
+    /** Why and until when, a sentence in the research's language: shown as it is (absent: an older research). */
     says?: string;
 }
 
@@ -6401,7 +6402,7 @@ export interface LiveQueueItem {
     heldBy?: QueueHeldBy;
     /** The task's archive with limited access is used by another session now (`archive.holds`, spec 127). */
     archiveHeld?: QueueArchiveHeld;
-    /** Set aside until its images are tried again by itself (research 1.49); absent: an older research, or set aside otherwise. */
+    /** Set aside until it is tried again by itself (research 1.49); absent: an older research, or set aside otherwise. */
     later?: QueueLater;
     /** A task of history (`history.tasks`, spec 171 O5): its region, its place (with its key), or mapping the places. */
     history?: HistoryTaskLink;
@@ -7605,6 +7606,9 @@ export function sanitizeArchiveHeld(value: unknown): QueueArchiveHeld | null {
     };
 }
 
+/** Longest `later.says` kept: it names the book with its whole title, and the cause stands after it. */
+const MAX_LATER_SAYS = 800;
+
 /** `queue[].later`, or null without a valid time; its other fields each only when valid. Untrusted input. */
 export function sanitizeQueueLater(value: unknown): QueueLater | null {
     const r = asRecord(value);
@@ -7614,7 +7618,7 @@ export function sanitizeQueueLater(value: unknown): QueueLater | null {
     const since = isoTime(r.since);
     const recordset = researchBookRef(r.recordset);
     const images = cleanText(r.images, 200);
-    const says = cleanText(r.says);
+    const says = cleanText(r.says, MAX_LATER_SAYS);
     return {
         at, ...(tries ? { tries: Math.min(tries, 10_000) } : {}), ...(since ? { since } : {}),
         ...(recordset ? { recordset } : {}), ...(images ? { images } : {}), ...(says ? { says } : {}),

@@ -53,13 +53,24 @@ export function archiveHeldText(a: QueueArchiveHeld, now = Date.now(), lang: str
     return L.archiveHeld(a.site, holder, times, L.holdFreeBy(until));
 }
 
-/** A task set aside because its images were not saved: when it is tried again by itself (a time gone by: with the next run). */
+/** A sentence of the research standing alone: its first letter large, an end mark at its end. */
+function asSentence(said: string): string {
+    const [first = ''] = said;
+    return first.toUpperCase() + said.slice(first.length) + (/[.!?…]$/.test(said) ? '' : '.');
+}
+
+/**
+ * A task set aside until it is tried again by itself: why and when, as the research says it (images not saved, no
+ * browser connected, an archive that does not answer); its time gone by: with the next run. An older research gives no
+ * sentence: only images not saved were set aside then.
+ */
 export function laterText(l: QueueLater, now = Date.now(), lang: string = getCurrentLanguage()): string {
     const at = Date.parse(l.at);
+    if (l.says) return at > now ? asSentence(l.says) : `${asSentence(l.says)} ${strings.live.laterTimeGone}`;
     return at > now ? strings.live.laterAt(formatLiveClock(at, now, lang)) : strings.live.laterNextRun;
 }
 
-/** A queued task's hold in words ('' = none said): who holds it, who uses its archive, else when its images are tried again. */
+/** A queued task's hold in words ('' = none said): who holds it, who uses its archive, else why it is set aside and when it is tried again. */
 export function queueHoldText(q: Pick<LiveQueueItem, 'heldBy' | 'archiveHeld' | 'later'>, line: string, now = Date.now(),
     lang: string = getCurrentLanguage()): string {
     if (q.heldBy) return heldByText(q.heldBy, line, now, lang);

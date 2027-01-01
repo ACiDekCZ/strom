@@ -1036,7 +1036,7 @@ function queueDirTag(name: string, research: string | undefined, pick?: QueueTag
 
 /**
  * The note of a queued task another session holds, or whose archive is used
- * now (spec 127), or whose images are tried again later (null: none). A task in the status's window takes the
+ * now (spec 127), or which is tried again later (null: none). A task in the status's window takes the
  * status's word (fresh); a page's item beyond it keeps its own. `cls`: the
  * note's class where the row is drawn. `byHand`: "Save by hand" of a task tried again later, after its sentence.
  */

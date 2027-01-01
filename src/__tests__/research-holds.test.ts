@@ -188,8 +188,9 @@ describe('the sentences, in four languages', () => {
     });
 });
 
-describe('images tried again later by itself (queue[].later)', () => {
+describe('tried again later by itself (queue[].later)', () => {
     const LATER = { at: at(15, 30), tries: 2, since: at(8, 30), recordset: 'B0012', images: '12-14, 20', says: 'odloženo do 15:30, zkusí se znovu' };
+    const { says: _says, ...OLD } = LATER;
     const task = (later: unknown, state = 'parked') => sanitizeQueue([{ id: 'T0104', text: 'Matrika Lhota', state, later }])[0];
 
     beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(NOW); });
@@ -216,7 +217,7 @@ describe('images tried again later by itself (queue[].later)', () => {
         expect(long.says!.length).toBeLessThan(1000);
     });
 
-    it('the sentence in four languages: today the time, another day with the day, a time gone by the next run', () => {
+    it('an older research without a sentence, in four languages: today the time, another day with the day, a time gone by the next run', () => {
         const tomorrow = { at: new Date(2026, 10, 22, 9, 15).toISOString() };
         const said: Record<string, [string, string, string]> = {
             cs: ['Snímky se neuložily; zkusí se to samo znovu: 15:30.', 'Snímky se neuložily; zkusí se to samo znovu: 22. 11. 09:15.', 'Snímky se neuložily; zkusí se to znovu při dalším běhu.'],
@@ -226,13 +227,38 @@ describe('images tried again later by itself (queue[].later)', () => {
         };
         for (const [lang, [today, other, past]] of Object.entries(said)) {
             setLanguage(lang as 'cs');
-            expect(laterText(LATER, NOW, lang).replace(/\s/g, ' ')).toBe(today);
+            expect(laterText(OLD, NOW, lang).replace(/\s/g, ' ')).toBe(today);
             expect(laterText(tomorrow, NOW, lang).replace(/\s/g, ' ')).toBe(other);
             expect(laterText({ at: at(14, 32) }, NOW, lang)).toBe(past);
             expect(laterText({ at: at(14, 33) }, NOW, lang)).toBe(past);
         }
         setLanguage('cs');
-        expect(queueHoldText(task(LATER), '')).toBe(said.cs[0]);
+        expect(queueHoldText(task(OLD), '')).toBe(said.cs[0]);
         expect(queueHoldText(task(undefined), '')).toBe('');
+    });
+
+    it('why and when as the research says it, with images or without; never images not saved of a task that waits for something else', () => {
+        setLanguage('cs');
+        const none = { at: at(15, 30), tries: 1, since: at(8, 30), says: 'odloženo do 21. 11. 15:30, zkusí se znovu – archiv.example neodpovídá (pokusů: 1)' };
+        expect(task(none).later).toEqual(none);
+        expect(queueHoldText(task(none), '')).toBe('Odloženo do 21. 11. 15:30, zkusí se znovu – archiv.example neodpovídá (pokusů: 1).');
+        expect(queueHoldText(task(LATER), '')).toBe('Odloženo do 15:30, zkusí se znovu.');
+        expect(laterText({ at: LATER.at, says: 'Šlo to? Ne!' }, NOW)).toBe('Šlo to? Ne!');
+    });
+
+    it('its time gone by: the cause stays, tried again with the next run, in four languages', () => {
+        const gone: Record<string, string> = {
+            cs: 'Ten čas už uplynul; zkusí se to znovu při dalším běhu.', de: 'Dieser Zeitpunkt ist vorbei; nächster Versuch beim nächsten Lauf.',
+            pl: 'Ten czas już minął; kolejna próba przy następnym uruchomieniu.', en: 'That time has passed; tried again with the next run.',
+        };
+        for (const [lang, end] of Object.entries(gone)) {
+            setLanguage(lang as 'cs');
+            expect(laterText({ at: at(14, 33), says: 'x – archiv.example' }, NOW, lang)).toBe(`X – archiv.example. ${end}`);
+        }
+    });
+
+    it('a whole book title in the sentence: the cause after it is not cut off', () => {
+        const says = `odloženo do 15:30, zkusí se znovu – snímky 12-14 knihy B0012 ${'Matrika '.repeat(50)}se nepodařilo uložit (pokusů: 2)`;
+        expect(task({ ...LATER, says }).later!.says).toBe(says);
     });
 });
