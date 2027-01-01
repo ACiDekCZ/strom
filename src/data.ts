@@ -1969,16 +1969,21 @@ class DataManagerClass {
      * `next`: the data taking their place are the tree's own (a merge, a
      * backup, an undo). Of a very large tree, whose photos stay in the
      * research, those `next` lacks stay there still (spec 160 K5.2): noted
-     * on, shown and asked for again (IMAGES_CARRIED_EVENT).
+     * on, shown and asked for again (IMAGES_CARRIED_EVENT). Of any other
+     * tree likewise those a backup `next` was to have (`backup`): it says at
+     * once that they are missing, and the load goes on.
      */
-    private imagesReplaced(treeId: TreeId | null, next?: StromData): void {
+    private imagesReplaced(treeId: TreeId | null, next?: StromData, backup?: { files: ResearchFiles | null; sameVersion: boolean }): void {
         const load = imageLoads.current();
-        const notes = next && load && load.treeId === treeId && load.isOnDemand() ? load.notes(true) : null;
+        const onDemand = !!load?.isOnDemand();
+        const notes = next && load && load.treeId === treeId && (onDemand || backup) ? load.notes(true) : null;
         imageLoads.onDataReplaced(treeId);
         if (!treeId) return;
         if (this.imageHistory?.treeId === treeId) this.imageHistory = null;
-        const still = new Set(notes ? pendingFromNotes(next!, notes).map(p => p.key) : []);
-        TreeManager.setPendingImages(treeId, still.size ? Object.fromEntries(Object.entries(notes!).filter(([key]) => still.has(key))) : null);
+        const still = new Set(notes ? pendingFromNotes(next!, notes).map(p => p.key)
+            .filter(key => onDemand || backup!.sameVersion || backup!.files?.[key] !== undefined) : []);
+        const kept = still.size && !onDemand && SettingsManager.isEncryptionEnabled() ? load!.notes(false) : notes;
+        TreeManager.setPendingImages(treeId, still.size ? Object.fromEntries(Object.entries(kept!).filter(([key]) => still.has(key))) : null);
         // Once the data are in place.
         if (still.size && typeof window !== 'undefined') {
             queueMicrotask(() => window.dispatchEvent(new CustomEvent(IMAGES_CARRIED_EVENT, { detail: { treeId } })));
@@ -2693,12 +2698,16 @@ class DataManagerClass {
             }
             migrated = unknownSex;
         }
+        const files = TreeManager.backupFilesOf(this.currentTreeId, payload.research);
+        const headNow = TreeManager.researchBaseOf(this.currentTreeId)?.head;
         TreeManager.restoreResearchBase(this.currentTreeId, restoredBase);
-        this.imagesReplaced(this.currentTreeId, migrated);
+        // The backup before a load (`base`, `told`) goes back over the research's version: its images go nowhere.
+        this.imagesReplaced(this.currentTreeId, migrated, base || told !== undefined ? undefined
+            : { files, sameVersion: !!headNow && headNow === restoredBase?.head });
         this.data = migrated;
         this.pendingKeepChangedAt = true;
         this.pendingTold = told;
-        this.pendingFiles = TreeManager.backupFilesOf(this.currentTreeId, payload.research);
+        this.pendingFiles = files;
         this.commitMutation(strings.undo.restoreBackup, true);
         AuditLogManager.log(this.currentTreeId, 'data.load', strings.auditLog.restoredBackup);
         if (this.currentTreeId) CrossTree.invalidateCacheForTree(this.currentTreeId);

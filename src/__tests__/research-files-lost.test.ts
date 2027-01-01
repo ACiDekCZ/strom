@@ -64,7 +64,7 @@ import { forgetMediaRefMemory } from '../research-media-ref.js';
 import { missingFiles, withoutFiles } from '../research-files.js';
 import { diffByPerson, diffOther } from '../research-changes.js';
 import { TreeRenderer } from '../renderer.js';
-import { imageLoads, resetImageLoads } from '../image-loads.js';
+import { imageLoads, resetImageLoads, startImageLoad } from '../image-loads.js';
 import { patchResearchAutoState, researchAutoState } from '../research-device.js';
 import { strings } from '../strings.js';
 import { STROM_DATA_VERSION } from '../version.js';
@@ -467,6 +467,28 @@ describe('a backup restored (1222)', () => {
         expect(declared(p)).toBe(true);
         expect(carried(p)).toEqual([1, 2, 3, 11, 12, 13, 14, 15]);
     });
+
+    for (const [name, head, had, left] of [
+        ['was to have it', 'bbbb2222', true, ['media:m5']],
+        ['is of the version the tree holds', 'aaaa1111', false, ['media:m5']],
+        ['is of another version and knows nothing of it', 'bbbb2222', false, []],
+    ] as const) {
+        it(`restored while a file still comes, the backup ${name}: ${left.length ? 'said at once as missing' : 'it goes nowhere'}`, async () => {
+            await start(without(noM5), tree());
+            const m5 = tree().media!['m5'];
+            startImageLoad({
+                treeId: LINKED, url: 'http://127.0.0.1:1/t/images',
+                pending: [{ key: 'media:m5', ref: { sha: sha(15), mime: 'image/png', bytes: 600 }, owner: { personIds: [] }, media: m5 }],
+                deps: {
+                    fetch: { fetch: () => new Promise<Response>(() => {}), sha256Hex: async () => '', sleep: async () => {} },
+                    currentTreeId: () => LINKED, write: () => [], store: () => undefined, emit: () => undefined,
+                },
+            });
+            backup = { data: without(noM5), research: { id: RESEARCH, head, fingerprint: contentFingerprint(tree()), files: had ? { 'media:m5': sha(15) } : {} } };
+            await DataManager.restoreSnapshot('b1');
+            expect(Object.keys(TreeManager.getTreeMetadata(LINKED)!.pendingImages ?? {})).toEqual(left);
+        });
+    }
 
     it('an older backup, not saying it: nothing is sent as taken away', async () => {
         await start(tree(), tree());
