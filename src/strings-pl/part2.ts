@@ -635,6 +635,7 @@ export const plPart2: Pick<StringsType, 'crop' | 'portrait' | 'importImages' | '
             'device.body': 'wysyłka dotarła uszkodzona; można ją wysłać ponownie',
             'send.failed': 'badanie nie zapisało zmian',
             'research.link': 'folder badania jest odnośnikiem prowadzącym poza badanie, dlatego nic nie zapisano; pomoże prawdziwy folder w miejsce odnośnika',
+            'sync.unfinished': 'wcześniejszy duży zapis w badaniu nie został dokończony i nie dało się go cofnąć, dlatego ten się nie zaczął; co dalej, mówi „strom status” w badaniu',
         } as Record<string, string>,
         refusedDetails: (r: string) => `Szczegóły (do przekazania): ${r}`,
         skippedToast: (n: number, why: string) => `Badanie zapisało resztę, ale pominęło ${nPl(n, 'zmianę', 'zmiany', 'zmian')}${why ? `: ${why}` : ''}. Te zmiany zostają tylko w aplikacji.`,

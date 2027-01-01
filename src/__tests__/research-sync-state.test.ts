@@ -748,7 +748,7 @@ describe('the numbers a send got (ids, rc.26)', () => {
 
 describe('a send refused, by its code', () => {
     /** The codes a `/sync` refusal carries (Strom Research: said() in core/live.ts). */
-    const CODES = ['tree.large', 'tree.other-research', 'tree.foreign', 'tree.empty', 'adopt.busy', 'send.failed', 'research.link'];
+    const CODES = ['tree.large', 'tree.other-research', 'tree.foreign', 'tree.empty', 'adopt.busy', 'send.failed', 'research.link', 'sync.unfinished'];
 
     it('says why in the app\'s language for every code the research sends', () => {
         for (const lang of ['en', 'cs', 'de', 'pl'] as const) {
@@ -769,6 +769,12 @@ describe('a send refused, by its code', () => {
         const reply = sanitizeSyncReply({ ok: false, error: 'Složka /v/tree je odkaz', text: 'The folder /v/tree is a link', code: 'research.link', params: { folder: '/v/tree', to: '/w' } });
         expect(syncRefusalReason(reply.code, getStringsForLang('en').sync.refusedCodes)).toContain('nothing was saved');
         expect(reply.reason).toBe('/v/tree → /w');
+    });
+
+    it('an earlier large write left unfinished (`sync.unfinished`): what happened and where the way on is said', () => {
+        for (const lang of ['en', 'cs', 'de', 'pl'] as const) {
+            expect(syncRefusalReason('sync.unfinished', getStringsForLang(lang).sync.refusedCodes), lang).toContain('strom status');
+        }
     });
 
     it('an unknown or missing code says no reason (a newer research): the generic words stand', () => {
