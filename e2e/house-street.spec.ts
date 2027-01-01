@@ -202,6 +202,16 @@ for (const size of [DESKTOP, PHONE]) {
             await ro.locator('.hps-followed').getByRole('button', { name: 'End following' }).click();
             await expect(ro.locator('[data-hp-act="street-paste"]')).toBeVisible();
             await expect(ro.locator('.hps-followed')).toHaveCount(0);
+            // Pasted right after the end and saved: the snapshot is the portrait (0101).
+            const was = await portraitOf(page);
+            await pasteImage(page, '#house-page-modal .pp-body');
+            await expect(editor(page).locator('#pe-title')).toHaveText('Use as portrait?');
+            await editor(page).locator('.pe-primary').click();
+            await expect(editor(page)).toHaveCount(0);
+            const now = await portraitOf(page);
+            expect(now.source).toMatchObject({ by: 'user', view: 'street', private: true });
+            expect(now.portrait).not.toBe(was.portrait);
+            await expect(ro.locator('[data-hp-act="street-paste"]')).toBeVisible();
             // A locked tree: the links alone.
             await page.evaluate(() => { const S = window.Strom; S.UI.toggleTreeLock(S.TreeManager.getActiveTreeId()!); (S.UI as unknown as { refreshHousePage(): void }).refreshHousePage(); });
             await expect(ro.locator('.hps-links a')).toHaveCount(2);

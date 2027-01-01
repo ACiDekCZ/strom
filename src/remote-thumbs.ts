@@ -65,6 +65,8 @@ interface Wanted {
     wanted: () => boolean;
     done: ((blob: Blob | null) => void)[];
     tries: number;
+    /** One request of a house's picture got no answer: asked once more. */
+    lost?: boolean;
 }
 
 let source: RemoteThumbSource | null = null;
@@ -214,7 +216,10 @@ function pump(): void {
 
 async function askHouse(from: HouseThumbSource, w: Wanted): Promise<void> {
     const got = await from.fetch(w.sha).catch(() => 'down' as const);
-    if (got === 'later' && w.tries++ < MORE_TIMES) {
+    // Not made yet; or the one request was lost (a phone away from its network for a moment): once more, not only with
+    // the research's next status.
+    if ((got === 'later' && w.tries++ < MORE_TIMES) || (got === 'down' && !w.lost)) {
+        if (got === 'down') w.lost = true;
         queue.unshift(w);
         await new Promise(resolve => setTimeout(resolve, MORE_MS));
         return;

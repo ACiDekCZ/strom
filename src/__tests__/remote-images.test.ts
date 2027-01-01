@@ -273,4 +273,19 @@ describe('small pictures are only shown', () => {
         expect(await loadRemoteThumb(`s:${a}`, () => false)).toBeNull();
         expect(asks).toHaveLength(before);
     });
+
+    it('a house\'s picture whose request was lost is asked for once more, not over and over (0101)', async () => {
+        const lost = 'e'.repeat(64), off = 'f'.repeat(64);
+        const asks: string[] = [];
+        setHouseThumbSource({
+            has: () => true,
+            fetch: async s => {
+                asks.push(s);
+                return s === off || asks.filter(x => x === s).length === 1 ? 'down' : new Blob([s]);
+            },
+        });
+        const got = await Promise.all([lost, off].map(s => loadRemoteThumb(`s:${s}`)));
+        expect(got.map(Boolean)).toEqual([true, false]);
+        expect(asks.filter(s => s === off)).toHaveLength(2);
+    });
 });
