@@ -279,6 +279,130 @@ test.describe('a large tree seen from far', () => {
     });
 });
 
+/** What the picture writes as letters in its next drawing, and how many bars it draws instead. */
+const wordsDrawn = (page: Page) => page.evaluate(async () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const R = window.Strom.TreeRenderer as any, P = CanvasRenderingContext2D.prototype, own = P.fillText;
+    const words: string[] = [];
+    P.fillText = function (...a) { words.push(a[0]); return own.apply(this, a); };
+    R.pictureStale();
+    await new Promise(r => setTimeout(r, 50));
+    await window.Strom.TreeRenderer.cardsDrawn();
+    P.fillText = own;
+    return words;
+});
+/** The large tree at this scale with more cards on the screen than it draws one by one (`limit`). */
+const pictureAt = async (page: Page, scale: number, limit = 5): Promise<void> => {
+    await wholeLargeTree(page, CHILDREN_IN_VIEW);
+    await page.evaluate(async ([scale, limit]) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const Z = window.Strom.ZoomPan as any, R = window.Strom.TreeRenderer as any;
+        R.screenOfCards = () => limit;
+        const t = Z.getTransform(), c = document.getElementById('tree-container')!;
+        Z.setScaleAround((c.clientWidth / 2 - t.tx) / t.scale, (c.clientHeight / 2 - t.ty) / t.scale, scale);
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    }, [scale, limit]);
+    await allDrawn(page);
+};
+
+test.describe('the picture of many cards says what the cards say', () => {
+    for (const scale of [0.35, 0.5, 0.8]) {
+        test(`the same words in the same places at the zoom ${scale}`, async ({ page }) => {
+            await pictureAt(page, scale);
+            await expect(page.locator('#tree-canvas > .cards-picture')).toHaveCount(1);
+            const words = await wordsDrawn(page), a = await someoneFar(page);
+            expect(words.join(' ')).toContain(a.name);
+            // The card itself over the picture: every text of it is one of the picture's.
+            await page.mouse.move(a.x, a.y);
+            const card = page.locator(`#tree-canvas > .person-card[data-id="${a.id}"]`);
+            await expect(card).toHaveCount(1);
+            const said = await card.evaluate(c => [...c.querySelectorAll('.name, .birth-date, .card-avatar-initials')].map(e => (e as HTMLElement).innerText.trim()).filter(Boolean));
+            expect(said.length).toBeGreaterThan(0);
+            for (const s of said) for (const line of s.split('\n')) expect(words.join(' ')).toContain(line);
+        });
+    }
+
+    test('too small to read: bars, however few cards there are', async ({ page }) => {
+        await pictureAt(page, 0.2, 400);
+        await expect(page.locator('#tree-canvas > .cards-picture')).toHaveCount(1);
+        expect(await wordsDrawn(page)).toEqual([]);
+    });
+
+    for (const scale of [0.2, 0.5]) {
+        test(`the pointer and a click change neither what a card says nor its size at the zoom ${scale}`, async ({ page }) => {
+            await pictureAt(page, scale);
+            await page.mouse.move(2, 2);
+            // The buttons a card offers under the pointer stand on its edge.
+            await page.addStyleTag({ content: '.add-btn, .rel-link-icon { visibility: hidden; }' });
+            const a = await someoneFar(page), size = await page.evaluate(() => window.Strom.TreeRenderer.getCardBox());
+            // Inside the card: its frame is what marks it.
+            const w = Math.floor(size.cardWidth * scale) - 8, h = Math.floor(size.cardHeight * scale) - 8;
+            const inside = () => page.screenshot({ clip: { x: Math.round(a.x - w / 2), y: Math.round(a.y - h / 2), width: w, height: h }, animations: 'disabled' });
+            const before = await inside();
+            await page.mouse.move(a.x, a.y);
+            const card = page.locator(`#tree-canvas > .person-card[data-id="${a.id}"]`);
+            await expect(card).toHaveCount(1);
+            expect((await card.boundingBox())!.width).toBeCloseTo(size.cardWidth * scale, 0);
+            expect(await inside()).toEqual(before);
+            await page.mouse.click(a.x, a.y);
+            await expect(page.locator('.context-menu:not(.context-submenu)')).toBeVisible();
+            await page.keyboard.press('Escape');
+            await page.mouse.move(2, 2);
+            await expect.poll(async () => (await inside()).equals(before)).toBe(true);
+        });
+    }
+
+    test('a photo is in the picture as it is on the card', async ({ page }) => {
+        await pictureAt(page, 0.5);
+        const a = await someoneFar(page);
+        await page.evaluate(id => {
+            const c = document.createElement('canvas');
+            c.width = c.height = 64;
+            const g = c.getContext('2d')!;
+            g.fillStyle = '#00ff00';
+            g.fillRect(0, 0, 64, 64);
+            window.Strom.DataManager.updatePerson(id as never, { photo: c.toDataURL('image/png') });
+            window.Strom.TreeRenderer.render();
+        }, a.id);
+        const green = () => page.evaluate(() => {
+            const c = document.querySelector<HTMLCanvasElement>('#tree-canvas > .cards-picture');
+            if (!c) return 0;
+            const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+            let n = 0;
+            for (let i = 0; i < d.length; i += 4) if (d[i] < 30 && d[i + 1] > 225 && d[i + 2] < 30) n++;
+            return n;
+        });
+        await expect.poll(green).toBeGreaterThan(80);
+        // And no more than one head of it.
+        expect(await green()).toBeLessThan(1000);
+    });
+
+    test('few cards at the same zoom are cards again once the view rests, and no small move goes to and fro', async ({ page }) => {
+        await pictureAt(page, 0.5);
+        const { count, seen } = await page.evaluate(() => {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const R = window.Strom.TreeRenderer as any;
+            return { count: R.onScreenPersonIds(48).length as number, seen: R.onScreenPersonIds(0).length as number };
+        });
+        expect(seen).toBeGreaterThan(5);
+        /** The device's own number of cards now `limit`, the view moved a hair. */
+        const withLimit = async (limit: number): Promise<number> => {
+            await page.evaluate(async limit => {
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                (window.Strom.TreeRenderer as any).screenOfCards = () => limit;
+                window.Strom.ZoomPan.shiftWorld(0.01, 0);
+                await new Promise(r => requestAnimationFrame(r));
+            }, limit);
+            await allDrawn(page);
+            return page.locator('#tree-canvas > .cards-picture').count();
+        };
+        expect(await withLimit(count + 2)).toBe(1);
+        expect(await withLimit(count * 2)).toBe(0);
+        expect(await withLimit(count + 2)).toBe(0);
+        await showsTheTree(page);
+    });
+});
+
 test.describe('a large tree seen from far on a phone', () => {
     test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
     test('a tap opens the menu of the person under it', async ({ page }) => {

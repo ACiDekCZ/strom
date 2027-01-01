@@ -11,11 +11,11 @@ import { PREVIEW_PX } from './image-ref.js';
 import { sameImgSource, showsImage } from './image-src.js';
 import { getUI } from './ui-ref.js';
 import { cardStatusAria, cardStatusWords, statusMarkHtml } from './ui/fact-status.js';
-import { ZOOM_FAR, ZOOM_TINY, ZoomPan } from './zoom.js';
+import { ZOOM_FAR, ZoomPan } from './zoom.js';
 import { canvasOrigin, canvasX, onCanvasOriginMoved } from './canvas-origin.js';
-import { ViewCards } from './view-cards.js';
+import { ViewCards, cardCost } from './view-cards.js';
 import { ChildrenSign, ChildrenSigns, SIGN_GAP, SIGN_HEIGHT, childrenOutOfView } from './children-signs.js';
-import { CardPicture, PictureCard, wirePicture } from './card-picture.js';
+import { CardPicture, DETAILS_READ_FROM, PictureCard, wirePicture } from './card-picture.js';
 import { CARDS_FROM_LAYOUT, CardDrawing, CardPlaces, DRAW_IN_PARTS, cancelCardDrawing, cardPlaces, cardViewMoved, cardsDrawn, ensureAllCards, ensureCard, setCardPlaces, ensureCards, waitingCardBoxes } from './card-drawing.js';
 import { getCurrentLanguage, strings } from './strings.js';
 import {
@@ -274,8 +274,18 @@ const LAYOUT_SLICE_MS = 16;
 const NAMES_MEASURED_AT_ONCE = 1000;
 /** The cards drawn first reach this far around the screen (px; the partner lines and pills at its edge). */
 const ON_SCREEN_MARGIN_PX = 48;
-/** More cards of a large tree than this on the screen: one picture shows them (src/card-picture.ts). */
-const PICTURE_CARDS = 160;
+/**
+ * One picture shows the cards of a large tree (src/card-picture.ts) once more
+ * of them are on the screen than the device draws in this time (ms): its own
+ * measured cost of a card says how many, within the two bounds.
+ */
+const SCREEN_OF_CARDS_MS = 160;
+/** `PICTURE_CARDS` until the cost is known. */
+const PICTURE_CARDS = 160, PICTURE_CARDS_MIN = 100, PICTURE_CARDS_MAX = 400;
+/** Back to the cards only under this part of that number, so a small move never goes to and fro. */
+const CARDS_AGAIN = 0.75;
+/** So few of it that the cards come back while the view still moves. */
+const CARDS_AT_ONCE = 0.3;
 /** The lines of a large tree are drawn this far around the view (of its size, on each side). */
 const LINES_AROUND = 0.6;
 /** Cards whose names are fitted again in one task. */
@@ -378,6 +388,8 @@ interface CardBatches {
     fields: boolean;
     /** What the picture of the cards draws of someone (src/card-picture.ts). */
     seenFromFar: (id: PersonId) => PictureCard | null;
+    /** What those cards say, as elements to be measured (not on the page yet). */
+    measured: (cards: readonly PictureCard[]) => HTMLElement[];
 }
 
 /** `left` of a layer that keeps what was drawn when the canvas counted from `origin`. */
@@ -6963,16 +6975,30 @@ class TreeRendererClass {
                 // Only who can have a signal is asked for it: the person's status would be worked out for everyone on the screen.
                 const signal = !browse && (person.refn || person.question || person.research) ? cardSignalInfo(person, signalCtx).action : null;
                 const branches = branchMap && !person.isPlaceholder ? branchMap.get(id) : undefined;
+                const lines = cardFields
+                    ? (this.customLines.get(id) ?? (person.isPlaceholder ? [] : cardLines(person, DataManager.getData(), cardFields))) : null;
                 return {
-                    left: pos.x, top: pos.y, height: this.cardHeightOf(id),
+                    id, left: pos.x, top: pos.y, height: this.cardHeightOf(id),
+                    grow: id === this.focusPersonId ? FOCUSED_CARD_SCALE : 1,
+                    details: lines?.map(l => l.text.length) ?? [],
                     look: stateClasses(id, person, avatar ? ' has-avatar' : ''),
                     branches: branches ? (['paternal', 'maternal', 'descendant'] as const).filter(b => branches[b]) : [],
                     name: `${given} ${surname}`.trim(),
                     years: SettingsManager.getCardDensity() === 'compact' ? '' : cardYears(person, presumedDeceased.has(id)),
-                    initials: avatar ? personInitials(person.firstName, surname) || '?' : '',
                     signal: signal ? `signal-${signal}` : null,
                 };
             },
+            // The cards themselves, put nowhere: what the picture says and where is theirs.
+            measured: cards => cards.map(c => {
+                const placeOn = parts;
+                let el = document.createElement('div');
+                parts = { place: card => { el = card as HTMLDivElement; } };
+                try { drawOne(c.id, this.positions.get(c.id)!); } finally { parts = placeOn; }
+                if (!this.pageCards?.has(c.id)) this.statusAriaShown.delete(c.id);
+                el.classList.add('picture-probe');
+                el.style.left = el.style.top = '0';
+                return el;
+            }),
         };
         if (this.drawsInView()) {
             this.drawCardsInView(canvas, drawOne, p => { parts = p; }, batches, live);
@@ -7225,7 +7251,12 @@ class TreeRendererClass {
                 return card.contains(document.activeElement) || card.matches(':hover') || !!card.querySelector('[aria-expanded="true"]')
                     || card.contains(openBubbleOwner() ?? null);
             },
-            follow: () => { this.linesFollowView(); this.pictureFollowsView(o); this.childrenSignsFollowView(canvas); },
+            follow: moving => {
+                this.linesFollowView();
+                const again = this.pictureFollowsView(o, moving);
+                this.childrenSignsFollowView(canvas);
+                return again;
+            },
             settled: () => {
                 if (!this.fromFar) this.dropPicture();
                 if (!settled) this.edgeRoomRetried = false;
@@ -7240,39 +7271,58 @@ class TreeRendererClass {
         drawing.start();
     }
 
-    /**
-     * Whether the cards on the screen are specks or too many to be elements:
-     * the picture shows them then. Too many at some scale stays so until the
-     * view comes nearer, whatever part of the tree it moves to.
-     */
-    private seesFromFar(): boolean {
-        const { scale } = ZoomPan.getTransform();
-        if (scale > this.farScale) this.farScale = 0;
-        if (scale < ZOOM_TINY || this.farScale > 0) return true;
-        if (this.onScreenPersonIds(ON_SCREEN_MARGIN_PX).length <= PICTURE_CARDS) return false;
-        this.farScale = scale;
-        return true;
+    /** How many cards at once this device draws well. */
+    private screenOfCards(): number {
+        const cost = cardCost();
+        return Math.round(Math.min(PICTURE_CARDS_MAX, Math.max(PICTURE_CARDS_MIN, cost > 0 ? SCREEN_OF_CARDS_MS / cost : PICTURE_CARDS)));
     }
 
-    /** The picture of the cards with the view of a large tree: drawn when it does not cover it, away once the cards themselves are there. */
-    private pictureFollowsView(o: CardBatches): void {
+    /**
+     * Whether the picture shows the cards on the screen: they are too small
+     * to be read, or too many to be elements for this device. Going back to
+     * the cards waits for the view to rest, unless only a few are left.
+     */
+    private seesFromFar(moving: boolean): boolean {
+        if (ZoomPan.getTransform().scale < DETAILS_READ_FROM) return true;
+        const count = this.onScreenPersonIds(ON_SCREEN_MARGIN_PX).length;
+        if (!moving || this.cardsLimit === 0) this.cardsLimit = this.screenOfCards();
+        if (!this.fromFar) return count > this.cardsLimit;
+        return count > this.cardsLimit * (moving ? CARDS_AT_ONCE : CARDS_AGAIN);
+    }
+
+    /**
+     * The picture of the cards with the view of a large tree: drawn when it
+     * does not cover it, away once the cards themselves are there. True: once
+     * the view rests it is to be looked at again.
+     */
+    private pictureFollowsView(o: CardBatches, moving: boolean): boolean {
         const canvas = document.getElementById('tree-canvas');
-        if (!canvas) return;
-        this.fromFar = this.seesFromFar();
+        if (!canvas) return false;
+        this.fromFar = this.seesFromFar(moving);
+        const scale = ZoomPan.getTransform().scale;
+        const taken = this.fromFar && !this.picture && scale >= DETAILS_READ_FROM ? this.onScreenPersonIds(0).flatMap(id => {
+            const el = this.pageCards?.get(id), card = el && o.seenFromFar(id);
+            return card ? [[card, el] as const] : [];
+        }) : [];
+        const fresh = this.fromFar && !this.picture ? new CardPicture(canvas, () => cardViewMoved()) : null;
+        fresh?.learn(taken);
+        // The cards over the picture leave what they say to it (index.html .from-far).
+        canvas.classList.toggle('from-far', this.fromFar);
         if (!this.fromFar) {
             if (this.picture && this.onScreenPersonIds(ON_SCREEN_MARGIN_PX).every(id => this.pageCards?.has(id))) this.dropPicture();
-            return;
+            return moving;
         }
         let picture = this.picture;
         if (!picture) {
-            picture = this.picture = new CardPicture(canvas, () => cardViewMoved());
+            picture = this.picture = fresh!;
             const at = (x: number, y: number): PersonId | null => this.personAtPoint(x, y);
             wirePicture(picture.element, { personAt: at, raise: id => this.raiseFromPicture(id) });
             getUI().attachCardLongPress(picture.element, at);
         }
-        const t = ZoomPan.getTransform(), view = { ...this.worldView(0), scale: t.scale };
+        const view = { ...this.worldView(0), scale, moving };
         const tree = this.cardIndex().bounds();
-        if (!tree || picture.holds(view)) return;
+        // While the view zooms what is drawn is stretched, as long as it covers the view.
+        if (!tree || picture.holds(view, moving)) return moving;
         o.phases();
         picture.draw(view, tree, this.config.cardWidth, o.fields, (left, right, top, bottom) => {
             const cards: PictureCard[] = [];
@@ -7284,7 +7334,8 @@ class TreeRendererClass {
                 cards.push(card);
             }
             return cards;
-        });
+        }, { of: o.measured, fit: els => { this.fitCardNames(canvas, 0, els, true); this.yieldSiblingOrderPills([...els]); } });
+        return moving;
     }
 
     /** What the cards look like changed (a highlight, a signal): the picture of them is drawn anew. */
@@ -7298,6 +7349,7 @@ class TreeRendererClass {
         this.picture?.remove();
         this.picture = null;
         this.fromFar = false;
+        document.getElementById('tree-canvas')?.classList.remove('from-far');
         this.raised = null;
     }
 
@@ -7527,6 +7579,8 @@ class TreeRendererClass {
             void fonts.then(() => {
                 this.fontRefit = false;
                 if (canvas.isConnected) void this.refitCardNames(canvas);
+                this.picture?.forget();
+                this.pictureStale();
             });
         }
         // Fitted as at 100 %, whatever the zoom: far out (.zoom-far) the rows
@@ -8172,8 +8226,8 @@ class TreeRendererClass {
     /** The picture that stands for them while the view is far (src/card-picture.ts). */
     private picture: CardPicture | null = null;
     private fromFar = false;
-    /** From this scale down too many cards were on the screen; 0: nowhere yet. */
-    private farScale = 0;
+    /** More cards on the screen than this are a picture (seesFromFar); 0: not known yet. */
+    private cardsLimit = 0;
     private childrenSigns: ChildrenSigns | null = null;
     /** The last card brought over the picture. */
     private raised: PersonId | null = null;

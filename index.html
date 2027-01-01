@@ -1703,7 +1703,17 @@
            cards over them into layers of their own, and they flickered. */
         #tree-canvas.is-moving { will-change: transform; }
         /* The cards of a large tree seen from far (src/card-picture.ts). */
-        #tree-canvas > .cards-picture { position: absolute; display: block; }
+        #tree-canvas > .cards-picture { position: absolute; left: 0; top: 0; display: block; transform-origin: 0 0; }
+        /* A card over the picture (under the pointer, tapped, the selected one)
+           only marks itself: what it says stays drawn under it, so nothing
+           changes as the pointer comes and goes. */
+        #tree-canvas.from-far > .person-card:not(.picture-probe), #tree-canvas.from-far > .person-card:not(.picture-probe):hover {
+            background: transparent; border-color: transparent; box-shadow: none; transform: none; opacity: 1; transition: none;
+        }
+        #tree-canvas.from-far > .person-card:not(.picture-probe).focused, #tree-canvas.from-far > .person-card:not(.picture-probe).focused:hover { transform: scale(1.05); }
+        @media (hover: hover) { #tree-canvas.from-far > .person-card:not(.picture-probe):hover { box-shadow: 0 0 0 calc(2px / var(--tree-zoom, 1)) var(--primary); } }
+        #tree-canvas.from-far > .person-card:not(.picture-probe) > :is(.card-avatar-wrap, .card-body, .lock-icon, .card-status-mark, .card-story, .card-signal-dot, .card-agent-dot),
+        #tree-canvas.from-far > .person-card:not(.picture-probe)::before, #tree-canvas.from-far > .person-card:not(.picture-probe)::after { opacity: 0; }
         /* Which way the children are, beside a line that runs out of the view (src/children-signs.ts). */
         .children-sign {
             position: absolute; z-index: 3; height: 20px; box-sizing: border-box; margin-top: 10px; padding: 0 8px;

@@ -43,13 +43,17 @@ export interface ViewCardsHost {
      *  `spare`: so many more may stay, when not SPARE_CARDS. */
     wanted(count: number): { screen: PersonId[]; around: PersonId[]; spare?: number };
     inUse(id: PersonId): boolean;
-    /** What else follows the view (the lines), before the cards. */
-    follow(): void;
+    /** What else follows the view (the lines), before the cards; true: once more when the view rests. */
+    follow(moving: boolean): boolean;
     /** Everything wanted is on the page. */
     settled(): void;
     /** Everything on the screen in the first frame (a tree drawn again is never seen part empty), or only what fits it. */
     wholeFirstFrame: boolean;
 }
+
+/** What a card costs to draw here (ms), as the last ones did; 0: none drawn yet. */
+let cost = 0;
+export function cardCost(): number { return cost; }
 
 export class ViewCards implements CardsOnPage {
     private screen: PersonId[] = [];
@@ -152,6 +156,7 @@ export class ViewCards implements CardsOnPage {
 
     private schedule(): void {
         if (this.ended || this.frame !== null) return;
+        this.stopWaiting();
         this.frame = requestAnimationFrame(() => this.step());
         this.timer = setTimeout(() => this.step(), FRAME_WAIT_MS);
     }
@@ -166,17 +171,23 @@ export class ViewCards implements CardsOnPage {
         this.stopWaiting();
         if (this.ended) return;
         const from = performance.now();
-        this.host.follow();
+        const moving = from - this.movedAt < MOVED_MS;
+        const again = this.host.follow(moving);
         this.look();
         const first = this.firstFrame;
         this.firstFrame = false;
-        const moving = from - this.movedAt < MOVED_MS;
         if (first && this.host.wholeFirstFrame) this.draw(this.screen);
         const until = from + (first ? this.host.wholeFirstFrame ? 0 : FIRST_MS : moving ? MOVING_MS : REST_MS);
         const left = this.drawUntil(this.screen, until) || this.drawUntil(this.around, until);
         if (this.ended) return;
         this.clear();
         if (left || this.stale) { this.schedule(); return; }
+        if (again) {
+            // The view may be seen another way once it rests.
+            if (!this.busy) { this.busy = true; this.newDone(); }
+            this.timer = setTimeout(() => { this.stale = true; this.step(); }, MOVED_MS);
+            return;
+        }
         if (!this.busy) return;
         this.busy = false;
         this.resolveDone();
@@ -195,6 +206,8 @@ export class ViewCards implements CardsOnPage {
             if (this.ended) return false;
             at += take.length;
             this.perCard = Math.max((performance.now() - now) / take.length, 0.05);
+            // Smoothed: one slow batch does not change what the view is drawn with.
+            cost = cost > 0 ? cost * 0.8 + this.perCard * 0.2 : this.perCard;
         }
         return false;
     }
@@ -210,7 +223,7 @@ export class ViewCards implements CardsOnPage {
 
     /** The browser prints what the view shows. */
     private readonly onPrint = (): void => {
-        this.host.follow();
+        this.host.follow(false);
         this.drawAll();
         this.draw(this.around);
     };
