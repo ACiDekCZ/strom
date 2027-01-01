@@ -3,7 +3,7 @@
  * see src/ui/module.ts for the composition pattern.
  */
 
-import { runBusy, isBusy, busyStep } from './busy.js';
+import { runBusy, isBusy, busyStep, busyToast } from './busy.js';
 import { imagesBeforeOutput, outputImagesToAwait } from './output-images.js';
 import { confirmMemoryForOutput } from './memory-limit-ui.js';
 import { holdLeave } from './busy-leave.js';
@@ -714,7 +714,8 @@ export const encryptionUiMethods = uiModule({
      */
     unlockLocalData(): void {
         const open = DataManager.getCurrentTreeId();
-        if (!DataManager.isViewMode() && open && TreeManager.treeFailure(open)) {
+        if (!DataManager.isViewMode() && open && TreeManager.treeFailure(open)
+            && !(SettingsManager.isEncryptionEnabled() && !CryptoSession.isUnlocked())) {
             this.handleUnreadableTree(open);
             return;
         }
@@ -787,11 +788,13 @@ export const encryptionUiMethods = uiModule({
         const title = missing ? s.treeMissingTitle : s.treeDamagedTitle;
         const fromFile = DataManager.isViewMode();
         const backups = (await listSnapshots(treeId).catch(() => [])).length > 0;
+        const left = missing ? null : await TreeManager.readRemains(treeId).catch(() => null);
+        const remains = left && left !== 'locked' ? { persons: left.persons, of: left.of } : null;
         // Meanwhile restored, or another tree opened.
         if (TreeManager.treeFailure(treeId) !== failure || fromFile !== DataManager.isViewMode()) return;
         if (!fromFile) {
             if (DataManager.getCurrentTreeId() !== treeId) return;
-            this.failedTreeBackups = { treeId, any: backups };
+            this.failedTreeBackups = { treeId, any: backups, remains };
             this.lockedDataReopen = null;
             this.showStorageNotice('locked-data-notice', `${title}.`,
                 backups ? { label: s.showBackups, run: () => this.showFailedTreeBackups() } : undefined);
@@ -802,15 +805,40 @@ export const encryptionUiMethods = uiModule({
         }
         const again = DataManager.getExistingTreeFromExport()?.id === treeId;
         const choice = await this.showChoice(
-            [missing ? s.copyMissing : s.copyDamaged, backups ? s.failedBackups : '', s.failedFileStays].filter(Boolean).join('\n\n'),
+            [missing ? s.copyMissing : s.copyDamaged, backups ? s.failedBackups : '', remains ? s.remains(remains.persons, remains.of) : '', s.failedFileStays].filter(Boolean).join('\n\n'),
             title,
             [
                 ...(again ? [{ id: 'again', label: strings.viewMode.startAgain }] : []),
                 ...(backups ? [{ id: 'backups', label: s.showBackups }] : []),
+                ...(remains ? [{ id: 'remains', label: s.saveRemains }] : []),
             ],
             undefined, { cancelLabel: strings.buttons.close });
         if (choice === 'again') await this.updateStoredVersion();
         else if (choice === 'backups') await this.showSnapshotsDialog(treeId);
+        else if (choice === 'remains') await this.saveTreeRemains(treeId);
+    },
+
+    /** What is left of a damaged tree saved as a new one, and that one opened; the damaged one stays stored. */
+    async saveTreeRemains(treeId?: TreeId): Promise<void> {
+        const s = strings.storageSafety;
+        const id = treeId ?? DataManager.getCurrentTreeId();
+        const name = id ? TreeManager.getTreeMetadata(id)?.name : undefined;
+        if (!id || name === undefined) return;
+        const saved = await busyToast(strings.busy.saving, () => DataManager.saveTreeRemains(id, s.remainsName(name)));
+        if (!saved) {
+            this.showToast(s.remainsFailed, 8000);
+            return;
+        }
+        this.hideViewModeBanner();
+        this.hideLockedBanner();
+        this.refreshResearchSyncUi();
+        this.updateTreeSwitcher();
+        TreeRenderer.restoreFromSession();
+        await TreeRenderer.renderAsync();
+        this.refreshSearch();
+        ZoomPan.centerOnFocusWithContext();
+        this.updateUrlTreeParam(saved.treeId);
+        this.showToast(s.remainsSaved(saved.persons, saved.of), 8000);
     },
 
     /** The backups of the open tree that is gone or damaged. */
@@ -846,8 +874,20 @@ export const encryptionUiMethods = uiModule({
             note.hidden = backups === null;
             if (backups !== null) say(note, `storageSafety.${backups ? 'failedBackups' : 'failedNoBackups'}`, backups ? s.failedBackups : s.failedNoBackups);
         }
+        const remains = failure && this.failedTreeBackups?.treeId === id ? this.failedTreeBackups.remains : null;
+        const left = document.getElementById('empty-state-remains-note');
+        if (left) {
+            left.hidden = !remains;
+            if (remains) left.textContent = s.remains(remains.persons, remains.of);
+        }
+        const save = document.getElementById('empty-state-remains-btn');
+        if (save) {
+            save.hidden = !remains;
+            save.className = backups ? 'ghost' : 'primary';
+        }
         const unlock = document.getElementById('empty-state-unlock-btn');
-        if (unlock) unlock.hidden = !!failure;
+        // (Its parts and its backups may be encrypted: a locked session is unlocked from here.)
+        if (unlock) unlock.hidden = !!failure && !(SettingsManager.isEncryptionEnabled() && !CryptoSession.isUnlocked());
         const show = document.getElementById('empty-state-backups-btn');
         if (show) show.hidden = backups !== true;
     },

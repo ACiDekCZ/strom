@@ -71,8 +71,11 @@ export async function reencodeMemoryImages(): Promise<number> {
  * the thing a password must decrypt before encryption may be switched off.
  */
 export async function findAnyEncryptedRecord(): Promise<EncryptedData | null> {
-    const tree = await TreeManager.getFirstEncryptedData();
-    if (tree) return tree;
+    return await TreeManager.getFirstEncryptedData() ?? await findEncryptedSideRecord();
+}
+
+/** The same outside the trees: an activity log, a backup or a shared version. */
+export async function findEncryptedSideRecord(): Promise<EncryptedData | null> {
     for (const key of await StorageManager.keys('audit')) {
         const rec = await StorageManager.get<unknown>('audit', key);
         if (isEncrypted(rec)) return rec;

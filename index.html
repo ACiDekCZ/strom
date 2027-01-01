@@ -10565,6 +10565,19 @@
         @media (max-width: 640px) {
             .empty-state-locked { width: calc(100vw - 32px); max-width: 320px; }
             .empty-state-locked h2 { font-size: 22px; }
+            /* Nothing to zoom, and the stack would lie over the buttons. */
+            body.data-locked .zoom-controls { display: none; }
+        }
+        /* A phone held sideways: the notes and two buttons are taller than the screen. */
+        @media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+            .empty-state-locked { width: min(600px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 150px); overflow-y: auto; text-align: left; }
+            .empty-state-locked h2 { font-size: 20px; margin-bottom: 6px; }
+            .empty-state-locked p { margin-bottom: 8px; }
+            .empty-state-locked .empty-state-actions { flex-direction: row; flex-wrap: wrap; }
+            .empty-state-locked .empty-state-actions button { padding: 10px 16px; }
+            /* The bar says what the heading under it says. */
+            #locked-data-notice[data-failed-tree] { display: none; }
+            body.data-locked .zoom-controls { display: none; }
         }
 
         /* ==================== STROM RESEARCH (3.0) ====================
@@ -45174,8 +45187,10 @@
                 <h2 data-i18n="emptyState.lockedTitle"></h2>
                 <p data-i18n="emptyState.lockedSubtitle"></p>
                 <p id="empty-state-failure-note" hidden></p>
+                <p id="empty-state-remains-note" hidden></p>
                 <div class="empty-state-actions">
                     <button class="primary" id="empty-state-backups-btn" onclick="window.Strom.UI.showFailedTreeBackups()" data-i18n="storageSafety.showBackups" hidden></button>
+                    <button id="empty-state-remains-btn" onclick="window.Strom.UI.saveTreeRemains()" data-i18n="storageSafety.saveRemains" hidden></button>
                     <button class="primary" id="empty-state-unlock-btn" onclick="window.Strom.UI.unlockLocalData()" data-i18n="storageSafety.unlock"></button>
                 </div>
             </div>

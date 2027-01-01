@@ -73,7 +73,9 @@ import {
     isPartsHead, partLimits, wantsParts, planParts, updatePlan, planFromParts, splitTreeSteps, parsePart,
     assembleTree, partHash, bodyText, splitBodyText, applyViewState, PARTS_DATA_VERSION,
     type PartsHead, type BodyRecord, type PartRecord, type ViewStateRecord, type ViewState, type PartPlan,
+    PARTS_VIEW, partsHoldOrder,
 } from './tree-parts.js';
+import { salvageTree } from './tree-salvage.js';
 
 /** People in a tree, without the "?" stand-ins (as the focus bar counts them). */
 function realPersonCount(data: StromData): number {
@@ -1114,7 +1116,10 @@ class TreeManagerClass {
             const head = side?.get(partsHeadKey(id));
             if (side && isPartsHead(head)) return this.readPartsTree(id, head, side);
             // The body or a part without the head: a tree that lost it, never an empty one.
-            if (side && [...side.keys()].some(key => key !== viewStateKey(id))) return { status: 'damaged' };
+            if (side && [...side.keys()].some(key => key !== viewStateKey(id))) {
+                this.partsTrees.add(id);
+                return { status: 'damaged' };
+            }
             return { status: 'missing' };
         }
         // One record wins (an older app's state after the parts, never expected).
@@ -1219,7 +1224,10 @@ class TreeManagerClass {
         } catch (err) {
             console.error('Failed to decrypt tree data:', id, err);
             this.unreadableTrees.add(id);
-            return unreadStatus(err);
+            const why = unreadStatus(err);
+            // The key opens other records of the tree: the one it does not is damaged, no password helps.
+            if (why.status === 'undecryptable' && (await this.readableTexts(id, side)).any) return { status: 'damaged' };
+            return why;
         }
         if (!texts) {
             console.error('A part of the tree is missing:', id);
@@ -1230,6 +1238,7 @@ class TreeManagerClass {
         try {
             const { order, head: headJson } = splitBodyText(texts.body);
             parsed = texts.parts.map(parsePart);
+            if (!partsHoldOrder(order, parsed)) throw new Error('people missing from a part');
             data = assembleTree(headJson, order, parsed);
         } catch (err) {
             console.error('A part of the tree is damaged:', id, err);
@@ -1254,6 +1263,63 @@ class TreeManagerClass {
         if (missing > 0) console.error('Tree images missing from the pool:', id, missing);
         this.unreadableTrees.delete(id);
         return { status: 'ok', data };
+    }
+
+    /** Each record of a tree in parts that can be read now, on its own: its body's text and its parts'; null: gone, damaged or locked. */
+    private async readableTexts(id: TreeId, side: Map<string, unknown>): Promise<{ body: string | null; parts: (string | null)[]; any: boolean; locked: boolean }> {
+        let locked = false;
+        const text = async (plain: string | undefined, sealed: EncryptedData | undefined): Promise<string | null> => {
+            if (typeof plain === 'string') return plain;
+            if (!sealed) return null;
+            if (!CryptoSession.isUnlocked()) { locked = true; return null; }
+            return CryptoSession.decrypt(sealed).catch(() => null);
+        };
+        const rec = side.get(partsBodyKey(id)) as BodyRecord | undefined;
+        const body = await text(typeof rec?.head === 'string' ? bodyText(rec.order ?? '', rec.head) : undefined, rec?.encrypted);
+        // By the keys there are: the head that says how many may be gone.
+        const nums = [...side.keys()].filter(key => key.startsWith(`${id}~p`)).map(key => Number(key.slice(id.length + 2))).filter(Number.isInteger);
+        const count = nums.reduce((n, k) => Math.max(n, k + 1), 0);
+        const parts = await Promise.all(Array.from({ length: count }, (_, k) => {
+            const part = side.get(partKey(id, k)) as PartRecord | undefined;
+            return text(part?.json, part?.encrypted);
+        }));
+        return { body, parts, any: body !== null || parts.some(p => p !== null), locked };
+    }
+
+    /**
+     * What can still be read of a tree in parts that is gone or damaged, as
+     * a tree of its own (tree-salvage.ts), and how many people of how many.
+     * Nothing is written. Null: nobody to save, or a newer app's tree;
+     * 'locked': its records are encrypted and the data locked.
+     */
+    async readRemains(id: TreeId): Promise<{ data: StromData; persons: number; of: number } | 'locked' | null> {
+        const tree = this.index.trees.find(t => t.id === id);
+        if (!tree || !this.treeFailure(id) || this.isTreeNewer(id) || !storageKeepsParts()) return null;
+        const side = await this.readSideRecords(id);
+        const head = side.get(partsHeadKey(id));
+        if (isPartsHead(head) && head.version > STROM_DATA_VERSION) return null;
+        const texts = await this.readableTexts(id, side);
+        if (texts.locked) return 'locked';
+        let body: { head: string; order: string } | null = null;
+        try {
+            if (texts.body !== null) {
+                body = splitBodyText(texts.body);
+                if (!isRecord(JSON.parse(body.head))) body = null;
+            }
+        } catch { body = null; }
+        const parts = texts.parts.map(text => {
+            try { return text === null ? null : parsePart(text); } catch { return null; }
+        });
+        const data = salvageTree(body, parts);
+        const persons = realPersonCount(data);
+        if (persons === 0) return null;
+        if (isPartsHead(head)) {
+            notePoolSizes(head.media);
+            await unpackImageMeta(head.imageMeta).catch(() => null);
+        }
+        const { missing } = await settleStoredImages(data);
+        if (missing > 0) console.error('Tree images missing from the pool:', id, missing);
+        return { data, persons, of: Math.max(tree.personCount, persons) };
     }
 
     /**
@@ -1412,9 +1478,12 @@ class TreeManagerClass {
     private async storedEncryptedPart(id: TreeId): Promise<EncryptedData | null> {
         const raw = await StorageManager.get<unknown>('trees', id);
         if (raw) return encryptedPart(raw);
-        if (!this.partsTrees.has(id)) return null;
-        const body = await StorageManager.get<BodyRecord>('trees', partsBodyKey(id));
-        return body?.encrypted && isEncrypted(body.encrypted) ? body.encrypted : null;
+        // (Without the head or the body too: what is left of the tree waits for the password.)
+        for (const key of [partsBodyKey(id), partKey(id, 0), partKey(id, 1)]) {
+            const rec = await StorageManager.get<BodyRecord>('trees', key);
+            if (rec) return rec.encrypted && isEncrypted(rec.encrypted) ? rec.encrypted : null;
+        }
+        return null;
     }
 
     /**
@@ -1430,7 +1499,11 @@ class TreeManagerClass {
             return { encrypted: encryptedPart(raw) !== null, media };
         }
         const head = await StorageManager.get<unknown>('trees', partsHeadKey(id));
-        if (!isPartsHead(head)) return null;
+        if (!isPartsHead(head)) {
+            // Parts without their head stay as they are: never said to be converted.
+            const left = storageKeepsParts() ? [...(await this.readSideRecords(id)).values()] : [];
+            return left.length ? { encrypted: left.every(r => !!(r as PartRecord | null)?.encrypted), media: [] } : null;
+        }
         return { encrypted: head.sealed === 1, media: Object.keys(head.media ?? {}) };
     }
 
@@ -1450,6 +1523,14 @@ class TreeManagerClass {
             if (encrypted) {
                 return encrypted;
             }
+        }
+        // The only encrypted tree lost its record: the password is asked and proven on its
+        // backup, or a new key would be made that opens none of them.
+        if (!SettingsManager.isEncryptionEnabled()) return null;
+        for (const tree of this.index.trees) {
+            if (!(tree.personCount || tree.partnershipCount) || await this.storedForm(tree.id)) continue;
+            const { findEncryptedSideRecord } = await import('./encryption-migrate.js');
+            return findEncryptedSideRecord();
         }
         return null;
     }
@@ -1942,20 +2023,22 @@ class TreeManagerClass {
             const writes: { store: 'trees'; key: string; value: unknown }[] = [];
             const hashes: string[] = [];
             let chars = 0;
+            // A record lost meanwhile is written again from the whole tree this window holds.
+            const held = all ? null : await StorageManager.heldKeys('trees', [partsBodyKey(id), ...split.parts.map((_, k) => partKey(id, k))]);
             for (let k = 0; k < split.parts.length; k++) {
                 await pause();
                 const json = split.parts[k];
                 const hash = partHash(json);
                 hashes.push(hash);
                 chars += json.length;
-                if (!all && known.hashes[k] === hash) continue;
+                if (!all && known.hashes[k] === hash && held?.has(partKey(id, k))) continue;
                 const value: PartRecord = encrypted ? { encrypted: await CryptoSession.encrypt(json) } : { json };
                 writes.push({ store: 'trees', key: partKey(id, k), value });
             }
             const body = bodyText(split.order, split.head);
             const bodyHash = partHash(body);
             chars += body.length;
-            if (all || known.bodyHash !== bodyHash) {
+            if (all || known.bodyHash !== bodyHash || !held?.has(partsBodyKey(id))) {
                 const value: BodyRecord = encrypted ? { encrypted: await CryptoSession.encrypt(body) } : { head: split.head, order: split.order };
                 writes.push({ store: 'trees', key: partsBodyKey(id), value });
             }
@@ -1973,6 +2056,11 @@ class TreeManagerClass {
             }
             const deletes: { store: 'trees'; key: string }[] = [{ store: 'trees', key: id }, { store: 'trees', key: viewStateKey(id) }];
             for (let k = split.parts.length; k < (storedHead?.parts ?? 0); k++) deletes.push({ store: 'trees', key: partKey(id, k) });
+            // Over a tree that lost its head: nothing says how many parts it had.
+            if (!storedHead && this.partsTrees.has(id)) {
+                const own = new Set(writes.map(w => w.key));
+                for (const key of (await this.readSideRecords(id)).keys()) if (!own.has(key)) deletes.push({ store: 'trees', key });
+            }
             // Deleted while the parts were being made.
             if (!this.index.trees.some(t => t.id === id)) return;
             await StorageManager.setTogether(writes, deletes);
@@ -3207,15 +3295,27 @@ function dispatchFileCopyEvent(treeId: TreeId): void {
 // Export singleton instance
 export const TreeManager = new TreeManagerClass();
 
+/** Every image a stored tree names; null: some tree cannot say which (its record, its head or a part is gone or damaged). */
+async function storedTreeImages(switching: boolean): Promise<string[] | null> {
+    const ids: string[] = [];
+    const stored = new Set<string>();
+    const left = new Set<string>();
+    for (const key of await StorageManager.keys('trees')) {
+        if (key === INDEX_KEY || isHistoryKey(key)) continue;
+        if (isTreePartKey(key)) { if (!key.endsWith(PARTS_VIEW)) left.add(key.slice(0, key.lastIndexOf('~'))); continue; }
+        const raw = await StorageManager.get<unknown>('trees', key);
+        const headOf = treeIdOfHeadKey(key);
+        if (headOf ? !isPartsHead(raw) || !raw.media : isPooledTree(raw) && !raw.media) return null;
+        if (isPooledTree(raw)) ids.push(...Object.keys(raw.media ?? {}));
+        stored.add(headOf ?? key);
+    }
+    if ([...left].some(id => !stored.has(id))) return null;
+    // (A switch of the encryption drops the images of the other kind also beside a tree with nothing left: no plain picture outlives it.)
+    return !switching && TreeManager.getTrees().some(t => (t.personCount || t.partnershipCount) && !stored.has(t.id)) ? null : ids;
+}
+
 // The pool keeps every image a stored tree names (every record in the store,
 // not only the indexed ones: a record is never dropped from under its images).
-registerPoolReferences('trees', async () => {
-    const ids: string[] = [];
-    for (const key of await StorageManager.keys('trees')) {
-        if (key === INDEX_KEY || isHistoryKey(key) || isTreePartKey(key)) continue;
-        const raw = await StorageManager.get<unknown>('trees', key);
-        if (isPooledTree(raw)) ids.push(...Object.keys(raw.media ?? {}));
-    }
-    return ids;
-});
-
+// While a tree is gone or damaged every image stays: one of its people, or the
+// backup it comes back from, may be the only one to name it.
+registerPoolReferences('trees', async switching => await storedTreeImages(switching) ?? await StorageManager.keys('media'));

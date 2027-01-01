@@ -372,12 +372,9 @@ it.fails('known fault: a parted couple leaves a child of one parent without its 
     expectSame(await readAgain(WAYS[0], disk), await printOf(WAYS[0], page));
 });
 
-// Known fault of today (found 2027-01-01, not repaired here): the head record
-// of a tree is gone (the one record, or the head of its parts) while the index
-// still says how many people it has. The app opens it as an empty tree and the
-// next edit is stored in its place. Only a storage already damaged gets here:
-// the app writes a head together with the rest, and a read that fails is refused.
-it.fails.each(WAYS)('known fault: $name: a tree whose head is gone is opened as an empty one and stored over', async way => {
+// The head record of a tree is gone (the one record, or the head of its parts)
+// while the index still says how many people it has; more in e3-remains.test.ts.
+it.each(WAYS)('$name: a tree whose head is gone is never an empty one, and nothing is stored over it', async way => {
     const { disk, id } = await storedTree(way, richTree(45));
     const rows = disk.rows('trees');
     expect(rows.delete(way.form.parts ? `${id}~h` : id)).toBe(true);

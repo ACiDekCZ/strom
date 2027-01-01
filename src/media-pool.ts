@@ -872,7 +872,9 @@ export async function unpoolObject<T>(data: T): Promise<{ data: T; missing: numb
 // ---- cleanup ----
 
 /** Who refers to pooled images: each returns the ids its records name. */
-const referenceProviders = new Map<string, () => Promise<Iterable<string>>>();
+/** `switching`: asked by a switch of the encryption, which drops the other kind (collectPoolGarbageLocked). */
+type ReferenceProvider = (switching: boolean) => Promise<Iterable<string>>;
+const referenceProviders = new Map<string, ReferenceProvider>();
 
 /**
  * The record kinds that name pooled images, asked in this order. The cleanup
@@ -884,7 +886,7 @@ const REFERENCE_KINDS = ['trees', 'snapshots', 'baselines', 'memory'] as const;
 
 export type PoolReferenceKind = typeof REFERENCE_KINDS[number];
 
-export function registerPoolReferences(kind: PoolReferenceKind, provider: () => Promise<Iterable<string>>): void {
+export function registerPoolReferences(kind: PoolReferenceKind, provider: ReferenceProvider): void {
     referenceProviders.set(kind, provider);
 }
 
@@ -956,7 +958,7 @@ export async function collectPoolGarbageLocked(now: number = Date.now(), opts: {
     const unused = new Set(keys);
     for (const kind of REFERENCE_KINDS) {
         if (unused.size === 0) break;
-        for (const id of await referenceProviders.get(kind)!()) unused.delete(id);
+        for (const id of await referenceProviders.get(kind)!(!!opts.dropKind)) unused.delete(id);
     }
     // Asked after the memory: a window that starts meanwhile holds only what its stored trees name.
     let alone = false;

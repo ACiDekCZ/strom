@@ -354,6 +354,17 @@ export function parsePart(json: string): ParsedPart {
     return { persons: p?.persons ?? {}, partnerships: p?.partnerships ?? {} };
 }
 
+/** Whether each part holds as many people and couples as the order counts in it (fewer: a part is damaged). */
+export function partsHoldOrder(order: string, parts: readonly ParsedPart[]): boolean {
+    const [pText = '', uText = ''] = order.split('|');
+    const holds = (field: 'persons' | 'partnerships', runs: Array<[number, number]>): boolean => {
+        const want = parts.map(() => 0);
+        for (const [k, n] of runs) want[k] = (want[k] ?? 0) + n;
+        return want.every((n, k) => n <= (parts[k] ? Object.keys(parts[k][field]).length : 0));
+    };
+    return holds('persons', decodeRuns(pText)) && holds('partnerships', decodeRuns(uText));
+}
+
 /**
  * The tree put together from its head and parts (the reverse of splitTree):
  * people and couples in their order. Anything the order does not account for

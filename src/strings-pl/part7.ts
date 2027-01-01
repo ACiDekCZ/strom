@@ -196,6 +196,7 @@ export const plPart7: Pick<StringsType, 'cardDensity' | 'fanChart' | 'crossTree'
         // Auto-repair
         repairedIssue: (desc: string) => `Automatyczna naprawa: ${desc}`,
         restoredBackup: 'Przywrócono kopię zapasową',
+        savedRemains: (tree: string) => `Zapisano to, co zostało z uszkodzonego drzewa „${tree}”`,
         // Life events
         addedEvent: (name: string) => `Dodano wydarzenie osoby ${name}`,
         updatedEvent: (name: string) => `Zmieniono wydarzenie osoby ${name}`,

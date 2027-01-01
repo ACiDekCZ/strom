@@ -2784,6 +2784,30 @@ class DataManagerClass {
         return { missingImages: payload.missingImages };
     }
 
+    /**
+     * Save what is left of a tree that is gone or damaged (TreeManager.readRemains)
+     * as a new tree `name` and open it; what is stored of the damaged one stays
+     * as it is. Null: nothing to save, or it could not be stored (then no tree is added).
+     */
+    async saveTreeRemains(treeId: TreeId, name: string): Promise<{ treeId: TreeId; persons: number; of: number } | null> {
+        if (this.windowSink) return null;
+        const left = await TreeManager.readRemains(treeId);
+        if (!left || left === 'locked') return null;
+        const active = TreeManager.getActiveTreeId();
+        const data = migrateData(left.data);
+        const newId = TreeManager.createTreeFromPart(treeId, data, name);
+        if (!await TreeManager.saveTreeDataConfirmed(newId, data, { quiet: true })) {
+            await TreeManager.deleteTree(newId);
+            if (active) TreeManager.setActiveTree(active);
+            return null;
+        }
+        // The next start opens what was saved, not the damaged tree again.
+        if (TreeManager.getStartupTreeId() === treeId && TreeManager.getDefaultTree() !== LAST_FOCUSED) TreeManager.setDefaultTree(newId);
+        AuditLogManager.log(newId, 'data.load', strings.auditLog.savedRemains(TreeManager.getTreeMetadata(treeId)?.name ?? ''));
+        if (!await this.switchTree(newId, { fromFile: this.viewMode })) return null;
+        return { treeId: newId, persons: left.persons, of: left.of };
+    }
+
     canUndo(): boolean {
         if (this.windowSink) return this.windowSink.canUndo();
         if (this.isLocked() || this.isNewerData()) return false;
