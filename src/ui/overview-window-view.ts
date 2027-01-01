@@ -23,6 +23,7 @@ import { PLACES_ANSWER_FEATURE, PLACES_UNDO_FEATURE } from '../places-bridge.js'
 import { sameWaitingScope, todoWaiting, type WaitingScope } from '../research-waiting.js';
 import { replacePendingHypotheses, type PendingHypothesis } from '../research-hypothesis-wait.js';
 import { setAcceptBatch, type AcceptBatch } from '../research-hypothesis-waiting.js';
+import { askWhileAway } from '../windows/away-ask.js';
 import { applyDiaryHandover, onDiaryChange, readDiaryResult, resetDiary, setDiaryRemote } from '../research-diary.js';
 import { readWholeResult, setWholeSearchRemote } from '../research-diary-search.js';
 import { readLogPage, setLogPeriodRemote } from '../research-period-log.js';
@@ -878,17 +879,21 @@ export function startOverviewWindowView(ui: UIClass, mainPort: OverviewWindowPor
         port.send('show-branch', { branch: id });
         if (!sectionWindowsOf(state).includes('directions')) port.focusMain();
     };
+    // A read at the moment the main window reloads or connects to the research again: asked again, not failed at once.
+    const readOfMain = (action: OverviewActionId, args: unknown): Promise<unknown> =>
+        askWhileAway(ms => port.ask(action, args, ms), OVERVIEW_PAGE_WAIT_MS,
+            () => host?.connection() !== 'main-closed' && !!state && !state.locked && state.bridgeUp);
     // The queue's pages and its search (spec 052 §1 here): this window's own lists, each page asked of the main window.
     setQueueRemote({
-        page: async (filter, from, count) => readQueuePage(await port.ask('queue-list', { filter, from, count }, OVERVIEW_PAGE_WAIT_MS)),
+        page: async (filter, from, count) => readQueuePage(await readOfMain('queue-list', { filter, from, count })),
         up: () => !!state && !state.locked && state.bridgeUp,
     });
     // The diary (spec 142 §6 here): each read asked of the main window, which asks its bridge.
-    setDiaryRemote({ read: async (q) => readDiaryResult(await port.ask('diary-read', q, OVERVIEW_PAGE_WAIT_MS)) });
+    setDiaryRemote({ read: async (q) => readDiaryResult(await readOfMain('diary-read', q)) });
     // The Diary's search in the whole research (spec 142 §21): asked of the main window, which asks its bridge.
-    setWholeSearchRemote({ search: async (way, q, lang) => readWholeResult(await port.ask('diary-search', { way, q, lang }, OVERVIEW_PAGE_WAIT_MS)) });
+    setWholeSearchRemote({ search: async (way, q, lang) => readWholeResult(await readOfMain('diary-search', { way, q, lang })) });
     // The changes of a day older than the snapshot's list reaches (spec 142 D4): each page asked of the main window.
-    setLogPeriodRemote({ page: async (since, until) => readLogPage(await port.ask('log-read', { since, until }, OVERVIEW_PAGE_WAIT_MS)) });
+    setLogPeriodRemote({ page: async (since, until) => readLogPage(await readOfMain('log-read', { since, until })) });
     /** The overview over the snapshot, or what stands in its place (the renderer draws nothing without a session). */
     const render = (): void => {
         // The status turned to locked: what is drawn goes now (the main window's locked snapshot follows).

@@ -541,6 +541,35 @@ test.describe('the research diary in the overview\'s own window', () => {
         expect(d.reads.length).toBe(asked);
         expect(fromWindow).toEqual([]);
     });
+
+    test('a day asked while the main window connects to the research again: it comes by itself, never "did not load"', async ({ page }) => {
+        await follow(page, { '2026-11-18': lines('2026-11-18') });
+        const [popup] = await Promise.all([page.waitForEvent('popup'), overview(page).locator('.research-overview__head .research-overview__window').click()]);
+        await popup.waitForLoadState('domcontentloaded');
+        const win = popup.locator('#research-overview #ov-sec-timeline');
+        await expect(win.locator('.dv-day-label')).toHaveText('Today');
+        // The main window's session is not there for a moment, as it is while being restored: the window's read falls in it.
+        await page.evaluate(() => {
+            const dm = window.Strom.DataManager as unknown as { getCurrentTreeId(): string | null };
+            const ui = window.Strom.UI as unknown as { runOverviewWindowAction(a: { action: string }): unknown };
+            const [treeId, run] = [dm.getCurrentTreeId, ui.runOverviewWindowAction];
+            const w = window as unknown as { awayReads: number; backAgain: boolean };
+            w.awayReads = 0;
+            ui.runOverviewWindowAction = function (this: unknown, a) {
+                if (a.action !== 'diary-read' || w.backAgain) return run.call(this as never, a);
+                w.awayReads++;
+                dm.getCurrentTreeId = () => null;
+                try { return run.call(this as never, a); } finally { dm.getCurrentTreeId = treeId; }
+            };
+        });
+        await win.locator('.dv-last').click();
+        await expect.poll(() => page.evaluate(() => (window as unknown as { awayReads: number }).awayReads)).toBeGreaterThan(1);
+        await expect(win).not.toContainText('The diary did not load.');
+        await page.evaluate(() => { (window as unknown as { backAgain: boolean }).backAgain = true; });
+        await expect(win.locator('.dv-day-label')).toHaveText('Wed 18 Nov');
+        await win.locator('.dv-views [role="radio"]').nth(2).click();
+        await expect(win.locator('.dv-sess-head').first()).toBeVisible();
+    });
 });
 
 /** A day as Strom Research 1.39 says it: where a detail was found, a family's partners, what a task waits for, the sources and stories of the sessions. */

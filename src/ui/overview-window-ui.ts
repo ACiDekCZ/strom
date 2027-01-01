@@ -22,6 +22,7 @@ import { pendingHypothesesOf } from '../research-hypothesis-wait.js';
 import { acceptBatch } from '../research-hypothesis-waiting.js';
 import { decidedPaged, readDecidedPage } from '../research-decided-pages.js';
 import { fetchQueuePage, type QueuePageResult } from '../research-queue-pages.js';
+import { READ_AWAY } from '../windows/away-ask.js';
 import { diaryHandover, diaryOffered, fetchDiary, type DiaryResult } from '../research-diary.js';
 import { fetchLogPage, type LogPage } from '../research-period-log.js';
 import { diaryViewHandover } from './research-diary-ui.js';
@@ -65,6 +66,11 @@ function windowSession(): { s: LiveSession; source: OverviewSource } | null {
     const v = overviewViewing();
     if (v && v.treeId === treeId) return { s: v.session, source: v.kind };
     return null;
+}
+
+/** The research's session is being opened, restored or connected to again: its reads are for a moment later. */
+function sessionAway(s: LiveSession | null | undefined): boolean {
+    return !s || (!s.ended && (s.lostSince !== null || !s.features));
 }
 
 export const overviewWindowMethods = uiModule({
@@ -663,22 +669,26 @@ export const overviewWindowMethods = uiModule({
             }
             case 'queue-list': {
                 // A page of the queue or of its search, read from this window's bridge as the docked overview reads it.
+                if (sessionAway(s)) return Promise.resolve(READ_AWAY);
                 if (!s || !queuePaged(s)) return Promise.resolve<QueuePageResult>({ ok: false, code: 'failed' });
                 return fetchQueuePage(s.bridge.base, a.args.filter, a.args.from, a.args.count, undefined, s.features);
             }
             case 'diary-read': {
                 // A read of the diary from this window's bridge, as the docked overview reads it.
+                if (sessionAway(s)) return Promise.resolve(READ_AWAY);
                 if (!s || !diaryOffered(s, this.activeResearchAgentless())) return Promise.resolve<DiaryResult>({ ok: false, code: 'failed' });
                 return fetchDiary(s.bridge.base, a.args);
             }
             case 'log-read': {
                 // A page of a period's changes from this window's bridge (log.since), as the docked overview reads it.
+                if (sessionAway(s)) return Promise.resolve(READ_AWAY);
                 if (!s || !s.features?.includes(LOG_SINCE_FEATURE)) return Promise.resolve<LogPage>({ ok: false, code: 'failed' });
                 return fetchLogPage(s.bridge.log, a.args.since, a.args.until);
             }
             case 'diary-search': {
                 // The Diary's search in the whole research from this window's bridge, as the docked overview asks it.
                 const feature = a.args.way === 'diary' ? DIARY_SEARCH_FEATURE : PEOPLE_SEARCH_FEATURE;
+                if (sessionAway(s)) return Promise.resolve(READ_AWAY);
                 if (!s || !s.features?.includes(feature)) return Promise.resolve<WholeResult>({ ok: false, code: 'failed' });
                 return fetchWholeSearch(s.bridge.base, a.args.way, a.args.q, a.args.lang);
             }
