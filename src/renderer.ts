@@ -266,6 +266,8 @@ const CHILDREN_BUBBLE_CLOSE_MS = 150;
 const ZOOM_FIT_MARGIN = 24;
 /** A tree of this many people is first drawn in tasks of its own (renderInternal). */
 const FIRST_DRAW_IN_TASKS = 300;
+/** From this many people every drawing has what its cards read worked out before it, in parts. */
+const READ_AHEAD_FROM = 3000;
 /** The layout in steps lets the page go after this much work (ms). */
 const LAYOUT_SLICE_MS = 16;
 /** Names of the Normal card measured in one step of it. */
@@ -1078,6 +1080,15 @@ class TreeRendererClass {
             // The cards and the lists read it: worked out on its own (kept for this state of the data).
             DataManager.getLineageIndex();
             if (await replaced()) return;
+        }
+
+        // A later drawing of a tree of thousands: what its cards read is worked out before, in parts; the drawn tree stays.
+        else if (!this.printing && !document.hidden && DataManager.getAllPersons().length >= READ_AHEAD_FROM) {
+            for (let i = 0; i < 3 && !await DataManager.lineageIndexAhead(); i++) if (seq !== this.renderSeq) return;
+            if (seq !== this.renderSeq) return;
+            this.computePresumedDeceased();
+            await yieldToPage();
+            if (seq !== this.renderSeq) return;
         }
 
         // A large tree's layout takes its time: the drawn tree stays until it is there.

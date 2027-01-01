@@ -17,7 +17,7 @@ import { keepTreeRecords, keepTreeState } from './tree-state.js';
 import { StromData, Person, PersonId, PartnershipId, Partnership, ResearchLink, Source, PlaceRecordBy, LifeEvent, EventRoleAt, PortraitSource, Attachment, MediaPlace, HouseId } from './types.js';
 import { isPrimaryName } from './model-values.js';
 import { APP_VERSION } from './version.js';
-import { allMedia, isPersonPlace, personMedia, personMediaIndex, placePersonId, samePlace } from './media.js';
+import { allMedia, isPersonPlace, mediaPersonIds, personMediaIndex, placePersonId, samePlace } from './media.js';
 import { eventIsShareable, eventValueIsOnTag } from './events.js';
 import { SUPPORTED_LANGUAGES, getStringsForLang } from './strings.js';
 import { withoutConvertedStandIns, isPurePlaceholder } from './single-parent.js';
@@ -2427,10 +2427,11 @@ function legacyFingerprint(data: StromData): string {
  * fingerprint made before 3.39 counted a person's lock and the main
  * relationship (K077): a tree with either still matches it, so it does not
  * turn "changed" by the update; the next sync writes the current one.
+ * `known`: its contentFingerprint, when it is worked out already.
  */
-export function fingerprintLike(data: StromData, stored: string | undefined): string {
+export function fingerprintLike(data: StromData, stored: string | undefined, known?: string): string {
     if (stored !== undefined && !stored.startsWith(FINGERPRINT_V2)) return legacyFingerprint(data);
-    const current = contentFingerprint(data);
+    const current = known ?? contentFingerprint(data);
     if (stored === undefined || current === stored || !hasSettings(data)) return current;
     return fingerprintWith(data, true) === stored ? stored : current;
 }
@@ -3785,6 +3786,11 @@ export function researchFilesChanged(next: StromData, previous: StromData, base:
  * Returns a new object; neither input is changed.
  */
 export function carryOverMedia(next: StromData, previous: StromData, base?: ReadonlySet<string> | null): MediaCarryOver {
+    return runToEnd(carryOverMediaSteps(next, previous, base));
+}
+
+/** carryOverMedia in steps (src/steps.ts): the same result. Neither tree may change between them. */
+export function* carryOverMediaSteps(next: StromData, previous: StromData, base?: ReadonlySet<string> | null): Generator<void, MediaCarryOver, void> {
     // The research's word on the crops (`_STROM_CROPS Y`, spec 168 U3): it marks a file only once a send
     // of the app said it carries them (D1), so a file with the mark and not one crop is a research that
     // keeps none: the last crop taken away elsewhere stays away here.
@@ -3850,8 +3856,23 @@ export function carryOverMedia(next: StromData, previous: StromData, base?: Read
     // replaced (never changed in place) when it takes a picture or a place.
     const media: Record<string, Attachment> = { ...(next.media ?? {}) };
     let mediaChanged = false;
-    const view = { media };
+    yield;
     const previousFiles = personMediaIndex(previous);
+    /** The ids of each person's files and the place of every record in `media`, kept as records and places are added. */
+    const filesAt = new Map<PersonId, string[]>();
+    for (const [pid, list] of personMediaIndex({ media })) filesAt.set(pid, list.map(a => a.id));
+    const order = new Map(Object.keys(media).map((id, i) => [id, i] as const));
+    const noteFile = (rec: Attachment): void => {
+        if (!order.has(rec.id)) order.set(rec.id, order.size);
+        for (const pid of mediaPersonIds(rec)) {
+            const list = filesAt.get(pid);
+            if (!list) filesAt.set(pid, [rec.id]);
+            else if (!list.includes(rec.id)) list.push(rec.id);
+        }
+    };
+    /** The person's files now, in the order of `media` (personMedia, without reading every record of the tree). */
+    const filesOf = (pid: PersonId): Attachment[] =>
+        (filesAt.get(pid) ?? []).sort((a, b) => order.get(a)! - order.get(b)!).map(id => media[id]);
     /** The same file as `a` among `have`: by id, the same picture or (an original only, or with the files) the same original. */
     const sameFileIn = (have: readonly Attachment[], a: Attachment): Attachment | undefined => {
         const sha = a.original?.sha256?.toLowerCase();
@@ -3863,10 +3884,13 @@ export function carryOverMedia(next: StromData, previous: StromData, base?: Read
         const add = places.filter(pl => !rec.places.some(o => samePlace(o, pl)));
         if (!add.length) return;
         media[rec.id] = { ...rec, places: [...rec.places, ...add] };
+        noteFile(media[rec.id]);
         mediaChanged = true;
     };
 
+    let walked = 0;
     for (const [id, old] of Object.entries(previous.persons ?? {})) {
+        if (++walked % 200 === 0) yield;
         if (!old) continue;
         const owner = researchPersonRef(old.refn);
         const photoArchived = !!old.photo && fromArchive(owner, 'p', old.photo);
@@ -3895,7 +3919,7 @@ export function carryOverMedia(next: StromData, previous: StromData, base?: Read
         if (base !== undefined) {
             const shown = new Map(oldFiles.filter(a => !a.originalOnly && a.original?.sha256)
                 .map(a => [a.original!.sha256.toLowerCase(), a] as const));
-            for (const a of personMedia(view, curId)) {
+            for (const a of filesOf(curId)) {
                 const was = a.originalOnly && a.original?.sha256 ? shown.get(a.original.sha256.toLowerCase()) : undefined;
                 if (!was) continue;
                 const { originalOnly: _only, ...rest } = a;
@@ -3903,7 +3927,7 @@ export function carryOverMedia(next: StromData, previous: StromData, base?: Read
                 mediaChanged = true;
             }
         }
-        const have = personMedia(view, curId);
+        const have = filesOf(curId);
         for (const a of ownAttachments) {
             if (sameFileIn(have, a)) continue;
             // At this person as the file was (a fact, an event), at its sources still there.
@@ -3916,6 +3940,7 @@ export function carryOverMedia(next: StromData, previous: StromData, base?: Read
             else {
                 const { removed: _removed, ...rest } = a;
                 media[a.id] = { ...rest, places };
+                noteFile(media[a.id]);
                 mediaChanged = true;
             }
             carried++;
@@ -3930,7 +3955,7 @@ export function carryOverMedia(next: StromData, previous: StromData, base?: Read
             let carriedSource: PortraitSource | undefined;
             if (src.attachmentId) {
                 const att = oldFiles.find(a => a.id === src.attachmentId);
-                const now = att && personMedia(view, curId).find(a => a.id === att.id || (!a.originalOnly && !!att.dataUrl && sameImageSync(a.dataUrl, att.dataUrl)));
+                const now = att && filesOf(curId).find(a => a.id === att.id || (!a.originalOnly && !!att.dataUrl && sameImageSync(a.dataUrl, att.dataUrl)));
                 if (now) carriedSource = { ...src, attachmentId: now.id };
             } else if (src.partnershipId) {
                 const uid = unionNow.get(src.partnershipId);
@@ -3957,7 +3982,9 @@ export function carryOverMedia(next: StromData, previous: StromData, base?: Read
         return a && b ? Object.values(partnerships).find(u =>
             (u.person1Id === a && u.person2Id === b) || (u.person1Id === b && u.person2Id === a))?.id : undefined;
     };
+    yield;
     for (const a of allMedia(previous)) {
+        if (++walked % 200 === 0) yield;
         const atPerson = a.places.some(pl => isPersonPlace(pl));
         const places: MediaPlace[] = [];
         let gone = false;
@@ -3985,6 +4012,7 @@ export function carryOverMedia(next: StromData, previous: StromData, base?: Read
         }
     }
 
+    yield;
     for (const [id, old] of Object.entries(previous.sources ?? {})) {
         // A research that does not write the reading marks back (older, or
         // not for this app) would cut the source off from its reading.

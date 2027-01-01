@@ -37,7 +37,9 @@ import { uiModule } from './module.js';
 import { fetchWithTimeout, fetchStatus, readResearchTreeFile, postSync, postCancel, readTree, liveSession, CONNECT_TIMEOUT_MS, researchHere, type ResearchSource } from './research-ui.js';
 import { parseGedcomSteps, convertToStromSteps } from '../ged-parser.js';
 import { askAdoption, awaitAdoption } from '../research-adoption.js';
-import { runInParts } from './in-parts.js';
+import { pauseWhenLong, runInParts } from './in-parts.js';
+import { runToEnd } from '../steps.js';
+import { baseCopySteps } from '../research-changes.js';
 import { loadResearchCopy } from '../research-copy.js';
 import { normalizeModal } from './modal-skeleton.js';
 import { canPromptInstall, promptInstall } from '../pwa.js';
@@ -169,6 +171,18 @@ interface AdoptedVersion {
 
 /** Work over the whole tree, letting the page go on in between. */
 const inParts = <S, T>(steps: Generator<S, T, void>): Promise<T> => runInParts(steps, { sliceMs: 50 });
+
+type RunSteps = <S, T>(steps: Generator<S, T, void>) => Promise<T>;
+
+/** `work` in parts over one state of the open tree: begun again when it was edited meanwhile, at once the third time. */
+async function ofOneState<T>(work: (run: RunSteps) => Promise<T>): Promise<T> {
+    for (let i = 0; i < 2; i++) {
+        const before = DataManager.getEditRevision();
+        const out = await work(inParts);
+        if (DataManager.getEditRevision() === before) return out;
+    }
+    return work(async steps => runToEnd(steps));
+}
 
 /** Kept across a retry: the backup is made once, the GEDCOM is what "Export GEDCOM" saves. */
 interface AdoptRunState {
@@ -736,7 +750,7 @@ export const researchAdoptMethods = uiModule({
         const exportGedcom = (): void => {
             void (async () => {
                 // Gone on with after a reload: the file is not at hand, it is written now.
-                state.content ??= gedcomText(await exportGedcomWithImages(withoutResearchNumbers(ctx.data), ctx.tree.name, {}));
+                state.content ??= gedcomText(await exportGedcomWithImages(withoutResearchNumbers(ctx.data), ctx.tree.name, {}, inParts));
                 downloadAdoptGedcom(state.content, ctx.tree);
             })();
         };
@@ -848,11 +862,19 @@ export const researchAdoptMethods = uiModule({
         // (A tree the research has not had yet: its citations in the order of K1.1, never the list's own.)
         // The images read as the text is written (ged-export-images.ts): the tree is never expanded whole.
         // Never another research's numbers (a copy of a research tree): each goes as the file's own and gets this one's (K5.4).
-        const exported = await exportGedcomWithImages(withoutResearchNumbers(choice.images ? data : stripMedia(data)), tree.name, { titles, sourceFields, citationMain: citations.citationMain, ...media, bothNamesFirst: false, sayDeaths: false });
+        // The export lets the page go between its parts: an edit meanwhile begins it again, so the file is one state of the tree.
+        const pause = pauseWhenLong(50);
+        const { value: exported, fp: exportedFp } = await ofOneState(async run => {
+            const source = withoutResearchNumbers(choice.images ? data : stripMedia(data));
+            // (A small tree goes on at once.)
+            await pause();
+            const value = await exportGedcomWithImages(source, tree.name, { titles, sourceFields, citationMain: citations.citationMain, ...media, bothNamesFirst: false, sayDeaths: false }, run);
+            return { value, fp: await run(contentFingerprintSteps(data)) };
+        });
         state.content = gedcomText(exported);
         phase({ step: 'taking' });
         // Known from now on, over a reload too: the tree is on its way, and no tie until the research has it.
-        const pending: ResearchAdoptPending = { base: ctx.base, at: new Date().toISOString(), fingerprint: await inParts(contentFingerprintSteps(data)),
+        const pending: ResearchAdoptPending = { base: ctx.base, at: new Date().toISOString(), fingerprint: exportedFp,
             sendMode: choice.sendMode, images: choice.images, ...(ctx.offer.tree ? { research: ctx.offer.tree } : {}), ...(titles === 'line' ? { titlesIn: 'adopt' as const } : {}) };
         TreeManager.setResearchAdoptPending(tree.id, pending);
         const ended = (outcome: AdoptOutcome): AdoptOutcome => {
@@ -897,7 +919,7 @@ export const researchAdoptMethods = uiModule({
         if (reply.ids && DataManager.getCurrentTreeId() === tree.id) {
             const withIds = applyAdoptIds(data, exported.xrefs, reply.ids);
             if (withIds.persons + withIds.sources > 0) {
-                DataManager.replaceWithSourceData(tree.id, withIds.data);
+                DataManager.replaceWithSourceData(tree.id, withIds.data, true);
                 taken = DataManager.getData();
                 numbered = withIds.persons > 0;
             }
@@ -905,9 +927,11 @@ export const researchAdoptMethods = uiModule({
         // Without them nothing goes to the research until its version comes (loading it clears
         // this): a copy that does not name its people would read there as a second family tree.
         const people = hasPeople(taken);
+        const { fp: takenFp, copy } = await ofOneState(async run => ({
+            fp: taken === data ? pending.fingerprint : await run(contentFingerprintSteps(taken)), copy: await run(baseCopySteps(taken)) }));
         TreeManager.setResearchLink(tree.id, {
             id: reply.tree,
-            fingerprint: contentFingerprint(taken),
+            fingerprint: takenFp,
             syncedAt: new Date().toISOString(),
             ...(reply.head ? { head: reply.head } : {}),
             ...(!numbered && people ? { awaitingIds: true as const } : {}),
@@ -916,9 +940,10 @@ export const researchAdoptMethods = uiModule({
             // The titles went in the NAME line with NPFX / NSFX to a research that keeps them (B18-1).
             ...(titles === 'line' ? { titlesIn: 'adopt' } : {}),
         });
+        this.researchNoteFingerprint(tree.id, taken, takenFp);
         patchResearchAutoState(tree.id, { modeAsked: true });
         // What the research took is its version now: changes per person count from here.
-        this.researchKeepCopy(tree.id, taken);
+        this.researchKeepCopy(tree.id, taken, takenFp, copy);
         TreeManager.setResearchAdoptToken(tree.id, null);
         // The bridge that took the tree is the research's own: the tree is
         // connected now (sending by itself, the state in the bar), not only
@@ -1036,21 +1061,31 @@ export const researchAdoptMethods = uiModule({
      */
     async tiePendingAdopt(treeId: TreeId, researchId: string, version: StromData | null, head: string | null): Promise<boolean> {
         const pending = TreeManager.getTreeMetadata(treeId)?.researchAdoptPending;
-        const now = await readTree(treeId);
-        if (!pending || !now) return false;
-        const unedited = await inParts(contentFingerprintSteps(now)) === pending.fingerprint;
+        if (!pending) return false;
+        const state = await ofOneState(async run => {
+            const now = await readTree(treeId);
+            if (!now) return null;
+            const unedited = await run(contentFingerprintSteps(now)) === pending.fingerprint;
+            return { now, unedited, copy: unedited ? await run(baseCopySteps(now)) : undefined };
+        });
+        if (!state) return false;
+        const { now, unedited, copy } = state;
         TreeManager.setResearchLink(treeId, {
             id: researchId, fingerprint: pending.fingerprint, syncedAt: new Date().toISOString(), awaitingIds: true,
             sendMode: pending.sendMode, ...(head ? { head } : {}), ...(pending.titlesIn ? { titlesIn: pending.titlesIn } : {}),
         });
         patchResearchAutoState(treeId, { modeAsked: true });
         TreeManager.setResearchAdoptToken(treeId, null);
-        if (unedited) this.researchKeepCopy(treeId, now);
+        if (unedited) {
+            this.researchNoteFingerprint(treeId, now, pending.fingerprint);
+            this.researchKeepCopy(treeId, now, pending.fingerprint, copy);
+        }
         if (version && await this.researchNumberByVersion(treeId, version) && !unedited) {
             const base = stabilizeIds(version, (await readTree(treeId))!);
             const fingerprint = await inParts(contentFingerprintSteps(base));
+            const baseKept = await inParts(baseCopySteps(base));
             TreeManager.patchResearchLink(treeId, { fingerprint });
-            this.researchKeepCopy(treeId, base, fingerprint);
+            this.researchKeepCopy(treeId, base, fingerprint, baseKept);
         }
         return unedited;
     },
@@ -1063,21 +1098,29 @@ export const researchAdoptMethods = uiModule({
      */
     async researchNumberByVersion(treeId: TreeId, research: StromData): Promise<boolean> {
         const link = TreeManager.getTreeMetadata(treeId)?.research;
-        const now = link ? await readTree(treeId) : null;
-        if (!link || !now || !hasPeople(research)) return false;
-        const unedited = fingerprintLike(now, link.fingerprint) === link.fingerprint;
-        const base = unedited ? now : await loadResearchCopy(treeId) ?? now;
-        const next = researchIdsByContent(now, base, research);
-        if (!holdsResearchIds(next.data)) return false;
+        if (!link || !hasPeople(research)) return false;
+        // All of it worked out of one state of the tree, in parts, and only then written.
+        const made = await ofOneState(async run => {
+            const now = await readTree(treeId);
+            if (!now) return null;
+            const current = await run(contentFingerprintSteps(now));
+            const unedited = fingerprintLike(now, link.fingerprint, current) === link.fingerprint;
+            const base = unedited ? now : await loadResearchCopy(treeId) ?? now;
+            const next = researchIdsByContent(now, base, research);
+            if (!holdsResearchIds(next.data)) return null;
+            return { unedited, next, fingerprint: unedited ? await run(contentFingerprintSteps(next.data)) : link.fingerprint,
+                copy: await run(baseCopySteps(unedited ? next.data : researchIdsByContent(base, base, research).data)) };
+        });
+        if (!made) return false;
+        const { unedited, next, fingerprint, copy } = made;
         const open = DataManager.getCurrentTreeId() === treeId;
         if (next.persons + next.sources > 0) {
             if (!open) TreeManager.updateTreeFromImport(treeId, next.data);
             else if (!DataManager.replaceWithSourceData(treeId, next.data, true)) return false;
         }
-        const numbered = open ? DataManager.getData() : next.data;
-        const fingerprint = unedited ? await inParts(contentFingerprintSteps(numbered)) : link.fingerprint;
         TreeManager.patchResearchLink(treeId, { awaitingIds: undefined, ...(unedited ? { fingerprint } : {}) });
-        this.researchKeepCopy(treeId, unedited ? numbered : researchIdsByContent(base, base, research).data, fingerprint);
+        if (unedited) this.researchNoteFingerprint(treeId, next.data, fingerprint);
+        this.researchKeepCopy(treeId, next.data, fingerprint, copy);
         return true;
     },
 

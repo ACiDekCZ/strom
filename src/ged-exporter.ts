@@ -22,6 +22,7 @@
  * the 255-byte line limit, and the importer joins it back.
  */
 
+import { runToEnd } from './steps.js';
 import { allMedia, mediaSourceIds, personMediaIndex, placeKey as mediaPlaceKey, placePartnershipId, treeMedia } from './media.js';
 import { researchHeaderLines, ResearchHeaderInfo, sentFieldGroups, TitlesInGedcom } from './research-link.js';
 import { mergedInFile } from './merged-persons.js';
@@ -1351,6 +1352,11 @@ function researchHeaderIn(research: ResearchHeaderInfo | undefined, data: StromD
 }
 
 export function exportToGedcom(data: StromData, treeName?: string, options: GedcomExportOptions = {}): GedcomExportResult {
+    return runToEnd(exportToGedcomSteps(data, treeName, options));
+}
+
+/** exportToGedcom in steps (src/steps.ts), the same text: a tree of tens of thousands of people is written without holding the page. The data must not change meanwhile. */
+export function* exportToGedcomSteps(data: StromData, treeName?: string, options: GedcomExportOptions = {}): Generator<void, GedcomExportResult, void> {
     // Before the content options: a family link stays even without the notes.
     const alsoChild = alsoChildLinks(data);
     if (options.content) data = applyContentOptions(data, options.content);
@@ -1673,6 +1679,7 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
     const headerDate = `${now.getDate()} ${MONTHS[now.getMonth()]} ${now.getFullYear()}`;
 
     // ==================== HEADER ====================
+    yield;
     lines.push('0 HEAD');
     lines.push('1 SOUR STROM');
     // The app's version (older apps wrote a fixed "1.0"): a reader knows what the
@@ -2027,7 +2034,17 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
             || !writtenMediaPlaces.has(mediaPlaceKey(place)));
 
     // ==================== INDIVIDUALS ====================
+    yield;
+    // The couples a person is a child of, in the tree's order: looked up once, not for every person.
+    const childIn = new Map<PersonId, [PartnershipId, Partnership][]>();
+    for (const entry of Object.entries(data.partnerships) as [PartnershipId, Partnership][]) {
+        for (const childId of new Set(entry[1].childIds)) {
+            const list = childIn.get(childId);
+            if (list) list.push(entry); else childIn.set(childId, [entry]);
+        }
+    }
     for (const [personId, person] of Object.entries(data.persons) as [PersonId, Person][]) {
+        yield;
         const gedcomId = personIdMap.get(personId);
         if (!gedcomId) continue;
 
@@ -2390,26 +2407,24 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
         }
 
         // Family as child (FAMC) - find partnerships where this person is a child
-        for (const [partnershipId, partnership] of Object.entries(data.partnerships) as [PartnershipId, Partnership][]) {
-            if (partnership.childIds.includes(personId)) {
-                const famId = partnershipIdMap.get(partnershipId);
-                if (famId) {
-                    // The couple's record, or the other record of the couple the child is of (see joined).
-                    const famIds = [
-                        ...(childElsewhere.has(`${partnershipId}\n${personId}`) ? [] : [famId]),
-                        ...(joined.get(partnershipId) ?? []).filter(j => j.children.includes(personId)).map(j => j.xref),
-                    ];
-                    // PEDI reflects the child's relationship to this family. GEDCOM
-                    // has adopted/foster but no 'step' — step links export without
-                    // PEDI (known-unsupported, see header).
-                    const rels = person.parentRelTypes ?? {};
-                    const famRels = [partnership.person1Id, partnership.person2Id].map(pid => rels[pid]);
-                    const pedi = famRels.includes('adoptive') ? 'adopted'
-                        : famRels.includes('foster') ? 'foster' : null;
-                    for (const xref of famIds) {
-                        lines.push(`1 FAMC ${xref}`);
-                        if (pedi) lines.push(`2 PEDI ${pedi}`);
-                    }
+        for (const [partnershipId, partnership] of childIn.get(personId) ?? []) {
+            const famId = partnershipIdMap.get(partnershipId);
+            if (famId) {
+                // The couple's record, or the other record of the couple the child is of (see joined).
+                const famIds = [
+                    ...(childElsewhere.has(`${partnershipId}\n${personId}`) ? [] : [famId]),
+                    ...(joined.get(partnershipId) ?? []).filter(j => j.children.includes(personId)).map(j => j.xref),
+                ];
+                // PEDI reflects the child's relationship to this family. GEDCOM
+                // has adopted/foster but no 'step' — step links export without
+                // PEDI (known-unsupported, see header).
+                const rels = person.parentRelTypes ?? {};
+                const famRels = [partnership.person1Id, partnership.person2Id].map(pid => rels[pid]);
+                const pedi = famRels.includes('adoptive') ? 'adopted'
+                    : famRels.includes('foster') ? 'foster' : null;
+                for (const xref of famIds) {
+                    lines.push(`1 FAMC ${xref}`);
+                    if (pedi) lines.push(`2 PEDI ${pedi}`);
                 }
             }
         }
@@ -2423,7 +2438,9 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
     }
 
     // ==================== FAMILIES ====================
+    yield;
     for (const [partnershipId, partnership] of Object.entries(data.partnerships) as [PartnershipId, Partnership][]) {
+        yield;
         const gedcomId = partnershipIdMap.get(partnershipId);
         if (!gedcomId) continue;
 
@@ -2744,6 +2761,7 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
     }
 
     // ==================== SOURCES ====================
+    yield;
     // Page attachments by id: an excerpt cut from one says where on its original it lies.
     const attachmentById = new Map<string, Attachment>(allMedia(data).map(a => [a.id, a] as const));
     const citedIds = back.imports.size ? citedSourceIds(data) : null;
@@ -2764,6 +2782,7 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
     // is still emitted on the record too, purely for our own round-trip of
     // sources that are catalogued but not cited anywhere.
     for (const [sourceId, recordSource] of Object.entries(data.sources ?? {})) {
+        yield;
         const gedcomId = sourceIdMap.get(sourceId);
         if (!gedcomId) continue;
         // "Back to {prog}": one record for the sources it became, written once (by its first member).
@@ -2890,6 +2909,7 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
     }
 
     // ==================== MEDIA ====================
+    yield;
     // Each file in its slots (see pushMediaSlot): in place where it has one,
     // else a link to its record, the records after all the others.
     if (mediaSlots.length) {
@@ -3009,6 +3029,7 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
 
     // ==================== TRAILER ====================
     lines.push('0 TRLR');
+    yield;
 
     return {
         content: lines.join('\n'),

@@ -8,10 +8,11 @@ import { personSourceIds, partnershipSourceIds, partnershipParticipants, genders
 import { parseFlexDate, FlexDate, ageRangeBetween, approxAgeBetween, yearOf } from './dates.js';
 import { dataUrlImageSize, isHeldPortraitCropShape, isPortraitRegionSquare, isPortraitSourceShape } from './photo.js';
 import { collectPlaces } from './places.js';
-import { allMedia, filterMedia, mediaSourceId, personMedia, personMediaById } from './media.js';
+import { allMedia, filterMedia, mediaSourceId, personMediaById, personMediaIndex } from './media.js';
 import { godparentLeads } from './godparents.js';
 import { strings, getStringsForLang } from './strings.js';
-import { feminineFormIn, surnameKey } from './surnames.js';
+import { feminineFormIn, surnameKey, surnameRulesInParts } from './surnames.js';
+import { runToEnd } from './steps.js';
 import { shownNameOrEmpty } from './person-name.js';
 import { readRecordedAge, recordedAgeGap } from './recorded-age.js';
 import { findDivergentShares, findSeparateSameEvents } from './shared-events.js';
@@ -23,7 +24,7 @@ import { isPoolRef, looksLikePoolRef } from './image-ref.js';
 import { imageMetaOf, isOwnImage } from './image-meta.js';
 import { marriageOrder, marriageOrderClash } from './marriage-order.js';
 import { marriageClashText } from './marriage-order-text.js';
-import { collectHouses, houseNumberWithoutTown, houseTitle, withResearchNumbers, type HouseNumber, type ResearchHouseNumber, type TreeHouse } from './houses.js';
+import { collectHousesSteps, houseNumberWithoutTown, houseTitle, withResearchNumbers, type HouseNumber, type ResearchHouseNumber, type TreeHouse } from './houses.js';
 import { forEachPlaceFact } from './places.js';
 import { leftoverParentCouples } from './single-parent.js';
 
@@ -133,6 +134,22 @@ export interface ValidationResult {
  * Run all validation checks on tree data
  */
 export function validateTreeData(data: StromData, opts: ValidationOptions = {}): ValidationResult {
+    return runToEnd(validateTreeDataSteps(data, opts));
+}
+
+/** validateTreeData in steps (src/steps.ts), one per check: the same result. */
+export function* validateTreeDataSteps(data: StromData, opts: ValidationOptions = {}): Generator<void, ValidationResult, void> {
+    // One pass: the rules of the tree's surnames worked out once, not for every person.
+    const pass = surnameRulesInParts(data);
+    const steps = checkTreeDataSteps(data, opts);
+    for (;;) {
+        const r = pass(() => steps.next());
+        if (r.done) return r.value;
+        yield;
+    }
+}
+
+function* checkTreeDataSteps(data: StromData, opts: ValidationOptions): Generator<void, ValidationResult, void> {
     const issues: ValidationIssue[] = [];
     let issueId = 0;
 
@@ -170,40 +187,69 @@ export function validateTreeData(data: StromData, opts: ValidationOptions = {}):
 
     // Run all checks
     checkCycles(data, addIssue);
+    yield;
     checkSelfPartnerships(data, addIssue);
+    yield;
     checkDuplicatePartnerships(data, addIssue);
+    yield;
     checkBidirectionalReferences(data, addIssue);
+    yield;
     checkPartnershipConsistency(data, addIssue);
+    yield;
     checkOrphanedReferences(data, addIssue);
+    yield;
     checkParentCount(data, addIssue);
+    yield;
     checkAgePlausibility(data, addIssue);
+    yield;
     checkRecordedAges(data, addIssue);
+    yield;
     checkGenerationConsistency(data, addIssue);
+    yield;
     checkCrossbranchAnomalies(data, addIssue);
+    yield;
     checkLifeEvents(data, addIssue);
+    yield;
     checkDateConsistency(data, addIssue);
+    yield;
     checkAltRecords(data, addIssue);
+    yield;
     checkSameNameSiblings(data, addIssue);
+    yield;
     checkSiblingsTooClose(data, addIssue);
+    yield;
     checkPhotoData(data, addIssue);
+    yield;
     checkSourceIntegrity(data, addIssue);
+    yield;
     // The checks that give only information: not run for a summary (a tree with many people of
     // one name would otherwise build all their pairs only to count none of them).
     if (!opts.summary) {
         checkPossibleDuplicates(data, addIssue);
+        yield;
         checkSurnameAsHusband(data, addIssue);
+        yield;
         checkPlaceSpellings(data, addIssue);
+        yield;
         checkRecurringGodparents(data, addIssue);
+        yield;
     }
     checkSharedCopies(data, addIssue);
+    yield;
     if (!opts.summary) {
         checkNameLinks(data, addIssue);
+        yield;
         checkSeparateSameEvents(data, addIssue);
+        yield;
     }
     checkImportMerges(data, addIssue);
+    yield;
     checkMarriageOrders(data, addIssue);
+    yield;
     if (!opts.summary) checkLeftoverCouples(data, addIssue);
-    checkHouses(data, addIssue, () => opts.houseResearch !== undefined ? opts.houseResearch : houseResearchSource(data));
+    yield;
+    yield* checkHouses(data, addIssue, () => opts.houseResearch !== undefined ? opts.houseResearch : houseResearchSource(data));
+    yield;
 
     const stats = {
         errors: issues.filter(i => i.severity === 'error').length,
@@ -1395,6 +1441,7 @@ function checkDateConsistency(data: StromData, addIssue: AddIssue): void {
 function checkSourceIntegrity(data: StromData, addIssue: AddIssue): void {
     const sourceIds = new Set(Object.keys(data.sources ?? {}));
     const missing = (ids?: string[]) => (ids ?? []).filter(id => !sourceIds.has(id));
+    const files = personMediaIndex(data);
 
     for (const partnership of Object.values(data.partnerships)) {
         for (const id of missing(partnershipSourceIds(partnership))) {
@@ -1420,7 +1467,7 @@ function checkSourceIntegrity(data: StromData, addIssue: AddIssue): void {
                     [personId], undefined, `${label}: ${id}`);
             }
         }
-        for (const att of personMedia(data, personId)) {
+        for (const att of files.get(personId) ?? []) {
             const attSource = mediaSourceId(att);
             if (attSource && !sourceIds.has(attSource)) {
                 addIssue('warning', 'citationMissingSource',
@@ -1504,8 +1551,8 @@ function placeFactLabel(fact: { ref: string; event?: { type: LifeEventType; cust
  * - houseNoLocation (a lead): a house with history without a location by hand and without the research's
  *   (HouseResearchOf: without the research's list here, such a house is not reported).
  */
-function checkHouses(data: StromData, addIssue: AddIssue, researchOf: () => HouseResearchOf): void {
-    const houses = collectHouses(data);
+function* checkHouses(data: StromData, addIssue: AddIssue, researchOf: () => HouseResearchOf): Generator<void, void, void> {
+    const houses = yield* collectHousesSteps(data);
     if (houses.length === 0) return;
     let research: HouseResearchOf;
     try {

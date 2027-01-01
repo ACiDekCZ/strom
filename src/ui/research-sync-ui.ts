@@ -477,9 +477,10 @@ function fpKeyOf(link: ResearchLink): string {
 
 /** The fingerprints of a tree's data against its research link. */
 function fingerprintsOf(data: StromData, link: ResearchLink): { current: string; matchesBase: boolean } {
+    const current = contentFingerprint(data);
     return {
-        current: contentFingerprint(data),
-        matchesBase: researchBaseStands(link) && !!link.fingerprint && fingerprintLike(data, link.fingerprint) === link.fingerprint,
+        current,
+        matchesBase: researchBaseStands(link) && !!link.fingerprint && fingerprintLike(data, link.fingerprint, current) === link.fingerprint,
     };
 }
 

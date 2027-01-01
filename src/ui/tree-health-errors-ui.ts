@@ -5,6 +5,7 @@
  * See src/ui/module.ts for the composition pattern.
  */
 
+import { paintPause, runInParts } from './in-parts.js';
 import { DataManager, auditPersonName } from '../data.js';
 import { upcomingAnniversaries } from '../anniversaries.js';
 import { TreeManager } from '../tree-manager.js';
@@ -44,7 +45,7 @@ import { ThemeMode, LanguageSetting, AppMode, AuditLog } from '../types.js';
 import { personSourceIds } from '../model-values.js';
 import { CryptoSession, isEncrypted, encrypt, decrypt, EncryptedData } from '../crypto.js';
 import {
-    validateTreeData, ValidationResult as TreeValidationResult, ValidationIssue, translateValidationType,
+    validateTreeData, validateTreeDataSteps, ValidationResult as TreeValidationResult, ValidationIssue, translateValidationType,
     groupValidationIssues, validationCounts, fixAllNoteText, issueCategory, type IssueCategory, type ValidationGroup,
 } from '../validation.js';
 import { visibleValidation, dismissalFor, dismissalKey, dismissBody } from '../quality-dismiss.js';
@@ -149,6 +150,10 @@ const DISMISS_TOAST_KIND = 'quality-dismiss';
 
 let view: ValidationView | null = null;
 let listening = false;
+/** From this many people the check is a task of its own, after what changed the tree. */
+const CHECK_LATER_FROM = 3000;
+/** Which redraw of the Data issues section is the last one asked for. */
+let healthRound = 0;
 
 const isPhone = (): boolean => typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 640px)').matches;
 
@@ -245,6 +250,7 @@ export const healthErrorsMethods = uiModule({
      * report's counts follow.
      */
     async refreshHealthErrors(treeId: string): Promise<void> {
+        if (!document.getElementById(HEALTH_ERRORS_ID)) return;
         const treeData = await this.healthTreeData(treeId);
         if (!treeData) return;
 
@@ -256,7 +262,11 @@ export const healthErrorsMethods = uiModule({
         const focusKey = document.activeElement instanceof HTMLElement && content.contains(document.activeElement)
             ? document.activeElement.dataset.focusKey ?? null : null;
 
-        const result = validateTreeData(treeData);
+        // A tree of tens of thousands of people is checked in parts; one asked for meanwhile takes over.
+        const round = ++healthRound;
+        if (Object.keys(treeData.persons).length >= CHECK_LATER_FROM) await paintPause();
+        const result = await runInParts(validateTreeDataSteps(treeData));
+        if (round !== healthRound || !content.isConnected) return;
         content.innerHTML = this.healthErrorsHtml(result, treeData, treeId);
         this.bindHealthErrorsActions(content, result, treeId);
         this.healthReportErrorsChanged(treeId, treeData, result);

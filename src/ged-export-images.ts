@@ -12,7 +12,8 @@
  * to the export of the expanded tree, which writes such an image as empty text.
  */
 
-import { exportToGedcom, FILE_SLOT, gedcomFileLines, type GedcomExportOptions, type GedcomExportResult } from './ged-exporter.js';
+import { runToEnd } from './steps.js';
+import { exportToGedcom, exportToGedcomSteps, FILE_SLOT, gedcomFileLines, type GedcomExportOptions, type GedcomExportResult } from './ged-exporter.js';
 import { expandedData, poolRefIds, poolRefSnapshot, withPoolRefsReplaced } from './image-expand.js';
 import { imageMetaOf } from './image-meta.js';
 import { excerptsWhole } from './image-standin.js';
@@ -102,23 +103,27 @@ function imageIdsOf(data: StromData, options: GedcomExportOptions): Set<string> 
     return new Set([...poolRefIds(data), ...poolRefIds(options.content?.researchExcerpts)]);
 }
 
+/** How the text's steps are run: at once, or in parts of the page's time (a hand-over, the tree held unchanged meanwhile). */
+export type GedcomRun = (steps: Generator<void, GedcomExportResult, void>) => GedcomExportResult | Promise<GedcomExportResult>;
+const atOnce: GedcomRun = steps => runToEnd(steps);
+
 /**
  * exportToGedcom of `data` (with or without pooled image references), its
  * images read as the text is written. Taken at the call: a change of the
  * data while the images are read does not reach it. `options.mediaRef`
  * gets a pooled image as its reference (prepareMediaRef knows both forms).
  */
-export async function exportGedcomWithImages(data: StromData, treeName?: string, options: GedcomExportOptions = {}): Promise<GedcomWithImages> {
+export async function exportGedcomWithImages(data: StromData, treeName?: string, options: GedcomExportOptions = {}, run: GedcomRun = atOnce): Promise<GedcomWithImages> {
     const tree = poolRefSnapshot(data);
     const ids = imageIdsOf(tree, options);
-    if (ids.size === 0) return withParts(exportToGedcom(tree, treeName, options));
+    if (ids.size === 0) return withParts(await run(exportToGedcomSteps(tree, treeName, options)));
     await ensureImageMeta(ids);
     if ([...ids].every(id => imageMetaOf(id))) {
-        const r = exportToGedcom(tree, treeName, options);
+        const r = await run(exportToGedcomSteps(tree, treeName, options));
         const parts = await filled(r.content);
         if (parts) return withParts(r, parts);
     }
-    return withParts(exportToGedcom(await expandedData(tree), treeName, await expandedOptions(options)));
+    return withParts(await run(exportToGedcomSteps(await expandedData(tree), treeName, await expandedOptions(options))));
 }
 
 /** The GEDCOM's text (a send, a kept copy). */

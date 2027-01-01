@@ -90,7 +90,7 @@ import { collectPlaces, renamePlace, placeKey, orphanedPlaceKeys, splitPlaceHous
 import { StorageManager } from './storage.js';
 import { surnameForms, addSurnameGroup, removeSurnameGroup, surnameKey } from './surnames.js';
 import { tidyNameFormKinds, addNameForms } from './name-forms.js';
-import { buildLineages, cleanLineageOverrides, lineNamesWithout, LineagePatch, type LineageIndex } from './lineage.js';
+import { buildLineages, buildLineagesSteps, cleanLineageOverrides, lineNamesWithout, LineagePatch, type LineageIndex } from './lineage.js';
 import { sanitizeHealthReports, keepHealthReports, patchHealthReport, hasUnreadAi, type HealthReport } from './tree-health.js';
 import { sanitizeQualityDismissed, sanitizeSurnameRejections, dismissalKey, surnameRejectionKey } from './quality-dismiss.js';
 import { ChangePacket, applyPacketOntoData } from './share-diff.js';
@@ -3252,6 +3252,29 @@ class DataManagerClass {
         const index = buildLineages(this.data);
         this.lineageIndexCache = { data: this.data, revision: this.revision, index };
         return index;
+    }
+
+    /** getLineageIndex worked out ahead in parts (a tree of tens of thousands of people); an edit meanwhile: nothing is kept (false). */
+    async lineageIndexAhead(): Promise<boolean> {
+        const { data, revision } = this;
+        const c = this.lineageIndexCache;
+        if (c && c.data === data && c.revision === revision) return true;
+        const steps = buildLineagesSteps(data);
+        for (;;) {
+            // Its first part too is a task of its own: what put the tree in place has just ended.
+            await new Promise<void>(resolve => setTimeout(resolve, 0));
+            const until = Date.now() + 50;
+            for (;;) {
+                // Never on over a tree changed under it.
+                if (this.data !== data || this.revision !== revision) return false;
+                const r = steps.next();
+                if (r.done) {
+                    this.lineageIndexCache = { data, revision, index: r.value };
+                    return true;
+                }
+                if (Date.now() >= until) break;
+            }
+        }
     }
 
     /**

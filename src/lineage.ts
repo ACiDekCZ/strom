@@ -61,8 +61,9 @@ import { shownPlace } from './living-places.js';
 import { LineageOverrides, Partnership, PartnershipId, Person, PersonId, StromData } from './types.js';
 import {
     masculineFormInTree,
-    addSurnameGroup, feminineFormIn, isGapOnlyName, removeSurnameForm, sameSurname, surnameForms, surnameKey, withSurnameRules,
+    addSurnameGroup, feminineFormIn, isGapOnlyName, removeSurnameForm, sameSurname, surnameForms, surnameKey, surnameRulesInParts, withSurnameRules,
 } from './surnames.js';
+import { runToEnd } from './steps.js';
 import { parseFlexDate, widenYearSpan, yearOf, yearSpanOf, type YearSpan } from './dates.js';
 import { placeKey } from './places.js';
 import { findHouse } from './houses.js';
@@ -376,14 +377,29 @@ function birthSurname(data: StromData, p: Person): string {
  * output and pass the index around (cheap: linear in the tree's size).
  */
 export function buildLineages(data: StromData): LineageIndex {
-    const prev = sameMemo;
-    sameMemo = new Map();
-    try {
-        return withSurnameRules(data, () => computeLineages(data));
-    } finally {
-        sameMemo = prev;
+    return runToEnd(buildLineagesSteps(data));
+}
+
+/** buildLineages in steps (src/steps.ts): the same index. The tree must not change between them. */
+export function* buildLineagesSteps(data: StromData): Generator<void, LineageIndex, void> {
+    const pass = surnameRulesInParts(data);
+    const memo = new Map<string, boolean>();
+    const steps = computeLineagesSteps(data);
+    for (;;) {
+        const prev = sameMemo;
+        sameMemo = memo;
+        try {
+            const r = pass(() => steps.next());
+            if (r.done) return r.value;
+        } finally {
+            sameMemo = prev;
+        }
+        yield;
     }
 }
+
+/** A step of buildLineagesSteps: this many people (or lineages). */
+const STEP_OF = 500;
 
 /**
  * sameSurname, remembered for one build: a lineage asks about the same few
@@ -445,13 +461,17 @@ export function cleanLineageOverrides(data: StromData, o: LineageOverrides | und
     };
 }
 
-function computeLineages(data: StromData): LineageIndex {
+function* computeLineagesSteps(data: StromData): Generator<void, LineageIndex, void> {
     const ids = sortByBirth(data, Object.keys(data.persons) as PersonId[]);
     const { founders, notCarriers, names } = lineageOverridesOf(data);
     // The line parent a correction cut (what the computation would have chosen).
     const cut = new Map<PersonId, PersonId>();
     const surnameOf = new Map<PersonId, string>();
-    for (const id of ids) surnameOf.set(id, birthSurname(data, data.persons[id]));
+    yield;
+    for (const [i, id] of ids.entries()) {
+        surnameOf.set(id, birthSurname(data, data.persons[id]));
+        if (i % STEP_OF === 0) yield;
+    }
 
     // 1. The line parent of every person (see the module comment).
     const lineParent = new Map<PersonId, PersonId | null>();
@@ -495,7 +515,10 @@ function computeLineages(data: StromData): LineageIndex {
         lineParent.set(id, via ? via.id : null);
         lineSurname.set(id, own || (via ? lineSurname.get(via.id) ?? '' : ''));
     };
-    for (const id of ids) resolve(id);
+    for (const [i, id] of ids.entries()) {
+        resolve(id);
+        if (i % STEP_OF === 0) yield;
+    }
 
     // 2. Line roots and the line tree (children in birth order).
     const rootOf = new Map<PersonId, PersonId>();
@@ -523,6 +546,7 @@ function computeLineages(data: StromData): LineageIndex {
     }
 
     // 3. Members in line order, depth from the root.
+    yield;
     const byRoot = new Map<PersonId, { ordered: PersonId[]; depth: Map<PersonId, number> }>();
     for (const id of ids) {
         const root = rootOf.get(id)!;
@@ -544,6 +568,7 @@ function computeLineages(data: StromData): LineageIndex {
     // 4. Which lines are lineages: those with a named real bearer.
     const isBearer = (id: PersonId): boolean => !data.persons[id].isPlaceholder && !!surnameOf.get(id);
     const rodByPerson = new Map<PersonId, RodId | null>();
+    yield;
     const drafts: { root: PersonId; ordered: PersonId[]; depth: Map<PersonId, number>; founder: PersonId }[] = [];
     for (const [root, { ordered, depth }] of byRoot) {
         const bearers = ordered.filter(isBearer);
@@ -560,12 +585,15 @@ function computeLineages(data: StromData): LineageIndex {
     }
 
     // 5. Families, spouses and the overview of each lineage.
-    const rodsList: Rod[] = drafts.map(d => {
+    yield;
+    const rodsList: Rod[] = [];
+    for (const [i, d] of drafts.entries()) {
         const rod = summarise(data, d, rodByPerson, lineParent, surnameOf);
         const cutFrom = cut.get(d.root);
         rod.manual = !cutFrom ? null : founders.has(d.root) ? 'split' : 'founder';
-        return rod;
-    });
+        rodsList.push(rod);
+        if (i % 50 === 0) yield;
+    }
     rodsList.sort((a, b) => b.realMemberCount - a.realMemberCount || compareByBirth(data, a.founderId, b.founderId));
     const rods = new Map<RodId, Rod>(rodsList.map(r => [r.id, r]));
     if (names.size) applyLineNames(data, names, rods, rodByPerson, lineParent, surnameOf);

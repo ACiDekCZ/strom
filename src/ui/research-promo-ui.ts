@@ -62,6 +62,8 @@ const startedWithImport: boolean = (() => {
 })();
 
 /** The markers may be lit only once the data init ran (lock / view mode known). */
+/** From this many people what tells of a new state of the tree is worked out after it, in a task of its own. */
+const PROMO_LATER_FROM = 3000;
 let promoReady = false;
 /** The one-time card on screen (desktop card or the sheet overlay). */
 let whatsNewEl: HTMLElement | null = null;
@@ -117,7 +119,8 @@ export const researchPromoMethods = uiModule({
         try {
             this.syncResearchPromoAvailability();
             window.addEventListener('strom:tree-switched', () => this.refreshResearchPromo());
-            window.addEventListener('strom:data-changed', inOwnTask(() => document.body.classList.contains('device-phone'), () => this.refreshResearchPromo()));
+            window.addEventListener('strom:data-changed', inOwnTask(() => document.body.classList.contains('device-phone')
+                || Object.keys(DataManager.getData().persons).length >= PROMO_LATER_FROM, () => this.refreshResearchPromo()));
         } catch (err) {
             console.warn('Research promo unavailable', err);
         }

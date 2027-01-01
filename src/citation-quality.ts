@@ -13,7 +13,7 @@ import {
     CitationMain, CitationQuay, Source, StromData,
 } from './types.js';
 import { PARTNERSHIP_CITATION_FIELDS, PERSON_CITATION_FIELDS } from './model-values.js';
-import { sourcePlaceDiffers, sourcePlaceKey } from './source-location.js';
+import { sourcePlaceKey } from './source-location.js';
 import { SUPPORTED_LANGUAGES } from './strings.js';
 import { citeLines, withoutCiteLines } from './import-origin.js';
 import { rewriteStorySources } from './story-sources.js';
@@ -279,10 +279,27 @@ function entryKey(src: Source): string {
         t(src.gedcomAuthor), extrasKey(src)]);
 }
 
-/** The same place: field by field, or the page one composes is the other's (in any language of the app). */
-function samePlace(a: Source, b: Source): boolean {
-    if (!sourcePlaceDiffers(a, b)) return true;
-    return SUPPORTED_LANGUAGES.some(({ code }) => sourcePlaceKey(a, code) === sourcePlaceKey(b, code));
+/**
+ * The marks of where a source's entry stands: two with one in common stand at the same place — field by
+ * field (sourcePlaceDiffers), or the page one composes is the other's (in any language of the app).
+ */
+function placeMarks(s: Source): string[] {
+    return [JSON.stringify([t(s.callNumber), t(s.folio), t(s.image), t(s.reference)]),
+        ...SUPPORTED_LANGUAGES.map(({ code }) => `${code} ${sourcePlaceKey(s, code)}`)];
+}
+
+/** The first `most` positions of `at` under any of the marks that fit, each once, in their order (the lists are in it). */
+function atAny(at: ReadonlyMap<string, readonly number[]>, marks: readonly string[], fits: (i: number) => boolean, most: number): number[] {
+    const out = new Set<number>();
+    for (const mark of marks) {
+        let n = 0;
+        for (const i of at.get(mark) ?? []) {
+            if (!fits(i)) continue;
+            out.add(i);
+            if (++n >= most) break;
+        }
+    }
+    return [...out].sort((a, b) => a - b).slice(0, most);
 }
 
 /** It carries the marks of a loaded file (its import, or its xref there). */
@@ -320,18 +337,32 @@ export function qualityOnlySources(sources: Readonly<Record<string, Source>> | u
     }
     for (const members of groups.values()) {
         if (members.length < 2) continue;
-        const records = members.filter(s => !derivedShape(s));
-        for (const d of members) {
-            if (!derivedShape(d)) continue;
-            const candidates = records.filter(r => samePlace(r, d));
+        const derived = members.map(derivedShape);
+        if (!derived.includes(true)) continue;
+        const records: number[] = [];
+        // By the marks of their places (placeMarks), not each with each: thousands of entries may share a title.
+        const marks = members.map(placeMarks);
+        const recordsAt = new Map<string, number[]>();
+        const derivedAt = new Map<string, number[]>();
+        members.forEach((_, i) => {
+            if (!derived[i]) records.push(i);
+            const at = derived[i] ? derivedAt : recordsAt;
+            for (const mark of marks[i]) {
+                const list = at.get(mark);
+                if (list) list.push(i); else at.set(mark, [i]);
+            }
+        });
+        for (const [i, d] of members.entries()) {
+            if (!derived[i]) continue;
+            const candidates = atAny(recordsAt, marks[i], () => true, 2).map(k => members[k]);
             let target: Source | undefined;
             if (candidates.length === 1) target = candidates[0];
             else if (candidates.length === 0) {
                 // Another page of a record made twice for two QUAYs: from the same file,
                 // or (a file without import marks, the research's) beside that record.
-                const root = members.find(x => derivedShape(x) && samePlace(x, d)
-                    && (x === d || sameOrigin(x, d) || (records.length > 0 && !hasOrigin(x) && !hasOrigin(d))));
-                if (root && root !== d) target = root;
+                const [first] = atAny(derivedAt, marks[i], k => k === i || sameOrigin(members[k], d)
+                    || (records.length > 0 && !hasOrigin(members[k]) && !hasOrigin(d)), 1);
+                if (first !== undefined && first !== i) target = members[first];
             }
             if (target && target.quality !== d.quality) out.set(d.id, target.id);
         }

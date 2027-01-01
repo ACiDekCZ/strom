@@ -74,7 +74,7 @@ import { returningText } from './research-load-ui.js';
 import { livePanelDrawnSections, livePanelNothingAtWork, livePanelWorkingOnly } from './live-panel-working-only.js';
 import {
     readResearchHeader, parseLoopbackUrl, parseLiveBridge, contentFingerprint, personsInOrderOf, fingerprintLike, isCurrentFingerprint,
-    decideResearchOpen, stabilizeIds, stabilizeIdsSteps, contentFingerprintSteps, keepTitles, researchHasTitles, withResearchTitles, TITLES_FEATURE, carryOverMedia, carryOverUnknownPartners, sanitizeLiveStatus, sanitizeLiveChange,
+    decideResearchOpen, stabilizeIds, stabilizeIdsSteps, contentFingerprintSteps, keepTitles, researchHasTitles, withResearchTitles, TITLES_FEATURE, carryOverMedia, carryOverMediaSteps, carryOverUnknownPartners, sanitizeLiveStatus, sanitizeLiveChange,
     sanitizeLiveEnd, sanitizeWorking, WORKING_HELPS_FEATURE, WORKING_SAVING_FEATURE, holdsSaid, researchFamilyPartners, researchFamilyPartnersSteps, workingWithFamilyPersons, parseEventData, extractChangedRefs, personsByRefs,
     humanizeChange, isGedcomFileName, isSafariBrowser,
     parseSendBridge, sanitizeSyncReply, researchSchemeUrl, researchConflictRef, researchTaskRef,
@@ -196,7 +196,7 @@ import { onImagesInterned } from '../image-intern.js';
 import { registerMemoryImages } from '../pool-memory.js';
 import { completeStatus, statusAskUrl } from '../status-parts.js';
 import { expandedData } from '../image-expand.js';
-import { exportGedcomWithImages, gedcomText, type GedcomWithImages } from '../ged-export-images.js';
+import { exportGedcomWithImages, gedcomText, type GedcomRun, type GedcomWithImages } from '../ged-export-images.js';
 import { looksLikeGedcom } from './file-pick.js';
 import { draggedFile, dragLooksLikeJson, dropRoute, isJsonFileName, isZipFileName } from '../drop-route.js';
 import type { DropInto } from '../tree-drop.js';
@@ -1305,6 +1305,8 @@ let heldDraw: { treeId: TreeId | null; previous: StromData | null } | null = nul
 let takingRested: LiveSession | null = null;
 /** A version read in parts on a phone: work at most this long, then the page is let go... */
 const LIVE_SLICE_MS = 24;
+/** From this many people the research's version is taken in parts on a computer too. */
+const LOAD_IN_PARTS_FROM = 3000;
 /** How a version of a research is loaded (applyResearch). */
 interface ApplyResearchOpts {
     head?: string; quiet?: boolean; afterSend?: TreeId; plainAsk?: boolean; noAsk?: boolean; live?: string; force?: boolean; noDialog?: boolean;
@@ -2189,9 +2191,29 @@ function withFamilyPersons(working: LiveWorker[], bridge: LiveBridgeUrls): LiveW
     return workingWithFamilyPersons(working, familyPartners.get(bridge.ged) ?? null);
 }
 
+/** A text this long (characters) is encoded for its way in parts: 50 MB at once held the page for a third of a second. */
+const BODY_IN_PARTS_FROM = 4_000_000;
+const BODY_PART = 1_000_000;
+
+/** `text` as UTF-8 in a Blob (outside the page's memory of scripts), made in parts; the same bytes as of the text itself. */
+export async function textInParts(text: string, part = BODY_PART): Promise<Blob> {
+    const breathe = pauseWhenLong(LIVE_SLICE_MS);
+    const parts: Blob[] = [];
+    for (let at = 0; at < text.length;) {
+        let end = Math.min(at + part, text.length);
+        // Never between the two halves of one character.
+        if (end < text.length && /[\uD800-\uDBFF]/.test(text[end - 1]) && /[\uDC00-\uDFFF]/.test(text[end])) end += 1;
+        parts.push(new Blob([text.slice(at, end)]));
+        at = end;
+        await breathe();
+    }
+    return new Blob(parts);
+}
+
 /** POST the tree to the send bridge; never sends cookies. */
 export async function postSync(url: string, gedcom: string, ms: number, keepalive = false): Promise<Response> {
     if (typeof fetch !== 'function') throw new Error('fetch unavailable');
+    const body = gedcom.length < BODY_IN_PARTS_FROM ? gedcom : await textInParts(gedcom);
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
     const timer = ctl ? setTimeout(() => ctl.abort(), ms) : null;
     try {
@@ -2203,7 +2225,7 @@ export async function postSync(url: string, gedcom: string, ms: number, keepaliv
             credentials: 'omit',
             cache: 'no-store',
             headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-            body: gedcom,
+            body,
             signal: ctl?.signal,
             // Leaving the page: a small tree still reaches the bridge (a keepalive body is capped at 64 kB).
             ...(keepalive ? { keepalive: true } : {}),
@@ -2258,8 +2280,8 @@ export function researchGedcom(data: StromData, treeName: string, link: Research
  * researchGedcomExport of a tree holding pooled image references: each image
  * read as the text is written (ged-export-images.ts), the tree never expanded.
  */
-export function researchGedcomWithImages(data: StromData, treeName: string, link: ResearchHeaderInfo, titles: TitlesInGedcom, readings = false, sourceFields = false, citations: ResearchCitationsOut = NO_CITATION_FEATURES, media: ResearchMediaOut = NO_MEDIA_FEATURES, mediaRef?: GedcomMediaRef): Promise<GedcomWithImages> {
-    return exportGedcomWithImages(data, treeName, { research: link, titles, readings, sourceFields, ...citations, ...media, ...(mediaRef ? { mediaRef } : {}) });
+export function researchGedcomWithImages(data: StromData, treeName: string, link: ResearchHeaderInfo, titles: TitlesInGedcom, readings = false, sourceFields = false, citations: ResearchCitationsOut = NO_CITATION_FEATURES, media: ResearchMediaOut = NO_MEDIA_FEATURES, mediaRef?: GedcomMediaRef, run?: GedcomRun): Promise<GedcomWithImages> {
+    return exportGedcomWithImages(data, treeName, { research: link, titles, readings, sourceFields, ...citations, ...media, ...(mediaRef ? { mediaRef } : {}) }, run);
 }
 
 /**
@@ -3702,8 +3724,21 @@ export const researchUiMethods = uiModule({
         // A phone lets the page go between the parts of the load (spec 160 K6.1). What was written meanwhile (there, or
         // anywhere while a question stands) is looked at like what was before: the load begins anew with it
         // (`editedMeanwhile`), never over it.
-        const phone = this.liveOnPhone();
+        // So does a computer with a tree of thousands of people: no part of its load holds the page (0101).
+        const large = Object.keys(data.persons).length >= LOAD_IN_PARTS_FROM;
+        const phone = this.liveOnPhone() || large;
+        // The reading of the file ends just before: its last part and the first one here are two.
+        if (large) await paintPause();
         const breathe = pauseWhenLong(LIVE_SLICE_MS);
+        /** A computation run in parts there, else at once. */
+        const inSteps = async <T>(steps: Generator<unknown, T, void>): Promise<T> =>
+            phone ? runInParts(steps, { sliceMs: LIVE_SLICE_MS }) : runToEnd(steps);
+        /** The version with the ids of the tree here (stabilizeIds), worked out once for each pair. */
+        let settledAs: { data: StromData; over: StromData; out: StromData } | null = null;
+        const settled = async (version: StromData, over: StromData): Promise<StromData> => {
+            if (settledAs?.data !== version || settledAs.over !== over) settledAs = { data: version, over, out: await inSteps(stabilizeIdsSteps(version, over)) };
+            return settledAs.out;
+        };
         // Images that came by themselves are no edit; while a question stands they go on into the tree.
         let openRev = existing && DataManager.getCurrentTreeId() === existing.id ? DataManager.getEditRevision() : null;
         const editedMeanwhile = (): boolean => openRev !== null && DataManager.getCurrentTreeId() === existing?.id && DataManager.getEditRevision() !== openRev;
@@ -3725,6 +3760,7 @@ export const researchUiMethods = uiModule({
         if (existing) {
             const unreadable = TreeManager.isTreeUnreadable(existing.id);
             previous = unreadable ? null : await readTree(existing.id);
+            if (phone) await breathe();
             if (previous) {
                 // Titles a research that does not know them dropped stay (T07), and so do those a research that
                 // knows them never got (B18-1): never asked about, never lost. The surname after marriage
@@ -3743,7 +3779,7 @@ export const researchUiMethods = uiModule({
             // the research dropped would go — never without asking, even over a
             // tree unchanged since.
             const changed = action === 'ask';
-            const lost = previous ? carryOverMedia(stabilizeIds(data, previous), previous, mediaBase).lost : 0;
+            const lost = previous ? (await inSteps(carryOverMediaSteps(await settled(data, previous), previous, mediaBase))).lost : 0;
             if (lost > 0) action = 'ask';
             if (phone) await breathe();
             // Only what the fingerprint does not count was changed here (a file's title, a house's name, a list) and the
@@ -3760,14 +3796,14 @@ export const researchUiMethods = uiModule({
             // Nothing here the research lacks: the last send was written there and
             // the tree has not changed since — its newer version holds it all.
             const sent = existing.research?.sent;
-            const sentIsTree = !untold && !!previous && !!sent && contentFingerprint(previous) === sent.fingerprint;
+            const sentIsTree = !untold && !!previous && !!sent && await inSteps(contentFingerprintSteps(previous)) === sent.fingerprint;
             // …unless a conflict still open there is about a value the user has here: theirs would go (finding 37).
-            const takeovers = previous ? conflictTakeovers(previous, stabilizeIds(data, previous)) : [];
+            const takeovers = previous ? conflictTakeovers(previous, await settled(data, previous)) : [];
             const takesOver = takeovers.length > 0;
             // Just written ("Send, then load"), and its version holds the research's values over open conflicts:
             // not loaded and nothing asked (finding 37) — the conflict stays in sight, read from that version.
             if (opts.afterSend === existing.id && takesOver && previous && !opts.force) {
-                patchResearchAutoState(existing.id, { held: heldConflicts(previous, stabilizeIds(data, previous), existing.research?.head ?? '', opts.head || source.head || '') });
+                patchResearchAutoState(existing.id, { held: heldConflicts(previous, await settled(data, previous), existing.research?.head ?? '', opts.head || source.head || '') });
                 this.refreshResearchSyncUi();
                 TreeRenderer.render();
                 return null;
@@ -3893,7 +3929,7 @@ export const researchUiMethods = uiModule({
                 const nw = st.notWritten && sent?.state === 'written' && st.notWritten.fingerprint === sent.fingerprint
                     ? st.notWritten.items.length + st.notWritten.unexplained : 0;
                 const bytes = incomingImageBytes(data);
-                const there = stabilizeIds(data, previous);
+                const there = await settled(data, previous);
                 const over = previous;
                 const load = await asked(() => this.askResearchLoad(existing.name, dateLabel, over, there, {
                     off: researchSendMode(existing.research) === 'off', notWritten: nw,
@@ -3949,7 +3985,7 @@ export const researchUiMethods = uiModule({
             if (phone) await breathe();
             if (editedMeanwhile()) return this.applyResearchAgain(research, source, opts, photos, tries + 1, agreed);
             if (existing.isHidden) TreeManager.setTreeVisibility(treeId, false);
-            const carry = carryOverMedia(stabilizeIds(data, previous!), previous!, includeImages ? mediaBase : undefined);
+            const carry = await inSteps(carryOverMediaSteps(await settled(data, previous!), previous!, includeImages ? mediaBase : undefined));
             carried = carry.carried;
             const kept = carry.data;
             // "Married, the spouse unknown": a research that drops such a family never takes it from here (N1).
@@ -4039,6 +4075,7 @@ export const researchUiMethods = uiModule({
         if (phone) await breathe();
         await TreeRenderer.renderAsync();
         if (switched) ZoomPan.centerOnFocusWithContext();
+        if (large) await paintPause();
         this.refreshSearch();
         this.updateUrlTreeParam(treeId);
 
