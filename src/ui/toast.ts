@@ -179,6 +179,8 @@ function fillToast(toast: HTMLElement, message: string, opts: ToastOptions, onAc
         // Beside a title and its sentence, or two beside a title alone: under them on a phone only (the stylesheet),
         // where the words were a narrow column.
         else if (opts.title && (message || acts.length === 2)) toast.classList.add('toast--actions-below-phone');
+        // A title alone, one action and the ×: on a phone the action goes under a title too long to stand beside it.
+        else if (opts.title && opts.closable) toast.classList.add('toast--title-action');
     }
     if (opts.closable) {
         const close = document.createElement('button');

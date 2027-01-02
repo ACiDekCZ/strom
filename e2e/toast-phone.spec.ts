@@ -431,3 +431,57 @@ test.describe('every shape of a message toast', () => {
         });
     }
 });
+
+test.describe('the parts of a phone\'s message toast', () => {
+    test.use({ viewport: { width: 390, height: 844 } });
+    const show = (page: Page, o: { text: string; title?: string; act?: string; closable?: boolean; top?: boolean; dark?: boolean }, shot: string) => page.evaluate(({ o }) => {
+        document.querySelectorAll('body > .toast').forEach(e => e.remove());
+        document.body.classList.toggle('map-view', !!o.top);
+        window.Strom.UI.showToast(o.text, Infinity, { title: o.title, closable: o.closable, kind: o.top ? 'map-path-back' : undefined,
+            action: o.act ? { label: o.act, run: () => undefined } : undefined });
+        const t = document.querySelector<HTMLElement>('body > .toast')!;
+        t.style.transition = 'none';
+        t.classList.add('show');
+        const box = t.getBoundingClientRect(), act = t.querySelector('.toast-action')?.getBoundingClientRect(), close = t.querySelector('.toast-close')?.getBoundingClientRect();
+        const words = document.createRange(), body = t.querySelector('.toast-body');
+        if (body) words.selectNodeContents(body); else words.selectNode(t.firstChild!);
+        const label = document.createRange(), btn = t.querySelector('.toast-action');
+        if (btn) label.selectNodeContents(btn);
+        const w = words.getBoundingClientRect(), l = label.getBoundingClientRect();
+        return { lines: new Set([...words.getClientRects()].map(r => Math.round(r.top))).size, height: box.height,
+            actLeft: act ? act.left - w.left : 0, actUnder: act ? l.top >= w.bottom - 1 : false, actHeight: act?.height ?? 0,
+            under: btn ? box.bottom - l.bottom : 0, closeRight: close ? box.right - close.right : 0 };
+    }, { o }).then(async r => {
+        if (process.env.STROM_SHOTS) await page.screenshot({ path: `${process.env.STROM_SHOTS}/hlaska-${shot}.png` });
+        return r;
+    });
+
+    test('no empty strip under an action, its touch area stays 44 px', async ({ page }) => {
+        await openApp(page);
+        const r = await show(page, { title: 'Přijato 3 místa z výzkumu', text: 'Přeskočeno: 1, mezitím se ve výzkumu změnilo.', act: 'Zpět', closable: true }, 'akce-pod');
+        expect(r.actUnder).toBe(true);
+        expect(r.actHeight).toBeGreaterThanOrEqual(44);
+        expect(r.under).toBeLessThanOrEqual(16);
+    });
+
+    test('a sentence alone: its action on a row of its own starts where the sentence does, a short one keeps it beside', async ({ page }) => {
+        await openApp(page);
+        const long = await show(page, { text: 'Přeskočeno: 1, mezitím se ve výzkumu změnilo a čeká na nové rozhodnutí.', act: 'Zobrazit místa' }, 'jen-veta');
+        expect(long.actUnder).toBe(true);
+        expect(Math.abs(long.actLeft)).toBeLessThanOrEqual(1);
+        const short = await show(page, { text: 'Uloženo.', act: 'Zpět' }, 'kratka-veta');
+        expect(short.actUnder).toBe(false);
+    });
+
+    test('at the top: the × at the edge beside a short title, a long German title with one action on two lines', async ({ page }) => {
+        await openApp(page);
+        const short = await show(page, { title: 'Hotovo', text: '', closable: true, top: true }, 'nahore-kratky');
+        expect(short.closeRight).toBeLessThanOrEqual(12);
+        const one = await show(page, { title: 'Hotovo', text: '', act: 'Zpět', closable: true, top: true }, 'nahore-kratky-akce');
+        expect(one.actUnder).toBe(false);
+        expect(one.closeRight).toBeLessThanOrEqual(12);
+        const de = await show(page, { title: 'Die Vorfahrenlinie wird auf der Karte angezeigt', text: '', act: 'Zurück zur Personenseite', closable: true, top: true }, 'nahore-de');
+        expect(de.lines).toBeLessThanOrEqual(2);
+        expect(de.actUnder).toBe(true);
+    });
+});

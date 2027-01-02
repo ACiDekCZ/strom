@@ -24954,6 +24954,17 @@
                both, the sentence was a letter a line and the action over the top of the screen. */
             .toast--actions-below-phone > .toast-actions { order: 2; flex: 1 1 100%; max-width: 100%; margin-left: 0; }
             .toast--actions-below-phone > .toast-actions > .toast-action { min-height: 44px; }
+            /* The 44px are for the finger: they reach into the gap above and the toast's padding below, no empty strip under the words. */
+            .toast--actions-below-phone > .toast-actions,
+            .toast[data-kind="adopt-not-taken"] > .toast-actions { margin-top: -8px; margin-bottom: -12px; }
+            .toast--rich.toast--closable > .toast-close { margin-left: auto; }
+            .toast--rich.toast--title-action { flex-wrap: wrap; row-gap: 8px; padding-right: 52px; }
+            .toast--title-action > .toast-body { min-width: 0; }
+            .toast--title-action > .toast-actions { margin-left: 0; max-width: 100%; }
+            .toast--title-action > .toast-close { position: absolute; top: 8px; right: 8px; margin: 0; }
+            /* A sentence alone: its action beside it, or from the left edge under it, never 12px in. */
+            .toast:not(.toast--rich, .toast--closable, .toast--marked):has(> .toast-actions) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; }
+            .toast:not(.toast--rich, .toast--closable, .toast--marked) > .toast-actions { margin-left: 0; max-width: 100%; }
         }
         /* A toast's Undo worked in the toast (§4, 4d): its end's mark (✓, !) before the words. */
         .toast--marked > .ok, .toast-line > .ok { margin-right: 8px; font-weight: 700; flex: none; }
