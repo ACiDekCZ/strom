@@ -77,6 +77,25 @@ test.describe('person page: main citation and reliability (spec 166 B-N5)', () =
         expect(await page.evaluate(() => window.Strom.DataManager.canUndo())).toBe(false);
     });
 
+    test('the page drawn late and once more: the focus stays on the card marked', async ({ page }) => {
+        await openApp(page);
+        await seed(page);
+        await openSources(page);
+        const w = win(page), toggle = w.locator('[data-pp-toggle="s:idx"]');
+        await toggle.click();
+        // A large tree: the page is drawn well after the change is stored.
+        await page.evaluate(() => {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const ui = window.Strom.UI as any, own = ui.renderPersonPage;
+            ui.renderPersonPage = function () { ui.renderPersonPage = own; setTimeout(() => own.call(ui), 300); };
+        });
+        await w.locator('#pp-src-idx [data-pp-action="cite-main"]').click();
+        await expect(w.locator('#pp-src-idx .pp-src-sup .pp-src-main')).toHaveCount(1);
+        await expect(toggle).toBeFocused();
+        await page.evaluate(() => (window.Strom.UI as unknown as { renderPersonPage(): void }).renderPersonPage());
+        await expect(toggle).toBeFocused();
+    });
+
     test('view mode: ★ and the reliability stay, no Mark as main; the saved file has no button', async ({ page }) => {
         await openApp(page);
         await seed(page);

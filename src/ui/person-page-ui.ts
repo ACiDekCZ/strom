@@ -236,6 +236,8 @@ let tocCleanup: (() => void) | null = null;
 let tocPick: ((id: string) => void) | null = null;
 let editObserver: MutationObserver | null = null;
 let rerenderQueued = false;
+/** The fold (data-pp-toggle) whose head gets the focus once the page is drawn again. */
+let focusToggle: string | null = null;
 let userChangeHandler: (() => void) | null = null;
 /** Images of the tree that came, or whose state changed, while the window is open (spec 116 §5). */
 let imagesHandler: (() => void) | null = null;
@@ -638,7 +640,15 @@ export const personPageMethods = uiModule({
         this.closePersonPageMenu(false);
 
         const scroller = overlay.querySelector('.pp-body') as HTMLElement;
+        // The head of a fold keeps the focus over the drawing, and the one asked for gets it.
+        const focused = document.activeElement;
+        const toggle = focusToggle ?? (focused && scroller.contains(focused) ? (focused as HTMLElement).dataset.ppToggle : undefined);
+        focusToggle = null;
         scroller.innerHTML = `<div class="pp-layout">${toc}${body}</div>`;
+        const taken = document.activeElement;
+        if (toggle && (!taken || taken === document.body || taken === overlay)) {
+            scroller.querySelector<HTMLElement>(`[data-pp-toggle="${CSS.escape(toggle)}"]`)?.focus({ preventScroll: true });
+        }
         drawn = { entry, mode: asked.mode };
         // The showcase (spec 143 K4.1, spec 185 §8): "Answer" seen greyed, a click says why.
         if (inShowcase()) for (const b of scroller.querySelectorAll<HTMLElement>('[data-pp-action="research:answer"]')) markShowcaseOff(b, 'none');
@@ -1322,11 +1332,9 @@ export const personPageMethods = uiModule({
             const info = ref ? citationFact(data, ref) : null;
             const src = data.sources?.[id];
             if (!ref || !info?.isFact || !src || DataManager.isBrowse() || !citationMainShown()) return;
-            if (!DataManager.setCitationMain(ref, id, citeMainToast(citationFactWords(data, info).of, src.title))) return;
-            // The page is drawn again (strom:user-change); the focus on the card's head, where its ★ is now.
-            requestAnimationFrame(() => requestAnimationFrame(() => {
-                bodyEl()?.querySelector<HTMLElement>(`[data-pp-toggle="${CSS.escape(`s:${id}`)}"]`)?.focus();
-            }));
+            // The page is drawn again (strom:user-change), however long its reading takes; the focus then on the card's head, where its ★ is now.
+            focusToggle = `s:${id}`;
+            if (!DataManager.setCitationMain(ref, id, citeMainToast(citationFactWords(data, info).of, src.title))) focusToggle = null;
             return;
         }
         if (action === 'shared-event') {
