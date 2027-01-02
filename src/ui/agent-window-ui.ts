@@ -98,7 +98,8 @@ export const agentWindowMethods = uiModule({
             const st = mirror.status();
             if (mirroredStatusId && mirroredStatusId !== st?.researchId) setMirroredResearchStatus(mirroredStatusId, null);
             mirroredStatusId = st?.researchId ?? null;
-            if (st) setMirroredResearchStatus(st.researchId, st.status as LiveStatus, st.up !== false);
+            // On a paired device the id stays out (it is part of the bridge's address): no status to put anywhere.
+            if (st?.researchId) setMirroredResearchStatus(st.researchId, st.status as LiveStatus, st.up !== false);
             // An open source's images only in the research load, or say why not, by whether it runs now.
             this.researchImagesMainChanged();
         }

@@ -1459,8 +1459,10 @@ class TreeManagerClass {
     private readonly arriving = new Set<string>();
 
     /** That load is not over: the tree has its tie already, and nothing acts on it yet (nothing asked, nothing sent). */
-    isArriving(researchId: string): boolean {
-        return this.arriving.has(researchId.toLowerCase());
+    isArriving(researchId: string | undefined): boolean {
+        // Another window of a paired device has the tie without its id (the main window leaves out what is part of the
+        // bridge's address): nothing arrives there.
+        return !!researchId && this.arriving.has(researchId.toLowerCase());
     }
 
     /** The load of the research ended, whatever way. */
