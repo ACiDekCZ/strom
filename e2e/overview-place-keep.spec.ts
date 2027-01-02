@@ -94,11 +94,18 @@ async function watchRow(p: Page, root: string, scroller: string, row: string, nt
 
 const watched = (p: Page) => p.evaluate(() => (window as unknown as { __w: { max: number; gone: number; frames: number } }).__w);
 
-/** Ten and more statuses, each drawn (the agent's line says its number). */
+/** The watch looked at the page as it is now: two more of its frames (a busy computer draws few of them in a round). */
+async function looked(p: Page): Promise<void> {
+    const { frames } = await watched(p);
+    await expect.poll(async () => (await watched(p)).frames, { message: 'frames of the watch' }).toBeGreaterThanOrEqual(frames + 2);
+}
+
+/** Ten and more statuses, each drawn (the agent's line says its number) and seen by the watch. */
 async function rounds(b: ManagedBridge, p: Page, sees: (i: number) => Promise<void>): Promise<void> {
     for (let i = 0; i < ROUNDS; i++) {
         await change(b, i);
         await sees(i);
+        await looked(p);
     }
     await p.waitForTimeout(500);
 }
@@ -319,6 +326,7 @@ test.describe('what is read in the overview stays in its place while the researc
             fb.waiting = [deleted, ...Array.from({ length: (i % 4) + 1 }, (_, k) => ({ id: `T09${i}${k}`, order: 1, kind: 'task', section: 'decide', phase: 'todo', at: ago(60), what: `Kronika ${i}/${k}` }))];
             await poll(page);
             await expect(overview(page)).toContainText(`Kronika ${i}/0`);
+            await looked(page);
         }
         expect(Math.abs(await item.locator(list).evaluate(l => l.scrollTop) - at)).toBeLessThanOrEqual(1);
         await stood(page);

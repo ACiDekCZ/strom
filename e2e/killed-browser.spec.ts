@@ -60,18 +60,32 @@ async function kill(run: Run): Promise<void> {
 
 test.afterEach(async () => { for (const run of [...running]) await kill(run); });
 
-/** The keys of the tree's records on the disk (none while the storage is being opened anew). */
+/**
+ * The keys of the tree's records on the disk (none while the storage is being opened anew). Right after a wipe the
+ * browser refuses or ends some requests, or leaves one without an answer: each is "none" here, and the poll reads
+ * again. Else it would wait for this one read to its end.
+ */
 const storedKeys = (page: Page, id: string) => page.evaluate((id) => new Promise<string[]>((resolve) => {
-    void indexedDB.databases().then(all => {
-        if (!all.some(d => d.name === 'strom-db')) { resolve([]); return; }
+    const none = (): void => resolve([]);
+    setTimeout(none, 1000);
+    indexedDB.databases().then(all => {
+        if (!all.some(d => d.name === 'strom-db')) { none(); return; }
         const req = indexedDB.open('strom-db');
-        req.onerror = () => resolve([]);
+        req.onerror = none;
         req.onsuccess = () => {
-            if (!req.result.objectStoreNames.contains('trees')) { req.result.close(); resolve([]); return; }
-            const keys = req.result.transaction('trees').objectStore('trees').getAllKeys(IDBKeyRange.bound(id, `${id}~\uffff`));
-            keys.onsuccess = () => { req.result.close(); resolve(keys.result as string[]); };
+            const db = req.result;
+            // An upgrade of the app's own must not wait for this connection.
+            db.onversionchange = () => { db.close(); none(); };
+            db.onclose = none;
+            if (!db.objectStoreNames.contains('trees')) { db.close(); none(); return; }
+            try {
+                const tx = db.transaction('trees');
+                const keys = tx.objectStore('trees').getAllKeys(IDBKeyRange.bound(id, `${id}~\uffff`));
+                keys.onsuccess = () => { db.close(); resolve(keys.result as string[]); };
+                tx.onerror = tx.onabort = () => { db.close(); none(); };
+            } catch { db.close(); none(); }
         };
-    });
+    }).catch(none);
 }), id);
 
 /** The tree without what the edits of this test change, and the edits found in it. */
@@ -148,7 +162,8 @@ for (const parts of [false, true]) {
         const cdp = await run.page.context().newCDPSession(run.page);
         await cdp.send('Storage.clearDataForOrigin', { origin: new URL(run.page.url()).origin, storageTypes: 'indexeddb' });
         await run.page.evaluate((id) => window.Strom.DataManager.updatePerson(id as never, { birthPlace: 'Hájovna' } as never), ids[3]);
-        await expect.poll(() => storedKeys(run.page, treeId), { message: 'the tree is on the disk again' })
+        await expect.poll(() => storedKeys(run.page, treeId), // The app opens it again at the 5th try 4.5 s after the wipe (storage.ts REOPEN_WAITS).
+            { message: 'the tree is on the disk again', timeout: 15_000 })
             .toEqual(parts ? expect.arrayContaining([`${treeId}~h`, `${treeId}~b`, `${treeId}~p0`, `${treeId}~p3`]) : [treeId]);
         await run.page.evaluate(() => window.Strom.TreeManager.flush());
         await kill(run);

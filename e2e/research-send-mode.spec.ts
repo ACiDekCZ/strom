@@ -555,7 +555,7 @@ function bigResearchGed(couples: number, head: string): string {
 }
 
 test('after a send that added a person (the research gave its number) the next edit\'s preview lists what will be sent (N58-1)', async ({ page }) => {
-    const { openResearch, fakeBridge, poll, editJan, researchGed } = await import('./research-bridge.js');
+    const { openResearch, fakeBridge, poll, editJan, researchGed, researchCopyStored } = await import('./research-bridge.js');
     await page.setViewportSize({ width: 1440, height: 900 });
     await openResearch(page);
     const bridge = await fakeBridge(page, { accepts: { mode: 'research', sync: { auto: 'off' }, sources: true, verified: true, media: null } });
@@ -575,6 +575,7 @@ test('after a send that added a person (the research gave its number) the next e
     const list = await page.evaluate(async () => (await window.Strom.UI.researchChangesReady())?.map(c => c.name) ?? null);
     expect(list).toEqual(['Jan Fíšek']);
     // The same after a reload (the copy kept under the send's fingerprint).
+    await researchCopyStored(page);
     await page.reload();
     await expect(page.locator('html')).not.toHaveClass(/app-booting/);
     await expect.poll(() => page.evaluate(async () => (await window.Strom.UI.researchChangesReady())?.length ?? null)).toBe(1);
@@ -632,13 +633,15 @@ test('a sex the research leaves unknown is a row of the load dialog and a word i
 });
 
 test('a research copy kept for another fingerprint than the one stored beside it is not compared: no list of changes the user never made (N60-3)', async ({ page }) => {
-    const { openResearch, fakeBridge, poll, editJan } = await import('./research-bridge.js');
+    const { openResearch, fakeBridge, poll, editJan, researchCopyStored } = await import('./research-bridge.js');
     await page.setViewportSize({ width: 1440, height: 900 });
     await openResearch(page);
     await fakeBridge(page, { accepts: { mode: 'research', sync: { auto: 'off' }, sources: true, verified: true, media: null } });
     await poll(page);
     await editJan(page, 'Brno');
     await expect.poll(() => page.evaluate(async () => (await window.Strom.UI.researchChangesReady())?.length ?? null)).toBe(1);
+    // The copy of this one is in the storage.
+    await researchCopyStored(page);
     // Another window loaded a newer version: its fingerprint is stored at once, its copy not yet.
     await page.evaluate(() => {
         const tm = window.Strom.TreeManager;
@@ -691,12 +694,13 @@ test('a sex unknown here goes back as SEX U; set here it goes as the user\'s M o
 });
 
 test('a tie of an older app (research.sexU, the guessed sexes): who still has the guessed sex turns Unknown, the tree stays in step with the research (U01 migration)', async ({ page }) => {
-    const { openResearch, fakeBridge, poll } = await import('./research-bridge.js');
+    const { openResearch, fakeBridge, poll, researchCopyStored } = await import('./research-bridge.js');
     await page.setViewportSize({ width: 1440, height: 900 });
     await openResearch(page);
     await fakeBridge(page, { accepts: { mode: 'research', sync: { auto: 'off' }, sources: true, verified: true, media: null } });
     await poll(page);
     expect(await page.evaluate(async () => (await window.Strom.UI.researchChangesReady())?.length ?? null)).toBe(0);
+    await researchCopyStored(page);
     // As beta.61–3.10.0-beta.9 kept it: Jan's sex the app's stand-in for the research's U; Anna's changed since by the user.
     await page.evaluate(() => {
         const tm = window.Strom.TreeManager;
@@ -719,13 +723,14 @@ test('a tie of an older app (research.sexU, the guessed sexes): who still has th
 });
 
 test('a tie of an older app with changes not sent yet: the kept research version turns Unknown too, so What will be sent lists only the real edit (N30)', async ({ page }) => {
-    const { openResearch, fakeBridge, poll, editJan } = await import('./research-bridge.js');
+    const { openResearch, fakeBridge, poll, editJan, researchCopyStored } = await import('./research-bridge.js');
     await page.setViewportSize({ width: 1440, height: 900 });
     await openResearch(page);
     await fakeBridge(page, { accepts: { mode: 'research', sync: { auto: 'off' }, sources: true, verified: true, media: null } });
     await poll(page);
     // In step: the research's version is kept as the copy the changes are read against.
     expect(await page.evaluate(async () => (await window.Strom.UI.researchChangesReady())?.length ?? null)).toBe(0);
+    await researchCopyStored(page);
     // As an older app kept it: Josef's and Jan's sexes the stand-ins for the research's U; Jan edited, not sent.
     await page.evaluate(() => {
         const tm = window.Strom.TreeManager;
@@ -744,12 +749,13 @@ test('a tie of an older app with changes not sent yet: the kept research version
 });
 
 test('a backup taken before data version 12 of a research tree restored: the guessed sexes turn Unknown as the tree\'s did, the next send carries no M/F for them (N31)', async ({ page }) => {
-    const { openResearch, fakeBridge, poll, researchGed } = await import('./research-bridge.js');
+    const { openResearch, fakeBridge, poll, researchGed, researchCopyStored } = await import('./research-bridge.js');
     await page.setViewportSize({ width: 1440, height: 900 });
     await openResearch(page);
     const bridge = await fakeBridge(page, { accepts: { mode: 'research', sync: { auto: 'off' }, sources: true, verified: true, media: null } });
     await poll(page);
     expect(await page.evaluate(async () => (await window.Strom.UI.researchChangesReady())?.length ?? null)).toBe(0);
+    await researchCopyStored(page);
     // As an older app kept it: Josef's and Jan's sexes the stand-ins for the research's U, and a backup of that state.
     await page.evaluate(() => {
         const tm = window.Strom.TreeManager;

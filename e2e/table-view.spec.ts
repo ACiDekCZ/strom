@@ -340,8 +340,8 @@ test.describe('phone (390)', () => {
         await expect(typeBtn).toBeVisible();
         await expect(typeBtn).toHaveText('People · 3 ▾');
         await expect(page.locator('#table-container .tv-rowtype')).toBeHidden();
-        // The pinned name column at its phone width.
-        expect(await page.locator('#table-container .tv-headrow [data-col="name"]').evaluate(el => el.getBoundingClientRect().width)).toBe(156);
+        // The pinned name column at its phone width (read again when the table, just opened, draws its head once more).
+        await expect.poll(() => page.locator('#table-container .tv-headrow [data-col="name"]').evaluate(el => el.getBoundingClientRect().width)).toBe(156);
 
         await typeBtn.tap();
         const sheet = page.locator('.bottom-sheet-menu');

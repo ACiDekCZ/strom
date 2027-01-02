@@ -1,7 +1,7 @@
 import { test, expect, Page } from '@playwright/test';
 import { card } from './helpers.js';
 import {
-    BRIDGE, BRIDGE2, UUID, HEAD, NEW_HEAD, block, dot, editJan, fakeBridge, links, openResearch, openResearchMenu, pauseClock, poll, pollUntilStuck, researchGed, FakeBridge, acceptLoad,
+    BRIDGE, BRIDGE2, UUID, HEAD, NEW_HEAD, block, dot, editJan, fakeBridge, links, openResearch, openResearchMenu, pauseClock, poll, pollUntilStuck, researchGed, FakeBridge, acceptLoad, researchCopyStored,
 } from './research-bridge.js';
 
 /**
@@ -51,30 +51,6 @@ async function autoTree(page: Page, init: Partial<FakeBridge> = {}, at?: Date): 
     await page.evaluate(() => localStorage.setItem('strom-research-auto-intro-seen', '1'));
     await poll(page);
     return bridge;
-}
-
-/**
- * Wait until the browser's storage has the copy of the research's version the changes are counted against. The app
- * stores it a painted frame after the load; the installed clock stretches that frame to a third of a second, so a
- * reload came first and the edits were counted instead of the people.
- */
-async function researchCopyStored(page: Page): Promise<void> {
-    await expect.poll(() => page.evaluate(async () => {
-        const db = await new Promise<IDBDatabase>((resolve, reject) => {
-            const open = indexedDB.open('strom-db');
-            open.onsuccess = () => resolve(open.result);
-            open.onerror = () => reject(open.error);
-        });
-        try {
-            return await new Promise<boolean>((resolve, reject) => {
-                const keys = db.transaction('shareBaselines').objectStore('shareBaselines').getAllKeys();
-                keys.onsuccess = () => resolve(keys.result.some(k => String(k).startsWith('research-base:')));
-                keys.onerror = () => reject(keys.error);
-            });
-        } finally {
-            db.close();
-        }
-    })).toBe(true);
 }
 
 /**

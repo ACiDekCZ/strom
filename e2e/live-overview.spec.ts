@@ -1505,14 +1505,17 @@ test.describe('the agent at work', () => {
         for (const photo of [true, false]) {
             for (const shape of ['circle', 'rounded'] as const) {
                 for (const size of ['small', 'large'] as const) {
-                    await page.evaluate(async ({ photo, shape, size, src }) => {
-                        const p = window.Strom.DataManager.getAllPersons().find(x => x.firstName === 'Anna')!;
-                        if (photo) p.photo = src; else delete p.photo;
-                        window.Strom.SettingsManager.setCardPhoto({ size, shape });
-                        await window.Strom.TreeRenderer.renderAsync();
-                    }, { photo, shape, size, src: PHOTO });
                     const at = `${photo ? 'photo' : 'initials'} ${shape} ${size}`;
-                    await expect(anna.locator('.card-avatar-wrap img'), at).toHaveCount(photo ? 1 : 0);
+                    // Put on and seen in one try: the follow may still read the research's tree anew, which has no photo.
+                    await expect(async () => {
+                        await page.evaluate(async ({ photo, shape, size, src }) => {
+                            const p = window.Strom.DataManager.getAllPersons().find(x => x.firstName === 'Anna')!;
+                            if (photo) p.photo = src; else delete p.photo;
+                            window.Strom.SettingsManager.setCardPhoto({ size, shape });
+                            await window.Strom.TreeRenderer.renderAsync();
+                        }, { photo, shape, size, src: PHOTO });
+                        await expect(anna.locator('.card-avatar-wrap img'), at).toHaveCount(photo ? 1 : 0, { timeout: 1000 });
+                    }).toPass({ timeout: 10_000 });
                     await expect.poll(async () => (await arc()).avatar, { message: at }).toBe(size === 'large' ? 80 : 34);
                     const m = await arc();
                     expect([m.ring, m.ringHeight, m.left, m.top], at).toEqual([m.avatar + 8, m.avatar + 8, 4, 4]);

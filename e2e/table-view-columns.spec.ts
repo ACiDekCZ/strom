@@ -17,6 +17,13 @@ const FAMILY: Record<string, SeedPerson> = {
 async function openTable(page: Page): Promise<void> {
     await page.locator('#view-mode-table').click();
     await expect(page.locator('#table-container .tv-grid[role="treegrid"]')).toBeVisible();
+    // The table draws its head once more when it has measured itself: a head cell held from before would be gone.
+    await page.locator('#table-container .tv-headrow').evaluate(row => new Promise<void>(done => {
+        const still = (): number => window.setTimeout(() => { seen.disconnect(); done(); }, 250);
+        let timer = still();
+        const seen = new MutationObserver(() => { clearTimeout(timer); timer = still(); });
+        seen.observe(row, { childList: true });
+    }));
 }
 
 /** The head's column ids in their drawn order. */

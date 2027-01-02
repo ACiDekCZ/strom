@@ -59,7 +59,7 @@ async function openPage(page: Page, width: number, height: number): Promise<void
 
 /** The own rows' text column and heights (the history rows hidden or not, these must not move). */
 async function ownRows(page: Page): Promise<{ x: number; w: number; h: number }[]> {
-    return win(page).locator('#pp-sec-timeline .pp-row--own').evaluateAll(rows => rows.map(r => {
+    return page.evaluate(() => [...document.querySelectorAll('#person-page-modal #pp-sec-timeline .pp-row--own')].map(r => {
         const t = r.querySelector('.pp-t')!.getBoundingClientRect();
         return { x: Math.round(t.left * 10) / 10, w: Math.round(t.width * 10) / 10, h: Math.round(r.getBoundingClientRect().height) };
     }));
@@ -75,7 +75,8 @@ for (const vp of [{ name: 'desktop 1440', width: 1440, height: 900 }, { name: 'p
         const rows = tl.locator('.pp-row--hist');
         const n = await rows.count();
         expect(n).toBeGreaterThanOrEqual(7);
-        const marks = await rows.evaluateAll(els => els.map(r => {
+        // Found and measured in one step: the page may draw itself anew (a map, an image read) between two.
+        const marks = await page.evaluate(() => [...document.querySelectorAll('#person-page-modal #pp-sec-timeline .pp-row--hist')].map(r => {
             const mk = r.querySelector('.pp-m .pp-mk')!;
             const box = mk.getBoundingClientRect();
             const sym = mk.querySelector(':scope > svg')?.getBoundingClientRect();

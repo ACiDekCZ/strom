@@ -44,6 +44,37 @@ export async function dropFile(page: Page, name: string, content: string): Promi
     await page.dispatchEvent('#tree-container', 'drop', { dataTransfer });
 }
 
+/**
+ * Wait until the browser's storage has the copy of the research's version the changes are counted against, the one
+ * of the last load or send. The app notes its fingerprint at once and stores the copy a moment later (a painted
+ * frame after a load; the installed clock stretches that frame to a third of a second): a page reloaded between
+ * the two finds no copy to compare with.
+ */
+export async function researchCopyStored(page: Page): Promise<void> {
+    await expect.poll(() => page.evaluate(async () => {
+        const id = window.Strom.TreeManager.getActiveTreeId();
+        const db = await new Promise<IDBDatabase>((resolve, reject) => {
+            const open = indexedDB.open('strom-db');
+            open.onsuccess = () => resolve(open.result);
+            open.onerror = () => reject(open.error);
+        });
+        try {
+            const kept = await new Promise<{ plain?: string } | undefined>((resolve, reject) => {
+                const get = db.transaction('shareBaselines').objectStore('shareBaselines').get(`research-base:${id}`);
+                get.onsuccess = () => resolve(get.result as { plain?: string } | undefined);
+                get.onerror = () => reject(get.error);
+            });
+            if (!kept) return 'no copy';
+            // The small trees of the specs are kept as plain text (share-baselines.ts PACK_MIN).
+            if (kept.plain === undefined) return 'a copy that is not plain text';
+            const fp = (JSON.parse(kept.plain) as { copyFp?: string }).copyFp;
+            return fp === localStorage.getItem(`strom-research-base-fp:${id}`) ? 'stored' : 'the copy of an earlier version';
+        } finally {
+            db.close();
+        }
+    }), { message: 'the copy of the research in the storage' }).toBe('stored');
+}
+
 /** What the fake bridge says and what it got. */
 export interface FakeBridge {
     head: string;
