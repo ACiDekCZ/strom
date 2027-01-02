@@ -7001,6 +7001,7 @@ class TreeRendererClass {
                     branches: branches ? (['paternal', 'maternal', 'descendant'] as const).filter(b => branches[b]) : [],
                     name: `${given} ${surname}`.trim(),
                     years: SettingsManager.getCardDensity() === 'compact' ? '' : cardYears(person, presumedDeceased.has(id)),
+                    initials: avatar ? personInitials(person.firstName, shownNameParts(person, '', false).surname) || '?' : '',
                     signal: signal ? `signal-${signal}` : null,
                 };
             },

@@ -461,6 +461,17 @@ export function refillRemoteThumbs(): void {
     for (const fn of [...refills]) fn();
 }
 
+/**
+ * A place that draws images itself, without elements (src/card-picture.ts):
+ * `waits` tells whether it still waits for a pool key, whose address is kept
+ * meanwhile; `refill`: those that did not come are to be asked for again.
+ */
+export function drawnImages(waits: (key: string) => boolean, refill: () => void): () => void {
+    onScreenChecks.add(waits);
+    refills.add(refill);
+    return () => { onScreenChecks.delete(waits); refills.delete(refill); };
+}
+
 /** The attribute that carries an element's address (SVG <image>: href). */
 function addressAttr(el: Element): string {
     return el.tagName.toLowerCase() === 'image' ? 'href' : 'src';

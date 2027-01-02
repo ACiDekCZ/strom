@@ -12,6 +12,8 @@
  */
 
 import { canvasOrigin, canvasX } from './canvas-origin.js';
+import { drawnImages, imageUrlNow, imageUrlWhileShown, IMAGE_PLACEHOLDER, POOL_REF_ATTR } from './image-src.js';
+import { POOL_REF } from './image-ref.js';
 import type { PersonId } from './types.js';
 
 /** Below this height on the screen (px) the letters are only a bar. */
@@ -28,6 +30,8 @@ const MEASURED_MOVING = 12;
 const MEASURE_MOVING_EVERY_MS = 300;
 /** What so many cards say is kept; over it only what is being drawn. */
 const INKS_KEPT = 4000;
+/** A photo whose address was let go before it was read is asked for again at most so many times. */
+const PHOTO_TRIES = 3;
 /** While the view zooms the picture is stretched no more than this. */
 const STRETCH = 1.3;
 /** The picture reaches this part of the view's size past each of its edges (a small pan draws nothing). */
@@ -58,6 +62,8 @@ export interface PictureCard {
     name: string;
     /** The years under the name ('' with none). */
     years: string;
+    /** What stands for the photo until it is read. */
+    initials: string;
     /** The class of the signal's dot, null without one. */
     signal: string | null;
 }
@@ -76,7 +82,8 @@ interface Mark { left: number; top: number; width: number; height: number; radiu
 /** What a card says, read from its element; `look`: the classes its colours came from and the zoom its rows end for. */
 interface Ink { look: string; runs: Run[]; marks: Mark[]; icons: Icon[]; photo: Photo | null }
 interface Icon { image: HTMLImageElement; left: number; top: number; width: number; height: number }
-interface Photo extends Icon { radius: number }
+/** A head's photo: `key` its pool key (or its address), `image` once it can be drawn; until then the initials stand there. */
+interface Photo extends Omit<Icon, 'image'> { of: PersonId; key: string; pooled: boolean; image: HTMLImageElement | null; radius: number }
 /** The elements of what cards say: made (not on the page), then their names fitted on it. */
 export interface PictureMeasure {
     of(cards: readonly PictureCard[]): HTMLElement[];
@@ -100,6 +107,15 @@ export class CardPicture {
     private looks = new Map<string, Look>();
     private inks = new Map<PersonId, Ink>();
     private icons = new Map<string, HTMLImageElement>();
+    /** The photos read, by their keys: kept while the cards are read again, so none blinks. */
+    private photos = new Map<string, HTMLImageElement>();
+    /** The photos being read, by their keys. */
+    private asked = new Map<string, Set<Photo>>();
+    /** Photos that came since the last frame, and what the picture was drawn with: their heads alone are drawn again. */
+    private arrived = new Set<PersonId>();
+    private frame = 0;
+    private last: { cards: Map<PersonId, PictureCard>; width: number; fields: boolean; shape: string } | null = null;
+    private readonly photosOff: () => void;
     /** Cards of the picture not measured yet, and when some were the last time. */
     private unread = false;
     private measuredAt = 0;
@@ -111,6 +127,9 @@ export class CardPicture {
         this.element = document.createElement('canvas');
         this.element.className = 'cards-picture';
         this.element.setAttribute('aria-hidden', 'true');
+        this.photosOff = drawnImages(key => [...this.asked.get(key) ?? []].some(p => this.shows(p)), () => {
+            this.askAgain(this.inks.keys());
+        });
         this.looksChanged = new MutationObserver(() => { this.forget(); changed(); });
         this.looksChanged.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
         this.looksChanged.observe(document.body, { attributes: true, attributeFilter: ['data-branch-marker'] });
@@ -185,12 +204,15 @@ export class CardPicture {
         this.readLooks(cards, cardWidth, fields);
         const all = v.scale < ROWS_FROM || this.readInks(cards, v, cardWidth, measure, zooms);
         this.unread = !all;
+        this.askAgain(cards.map(c => c.id));
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.clearRect(0, 0, wide, high);
         ctx.setTransform(k, 0, 0, k, -left * k, -top * k);
         ctx.textBaseline = 'alphabetic';
         const shape = document.body.dataset.branchMarker ?? '';
         for (const c of cards) this.drawCard(ctx, c, this.looks.get(c.look)!, cardWidth, v.scale, k, shape, fields);
+        this.last = { cards: new Map(cards.map(c => [c.id, c])), width: cardWidth, fields, shape };
+        this.arrived.clear();
         ctx.globalAlpha = 1;
         if (!all && !v.moving) this.changed();
     }
@@ -202,10 +224,12 @@ export class CardPicture {
         // Measured at another zoom: good enough until the view rests (a row ends a letter sooner or later).
         const missing = v.moving ? other.filter(c => this.inks.get(c.id)?.look.split('|')[0] !== wordsLook(c.look)) : other;
         if (missing.length < other.length && this.drawnFor) this.drawnFor.zoom = 'another';
-        if (missing.length === 0) return true;
+        if (missing.length === 0) { this.dropPhotos(); return true; }
         // The photos are only of the cards it shows: each holds its decoded picture.
         const many = this.inks.size > INKS_KEPT, drawn = new Set(cards.map(c => c.id));
-        for (const [id, ink] of this.inks) if ((many || ink.photo) && !drawn.has(id)) this.inks.delete(id);
+        let gone = false;
+        for (const [id, ink] of this.inks) if ((many || ink.photo) && !drawn.has(id)) { this.inks.delete(id); gone = true; }
+        if (gone) this.dropPhotos();
         const seen = (c: PictureCard): number => c.left < v.right && c.left + width > v.left && c.top < v.bottom && c.top + c.height > v.top ? 0 : 1;
         missing.sort((a, b) => seen(a) - seen(b));
         // Bars either way: about where the rows are will do until the view rests.
@@ -217,22 +241,29 @@ export class CardPicture {
             this.tree.append(...els);
             try {
                 measure.fit(els);
-                const inks = els.map(el => this.read(el));
-                some.forEach((c, i) => this.inks.set(c.id, { look: lookOf(c), ...inks[i] }));
+                const inks = els.map((el, i) => this.read(el, some[i].id));
+                some.forEach((c, i) => this.keep(c.id, { look: lookOf(c), ...inks[i] }));
             } finally { for (const el of els) el.remove(); }
             this.measuredAt = performance.now();
         }
+        this.dropPhotos();
         return true;
+    }
+
+    /** What a card says is known: its photo is asked for. */
+    private keep(id: PersonId, ink: Ink): void {
+        this.inks.set(id, ink);
+        if (ink.photo && !ink.photo.image) this.ask(ink.photo);
     }
 
     /** What cards standing on the page say, read off them as they are: the picture that takes their place says it at once. */
     learn(cards: readonly (readonly [PictureCard, HTMLElement])[]): void {
         const zoom = this.zoomOfRows();
-        for (const [c, el] of cards) if (!el.matches(':hover')) this.inks.set(c.id, { look: `${wordsLook(c.look)}|${zoom}`, ...this.read(el) });
+        for (const [c, el] of cards) if (!el.matches(':hover')) this.keep(c.id, { look: `${wordsLook(c.look)}|${zoom}`, ...this.read(el, c.id) });
     }
 
     /** What one card says and what stands on it. */
-    private read(el: HTMLElement): Omit<Ink, 'look'> {
+    private read(el: HTMLElement, id: PersonId): Omit<Ink, 'look'> {
         const at = el.getBoundingClientRect(), scale = at.width / (el.offsetWidth || 1) || 1;
         const placeOf = (part: Element): Omit<Icon, 'image'> => {
             const r = part.getBoundingClientRect();
@@ -257,12 +288,89 @@ export class CardPicture {
         }
         const img = el.querySelector<HTMLImageElement>('.card-avatar img');
         let photo: Photo | null = null;
-        if (img?.src) {
-            const image = this.loaded(new Image(), img.src), place = placeOf(img), f = getComputedStyle(img.parentElement!);
+        // By its key: an element just made (or off the screen) has only the placeholder as its address.
+        const pool = img?.getAttribute(POOL_REF_ATTR), key = pool || img?.getAttribute('src');
+        if (img && key && key !== IMAGE_PLACEHOLDER) {
+            const place = placeOf(img), f = getComputedStyle(img.parentElement!);
             const radius = f.borderTopLeftRadius;
-            photo = { image, ...place, radius: radius.endsWith('%') ? place.width * parseFloat(radius) / 100 : Math.max(0, (parseFloat(radius) || 0) - (parseFloat(f.borderTopWidth) || 0)) };
+            photo = { of: id, key, pooled: !!pool, image: this.photos.get(key) ?? null, ...place, radius: radius.endsWith('%') ? place.width * parseFloat(radius) / 100 : Math.max(0, (parseFloat(radius) || 0) - (parseFloat(f.borderTopWidth) || 0)) };
         }
         return { runs: readRuns(el), marks, icons, photo };
+    }
+
+    /** Whether a photo is still one of the picture (its card not read again nor gone). */
+    private shows(p: Photo): boolean { return this.inks.get(p.of)?.photo === p; }
+
+    /** Read a photo; once it is there the head is drawn with it. One that does not come leaves the initials. */
+    private ask(p: Photo, tries = PHOTO_TRIES): void {
+        let all = this.asked.get(p.key);
+        if (!all) this.asked.set(p.key, all = new Set());
+        all.add(p);
+        const done = (image: HTMLImageElement | null): void => {
+            all.delete(p);
+            if (all.size === 0 && this.asked.get(p.key) === all) this.asked.delete(p.key);
+            if (!image || !this.shows(p)) return;
+            // The same photo of several people is held once.
+            p.image = this.photos.get(p.key) ?? image;
+            this.photos.set(p.key, p.image);
+            this.arrived.add(p.of);
+            this.frame ||= requestAnimationFrame(() => { this.frame = 0; this.drawArrived(); });
+        };
+        const show = (url: string): void => {
+            if (!url || !this.shows(p)) { done(null); return; }
+            const image = new Image();
+            image.onload = () => done(image);
+            image.onerror = () => {
+                // The address was let go meanwhile: read again.
+                const again = p.pooled && tries > 1 && this.shows(p) && imageUrlNow(POOL_REF + p.key) !== url;
+                done(null);
+                if (again) this.ask(p, tries - 1);
+            };
+            image.src = url;
+        };
+        if (p.pooled) imageUrlWhileShown(p.key).then(show, () => done(null)); else show(p.key);
+    }
+
+    /** The photos that did not come (one being read is not asked for twice). */
+    private askAgain(ids: Iterable<PersonId>): void {
+        for (const id of ids) {
+            const p = this.inks.get(id)?.photo;
+            if (p && !p.image && !this.asked.get(p.key)?.has(p)) this.ask(p);
+        }
+    }
+
+    /** The heads whose photos came, each in its place of the picture as it is. */
+    private drawArrived(): void {
+        const d = this.drawnFor, last = this.last, ctx = this.element.getContext('2d'), ids = [...this.arrived];
+        this.arrived.clear();
+        // To be drawn whole anyway.
+        if (!d || !last || !ctx) return;
+        for (const id of ids) {
+            const c = last.cards.get(id), look = c && this.looks.get(c.look), a = look?.avatar;
+            if (!c || !look || !a) continue;
+            // On whole pixels, or its edge would stay as a faint line.
+            const r = (a.r + a.borderWidth) * c.grow, down = last.fields ? 0 : (c.height - PROBE_HEIGHT) / 2;
+            const x = c.left + last.width / 2 + (a.x - last.width / 2) * c.grow, y = c.top + c.height / 2 + (a.y + down - c.height / 2) * c.grow;
+            const left = Math.floor((x - r - d.at) * d.k), top = Math.floor((y - r - d.down) * d.k);
+            const wide = Math.ceil((x + r - d.at) * d.k) - left, high = Math.ceil((y + r - d.down) * d.k) - top;
+            ctx.save();
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.beginPath();
+            ctx.rect(left, top, wide, high);
+            ctx.clip();
+            ctx.clearRect(left, top, wide, high);
+            ctx.setTransform(d.k, 0, 0, d.k, -d.at * d.k, -d.down * d.k);
+            this.drawCard(ctx, c, look, last.width, d.scale, d.k, last.shape, last.fields);
+            ctx.restore();
+        }
+    }
+
+    /** The photos no card of the picture has any more: each holds its decoded picture. */
+    private dropPhotos(): void {
+        if (this.photos.size === 0) return;
+        const used = new Set<string>();
+        for (const ink of this.inks.values()) if (ink.photo) used.add(ink.photo.key);
+        for (const key of this.photos.keys()) if (!used.has(key)) this.photos.delete(key);
     }
 
     /** Once it is there the cards are drawn with it. */
@@ -292,11 +400,16 @@ export class CardPicture {
     /** Away with it and its memory. */
     remove(): void {
         this.looksChanged.disconnect();
+        this.photosOff();
+        cancelAnimationFrame(this.frame);
         this.element.remove();
         this.element.width = this.element.height = 0;
         this.drawnFor = null;
         this.inks.clear();
         this.icons.clear();
+        this.photos.clear();
+        this.asked.clear();
+        this.last = null;
     }
 
     private drawCard(ctx: CanvasRenderingContext2D, c: PictureCard, look: Look, w: number, scale: number, k: number,
@@ -347,7 +460,17 @@ export class CardPicture {
             ctx.arc(x + a.x, y + a.y + down, a.r, 0, 7);
             ctx.fillStyle = a.ground;
             ctx.fill();
-            if (ink?.photo) drawPhoto(ctx, ink.photo, x, y, k);
+            if (ink?.photo?.image) drawPhoto(ctx, ink.photo, ink.photo.image, x, y, k);
+            else if (ink?.photo && c.initials) {
+                ctx.fillStyle = a.text.color;
+                ctx.font = a.text.font;
+                const width = ctx.measureText(c.initials).width, left = x + a.x - width / 2, middle = y + a.y + down;
+                if (scale >= DETAILS_READ_FROM) ctx.fillText(c.initials, left, middle + a.text.size * 0.35);
+                else bar(ctx, left, middle, width, a.text.size);
+                // The circle again, for its edge.
+                ctx.beginPath();
+                ctx.arc(x + a.x, y + a.y + down, a.r, 0, 7);
+            }
             if (a.borderWidth > 0) { ctx.strokeStyle = a.border; ctx.lineWidth = a.borderWidth; ctx.stroke(); }
         }
         if (ink) {
@@ -562,7 +685,8 @@ function readRuns(el: HTMLElement): Run[] {
     const range = document.createRange(), texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     for (let node = texts.nextNode(); node; node = texts.nextNode()) {
         let text = (node.nodeValue ?? '').trimEnd();
-        if (!text.trim()) continue;
+        // Initials under a photo: they stand for it only until it is there (drawCard).
+        if (!text.trim() || node.parentElement?.matches('.avatar-initials.is-under')) continue;
         range.setStart(node, 0);
         range.setEnd(node, text.length);
         const r = range.getBoundingClientRect(), parent = node.parentElement!;
@@ -615,14 +739,14 @@ function isSeen(el: Element): boolean {
 }
 
 /** A photo in its frame, cut to it as the page does (object-fit: cover). */
-function drawPhoto(ctx: CanvasRenderingContext2D, p: Photo, x: number, y: number, k: number): void {
-    const { naturalWidth: w, naturalHeight: h } = p.image;
-    if (!p.image.complete || w === 0) return;
+function drawPhoto(ctx: CanvasRenderingContext2D, p: Photo, image: HTMLImageElement, x: number, y: number, k: number): void {
+    const { naturalWidth: w, naturalHeight: h } = image;
+    if (w === 0) return;
     const part = Math.min(w / p.width, h / p.height), sw = p.width * part, sh = p.height * part;
     ctx.save();
     box(ctx, x + p.left, y + p.top, p.width, p.height, p.radius, k);
     ctx.clip();
-    ctx.drawImage(p.image, (w - sw) / 2, (h - sh) / 2, sw, sh, x + p.left, y + p.top, p.width, p.height);
+    ctx.drawImage(image, (w - sw) / 2, (h - sh) / 2, sw, sh, x + p.left, y + p.top, p.width, p.height);
     ctx.restore();
 }
 

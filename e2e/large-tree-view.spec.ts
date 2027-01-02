@@ -403,6 +403,143 @@ test.describe('the picture of many cards says what the cards say', () => {
     });
 });
 
+/** Everyone the picture shows has a photo of their own in the images' store: a green one. How many points of the picture are green. */
+const everyonePhotographed = (page: Page): Promise<number> => page.evaluate(async () => {
+    const { DataManager, TreeRenderer } = window.Strom;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const ids = (TreeRenderer as any).onScreenPersonIds(0) as string[];
+    const c = document.createElement('canvas');
+    c.width = c.height = 200;
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#00ff00';
+    g.fillRect(0, 0, 200, 200);
+    ids.forEach(id => {
+        // Noise in the corner the round head hides: too long an address to stay in the tree's data.
+        const noise = g.createImageData(24, 24);
+        for (let i = 0; i < noise.data.length; i++) noise.data[i] = i % 4 === 3 ? 255 : Math.random() * 256;
+        g.putImageData(noise, 0, 0);
+        DataManager.updatePerson(id as never, { photo: c.toDataURL('image/png') });
+    });
+    // In the store, the tree holds their references: an element has only the placeholder until they are read.
+    const stored = () => ids.every(id => !DataManager.getPerson(id as never)!.photo!.startsWith('data:'));
+    for (let i = 0; i < 400 && !stored(); i++) await new Promise(r => setTimeout(r, 25));
+    if (!stored()) throw new Error('the photos are not in the store');
+    TreeRenderer.render();
+    return ids.length;
+});
+const greenPoints = (page: Page): Promise<number> => page.evaluate(() => {
+    const c = document.querySelector<HTMLCanvasElement>('#tree-canvas > .cards-picture');
+    if (!c) return 0;
+    const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i] < 30 && d[i + 1] > 225 && d[i + 2] < 30) n++;
+    return n;
+});
+/** The view over others, more than two screens away, and back over the same place. */
+const thereAndBack = async (page: Page, between?: () => Promise<void>): Promise<void> => {
+    const by = await page.evaluate(() => {
+        const { ZoomPan, TreeRenderer } = window.Strom, t = ZoomPan.getTransform(), box = document.getElementById('tree-container')!;
+        const x = (box.clientWidth / 2 - t.tx) / t.scale, y = (box.clientHeight / 2 - t.ty) / t.scale, w = box.clientWidth / t.scale, h = box.clientHeight / t.scale;
+        const far = [...TreeRenderer.getPositions().values()].filter(p => Math.abs(p.y - y) < h / 3 && Math.abs(p.x - x) > 2 * w).sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x));
+        return far[0].x - x;
+    });
+    const go = async (dx: number): Promise<void> => {
+        await page.evaluate(dx => { window.Strom.ZoomPan.shiftWorld(dx, 0); }, dx);
+        await allDrawn(page);
+    };
+    await go(by);
+    expect(await settledGreen(page)).toBe(0);
+    expect((await inView(page)).cards).toBeGreaterThan(0);
+    await between?.();
+    await go(-by);
+};
+const settledGreen = async (page: Page): Promise<number> => {
+    let was = -1;
+    await expect.poll(async () => { const now = await greenPoints(page), same = now === was; was = now; return same; }, { intervals: [300] }).toBe(true);
+    return was;
+};
+/** Photos read by the picture itself wait for `photosGo`, or never come. */
+const photosHeld = (page: Page, fail = false): Promise<void> => page.evaluate(fail => {
+    const own = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src')!, held: (() => void)[] = [];
+    Object.defineProperty(HTMLImageElement.prototype, 'src', { ...own, set(this: HTMLImageElement, url: string) {
+        if (!url.startsWith('blob:') || this.isConnected) { own.set!.call(this, url); return; }
+        if (fail) own.set!.call(this, 'blob:null/none'); else held.push(() => own.set!.call(this, url));
+    } });
+    (window as unknown as { __photosGo: () => number }).__photosGo = () => { const n = held.length; for (const go of held.splice(0)) go(); return n; };
+}, fail);
+/** What the picture writes and how often it is wiped whole, from now on. */
+const drawingsNoted = (page: Page): Promise<void> => page.evaluate(() => {
+    const w = window as unknown as { __said: string[]; __whole: number }, P = CanvasRenderingContext2D.prototype, text = P.fillText, clear = P.clearRect;
+    w.__said = [];
+    w.__whole = 0;
+    P.fillText = function (...a) { if (this.canvas.classList.contains('cards-picture')) w.__said.push(a[0]); text.apply(this, a); };
+    P.clearRect = function (...a) { if (this.canvas.classList.contains('cards-picture') && a[2] === this.canvas.width) w.__whole++; clear.apply(this, a); };
+});
+const noted = (page: Page) => page.evaluate(() => { const w = window as unknown as { __said: string[]; __whole: number }; return { said: w.__said.splice(0), whole: w.__whole }; });
+
+test.describe('the photos in the picture of many cards', () => {
+    test('they are there again after a way there and back', async ({ page }) => {
+        await pictureAt(page, 0.5);
+        const people = await everyonePhotographed(page);
+        await expect.poll(() => greenPoints(page)).toBeGreaterThan(people * 50);
+        const before = await settledGreen(page);
+        await thereAndBack(page);
+        await expect.poll(() => greenPoints(page)).toBe(before);
+    });
+
+    test('until they are read the initials stand there, then only their heads are drawn again', async ({ page }) => {
+        await pictureAt(page, 0.5);
+        await everyonePhotographed(page);
+        await expect.poll(() => greenPoints(page)).toBeGreaterThan(0);
+        const before = await settledGreen(page);
+        await thereAndBack(page, async () => { await photosHeld(page); await drawingsNoted(page); });
+        expect(await settledGreen(page)).toBe(0);
+        const waiting = await noted(page);
+        expect(waiting.said.filter(t => /^\p{Lu}{1,2}$/u.test(t)).length).toBeGreaterThan(5);
+        const hash = await pictureHash(page);
+        expect(await page.evaluate(() => (window as unknown as { __photosGo: () => number }).__photosGo())).toBeGreaterThan(5);
+        await expect.poll(() => greenPoints(page)).toBe(before);
+        expect((await noted(page)).whole).toBe(waiting.whole);
+        // The heads alone: drawn whole it is the same to the point.
+        const parts = await pictureHash(page);
+        expect(parts).not.toBe(hash);
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        await page.evaluate(() => { (window.Strom.TreeRenderer as any).pictureStale(); });
+        await allDrawn(page);
+        await expect.poll(async () => (await noted(page)).whole).toBeGreaterThan(waiting.whole);
+        expect(await pictureHash(page)).toBe(parts);
+    });
+
+    test('those that cannot be read leave the initials, and come the next time', async ({ page }) => {
+        await pictureAt(page, 0.5);
+        await everyonePhotographed(page);
+        await expect.poll(() => greenPoints(page)).toBeGreaterThan(0);
+        const before = await settledGreen(page);
+        await page.evaluate(() => { (window as unknown as { __src: PropertyDescriptor }).__src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src')!; });
+        await thereAndBack(page, async () => { await photosHeld(page, true); await drawingsNoted(page); });
+        expect(await settledGreen(page)).toBe(0);
+        expect((await noted(page)).said.filter(t => /^\p{Lu}{1,2}$/u.test(t)).length).toBeGreaterThan(5);
+        await page.evaluate(() => { Object.defineProperty(HTMLImageElement.prototype, 'src', (window as unknown as { __src: PropertyDescriptor }).__src); });
+        await thereAndBack(page);
+        await expect.poll(() => greenPoints(page)).toBe(before);
+    });
+});
+
+test.describe('the photos in the picture of many cards on a phone', () => {
+    test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+    test('their addresses let go of the memory: there again after a way there and back', async ({ page }) => {
+        await pictureAt(page, 0.3);
+        const people = await everyonePhotographed(page);
+        expect(people).toBeGreaterThan(3);
+        await expect.poll(() => greenPoints(page)).toBeGreaterThan(0);
+        const before = await settledGreen(page);
+        await page.evaluate(() => { window.Strom.Images.setImageCacheLimits(1, 1); window.Strom.Images.releaseImageUrls(); });
+        await thereAndBack(page);
+        await expect.poll(() => greenPoints(page)).toBe(before);
+        expect(await page.evaluate(() => window.Strom.Images.imageCacheStats().count)).toBeLessThanOrEqual(people);
+    });
+});
+
 test.describe('a large tree seen from far on a phone', () => {
     test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
     test('a tap opens the menu of the person under it', async ({ page }) => {
