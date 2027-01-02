@@ -16,6 +16,8 @@ import {
     deviceModeCandidate, takeDeviceCode, startDeviceMode, restartDeviceMode, type DeviceModeStart,
 } from '../device/device-mode.js';
 import { hasPairingMark, chosenTreeId, chooseTree, computerLabelOf, deviceTreeIdOk, pairingNow, type DevicePairing, type DeviceTree } from '../device/device-store.js';
+import { onDeviceTrees } from '../device/device-trees.js';
+import { syncKeyedRows } from './keyed-rows.js';
 import { retryDeviceConnection, deviceConnection } from '../device/device-connection.js';
 import { phoneResearchReady, phoneResearchTreeId, type PhoneTreeOpen } from './phone-research-ui.js';
 import { firstLoadBegins, firstLoadEnded, firstLoadInterrupted, firstLoadMayRepeat } from '../first-load.js';
@@ -115,7 +117,24 @@ export function deviceTreeTextHtml(c: Pick<DeviceTreeChoice, 'researchId' | 'nam
         + `<span class="device-tree-sub"${sub}${c.archive ? ' data-archive="1"' : ''}>${treeSubHtml(row, c.archive)}</span></span>`;
 }
 
+/** What a tree's row shows, as one key: a row with the same key stays as it is when the trees offered change. */
+export function deviceTreeRowKey(c: DeviceTreeChoice): string {
+    return JSON.stringify([c.researchId, c.localId, c.name, c.archive, c.current]);
+}
+
 const wordmark = (): string => '<span class="device-boot-logo" aria-hidden="true">Strom<i></i></span>';
+
+/** A tree's row in the chooser of the start. */
+const chooserRowHtml = (t: DeviceTree): string => {
+    const c: DeviceTreeChoice = { researchId: t.id, localId: null, name: t.name, archive: !!t.archive, current: false };
+    return `<button type="button" class="device-tree-row" data-tree="${esc(t.id)}" data-row-key="${esc(deviceTreeRowKey(c))}">
+                ${deviceTreeTextHtml(c)}
+                <span class="device-tree-chev" aria-hidden="true">${iconSvg('chevron-down', { size: 16 })}</span>
+            </button>`;
+};
+
+/** The watch of the trees offered (one, however often the device mode starts again). */
+let offTrees: (() => void) | null = null;
 
 export const deviceStartMethods = uiModule({
     /**
@@ -170,13 +189,15 @@ export const deviceStartMethods = uiModule({
             this.refreshResearchMenu();
             // The switcher's second line follows the connection from now on (spec 094 §3).
             this.watchDeviceConnection();
+            offTrees?.();
+            offTrees = onDeviceTrees(() => this.deviceTreesChanged());
             if (started.paired && code?.kind === 'home') hideHomeLineForGood();
             if (screen && started.paired) {
                 this.renderDeviceBoot('paired', { pc, host: location.hostname });
                 await new Promise(r => setTimeout(r, PAIRED_SHOWN_MS));
             }
             const choose = async (): Promise<string> => {
-                const id = await this.chooseDeviceTree(pairing.trees, pc);
+                const id = await this.chooseDeviceTree(pairingNow()?.trees ?? pairing.trees, pc);
                 await chooseTree(id);
                 // The event stream is of a tree: asked for now that one is chosen.
                 started.connection?.retryNow();
@@ -185,7 +206,8 @@ export const deviceStartMethods = uiModule({
             let treeId = deviceTreeToOpen(pairing.trees, chosenTreeId(pairing));
             if (!treeId) {
                 treeId = await choose();
-            } else if (pairing.trees.length > 1 && !pairing.treeId) {
+            } else if (pairing.treeId !== treeId) {
+                // The only tree too: another one added later must not take its choice away.
                 await chooseTree(treeId);
             }
             // A phone (spec 094 K3.13, §8 points 6–7): the Research screen first, the tree never downloaded for it —
@@ -202,7 +224,7 @@ export const deviceStartMethods = uiModule({
             // chooser again, never the app's own empty tree under the research's connection.
             // A tree held here already (paired again, its earlier pairing's tree) opens as it is, never downloaded again:
             // the research's newer version is offered afterwards, as on the computer (pollResearchBridge).
-            while (!await this.openDeviceTree(treeId, !await TreeManager.findHeldResearchTree(treeId), pairing.trees.find(t => t.id === treeId)?.name)) {
+            while (!await this.openDeviceTree(treeId, !await TreeManager.findHeldResearchTree(treeId), (pairingNow() ?? pairing).trees.find(t => t.id === treeId)?.name)) {
                 treeId = await choose();
             }
         };
@@ -499,11 +521,7 @@ export const deviceStartMethods = uiModule({
         el.setAttribute('role', 'dialog');
         el.setAttribute('aria-labelledby', 'device-trees-title');
         el.dataset.state = 'trees';
-        const rows = trees.map(t => `
-            <button type="button" class="device-tree-row" data-tree="${esc(t.id)}">
-                ${deviceTreeTextHtml({ researchId: t.id, name: t.name, archive: !!t.archive })}
-                <span class="device-tree-chev" aria-hidden="true">${iconSvg('chevron-down', { size: 16 })}</span>
-            </button>`).join('');
+        const rows = trees.map(chooserRowHtml).join('');
         el.innerHTML = `
             <div class="device-trees">
                 <div class="device-trees-head">
@@ -530,6 +548,18 @@ export const deviceStartMethods = uiModule({
                 if (id) pick(id);
             };
         });
+    },
+
+    /** The chooser standing now brought to the trees offered now, in place. */
+    syncDeviceChooser(): void {
+        if (!chooserPick) return;
+        const shown = [...document.querySelectorAll<HTMLElement>(`#${BOOT_ID} .device-tree-row`)];
+        const made = document.createElement('div');
+        const trees = pairingNow()?.trees ?? [];
+        made.innerHTML = trees.map(chooserRowHtml).join('');
+        const rows = syncKeyedRows(shown, [...made.children] as HTMLElement[]);
+        // A row that is new, or drawn again for its research's new name, has no second line yet.
+        for (const t of trees) if (rows.some(el => el.dataset.tree === t.id && !shown.includes(el))) void this.fillDeviceTreeRow(t);
     },
 
     /** A tree's row: its persons and what its research does now (working / waiting), from its status. */
@@ -566,7 +596,8 @@ export const deviceStartMethods = uiModule({
         // A phone's Research screen: its tree is the one marked (the tree open under it may be another).
         if (!this.phoneResearchActive()) return choices;
         const shown = phoneResearchTreeId();
-        return choices.map(c => ({ ...c, current: !!c.researchId && c.researchId === shown }));
+        const researchOf = (c: DeviceTreeChoice): string | undefined => c.researchId ?? held.find(h => h.id === c.localId)?.researchId;
+        return choices.map(c => ({ ...c, current: !!shown && researchOf(c) === shown }));
     },
 
     /** The trees' second lines asked of the research (each at most every 20 s), drawn where they stand. */
@@ -589,7 +620,8 @@ export const deviceStartMethods = uiModule({
     async pickDeviceTree(c: DeviceTreeChoice): Promise<void> {
         if (c.current) return;
         if (!c.researchId) {
-            if (c.localId) await this.switchToTree(c.localId);
+            // Held here only: no research's screen for it, the tree itself is shown.
+            if (c.localId && (DataManager.getCurrentTreeId() === c.localId || await this.switchToTree(c.localId) === 'switched')) this.phoneShowTree();
             return;
         }
         const researchId = c.researchId;

@@ -57,6 +57,8 @@ export interface DeviceKv {
     get(store: DeviceStoreName, key: string): Promise<unknown>;
     put(store: DeviceStoreName, key: string, value: unknown): Promise<void>;
     delete(store: DeviceStoreName, key: string): Promise<void>;
+    /** What is kept read and written back in one step (nothing of another window's gets between); `change` gives undefined: left as it is. */
+    update(store: DeviceStoreName, key: string, change: (was: unknown) => unknown): Promise<void>;
     keys(store: DeviceStoreName): Promise<string[]>;
 }
 
@@ -112,6 +114,21 @@ function indexedDbKv(): DeviceKv {
         async get(name, key) { return idbRequest((await store(name, 'readonly')).get(key)); },
         async put(name, key, value) { await idbRequest((await store(name, 'readwrite')).put(value, key)); },
         async delete(name, key) { await idbRequest((await store(name, 'readwrite')).delete(key)); },
+        async update(name, key, change) {
+            const s = await store(name, 'readwrite');
+            await new Promise<void>((resolve, reject) => {
+                const read = s.get(key);
+                read.onerror = () => reject(read.error);
+                // Written from the read's own event: the transaction is still the same one.
+                read.onsuccess = () => {
+                    const next = change(read.result);
+                    if (next === undefined) return resolve();
+                    const write = s.put(next, key);
+                    write.onsuccess = () => resolve();
+                    write.onerror = () => reject(write.error);
+                };
+            });
+        },
         async keys(name) { return (await idbRequest((await store(name, 'readonly')).getAllKeys())).map(String); },
     };
 }
@@ -123,6 +140,10 @@ export function memoryKv(): DeviceKv {
         async get(s, k) { return stores.get(s)!.get(k); },
         async put(s, k, v) { stores.get(s)!.set(k, v); },
         async delete(s, k) { stores.get(s)!.delete(k); },
+        async update(s, k, change) {
+            const next = change(stores.get(s)!.get(k));
+            if (next !== undefined) stores.get(s)!.set(k, next);
+        },
         async keys(s) { return [...stores.get(s)!.keys()]; },
     };
 }
@@ -223,12 +244,30 @@ export function pairingNow(): DevicePairing | null {
     return cached ?? null;
 }
 
-/** The pairing kept (a new one, a renamed device, new trees). */
+/** A new pairing kept whole. A change of the one kept: `patchPairing`. */
 export async function savePairing(p: DevicePairing): Promise<void> {
     const stored: StoredPairing = { ...p, key: b64url(p.key) };
     cached = { ...p };
     try { localStorage.setItem(PAIRED_MARK, '1'); } catch { /* no storage: this tab only */ }
     await backend().put('pairing', PAIRING_KEY, stored);
+}
+
+/**
+ * A part of the pairing changed (the chosen tree, the device's name, the trees offered), the rest as it is at that
+ * moment: two changes at once never write each other's old value back, and a pairing forgotten or replaced meanwhile
+ * (here or in another window) is neither brought back nor touched. false: no pairing here.
+ */
+export async function patchPairing(change: Partial<Pick<DevicePairing, 'name' | 'trees' | 'treeId'>>): Promise<boolean> {
+    // Read already: changed in this very step, so who is told of the change reads it at once.
+    if (cached === undefined) await loadPairing();
+    const now = cached;
+    if (!now) return false;
+    cached = { ...now, ...change };
+    await backend().update('pairing', PAIRING_KEY, (was) => {
+        const kept = fromStored(was);
+        return kept && kept.deviceId === now.deviceId && b64url(kept.key) === b64url(now.key) ? { ...(was as StoredPairing), ...change } : undefined;
+    });
+    return true;
 }
 
 /**
@@ -272,8 +311,7 @@ export function noteChosenTree(treeId: string | null): void {
 /** A tree chosen (kept in localStorage and in the pairing). */
 export async function chooseTree(treeId: string): Promise<void> {
     noteChosenTree(treeId);
-    const p = await loadPairing();
-    if (p) await savePairing({ ...p, treeId });
+    await patchPairing({ treeId });
 }
 
 // ——— the last form of the tree, the queue ———

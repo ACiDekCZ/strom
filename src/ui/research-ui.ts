@@ -100,6 +100,7 @@ import { type LiveWaitingCounts } from '../research-link.js';
 import { inShowcase, researchNow, researchShowcaseShown, showcaseActionOfLink, showcaseActionOfUrl, showcaseWhy, parseShowcaseBridge } from '../research-link.js';
 import { suggestAfterStatus, type LiveSuggest } from '../research-suggest.js';
 import { showcaseEventSource } from '../showcase-bridge.js';
+import { noteDeviceTrees } from '../device/device-trees.js';
 import { deviceEventSource, isDeviceTunnelled } from '../device/device-bridge.js';
 import { filesNotTaken, filesToldAfterSend, filesToldWithout, toldKind, type FilesTold, type ToldKind } from '../files-told.js';
 import { withAppVersion, researchGedcomTitles, researchSendsReadings, researchSendsSourceFields, researchMediaOut, NO_MEDIA_FEATURES, type ResearchMediaOut, TitlesInGedcom, changeKind, changeAdds, sanitizeLiveLog, sourceIdsByRef, findSourceTitle, lineNewerThanLoaded, textKind, textPersonRefs, textWithoutRefs, LiveChangeKind, LiveLogEntry, LiveCommitAdds, LiveRecent, waitingAnswerPlace, booksOn, waitingGainOn, LOG_SINCE_FEATURE } from '../research-link.js';
@@ -2362,6 +2363,7 @@ export async function fetchStatus(url: string, ms = BRIDGE_ANSWER_MS): Promise<L
     if (status && researchDevice()) {
         const device = (json as { device?: { actions?: unknown; others?: unknown } } | null)?.device;
         noteResearchDeviceActions(device?.actions, device?.others, status.features);
+        noteDeviceTrees(json);
     }
     else if (status) noteResearchLinks(status.links, status.linkScheme);
     if (status?.treeId) {

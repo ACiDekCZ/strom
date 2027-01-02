@@ -26,6 +26,7 @@ import { sanitizeByHand, type WaitingByHand } from '../source-route.js';
 import { handoverCan, HANDOVER_FEATURE, sanitizeLiveHandover, type LiveHandover } from '../task-handover.js';
 import { deviceFetch } from './gateway-client';
 import { deviceConnection, onDeviceConnection, onDeviceEvent } from './device-connection';
+import { noteDeviceTrees } from './device-trees';
 import { chosenTreeId, deviceTreeIdOk, findsSeenAt, loadResearchState, saveResearchState } from './device-store';
 import {
     TASK_TAKE_BACK_FEATURE, WAITING_ANSWER_EDIT_FEATURE, WAITING_ANSWER_WHOLE_FEATURE, noteResearchDeviceActions, researchTaskRef, sanitizeQueue, sanitizeWaitingTakeBack,
@@ -684,9 +685,11 @@ async function readJson(path: string, treeId: string, signal?: AbortSignal | nul
     }
 }
 
-/** The light `/status` of a tree (an older research answers its full one). */
-export function readLightStatus(treeId: string, signal?: AbortSignal | null): Promise<unknown> {
-    return readJson('status?parts=1', treeId, signal);
+/** The light `/status` of a tree (an older research answers its full one); the trees it says are offered now are taken in. */
+export async function readLightStatus(treeId: string, signal?: AbortSignal | null): Promise<unknown> {
+    const status = await readJson('status?parts=1', treeId, signal);
+    noteDeviceTrees(status);
+    return status;
 }
 
 /**

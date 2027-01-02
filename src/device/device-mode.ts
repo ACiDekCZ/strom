@@ -15,6 +15,7 @@
 
 import { hello, pair, configureGateway, deviceFetch, tunnel, type GatewayHello, type PairResult, GatewayError } from './gateway-client';
 import { hasPairingMark, loadPairing, proposeThisDevice, type DevicePairing } from './device-store';
+import { noteDeviceTrees } from './device-trees';
 import { startDeviceConnection, deviceConnection, onDeviceEvent, onDeviceConnection, type DeviceConnectionController } from './device-connection';
 import { enterDeviceBridge, leaveDeviceBridge } from './device-bridge';
 import type { StreamEvent } from './device-crypto';
@@ -165,6 +166,8 @@ async function doStart(opts: DeviceModeOptions): Promise<DeviceModeStart | null>
         if (!watchingUnpair) {
             watchingUnpair = true;
             onDeviceConnection(c => { if (c.state === 'unpaired') leaveDeviceBridge(); });
+            // The stream opens with the tree's status: the trees offered now too.
+            onDeviceEvent(e => { if (e.event === 'hello') noteDeviceTrees(e.data); });
         }
     }
     exposeForTests();

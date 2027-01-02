@@ -41,9 +41,10 @@ function ged(id: string): string {
 
 /**
  * The research behind the gateway: three trees (one in the archive), each status with its persons and what
- * works and waits there; `statusNames` the research's own names (its status's `tree.name`), else the pairing's.
+ * works and waits there; `statusNames` the research's own names (its status's `tree.name`), else the pairing's;
+ * `saysTrees`: each status says the trees offered now (`device.trees`, Strom Research 1.49).
  */
-function research(gw: FakeGateway, trees: { id: string; name: string; archive: boolean }[], statusNames: Record<string, string> = {}): void {
+function research(gw: FakeGateway, trees: { id: string; name: string; archive: boolean }[], statusNames: Record<string, string> = {}, saysTrees = false): void {
     gw.trees = trees;
     gw.computer = { name: '127.0.0.1', label: 'Pracovna' };
     const rows: Record<string, { persons: number; working: unknown[]; waiting: unknown[] }> = {
@@ -61,7 +62,7 @@ function research(gw: FakeGateway, trees: { id: string; name: string; archive: b
                     ok: true, features: ['device.gateway'], tree: { id: tree.id, name: statusNames[tree.id] ?? tree.name }, head: '3c7a9e1f05b2',
                     persons: row.persons, working: row.working, waiting: row.waiting, queue: [], links: [],
                     accepts: { mode: 'research', sync: { auto: 'off' } },
-                    device: { id: device.id, name: device.name, kind: device.kind, actions: ['device.rename', 'device.unpair'] },
+                    device: { id: device.id, name: device.name, kind: device.kind, actions: ['device.rename', 'device.unpair'], ...(saysTrees ? { trees: gw.trees } : {}) },
                 },
             };
         }
@@ -94,6 +95,20 @@ async function pairAndChoose(page: Page, gw: FakeGateway, nth: number, person: s
 
 const gedAsked = (gw: FakeGateway, id: string): number => gw.tunnelled.filter(t => t.p === 'tree.ged' && t.tree === id).length;
 const chosen = (page: Page): Promise<string | null> => page.evaluate(() => localStorage.getItem('strom-device-tree'));
+
+/** The pairing as the browser keeps it (IndexedDB), its trees by their ids. */
+const storedPairing = (page: Page): Promise<unknown> => page.evaluate(() => new Promise((resolve, reject) => {
+    const open = indexedDB.open('strom-device');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+        const read = open.result.transaction('pairing').objectStore('pairing').get('this');
+        read.onerror = () => reject(read.error);
+        read.onsuccess = () => {
+            open.result.close();
+            resolve({ ...read.result, trees: read.result.trees.map((t: { id: string }) => t.id) });
+        };
+    };
+}));
 
 /** The switcher opened: the list on a tablet and a computer, the sheet on a phone. */
 async function openTrees(page: Page): Promise<Locator> {
@@ -243,6 +258,94 @@ test.describe('en', () => {
         await page.reload();
         await expect(page.locator('.person-card', { hasText: 'Josefík' }).first()).toBeVisible({ timeout: 15000 });
         await expect(page.locator('#device-boot')).toHaveCount(0);
+    });
+
+    test('a research added after the pairing comes into the open sheet in place and opens; one removed goes, its tree held here stays with its edits', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await seeds(page);
+        research(gw, TREES.slice(0, 2), {}, true);
+        await pairAndChoose(page, gw, 0, 'Josef');
+        await renameJosef(page, 'Josefík');
+        // The sheet stands open with the two; the third comes with the rows' statuses, the rows there stay the very same.
+        let box = await openTrees(page);
+        await expect(treeRows(box)).toHaveCount(2);
+        await expect(treeRows(box).nth(1)).toContainText('186 people');
+        await treeRows(box).nth(1).evaluate(el => { (el as HTMLElement & { stays?: boolean }).stays = true; el.focus(); });
+        gw.trees = TREES;
+        await page.evaluate((id) => (window as unknown as { Strom: { UI: { askResearchBridge(id: string, ms: number): Promise<unknown> } } })
+            .Strom.UI.askResearchBridge(id, 5000), PYCH);
+        await expect(treeRows(box)).toHaveCount(3);
+        await expect(treeRows(box).nth(2).locator('.device-tree-name')).toHaveText('Mlýnky – farní matrika');
+        await expect(treeRows(box).nth(2)).toContainText('people');
+        expect(await treeRows(box).nth(1).evaluate(el => (el as HTMLElement & { stays?: boolean }).stays === true && document.activeElement === el)).toBe(true);
+        await expectFits(page, box);
+        await shot(page, 'seznam-pribyl-390');
+        // Kept for the next start, the choice and the rest of the pairing as they were.
+        await expect.poll(() => storedPairing(page)).toMatchObject({ treeId: PYCH, trees: [PYCH, HROT, MATR], name: expect.any(String) });
+        // It opens, loaded through the gateway.
+        await treeRows(box).nth(2).click();
+        await expect(page.locator('.person-card', { hasText: 'Mlynář' }).first()).toBeVisible({ timeout: 15000 });
+        expect(gedAsked(gw, MATR)).toBe(1);
+        await expect.poll(() => chosen(page)).toBe(MATR);
+
+        // The first research removed on the computer: its tree held here stays in the list and opens with its edit.
+        gw.trees = TREES.slice(1);
+        await page.reload();
+        await expect(page.locator('.person-card', { hasText: 'Mlynář' }).first()).toBeVisible({ timeout: 15000 });
+        await expect.poll(() => storedPairing(page), { timeout: 15000 }).toMatchObject({ treeId: MATR, trees: [HROT, MATR] });
+        box = await openTrees(page);
+        await expect(treeRows(box)).toHaveCount(3);
+        await expect(treeRows(box).nth(2).locator('.device-tree-name')).toHaveText('Pýchavkovi');
+        await treeRows(box).nth(2).click();
+        await expect(page.locator('.person-card', { hasText: 'Josefík' }).first()).toBeVisible({ timeout: 15000 });
+        // The open one removed meanwhile: nothing closes, its edit is there.
+        gw.trees = TREES.slice(2);
+        box = await openTrees(page);
+        await expect(box.locator('.device-tree-item.active .device-tree-name')).toHaveText('Pýchavkovi');
+        await page.keyboard.press('Escape');
+        await expect(page.locator('.person-card', { hasText: 'Josefík' }).first()).toBeVisible();
+    });
+
+    test('a research added while the chooser of the start stands: its row comes in place; in the open list on a computer too', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await seeds(page);
+        research(gw, TREES.slice(0, 2), {}, true);
+        const answer = gw.onTunnel;
+        let hold = true;
+        gw.onTunnel = async (req, device) => {
+            while (hold && req.p === 'status') await new Promise(r => setTimeout(r, 50));
+            return answer(req, device);
+        };
+        await page.goto(gw.pairCode().url);
+        const rows = page.locator('#device-boot .device-tree-row');
+        await expect(rows).toHaveCount(2, { timeout: 20000 });
+        await expect(rows.first()).toBeFocused();
+        gw.trees = TREES;
+        hold = false;
+        await expect(rows).toHaveCount(3);
+        await expect(rows.first()).toBeFocused();
+        await expect(rows.nth(2)).toContainText('people');
+        // One renamed there: its new name, its second line too.
+        gw.trees = [TREES[0], { ...TREES[1], name: 'Hrotkovi z Horní' }, TREES[2]];
+        await page.evaluate((id) => (window as unknown as { Strom: { UI: { fillDeviceTreeRow(t: { id: string }): Promise<void> } } }).Strom.UI.fillDeviceTreeRow({ id }), PYCH);
+        await expect(rows.nth(1).locator('.device-tree-name')).toHaveText('Hrotkovi z Horní');
+        await expect(rows.nth(1)).toContainText('186 people');
+        gw.trees = TREES;
+        await rows.nth(2).click();
+        await expect(page.locator('#device-boot')).toHaveCount(0, { timeout: 15000 });
+        await expect(page.locator('.person-card', { hasText: 'Mlynář' }).first()).toBeVisible({ timeout: 15000 });
+
+        await page.setViewportSize({ width: 1440, height: 900 });
+        const box = await openTrees(page);
+        await expect(treeRows(box)).toHaveCount(3);
+        await treeRows(box).nth(2).focus();
+        gw.trees = TREES.slice(1);
+        await page.evaluate((id) => (window as unknown as { Strom: { UI: { askResearchBridge(id: string, ms: number): Promise<unknown> } } }).Strom.UI.askResearchBridge(id, 5000), MATR);
+        await expect(treeRows(box)).toHaveCount(2);
+        await expect(treeRows(box).nth(1)).toBeFocused();
+        await expect(treeRows(box).nth(1)).toHaveClass(/active/);
+        await treeRows(box).nth(0).click();
+        await expect(page.locator('.person-card', { hasText: 'Hrotek' }).first()).toBeVisible({ timeout: 15000 });
     });
 
     test('the list follows a change of the language', async ({ page }) => {

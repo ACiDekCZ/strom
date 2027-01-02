@@ -71,7 +71,8 @@ import { shownNameOrEmpty } from '../person-name.js';
 import { forgetTreeMaterials } from './materials-ui.js';
 import { updateDefaultFocusButtons } from './default-focus.js';
 import { inDeviceMode, deviceTreesNotHere } from './device-mode-ui.js';
-import { deviceTreeTextHtml } from './device-start-ui.js';
+import { deviceTreeRowKey, deviceTreeTextHtml } from './device-start-ui.js';
+import type { MenuRow } from './bottom-sheet.js';
 import { showcaseTryDesc } from './showcase-open-ui.js';
 
 /** Room (px) a row menu needs beside ⋯ to show a useful part of its rows. */
@@ -112,6 +113,8 @@ function focusFirstFlyoutItem(subId: string, rowId: string): void {
 
 /** The tree whose card timeline default the dialog edits. */
 let lifelineDefaultsTreeId: TreeId | null = null;
+/** The Trees sheet of a device standing open: brings its rows to the trees offered now (null: not open). */
+let syncSheet: (() => void) | null = null;
 
 export const treeManagementMethods = uiModule({
     // ---- TREE SWITCHER ----
@@ -317,7 +320,7 @@ export const treeManagementMethods = uiModule({
             deviceTrees.forEach((c, i) => {
                 html += `
                 <div class="tree-switcher-item sel-opt device-tree-item ${c.current ? 'active' : ''}" data-sel-form="row" role="menuitem" tabindex="0"
-                     data-device-tree="${i}"${c.current ? ' aria-current="true"' : ''}>
+                     data-device-tree="${i}" data-row-key="${this.escapeHtml(deviceTreeRowKey(c))}"${c.current ? ' aria-current="true"' : ''}>
                     <span class="tree-item-check">${c.current ? iconSvg('check') : ''}</span>
                     ${deviceTreeTextHtml(c)}
                 </div>`;
@@ -959,19 +962,43 @@ export const treeManagementMethods = uiModule({
     showDeviceTreesSheet(): void {
         this.noteBottomSheetTrigger();
         this.hideBottomSheet();
-        const rows = this.deviceTreeChoicesNow().map((c, i) => {
+        let mine: (() => void) | null = null;
+        const rowsNow = (): MenuRow[] => this.deviceTreeChoicesNow().map((c, i) => {
             const text = document.createElement('span');
             text.className = 'device-tree-sheet-text';
             text.innerHTML = deviceTreeTextHtml(c);
-            return { label: '', id: `device-tree-sheet-${i}`, className: 'device-tree-item', active: c.current, extra: text, run: () => { void this.pickDeviceTree(c); } };
+            return { label: '', id: `device-tree-sheet-${i}`, className: 'device-tree-item', key: deviceTreeRowKey(c), active: c.current, extra: text, run: () => { void this.pickDeviceTree(c); } };
         });
         this.presentMenuSheet(strings.device.treesTitle, [
-            { rows },
+            { rows: rowsNow(), live: sync => { syncSheet = mine = () => sync(rowsNow()); } },
             // On a phone's Research screen a switch changes only the screen's data (spec 094 §1 point 8).
             ...(this.phoneResearchActive() ? [{ divider: true, rows: [], quiet: strings.deviceResearch.switchNoLoad }] : []),
             { divider: !this.phoneResearchActive(), rows: [], quiet: deviceTreesNotHere() },
-        ]);
+        ], { onClose: () => { if (syncSheet === mine) syncSheet = null; } });
         this.kickDeviceTreeRows();
+    },
+
+    /**
+     * The research's trees offered to this device changed (device-trees.ts): what shows them now — the switcher's
+     * list, the Trees sheet, the chooser of the start — follows in place; nothing is closed and the open tree stays.
+     */
+    deviceTreesChanged(): void {
+        const dropdown = document.getElementById('tree-switcher-dropdown');
+        const focusedKey = dropdown?.contains(document.activeElement)
+            ? (document.activeElement as HTMLElement).closest<HTMLElement>('[data-row-key]')?.dataset.rowKey : undefined;
+        const scrolled = dropdown?.scrollTop ?? 0;
+        this.updateTreeSwitcher();
+        if (dropdown) {
+            dropdown.scrollTop = scrolled;
+            if (focusedKey) {
+                const rows = [...dropdown.querySelectorAll<HTMLElement>('[data-row-key]')];
+                (rows.find(r => r.dataset.rowKey === focusedKey) ?? rows[0])?.focus({ preventScroll: true });
+            }
+        }
+        syncSheet?.();
+        this.syncDeviceChooser();
+        // The new rows' second lines, where a list stands open.
+        if (syncSheet || dropdown?.classList.contains('active')) this.kickDeviceTreeRows();
     },
 
     /**

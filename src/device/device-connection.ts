@@ -28,7 +28,7 @@ import {
 } from './gateway-client';
 import { b64url, eventsAuth, newNonce, openEvent, type StreamEvent } from './device-crypto';
 import { fetchEventSource, type EventStreamError } from './event-stream';
-import { loadPairing, savePairing, forgetPairing, chosenTreeId, type DevicePairing } from './device-store';
+import { loadPairing, patchPairing, forgetPairing, chosenTreeId, type DevicePairing } from './device-store';
 
 export type DeviceConnectionState = 'connected' | 'connecting' | 'unreachable' | 'otherAddress' | 'offline' | 'unpaired' | 'disabled';
 
@@ -449,8 +449,7 @@ export async function renameThisDevice(name: string): Promise<string> {
     const said = await deviceAction('device/rename', { name });
     const kept = asRecord(said.device)?.name;
     const next = typeof kept === 'string' && kept ? kept : name;
-    const p = await loadPairing();
-    if (p) await savePairing({ ...p, name: next });
+    await patchPairing({ name: next });
     return next;
 }
 

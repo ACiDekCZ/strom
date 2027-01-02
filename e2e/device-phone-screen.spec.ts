@@ -179,6 +179,37 @@ test.describe('en', () => {
         await expect(screen(page)).toBeVisible();
     });
 
+    test('a research removed on the computer: the screen stays, its tree held here is in the list and opens from another research\'s screen', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await seeds(page);
+        research(gw);
+        await pairedOnScreen(page, gw);
+        await page.locator('#bb-view-family').click();
+        await expect(josef(page)).toBeVisible({ timeout: 15000 });
+        await page.locator('#bb-view-research').click();
+        await expect(screen(page)).toBeVisible();
+        const first = gw.trees[0];
+        const other = { id: 'hrotkovi', name: 'Hrotkovi', archive: false };
+        gw.saysTrees = true;
+        const ask = () => page.evaluate((id) => (window as unknown as { Strom: { UI: { askResearchBridge(id: string, ms: number): Promise<unknown> } } }).Strom.UI.askResearchBridge(id, 5000), first.id);
+        // The one shown goes from the computer's list: the screen stays, its row is still the marked one.
+        gw.trees = [other];
+        await ask();
+        await expect(screen(page)).toBeVisible();
+        await page.locator('.tree-switcher-btn').click();
+        const rows = page.locator('.bottom-sheet-menu .device-tree-item');
+        await expect(rows).toHaveCount(2);
+        await expect(page.locator('.bottom-sheet-menu .device-tree-item.active .device-tree-name')).toHaveText(NAME);
+        // Another research's screen; from it the tree held here only is shown itself.
+        await rows.filter({ hasText: 'Hrotkovi' }).click();
+        await expect(page.locator('#current-tree-name')).toHaveText('Hrotkovi');
+        await expect(screen(page)).toBeVisible();
+        await page.locator('.tree-switcher-btn').click();
+        await rows.filter({ hasText: NAME }).click();
+        await expect(screen(page)).toBeHidden();
+        await expect(josef(page)).toBeVisible();
+    });
+
     test('Cancel of the download: the Research screen stays as it was, no tree', async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 });
         await seeds(page);

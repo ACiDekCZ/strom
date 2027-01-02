@@ -18,6 +18,7 @@ import { DataManager } from '../data.js';
 import { pickMenuReport, healthMenuSignal } from '../tree-health.js';
 import { hasNumberedHouse } from '../houses.js';
 import { ZoomPan, CARD_PAN_THRESHOLD_PX } from '../zoom.js';
+import { syncKeyedRows } from './keyed-rows.js';
 import { isPhoneBar, isTabletOrMobile, MQ_PHONE_LANDSCAPE, MQ_SHORT_PHONE_LANDSCAPE, MQ_SHORT_PHONE_PORTRAIT } from '../breakpoints.js';
 import { currentFullscreenOffer, toggleFullscreen } from './fullscreen.js';
 import { menuItemBody, menuItemAria, menuItemOffAttrs, PersonMenuAction } from './context-menu.js';
@@ -31,7 +32,7 @@ import { phoneResearchReady } from './phone-research-ui.js';
 import { nameFormElement, type NameForm } from './name-form.js';
 
 /** A row / section in a menu-style bottom sheet (the "More" and "Tree" sheets). */
-interface MenuRow {
+export interface MenuRow {
     label: string; run: () => void; danger?: boolean; badge?: number; active?: boolean;
     /** Tooltip of the count badge (what the number counts). */
     badgeTitle?: string;
@@ -63,6 +64,8 @@ interface MenuRow {
     id?: string;
     /** An extra class of the row (a device's research tree: its name and second line as in the chooser). */
     className?: string;
+    /** What the row shows, for a block whose rows change while the sheet is open (`MenuBlock.live`). */
+    key?: string;
     /** A small sign before the label (the Table view's row actions: ⌖ ▤ ✎); '' keeps its place empty. */
     icon?: string;
     /** A drawn sign (an SVG, trusted markup) in place of `icon`'s text (the Table's pin). */
@@ -84,6 +87,8 @@ interface StorageRow { title: string; sub?: string; run: () => void; }
 /** "Family line · {line} ›" under the view tiles (a phone, spec 039 §5.1): the line chosen or the whole tree. */
 interface ValueRow { label: string; value: string; run: () => void; id?: string; }
 interface MenuBlock {
+    /** The rows may change while the sheet is open: given the way to bring them to others in place (rows with the same `key` stay). */
+    live?: (sync: (rows: MenuRow[]) => void) => void;
     header?: string; rows: MenuRow[]; pair?: MenuRow[]; treeRow?: TreeRow; divider?: boolean; storageRow?: StorageRow; note?: string;
     /** A quiet sentence after the rows (what is not here, and where it is). */
     quiet?: string;
@@ -784,6 +789,7 @@ export const bottomSheetMethods = uiModule({
             }
             if (row.id) btn.id = row.id;
             if (row.className) btn.classList.add(row.className);
+            if (row.key) btn.dataset.rowKey = row.key;
             if (row.icon !== undefined) {
                 const icon = document.createElement('span');
                 icon.className = 'bottom-sheet-icon';
@@ -1210,10 +1216,12 @@ export const bottomSheetMethods = uiModule({
                 tileLine.className = 'bottom-sheet-tiles';
                 list.appendChild(tileLine);
             }
+            let blockRows: HTMLElement[] = [];
             for (const row of block.rows) {
-                (tileLine ?? list).appendChild(makeButton(row));
+                blockRows.push((tileLine ?? list).appendChild(makeButton(row)));
                 if (row.after) list.appendChild(makeAfter(row.after));
             }
+            block.live?.(rows => { blockRows = syncKeyedRows(blockRows, rows.map(makeButton)); });
             if (block.treeRow) list.appendChild(makeTreeButton(block.treeRow));
             if (block.pair) {
                 const pairRow = document.createElement('div');

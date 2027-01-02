@@ -54,6 +54,7 @@ import {
     noteResearchDeviceActions, researchDeviceAllows,
 } from '../research-link.js';
 import { deviceAwayNow, deviceComputerName, inDeviceMode } from './device-mode-ui.js';
+import { noteDeviceTrees } from '../device/device-trees.js';
 import { isAnswerLost } from '../device/gateway-client.js';
 import { SettingsManager } from '../settings.js';
 import { loadResearchCopy } from '../research-copy.js';
@@ -1561,6 +1562,7 @@ export const researchSyncMethods = uiModule({
                     const device = (json as { device?: { actions?: unknown; others?: unknown } } | null)?.device;
                     deviceActions = device?.actions;
                     deviceOthers = device?.others;
+                    if (researchDevice()) noteDeviceTrees(json);
                     // A phone not looking at the research: the light status and what waits; the rest once it is looked at.
                     const rests = this.liveRests() && this.researchSyncLink()?.link.sent?.state !== 'pending';
                     status = sanitizeLiveStatus(await completeStatus(url, json, readStatusPart,

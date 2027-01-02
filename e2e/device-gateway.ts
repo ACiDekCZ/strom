@@ -119,6 +119,8 @@ export interface FakeGateway {
     tunnelled: DeviceRequest[];
     devices: FakeDevice[];
     trees: { id: string; name: string; archive: boolean }[];
+    /** The status says the trees offered now too (`device.trees`, Strom Research 1.49); 1.48 and older do not. */
+    saysTrees: boolean;
     computer: { name: string; label?: string };
     /** Answers of the tunnel by path (`status`, `waiting/T0001`, …); absent: the default (status, 404). A promise: the answer held until it settles. */
     onTunnel: (req: DeviceRequest, device: FakeDevice) => TunnelReply | undefined | Promise<TunnelReply | undefined>;
@@ -344,6 +346,7 @@ export async function startDeviceGateway(opts: { appPath?: string } = {}): Promi
         tunnelled: [],
         devices: [],
         trees: [{ id: 'pychavkovi', name: 'Pýchavkovi z Mlýnků', archive: false }],
+        saysTrees: false,
         computer: { name: 'Pracovna', label: 'Pracovna' },
         onTunnel: () => undefined,
         media: [],
@@ -505,7 +508,7 @@ export async function startDeviceGateway(opts: { appPath?: string } = {}): Promi
                 const actions = ['device.rename', 'device.unpair', ...(gw.agent?.start ? ['agent.start'] : []), ...(gw.agent?.bridge ? ['agent.bridge'] : []),
                     ...(gw.moves ? ['hypothesis.decide'] : []), ...gw.actions];
                 reply = { s: 200, body: { ...STATUS, features, tree: { id: r.tree, name: tree?.name ?? 'Pýchavkovi z Mlýnků' },
-                    device: { id: device.id, name: device.name, kind: device.kind, actions, others: gw.others },
+                    device: { id: device.id, name: device.name, kind: device.kind, actions, others: gw.others, ...(gw.saysTrees ? { trees: gw.trees } : {}) },
                     ...(gw.handover ? { handover: gw.handover } : {}), ...gw.statusExtra } };
             }
             else if (r.p === 'glance' && r.m === 'GET' && gw.glance) {

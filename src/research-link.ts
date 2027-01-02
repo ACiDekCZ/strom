@@ -351,6 +351,11 @@ export function noteResearchDeviceActions(actions: unknown, others?: unknown, fe
         ...(n !== null ? { others: n } : {}), ...(f ? { features: f } : {}) };
 }
 
+/** The trees the pairing opens now (the gateway said others than before, `device-trees.ts`). */
+export function setResearchDeviceTrees(trees: readonly string[]): void {
+    if (deviceState) deviceState = { ...deviceState, trees: [...trees] };
+}
+
 /** The device's state, or null outside the device mode. */
 export function researchDeviceState(): ResearchDeviceState | null {
     return deviceState;

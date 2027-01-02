@@ -3736,16 +3736,20 @@ export const phoneResearchMethods = uiModule({
                 this.showResearchArchives(treeId, `#${PHONE_ARCHIVES_ID}`);
                 return true;
             }
-            if (phoneResearchShown()) {
-                this.hidePhoneResearch();
-                try { history.pushState({ phone: PHONE_TREE_STATE }, ''); } catch { /* Back leaves the app as before */ }
-            }
+            this.phoneShowTree();
             if (target.view) this.setDisplayViewMode(target.view);
             if (target.person) this.deviceShowResearchPerson(target.person);
             return true;
         };
         opening = run().finally(() => { opening = null; });
         return opening;
+    },
+
+    /** The open tree seen in place of the screen; Back returns to the screen. */
+    phoneShowTree(): void {
+        if (!phoneResearchShown()) return;
+        this.hidePhoneResearch();
+        try { history.pushState({ phone: PHONE_TREE_STATE }, ''); } catch { /* Back leaves the app as before */ }
     },
 
     /** "Diary and queue ›": the Research overview's sheet over the screen, once the tree is here (§1 point 1). */
