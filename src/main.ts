@@ -1141,6 +1141,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         // A tree merge interrupted mid-review (reload, crash) is offered back.
         if (!DataManager.isViewMode()) void UI.checkPendingMerges();
+        // So is the first load of a research the page ended in, over the empty tree of a new browser.
+        void UI.openCutFirstLoad();
     };
 
     // Local data unlocked (startup prompt, the "Unlock" banner, or before an

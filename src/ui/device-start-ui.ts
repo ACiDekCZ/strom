@@ -18,7 +18,8 @@ import {
 import { hasPairingMark, chosenTreeId, chooseTree, computerLabelOf, deviceTreeIdOk, pairingNow, type DevicePairing, type DeviceTree } from '../device/device-store.js';
 import { retryDeviceConnection, deviceConnection } from '../device/device-connection.js';
 import { phoneResearchReady, phoneResearchTreeId, type PhoneTreeOpen } from './phone-research-ui.js';
-import { startTreeLoad, currentTreeLoad } from './tree-load-progress.js';
+import { firstLoadBegins, firstLoadEnded, firstLoadInterrupted, firstLoadMayRepeat } from '../first-load.js';
+import { startTreeLoad, currentTreeLoad, type TreeLoadRun } from './tree-load-progress.js';
 import { bridgeGivesImagesByHash } from '../research-tree-file.js';
 import { imagesUrlOf } from '../research-image-refs.js';
 import { deviceFetch, type GatewayHello } from '../device/gateway-client.js';
@@ -194,13 +195,14 @@ export const deviceStartMethods = uiModule({
                 this.showPhoneResearch();
                 this.showDeviceHomeLine();
                 this.refreshResearchMenu();
+                void this.deviceRepeatFirstLoad(treeId);
                 return;
             }
             // A first open cancelled (or failed, Try again not taken) with no research's tree open here: the
             // chooser again, never the app's own empty tree under the research's connection.
             // A tree held here already (paired again, its earlier pairing's tree) opens as it is, never downloaded again:
             // the research's newer version is offered afterwards, as on the computer (pollResearchBridge).
-            while (!await this.openDeviceTree(treeId, !TreeManager.findTreeByResearchId(treeId), pairing.trees.find(t => t.id === treeId)?.name)) {
+            while (!await this.openDeviceTree(treeId, !await TreeManager.findHeldResearchTree(treeId), pairing.trees.find(t => t.id === treeId)?.name)) {
                 treeId = await choose();
             }
         };
@@ -239,7 +241,7 @@ export const deviceStartMethods = uiModule({
                     this.showDeviceBoot();
                     void this.openDeviceTree(treeId, first, pairedName);
                 } });
-                await this.importResearchFromUrl(`${base}/tree.ged`, { takeSame: true, load });
+                await this.deviceFirstLoad(treeId, base, load);
             }
             return 'done';
         };
@@ -262,7 +264,7 @@ export const deviceStartMethods = uiModule({
             currentTreeLoad()?.cancel();
             if (outcome === 'cancel') return false;
             this.renderDeviceBoot('opening', { pc: '', host: location.hostname });
-            return this.openDeviceTree(treeId, !TreeManager.findTreeByResearchId(treeId), pairedName);
+            return this.openDeviceTree(treeId, !await TreeManager.findHeldResearchTree(treeId), pairedName);
         }
         if (back) return false;
         const held = TreeManager.findTreeByResearchId(treeId);
@@ -352,7 +354,7 @@ export const deviceStartMethods = uiModule({
                 this.deviceResumeImages(researchId);
             });
         };
-        const held = TreeManager.findTreeByResearchId(researchId);
+        const held = await TreeManager.findHeldResearchTree(researchId);
         if (held) {
             if (DataManager.getCurrentTreeId() !== held.id && await this.switchToTree(held.id) !== 'switched') return 'cancel';
             // The copy held here at once; its newer version asked meanwhile: "updating…" in the switcher (§7 point 4).
@@ -368,11 +370,37 @@ export const deviceStartMethods = uiModule({
         if (conn && conn !== 'connected' && conn !== 'connecting') return 'offline';
         const load = startTreeLoad({ treeId: null, retry });
         const base = deviceBridgeBase(researchId, researchDeviceState()?.origin ?? location.origin);
-        await this.importResearchFromUrl(`${base}/tree.ged`, { takeSame: true, load });
+        await this.deviceFirstLoad(researchId, base, load);
         const now = TreeManager.findTreeByResearchId(researchId);
-        if (!now || DataManager.getCurrentTreeId() !== now.id) return load.cancelled ? 'cancel' : 'failed';
+        if (!now || TreeManager.treeFailure(now.id) || DataManager.getCurrentTreeId() !== now.id) return load.cancelled ? 'cancel' : 'failed';
         after();
         return 'open';
+    },
+
+    /**
+     * The research's tree loaded for the first time, noted while it runs and until it is stored: the page may be
+     * taken away in the middle of it (a phone out of memory), and the load is then made again (first-load.ts).
+     */
+    async deviceFirstLoad(researchId: string, base: string, load: TreeLoadRun): Promise<void> {
+        firstLoadBegins(researchId);
+        try {
+            await this.importResearchFromUrl(`${base}/tree.ged`, { takeSame: true, load });
+        } finally {
+            const made = TreeManager.findTreeByResearchId(researchId);
+            // Said of a write only once it is on the disk; the person does not wait for it.
+            void (made ? TreeManager.flush(made.id).catch(() => undefined) : Promise.resolve()).then(() => firstLoadEnded(researchId));
+        }
+    },
+
+    /** A phone's page back after its first load of the tree was cut: loaded again by itself, nothing asked. */
+    async deviceRepeatFirstLoad(researchId: string): Promise<void> {
+        const named = TreeManager.findTreeByResearchId(researchId);
+        const cut = named ? await TreeManager.firstLoadBroken(named.id) : firstLoadInterrupted(researchId);
+        if (!cut) firstLoadEnded(researchId);
+        if (!cut || !firstLoadMayRepeat(researchId) || !phoneResearchReady() || phoneResearchTreeId() !== researchId) return;
+        const conn = deviceConnection()?.state;
+        if (conn && conn !== 'connected' && conn !== 'connecting') return;
+        await this.phoneOpenTree();
     },
 
     /** A person of the research's tree open here (P…, its REFN) in focus, brought into view (§7 point 8). */
@@ -386,7 +414,8 @@ export const deviceStartMethods = uiModule({
         const researchId = TreeManager.getActiveTreeMetadata()?.research?.id;
         if (!researchId) return false;
         const held = TreeManager.findTreeByResearchId(researchId);
-        if (!held || DataManager.getCurrentTreeId() !== held.id) return false;
+        // Its first load never ended: nothing of it is open.
+        if (!held || DataManager.getCurrentTreeId() !== held.id || TreeManager.treeFailure(held.id) === 'missing') return false;
         return (pairingNow()?.trees ?? []).some(t => t.id === researchId);
     },
 
@@ -570,15 +599,15 @@ export const deviceStartMethods = uiModule({
             await this.phonePickTree(researchId);
             return;
         }
-        const held = TreeManager.findTreeByResearchId(researchId);
+        const held = await TreeManager.findHeldResearchTree(researchId);
         if (held) {
             if (DataManager.getCurrentTreeId() !== held.id && await this.switchToTree(held.id) !== 'switched') return;
         } else {
             const load = startTreeLoad({ treeId: null, retry: () => { void this.pickDeviceTree(c); } });
             const base = deviceBridgeBase(researchId, researchDeviceState()?.origin ?? location.origin);
-            await this.importResearchFromUrl(`${base}/tree.ged`, { takeSame: true, load });
+            await this.deviceFirstLoad(researchId, base, load);
             const now = TreeManager.findTreeByResearchId(researchId);
-            if (!now || DataManager.getCurrentTreeId() !== now.id) return;
+            if (!now || TreeManager.treeFailure(now.id) || DataManager.getCurrentTreeId() !== now.id) return;
             this.setDisplayViewMode('family');
         }
         await chooseTree(researchId);

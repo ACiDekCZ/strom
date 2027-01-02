@@ -57,7 +57,7 @@ import { looksLikeSampleTree } from './demo-sample.js';
 import { announceTreeSaved, clearTreeStale, isTreeStale } from './tab-sync.js';
 import { cloneTreeDataAsJson, estimateJsonBytes, estimateJsonBytesSteps } from './clone.js';
 import { pauseWhenLong, runInParts } from './ui/in-parts.js';
-import { imageLoads, notesInPlace, pendingFromNotes, type FieldKey, type PendingImage, type PendingImageNotes } from './image-loads.js';
+import { imageLoads, notesInPlace, notesOf, pendingFromNotes, type FieldKey, type PendingImage, type PendingImageNotes } from './image-loads.js';
 import { lostFiles, missingFiles, researchFilesAfterStep, researchFilesOf, withResearchFilesOf, withoutFiles, type ResearchFiles } from './research-files.js';
 import {
     withPoolLock, poolImages, stringifyPooled, replacePooled,
@@ -307,6 +307,18 @@ function slugify(text: string): string {
 function needsDataUpdate(data: StromData, version: number): boolean {
     if (version < 19 && qualityOnlySources(data.sources).size > 0) return true;
     return version < 20 && Object.keys(data.persons ?? {}).length > 0;
+}
+
+/** What the first load of a research brings with its tree, stored with it at once (createTreeFromImport). */
+export interface ResearchArrival {
+    link: ResearchLink;
+    agentless?: boolean;
+    /** The images still to come. */
+    pending: readonly PendingImage[];
+    /** The research gave the tree's own files too. */
+    files?: boolean;
+    /** The tree an earlier first load left without data (firstLoadBroken): made again in its place. */
+    into?: TreeId;
 }
 
 /** A state of a tree on its write queue. */
@@ -1443,6 +1455,51 @@ class TreeManagerClass {
         this.unreadableTrees.add(id);
     }
 
+    /** The researches whose first load is just putting their tree in place (createTreeFromImport). */
+    private readonly arriving = new Set<string>();
+
+    /** That load is not over: the tree has its tie already, and nothing acts on it yet (nothing asked, nothing sent). */
+    isArriving(researchId: string): boolean {
+        return this.arriving.has(researchId.toLowerCase());
+    }
+
+    /** The load of the research ended, whatever way. */
+    arrivalEnded(researchId: string): void {
+        this.arriving.delete(researchId.toLowerCase());
+    }
+
+    /**
+     * The tree was made by the first load of its research and nothing of it was ever stored as far as the list says:
+     * every write that lands says when (updateMetadata). The list is stored before the tree, so a page that ended in
+     * between left the name and the count of people with no people.
+     */
+    private neverLanded(tree: TreeMetadata): boolean {
+        return !!tree.research && !tree.research.copy && !tree.research.sent && !tree.dataVersion && tree.createdAt === tree.lastModifiedAt;
+    }
+
+    /**
+     * The first load of the tree's research ended before the tree was stored (0102): nothing of it is on the disk, no
+     * backup, nothing in this window. Only such a tree may be loaded again without asking. Read from the disk each
+     * time: another window may have stored it since.
+     */
+    async firstLoadBroken(id: TreeId): Promise<boolean> {
+        const tree = this.index.trees.find(t => t.id === id);
+        if (!tree || !this.neverLanded(tree) || this.heldTrees.has(id) || this.unsettledSaves.has(id) || isTreeStale(id)) return false;
+        try {
+            if ((await this.readStoredRecord(id)).status !== 'missing') return false;
+            if (rescueKeys().some(key => rescueTree(key) === id)) return false;
+            return (await listSnapshots(id)).length === 0 && !this.heldTrees.has(id) && !isTreeStale(id);
+        } catch {
+            return false;
+        }
+    }
+
+    /** findTreeByResearchId, without a tree whose first load never ended: that one is loaded again. */
+    async findHeldResearchTree(researchId: string): Promise<TreeMetadata | null> {
+        const tree = this.findTreeByResearchId(researchId);
+        return tree && !await this.firstLoadBroken(tree.id) ? tree : null;
+    }
+
     /**
      * Store `data` in place of a tree that is gone or damaged: the person
      * chose it (a backup, the file the copy was made of), never the app. False: not such
@@ -2378,11 +2435,11 @@ class TreeManagerClass {
      * Create a new tree from imported data (or from a selection of another
      * tree, `fromTree`); it never carries a research tie.
      */
-    createTreeFromImport(data: StromData, name: string, fromFile = true, fromTree?: TreeMetadata['fromTree']): TreeId {
+    createTreeFromImport(data: StromData, name: string, fromFile = true, fromTree?: TreeMetadata['fromTree'], arrival?: ResearchArrival): TreeId {
         // Set current version on import
         data.version = STROM_DATA_VERSION;
 
-        const treeId = generateTreeId();
+        const treeId = arrival?.into ?? generateTreeId();
         const now = new Date().toISOString();
         // Measured without building the JSON: a tree with its photos is 100 MB
         // and more, and the text and its Blob are two more copies of them in
@@ -2409,13 +2466,25 @@ class TreeManagerClass {
         if (fromFile) this.noteContents(metadata, data);
         else if (data.merges?.length) metadata.mergeCount = data.merges.length;
 
-        // Add to index
-        this.index.trees.push(metadata);
+        // Add to index (a first load made again: in place of the entry that one left)
+        const left = arrival?.into ? this.index.trees.findIndex(t => t.id === treeId) : -1;
+        if (left < 0) this.index.trees.push(metadata);
+        else this.index.trees[left] = metadata;
+        this.unreadableTrees.delete(treeId);
+        this.treeFailures.delete(treeId);
 
         // Auto-switch to the new tree
         this.index.activeTreeId = treeId;
 
-        this.saveIndex();
+        if (arrival) {
+            // The tree is never in the list without its tie and the images it waits for: a page that ends from here on
+            // (a phone out of memory) leaves a tree whose first load can be made again (firstLoadBroken, 0102).
+            const notes = notesOf(arrival.pending, !SettingsManager.isEncryptionEnabled());
+            if (Object.keys(notes).length) metadata.pendingImages = notes;
+            this.arriving.add(arrival.link.id.toLowerCase());
+            this.setResearchLink(treeId, arrival.link, { agentless: arrival.agentless,
+                arriving: { files: arrival.files ? researchFilesOf(data, arrival.pending) : undefined } });
+        } else this.saveIndex();
 
         // Save through the encrypting path (V4: this wrote plaintext before)
         this.saveTreeData(treeId, data);
@@ -2975,8 +3044,9 @@ class TreeManagerClass {
      * Link a tree to a research (or drop the link with `undefined`). The
      * user's settings for that research (how it takes their transcripts) stay
      * across updates from the same research; the state of a send does not.
+     * `arriving`: of a tree just being made (createTreeFromImport), its data stored right after with this base.
      */
-    setResearchLink(treeId: TreeId, link: ResearchLink | undefined, opts: { agentless?: boolean } = {}): void {
+    setResearchLink(treeId: TreeId, link: ResearchLink | undefined, opts: { agentless?: boolean; arriving?: { files?: ResearchFiles } } = {}): void {
         const tree = this.index.trees.find(t => t.id === treeId);
         if (!tree) return;
         // The sample tree is never tied to a research (it would go there as a family tree).
@@ -2993,6 +3063,7 @@ class TreeManagerClass {
                 patchResearchAutoState(treeId, { filesTold: undefined, filesLeft: undefined });
             }
             if (!prev) delete tree.researchFiles;
+            if (opts.arriving?.files) tree.researchFiles = opts.arriving.files;
             const kept: Partial<ResearchLink> = {};
             if (prev?.transcripts && link.transcripts === undefined) kept.transcripts = prev.transcripts;
             if (prev?.transcriptsAt && link.transcriptsAt === undefined) kept.transcriptsAt = prev.transcriptsAt;
@@ -3018,7 +3089,7 @@ class TreeManagerClass {
             delete tree.researchFiles;
         }
         this.saveIndex();
-        this.noteBaseChange(treeId, before);
+        if (!opts.arriving) this.noteBaseChange(treeId, before);
     }
 
     /** The base changed: the tree's data must be stored again with it (the open tree's owner listens). */

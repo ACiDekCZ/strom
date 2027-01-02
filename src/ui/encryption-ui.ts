@@ -12,6 +12,11 @@ import { hasTreeMedia } from '../media.js';
 import { DataManager, auditPersonName, storedTreeForExport } from '../data.js';
 import { TreeManager, type TreeFailure } from '../tree-manager.js';
 import { listSnapshots } from '../snapshots.js';
+import { firstLoadBegins, firstLoadEnded, firstLoadMayRepeat } from '../first-load.js';
+import { isBridgelessWindow, storedResearchBridge } from '../research-device.js';
+import { deviceModeCandidate } from '../device/device-mode.js';
+import { hasPairingMark } from '../device/device-store.js';
+import { startTreeLoad } from './tree-load-progress.js';
 import { TreeRenderer } from '../renderer.js';
 import { ZoomPan } from '../zoom.js';
 import { TreePreview, TreeCompare } from '../tree-preview.js';
@@ -767,7 +772,9 @@ export const encryptionUiMethods = uiModule({
         const id = treeId ?? DataManager.getCurrentTreeId();
         const failure = id ? TreeManager.treeFailure(id) : null;
         if (id && failure) {
-            void this.showTreeFailure(id, failure);
+            void this.repeatCutFirstLoad(id).then(back => {
+                if (!back && TreeManager.treeFailure(id) === failure) void this.showTreeFailure(id, failure);
+            });
             return;
         }
         if (!CryptoSession.isUnlocked() || !id) {
@@ -775,6 +782,43 @@ export const encryptionUiMethods = uiModule({
             return;
         }
         this.showTreeKeyPrompt(id);
+    },
+
+    /**
+     * The tree's first load from its research was cut before the tree was stored (0102): loaded again by itself
+     * through the research's bridge known here. A device's start does it itself (device-start-ui). False: the tree
+     * is missing for another reason, or it did not come.
+     */
+    async repeatCutFirstLoad(id: TreeId): Promise<boolean> {
+        const researchId = TreeManager.getTreeMetadata(id)?.research?.id;
+        if (!researchId || DataManager.isViewMode() || !await TreeManager.firstLoadBroken(id)) return false;
+        if (deviceModeCandidate() && hasPairingMark()) return true;
+        const base = storedResearchBridge(researchId)?.base;
+        if (!base || !firstLoadMayRepeat(researchId) || DataManager.getCurrentTreeId() !== id) return false;
+        firstLoadBegins(researchId);
+        try {
+            const load = startTreeLoad({ treeId: id, retry: () => this.handleUnreadableTree(id) });
+            await this.importResearchFromUrl(`${base}/tree.ged`, { takeSame: true, onlyCut: true, load });
+            await TreeManager.flush(id).catch(() => undefined);
+        } finally {
+            firstLoadEnded(researchId);
+        }
+        return !TreeManager.treeFailure(id);
+    },
+
+    /**
+     * The app starts with its own empty tree while a research's tree here has its first load cut: that one is opened,
+     * and so loaded again (repeatCutFirstLoad). With people on the screen nothing moves: it is loaded once opened.
+     */
+    async openCutFirstLoad(): Promise<void> {
+        const empty = (): boolean => !DataManager.isViewMode() && !TreeManager.isTreeUnreadable(DataManager.getCurrentTreeId()!)
+            && Object.keys(DataManager.getData().persons).length === 0;
+        if (deviceModeCandidate() || isBridgelessWindow() || !DataManager.getCurrentTreeId() || !empty()) return;
+        for (const tree of TreeManager.getTrees()) {
+            if (!tree.research || !storedResearchBridge(tree.research.id)?.base || !await TreeManager.firstLoadBroken(tree.id)) continue;
+            if (empty()) await this.switchToTree(tree.id);
+            return;
+        }
     },
 
     /**

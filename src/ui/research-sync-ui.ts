@@ -715,7 +715,8 @@ export const researchSyncMethods = uiModule({
         if (DataManager.isViewMode()) return null;
         const treeId = DataManager.getCurrentTreeId();
         const link = treeId ? TreeManager.getTreeMetadata(treeId)?.research : undefined;
-        return treeId && link && TreeManager.canSendToResearch(treeId) ? { treeId, link } : null;
+        // A first load still putting the tree in place: as before its tie (0102).
+        return treeId && link && !TreeManager.isArriving(link.id) && TreeManager.canSendToResearch(treeId) ? { treeId, link } : null;
     },
 
     /**

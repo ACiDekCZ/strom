@@ -74,7 +74,7 @@ import { fillMergeGaps } from './person-merge-fill.js';
 import { convertLegacyCensusEvents, isCoupleEventType } from './events.js';
 import { sanitizeGedcomDates } from './gedcom-date-form.js';
 import { strings, getCurrentLanguage, getStringsForLang, SUPPORTED_LANGUAGES } from './strings.js';
-import { TreeManager } from './tree-manager.js';
+import { TreeManager, type ResearchArrival } from './tree-manager.js';
 import { storedTreeWithImages } from './stored-images.js';
 import type { FilesTold } from './files-told.js';
 import type { ResearchFiles } from './research-files.js';
@@ -7337,12 +7337,14 @@ class DataManagerClass {
      * @param data The data to import
      * @param treeName Name for the new tree
      * @param opts.fromTree Made of a selection of another tree (not a file; spec 139 §4.2)
+     * @param opts.arrival The first load of a research: the tree is made with its tie at once (0102)
+     * @param opts.migrated `data` went through migrateData already
      * @returns The new tree's ID
      */
-    async importAsNewTree(data: StromData, treeName: string, opts: { fromTree?: TreeMetadata['fromTree'] } = {}): Promise<TreeId> {
+    async importAsNewTree(data: StromData, treeName: string, opts: { fromTree?: TreeMetadata['fromTree']; arrival?: ResearchArrival; migrated?: boolean } = {}): Promise<TreeId> {
         this.rollbackEditSession();   // whole-data replacement ends a staged dialog
-        const migratedData = migrateData(data);
-        const treeId = TreeManager.createTreeFromImport(migratedData, treeName, !opts.fromTree, opts.fromTree);
+        const migratedData = opts.migrated ? data : migrateData(data);
+        const treeId = TreeManager.createTreeFromImport(migratedData, treeName, !opts.fromTree, opts.fromTree, opts.arrival);
         // A copy of the sample tree (its JSON) is the sample tree too.
         TreeManager.markDemoTree(treeId, migratedData);
         this.currentTreeId = treeId;

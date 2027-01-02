@@ -58,7 +58,7 @@ import { hasFollowPrefs, resetFollowPrefs, restoreFollowPrefs } from '../live-fo
 import { helpMark, keepHelpMarkFocus } from './help-mark.js';
 import type { HelpTopic } from '../help/topics.js';
 import { deletedSourcesToSend } from '../source-retract.js';
-import { StromData, TreeId, PersonId, SourceExcerpt, TreeImagesVariant } from '../types.js';
+import { StromData, TreeId, PersonId, ResearchLink, SourceExcerpt, TreeImagesVariant } from '../types.js';
 import { runToEnd } from '../steps.js';
 import { baseCopySteps } from '../research-changes.js';
 import { inOwnTask, paintPause, pauseWhenLong, runInParts } from './in-parts.js';
@@ -1314,6 +1314,8 @@ interface ApplyResearchOpts {
     head?: string; quiet?: boolean; afterSend?: TreeId; plainAsk?: boolean; noAsk?: boolean; live?: string; force?: boolean; noDialog?: boolean;
     /** "Load the new version" from the running research: the very same tree under a new head is only taken (no question). */
     takeSame?: boolean;
+    /** Only in place of a tree whose first load was cut (TreeManager.firstLoadBroken); stored meanwhile, nothing is done. */
+    onlyCut?: boolean;
     /** Told back: whether the file's images were taken (the setting, or the choice in a question). */
     taken?: { images: boolean };
     /**
@@ -3319,7 +3321,7 @@ export const researchUiMethods = uiModule({
      * `load`: a load of the research's version the person asked for (startTreeLoad): its progress, Cancel while
      * the file downloads, its failure said in its toast (never the manual way), its end at the end.
      */
-    async importResearchFromUrl(raw: string, opts: { afterSend?: TreeId; plainAsk?: boolean; takeSame?: boolean; load?: TreeLoadRun } = {}): Promise<void> {
+    async importResearchFromUrl(raw: string, opts: { afterSend?: TreeId; plainAsk?: boolean; takeSame?: boolean; onlyCut?: boolean; load?: TreeLoadRun } = {}): Promise<void> {
         const { load, ...rest } = opts;
         try {
             await this.importResearchFromUrlNow(raw, rest, load);
@@ -3328,7 +3330,7 @@ export const researchUiMethods = uiModule({
         }
     },
 
-    async importResearchFromUrlNow(raw: string, opts: { afterSend?: TreeId; plainAsk?: boolean; takeSame?: boolean }, load?: TreeLoadRun): Promise<void> {
+    async importResearchFromUrlNow(raw: string, opts: { afterSend?: TreeId; plainAsk?: boolean; takeSame?: boolean; onlyCut?: boolean }, load?: TreeLoadRun): Promise<void> {
         // "Load new version" asked for this: its spinner is done.
         this.settleResearchVersion();
         // A device (spec 094 P3): the tree's bridge through the gateway, at the device's own origin.
@@ -3555,7 +3557,7 @@ export const researchUiMethods = uiModule({
      * GEDCOM text from outside. A Strom Research file opens its research
      * tree; any other GEDCOM goes to the normal import dialog.
      */
-    async openGedcomText(text: string, opts: { afterSend?: TreeId; plainAsk?: boolean; takeSame?: boolean;
+    async openGedcomText(text: string, opts: { afterSend?: TreeId; plainAsk?: boolean; takeSame?: boolean; onlyCut?: boolean;
         /** The images the research's file names by their hash, resolved (readResearchTreeFile). */
         images?: ReadonlyMap<string, string>;
         /** The file came with the tree's own files (spec 108 §5). */
@@ -3598,7 +3600,7 @@ export const researchUiMethods = uiModule({
         }
         if (!await this.ensureLocalUnlocked()) return;
         await this.applyResearch(result.data, { ...header, ...(opts.appMedia ? { appMedia: true as const } : {}) }, { ...(opts.afterSend ? { afterSend: opts.afterSend } : {}), ...(opts.plainAsk ? { plainAsk: true } : {}),
-            ...(opts.takeSame ? { takeSame: true } : {}), ...(opts.pendingImages ? { pendingImages: opts.pendingImages } : {}) });
+            ...(opts.takeSame ? { takeSame: true } : {}), ...(opts.onlyCut ? { onlyCut: true } : {}), ...(opts.pendingImages ? { pendingImages: opts.pendingImages } : {}) });
     },
 
     /**
@@ -3669,6 +3671,7 @@ export const researchUiMethods = uiModule({
             return await this.applyResearchHeld(data, source, opts, photos, 0, null);
         } finally {
             photos.release();
+            if (source.treeId) TreeManager.arrivalEnded(source.treeId);
         }
     },
 
@@ -3727,6 +3730,10 @@ export const researchUiMethods = uiModule({
         /** Media of the app's own kept over the archive's (none for a new tree). */
         let carried = 0;
         if (opts.noDialog && (!existing || TreeManager.isTreeUnreadable(existing.id))) return null;
+        // The first load of this research ended before its tree was stored (a phone out of memory, 0102): it is made
+        // again in its place, nothing asked — there is nothing of the tree to go.
+        const broken = !!existing && hasPeople(data) && await TreeManager.firstLoadBroken(existing.id);
+        if (opts.onlyCut && !broken) return null;
         // A version with nobody in it never replaces a tree with people, whatever brought it and whoever asked:
         // the research is still writing it, or its writing failed.
         if (existing && this.researchVersionEmptied(existing.id, data)) {
@@ -3771,7 +3778,7 @@ export const researchUiMethods = uiModule({
                 photos.again();
             }
         };
-        if (existing) {
+        if (existing && !broken) {
             const unreadable = TreeManager.isTreeUnreadable(existing.id);
             previous = unreadable ? null : await readTree(existing.id);
             if (phone) await breathe();
@@ -3977,22 +3984,48 @@ export const researchUiMethods = uiModule({
         let copied: TreeId | null = null;
         const baseOf = (loaded: StromData): ReturnType<typeof researchTitlesBase> =>
             researchTitlesBase(withResearchNotes(loaded, data, research), research, knowsTitles, existing?.research?.titlesIn);
-        /** On a phone: the base of the tie worked out ahead in parts, so the tree and its tie change together (spec 160 K6.1). */
+        /** The tree's tie to the version just loaded. */
+        const tieOf = (t: { fingerprint: string; titlesIn?: ResearchLink['titlesIn'] }): ResearchLink => {
+            const head = opts.head || source.head;
+            return {
+                id: source.treeId!,
+                fingerprint: t.fingerprint,
+                syncedAt: new Date().toISOString(),
+                ...(head ? { head } : {}),
+                ...(source.mode === 'archive' ? { mode: 'archive' as const } : {}),
+                ...(t.titlesIn ? { titlesIn: t.titlesIn } : {}),
+            };
+        };
+        const agentless = (): boolean => this.researchAgentlessFor(source.treeId!, source.mode === 'archive' ? { mode: 'archive' } : undefined);
+        /** On a phone, and of a new tree: the base of the tie worked out ahead in parts, so the tree and its tie change together (spec 160 K6.1). */
         let ahead: (ReturnType<typeof researchTitlesBase> & { of: StromData; fingerprint: string; copy: StromData }) | null = null;
-        if (!existing || asCopy) {
+        if (!existing || asCopy || broken) {
             // The new tree takes the updates: the next open of this research
             // updates it. The tree the user changed stays exactly as it is, as a copy without research (one
             // research, one tree: spec 139 K5.1): marked a copy at once, its tie dropped once the new tree has it.
-            if (existing?.research) {
+            if (existing?.research && !broken) {
                 TreeManager.setResearchLink(existing.id, { ...existing.research, copy: true });
                 copied = existing.id;
             }
-            const treeName = existing ? strings.research.copyName(name, formatFlexDate(todayIso())) : name;
+            const treeName = broken ? existing!.name : existing ? strings.research.copyName(name, formatFlexDate(todayIso())) : name;
             // Everyone comes into the new tree now, or on the research's own date (spec 084 §8).
             // Images still on their way stay out of what is stored: the tree shows at once, they follow (spec 116).
             const out = takePendingImages(data, null, opts.pendingImages?.refs);
             waiting = out.pending;
-            treeId = await DataManager.importAsNewTree(stampResearchTree(out.data, new Date().toISOString()), treeName);
+            const stamped = stampResearchTree(out.data, new Date().toISOString());
+            if (source.treeId) {
+                // The tie is worked out before the tree is there, so the list never has the tree without it (0102).
+                const of = await inSteps(migrateDataSteps(stamped));
+                await breathe();
+                const tied = baseOf(of);
+                ahead = { ...tied, of, fingerprint: await inSteps(contentFingerprintSteps(tied.base)), copy: await inSteps(baseCopySteps(tied.base)) };
+                await breathe();
+                // Stored meanwhile (another window): that tree stays, and this version is what any newer one is to it.
+                if (broken && !await TreeManager.firstLoadBroken(existing!.id)) return this.applyResearchAgain(research, source, opts, photos, tries + 1, null);
+                treeId = await DataManager.importAsNewTree(of, treeName, { migrated: true, arrival: {
+                    link: tieOf(ahead), agentless: agentless(), pending: waiting, files: !!source.appMedia && includeImages,
+                    ...(broken ? { into: existing!.id } : {}) } });
+            } else treeId = await DataManager.importAsNewTree(stamped, treeName);
             created = true;
         } else {
             treeId = existing.id;
@@ -4035,18 +4068,11 @@ export const researchUiMethods = uiModule({
         }
 
         if (source.treeId) {
-            const head = opts.head || source.head;
             const loaded = DataManager.getCurrentTreeId() === treeId ? DataManager.getData() : data;
             if (ahead && loaded !== ahead.of) ahead = null;
             const { base, titlesIn } = ahead ?? baseOf(loaded);
-            TreeManager.setResearchLink(treeId, {
-                id: source.treeId,
-                fingerprint: ahead?.fingerprint ?? contentFingerprint(base),
-                syncedAt: new Date().toISOString(),
-                ...(head ? { head } : {}),
-                ...(source.mode === 'archive' ? { mode: 'archive' as const } : {}),
-                ...(titlesIn ? { titlesIn } : {}),
-            }, { agentless: this.researchAgentlessFor(source.treeId, source.mode === 'archive' ? { mode: 'archive' } : undefined) });
+            TreeManager.arrivalEnded(source.treeId);
+            TreeManager.setResearchLink(treeId, tieOf({ fingerprint: ahead?.fingerprint ?? contentFingerprint(base), titlesIn }), { agentless: agentless() });
             if (!titlesIn) TreeManager.patchResearchLink(treeId, { titlesIn: undefined });
             // The load itself counted as an edit (it went through the edit path before the tie moved on): nothing waits now.
             // What it kept of the things deleted here was named in the question; a house's name or a list kept over it is still due.
