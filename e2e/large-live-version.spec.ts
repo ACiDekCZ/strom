@@ -126,8 +126,19 @@ const atPause = (page: Page, n: number, act: 'leave' | 'come', ids: { followed: 
     };
 }, { n, act, ids });
 
+/**
+ * What `act` comes to, kept by the page and asked for: Chromium drops a promise the test waits for itself when it
+ * clears its memory meanwhile ("Promise was collected"), though the page finishes the work.
+ */
+async function inPage<T, A>(page: Page, act: (arg: A) => Promise<T>, arg: A): Promise<T> {
+    await page.evaluate(`{ window.__got = null; (${act.toString()})(${JSON.stringify(arg)}).then(v => { window.__got = { v }; }, e => { window.__got = { e: String(e) }; }); undefined; }`);
+    const got = await (await page.waitForFunction(() => (window as unknown as { __got: { v?: unknown; e?: string } | null }).__got)).jsonValue();
+    expect(got!.e).toBeUndefined();
+    return got!.v as T;
+}
+
 /** The stored tree: its one version and its lists. */
-const stored = (page: Page, id: string): Promise<{ versions: string[]; lists: string[] }> => page.evaluate(async id => {
+const stored = (page: Page, id: string): Promise<{ versions: string[]; lists: string[] }> => inPage(page, async id => {
     const { TreeManager: tm } = window.Strom;
     await tm.flush(id as never);
     const data = (await tm.getTreeData(id as never))!;
@@ -138,13 +149,13 @@ const stored = (page: Page, id: string): Promise<{ versions: string[]; lists: st
 }, id);
 
 /** Another tree beside the followed one, which stays open. */
-const withOther = (page: Page): Promise<{ followed: string; other: string }> => page.evaluate(async () => {
+const withOther = (page: Page): Promise<{ followed: string; other: string }> => inPage(page, async () => {
     const { DataManager: dm } = window.Strom;
     const followed = dm.getCurrentTreeId()!;
     const other = dm.createNewTree('Druhý strom');
     await dm.switchTree(followed);
     return { followed, other };
-});
+}, null);
 
 for (const n of [4, 10, 16]) {
     test(`a change made and the tree left while its version is read (pause ${n}): the change stays`, async ({ page }) => {
@@ -159,7 +170,7 @@ for (const n of [4, 10, 16]) {
     test(`the tree opened while its version is read for the one not open (pause ${n}): open and stored it is the same`, async ({ page }) => {
         const bridge = await followed(page, true);
         const ids = await withOther(page);
-        await page.evaluate(id => window.Strom.DataManager.switchTree(id as never), ids.other);
+        await inPage(page, async id => window.Strom.DataManager.switchTree(id as never), ids.other);
         await atPause(page, n, 'come', ids);
         bridge.next();
         await expect.poll(() => page.evaluate(() => (window as unknown as { __acted: string }).__acted), { timeout: 30_000 }).toBe('done');
