@@ -341,6 +341,8 @@ export const dialogsMethods = uiModule({
             subtitle?: string;
             /** `warning`: something did not happen — the warning dot before the title. */
             tone?: 'warning';
+            /** Long answers: a button that does not fit goes to the next row whole, its words on one line. */
+            wrapButtons?: boolean;
         } = {}
     ): Promise<string | null> {
         return new Promise((resolve) => {
@@ -353,7 +355,7 @@ export const dialogsMethods = uiModule({
                 resolve(null);
                 return;
             }
-            modal.className = 'modal-overlay ' + (extra.tone === 'warning' ? 'dialog-warning' : 'dialog-confirm') + (extra.aside ? ' dialog-has-aside' : '');
+            modal.className = 'modal-overlay ' + (extra.tone === 'warning' ? 'dialog-warning' : 'dialog-confirm') + (extra.aside ? ' dialog-has-aside' : '') + (extra.wrapButtons ? ' dialog-wraps-buttons' : '');
             if (extra.tone === 'warning') titleEl.innerHTML = `<span class="dialog-dot" aria-hidden="true"></span>${this.escapeHtml(title)}`;
             else titleEl.textContent = title;
             messageEl.textContent = message;

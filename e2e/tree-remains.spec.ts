@@ -126,3 +126,24 @@ for (const lang of ['cs', 'de'] as const) for (const width of [390, 844, 1024, 1
         }
     });
 }
+
+for (const width of [1024, 1440]) test(`de at ${width}: the answers of the damaged copy's dialog keep their words on one line`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 768 });
+    await seedSetting(page, 'language', 'de');
+    await openApp(page);
+    await page.evaluate(() => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const { UI, DataManager, TreeManager } = window.Strom as any;
+        DataManager.isViewMode = () => true;
+        DataManager.getExistingTreeFromExport = () => ({ id: 'x' });
+        TreeManager.readRemains = async () => ({ persons: 45, of: 60 });
+        TreeManager.treeFailure = () => 'damaged';
+        void UI.showTreeFailure('x', 'damaged');
+    });
+    const buttons = page.locator('#confirm-buttons button');
+    await expect(buttons).toHaveCount(3);
+    const lines = await buttons.evaluateAll(all => all.map(b => { const r = document.createRange(); r.selectNodeContents(b); return new Set([...r.getClientRects()].map(x => Math.round(x.top))).size; }));
+    expect(lines).toEqual([1, 1, 1]);
+    expect(await page.locator('#confirmation-modal .modal').evaluate(m => m.scrollWidth - m.clientWidth)).toBe(0);
+    if (process.env.STROM_SHOTS) await page.screenshot({ path: `${process.env.STROM_SHOTS}/poskozena-kopie-de-${width}.png` });
+});

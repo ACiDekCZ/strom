@@ -856,7 +856,7 @@ export const encryptionUiMethods = uiModule({
                 ...(backups ? [{ id: 'backups', label: s.showBackups }] : []),
                 ...(remains ? [{ id: 'remains', label: s.saveRemains }] : []),
             ],
-            undefined, { cancelLabel: strings.buttons.close });
+            undefined, { cancelLabel: strings.buttons.close, wrapButtons: true });
         if (choice === 'again') await this.updateStoredVersion();
         else if (choice === 'backups') await this.showSnapshotsDialog(treeId);
         else if (choice === 'remains') await this.saveTreeRemains(treeId);
