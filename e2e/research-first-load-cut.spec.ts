@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { card, openApp } from './helpers.js';
-import { UUID, fakeBridge, openResearch, researchGed } from './research-bridge.js';
-import { leaveListOnly, noteFirstList } from './cut-first-load.js';
+import { BRIDGE, UUID, fakeBridge, openResearch, researchGed } from './research-bridge.js';
+import { firstLoadState, leaveListOnly, noteFirstList } from './cut-first-load.js';
 
 /**
  * The page ended in the first load of a research's tree on the computer, between the list and the tree (package
@@ -22,9 +22,15 @@ async function cutLoad(page: Page): Promise<{ origin: string }> {
     return { origin };
 }
 
+// A failure says by what the app decided: whether the tree counts as never loaded, its bridge, what was said.
+test.afterEach(async ({ context }, info) => {
+    if (info.status === info.expectedStatus) return;
+    for (const p of context.pages()) console.log('first load:', await firstLoadState(p, UUID).catch(err => String(err)));
+});
+
 test('the research is running: the tree comes back by itself, in its place', async ({ page, context }) => {
     const { origin } = await cutLoad(page);
-    await leaveListOnly(context, origin, UUID);
+    await leaveListOnly(context, origin, UUID, BRIDGE);
     const back = await context.newPage();
     const b = await fakeBridge(back, { treeGed: researchGed() });
     await openApp(back);
@@ -37,7 +43,7 @@ test('the research is running: the tree comes back by itself, in its place', asy
 
 test('the research is not running: said missing as before, with Try again that brings it', async ({ page, context }) => {
     const { origin } = await cutLoad(page);
-    await leaveListOnly(context, origin, UUID);
+    await leaveListOnly(context, origin, UUID, BRIDGE);
     const back = await context.newPage();
     const b = await fakeBridge(back, { down: true });
     await openApp(back);
