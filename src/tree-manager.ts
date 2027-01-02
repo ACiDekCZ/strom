@@ -56,7 +56,7 @@ import { browserMediaFingerprint } from './browser-media.js';
 import { looksLikeSampleTree } from './demo-sample.js';
 import { announceTreeSaved, clearTreeStale, isTreeStale } from './tab-sync.js';
 import { cloneTreeDataAsJson, estimateJsonBytes, estimateJsonBytesSteps } from './clone.js';
-import { runInParts } from './ui/in-parts.js';
+import { pauseWhenLong, runInParts } from './ui/in-parts.js';
 import { imageLoads, notesInPlace, pendingFromNotes, type FieldKey, type PendingImage, type PendingImageNotes } from './image-loads.js';
 import { lostFiles, missingFiles, researchFilesAfterStep, researchFilesOf, withResearchFilesOf, withoutFiles, type ResearchFiles } from './research-files.js';
 import {
@@ -70,7 +70,7 @@ import { POOL_REF } from './image-ref.js';
 import type { ImageMetaRecord } from './image-meta.js';
 import {
     partsHeadKey, partsBodyKey, partKey, viewStateKey, treeSideRange, isTreePartKey, treeIdOfHeadKey,
-    isPartsHead, partLimits, wantsParts, planParts, updatePlan, planFromParts, splitTree, parsePart,
+    isPartsHead, partLimits, wantsParts, planParts, updatePlan, planFromParts, splitTreeSteps, parsePart,
     assembleTree, partHash, bodyText, splitBodyText, applyViewState, PARTS_DATA_VERSION,
     type PartsHead, type BodyRecord, type PartRecord, type ViewStateRecord, type ViewState, type PartPlan,
 } from './tree-parts.js';
@@ -1933,11 +1933,17 @@ class TreeManagerClass {
             const plan = fresh ? planParts(data, limits.partSize) : known.plan;
             if (!fresh) updatePlan(plan, data, limits.partSize);
             const all = fresh || known.encrypted !== encrypted || known.key !== key;
-            const split = splitTree(data, plan, v => stringifyPooled(v, pooled.ids));
+            // `data` is this write's own copy: the page is let go between the parts (not when it is hidden: nobody waits
+            // for it, and its timers are slow). A page left meanwhile keeps the state (rescueUnsettledSaves).
+            const visible = (): boolean => typeof document === 'undefined' || document.visibilityState !== 'hidden';
+            const pauseShown = pauseWhenLong(40);
+            const pause = async (): Promise<void> => { if (visible()) await pauseShown(); };
+            const split = await runInParts(splitTreeSteps(data, plan, v => stringifyPooled(v, pooled.ids)), { pause });
             const writes: { store: 'trees'; key: string; value: unknown }[] = [];
             const hashes: string[] = [];
             let chars = 0;
             for (let k = 0; k < split.parts.length; k++) {
+                await pause();
                 const json = split.parts[k];
                 const hash = partHash(json);
                 hashes.push(hash);
@@ -1967,6 +1973,8 @@ class TreeManagerClass {
             }
             const deletes: { store: 'trees'; key: string }[] = [{ store: 'trees', key: id }, { store: 'trees', key: viewStateKey(id) }];
             for (let k = split.parts.length; k < (storedHead?.parts ?? 0); k++) deletes.push({ store: 'trees', key: partKey(id, k) });
+            // Deleted while the parts were being made.
+            if (!this.index.trees.some(t => t.id === id)) return;
             await StorageManager.setTogether(writes, deletes);
             this.partsTrees.add(id);
             this.partStates.set(id, { plan, partSize: limits.partSize, hashes, bodyHash, encrypted, key, gen });

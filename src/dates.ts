@@ -119,9 +119,44 @@ export function canonicalDate(value: string): string {
     return read ? toCanonical(read) : value;
 }
 
+/** The figures of `s` from `from` to `to` as a number; -1 when another character is among them. */
+function figures(s: string, from: number, to: number): number {
+    let n = 0;
+    for (let i = from; i < to; i++) {
+        const c = s.charCodeAt(i) - 48;
+        if (c < 0 || c > 9) return -1;
+        n = n * 10 + c;
+    }
+    return n;
+}
+
+/**
+ * 'YYYY', 'YYYY-MM' and 'YYYY-MM-DD', nearly every date of a tree, read without the patterns below (a large tree's
+ * dates are read again after each of its changes); undefined: another form, or a wrong month or day, left to them.
+ */
+function parsePlain(value: string): FlexDate | undefined {
+    const n = value.length;
+    if (n !== 4 && n !== 7 && n !== 10) return undefined;
+    const year = figures(value, 0, 4);
+    if (year < 0) return undefined;
+    if (n === 4) return { qualifier: '', year, month: undefined, day: undefined };
+    if (value.charCodeAt(4) !== 45) return undefined;
+    const month = figures(value, 5, 7);
+    if (month < 1 || month > 12) return undefined;
+    if (n === 7) return { qualifier: '', year, month, day: undefined };
+    if (value.charCodeAt(7) !== 45) return undefined;
+    const day = figures(value, 8, 10);
+    return day < 1 || day > daysInMonth(year, month) ? undefined : { qualifier: '', year, month, day };
+}
+
 /** Parse a canonical value only (no reading of text). */
 function parseCanonical(value?: string): FlexDate | null {
     if (!value) return null;
+    return parsePlain(value) ?? parseByPattern(value);
+}
+
+/** parseCanonical of every form; exported for the test that both say the same. */
+export function parseByPattern(value: string): FlexDate | null {
     const trimmed = value.trim();
 
     // Period 'A/B', 'A/', '/B' — each side a plain canonical date.

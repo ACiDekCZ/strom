@@ -27,6 +27,7 @@
  * person, so a person and the people around them share few parts; a new
  * person joins a relative's part.
  */
+import { runToEnd } from './steps.js';
 import type { StromData, Person, Partnership } from './types.js';
 
 /**
@@ -287,6 +288,13 @@ export interface SplitTree {
  * was, even where something reads "the first person".
  */
 export function splitTree(data: StromData, plan: PartPlan, stringify: (value: unknown) => string = JSON.stringify): SplitTree {
+    return runToEnd(splitTreeSteps(data, plan, stringify));
+}
+
+/** splitTree with a step after each part written; `data` nobody edits meanwhile (the snapshot being stored). */
+export function* splitTreeSteps(
+    data: StromData, plan: PartPlan, stringify: (value: unknown) => string = JSON.stringify,
+): Generator<void, SplitTree, void> {
     const count = Math.max(1, plan.sizes.length);
     const persons: Record<string, unknown>[] = [];
     const unions: Record<string, unknown>[] = [];
@@ -317,7 +325,11 @@ export function splitTree(data: StromData, plan: PartPlan, stringify: (value: un
     }
     const enc = (list: Array<[number, number]>): string => list.map(([k, n]) => `${k}:${n}`).join(',');
     const parts: string[] = [];
-    for (let k = 0; k < count; k++) parts.push(stringify({ persons: persons[k], partnerships: unions[k] }));
+    yield;
+    for (let k = 0; k < count; k++) {
+        parts.push(stringify({ persons: persons[k], partnerships: unions[k] }));
+        yield;
+    }
     return { head: stringify(head), order: `${enc(runs)}|${enc(uruns)}`, parts };
 }
 
