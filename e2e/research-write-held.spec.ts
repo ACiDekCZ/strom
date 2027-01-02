@@ -324,7 +324,7 @@ test.describe('a batch the research holds back', () => {
         await modal.locator('[data-act="next"]').click();
         await modal.getByRole('button', { name: 'Send 2 files' }).click();
         await expect(modal.locator('.batch-progress-title')).toHaveText('Paused');
-        await expect(modal.locator('.batch-paused-note')).toContainText(SEAL_APP);
+        await expect(modal.locator('.batch-paused-note')).toContainText(SEAL);
         await expect(modal.locator('.batch-paused-note')).not.toContainText('stopped responding');
         await expect(modal.locator('.batch-refused')).toHaveCount(0);
         expect(b.mediaPuts).toHaveLength(1);
