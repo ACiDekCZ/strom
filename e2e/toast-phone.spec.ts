@@ -366,3 +366,68 @@ test.describe('the undo pill whole, phone', () => {
         expect(await pill.locator('.undo-toast-msg').evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
     });
 });
+
+/**
+ * Every shape a message toast takes: title × sentence × 0/1/2 actions × ×, at the bottom and (a phone's map) at the
+ * top. A title with its sentence and an action but no × had the sentence a letter a line, the toast over 1,000 px
+ * high and its action over the top of the screen.
+ */
+test.describe('every shape of a message toast', () => {
+    for (const touch of [false, true]) {
+        test.describe(touch ? 'touch' : 'mouse', () => {
+            test.use({ hasTouch: touch });
+            for (const width of [320, 390, 640, 641]) {
+                test(`${width} px: no higher than a third of the screen, the words at least half of it wide, every action on the screen`, async ({ page }) => {
+                    await page.setViewportSize({ width, height: 844 });
+                    await openApp(page);
+                    const bad = await page.evaluate(() => {
+                        const out: string[] = [];
+                        let shapes = 0;
+                        const noop = (): void => undefined;
+                        for (const top of [false, true]) {
+                            document.body.classList.toggle('map-view', top);
+                            for (const title of ['Přijato 3 místa z výzkumu', undefined])
+                                for (const text of ['Přeskočeno: 1, mezitím se ve výzkumu změnilo a čeká na nové rozhodnutí.', ''])
+                                    for (const acts of [0, 1, 2])
+                                        for (const closable of [false, true]) {
+                                            if (!title && !text) continue;
+                                            document.querySelectorAll('body > .toast').forEach(e => e.remove());
+                                            window.Strom.UI.showToast(text, Infinity, {
+                                                title, closable, kind: top ? 'map-path-back' : undefined,
+                                                action: acts > 0 ? { label: 'Zpět', run: noop } : undefined,
+                                                more: acts > 1 ? { label: 'Zobrazit místa', run: noop } : undefined,
+                                            });
+                                            const name = `${top ? 'top' : 'bottom'} ${title ? 'title ' : ''}${text ? 'sentence ' : ''}${acts} actions${closable ? ' ×' : ''}`;
+                                            const t = document.querySelector<HTMLElement>('body > .toast');
+                                            if (!t) { out.push(`${name}: not shown`); continue; }
+                                            shapes++;
+                                            t.style.transition = 'none';
+                                            t.classList.add('show');
+                                            const box = t.getBoundingClientRect();
+                                            const words = document.createRange();
+                                            const body = t.querySelector('.toast-body');
+                                            if (body) words.selectNode(body);
+                                            else words.selectNode([...t.childNodes].find(n => n.nodeType === Node.TEXT_NODE)!);
+                                            const w = words.getBoundingClientRect().width;
+                                            if (box.height > innerHeight / 3) out.push(`${name}: ${Math.round(box.height)} px high`);
+                                            // Words on one line are as wide as they are: only broken ones need the room.
+                                            const lines = new Set([...words.getClientRects()].map(r => Math.round(r.top))).size;
+                                            const nowrap = (title ? 1 : 0) + (text ? 1 : 0);
+                                            const broken = body ? body.getBoundingClientRect().height > nowrap * 24 : lines > 1;
+                                            if (broken && w < box.width / 2) out.push(`${name}: words ${Math.round(w)} of ${Math.round(box.width)} px`);
+                                            if (t.scrollWidth > t.clientWidth) out.push(`${name}: wider than itself`);
+                                            for (const b of t.querySelectorAll('button')) {
+                                                const r = b.getBoundingClientRect();
+                                                if (r.top < Math.max(0, box.top) || r.bottom > Math.min(innerHeight, box.bottom) || r.left < Math.max(0, box.left) || r.right > Math.min(innerWidth, box.right)) out.push(`${name}: ${b.textContent} outside`);
+                                            }
+                                        }
+                        }
+                        return { out, shapes };
+                    });
+                    expect(bad.out).toEqual([]);
+                    expect(bad.shapes).toBe(36);
+                });
+            }
+        });
+    }
+});

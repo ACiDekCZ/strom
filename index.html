@@ -24950,7 +24950,9 @@
             .toast--rich.toast--actions-below-phone { flex-wrap: wrap; row-gap: 8px; }
             .toast--actions-below-phone > .toast-body { flex: 1 1 0; min-width: 0; }
             .toast--actions-below-phone > .toast-close { order: 1; }
-            .toast--actions-below-phone > .toast-actions { order: 2; flex: 1 1 100%; margin-left: 0; }
+            /* The whole width, not the 12px less of a group beside the words: with no × the row had room for
+               both, the sentence was a letter a line and the action over the top of the screen. */
+            .toast--actions-below-phone > .toast-actions { order: 2; flex: 1 1 100%; max-width: 100%; margin-left: 0; }
             .toast--actions-below-phone > .toast-actions > .toast-action { min-height: 44px; }
         }
         /* A toast's Undo worked in the toast (§4, 4d): its end's mark (✓, !) before the words. */
