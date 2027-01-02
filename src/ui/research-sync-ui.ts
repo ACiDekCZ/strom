@@ -1447,16 +1447,17 @@ export const researchSyncMethods = uiModule({
         return rt?.up ? writeHeldOfStatus(rt.status) : null;
     },
 
-    /** What holds the writes, in the app's words: the title, the sentence, the research's own first when it said one. */
+    /** What holds the writes, in the app's words: the title, the sentence, the research's own first when it said one (the seal's always the app's: the research may speak another language). */
     researchWriteHeldText(held: ResearchWriteHeld, ahead: boolean): { title: string; sub: string; pill: string; toast: string } {
         const h = strings.sync.held;
         const title = held.kind === 'seal' ? h.titleSeal : held.kind === 'cloud' ? h.titleCloud : h.titleDisk;
         const pill = held.kind === 'seal' ? h.pillSeal : held.kind === 'cloud' ? h.pillCloud : h.pillDisk;
         const own = held.kind === 'seal' ? h.aheadSeal : held.kind === 'cloud' ? h.aheadCloud(held.n ?? 0) : '';
         // The research's sentence (in its language) says what to do there; the app adds that the edits wait in this browser.
-        const said = held.said || own;
+        const theirs = held.kind === 'seal' ? '' : held.said;
+        const said = theirs || own;
         const sub = joinSaid(said, ahead ? h.keptAhead : h.kept);
-        return { title, pill, sub, toast: held.said ? sub : joinSaid(title, sub) };
+        return { title, pill, sub, toast: theirs || held.kind === 'seal' ? sub : joinSaid(title, sub) };
     },
 
     /** A state block action's mark ("Start research" by the link it launches now). */

@@ -17,6 +17,8 @@ import { partBoxes } from './research-conflict.js';
 const QUIET = 120_000;
 const LINKS = ['send', 'open', 'live', 'app', 'setup', 'seal'];
 const SEAL = '„Fíškovi“ byl zapečetěn na jiném počítači: nic se nezapsalo — až se převezme na tomto (terminál: strom seal adopt), pošlete znovu';
+/** The seal is told in the app's own words: the research's sentence may be in another language than the window. */
+const SEAL_APP = 'This tree was sealed on another computer: nothing can be written to it here until it is taken over on this computer.';
 const CLOUD = 'Fíškovi: 4 soubory ještě nejsou stažené z cloudové složky (media/a.jpg) — nic se nezapsalo, až se stáhnou, pošlete znovu';
 const DISK = 'Na disku výzkumu došlo místo (/Users/x/Strom): nic se nezapsalo — uvolněte místo a pošlete znovu';
 
@@ -50,6 +52,8 @@ async function autoTree(page: Page, init: Partial<FakeBridge> = {}): Promise<Fak
     return bridge;
 }
 
+const said = (r: { code: string; error: string }): string => r.code === 'seal.foreign' ? SEAL_APP : r.error;
+
 test.describe('a send the research holds back', () => {
     for (const r of REFUSALS) {
         test(`${r.code} (${r.status}), sent by hand: the research's sentence, the edits kept, nothing sent again by itself`, async ({ page }) => {
@@ -59,7 +63,7 @@ test.describe('a send the research holds back', () => {
             await poll(page);
             void page.evaluate(() => window.Strom.UI.researchSendNow()).catch(() => {});
             await expect(dialog(page)).toContainText(r.title);
-            await expect(dialog(page)).toContainText(r.error);
+            await expect(dialog(page)).toContainText(said(r));
             await expect(dialog(page)).toContainText(KEPT);
             await expect(dialog(page)).not.toContainText("didn't accept");
             await expect(dialog(page).getByRole('button', { name: 'Try again' })).toHaveCount(0);
@@ -77,7 +81,7 @@ test.describe('a send the research holds back', () => {
             await openResearchMenu(page);
             await expect(block(page)).toHaveAttribute('data-state', 'writeHeld');
             await expect(block(page)).toContainText(r.title);
-            await expect(block(page)).toContainText(r.error);
+            await expect(block(page)).toContainText(said(r));
             await expect(block(page).getByRole('menuitem', { name: 'Take over on this computer, opens in the research' })).toHaveCount(r.code === 'seal.foreign' ? 1 : 0);
             await page.evaluate(() => window.Strom.UI.closeActionsMenu());
             await editJan(page, 'Brno');
@@ -116,7 +120,7 @@ test.describe('a send the research holds back', () => {
         await editJan(page);
         await page.clock.fastForward(QUIET + 1000);
         await expect.poll(() => bridge.posts.length).toBe(1);
-        const toast = page.locator('.toast', { hasText: SEAL });
+        const toast = page.locator('.toast', { hasText: SEAL_APP });
         await expect(toast).toContainText(KEPT);
         await expect(page.locator('.toast')).not.toContainText('Automatic sending stopped');
         await expect(pill(page)).toContainText('Sealed on another computer');
@@ -126,7 +130,7 @@ test.describe('a send the research holds back', () => {
         await page.clock.fastForward(QUIET * 3);
         await poll(page);
         expect(bridge.posts).toHaveLength(1);
-        await expect(page.locator('.toast', { hasText: SEAL })).toHaveCount(0);
+        await expect(page.locator('.toast', { hasText: SEAL_APP })).toHaveCount(0);
     });
 
     test('seal.foreign sent by hand, then taken over: the block goes with the status, the edits wait unsent, nothing goes by itself', async ({ page }) => {
@@ -135,7 +139,7 @@ test.describe('a send the research holds back', () => {
             syncReply: { status: 409, body: { error: SEAL, code: 'seal.foreign', text: 'sealed elsewhere', params: { name: 'Fíškovi', set: 'strom seal adopt' } } } });
         await poll(page);
         void page.evaluate(() => window.Strom.UI.researchSendNow()).catch(() => {});
-        await expect(dialog(page)).toContainText(SEAL);
+        await expect(dialog(page)).toContainText(SEAL_APP);
         await dialog(page).getByRole('button', { name: 'Close' }).click();
         await openResearchMenu(page);
         await expect(block(page)).toHaveAttribute('data-state', 'writeHeld');
@@ -320,7 +324,7 @@ test.describe('a batch the research holds back', () => {
         await modal.locator('[data-act="next"]').click();
         await modal.getByRole('button', { name: 'Send 2 files' }).click();
         await expect(modal.locator('.batch-progress-title')).toHaveText('Paused');
-        await expect(modal.locator('.batch-paused-note')).toContainText(SEAL);
+        await expect(modal.locator('.batch-paused-note')).toContainText(SEAL_APP);
         await expect(modal.locator('.batch-paused-note')).not.toContainText('stopped responding');
         await expect(modal.locator('.batch-refused')).toHaveCount(0);
         expect(b.mediaPuts).toHaveLength(1);
