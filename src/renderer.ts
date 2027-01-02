@@ -1007,7 +1007,8 @@ class TreeRendererClass {
      * on in the order they asked and the last one has the last word.
      */
     private renderToEnd(draw: () => Promise<void> = () => this.renderInternal()): Promise<void> {
-        void draw();
+        // A drawing that failed is told by the wait below; its own promise has nobody else to hear it.
+        draw().catch(() => undefined);
         return this.drawnToEnd ??= (async () => {
             try {
                 for (let last: Promise<void> | null = null; last !== this.newestDraw;) {
