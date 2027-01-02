@@ -2,6 +2,12 @@
 
 [English](CHANGELOG.md) · Čeština · [Deutsch](CHANGELOG.de.md) · [Polski](CHANGELOG.pl.md)
 
+## 3.44.1
+
+*Vydáno 2. ledna 2027.*
+
+- **Velké stromy na pomalém zařízení**: při pohledu na velký strom z dálky nahrazuje karty osob obrázek. Na pomalém zařízení mohly karty zůstat pod obrázkem až do dalšího posunu stromu; teď zmizí, jakmile se strom zastaví.
+
 ## 3.44.0
 
 *Vydáno 2. ledna 2027.*

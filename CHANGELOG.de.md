@@ -2,6 +2,12 @@
 
 [English](CHANGELOG.md) · [Čeština](CHANGELOG.cs.md) · Deutsch · [Polski](CHANGELOG.pl.md)
 
+## 3.44.1
+
+*Veröffentlicht am 2. Januar 2027.*
+
+- **Große Bäume auf einem langsamen Gerät**: Aus der Ferne gesehen steht bei einem großen Baum ein Bild anstelle der Personenkarten. Auf einem langsamen Gerät konnten die Karten bis zur nächsten Bewegung des Baums unter dem Bild bleiben; jetzt verschwinden sie, sobald der Baum zur Ruhe kommt.
+
 ## 3.44.0
 
 *Veröffentlicht am 2. Januar 2027.*

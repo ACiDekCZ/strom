@@ -4,6 +4,12 @@
 
 Lista zmian po polsku zaczyna się od wersji 3.21.0; starsze wersje są opisane [po angielsku](CHANGELOG.md).
 
+## 3.44.1
+
+*Wydano 2 stycznia 2027.*
+
+- **Duże drzewa na wolnym urządzeniu**: przy widoku dużego drzewa z daleka karty osób zastępuje obraz. Na wolnym urządzeniu karty mogły pozostać pod obrazem aż do następnego przesunięcia drzewa; teraz znikają, gdy tylko drzewo się zatrzyma.
+
 ## 3.44.0
 
 *Wydano 2 stycznia 2027.*

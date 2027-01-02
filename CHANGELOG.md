@@ -2,6 +2,12 @@
 
 English · [Čeština](CHANGELOG.cs.md) · [Deutsch](CHANGELOG.de.md) · [Polski](CHANGELOG.pl.md)
 
+## 3.44.1
+
+*Released 2 January 2027.*
+
+- **Large trees on a slow device**: when a large tree is seen from far, a picture stands in place of the cards of its people. On a slow device the cards could stay under the picture until the next move of the tree; now they go as soon as the tree comes to rest.
+
 ## 3.44.0
 
 *Released 2 January 2027.*
