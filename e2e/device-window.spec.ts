@@ -79,7 +79,16 @@ for (const [width, height] of [[390, 844], [1300, 850]] as const) {
         const shown: Record<string, () => Promise<void>> = {
             family: () => expect(win.locator('#tree-canvas > .person-card')).toHaveCount(3),
             descendants: () => expect(win.locator('#tree-canvas > .person-card', { hasText: 'Josef' })).toBeVisible(),
-            timeline: () => expect(win.locator('#timeline-container')).toContainText('Josef'),
+            // Each bar says its person whole; the words in it are fitted to its width ("J. Pýchavka" in a wider font).
+            timeline: async () => {
+                const bars = win.locator('#timeline-container .timeline-bar');
+                await expect(bars).toHaveCount(3);
+                for (const [name, surname] of [['Jan Pýchavka, 1851–?', 'Pýchavka'], ['Marie Bedlová, 1855–?', 'Bedlová'], ['Josef Pýchavka, 1880–?', 'Pýchavka']]) {
+                    const bar = win.locator(`#timeline-container .timeline-bar[aria-label^="${name}"]`);
+                    await expect(bar).toBeVisible();
+                    await expect(bar).toContainText(surname);
+                }
+            },
             fan: () => expect(win.locator('#fan-svg-main')).toContainText('Jan Pýchavka'),
             map: () => expect(win.locator('#map-container')).toBeVisible(),
             table: () => expect(rows.first()).toBeVisible(),
