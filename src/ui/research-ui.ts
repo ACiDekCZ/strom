@@ -1307,6 +1307,8 @@ let takingRested: LiveSession | null = null;
 const LIVE_SLICE_MS = 24;
 /** From this many people the research's version is taken in parts on a computer too. */
 const LOAD_IN_PARTS_FROM = 3000;
+/** ...and the file of one is at least this long (characters), known before it is read. */
+const READ_IN_PARTS_LENGTH = 1_000_000;
 /** How a version of a research is loaded (applyResearch). */
 interface ApplyResearchOpts {
     head?: string; quiet?: boolean; afterSend?: TreeId; plainAsk?: boolean; noAsk?: boolean; live?: string; force?: boolean; noDialog?: boolean;
@@ -5682,8 +5684,8 @@ export const researchUiMethods = uiModule({
             try {
                 const from = { images, ...(later ? { pendingImages: later.refs } : {}) };
                 if (held) data = held.data;
-                // A phone reads it in short parts (spec 160 K6.1).
-                else if (this.liveOnPhone()) data = (await runInParts(convertToStromSteps(await runInParts(parseGedcomSteps(text), { sliceMs: LIVE_SLICE_MS }), from), { sliceMs: LIVE_SLICE_MS })).data;
+                // A phone reads it in short parts (spec 160 K6.1), a computer the file of a large tree.
+                else if (this.liveOnPhone() || text.length >= READ_IN_PARTS_LENGTH) data = (await runInParts(convertToStromSteps(await runInParts(parseGedcomSteps(text), { sliceMs: LIVE_SLICE_MS }), from), { sliceMs: LIVE_SLICE_MS })).data;
                 else data = convertToStrom(parseGedcom(text), from).data;
             } catch {
                 opts.progress?.settle();
@@ -6519,17 +6521,18 @@ export const researchUiMethods = uiModule({
         /** Images the version names that are not here: they come after it, as after a load (spec 116). */
         let later: { refs: ReadonlyMap<string, ImageRef>; url: string } | null = null;
         // A phone takes the version in short parts, the page let go between them (spec 160 K6.1): a pan of the tree
-        // goes first. Left meanwhile, or following ended: nothing of it is put in place (LiveLeft). A computer: at once.
+        // goes first. Left meanwhile, or following ended: nothing of it is put in place (LiveLeft). A computer: so the version of a large tree, a smaller one at once.
         const phone = this.liveOnPhone();
+        let parts = phone;
         const over = (): boolean => s.ended || live !== s || !!left?.();
         const rest = async (): Promise<void> => {
             await paintPause();
-            await inputRests(LIVE_INPUT_WAIT_MS);
+            if (phone) await inputRests(LIVE_INPUT_WAIT_MS);
             if (over()) throw new LiveLeft();
         };
         const run = <T>(steps: Generator<unknown, T, void>): Promise<T> =>
-            phone ? runInParts(steps, { sliceMs: LIVE_SLICE_MS, pause: rest }) : Promise.resolve(runToEnd(steps));
-        const pause = (): Promise<void> => phone ? rest() : Promise.resolve();
+            parts ? runInParts(steps, { sliceMs: LIVE_SLICE_MS, pause: rest }) : Promise.resolve(runToEnd(steps));
+        const pause = (): Promise<void> => parts ? rest() : Promise.resolve();
         const stop = phone ? new AbortController() : null;
         const look = stop ? setInterval(() => { if (over()) stop.abort(); }, 250) : null;
         try {
@@ -6555,6 +6558,8 @@ export const researchUiMethods = uiModule({
             if (look) clearInterval(look);
         }
         if (over()) return null;
+        const large = text.length >= READ_IN_PARTS_LENGTH;
+        parts = phone || large;
         const header = readResearchHeader(text);
         if (header.protected || (header.treeId && header.treeId !== s.researchId)) {
             this.endLiveFollow(s, 'other');
@@ -6598,10 +6603,14 @@ export const researchUiMethods = uiModule({
             holdPhotos();
             // The tree changed here while it was matched in parts: matched again, a few times — never put over the change.
             for (let tries = 0; ; tries++) {
+                // Edited all the while: a computer matches it at once the last time, so the version still comes.
+                if (!phone && tries >= LOAD_TRIES - 1) parts = false;
                 const rev = DataManager.getEditRevision();
                 active = DataManager.getCurrentTreeId() === s.treeId;
                 previous = await readTree(s.treeId);
                 await pause();
+                // Asked for just below (what was changed here): worked out in parts first.
+                if (large && parts && active && previous) this.researchNoteFingerprint(s.treeId, previous, await run(contentFingerprintSteps(previous)));
                 known = previous ? keepTreeOwn(data, previous, features, researchHasTitles(link, features), await this.researchNotesBase(s.treeId, previous)) : data;
                 await pause();
                 const matched = previous ? await run(stabilizeIdsSteps(known, previous)) : null;
@@ -6625,7 +6634,7 @@ export const researchUiMethods = uiModule({
                 // The base of the tie worked out ahead: the tree and its tie change together.
                 const tied = known;
                 baseOf = (loaded) => researchTitlesBase(withResearchNotes(loaded, tied, data), data, knowsTitles, link?.titlesIn);
-                if (phone) {
+                if (parts) {
                     const of = baseOf(stable);
                     await pause();
                     ahead = { ...of, fingerprint: await run(contentFingerprintSteps(of.base)), copied: await run(baseCopySteps(of.base)) };
@@ -6636,8 +6645,8 @@ export const researchUiMethods = uiModule({
                 // Following replaces the tree again and again: one backup, before the first time.
                 if (active && !s.backedUp) s.backedUp = !!await DataManager.snapshotNow('pre-research-load', { clean: this.researchNothingOwn(s.treeId) });
                 await pause();
-                if (phone && over()) return null;
-                if (!phone || !active || DataManager.getCurrentTreeId() !== s.treeId
+                if (parts && over()) return null;
+                if (!parts || !active || DataManager.getCurrentTreeId() !== s.treeId
                     || (DataManager.getData() === previous && DataManager.getEditRevision() === rev)) break;
                 if (tries >= LOAD_TRIES) return null;
             }
