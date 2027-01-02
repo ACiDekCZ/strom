@@ -5,6 +5,9 @@
 
 import { test, expect, type Page } from '@playwright/test';
 
+// A worker taking over reloads the page in the middle of a test.
+test.use({ serviceWorkers: 'block' });
+
 const UUID = '3f2c9a10-7b1e-4c55-9d2a-0e8f6b4a1c77';
 const BRIDGE = 'http://127.0.0.1:5996/0123456789abcdef0123456789abcdef';
 const cors = { 'access-control-allow-origin': '*' };
@@ -95,3 +98,72 @@ test('a large tree edited all the while: the version still comes', async ({ page
     await expect.poll(() => versions(page), { timeout: 30_000 }).toEqual(['version 1']);
     expect(await page.evaluate(() => (window as unknown as { __tries: number }).__tries)).toBeGreaterThan(2);
 });
+
+/** When the page is let go for the `n`-th time of a version being read: `act` once, while it goes on. */
+const atPause = (page: Page, n: number, act: 'leave' | 'come', ids: { followed: string; other: string }): Promise<void> => page.evaluate(({ n, act, ids }) => {
+    const w = window as unknown as { __acted: string };
+    w.__acted = '';
+    const { DataManager: dm } = window.Strom;
+    const paint = window.requestAnimationFrame, get = window.fetch, now = Date.now;
+    let reading = false, seen = 0, more = 0;
+    window.fetch = async (...a: Parameters<typeof fetch>) => {
+        const got = await get(...a);
+        if (String(a[0] instanceof Request ? a[0].url : a[0]).includes('/tree.ged') && !w.__acted) reading = true;
+        return got;
+    };
+    Date.now = () => now.call(Date) + (reading ? more += 2 : more);
+    window.requestAnimationFrame = cb => {
+        if (reading && ++seen === n) {
+            reading = false;
+            w.__acted = 'begun';
+            void (async () => {
+                if (act === 'leave') dm.createPersonList({ name: 'Moji lidé', dynamic: false, personIds: [Object.values(dm.getData().persons).find(p => p.refn === 'P7')!.id] });
+                await dm.switchTree((act === 'leave' ? ids.other : ids.followed) as never);
+                w.__acted = 'done';
+            })();
+        }
+        return paint(cb);
+    };
+}, { n, act, ids });
+
+/** The stored tree: its one version and its lists. */
+const stored = (page: Page, id: string): Promise<{ versions: string[]; lists: string[] }> => page.evaluate(async id => {
+    const { TreeManager: tm } = window.Strom;
+    await tm.flush(id as never);
+    const data = (await tm.getTreeData(id as never))!;
+    return {
+        versions: [...new Set(Object.values(data.persons).filter(p => p.refn).map(p => (p.events ?? []).find(e => e.type === 'occupation')?.note ?? '?'))],
+        lists: (data.personLists ?? []).map(l => l.name),
+    };
+}, id);
+
+/** Another tree beside the followed one, which stays open. */
+const withOther = (page: Page): Promise<{ followed: string; other: string }> => page.evaluate(async () => {
+    const { DataManager: dm } = window.Strom;
+    const followed = dm.getCurrentTreeId()!;
+    const other = dm.createNewTree('Druhý strom');
+    await dm.switchTree(followed);
+    return { followed, other };
+});
+
+for (const n of [4, 10, 16]) {
+    test(`a change made and the tree left while its version is read (pause ${n}): the change stays`, async ({ page }) => {
+        const bridge = await followed(page, true);
+        const ids = await withOther(page);
+        await atPause(page, n, 'leave', ids);
+        bridge.next();
+        await expect.poll(() => page.evaluate(() => (window as unknown as { __acted: string }).__acted), { timeout: 30_000 }).toBe('done');
+        await expect.poll(() => stored(page, ids.followed), { timeout: 15_000 }).toEqual({ versions: ['version 1'], lists: ['Moji lidé'] });
+    });
+
+    test(`the tree opened while its version is read for the one not open (pause ${n}): open and stored it is the same`, async ({ page }) => {
+        const bridge = await followed(page, true);
+        const ids = await withOther(page);
+        await page.evaluate(id => window.Strom.DataManager.switchTree(id as never), ids.other);
+        await atPause(page, n, 'come', ids);
+        bridge.next();
+        await expect.poll(() => page.evaluate(() => (window as unknown as { __acted: string }).__acted), { timeout: 30_000 }).toBe('done');
+        await expect.poll(() => versions(page), { timeout: 15_000 }).toEqual(['version 1']);
+        expect((await stored(page, ids.followed)).versions).toEqual(['version 1']);
+    });
+}

@@ -6685,8 +6685,11 @@ export const researchUiMethods = uiModule({
                 if (active && !s.backedUp) s.backedUp = !!await DataManager.snapshotNow('pre-research-load', { clean: this.researchNothingOwn(s.treeId) });
                 await pause();
                 if (parts && over()) return null;
-                if (!parts || !active || DataManager.getCurrentTreeId() !== s.treeId
-                    || (DataManager.getData() === previous && DataManager.getEditRevision() === rev)) break;
+                // Just being opened: what it reads is the tree before this version.
+                while (!active && DataManager.isOpening(s.treeId)) await paintPause();
+                // Left or opened meanwhile: matched again to the tree as it was left, or to the one open now.
+                if (active === (DataManager.getCurrentTreeId() === s.treeId)
+                    && (!parts || !active || (DataManager.getData() === previous && DataManager.getEditRevision() === rev))) break;
                 if (tries >= LOAD_TRIES) return null;
             }
         } catch (err) {
