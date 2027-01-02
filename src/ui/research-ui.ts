@@ -5840,9 +5840,15 @@ export const researchUiMethods = uiModule({
                 lostSince: null,
                 chain: Promise.resolve(),
             };
-            // The overview open without following stays open, now of the followed research, when "Follow
-            // live" was asked from it; else it opens as it was left last time.
-            const viewed = !!viewing?.follow && viewing.treeId === treeId;
+            // The overview open without following stays open, now of the followed research: "Follow live" was asked
+            // from it, or it was opened while this following was starting (on a phone nothing remembers it: it
+            // closed by itself). What was opened or shown in it stays so. Else it opens as it was left last time.
+            const open = viewing?.treeId === treeId && viewing.researchId === status.treeId ? viewing : null;
+            const viewed = !!open && (!!open.follow || (!viewingForWindows && !overviewInWindow()));
+            if (open) {
+                live.waitingView = open.session.waitingView;
+                live.overviewShown = open.session.overviewShown;
+            }
             viewing = null;
             // A research just made of a task opens at its overview (spec 201: what is next stands there).
             const go = takeHandoverGo(status.treeId);

@@ -27,7 +27,7 @@ const GED = [
 const ago = (min: number): string => new Date(Date.now() - min * 60_000).toISOString();
 const TASK = 'Sňatek 1903';
 
-async function follow(page: Page, size = { width: 1440, height: 900 }): Promise<void> {
+async function follow(page: Page, size = { width: 1440, height: 900 }, waiting: object[] = []): Promise<void> {
     await page.setViewportSize(size);
     await page.addInitScript(() => {
         class FakeEventSource {
@@ -51,7 +51,7 @@ async function follow(page: Page, size = { width: 1440, height: 900 }): Promise<
     const status = {
         tree: { id: UUID, name: 'Novákovi' }, head: 'h3', persons: 2,
         working: [{ who: 'agent-zapis', since: ago(10), task: TASK, person: 'P0013', session: 'N0133' }],
-        waiting: [], queue: [],
+        waiting, queue: [],
     };
     const log = { entries: [
         // Newer than the version the app has (h3): its source is not in the tree yet.
@@ -76,18 +76,65 @@ async function follow(page: Page, size = { width: 1440, height: 900 }): Promise<
 
 const viewer = (page: Page) => page.locator('#source-viewer-modal');
 
+/** The live session took the tree: its sources are in the data a moment before. */
+async function following(page: Page): Promise<void> {
+    await expect.poll(() => page.evaluate(() => window.Strom.UI.isFollowingActiveResearch())).toBe(true);
+}
+
 /**
- * Open the overview once the following is ready for it: under load the
- * sources can be in the data before the live session takes the tree, and an
- * open asked that early does nothing. Asked again on the next round, never
- * waited on once.
+ * Open the overview of the followed research: one opened before the following
+ * took the tree has no Stop yet and is drawn anew as the following begins
+ * (that is a test of its own below).
  */
 async function openOverview(page: Page): Promise<void> {
+    await following(page);
     await expect.poll(() => page.evaluate(() => {
         if (!window.Strom.UI.isResearchOverviewOpen()) window.Strom.UI.openResearchOverview();
         return window.Strom.UI.isResearchOverviewOpen();
     })).toBe(true);
 }
+
+/**
+ * The tree is on the screen and its following only starts (the research's file on its way, held here): an overview
+ * opened meanwhile is drawn without following, and the following that begins takes it over — it stays open.
+ */
+test.describe('the overview opened while the following starts', () => {
+    for (const size of [{ width: 390, height: 844 }, { width: 1024, height: 768 }, { width: 1440, height: 900 }]) {
+        test(`${size.width}px: it stays open once the following begins, with what was opened in it`, async ({ page }) => {
+            await follow(page, size, [{ id: 'T0007', what: 'Potvrďte otce Jana', person: 'P0012', at: ago(30) }]);
+            await following(page);
+            let letGo = (): void => { /* set below */ };
+            const held = new Promise<void>((resolve) => { letGo = resolve; });
+            let asked = 0;
+            await page.route(`${BRIDGE}/tree.ged*`, async (route) => {
+                asked++;
+                await held;
+                await route.fallback();
+            });
+            await page.reload();
+            await expect.poll(() => asked).toBe(1);
+            await expect.poll(() => page.evaluate(() => window.Strom.UI.canOpenResearchOverview())).toBe(true);
+            expect(await page.evaluate(() => {
+                window.Strom.UI.openResearchOverview();
+                return { open: window.Strom.UI.isResearchOverviewOpen(), following: window.Strom.UI.isFollowingActiveResearch() };
+            })).toEqual({ open: true, following: false });
+            const ov = page.locator('#research-overview');
+            // What awaits action, unfolded meanwhile (a phone asks the bridge only once it follows: none there yet).
+            const row = ov.locator('.research-overview__waiting-item[data-id="T0007"] .research-overview__waiting-row');
+            if (size.width > 640) {
+                await row.click();
+                await expect(row).toHaveAttribute('aria-expanded', 'true');
+            }
+
+            letGo();
+            await following(page);
+            // The followed research's now: its history came, the overview is where it was.
+            await expect(ov.locator('.live-source-link')).toHaveText(TITLE);
+            await expect(ov).toBeVisible();
+            await expect(row).toHaveAttribute('aria-expanded', String(size.width > 640));
+        });
+    }
+});
 
 test.describe('sources in the research history', () => {
     test('the overview links a source to its viewer, read only, following goes on, focus back; newer, taken back, without sources', async ({ page }) => {
@@ -190,6 +237,6 @@ test.describe('the overview head and the history links, narrow (de-DE)', () => {
         await openOverview(page);
         const link = page.locator('#research-overview .live-source-link').first();
         await expect(link).toHaveText(TITLE);
-        expect(await link.evaluate(el => getComputedStyle(el).textAlign)).toBe('start');
+        await expect(link).toHaveCSS('text-align', 'start');
     });
 });
