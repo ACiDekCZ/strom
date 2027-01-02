@@ -117,7 +117,7 @@ const REOPEN_WAITS = [0, 100, 400, 1000, 3000, 10_000, 30_000];
 class StorageManagerClass {
     private db: IDBDatabase | null = null;
     private extra: IDBDatabase | null = null;
-    private pendingWrites: Promise<void>[] = [];
+    private pendingWrites: Promise<unknown>[] = [];
 
     /**
      * Open/create the databases with all object stores
@@ -273,19 +273,60 @@ class StorageManagerClass {
         writes: readonly { store: StoreName; key: string; value: unknown }[],
         deletes: readonly { store: StoreName; key: string | { lower: string; upper: string } }[] = [],
     ): Promise<void> {
-        const stores = [...new Set([...writes.map(w => w.store), ...deletes.map(d => d.store)])];
+        return this.writeTogether(writes, deletes).then(() => undefined);
+    }
+
+    /**
+     * setTogether only over the state it was made from, looked at in the SAME transaction: the value under `over.key`
+     * passes `over.same` (null when there is none) and every key of `over.held` is stored. Resolves false, with
+     * nothing written, when another window wrote meanwhile or a record is gone.
+     */
+    setTogetherOver(
+        over: { store: StoreName; key: string; same: (stored: unknown) => boolean; held: readonly string[] },
+        writes: readonly { store: StoreName; key: string; value: unknown }[],
+        deletes: readonly { store: StoreName; key: string | { lower: string; upper: string } }[] = [],
+    ): Promise<boolean> {
+        return this.writeTogether(writes, deletes, over);
+    }
+
+    private writeTogether(
+        writes: readonly { store: StoreName; key: string; value: unknown }[],
+        deletes: readonly { store: StoreName; key: string | { lower: string; upper: string } }[],
+        over?: { store: StoreName; key: string; same: (stored: unknown) => boolean; held: readonly string[] },
+    ): Promise<boolean> {
+        const stores = [...new Set([...writes.map(w => w.store), ...deletes.map(d => d.store), ...(over ? [over.store] : [])])];
         // One transaction is one database: the stores must all live in it.
         const db = stores.length ? this.dbFor(stores[0]) : this.db;
         if (!db) return Promise.reject(new Error('StorageManager not initialized'));
         if (stores.some(st => this.dbFor(st) !== db)) return Promise.reject(new Error('setTogether across databases'));
-        const promise = new Promise<void>((resolve, reject) => {
+        const promise = new Promise<boolean>((resolve, reject) => {
             const tx = db.transaction(stores, 'readwrite');
-            // Deletes first: a key both deleted (a range) and written stays written.
-            for (const d of deletes) {
-                tx.objectStore(d.store).delete(typeof d.key === 'string' ? d.key : IDBKeyRange.bound(d.key.lower, d.key.upper));
-            }
-            for (const w of writes) tx.objectStore(w.store).put(w.value, w.key);
-            tx.oncomplete = () => resolve();
+            let wrote = false;
+            const write = (): void => {
+                wrote = true;
+                // Deletes first: a key both deleted (a range) and written stays written.
+                for (const d of deletes) {
+                    tx.objectStore(d.store).delete(typeof d.key === 'string' ? d.key : IDBKeyRange.bound(d.key.lower, d.key.upper));
+                }
+                for (const w of writes) tx.objectStore(w.store).put(w.value, w.key);
+            };
+            if (over) {
+                const os = tx.objectStore(over.store);
+                let left = over.held.length + 1;
+                let same = true;
+                const looked = (ok: boolean): void => {
+                    same &&= ok;
+                    if (--left > 0 || !same) return;
+                    try { write(); } catch (err) { tx.abort(); reject(err); }
+                };
+                const head = os.get(over.key);
+                head.onsuccess = () => looked(over.same(head.result ?? null));
+                for (const key of over.held) {
+                    const req = os.getKey(key);
+                    req.onsuccess = () => looked(req.result !== undefined);
+                }
+            } else write();
+            tx.oncomplete = () => resolve(wrote);
             tx.onerror = () => reject(tx.error);
             tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'));
         });

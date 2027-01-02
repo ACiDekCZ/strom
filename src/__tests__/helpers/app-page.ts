@@ -56,19 +56,19 @@ export interface PageOptions {
 }
 
 export const START_TIME = Date.UTC(2026, 5, 10, 9, 0, 0);
-/** The time of every window; a test moves it itself. */
-export const clock = { now: START_TIME };
+/** The time of every window; a test moves it itself. `step`: every look at it moves it on, so all work is long work. */
+export const clock = { now: START_TIME, step: 0 };
 
 let pageCount = 0;
 /** Before each test: the same clock and the same ids again. */
-export function resetPages(): void { clock.now = START_TIME; pageCount = 0; }
+export function resetPages(): void { clock.now = START_TIME; clock.step = 0; pageCount = 0; }
 
 class PageDate extends Date {
     constructor(...a: unknown[]) {
         if (a.length === 0) super(clock.now);
         else super(...(a as [number]));
     }
-    static now(): number { return clock.now; }
+    static now(): number { return clock.now += clock.step; }
 }
 
 export class AppPage implements PageLife {

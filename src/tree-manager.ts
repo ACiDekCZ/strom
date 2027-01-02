@@ -2077,8 +2077,9 @@ class TreeManagerClass {
      */
     private writePartsTree(id: TreeId, data: StromData, images: ReturnType<typeof treeImages>, base: ResearchBase | null): Promise<void> {
         const hasImages = images.urls.size > 0 || images.refIds.size > 0;
-        const run = async (): Promise<void> => {
-            if (!this.index.trees.some(t => t.id === id)) return;
+        /** False: what it was made from is not stored any more (another window saved meanwhile, a record is gone), nothing was written. */
+        const once = async (): Promise<boolean> => {
+            if (!this.index.trees.some(t => t.id === id)) return true;
             const encrypted = SettingsManager.isEncryptionEnabled();
             if (encrypted && !CryptoSession.isUnlocked()) throw new Error('locked');
             const pooled = hasImages
@@ -2142,8 +2143,12 @@ class TreeManagerClass {
                 for (const key of (await this.readSideRecords(id)).keys()) if (!own.has(key)) deletes.push({ store: 'trees', key });
             }
             // Deleted while the parts were being made.
-            if (!this.index.trees.some(t => t.id === id)) return;
-            await StorageManager.setTogether(writes, deletes);
+            if (!this.index.trees.some(t => t.id === id)) return true;
+            // The parts left out are as this write read them, or nothing is written: never a mix with another window's.
+            const written = new Set(writes.map(w => w.key));
+            const left = [partsBodyKey(id), ...split.parts.map((_, k) => partKey(id, k))].filter(key => !written.has(key));
+            const same = (now: unknown): boolean => (isPartsHead(now) ? now.gen : null) === (storedHead?.gen ?? null);
+            if (!await StorageManager.setTogetherOver({ store: 'trees', key: partsHeadKey(id), same, held: left }, writes, deletes)) return false;
             this.partsTrees.add(id);
             this.partStates.set(id, { plan, partSize: limits.partSize, hashes, bodyHash, encrypted, key, gen });
             if (base && link) this.storedBases.set(id, { researchId: link.id, head: base.head, fingerprint: base.fingerprint });
@@ -2153,6 +2158,12 @@ class TreeManagerClass {
                 for (const [value, poolId] of pooled.ids) interned.set(value, POOL_REF + poolId);
                 imagesInterned(id, interned);
             }
+            return true;
+        };
+        const run = async (): Promise<void> => {
+            // Made again over what is stored now, all of it: each time only when another write landed in between.
+            for (let tries = 0; tries < 10; tries++) if (await once()) return;
+            throw new Error('the stored tree kept changing');
         };
         return hasImages ? withPoolLock(run) : run();
     }

@@ -49,6 +49,12 @@ vi.mock('../storage.js', () => ({
             for (const w of writes) st(w.store).set(w.key, structuredClone(w.value));
             return Promise.resolve();
         },
+        async setTogetherOver(over: { store: string; key: string; same: (stored: unknown) => boolean; held: string[] },
+            writes: { store: string; key: string; value: unknown }[], deletes: { store: string; key: string | { lower: string; upper: string } }[] = []): Promise<boolean> {
+            if (!over.same(st(over.store).get(over.key) ?? null) || !over.held.every(k => st(over.store).has(k))) return false;
+            await this.setTogether(writes, deletes);
+            return true;
+        },
         async getRange<T>(store: string, lower: string, upper: string): Promise<Map<string, T>> {
             const out = new Map<string, T>();
             for (const [k, v] of st(store)) if (inRange(k, lower, upper)) out.set(k, structuredClone(v) as T);
