@@ -6,6 +6,11 @@
  * it. The stack is bounded and belongs to the active tree — switching trees
  * clears the history (simple and predictable, per spec).
  *
+ * The states share the records (people, couples, sources, files) that are the
+ * same in the step next to them: fifty steps of a tree of 28,000 people took
+ * 1.1 GB, each a full copy (spec 160 E3). They share with one another only,
+ * never with the open tree.
+ *
  * This module only holds snapshots and juggles the two stacks; taking the deep
  * copies, applying them to the live data and persisting is the DataManager's job.
  */
@@ -56,11 +61,54 @@ export interface UndoMark {
 /** Maximum number of undo steps kept per tree. */
 export const MAX_UNDO_STEPS = 50;
 
+/** The parts of the data kept by id, whose unchanged records two states share. */
+const SHARED_PARTS = ['persons', 'partnerships', 'sources', 'media'] as const;
+
+/** The same content in the same order of keys (the state must be written exactly as its own copy would be). */
+function same(a: unknown, b: unknown): boolean {
+    if (a === b) return true;
+    if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+    if (Array.isArray(a) || Array.isArray(b)) {
+        return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => same(v, b[i]));
+    }
+    const keys = Object.keys(a);
+    const others = Object.keys(b);
+    if (keys.length !== others.length) return false;
+    for (let i = 0; i < keys.length; i++) {
+        const key = keys[i]!;
+        if (key !== others[i] || !same((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key])) return false;
+    }
+    return true;
+}
+
+/** `data` with the records of `near` in place of its own equal ones; neither is changed. */
+function sharing(data: StromData, near: StromData): StromData {
+    const out = { ...data } as unknown as Record<string, Record<string, unknown> | undefined>;
+    for (const part of SHARED_PARTS) {
+        const own = out[part];
+        const other = (near as unknown as typeof out)[part];
+        if (!own || !other) continue;
+        const ids = Object.keys(own);
+        const otherIds = Object.keys(other);
+        const shared = ids.map(id => same(own[id], other[id]));
+        if (ids.length === otherIds.length && ids.every((id, i) => shared[i] && id === otherIds[i])) {
+            out[part] = other;
+            continue;
+        }
+        const records: Record<string, unknown> = {};
+        ids.forEach((id, i) => { records[id] = shared[i] ? other[id] : own[id]; });
+        out[part] = records;
+    }
+    return out as unknown as StromData;
+}
+
 class UndoManagerClass {
     private undoStack: UndoSnapshot[] = [];
     private redoStack: UndoSnapshot[] = [];
     private activeTreeId: TreeId | null = null;
     private seq = 0;
+    /** The last stamp given out: states recorded up to it and after it share nothing (patchHistory changes only these). */
+    private apartAt = 0;
 
     /**
      * Point the manager at a tree. When the tree changes, both stacks are
@@ -79,7 +127,7 @@ class UndoManagerClass {
      * stack (standard behavior).
      */
     push(snapshot: UndoSnapshot): void {
-        this.undoStack.push({ ...snapshot, seq: ++this.seq });
+        this.undoStack.push(this.shared({ ...snapshot, seq: ++this.seq }, this.undoStack));
         if (this.undoStack.length > MAX_UNDO_STEPS) {
             this.undoStack.shift();
         }
@@ -93,7 +141,7 @@ class UndoManagerClass {
     undo(currentData: StromData, currentBase?: ResearchBase | null, currentTold?: FilesTold | null, currentFiles?: ResearchFiles | null): UndoSnapshot | null {
         const snapshot = this.undoStack.pop();
         if (!snapshot) return null;
-        this.redoStack.push(stepLike(snapshot, currentData, currentBase, currentTold, currentFiles));
+        this.redoStack.push(this.shared(stepLike(snapshot, currentData, currentBase, currentTold, currentFiles), this.redoStack, this.undoStack));
         return snapshot;
     }
 
@@ -101,8 +149,15 @@ class UndoManagerClass {
     redo(currentData: StromData, currentBase?: ResearchBase | null, currentTold?: FilesTold | null, currentFiles?: ResearchFiles | null): UndoSnapshot | null {
         const snapshot = this.redoStack.pop();
         if (!snapshot) return null;
-        this.undoStack.push(stepLike(snapshot, currentData, currentBase, currentTold, currentFiles));
+        this.undoStack.push(this.shared(stepLike(snapshot, currentData, currentBase, currentTold, currentFiles), this.undoStack, this.redoStack));
         return snapshot;
+    }
+
+    /** `step` with what it has in common with the last step of the first of `stacks` that has one. */
+    private shared(step: UndoSnapshot, ...stacks: readonly UndoSnapshot[][]): UndoSnapshot {
+        const late = (s: UndoSnapshot): boolean => (s.seq ?? 0) > this.apartAt;
+        const near = stacks.map(s => s[s.length - 1]).find(s => s && late(s) === late(step));
+        return near ? { ...step, data: sharing(step.data, near.data) } : step;
     }
 
     canUndo(): boolean {
@@ -138,13 +193,16 @@ class UndoManagerClass {
 
     /** The stamp of the history now: every state recorded later has a higher `seq`. */
     historyStamp(): number {
+        this.apartAt = this.seq;
         return this.seq;
     }
 
     /**
      * Change in place the data of every state on both stacks recorded after
      * `since` (images that came in the background go into the states the
-     * user can go back or forth to, spec 116 I3).
+     * user can go back or forth to, spec 116 I3). `since` is the last
+     * historyStamp(), or below every state: states on its two sides share
+     * nothing, and a record two states share is the same in both afterwards.
      */
     patchHistory(since: number, fn: (data: StromData) => void): void {
         for (const s of [...this.undoStack, ...this.redoStack]) {

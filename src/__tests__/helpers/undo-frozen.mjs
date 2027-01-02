@@ -2,8 +2,8 @@
  * In the tests the states to go back to are frozen to the bottom: an edit that
  * changes an object in place which a step of Undo holds too throws where it
  * happens, in any test, not only in those that look at Undo (spec 160, E3).
- * Today a step is a deep copy and nothing is shared; this stays true once a
- * step holds the same objects as the open tree.
+ * A step shares its unchanged records with the other steps, never with the open
+ * tree; this stays true once a step holds the same objects as the open tree.
  *
  * The app's sources stay as they are: vitest (vitest.config.ts) and the script
  * of the windows (app-bundle.mjs) read data.ts and undo.ts with the changes
@@ -34,6 +34,8 @@ const CHANGES = {
     ],
     'src/undo.ts': [
         ['fn(s.data);', 's.data = __patched(s.data, fn);', 2],
+        // Records two states share are frozen already, the objects that hold them are new.
+        ['data: sharing(step.data, near.data)', 'data: __frozen(sharing(step.data, near.data))'],
         ['fn(this.undoStack[i]!.data);', 'this.undoStack[i]!.data = __patched(this.undoStack[i]!.data, fn);'],
     ],
 };
