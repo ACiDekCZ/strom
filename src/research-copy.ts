@@ -43,27 +43,30 @@ function standsFor(base: KeptCopy | null, fp?: string): StromData | null {
 
 /** Per tree: the number of its last save asked for, and the save under way. */
 const lastSave = new Map<string, number>();
-const saving = new Map<string, Promise<void>>();
+const saving = new Map<string, Promise<unknown>>();
 
 /**
  * Keep `data` as the research's version of the tree (after a load, a written send, a hand-over), for fingerprint
  * `fp`. `copied`: it is such a copy already (baseCopy), not made again. `rest`: the tree is just being put in place
  * in parts (a phone), its text is written after that. The last one asked for is the one kept, however long an
- * earlier one takes: a load's never lands over that of the send written right after it.
+ * earlier one takes: a load's never lands over that of the send written right after it. Resolves whether this
+ * copy is the one stored now.
  */
-export function saveResearchCopy(treeId: string, data: StromData, fp: string, copied = false, rest = false): Promise<void> {
+export function saveResearchCopy(treeId: string, data: StromData, fp: string, copied = false, rest = false): Promise<boolean> {
     const n = (lastSave.get(treeId) ?? 0) + 1;
     lastSave.set(treeId, n);
     const before = saving.get(treeId);
-    const run = (async (): Promise<void> => {
+    const run = (async (): Promise<boolean> => {
         try {
             const copy: KeptCopy = { ...(copied ? data : baseCopy(data)), copyFp: fp };
             if (rest) await paintPause();
             if (before) await before;
-            if (lastSave.get(treeId) !== n) return;
-            await saveBaselineJson(key(treeId), key(treeId), await runInParts(stringifyPooledSteps(copy, NO_IMAGES)), Date.now());
+            if (lastSave.get(treeId) !== n) return false;
+            return await saveBaselineJson(key(treeId), key(treeId), await runInParts(stringifyPooledSteps(copy, NO_IMAGES)), Date.now())
+                && lastSave.get(treeId) === n;
         } catch (err) {
             console.warn('Keeping the research version failed', err);
+            return false;
         }
     })();
     saving.set(treeId, run);
@@ -86,12 +89,13 @@ export async function loadResearchCopy(treeId: string, fp?: string): Promise<Str
     }
 }
 
-/** Keep the copy a written send replaces: the research's version again when that send is taken back. */
-export async function saveResearchPrevCopy(treeId: string, data: StromData, fp: string): Promise<void> {
+/** Keep the copy a written send replaces: the research's version again when that send is taken back. Resolves whether it is stored. */
+export async function saveResearchPrevCopy(treeId: string, data: StromData, fp: string): Promise<boolean> {
     try {
-        await saveBaseline(prevKey(treeId), prevKey(treeId), { ...baseCopy(data), copyFp: fp } as KeptCopy, Date.now());
+        return await saveBaseline(prevKey(treeId), prevKey(treeId), { ...baseCopy(data), copyFp: fp } as KeptCopy, Date.now());
     } catch (err) {
         console.warn('Keeping the previous research version failed', err);
+        return false;
     }
 }
 

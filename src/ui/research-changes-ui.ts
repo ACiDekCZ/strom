@@ -74,10 +74,26 @@ const GROUP_STEP = 50;
 /** An expanded list of places or surname variants shows this many first. */
 const DETAIL_HEAD = 20;
 
-/** The copy of the open tree's research version, as loaded (base null: none kept). */
-let copy: { treeId: string; base: StromData | null; fp: string } | null = null;
+/** A version of the research kept here, and the fingerprint it stands for (base null: none kept). */
+interface HeldCopy { treeId: string; base: StromData | null; fp: string }
+/** The copy of the open tree's research version, as loaded. */
+let copy: HeldCopy | null = null;
 /** The copy before the last written send replaced it (loaded with `copy`). */
-let prevCopy: { treeId: string; base: StromData | null; fp: string } | null = null;
+let prevCopy: HeldCopy | null = null;
+/** The very copies above as this browser's storage has them (confirmed); null: not stored yet. */
+let stored: { copy: HeldCopy | null; prev: HeldCopy | null } | null = null;
+/**
+ * The copy of a large tree was let go while the tree is as its research has it (spec 160 E3: a second tree of 28,000
+ * people in memory for nothing): read again from storage once something is to be compared. `fp`: what it stands for.
+ */
+let released: { treeId: string; fp: string } | null = null;
+/** From this many people the copy is let go. */
+const LET_GO_FROM = 3000;
+/** Read for a comparison, the copy stays this long after the tree is in step again (edits come one after another). */
+const LET_GO_AFTER_MS = 60_000;
+let letGoTimer: ReturnType<typeof setTimeout> | null = null;
+/** Trees whose copies are asked about while in step too (researchKeptSendForeign): theirs stay. */
+const copiesAsked = new Set<string>();
 let loading: string | null = null;
 let loadingDone: Promise<void> | null = null;
 let memo: { treeId: string; key: string; list: PersonChange[]; gone: DeletedThing[] } | null = null;
@@ -178,6 +194,7 @@ export function forgetResearchChanges(treeId: string): void {
     } catch { /* nothing kept */ }
     if (copy?.treeId === treeId) copy = null;
     if (prevCopy?.treeId === treeId) prevCopy = null;
+    if (released?.treeId === treeId) released = null;
     if (baseRefsRead?.treeId === treeId) baseRefsRead = null;
     pendingSent.delete(treeId);
 }
@@ -791,7 +808,7 @@ export const researchChangesMethods = uiModule({
             localStorage.setItem(FP_KEY + treeId, base);
             localStorage.removeItem(FP_PREV_KEY + treeId);
         } catch { /* the copy is not trusted next time */ }
-        void saveResearchCopy(treeId, kept, base, true, copied !== undefined);
+        this.researchCopiesStored(treeId, [saveResearchCopy(treeId, kept, base, true, copied !== undefined)]);
     },
 
     /**
@@ -849,7 +866,7 @@ export const researchChangesMethods = uiModule({
             memo = null;
         };
         // The copy not read yet (the page opened again while they came): once it is.
-        if (copy?.treeId !== treeId) this.researchChangesBase();
+        this.researchReadCopy(treeId);
         if (loading === treeId && loadingDone) void loadingDone.then(take);
         else take();
     },
@@ -862,8 +879,10 @@ export const researchChangesMethods = uiModule({
             if (copy.base) localStorage.setItem(FP_KEY + treeId, copy.fp);
             if (prevCopy?.treeId === treeId) localStorage.setItem(FP_PREV_KEY + treeId, prevCopy.fp);
         } catch { /* not trusted next time */ }
-        if (copy.base) void saveResearchCopy(treeId, copy.base, copy.fp, true);
-        if (prevCopy?.treeId === treeId && prevCopy.base) void saveResearchPrevCopy(treeId, prevCopy.base, prevCopy.fp);
+        this.researchCopiesStored(treeId, [
+            ...(copy.base ? [saveResearchCopy(treeId, copy.base, copy.fp, true)] : []),
+            ...(prevCopy?.treeId === treeId && prevCopy.base ? [saveResearchPrevCopy(treeId, prevCopy.base, prevCopy.fp)] : []),
+        ]);
     },
 
     /**
@@ -995,23 +1014,9 @@ export const researchChangesMethods = uiModule({
         const ctx = this.researchSyncLink();
         if (!ctx) return null;
         const { treeId, link } = ctx;
-        if (!copy || copy.treeId !== treeId) {
-            if (loading !== treeId) {
-                loading = treeId;
-                const fp = storedFp(treeId);
-                let prevFp = '';
-                try { prevFp = localStorage.getItem(FP_PREV_KEY + treeId) ?? ''; } catch { /* not trusted */ }
-                loadingDone = Promise.all([loadResearchCopy(treeId, fp), loadResearchPrevCopy(treeId, prevFp)]).then(([base, prev]) => {
-                    if (loading !== treeId) return;
-                    loading = null;
-                    loadingDone = null;
-                    copy = { treeId, base, fp };
-                    prevCopy = prev && prevFp ? { treeId, base: prev, fp: prevFp } : null;
-                    memo = null;
-                    this.researchSettleSame(treeId);
-                    this.refreshResearchSyncUi();
-                });
-            }
+        const gone = !copy || copy.treeId !== treeId;
+        if (gone && (loading === treeId || released?.treeId !== treeId || released.fp !== link.fingerprint || storedFp(treeId) !== released.fp)) {
+            this.researchReadCopy(treeId);
             return null;
         }
         const fps = this.researchSyncFingerprints(treeId, link);
@@ -1019,7 +1024,13 @@ export const researchChangesMethods = uiModule({
         const told = this.researchUntold(treeId, link, DataManager.getData(), true)
             ? toldDifferences(researchAutoState(treeId).filesTold, DataManager.getData(), this.researchToldKinds(treeId, link)).map(d => `${d.how} ${d.key} ${researchAutoState(treeId).filesTold?.[d.key] ?? ''}`).join('\n') : '';
         // In step with the research: nothing to tell; a tree without a copy gets one now.
+        if (fps.matchesBase && !told && !copy) return 'same';
+        if (!copy || gone) {
+            this.researchReadCopy(treeId);
+            return null;
+        }
         if (fps.matchesBase && !told) {
+            this.researchLetCopyGoLater(treeId);
             if (!copy.base || copy.fp !== link.fingerprint) this.researchKeepCopy(treeId, DataManager.getData(), link.fingerprint);
             return 'same';
         }
@@ -1034,6 +1045,81 @@ export const researchChangesMethods = uiModule({
         if (lost.length && (lostMemo?.of !== base || lostMemo.keys !== lost.join('\n'))) lostMemo = { of: base, keys: lost.join('\n'), base: withoutFiles(base, lost) };
         return { treeId, base: lost.length ? lostMemo!.base : base,
             key: `${undone ? 'u' : 'c'}:${fps.current}${told ? `:${told}` : ''}${lost.length ? `:lost ${lostMemo!.keys}` : ''}` };
+    },
+
+    /** Read the kept copies of the open tree unless they are here (the sync UI is refreshed once they are). */
+    researchReadCopy(treeId: TreeId): void {
+        if (copy?.treeId === treeId || loading === treeId || isBridgelessWindow() || this.researchSyncLink()?.treeId !== treeId) return;
+        loading = treeId;
+        const fp = storedFp(treeId);
+        let prevFp = '';
+        try { prevFp = localStorage.getItem(FP_PREV_KEY + treeId) ?? ''; } catch { /* not trusted */ }
+        loadingDone = Promise.all([loadResearchCopy(treeId, fp), loadResearchPrevCopy(treeId, prevFp)]).then(([base, prev]) => {
+            if (loading !== treeId) return;
+            loading = null;
+            loadingDone = null;
+            copy = { treeId, base, fp };
+            prevCopy = prev && prevFp ? { treeId, base: prev, fp: prevFp } : null;
+            stored = { copy, prev: prevCopy };
+            const again = released?.treeId === treeId;
+            released = null;
+            memo = null;
+            this.researchSettleSame(treeId);
+            this.refreshResearchSyncUi();
+            // Read as the page opened, nothing to compare: not kept. Who waited for it goes first.
+            if (!again && Object.keys(base?.persons ?? {}).length >= LET_GO_FROM) setTimeout(() => this.researchLetCopyGo(treeId), 0);
+        });
+    },
+
+    /** The copies here are on their way to storage (`saves`): once all of them are there, a large tree in step lets them go. */
+    researchCopiesStored(treeId: TreeId, saves: readonly Promise<boolean>[]): void {
+        const of = { copy, prev: prevCopy };
+        stored = null;
+        released = null;
+        void Promise.all(saves).then(all => {
+            if (!all.every(Boolean) || copy !== of.copy || prevCopy !== of.prev) return;
+            stored = of;
+            this.researchLetCopyGo(treeId);
+        });
+    },
+
+    /**
+     * A large tree as its research has it: nothing is compared, so its copies leave the memory — only when storage has
+     * the very same ones, and nothing (images on their way, a send) is about to change them (spec 160 E3).
+     */
+    researchLetCopyGo(treeId: TreeId): void {
+        if (!copy?.base || !copy.fp || copy.treeId !== treeId || stored?.copy !== copy || stored.prev !== prevCopy) return;
+        if (copyUnsaved || loading || pendingSent.has(treeId) || copiesAsked.has(treeId) || document.getElementById('research-changes-panel')) return;
+        const ctx = this.researchSyncLink();
+        if (ctx?.treeId !== treeId || copy.fp !== ctx.link.fingerprint || storedFp(treeId) !== copy.fp) return;
+        if (Object.keys(DataManager.getData().persons).length < LET_GO_FROM) return;
+        if (Object.keys(TreeManager.getTreeMetadata(treeId)?.pendingImages ?? {}).length) return;
+        try {
+            if (prevCopy && localStorage.getItem(FP_PREV_KEY + treeId) !== prevCopy.fp) return;
+        } catch { return; }
+        if (!this.researchSyncFingerprints(treeId, ctx.link).matchesBase || this.researchUntold(treeId, ctx.link, DataManager.getData(), true)) return;
+        // Asked as the page is being left, with no time to read storage (researchBaseRefs).
+        baseRefsRead = { treeId, refs: new Set([...researchRefsOf(copy.base), ...researchRefsOf(prevCopy?.base ?? null)]) };
+        released = { treeId, fp: copy.fp };
+        copy = null;
+        prevCopy = null;
+        stored = null;
+        memo = null;
+        lostMemo = null;
+        otherMemo = null;
+    },
+
+    /** The same a while after the last look at a tree in step. */
+    researchLetCopyGoLater(treeId: TreeId): void {
+        if (!copy?.base || stored?.copy !== copy || Object.keys(DataManager.getData().persons).length < LET_GO_FROM) return;
+        if (letGoTimer) clearTimeout(letGoTimer);
+        letGoTimer = setTimeout(() => { letGoTimer = null; this.researchLetCopyGo(treeId); }, LET_GO_AFTER_MS);
+    },
+
+    /** The copy let go is here again (a send is about to say what it carries). */
+    async researchCopyBack(treeId: TreeId): Promise<void> {
+        if (released?.treeId === treeId) this.researchReadCopy(treeId);
+        if (released?.treeId === treeId && loading === treeId && loadingDone) await loadingDone;
     },
 
     /**
@@ -1093,12 +1179,13 @@ export const researchChangesMethods = uiModule({
      * the research lacks. A copy not read yet is read first.
      */
     async researchRetagCopy(treeId: TreeId, from: readonly string[], to: string, change: (data: StromData) => StromData): Promise<void> {
-        if (copy?.treeId !== treeId && DataManager.getCurrentTreeId() === treeId) await this.researchChangesReady();
+        this.researchReadCopy(treeId);
+        if (loading === treeId && loadingDone) await loadingDone;
         if (copy?.treeId !== treeId || !copy.base || !copy.fp || !from.includes(copy.fp)) return;
         copy = { treeId, base: change(copy.base), fp: to };
         memo = null;
         try { localStorage.setItem(FP_KEY + treeId, to); } catch { /* not trusted next time */ }
-        void saveResearchCopy(treeId, copy.base!, to);
+        this.researchCopiesStored(treeId, [saveResearchCopy(treeId, copy.base!, to)]);
     },
 
     /** The tree's research keeps the tree's own files (`media.app`, spec 108): its portraits, couples' photos and attachments. */
@@ -1161,11 +1248,10 @@ export const researchChangesMethods = uiModule({
                 localStorage.setItem(FP_PREV_KEY + treeId, prevCopy.fp);
                 localStorage.setItem(FP_KEY + treeId, fp);
             } catch { /* not trusted next time */ }
-            void saveResearchPrevCopy(treeId, prevCopy.base!, prevCopy.fp);
-            void saveResearchCopy(treeId, copy.base!, fp);
+            this.researchCopiesStored(treeId, [saveResearchPrevCopy(treeId, prevCopy.base!, prevCopy.fp), saveResearchCopy(treeId, copy.base!, fp)]);
         };
         // The copy not read yet: read now, retagged once it is.
-        if (copy?.treeId !== treeId && DataManager.getCurrentTreeId() === treeId) this.researchChangesNow();
+        this.researchReadCopy(treeId);
         if (loading === treeId && loadingDone) {
             void loadingDone.then(() => { retag(); this.researchSettleSame(treeId); this.refreshResearchSyncUi(); });
         } else {
@@ -1223,18 +1309,19 @@ export const researchChangesMethods = uiModule({
         if (sent.gone) patchResearchAutoState(treeId, { deletedSent: addDeletedSent(researchAutoState(treeId).deletedSent, sent.gone) });
         // The deleted sources the write retracted in the research (spec 117 §4): their rows say so.
         const p = retracted.length ? { ...sent, other: withRetractedRows(sent.other, retracted) } : sent;
+        const saves: Promise<boolean>[] = [];
         // The copy it replaces: the research's version again if this send is taken back.
         if (copy?.treeId === treeId && copy.base && copy.fp) {
             prevCopy = { treeId, base: copy.base, fp: copy.fp };
             try { localStorage.setItem(FP_PREV_KEY + treeId, copy.fp); } catch { /* not trusted next time */ }
-            void saveResearchPrevCopy(treeId, copy.base, copy.fp);
+            saves.push(saveResearchPrevCopy(treeId, copy.base, copy.fp));
         }
         const base = retagged ? baseCopy(retagged.data) : numbersTaken(p.data, treeId, numbers);
         const fp = retagged?.fingerprint ?? fingerprint;
         copy = { treeId, base, fp };
         memo = null;
         try { localStorage.setItem(FP_KEY + treeId, fp); } catch { /* not trusted next time */ }
-        void saveResearchCopy(treeId, base, fp);
+        this.researchCopiesStored(treeId, [...saves, saveResearchCopy(treeId, base, fp)]);
         if (p.keepsMedia && (p.list || media?.items.length || media?.count)) {
             // The research's numbers of the people, couples and sources it names: the tree now (the ids of this
             // send taken), else the state sent.
@@ -1285,7 +1372,8 @@ export const researchChangesMethods = uiModule({
         const fps = fingerprints.filter(Boolean);
         if (!fps.length) return null;
         if (copy?.treeId !== treeId) {
-            if (DataManager.getCurrentTreeId() === treeId) this.researchChangesBase();
+            copiesAsked.add(treeId);
+            this.researchReadCopy(treeId);
             return null;
         }
         const prev = prevCopy?.treeId === treeId ? prevCopy : null;

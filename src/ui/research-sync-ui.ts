@@ -2925,6 +2925,8 @@ export const researchSyncMethods = uiModule({
         const waiting = own ? this.researchFilesWaiting(treeId, own) : null;
         const named = own && waiting?.pending.length ? withWaitingToSend(own, waiting.pending) : null;
         let whole = named?.data ?? own;
+        // A large tree's copy of the research's version, let go while in step: what this send carries is told against it.
+        if (active && !again && !opts.keepalive) await this.researchCopyBack(treeId);
         // The pictures the research holds go by reference (spec 133): never in a send written again (nothing is
         // exported), nor in the one send with every picture's data after a reference it did not find.
         const mediaFeatures = this.researchStatusOf(link.id)?.features;
