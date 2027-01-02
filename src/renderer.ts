@@ -7044,7 +7044,7 @@ class TreeRendererClass {
                 const avatar = !person.isPlaceholder && SettingsManager.getCardDensity() !== 'compact' && photoShown;
                 const { given, surname } = shownNameParts(person, '?');
                 // Only who can have a signal is asked for it: the person's status would be worked out for everyone on the screen.
-                const signal = !browse && (person.refn || person.question || person.research) ? cardSignalInfo(person, signalCtx).action : null;
+                const signals = !browse && (person.refn || person.question || person.research) ? cardSignalInfo(person, signalCtx) : null;
                 const branches = branchMap && !person.isPlaceholder ? branchMap.get(id) : undefined;
                 const lines = cardFields
                     ? (this.customLines.get(id) ?? (person.isPlaceholder ? [] : cardLines(person, DataManager.getData(), cardFields))) : null;
@@ -7057,7 +7057,8 @@ class TreeRendererClass {
                     name: `${given} ${surname}`.trim(),
                     years: SettingsManager.getCardDensity() === 'compact' ? '' : cardYears(person, presumedDeceased.has(id)),
                     initials: avatar ? personInitials(person.firstName, shownNameParts(person, '', false).surname) || '?' : '',
-                    signal: signal ? `signal-${signal}` : null,
+                    signal: signals?.action ? `signal-${signals.action}` : null,
+                    agent: !!signals?.showAgent,
                 };
             },
             // The cards themselves, put nowhere: what the picture says and where is theirs.

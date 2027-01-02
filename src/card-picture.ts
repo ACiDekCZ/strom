@@ -66,6 +66,8 @@ export interface PictureCard {
     initials: string;
     /** The class of the signal's dot, null without one. */
     signal: string | null;
+    /** An agent works on them: the ring in the corner, around the dot where there is one. */
+    agent: boolean;
 }
 
 interface Box { left: number; right: number; top: number; bottom: number }
@@ -99,6 +101,8 @@ interface Look {
     years: Text;
     branch: Record<BranchSide, string>;
     dots: Map<string, { ground: string; border: string }>;
+    /** The agent's ring: its ground, its faint circle and the arc on it. */
+    agent: { ground: string; ring: string; arc: string };
 }
 
 export class CardPicture {
@@ -497,6 +501,22 @@ export class CardPicture {
                 if (at < h - 8) row(look.years, length, 12, at);
             });
         }
+        // As on the card: none below the smallest zoom (index.html .zoom-tiny); the arc stands still.
+        if (c.agent && !this.tree.classList.contains('zoom-tiny')) {
+            const d = Math.max(DOT_PX, DOT_SCREEN_PX / scale), r = (c.signal ? d * 4 / 3 : d) / 2;
+            const cx = x + w - 0.1 * d, cy = y + 0.1 * d;
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, 0, 7);
+            ctx.fillStyle = look.agent.ground;
+            ctx.fill();
+            ctx.lineWidth = 2;
+            for (const [color, from, to] of [[look.agent.ring, 0, 2 * Math.PI], [look.agent.arc, -0.75 * Math.PI, 0.25 * Math.PI]] as const) {
+                ctx.beginPath();
+                ctx.arc(cx, cy, r - 1, from, to);
+                ctx.strokeStyle = color;
+                ctx.stroke();
+            }
+        }
         if (c.signal) {
             const dot = look.dots.get(c.signal), d = Math.max(DOT_PX, DOT_SCREEN_PX / scale);
             if (dot) {
@@ -574,7 +594,7 @@ export class CardPicture {
             el.innerHTML = (fields
                 ? `<div class="card-body card-body--custom"><div class="card-head card-head--years">${avatar}<div class="card-head-text">${name}<div class="card-years">1</div></div></div></div>`
                 : `${avatar}<div class="card-body">${name}<div class="birth-date"><span class="meta-text">1</span></div></div>`)
-                + [...signals].map(s => `<span class="card-signal-dot ${s}"></span>`).join('');
+                + [...signals].map(s => `<span class="card-signal-dot ${s}"></span>`).join('') + '<span class="card-agent-dot"></span>';
             probes.push(el);
             host.append(el);
         }
@@ -607,6 +627,7 @@ function readLook(el: HTMLElement, signals: readonly string[]): Look {
         };
     }
     const outline = parseFloat(s.outlineWidth) || 0;
+    const ring = getComputedStyle(el.querySelector('.card-agent-dot')!);
     const side = (name: BranchSide): string => s.getPropertyValue(`--branch-${name}`).trim() || 'transparent';
     return {
         ground: s.backgroundColor, border: s.borderTopColor, borderWidth: parseFloat(s.borderTopWidth) || 0,
@@ -621,6 +642,7 @@ function readLook(el: HTMLElement, signals: readonly string[]): Look {
             const d = getComputedStyle(el.querySelector(`.${CSS.escape(name)}`)!);
             return [name, { ground: d.backgroundColor, border: d.borderTopColor }];
         })),
+        agent: { ground: ring.backgroundColor, ring: ring.borderBottomColor, arc: ring.borderTopColor },
     };
 }
 

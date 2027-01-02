@@ -263,6 +263,27 @@ test.describe('a large tree seen from far', () => {
         await expect(page.locator('.context-menu')).toHaveCount(0);
     });
 
+    test('an agent at work on someone shows in the picture, and goes with the work', async ({ page }) => {
+        // Near enough for the ring: the smallest zoom has none, on the cards neither.
+        await pictureAt(page, 0.5);
+        const { id } = await someoneFar(page);
+        const work = (agent: string | null) => page.evaluate(([id, agent]) => {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const R = window.Strom.TreeRenderer as any, own = Object.getPrototypeOf(R).signalContext;
+            window.Strom.DataManager.getPerson(id as never)!.refn = 'P0001';
+            R.signalContext = () => ({ ...own.call(R), research: new Map(agent ? [['P0001', { agent }]] : []) });
+            R.render();
+        }, [id, agent] as const);
+        await work(null);
+        await allDrawn(page);
+        const before = await pictureHash(page);
+        await work('agent-matriky');
+        await expect.poll(() => pictureHash(page)).not.toBe(before);
+        if (process.env.STROM_SHOTS) await page.screenshot({ path: `${process.env.STROM_SHOTS}/agent-obraz.png` });
+        await work(null);
+        await expect.poll(() => pictureHash(page)).toBe(before);
+    });
+
     test('a search, a selected person and the dark look show in the picture', async ({ page }) => {
         const plain = await pictureHash(page);
         await page.evaluate(() => window.Strom.TreeRenderer.setHighlight(new Set([...window.Strom.TreeRenderer.getPositions().keys()].filter((_, i) => i % 9 === 0))));
