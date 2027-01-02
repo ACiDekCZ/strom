@@ -9,6 +9,7 @@
  */
 
 import { runToEnd } from './steps.js';
+import { ownStringsSteps } from './own-strings.js';
 import { lineNamesWithout } from './lineage.js';
 import { MERGED_MOST, type MergedPerson } from './merged-persons.js';
 import { listsFollowingFiles } from './ged-lists.js';
@@ -1109,7 +1110,8 @@ export function* researchFamilyPartnersSteps(gedcom: string): Generator<void, Ma
         if (!partners.length) continue;
         for (const key of f.keys) if (researchFamilyRef(key) && !out.has(key)) out.set(key, partners);
     }
-    return out;
+    // Kept after the load: pieces of the file's text would keep all of it in memory (spec 160 E3).
+    return yield* ownStringsSteps(out);
 }
 
 /**
@@ -2084,7 +2086,8 @@ export function readResearchHeader(text: string): ResearchHeader {
     if (/^(initials|surname|hidden|minimal|anonymous)$/i.test(privacyRaw.trim())) {
         return { ...none, isStromResearch, name: cleanText(firstLine, MAX_NAME) || null, date, protected: true };
     }
-    return {
+    // Texts of their own: the tree's tie keeps them, and a piece of the file's text would keep all of it (spec 160 E3).
+    return runToEnd(ownStringsSteps<ResearchHeader>({
         isStromResearch,
         treeId: isStromResearch ? normalizeResearchId(treeRaw) : null,
         name: cleanText(firstLine, MAX_NAME) || null,
@@ -2094,7 +2097,7 @@ export function readResearchHeader(text: string): ResearchHeader {
         links: isStromResearch ? sanitizeResearchLinks(linksRaw) : [],
         ...(isStromResearch && researchLinkScheme(schemeRaw) !== DEFAULT_RESEARCH_SCHEME ? { scheme: researchLinkScheme(schemeRaw) } : {}),
         mode: isStromResearch && modeRaw === 'archive' ? 'archive' : null,
-    };
+    }));
 }
 
 // ==================== LOOPBACK ADDRESSES ====================

@@ -41,6 +41,7 @@ import { sha256Bytes } from './sha256.js';
 import { imageMetaOf } from './image-meta.js';
 import { isPoolRef, poolIdOf } from './image-ref.js';
 import { runToEnd } from './steps.js';
+import { ownStringsSteps } from './own-strings.js';
 
 /** A FILE value that names an image by its hash. */
 export const IMAGE_REF_PREFIX = 'strom-image:';
@@ -204,7 +205,7 @@ export function* findNamedFileShasSteps(text: string): Generator<void, string[],
         else if (m[2] === '_STROM_SHA' && /^[0-9a-fA-F]{64}$/.test(m[3] ?? '')) sha = m[3]!.toLowerCase();
     }
     flush();
-    return [...out];
+    return yield* ownStringsSteps([...out]);
 }
 
 /** The images a file names by their hashes, each once (first mention wins). */
@@ -243,7 +244,8 @@ export function* findImageRefsSteps(text: string): Generator<void, ImageRef[], v
         }
         out.set(sha, ref);
     }
-    return [...out.values()];
+    // Kept until the images come: none of it a piece of the file's text (src/own-strings.ts).
+    return yield* ownStringsSteps([...out.values()]);
 }
 
 /** The address of the bridge's images (`<token>/images`) from its tree's (`<token>/tree.ged`). */

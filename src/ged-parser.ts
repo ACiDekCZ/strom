@@ -18,6 +18,7 @@
  */
 
 import { runToEnd } from './steps.js';
+import { ownStringsSteps } from './own-strings.js';
 import { cleanRodName } from './lineage.js';
 import { stampAddedAt } from './person-lists-data.js';
 import { normalizeSingleParents } from './single-parent.js';
@@ -8017,6 +8018,11 @@ export function* convertToStromSteps(gedcom: ParsedGedcom, options: GedcomConver
             totalGedFamilies: families.size
         }
     };
+    yield { people: validIndividuals.size };
+    // Every text read is a piece of the file's text and would keep the whole file in memory (spec 160 E3). An image
+    // that came beside the file is none of it.
+    const beside = !!options.images;
+    for (const step = ownStringsSteps(result, t => beside && t.length > 1024 && t.startsWith('data:')); !step.next().done;) yield { people: validIndividuals.size };
     return result;
 }
 
