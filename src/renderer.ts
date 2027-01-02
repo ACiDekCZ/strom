@@ -972,12 +972,56 @@ class TreeRendererClass {
 
     render(): void {
         // render() stays sync externally - the async part (cross-tree matching) is handled internally
-        void this.renderInternal();
+        void this.renderAfterLive();
     }
 
-    /** Async render that resolves when rendering is complete */
+    /** Draw; a live load that did not draw yet ends with this drawing, so the focus it keeps in its place stays there. */
+    private renderAfterLive(): Promise<void> {
+        const focus = this.liveWaiting ? this.focusPersonId : null;
+        const drawn = this.renderInternal();
+        if (!focus) return drawn;
+        const seq = this.renderSeq, before = new Map(this.positions);
+        return drawn.then(() => { if (seq === this.renderSeq) this.keepCardInPlace(focus, before, false); });
+    }
+
+    /** A live load's drawing started and nothing was drawn since: the tree shown is the one before the load. */
+    private liveWaiting = false;
+
+    /**
+     * Async render that resolves when rendering is complete: the view stands
+     * with its cards, also when a newer drawing took this one's place meanwhile.
+     */
     renderAsync(): Promise<void> {
-        return this.renderInternal();
+        return this.renderToEnd(() => this.renderAfterLive());
+    }
+
+    /** The drawing started last, and the wait for it that every caller shares. */
+    private newestDraw: Promise<void> = Promise.resolve();
+    private drawnToEnd: Promise<void> | null = null;
+
+    /**
+     * Draw, and resolve only once the newest drawing stands. A drawing that a
+     * newer one replaces ends before it drew anything; a caller that centred
+     * then found no card, and the newer one (a plain render()) centres nothing:
+     * the view stayed on an empty place. One wait for all, so the callers go
+     * on in the order they asked and the last one has the last word.
+     */
+    private renderToEnd(draw: () => Promise<void> = () => this.renderInternal()): Promise<void> {
+        void draw();
+        return this.drawnToEnd ??= (async () => {
+            try {
+                for (let last: Promise<void> | null = null; last !== this.newestDraw;) {
+                    last = this.newestDraw;
+                    try {
+                        await last;
+                    } catch (err) {
+                        if (last === this.newestDraw) throw err;
+                    }
+                }
+            } finally {
+                this.drawnToEnd = null;
+            }
+        })();
     }
 
     /**
@@ -1046,7 +1090,16 @@ class TreeRendererClass {
         }
     }
 
-    private async renderInternal(liveLoad: { previous: StromData; quiet: boolean } | null = null): Promise<void> {
+    /**
+     * One drawing. Its promise may resolve with nothing drawn, when a newer
+     * one started meanwhile: what moves the view to a card uses renderToEnd().
+     */
+    private renderInternal(liveLoad: { previous: StromData; quiet: boolean } | null = null): Promise<void> {
+        if (liveLoad) this.liveWaiting = true;
+        return this.newestDraw = this.drawOnce(liveLoad);
+    }
+
+    private async drawOnce(liveLoad: { previous: StromData; quiet: boolean } | null): Promise<void> {
         // Sequence token: a newer render started while this one awaited must
         // win, or both append their cards to the same canvas (duplicates).
         const seq = ++this.renderSeq;
@@ -1130,6 +1183,7 @@ class TreeRendererClass {
         }
 
         // Clear previous render (a live load keeps the cards: matched below)
+        this.liveWaiting = false;
         cancelCardDrawing();
         setCardPlaces(null);
         this.pageCards = null;
@@ -2586,7 +2640,7 @@ class TreeRendererClass {
         // Render async, then center once cards are in DOM. The descendants
         // chart fits the whole chart instead (focus sits at its top edge).
         const focusId = personId;
-        return this.renderInternal().then(() => {
+        return this.renderToEnd().then(() => {
             this.updateFocusUI();
             if (this.viewMode === 'descendants') {
                 this.centerForViewMode();
@@ -4944,7 +4998,7 @@ class TreeRendererClass {
         // showed an empty canvas). Center AFTER the async render finishes so
         // the new cards are measurable. Timeline has its own scroll container.
         await beforeLayout?.();
-        await this.renderInternal();
+        await this.renderToEnd();
         this.centerForViewMode();
     }
 
