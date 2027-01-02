@@ -176,6 +176,8 @@ function fillToast(toast: HTMLElement, message: string, opts: ToastOptions, onAc
         // beside the sentence: the group goes under it, so the sentence keeps the toast's width. Nor do two beside
         // a title and the × (a send that failed: "Try again · Export GEDCOM"): the sentence was a letter a line.
         if (acts.length >= 3 || opts.actionsBelow || (acts.length === 2 && opts.title && opts.closable)) toast.classList.add('toast--actions-below');
+        // One beside a title and its sentence: under them on a phone only (the stylesheet), where the sentence was a narrow column.
+        else if (opts.title && message) toast.classList.add('toast--actions-below-phone');
     }
     if (opts.closable) {
         const close = document.createElement('button');

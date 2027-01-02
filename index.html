@@ -12720,6 +12720,7 @@
         .pwa-update-close { min-width: 28px; min-height: 28px; }
         @media (max-width: 640px) {
             .storage-notice { top: 56px; width: calc(100vw - 32px); font-size: 13px; }
+            .storage-notice > .pwa-update-close { margin-left: auto; }
             /* Two actions do not fit beside the text: text and × on top, the
                buttons in a row below. */
             .storage-notice:has(.pwa-update-btn + .pwa-update-btn) { flex-wrap: wrap; }
@@ -24942,6 +24943,14 @@
         .toast--actions-below.toast--closable > .toast-body { flex: 1 1 0; }
         .toast--actions-below.toast--closable > .toast-close { order: 1; }
         .toast--actions-below.toast--closable > .toast-actions { order: 2; }
+        /* A title with its sentence and one action, on a phone: the same, the sentence was a narrow column beside it. */
+        @media (max-width: 640px) {
+            .toast--rich.toast--actions-below-phone { flex-wrap: wrap; row-gap: 8px; }
+            .toast--actions-below-phone > .toast-body { flex: 1 1 0; min-width: 0; }
+            .toast--actions-below-phone > .toast-close { order: 1; }
+            .toast--actions-below-phone > .toast-actions { order: 2; flex: 1 1 100%; margin-left: 0; }
+            .toast--actions-below-phone > .toast-actions > .toast-action { min-height: 44px; }
+        }
         /* A toast's Undo worked in the toast (§4, 4d): its end's mark (✓, !) before the words. */
         .toast--marked > .ok, .toast-line > .ok { margin-right: 8px; font-weight: 700; flex: none; }
         .toast-line { display: flex; align-items: baseline; min-width: 0; }

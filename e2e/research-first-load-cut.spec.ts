@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { card, openApp } from './helpers.js';
+import { card, openApp, seedSetting } from './helpers.js';
 import { BRIDGE, UUID, fakeBridge, openResearch, researchGed } from './research-bridge.js';
 import { firstLoadState, leaveListOnly, noteFirstList } from './cut-first-load.js';
 
@@ -53,4 +53,37 @@ test('the research is not running: said missing as before, with Try again that b
     await expect(card(back, 'Jan')).toBeVisible({ timeout: 15000 });
     await expect(back.locator('#locked-data-notice')).toHaveCount(0);
     expect(await treesOf(back)).toBe(1);
+});
+
+test.describe('said on a phone', () => {
+    for (const lang of ['cs', 'de', 'pl']) {
+        test(`390 px ${lang}: the sentence has the toast's width, its action under it, nothing read is covered; the bar's × at its edge`, async ({ page, context }) => {
+            const { origin } = await cutLoad(page);
+            await leaveListOnly(context, origin, UUID, BRIDGE);
+            const back = await context.newPage();
+            await back.setViewportSize({ width: 390, height: 844 });
+            await seedSetting(back, 'language', lang);
+            await fakeBridge(back, { down: true });
+            await openApp(back);
+            const toast = back.locator('.toast.show[role="alert"]');
+            await expect(toast).toBeVisible({ timeout: 15000 });
+            await expect.poll(() => toast.evaluate(e => getComputedStyle(e).transform)).toMatch(/, 0\)$|^none$/);
+            const m = await back.evaluate(() => {
+                const box = (e: Element) => e.getBoundingClientRect();
+                const t = document.querySelector('.toast.show')!, notice = document.getElementById('locked-data-notice')!;
+                const read = [...document.querySelectorAll<HTMLElement>('#empty-state h2, #empty-state p')].filter(e => e.checkVisibility());
+                return {
+                    toast: box(t), body: box(t.querySelector('.toast-body')!), act: box(t.querySelector('.toast-action')!),
+                    readTo: Math.max(...read.map(e => box(e).bottom)),
+                    edge: box(notice).right - box(notice.querySelector('.pwa-update-close')!).right,
+                    fits: t.scrollWidth <= t.clientWidth && document.documentElement.scrollWidth <= 390,
+                };
+            });
+            expect(m.body.width).toBeGreaterThan(m.toast.width * 0.7);
+            expect(m.act.top).toBeGreaterThanOrEqual(m.body.bottom);
+            expect(m.readTo).toBeLessThanOrEqual(m.toast.top);
+            expect(m.edge).toBeLessThan(20);
+            expect(m.fits).toBe(true);
+        });
+    }
 });
