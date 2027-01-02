@@ -6,6 +6,8 @@ Lista zmian po polsku zaczyna się od wersji 3.21.0; starsze wersje są opisane 
 
 ## 3.44.0
 
+*Wydano 2 stycznia 2027.*
+
 - **Więcej pracy z badaniem z telefonu i innych urządzeń**: sparowany telefon lub tablet oferuje więcej z tego, co dotąd było możliwe tylko na komputerze z badaniem. Rozstrzyga z podglądem o usuniętych i brakujących, pokazuje wszystko, co rozstrzygnął agent, zatwierdza opowieść, ponownie otwiera hipotezę, poprawia znalezisko, ustala miejsca, ponownie odczytuje źródło i zleca zadanie agentowi. Pokazuje też obrazy domów z badania. Badanie założone po sparowaniu pojawia się na urządzeniu samo. Wymaga Strom Research 1.49 lub nowszego.
 - **Telefon połączony z badaniem nie zacina się podczas pracy agenta**: telefon ani tablet nie zawiesza się już, gdy z badania przychodzą zmiany. Gdy otwarte jest *Badanie*, wczytuje je sam, gdzie indziej tylko pokazuje, ile ich czeka. Edycja wprowadzona w międzyczasie nigdy nie zostaje nadpisana bez pytania. Drzewo z dużą liczbą zdjęć otwiera się od razu: małe podglądy widać natychmiast, a całe zdjęcie wczytuje się po otwarciu. Opcja *Zapisz wszystkie zdjęcia na tym urządzeniu* w Ustawieniach pobiera wszystkie.
 - **Pliki z telefonu, także gdy komputer jest niedostępny**: odpowiedź na zadanie ze zdjęciem lub plikiem, oryginały osoby i strony do odczytania trafiają do badania wprost z urządzenia. Gdy komputer jest uśpiony lub niedostępny, czekają na urządzeniu. Odpowiedź zostaje wysłana sama, gdy komputer ją przyjmie; odczyt zawsze uruchamia człowiek. Wymaga Strom Research 1.49 lub nowszego.

@@ -4,6 +4,8 @@
 
 ## 3.44.0
 
+*Vydáno 2. ledna 2027.*
+
 - **Víc práce s výzkumem z telefonu a dalších zařízení**: spárovaný telefon nebo tablet nabízí víc z toho, co dosud šlo jen na počítači s výzkumem. S náhledem rozhodne o smazaném a chybějícím, projde všechno, co rozhodl agent, schválí příběh, znovu otevře hypotézu, opraví nález, dohledá místa, přečte znovu pramen a zadá úkol agentovi. Ukazuje i obrázky domů z výzkumu. Výzkum založený po spárování se v zařízení objeví sám. Vyžaduje Strom Research 1.49 nebo novější.
 - **Telefon připojený k výzkumu se při práci agenta nezasekává**: telefon ani tablet už nezamrzá, když z výzkumu přicházejí změny. Když je otevřený *Výzkum*, načtou se samy, jinde se jen ukáže, kolik jich čeká. Úprava udělaná mezitím se nikdy nepřepíše bez dotazu. Strom s velkým počtem fotek se otevře hned: malé náhledy jsou vidět rovnou a celá fotka se načte, až když se otevře. Volba *Uložit všechny fotky do tohoto zařízení* v Nastavení je stáhne všechny.
 - **Soubory z telefonu, i když počítač není dostupný**: odpověď na úkol s fotkou nebo souborem, originály osoby i stránky ke čtení jdou do výzkumu přímo ze zařízení. Když počítač spí nebo není dostupný, počkají v zařízení. Odpověď odejde sama, jakmile ji počítač přijme; čtení spouští vždy člověk. Vyžaduje Strom Research 1.49 nebo novější.

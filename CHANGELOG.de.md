@@ -4,6 +4,8 @@
 
 ## 3.44.0
 
+*Veröffentlicht am 2. Januar 2027.*
+
 - **Mehr Arbeit mit der Forschung vom Telefon und von anderen Geräten**: ein gekoppeltes Telefon oder Tablet bietet mehr von dem, was bisher nur am Computer mit der Forschung ging. Es entscheidet mit Vorschau über Gelöschtes und Fehlendes, zeigt alles, was der Agent entschieden hat, gibt eine Geschichte frei, öffnet eine Hypothese erneut, korrigiert einen Fund, sucht Orte in der Forschung, liest eine Quelle erneut und übergibt dem Agenten eine Aufgabe. Auch die Bilder der Häuser aus der Forschung sind zu sehen. Eine nach dem Koppeln angelegte Forschung erscheint von selbst auf dem Gerät. Erfordert Strom Research 1.49 oder neuer.
 - **Ein mit der Forschung verbundenes Telefon bleibt flüssig, während ein Agent arbeitet**: ein Telefon oder Tablet friert nicht mehr ein, wenn laufend Änderungen aus der Forschung kommen. Ist *Forschung* geöffnet, lädt es sie von selbst; anderswo zeigt es nur, wie viele warten. Eine inzwischen gemachte Bearbeitung wird nie ohne Rückfrage überschrieben. Ein Stammbaum mit sehr vielen Fotos öffnet sich sofort: kleine Vorschaubilder sind gleich zu sehen, und das ganze Foto wird beim Öffnen geladen. *Alle Fotos auf diesem Gerät speichern* in den Einstellungen lädt alle herunter.
 - **Dateien vom Telefon, auch wenn der Computer nicht erreichbar ist**: eine Antwort auf eine Aufgabe mit Foto oder Datei, die Originale einer Person und Seiten zum Lesen gehen direkt vom Gerät in die Forschung. Schläft der Computer oder ist er nicht erreichbar, warten sie auf dem Gerät. Eine Antwort geht von selbst ab, sobald der Computer sie annimmt; das Lesen startet immer ein Mensch. Erfordert Strom Research 1.49 oder neuer.
