@@ -93,6 +93,7 @@ async function watchRow(p: Page, root: string, scroller: string, row: string, nt
 }
 
 const watched = (p: Page) => p.evaluate(() => (window as unknown as { __w: { max: number; gone: number; frames: number } }).__w);
+const isWatched = (p: Page) => p.evaluate(() => '__w' in window);
 
 /** The watch looked at the page as it is now: two more of its frames (a busy computer draws few of them in a round). */
 async function looked(p: Page): Promise<void> {
@@ -100,12 +101,13 @@ async function looked(p: Page): Promise<void> {
     await expect.poll(async () => (await watched(p)).frames, { message: 'frames of the watch' }).toBeGreaterThanOrEqual(frames + 2);
 }
 
-/** Ten and more statuses, each drawn (the agent's line says its number) and seen by the watch. */
+/** Ten and more statuses, each drawn (the agent's line says its number) and seen by the watch, where a test set one. */
 async function rounds(b: ManagedBridge, p: Page, sees: (i: number) => Promise<void>): Promise<void> {
+    const watch = await isWatched(p);
     for (let i = 0; i < ROUNDS; i++) {
         await change(b, i);
         await sees(i);
-        await looked(p);
+        if (watch) await looked(p);
     }
     await p.waitForTimeout(500);
 }
