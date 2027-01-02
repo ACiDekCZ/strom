@@ -1245,6 +1245,11 @@ export const researchAdoptMethods = uiModule({
         if (live?.treeId === tree.id) this.stopLiveFollow(true);
         TreeManager.setResearchLink(tree.id, undefined);
         TreeManager.setResearchAdoptEmpty(tree.id, { research: id, base });
+        // "How to send changes to the research?" has no research any more: it would cover the message about that.
+        if (DataManager.getCurrentTreeId() === tree.id) {
+            this.dismissResearchModeAsk(tree.id);
+            this.forgetResearchModeAskLater(tree.id);
+        }
         this.refreshAfterAdopt(tree.id);
         return tree.id;
     },

@@ -280,6 +280,22 @@ test.describe('a tree an older app left tied to a research that had nobody in it
         expect(await tree(page)).toMatchObject({ people: 4, tie: UUID, photoOf: ['P0004'] });
     });
 
+    test('the question how changes go, open when the tie goes, closes: it covered the message about it', async ({ page }) => {
+        const b = await routeBridge(page);
+        await leftTied(page);
+        await page.evaluate(() => {
+            const { UI, DataManager } = window.Strom, treeId = DataManager.getCurrentTreeId()!;
+            localStorage.setItem(`strom-research-auto:${treeId}`, JSON.stringify({ placesOffer: 'done' }));
+            (UI as unknown as { maybeAskResearchSendMode(id: string): void }).maybeAskResearchSendMode(treeId);
+        });
+        const ask = page.locator('#research-mode-ask-modal');
+        await expect(ask).toBeVisible();
+        b.phase = 'failed';
+        await poll(page);
+        await expect(page.locator('.toast[data-kind="adopt-not-taken"]')).toContainText('the research stayed empty');
+        await expect(ask).toHaveCount(0);
+    });
+
     /** "Start research with this tree", the links it would open kept in the page. */
     const start = (page: Page) => page.evaluate(() => {
         const w = window as unknown as { __launched?: string[] };
