@@ -8,7 +8,7 @@ import { imagesBeforeOutput, outputImagesToAwait } from './output-images.js';
 import { confirmMemoryForOutput } from './memory-limit-ui.js';
 import { holdLeave } from './busy-leave.js';
 import { releaseImageUrls } from '../image-src.js';
-import { allMedia, hasTreeMedia, mediaSourceIds } from '../media.js';
+import { hasTreeMedia } from '../media.js';
 import { DataManager, auditPersonName, storedTreeForExport } from '../data.js';
 import { TreeManager, type TreeFailure } from '../tree-manager.js';
 import { listSnapshots } from '../snapshots.js';
@@ -29,7 +29,10 @@ import {
 } from '../types.js';
 import { LAST_FOCUSED } from '../model-values.js';
 import { strings, getCurrentLanguage } from '../strings.js';
-import { PrivacyMode, ContentOptions, ContentPreset, CONTENT_PRESETS, matchContentPreset, applyContentOptions, applyLivingPrivacy, countLivingPersons, inferBirthUpperBounds, isLivingPerson } from '../privacy.js';
+import { isSmall } from '../tree-held.js';
+import { runToEnd } from '../steps.js';
+import { paintPause, pauseWhenLong } from './in-parts.js';
+import { PrivacyMode, ContentOptions, ContentPreset, CONTENT_PRESETS, matchContentPreset, contentBytesSteps, applyLivingPrivacy, applyLivingPrivacySteps, countLivingPersons, inferBirthUpperBounds, isLivingPerson } from '../privacy.js';
 import { protectForOutput } from '../output-privacy.js';
 import { scopedExportData } from '../subtree.js';
 import { holdResearchImages } from '../research-images.js';
@@ -92,8 +95,18 @@ let exportPrivacyMode: PrivacyMode = 'full';
 let exportPrivacyTouched = false;
 /** The exported people (a view, a person's family tree, a list); null: the whole tree. */
 let exportScopeIds: ReadonlySet<string> | null = null;
-/** exportSourceIds as last counted for this dialog. */
-let exportSourcesLeft: { data: StromData; mode: PrivacyMode; ids: ReadonlySet<string> } | null = null;
+/** A large tree being measured protected, in parts (exportSourcesReading). */
+interface SourcesReading { data: StromData; mode: PrivacyMode; done: Promise<void> }
+let sourcesReading: SourcesReading | null = null;
+const exportDialogOpen = (): boolean => !!document.getElementById('export-password-modal')?.classList.contains('active');
+/** exportSourceIds as last counted for this dialog (`sizes`: a large tree's, measured with them). */
+let exportSourcesLeft: { data: StromData; mode: PrivacyMode; ids: ReadonlySet<string>; tree?: StromData; sizes?: ContentSizes } | null = null;
+interface ContentSizes { base: number; photos: number; attachments: number; excerpts: number; notes: number; sources: number }
+
+function* contentSizesSteps(data: StromData): Generator<void, ContentSizes, void> {
+    const { base, notes, sources } = yield* contentBytesSteps(data);
+    return { base, photos: totalPhotoBytes(data), attachments: totalAttachmentBytes(data), excerpts: totalExcerptBytes(data), notes, sources };
+}
 
 /** JSON (a backup, a view, a person, a list, every tree): an output for oneself (spec 151 B1). */
 function isSelfFormat(format: ExportFormat): boolean {
@@ -1079,38 +1092,7 @@ export const encryptionUiMethods = uiModule({
      * (everything stripped). Stored on `this.exportContentSizes`.
      */
     readExportContentSizes(data: StromData): void {
-        const notesSlice: unknown[] = [];
-        const sourcesSlice: unknown[] = [data.sources ?? null];
-        for (const person of Object.values(data.persons)) {
-            if (person.notes) notesSlice.push(person.notes);
-            for (const field of PERSON_CITATION_FIELDS) if (person[field]) sourcesSlice.push(person[field]);
-            for (const ev of person.events ?? []) {
-                if (ev.note) notesSlice.push(ev.note);
-                if (ev.sourceIds) sourcesSlice.push(ev.sourceIds);
-                for (const part of ev.participants ?? []) if (part.note) notesSlice.push(part.note);
-            }
-        }
-        for (const att of allMedia(data)) for (const sid of mediaSourceIds(att)) sourcesSlice.push(sid);
-        for (const partnership of Object.values(data.partnerships)) {
-            if (partnership.note) notesSlice.push(partnership.note);
-            if (partnership.sourceIds) sourcesSlice.push(partnership.sourceIds);
-            if (partnership.divorceSourceIds) sourcesSlice.push(partnership.divorceSourceIds);
-            for (const ev of partnership.events ?? []) {
-                if (ev.note) notesSlice.push(ev.note);
-                if (ev.sourceIds) sourcesSlice.push(ev.sourceIds);
-                for (const part of ev.participants ?? []) if (part.note) notesSlice.push(part.note);
-            }
-        }
-        const base = this.byteLength(JSON.stringify(
-            applyContentOptions(data, { photos: false, attachments: false, notes: false, sources: false })));
-        this.exportContentSizes = {
-            base,
-            photos: totalPhotoBytes(data),
-            attachments: totalAttachmentBytes(data),
-            excerpts: totalExcerptBytes(data),
-            notes: this.byteLength(JSON.stringify(notesSlice)),
-            sources: this.byteLength(JSON.stringify(sourcesSlice)),
-        };
+        this.exportContentSizes = runToEnd(contentSizesSteps(data));
     },
 
     /** Recompute and show the estimated file size for the current checkbox state. */
@@ -1168,6 +1150,51 @@ export const encryptionUiMethods = uiModule({
         this.syncExportSourcesWarning();
     },
 
+    /**
+     * The whole of a large open tree is measured protected in parts, the dialog open meanwhile. True: not measured
+     * yet (the reading goes on, its end draws the dialog's numbers); what rests on it waits (exportSourcesKnown).
+     */
+    exportSourcesReading(): boolean {
+        return this.readExportPrivacyMode() !== 'full' && this.exportSizesReading();
+    },
+
+    /** The same for the estimate: the sizes of the tree, at Full data too. */
+    exportSizesReading(): boolean {
+        const mode = this.readExportPrivacyMode();
+        const data = DataManager.getData();
+        if (exportScopeIds || isSmall() || (exportSourcesLeft?.data === data && exportSourcesLeft.mode === mode)) return false;
+        if (sourcesReading?.data === data && sourcesReading.mode === mode) return true;
+        const mine: SourcesReading = sourcesReading = { data, mode, done: Promise.resolve() };
+        const revision = DataManager.getContentRevision();
+        const now = (): boolean => sourcesReading === mine && exportDialogOpen() && DataManager.getData() === data && this.readExportPrivacyMode() === mode;
+        mine.done = (async () => {
+            const pause = pauseWhenLong(40);
+            await paintPause();
+            const steps = (function* () {
+                const out = mode === 'full' ? data : yield* applyLivingPrivacySteps(data, mode, undefined, { keepDeceasedSources: true });
+                return { ids: new Set(Object.keys(out.sources ?? {})), sizes: yield* contentSizesSteps(out) };
+            })();
+            for (;;) {
+                if (!now() || DataManager.getContentRevision() !== revision) break;
+                const r = steps.next();
+                if (r.done) {
+                    exportSourcesLeft = { data, mode, ...r.value };
+                    break;
+                }
+                await pause();
+            }
+            if (sourcesReading !== mine) return;
+            sourcesReading = null;
+            if (exportDialogOpen()) this.syncExportPrivacyEffects();
+        })();
+        return true;
+    },
+
+    /** The sources the export keeps are known (at once but for a large tree just being measured). */
+    async exportSourcesKnown(): Promise<void> {
+        while (exportDialogOpen() && this.exportSourcesReading()) await sourcesReading?.done;
+    },
+
     /** The open tree's sources the export keeps after its scope and its protection of the living; null: all of them. */
     exportSourceIds(): ReadonlySet<string> | null {
         const mode = this.readExportPrivacyMode();
@@ -1175,8 +1202,10 @@ export const encryptionUiMethods = uiModule({
         const data = DataManager.getData();
         if (exportSourcesLeft?.data !== data || exportSourcesLeft.mode !== mode) {
             const cut = exportScopeIds ? scopedExportData(data, { ids: exportScopeIds as ReadonlySet<PersonId> }) : data;
-            const out = mode === 'full' ? cut : protectForOutput(cut, mode, 'html', exportScopeIds ? { whole: data } : {});
-            exportSourcesLeft = { data, mode, ids: new Set(Object.keys(out.sources ?? {})) };
+            // What goes of the sources goes with the living (applyLivingPrivacy): of the whole tree the texts need no protection here.
+            const out = mode === 'full' ? cut : exportScopeIds ? protectForOutput(cut, mode, 'html', { whole: data })
+                : applyLivingPrivacy(data, mode, undefined, { keepDeceasedSources: true });
+            exportSourcesLeft = { data, mode, ids: new Set(Object.keys(out.sources ?? {})), ...(exportScopeIds || mode === 'full' ? {} : { tree: out }) };
         }
         return exportSourcesLeft.ids;
     },
@@ -1205,17 +1234,23 @@ export const encryptionUiMethods = uiModule({
         const data = this.exportMeasuredData();
         const section = document.getElementById('export-content-section');
         const showContent = !!section && section.style.display !== 'none';
-        if (showContent && data) {
+        // A large tree: the dialog is there first, the estimate follows.
+        const reading = showContent && !!data && data === DataManager.getData() && this.exportSizesReading();
+        if (showContent && data && !reading) {
             // Per-category sizes computed here (open, privacy change); toggling never re-stringifies.
-            this.readExportContentSizes(mode === 'full' ? data
-                : applyLivingPrivacy(data, mode, undefined, { keepDeceasedSources: true }));
+            const held = exportSourcesLeft?.data === data && exportSourcesLeft.mode === mode ? exportSourcesLeft : undefined;
+            if (held?.sizes) this.exportContentSizes = held.sizes;
+            else this.readExportContentSizes(mode === 'full' ? data
+                : held?.tree ?? applyLivingPrivacy(data, mode, undefined, { keepDeceasedSources: true }));
             this.updateExportSizeEstimate();
         } else if (showContent) {
-            // Another tree not read yet: no estimate rather than the open tree's.
+            // Another tree not read yet, or a large one not measured yet: no estimate rather than the open tree's.
             this.exportContentSizes = null;
             const el = document.getElementById('export-content-size');
             if (el) el.textContent = '';
         }
+        // Measured: the protected copy is not kept while the dialog is open.
+        delete exportSourcesLeft?.tree;
         // GEDCOM: the "Back" summary of the tree read, and what the choices leave out of its sources.
         this.syncExportGedcomBack();
         this.syncExportSourcesWarning();
@@ -1301,6 +1336,7 @@ export const encryptionUiMethods = uiModule({
         exportPrivacyMode = exportPresetPrivacy(format).mode;
         exportScopeIds = options.scopeIds ? new Set(options.scopeIds) : null;
         exportSourcesLeft = null;
+        sourcesReading = null;
 
         // Encryption is an option, off by default; formats that cannot be
         // encrypted (GEDCOM, CSV) do not render it at all.

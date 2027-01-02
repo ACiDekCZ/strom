@@ -32,12 +32,13 @@
 import { strings, getStringsForLang, type Language } from './strings.js';
 import type { PersonId, StromData } from './types.js';
 import {
-    PRIVACY_MARK_FIELD, PRIVACY_ORDER, applyLivingPrivacy, cutOutside, dropListNotes, livingPersonIds, namedAsLiving,
-    omitLivingForText, privacyMarkFor, privacyMarkJson, setLineNames, stripResearchWork, textPrivacyMode,
+    PRIVACY_MARK_FIELD, PRIVACY_ORDER, applyLivingPrivacySteps, cutOutside, dropListNotes, livingPersonIds, namedAsLiving,
+    omitLivingForTextSteps, privacyMarkFor, privacyMarkJson, setLineNames, stripResearchWork, textPrivacyMode,
     type LivingPrivacyOptions, type PrivacyMode,
 } from './privacy.js';
 import { livingNames, protectResearchRefs, type CutOutside } from './gift-research-trace.js';
-import { protectTexts } from './living-texts.js';
+import { protectTextsSteps } from './living-texts.js';
+import { runToEnd } from './steps.js';
 import { keepShownPlaces } from './living-places.js';
 import { lineNamesOfCut } from './lineage.js';
 import { dropItemLists } from './list-kinds.js';
@@ -222,6 +223,11 @@ function dropListAgentWork(out: StromData): void {
  * tree, `data` untouched.
  */
 export function protectForOutput(data: StromData, mode: PrivacyMode, kind: OutputKind, opts: ProtectOptions = {}): StromData {
+    return runToEnd(protectForOutputSteps(data, mode, kind, opts));
+}
+
+/** protectForOutput in steps (src/steps.ts); `data` must not change before the last one. */
+export function* protectForOutputSteps(data: StromData, mode: PrivacyMode, kind: OutputKind, opts: ProtectOptions = {}): Generator<void, StromData, void> {
     const steps = OUTPUT_STEPS[kind];
     const year = opts.year ?? new Date().getFullYear();
     const S = opts.lang ? getStringsForLang(opts.lang) : strings;
@@ -244,7 +250,7 @@ export function protectForOutput(data: StromData, mode: PrivacyMode, kind: Outpu
     // Whom a value came from (spec 201 U9) goes out in no mode: first of all, so nothing worked out below has it.
     // 1. The living as the mode shows them; the deceased whole with their sources.
     // "Living person" in the output's language (`lang`), not the app's: a book, a gift's package (spec 166 C32).
-    let out = applyLivingPrivacy(withoutHandedFrom(source), applied, year, {
+    let out = yield* applyLivingPrivacySteps(withoutHandedFrom(source), applied, year, {
         keepDeceasedSources: true, livingLabel: S.privacy.livingPerson,
         ...(steps.shared ? { shared: true } : {}),
         ...(steps.omit === 'blank' && mode === 'omit' ? { omitAsBlank: true } : {}),
@@ -266,7 +272,7 @@ export function protectForOutput(data: StromData, mode: PrivacyMode, kind: Outpu
         dropListNotes(out, id => named.has(id));
     }
     // 2. A text without the living (judged on `data`: judged again on a tree without them, a parent dated only by a living child would count as living).
-    if (mode === 'omit' && steps.omit === 'textNames') out = omitLivingForText(out, livingNow());
+    if (mode === 'omit' && steps.omit === 'textNames') out = yield* omitLivingForTextSteps(out, livingNow());
     // 2a. A cut's lineages named by hand tell no surname that in the whole tree only the living carry (spec 207 K1.4).
     const lineNames = out.lineageOverrides?.names;
     if (whole && applied !== 'full' && lineNames) {
@@ -280,20 +286,23 @@ export function protectForOutput(data: StromData, mode: PrivacyMode, kind: Outpu
     if (applied !== 'full') {
         protectTreeLists(out, data, S.giftTree.trace.omitted, outside);
         // The tree's own texts too: a deceased's note names the living as the output does (B078).
-        protectTexts(out, data, S.giftTree.trace.omitted, outside, opts.textsBefore);
+        yield* protectTextsSteps(out, data, S.giftTree.trace.omitted, outside, opts.textsBefore);
     }
     const texted = out;
     // 2c. A gift, a share and an output protecting the living carry a list as a finished fixed one: no brief, no
     // proposed people (spec 190 N2); the backup and an unprotected file of the tree keep both.
     if (AGENT_WORK_OUT.has(kind) || applied !== 'full') dropListAgentWork(out);
     if (!itemLists) dropItemLists(out);
+    yield;
     // 3. The research's texts.
     if (steps.researchRefs === 'always' || (steps.researchRefs === 'protected' && mode !== 'full')) {
         out = protectResearchRefs(out, data, S.giftTree.trace.omitted, outside);
     }
+    yield;
     // 4. The workshop.
     opts.beforeWorkshop?.(out);
     if (steps.researchWork) out = stripResearchWork(out);
+    yield;
     // 5. The mark.
     if (steps.mark) {
         const found = privacyMarkFor(data, mode, year, whole ? judged : undefined);

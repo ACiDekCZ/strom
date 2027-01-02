@@ -3,6 +3,7 @@
  * Handles persons, partnerships, and relationships with type safety
  */
 
+import { pauseWhenLong, runInParts } from './ui/in-parts.js';
 import { runToEnd } from './steps.js';
 import { anniversaryCircle, type AnniversaryCircle } from './anniversaries.js';
 import { rewriteStorySources, storySourceIds } from './story-sources.js';
@@ -102,8 +103,8 @@ import { sanitizePhotoRegions } from './photo-regions.js';
 import { cloneTreeData, cloneTreeDataAsJson } from './clone.js';
 import { sanitizeMediaRecords, moveLegacyAttachments, givePortraitsRecords, pruneMedia, findMedia, treeMedia, personMedia, mediaOf, mediaAt, placeKey as mediaPlaceKey, putMedia, dropMediaPlaces, deleteMedia, placePersonId } from './media.js';
 import { UndoManager, type UndoMark } from './undo.js';
-import { applyContentOptions, resolveContentOptions, ContentOptions, PrivacyMode, livingPersonIds, protectsLiving } from './privacy.js';
-import { protectForOutput } from './output-privacy.js';
+import { applyContentOptionsSteps, resolveContentOptions, ContentOptions, PrivacyMode, livingPersonIds, protectsLiving } from './privacy.js';
+import { protectInParts } from './protect-in-parts.js';
 import { safeFileName } from './filenames.js';
 import { cleanTreeNameDisplay, setTreeNameDisplaySource, shownName } from './person-name.js';
 import { fingerprintLike, personsInOrderOf } from './research-link.js';
@@ -2062,6 +2063,11 @@ class DataManagerClass {
 
     private derivedValues = new Map<string, { data: StromData; revision: number; key: string; value: unknown }>();
 
+    /** Is this the open tree itself, whose values are held (`derived`)? */
+    holds(data: StromData): boolean {
+        return data === this.data;
+    }
+
     /**
      * A value worked out from the whole open tree (the anniversaries, each
      * person's files, the lineages' labels…), computed once per state of the
@@ -2079,6 +2085,36 @@ class DataManagerClass {
         const value = compute(data);
         this.derivedValues.set(slot, { data, revision, key, value });
         return value;
+    }
+
+    /** Is the value of `slot` held for the tree as it is now (`derived` would answer at once)? */
+    derivedHeld(slot: string, key: string): boolean {
+        const c = this.derivedValues.get(slot);
+        return !!c && c.data === this.data && c.revision === this.contentRevision && c.key === key;
+    }
+
+    /**
+     * The value of `slot` worked out in parts (spec 160: a large tree does not hold the page) and held as `derived`
+     * holds it. False when the tree changed meanwhile or `wanted` says no more: nothing is held, the caller asks again.
+     */
+    async deriveInParts<T>(
+        slot: string, key: string, steps: (data: StromData) => Generator<unknown, T, void>, wanted: () => boolean = () => true,
+    ): Promise<boolean> {
+        if (this.derivedHeld(slot, key)) return true;
+        const data = this.data;
+        const revision = this.contentRevision;
+        const same = (): boolean => this.data === data && this.contentRevision === revision && wanted();
+        const pause = pauseWhenLong(40);
+        const run = steps(data);
+        for (;;) {
+            const r = run.next();
+            if (r.done) {
+                this.derivedValues.set(slot, { data, revision, key, value: r.value });
+                return true;
+            }
+            await pause();
+            if (!same()) return false;
+        }
     }
 
     /**
@@ -3245,18 +3281,24 @@ class DataManagerClass {
 
     private lineageIndexCache: { data: StromData; revision: number; index: LineageIndex } | null = null;
 
+    /** Is the lineage index of the open tree worked out already? */
+    lineageIndexHeld(): boolean {
+        const c = this.lineageIndexCache;
+        return !!c && c.data === this.data && c.revision === this.contentRevision;
+    }
+
     /** The lineage index of the open tree, built once per state of the data (lists, rods, selections). */
     getLineageIndex(): LineageIndex {
         const c = this.lineageIndexCache;
-        if (c && c.data === this.data && c.revision === this.revision) return c.index;
+        if (c && c.data === this.data && c.revision === this.contentRevision) return c.index;
         const index = buildLineages(this.data);
-        this.lineageIndexCache = { data: this.data, revision: this.revision, index };
+        this.lineageIndexCache = { data: this.data, revision: this.contentRevision, index };
         return index;
     }
 
     /** getLineageIndex worked out ahead in parts (a tree of tens of thousands of people); an edit meanwhile: nothing is kept (false). */
-    async lineageIndexAhead(): Promise<boolean> {
-        const { data, revision } = this;
+    async lineageIndexAhead(wanted: () => boolean = () => true): Promise<boolean> {
+        const { data, contentRevision: revision } = this;
         const c = this.lineageIndexCache;
         if (c && c.data === data && c.revision === revision) return true;
         const steps = buildLineagesSteps(data);
@@ -3266,7 +3308,7 @@ class DataManagerClass {
             const until = Date.now() + 50;
             for (;;) {
                 // Never on over a tree changed under it.
-                if (this.data !== data || this.revision !== revision) return false;
+                if (this.data !== data || this.contentRevision !== revision || !wanted()) return false;
                 const r = steps.next();
                 if (r.done) {
                     this.lineageIndexCache = { data, revision, index: r.value };
@@ -7285,8 +7327,8 @@ class DataManagerClass {
 
     async exportJSON(privacyMode: PrivacyMode = 'full', content: boolean | ContentOptions = false): Promise<void> {
         // The pooled images are read as the file is written (image-stream.ts), never the tree expanded.
-        let out = protectForOutput(this.data, privacyMode, 'html');
-        out = applyContentOptions(out, content);
+        let out = await protectInParts(() => this.contentRevision, this.data, privacyMode, 'html');
+        out = await runInParts(applyContentOptionsSteps(out, content));
         const { blob } = await jsonFileWithImages(out, { indent: 2 });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
@@ -7339,7 +7381,7 @@ class DataManagerClass {
         const rawTreeData = await storedTreeWithRefs(treeId);
         if (!rawTreeData) return null;
 
-        const treeData = applyContentOptions(protectForOutput(rawTreeData, privacyMode, 'html'), content);
+        const treeData = await runInParts(applyContentOptionsSteps(await protectInParts(() => this.contentRevision, rawTreeData, privacyMode, 'html'), content));
         // Ensure version is set
         treeData.version = STROM_DATA_VERSION;
 
@@ -7384,11 +7426,11 @@ class DataManagerClass {
         // A person's family tree (spec 093 §10) opens on the person.
         if (defaultPersonId && sliced.persons[defaultPersonId]) sliced.defaultPersonId = defaultPersonId;
         // The research texts of the cut name no living person of the tree outside it either (spec 163 K1.4).
-        let focusedData: StromData = protectForOutput({
+        let focusedData: StromData = await protectInParts(() => this.contentRevision, {
             version: STROM_DATA_VERSION,
             ...sliced,
         }, privacyMode, 'html', { whole: this.data });
-        focusedData = applyContentOptions(focusedData, content);
+        focusedData = await runInParts(applyContentOptionsSteps(focusedData, content));
 
         let blob: Blob;
         if (password) {

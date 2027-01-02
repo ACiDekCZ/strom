@@ -19,8 +19,9 @@ import {
     FactMark, MarkStep, OutputMarkOptions, PersonOriginSummary, partnershipFactMarks, personFactMarks, personOriginSummary, reliabilityCounts,
 } from './reliability.js';
 import { factMarkHtml, originRowPillHtml, outputLegendHtml, personMarksLayout } from './ui/fact-status.js';
-import { isLivingPerson, inferBirthUpperBounds, PRIVACY_ORDER, PrivacyMode, omitLivingForText, textPrivacyMode } from './privacy.js';
-import { livingIdsOf, protectForOutput, rememberedOutputPrivacy } from './output-privacy.js';
+import { isLivingPerson, inferBirthUpperBounds, PRIVACY_ORDER, PrivacyMode, omitLivingForTextSteps, textPrivacyMode } from './privacy.js';
+import { runToEnd } from './steps.js';
+import { livingIdsOf, protectForOutputSteps, rememberedOutputPrivacy } from './output-privacy.js';
 import { computePersonLifeline, LifelinePoint } from './timeline.js';
 import { kinPointHtml, kinCoupleEventHtml, kinNamesHtml, twinNames, type KinRowCtx } from './chronology-kin.js';
 import {
@@ -51,7 +52,7 @@ import { recordedAgeGap, readRecordedAge, ageBirthDate } from './recorded-age.js
 import { clipText } from './text-clip.js';
 import { PERSON_PAGE_SCRIPT, PERSON_PAGE_STORY_SCRIPT, personPageFileCss } from './person-page-css.js';
 import { findRelationship } from './kinship.js';
-import { buildLineages, rodLabels, withShownNames, LineageIndex, RodId } from './lineage.js';
+import { buildLineages, buildLineagesSteps, rodLabels, withShownNames, LineageIndex, RodId } from './lineage.js';
 import { personRodRowValue, rodRowShown, RodRowValue } from './lineage-row.js';
 import { collectPersonPlacePoints, placesMapHtml, mapPathRowHtml, PlacePoint, PLACES_MAP_SCRIPT } from './person-page-map.js';
 import { lifeChartInput, lifeChartHtml, chartAnchorId, chartHistAnchorId, LifeChartInput } from './person-page-chart.js';
@@ -706,8 +707,15 @@ function sortByBirth(ids: readonly PersonId[], tree: StromData): PersonId[] {
 
 // ─── Preparing the data ─────────────────────────────────────────────────────
 
-/** Protect the whole tree once: privacy of living people, then no research workshop. */
-export function protectPersonPageTree(data: StromData, mode: PrivacyMode, now: Date, lang?: Language): ProtectedPersonPageTree {
+/** Protect the whole tree once: privacy of living people, then no research workshop; `known`: the lineages of `data`, when held. */
+export function protectPersonPageTree(data: StromData, mode: PrivacyMode, now: Date, lang?: Language, known?: LineageIndex): ProtectedPersonPageTree {
+    return runToEnd(protectPersonPageTreeSteps(data, mode, now, lang, known));
+}
+
+/** protectPersonPageTree in steps (src/steps.ts); `data` must not change before the last one. */
+export function* protectPersonPageTreeSteps(
+    data: StromData, mode: PrivacyMode, now: Date, lang?: Language, known?: LineageIndex,
+): Generator<void, ProtectedPersonPageTree, void> {
     // Pages are text: "Leave out the living" leaves them out (spec 151 P2, story 4), named as "Hide names"
     // names the living, should anything still name one.
     const privacy = textPrivacyMode(mode);
@@ -718,12 +726,16 @@ export function protectPersonPageTree(data: StromData, mode: PrivacyMode, now: D
     // sources, excerpts and attachments (K2.7), the research's texts name them no more than the page does
     // (spec 163 K1.4); a story's new version kept aside for the screen before the workshop goes.
     const drafts = new Set<PersonId>();
-    const tree = protectForOutput(data, mode, 'personPage', {
+    yield;
+    const tree = yield* protectForOutputSteps(data, mode, 'personPage', {
         year, living, ...(lang ? { lang } : {}),
         beforeWorkshop: (t) => { for (const p of Object.values(t.persons)) if (p.story?.draft) drafts.add(p.id); },
     });
-    const whole = buildLineages(data);
-    const lineages = omit ? buildLineages(omitLivingForText(data, living)) : withShownNames(whole, privacy === 'full' ? undefined : living);
+    yield;
+    const whole = known ?? (yield* buildLineagesSteps(data));
+    yield;
+    const lineages = omit ? yield* buildLineagesSteps(yield* omitLivingForTextSteps(data, living)) : withShownNames(whole, privacy === 'full' ? undefined : living);
+    yield;
     // The lineages' names take nothing of a protected living person (spec 166 D-b).
     return { tree, privacy, living, drafts, lineages, rodLabels: rodLabels(lineages, privacy === 'full' ? undefined : living), ...(omit ? { omit: { whole } } : {}) };
 }

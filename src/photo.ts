@@ -164,7 +164,11 @@ export function totalPhotoBytes(data: StromData): number {
  * own photos (their source and crop stay, spec 145 T14). Does not mutate the original.
  */
 export function stripPhotos(data: StromData): StromData {
-    const copy = structuredClone(data);
+    return stripPhotosInPlace(structuredClone(data));
+}
+
+/** stripPhotos on a copy of one's own: changes `copy`. */
+export function stripPhotosInPlace(copy: StromData): StromData {
     const gone = new Set<string>();
     for (const person of Object.values(copy.persons)) {
         const fromAttachment = person.photoSource?.attachmentId;

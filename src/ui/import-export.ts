@@ -7,6 +7,7 @@ import { withoutHandedFrom } from '../handed-from.js';
 import { runTreeSwitch } from './tree-switch-busy.js';
 import { activatedElement, busyLocal, busyStep, busyToast, clearBusyMessage, isBusy, runBusy, runHeavy, showBusyMessage } from './busy.js';
 import { runInParts } from './in-parts.js';
+import { protectInParts } from '../protect-in-parts.js';
 import { canvasBusy } from './canvas-busy.js';
 import { holdLeave } from './busy-leave.js';
 import { openFilePicker, takePickOrigin, readPickedFile, FileUnreadableError, looksLikeGedcom, paintBeforeParse, fileReadStep } from './file-pick.js';
@@ -636,7 +637,7 @@ export const importExportMethods = uiModule({
         this.showExportPasswordDialog(async () => {
             const { exportGedcomWithImages } = await import('../ged-export-images.js');
             const { privacyMarkFor, cutOutside } = await import('../privacy.js');
-            const { protectForOutput, cutLivingIds } = await import('../output-privacy.js');
+            const { cutLivingIds } = await import('../output-privacy.js');
             // The images stay in the pool: each is read as the file is written (no expanded copy of the tree).
             const stored = await storedTreeWithRefs(treeId);
             const metadata = TreeManager.getTreeMetadata(treeId);
@@ -649,9 +650,6 @@ export const importExportMethods = uiModule({
             const privacy = this.readExportPrivacyMode();
             const content = this.readExportContentOptions();
             const researchNote = this.exportGedcomResearchNote();
-            // Every privacy choice keeps the deceased's sources and citations (spec 066 §4); the research's texts name
-            // the living no more than the file does, a cut's not even those of the tree outside it (spec 166 K1.5).
-            const filtered = protectForOutput(data, privacy, 'gedcom', scoped ? { whole: stored } : {});
             // A protected file says so in its header (spec 151 §13), never tied to the research; a cut's living by its whole tree (N4).
             const year = new Date().getFullYear();
             const privacyMark = privacyMarkFor(data, privacy, year, scoped && privacy !== 'full' ? cutLivingIds(data, stored, year) : undefined);
@@ -659,6 +657,9 @@ export const importExportMethods = uiModule({
             const research = !privacyMark && metadata?.research && isFaithfulExport(privacy, resolveContentOptions(content))
                 ? { id: metadata.research.id, head: metadata.research.head, appTree: treeId, transcripts: this.researchTranscriptsLink(metadata.research).transcripts } : undefined;
             const backTo = this.exportGedcomBackTo(data);
+            // Every privacy choice keeps the deceased's sources and citations (spec 066 §4); the research's texts name
+            // the living no more than the file does, a cut's not even those of the tree outside it (spec 166 K1.5).
+            const filtered = await protectInParts(() => DataManager.getContentRevision(), data, privacy, 'gedcom', scoped ? { whole: stored } : {});
             // A research tree's citations in the research's order when it orders them (spec 095); a main citation always marked.
             const { citationFileOrder } = await import('../citation-gates.js');
             // The extended cut (spec 163 K1.6): the research's trace of the families outside the tree.
@@ -674,7 +675,7 @@ export const importExportMethods = uiModule({
                 ...(wholeFile ? { appRecords: true, noErrMarks: true } : {}),
                 content, research, origins: true, confirmations: true, researchNote, backTo, citationFileOrder: citationFileOrder(treeId),
                 ...(privacyMark ? { privacy: privacyMark } : {}),
-            });
+            }, steps => runInParts(steps));
 
             // Download file
             const blob = new Blob(result.parts, { type: 'text/plain;charset=utf-8' });
@@ -708,14 +709,13 @@ export const importExportMethods = uiModule({
 
         this.showExportPasswordDialog(async () => {
             const { buildPersonsCsv } = await import('../csv-export.js');
-            const { protectForOutput } = await import('../output-privacy.js');
             const stored = await storedTreeForExport(treeId);
             const metadata = TreeManager.getTreeMetadata(treeId);
             if (!stored) return;
             const data: StromData = scoped ? scopedExportData(stored, scoped) : stored;
 
             // The deceased keep their sources under every mode (spec 151 §12).
-            const filtered = protectForOutput(data, this.readExportPrivacyMode(), 'csv', scoped ? { whole: stored } : {});
+            const filtered = await protectInParts(() => DataManager.getContentRevision(), data, this.readExportPrivacyMode(), 'csv', scoped ? { whole: stored } : {});
             const csv = buildPersonsCsv(filtered, data);
             const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
             const url = URL.createObjectURL(blob);
@@ -2251,8 +2251,7 @@ export const importExportMethods = uiModule({
 
     /** Every tree into one JSON file (the "Export all" backup). Returns the file name. */
     async downloadAllTreesJson(password: string | null, includeAuditLog: boolean, privacyMode: PrivacyMode, content: ContentOptions): Promise<string> {
-        const { applyContentOptions } = await import('../privacy.js');
-        const { protectForOutput } = await import('../output-privacy.js');
+        const { applyContentOptionsSteps } = await import('../privacy.js');
         const trees = TreeManager.getTrees();
         const allData: Record<string, BackupTreeEntry> = {};
 
@@ -2260,8 +2259,8 @@ export const importExportMethods = uiModule({
             // The pooled images stay references until the file is written (image-stream.ts).
             const data = await storedTreeWithRefs(tree.id);
             if (data) {
-                let treeExport = protectForOutput(data, privacyMode, 'html');
-                treeExport = applyContentOptions(treeExport, content);
+                let treeExport = await protectInParts(() => DataManager.getContentRevision(), data, privacyMode, 'html');
+                treeExport = await runInParts(applyContentOptionsSteps(treeExport, content));
                 const entry: BackupTreeEntry = {
                     name: tree.name,
                     data: treeExport

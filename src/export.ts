@@ -13,9 +13,10 @@ import { generateExportId } from './ids.js';
 import { APP_VERSION } from './version.js';
 import { encrypt, EncryptedData } from './crypto.js';
 import { AuditLogManager } from './audit-log.js';
-import { applyContentOptions, applyPrivatePictures, ContentOptions, PrivacyMode } from './privacy.js';
+import { applyContentOptionsSteps, applyPrivatePictures, ContentOptions, PrivacyMode } from './privacy.js';
 import type { BaselineDetails } from './share-baselines.js';
-import { protectForOutput } from './output-privacy.js';
+import { runInParts } from './ui/in-parts.js';
+import { protectInParts } from './protect-in-parts.js';
 import { safeFileName } from './filenames.js';
 import { DataManager, storedTreeWithRefs } from './data.js';
 import { expandedData, poolRefSnapshot } from './image-expand.js';
@@ -337,9 +338,9 @@ class AppExporterClass {
                 return;
             }
             // A saved file carries no lists of houses and files (spec 191 P3); a backup (JSON) does.
-            let data = protectForOutput(rawData, privacyMode, share?.shared ? 'share' : 'html',
+            let data = await protectInParts(() => DataManager.getContentRevision(), rawData, privacyMode, share?.shared ? 'share' : 'html',
                 { withoutItemLists: true, ...(share?.keepFull?.length ? { keepFull: new Set(share.keepFull) } : {}) });
-            data = applyContentOptions(data, shareContent(content, share?.photos));
+            data = await runInParts(applyContentOptionsSteps(data, shareContent(content, share?.photos)));
             // Who gets the file has no research: no mark of an image held in it (B094).
             if (share?.shared) applyOutputImages(data);
             if (share?.privatePictures === false) applyPrivatePictures(data, false);
@@ -425,8 +426,8 @@ class AppExporterClass {
             for (const tree of trees) {
                 const data = await storedTreeWithRefs(tree.id);
                 if (data) {
-                    let treeExport = protectForOutput(data, privacyMode, 'html', { withoutItemLists: true });
-                    treeExport = applyContentOptions(treeExport, content);
+                    let treeExport = await protectInParts(() => DataManager.getContentRevision(), data, privacyMode, 'html', { withoutItemLists: true });
+                    treeExport = await runInParts(applyContentOptionsSteps(treeExport, content));
                     allTreesData[tree.id] = {
                         name: tree.name,
                         data: treeExport,
@@ -439,9 +440,9 @@ class AppExporterClass {
             // Use active tree as the primary embedded data
             const activeTreeId = TreeManager.getActiveTreeId();
             const rawActiveData = activeTreeId ? await storedTreeWithRefs(activeTreeId) : null;
-            let activeData = rawActiveData ? protectForOutput(rawActiveData, privacyMode, 'html', { withoutItemLists: true }) : null;
+            let activeData = rawActiveData ? await protectInParts(() => DataManager.getContentRevision(), rawActiveData, privacyMode, 'html', { withoutItemLists: true }) : null;
             if (activeData) {
-                activeData = applyContentOptions(activeData, content);
+                activeData = await runInParts(applyContentOptionsSteps(activeData, content));
             }
             const activeTreeMeta = activeTreeId ? TreeManager.getTreeMetadata(activeTreeId) : null;
 
@@ -519,9 +520,9 @@ class AppExporterClass {
 
             // Prepare data for embedding (privacy filter, then optional encryption: sealed whole);
             // the pooled images stay references until the file is written.
-            let filteredData = protectForOutput(focusedData, privacyMode, share?.shared ? 'share' : 'html',
+            let filteredData = await protectInParts(() => DataManager.getContentRevision(), focusedData, privacyMode, share?.shared ? 'share' : 'html',
                 { withoutItemLists: true, ...(share?.whole ? { whole: share.whole } : {}) });
-            filteredData = applyContentOptions(filteredData, shareContent(content, share?.photos));
+            filteredData = await runInParts(applyContentOptionsSteps(filteredData, shareContent(content, share?.photos)));
             if (share?.shared) applyOutputImages(filteredData);
             if (share?.privatePictures === false) applyPrivatePictures(filteredData, false);
             if (share?.photos) filteredData = await shrinkMediaForShare(filteredData, share.photos);

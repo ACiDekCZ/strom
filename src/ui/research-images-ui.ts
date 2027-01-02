@@ -1067,6 +1067,8 @@ export const researchImagesMethods = uiModule({
     renderExportSourceImages(): void {
         const fieldset = document.getElementById('export-source-images');
         if (!fieldset || !exportImagesTreeId) return;
+        // The sources the protection leaves are being read: drawn at its end (syncExportPrivacyEffects).
+        if (this.exportSourcesReading()) return;
         const x = strings.researchImages.export;
         const inApp = this.exportAppImages();
         const env = this.researchImagesEnv();
@@ -1191,6 +1193,7 @@ export const researchImagesMethods = uiModule({
      * choice that takes them, else counted as missing.
      */
     async loadImagesBeforeExport(quick: boolean): Promise<boolean> {
+        if (!quick) await this.exportSourcesKnown();
         const fieldset = document.getElementById('export-source-images');
         exportFailed = 0;
         // Without the sources there is nothing to load; under a protection only what it leaves in.

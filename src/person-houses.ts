@@ -5,8 +5,9 @@
  * nothing of a protected person comes in. Pure.
  */
 
-import { collectHouses, findHouse, houseContext, houseOfFact, type TreeHouse } from './houses.js';
+import { collectHousesSteps, findHouse, houseContextSteps, houseOfFact, type HouseContext, type TreeHouse } from './houses.js';
 import { forEachPlaceFact } from './places.js';
+import { runToEnd } from './steps.js';
 import type { HouseId, PersonId, StromData } from './types.js';
 
 /** A person's house on the person page: the town, the house as the tree writes it, the person's years there. */
@@ -20,28 +21,40 @@ export interface PersonHouse {
 
 /** The tree's houses and the house of each place + address the tree writes. */
 export interface TreeHouseIndex {
-    houses: TreeHouse[];
+    houses: readonly TreeHouse[];
     byAddress: Map<string, HouseId>;
 }
 
 const addressKey = (place: string, address: string): string => `${place.trim()}\u0000${address.trim()}`;
 
-/** The houses of a tree and the house of every address its facts write (once per tree). */
-export function treeHouseIndex(data: StromData): TreeHouseIndex {
-    const houses = collectHouses(data);
+/** The houses of a tree and the house of every address its facts write (once per tree; `read`: its houses worked out already). */
+export function treeHouseIndex(data: StromData, read?: { houses: readonly TreeHouse[]; context: () => HouseContext }): TreeHouseIndex {
+    return runToEnd(treeHouseIndexSteps(data, read));
+}
+
+/** treeHouseIndex in steps (src/steps.ts), the same index. */
+export function* treeHouseIndexSteps(data: StromData, read?: { houses: readonly TreeHouse[]; context: () => HouseContext }): Generator<void, TreeHouseIndex, void> {
+    const houses = read?.houses ?? (yield* collectHousesSteps(data));
     const byAddress = new Map<string, HouseId>();
     if (!houses.length) return { houses, byAddress };
-    const ctx = houseContext(data);
+    const ctx = read?.context() ?? (yield* houseContextSteps(data));
+    yield;
+    // The house is the place's and the address's alone (houseOfFact): each pair is looked up once.
+    const pairs = new Map<string, { place: string; house: string }>();
     forEachPlaceFact(data, fact => {
         const place = fact.place?.trim();
-        const address = fact.house?.trim();
-        if (!place || !address) return;
-        const key = addressKey(place, address);
-        if (byAddress.has(key)) return;
-        const ref = houseOfFact(fact, ctx);
+        const house = fact.house?.trim();
+        if (!place || !house) return;
+        const key = addressKey(place, house);
+        if (!pairs.has(key)) pairs.set(key, { place, house });
+    });
+    let done = 0;
+    for (const [key, pair] of pairs) {
+        const ref = houseOfFact(pair, ctx);
         const house = ref ? findHouse(data, ref.town, ref.house, houses) : null;
         if (house) byAddress.set(key, house.id);
-    });
+        if (++done % 100 === 0) yield;
+    }
     return { houses, byAddress };
 }
 

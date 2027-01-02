@@ -35,6 +35,7 @@
  * `keepNamedTexts`).
  */
 
+import { runToEnd } from './steps.js';
 import type { CoupleEvent, LifeEvent, Partnership, Person, PersonId, Story, StromData } from './types.js';
 import { GIVENS_MAX, hiddenPeople, scrubNames, type CutOutside, type NameHit, type NameRef, type NameRules } from './gift-research-trace.js';
 import { parseFlexDate } from './dates.js';
@@ -305,23 +306,38 @@ function scrubKind(kind: TextKind, text: string, scrub: TextScrub): string {
     return at === null ? scrub.free(text) : scrub.free(text.slice(0, at)) + scrub.record(text.slice(at));
 }
 
+/** Texts read in one step (protectTextsSteps). */
+const TEXTS_A_STEP = 100;
+
 /**
  * What moves the keys of the places and the houses once the texts of `data` are written (living-places.ts); null
  * when no place, address or house of the copy names a protected one. Read before the texts are.
  */
-function placesToMove(data: StromData, source: StromData, scrub: TextScrub): (() => void) | null {
+function* placesToMove(data: StromData, source: StromData, scrub: TextScrub): Generator<void, (() => void) | null, void> {
     const texts = new Map<string, { place: string; house?: string }>();
     const read = (tree: StromData): void => forEachPlaceFact(tree, f => {
         if (f.place || f.house) texts.set(`${f.place ?? ''}${LIST_SEP}${f.house ?? ''}`, { place: f.place ?? '', ...(f.house ? { house: f.house } : {}) });
     });
     read(source);
+    yield;
     read(data);
+    yield;
     const changes = (text: string | undefined): boolean => !!text && scrub.place(text) !== text;
     const keyed = JSON.stringify([data.places, data.placeRefs, data.placeAliases, data.placesMissed, data.placeRecords, data.tableViews, data.qualityDismissed,
         Object.entries(data.houses ?? {}).map(([id, h]) => [id, h.name, h.merged, h.split, h.portraitSource?.credit, h.topViewSource?.credit]),
         (data.personLists ?? []).map(l => [l.rule, l.custom, l.customUnknown])]);
-    if (![...texts.values()].some(t => changes(t.place) || changes(t.house)) && keyScrub(scrub.place)(keyed) === keyed) return null;
-    const before = placeSpots(data), ctx = houseContext(source);
+    yield;
+    let moves = false, n = 0;
+    for (const t of texts.values()) {
+        if (++n % TEXTS_A_STEP === 0) yield;
+        if (moves = changes(t.place) || changes(t.house)) break;
+    }
+    yield;
+    if (!moves && keyScrub(scrub.place)(keyed) === keyed) return null;
+    yield;
+    const before = placeSpots(data);
+    yield;
+    const ctx = houseContext(source);
     return () => movePlaces(data, placeMoves(before, placeSpots(data), scrub.place, texts.values(), ctx));
 }
 
@@ -332,8 +348,14 @@ function placesToMove(data: StromData, source: StromData, scrub: TextScrub): (()
  * it is.
  */
 export function protectTexts(data: StromData, source: StromData, omittedLabel: string, outside?: () => CutOutside, before = false): void {
+    runToEnd(protectTextsSteps(data, source, omittedLabel, outside, before));
+}
+
+/** protectTexts in steps (src/steps.ts). */
+export function* protectTextsSteps(data: StromData, source: StromData, omittedLabel: string, outside?: () => CutOutside, before = false): Generator<void, void, void> {
     const scrub = livingTextScrub(data, source, omittedLabel, outside?.(), before);
     if (!scrub) return;
+    yield;
     setShownPlaces(data, scrub.place);
     // The marks that hold now hold after too: a fact's value as a file or a person said it.
     const facts = [...Object.values(data.persons), ...Object.values(data.partnerships)];
@@ -343,13 +365,18 @@ export function protectTexts(data: StromData, source: StromData, omittedLabel: s
         const held = o.value === now();
         holding.push(() => { o.value = held ? now() : scrub.free(o.value!); });
     };
+    let n = 0;
     for (const x of facts) {
+        if (++n % (10 * TEXTS_A_STEP) === 0) yield;
         for (const [key, v] of Object.entries(x.importedValues ?? {})) follow(v, () => factValue(x, key));
         for (const [fact, c] of Object.entries(x.confirmed ?? {})) follow(c, () => factValueSignature(x, fact));
         for (const [fact, v] of Object.entries(x.researchVerify ?? {})) follow(v, () => factValueSignature(x, fact));
     }
-    const moves = placesToMove(data, source, scrub);
+    yield;
+    const moves = yield* placesToMove(data, source, scrub);
+    yield;
     for (const h of textHolders(data)) {
+        if (++n % TEXTS_A_STEP === 0) yield;
         for (const [field, kind] of Object.entries(h.fields)) {
             const was = readText(h, field);
             if (!was) continue;
@@ -358,11 +385,16 @@ export function protectTexts(data: StromData, source: StromData, omittedLabel: s
         }
     }
     moves?.();
-    for (const f of holding) f();
+    yield;
+    for (const f of holding) {
+        if (++n % TEXTS_A_STEP === 0) yield;
+        f();
+    }
     // What stands beside the texts for the way back to another program and for the marks of a fact: the same words
     // as the texts, so a mark that held still holds; the other program's own lines go when they name someone.
     const named = (lines: readonly string[]): boolean => lines.some(l => { const plain = l.replace(/\//g, ''); return scrub.free(plain) !== plain; });
     for (const x of facts) {
+        if (++n % TEXTS_A_STEP === 0) yield;
         for (const ev of (x.events ?? []) as LifeEvent[]) {
             const was = ev.gedcomAddress;
             if (!was) continue;

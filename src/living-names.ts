@@ -304,18 +304,23 @@ interface KeptNames {
 }
 
 /**
- * Kept names by the first letter of their first word (a surname's for the
- * short ones): the case forms change only a name's end.
+ * Kept names by the forms of their first word (a surname's for the
+ * short ones), in the order of the people: a large tree has thousands of names
+ * under one first letter.
  */
-function keptNames(people: () => Iterable<Person>, partnersOf: (id: PersonId) => readonly string[]): KeptNames {
-    const byLetter = <T>(each: (p: Person) => Iterable<[word: string, value: T]>): (key: string) => readonly T[] => {
-        let map: Map<string, T[]> | null = null;
+function keptNames(people: () => Iterable<Person>, partnersOf: (id: PersonId) => readonly string[], formsOf: FormsOf, givenOf: FormsOf): KeptNames {
+    const byForm = <T>(each: (p: Person) => Iterable<[word: string, value: T, forms?: FormsOf]>, forms: FormsOf): (key: string) => readonly T[] => {
+        let index: FormIndex<T> | null = null;
+        const seen = new Map<string, readonly T[]>();
         return key => {
-            if (!map) {
-                map = new Map();
-                for (const p of people()) for (const [word, value] of each(p)) pushTo(map, foldWord(word).charAt(0), value);
+            let found = seen.get(key);
+            if (found) return found;
+            if (!index) {
+                index = formIndex<T>();
+                for (const p of people()) for (const [word, value, own] of each(p)) index.add(word, own ?? forms, value);
             }
-            return map.get(key.charAt(0)) ?? [];
+            seen.set(key, found = index.get(key));
+            return found;
         };
     };
     const own = new Map<Person, NameOrder[]>();
@@ -325,13 +330,10 @@ function keptNames(people: () => Iterable<Person>, partnersOf: (id: PersonId) =>
         return orders;
     };
     return {
-        orders: byLetter(p => ordersOnce(p).map((o): [string, NameOrder] => [o.words[0]!, o])),
-        anyLanguage: byLetter(p => ordersOnce(p).flatMap(o => {
-            const letters = new Set([o.words[0]!, ...(o.surname[0] ? [] : otherGivenForms(o.words[0]!))].map(w => foldWord(w).charAt(0)));
-            return [...letters].map((l): [string, NameOrder] => [l, o]);
-        })),
-        short: byLetter(p => shortNamesOf(p, null).map((s): [string, ShortName] => [s.surname[0]!, s])),
-        borne: byLetter(p => borneNamesOf(p, null, partnersOf(p.id)).map((b): [string, BorneName] => [b.surname[0]!, b])),
+        orders: byForm(p => ordersOnce(p).map((o): [string, NameOrder] => [o.words[0]!, o]), formsOf),
+        anyLanguage: byForm(p => ordersOnce(p).map((o): [string, NameOrder, FormsOf] => [o.words[0]!, o, o.surname[0] ? formsOf : givenOf]), formsOf),
+        short: byForm(p => shortNamesOf(p, null).map((s): [string, ShortName] => [s.surname[0]!, s]), formsOf),
+        borne: byForm(p => borneNamesOf(p, null, partnersOf(p.id)).map((b): [string, BorneName] => [b.surname[0]!, b]), formsOfFamily),
     };
 }
 
@@ -457,9 +459,9 @@ function isListedGiven(key: string): boolean {
 export function nameFinder(
     hidden: readonly { src: Person; to: string }[], people: () => Iterable<Person>, partnersOf: (id: PersonId) => readonly string[], formsOf: FormsOf,
 ): NameFinder {
-    const kept = keptNames(people, partnersOf);
     const tableOf = formsOfTable;
     const givenOf = formsCache(w => { const t = tableOf(w), own = formsOf(w); return t.size ? new Set([...own, ...t]) : own; });
+    const kept = keptNames(people, partnersOf, formsOf, givenOf);
     // The protected names and the signs of them: enough for a text that names nobody, as most do.
     interface Names { all: { orders: NameOrder[]; partner: NameOrder[]; borne: BorneName[] }[]; signs: Set<string>; longest: number }
     let read: Names | null = null;

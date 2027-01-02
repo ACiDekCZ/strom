@@ -8,6 +8,7 @@
  * still renders.
  */
 
+import { runToEnd } from './steps.js';
 import { lineNamesShown } from './lineage.js';
 import { rewriteStorySources, storySourceIds } from './story-sources.js';
 import { StromData, Person, PersonId, Partnership, SourceExcerpt, type EventParticipant } from './types.js';
@@ -19,12 +20,12 @@ import { houseKey } from './places.js';
 import { forgetHiddenImports } from './import-origin.js';
 import { withoutHandedFrom } from './handed-from.js';
 import { tidyShares } from './shared-events.js';
-import { stripPhotos, dropDanglingPortraitSources } from './photo.js';
+import { stripPhotosInPlace, dropDanglingPortraitSources } from './photo.js';
 import { allMedia, dropMediaPlaces, mediaSourceIds, placePartnershipId, placePersonId, pruneMedia } from './media.js';
-import { stripAttachments, stripExcerpts } from './attachments.js';
+import { LAST_FOCUSED, oppositeGender, PERSON_CITATION_FIELDS } from './model-values.js';
+import { stripAttachmentsInPlace, stripExcerptsInPlace } from './attachments.js';
 import { extractSubtree } from './subtree.js';
 import { applyOutputImages } from './output-research-images.js';
-import { LAST_FOCUSED, oppositeGender } from './model-values.js';
 import { protectResearchRefs, type CutOutside } from './gift-research-trace.js';
 
 /**
@@ -159,7 +160,11 @@ export function matchContentPreset(opts: ContentOptions): ContentPreset | null {
  * preserved. Does not mutate the input.
  */
 export function stripNotes(data: StromData): StromData {
-    const copy = structuredClone(data);
+    return stripNotesInPlace(structuredClone(data));
+}
+
+/** stripNotes on a copy of one's own: changes `copy`. */
+export function stripNotesInPlace(copy: StromData): StromData {
     for (const person of Object.values(copy.persons)) {
         delete person.notes;
         delete person.story;
@@ -217,7 +222,11 @@ export function dropListNotes(data: StromData, gone: (id: PersonId) => boolean):
  * longer present. Does not mutate the input.
  */
 export function stripSources(data: StromData): StromData {
-    const copy = structuredClone(data);
+    return stripSourcesInPlace(structuredClone(data));
+}
+
+/** stripSources on a copy of one's own: changes `copy`. */
+export function stripSourcesInPlace(copy: StromData): StromData {
     delete copy.sources;
     // A file that was a source's document stays where else it is (a person's attachment).
     dropMediaPlaces(copy, place => 'sourceId' in place);
@@ -307,14 +316,22 @@ export function resolveContentOptions(content: boolean | ContentOptions): Conten
  * object even when nothing is stripped. Does not mutate the input.
  */
 export function applyContentOptions(data: StromData, content: boolean | ContentOptions): StromData {
+    return runToEnd(applyContentOptionsSteps(data, content));
+}
+
+/** applyContentOptions in steps (src/steps.ts); `data` must not change before the last one. */
+export function* applyContentOptionsSteps(data: StromData, content: boolean | ContentOptions): Generator<void, StromData, void> {
     const opts = resolveContentOptions(content);
+    yield;
     // Whom a value came from stays in the app (spec 201 U9).
-    let out = stripResearchWork(structuredClone(withoutHandedFrom(data)));
-    if (!opts.photos) out = stripPhotos(out);
+    let out = stripResearchWork(yield* cloneTreeSteps(withoutHandedFrom(data)));
+    yield;
+    if (!opts.photos) out = stripPhotosInPlace(out);
+    yield;
     if (opts.sourceImages !== undefined) {
         // Attachments and source images are chosen apart.
         if (!opts.attachments) delete out.media;
-        if (opts.sourceImages === 'none') out = stripExcerpts(out);
+        if (opts.sourceImages === 'none') out = stripExcerptsInPlace(out);
         else if (opts.researchExcerpts) {
             for (const [id, extra] of Object.entries(opts.researchExcerpts)) {
                 const src = out.sources?.[id];
@@ -324,10 +341,13 @@ export function applyContentOptions(data: StromData, content: boolean | ContentO
                 if (add.length) src.excerpts = [...(src.excerpts ?? []), ...structuredClone(add)];
             }
         }
-    } else if (!opts.attachments) out = stripAttachments(out);
+    } else if (!opts.attachments) out = stripAttachmentsInPlace(out);
+    yield;
     if (opts.dropHeldImages) applyOutputImages(out);
-    if (!opts.notes) out = stripNotes(out);
-    if (!opts.sources) out = stripSources(out);
+    if (!opts.notes) out = stripNotesInPlace(out);
+    yield;
+    if (!opts.sources) out = stripSourcesInPlace(out);
+    yield;
     // The merge history keeps the values a merge changed (notes, sources among them): not without them.
     if (!opts.notes || !opts.sources) delete out.merges;
     if (opts.houseLocations !== undefined) applyHouseLocations(out, opts.houseLocations);
@@ -339,6 +359,60 @@ export function applyContentOptions(data: StromData, content: boolean | ContentO
     // A portrait whose original was left out keeps no link to it (spec 107).
     dropDanglingPortraitSources(out);
     return out;
+}
+
+/** JSON.stringify(value) in UTF-8 bytes, its large tables (`tables`, a thousand records at a time) in steps. */
+function* jsonBytesSteps(value: Record<string, unknown>, tables: readonly string[]): Generator<void, number, void> {
+    const bytes = (v: unknown): number => new TextEncoder().encode(JSON.stringify(v) ?? '').length;
+    const rest: Record<string, unknown> = { ...value };
+    let sum = 0;
+    for (const key of tables) {
+        const records = Object.entries((value[key] as object | undefined) ?? {});
+        if (records.length <= 1000) continue;
+        rest[key] = {};
+        for (let i = 0; i < records.length; i += 1000) {
+            // Without its own braces, with the comma between two parts.
+            sum += bytes(Object.fromEntries(records.slice(i, i + 1000))) - 2 + (i > 0 ? 1 : 0);
+            yield;
+        }
+    }
+    return sum + bytes(rest);
+}
+
+/** What the tree's file weighs by its content: without anything chosen (`base`), its notes, its sources (UTF-8 bytes of their JSON). */
+export function* contentBytesSteps(data: StromData): Generator<void, { base: number; notes: number; sources: number }, void> {
+    const notes: unknown[] = [];
+    const sources: unknown[] = [];
+    for (const person of Object.values(data.persons)) {
+        if (person.notes) notes.push(person.notes);
+        for (const field of PERSON_CITATION_FIELDS) if (person[field]) sources.push(person[field]);
+        for (const ev of person.events ?? []) {
+            if (ev.note) notes.push(ev.note);
+            if (ev.sourceIds) sources.push(ev.sourceIds);
+            for (const part of ev.participants ?? []) if (part.note) notes.push(part.note);
+        }
+    }
+    for (const att of allMedia(data)) for (const sid of mediaSourceIds(att)) sources.push(sid);
+    for (const partnership of Object.values(data.partnerships)) {
+        if (partnership.note) notes.push(partnership.note);
+        if (partnership.sourceIds) sources.push(partnership.sourceIds);
+        if (partnership.divorceSourceIds) sources.push(partnership.divorceSourceIds);
+        for (const ev of partnership.events ?? []) {
+            if (ev.note) notes.push(ev.note);
+            if (ev.sourceIds) sources.push(ev.sourceIds);
+            for (const part of ev.participants ?? []) if (part.note) notes.push(part.note);
+        }
+    }
+    yield;
+    const bare = yield* applyContentOptionsSteps(data, { photos: false, attachments: false, notes: false, sources: false });
+    const base = yield* jsonBytesSteps(bare as unknown as Record<string, unknown>, ['persons', 'partnerships']);
+    const notesBytes = yield* jsonBytesSteps({ notes }, []);
+    yield;
+    // The catalog first, then the citations: one list.
+    const catalog = yield* jsonBytesSteps({ sources: data.sources ?? null }, ['sources']);
+    const cited = yield* jsonBytesSteps({ s: sources }, []);
+    // Without what stands around each: {"notes":…}, {"sources":…}, {"s":…}.
+    return { base, notes: notesBytes - 10, sources: (catalog - 12) + (sources.length ? cited - 6 - 2 + 1 : 0) + 2 };
 }
 
 /** Ages beyond this (with no death date) are assumed deceased. */
@@ -1095,7 +1169,36 @@ export function applyLivingPrivacy(
     currentYear: number = new Date().getFullYear(),
     options: LivingPrivacyOptions = {}
 ): StromData {
-    const copy = structuredClone(data);
+    return runToEnd(applyLivingPrivacySteps(data, mode, currentYear, options));
+}
+
+/** structuredClone of a tree in steps: the records of its large tables a thousand at a time. */
+function* cloneTreeSteps(data: StromData): Generator<void, StromData, void> {
+    const out: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(data)) {
+        const records = key === 'persons' || key === 'partnerships' || key === 'sources' || key === 'media' ? Object.entries((value as object | undefined) ?? {}) : [];
+        if (records.length <= 1000) { out[key] = structuredClone(value); continue; }
+        const copy: Record<string, unknown> = {};
+        for (let i = 0; i < records.length; i += 1000) {
+            yield;
+            Object.assign(copy, structuredClone(Object.fromEntries(records.slice(i, i + 1000))));
+        }
+        out[key] = copy;
+        yield;
+    }
+    return out as unknown as StromData;
+}
+
+/** applyLivingPrivacy in steps (src/steps.ts). */
+export function* applyLivingPrivacySteps(
+    data: StromData,
+    mode: PrivacyMode,
+    currentYear: number = new Date().getFullYear(),
+    options: LivingPrivacyOptions = {}
+): Generator<void, StromData, void> {
+    yield;
+    const copy = yield* cloneTreeSteps(data);
+    yield;
     // A gift's choices (spec 093 §4): people in full, masks by kind, the deceased's details.
     const gift = !!(options.fullIds || options.sensitive || options.othersSensitive || options.dead);
     // A house's location hidden by hand (spec 145 T10) leaves neither with a protection nor with a share.
@@ -1104,7 +1207,12 @@ export function applyLivingPrivacy(
     // The merge history keeps the details a merge changed, of the living too: never under a privacy mode.
     delete copy.merges;
     // A house of people of the last ~100 years keeps its location and name to itself (spec 030 §10).
-    if (mode !== 'full' || gift) protectHouses(copy, data, currentYear, inferBirthUpperBounds(data));
+    if (mode !== 'full' || gift) {
+        const all = inferBirthUpperBounds(data);
+        yield;
+        protectHouses(copy, data, currentYear, all);
+        yield;
+    }
 
     // The source catalog may hold sensitive references (e.g. registers of the
     // living), so it is never exported under a privacy mode. Drop every citation
@@ -1135,7 +1243,9 @@ export function applyLivingPrivacy(
     // very dates the inference reads), with indirect evidence: a person whose
     // child was born in 1880 is certainly not living, even with no dates of
     // their own.
+    yield;
     const bounds = inferBirthUpperBounds(copy);
+    yield;
     const judged = options.living;
     const living = new Set(
         Object.values(copy.persons)
@@ -1179,6 +1289,7 @@ export function applyLivingPrivacy(
         return out;
     };
 
+    yield;
     // A couple's details (dates, place, note, witnesses, narrative) describe
     // both of them, so they go as soon as either one is living — there is no
     // half of them to keep. A couple of the living shown in full keeps them,
@@ -1204,6 +1315,7 @@ export function applyLivingPrivacy(
         }
     }
 
+    yield;
     for (const person of Object.values(copy.persons)) {
         if (shown.has(person.id)) {
             const mask = maskOf(person.id);
@@ -1229,6 +1341,7 @@ export function applyLivingPrivacy(
         // The file's values of what was just hidden must not stay behind.
         forgetHiddenImports(person, true);
     }
+    yield;
     // A list's note on a person goes as the person's own notes go (spec 189 U3): a protected living
     // person's, one shown in full whose mask leaves out notes, a deceased one's when the deceased keep none.
     dropListNotes(copy, id => obscured.has(id)
@@ -1268,6 +1381,7 @@ export function applyLivingPrivacy(
             }
         }
     }
+    yield;
     // A godparent or witness linked to a protected living person (spec 151, O1) keeps the role and the
     // link, which now leads to the protected record: never the name the register gives them nor what
     // the record says about them, which the person's own record no longer shows.
@@ -1289,6 +1403,7 @@ export function applyLivingPrivacy(
         person.originalIds = files;
     }
 
+    yield;
     // The living lost their citations above; a source only they cited goes too.
     if (options.keepDeceasedSources && copy.sources) {
         const cited = new Set<string>();
@@ -1310,6 +1425,7 @@ export function applyLivingPrivacy(
         for (const id of Object.keys(copy.sources)) if (!cited.has(id)) delete copy.sources[id];
     }
 
+    yield;
     // A deceased partner's portrait cut from the photo of a couple with a
     // living person, or from an attachment that went: the link goes too.
     pruneMedia(copy);
@@ -1330,8 +1446,14 @@ export function applyLivingPrivacy(
  * whose details of the omitted are gone already); returns a new tree.
  */
 export function omitLivingPersons(data: StromData, omitted: ReadonlySet<string>): StromData {
+    return runToEnd(omitLivingPersonsSteps(data, omitted));
+}
+
+/** omitLivingPersons in steps (src/steps.ts). */
+function* omitLivingPersonsSteps(data: StromData, omitted: ReadonlySet<string>): Generator<void, StromData, void> {
     if (omitted.size === 0) return data;
-    const src = structuredClone(data);
+    const src = yield* cloneTreeSteps(data);
+    yield;
     const gone = (id: string): boolean => omitted.has(id);
     protectPhotoRegions(src, gone, true);
     // A godparent or witness left out goes from the event, never kept there by name (spec 151, O1).
@@ -1356,6 +1478,7 @@ export function omitLivingPersons(data: StromData, omitted: ReadonlySet<string>)
             if (child) child.parentIds = child.parentIds.map(pid => (pid === omittedId ? standId : pid));
         }
     }
+    yield;
     // The seeds: everyone not omitted; a "?" only beside someone kept.
     const seeds = new Set<PersonId>();
     for (const p of Object.values(src.persons)) if (!gone(p.id)) seeds.add(p.id);
@@ -1369,7 +1492,9 @@ export function omitLivingPersons(data: StromData, omitted: ReadonlySet<string>)
         }) || p.parentIds.some(id => seeds.has(id)) || p.childIds.some(id => seeds.has(id));
         if (!beside) seeds.delete(p.id);
     }
+    yield;
     const out: StromData = { ...extractSubtree(src, seeds, { glue: false }) };
+    yield;
     if (src.version !== undefined) out.version = src.version;
     if (src.defaultView) out.defaultView = src.defaultView;
     const focus = src.defaultPersonId;
@@ -1395,8 +1520,13 @@ export function omitLivingPersons(data: StromData, omitted: ReadonlySet<string>)
  * a living child's birth would count as living. Returns a new tree.
  */
 export function omitLivingForText(tree: StromData, living: ReadonlySet<string>): StromData {
+    return runToEnd(omitLivingForTextSteps(tree, living));
+}
+
+/** omitLivingForText in steps (src/steps.ts). */
+export function* omitLivingForTextSteps(tree: StromData, living: ReadonlySet<string>): Generator<void, StromData, void> {
     if (living.size === 0) return structuredClone(tree);
-    const out = omitLivingPersons(tree, living);
+    const out = yield* omitLivingPersonsSteps(tree, living);
     // Judged while the living are in the tree: without them nothing says whose surname the name is (spec 207 K1.4).
     if (out.lineageOverrides?.names) {
         const kept = new Set(Object.values(lineNamesShown(tree, living as ReadonlySet<PersonId>) ?? {}));

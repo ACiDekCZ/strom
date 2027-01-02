@@ -43,7 +43,7 @@ import { nameFormsOf } from './name-forms.js';
 import { gedcomAge } from './recorded-age.js';
 import { isGedcomDateFormOf } from './gedcom-date-form.js';
 import { canonicalDate, parseFlexDate } from './dates.js';
-import { applyContentOptions, ContentOptions, hasBurialRecord, privacyFileMode, type PrivacyMark } from './privacy.js';
+import { applyContentOptionsSteps, ContentOptions, hasBurialRecord, privacyFileMode, type PrivacyMark } from './privacy.js';
 import { gedcomHouseLat, gedcomHouseLong, gedcomHouseRecords, gedcomHouseSpan } from './ged-houses.js';
 import { CROPS_MARK, gedcomCropLines, gedcomHeldCropLines, gedcomListItems, gedcomNoErrItems, gedcomViewItems, type GedcomRefsOut, LIST_RECORD, LISTS_MARK, NOTERR_RECORD, NOTERRS_MARK, VIEW_RECORD, VIEWS_MARK, workingCopySha } from './ged-lists.js';
 import { lineageOverridesOf } from './lineage.js';
@@ -1360,7 +1360,7 @@ export function exportToGedcom(data: StromData, treeName?: string, options: Gedc
 export function* exportToGedcomSteps(data: StromData, treeName?: string, options: GedcomExportOptions = {}): Generator<void, GedcomExportResult, void> {
     // Before the content options: a family link stays even without the notes.
     const alsoChild = alsoChildLinks(data);
-    if (options.content) data = applyContentOptions(data, options.content);
+    if (options.content) data = yield* applyContentOptionsSteps(data, options.content);
     const writeReadings = options.readings !== false;
     const lines: string[] = [];
 

@@ -181,7 +181,11 @@ function dropExcerptsInPlace(data: StromData): void {
 
 /** Deep copy with every source excerpt removed. Does not mutate original. */
 export function stripExcerpts(data: StromData): StromData {
-    const copy = structuredClone(data);
+    return stripExcerptsInPlace(structuredClone(data));
+}
+
+/** stripExcerpts on a copy of one's own: changes `copy`. */
+export function stripExcerptsInPlace(copy: StromData): StromData {
     dropExcerptsInPlace(copy);
     return copy;
 }
@@ -192,7 +196,11 @@ export function stripExcerpts(data: StromData): StromData {
  * the original.
  */
 export function stripAttachments(data: StromData): StromData {
-    const copy = structuredClone(data);
+    return stripAttachmentsInPlace(structuredClone(data));
+}
+
+/** stripAttachments on a copy of one's own: changes `copy`. */
+export function stripAttachmentsInPlace(copy: StromData): StromData {
     delete copy.media;
     dropExcerptsInPlace(copy);
     return copy;

@@ -25,7 +25,7 @@ import { AuditLogManager } from '../audit-log.js';
 import { UndoManager } from '../undo.js';
 import { allMedia } from '../media.js';
 import { countImages } from '../attachments.js';
-import { type StromData, type TreeId } from '../types.js';
+import { type Attachment, type StromData, type TreeId } from '../types.js';
 import { toPersonId } from '../ids.js';
 
 /** A small JPEG; `salt` makes its bytes (and hash) its own. */
@@ -144,6 +144,36 @@ describe('stand-ins: read, taken out, never stored', () => {
         // Comes: the new one over the old.
         expect(applyImageFills(out, [{ entry, url: dataUrlOf(PORTRAIT) }])).toEqual([entry.key]);
         expect(out.persons[id].photo).toBe(dataUrlOf(PORTRAIT));
+    });
+
+    it('applyImageFills: many files at once come to the same places as one after another', () => {
+        // The rule written out: each right after the last of the files before it that is here.
+        const oneByOne = (have: string[], waits: { id: string; after: string[] }[]): string[] => {
+            const list = [...have];
+            for (const { id, after } of waits) {
+                if (list.includes(id)) continue;
+                list.splice(Math.max(0, ...after.map(b => list.indexOf(b) + 1)), 0, id);
+            }
+            return list;
+        };
+        let seed = 7;
+        const rnd = (n: number): number => (seed = (seed * 48271) % 2147483647) % n;
+        const shuffled = <T>(l: T[]): T[] => l.map(v => [rnd(1e6), v] as const).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+        const who = toPersonId('p0');
+        const url = dataUrlOf(PORTRAIT);
+        const file = (id: string) => ({ id, name: id, mimeType: 'image/png', dataUrl: url, sizeBytes: 1, places: [{ personId: who }] }) as unknown as Attachment;
+        for (let round = 0; round < 60; round++) {
+            const all = Array.from({ length: 2 + rnd(90) }, (_, i) => `m${i}`);
+            const have = all.filter(() => rnd(3) === 0);
+            const here = round % 3 === 0 ? shuffled(have) : have;
+            const waits = all.filter(id => !have.includes(id) || rnd(9) === 0).map(id => ({ id, after: all.slice(0, all.indexOf(id)) }));
+            const order = round % 2 ? shuffled(waits) : round % 4 ? waits : [...waits].reverse();
+            const data = { persons: { [who]: { id: who } }, partnerships: {}, media: Object.fromEntries(here.map(id => [id, file(id)])) } as unknown as StromData;
+            applyImageFills(data, order.map(({ id, after }) => ({
+                entry: { key: `media:${id}`, ref: { sha: 'x' }, owner: { personIds: [who] }, media: file(id), mediaAfter: after } as unknown as PendingImage, url,
+            })));
+            expect(Object.keys(data.media!)).toEqual(oneByOne(here, order));
+        }
     });
 
     it('applyImageFills: a file and the crops back in their places; a place changed meanwhile is left alone', () => {

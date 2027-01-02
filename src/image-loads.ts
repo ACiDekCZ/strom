@@ -454,6 +454,46 @@ export function withWaitingImages(data: StromData, waiting: readonly PendingImag
 }
 
 /**
+ * The files of a tree with those that arrived put back in their place (their order is the galleries'), many at once:
+ * each goes right after the last of the files that were before it, at the start when none of them is here.
+ */
+class FilesInOrder {
+    private readonly head: FileAt = { id: '', record: null, rank: 0, next: null };
+    private readonly at = new Map<string, FileAt>();
+
+    constructor(media: Record<string, Attachment>) {
+        let last = this.head;
+        for (const [id, record] of Object.entries(media)) {
+            last = last.next = { id, record, rank: last.rank + 1, next: null };
+            this.at.set(id, last);
+        }
+    }
+
+    has(id: string): boolean { return this.at.has(id); }
+
+    put(id: string, record: Attachment, after: readonly string[]): void {
+        let last = this.head;
+        for (const before of after) {
+            const f = this.at.get(before);
+            if (f && f.rank > last.rank) last = f;
+        }
+        const rank = last.next ? (last.rank + last.next.rank) / 2 : last.rank + 1;
+        const own: FileAt = { id, record, rank, next: last.next };
+        last.next = own;
+        this.at.set(id, own);
+        // No number left between the two: all anew.
+        if (rank <= last.rank || (own.next && rank >= own.next.rank)) for (let f: FileAt | null = this.head, n = 0; f; f = f.next) f.rank = n++;
+    }
+
+    all(): Record<string, Attachment> {
+        const out: Record<string, Attachment> = {};
+        for (let f = this.head.next; f; f = f.next) out[f.id] = f.record!;
+        return out;
+    }
+}
+interface FileAt { id: string; record: Attachment | null; rank: number; next: FileAt | null }
+
+/**
  * Put arrived images into `data` (changed in place). An image goes only
  * where its place still waits for it: the field still holds what it held
  * when the load began (a change of the user's wins), the person, couple or
@@ -462,6 +502,7 @@ export function withWaitingImages(data: StromData, waiting: readonly PendingImag
  */
 export function applyImageFills(data: StromData, fills: readonly ImageFill[]): FieldKey[] {
     const written: FieldKey[] = [];
+    let files: FilesInOrder | null = null;
     for (const { entry, url } of fills) {
         const [kind, id, sub] = entry.key.split(':');
         if (kind === 'person') {
@@ -473,20 +514,15 @@ export function applyImageFills(data: StromData, fills: readonly ImageFill[]): F
             if (!u || u.photo !== entry.expect) continue;
             u.photo = url;
         } else if (kind === 'media' && entry.media) {
-            if (data.media?.[id]) continue;
+            if (files ? files.has(id) : data.media?.[id]) continue;
             const places = entry.media.places.filter(pl =>
                 'personId' in pl ? !!data.persons?.[pl.personId]
                     : 'sourceId' in pl ? !!data.sources?.[pl.sourceId]
                         : !!data.partnerships?.[pl.partnershipId]);
             if (!places.length) continue;
             const record: Attachment = { ...entry.media, places, dataUrl: url, sizeBytes: entry.media.originalOnly ? 0 : dataUrlByteSize(url) };
-            // Back in its place among the tree's files (their order is the galleries').
-            const placeOf = new Map(Object.keys(data.media ?? {}).map((mid, i) => [mid, i + 1]));
-            let at = 0;
-            for (const before of entry.mediaAfter ?? []) at = Math.max(at, placeOf.get(before) ?? 0);
-            const list = Object.entries(data.media ?? {});
-            list.splice(at, 0, [id, record]);
-            data.media = Object.fromEntries(list);
+            files ??= new FilesInOrder(data.media ?? {});
+            files.put(id, record, entry.mediaAfter ?? []);
         } else if (kind === 'excerpt' && entry.excerpt) {
             const src = data.sources?.[id];
             if (!src || src.excerpts?.some(e => e?.id === sub)) continue;
@@ -510,6 +546,7 @@ export function applyImageFills(data: StromData, fills: readonly ImageFill[]): F
         } else continue;
         written.push(entry.key);
     }
+    if (files) data.media = (files as FilesInOrder).all();
     // A portrait's source back once all it was cut from is here (none of the user's in its place).
     for (const { entry } of fills) {
         if (!entry.portraits || !written.includes(entry.key)) continue;
@@ -1680,6 +1717,10 @@ export function resetImageLoads(): void {
 const IDLE: ImageLoadSnapshot = { treeId: null, seq: 0, phase: 'idle', done: 0, total: 0, failed: 0, left: 0, reasons: [] };
 
 /** The images of the current load, as the UI asks about them. */
+/** The images waited for when a view was last made (imageLoads.viewMark). */
+let viewed: { load: ImageLoadQueue; keys: string[] } | null = null;
+let viewMarks = 0;
+
 export const imageLoads = {
     /** The current load (null when none). */
     current(): ImageLoadQueue | null {
@@ -1769,6 +1810,19 @@ export const imageLoads = {
         if (!q || q.isAborted() || !q.holdsOpenTree()) return data;
         const waiting = q.notIn();
         return waiting.length ? withWaitingImages(data, waiting) : data;
+    },
+    /** What `view` adds to the open tree's data: the same number while the same images are waited for, '' for nothing. */
+    viewMark(): string {
+        const q = currentLoad;
+        if (!q || q.isAborted() || !q.holdsOpenTree()) return '';
+        const waiting = q.notIn();
+        if (!waiting.length) return '';
+        const was = viewed;
+        if (!was || was.load !== q || was.keys.length !== waiting.length || was.keys.some((k, i) => k !== waiting[i]!.key)) {
+            viewed = { load: q, keys: waiting.map(w => w.key) };
+            viewMarks++;
+        }
+        return String(viewMarks);
     },
     /**
      * The crops of source `sourceId` not in the open tree yet (on their way,

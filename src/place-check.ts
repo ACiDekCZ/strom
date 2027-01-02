@@ -17,7 +17,7 @@
 import type { StromData, PlaceGeo, PlaceRecord, PersonId, PlaceJurisdictionKind } from './types.js';
 import { forEachPlaceFact, placeKey, townOfPlace } from './places.js';
 import { yearOf } from './dates.js';
-import { masculineFormIn, surnameForms, surnameKey, withSurnameRules } from './surnames.js';
+import { masculineFormIn, surnameForms, surnameKey, surnameRulesInParts } from './surnames.js';
 import { foldText, tokens, streetWord } from './streets.js';
 import { placeGeoHash, sameCoords } from './place-records.js';
 import { expandPlaceQuery } from './place-query.js';
@@ -61,12 +61,14 @@ interface CheckFact {
 }
 
 /** The facts indexed by place and by family. */
-interface FactIndex {
+export interface FactIndex {
     byKey: Map<string, CheckFact[]>;
     byFamily: Map<string, CheckFact[]>;
+    /** The surname rules of this state of the tree, worked out once for all the places (surnameRulesInParts). */
+    rules: <T>(fn: () => T) => T;
 }
 
-function indexFacts(facts: readonly CheckFact[]): FactIndex {
+function indexFacts(facts: readonly CheckFact[]): Omit<FactIndex, 'rules'> {
     const byKey = new Map<string, CheckFact[]>();
     const byFamily = new Map<string, CheckFact[]>();
     for (const f of facts) {
@@ -79,8 +81,9 @@ function indexFacts(facts: readonly CheckFact[]): FactIndex {
 }
 
 /** The facts of the tree with a place, each person's family by surname (spellings of a family share it). */
-function checkFacts(data: StromData): FactIndex {
-    return withSurnameRules(data, () => indexFacts(collectCheckFacts(data)));
+export function checkFacts(data: StromData): FactIndex {
+    const rules = surnameRulesInParts(data);
+    return { ...rules(() => indexFacts(collectCheckFacts(data))), rules };
 }
 
 /**
@@ -139,7 +142,7 @@ function recordOf(data: StromData, key: string): PlaceRecord | undefined {
 /** The family context of a place: the family's other places around the facts here (and their median). */
 interface FamilyContext {
     family: string;
-    median: { lat: number; lon: number };
+    median: () => { lat: number; lon: number };
     years: [number, number];
     /** The family's other located places counted (one point each). */
     points: { lat: number; lon: number }[];
@@ -157,17 +160,27 @@ const MIN_OTHER_PLACES = 2;
 function familyContexts(key: string, facts: FactIndex, places: Record<string, PlaceGeo>): FamilyContext[] {
     const here = (facts.byKey.get(key) ?? []).filter(f => f.year !== null);
     const byFamily = new Map<string, CheckFact[]>();
-    for (const f of here) byFamily.set(f.family, [...(byFamily.get(f.family) ?? []), f]);
+    for (const f of here) {
+        const list = byFamily.get(f.family);
+        if (list) list.push(f); else byFamily.set(f.family, [f]);
+    }
     const out: FamilyContext[] = [];
     for (const [family, own] of byFamily) {
-        const refs = (facts.byFamily.get(family) ?? []).filter(f => f.key !== key && f.year !== null && places[f.key]
-            && own.some(o => Math.abs(o.year! - f.year!) <= PLACE_YEARS));
+        // The years within PLACE_YEARS of a fact here, asked once per year (a surname of a large tree has thousands of facts at a place).
+        const ownYears = [...new Set(own.map(o => o.year!))];
+        const near = new Map<number, boolean>();
+        const nearHere = (year: number): boolean => {
+            let is = near.get(year);
+            if (is === undefined) near.set(year, is = ownYears.some(y => Math.abs(y - year) <= PLACE_YEARS));
+            return is;
+        };
+        const refs = (facts.byFamily.get(family) ?? []).filter(f => f.key !== key && f.year !== null && places[f.key] && nearHere(f.year));
         if (new Set(refs.map(r => r.key)).size < MIN_OTHER_PLACES) continue;
         const years = refs.map(r => r.year!);
         const keys = [...new Set(refs.map(r => r.key))];
         out.push({
             family,
-            median: { lat: median(refs.map(r => places[r.key].lat)), lon: median(refs.map(r => places[r.key].lon)) },
+            median: () => ({ lat: median(refs.map(r => places[r.key].lat)), lon: median(refs.map(r => places[r.key].lon)) }),
             years: [Math.min(...years), Math.max(...years)],
             points: keys.map(k => places[k]),
             keys,
@@ -184,7 +197,7 @@ function familyContexts(key: string, facts: FactIndex, places: Record<string, Pl
 function familyName(family: string, facts: FactIndex, data: StromData): string {
     const counts = new Map<string, number>();
     for (const f of facts.byFamily.get(family) ?? []) counts.set(f.surname, (counts.get(f.surname) ?? 0) + 1);
-    return withSurnameRules(data, () => {
+    return facts.rules(() => {
         const feminine = (s: string): number => (masculineFormIn(s, data) ? 1 : 0);
         return [...counts].sort((a, b) => feminine(a[0]) - feminine(b[0]) || b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? family;
     });
@@ -337,6 +350,8 @@ export interface CheckOptions {
     keys?: Iterable<string>;
     /** The research's live places (`GET /places`): its confirmations exempt locations too. */
     live?: BridgePlaces | null;
+    /** checkFacts of this tree, when the caller holds them. */
+    facts?: FactIndex;
 }
 
 /**
@@ -346,7 +361,7 @@ export interface CheckOptions {
  */
 export function checkPlaces(data: StromData, opts: CheckOptions = {}): Map<string, CheckFinding[]> {
     const places = data.places ?? {};
-    const facts = checkFacts(data);
+    const facts = opts.facts ?? checkFacts(data);
     const keys = opts.keys ? [...opts.keys] : Object.keys(places);
     const out = new Map<string, CheckFinding[]>();
     for (const key of keys) {
@@ -384,7 +399,7 @@ export function placeCheckKey(data: StromData): string {
 
 /** What the check reads of the live places: each text's record and the records' confirmations and spots. */
 const liveKeys = new WeakMap<BridgePlaces, string>();
-function liveCheckKey(live: BridgePlaces | null | undefined): string {
+export function liveCheckKey(live: BridgePlaces | null | undefined): string {
     if (!live) return '';
     const known = liveKeys.get(live);
     if (known !== undefined) return known;
@@ -461,7 +476,7 @@ export function nearOthers(data: StromData, key: string, at: { lat: number; lon:
     // A family's place near counts as well: the median of a family with a branch overseas lies overseas.
     if (ctx.some(c => c.points.some(p => distanceKm(at, p) <= PLACE_NEAR_KM))) return true;
     const medians = ctx.length
-        ? ctx.map(c => c.median)
+        ? ctx.map(c => c.median())
         : (() => {
             const others = Object.entries(places).filter(([k]) => k !== key).map(([, g]) => g);
             return others.length >= MIN_OTHER_PLACES
