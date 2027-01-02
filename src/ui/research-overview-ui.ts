@@ -1278,11 +1278,14 @@ export const researchOverviewMethods = uiModule({
             close.type = 'button';
             close.setAttribute('aria-label', mode === 'sheet' ? r.close : L.closeOverview);
             close.title = mode === 'sheet' ? r.close : L.closeOverview;
+            // The head is drawn anew with each status: its buttons keep the focus (keepKeyFocus).
+            close.dataset.focusKey = 'overview-close';
             close.onclick = () => this.closeResearchOverview();
             // Following: Stop and the follow switch (the full-screen sheet covers the tree: no switch there).
             if (source === 'live') {
                 const stop = el('button', 'live-panel-action', r.stop);
                 stop.type = 'button';
+                stop.dataset.focusKey = 'overview-stop';
                 stop.onclick = () => this.stopLiveFollow();
                 sub.append(stop);
             }
@@ -1292,11 +1295,11 @@ export const researchOverviewMethods = uiModule({
                 const chip = waitingChip(s, () => this.showOverviewWaiting());
                 if (chip) sub.append(chip);
             }
-            if (follow) head.appendChild(follow);
+            if (follow) head.appendChild(follow).dataset.focusKey = 'overview-follow';
             // Customize panel: after the follow switch, before ⤡ / ×.
-            head.appendChild(this.liveSectionMoreButton('research-overview__more', 'overview'));
+            head.appendChild(this.liveSectionMoreButton('research-overview__more', 'overview')).dataset.focusKey = 'overview-more';
             // ⧉ the overview in a window of its own (spec 079 §6, K3): beside ⋯, not on a phone or a touch screen.
-            if (mode !== 'sheet' && canOpenWindows()) head.appendChild(this.overviewWindowButton());
+            if (mode !== 'sheet' && canOpenWindows()) head.appendChild(this.overviewWindowButton()).dataset.focusKey = 'overview-window';
             head.appendChild(close);
             root.appendChild(head);
             // Without following, the bridge answering: "Follow live" and what it does, under the head (§7.3).

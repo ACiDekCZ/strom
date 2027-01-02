@@ -176,3 +176,17 @@ test.describe('the overview keeps its scroll when drawn anew (1211)', () => {
         expect((await scrolls(popup)).cols[2]).toBe(colAt);
     });
 });
+
+test('the buttons of the overview\'s head keep the focus over the research\'s next events', async ({ page }) => {
+    const bridge = await follow(page);
+    await page.locator('#live-panel .live-panel-expand').click();
+    const close = ov(page).locator('.research-overview__close');
+    // Opened: the keyboard goes on from the overview.
+    for (const button of [close, ov(page).locator('.research-overview__more'), ov(page).locator('.research-overview__window:not(.live-section__window)')]) {
+        await button.focus();
+        const at = bridge.asks, was = await button.elementHandle();
+        await expect.poll(() => bridge.asks).toBeGreaterThan(at + 1);
+        await expect.poll(() => was!.evaluate(e => e.isConnected)).toBe(false);
+        await expect(button).toBeFocused();
+    }
+});
