@@ -2217,6 +2217,47 @@ function* textFingerprintSteps(text: string): Generator<void, string, void> {
     return out;
 }
 
+/**
+ * textFingerprint of a text given piece by piece, the same result as of the whole: a tree of 28,000 people is never
+ * held as one text of 60 MB (and its pieces) just to be hashed (spec 160 E3). Up to FINGERPRINT_MEMO_CHARS the
+ * pieces wait for the end, so a smaller tree goes the way it always did, its memo included.
+ */
+class RunningFingerprint {
+    private pieces: string[] | null = [];
+    private length = 0;
+    private a = 0x811c9dc5;
+    private b = 0x01000193;
+
+    add(piece: string): void {
+        this.length += piece.length;
+        if (!this.pieces) {
+            this.hash(piece);
+            return;
+        }
+        this.pieces.push(piece);
+        if (this.length <= FINGERPRINT_MEMO_CHARS) return;
+        const waited = this.pieces;
+        this.pieces = null;
+        for (const p of waited) this.hash(p);
+    }
+
+    private hash(piece: string): void {
+        let a = this.a, b = this.b;
+        for (let i = 0; i < piece.length; i++) {
+            const c = piece.charCodeAt(i);
+            a = Math.imul(a ^ c, 0x01000193);
+            b = Math.imul(b ^ c, 0x01000193);
+        }
+        this.a = a;
+        this.b = b;
+    }
+
+    *endSteps(): Generator<void, string, void> {
+        if (this.pieces) return yield* textFingerprintSteps(this.pieces.join(''));
+        return `${this.length.toString(36)}-${(this.a >>> 0).toString(36)}-${(this.b >>> 0).toString(36)}`;
+    }
+}
+
 /** FNV-1a over a string with a given offset basis (32-bit). */
 function fnv1a(text: string, seed: number): number {
     let h = seed >>> 0;
@@ -2368,26 +2409,32 @@ function fingerprintWith(data: StromData, settings: boolean): string {
 function* fingerprintWithSteps(data: StromData, settings: boolean): Generator<void, string, void> {
     const token = (_key: string, value: unknown): unknown =>
         typeof value === 'string' && ((value.length >= 1024 && value.startsWith('data:')) || isPoolRef(value)) ? imageToken(value) : value;
-    // The text JSON.stringify gives of all the parts at once, put together record by record.
-    const parts: string[] = [];
+    // The text JSON.stringify gives of all the parts at once, read record by record.
+    const whole = new RunningFingerprint();
+    let before = '[';
     for (const part of yield* fingerprintPartsSteps(data, settings)) {
+        whole.add(before);
+        before = ',';
         if (!part || typeof part !== 'object' || Array.isArray(part)) {
-            parts.push(JSON.stringify(part, token) ?? 'null');
+            whole.add(JSON.stringify(part, token) ?? 'null');
             continue;
         }
-        const records: string[] = [];
         let n = 0;
-        for (const [id, record] of Object.entries(part)) {
-            const text = JSON.stringify(record, token);
-            if (text !== undefined) records.push(`${JSON.stringify(id)}:${text}`);
+        let open = '{';
+        for (const id of Object.keys(part)) {
+            const text = JSON.stringify((part as Record<string, unknown>)[id], token);
+            if (text !== undefined) {
+                whole.add(`${open}${JSON.stringify(id)}:`);
+                whole.add(text);
+                open = ',';
+            }
             if (++n % RECORDS_STEP === 0) yield;
         }
-        parts.push(`{${records.join(',')}}`);
+        whole.add(open === '{' ? '{}' : '}');
     }
+    whole.add(']');
     yield;
-    const text = `[${parts.join(',')}]`;
-    yield;
-    return `${FINGERPRINT_V2}${yield* textFingerprintSteps(text)}`;
+    return `${FINGERPRINT_V2}${yield* whole.endSteps()}`;
 }
 
 /**

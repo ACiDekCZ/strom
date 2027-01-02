@@ -1309,6 +1309,8 @@ const LIVE_SLICE_MS = 24;
 const LOAD_IN_PARTS_FROM = 3000;
 /** ...and the file of one is at least this long (characters), known before it is read. */
 const READ_IN_PARTS_LENGTH = 1_000_000;
+/** The text of a research's file on its way in: who reads it empties this, so nobody further out keeps it. */
+interface HeldText { text: string }
 /** How a version of a research is loaded (applyResearch). */
 interface ApplyResearchOpts {
     head?: string; quiet?: boolean; afterSend?: TreeId; plainAsk?: boolean; noAsk?: boolean; live?: string; force?: boolean; noDialog?: boolean;
@@ -3344,7 +3346,8 @@ export const researchUiMethods = uiModule({
             return;
         }
         await enqueueOpen(async () => {
-            let text: string;
+            /** Let go by openGedcomText once it is read. */
+            const held: HeldText = { text: '' };
             let images: ReadonlyMap<string, string> | undefined;
             let media: true | undefined;
             /** A device's images still to come after the tree (spec 116): the tree opens before them. */
@@ -3367,12 +3370,13 @@ export const researchUiMethods = uiModule({
                     // a phone never holds a big research's photos all at once, and the tree shows in seconds.
                     const got = await fetchResearchTree(url.href, { byHash: true, media: treeAsksAppMedia(features, takeImages), defer: true,
                         ...(load?.watch ? { watch: load.watch } : {}) });
-                    text = got.text;
+                    held.text = got.text;
+                    got.text = '';
                     images = got.images;
                     if (got.media) media = true;
                     later = got.pendingImages && got.imagesUrl ? { refs: got.pendingImages, url: got.imagesUrl } : null;
-                } else if (treeAsksAppMedia(features, takeImages)) ({ text, images, media } = await readResearchTreeFile(url.href, features, load?.watch));
-                else text = await fetchGedcomText(url.href, load?.watch);
+                } else if (treeAsksAppMedia(features, takeImages)) ({ text: held.text, images, media } = await readResearchTreeFile(url.href, features, load?.watch));
+                else held.text = await fetchGedcomText(url.href, load?.watch);
             } catch (err) {
                 // Cancelled: nothing changed, nothing to say.
                 if (load?.cancelled) return;
@@ -3387,7 +3391,7 @@ export const researchUiMethods = uiModule({
             }
             if (load?.cancelled) return;
             // Served from 127.0.0.1: the research is on this computer.
-            const header = readResearchHeader(text);
+            const header = readResearchHeader(held.text);
             if (header.isStromResearch) noteResearchLinks(header.links, header.scheme);
             // Served by the research's bridge (…/tree.ged): where it runs, and how (its mode, what it
             // takes) — asked, so the tree knows its bridge from now on, not only after a ?live=.
@@ -3395,8 +3399,8 @@ export const researchUiMethods = uiModule({
                 const base = `${url.origin}${url.pathname.replace(/\/tree\.ged$/, '')}`;
                 void fetchStatus(`${base}/status`).then(() => this.refreshResearchSyncUi()).catch(() => undefined);
             }
-            if (load) await load.processing(countGedcomPersons(text));
-            await this.openGedcomText(text, { ...opts, ...(images ? { images } : {}), ...(media ? { appMedia: true } : {}), ...(later ? { pendingImages: later } : {}) });
+            if (load) await load.processing(countGedcomPersons(held.text));
+            await this.openGedcomText(held, { ...opts, ...(images ? { images } : {}), ...(media ? { appMedia: true } : {}), ...(later ? { pendingImages: later } : {}) });
         });
     },
 
@@ -3557,7 +3561,7 @@ export const researchUiMethods = uiModule({
      * GEDCOM text from outside. A Strom Research file opens its research
      * tree; any other GEDCOM goes to the normal import dialog.
      */
-    async openGedcomText(text: string, opts: { afterSend?: TreeId; plainAsk?: boolean; takeSame?: boolean; onlyCut?: boolean;
+    async openGedcomText(source: string | HeldText, opts: { afterSend?: TreeId; plainAsk?: boolean; takeSame?: boolean; onlyCut?: boolean;
         /** The images the research's file names by their hash, resolved (readResearchTreeFile). */
         images?: ReadonlyMap<string, string>;
         /** The file came with the tree's own files (spec 108 §5). */
@@ -3572,11 +3576,20 @@ export const researchUiMethods = uiModule({
             this.showToast(strings.research.notInViewMode, 5000);
             return;
         }
-        const header = readResearchHeader(text);
+        const held = typeof source === 'string' ? { text: source } : source;
+        const header = readResearchHeader(held.text);
         let result;
         try {
-            result = convertToStrom(parseGedcom(text), { ...(opts.images ? { images: opts.images } : {}),
-                ...(opts.pendingImages ? { pendingImages: opts.pendingImages.refs } : {}) });
+            const from = { ...(opts.images ? { images: opts.images } : {}), ...(opts.pendingImages ? { pendingImages: opts.pendingImages.refs } : {}) };
+            if (typeof source !== 'string' && countGedcomPersons(held.text) >= LOAD_IN_PARTS_FROM) {
+                // A large one in parts, each stage let go before the next: the text before the conversion, all of it
+                // before the tree is made, copied and drawn (spec 160 E3).
+                const sliced = { sliceMs: LIVE_SLICE_MS };
+                const reading = parseGedcomSteps(held.text);
+                held.text = '';
+                result = await runInParts(convertToStromSteps(await runInParts(reading, sliced), from), sliced);
+            } else result = convertToStrom(parseGedcom(held.text), from);
+            held.text = '';
         } catch (err) {
             console.error('GEDCOM parse error:', err);
             await this.showAlert(strings.gedcom.parseError, 'error');
