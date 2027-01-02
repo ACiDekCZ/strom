@@ -3356,11 +3356,33 @@ class DataManagerClass {
         return index;
     }
 
-    /** getLineageIndex worked out ahead in parts (a tree of tens of thousands of people); an edit meanwhile: nothing is kept (false). */
+    /** lineageIndexAhead under way: asked for again over the same state, one work serves all who want it. */
+    private lineageIndexRun: { data: StromData; revision: number; wanted: (() => boolean)[]; done: Promise<boolean> } | null = null;
+
+    /**
+     * getLineageIndex worked out ahead in parts (a tree of tens of thousands of people); an edit meanwhile: nothing is
+     * kept (false). Given up when none of those who asked for it wants it any more, never while one still does.
+     */
     async lineageIndexAhead(wanted: () => boolean = () => true): Promise<boolean> {
         const { data, contentRevision: revision } = this;
         const c = this.lineageIndexCache;
         if (c && c.data === data && c.revision === revision) return true;
+        const running = this.lineageIndexRun;
+        if (running && running.data === data && running.revision === revision) {
+            running.wanted.push(wanted);
+            return running.done;
+        }
+        const all = [wanted];
+        const run = { data, revision, wanted: all, done: this.workLineageIndex(data, revision, () => all.some(w => w())) };
+        this.lineageIndexRun = run;
+        try {
+            return await run.done;
+        } finally {
+            if (this.lineageIndexRun === run) this.lineageIndexRun = null;
+        }
+    }
+
+    private async workLineageIndex(data: StromData, revision: number, wanted: () => boolean): Promise<boolean> {
         const steps = buildLineagesSteps(data);
         for (;;) {
             // Its first part too is a task of its own: what put the tree in place has just ended.
@@ -3368,7 +3390,14 @@ class DataManagerClass {
             const until = Date.now() + 50;
             for (;;) {
                 // Never on over a tree changed under it.
-                if (this.data !== data || this.contentRevision !== revision || !wanted()) return false;
+                if (this.data !== data || this.contentRevision !== revision || !wanted()) {
+                    // Who asks from now on starts anew, not with this one given up.
+                    if (this.lineageIndexRun?.data === data && this.lineageIndexRun.revision === revision) this.lineageIndexRun = null;
+                    return false;
+                }
+                // Someone could not wait and had it made at once (getLineageIndex).
+                const made = this.lineageIndexCache;
+                if (made && made.data === data && made.revision === revision) return true;
                 const r = steps.next();
                 if (r.done) {
                     this.lineageIndexCache = { data, revision, index: r.value };

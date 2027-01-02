@@ -74,6 +74,14 @@ export function alertLists(lists: readonly PersonList[], ctx: AlertCtx): PersonL
             || a.id.localeCompare(b.id));
 }
 
+/**
+ * alertIndex of a tree whose index is not built yet: `index` is asked for only when a list highlights someone here. The
+ * index of tens of thousands of people takes a second on a phone, and most trees have no such list (160 E3).
+ */
+export function alertIndexOf(data: StromData, index: () => LineageIndex, ctx: AlertCtx): AlertMap {
+    return alertLists(personListsOf(data), ctx).length === 0 ? EMPTY : alertIndex(index(), ctx);
+}
+
 type AlertMap = ReadonlyMap<PersonId, readonly AlertMark[]>;
 const caches = new WeakMap<LineageIndex, Map<string, AlertMap>>();
 

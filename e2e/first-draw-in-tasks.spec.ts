@@ -45,3 +45,35 @@ test('another drawing while the first one waits: every card once', async ({ page
     expect(ids.length).toBeGreaterThan(300);
     expect(new Set(ids).size).toBe(ids.length);
 });
+
+test('a large tree reopened: the cards do not wait for the lineage index, it is ready soon after; a highlighting list has its marks at once', async ({ page }) => {
+    await openApp(page);
+    await largeTree(page);
+    // What the index was when the first cards came
+    await page.addInitScript(() => {
+        const w = window as unknown as { __indexAtCards?: boolean };
+        new MutationObserver((_, o) => {
+            if (!document.querySelector('#tree-canvas > .person-card')) return;
+            o.disconnect();
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            w.__indexAtCards = !!(window as any).Strom.DataManager.lineageIndexCache;
+        }).observe(document, { childList: true, subtree: true });
+    });
+    const atCards = () => page.evaluate(() => (window as unknown as { __indexAtCards?: boolean }).__indexAtCards);
+    await page.reload();
+    await expect(page.locator('#tree-canvas > .person-card').first()).toBeVisible();
+    expect(await atCards()).toBe(false);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await expect.poll(() => page.evaluate(() => !!(window as any).Strom.DataManager.lineageIndexCache)).toBe(true);
+
+    await page.evaluate(async () => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const { DataManager, TreeManager } = window.Strom as any;
+        const list = DataManager.createPersonList({ name: 'Zvonkaři', dynamic: false, personIds: ['p0'] });
+        DataManager.setPersonListAlert(list.id, { on: true, symbol: { t: 'emoji', v: '🎖️' }, preset: 'soldier', where: { card: true, table: false }, gift: false });
+        await TreeManager.flush();
+    });
+    await page.reload();
+    await expect(page.locator('#tree-canvas > .person-card[data-id="p0"] .ua-pill')).toHaveCount(1);
+    expect(await atCards()).toBe(true);
+});

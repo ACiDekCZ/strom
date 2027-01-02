@@ -45,7 +45,7 @@ import {
 import { checkRecordedAge, ageBirthDate } from './recorded-age.js';
 import { treeKnowsOrigin, CardStatusClass } from './reliability.js';
 import { cardActionMarksHtml, actionSignalText, clipText, markTipHtml } from './card-signal-marks.js';
-import { alertDotHtml, alertIndex, alertNames, alertPillHtml, alertSymbolHtml, noteAlertsDrawn, type AlertMark } from './person-list-alerts.js';
+import { alertDotHtml, alertIndexOf, alertNames, alertPillHtml, alertSymbolHtml, noteAlertsDrawn, type AlertCtx, type AlertMark } from './person-list-alerts.js';
 import { AGENT_DONE_MS, AGENT_DONE_FADE_MS, AGENT_SPIN_MS, CardSignalContext, CardSignalInfo, cardSignalInfo, researchCardInfoNow, sharedPhaseDelay, storyFoldHtml, storySignalText, StoryMark } from './card-signals.js';
 import { EvidenceLevel, treeHasAnySource, unionsByPerson } from './evidence-level.js';
 import { personMediaCounts } from './media.js';
@@ -1089,8 +1089,9 @@ class TreeRendererClass {
         };
         if (firstDraw) {
             if (await replaced()) return;
-            // The cards and the lists read it: worked out on its own (kept for this state of the data).
-            DataManager.getLineageIndex();
+            // The cards with a highlighting list read it: worked out on its own (kept for this state of the data).
+            // Without one they do not wait for it, it is made ready for the lists once they stand (below).
+            this.cardAlertMarks();
             if (await replaced()) return;
         }
 
@@ -1308,6 +1309,7 @@ class TreeRendererClass {
         getUI().updateViewLinksIndicator?.();
         // The selection's pill: "N of M in the tree" counts the cards drawn now (K1.13 §1.1)
         getUI().selectionDrawnChanged?.();
+        if (firstDraw) this.readyLineageIndex();
         // Pills on a bottom edge came out otherwise than measured: once more at their size
         // (after a live load's scene, quietly: the same data, the cards kept).
         const again = this.edgeRoomRerenderSeq === seq && seq === this.renderSeq;
@@ -1315,6 +1317,20 @@ class TreeRendererClass {
             if (seq === this.renderSeq) void this.renderInternal({ previous: DataManager.getData(), quiet: true });
         } : null);
         else if (again) this.render();
+    }
+
+    /** The lists' highlights on the cards; the lineage index only when a list highlights someone there. */
+    private cardAlertMarks(): ReturnType<typeof alertIndexOf> {
+        const ctx: AlertCtx = { mode: DataManager.isBrowse() ? 'browse' : 'edit', where: 'card' };
+        return alertIndexOf(DataManager.getData(), () => DataManager.getLineageIndex(), ctx);
+    }
+
+    /** The lineage index the lists open with, worked out in parts on the idle time after the first cards. */
+    private readyLineageIndex(): void {
+        const run = (): void => { void DataManager.lineageIndexAhead(); };
+        const idle = (globalThis as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => void }).requestIdleCallback;
+        if (idle) idle(run, { timeout: 2000 });
+        else setTimeout(run, 300);
     }
 
     /**
@@ -6152,7 +6168,7 @@ class TreeRendererClass {
         // View mode (spec 153 §2): the cards keep their size (the classes as today), without their edit and research marks.
         const browse = DataManager.isBrowse();
         // The lists that highlight people on the card (spec 189 §6): in view mode only those for recipients.
-        const alertMarks = alertIndex(DataManager.getLineageIndex(), { mode: browse ? 'browse' : 'edit', where: 'card' });
+        const alertMarks = this.cardAlertMarks();
         /** The card's classes by what the person is in this view (without the photo and the signals): its element's and its drawing's from far. */
         const stateClasses = (id: PersonId, person: Person, avatar: string): string => {
             let classes = 'person-card' + (person.isPlaceholder ? ' placeholder' : ' ' + person.gender) + avatar;

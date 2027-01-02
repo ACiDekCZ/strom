@@ -13,7 +13,7 @@ import {
     onPersonDeleted, onPersonsMerged, sanitizePersonList, withNotesFitted,
 } from '../person-lists-data.js';
 import {
-    alertIndex, alertLists, alertPillHtml, alertTipHtml, alertTourPlaceIndex, alertTourProgress, alertTourResumeIndex, alertTourSteps, flagText,
+    alertIndex, alertIndexOf, alertLists, alertPillHtml, alertTipHtml, alertTourPlaceIndex, alertTourProgress, alertTourResumeIndex, alertTourSteps, flagText,
     parseAlertTourPlaces, PRESET_EMOJI,
 } from '../person-list-alerts.js';
 import { buildLineages } from '../lineage.js';
@@ -190,6 +190,18 @@ describe('which lists highlight a person, where and in what order', () => {
         expect(marks.map(m => m.listId)).toEqual(['pl-v', 'pl-z']);
         expect(marks[0].personNote).toBe('Odveden.');
         expect(alertIndex(index, { mode: 'edit', where: 'card' }).get(DOBROMILA)).toBeUndefined();
+    });
+
+    it('the lineage index is asked for only when a list highlights someone there, with the same marks', () => {
+        const data = family(lists);
+        let asked = 0;
+        const index = () => { asked++; return buildLineages(data); };
+        expect([...alertIndexOf(data, index, { mode: 'edit', where: 'card' })]).toEqual([...alertIndex(buildLineages(data), { mode: 'edit', where: 'card' })]);
+        expect(asked).toBe(1);
+        const none = family(lists.filter(l => l.id === 'pl-k' || l.id === 'pl-o' || l.id === 'pl-n'));
+        expect(alertIndexOf(none, index, { mode: 'edit', where: 'card' }).size).toBe(0);
+        expect(alertIndexOf(family([]), index, { mode: 'browse', where: 'card' }).size).toBe(0);
+        expect(asked).toBe(1);
     });
 
     it('browse mode: only the lists for recipients, wherever they show', () => {
