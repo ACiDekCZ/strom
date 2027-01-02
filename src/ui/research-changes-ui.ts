@@ -1089,10 +1089,10 @@ export const researchChangesMethods = uiModule({
      */
     researchLetCopyGo(treeId: TreeId): void {
         if (!copy?.base || !copy.fp || copy.treeId !== treeId || stored?.copy !== copy || stored.prev !== prevCopy) return;
+        if (Object.keys(DataManager.getData().persons).length < LET_GO_FROM) return;
         if (copyUnsaved || loading || pendingSent.has(treeId) || copiesAsked.has(treeId) || document.getElementById('research-changes-panel')) return;
         const ctx = this.researchSyncLink();
         if (ctx?.treeId !== treeId || copy.fp !== ctx.link.fingerprint || storedFp(treeId) !== copy.fp) return;
-        if (Object.keys(DataManager.getData().persons).length < LET_GO_FROM) return;
         if (Object.keys(TreeManager.getTreeMetadata(treeId)?.pendingImages ?? {}).length) return;
         try {
             if (prevCopy && localStorage.getItem(FP_PREV_KEY + treeId) !== prevCopy.fp) return;
