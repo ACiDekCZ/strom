@@ -220,15 +220,15 @@ describe('the guard cannot be gone around', () => {
     });
 
     it('nobody else writes among the stored trees: a new writer is added here only with a reason', () => {
-        const stores = ['set', 'setTogether', 'update'];
+        const stores = ['set', 'setTogether', 'setTogetherOver', 'update'];
         const calls = files.filter(f => text(f).includes('StorageManager.')).flatMap(f => callsOf(f, (c, source) => {
             const e = c.expression;
             if (!ts.isPropertyAccessExpression(e) || e.expression.getText(source) !== 'StorageManager' || !stores.includes(e.name.text)) return null;
             // A store named by a word other than 'trees' is not one of trees.
             const first = c.arguments[0];
-            if (e.name.text !== 'setTogether' && first && ts.isStringLiteral(first) && first.text !== 'trees') return null;
+            if (!e.name.text.startsWith('setTogether') && first && ts.isStringLiteral(first) && first.text !== 'trees') return null;
             return e.name.text;
-        })).filter(c => /^(tree-manager|image-meta-backfill)\.ts/.test(c) || !/ > setTogether$/.test(c));
+        })).filter(c => /^(tree-manager|image-meta-backfill)\.ts/.test(c) || !/ > setTogether(Over)?$/.test(c));
         expect(calls).toEqual([
             // The sizes of the images beside the record as it is stored; the tree is not touched.
             'image-meta-backfill.ts: backfillNow > update',
@@ -243,7 +243,7 @@ describe('the guard cannot be gone around', () => {
             // Where the tree was last looked at.
             'tree-manager.ts: saveViewState > set',
             // Under queueWrite.
-            'tree-manager.ts: writePartsTree > setTogether',
+            'tree-manager.ts: writePartsTree > setTogetherOver',
             'tree-manager.ts: writeTreeRecord > set',
             'tree-manager.ts: writeTreeRecord > setTogether',
         ]);
