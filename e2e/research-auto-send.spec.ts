@@ -54,6 +54,30 @@ async function autoTree(page: Page, init: Partial<FakeBridge> = {}, at?: Date): 
 }
 
 /**
+ * Wait until the browser's storage has the copy of the research's version the changes are counted against. The app
+ * stores it a painted frame after the load; the installed clock stretches that frame to a third of a second, so a
+ * reload came first and the edits were counted instead of the people.
+ */
+async function researchCopyStored(page: Page): Promise<void> {
+    await expect.poll(() => page.evaluate(async () => {
+        const db = await new Promise<IDBDatabase>((resolve, reject) => {
+            const open = indexedDB.open('strom-db');
+            open.onsuccess = () => resolve(open.result);
+            open.onerror = () => reject(open.error);
+        });
+        try {
+            return await new Promise<boolean>((resolve, reject) => {
+                const keys = db.transaction('shareBaselines').objectStore('shareBaselines').getAllKeys();
+                keys.onsuccess = () => resolve(keys.result.some(k => String(k).startsWith('research-base:')));
+                keys.onerror = () => reject(keys.error);
+            });
+        } finally {
+            db.close();
+        }
+    })).toBe(true);
+}
+
+/**
  * Wait until the app has taken in the answer to the send the research took
  * in as `intake` (the post is counted when it goes): a load asked before that
  * found the send still out, sent instead (which does nothing while a send is
@@ -2831,6 +2855,7 @@ test.describe('the research not running, on tablet and phone (audit 017 a-D6)', 
     test('phone, sent by itself, started again with the research not running: the number is on the More tab', async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 });
         const bridge = await autoTree(page);
+        await researchCopyStored(page);
         await editJan(page);
         await editJan(page, 'Brno');
         await page.evaluate(() => window.Strom.TreeManager.flush());
