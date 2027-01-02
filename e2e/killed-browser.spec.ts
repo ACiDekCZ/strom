@@ -23,6 +23,9 @@ const running = new Set<Run>();
 async function start(info: TestInfo, dir: string, parts: boolean): Promise<Run> {
     const portFile = join(dir, 'DevToolsActivePort');
     rmSync(portFile, { force: true });
+    // A killed Chromium opens its last tabs again when it had time to note them: that tab would be the main window,
+    // and the test's own one "another window". The note of the tabs goes, the page's storage stays as the kill left it.
+    rmSync(join(dir, 'Default', 'Sessions'), { recursive: true, force: true });
     const proc = spawn(chromium.executablePath(), [
         '--headless', '--no-sandbox', '--no-first-run', '--no-default-browser-check', '--use-mock-keychain', '--password-store=basic', '--lang=en-US',
         '--remote-debugging-port=0', `--user-data-dir=${dir}`, 'about:blank',
