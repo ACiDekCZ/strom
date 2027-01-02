@@ -162,7 +162,7 @@ for (const [after, n] of [['opened', 2], ['opened', 20], ['agreed', 1], ['agreed
 }
 
 /** When the page is let go for the `n`-th time of a version being read: `act` once, while it goes on. */
-const atPause = (page: Page, n: number, act: 'leave' | 'come', ids: { followed: string; other: string }): Promise<void> => page.evaluate(({ n, act, ids }) => {
+const atPause = (page: Page, n: number, act: 'leave' | 'come' | 'visit', ids: { followed: string; other: string }): Promise<void> => page.evaluate(({ n, act, ids }) => {
     const w = window as unknown as { __acted: string };
     w.__acted = '';
     const { DataManager: dm } = window.Strom;
@@ -179,8 +179,9 @@ const atPause = (page: Page, n: number, act: 'leave' | 'come', ids: { followed: 
             reading = false;
             w.__acted = 'begun';
             void (async () => {
-                if (act === 'leave') dm.createPersonList({ name: 'Moji lidé', dynamic: false, personIds: [Object.values(dm.getData().persons).find(p => p.refn === 'P7')!.id] });
-                await dm.switchTree((act === 'leave' ? ids.other : ids.followed) as never);
+                if (act === 'visit') await dm.switchTree(ids.followed as never);
+                if (act !== 'come') dm.createPersonList({ name: 'Moji lidé', dynamic: false, personIds: [Object.values(dm.getData().persons).find(p => p.refn === 'P7')!.id] });
+                await dm.switchTree((act === 'come' ? ids.followed : ids.other) as never);
                 w.__acted = 'done';
             })();
         }
@@ -224,6 +225,16 @@ for (const n of [4, 10, 16]) {
         const bridge = await followed(page, true);
         const ids = await withOther(page);
         await atPause(page, n, 'leave', ids);
+        bridge.next();
+        await expect.poll(() => page.evaluate(() => (window as unknown as { __acted: string }).__acted), { timeout: 30_000 }).toBe('done');
+        await expect.poll(() => stored(page, ids.followed), { timeout: 15_000 }).toEqual({ versions: ['version 1'], lists: ['Moji lidé'] });
+    });
+
+    test(`the tree opened, changed and left while its version is read for the one not open (pause ${n}): the change stays`, async ({ page }) => {
+        const bridge = await followed(page, true);
+        const ids = await withOther(page);
+        await inPage(page, async id => window.Strom.DataManager.switchTree(id as never), ids.other);
+        await atPause(page, n, 'visit', ids);
         bridge.next();
         await expect.poll(() => page.evaluate(() => (window as unknown as { __acted: string }).__acted), { timeout: 30_000 }).toBe('done');
         await expect.poll(() => stored(page, ids.followed), { timeout: 15_000 }).toEqual({ versions: ['version 1'], lists: ['Moji lidé'] });

@@ -6640,12 +6640,15 @@ export const researchUiMethods = uiModule({
         let came: ReadonlyMap<string, string> = new Map();
         try {
             holdPhotos();
+            // When the tree was written last: one not open may be opened, changed and left again while it is matched.
+            const storedAt = (): string | undefined => TreeManager.getTreeMetadata(s.treeId)?.lastModifiedAt;
             // The tree changed here while it was matched in parts: matched again, a few times — never put over the change.
             for (let tries = 0; ; tries++) {
                 // Edited all the while: a computer matches it at once the last time, so the version still comes.
                 if (!phone && tries >= LOAD_TRIES - 1) parts = false;
                 const rev = DataManager.getEditRevision();
                 active = DataManager.getCurrentTreeId() === s.treeId;
+                const written = storedAt();
                 previous = await readTree(s.treeId);
                 await pause();
                 // Asked for just below (what was changed here): worked out in parts first.
@@ -6687,8 +6690,10 @@ export const researchUiMethods = uiModule({
                 if (parts && over()) return null;
                 // Just being opened: what it reads is the tree before this version.
                 while (!active && DataManager.isOpening(s.treeId)) await paintPause();
-                // Left or opened meanwhile: matched again to the tree as it was left, or to the one open now.
-                if (active === (DataManager.getCurrentTreeId() === s.treeId)
+                // What was changed in it goes to the storage first, then it is looked at once more.
+                if (!active) await TreeManager.flush(s.treeId);
+                // Left, opened or changed meanwhile: matched again to the tree as it was left, or to the one open now.
+                if (active === (DataManager.getCurrentTreeId() === s.treeId) && (active || storedAt() === written)
                     && (!parts || !active || (DataManager.getData() === previous && DataManager.getEditRevision() === rev))) break;
                 if (tries >= LOAD_TRIES) return null;
             }
