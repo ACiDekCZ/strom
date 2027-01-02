@@ -676,6 +676,22 @@ test.describe('the sign of the children under a finger', () => {
                 expect(r.covered).toEqual([]);
                 expect(r.looks).toBe(20);
             }
+            // A real tap on the card's last pixel above the sign is the card's, one in the gap under it the sign's.
+            const edge = await page.evaluate(() => {
+                const w = window as unknown as { __tapped: string[] };
+                w.__tapped = [];
+                document.addEventListener('click', e => {
+                    e.stopPropagation();
+                    w.__tapped.push((e.target as Element).closest('.children-sign, .person-card')?.classList[0] ?? '');
+                }, true);
+                const sign = document.querySelector('#tree-canvas > .children-sign.is-left')!.getBoundingClientRect();
+                return { x: sign.x + sign.width / 2, y: document.querySelector('#tree-canvas > .person-card[data-id="p0"]')!.getBoundingClientRect().bottom };
+            });
+            const tapped = () => page.evaluate(() => (window as unknown as { __tapped: string[] }).__tapped);
+            await page.touchscreen.tap(edge.x, edge.y - 1);
+            await expect.poll(tapped).toEqual(['person-card']);
+            await page.touchscreen.tap(edge.x, edge.y + 2);
+            await expect.poll(tapped).toEqual(['person-card', 'children-sign']);
         });
     }
 });
