@@ -113,11 +113,12 @@ test.describe('Census records: Research for this tree', () => {
 
     test('sealed on another computer (409 seal.foreign): the app\'s sentence under the row, the switch as it was', async ({ page }) => {
         const census = fakeCensus(true);
-        census.replies.push({ status: 409, body: { error: 'The tree is sealed on another computer.', code: 'seal.foreign' } });
+        census.replies.push({ status: 409, body: { error: 'Strom je zapečetěný na jiném počítači.', code: 'seal.foreign' } });
         await setup(page, census);
         await openTreeSettings(page);
         await section(page).locator('label').click();
-        await expect(note(page)).toContainText('The tree is sealed on another computer.');
+        await expect(note(page)).toContainText('This tree was sealed on another computer: nothing can be written to it here until it is taken over on this computer.');
+        await expect(note(page)).not.toContainText('zapečetěný');
         await expect(note(page)).toContainText('The changes made here wait unsent in this browser.');
         await expect(toggle(page)).toBeChecked();
     });
