@@ -3,7 +3,7 @@
  * Handles persons, partnerships, and relationships with type safety
  */
 
-import { pauseWhenLong, runInParts } from './ui/in-parts.js';
+import { pauseWhenLong } from './ui/in-parts.js';
 import { runToEnd } from './steps.js';
 import { anniversaryCircle, type AnniversaryCircle } from './anniversaries.js';
 import { rewriteStorySources, storySourceIds } from './story-sources.js';
@@ -103,8 +103,8 @@ import { sanitizePhotoRegions } from './photo-regions.js';
 import { cloneTreeData, cloneTreeDataAsJson } from './clone.js';
 import { sanitizeMediaRecords, moveLegacyAttachments, givePortraitsRecords, pruneMedia, findMedia, treeMedia, personMedia, mediaOf, mediaAt, placeKey as mediaPlaceKey, putMedia, dropMediaPlaces, deleteMedia, placePersonId } from './media.js';
 import { UndoManager, type UndoMark } from './undo.js';
-import { applyContentOptionsSteps, resolveContentOptions, ContentOptions, PrivacyMode, livingPersonIds, protectsLiving } from './privacy.js';
-import { protectInParts } from './protect-in-parts.js';
+import { resolveContentOptions, ContentOptions, PrivacyMode, livingPersonIds, protectsLiving } from './privacy.js';
+import { outputInParts } from './protect-in-parts.js';
 import { safeFileName } from './filenames.js';
 import { cleanTreeNameDisplay, setTreeNameDisplaySource, shownName } from './person-name.js';
 import { fingerprintLike, personsInOrderOf } from './research-link.js';
@@ -1761,6 +1761,11 @@ class DataManagerClass {
         }
     }
 
+    /** Tree `treeId` is being read to be opened (switchTree), the one before still open. */
+    isOpening(treeId: TreeId): boolean {
+        return this.switchingTo === treeId;
+    }
+
     /**
      * Reload current tree data (async, for encrypted data)
      * Used after unlocking crypto session to load decrypted data
@@ -2118,8 +2123,15 @@ class DataManagerClass {
         const data = this.data;
         const revision = this.contentRevision;
         const value = compute(data);
-        this.derivedValues.set(slot, { data, revision, key, value });
+        this.holdDerived(slot, { data, revision, key, value });
         return value;
+    }
+
+    /** What is held of a tree no longer open goes: it would keep that whole tree in memory. */
+    private holdDerived(slot: string, held: { data: StromData; revision: number; key: string; value: unknown }): void {
+        for (const [k, v] of this.derivedValues) if (v.data !== this.data) this.derivedValues.delete(k);
+        if (this.lineageIndexCache && this.lineageIndexCache.data !== this.data) this.lineageIndexCache = null;
+        this.derivedValues.set(slot, held);
     }
 
     /** Is the value of `slot` held for the tree as it is now (`derived` would answer at once)? */
@@ -2144,7 +2156,7 @@ class DataManagerClass {
         for (;;) {
             const r = run.next();
             if (r.done) {
-                this.derivedValues.set(slot, { data, revision, key, value: r.value });
+                this.holdDerived(slot, { data, revision, key, value: r.value });
                 return true;
             }
             await pause();
@@ -7426,8 +7438,7 @@ class DataManagerClass {
 
     async exportJSON(privacyMode: PrivacyMode = 'full', content: boolean | ContentOptions = false): Promise<void> {
         // The pooled images are read as the file is written (image-stream.ts), never the tree expanded.
-        let out = await protectInParts(() => this.contentRevision, this.data, privacyMode, 'html');
-        out = await runInParts(applyContentOptionsSteps(out, content));
+        const out = await outputInParts(() => this.contentRevision, this.data, privacyMode, 'html', {}, content);
         const { blob } = await jsonFileWithImages(out, { indent: 2 });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
@@ -7480,7 +7491,7 @@ class DataManagerClass {
         const rawTreeData = await storedTreeWithRefs(treeId);
         if (!rawTreeData) return null;
 
-        const treeData = await runInParts(applyContentOptionsSteps(await protectInParts(() => this.contentRevision, rawTreeData, privacyMode, 'html'), content));
+        const treeData = await outputInParts(() => this.contentRevision, rawTreeData, privacyMode, 'html', {}, content);
         // Ensure version is set
         treeData.version = STROM_DATA_VERSION;
 
@@ -7525,11 +7536,10 @@ class DataManagerClass {
         // A person's family tree (spec 093 §10) opens on the person.
         if (defaultPersonId && sliced.persons[defaultPersonId]) sliced.defaultPersonId = defaultPersonId;
         // The research texts of the cut name no living person of the tree outside it either (spec 163 K1.4).
-        let focusedData: StromData = await protectInParts(() => this.contentRevision, {
+        const focusedData = await outputInParts(() => this.contentRevision, {
             version: STROM_DATA_VERSION,
             ...sliced,
-        }, privacyMode, 'html', { whole: this.data });
-        focusedData = await runInParts(applyContentOptionsSteps(focusedData, content));
+        }, privacyMode, 'html', { whole: this.data }, content);
 
         let blob: Blob;
         if (password) {
