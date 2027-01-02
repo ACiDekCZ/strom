@@ -13,13 +13,14 @@
  * See src/ui/module.ts for the composition pattern.
  */
 
+import { namedLineagesOf } from '../tree-held.js';
 import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
 import { TreeRenderer } from '../renderer.js';
 import { strings } from '../strings.js';
 import type { PersonId, StromData } from '../types.js';
 import {
-    buildLineages, previewOverride, rodGenerations, rodLabels, rodNameForms, rodOf, rodSurnames, cleanRodName, ROD_NAME_MAX,
+    previewOverride, rodGenerations, rodNameForms, rodOf, rodSurnames, cleanRodName, ROD_NAME_MAX,
     type LineageChange, type LineageIndex, type LineagePreview, type Rod, type RodId,
 } from '../lineage.js';
 import { lineagePreviewTexts } from '../lineage-preview.js';
@@ -80,8 +81,7 @@ const fold = (s: string): string => normalizeSearchText(s);
 /** The tree's lineages, computed once per change. */
 function lineagesOf(data: StromData): { index: LineageIndex; labels: Map<RodId, string> } {
     if (!indexCache || indexCache.data !== data || indexCache.revision !== revision) {
-        const index = buildLineages(data);
-        indexCache = { data, revision, index, labels: rodLabels(index) };
+        indexCache = { data, revision, ...namedLineagesOf(data) };
     }
     return indexCache;
 }

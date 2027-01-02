@@ -11,7 +11,8 @@ import { DataManager } from '../data.js';
 import { getCurrentLanguage, strings } from '../strings.js';
 import type { HouseId, StromData } from '../types.js';
 import { shownHouses } from '../item-lists.js';
-import { collectHouses, houseTitle, type TreeHouse } from '../houses.js';
+import { houseTitle, type TreeHouse } from '../houses.js';
+import { treeHousesOf } from '../tree-held.js';
 import { alertHouseSymsHtml, houseAlertIndex, type AlertMark } from '../person-list-alerts.js';
 import { alertPanelHeadHtml, alertPanelTabsHtml, isSheetView } from './person-list-alert-ui.js';
 import { closeStatusTip, openPanelTip, statusTipTrigger } from './status-tip.js';
@@ -54,7 +55,7 @@ function listHouses(listId: string): TreeHouse[] {
     const list = DataManager.getItemList(listId);
     if (!list) return [];
     const data = DataManager.getData();
-    return shownHouses(data, DataManager.liveItemList(list), [], collectHouses(data)).flatMap(r => (r.house ? [r.house] : []));
+    return shownHouses(data, DataManager.liveItemList(list), [], treeHousesOf(data)).flatMap(r => (r.house ? [r.house] : []));
 }
 
 function panelHtml(st: HousePanel, marks: readonly AlertMark[], houses: readonly TreeHouse[]): string {

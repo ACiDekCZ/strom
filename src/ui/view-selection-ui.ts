@@ -19,10 +19,11 @@
  *   focus moves to the nearest one (src/rod-focus.ts), with "↩ Back".
  */
 
+import { namedLineagesOf } from '../tree-held.js';
 import { DataManager } from '../data.js';
 import { SettingsManager, type StoredSelection } from '../settings.js';
 import { strings } from '../strings.js';
-import { LineageIndex, RodId, buildLineages, rodLabels, realRodSpouses } from '../lineage.js';
+import { LineageIndex, RodId, realRodSpouses } from '../lineage.js';
 import type { PersonId } from '../types.js';
 import {
     GoneReason, SelectionRef, WindowSelection, sameSelectionRef, selectionGone, selectionLabel, selectionLabelShort, selectionLabelText, selectionPersonIds,
@@ -95,8 +96,7 @@ export function resetViewSelection(): void {
 export function selectionIndex(): { index: LineageIndex; labels: Map<RodId, string> } {
     const data = DataManager.getData();
     if (!cache || cache.data !== data || cache.generation !== generation) {
-        const index = buildLineages(data);
-        cache = { data, generation, index, labels: rodLabels(index) };
+        cache = { data, generation, ...namedLineagesOf(data) };
     }
     return cache;
 }

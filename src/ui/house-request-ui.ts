@@ -16,9 +16,10 @@
  * Only houses of the tree (a person of the tree lived there), only with `house.request` in `/status.features`.
  */
 
+import { timelineHeld, treeHouseContext, treeHouses } from '../tree-held.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { DataManager } from '../data.js';
-import { collectHouses, findHouse, houseContext, houseLabel, houseOfFact, type TreeHouse } from '../houses.js';
+import { findHouse, houseLabel, houseOfFact, type TreeHouse } from '../houses.js';
 import { placeKey } from '../places.js';
 import { houseGroupIds } from '../houses-view.js';
 import {
@@ -260,7 +261,7 @@ let byTownNow: Map<string, TreeHouse[]> | null = null;
 function housesByTownNow(): Map<string, TreeHouse[]> {
     if (byTownNow) return byTownNow;
     const map = new Map<string, TreeHouse[]>();
-    for (const h of collectHouses(DataManager.getData())) {
+    for (const h of treeHouses()) {
         const list = map.get(h.townKey);
         if (list) list.push(h); else map.set(h.townKey, [h]);
     }
@@ -343,7 +344,7 @@ export const houseRequestMethods = uiModule({
 
     /** The tree's house of an id (or of a number joined into it), now. */
     treeHouseOf(id: string): TreeHouse | null {
-        const all = collectHouses(DataManager.getData());
+        const all = treeHouses();
         return all.find(h => h.id === id) ?? all.find(h => houseGroupIds(h).includes(id as HouseId)) ?? null;
     },
 
@@ -423,7 +424,7 @@ export const houseRequestMethods = uiModule({
 
     /** The request's dialog drawn: `unknown` the research said it does not know the house. */
     showHouseRequest(house: TreeHouse, again: boolean, opener: HTMLElement | null, unknown: boolean): void {
-        const all = collectHouses(DataManager.getData());
+        const all = treeHouses();
         const neighbours = again ? [] : houseNeighbours(house, all, h => this.houseResearchRow(h));
         const active = opener;
         const b = this.houseResearchBridge();
@@ -814,12 +815,14 @@ export const houseRequestMethods = uiModule({
      * at its first address, for one drawing of the timeline.
      */
     eventHouseFinder(): (place: string | undefined, address: string | undefined) => TreeHouse | null {
-        let all: { data: ReturnType<typeof DataManager.getData>; houses: TreeHouse[]; ctx: ReturnType<typeof houseContext> } | null = null;
+        let all: { data: ReturnType<typeof DataManager.getData>; houses: readonly TreeHouse[]; ctx: ReturnType<typeof treeHouseContext> } | null = null;
         return (place, address) => {
             if (!place?.trim() || !address?.trim()) return null;
             if (!all) {
                 const data = DataManager.getData();
-                all = { data, houses: collectHouses(data), ctx: houseContext(data) };
+                // A large tree not read yet: the address is its text until it is (readTimeline draws the rows again).
+                if (!timelineHeld()) return null;
+                all = { data, houses: treeHouses(), ctx: treeHouseContext() };
             }
             const ref = houseOfFact({ place, house: address }, all.ctx);
             return ref ? findHouse(all.data, ref.town, ref.house, all.houses) : null;

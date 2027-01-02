@@ -19,6 +19,8 @@ import { strings } from '../strings.js';
 import { PersonId, Person } from '../types.js';
 import { uiModule } from './module.js';
 import { shownName, shownNameFull } from '../person-name.js';
+import { personPagesHeld, readPersonPages, treeForPersonPages, type PagesAsked } from '../tree-held.js';
+import { busyProg } from './busy-prog.js';
 import { preparePersonPageData, personPageHeaderHtml, PersonPageGroups } from '../person-page.js';
 import { imageLoads } from '../image-loads.js';
 import { inBirthOrder, unionsInOrder } from '../marriage-order.js';
@@ -169,29 +171,58 @@ export function familyHtml(person: Person): string {
     return `<dl class="vw-fam">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}</dl>`;
 }
 
+/** The detail's header before the tree is read: who it is. */
+const waitingHeadHtml = (person: Person): string =>
+    `<article class="pp vw-pp" aria-busy="true"><header class="pp-header"><h1 class="pp-name">${esc(shownName(person))}</h1></header></article>`;
+
 export const personReadMethods = uiModule({
     /**
      * The detail of `personId` to read (view mode). `anchor`: the click on
      * the card, the element it stands beside, or null (the person's card or
      * fan sector, found).
      */
-    showPersonReadDetail(personId: PersonId, anchor: MouseEvent | Element | null): void {
+    showPersonReadDetail(personId: PersonId, anchor: MouseEvent | Element | null, tries = 0): void {
         const person = DataManager.getPerson(personId);
         if (!person) return;
         this.hideContextMenu();
         this.hideBottomSheet();
         ensurePageCss();
-        const read = { head: this.personReadHeadHtml(personId), label: shownNameFull(person) };
+        // A large tree is protected in parts first: the detail is there at once with the name, the rest follows.
+        const asked = this.personReadAsked(personId);
+        const ready = tries >= 2 || personPagesHeld(asked);
+        const read = { head: ready ? this.personReadHeadHtml(personId) : waitingHeadHtml(person), label: shownNameFull(person) };
+        const wait = (panel: HTMLElement | null | undefined): void => {
+            if (!ready && panel) this.awaitPersonRead(personId, panel, asked, () => this.showPersonReadDetail(personId, anchor, tries + 1));
+        };
         if (detailAsSheet()) {
             this.showPersonBottomSheet(personId, true, read);
             const sheet = this.bottomSheet?.querySelector<HTMLElement>('.vw-detail-sheet');
             if (sheet) this.wirePersonReadHead(sheet);
+            wait(sheet);
             return;
         }
         const actions = this.getPersonMenuActions(personId, true);
         const at = anchorOf(personId, anchor);
         const panel = this.mountPersonMenu(personId, actions, at.rect, at.x, at.y, read);
         this.wirePersonReadHead(panel);
+        wait(panel);
+    },
+
+    /** What the detail's header needs the tree protected for (as the person page does). */
+    personReadAsked(personId: PersonId): PagesAsked {
+        const opts = this.personPageOptions(personId, { links: 'plain', groups: { ...NO_GROUPS }, research: false });
+        return { mode: opts.privacy, lang: opts.lang, now: opts.now, view: imageLoads.view(DataManager.getData()), viewMark: imageLoads.viewMark() };
+    },
+
+    /** The detail shown with the name alone: shown again once the tree is read, unless it was closed meanwhile. */
+    awaitPersonRead(personId: PersonId, panel: HTMLElement, asked: PagesAsked, again: () => void): void {
+        const open = (): boolean => panel.isConnected && !!DataManager.getPerson(personId);
+        const host = panel.querySelector<HTMLElement>('.vw-pp');
+        const timer = setTimeout(() => { if (host?.isConnected) busyProg(host, null).set(strings.busy.generic); }, 1000);
+        void readPersonPages(asked, open).finally(() => {
+            clearTimeout(timer);
+            if (open()) again();
+        });
     },
 
     /** The detail's top: the person page's header, the story's lead, the family, "Person page". */
@@ -199,7 +230,10 @@ export const personReadMethods = uiModule({
         const person = DataManager.getPerson(personId);
         if (!person) return '';
         const opts = this.personPageOptions(personId, { links: 'plain', groups: { ...NO_GROUPS }, research: false });
-        const page = preparePersonPageData(imageLoads.view(DataManager.getData()), opts, { readOnly: true, browse: true });
+        const asked = this.personReadAsked(personId);
+        const page = preparePersonPageData(asked.view, opts, {
+            readOnly: true, browse: true, protected: treeForPersonPages(asked),
+        });
         const header = withRemoteThumbs(personPageHeaderHtml(page, opts));
         const lead = person.story?.text?.trim() ? storyLead(person.story.text) : '';
         const story = lead

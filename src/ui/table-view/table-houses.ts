@@ -7,7 +7,7 @@
  */
 
 import type { PersonId, StromData } from '../../types.js';
-import { collectHouses, findHouse, houseContext, houseLabel, houseOfFact, houseTitle, livedAtHouse, type TreeHouse } from '../../houses.js';
+import { collectHouses, findHouse, houseContext, type HouseContext, houseLabel, houseOfFact, houseTitle, livedAtHouse, type TreeHouse } from '../../houses.js';
 import { houseFormerNumbers } from '../../houses-view.js';
 import { houseKey } from '../../places.js';
 import type { CellValue } from './table-model.js';
@@ -32,14 +32,20 @@ export interface TableHouses {
     lived(): { any: ReadonlySet<PersonId>; history: ReadonlySet<PersonId> };
 }
 
+/** Where a tree's houses come from (tree-held.ts holds the open tree's; the data layer stands on this file, so it is handed in). */
+export interface HousesHeld {
+    houses(data: StromData): readonly TreeHouse[];
+    context(data: StromData): HouseContext;
+}
+
 /** The tree's houses for one model: read at the first fact asked about. */
-export function tableHouses(data: StromData): TableHouses {
-    let all: { houses: TreeHouse[]; rank: Map<string, number>; ctx: ReturnType<typeof houseContext> } | null = null;
+export function tableHouses(data: StromData, held: HousesHeld = { houses: collectHouses, context: houseContext }): TableHouses {
+    let all: { houses: readonly TreeHouse[]; rank: Map<string, number>; ctx: HouseContext } | null = null;
     let lived: { any: Set<PersonId>; history: Set<PersonId> } | null = null;
     const read = () => {
         if (!all) {
-            const houses = collectHouses(data);
-            all = { houses, rank: new Map(houses.map((h, i) => [h.id, i])), ctx: houseContext(data) };
+            const houses = held.houses(data);
+            all = { houses, rank: new Map(houses.map((h, i) => [h.id, i])), ctx: held.context(data) };
         }
         return all;
     };

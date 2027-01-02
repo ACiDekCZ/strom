@@ -93,6 +93,7 @@ describe('a town\'s houses at once (spec 145 T18)', () => {
         data = village();
         town = collectHouses(data)[0]!.townKey;
         vi.spyOn(DataManager, 'getData').mockReturnValue(data);
+        vi.spyOn(DataManager, 'derived').mockImplementation((_slot, _key, compute) => compute(data));
         vi.spyOn(DataManager, 'housesReadOnly').mockReturnValue(false);
         vi.spyOn(DataManager, 'isBrowse').mockReturnValue(false);
     });

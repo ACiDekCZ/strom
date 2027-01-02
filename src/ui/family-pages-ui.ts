@@ -18,6 +18,7 @@
  * See src/ui/module.ts for the composition pattern.
  */
 
+import { lineagesOf } from '../tree-held.js';
 import { withRemoteThumbs } from '../image-src.js';
 import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
@@ -50,7 +51,7 @@ import { loadBookHouseResearch } from '../book-house-research.js';
 import type { HouseResearch } from '../house-bridge.js';
 import { ensureFamilyPagesAppCss } from '../family-pages-css.js';
 import { SHRINK_CLIP_PX, SHRINK_PHOTO_PX, SHRINK_QUALITY } from '../image-registry.js';
-import { RodId, buildLineages, rodOfPersonForCrumbs, rods as allRods } from '../lineage.js';
+import { RodId, rodOfPersonForCrumbs, rods as allRods } from '../lineage.js';
 import { appFontFaceCss, POSTER_LINE_FACES, POSTER_SERIF_FACES } from '../poster-fonts.js';
 import { shrinkImage } from './person-page-ui.js';
 import { uiModule } from './module.js';
@@ -323,7 +324,7 @@ export function rodPageRef(rodId: RodId): SetRef {
 function personTreeTarget(personId: PersonId): string {
     const data = DataManager.getData();
     if (!data.persons[personId] || data.persons[personId].isPlaceholder) return '';
-    const crumb = rodOfPersonForCrumbs(buildLineages(data), personId);
+    const crumb = rodOfPersonForCrumbs(lineagesOf(data), personId);
     return crumb.rodId ? `rod:${crumb.rodId}` : 'other:bez-prijmeni';
 }
 
@@ -753,7 +754,7 @@ function wireWindowBar(scroller: HTMLElement, set: PageSet): void {
 function preparingHtml(lang: string, token: string): string {
     const F = strings.familyPages;
     const data = DataManager.getData();
-    const lines = allRods(buildLineages(data)).filter(r => !r.small).length;
+    const lines = allRods(lineagesOf(data)).filter(r => !r.small).length;
     let persons = 0;
     for (const id in data.persons) if (!data.persons[id as PersonId].isPlaceholder) persons++;
     return `<div class="sp-appset" lang="${esc(lang)}"><div class="sp-app"><section class="sp-page sp-page--tree" aria-busy="true">`

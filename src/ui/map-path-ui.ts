@@ -28,7 +28,8 @@ import { TreeRenderer } from '../renderer.js';
 import { strings } from '../strings.js';
 import { selectionIds } from './view-selection-ui.js';
 import { PersonId, PlaceGeo } from '../types.js';
-import { collectPlaces, groupTownPoints, knownStreets } from '../places.js';
+import { groupTownPoints } from '../places.js';
+import { treePlaces, treeStreets } from '../tree-held.js';
 import { MQ_MOBILE, MQ_PHONE_LANDSCAPE } from '../breakpoints.js';
 import { fitBounds, pointInViewport, project, unproject } from '../map.js';
 import { shownName } from '../person-name.js';
@@ -161,11 +162,11 @@ export const mapPathMethods = uiModule({
         if (locateCache && locateCache.rev === rev && locateCache.data === data && locateCache.places === data.places) {
             return locateCache;
         }
-        const spellings = this.mapSpellings(collectPlaces(data));
+        const spellings = this.mapSpellings(treePlaces(), treeStreets());
         const mapped = spellings.places.filter(p => p.geo).map(p => ({ key: p.key, usage: p.usage, geo: p.geo! }));
         const pointOf = new Map<string, { key: string; geo: PlaceGeo }>();
         const display = new Map<string, string>();
-        for (const p of groupTownPoints(mapped, knownStreets(data))) {
+        for (const p of groupTownPoints(mapped, treeStreets())) {
             const info = this.mapMarkerInfo(p);
             display.set(info.key, info.display);
             for (const key of p.type === 'town' ? p.placeKeys : [p.key]) pointOf.set(key, { key: info.key, geo: info.geo });

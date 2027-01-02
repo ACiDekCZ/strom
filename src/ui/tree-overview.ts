@@ -26,6 +26,7 @@
  *   evidence pill with "Back to overview", which reopens it where it was).
  */
 
+import { namedLineagesOf, READ_IN_PARTS_FROM, treeHousesOf } from '../tree-held.js';
 import { BUSY_SHOW_MS, BUSY_MIN_MS as BUSY_HOLD_MS, busyButtonHtml } from './busy.js';
 import { treeMedia } from '../media.js';
 import { DataManager } from '../data.js';
@@ -71,13 +72,13 @@ import { healthScopeLabel } from './tree-health-dialog-ui.js';
 import { pickMenuReport, hasUnreadAi, type HealthScope } from '../tree-health.js';
 import { setRodSelection } from './rod-view.js';
 import {
-    LineageIndex, Rod, RodId, SMALL_ROD_MAX_MEMBERS, buildLineages, marriedInto, rodFormerSurname, otherFamilyRods, rodGenerations, rodLabels, rodOf,
+    LineageIndex, Rod, RodId, SMALL_ROD_MAX_MEMBERS, marriedInto, rodFormerSurname, otherFamilyRods, rodGenerations, rodOf,
 } from '../lineage.js';
 import {
     RodSort, ROD_SORTS, ROD_SEARCH_FROM, isRodSort, sortRods, rodAxis, rodBar, searchRods, romanNumeral, founderPlace,
     rodLivingCount, rodHouses,
 } from '../rods-overview.js';
-import { collectHouses, houseTitle, type TreeHouse } from '../houses.js';
+import { houseTitle, type TreeHouse } from '../houses.js';
 import type { HouseId } from '../types.js';
 import { holdScrollPlace } from './scroll-place.js';
 
@@ -404,6 +405,15 @@ function cached<T>(section: string, rooted: boolean, compute: () => T): T {
     cache.set(key, value);
     return value;
 }
+
+// What the sections count over the whole tree, each once: a large tree works them out one at a time (sectionPieces).
+const birthBounds = (data: StromData): Map<string, number> => cached('bounds', false, () => inferBirthUpperBounds(data));
+const components = (data: StromData): ReturnType<typeof findComponents> => cached('components', false, () => findComponents(data));
+const completenessOf = (data: StromData): ReturnType<typeof computeCompleteness> => cached('completeness', false, () => computeCompleteness(data));
+const withoutSource = (data: StromData): number => cached('noSource', false, () => computeEvidenceGaps(data).noSource.length);
+
+/** Is a computation of the whole tree (not of its root) done already? */
+const isCached = (section: string): boolean => cache.has(`${section}|${state!.treeId}||${revision}`);
 
 const capitalize = (s: string): string => s.charAt(0).toLocaleUpperCase() + s.slice(1);
 
@@ -952,10 +962,27 @@ export const treeOverviewMethods = uiModule({
             const next = shownSections(IDLE_SECTIONS).find(id =>
                 overlay.querySelector<HTMLElement>(`.tov-sec[data-section="${id}"]`)?.dataset.fill === undefined);
             if (!next) return;
-            this.fillTreeOverviewSection(next, true);
+            // A large tree: one piece of the section's counting at a time, the page let go between them.
+            const piece = this.treeOverviewPieces(next).shift();
+            if (piece) piece(); else this.fillTreeOverviewSection(next, true);
             whenIdle(step);
         };
         whenIdle(step);
+    },
+
+    /** The pieces a section of a large tree is counted from that are not counted yet (a small tree: none, it is counted at once). */
+    treeOverviewPieces(id: SectionId): (() => void)[] {
+        const st = state!;
+        if (Object.keys(st.data.persons).length < READ_IN_PARTS_FROM) return [];
+        const pieces: [string, () => unknown][] = id === 'life' ? [['life', () => this.treeOverviewLifeData()]]
+            : id === 'time' ? [['bounds', () => birthBounds(st.data)], ['familyStats', () => this.treeOverviewFamilyStats()]]
+            : id === 'quality' ? [
+                ['bounds', () => birthBounds(st.data)], ['components', () => components(imageLoads.view(st.data))],
+                ['completeness', () => completenessOf(imageLoads.view(st.data))], ['noSource', () => withoutSource(imageLoads.view(st.data))],
+            ]
+            : id === 'highlights' ? [['familyStats', () => this.treeOverviewFamilyStats()], ['houses', () => this.treeOverviewHouses()]]
+            : [];
+        return pieces.filter(([key]) => !isCached(key)).map(([, run]) => () => void run());
     },
 
     /** One section's content and summary. */
@@ -1003,6 +1030,12 @@ export const treeOverviewMethods = uiModule({
         const start = performance.now();
         const run = (): void => {
             if (sec.dataset.fill !== token || !state) return;
+            const piece = this.treeOverviewPieces(id).shift();
+            if (piece) {
+                piece();
+                setTimeout(run, 0);
+                return;
+            }
             const html = this.treeOverviewSectionContent(id);
             const elapsed = performance.now() - start;
             const wait = elapsed >= BUSY_DELAY_MS ? Math.max(0, BUSY_DELAY_MS + BUSY_MIN_MS - elapsed) : 0;
@@ -1359,11 +1392,10 @@ export const treeOverviewMethods = uiModule({
     treeOverviewRodsData(): RodsData {
         return cached('rods', false, () => {
             const st = state!;
-            const index = buildLineages(st.data);
-            const labels = rodLabels(index);
+            const { index, labels } = namedLineagesOf(st.data);
             const all = [...index.rods.values()];
             const year = new Date().getFullYear();
-            const bounds = inferBirthUpperBounds(st.data);
+            const bounds = birthBounds(st.data);
             const living = new Map<RodId, number>();
             for (const rod of all) if (!rod.small) living.set(rod.id, rodLivingCount(rod, st.data, year, bounds));
             // A spouse who married in and has no parents recorded is shown with the
@@ -1890,7 +1922,7 @@ export const treeOverviewMethods = uiModule({
             const st = state!;
             const persons = Object.values(st.data.persons).filter(p => !p.isPlaceholder);
             const year = new Date().getFullYear();
-            const bounds = inferBirthUpperBounds(st.data);
+            const bounds = birthBounds(st.data);
             let men = 0, women = 0, unknown = 0, deceased = 0;
             for (const p of persons) {
                 if (p.gender === 'male') men++; else if (p.gender === 'female') women++; else unknown++;
@@ -2010,7 +2042,7 @@ export const treeOverviewMethods = uiModule({
             const data = imageLoads.view(st.data);
             const persons = Object.values(data.persons).filter(p => !p.isPlaceholder);
             const year = new Date().getFullYear();
-            const bounds = inferBirthUpperBounds(data);
+            const bounds = birthBounds(st.data);
             let deceased = 0, deceasedWithDeathDate = 0, photos = 0, events = 0;
             const attachments = treeMedia(data).length;
             for (const p of persons) {
@@ -2023,18 +2055,18 @@ export const treeOverviewMethods = uiModule({
             }
             // A couple's photo is a photo too (spec 107).
             for (const u of Object.values(data.partnerships)) if (u.photo) photos++;
-            const parts = findComponents(data).filter(c => c.count > 0).map(c => ({
+            const parts = components(data).filter(c => c.count > 0).map(c => ({
                 name: componentName(c, strings.split.familyName, strings.split.noSurname), count: c.count,
             }));
             return {
                 validation: this.treeOverviewValidation(),
-                completeness: computeCompleteness(data),
+                completeness: completenessOf(data),
                 deceased, deceasedWithDeathDate,
                 photos, photoBytes: totalPhotoBytes(data), events,
                 sources: Object.keys(data.sources ?? {}).length,
                 attachments, attachmentBytes: totalAttachmentBytes(data),
                 persons: persons.length,
-                noSource: computeEvidenceGaps(data).noSource.length,
+                noSource: withoutSource(data),
                 unions: Object.keys(data.partnerships).length,
                 parts: parts.length > 1 ? parts : [],
                 orphanPlaces: orphanedPlaceKeys(data).length,
@@ -2189,7 +2221,7 @@ export const treeOverviewMethods = uiModule({
 
     /** The whole tree's houses, once per revision (the Highlights and the family lines' details). */
     treeOverviewHouses(): readonly TreeHouse[] {
-        return cached('houses', false, () => collectHouses(state!.data));
+        return cached('houses', false, () => treeHousesOf(state!.data));
     },
 
     /** Highlights: the records (names link to the person) and the anniversaries of the next 30 days. */

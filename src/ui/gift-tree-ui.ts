@@ -22,7 +22,8 @@ import { SettingsManager } from '../settings.js';
 import { defaultOutputPrivacy, rememberOutputPrivacy } from '../output-privacy-default.js';
 import { bindOutputSwitches, outputSwitchHtml } from './output-switch.js';
 import { houseShotRequests, prepareHouseShots } from './house-map-shots.js';
-import { collectHouses, hasNumberedHouse, treeHasPrivatePictures } from '../houses.js';
+import { hasNumberedHouse, treeHasPrivatePictures } from '../houses.js';
+import { treeHousesOf } from '../tree-held.js';
 import { BOOK_HOUSE_PARTS, type BookParts } from '../book-options.js';
 import { houseStatus, type HouseResearch } from '../house-bridge.js';
 import { loadBookHouseResearch } from '../book-house-research.js';
@@ -839,7 +840,7 @@ export const giftTreeMethods = uiModule({
         if (!held.length && !link) return null;
         // The houses' locations and results (1220): read when the package is made, none while the research does not run.
         const parts = u.g.settings.parts;
-        const housesOff = !!link && !this.researchBridgeUp(link.id) && (parts.app || parts.pages || parts.book) && collectHouses(data).length > 0;
+        const housesOff = !!link && !this.researchBridgeUp(link.id) && (parts.app || parts.pages || parts.book) && treeHousesOf(data).length > 0;
         if (treeId && !researchImagesPrimed(treeId)) void primeResearchImages(treeId).then(() => { if (ui === u) this.giftRender(); });
         const env = this.researchImagesEnv();
         const fetch = env.mode === 'fetch';
@@ -877,7 +878,7 @@ export const giftTreeMethods = uiModule({
     async giftHouseShots(data: StromData, lang: GiftSettings['letter']['lang'], research: ReadonlyMap<HouseId, HouseResearch> | null = null): Promise<ReadonlyMap<HouseId, HouseMapShots>> {
         const b = this.houseResearchBridge();
         const layers = b ? houseStatus(this.researchStatusOf(b.researchId))?.layers ?? [] : [];
-        return prepareHouseShots(houseShotRequests(data, collectHouses(data), (h) => research?.get(h.id) ?? null, new Date(), layers), lang);
+        return prepareHouseShots(houseShotRequests(data, treeHousesOf(data), (h) => research?.get(h.id) ?? null, new Date(), layers), lang);
     },
 
     /**
@@ -887,7 +888,7 @@ export const giftTreeMethods = uiModule({
      */
     async giftHouseResearch(data: StromData): Promise<ReadonlyMap<HouseId, HouseResearch> | null> {
         const b = this.houseResearchBridge();
-        const houses = collectHouses(data);
+        const houses = treeHousesOf(data);
         if (!b || !houses.length) return null;
         try {
             const got = await loadBookHouseResearch(b.base, houses);

@@ -14,6 +14,8 @@
  * pattern.
  */
 
+import type { KnownStreets } from '../streets.js';
+import { treeSpellings } from '../tree-held.js';
 import { canvasBusy } from './canvas-busy.js';
 import { stampedGeo } from '../place-find.js';
 import { DataManager } from '../data.js';
@@ -241,15 +243,15 @@ export const mapMethods = uiModule({
      * record or the other names written down by Unify): one point, one entry
      * of the missing. `keyOf` maps a joined spelling to its point.
      */
-    mapSpellings(places: ReadonlyMap<string, PlaceUsage>): { places: { key: string; usage: PlaceUsage; geo?: PlaceGeo }[]; keyOf: Map<string, string> } {
+    mapSpellings(places: ReadonlyMap<string, PlaceUsage>, streets?: KnownStreets): { places: { key: string; usage: PlaceUsage; geo?: PlaceGeo }[]; keyOf: Map<string, string> } {
         const data = DataManager.getData();
         const entries = [...places].map(([key, usage]) => ({ key, usage, geo: data.places?.[key] }));
-        return mapSpellingPlaces(data, entries, knownStreets(data));
+        return mapSpellingPlaces(data, entries, streets ?? knownStreets(data));
     },
 
     /** The map point a place is drawn as: a spelling of a place joined to it (§4), else the place itself. */
     mapPointKeyOf(key: string): string {
-        return this.mapSpellings(collectPlaces(DataManager.getData())).keyOf.get(key) ?? key;
+        return treeSpellings().get(key) ?? key;
     },
 
     /**

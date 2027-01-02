@@ -11,12 +11,13 @@
  * (spec 030 §2 fills them); `houseResearchNumbers` reads the research's row.
  */
 
+import { treeHouses, treeHousesOf } from '../tree-held.js';
 import { DataManager } from '../data.js';
 import { slideshowIcon } from './slideshow-icon.js';
 import { strings, getCurrentLanguage, joinAnd } from '../strings.js';
 import type { HouseId, Person, PersonId, PortraitCrop, ResearchLine, StromData } from '../types.js';
 import {
-    collectHouses, collectHousesSteps, houseFacts, houseInteresting, houseLabel, houseTitle, houseTownKey, withResearchNumbers,
+    collectHousesSteps, houseFacts, houseInteresting, houseLabel, houseTitle, houseTownKey, withResearchNumbers,
     type HouseFact, type HouseNumber, type ResearchHouseNumber, type TreeHouse,
 } from '../houses.js';
 import {
@@ -458,7 +459,7 @@ export const housesMethods = uiModule({
     /** The houses of the tree with the research's numbers, and their search texts. */
     loadHouses(data: StromData): void {
         if (!state) return;
-        const houses = collectHouses(data).map(h => {
+        const houses = treeHousesOf(data).map(h => {
             const research = this.houseResearchNumbers(h.id, h);
             return research.length ? { ...h, numbers: withResearchNumbers(h, research, data.houses?.[h.id]) } : h;
         });
@@ -1081,7 +1082,7 @@ export const housesMethods = uiModule({
     queueAutoPortraits(): void {
         const b = this.houseResearchBridge();
         if (!b || !houseFeature(b.features, 'house.picture') || DataManager.housesReadOnly()) return;
-        const queue = (houses: TreeHouse[]): void => {
+        const queue = (houses: readonly TreeHouse[]): void => {
             const data = DataManager.getData();
             for (const h of houses) {
                 const pic = housePicture(b.features, this.houseResearchRow(h));
@@ -1091,7 +1092,7 @@ export const housesMethods = uiModule({
             }
         };
         const data = DataManager.getData();
-        if (Object.keys(data.persons).length < HOUSES_IN_PARTS_FROM) return queue(collectHouses(data));
+        if (Object.keys(data.persons).length < HOUSES_IN_PARTS_FROM) return queue(treeHousesOf(data));
         // Thousands of people: looked through in parts (each house is checked again before its portrait is made).
         const treeId = DataManager.getCurrentTreeId();
         void runInParts(collectHousesSteps(data)).then(houses => { if (DataManager.getCurrentTreeId() === treeId) queue(houses); });
@@ -1107,7 +1108,7 @@ export const housesMethods = uiModule({
         const b = this.houseResearchBridge();
         if (!b) return;
         const fresh = (): { house: TreeHouse; pic: HousePicture } | null => {
-            const house = collectHouses(DataManager.getData()).find(h => h.id === id);
+            const house = treeHouses().find(h => h.id === id);
             const pic = house ? housePicture(b.features, this.houseResearchRow(house)) : undefined;
             if (!house || !pic || pic.sha !== sha || DataManager.housesReadOnly()) return null;
             // One chosen by a person on another device goes first (spec 145 T38, B3).
@@ -1344,7 +1345,7 @@ export const housesMethods = uiModule({
      */
     houseTownWithoutPortrait(townKey: string): TreeHouse[] {
         const data = DataManager.getData();
-        return (state?.houses ?? collectHouses(data)).filter(h => h.townKey === townKey && !data.houses?.[h.id]?.portrait);
+        return (state?.houses ?? treeHousesOf(data)).filter(h => h.townKey === townKey && !data.houses?.[h.id]?.portrait);
     },
 
     /**
@@ -1757,7 +1758,7 @@ export const housesMethods = uiModule({
 
     /** Every house of a town (not only those the filter shows), as houseTownWithoutPortrait collects them. */
     houseTownAll(townKey: string): TreeHouse[] {
-        return (state?.houses ?? collectHouses(DataManager.getData())).filter(h => h.townKey === townKey);
+        return (state?.houses ?? treeHouses()).filter(h => h.townKey === townKey);
     },
 
     /**
@@ -2008,7 +2009,7 @@ export const housesMethods = uiModule({
 
     /** A town's name as the list writes it (its houses' most common), the key without houses. */
     houseTownName(townKey: string): string {
-        return (state?.houses ?? collectHouses(DataManager.getData())).find(h => h.townKey === townKey)?.ref.town ?? townKey;
+        return (state?.houses ?? treeHouses()).find(h => h.townKey === townKey)?.ref.town ?? townKey;
     },
 
     /**
@@ -2374,7 +2375,7 @@ export const housesMethods = uiModule({
     housesWindowTreeChanged(): void {
         if (!document.getElementById(MODAL_ID)) return;
         if (!state) return;
-        if (!collectHouses(DataManager.getData()).length) { this.closeHousesWindow(); return; }
+        if (!treeHouses().length) { this.closeHousesWindow(); return; }
         this.refreshHousesWindow();
     },
 
@@ -2465,7 +2466,7 @@ export const housesMethods = uiModule({
 /** The houses of a town in the tree (for "Houses of the town ›"): their count. */
 export function townHouseCount(data: StromData, town: string): number {
     const key = placeKey(town);
-    return collectHouses(data).filter(h => h.townKey === key).length;
+    return treeHousesOf(data).filter(h => h.townKey === key).length;
 }
 
 export type { HouseNumber };

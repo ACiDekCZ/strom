@@ -15,7 +15,8 @@ import { DataManager } from '../data.js';
 import { SettingsManager } from '../settings.js';
 import { strings } from '../strings.js';
 import { TreeRenderer } from '../renderer.js';
-import { collectHouses, houseTitle, type TreeHouse } from '../houses.js';
+import { houseTitle, type TreeHouse } from '../houses.js';
+import { treeHousesOf } from '../tree-held.js';
 import { houseGroupIds } from '../houses-view.js';
 import { fetchHouse, houseCache, type HouseListRow, type HouseReadResult, type HouseResearch } from '../house-bridge.js';
 import { pointInViewport, project, unproject } from '../map.js';
@@ -46,12 +47,12 @@ function esc(text: string): string {
 }
 
 /** The tree's houses, worked out once per data revision; `byId` also by the numbers joined into them. */
-let housesNow: { data: StromData; rev: number; houses: TreeHouse[]; byId: Map<string, TreeHouse> } | null = null;
-export function treeHousesNow(): { houses: TreeHouse[]; byId: Map<string, TreeHouse> } {
+let housesNow: { data: StromData; rev: number; houses: readonly TreeHouse[]; byId: Map<string, TreeHouse> } | null = null;
+export function treeHousesNow(): { houses: readonly TreeHouse[]; byId: Map<string, TreeHouse> } {
     const data = DataManager.getData();
     const rev = DataManager.getRevision();
     if (housesNow?.data !== data || housesNow.rev !== rev) {
-        const houses = collectHouses(data);
+        const houses = treeHousesOf(data);
         const byId = new Map<string, TreeHouse>();
         for (const h of houses) for (const id of houseGroupIds(h)) if (!byId.has(id)) byId.set(id, h);
         for (const h of houses) byId.set(h.id, h);

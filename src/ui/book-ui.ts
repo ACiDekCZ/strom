@@ -17,6 +17,7 @@
  * See src/ui/module.ts for the composition pattern.
  */
 
+import { lineagesOf, treeHousesOf } from '../tree-held.js';
 import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
 import { TreeRenderer } from '../renderer.js';
@@ -48,7 +49,7 @@ import {
 } from './family-pages-ui.js';
 import { confirmMemoryForOutput, outputNearLimit, type OutputCheck } from './memory-limit-ui.js';
 import { pageSetZipName } from '../family-pages-html.js';
-import { LineageIndex, Rod, RodId, ancestorCount, buildLineages, familySet, personRodRow, rodLabels, rods as allRods, selection, stepRing, type FamilyAxes, type FamilyRing } from '../lineage.js';
+import { LineageIndex, Rod, RodId, ancestorCount, familySet, personRodRow, rodLabels, rods as allRods, selection, stepRing, type FamilyAxes, type FamilyRing } from '../lineage.js';
 import { familySpecOf, selectionPersonIds } from '../view-selection.js';
 import { listDisplayName, personListsOf } from '../person-lists.js';
 import { ringStepperHtml } from './ring-stepper.js';
@@ -58,7 +59,7 @@ import { appFontFaceCss, POSTER_SERIF_FACES } from '../poster-fonts.js';
 import { shownName } from '../person-name.js';
 import { displayYear, yearSpanText } from '../dates.js';
 import { openPersonPopover, openSearchPopover, type SearchPopoverRow } from './person-popover.js';
-import { collectHouses, findHouse, hasNumberedHouse, houseLabel, houseTitle, treeHasPrivatePictures, type TreeHouse } from '../houses.js';
+import { findHouse, hasNumberedHouse, houseLabel, houseTitle, treeHasPrivatePictures, type TreeHouse } from '../houses.js';
 import { loadBookHouseResearch, type BookHouseResearch } from '../book-house-research.js';
 import { protectedHouseIndex } from '../person-page.js';
 import { housePicturesOf } from '../house-page.js';
@@ -198,7 +199,7 @@ interface DialogState {
     /** The tree has a numbered house: the House tile is offered (book only). */
     hasHouse: boolean;
     /** The tree's houses, worked out once per opening when the House tile is used. */
-    houses?: TreeHouse[];
+    houses?: readonly TreeHouse[];
     /** The tree's houses whose history the research has done (the Houses chapter, K7.3). */
     finishedHouses: ReadonlySet<HouseId>;
     /** The research's results of the tree's houses read so far (the locations the book may show, spec 145 T3). */
@@ -319,8 +320,8 @@ let bookHouseShots: ReadonlyMap<HouseId, HouseMapShots> | null = null;
 /** The research's stored pictures of the last book's houses (spec 145 T14 §8), sha → data URL, read before it was built. */
 let bookHouseStored: ReadonlyMap<string, string> | null = null;
 
-function housesOf(s: DialogState): TreeHouse[] {
-    if (!s.houses) s.houses = collectHouses(s.data);
+function housesOf(s: DialogState): readonly TreeHouse[] {
+    if (!s.houses) s.houses = treeHousesOf(s.data);
     return s.houses;
 }
 
@@ -353,7 +354,7 @@ function chosenHouse(s: DialogState): TreeHouse | null {
 function defaultHouse(s: DialogState): { place: string; house: string } | null {
     const houses = housesOf(s);
     const focus = TreeRenderer.getFocusPersonId();
-    const byPeople = (list: TreeHouse[]): TreeHouse | undefined =>
+    const byPeople = (list: readonly TreeHouse[]): TreeHouse | undefined =>
         [...list].sort((a, b) => Number(b.overThreshold) - Number(a.overThreshold) || b.persons - a.persons)[0];
     const h = (focus ? byPeople(houses.filter(x => x.personIds.includes(focus))) : undefined) ?? byPeople(houses);
     return h ? { place: h.ref.town, house: h.text } : null;
@@ -1406,7 +1407,7 @@ export const bookUiMethods = uiModule({
     showFamilyPagesDialog(): void {
         const data = DataManager.getData();
         const focus = TreeRenderer.getFocusPersonId();
-        const row = focus && data.persons[focus] ? personRodRow(buildLineages(data), focus) : null;
+        const row = focus && data.persons[focus] ? personRodRow(lineagesOf(data), focus) : null;
         this.openBookDialog({ kind: 'menu' }, undefined, { output: 'pages', selection: row ? { kind: 'rods', rods: [row.rodId] } : undefined });
     },
 
@@ -1448,14 +1449,14 @@ export const bookUiMethods = uiModule({
         closePicker?.();
 
         const data = DataManager.getData();
-        const index = buildLineages(data);
+        const index = lineagesOf(data);
         const treeId = TreeManager.getActiveTreeId();
         const appLang = appBookLang();
         const memory = loadBookMemory(storage(), treeId);
         // A book of a house only while the tree has a numbered house (spec 030 §8); the houses whose history the
         // research has done put the Houses chapter and the index of houses on by default (K7.3).
         const hasHouse = hasNumberedHouse(data);
-        const treeHouses = hasHouse ? collectHouses(data) : undefined;
+        const treeHouses = hasHouse ? [...treeHousesOf(data)] : undefined;
         if (hasHouse) this.houseStatesSync();
         const finishedHouses = this.bookFinishedHouses(treeHouses ?? []);
         const opts = reuse
@@ -2298,7 +2299,7 @@ export const bookUiMethods = uiModule({
         if (!options.parts.houses || !bookHouseMaps(options)) return;
         const read = bookHouseRead;
         const houses = bookChapterHousesFor(data, options, {
-            finishedHouses: new Set([...this.bookFinishedHouses(collectHouses(data)), ...(read?.finished ?? [])]),
+            finishedHouses: new Set([...this.bookFinishedHouses(treeHousesOf(data)), ...(read?.finished ?? [])]),
         });
         const reqs = houseShotRequests(data, houses, h => read?.research.get(h.id) ?? this.houseResearchRead(h), new Date());
         bookHouseShots = await prepareHouseShots(reqs, options.lang);
@@ -2328,7 +2329,7 @@ export const bookUiMethods = uiModule({
             fanLook: { style: TreeRenderer.getFanLookDefault().style, kekule: SettingsManager.isFanKekuleEnabled() },
             ...(TreeRenderer.getFocusPersonId() ? { focusId: TreeRenderer.getFocusPersonId()! } : {}),
             finishedHouses: new Set([
-                ...this.bookFinishedHouses(options.parts.houses && hasNumberedHouse(data) ? collectHouses(data) : []),
+                ...this.bookFinishedHouses(options.parts.houses && hasNumberedHouse(data) ? treeHousesOf(data) : []),
                 ...(read?.finished ?? []),
             ]),
             ...(forSave ? { forSave: true } : {

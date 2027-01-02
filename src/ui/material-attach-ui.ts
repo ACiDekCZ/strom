@@ -12,6 +12,7 @@
  * See src/ui/module.ts for the composition pattern.
  */
 
+import { treeHouses } from '../tree-held.js';
 import { setImageSource } from '../image-src.js';
 import { isPendingImageUrl } from '../research-image-refs.js';
 import { DataManager, LIVE_FOLLOW_EVENT } from '../data.js';
@@ -37,7 +38,7 @@ import { type MaterialsContext, materialItemSha } from './materials-ui.js';
 import { uiModule } from './module.js';
 import { isBusy } from './busy.js';
 import { materialScopeSource } from './search-scope-ui.js';
-import { collectHouses, houseNamedTitle, houseTitle, type TreeHouse } from '../houses.js';
+import { houseNamedTitle, houseTitle, type TreeHouse } from '../houses.js';
 import { houseMatches } from '../houses-view.js';
 import { houseFeature, sendHouseMaterial } from '../house-bridge.js';
 import { houseMaterialError } from './house-material-ui.js';
@@ -412,7 +413,7 @@ export const materialAttachMethods = uiModule({
                 input.placeholder = m.attachHousePh;
                 input.setAttribute('aria-label', m.attachHousePh);
                 const host = h('div', 'mdlg-attach-houses');
-                const all = collectHouses(DataManager.getData());
+                const all = treeHouses();
                 const draw = () => {
                     const found = all.filter(x => houseMatches(x, input.value)).slice(0, MAX_SOURCES);
                     chosenHouse = null;

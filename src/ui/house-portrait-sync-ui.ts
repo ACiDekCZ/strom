@@ -9,10 +9,11 @@
  * bring an earlier portrait back.
  */
 
+import { treeHouses } from '../tree-held.js';
 import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
 import { strings } from '../strings.js';
-import { collectHouses, houseTitle, sanitizeHouseUserData, type TreeHouse } from '../houses.js';
+import { houseTitle, sanitizeHouseUserData, type TreeHouse } from '../houses.js';
 import { houseGroupIds } from '../houses-view.js';
 import { houseFeature, houseStatus } from '../house-bridge.js';
 import {
@@ -181,7 +182,7 @@ export const housePortraitSyncMethods = uiModule({
         const w = this.housePortraitWhere();
         if (!w || listed?.base !== w.base || !listed.rows.length) return out;
         const users = DataManager.getData().houses ?? {};
-        for (const h of collectHouses(DataManager.getData())) {
+        for (const h of treeHouses()) {
             const row = users[h.id]?.portrait || users[h.id]?.portraitOff ? null : this.housePortraitRowOf(h);
             if (!row || row.removed) continue;
             for (const i of [row.portrait, row.photo, row.top]) if (i) { out.count++; out.bytes += i.bytes; }
@@ -243,7 +244,7 @@ export const housePortraitSyncMethods = uiModule({
         if (!listed!.rows.length && !waits && !mine.length) { settled = state(); return; }
         // Which house is which in the research: its list, when the keys alone do not say it.
         if (!this.houseRowsOf()) {
-            const ids = new Set<string>(collectHouses(DataManager.getData()).flatMap(h => houseGroupIds(h)));
+            const ids = new Set<string>(treeHouses().flatMap(h => houseGroupIds(h)));
             if (listed!.rows.some(r => !ids.has(r.house))) await this.loadHouseStates();
         }
         // The hashes of the tree's pictures, to tell the same one.
@@ -266,7 +267,7 @@ export const housePortraitSyncMethods = uiModule({
         };
 
         const takes: TreeHouse[] = [];
-        for (const h of collectHouses(DataManager.getData())) {
+        for (const h of treeHouses()) {
             let step = stepOf(h);
             if (step.do === 'send') {
                 const at = `${w.base}|${h.id}`;
@@ -424,7 +425,7 @@ export const housePortraitSyncMethods = uiModule({
             changes.set(id, p.fields);
         }
         if (!changes.size) return false;
-        const titles = collectHouses(DataManager.getData()).filter(h => changes.has(h.id)).map(h => houseTitle(h));
+        const titles = treeHouses().filter(h => changes.has(h.id)).map(h => houseTitle(h));
         // Noted first: a browser closed between the two takes the same ones once more.
         writePortraitBook(w.treeId, book);
         DataManager.setHousePortraitsReceived(changes, strings.houses.portrait.sharedLog(titles.join(', ')));

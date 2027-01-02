@@ -3,6 +3,7 @@
  * see src/ui/module.ts for the composition pattern.
  */
 
+import { namedLineagesOf, personHeaderHeld, readPersonHeader, readTimeline, timelineHeld, treeAddresses, treeBirthBounds } from '../tree-held.js';
 import { remoteThumbAddr } from '../image-ref.js';
 import { imgSrcAttr } from '../image-src.js';
 import { DataManager, auditPersonName } from '../data.js';
@@ -36,7 +37,7 @@ import { coupleEventLabel, eventValueOffer, newestLifeEvent, sortLifeEvents } fr
 import { strings, getCurrentLanguage } from '../strings.js';
 import { armGenderGuess, flushGenderGuess, PERSON_GENDER_IDS } from './gender-guess.js';
 import { storyFactText } from '../story-sources.js';
-import { isLivingPerson, inferBirthUpperBounds } from '../privacy.js';
+import { isLivingPerson } from '../privacy.js';
 import { dataUrlByteSize } from '../photo.js';
 import { openPortraitEditor, type PortraitOtherFrame } from './portrait-editor.js';
 import { PendingPortrait, PortraitFileLink, PortraitOrigin, portraitCropOf, portraitOriginOf, portraitOriginImage, canEditPortrait, linkPortraitFile, portraitLinkImage } from './portrait-actions-ui.js';
@@ -73,11 +74,11 @@ import { autoGrowAll } from './autogrow.js';
 import { computePersonLifeline, LifelinePoint } from '../timeline.js';
 import { kinPointHtml, kinCoupleEventHtml, twinNames, type KinRowCtx } from '../chronology-kin.js';
 import { lifelineGlyph } from '../lifeline-glyphs.js';
-import { buildLineages, rodLabels, RodId } from '../lineage.js';
+import { RodId } from '../lineage.js';
 import { familyFirstNames, familyHasWindowPage } from '../family-pages.js';
 import { partnershipsInOrder } from '../story-text.js';
 import { personRodRowValue } from '../lineage-row.js';
-import { lastPersonHouse, personHouses, treeHouseIndex, type PersonHouse } from '../person-houses.js';
+import { lastPersonHouse, personHouses, type PersonHouse } from '../person-houses.js';
 import { houseLabel } from '../houses.js';
 import { clearRodSelection, getSelectedRod, setRodSelection } from './rod-view.js';
 import { interleaveHistory } from '../history.js';
@@ -466,10 +467,22 @@ export const personModalMethods = uiModule({
         if (!el) return;
         this.closePersonModalRodMenu();
         const saved = !!person && !!DataManager.getPerson(person.id);
-        const index = saved ? buildLineages(DataManager.getData()) : null;
-        const value = index && person ? personRodRowValue(index, rodLabels(index), person.id, getCurrentLanguage()) : null;
+        // A large tree not read yet: the row keeps its line and is filled once the lineages and the houses are read.
+        if (saved && !personHeaderHeld()) {
+            el.hidden = false;
+            el.innerHTML = '\u00a0';
+            delete el.dataset.rod;
+            const id = person!.id;
+            void readPersonHeader(() => this.currentId === id && !!document.getElementById('person-modal')?.classList.contains('active')).then(read => {
+                if (read) this.updatePersonModalRod(DataManager.getPerson(id) ?? null);
+            });
+            return;
+        }
+        const lineages = saved ? namedLineagesOf(DataManager.getData()) : null;
+        const index = lineages?.index ?? null;
+        const value = lineages && person ? personRodRowValue(lineages.index, lineages.labels, person.id, getCurrentLanguage()) : null;
         // The person's houses (1 Dec 2026): only in a tree with houses and for a person with a house (as the person page).
-        const houses: PersonHouse[] = saved ? personHouses(treeHouseIndex(DataManager.getData()), person!.id) : [];
+        const houses: PersonHouse[] = saved ? personHouses(treeAddresses(), person!.id) : [];
         if (!value && !houses.length) {
             el.hidden = true;
             el.innerHTML = '';
@@ -1098,7 +1111,7 @@ export const personModalMethods = uiModule({
         const deceasedInput = document.getElementById('input-is-deceased') as HTMLInputElement;
         if (deceasedInput) {
             deceasedInput.checked = !isLivingPerson(
-                person, new Date().getFullYear(), inferBirthUpperBounds(DataManager.getData()));
+                person, new Date().getFullYear(), treeBirthBounds());
         }
         bindDeceasedAutoTick('input-is-deceased', ['input-deathdate', 'input-deathplace']);
 
@@ -1280,6 +1293,11 @@ export const personModalMethods = uiModule({
 
         // The places' states (§8) before the rows are drawn.
         this.prepareLifelinePlaces(points.map(pt => pt.place));
+        if (!timelineHeld()) {
+            void readTimeline(() => this.currentId === id && !!document.getElementById('person-modal')?.classList.contains('active')).then(read => {
+                if (read) this.renderPersonLifeline(id, true);
+            });
+        }
         // A couple's event opens its editor (over this dialog) unless the tree is locked.
         const editable = !DataManager.isTreeLocked();
         const person = DataManager.getPerson(id);
@@ -1512,7 +1530,7 @@ export const personModalMethods = uiModule({
         const hint = document.getElementById('birthdate-estimate');
         if (!hint) return;
         if (person.birthDate) { hint.style.display = 'none'; hint.innerHTML = ''; return; }
-        const bounds = inferBirthUpperBounds(DataManager.getData());
+        const bounds = treeBirthBounds();
         const year = bounds.get(person.id);
         if (year === undefined) { hint.style.display = 'none'; hint.innerHTML = ''; return; }
         hint.style.display = '';

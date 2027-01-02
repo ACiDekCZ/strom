@@ -54,7 +54,8 @@ import { QUALITY_CHANGED_EVENT } from './quality-ui.js';
 import { nameLinkKey } from './name-link-ui.js';
 import type { QualityDismissal } from '../types.js';
 import type { HousePageSectionKey } from '../house-page.js';
-import { collectHouses, houseTitle } from '../houses.js';
+import { houseTitle } from '../houses.js';
+import { treeHousesOf } from '../tree-held.js';
 import type { HouseId } from '../types.js';
 import { houseGroupIds } from '../houses-view.js';
 import { isLivingPerson, inferBirthUpperBounds, type PrivacyMode } from '../privacy.js';
@@ -573,7 +574,7 @@ export const healthErrorsMethods = uiModule({
         // A house's mark keeps its id (spec 145 T9): shown as the house is written now.
         if (mark.kind === 'houseNumbersOverlap' || mark.kind === 'houseNoLocation') {
             const [id = '', ...numbers] = mark.subject.split(' · ');
-            const house = collectHouses(data).find(h => h.id === id || houseGroupIds(h).includes(id as HouseId));
+            const house = treeHousesOf(data).find(h => h.id === id || houseGroupIds(h).includes(id as HouseId));
             return [house ? houseTitle(house) : id, ...numbers].join(' · ');
         }
         const dated = mark.kind === 'eventAfterDeath' || mark.kind === 'weddingAfterDeath'

@@ -8,6 +8,7 @@
  * when it closes.
  */
 
+import { treeHouses, treeHousesOf } from '../tree-held.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
@@ -15,7 +16,7 @@ import type { HouseId } from '../types.js';
 import { canListItems } from './item-list-add.js';
 import { houseListItems } from './house-list-ui.js';
 import { houseAlertSymsHtml, openHouseAlertPanel } from './house-alert-ui.js';
-import { collectHouses, houseTitle, treeHasPrivatePictures, type TreeHouse } from '../houses.js';
+import { houseTitle, treeHasPrivatePictures, type TreeHouse } from '../houses.js';
 import { dataUrlImageSize } from '../photo.js';
 import { galleryFileCount, galleryFileModel, galleryItemOf, galleryModel, galleryZoomSource, type GalleryItem, type GalleryModel } from '../houses-gallery.js';
 import { buildHousesGalleryDocument, galleryArticleHtml, galleryTocItems, housesGalleryFileName } from '../houses-gallery-html.js';
@@ -208,7 +209,7 @@ export const housesGalleryMethods = uiModule({
         const data = DataManager.getData();
         const editable = !DataManager.housesReadOnly() && !DataManager.isBrowse();
         const doneOf = this.houseDoneOf() ?? undefined;
-        return galleryModel(data, collectHouses(data), {
+        return galleryModel(data, treeHousesOf(data), {
             ...(gal?.town ? { town: gal.town } : {}),
             sort: this.housesWindowSort(), ...(doneOf ? { doneOf } : {}), lang: getCurrentLanguage(),
             shownOf: this.housesShownOf(),
@@ -232,7 +233,7 @@ export const housesGalleryMethods = uiModule({
             ? `<button type="button" class="pp-act hg-open-list">${esc(G.openList)} ›</button>` : ''}</div>`;
         // "maybe family N" on a tile (spec 145 T34): the research's count, only in the app.
         const familyOf = this.houseFamilyOf();
-        const byId = familyOf ? new Map(collectHouses(DataManager.getData()).map(h => [h.id, h])) : null;
+        const byId = familyOf ? new Map(treeHouses().map(h => [h.id, h])) : null;
         const family = familyOf && byId ? (id: HouseId): number => { const h = byId.get(id); return h ? familyOf(h) : 0; } : undefined;
         const article = galleryArticleHtml(model, {
             lang, mode: 'app', name, ...(gal.town ? { town: true } : {}),

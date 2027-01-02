@@ -7,6 +7,8 @@
  * "Save as HTML" dialog with sharing on phones and tablets.
  */
 
+import { busyProg, type BusyProg } from './busy-prog.js';
+import { lineagesOf, personPagesHeld, readPersonPages, treeForPersonPages, type PagesAsked } from '../tree-held.js';
 import { ensureCard } from '../card-drawing.js';
 import { withRemoteThumbs } from '../image-src.js';
 import { handedNamesOf } from '../handed-from.js';
@@ -19,7 +21,7 @@ import { strings, getCurrentLanguage } from '../strings.js';
 import { healthDay, healthBridgeOf } from './tree-health-ui.js';
 import { newestScopeReport, activeAi, hasUnreadAi } from '../tree-health.js';
 import { PersonId, PartnershipId, Source, StromData, Attachment } from '../types.js';
-import { buildLineages, type RodId } from '../lineage.js';
+import { type RodId } from '../lineage.js';
 import { windowFamilyPages } from '../family-pages.js';
 import { ensureFamilyPagesAppCss } from '../family-pages-css.js';
 import { PrivacyMode, privacyModeLabel } from '../privacy.js';
@@ -333,6 +335,21 @@ function syncShareButton(): void {
 /** What runs when the window closes (the Timeline's detail brings its axis back, spec 128 §3); one window's only. */
 let onPageClosed: (() => void) | null = null;
 
+/** What the window shows: whose page and under what protection. */
+let drawn: { entry: PageEntry; mode: PrivacyMode } | null = null;
+
+/** The large tree read for the page `entry` (readPersonPage): `again`: drawn again was asked meanwhile, `last`: now at once. */
+interface PageReading { entry: PageEntry; again: boolean; last: boolean; timer: ReturnType<typeof setTimeout>; prog?: BusyProg; ended: Promise<void>; end: () => void }
+let pageReading: PageReading | null = null;
+function endPageReading(): void {
+    if (!pageReading) return;
+    clearTimeout(pageReading.timer);
+    pageReading.prog?.el.remove();
+    pageReading.end();
+    pageReading = null;
+    overlayEl()?.querySelector('.pp-body')?.removeAttribute('aria-busy');
+}
+
 function overlayEl(): HTMLElement | null {
     return document.getElementById(PERSON_PAGE_ID);
 }
@@ -470,6 +487,8 @@ export const personPageMethods = uiModule({
         this.dialogStack = this.dialogStack.filter(d => d !== PERSON_PAGE_ID);
         const closed = onPageClosed;
         onPageClosed = null;
+        endPageReading();
+        drawn = null;
         if (!overlay) { state = null; return; }
         overlay.remove();
         const origin = state?.origin;
@@ -479,6 +498,38 @@ export const personPageMethods = uiModule({
             ensureCard(origin);
             document.querySelector<HTMLElement>(`#tree-canvas .person-card[data-id="${CSS.escape(origin)}"]`)?.focus({ preventScroll: true });
         }
+    },
+
+    /**
+     * A large tree is protected for its pages in parts first, the window open and answering meanwhile (what it shows
+     * stays; a page of someone else is empty): "Loading…" after a second. Closing it ends the work.
+     */
+    readPersonPage(overlay: HTMLElement, entry: PageEntry, asked: PagesAsked): void {
+        endPageReading();
+        const scroller = overlay.querySelector('.pp-body') as HTMLElement;
+        // Of another person, or protected otherwise: nothing of it stays to be read or printed.
+        if (drawn?.entry !== entry || drawn.mode !== asked.mode) { scroller.innerHTML = ''; drawn = null; }
+        scroller.setAttribute('aria-busy', 'true');
+        let end = (): void => { /* set below */ };
+        const ended = new Promise<void>(resolve => { end = resolve; });
+        const mine: PageReading = pageReading = {
+            entry, last: false, again: false, ended, end,
+            timer: setTimeout(() => { mine.prog = busyProg(scroller, scroller.firstElementChild); mine.prog.set(strings.busy.generic); }, 1000),
+        };
+        const wanted = (): boolean => pageReading === mine && overlayEl() === overlay && state?.current === entry;
+        const draw = (): void => {
+            this.snapshotPersonPage();
+            this.renderPersonPage();
+        };
+        void (async () => {
+            for (let tries = 0; wanted(); tries++) {
+                // A tree changing again and again (its images coming) is not waited out: then it is read at once.
+                if (tries === 2) { mine.last = true; draw(); return; }
+                mine.again = false;
+                const now = tries === 0 ? asked : { ...asked, view: imageLoads.view(DataManager.getData()), viewMark: imageLoads.viewMark(), mode: state?.privacy?.person ?? 'full', lang: getCurrentLanguage(), now: new Date() };
+                if (await readPersonPages(now, wanted)) { if (wanted()) draw(); if (!mine.again) return; }
+            }
+        })();
     },
 
     /** Draw the current page (a new page, back, a redraw after an edit) with its scroll, folds and switches. */
@@ -528,13 +579,24 @@ export const personPageMethods = uiModule({
             void ensureImageMeta(noMeta).catch(() => undefined).then(redraw);
             return;
         }
+        // The images still on their way are the page's too: their places wait for them (spec 116 §5).
+        const asked = {
+            mode: state.privacy?.person ?? 'full' as const, lang: getCurrentLanguage(), now: new Date(),
+            view: imageLoads.view(DataManager.getData()), viewMark: imageLoads.viewMark(),
+        };
+        if (!personPagesHeld(asked) && !(pageReading?.entry === entry && pageReading.last)) {
+            if (pageReading?.entry === entry) pageReading.again = true;
+            else this.readPersonPage(overlay, entry, asked);
+            return;
+        }
+        endPageReading();
         const h2 = overlay.querySelector('#pp-title') as HTMLElement;
         h2.textContent = P.title;
         h2.removeAttribute('title');
         const lang = getCurrentLanguage();
         // The families with a page of their own get a card leading to it (spec 026 §2.4).
         const data = DataManager.getData();
-        const familyPages = windowFamilyPages(data, buildLineages(data), entry.personId);
+        const familyPages = windowFamilyPages(data, lineagesOf(data), entry.personId);
         if (familyPages.size) ensureFamilyPagesAppCss();
         const opts = this.personPageOptions(entry.personId, {
             mode: 'app', links: 'app', toggles: entry.toggles, open: entry.open, selectedPlace: entry.place,
@@ -551,9 +613,9 @@ export const personPageMethods = uiModule({
             // Each fact's mark (spec 167 §2): the person card's setting rules the dialog and the window alike; the key for print.
             ...(reliabilityMarksOn() ? { marks: { options: this.outputMarkOptionsNow(), mode: 'app' as const, legend: true } } : {}),
         });
-        // The images still on their way are the page's too: their places wait for them (spec 116 §5).
         imagesFailedShown = imageLoads.snapshot().failed;
-        const page = preparePersonPageData(imageLoads.view(data), opts, this.personPageContext(entry.personId));
+        const view = asked.view, ctx = this.personPageContext(entry.personId);
+        const page = preparePersonPageData(view, opts, { ...ctx, protected: treeForPersonPages(asked) });
         this.syncWindowPrivacy(page.living.size);
         const body = withRemoteThumbs(buildPersonPageBody(page, opts));
         pagePlaces = page.places;
@@ -577,6 +639,7 @@ export const personPageMethods = uiModule({
 
         const scroller = overlay.querySelector('.pp-body') as HTMLElement;
         scroller.innerHTML = `<div class="pp-layout">${toc}${body}</div>`;
+        drawn = { entry, mode: asked.mode };
         // The showcase (spec 143 K4.1, spec 185 §8): "Answer" seen greyed, a click says why.
         if (inShowcase()) for (const b of scroller.querySelectorAll<HTMLElement>('[data-pp-action="research:answer"]')) markShowcaseOff(b, 'none');
         // The pooled images of the page (data-pool-ref) are put in while on screen.
@@ -1637,6 +1700,9 @@ export const personPageMethods = uiModule({
             this.snapshotPersonPage();
             this.renderPersonPage();
         }
+        // Never a page half read: the print waits for it.
+        while (pageReading) await pageReading.ended;
+        if (!overlayEl()) return;
         await imagesReadyForPrint(overlayEl() ?? document);
         // The whole fan on paper (§8.6), not the part zoomed into.
         fanZoom?.reset();

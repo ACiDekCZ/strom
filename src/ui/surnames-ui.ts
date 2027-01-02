@@ -11,6 +11,7 @@
  * pattern.
  */
 
+import { namedLineagesOf } from '../tree-held.js';
 import { DataManager } from '../data.js';
 import { TreeRenderer } from '../renderer.js';
 import { strings } from '../strings.js';
@@ -18,7 +19,7 @@ import { genderRulesApply, czechRulesApply, sameSurname, surnamesInTree, surname
 import { shownNameFull } from '../person-name.js';
 import { displayYear } from '../dates.js';
 import { PersonId } from '../types.js';
-import { buildLineages, previewOverride, rodLabels, rodsOfSurnameGroup, type LineageChange, type RodId } from '../lineage.js';
+import { previewOverride, rodsOfSurnameGroup, type LineageChange, type RodId } from '../lineage.js';
 import { lineagePreviewTexts } from '../lineage-preview.js';
 import { shownName } from '../person-name.js';
 import { uiModule } from './module.js';
@@ -130,8 +131,7 @@ export const surnamesMethods = uiModule({
         const esc = (s: string): string => this.escapeHtml(s);
         // Which lineages each group concerns (grey "… line" after it), and the
         // lineage a removed form's preview is about.
-        const index = buildLineages(data);
-        const labels = rodLabels(index);
+        const { index, labels } = namedLineagesOf(data);
         const rodText = (ids: RodId[]): string => {
             if (ids.length === 0) return '';
             const names = ids.slice(0, 3).map(id => labels.get(id) ?? '');

@@ -18,6 +18,7 @@
  *   counts; the open tree's marks' options (outputMarkOptionsNow).
  */
 
+import { namedLineagesOf } from '../tree-held.js';
 import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
 import { TreeRenderer } from '../renderer.js';
@@ -725,7 +726,7 @@ export const statsWindowMethods = uiModule({
             this.closeDialogById(open.parent);
             returnParent = open.parent;
         }
-        const index = buildLineages(data);
+        const { index, labels } = namedLineagesOf(data);
         const focusId = active
             ? realPerson(data, TreeRenderer.getFocusPersonId())?.id ?? null
             : defaultPersonOf(data);
@@ -738,7 +739,7 @@ export const statsWindowMethods = uiModule({
                 search: open.search ?? '',
                 sort: { ...(open.sort ?? {}) },
             },
-            treeName: meta.name, data, active, index, labels: rodLabels(index),
+            treeName: meta.name, data, active, index, labels,
             ctx: statsContext(data, { live: active ? this.placesLivePayload() : null, lang: lang(), labels: valueLabels(), ...this.treeStatsMarks(active, data) }),
             focusId, scoped: null, sex: null, tables: new Map(), shown: [], focusIndex: 0, periodInvalid: false,
         };

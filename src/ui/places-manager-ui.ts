@@ -20,14 +20,14 @@
  * research (a bulk fix), so the dialog links there instead.
  */
 
+import { placesHeld, readPlaces, treeHouses, treePlaces, treePlaceYears, treeStreets } from '../tree-held.js';
 import { DataManager } from '../data.js';
-import { collectHouses } from '../houses.js';
 import { TreeRenderer } from '../renderer.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { PersonId, PlaceGeo, StromData } from '../types.js';
 import {
     collectPlaces, orphanedPlaceKeys, placeKey, PlaceUsage, sortPlacesForManager, placeFilterText, placeMatchesFilter,
-    readPlacesSort, knownStreets, townOfPlace, placeTownGroups, townHousePlaces, splitPlaceHouses, countPlaceUses,
+    readPlacesSort, townOfPlace, placeTownGroups, townHousePlaces, splitPlaceHouses, countPlaceUses,
     houseKey, TownGroup, TownHousePlace, TOWN_POINT_PREFIX,
 } from '../places.js';
 import { foldText, KnownStreets } from '../streets.js';
@@ -44,14 +44,15 @@ import {
     type PlaceIdentity, type PlaceStateFilter, type PlaceTurn,
 } from '../place-identity.js';
 import {
-    checkFindingText, formatYearSpan, hasWhyHere, languageName, placeFormerLine, placeLocationLabel, placeRowActions, placeYearSpans,
+    checkFindingText, formatYearSpan, hasWhyHere, languageName, placeFormerLine, placeLocationLabel, placeRowActions,
     townGroupsBesideVariants, variantGroupView, variantRowAction, type PlaceRowAction,
 } from '../places-dialog.js';
 import {
     placeAliasMap, placeSearchNames, placeVariantGroups, type PlaceMemberTag, type PlaceVariantGroup, type PlaceVariantMember,
 } from '../place-groups.js';
-import { placesView, resetPlacesView, PLACES_STEP_MS, PLACES_UNQUEUE_MS } from './places-identify-ui.js';
+import { placesReading, placesView, resetPlacesView, PLACES_STEP_MS, PLACES_UNQUEUE_MS } from './places-identify-ui.js';
 import { runBusy, runHeavy, type BusyCtl } from './busy.js';
+import { busyProg } from './busy-prog.js';
 import { uiModule } from './module.js';
 import { normalizeModal } from './modal-skeleton.js';
 import type { MapScope } from './map-ui.js';
@@ -101,15 +102,15 @@ let offerTimer: number | null = null;
 /** The tree's streets (knownStreets), read once per draw of the dialog. */
 let managerKnown: KnownStreets = () => undefined;
 /** The years each place is used in, read once per draw. */
-let managerYears = new Map<string, [number, number]>();
+let managerYears: ReadonlyMap<string, [number, number]> = new Map();
 /** The research's actions go (the research's bridge here), read once per draw. */
 let managerCanResearch = false;
 /** The towns (placeKey) with a numbered house of the tree, read once per draw ("Houses in this town ›"). */
 let managerHouseTowns = new Set<string>();
 
 /** The towns with a numbered house of the tree, by placeKey. */
-function houseTownKeys(data: StromData): Set<string> {
-    return new Set(collectHouses(data).map(h => h.townKey));
+function houseTownKeys(): Set<string> {
+    return new Set(treeHouses().map(h => h.townKey));
 }
 
 /** The dialog's place by key, as last drawn (the search of a row reads it). */
@@ -134,7 +135,7 @@ const OFFER_DONE_MS = 4000;
 
 /** Place keys of the whole tree (a rename into one of them merges). */
 function allPlaceKeys(): Set<string> {
-    return new Set(collectPlaces(DataManager.getData()).keys());
+    return new Set(treePlaces().keys());
 }
 
 /** Distinct houses the place's facts carry in their house field. */
@@ -153,10 +154,10 @@ function houseFieldCount(usage: PlaceUsage): number {
  */
 function otherUnplacedOfTown(town: string, exceptKey: string): string[] {
     const data = DataManager.getData();
-    const known = knownStreets(data);
+    const known = treeStreets();
     const townKey = placeKey(town);
     const out: string[] = [];
-    for (const [key, usage] of collectPlaces(data)) {
+    for (const [key, usage] of treePlaces()) {
         if (key === exceptKey || data.places?.[key]) continue;
         const parsed = townOfPlace(usage.display, known);
         if (parsed && placeKey(parsed.town) === townKey) out.push(key);
@@ -170,12 +171,21 @@ export type PlaceFocus = 'search' | 'why' | 'row' | 'hand';
 /** The open dialog came from the map: its scope is shown and can be changed there (spec 098 §3). */
 let managerFromMap = false;
 
+/** The dialog is drawn now from what was read, or read at once after all: never put off again. */
+let drawNow = false;
+function runWithHeldPlaces(show: () => void): void {
+    drawNow = true;
+    try { show(); } finally { drawNow = false; }
+}
+/** Redraws asked for: only the last one is made. */
+let redrawAsked = 0;
+
 export const placesManagerMethods = uiModule({
     placesForManager(scope: MapScope): ManagerPlace[] {
         const data = DataManager.getData();
         const filter = mapScopePersonIds(scope, () => TreeRenderer.getVisiblePersonIds(), () => selectionIds());
         // By name, as the UI language sorts; the dialog's sort orders its items (sortedManagerItems).
-        return sortPlacesForManager([...collectPlaces(data, filter)]
+        return sortPlacesForManager([...(filter ? collectPlaces(data, filter) : treePlaces())]
             .map(([key, usage]) => ({ key, usage, geo: data.places?.[key] })), 'name', getCurrentLanguage());
     },
 
@@ -197,6 +207,10 @@ export const placesManagerMethods = uiModule({
         opts: { keepFilter?: boolean; unplaced?: boolean; filter?: PlaceStateFilter; focus?: PlaceFocus; run?: boolean } = {}): void {
         // View mode (spec 153 §6): Places is not offered.
         if (!guardEdit('edit')) return;
+        if (!opts.keepFilter && !drawNow && !placesHeld()) {
+            this.readPlacesManager(parentDialogId, () => this.showPlacesManager(focusKey, parentDialogId, scope, opts));
+            return;
+        }
         // Opened from the map (it follows the map's scope), the dialog shows that scope and changes it;
         // a redraw keeps what the open decided.
         if (!opts.keepFilter) managerFromMap = scope === undefined && !parentDialogId;
@@ -209,7 +223,7 @@ export const placesManagerMethods = uiModule({
         }
         const data = DataManager.getData();
         managerPlaces = new Map(places.map(p => [p.key, p.usage]));
-        managerKnown = knownStreets(data);
+        managerKnown = treeStreets();
         managerGroups = this.placesDialogGroups(managerPlaces);
         // A fresh open starts with the whole list; a redraw (a rename, a pin) keeps the search.
         if (!opts.keepFilter) {
@@ -221,8 +235,8 @@ export const placesManagerMethods = uiModule({
             resetPlacesView();
         }
         placesView.usages = managerPlaces;
-        managerYears = placeYearSpans(data);
-        managerHouseTowns = houseTownKeys(data);
+        managerYears = treePlaceYears();
+        managerHouseTowns = houseTownKeys();
         this.placeHousesPrepare();
         const research = this.placesResearchContext();
         managerCanResearch = research.canResearch;
@@ -376,6 +390,75 @@ export const placesManagerMethods = uiModule({
             this.closeDialogById(parentDialogId);
         }
         this.pushDialog('places-modal');
+    },
+
+    /**
+     * The dialog of a large tree: open at once, its places read in parts inside it ("Loading…" after a second), then
+     * drawn by `show`. Closing it ends the work; a tree changed meanwhile is read again.
+     */
+    readPlacesManager(parentDialogId: string | undefined, show: () => void): void {
+        placesReading.now?.end();
+        document.getElementById('places-modal')?.remove();
+        const overlay = document.createElement('div');
+        overlay.className = 'modal-overlay active';
+        overlay.id = 'places-modal';
+        overlay.innerHTML = `
+            <div class="modal places-modal modal--lg" role="dialog" data-dialog-kind="info" aria-modal="true" aria-busy="true">
+                <div class="modal-header">
+                    <h2>${this.escapeHtml(strings.map.placesTitle)}</h2>
+                    <button class="close-btn" id="places-close-x" aria-label="${strings.buttons.close}">&times;</button>
+                </div>
+                <div class="places-list"></div>
+                <div class="buttons places-footer">
+                    <button type="button" class="secondary" id="places-close" data-dismiss>${strings.buttons.close}</button>
+                </div>
+            </div>`;
+        document.body.appendChild(overlay);
+        const close = (): void => this.closePlacesManager();
+        overlay.onclick = (e) => { if (e.target === overlay) close(); };
+        (overlay.querySelector('#places-close-x') as HTMLButtonElement).onclick = close;
+        (overlay.querySelector('#places-close') as HTMLButtonElement).onclick = close;
+        this.clearDialogStack();
+        if (parentDialogId) {
+            this.pushDialog(parentDialogId);
+            this.closeDialogById(parentDialogId);
+        }
+        this.pushDialog('places-modal');
+        const list = overlay.querySelector<HTMLElement>('.places-list')!;
+        const slow = setTimeout(() => busyProg(list, null).set(strings.busy.generic), 1000);
+        const mine: NonNullable<typeof placesReading.now> = placesReading.now = {
+            after: [],
+            end: () => {
+                clearTimeout(slow);
+                if (placesReading.now === mine) placesReading.now = null;
+            },
+        };
+        const wanted = (): boolean => placesReading.now === mine && overlay.isConnected;
+        void (async () => {
+            // A tree changing again and again is not waited out: after two tries its places are read at once.
+            for (let tries = 0; tries < 2 && wanted() && !await readPlaces(wanted); tries++);
+            const go = wanted();
+            mine.end();
+            if (!go) return;
+            runWithHeldPlaces(show);
+            // No place to show (a toast said so): the empty dialog does not stay.
+            if (overlay.isConnected) { this.closePlacesManager(); return; }
+            for (const run of mine.after) run();
+        })();
+    },
+
+    /** Draw the open dialog again with `draw` once a large tree's places are read; it stays as it is meanwhile. */
+    redrawWhenRead(draw: () => void): void {
+        const overlay = document.getElementById('places-modal');
+        if (!overlay || placesReading.now) return;
+        if (placesHeld()) { draw(); return; }
+        const mine = ++redrawAsked;
+        const wanted = (): boolean => mine === redrawAsked && overlay.isConnected;
+        void (async () => {
+            // The tree changed meanwhile: read again, and after two tries drawn at once, so that no old list stays.
+            for (let tries = 0; tries < 2 && wanted() && !await readPlaces(wanted); tries++);
+            if (wanted()) draw();
+        })();
     },
 
     /**
@@ -1351,6 +1434,7 @@ export const placesManagerMethods = uiModule({
     },
 
     closePlacesManager(): void {
+        placesReading.now?.end();
         document.getElementById('places-modal')?.remove();
         pendingOffer = null;
         this.dialogStack = this.dialogStack.filter(d => d !== 'places-modal');
@@ -1364,16 +1448,16 @@ export const placesManagerMethods = uiModule({
         if (!keepOffer) pendingOffer = null;
         this.mapCenter = null;  // what is on the map changed — reframe it
         TreeRenderer.render();
-        if (document.getElementById('places-modal')) {
-            this.showPlacesManager(focusKey, this.placesManagerParent ?? undefined, this.placesManagerScope, { keepFilter: true });
-        }
+        this.redrawWhenRead(() =>
+            this.showPlacesManager(focusKey, this.placesManagerParent ?? undefined, this.placesManagerScope, { keepFilter: true }));
     },
 
     /** The tree changed under the open dialog (Undo, Redo): redraw it, if it is open. */
     placesManagerTreeChanged(): void {
         if (!document.getElementById('places-modal')) return;
         pendingOffer = null;
-        this.showPlacesManager(undefined, this.placesManagerParent ?? undefined, this.placesManagerScope, { keepFilter: true });
+        this.redrawWhenRead(() =>
+            this.showPlacesManager(undefined, this.placesManagerParent ?? undefined, this.placesManagerScope, { keepFilter: true }));
     },
 
     renamePlaceFromManager(key: string, newName: string): void {

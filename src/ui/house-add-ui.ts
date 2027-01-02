@@ -14,7 +14,8 @@ import { AuditLogManager } from '../audit-log.js';
 import { TreeRenderer } from '../renderer.js';
 import { strings } from '../strings.js';
 import { displayYear } from '../dates.js';
-import { collectHouses, houseNamedTitle, houseTitle, type TreeHouse } from '../houses.js';
+import { houseNamedTitle, houseTitle, type TreeHouse } from '../houses.js';
+import { treeHousesOf } from '../tree-held.js';
 import { housePrivacyContext } from '../house-privacy.js';
 import { houseFeature, linkHouseResident, type HouseHolder, type HouseResearch, type HouseResident } from '../house-bridge.js';
 import {
@@ -394,7 +395,7 @@ export const houseAddMethods = uiModule({
         if (!entries.length) return;
         flushing = true;
         try {
-            let houses: TreeHouse[] | null = null;
+            let houses: readonly TreeHouse[] | null = null;
             for (const [houseId, user] of entries) {
                 for (const [rowId, link] of Object.entries(user.links ?? {})) {
                     const person = data.persons[link.person];
@@ -404,7 +405,7 @@ export const houseAddMethods = uiModule({
                     if (linkSent.has(key)) continue;
                     const last = linkTried.get(key);
                     if (last !== undefined && Date.now() - last < LINK_RETRY_MS) continue;
-                    houses ??= collectHouses(data);
+                    houses ??= treeHousesOf(data);
                     const house = houses.find(h => h.id === houseId);
                     const row = house ? this.houseResearchRow(house) : null;
                     if (!house || !row) continue;

@@ -18,7 +18,7 @@ import { shownName } from '../person-name.js';
 import { listDisplayName } from '../person-lists.js';
 import { isPeopleList } from '../list-kinds.js';
 import type { HouseResearch } from '../house-bridge.js';
-import { collectHouses } from '../houses.js';
+import { treeHousesOf } from '../tree-held.js';
 import { buildItems, type SlideshowItems, type SlideshowKind, type SlideshowLiving, type SlideshowSource } from '../slideshow-items.js';
 import { availableDetails, stopContext, stopOf, type SlideshowDetail, type StopContext } from '../slideshow-stop.js';
 import { estimateMinutes, type TimedStop } from '../slideshow-tempo.js';
@@ -87,7 +87,7 @@ export function slideshowItemsOf(source: SlideshowSource, living: SlideshowLivin
         living, livingIds, index: DataManager.getLineageIndex(),
         ...(source.scope === 'visible' ? { visible: visible() } : {}),
         listEnv: { homeId: TreeRenderer.getFocusPersonId(), lang: getCurrentLanguage() },
-        ...(source.kind === 'houses' ? { houses: collectHouses(data) } : {}),
+        ...(source.kind === 'houses' ? { houses: treeHousesOf(data) } : {}),
         ...(source.kind === 'photos' && files ? { files: files.list, known: files.known } : {}),
     });
 }

@@ -24,7 +24,7 @@ import type { CrossTreeMatch } from '../../cross-tree.js';
 import { treeHasAnySource, unionsByPerson } from '../../evidence-level.js';
 import { buildEventRows } from './table-events.js';
 import { buildSourceRows } from './table-sources.js';
-import { tableHouses, type TableHouses } from './table-houses.js';
+import { tableHouses, type HousesHeld, type TableHouses } from './table-houses.js';
 import type { TreeHouse } from '../../houses.js';
 import type { HousePointState } from '../../house-bridge.js';
 
@@ -368,6 +368,9 @@ export interface BuildOptions {
     reliability?: ReliabilityOptions;
     /** The current year (living people); defaults to now. */
     year?: number;
+    /** The houses and the lineages where they are held already (tree-held.ts, which this file does not import: the data layer stands on it). */
+    houses?: HousesHeld;
+    lineages?: (data: StromData) => { index: LineageIndex; labels: Map<RodId, string> };
 }
 
 /** A flex date as a number for sorting (range: its start; qualifier ignored; null: no date). */
@@ -423,6 +426,7 @@ function makeContext(data: StromData, opts: BuildOptions): TableContext {
         reliability: opts.reliability ?? { researchTree: false, originFeature: false },
         generations: () => gens ??= assignGenerations(data),
         lineage: () => {
+            if (!lin && opts.lineages) lin = opts.lineages(data);
             if (!lin) { const index = buildLineages(data); lin = { index, labels: rodLabels(index) }; }
             return lin;
         },
@@ -444,7 +448,7 @@ function makeContext(data: StromData, opts: BuildOptions): TableContext {
         scope: null,
         hasSources: () => hasSources ??= treeHasAnySource(data),
         unionsOf: () => unions ??= unionsByPerson(data),
-        houses: () => houses ??= tableHouses(data),
+        houses: () => houses ??= tableHouses(data, opts.houses),
         houseInfo: null,
     };
 }

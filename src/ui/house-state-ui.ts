@@ -5,9 +5,10 @@
  * Asking for a history (part 2): src/ui/house-request-ui.ts, its action beside the badge.
  */
 
+import { treeHouses, treeHousesOf } from '../tree-held.js';
 import { redrawViewerList } from './image-viewer.js';
 import { strings, getCurrentLanguage, type Language } from '../strings.js';
-import { collectHouses, houseKeyMoves, houseTitle, type TreeHouse } from '../houses.js';
+import { houseKeyMoves, houseTitle, type TreeHouse } from '../houses.js';
 import { houseOfQuestion, houseTaskView, type HouseTaskView } from '../house-tasks.js';
 import { researchTaskRef, type LiveQueueItem } from '../research-link.js';
 import { houseGroupIds, type HouseDoneOf, type HouseFamilyOf } from '../houses-view.js';
@@ -354,7 +355,7 @@ export const houseStateMethods = uiModule({
         const data = DataManager.getData();
         const changes = houseKeyMoves(data, rows);
         if (!changes) return;
-        const houses = collectHouses(data);
+        const houses = treeHousesOf(data);
         const to = Object.keys(changes).filter(id => changes[id]);
         const label = to.map(id => {
             const h = houses.find(x => x.id === id);
@@ -759,7 +760,7 @@ export const houseStateMethods = uiModule({
      * are read once, at the first task of a house.
      */
     houseTaskViews(): (q: Pick<LiveQueueItem, 'id' | 'text' | 'taskKind' | 'house'>) => HouseTaskView | null {
-        let houses: TreeHouse[] | null = null;
+        let houses: readonly TreeHouse[] | null = null;
         return q => {
             if (q.taskKind !== 'house') return null;
             const b = this.houseResearchBridge();
@@ -769,7 +770,7 @@ export const houseStateMethods = uiModule({
             return houseTaskView(q, {
                 rows,
                 treeHouse: key => {
-                    houses ??= collectHouses(DataManager.getData());
+                    houses ??= treeHouses();
                     return houses.find(h => h.id === key) ?? houses.find(h => houseGroupIds(h).includes(key as TreeHouse['id'])) ?? null;
                 },
                 townOfTask: t => towns?.get(t) ?? null,

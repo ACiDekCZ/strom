@@ -10,12 +10,13 @@
  * while the page is open and comes back when it closes.
  */
 
+import { treeHouses } from '../tree-held.js';
 import { SettingsManager } from '../settings.js';
 import { strings, getCurrentLanguage } from '../strings.js';
 import { DataManager } from '../data.js';
 import { TreeManager } from '../tree-manager.js';
 import type { HouseId, HouseUserData } from '../types.js';
-import { collectHouses, houseTitle, type TreeHouse } from '../houses.js';
+import { houseTitle, type TreeHouse } from '../houses.js';
 import {
     confirmHouse, fetchHouse, houseCache, houseFeature, housePicture, houseStatus, houseWindow, requestHouseExtend, requestHouseFamilyCheck,
     requestHouseFamilyFind, requestHouseStory, type HouseExtendDir, type HouseFamilyFindResult, type HouseHolder, type HouseListRow, type HouseResearch, type HouseResident, type HouseStoryWriteResult, type HouseWriteResult,
@@ -376,7 +377,7 @@ export const housePageMethods = uiModule({
         if (!base) return 0;
         // The research's list not read yet (no view of houses opened).
         if (!this.houseStatesRev()) await this.loadHouseStates();
-        const houses = new Map(collectHouses(DataManager.getData()).map(h => [h.id as string, h]));
+        const houses = new Map(treeHouses().map(h => [h.id as string, h]));
         let came = 0;
         for (const id of ids) {
             if (!wanted() || this.houseResearchBridge()?.base !== base) break;

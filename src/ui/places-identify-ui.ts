@@ -12,7 +12,7 @@
 
 import { DataManager } from '../data.js';
 import { strings, getCurrentLanguage } from '../strings.js';
-import { collectPlaces, knownStreets, type PlaceUsage } from '../places.js';
+import { type PlaceUsage } from '../places.js';
 import {
     placeIdentities, placeStateSummary, placeSummaryChips, bulkCounts, bulkPlaces, bulkTakes, bulkLookPreview, bulkCheckPreview,
     placeOriginBadge, formatPlaceDate, placeGlyphClass, PLACE_STATE_GLYPHS, type PlaceIdentity, type PlaceStateFilter, type PlaceStateSummary,
@@ -26,7 +26,7 @@ import {
 import { relayBridgeWrite } from '../bridge-write.js';
 import { PLACES_LIVE_ACTION, PLACES_QUEUE_ACTION, satResearchForward } from '../windows/window-sat-research.js';
 import type { PlacesResearchContext } from './places-research-ui.js';
-import { checkPlacesCached } from '../place-check.js';
+import { treePlaceChecks, treePlaces, treeStreets } from '../tree-held.js';
 import { placeGeoHash } from '../place-records.js';
 import { patchResearchAutoState, researchAutoState, storedResearchWaiting } from '../research-device.js';
 import {
@@ -93,6 +93,9 @@ const CHIP_GLYPHS: Readonly<Record<Exclude<PlaceStateFilter, 'all'>, string>> = 
 };
 
 /** What the dialog shows of the places' states, kept over a redraw. */
+/** The Places dialog of a large tree while its places are read (readPlacesManager): what runs once it is drawn. */
+export const placesReading: { now: { after: (() => void)[]; end: () => void } | null } = { now: null };
+
 export const placesView = {
     /** placeKey → its identity, as last drawn. */
     ids: new Map<string, PlaceIdentity>(),
@@ -183,7 +186,8 @@ export const placesIdentifyMethods = uiModule({
         const ctx = this.placesResearchContext();
         const live = ctx.researchId && placesView.live?.researchId === ctx.researchId ? placesView.live.payload : null;
         const waiting = ctx.researchId ? storedResearchWaiting(ctx.researchId)?.items : undefined;
-        const ids = placeIdentities(keys, { data, live, checks: checkPlacesCached(data, live), waiting });
+        const wanted = [...keys];
+        const ids = placeIdentities(wanted, { data, live, checks: treePlaceChecks(wanted, live), waiting });
         for (const k of placesView.queuedLocal) {
             const id = ids.get(k);
             if (id && id.state !== 'queued' && id.state !== 'running') ids.set(k, { ...id, state: 'queued' });
@@ -392,7 +396,7 @@ export const placesIdentifyMethods = uiModule({
         if (live?.counts) return live.counts.offMap;
         const data = DataManager.getData();
         const places = new Map(this.placesForManager('tree').map(p => [p.key, p.usage] as const));
-        const same = new Set(placeVariantGroups(places, { data, live, aliases: placeAliasMap(data), known: knownStreets(data) })
+        const same = new Set(placeVariantGroups(places, { data, live, aliases: placeAliasMap(data), known: treeStreets() })
             .flatMap(g => g.members.filter(m => m.same).map(m => m.key)));
         const ids = this.placeIdentitiesNow(places.keys());
         return bulkCounts([...ids].filter(([k]) => !same.has(k)).map(([, id]) => id)).offMap;
@@ -610,6 +614,8 @@ export const placesIdentifyMethods = uiModule({
     },
 
     openPlacesBulk(kind: 'look' | 'check'): void {
+        // A large tree's places are still being read: the preview opens with them.
+        if (placesReading.now) { placesReading.now.after.push(() => this.openPlacesBulk(kind)); return; }
         placesView.bulk = kind;
         this.refreshPlacesTop();
         document.querySelector<HTMLButtonElement>('#places-modal .places-bulk-go:not([disabled])')?.focus();
@@ -671,14 +677,14 @@ export const placesIdentifyMethods = uiModule({
      * from the whole tree, as the dialog would have them.
      */
     preparePlacesOutside(keys: readonly string[]): void {
-        const all = collectPlaces(DataManager.getData());
+        const all = treePlaces();
         placesView.usages = new Map(keys.flatMap(k => { const u = all.get(k); return u ? [[k, u] as const] : []; }));
         this.computePlaceIdentities(placesView.usages.keys());
     },
 
     /** "Remove from the queue" from outside the dialog: every text of the place. */
     async unqueuePlace(key: string, ctl?: BusyCtl): Promise<void> {
-        const forms = [...(collectPlaces(DataManager.getData()).get(key)?.variants.keys() ?? [])];
+        const forms = [...(treePlaces().get(key)?.variants.keys() ?? [])];
         await this.unqueuePlaceForms(forms, [key], { ctl });
     },
 

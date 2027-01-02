@@ -142,6 +142,7 @@ beforeEach(() => {
     vi.stubGlobal('window', { localStorage: storage });
     vi.stubGlobal('document', { getElementById: () => null });
     vi.spyOn(DataManager, 'getData').mockReturnValue(data);
+    vi.spyOn(DataManager, 'derived').mockImplementation((_slot, _key, compute) => compute(data));
     vi.spyOn(DataManager, 'getCurrentTreeId').mockReturnValue('t1' as never);
     vi.spyOn(DataManager, 'housesReadOnly').mockReturnValue(false);
     vi.spyOn(DataManager, 'isBrowse').mockReturnValue(false);

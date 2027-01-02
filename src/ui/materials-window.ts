@@ -17,6 +17,7 @@
  * See src/ui/module.ts for the composition pattern.
  */
 
+import { treeHouses } from '../tree-held.js';
 import { regionsFindLive } from './photo-regions-find-ui.js';
 import { MENU_LOAD_LIMIT_MS, startMenuLoad, type MenuLoad } from './menu-load.js';
 import { allMedia, treeMedia, mediaPersonIds } from '../media.js';
@@ -49,7 +50,6 @@ import {
     WindowHeadAction, windowHeadMenu, dragCarriesFiles,
     HouseFilterHouse, HouseFilterRow, houseFilterHouses, houseFilterRows, matchHouseRows, houseFilterOffered, passesFilters,
 } from '../materials-overview.js';
-import { collectHouses } from '../houses.js';
 import { materialThumbs, ThumbSnapshot } from '../material-thumbs.js';
 import { imageLoads } from '../image-loads.js';
 import { setTileState, smallImgHtml, waitingTileHtml } from './image-slot.js';
@@ -2716,7 +2716,7 @@ export const materialsWindowMethods = uiModule({
     mwHouses(w: Win = win!): HouseFilterHouse[] {
         const rev = DataManager.getRevision();
         if (!w.houses || w.housesRev !== rev) {
-            w.houses = houseFilterHouses(collectHouses(DataManager.getData()), h => this.houseResearchRow(h)?.key);
+            w.houses = houseFilterHouses(treeHouses(), h => this.houseResearchRow(h)?.key);
             w.housesRev = rev;
         }
         return w.houses;

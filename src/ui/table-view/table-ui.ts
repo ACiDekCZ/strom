@@ -20,6 +20,7 @@
  * error" there marks it as Data quality does, with the same toast and Undo.
  */
 
+import { houseContextOf, namedLineagesOf, READ_IN_PARTS_FROM, treeHousesOf } from '../../tree-held.js';
 import { imageLoads } from '../../image-loads.js';
 import { auditPersonName, DataManager } from '../../data.js';
 import { TreeManager } from '../../tree-manager.js';
@@ -96,7 +97,7 @@ import type { ColumnDef } from './table-columns.js';
 import { closeHeadMenu, headMenuItems, openHeadMenu, SEP, type HeadMenuItem, type MenuEntry } from './table-headmenu.js';
 import { listMenuEntries, listSheetPage } from '../person-list-add.js';
 import { issueCategory, translateValidationType, type ValidationIssue } from '../../validation.js';
-import { checkTree, treeCheckGoing } from '../../tree-check.js';
+import { checkTree, checkTreeInParts, treeCheckGoing } from '../../tree-check.js';
 import { dismissalFor, dismissalKey } from '../../quality-dismiss.js';
 import { QUALITY_CHANGED_EVENT } from '../quality-ui.js';
 import type { Partnership, PartnershipId, Person, PersonId, PersonList, StromData, TableGroupKey, TableView, TreeId } from '../../types.js';
@@ -490,6 +491,9 @@ function whenIdle(fn: (deadline: { timeRemaining(): number } | null) => void): v
 let listening = false;
 let redrawFrame = 0;
 
+/** The open tree's houses, collected once per its state for the table and the windows. */
+const HELD_HOUSES = { houses: treeHousesOf, context: houseContextOf };
+
 /** The table on screen, drawn again (after the checks finish or a finding is marked). */
 function redrawTable(draw: (el: HTMLElement) => void): void {
     const el = document.getElementById('table-container');
@@ -818,7 +822,7 @@ export const tableMethods = uiModule({
         const homeId = TreeRenderer.getFocusPersonId();
         const rev = DataManager.getRevision();
         if (!modelIsCurrent(model, data, rev, homeId, lang)) {
-            model = buildTableModel(data, { rev, homeId, lang, reliability: this.reliabilityOptionsNow() });
+            model = buildTableModel(data, { rev, homeId, lang, reliability: this.reliabilityOptionsNow(), lineages: namedLineagesOf, houses: HELD_HOUSES });
         }
         return this.tableResearchEnv(data, rev, model);
     },
@@ -949,7 +953,7 @@ export const tableMethods = uiModule({
         const homeId = TreeRenderer.getFocusPersonId();
         const rev = DataManager.getRevision();
         if (!modelIsCurrent(model, data, rev, homeId, lang)) {
-            model = buildTableModel(data, { rev, homeId, lang, reliability: this.reliabilityOptionsNow() });
+            model = buildTableModel(data, { rev, homeId, lang, reliability: this.reliabilityOptionsNow(), lineages: namedLineagesOf, houses: HELD_HOUSES });
         }
         const m = model;
         // The couples' photos on their way or not come (spec 116 §5): a change of the load draws their cells anew.
@@ -1458,7 +1462,7 @@ export const tableMethods = uiModule({
     /**
      * The findings to show for the tree's data now (§7.1). Computed once per
      * data object and revision, after this draw, in idle time: the tree is
-     * checked in one go (src/tree-check.ts: once for all who show it), its findings mapped to the cells CHECK_BATCH at a
+     * checked (a large one in parts; src/tree-check.ts: once for all who show it), its findings mapped to the cells CHECK_BATCH at a
      * time; then the table is drawn again. Meanwhile the last findings of the
      * same tree stay shown (null before the first: the cells show "…").
      */
@@ -1486,7 +1490,12 @@ export const tableMethods = uiModule({
             };
             step(null);
         };
-        const check = (): void => { if (job === checksJob) mapIssues(checkTree(data).issues); };
+        const check = (): void => {
+            if (job !== checksJob) return;
+            // A large tree is checked in parts: the table scrolls and answers meanwhile.
+            if (Object.keys(data.persons).length < READ_IN_PARTS_FROM) mapIssues(checkTree(data).issues);
+            else void checkTreeInParts(data).then(r => mapIssues(r.issues));
+        };
         whenIdle(() => {
             if (job !== checksJob) return;
             // Tree health over the table checks the tree after the same change: its result is waited for.
@@ -3822,7 +3831,7 @@ export const tableMethods = uiModule({
         const rev = DataManager.getRevision();
         const tree = treeKey();
         if (!modelIsCurrent(model, data, rev, homeId, lang)) {
-            model = buildTableModel(data, { rev, homeId, lang, reliability: this.reliabilityOptionsNow() });
+            model = buildTableModel(data, { rev, homeId, lang, reliability: this.reliabilityOptionsNow(), lineages: namedLineagesOf, houses: HELD_HOUSES });
         }
         const m = model!;
         applyChecks(m, this.tableChecksFor(tree, data, rev));

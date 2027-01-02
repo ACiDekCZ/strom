@@ -8,9 +8,10 @@
  * name of a place with a location still opens the map.
  */
 
+import { timelineHeld, treeSpellings } from '../tree-held.js';
 import { DataManager } from '../data.js';
 import { strings, getCurrentLanguage } from '../strings.js';
-import { collectPlaces, placeKey } from '../places.js';
+import { placeKey } from '../places.js';
 import { placeStateBadge, placeOriginText, PLACE_ORIGIN_GLYPHS, type PlaceIdentity } from '../place-identity.js';
 import { placeMenu, placeMenuBadge, type PlaceMenuAction } from '../place-actions.js';
 import { MQ_MOBILE } from '../breakpoints.js';
@@ -47,7 +48,12 @@ export const placeMenuMethods = uiModule({
         const data = DataManager.getData();
         const keys = [...new Set(places.filter((p): p is string => !!p?.trim()).map(p => placeKey(p)))];
         const own = (k: string): boolean => !!data.places?.[k];
-        const keyOf = keys.some(k => !own(k)) ? this.mapSpellings(collectPlaces(data)).keyOf : new Map<string, string>();
+        if (!timelineHeld()) {
+            // A large tree not read yet: the rows stand with what the places themselves say, their states come after.
+            lifePlaces = new Map(keys.map(k => [k, { key: k, hasGeo: own(k) }]));
+            return;
+        }
+        const keyOf: ReadonlyMap<string, string> = keys.some(k => !own(k)) ? treeSpellings() : new Map<string, string>();
         const points = [...new Set(keys.map(k => keyOf.get(k) ?? k))];
         const ids = points.length ? this.placeIdentitiesNow(points) : new Map<string, PlaceIdentity>();
         lifePlaces = new Map(keys.map(k => {

@@ -16,6 +16,7 @@
  * See src/ui/module.ts for the composition pattern.
  */
 
+import { treeHouses } from '../tree-held.js';
 import { DataManager } from '../data.js';
 import { PICK_SUGGESTED_MAX, PickTag, pickOnTreeFile, regionMoveHere, regionPickSuggestions, regionWithWho } from '../photo-region-pick.js';
 import { Person, PersonId, PhotoRegion } from '../types.js';
@@ -24,7 +25,7 @@ import { MaterialItem, RegionsWriteAnswer, cachedMaterialList } from '../materia
 import { lifeYears } from '../dates.js';
 import { mediaAt } from '../media.js';
 import { filterAndSort } from '../person-picker.js';
-import { TreeHouse, collectHouses, houseNamedTitle } from '../houses.js';
+import { TreeHouse, houseNamedTitle } from '../houses.js';
 import { houseMatches } from '../houses-view.js';
 import { houseFeature, sendHouseMaterial } from '../house-bridge.js';
 import type { HouseId } from '../types.js';
@@ -115,7 +116,7 @@ export const photoRegionPickerMethods = uiModule({
         const off = (p: Person): boolean => research && !researchPersonRef(p.refn);
 
         // Houses: those of the people on the photo first, then the tree's.
-        const allHouses = collectHouses(DataManager.getData());
+        const allHouses = treeHouses();
         const photoPeople = new Set<PersonId>([...framedBy.keys(), ...this.materialPeopleWithoutFrame(item, regions)]);
         const housesOfPeople = allHouses.filter(x => x.personIds.some(id => photoPeople.has(id)));
         const houseBridge = research ? this.houseResearchBridge() : null;

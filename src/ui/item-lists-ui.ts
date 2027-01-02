@@ -5,6 +5,7 @@
  * people have their own detail there.
  */
 
+import { treeHouses } from '../tree-held.js';
 import { DataManager } from '../data.js';
 import { getCurrentLanguage, strings } from '../strings.js';
 import { itemListAlert, itemListSort, listItems, shownFiles, shownHouses, type ItemFile, type ListItem } from '../item-lists.js';
@@ -15,7 +16,7 @@ import type { ItemList } from '../list-kinds.js';
 import type { HouseId, StromData } from '../types.js';
 import { itemsByRule, listIsAuto } from '../person-lists-data.js';
 import { customMissing } from '../person-list-rules.js';
-import { collectHouses, houseIdOf, houseLabel, type TreeHouse } from '../houses.js';
+import { houseIdOf, houseLabel, type TreeHouse } from '../houses.js';
 import { cachedMaterialList, cachedMaterials, materialDate, materialType, MATERIAL_LIST_FEATURE, type MaterialItem, type MaterialList } from '../materials.js';
 import { overviewItems } from '../materials-overview.js';
 import { mediaFactsOf, mediaFactsText, materialSortDate } from '../item-list-media-files.js';
@@ -60,7 +61,6 @@ export interface ItemRow {
 interface ListedFile extends ItemFile { item: MaterialItem }
 
 /** What the rows are found in, read once for a drawing. */
-let houses: { key: string; list: TreeHouse[] } | null = null;
 let material: { key: string; list: MaterialList | null; off: ReadonlyMap<string, ReadonlySet<string>> | null; items: MaterialItem[] } | null = null;
 let files: { items: MaterialItem[]; list: ListedFile[] } | null = null;
 
@@ -76,19 +76,12 @@ let drawn: { key: string; rows: Map<ItemList, { items: readonly ListItem[]; rows
 
 /** The files changed without the tree (the research's materials came): they are read again when a list needs them. */
 export function resetItemRows(): void {
-    houses = null;
     material = null;
     files = null;
     drawn = null;
 }
 
 const dataKey = (): string => `${DataManager.getCurrentTreeId() ?? ''}|${DataManager.getRevision()}`;
-
-function treeHouses(): TreeHouse[] {
-    const key = dataKey();
-    if (houses?.key !== key) houses = { key, list: collectHouses(DataManager.getData()) };
-    return houses.list;
-}
 
 /** Every file of the tree and of its research (the items of the Materials window), read once until either changes. */
 function materialItems(ui: UIClass): MaterialItem[] {
