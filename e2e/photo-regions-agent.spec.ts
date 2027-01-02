@@ -231,10 +231,10 @@ test.describe('Find people and houses (§5)', () => {
         await expect(state).toHaveText('Sending to the research…');
         await expect(state.locator('.busy-spin')).toBeVisible();
         await expect(findAct(page)).toHaveAttribute('aria-disabled', 'true');
-        expect(m.regionsFinds).toHaveLength(1);
+        await expect.poll(() => m.regionsFinds?.length ?? 0).toBe(1);
         // Taken on the second try: only now the queue (then "the agent is looking").
         await expect(state).toHaveClass(/is-queued/, { timeout: 10_000 });
-        expect(m.regionsFinds).toHaveLength(2);
+        await expect.poll(() => m.regionsFinds?.length ?? 0).toBe(2);
     });
 
     test('found nothing; refused with the app\'s sentence by the code (the research\'s only for a code unknown) and Try again; Find again keeps the confirmed frames', async ({ page }) => {
