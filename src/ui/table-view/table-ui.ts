@@ -1791,6 +1791,7 @@ export const tableMethods = uiModule({
         const col = columnById(type, colId);
         if (!col || !mounted) return;
         const phone = isPhoneBar();
+        const headNow = (): HTMLElement | null => mounted?.grid.el.querySelector<HTMLElement>(`.tv-headcell[data-col="${CSS.escape(colId)}"]`) ?? null;
         const at = st.columns.indexOf(colId);
         const change = (fn: (st: RowTypeState, t: RowType) => boolean | void) => () => this.changeTableColumns(fn);
         const entries = headMenuItems({
@@ -1803,7 +1804,7 @@ export const tableMethods = uiModule({
             sortDesc: change(s => sortOnly(s, colId, 'desc')),
             sortAdd: change(s => sortAdd(s, colId)),
             filter: {
-                open: () => this.showTableColumnFilter(colId, anchor),
+                open: () => this.showTableColumnFilter(colId, headNow() ?? anchor),
                 onlyEmpty: () => this.changeTableFilter(f => setEmptyFilter(f, col, 'empty')),
                 onlyFilled: () => this.changeTableFilter(f => setEmptyFilter(f, col, 'filled')),
             },
@@ -1818,7 +1819,8 @@ export const tableMethods = uiModule({
         if (lead) entries.splice(3);
         const note = lead ? '' : columnNote(col);
         if (!phone) {
-            openHeadMenu(anchor, title, note, entries);
+            // The head row is built anew with each drawing of the grid: the focus goes to the column's cell of now.
+            openHeadMenu(anchor, title, note, entries, { focusBack: headNow });
             return;
         }
         // A phone: the same entries in a sheet (one block per part, nothing greyed out).
