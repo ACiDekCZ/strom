@@ -62,6 +62,8 @@ export class ViewCards implements CardsOnPage {
     /** The view moved since `screen` and `around` were read. */
     private stale = true;
     private firstFrame = true;
+    /** The last step was of a moving view. */
+    private lookedMoving = false;
     private movedAt = -Infinity;
     private perCard = 0;
     private asked: PersonId[] = [];
@@ -172,6 +174,9 @@ export class ViewCards implements CardsOnPage {
         if (this.ended) return;
         const from = performance.now();
         const moving = from - this.movedAt < MOVED_MS;
+        // At rest the view may be seen another way than while it moved (the picture or the cards): what it wants is read again.
+        if (this.lookedMoving && !moving) this.stale = true;
+        this.lookedMoving = moving;
         const again = this.host.follow(moving);
         this.look();
         const first = this.firstFrame;

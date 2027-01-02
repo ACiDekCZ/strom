@@ -300,6 +300,32 @@ test.describe('a large tree seen from far', () => {
     });
 });
 
+/** How a slow device shows the view once it rests: as the picture or as cards, and how many cards the page holds. */
+const atRest = (page: Page) => page.evaluate(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const R = window.Strom.TreeRenderer as any;
+    return { far: R.fromFar as boolean, cards: document.querySelectorAll('#tree-canvas > .person-card').length };
+});
+
+test.describe('a slow device: drawing the cards outlasts the move', () => {
+    for (const [what, width, height, rate] of [['a computer', 1280, 720, 4], ['a phone', 390, 844, 10]] as const) {
+        test(`${what}: once the picture stands for the cards at rest, the cards under it go`, async ({ page }) => {
+            test.setTimeout(120_000);
+            await page.setViewportSize({ width, height });
+            await wholeLargeTree(page, CHILDREN_IN_VIEW);
+            await page.evaluate(() => window.Strom.ZoomPan.fitToScreen());
+            await expect(page.locator('#tree-canvas > .cards-picture')).toHaveCount(1);
+            await allDrawn(page);
+            const cdp = await page.context().newCDPSession(page);
+            await cdp.send('Emulation.setCPUThrottlingRate', { rate });
+            await pictureAt(page, 0.5);
+            await expect(page.locator('#tree-canvas > .cards-picture')).toHaveCount(1);
+            // Only the focus keeps a card of its own, with no move of the view after it came to rest.
+            await expect.poll(() => atRest(page)).toEqual({ far: true, cards: 1 });
+        });
+    }
+});
+
 /** What the picture writes as letters in its next drawing, and how many bars it draws instead. */
 const wordsDrawn = (page: Page) => page.evaluate(async () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
