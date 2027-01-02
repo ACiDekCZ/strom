@@ -1408,8 +1408,8 @@ export function waitingWhyEl(w: LiveWaiting): HTMLElement | null {
 
 /**
  * The panel's line once following began (spec 011): which tree is followed
- * now. Its countdown waits while the pointer or focus is in the panel (or the
- * overview); one node, so a polite live region announces it once.
+ * now. Its countdown waits while the pointer or the keyboard's focus is in the
+ * panel (or the overview); one node, so a polite live region announces it once.
  */
 interface FollowNote {
     treeId: TreeId;
@@ -1432,7 +1432,8 @@ let litTimer: ReturnType<typeof setTimeout> | null = null;
 const idleSeen = new Set<string>();
 
 function followNoteHeld(): boolean {
-    for (const [key, host] of followNoteHolds) if (!host.isConnected) followNoteHolds.delete(key);
+    // The small panel hides under the pointer as the overview opens: no mouseleave comes from it.
+    for (const [key, host] of followNoteHolds) if (!host.isConnected || !host.getClientRects().length) followNoteHolds.delete(key);
     return followNoteHolds.size > 0;
 }
 
@@ -1462,11 +1463,12 @@ function holdFollowNote(key: string, host: HTMLElement, on: boolean): void {
     } else runFollowNote();
 }
 
-/** The line about the switch waits while the pointer or focus is in `host` (the panel or the overview). */
+/** The line about the switch waits while the pointer or the keyboard's focus is in `host` (the panel or the overview). */
 export function holdFollowNoteIn(host: HTMLElement, key: string): void {
     host.addEventListener('mouseenter', () => holdFollowNote(`${key}:hover`, host, true));
     host.addEventListener('mouseleave', () => holdFollowNote(`${key}:hover`, host, false));
-    host.addEventListener('focusin', () => holdFollowNote(`${key}:focus`, host, true));
+    // Only a focus the keyboard sees: a click, or the overview opened by one, leaves the focus on a button, and a redraw keeps it there.
+    host.addEventListener('focusin', (e) => holdFollowNote(`${key}:focus`, host, (e.target as Element).matches(':focus-visible')));
     host.addEventListener('focusout', (e) => {
         if (!host.contains(e.relatedTarget as Node | null)) holdFollowNote(`${key}:focus`, host, false);
     });

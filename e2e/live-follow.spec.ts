@@ -1436,7 +1436,8 @@ test.describe('follow the agent in the fan (spec 043)', () => {
         await page.clock.install();
         await follow(page, { idle: 60_000, on: true });
         await expect.poll(() => focusRefn(page)).toBe('P0012');
-        await page.evaluate(() => window.Strom.UI.openResearchOverview());
+        // Opened by a click: the focus on its ⤡ (kept over each redraw) does not hold the line.
+        await page.locator('#live-panel .live-panel-expand').click();
         const row = page.locator('.research-overview .live-follow-view--overview');
         await expect(row).toBeVisible();
         await page.mouse.move(10, 880);
@@ -1470,6 +1471,30 @@ test.describe('follow the agent in the fan (spec 043)', () => {
         expect(Math.abs(after.none! - plain.none!)).toBeLessThanOrEqual(0.5);
         // No white strip between the two bands.
         expect(after.none!).toBeLessThan(2);
+    });
+
+    test('the overview: the line about the switch waits while the keyboard is in it, and goes once it left', async ({ page }) => {
+        await page.clock.install();
+        await follow(page, { idle: 60_000, on: true });
+        await expect.poll(() => focusRefn(page)).toBe('P0012');
+        await page.mouse.move(10, 880);
+        // No click before: the focus the overview takes as it opens is one the keyboard sees.
+        await page.evaluate(() => window.Strom.UI.openResearchOverview());
+        await expect(page.locator('.research-overview .live-follow-view--overview')).toBeVisible();
+        await expect(page.locator('#research-overview .research-overview__close')).toBeFocused();
+        await page.evaluate(() => {
+            const ui = window.Strom.UI as unknown as { noteLiveFollowStarted(s: unknown, from: unknown): void; renderResearchOverview(): void };
+            const other = window.Strom.TreeManager.createTree('Vlkovi');
+            ui.noteLiveFollowStarted({ treeId: window.Strom.DataManager.getCurrentTreeId(), name: 'Fíškovi' }, { followed: other, open: null });
+            ui.renderResearchOverview();
+        });
+        const note = page.locator('.research-overview .live-follow-note');
+        await expect(note).toBeVisible();
+        await page.clock.runFor(7000);
+        await expect(note).toBeVisible();
+        await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+        await page.clock.runFor(6000);
+        await expect(note).toHaveCount(0);
     });
 
     test.describe('a phone (spec 043)', () => {
