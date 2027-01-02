@@ -4,6 +4,7 @@
  */
 
 import { test, expect, type Page } from '@playwright/test';
+import { UUID as RESEARCH, NEW_HEAD, openResearch } from './research-bridge.js';
 
 // A worker taking over reloads the page in the middle of a test.
 test.use({ serviceWorkers: 'block' });
@@ -48,7 +49,7 @@ const versions = (page: Page): Promise<string[]> => page.evaluate(() => {
     return [...new Set(said)];
 });
 
-/** At each try of a version: the tasks of the page that ran while it was matched, and `edit` made in the tree. */
+/** At each try of a version: the tasks of the page that ran while it was matched, and `edit` (a list of people, which a followed tree takes) made in it. */
 const watchTries = (page: Page, edit: boolean): Promise<void> => page.evaluate(edit => {
     const w = window as unknown as { __tries: number; __tasks: number; __atReplace: number };
     w.__tries = 0; w.__tasks = 0; w.__atReplace = -1;
@@ -75,7 +76,7 @@ const watchTries = (page: Page, edit: boolean): Promise<void> => page.evaluate(e
     const again = (): void => {
         if (reading) {
             w.__tries++;
-            dm.updatePerson(Object.values(dm.getData().persons).find(p => p.refn === 'P7')!.id, { firstName: `Zkusmo ${w.__tries}` });
+            dm.createPersonList({ name: `Seznam ${w.__tries}`, dynamic: false, personIds: [Object.values(dm.getData().persons).find(p => p.refn === 'P7')!.id] });
         }
         setTimeout(again, 0);
     };
@@ -91,13 +92,74 @@ test('the version of a large tree: the page is let go while it is read and match
     expect(await page.evaluate(() => Object.values(window.Strom.DataManager.getData().persons).filter(p => p.refn).length)).toBe(300);
 });
 
-test('a large tree edited all the while: the version still comes', async ({ page }) => {
+test('a followed large tree given lists all the while: the version still comes, the lists stay', async ({ page }) => {
     const bridge = await followed(page, true);
     await watchTries(page, true);
     bridge.next();
     await expect.poll(() => versions(page), { timeout: 30_000 }).toEqual(['version 1']);
-    expect(await page.evaluate(() => (window as unknown as { __tries: number }).__tries)).toBeGreaterThan(2);
+    const { tries, lists } = await page.evaluate(() => ({
+        tries: (window as unknown as { __tries: number }).__tries, lists: (window.Strom.DataManager.getData().personLists ?? []).map(l => l.name),
+    }));
+    expect(tries).toBeGreaterThan(2);
+    expect(lists).toEqual(Array.from({ length: tries }, (_, i) => `Seznam ${i + 1}`));
 });
+
+/** A research of thousands of people, loaded in parts also when it is not followed; what everyone does says the version. */
+const thousands = (version: number): string => ['0 HEAD', '1 SOUR STROM_RESEARCH', `1 DATE ${27 + version} SEP 2026`, `1 _STROM_TREE ${RESEARCH}`,
+    `1 _STROM_HEAD ${version === 0 ? '3f2a9c1e5b7d' : NEW_HEAD}`, '1 CHAR UTF-8', '1 NOTE Zvonkovi',
+    ...Array.from({ length: 3100 }, (_, i) => [`0 @P${i}@ INDI`, `1 NAME ${i === 0 ? 'Jan' : `Zkusmo${i}`} /Zvonek/`, '1 SEX M', `1 OCCU version ${version}`, `1 REFN P${i}`,
+        '2 TYPE strom-research', i === 0 ? '1 FAMS @F0@' : i < 40 ? '1 FAMC @F0@' : '1 BIRT']).flat(),
+    '0 @F0@ FAM', '1 HUSB @P0@', ...Array.from({ length: 39 }, (_, i) => `1 CHIL @P${i + 1}@`), '0 TRLR'].join('\n');
+
+/** P7 of the open tree: the name and the version of what they do. */
+const seventh = (page: Page): Promise<string> => page.evaluate(() => {
+    const p = Object.values(window.Strom.DataManager.getData().persons).find(p => p.refn === 'P7')!;
+    return `${p.firstName}, ${(p.events ?? []).find(e => e.type === 'occupation')?.note}`;
+});
+
+// Before the question of the load, and after its "Load": the tree is matched, tied and backed up in parts then.
+for (const [after, n] of [['opened', 2], ['opened', 20], ['agreed', 1], ['agreed', 5], ['agreed', 10]] as const) {
+    test(`a large tree not followed, a person edited while its version is ${after} (pause ${n}): asked about, never lost`, async ({ page }) => {
+        await openResearch(page, { bridge: false, ged: thousands(0) });
+        /** The edit made when the page is let go for the `n`-th time from now on. */
+        const editAtPause = () => page.evaluate(n => {
+            const w = window as unknown as { __edited: boolean }, { DataManager: dm } = window.Strom, paint = window.requestAnimationFrame, now = Date.now;
+            let seen = 0, more = 0;
+            w.__edited = false;
+            // Each look at the clock takes 2 ms more: the parts are the same however fast the computer is.
+            Date.now = () => now.call(Date) + (w.__edited ? more : more += 2);
+            window.requestAnimationFrame = cb => {
+                if (!w.__edited && ++seen === n) {
+                    w.__edited = true;
+                    dm.updatePerson(Object.values(dm.getData().persons).find(p => p.refn === 'P7')!.id, { firstName: 'Vlastní' });
+                }
+                return paint(cb);
+            };
+        }, n);
+        if (after === 'opened') await editAtPause();
+        await page.evaluate(text => {
+            void (window.Strom.UI as unknown as { openGedcomText(held: { text: string }): Promise<void> }).openGedcomText({ text });
+        }, thousands(1));
+        if (after === 'agreed') {
+            await expect(page.locator('#research-load-modal #research-load-ok')).toBeVisible({ timeout: 20_000 });
+            expect(await seventh(page)).toBe('Zkusmo7, version 0');
+            await editAtPause();
+            await page.locator('#research-load-modal #research-load-ok').click();
+        }
+        const load = page.locator('#research-load-modal #research-load-ok'), changed = page.locator('#confirmation-modal.active');
+        if (after === 'opened') {
+            // Edited when the version was matched already: the usual question comes first, its "Load" then finds the edit.
+            await expect(load.or(changed).first()).toBeVisible({ timeout: 20_000 });
+            if (await load.isVisible()) await load.click();
+        }
+        await expect(changed).toContainText('Changed in the app', { timeout: 20_000 });
+        expect(await page.evaluate(() => (window as unknown as { __edited: boolean }).__edited)).toBe(true);
+        expect(await seventh(page)).toBe('Vlastní, version 0');
+        await page.keyboard.press('Escape');
+        await expect(page.locator('#confirmation-modal.active')).toHaveCount(0);
+        expect(await seventh(page)).toBe('Vlastní, version 0');
+    });
+}
 
 /** When the page is let go for the `n`-th time of a version being read: `act` once, while it goes on. */
 const atPause = (page: Page, n: number, act: 'leave' | 'come', ids: { followed: string; other: string }): Promise<void> => page.evaluate(({ n, act, ids }) => {
